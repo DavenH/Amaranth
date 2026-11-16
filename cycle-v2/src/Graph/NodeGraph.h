@@ -58,7 +58,8 @@ enum class NodeKind {
     VoiceOutput,
     GlobalInput,
     GlobalOutput,
-    Gain
+    Gain,
+    Compressor
 };
 
 enum class ChannelLayout {

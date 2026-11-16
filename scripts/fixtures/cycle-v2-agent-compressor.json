@@ -1,0 +1,139 @@
+{
+  "commands": [
+    {
+      "command": "openGraph",
+      "path": "../../cycle-v2/content/presets/acid-stab.cyclegraph"
+    },
+    {
+      "command": "addNode",
+      "kind": "compressor",
+      "x": 540,
+      "y": 280
+    },
+    {
+      "command": "connectPorts",
+      "sourceNodeId": "delay",
+      "sourcePortId": "time",
+      "destNodeId": "compressor",
+      "destPortId": "time"
+    },
+    {
+      "command": "connectPorts",
+      "sourceNodeId": "compressor",
+      "sourcePortId": "time",
+      "destNodeId": "globalOutput",
+      "destPortId": "time"
+    },
+    {
+      "command": "assertState",
+      "path": "compileSucceeded",
+      "equals": true
+    },
+    {
+      "command": "openNodeEditor",
+      "nodeId": "compressor"
+    },
+    {
+      "command": "waitForIdle",
+      "idleDelayMs": 300
+    },
+    {
+      "command": "assertState",
+      "path": "expandedNodeControls.effectParameters.controls.0.readout",
+      "equals": "-18 dB"
+    },
+    {
+      "command": "assertState",
+      "path": "expandedNodeControls.effectParameters.controls.0.usableTrackWidth",
+      "op": "greaterThanOrEqual",
+      "value": 140
+    },
+    {
+      "command": "pointer",
+      "event": "down",
+      "targetId": "compressorEditor.threshold",
+      "targetX": 0.5
+    },
+    {
+      "command": "pointer",
+      "event": "drag",
+      "targetId": "compressorEditor.threshold",
+      "downTargetId": "compressorEditor.threshold",
+      "targetX": 0.65,
+      "downTargetX": 0.5
+    },
+    {
+      "command": "pointer",
+      "event": "drag",
+      "targetId": "compressorEditor.threshold",
+      "downTargetId": "compressorEditor.threshold",
+      "targetX": 0.75,
+      "downTargetX": 0.5
+    },
+    {
+      "command": "pointer",
+      "event": "up",
+      "targetId": "compressorEditor.threshold",
+      "downTargetId": "compressorEditor.threshold",
+      "targetX": 0.75,
+      "downTargetX": 0.5
+    },
+    {
+      "command": "assertNodeParameter",
+      "nodeId": "compressor",
+      "parameterId": "threshold",
+      "op": "greaterThan",
+      "value": -18
+    },
+    {
+      "command": "undo"
+    },
+    {
+      "command": "assertNodeParameter",
+      "nodeId": "compressor",
+      "parameterId": "threshold",
+      "equals": "-18"
+    },
+    {
+      "command": "openNodeEditor",
+      "nodeId": "compressor"
+    },
+    {
+      "command": "waitForIdle",
+      "idleDelayMs": 300
+    },
+    {
+      "command": "pointer",
+      "event": "click",
+      "targetId": "compressorEditor.enabled"
+    },
+    {
+      "command": "assertNodeParameter",
+      "nodeId": "compressor",
+      "parameterId": "enabled",
+      "equals": "0"
+    },
+    {
+      "command": "undo"
+    },
+    {
+      "command": "assertNodeParameter",
+      "nodeId": "compressor",
+      "parameterId": "enabled",
+      "equals": "1"
+    },
+    {
+      "command": "openNodeEditor",
+      "nodeId": "compressor"
+    },
+    {
+      "command": "waitForIdle",
+      "idleDelayMs": 150
+    },
+    {
+      "command": "inspectTargets",
+      "area": "canvas"
+    }
+  ],
+  "quit": false
+}
