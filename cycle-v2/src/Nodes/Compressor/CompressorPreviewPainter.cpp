@@ -5,48 +5,133 @@
 
 namespace CycleV2 {
 
-void paintCompressorTransfer(Graphics& graphics, Rectangle<float> area, const Node& node) {
-    const NodeParameterMap parameters(node);
-    const bool enabled = parameters.boolValue("enabled", true);
-    const float threshold = parameters.floatValue("threshold", -18.f);
-    const float ratio = parameters.floatValue("ratio", 4.f);
-    const float makeup = parameters.floatValue("makeup", 0.f);
-    const bool labels = area.getWidth() >= 260.f;
-    graphics.setColour(EffectPlotPalette::insetBackground);
-    graphics.fillRoundedRectangle(area, 6.f);
-    const auto plot = labels ? area.reduced(34.f, 26.f).withTrimmedBottom(12.f) : area.reduced(7.f);
-    const auto x = [plot](float db) { return plot.getX() + (db + 60.f) / 60.f * plot.getWidth(); };
-    const auto y = [plot](float db) { return plot.getBottom() - (db + 60.f) / 60.f * plot.getHeight(); };
-    graphics.setFont(FontOptions(11.f));
+namespace {
+
+const Colour responseColour { 0xffedc78f };
+const Colour reductionColour { 0xffb97a45 };
+
+struct TransferPlot {
+    Rectangle<float> bounds;
+    float threshold;
+    float ratio;
+    float makeup;
+
+    Point<float> point(float input, float output) const {
+        return {
+                bounds.getX() + (input + 60.f) / 60.f * bounds.getWidth(),
+                bounds.getBottom() - (output + 60.f) / 60.f * bounds.getHeight()
+        };
+    }
+
+    Point<float> knee() const { return point(threshold, threshold + makeup); }
+    Point<float> end() const { return point(0.f, threshold - threshold / ratio + makeup); }
+
+    Path response() const {
+        Path path;
+        path.startNewSubPath(point(-60.f, -60.f + makeup));
+        path.lineTo(knee());
+        path.lineTo(end());
+        return path;
+    }
+};
+
+void paintGrid(Graphics& graphics, const TransferPlot& plot, bool enabled, bool labels) {
+    graphics.setFont(FontOptions(10.f));
     for (int db = -60; db <= 0; db += 12) {
-        graphics.setColour(EffectPlotPalette::grid.withAlpha(0.22f));
-        graphics.drawVerticalLine(roundToInt(x((float) db)), plot.getY(), plot.getBottom());
-        graphics.drawHorizontalLine(roundToInt(y((float) db)), plot.getX(), plot.getRight());
+        const auto point = plot.point((float) db, (float) db);
+        graphics.setColour(EffectPlotPalette::forEnabledState(
+                EffectPlotPalette::grid.withAlpha(db == 0 ? 0.28f : 0.13f), enabled));
+        graphics.drawVerticalLine(roundToInt(point.x), plot.bounds.getY(), plot.bounds.getBottom());
+        graphics.drawHorizontalLine(roundToInt(point.y), plot.bounds.getX(), plot.bounds.getRight());
         if (labels) {
-            graphics.setColour(EffectPlotPalette::label);
-            graphics.drawText(String(db), area.getX() + 1.f, y((float) db) - 7.f,
-                    27.f, 14.f, Justification::centredRight);
-            graphics.drawText(String(db), x((float) db) - 14.f, plot.getBottom() + 5.f,
+            graphics.setColour(EffectPlotPalette::forEnabledState(
+                    EffectPlotPalette::label.withAlpha(0.76f), enabled));
+            graphics.drawText(String(db), plot.bounds.getX() - 29.f, point.y - 7.f,
+                    22.f, 14.f, Justification::centredRight);
+            graphics.drawText(String(db), point.x - 14.f, plot.bounds.getBottom() + 5.f,
                     28.f, 14.f, Justification::centred);
         }
     }
-    graphics.setColour(EffectPlotPalette::grid.withAlpha(0.6f));
-    graphics.drawLine(plot.getX(), plot.getBottom(), plot.getRight(), plot.getY(), 1.f);
-    {
-        const Graphics::ScopedSaveState saved(graphics);
-        graphics.reduceClipRegion(plot.expanded(1.f).toNearestInt());
-        Path curve;
-        curve.startNewSubPath(x(-60.f), y(-60.f + makeup));
-        curve.lineTo(x(threshold), y(threshold + makeup));
-        curve.lineTo(x(0.f), y(threshold - threshold / ratio + makeup));
-        graphics.setColour(EffectPlotPalette::forEnabledState(EffectPlotPalette::accent, enabled));
-        graphics.strokePath(curve, PathStrokeType(labels ? 2.5f : 1.7f));
-        graphics.fillEllipse(x(threshold) - 3.f, y(threshold + makeup) - 3.f, 6.f, 6.f);
+}
+
+void paintResponseFill(Graphics& graphics, const TransferPlot& plot, Colour colour) {
+    Path fill = plot.response();
+    fill.lineTo(plot.bounds.getBottomRight());
+    fill.lineTo(plot.bounds.getBottomLeft());
+    fill.closeSubPath();
+    graphics.setGradientFill(ColourGradient(
+            colour.withAlpha(0.22f), plot.bounds.getTopRight(),
+            colour.withAlpha(0.01f), plot.bounds.getBottomRight(), false));
+    graphics.fillPath(fill);
+}
+
+void paintReduction(Graphics& graphics, const TransferPlot& plot, Colour colour) {
+    Path reduction;
+    reduction.startNewSubPath(plot.knee());
+    reduction.lineTo(plot.point(0.f, plot.makeup));
+    reduction.lineTo(plot.end());
+    reduction.closeSubPath();
+    graphics.setGradientFill(ColourGradient(
+            colour.withAlpha(0.02f), plot.knee(),
+            colour.withAlpha(0.28f), plot.bounds.getTopRight(), false));
+    graphics.fillPath(reduction);
+
+    const Graphics::ScopedSaveState saved(graphics);
+    graphics.reduceClipRegion(reduction);
+    graphics.setColour(colour.withAlpha(0.16f));
+    for (float x = plot.bounds.getX(); x < plot.bounds.getRight(); x += 8.f) {
+        graphics.drawVerticalLine(roundToInt(x), plot.bounds.getY(), plot.bounds.getBottom());
     }
+}
+
+void paintResponse(Graphics& graphics, const TransferPlot& plot, bool enabled, bool labels) {
+    const auto response = EffectPlotPalette::forEnabledState(responseColour, enabled);
+    const auto reduction = EffectPlotPalette::forEnabledState(reductionColour, enabled);
+    const Graphics::ScopedSaveState saved(graphics);
+    graphics.reduceClipRegion(plot.bounds.expanded(1.f).toNearestInt());
+    paintResponseFill(graphics, plot, response);
+    paintReduction(graphics, plot, reduction);
+
+    const float dash[] { 3.f, 4.f };
+    graphics.setColour(EffectPlotPalette::forEnabledState(
+            EffectPlotPalette::label.withAlpha(0.36f), enabled));
+    graphics.drawDashedLine(Line<float>(plot.point(-60.f, -60.f + plot.makeup),
+            plot.point(0.f, plot.makeup)), dash, 2, 1.f);
+    graphics.setColour(response.withAlpha(0.08f));
+    graphics.strokePath(plot.response(), PathStrokeType(labels ? 7.f : 4.f));
+    graphics.setColour(response);
+    graphics.strokePath(plot.response(), PathStrokeType(labels ? 2.f : 1.5f));
     if (labels) {
-        graphics.setColour(EffectPlotPalette::label);
-        graphics.drawText("OUTPUT dB", area.getX() + 12.f, area.getY() + 7.f, 70.f, 14.f, Justification::left);
-        graphics.drawText("INPUT dB", plot.getRight() - 65.f, plot.getBottom() + 21.f,
+        const auto marker = Rectangle<float>(7.f, 7.f).withCentre(plot.knee());
+        graphics.setColour(EffectPlotPalette::background);
+        graphics.fillEllipse(marker);
+        graphics.setColour(response);
+        graphics.drawEllipse(marker, 1.5f);
+    }
+}
+
+}
+
+void paintCompressorTransfer(Graphics& graphics, Rectangle<float> area, const Node& node) {
+    const NodeParameterMap parameters(node);
+    const bool enabled = parameters.boolValue("enabled", true);
+    const bool labels = area.getWidth() >= 260.f;
+    const TransferPlot plot {
+            labels ? area.reduced(34.f, 26.f).withTrimmedBottom(12.f) : area.reduced(7.f),
+            parameters.floatValue("threshold", -18.f),
+            parameters.floatValue("ratio", 4.f),
+            parameters.floatValue("makeup", 0.f)
+    };
+    graphics.setColour(EffectPlotPalette::forEnabledState(EffectPlotPalette::background, enabled));
+    graphics.fillRoundedRectangle(area, 6.f);
+    paintGrid(graphics, plot, enabled, labels);
+    paintResponse(graphics, plot, enabled, labels);
+    if (labels) {
+        graphics.setColour(EffectPlotPalette::forEnabledState(EffectPlotPalette::label, enabled));
+        graphics.setFont(FontOptions(10.f));
+        graphics.drawText("OUTPUT dB", area.getX() + 12.f, area.getY() + 7.f,
+                70.f, 14.f, Justification::left);
+        graphics.drawText("INPUT dB", plot.bounds.getRight() - 65.f, plot.bounds.getBottom() + 21.f,
                 65.f, 14.f, Justification::right);
     }
 }

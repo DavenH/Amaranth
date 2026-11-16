@@ -18,7 +18,9 @@ Use existing expanded chrome, semantic property bindings, precise sliders, edita
 readouts, fine adjustment and undo. A 520 x 600 editor gives the transfer plot
 202 px height, 18 px opposing outer insets, and compact aligned property rows.
 Threshold/ratio precede attack/release/makeup. The same curve serves the canvas
-preview; grid and unity reference are subdued, the transfer curve teal. The plot
+preview; grid and uncompressed reference are subdued, the transfer curve warm amber.
+A subtle response fill and copper attenuation wedge show the transfer shape and
+gain reduction. Compact and expanded plots share the same palette; no cyan. The plot
 is a static response, not a live level meter. Ordinary threshold steps are 0.1 dB,
 fine steps 0.01 dB; numeric entry supplies exact values beyond pointer precision.
 
@@ -56,3 +58,17 @@ not rewritten; users wire the new node before Global Out.
 An initial edit during compilation left mixed enum-dependent objects. Rebuilding
 all affected objects resolved the apparent startup/preset validation failures;
 these were build artifacts, not a separate graph bug.
+
+## Visual refinement
+
+Use a warm ivory/amber response and icon with a soft vertical response fill.
+The copper wedge between the makeup-adjusted uncompressed line and the compressed
+response represents gain reduction; fine vertical rules expose its changing span.
+A dashed uncompressed reference, quieter grid and outlined threshold marker keep
+hierarchy consistent with the other FX. Bypass desaturates the complete plot.
+The editor and canvas retain their existing geometry and interaction bindings.
+
+Refinement verification: exact app build, the existing 25-command interaction
+fixture, and native strong-compression/makeup and bypass captures pass. Screenshots
+are `.context/compressor-polished.png`, `.context/compressor-strong.png`, and
+`.context/compressor-bypass.png`. Architecture and whitespace checks pass.
