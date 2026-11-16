@@ -82,7 +82,7 @@ void MidiPatternEditorWindow::dismiss() {
 }
 
 void MidiPatternEditorWindow::closeButtonPressed() {
-    requestSave(true);
+    dismiss();
 }
 
 bool MidiPatternEditorWindow::keyPressed(const juce::KeyPress& key) {

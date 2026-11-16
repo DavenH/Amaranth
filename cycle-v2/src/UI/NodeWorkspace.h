@@ -166,7 +166,7 @@ private:
     void editPattern(const String& id);
     void renamePattern(const String& id, const String& name);
     void deletePattern(const String& id);
-    void saveEditedSequence(PresetMidiSequence sequence, const String& sourceId);
+    void applyEditedSequence(PresetMidiSequence sequence);
     void showPatternSaveError();
     void savePatternCopy(const String& sourceId, PresetMidiSequence sequence,
             bool closing, std::function<void(bool)> complete);

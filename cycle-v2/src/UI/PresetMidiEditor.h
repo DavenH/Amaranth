@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Graph/PresetPresentation.h"
+#include "Graph/MidiEditHistory.h"
 
 namespace CycleV2 {
 
@@ -111,6 +112,7 @@ private:
     void publish();
 
     PresetMidiSequence sequence;
+    MidiEditHistory history;
     ChangeCallback onChange;
     std::function<void()> onTogglePlayback;
     AuditionCallback onAudition;
