@@ -826,6 +826,20 @@ NodeDefinitionRegistry::NodeDefinitionRegistry() {
                     .runtime(AudioModuleRole::Delay, PreviewModuleRole::None,
                             "cycle/src/Audio/Effects/Delay.cpp")
                     .finish(),
+            buildDefinition(definition("compressor", NodeKind::Compressor, "Compressor", "dynamics", "compressor",
+                    { input("time", "Time L/R", PortDomain::TimeSignal, ChannelLayout::LinkedStereo) },
+                    { output("time", "Time L/R", PortDomain::TimeSignal, ChannelLayout::LinkedStereo) }, {
+                            boolean("enabled", "Enabled", true, dsp | presentation),
+                            number("threshold", "Threshold", -18.f, -60.f, 0.f, dsp | presentation),
+                            number("ratio", "Ratio", 4.f, 1.f, 20.f, dsp | presentation),
+                            number("attack", "Attack", 10.f, 0.1f, 100.f, dsp | presentation),
+                            number("release", "Release", 150.f, 10.f, 1000.f, dsp | presentation),
+                            number("makeup", "Makeup", 0.f, 0.f, 24.f, dsp | presentation)
+                    }))
+                    .help("Controls global dynamics with linked stereo detection. Place before Global Out.")
+                    .globalProcessing()
+                    .runtime(AudioModuleRole::Compressor, PreviewModuleRole::None)
+                    .finish(),
             buildDefinition(definition("equalizer", NodeKind::Equalizer, "EQ", "five band", "eq",
                     { input("time", "Time L/R", PortDomain::TimeSignal, ChannelLayout::LinkedStereo) },
                     { output("time", "Time L/R", PortDomain::TimeSignal, ChannelLayout::LinkedStereo) }, {

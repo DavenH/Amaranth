@@ -140,6 +140,9 @@ NodeViewModuleRegistry::NodeViewModuleRegistry() {
     effect.expandedEditorSize = Point<float>(520.f, 520.f);
     add(NodeKind::Delay, effect);
 
+    effect.expandedEditorSize = Point<float>(520.f, 600.f);
+    add(NodeKind::Compressor, effect);
+
     effect.expandedEditorSize = Point<float>(620.f, 550.f);
     add(NodeKind::Equalizer, effect);
 }

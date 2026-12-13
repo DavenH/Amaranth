@@ -242,6 +242,7 @@ std::optional<NodeKind> NodeCanvasAutomationController::parseNodeKind(const Stri
         { "unison", NodeKind::Unison },
         { "reverb", NodeKind::Reverb },
         { "delay", NodeKind::Delay },
+        { "compressor", NodeKind::Compressor },
         { "equalizer", NodeKind::Equalizer },
         { "eq", NodeKind::Equalizer },
         { "stereoSplit", NodeKind::StereoSplit },

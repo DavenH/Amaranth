@@ -109,13 +109,6 @@ public:
         paintSliderTrack(graphics, geometry, fill, hovered, enabled);
         paintSliderIndicator(graphics, geometry, focused, enabled);
 
-        if (focused) {
-            graphics.setColour(propertyControlFocusColour().withAlpha(0.72f));
-            graphics.drawRoundedRectangle(
-                    geometry.bounds.reduced(0.75f),
-                    CanvasChromeMetrics::controlCornerRadius,
-                    CanvasChromeMetrics::focusRingWidth);
-        }
     }
 };
 
