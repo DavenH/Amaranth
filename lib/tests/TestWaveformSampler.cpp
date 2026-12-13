@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 
 #include <Array/ScopedAlloc.h>
 #include <Curve/Rasterization/Rasterizer/RasterizerViews.h>
@@ -75,6 +76,46 @@ TEST_CASE("Waveform bulk samplers agree for an analytic linear waveform", "[rast
     }
     REQUIRE(nextPhase == Catch::Approx(0.5));
     REQUIRE(nextIntegratedPhase == Catch::Approx(-0.25f));
+}
+
+TEST_CASE("Sparse intervals select the last coincident knot and preserve repeated positions",
+        "[rasterization][sampling]") {
+    ScopedAlloc<float> memory;
+    Rasterization::WaveformBuffers wave;
+    wave.place(memory, 101);
+    wave.zeroIndex = 70;
+    for (int i = 0; i < 101; ++i) {
+        wave.waveX[i] = (float) i;
+        wave.waveY[i] = (float) (i * i);
+        wave.slope[i] = (float) (2 * i + 1);
+    }
+    wave.waveX[66] = 65.f;
+    wave.slope[66] = (wave.waveY[67] - wave.waveY[66]) / 2.f;
+
+    float positions[] { 0.f, 0.5f, 65.f, 65.f, 66.f, 99.5f };
+    float output[6] {};
+    Rasterization::WaveformSampler::sampleAtIntervals(wave, { positions, 6 }, { output, 6 });
+
+    int cursor = 0;
+    for (int i = 0; i < 6; ++i) {
+        REQUIRE(output[i] == Rasterization::WaveformSampler::sampleAt(wave, false, positions[i], cursor));
+    }
+    REQUIRE(output[2] == wave.waveY[66]);
+}
+
+TEST_CASE("Invalid interval batches clear all output even after a valid prefix",
+        "[rasterization][sampling]") {
+    LinearWaveform linear;
+    for (float invalid : { -2.f, 0.f, 3.f, std::numeric_limits<float>::infinity(),
+                           std::numeric_limits<float>::quiet_NaN() }) {
+        float positions[] { -1.f, 0.5f, invalid, 2.f };
+        float output[] { 9.f, 9.f, 9.f, 9.f };
+        Rasterization::WaveformSampler::sampleAtIntervals(
+                linear.waveform, { positions, 4 }, { output, 4 });
+        for (float value : output) {
+            REQUIRE(value == 0.f);
+        }
+    }
 }
 
 TEST_CASE("Waveform bulk sampling fails safely and consistently", "[rasterization][sampling]") {
