@@ -158,6 +158,7 @@ set(GRAPH_SOURCES
 )
 
 set(RUNTIME_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/NodePerformance.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/AudioPerformanceMetrics.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/DefaultOutputPreview.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/BasicNodeAudioProcessors.cpp"
@@ -499,6 +500,10 @@ elseif(APPLE)
     list(APPEND BASE_DEFINITIONS MAC=1)
 endif()
 
+if(NOT CMAKE_PROJECT_CycleV2_INCLUDE)
+    include(bench/Target.cmake)
+endif()
+
 add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${APP_SOURCES} ${NODE_SOURCES})
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
@@ -534,6 +539,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         )
 
         add_executable(${PROJECT_NAME}_tests
+            bench/RealtimeDiagnostics.cpp
             ${GRAPH_SOURCES}
             ${RUNTIME_SOURCES}
             ${NODE_SOURCES}
@@ -566,6 +572,10 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         )
         add_dependencies(${PROJECT_NAME}_tests CycleV2GraphMigrator)
 
+        if(APPLE)
+            add_library(CycleTestLocks SHARED bench/MacLockDiagnostics.cpp)
+            target_link_libraries(${PROJECT_NAME}_tests PRIVATE CycleTestLocks)
+        endif()
         target_compile_definitions(${PROJECT_NAME}_tests PRIVATE
             BUILD_TESTING=1
             CYCLE_V2_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"

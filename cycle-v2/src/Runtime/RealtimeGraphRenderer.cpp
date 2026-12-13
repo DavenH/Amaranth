@@ -603,6 +603,9 @@ void RealtimeGraphRenderer::renderVoices(
     cursorFrame.graphRevision = preparedGraph->revision;
     size_t activeCount = 0;
     GraphExecutionOperationCounts operationCounts;
+    if (performanceSample != nullptr && performanceSample->nodes.enabled) {
+        operationCounts.nodes = &performanceSample->nodes;
+    }
     GraphExecutionOperationCounts* measuredOperations = performanceSample == nullptr
             ? nullptr
             : &operationCounts;

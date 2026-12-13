@@ -241,3 +241,37 @@ TEST_CASE("Disabled audio performance collection does not start samples",
     AudioPerformanceMetrics::RealtimeSample sample;
     REQUIRE_FALSE(metrics.beginRealtimeSample(sample, 256, 48'000.0));
 }
+
+TEST_CASE("Node timings retain short durations and count voices over sampled blocks",
+        "[cycle-v2][audio][performance]") {
+    AudioPerformanceMetrics metrics;
+    metrics.resetAndEnable();
+    for (int i = 0; i <= 16; ++i) {
+        auto sample = beginSample(metrics);
+        sample.graphRevision = 12;
+        if (i == 0) {
+            auto& step = sample.nodes.steps[1];
+            step.nanoseconds = 4'000;
+            step.calls = 4;
+            sample.nodes.steps[2].nanoseconds = 1'000;
+            sample.nodes.steps[2].calls = 1;
+            sample.nodes.finish(sample.nodes.steps.size(), 0, {}, std::chrono::steady_clock::now());
+        }
+        metrics.publishRealtimeSample(sample);
+    }
+    metrics.serviceNonRealtime();
+    auto report = metrics.toVar()["nodePerformance"];
+    REQUIRE((int) report["sampledBlocks"] == 2);
+    REQUIRE((int) report["omittedCalls"] == 1);
+    auto node = report["nodes"][0];
+    REQUIRE((double) node["callsPerBlock"] == 2);
+    REQUIRE((double) node["microsecondsPerBlock"] == 2);
+    REQUIRE((double) node["percentOfNodeTime"] == 80);
+    REQUIRE((double) node["activeBlockDuration"]["p95Ms"] == Catch::Approx(0.004));
+
+    auto changed = beginSample(metrics);
+    changed.graphRevision = 13;
+    metrics.publishRealtimeSample(changed);
+    metrics.serviceNonRealtime();
+    REQUIRE(metrics.toVar()["nodePerformance"]["nodes"].size() == 0);
+}

@@ -14,6 +14,7 @@
 namespace CycleV2 {
 
 struct ModulationSourceConfiguration;
+struct NodePerformanceSample;
 
 struct NodeAudioResult {
     String nodeId;
@@ -57,6 +58,7 @@ struct GraphExecutionOperationCounts {
     uint32_t spectralTransferBindingVisits {};
     uint32_t contextPatches {};
     OscillatorRegionPerformanceCounts oscillator;
+    NodePerformanceSample* nodes {};
 };
 
 class GraphAudioExecutor {

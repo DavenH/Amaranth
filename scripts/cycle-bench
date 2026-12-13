@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+python="$root/.context/tmp/bench-env/bin/python"
+if [ ! -x "$python" ]; then
+    python=python3
+fi
+exec "$python" "$root/cycle-v2/bench/benchmark.py" "$@"

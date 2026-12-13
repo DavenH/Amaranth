@@ -1,10 +1,8 @@
 # Cycle DSP benchmark workflow
 
-**Proposal.** These commands require the separate CycleBench prototype.
-The documentation change does not install the runner. See the
-[design and measured hotspots](TDD/cycle-v2-dsp-benchmarks.md) for the
+See the [design and measured hotspots](TDD/cycle-v2-dsp-benchmarks.md) for the
 baseline and the [standalone workflow](cycle-agent-runbook.md#cycle-v2-performance-regression-loop)
-for measurements available on master.
+for live callback measurements.
 
 Use the project SDK setup and `.env` from the repository root. The host analysis
 requires NumPy. If the current Python already has NumPy, skip the environment

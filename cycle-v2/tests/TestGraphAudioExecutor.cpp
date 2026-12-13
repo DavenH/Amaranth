@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include "NodeGraphTestAccess.h"
+#include "../bench/RealtimeDiagnostics.h"
 
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphEditor.h"
@@ -28,24 +29,10 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
-#include <cstdlib>
-#include <new>
-
-#if JUCE_MAC
-#include <pthread.h>
-#endif
 
 using namespace CycleV2;
 
 namespace {
-
-thread_local bool countRealtimeAllocations = false;
-std::atomic<size_t> realtimeAllocationCount {};
-#if JUCE_MAC
-thread_local bool countRealtimeLocks = false;
-std::atomic<size_t> realtimeLockCount {};
-#endif
 
 void setEnvelopePurpose(NodeGraph& graph, const String& nodeId, EnvelopePurpose purpose) {
     Node* node = NodeGraphTestAccess::findNodeForEditing(graph, nodeId);
@@ -58,85 +45,6 @@ void setEnvelopePurpose(NodeGraph& graph, const String& nodeId, EnvelopePurpose 
     applyEnvelopePurpose(*node);
 }
 
-}
-
-#if JUCE_MAC
-extern "C" int countedPthreadMutexLock(pthread_mutex_t* mutex) {
-    if (countRealtimeLocks) {
-        ++realtimeLockCount;
-    }
-    return pthread_mutex_lock(mutex);
-}
-
-__attribute__((used)) static const struct {
-    const void* replacement;
-    const void* replacee;
-} pthreadMutexLockInterpose
-        __attribute__((section("__DATA,__interpose"))) = {
-                (const void*) countedPthreadMutexLock,
-                (const void*) pthread_mutex_lock
-        };
-#endif
-
-void* operator new(std::size_t size) {
-    if (countRealtimeAllocations) {
-        ++realtimeAllocationCount;
-    }
-    if (void* memory = std::malloc(size)) {
-        return memory;
-    }
-    throw std::bad_alloc();
-}
-
-void* operator new[](std::size_t size) {
-    return ::operator new(size);
-}
-
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete[](void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
-void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
-
-namespace {
-
-class ScopedRealtimeAllocationCount {
-public:
-    ScopedRealtimeAllocationCount() {
-        realtimeAllocationCount = 0;
-        countRealtimeAllocations = true;
-    }
-
-    ~ScopedRealtimeAllocationCount() {
-        countRealtimeAllocations = false;
-    }
-
-    size_t count() const { return realtimeAllocationCount.load(); }
-};
-
-class ScopedRealtimeLockCount {
-public:
-    ScopedRealtimeLockCount() {
-#if JUCE_MAC
-        realtimeLockCount = 0;
-        countRealtimeLocks = true;
-#endif
-    }
-
-    ~ScopedRealtimeLockCount() {
-#if JUCE_MAC
-        countRealtimeLocks = false;
-#endif
-    }
-
-    size_t count() const {
-#if JUCE_MAC
-        return realtimeLockCount.load();
-#else
-        return 0;
-#endif
-    }
-};
-
 TEST_CASE("Audio performance realtime handoff does not allocate or lock",
         "[cycle-v2][audio][performance][realtime-safety]") {
     AudioPerformanceMetrics metrics;
@@ -144,8 +52,7 @@ TEST_CASE("Audio performance realtime handoff does not allocate or lock",
     size_t allocationCount {};
     size_t lockCount {};
     {
-        ScopedRealtimeAllocationCount allocations;
-        ScopedRealtimeLockCount locks;
+        ScopedRealtimeDiagnostics diagnostics;
         for (int callback = 0; callback < 64; ++callback) {
             AudioPerformanceMetrics::RealtimeSample sample;
             const bool started = metrics.beginRealtimeSample(
@@ -156,8 +63,8 @@ TEST_CASE("Audio performance realtime handoff does not allocate or lock",
                 metrics.publishRealtimeSample(sample);
             }
         }
-        allocationCount = allocations.count();
-        lockCount = locks.count();
+        allocationCount = diagnostics.operations.allocations;
+        lockCount = diagnostics.operations.locks;
     }
 
     REQUIRE(allocationCount == 0);
@@ -376,13 +283,13 @@ TEST_CASE("Prepared chained oscillator runtime performs no realtime allocation",
 
     size_t allocations {};
     {
-        ScopedRealtimeAllocationCount allocationCount;
+        ScopedRealtimeDiagnostics diagnostics;
         REQUIRE(runtime.process(
                 60, 1.f, {},
                 Buffer<float>(left.data(), (int) left.size()),
                 Buffer<float>(right.data(), (int) right.size()),
                 renderer));
-        allocations = allocationCount.count();
+        allocations = diagnostics.operations.allocations;
     }
     REQUIRE(allocations == 0);
 }
@@ -432,10 +339,10 @@ TEST_CASE("Graph executor audibly renders and folds a chained Wave Unison region
     GraphAudioOutputView wholeView;
     size_t realtimeAllocations {};
     {
-        ScopedRealtimeAllocationCount allocationCount;
+        ScopedRealtimeDiagnostics diagnostics;
         wholeView = wholeExecutor.processRealtime(
                 compiled.plan, 512, {}, noteOn);
-        realtimeAllocations = allocationCount.count();
+        realtimeAllocations = diagnostics.operations.allocations;
     }
     REQUIRE(wholeView.isValid());
     REQUIRE(realtimeAllocations == 0);
@@ -663,9 +570,9 @@ TEST_CASE("Chained oscillator recipes combine cycle fields before folding Unison
         GraphAudioOutputView output;
         size_t allocations {};
         {
-            ScopedRealtimeAllocationCount allocationCount;
+            ScopedRealtimeDiagnostics diagnostics;
             output = executor.processRealtime(plan, 256, {}, noteOn);
-            allocations = allocationCount.count();
+            allocations = diagnostics.operations.allocations;
         }
         REQUIRE(output.isValid());
         REQUIRE(allocations == 0);
@@ -696,7 +603,7 @@ TEST_CASE("Chained oscillator recipes combine cycle fields before folding Unison
             }) < 1.0e-5f);
 }
 
-TEST_CASE("Graph executor reconstructs a shared spectral Wave Unison frame",
+TEST_CASE("Graph executor reconstructs a shared spectral Unison frame from a populated mesh",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][unison][wave][graph][realtime]") {
     GraphNodeFactory factory;
     NodeGraph graph;
@@ -707,7 +614,10 @@ TEST_CASE("Graph executor reconstructs a shared spectral Wave Unison frame",
     setNodeParameter(unison, "panSpread", "1");
     setNodeParameter(unison, "phase", "0.25");
     graph.addNode(std::move(unison));
-    graph.addNode(factory.createNode(NodeKind::WaveSource, "wave", {}));
+    graph.addNode(factory.createNode(NodeKind::TrilinearMesh, "wave", {}));
+    const auto waveform = TrimeshMeshFactory::createDefaultMesh();
+    graph.replaceNodeModel("wave", TrimeshNodeModelState::copyOf(*waveform, 2));
+    waveform->destroy();
     graph.addNode(factory.createNode(NodeKind::Fft, "fft", {}));
     graph.addNode(factory.createNode(NodeKind::Ifft, "ifft", {}));
     graph.addNode(factory.createNode(NodeKind::GlobalOutput, "output", {}));
@@ -755,11 +665,10 @@ TEST_CASE("Graph executor reconstructs a shared spectral Wave Unison frame",
     size_t allocations {};
     size_t locks {};
     {
-        ScopedRealtimeAllocationCount allocationCount;
-        ScopedRealtimeLockCount lockCount;
+        ScopedRealtimeDiagnostics diagnostics;
         output = executor.processRealtime(compiled.plan, 256, {}, noteOn);
-        allocations = allocationCount.count();
-        locks = lockCount.count();
+        allocations = diagnostics.operations.allocations;
+        locks = diagnostics.operations.locks;
     }
     REQUIRE(output.isValid());
     REQUIRE(allocations == 0);
@@ -953,9 +862,9 @@ TEST_CASE("Independent oscillator regions fold Unison lanes before block arithme
         GraphAudioOutputView output;
         size_t allocations {};
         {
-            ScopedRealtimeAllocationCount allocationCount;
+            ScopedRealtimeDiagnostics diagnostics;
             output = executor.processRealtime(plan, 256, {}, noteOn);
-            allocations = allocationCount.count();
+            allocations = diagnostics.operations.allocations;
         }
         REQUIRE(output.isValid());
         if (countAllocations) {
@@ -2569,8 +2478,7 @@ TEST_CASE("Prepared graph audio processing performs no allocations or locks",
     voice.events.push_back({ NoteLifecycleType::NoteOn, 0, 0 });
     REQUIRE(executor.processRealtime(compileResult.plan, 64, {}, voice).isValid());
 
-    ScopedRealtimeAllocationCount allocations;
-    ScopedRealtimeLockCount locks;
+    ScopedRealtimeDiagnostics diagnostics;
     const auto maximumOutput = executor.processRealtime(compileResult.plan, 64, {}, voice);
     const auto shorterOutput = executor.processRealtime(compileResult.plan, 32, {}, voice);
     const auto minimumOutput = executor.processRealtime(compileResult.plan, 1, {}, voice);
@@ -2578,8 +2486,8 @@ TEST_CASE("Prepared graph audio processing performs no allocations or locks",
     REQUIRE(maximumOutput.isValid());
     REQUIRE(shorterOutput.isValid());
     REQUIRE(minimumOutput.isValid());
-    REQUIRE(allocations.count() == 0);
-    REQUIRE(locks.count() == 0);
+    REQUIRE(diagnostics.operations.allocations == 0);
+    REQUIRE(diagnostics.operations.locks == 0);
 }
 
 TEST_CASE("Pitch-independent spectral control performs no realtime allocations or locks",
@@ -2588,13 +2496,15 @@ TEST_CASE("Pitch-independent spectral control performs no realtime allocations o
     const File preset = File(String(CYCLE_V2_SOURCE_DIR))
             .getChildFile("content")
             .getChildFile("presets")
-            .getChildFile("acoustic-high-control-rate.cyclegraph");
+            .getChildFile("acoustic-2.cyclegraph");
     const GraphLoadResult loaded = GraphSerializer().loadJsonString(
             preset.loadFileAsString());
     REQUIRE(loaded.succeeded());
     const auto compiled = GraphCompiler().compile(loaded.graph);
     REQUIRE(compiled.succeeded());
 
+    REQUIRE(std::any_of(compiled.plan.voiceContexts.begin(), compiled.plan.voiceContexts.end(),
+            [](const auto& context) { return context.pitchIndependentSpectralControl; }));
     AudioExecutionSpec spec;
     spec.maximumFrameCount = 512;
     spec.sampleRate = 48000.0;
@@ -2615,8 +2525,7 @@ TEST_CASE("Pitch-independent spectral control performs no realtime allocations o
     voice.events.clear();
     voice.controls.normalizedVoiceTime = 512.f / 48000.f;
 
-    ScopedRealtimeAllocationCount allocations;
-    ScopedRealtimeLockCount locks;
+    ScopedRealtimeDiagnostics diagnostics;
     const auto output = executor.processRealtime(
             compiled.plan,
             512,
@@ -2624,8 +2533,8 @@ TEST_CASE("Pitch-independent spectral control performs no realtime allocations o
             voice);
 
     REQUIRE(output.isValid());
-    REQUIRE(allocations.count() == 0);
-    REQUIRE(locks.count() == 0);
+    REQUIRE(diagnostics.operations.allocations == 0);
+    REQUIRE(diagnostics.operations.locks == 0);
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif
@@ -2795,7 +2704,7 @@ TEST_CASE("Prepared spectral stage recording performs no allocations",
 
     size_t allocationCount {};
     {
-        ScopedRealtimeAllocationCount allocations;
+        ScopedRealtimeDiagnostics diagnostics;
         recorder.capture({
                 CycleDsp::SpectralStage::ForwardFft,
                 0,
@@ -2805,7 +2714,7 @@ TEST_CASE("Prepared spectral stage recording performs no allocations",
                 { primary.data(), (int) primary.size() },
                 { secondary.data(), (int) secondary.size() }
         });
-        allocationCount = allocations.count();
+        allocationCount = diagnostics.operations.allocations;
     }
 
     REQUIRE(allocationCount == 0);
@@ -2833,14 +2742,16 @@ TEST_CASE("Prepared realtime voice mixing performs no allocations or locks",
     float* channels[] { output.getWritePointer(0), output.getWritePointer(1) };
     renderer.process(queue, channels, 2, 64, 44100.0, 1.0);
 
-    ScopedRealtimeAllocationCount allocations;
-    ScopedRealtimeLockCount locks;
+    ScopedRealtimeDiagnostics diagnostics;
     AudioPerformanceMetrics::RealtimeSample performance;
+    performance.nodes.enabled = true;
     renderer.process(queue, channels, 2, 64, 44100.0, 1.01, &performance);
 
+    REQUIRE(diagnostics.operations.allocations == 0);
+    REQUIRE(diagnostics.operations.locks == 0);
     REQUIRE(renderer.playbackCursors().read().count == 1);
-    REQUIRE(allocations.count() == 0);
-    REQUIRE(locks.count() == 0);
+    REQUIRE(std::any_of(performance.nodes.steps.begin(), performance.nodes.steps.end(),
+            [](const auto& step) { return step.calls != 0; }));
 }
 
 TEST_CASE("Synchronous Envelope note preparation remains allocation-free on the realtime path",
@@ -2872,17 +2783,16 @@ TEST_CASE("Synchronous Envelope note preparation remains allocation-free on the 
     REQUIRE(executor.processRealtime(compiled.plan, 64, {}, {}).isValid());
 
     {
-        ScopedRealtimeAllocationCount allocations;
-        ScopedRealtimeLockCount locks;
+        ScopedRealtimeDiagnostics diagnostics;
         REQUIRE(executor.processRealtime(compiled.plan, 64, {}, noteOn).isValid());
-        REQUIRE(allocations.count() == 0);
-        REQUIRE(locks.count() == 0);
+        REQUIRE(diagnostics.operations.allocations == 0);
+        REQUIRE(diagnostics.operations.locks == 0);
     }
     REQUIRE(executor.serviceNonRealtimePreparation() == 0);
     {
-        ScopedRealtimeAllocationCount allocations;
+        ScopedRealtimeDiagnostics diagnostics;
         REQUIRE(executor.processRealtime(compiled.plan, 64, {}, {}).isValid());
-        REQUIRE(allocations.count() == 0);
+        REQUIRE(diagnostics.operations.allocations == 0);
     }
 }
 
@@ -2932,8 +2842,7 @@ TEST_CASE("Eight live Envelope voices prepare without allocation or locks",
         size_t allocationCount = 0;
         size_t lockCount = 0;
         {
-            ScopedRealtimeAllocationCount allocations;
-            ScopedRealtimeLockCount locks;
+            ScopedRealtimeDiagnostics diagnostics;
             for (int block = 0; block < 32; ++block) {
                 const int64 startedAt = juce::Time::getHighResolutionTicks();
                 for (size_t voice = 0; voice < processors.size(); ++voice) {
@@ -2947,8 +2856,8 @@ TEST_CASE("Eight live Envelope voices prepare without allocation or locks",
                                 juce::Time::getHighResolutionTicks() - startedAt));
                 maximumBlockNanoseconds = std::max(maximumBlockNanoseconds, blockNanoseconds);
             }
-            allocationCount = allocations.count();
-            lockCount = locks.count();
+            allocationCount = diagnostics.operations.allocations;
+            lockCount = diagnostics.operations.locks;
         }
         INFO("cubes=" << configuration->mesh->getCubes().size()
                 << " eight-voice maximum process ns=" << maximumBlockNanoseconds);
@@ -2975,7 +2884,7 @@ TEST_CASE(
     dsp.prepare(*mesh, center, Vertex::Time, 32, 32, PortDomain::TimeSignal);
     std::vector<float> destination(32 * 32);
 
-    ScopedRealtimeAllocationCount allocations;
+    ScopedRealtimeDiagnostics diagnostics;
     for (const size_t columns : { 8u, 16u, 32u }) {
         REQUIRE(dsp.renderColumnsInto(
                 *mesh,
@@ -2986,7 +2895,7 @@ TEST_CASE(
                 PortDomain::TimeSignal));
     }
 
-    REQUIRE(allocations.count() == 0);
+    REQUIRE(diagnostics.operations.allocations == 0);
     REQUIRE(dsp.counters().sliceCount == 56);
     REQUIRE(dsp.counters().bakeCount == 56);
     mesh->destroy();
@@ -3045,11 +2954,10 @@ TEST_CASE("Connected-note retargeting and glide perform no realtime allocations 
     size_t allocations {};
     size_t locks {};
     {
-        ScopedRealtimeAllocationCount allocationCount;
-        ScopedRealtimeLockCount lockCount;
+        ScopedRealtimeDiagnostics diagnostics;
         renderer.process(queue, channels, 2, 256, 44100., 1.01);
-        allocations = allocationCount.count();
-        locks = lockCount.count();
+        allocations = diagnostics.operations.allocations;
+        locks = diagnostics.operations.locks;
     }
     REQUIRE(allocations == 0);
     REQUIRE(locks == 0);
@@ -3110,8 +3018,7 @@ TEST_CASE("Eight connected voices report bounded declared-frame recipe costs",
             uint64_t total {}, maximum {}, recipes {};
             size_t allocations {}, locks {};
             {
-                ScopedRealtimeAllocationCount allocationCount;
-                ScopedRealtimeLockCount lockCount;
+                ScopedRealtimeDiagnostics diagnostics;
                 for (int block = 1; block <= 32; ++block) {
                     AudioPerformanceMetrics::RealtimeSample performance;
                     const uint64_t start = AudioPerformanceMetrics::timestampMicroseconds();
@@ -3121,8 +3028,8 @@ TEST_CASE("Eight connected voices report bounded declared-frame recipe costs",
                     maximum = std::max(maximum, duration);
                     recipes += performance.oscillatorRecipeRenderCount;
                 }
-                allocations = allocationCount.count();
-                locks = lockCount.count();
+                allocations = diagnostics.operations.allocations;
+                locks = diagnostics.operations.locks;
             }
             INFO("factory=" << factory << " interval=" << interval
                     << " eight-voice mean-us=" << total / 32 << " max-us=" << maximum
@@ -3170,9 +3077,9 @@ TEST_CASE("Partially connected Modulation Triple outputs retain live controls wi
     executor.beginRealtimeVoiceMix(compiled.plan, 8);
     size_t allocations {};
     {
-        ScopedRealtimeAllocationCount count;
+        ScopedRealtimeDiagnostics diagnostics;
         executor.processRealtimeVoiceToMix(compiled.plan, 8, {}, voice);
-        allocations = count.count();
+        allocations = diagnostics.operations.allocations;
     }
     REQUIRE(allocations == 0);
     REQUIRE(observer.observed);
