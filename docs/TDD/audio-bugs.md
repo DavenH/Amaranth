@@ -4,6 +4,15 @@
 
 See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
 
+### Unison regression fixtures
+
+`build/tests/cycle-v2/CycleV2_tests '[unison]'` includes five failures seen
+both on `848da9a3` and with fixed-time Hermite reuse. Blinding and Organ 2
+look for presets now under `content/presets/old`. Icycle reports frontier
+10,562 instead of 10,561. The chained Wave and shared spectral frame tests
+fail their nonzero output checks in `TestGraphAudioExecutor.cpp:382` and
+`TestChainedOscillatorRegionRuntime.cpp:901`.
+
 ### Prepared IR FFT locks
 
 The Acoustic 2 fixture at 48 kHz reached pthread_mutex_lock eight times in
