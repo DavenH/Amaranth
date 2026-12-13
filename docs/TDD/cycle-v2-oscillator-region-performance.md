@@ -9,6 +9,42 @@ attribution slices remain implemented. Speculative topology and direct-sampling
 changes are explicitly deferred below; no chained wall-time improvement is
 claimed beyond capture variability.
 
+## Prepared guide curve baking
+
+At `8a784b5a`, an eight-voice Acoustic 2 Release trace attributed 2,500 of
+12,038 samples to guide baking, including 633 in memory copies. The bake
+copied a prepared table and then scaled the destination. Phase shifts also
+rotated a copied buffer through scratch.
+
+The shared sampler writes scaled values directly from the prepared table
+when there is no additive noise or vertical offset. It reads a wrapped guide
+as two spans. Additive guides retain the order of rotation, noise, vertical
+offset and gain. Providers without prepared tables keep the existing
+sequence. Curve resolution, random draws, ramps and knot positions stay
+unchanged. The audio thread needs no additional storage.
+
+A Release comparison against the original guide sampler matched 9,483,200
+float samples bit for bit across all 256 ratios, three fallback sizes, five
+phase offsets, four gains and eight effect combinations. At 2,048 samples
+on Apple M3 Pro, median time over 15 paired batches fell from 191 to 107 ns
+for plain scaling and from 375 to 105 ns with a phase shift. Noise alone
+still requires a separate gain pass and took 297 versus 305 ns.
+
+In 11 alternating pairs of eight-voice CycleBench replays at 48 kHz, each
+run measured 128 blocks of 256 samples after 16 warmups. Acoustic 2 improved
+in every pair, from a median 443.35 to 423.64 µs per block (4.4%). Baroque
+Flute rose 0.9%. African Horn, Padder and Bright Lead moved by at most 0.5%.
+Saxophone 3 had a 3.5% lower median but improved in only four pairs, so the
+result is inconclusive. Graph workload counts matched, peak audio differences
+stayed under 1e-6 and realtime diagnostics recorded no heap operations,
+locks or waits.
+
+Nine separate instrumented Acoustic 2 pairs put median spectral rasterization
+at 197.5 versus 179.7 µs per block. Both builds rendered 16,384 spectral
+rasters and 42,737,664 segments per run. Guide baking still accounted for
+2,108 of 12,040 samples in the follow-up trace, including 735 in ramp
+generation. Trace counts are statistical estimates.
+
 ## Sparse spectral interval sampling
 
 In the eight-voice Acoustic 2 Release profile, waveform finalization accounted

@@ -73,6 +73,14 @@ void GuideCurveSnapshotProvider::sampleDownAddNoise(
         int guideIndex,
         Buffer<float> destination,
         const NoiseContext& context) {
+    sampleScaled(guideIndex, destination, context, 1.f);
+}
+
+void GuideCurveSnapshotProvider::sampleScaled(
+        int guideIndex,
+        Buffer<float> destination,
+        const NoiseContext& context,
+        float gain) {
     GuideSnapshot* guide = guideAt(guideIndex);
     if (guide == nullptr) {
         destination.zero();
@@ -86,7 +94,7 @@ void GuideCurveSnapshotProvider::sampleDownAddNoise(
             guide->parameters,
             destination,
             context,
-            &guide->samplingTable);
+            &guide->samplingTable, nullptr, gain);
 }
 
 Buffer<Float32> GuideCurveSnapshotProvider::getTable(int guideIndex) {

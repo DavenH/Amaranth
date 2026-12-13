@@ -128,28 +128,62 @@ TEST_CASE("Prepared guide samples preserve every resolution and dynamic noise op
             for (int frameSeed : { 0, 81, tableSize - 1 }) {
                 GuideCurveProvider::NoiseContext context;
                 context.noiseSeed = frameSeed;
-                context.phaseOffset = 711;
+                context.phaseOffset = frameSeed == 0 ? 711 : 7153;
                 context.vertOffset = 23;
-                GuideCurveSamplingWork work;
-                const auto compare = [&](int size) {
-                    GuideCurveTableDsp::sampleDownAddNoise(
-                            tableBuffer, noiseBuffer, scratchBuffer, parameters,
-                            { expected.data(), size }, context);
-                    GuideCurveTableDsp::sampleDownAddNoise(
-                            tableBuffer, noiseBuffer, scratchBuffer, parameters,
-                            { actual.data(), size }, context, &prepared, &work);
-                    REQUIRE(std::memcmp(expected.data(), actual.data(), (size_t) size * sizeof(float)) == 0);
-                };
-                for (int ratio = 1; ratio <= PreparedGuideCurveTable::maximumResolutionRatio; ++ratio) {
-                    compare(tableSize / ratio);
+                for (float gain : { 1.f, -0.625f, 0.f, 1.125f }) {
+                    GuideCurveSamplingWork work;
+                    const auto compare = [&](int size) {
+                        GuideCurveTableDsp::sampleDownAddNoise(
+                                tableBuffer, noiseBuffer, scratchBuffer, parameters,
+                                { expected.data(), size }, context);
+                        Buffer<float>(expected.data(), size).mul(gain);
+                        GuideCurveTableDsp::sampleDownAddNoise(
+                                tableBuffer, noiseBuffer, scratchBuffer, parameters,
+                                { actual.data(), size }, context, &prepared, &work, gain);
+                        REQUIRE(std::memcmp(expected.data(), actual.data(), (size_t) size * sizeof(float)) == 0);
+                    };
+                    for (int ratio = 1; ratio <= PreparedGuideCurveTable::maximumResolutionRatio; ++ratio) {
+                        compare(tableSize / ratio);
+                    }
+                    REQUIRE(work.preparedCopies == PreparedGuideCurveTable::maximumResolutionRatio);
+                    REQUIRE(work.downsampleOperations == 0);
+                    for (int size : { 17, 1000, tableSize - 1 }) {
+                        compare(size);
+                    }
+                    REQUIRE(work.downsampleOperations == 3);
                 }
-                REQUIRE(work.preparedCopies == PreparedGuideCurveTable::maximumResolutionRatio);
-                REQUIRE(work.downsampleOperations == 0);
-                for (int size : { 17, 1000, tableSize - 1 }) {
-                    compare(size);
-                }
-                REQUIRE(work.downsampleOperations == 3);
             }
         }
     }
+}
+
+TEST_CASE("Prepared guides wrap around the downsampled length without rotating scratch",
+        "[guide][dsp][parity][complexity]") {
+    constexpr int tableSize = GuideCurveProvider::tableSize;
+    constexpr int count = tableSize / 7;
+    std::vector<float> table(tableSize);
+    std::vector<float> destination(count);
+    std::vector<float> scratch(count, -1.f);
+    for (int i = 0; i < tableSize; ++i) {
+        table[(size_t) i] = (float) i;
+    }
+    Buffer<float> source(table.data(), tableSize);
+    PreparedGuideCurveTable prepared;
+    prepared.prepare(source);
+    GuideCurveTableParameters parameters;
+    parameters.phaseOffsetLevel = 1.f;
+    GuideCurveProvider::NoiseContext context;
+    for (int shift : { -count - 1, -1, 0, 1, count, count + 1 }) {
+        context.phaseOffset = (short) (tableSize / 2 + shift);
+        for (float gain : { 1.f, -0.5f }) {
+            GuideCurveTableDsp::sampleDownAddNoise(
+                    source, {}, { scratch.data(), count }, parameters,
+                    { destination.data(), count }, context, &prepared, nullptr, gain);
+            for (int i = 0; i < count; ++i) {
+                const int index = (i + shift + 2 * count) % count;
+                REQUIRE(destination[(size_t) i] == table[(size_t) index * 7] * gain);
+            }
+        }
+    }
+    REQUIRE(scratch == std::vector<float>(count, -1.f));
 }

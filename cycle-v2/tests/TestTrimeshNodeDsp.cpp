@@ -753,6 +753,11 @@ TEST_CASE("Guide snapshot noise and offsets are deterministic",
             { repeatedSamples.data(), (int) repeatedSamples.size() },
             context);
     REQUIRE(firstSamples == repeatedSamples);
+
+    Buffer<float>(firstSamples.data(), (int) firstSamples.size()).mul(-0.375f);
+    repeated.sampleScaled(
+            0, { repeatedSamples.data(), (int) repeatedSamples.size() }, context, -0.375f);
+    REQUIRE(firstSamples == repeatedSamples);
     REQUIRE(GuideCurveSnapshotProvider::visualizationSeed(PortDomain::TimeSignal)
             == 0x54494d45u);
     REQUIRE(GuideCurveSnapshotProvider::visualizationSeed(PortDomain::SpectralPhaseSignal)

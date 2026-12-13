@@ -14,22 +14,13 @@ int phaseOffsetFor(
     return centredOffset * parameters.phaseOffsetLevel;
 }
 
-void rotatePhase(
-        Buffer<float> destination,
-        Buffer<float> phaseScratch,
-        const GuideCurveTableParameters& parameters,
-        const GuideCurveProvider::NoiseContext& context) {
-    if (parameters.phaseOffsetLevel <= 0.f || destination.empty()) {
-        return;
+void copyScaled(const float* source, Buffer<float> destination, float gain) {
+    if (gain == 1.f) {
+        VecOps::copy(source, destination.get(), destination.size());
+    } else {
+        juce::FloatVectorOperations::copyWithMultiply(
+                destination.get(), source, gain, destination.size());
     }
-
-    const int phaseOffset = phaseOffsetFor(parameters, context);
-    const int destinationSize = destination.size();
-    const int wrappedPhaseOffset = (phaseOffset % destinationSize + destinationSize)
-            % destinationSize;
-    destination.withPhase(
-            wrappedPhaseOffset,
-            phaseScratch.withSize(destinationSize));
 }
 
 void addNoise(
@@ -89,8 +80,8 @@ void PreparedGuideCurveTable::prepare(Buffer<float> table) {
     }
 }
 
-bool PreparedGuideCurveTable::copyTo(Buffer<float> destination) const {
-    if (destination.empty()) {
+bool PreparedGuideCurveTable::copyTo(Buffer<float> destination, int phase, float gain) const {
+    if (destination.empty() || phase < 0 || phase >= destination.size()) {
         return false;
     }
     const int ratio = tableSize / destination.size();
@@ -99,7 +90,12 @@ bool PreparedGuideCurveTable::copyTo(Buffer<float> destination) const {
             || offsets[(size_t) ratio] < 0) {
         return false;
     }
-    VecOps::copy(samples.data() + offsets[(size_t) ratio], destination.get(), destination.size());
+    const float* source = samples.data() + offsets[(size_t) ratio];
+    const int count = destination.size() - phase;
+    copyScaled(source + phase, destination.withSize(count), gain);
+    if (phase > 0) {
+        copyScaled(source, destination.offset(count), gain);
+    }
     return true;
 }
 
@@ -136,16 +132,34 @@ void GuideCurveTableDsp::sampleDownAddNoise(
         Buffer<float> destination,
         const GuideCurveProvider::NoiseContext& context,
         const PreparedGuideCurveTable* prepared,
-        GuideCurveSamplingWork* work) {
-    const bool copied = prepared != nullptr && prepared->copyTo(destination);
-    if (!copied) {
-        destination.downsampleFrom(table);
+        GuideCurveSamplingWork* work,
+        float gain) {
+    if (destination.empty()) {
+        return;
     }
+    int phase = 0;
+    if (parameters.phaseOffsetLevel > 0.f) {
+        const int size = destination.size();
+        phase = (phaseOffsetFor(parameters, context) % size + size) % size;
+    }
+
+    // Noise and DC are added before gain, so only fold gain into an unmodulated copy.
+    const bool additive = parameters.noiseLevel > 0.f || parameters.verticalOffsetLevel > 0.f;
+    const bool copied = prepared != nullptr && prepared->copyTo(destination, phase, additive ? 1.f : gain);
     if (work != nullptr) {
         work->preparedCopies += copied ? 1 : 0;
         work->downsampleOperations += copied ? 0 : 1;
     }
-    rotatePhase(destination, phaseScratch, parameters, context);
+    if (copied && !additive) {
+        return;
+    }
+    if (!copied) {
+        destination.downsampleFrom(table);
+        if (phase != 0) {
+            destination.withPhase(phase, phaseScratch.withSize(destination.size()));
+        }
+    }
     addNoise(destination, noise, parameters, context);
     addVerticalOffset(destination, noise, parameters, context);
+    destination.mul(gain);
 }

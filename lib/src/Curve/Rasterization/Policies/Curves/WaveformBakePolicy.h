@@ -205,8 +205,7 @@ namespace Rasterization {
 
                 context.guideCurveRegions->emplace_back(region);
             } else {
-                context.guideCurveProvider->sampleDownAddNoise(cube->getCompGuideCurve(), yPortion, noise);
-                yPortion.mul(multiplier);
+                context.guideCurveProvider->sampleScaled(compDfrm, yPortion, noise, multiplier);
             }
 
             float invSize = 1.f / float(curveRes);
