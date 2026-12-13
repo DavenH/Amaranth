@@ -72,3 +72,28 @@ Refinement verification: exact app build, the existing 25-command interaction
 fixture, and native strong-compression/makeup and bypass captures pass. Screenshots
 are `.context/compressor-polished.png`, `.context/compressor-strong.png`, and
 `.context/compressor-bypass.png`. Architecture and whitespace checks pass.
+
+## DSP performance review
+
+At `193193c0`, the processor asks JUCE to compress a peak and divides the
+result by that peak to recover gain. An experimental version kept JUCE's
+`BallisticsFilter` in sample order and applied the hard-knee gain curve to
+the envelope with `Buffer::mul`, `threshLT` and `pow`. It also skipped the curve
+for unity ratio and blocks whose envelope stayed below threshold.
+
+Two Release runs on an Apple M3 Pro replayed a 48 kHz stereo Acid Stab render
+through the prepared node at −36 dB threshold and 4:1 ratio. Each result is
+the median time per 512-frame block across 51 warmed batches, with variant
+order shuffled each round.
+
+| Variant | Run 1 | Run 2 |
+| --- | ---: | ---: |
+| Current processor at the reviewed commit | 3.80 µs | 3.84 µs |
+| Write absolute values directly to scratch | 3.75 µs | 3.80 µs |
+| Direct scratch writes plus vectorized gain and curve skips | 2.81 µs | 2.81 µs |
+
+The combined prototype saved about 1 µs per active 512-frame block. At 64
+frames it was slower on quiet input in one run and faster in the other.
+Peak absolute sample error was at most `1.19e-7` across the tested
+active, quiet, unity and alternating stereo inputs. These measurements cover
+the isolated node on macOS. The prototypes remain outside production code.

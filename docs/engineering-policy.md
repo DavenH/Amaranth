@@ -92,6 +92,46 @@ and commit costs. Cycle 2 must not increase any phase's asymptotic cost.
 - Preallocate and reuse audio-thread storage. macOS uses Accelerate/vDSP; Linux
   uses Intel IPP.
 
+### Optimizing DSP
+
+1. **Locate the cost.** Count how often the work runs per parameter change,
+   block, voice, channel and sample. A global effect runs once per mix block,
+   so increasing polyphony can obscure its cost. Use the
+   [Cycle performance loop](cycle-agent-runbook.md#cycle-v2-performance-regression-loop)
+   to identify the expensive stage. If the stage includes other work, time the
+   prepared processor separately on the same input.
+2. **Check what library calls compute.** Look for scalar math hidden inside
+   per-sample calls. If the caller undoes the last operation to recover an
+   intermediate value, look for a lower-level API that exposes it directly.
+   For example, use the detector envelope to calculate linked gain once
+   instead of dividing a compressed sample by its original value.
+3. **Separate state updates from independent math.** Keep recurrences such as
+   an envelope follower in sample order. Write the envelope into prepared
+   scratch, then apply the gain curve across the block with
+   [Buffer or VecOps](style-guide.md#optimization). Compute coefficients when
+   their inputs change and preserve sample-accurate modulation.
+4. **Count passes over memory.** Chained vector calls can each scan the whole
+   buffer. When a transform overwrites scratch, use a source-to-destination
+   operation such as `juce::FloatVectorOperations::abs` to avoid copying first.
+   Reuse scratch after its last read. Preserve shared graph inputs.
+5. **Check what can safely be skipped.** A neutral output can still require
+   state updates. For example, advance a compressor's envelope at unity ratio
+   and apply any makeup gain. A quiet input block can still be compressed
+   during release, so test the envelope before skipping the gain curve.
+6. **Measure the tradeoff.** Warm up Release builds, interleave repeated runs
+   and vary one change at a time. Include short blocks, typical device blocks,
+   active processing and quiet passages. Compare absolute time per block as
+   well as percentages. Batch timings measure throughput. Check live callback
+   percentiles and deadline overruns separately. Justify platform-specific
+   code against the best portable version on the same workload.
+7. **Verify the next block too.** Replay identical samples and parameter events
+   through both versions from the same initial state. Check for non-finite
+   values and measure peak absolute error per channel. Vary block boundaries
+   and exercise transitions into and out of fast paths to expose stale state.
+
+See the [compressor measurements](TDD/cycle-v2-compressor.md#dsp-performance-review)
+for an example of separating copy costs from gain computation.
+
 ## UI Interaction And Verification
 
 For JUCE canvas context menus, set an explicit screen-space click rectangle with

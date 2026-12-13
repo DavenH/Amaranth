@@ -156,7 +156,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 | Need | Start here | Reuse/ownership rule |
 | --- | --- | --- |
-| Numeric/DSP bulk work | `lib/src/Array/Buffer.h`, `VecOps.h` | Prefer vector operations; keep hot loops minimal. |
+| Numeric/DSP bulk work | `lib/src/Array/Buffer.h`, `VecOps.h`, [Optimizing DSP](engineering-policy.md#optimizing-dsp) | Preserve state update order and vectorize independent math. |
 | Mesh geometry or traversal | `lib/src/Curve/Mesh/` | Shared mesh types own topology; do not clone logic in UI. |
 | Rasterization or sampling | `lib/src/Curve/Rasterization/` | Compose policies/builders/samplers before adding algorithms. |
 | Mature editor interaction | `lib/src/Inter/`, `cycle/src/Inter/` | Reuse/extract Cycle 1 behavior and preserve phase costs. |
