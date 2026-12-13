@@ -77,31 +77,32 @@ namespace Rasterization {
                 return;
             }
 
+            const auto* knots = waveform.waveX.get();
+            const int last = waveform.waveX.size() - 1;
+            int right = jlimit(1, last, waveform.zeroIndex);
+            while (right > 1 && intervals[0] < knots[right - 1]) {
+                --right;
+            }
+
+            float previous = knots[0];
             for (int i = 0; i < dest.size(); ++i) {
-                if (!isSampleableAt(waveform, intervals[i])
-                        || (i > 0 && intervals[i] < intervals[i - 1])) {
+                const float x = intervals[i];
+                if (!(x >= previous && x < knots[last])) {
                     dest.zero();
                     return;
                 }
-            }
+                previous = x;
 
-            float* destPtr = dest.get();
-            const float* intervalsPtr = intervals.get();
-
-            int currentIndex = jlimit(1, waveform.waveX.size() - 1, waveform.zeroIndex);
-
-            for (int i = 0; i < (int) dest.size(); ++i) {
-                while (currentIndex > 1 && intervalsPtr[i] < waveform.waveX[currentIndex - 1]) {
-                    --currentIndex;
+                // Sparse harmonic positions can cross hundreds of knots at a time.
+                constexpr int stride = 16;
+                while (right < last - stride && x >= knots[right + stride]) {
+                    right += stride;
                 }
-                while (currentIndex < waveform.waveX.size()
-                        && intervalsPtr[i] >= waveform.waveX[currentIndex]) {
-                    currentIndex++;
+                while (x >= knots[right]) {
+                    ++right;
                 }
-
-                destPtr[i] = (intervalsPtr[i] - waveform.waveX[currentIndex - 1])
-                        * waveform.slope[currentIndex - 1]
-                        + waveform.waveY[currentIndex - 1];
+                dest[i] = (x - knots[right - 1]) * waveform.slope[right - 1]
+                        + waveform.waveY[right - 1];
             }
         }
 
