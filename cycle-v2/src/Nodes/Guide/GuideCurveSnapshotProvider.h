@@ -25,6 +25,11 @@ public:
             int guideIndex,
             Buffer<float> destination,
             const NoiseContext& context) override;
+    void sampleScaled(
+            int guideIndex,
+            Buffer<float> destination,
+            const NoiseContext& context,
+            float gain) override;
     Buffer<Float32> getTable(int guideIndex) override;
     int getTableDensity(int guideIndex) override;
 

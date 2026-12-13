@@ -12,7 +12,7 @@ public:
 
     // Call off-thread again whenever the source table changes.
     void prepare(Buffer<float> table);
-    bool copyTo(Buffer<float> destination) const;
+    bool copyTo(Buffer<float> destination, int phase = 0, float gain = 1.f) const;
 
 private:
     int tableSize {};
@@ -51,5 +51,6 @@ public:
             Buffer<float> destination,
             const GuideCurveProvider::NoiseContext& context,
             const PreparedGuideCurveTable* prepared = nullptr,
-            GuideCurveSamplingWork* work = nullptr);
+            GuideCurveSamplingWork* work = nullptr,
+            float gain = 1.f);
 };
