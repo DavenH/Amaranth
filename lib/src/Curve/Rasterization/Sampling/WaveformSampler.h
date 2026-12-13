@@ -187,25 +187,27 @@ namespace Rasterization {
                 return phase;
             }
 
-            int currentIndex = jlimit(0, waveform.waveX.size() - 2, waveform.zeroIndex);
-            while (currentIndex > 0 && phase < waveform.waveX[currentIndex]) {
-                --currentIndex;
-            }
-            while (currentIndex + 1 < waveform.waveX.size() - 1
-                    && phase >= waveform.waveX[currentIndex + 1]) {
-                ++currentIndex;
+            const auto* knots = waveform.waveX.get();
+            const int lastSegment = waveform.waveX.size() - 2;
+            int segment = jlimit(0, lastSegment, waveform.zeroIndex);
+            while (segment > 0 && phase < knots[segment]) {
+                --segment;
             }
 
+            // Most samples stay in the current segment or cross just one knot.
+            float nextKnot = knots[segment + 1];
             for (int i = 0; i < size; ++i) {
-                while (currentIndex + 1 < waveform.waveX.size() - 1
-                        && phase >= waveform.waveX[currentIndex + 1]) {
-                    ++currentIndex;
+                if (phase >= nextKnot && segment < lastSegment) {
+                    ++segment;
+                    nextKnot = knots[segment + 1];
+                    while (phase >= nextKnot && segment < lastSegment) {
+                        ++segment;
+                        nextKnot = knots[segment + 1];
+                    }
                 }
 
-                dest[i] = ((float) phase - waveform.waveX[currentIndex])
-                        * waveform.slope[currentIndex]
-                        + waveform.waveY[currentIndex];
-
+                dest[i] = ((float) phase - knots[segment]) * waveform.slope[segment]
+                        + waveform.waveY[segment];
                 phase += delta;
             }
 
