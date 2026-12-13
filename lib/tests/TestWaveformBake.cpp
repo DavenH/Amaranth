@@ -1,4 +1,5 @@
 #include <array>
+#include <cmath>
 #include <memory>
 
 #include <catch2/catch_test_macros.hpp>
@@ -7,6 +8,7 @@
 #include "../src/Curve/Mesh/Mesh.h"
 #include "Support/LegacyMeshRasterizer.h"
 #include "../src/Curve/Rasterization/Policies/Curves/CurvePolicies.h"
+#include "../src/Curve/Rasterization/Policies/Curves/WaveformBakePolicy.h"
 #include "../src/Curve/Rasterization/Rasterizer/TrilinearMeshRasterizer.h"
 #include "../src/Curve/Mesh/VertCube.h"
 #include "RasterizerCompare.h"
@@ -112,6 +114,45 @@ TEST_CASE("CurveResolutionPolicy applies low-resolution shortcut", "[rasterizati
 
     for (const auto& curve : curves) {
         REQUIRE(curve.resIndex == Curve::resolutions - 1);
+    }
+}
+
+TEST_CASE("Waveform baking aligns both curve halves at the coarser resolution", "[rasterization][waveform]") {
+    std::vector<Curve> curves;
+    curves.reserve(2);
+    curves.emplace_back(Intercept(-1.f, 0.f), Intercept(0.f, 0.f), Intercept(1.f, 1.f));
+    curves.emplace_back(Intercept(0.f, 0.f), Intercept(1.f, 1.f), Intercept(2.f, 0.f));
+    Rasterization::WaveformBakePolicy::Context context;
+    Rasterization::WaveformBuffers waveform;
+    ScopedAlloc<float> memory;
+
+    for (int left = 0; left < Curve::resolutions; ++left) {
+        for (int right = 0; right < Curve::resolutions; ++right) {
+            CAPTURE(left, right);
+            curves[0].setResIndex(left);
+            curves[1].setResIndex(right);
+            for (auto& curve : curves) {
+                const int half = (Curve::resolution / 2) >> curve.resIndex;
+                for (int i = 0; i < 2 * half; ++i) {
+                    const float t = float(i) / float(half);
+                    curve.transformX[i] = 1.25f * curve.b.x + t - 1.f;
+                    curve.transformY[i] = curve.b.y - t;
+                }
+            }
+
+            REQUIRE(Rasterization::WaveformBakePolicy().build(curves, context, [&](int size) {
+                waveform.place(memory, size);
+                return Rasterization::WaveformBufferRefs(waveform);
+            }));
+            const int count = (Curve::resolution / 2) >> jmax(left, right);
+            REQUIRE(waveform.waveX.size() == count);
+            for (int i = 0; i < count; ++i) {
+                const float t = float(i) / float(count);
+                const float weight = Rasterization::TransferTable::values()[i * Curve::resolution / count];
+                REQUIRE(std::abs(waveform.waveX[i] - (t + 0.25f * weight)) < 1.e-6f);
+                REQUIRE(std::abs(waveform.waveY[i] - (2.f * weight - 1.f - t)) < 1.e-6f);
+            }
+        }
     }
 }
 
