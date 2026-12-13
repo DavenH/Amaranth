@@ -588,6 +588,23 @@ TEST_CASE("InterceptPaddingFlagPolicy marks consolidated component-guide padding
     }
 }
 
+TEST_CASE("Mesh edge interpolation preserves every coordinate in place", "[meshrasterizer][interpolation]") {
+    const Vertex start(0.75f, 0.25f, 1.f, 0.f, 0.5f);
+    Vertex end(0.25f, 0.75f, 0.f, 1.f, 0.f);
+    end.setMaxSharpness();
+
+    for (bool replaceStart : { true, false }) {
+        Vertex a = start;
+        Vertex b = end;
+        Vertex* result = replaceStart ? &a : &b;
+        VertCube::vertexAt(0.625f, Vertex::Time, &a, &b, result);
+        const float expected[] { 0.625f, 0.375f, 0.75f, 0.25f, 0.375f, 0.25f };
+        for (int i = 0; i < Vertex::numElements; ++i) {
+            REQUIRE(result->values[i] == expected[i]);
+        }
+    }
+}
+
 TEST_CASE("GuideCurvePolicy applies phase wrapping and amplitude clamping", "[meshrasterizer][pipeline][guide]") {
     auto mesh = createSyntheticWaveMesh();
     VertCube* cube = mesh->getCubes().front();
