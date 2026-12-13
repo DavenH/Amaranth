@@ -743,7 +743,7 @@
             "id": "scratchEnvelope1",
             "kind": "envelope",
             "definitionVersion": 1,
-            "position": { "x": 479.63251, "y": 941.52496 },
+            "position": { "x": 479.63251, "y": 945.66138 },
             "parameters": {
                 "dimensionCount": 2,
                 "yellow": 0.0,
@@ -984,7 +984,7 @@
             "id": "reverb",
             "kind": "reverb",
             "definitionVersion": 1,
-            "position": { "x": 1965.73486, "y": 1570.08594 },
+            "position": { "x": 2198.21509, "y": 1570.08594 },
             "parameters": { "enabled": true, "size": 0.852000003, "damp": 0.388000003, "width": 1.0, "wet": 0.176000012, "highPass": 0.0 }
         },
         {
@@ -992,7 +992,7 @@
             "kind": "gain",
             "definitionVersion": 1,
             "position": { "x": 1423.73486, "y": 1570.08594 },
-            "parameters": { "gain": 0.668138 }
+            "parameters": { "gain": 0.626471 }
         },
         {
             "id": "globalInput",
@@ -1019,8 +1019,15 @@
             "id": "globalOutput",
             "kind": "globalOutput",
             "definitionVersion": 1,
-            "position": { "x": 2229.73511, "y": 1570.08594 },
+            "position": { "x": 2472.60742, "y": 1570.08594 },
             "parameters": {}
+        },
+        {
+            "id": "compressor",
+            "kind": "compressor",
+            "definitionVersion": 1,
+            "position": { "x": 1947.71924, "y": 1570.08594 },
+            "parameters": { "enabled": true, "threshold": -18.0, "ratio": 4.0, "attack": 10.0, "release": 150.0, "makeup": 0.0 }
         }
     ],
     "guides": [
@@ -1456,7 +1463,6 @@
         { "sourceNodeId": "volumeEnvelope1", "sourcePortId": "env", "destNodeId": "volumeMultiply", "destPortId": "right", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "waveshaper", "sourcePortId": "time", "destNodeId": "impulseResponse", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "impulseResponse", "sourcePortId": "time", "destNodeId": "output", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
-        { "sourceNodeId": "equalizer", "sourcePortId": "time", "destNodeId": "reverb", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "pitchEnvelope1", "sourcePortId": "env", "destNodeId": "voice", "destPortId": "pitch", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "reverb", "sourcePortId": "time", "destNodeId": "globalOutput", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "globalInput", "sourcePortId": "time", "destNodeId": "waveshaper", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
@@ -1464,7 +1470,9 @@
         { "sourceNodeId": "scratchEnvelope1", "sourcePortId": "env", "destNodeId": "voice", "destPortId": "scratch", "connectionKind": "processingAttachment", "attachmentType": "scratchEnvelope" },
         { "sourceNodeId": "voiceTime", "sourcePortId": "scratch", "destNodeId": "phaseLayer1", "destPortId": "scratch", "connectionKind": "processingAttachment", "attachmentType": "scratchEnvelope" },
         { "sourceNodeId": "voiceTime", "sourcePortId": "scratch", "destNodeId": "phaseLayer2", "destPortId": "scratch", "connectionKind": "processingAttachment", "attachmentType": "scratchEnvelope" },
-        { "sourceNodeId": "output", "sourcePortId": "time", "destNodeId": "equalizer", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" }
+        { "sourceNodeId": "output", "sourcePortId": "time", "destNodeId": "equalizer", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "equalizer", "sourcePortId": "time", "destNodeId": "compressor", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "compressor", "sourcePortId": "time", "destNodeId": "reverb", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" }
     ],
     "probes": [
         {

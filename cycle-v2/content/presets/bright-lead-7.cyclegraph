@@ -860,8 +860,8 @@
             "id": "delay",
             "kind": "delay",
             "definitionVersion": 1,
-            "position": { "x": 1186.03223, "y": 1683.86804 },
-            "parameters": { "enabled": true, "time": 0.5, "feedback": 0.5, "wet": 0.564, "spin": 1.0, "spinIters": 0.588 }
+            "position": { "x": 1599.85718, "y": 1683.86804 },
+            "parameters": { "enabled": true, "time": 0.5, "feedback": 0.5, "wet": 0.41097, "spin": 1.0, "spinIters": 0.588 }
         },
         {
             "id": "output",
@@ -888,8 +888,15 @@
             "id": "globalOutput",
             "kind": "globalOutput",
             "definitionVersion": 1,
-            "position": { "x": 1450.03223, "y": 1683.86804 },
+            "position": { "x": 1886.67883, "y": 1683.86804 },
             "parameters": {}
+        },
+        {
+            "id": "compressor",
+            "kind": "compressor",
+            "definitionVersion": 1,
+            "position": { "x": 1307.31787, "y": 1683.86804 },
+            "parameters": { "enabled": true, "threshold": -6.793, "ratio": 4.0, "attack": 10.0, "release": 150.0, "makeup": 0.0 }
         }
     ],
     "guides": [
@@ -964,7 +971,8 @@
         { "sourceNodeId": "globalInput", "sourcePortId": "time", "destNodeId": "output", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "volumeMultiply", "sourcePortId": "out", "destNodeId": "voiceOutput", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "magnitudeLayer1", "sourcePortId": "out", "destNodeId": "magnitudeOp1", "destPortId": "right", "connectionKind": "signal", "attachmentType": "none" },
-        { "sourceNodeId": "output", "sourcePortId": "time", "destNodeId": "delay", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" }
+        { "sourceNodeId": "output", "sourcePortId": "time", "destNodeId": "compressor", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "compressor", "sourcePortId": "time", "destNodeId": "delay", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" }
     ],
     "probes": [
         {
