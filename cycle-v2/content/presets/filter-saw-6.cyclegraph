@@ -163,7 +163,7 @@
                 "polarity": "bipolar",
                 "yellow": 0.5,
                 "red": 0.5,
-                "blue": 0.5,
+                "blue": 0.0,
                 "primaryAxis": "yellow",
                 "link.yellow": true,
                 "link.red": true,
@@ -172,10 +172,10 @@
             "model": {
                 "schema": "trimesh",
                 "version": 2,
-                "revision": 1,
+                "revision": 4,
                 "mesh": {
                     "name": "FreqMesh0",
-                    "version": 1,
+                    "version": 2,
                     "vertices": [
                         { "time": 0.0, "phase": 0.755255, "amp": 0.5118997, "key": 0.0, "mod": 0.0, "weight": 0.52179307, "id": 0 },
                         { "time": 0.0, "phase": 0.15431874, "amp": 0.56898427, "key": 0.0, "mod": 1.0, "weight": 0.52179307, "id": 1 },
@@ -185,14 +185,14 @@
                         { "time": 1.0, "phase": 0.0688869, "amp": 0.5012031, "key": 0.0, "mod": 1.0, "weight": 0.40656883, "id": 5 },
                         { "time": 1.0, "phase": 0.56522334, "amp": 0.5012031, "key": 1.0, "mod": 0.0, "weight": 0.40656883, "id": 6 },
                         { "time": 1.0, "phase": 0.0688869, "amp": 0.5012031, "key": 1.0, "mod": 1.0, "weight": 0.40656883, "id": 7 },
-                        { "time": 0.0, "phase": 0.9964858, "amp": 0.9682539, "key": 0.0, "mod": 0.0, "weight": 0.5958983, "id": 8 },
-                        { "time": 0.0, "phase": 0.6051353, "amp": 0.4586721, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 9 },
-                        { "time": 0.0, "phase": 0.954889, "amp": 0.95734125, "key": 1.0, "mod": 0.0, "weight": 0.5958983, "id": 10 },
-                        { "time": 0.0, "phase": 0.5635385, "amp": 0.3978175, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 11 },
-                        { "time": 1.0, "phase": 0.6452333, "amp": 0.7832448, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 12 },
-                        { "time": 1.0, "phase": 0.10164028, "amp": 0.48165753, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 13 },
-                        { "time": 1.0, "phase": 0.6404654, "amp": 0.7921734, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 14 },
-                        { "time": 1.0, "phase": 0.0968724, "amp": 0.49058613, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 15 },
+                        { "time": 0.0, "phase": 0.99573547, "amp": 0.8359788, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 8 },
+                        { "time": 0.0, "phase": 0.60438496, "amp": 0.65608466, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 9 },
+                        { "time": 0.0, "phase": 0.95413864, "amp": 0.82506615, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 10 },
+                        { "time": 0.0, "phase": 0.5627881, "amp": 0.65608466, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 11 },
+                        { "time": 1.0, "phase": 0.6444829, "amp": 0.65608466, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 12 },
+                        { "time": 1.0, "phase": 0.100889914, "amp": 0.65608466, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 13 },
+                        { "time": 1.0, "phase": 0.639715, "amp": 0.6598983, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 14 },
+                        { "time": 1.0, "phase": 0.096122034, "amp": 0.65608466, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 15 },
                         { "time": 0.0, "phase": 1.0, "amp": 0.3455547, "key": 0.0, "mod": 0.0, "weight": 0.0730391, "id": 16 },
                         { "time": 0.0, "phase": 0.91255784, "amp": 0.10615079, "key": 0.0, "mod": 1.0, "weight": 0.0730391, "id": 17 },
                         { "time": 0.0, "phase": 1.0, "amp": 0.3455547, "key": 1.0, "mod": 0.0, "weight": 0.0730391, "id": 18 },
@@ -246,7 +246,8 @@
                         }
                     ]
                 }
-            }
+            },
+            "editor": { "selectedVertexId": 8 }
         },
         {
             "id": "magnitudeOp1",

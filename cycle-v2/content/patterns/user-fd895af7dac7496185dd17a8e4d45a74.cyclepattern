@@ -1,0 +1,1 @@
+{"version": 1, "id": "user-fd895af7dac7496185dd17a8e4d45a74", "name": "ohyeah", "tag": "Sustained", "tags": ["Sustained", "Ambient"], "sequence": {"durationSeconds": 12.0, "tempoBpm": 120.0, "notes": [{"pitch": 43, "velocity": 80, "startSeconds": 0.0, "durationSeconds": 11.875}], "controls": [{"controller": 1, "value": 0, "timeSeconds": 0.0}]}}
