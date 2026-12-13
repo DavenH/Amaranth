@@ -66,15 +66,7 @@
             "kind": "unison",
             "definitionVersion": 1,
             "position": { "x": 479.63251, "y": 465.19171 },
-            "parameters": {
-                "enabled": true,
-                "mode": "group",
-                "order": 8,
-                "width": 18.941337870000002,
-                "panSpread": 0.992,
-                "phase": 0.412,
-                "jitter": 0.676
-            },
+            "parameters": { "enabled": true, "mode": "group", "order": 8, "width": 18.94133787, "panSpread": 0.992, "phase": 0.412, "jitter": 0.676 },
             "model": {
                 "schema": "unisonVoices",
                 "version": 1,
@@ -98,7 +90,7 @@
                 "phaseMode": "absolute",
                 "polarity": "bipolar",
                 "yellow": 0.5,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "primaryAxis": "yellow",
                 "link.yellow": true,
@@ -188,7 +180,7 @@
                 "phaseMode": "absolute",
                 "polarity": "bipolar",
                 "yellow": 0.5,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "primaryAxis": "yellow",
                 "link.yellow": true,
@@ -288,7 +280,7 @@
                 "phaseMode": "absolute",
                 "polarity": "unipolar",
                 "yellow": 0.5,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "primaryAxis": "yellow",
                 "link.yellow": true,
@@ -388,7 +380,7 @@
                 "phaseMode": "absolute",
                 "polarity": "unipolar",
                 "yellow": 0.5,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "primaryAxis": "yellow",
                 "link.yellow": true,
@@ -469,7 +461,7 @@
                 "phaseMode": "absolute",
                 "polarity": "unipolar",
                 "yellow": 0.5,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "primaryAxis": "yellow",
                 "link.yellow": true,
@@ -570,18 +562,18 @@
                 "purpose": "volume",
                 "logarithmic": false,
                 "declick": true,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "level": 1.0
             },
             "model": {
                 "schema": "envelope",
                 "version": 2,
-                "revision": 2,
+                "revision": 3,
                 "state": {
                     "version": 2,
                     "type": "envelope",
-                    "revision": 2,
+                    "revision": 3,
                     "mesh": {
                         "name": "Mesh",
                         "mainMesh": {
@@ -661,7 +653,7 @@
                         "sustainIndices": [ 2 ]
                     },
                     "logarithmic": false,
-                    "red": 0.5,
+                    "red": 0.26168,
                     "blue": 0.5,
                     "cubeIds": [ 1, 2, 3, 4, 5 ],
                     "nextCubeIdentity": 6
@@ -680,18 +672,18 @@
                 "purpose": "pitch",
                 "logarithmic": false,
                 "declick": false,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "level": 1.0
             },
             "model": {
                 "schema": "envelope",
                 "version": 2,
-                "revision": 2,
+                "revision": 3,
                 "state": {
                     "version": 2,
                     "type": "envelope",
-                    "revision": 2,
+                    "revision": 3,
                     "mesh": {
                         "name": "Mesh",
                         "mainMesh": {
@@ -732,7 +724,7 @@
                         "sustainIndices": [ 1 ]
                     },
                     "logarithmic": false,
-                    "red": 0.5,
+                    "red": 0.26168,
                     "blue": 0.5,
                     "cubeIds": [ 1, 2 ],
                     "nextCubeIdentity": 3
@@ -751,18 +743,18 @@
                 "purpose": "scratch",
                 "logarithmic": false,
                 "declick": false,
-                "red": 0.5,
+                "red": 0.261682242,
                 "blue": 0.5,
                 "level": 1.0
             },
             "model": {
                 "schema": "envelope",
                 "version": 2,
-                "revision": 2,
+                "revision": 3,
                 "state": {
                     "version": 2,
                     "type": "envelope",
-                    "revision": 2,
+                    "revision": 3,
                     "mesh": {
                         "name": "ScratchMesh0",
                         "mainMesh": {
@@ -816,7 +808,7 @@
                         "sustainIndices": [ 2 ]
                     },
                     "logarithmic": false,
-                    "red": 0.5,
+                    "red": 0.26168,
                     "blue": 0.5,
                     "cubeIds": [ 1, 2, 3 ],
                     "nextCubeIdentity": 4

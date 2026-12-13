@@ -66,15 +66,7 @@
             "kind": "unison",
             "definitionVersion": 1,
             "position": { "x": 309.92194, "y": 542.07104 },
-            "parameters": {
-                "enabled": true,
-                "mode": "group",
-                "order": 10,
-                "width": 21.559999999999999,
-                "panSpread": 1.0,
-                "phase": 0.952000022,
-                "jitter": 0.676
-            },
+            "parameters": { "enabled": true, "mode": "group", "order": 10, "width": 21.56, "panSpread": 1.0, "phase": 0.952000022, "jitter": 0.676 },
             "model": {
                 "schema": "unisonVoices",
                 "version": 1,
@@ -98,7 +90,7 @@
                 "phaseMode": "absolute",
                 "polarity": "bipolar",
                 "yellow": 0.5,
-                "red": 0.5,
+                "red": 0.368,
                 "blue": 0.5,
                 "primaryAxis": "yellow",
                 "link.yellow": true,

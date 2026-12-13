@@ -1,6 +1,7 @@
 {
     "format": "cycle-v2-graph",
-    "formatVersion": 7,
+    "formatVersion": 9,
+    "unisonWidthLayoutVersion": 1,
     "nodes": [
         {
             "id": "voice",
@@ -8,10 +9,13 @@
             "definitionVersion": 1,
             "position": { "x": 441.30103, "y": 387.0 },
             "parameters": {
-                "octave": 1,
+                "octave": 0,
                 "voiceLength": 0.485294118,
                 "pitch": 0.0,
+                "noteMode": "polyphonic",
                 "portamento": false,
+                "portamentoSeconds": 0.06,
+                "envelopeModulation": "latched",
                 "pitchIndependentSpectralControl": true,
                 "oversampling": "1x",
                 "controlInterval": "64"
@@ -31,7 +35,16 @@
                 "redConstant": 0.5,
                 "blueSource": "inverseVelocity",
                 "blueController": 1,
-                "blueConstant": 0.5
+                "blueConstant": 0.5,
+                "envelopeYellowSource": "unmapped",
+                "envelopeYellowController": 1,
+                "envelopeYellowConstant": 0.5,
+                "envelopeRedSource": "keyScale",
+                "envelopeRedController": 1,
+                "envelopeRedConstant": 0.5,
+                "envelopeBlueSource": "inverseVelocity",
+                "envelopeBlueController": 1,
+                "envelopeBlueConstant": 0.5
             }
         },
         {
@@ -54,6 +67,7 @@
             "definitionVersion": 1,
             "position": { "x": 940.0011, "y": 886.0 },
             "parameters": {
+                "dimensionCount": 3,
                 "enabled": true,
                 "gain": 0.5,
                 "range": 0.5,
@@ -182,6 +196,7 @@
                 "outputs": { "out": "bottom" }
             },
             "parameters": {
+                "dimensionCount": 3,
                 "enabled": true,
                 "gain": 0.5,
                 "range": 0.5,
@@ -281,6 +296,7 @@
                 "outputs": { "out": "bottom" }
             },
             "parameters": {
+                "dimensionCount": 3,
                 "enabled": false,
                 "gain": 0.5,
                 "range": 0.575,
@@ -367,6 +383,7 @@
                 "outputs": { "out": "top" }
             },
             "parameters": {
+                "dimensionCount": 3,
                 "enabled": true,
                 "gain": 0.5,
                 "range": 0.4,
@@ -447,6 +464,7 @@
                 "outputs": { "out": "top" }
             },
             "parameters": {
+                "dimensionCount": 3,
                 "enabled": true,
                 "gain": 0.5,
                 "range": 0.425,
@@ -523,15 +541,25 @@
             "kind": "envelope",
             "definitionVersion": 1,
             "position": { "x": 2295.65674, "y": 523.0 },
-            "parameters": { "enabled": true, "purpose": "volume", "logarithmic": false, "declick": false, "red": 0.037, "blue": 0.5, "level": 1.0 },
+            "parameters": {
+                "dimensionCount": 2,
+                "yellow": 0.0,
+                "enabled": true,
+                "purpose": "volume",
+                "logarithmic": false,
+                "declick": false,
+                "red": 0.037,
+                "blue": 0.5,
+                "level": 1.0
+            },
             "model": {
                 "schema": "envelope",
                 "version": 2,
-                "revision": 6,
+                "revision": 7,
                 "state": {
                     "version": 2,
                     "type": "envelope",
-                    "revision": 6,
+                    "revision": 7,
                     "mesh": {
                         "name": "Mesh",
                         "mainMesh": {
@@ -550,58 +578,58 @@
                                 { "time": 0.0, "phase": 0.00029461106, "amp": 0.40330768, "key": 0.0, "mod": 1.0, "weight": 0.67709035, "id": 9 },
                                 { "time": 0.0, "phase": 0.00027458067, "amp": 0.7245679, "key": 1.0, "mod": 0.0, "weight": 0.33831716, "id": 10 },
                                 { "time": 0.0, "phase": 0.00024480518, "amp": 0.5340504, "key": 1.0, "mod": 1.0, "weight": 0.67709035, "id": 11 },
-                                { "time": 1.0, "phase": 0.050077315, "amp": 0.85419756, "key": 0.0, "mod": 0.0, "weight": 0.33831716, "id": 12 },
-                                { "time": 1.0, "phase": 0.050170384, "amp": 0.4809938, "key": 0.0, "mod": 1.0, "weight": 0.67709035, "id": 13 },
-                                { "time": 1.0, "phase": 0.050073575, "amp": 0.7245679, "key": 1.0, "mod": 0.0, "weight": 0.33831716, "id": 14 },
-                                { "time": 1.0, "phase": 0.050120577, "amp": 0.61173654, "key": 1.0, "mod": 1.0, "weight": 0.67709035, "id": 15 },
+                                { "time": 1.0, "phase": 0.00027832127, "amp": 0.85419756, "key": 0.0, "mod": 0.0, "weight": 0.33831716, "id": 12 },
+                                { "time": 1.0, "phase": 0.00029461106, "amp": 0.40330768, "key": 0.0, "mod": 1.0, "weight": 0.67709035, "id": 13 },
+                                { "time": 1.0, "phase": 0.00027458067, "amp": 0.7245679, "key": 1.0, "mod": 0.0, "weight": 0.33831716, "id": 14 },
+                                { "time": 1.0, "phase": 0.00024480518, "amp": 0.5340504, "key": 1.0, "mod": 1.0, "weight": 0.67709035, "id": 15 },
                                 { "time": 0.0, "phase": 0.00053593045, "amp": 0.57064766, "key": 0.0, "mod": 0.0, "weight": 0.6905379, "id": 16 },
                                 { "time": 0.0, "phase": 0.004605037, "amp": 0.50168216, "key": 0.0, "mod": 1.0, "weight": 0.6905379, "id": 17 },
                                 { "time": 0.0, "phase": 0.0004765779, "amp": 0.43063995, "key": 1.0, "mod": 0.0, "weight": 0.6905379, "id": 18 },
                                 { "time": 0.0, "phase": 0.0010907812, "amp": 0.53408825, "key": 1.0, "mod": 1.0, "weight": 0.6905379, "id": 19 },
-                                { "time": 1.0, "phase": 0.6970669, "amp": 0.7535045, "key": 0.0, "mod": 0.0, "weight": 0.3, "id": 20 },
-                                { "time": 1.0, "phase": 0.70090544, "amp": 0.743652, "key": 0.0, "mod": 1.0, "weight": 0.3, "id": 21 },
-                                { "time": 1.0, "phase": 0.69700813, "amp": 0.6080326, "key": 1.0, "mod": 0.0, "weight": 0.3, "id": 22 },
-                                { "time": 1.0, "phase": 0.697392, "amp": 0.77059376, "key": 1.0, "mod": 1.0, "weight": 0.3, "id": 23 },
+                                { "time": 1.0, "phase": 0.00053593045, "amp": 0.57064766, "key": 0.0, "mod": 0.0, "weight": 0.6905379, "id": 20 },
+                                { "time": 1.0, "phase": 0.004605037, "amp": 0.50168216, "key": 0.0, "mod": 1.0, "weight": 0.6905379, "id": 21 },
+                                { "time": 1.0, "phase": 0.0004765779, "amp": 0.43063995, "key": 1.0, "mod": 0.0, "weight": 0.6905379, "id": 22 },
+                                { "time": 1.0, "phase": 0.0010907812, "amp": 0.53408825, "key": 1.0, "mod": 1.0, "weight": 0.6905379, "id": 23 },
                                 { "time": 0.0, "phase": 0.99790585, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 24 },
                                 { "time": 0.0, "phase": 0.99790585, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 25 },
                                 { "time": 0.0, "phase": 0.48693433, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 26 },
                                 { "time": 0.0, "phase": 0.48693433, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 27 },
-                                { "time": 1.0, "phase": 0.99690586, "amp": 0.61248, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 28 },
-                                { "time": 1.0, "phase": 0.99690586, "amp": 0.61248, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 29 },
-                                { "time": 1.0, "phase": 0.48117623, "amp": 0.5090321, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 30 },
-                                { "time": 1.0, "phase": 0.48117623, "amp": 0.5090321, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 31 },
+                                { "time": 1.0, "phase": 0.99790585, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 28 },
+                                { "time": 1.0, "phase": 0.99790585, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 29 },
+                                { "time": 1.0, "phase": 0.48693433, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 30 },
+                                { "time": 1.0, "phase": 0.48693433, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 31 },
                                 { "time": 0.0, "phase": 0.34291902, "amp": 0.17903343, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 32 },
                                 { "time": 0.0, "phase": 0.33140257, "amp": 0.016256496, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 33 },
                                 { "time": 0.0, "phase": 0.061972268, "amp": 0.04145076, "key": 1.0, "mod": 0.0, "weight": 0.3215636, "id": 34 },
                                 { "time": 0.0, "phase": 0.050455935, "amp": 0.04145076, "key": 1.0, "mod": 1.0, "weight": 0.3215636, "id": 35 },
-                                { "time": 1.0, "phase": 0.78946495, "amp": 0.12398389, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 36 },
-                                { "time": 1.0, "phase": 0.78946495, "amp": 0.12398389, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 37 },
-                                { "time": 1.0, "phase": 0.50902605, "amp": 0.04145076, "key": 1.0, "mod": 0.0, "weight": 0.3215636, "id": 38 },
-                                { "time": 1.0, "phase": 0.50902605, "amp": 0.04145076, "key": 1.0, "mod": 1.0, "weight": 0.3215636, "id": 39 },
+                                { "time": 1.0, "phase": 0.34291902, "amp": 0.17903343, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 36 },
+                                { "time": 1.0, "phase": 0.33140257, "amp": 0.016256496, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 37 },
+                                { "time": 1.0, "phase": 0.061972268, "amp": 0.04145076, "key": 1.0, "mod": 0.0, "weight": 0.3215636, "id": 38 },
+                                { "time": 1.0, "phase": 0.050455935, "amp": 0.04145076, "key": 1.0, "mod": 1.0, "weight": 0.3215636, "id": 39 },
                                 { "time": 0.0, "phase": 1.0503601, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 40 },
                                 { "time": 0.0, "phase": 1.0503601, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 41 },
                                 { "time": 0.0, "phase": 0.53938866, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 42 },
                                 { "time": 0.0, "phase": 0.53938866, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 43 },
-                                { "time": 1.0, "phase": 1.0493602, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 44 },
-                                { "time": 1.0, "phase": 1.0493602, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 45 },
-                                { "time": 1.0, "phase": 0.5336306, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 46 },
-                                { "time": 1.0, "phase": 0.5336306, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 47 },
+                                { "time": 1.0, "phase": 1.0503601, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 44 },
+                                { "time": 1.0, "phase": 1.0503601, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 45 },
+                                { "time": 1.0, "phase": 0.53938866, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 46 },
+                                { "time": 1.0, "phase": 0.53938866, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 47 },
                                 { "time": 0.0, "phase": 1.0101238, "amp": 0.037037037, "key": 0.0, "mod": 0.0, "weight": 0.0019607842, "id": 48 },
                                 { "time": 0.0, "phase": 1.0101238, "amp": 0.037037037, "key": 0.0, "mod": 1.0, "weight": 0.0019607842, "id": 49 },
                                 { "time": 0.0, "phase": 0.4991523, "amp": 0.037037037, "key": 1.0, "mod": 0.0, "weight": 0.0019607842, "id": 50 },
                                 { "time": 0.0, "phase": 0.4991523, "amp": 0.037037037, "key": 1.0, "mod": 1.0, "weight": 0.0019607842, "id": 51 },
-                                { "time": 1.0, "phase": 1.0091239, "amp": 0.037037037, "key": 0.0, "mod": 0.0, "weight": 0.0019607842, "id": 52 },
-                                { "time": 1.0, "phase": 1.0091239, "amp": 0.037037037, "key": 0.0, "mod": 1.0, "weight": 0.0019607842, "id": 53 },
-                                { "time": 1.0, "phase": 0.4933943, "amp": 0.037037037, "key": 1.0, "mod": 0.0, "weight": 0.0019607842, "id": 54 },
-                                { "time": 1.0, "phase": 0.4933943, "amp": 0.037037037, "key": 1.0, "mod": 1.0, "weight": 0.0019607842, "id": 55 },
+                                { "time": 1.0, "phase": 1.0101238, "amp": 0.037037037, "key": 0.0, "mod": 0.0, "weight": 0.0019607842, "id": 52 },
+                                { "time": 1.0, "phase": 1.0101238, "amp": 0.037037037, "key": 0.0, "mod": 1.0, "weight": 0.0019607842, "id": 53 },
+                                { "time": 1.0, "phase": 0.4991523, "amp": 0.037037037, "key": 1.0, "mod": 0.0, "weight": 0.0019607842, "id": 54 },
+                                { "time": 1.0, "phase": 0.4991523, "amp": 0.037037037, "key": 1.0, "mod": 1.0, "weight": 0.0019607842, "id": 55 },
                                 { "time": 0.0, "phase": 0.000117918564, "amp": 0.1617037, "key": 0.0, "mod": 0.0, "weight": 0.9767925, "id": 56 },
                                 { "time": 0.0, "phase": 0.00014191023, "amp": 0.14318514, "key": 0.0, "mod": 1.0, "weight": 0.9767925, "id": 57 },
                                 { "time": 0.0, "phase": 0.00011997591, "amp": 0.10871607, "key": 1.0, "mod": 0.0, "weight": 0.9767925, "id": 58 },
                                 { "time": 0.0, "phase": 0.00010084441, "amp": 0.10871607, "key": 1.0, "mod": 1.0, "weight": 0.9767925, "id": 59 },
-                                { "time": 1.0, "phase": 0.04685606, "amp": 0.21725923, "key": 0.0, "mod": 0.0, "weight": 0.9767925, "id": 60 },
-                                { "time": 1.0, "phase": 0.04695193, "amp": 0.19874072, "key": 0.0, "mod": 1.0, "weight": 0.9767925, "id": 61 },
-                                { "time": 1.0, "phase": 0.046858117, "amp": 0.14935803, "key": 1.0, "mod": 0.0, "weight": 0.9767925, "id": 62 },
-                                { "time": 1.0, "phase": 0.046910863, "amp": 0.13083948, "key": 1.0, "mod": 1.0, "weight": 0.9767925, "id": 63 }
+                                { "time": 1.0, "phase": 0.000117918564, "amp": 0.1617037, "key": 0.0, "mod": 0.0, "weight": 0.9767925, "id": 60 },
+                                { "time": 1.0, "phase": 0.00014191023, "amp": 0.14318514, "key": 0.0, "mod": 1.0, "weight": 0.9767925, "id": 61 },
+                                { "time": 1.0, "phase": 0.00011997591, "amp": 0.10871607, "key": 1.0, "mod": 0.0, "weight": 0.9767925, "id": 62 },
+                                { "time": 1.0, "phase": 0.00010084441, "amp": 0.10871607, "key": 1.0, "mod": 1.0, "weight": 0.9767925, "id": 63 }
                             ],
                             "cubes": [
                                 {
@@ -652,7 +680,8 @@
                     "logarithmic": false,
                     "red": 0.037,
                     "blue": 0.5,
-                    "cubeIds": [ 1, 2, 3, 4, 5, 6, 7, 8 ]
+                    "cubeIds": [ 1, 2, 3, 4, 5, 6, 7, 8 ],
+                    "nextCubeIdentity": 9
                 }
             },
             "editor": { "selectedCubeId": 8 }
@@ -662,20 +691,30 @@
             "kind": "envelope",
             "definitionVersion": 1,
             "position": { "x": 60.10101, "y": 568.12268 },
-            "parameters": { "enabled": true, "purpose": "scratch", "logarithmic": false, "declick": false, "red": 0.037383176, "blue": 0.5, "level": 1.0 },
+            "parameters": {
+                "dimensionCount": 2,
+                "yellow": 0.0,
+                "enabled": true,
+                "purpose": "scratch",
+                "logarithmic": false,
+                "declick": false,
+                "red": 0.037383176,
+                "blue": 0.5,
+                "level": 1.0
+            },
             "model": {
                 "schema": "envelope",
                 "version": 2,
-                "revision": 2,
+                "revision": 3,
                 "state": {
                     "version": 2,
                     "type": "envelope",
-                    "revision": 2,
+                    "revision": 3,
                     "mesh": {
                         "name": "ScratchMesh0",
                         "mainMesh": {
                             "name": "ScratchMesh0",
-                            "version": 1,
+                            "version": 2,
                             "vertices": [
                                 { "time": 0.0, "phase": 0.0, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 0 },
                                 { "time": 0.0, "phase": 0.0, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 1 },
@@ -697,18 +736,18 @@
                                 { "time": 0.0, "phase": 0.40707815, "amp": 0.8423646, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 17 },
                                 { "time": 0.0, "phase": 0.40707815, "amp": 0.8423646, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 18 },
                                 { "time": 0.0, "phase": 0.40707815, "amp": 0.8423646, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 19 },
-                                { "time": 1.0, "phase": 0.20670287, "amp": 0.6896552, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 20 },
-                                { "time": 1.0, "phase": 0.20670287, "amp": 0.6896552, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 21 },
-                                { "time": 1.0, "phase": 0.20670287, "amp": 0.6896552, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 22 },
-                                { "time": 1.0, "phase": 0.20670287, "amp": 0.6896552, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 23 },
+                                { "time": 1.0, "phase": 0.40707815, "amp": 0.8423646, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 20 },
+                                { "time": 1.0, "phase": 0.40707815, "amp": 0.8423646, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 21 },
+                                { "time": 1.0, "phase": 0.40707815, "amp": 0.8423646, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 22 },
+                                { "time": 1.0, "phase": 0.40707815, "amp": 0.8423646, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 23 },
                                 { "time": 0.0, "phase": 0.1729555, "amp": 0.45812806, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 24 },
                                 { "time": 0.0, "phase": 0.1729555, "amp": 0.45812806, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 25 },
                                 { "time": 0.0, "phase": 0.1729555, "amp": 0.45812806, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 26 },
                                 { "time": 0.0, "phase": 0.1729555, "amp": 0.45812806, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 27 },
-                                { "time": 1.0, "phase": 0.042184263, "amp": 0.33004925, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 28 },
-                                { "time": 1.0, "phase": 0.042184263, "amp": 0.33004925, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 29 },
-                                { "time": 1.0, "phase": 0.042184263, "amp": 0.33004925, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 30 },
-                                { "time": 1.0, "phase": 0.042184263, "amp": 0.33004925, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 31 }
+                                { "time": 1.0, "phase": 0.1729555, "amp": 0.45812806, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 28 },
+                                { "time": 1.0, "phase": 0.1729555, "amp": 0.45812806, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 29 },
+                                { "time": 1.0, "phase": 0.1729555, "amp": 0.45812806, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 30 },
+                                { "time": 1.0, "phase": 0.1729555, "amp": 0.45812806, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 31 }
                             ],
                             "cubes": [
                                 {
@@ -739,7 +778,8 @@
                     "logarithmic": false,
                     "red": 0.03738,
                     "blue": 0.5,
-                    "cubeIds": [ 1, 2, 3, 4 ]
+                    "cubeIds": [ 1, 2, 3, 4 ],
+                    "nextCubeIdentity": 5
                 }
             }
         },

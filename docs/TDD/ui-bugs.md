@@ -1499,3 +1499,14 @@ and reproduced all three failures before the Spy display-gain change. Evidence:
 .context/spy-clarity/exact-baseline-tests.log. Explicit-style display-gain and
 spectral mapping coverage is verified separately; no unrelated material-default
 change was added.
+
+
+## P3: Saved PWM Lead reproduction has an unterminated voice path
+
+Kelowna-v1's existing `cycle-v2/content/presets/test/pwm-lead-broken.cyclegraph`
+was preserved while integrating local preset edits on 2026-12-13. The built
+`CycleV2GraphMigrator <fixture> /tmp/pwm-lead-validation.cyclegraph` rejects it
+with `Voice audio path does not terminate at Voice Output`. This is the saved
+broken reproduction, outside the top-level factory browser; the regular changed
+presets validate successfully. Berlin's merge evidence is in
+`.context/kelowna-preset-merge/validation.json`.
