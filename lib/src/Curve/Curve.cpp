@@ -172,6 +172,26 @@ void Curve::setResIndex(int index) {
     resIndex = index;
 }
 
+namespace {
+    struct CurveletTransform {
+        float xx;
+        float xy;
+        float yx;
+        float yy;
+
+        CurveletTransform scaled(float weight) const {
+            return { xx * weight, xy * weight, yx * weight, yy * weight };
+        }
+
+        void accumulate(float u, float v, float& x, float& y) const {
+            x += u * xx;
+            y += u * yx;
+            x += v * xy;
+            y += v * yy;
+        }
+    };
+}
+
 void Curve::recalculateCurve() {
     // the curve uses a time-guide, so no need for transform array
     if (b.padAfter || b.padBefore) {
@@ -225,39 +245,32 @@ void Curve::recalculateCurve() {
     distbi = std::sqrt(distbi);
     tp.scaleY = distbi;
 
-    int res  = resolution >> resIndex;
-    float ma = tp.scaleX * tp.cosrot;
-    float mc = tp.scaleX * tp.sinrot * -1;
-    float mb = tp.ypole * (tp.cosrot * tp.shear + tp.sinrot * tp.scaleY);
-    float md = tp.ypole * (-tp.sinrot * tp.shear + tp.cosrot * tp.scaleY);
+    const CurveletTransform transform {
+        tp.scaleX * tp.cosrot,
+        tp.ypole * (tp.cosrot * tp.shear + tp.sinrot * tp.scaleY),
+        tp.scaleX * tp.sinrot * -1,
+        tp.ypole * (-tp.sinrot * tp.shear + tp.cosrot * tp.scaleY)
+    };
+    const int res = resolution >> resIndex;
+    const float alpha = interpolate ? 1.f - (tableCurvePos - tableCurveIdx) : 1.f;
+    const float* current = table[resIndex][tableCurveIdx];
+    const float* next = tableCurveIdx < numCurvelets - 1 && alpha < 1.f
+            ? table[resIndex][tableCurveIdx + 1] : nullptr;
 
-    // res  clk
-    // 0    900
-    // 1    836
-    // 2    833
-    float alpha = interpolate ? 1 - (tableCurvePos - tableCurveIdx) : 1.f;
-    bool actuallyShouldInterpolate = tableCurveIdx < numCurvelets - 1 && alpha < 1.f;
-    float* t  = table[resIndex][tableCurveIdx];
-    float* t2 = actuallyShouldInterpolate ? table[resIndex][tableCurveIdx + 1] : nullptr;
-    Buffer tx(transformX, res);
-    Buffer ty(transformY, res);
-
-    tx.set(a.x);
-    VecOps::addProd(t,       ma * alpha, transformX, res);
-    VecOps::addProd(t + res, mb * alpha, transformX, res);
-
-    if (actuallyShouldInterpolate) {
-        VecOps::addProd(t2,       ma * (1 - alpha), transformX, res);
-        VecOps::addProd(t2 + res, mb * (1 - alpha), transformX, res);
-    }
-
-    ty.set(a.y);
-    VecOps::addProd(t,       mc * alpha, transformY, res);
-    VecOps::addProd(t + res, md * alpha, transformY, res);
-
-    if (actuallyShouldInterpolate) {
-        VecOps::addProd(t2,       mc * (1 - alpha), transformY, res);
-        VecOps::addProd(t2 + res, md * (1 - alpha), transformY, res);
+    // Keep the origin loop-invariant so both coordinates vectorize in one pass.
+    const float originX = a.x;
+    const float originY = a.y;
+    const auto currentTransform = transform.scaled(alpha);
+    const auto nextTransform = transform.scaled(1.f - alpha);
+    for (int i = 0; i < res; ++i) {
+        float x = originX;
+        float y = originY;
+        currentTransform.accumulate(current[i], current[i + res], x, y);
+        if (next != nullptr) {
+            nextTransform.accumulate(next[i], next[i + res], x, y);
+        }
+        transformX[i] = x;
+        transformY[i] = y;
     }
 }
 

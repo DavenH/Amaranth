@@ -648,6 +648,54 @@ TEST_CASE("CurveWaveformPreparationPolicy prepares curves before waveform baking
     REQUIRE(std::isfinite(curves[1].transformY[0]));
 }
 
+TEST_CASE("Curve transforms preserve sheared geometry across table resolutions", "[meshrasterizer][waveform]") {
+    CurveTableScope curveTableScope;
+    Curve curve(
+            Intercept(0.125f, 0.25f),
+            Intercept(0.25f, 0.75f, nullptr, 0.25f),
+            Intercept(0.625f, 0.75f));
+
+    // A quarter of the sharpness range lands three quarters of the way to the next entry.
+    int lower = Curve::numCurvelets / 4 - 1;
+    float weight = 0.f;
+    SECTION("Use the lower entry when interpolation is off") {
+        curve.setShouldInterpolate(false);
+    }
+    SECTION("Blend adjacent entries") {
+        curve.setShouldInterpolate(true);
+        weight = 0.75f;
+    }
+    SECTION("Stop at the last entry") {
+        curve.setShouldInterpolate(true);
+        curve.b.shp = 1.f;
+        curve.update();
+        lower = Curve::numCurvelets - 1;
+    }
+
+    for (int level = 0; level < Curve::resolutions; ++level) {
+        curve.setResIndex(level);
+        curve.recalculateCurve();
+        const int size = Curve::resolution >> level;
+        const auto coordinate = [&](int index) {
+            const float value = Curve::table[level][lower][index];
+            if (weight == 0.f) {
+                return value;
+            }
+            return (1.f - weight) * value + weight * Curve::table[level][lower + 1][index];
+        };
+        for (int i = 0; i < size; ++i) {
+            CAPTURE(level, i);
+            const float u = coordinate(i);
+            const float v = coordinate(i + size);
+            // Project along the chord and the middle point's offset from its midpoint.
+            const float x = 0.125f + 0.5f * u - 0.125f * v;
+            const float y = 0.25f + 0.5f * u + 0.25f * v;
+            REQUIRE(curve.transformX[i] == Catch::Approx(x).margin(1e-6f));
+            REQUIRE(curve.transformY[i] == Catch::Approx(y).margin(1e-6f));
+        }
+    }
+}
+
 TEST_CASE("Curve snapshots preserve prepared interaction geometry", "[meshrasterizer][pipeline][snapshot]") {
     CurveTableScope curveTableScope;
     Curve source(
