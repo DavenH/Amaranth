@@ -7,6 +7,45 @@ In progress. The experimental Cycle V2 path is implemented behind the
 the default. Cycle 1 integration and the full shipping-quality interval and
 polyphony measurement matrix remain open, so this TDD is not complete.
 
+## Fixed-time Unison optimization
+
+The compositor calculates one wrapped lookup position per lane sample. It
+compares the active left and right samples whenever the runtime writes a
+frame. If both the previous and target frames have bit-identical channels,
+it interpolates once before applying the lane pans. Stereo transitions use
+independent channel values throughout the fade. Both paths keep the existing
+six-point Hermite polynomial and crossfade order.
+
+The runtime recalculates phase increments at block start, on changes to MIDI
+offsets or external pitch envelopes, and at each spectral frontier when the
+renderer owns the pitch envelope. MIDI and external envelope checks still run
+at audio rate. A four-lane test with overlapping pitch changes produces the
+same stereo samples in partitions of 1, 37, and 128 samples.
+
+### Release replay on Apple M3 Pro
+
+CycleBench compared 11 alternating pairs against `2a3352ed` at 48 kHz with
+eight voices and 256-sample blocks. Each run measured 128 blocks after 16
+warmups with telemetry off. Only the Unison order changed between Bright Lead
+variants. Times are median whole-graph microseconds per block.
+
+| Preset | Before | After | Time saved |
+| --- | ---: | ---: | ---: |
+| Bright Lead, 1 lane | 227.92 | 197.49 | 13.4% |
+| Bright Lead, 5 lanes | 401.32 | 264.23 | 34.2% |
+| Bright Lead, 10 lanes | 626.53 | 349.51 | 44.2% |
+| Acoustic 2 | 585.15 | 564.18 | 3.6% |
+| Saxophone 3 | 330.51 | 297.49 | 10.0% |
+| Padder, legacy control | 266.59 | 267.13 | -0.2% |
+
+All Bright Lead captures were sample-identical. Acoustic 2 and Saxophone 3
+showed the same replay variation on both builds, below the `1e-6` tolerance.
+Workload counts matched throughout. In the instrumented ten-lane run, lane
+rendering fell from 619 to 343 µs per block, including roughly 172 µs of
+recipe rendering on both builds. Each rendered 4,096 recipes and completed
+28,316 lane cycles. Realtime diagnostics reported zero allocations,
+deallocations, locks, or waits.
+
 ## Experimental Cycle V2 Implementation
 
 Implemented 2026-09-16:
@@ -23,9 +62,9 @@ Implemented 2026-09-16:
 - Each prepared runtime retains two frames and a precomputed transition table.
   Lane phase is continuous and lane-local; rendered frames remain shared across
   Unison lanes. The realtime path allocates and locks zero times after prepare.
-- `acoustic-high-control-rate.cyclegraph` is a copy of Acoustic with the flag
-  enabled and a 64-sample interval. The original Acoustic preset remains on its
-  256-sample legacy whole-cycle cadence.
+- The fixed-time tests use `acoustic-2.cyclegraph` with the flag enabled and
+  a 64-sample interval. It replaces the retired
+  `acoustic-high-control-rate.cyclegraph` fixture.
 - The expanded Voice Context properties expose the experimental flag beside
   the control interval. Spectral scratch and morph inputs resolve at each
   fixed-time frontier; time-source morph inputs resolve on cycle refresh. The

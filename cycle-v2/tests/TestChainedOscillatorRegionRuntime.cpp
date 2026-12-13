@@ -950,7 +950,7 @@ TEST_CASE("Pitch-independent spectral control updates a bass note within one cyc
         "[cycle-v2][runtime][oscillator-region][spectral-frame][fixed-time-control]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
     const auto compiled = GraphCompiler().compile(
-            loadOscillatorPresetGraph("acoustic-high-control-rate"));
+            loadOscillatorPresetGraph("acoustic-2"));
     REQUIRE(compiled.succeeded());
     REQUIRE(compiled.plan.voiceContexts.size() == 1);
     REQUIRE(compiled.plan.voiceContexts.front().pitchIndependentSpectralControl);
@@ -1098,7 +1098,7 @@ TEST_CASE("Pitch-independent spectral frame generation is shared across Unison l
         "[cycle-v2][runtime][oscillator-region][spectral-frame][fixed-time-control][unison]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
     const auto compiled = GraphCompiler().compile(
-            loadOscillatorPresetGraph("acoustic-high-control-rate"));
+            loadOscillatorPresetGraph("acoustic-2"));
     REQUIRE(compiled.succeeded());
     GraphExecutionPlan singlePlan = compiled.plan;
     GraphExecutionPlan unisonPlan = compiled.plan;
@@ -1121,6 +1121,65 @@ TEST_CASE("Pitch-independent spectral frame generation is shared across Unison l
     REQUIRE(single.frameRenderCount == 8);
     REQUIRE(unison.frameRenderCount == single.frameRenderCount);
     REQUIRE(unison.left != unison.right);
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
+TEST_CASE("Fixed-time Unison follows pitch changes between spectral frames",
+        "[cycle-v2][runtime][oscillator-region][fixed-time-control][unison]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const auto plan = loadFilterSawPlan();
+    REQUIRE(plan.oscillatorRegions.size() == 1);
+    CycleDsp::UnisonGroupConfiguration configuration;
+    configuration.order = 4;
+    configuration.detuneWidthCents = 18.f;
+    configuration.panSpread = 1.f;
+    const auto layout = CycleDsp::UnisonCore::makeGroupLayout(configuration);
+
+    constexpr int length = 128;
+    float offsets[length] {};
+    float envelope[length] {};
+    std::fill(envelope, envelope + length, 0.5f);
+    std::fill(offsets + 11, offsets + 49, 2.25f);
+    std::fill(envelope + 27, envelope + 85, 0.6f);
+
+    auto render = [&](int blockSize) {
+        SpectralOscillatorFrameRenderer renderer;
+        REQUIRE(renderer.prepare(plan, plan.oscillatorRegions.front(), 16384));
+        REQUIRE_FALSE(renderer.hasPitchEnvelope());
+        SpectralOscillatorRegionRuntime runtime;
+        REQUIRE(runtime.prepare(length, 4096, 16384, 44100.0, layout, 64, true));
+
+        std::array<std::array<float, length>, 2> output {};
+        AudioVoiceContext voice;
+        voice.oscillatorPitchOffsets = Buffer<float>(offsets, length);
+        PreparedOscillatorProcessContext context;
+        context.voice = &voice;
+        context.midiNote = 60;
+        context.velocity = 1.f;
+        context.timing.sampleRate = 44100.0;
+        context.blockFrameCount = length;
+        for (int start = 0; start < length; start += blockSize) {
+            const int count = std::min(blockSize, length - start);
+            context.voiceSampleStart = start;
+            context.blockSampleStart = start;
+            context.pitchEnvelope = Buffer<float>(envelope + start, count);
+            context.left = Buffer<float>(output[0].data() + start, count);
+            context.right = Buffer<float>(output[1].data() + start, count);
+            REQUIRE(runtime.process(context, renderer));
+        }
+        return output;
+    };
+
+    const auto reference = render(1);
+    REQUIRE(render(length) == reference);
+    REQUIRE(render(37) == reference);
+    std::fill(offsets, offsets + length, 0.f);
+    const auto envelopeOnly = render(length);
+    REQUIRE(envelopeOnly != reference);
+    std::fill(envelope, envelope + length, 0.5f);
+    REQUIRE(render(length) != envelopeOnly);
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif

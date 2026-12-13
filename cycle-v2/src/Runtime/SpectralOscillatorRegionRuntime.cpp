@@ -267,6 +267,7 @@ bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
     transitionStart = 0;
     if (pitchIndependentControl) {
         fixedTimeClock.reset();
+        compositor.setFrames(previousFrames, currentFrames, fixedFrameSize);
         for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
             lanes[(size_t) laneIndex].phaseCycles
                     = CycleDsp::CyclicFrameLaneRenderer::periodicLookupPhase(
@@ -315,65 +316,45 @@ bool SpectralOscillatorRegionRuntime::processFixedTime(
     const uint64_t renderStartedAt = context.performanceCounts == nullptr
             ? 0
             : AudioPerformanceMetrics::timestampMicroseconds();
+    const bool lanePitch = renderer.hasPitchEnvelope();
+    std::array<double, CycleDsp::maximumUnisonOrder> increments {};
+    double previousMidiPitch {};
+    float previousPitch {};
     uint64_t completedCycles = 0;
     for (int sampleIndex = 0; sampleIndex < left.size(); ++sampleIndex) {
         const uint64_t voiceSample = context.voiceSampleStart
                 + (uint64_t) sampleIndex;
-        if (fixedTimeClock.isFrontier(voiceSample)
-                && !renderFixedTimeFrontier(
-                        voiceSample,
-                        context,
-                        renderer)) {
+        const bool frontier = fixedTimeClock.isFrontier(voiceSample);
+        if (frontier && !renderFixedTimeFrontier(voiceSample, context, renderer)) {
             left.zero();
             right.zero();
             return false;
         }
 
-        const uint64_t transitionSample = voiceSample - transitionStart;
-        const int weightIndex = jmin(
-                controlIntervalSamples,
-                (int) transitionSample);
+        const double midiPitch = context.midiPitchAt(context.blockSampleStart + (size_t) sampleIndex);
+        const float pitch = lanePitch || context.pitchEnvelope.empty()
+                ? 0.5f
+                : context.pitchEnvelope[jmin(sampleIndex, context.pitchEnvelope.size() - 1)];
+        // Renderer envelopes advance only at frame frontiers. Host offsets can change every sample.
+        if (sampleIndex == 0 || midiPitch != previousMidiPitch
+                || pitch != previousPitch || (lanePitch && frontier)) {
+            for (int i = 0; i < layout.order; ++i) {
+                increments[(size_t) i] = CycleDsp::OscillatorLaneCore::angleDeltaForPitchUnit(
+                        midiPitch, layout[i].detuneCents,
+                        lanePitch ? renderer.pitchEnvelopeValue(i) : pitch, sampleRate);
+            }
+            previousMidiPitch = midiPitch;
+            previousPitch = pitch;
+        }
+
+        const int weightIndex = jmin(controlIntervalSamples, (int) (voiceSample - transitionStart));
         const float targetWeight = transitionWeights[weightIndex];
         for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
             auto& lane = lanes[(size_t) laneIndex];
-            const int pitchIndex = context.pitchEnvelope.empty()
-                    ? 0
-                    : jlimit(
-                            0,
-                            context.pitchEnvelope.size() - 1,
-                            sampleIndex);
-            float pitch = 0.5f;
-            if (renderer.hasPitchEnvelope()) {
-                pitch = renderer.pitchEnvelopeValue(laneIndex);
-            } else if (!context.pitchEnvelope.empty()) {
-                pitch = context.pitchEnvelope[pitchIndex];
-            }
-            const double angleDelta =
-                    CycleDsp::OscillatorLaneCore::angleDeltaForPitchUnit(
-                            context.midiPitchAt(context.blockSampleStart + (size_t) sampleIndex),
-                            layout[laneIndex].detuneCents,
-                            pitch,
-                            sampleRate);
-
-            const float leftSample =
-                    CycleDsp::FixedTimeCyclicFrameCompositor::compose({
-                            previousFrames[0].withSize(fixedFrameSize),
-                            currentFrames[0].withSize(fixedFrameSize),
-                            lane.phaseCycles,
-                            targetWeight
-                    });
-            const float rightSample =
-                    CycleDsp::FixedTimeCyclicFrameCompositor::compose({
-                            previousFrames[1].withSize(fixedFrameSize),
-                            currentFrames[1].withSize(fixedFrameSize),
-                            lane.phaseCycles,
-                            targetWeight
-                    });
-            left[sampleIndex] += leftSample
-                    * level * leftPans[(size_t) laneIndex];
-            right[sampleIndex] += rightSample
-                    * level * rightPans[(size_t) laneIndex];
-            lane.phaseCycles += angleDelta;
+            const auto stereo = compositor.composeStereo(lane.phaseCycles, targetWeight);
+            left[sampleIndex] += stereo[0] * level * leftPans[(size_t) laneIndex];
+            right[sampleIndex] += stereo[1] * level * rightPans[(size_t) laneIndex];
+            lane.phaseCycles += increments[(size_t) laneIndex];
             if (lane.phaseCycles >= 1.0) {
                 lane.phaseCycles -= 1.0;
                 ++lane.cycleCount;
@@ -435,6 +416,7 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
 
     lastSharedFrameFrontier = frontier;
     transitionStart = frontier;
+    compositor.setFrames(previousFrames, currentFrames, fixedFrameSize);
     fixedTimeClock.advance();
     return true;
 }

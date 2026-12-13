@@ -296,6 +296,35 @@ TEST_CASE("Fixed-time cyclic frame composition samples both frames at one phase"
     }) == Catch::Approx(0.f).margin(1.0e-6f));
 }
 
+TEST_CASE("Fixed-time stereo transitions match independent channel sampling",
+        "[cycle-dsp][oscillator-lane][fixed-time-control][parity]") {
+    float left[] { 0.f, 1.f, 0.f, -1.f, 0.f, 0.5f, -1.f, 0.f, 2.f };
+    float right[] { 0.f, 1.f, 0.f, -1.f, 0.f, 0.5f, -1.f, 0.f, 3.f };
+    float nextLeft[] { 1.f, -1.f, 0.f, 1.f, 0.f, 1.f, 0.f, -1.f };
+    float nextRight[] { 1.f, -1.f, 0.f, 1.f, 0.f, 1.f, 0.f, -1.f };
+    const std::array previous { Buffer<float>(left, 9), Buffer<float>(right, 9) };
+    const std::array target { Buffer<float>(nextLeft, 8), Buffer<float>(nextRight, 8) };
+    CycleDsp::FixedTimeCyclicFrameCompositor compositor;
+    for (int channels = 0; channels < 4; ++channels) {
+        right[7] = (channels & 1) ? 1.f : 0.f;
+        nextRight[0] = (channels & 2) ? -1.f : 1.f;
+        compositor.setFrames(previous, target, 8);
+        for (const double phase : { 0.0, 0.03125, 0.25, 0.875, 0.9375, 0.9999, 1.0 }) {
+            for (const float weight : { 0.f, 0.375f, 1.f }) {
+                const auto stereo = compositor.composeStereo(phase, weight);
+                for (size_t channel = 0; channel < 2; ++channel) {
+                    REQUIRE(stereo[channel] == CycleDsp::FixedTimeCyclicFrameCompositor::compose({
+                            previous[channel].withSize(8), target[channel], phase, weight }));
+                }
+            }
+        }
+    }
+
+    compositor.setFrames(previous, target, 16);
+    const std::array silence { 0.f, 0.f };
+    REQUIRE(compositor.composeStereo(0.125, 0.5f) == silence);
+}
+
 TEST_CASE("Fixed-time Unison lookup matches the legacy rotated static frame",
         "[cycle-dsp][oscillator-lane][fixed-time-control][unison][parity]") {
     constexpr int frameSize = 32;
