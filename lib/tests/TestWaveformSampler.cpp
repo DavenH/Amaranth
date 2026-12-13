@@ -140,6 +140,35 @@ TEST_CASE("Invalid interval batches clear all output even after a valid prefix",
     }
 }
 
+TEST_CASE("Uniform sampling crosses clustered knots and carries phase across blocks",
+        "[rasterization][sampling]") {
+    float x[] { -0.25f, 0.f, 0.25f, 0.25f, 0.26f, 0.28f, 0.5f, 1.f };
+    float y[] { -1.f, 0.f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f };
+    float slopes[] { 4.f, 4.f, 0.f, 100.f, 50.f, 0.f, 2.f };
+    Rasterization::WaveformBuffers waveform {
+        { x, 8 }, { y, 8 }, {}, { slopes, 7 }, {}, 5, 7
+    };
+
+    using Rasterization::WaveformSampler;
+    float output[9] {};
+    const double phase = WaveformSampler::sampleWithInterval(
+            waveform, { output, 4 }, 0.125, -0.125);
+    REQUIRE(phase == 0.375);
+    const double wrapped = WaveformSampler::sampleWithInterval(
+            waveform, { output + 4, 5 }, 0.125, phase);
+    REQUIRE(wrapped == 0.0);
+    const float expected[] { -0.5f, 0.f, 0.5f, 2.f, 4.f, 5.f, 5.25f, 5.5f, 5.75f };
+    for (int i = 0; i < 9; ++i) {
+        CAPTURE(i);
+        REQUIRE(output[i] == expected[i]);
+    }
+
+    // The phase rounds to the knot in float, but still belongs to its left segment.
+    const double justBefore = std::nextafter(0.25, 0.0);
+    WaveformSampler::sampleWithInterval(waveform, { output, 1 }, 0.125, justBefore);
+    REQUIRE(output[0] == 1.f);
+}
+
 TEST_CASE("Waveform bulk sampling fails safely and consistently", "[rasterization][sampling]") {
     LinearWaveform linear;
     ScopedAlloc<float> memory(9);

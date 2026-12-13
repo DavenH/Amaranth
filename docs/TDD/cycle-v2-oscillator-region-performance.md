@@ -9,6 +9,30 @@ attribution slices remain implemented. Speculative topology and direct-sampling
 changes are explicitly deferred below; no chained wall-time improvement is
 claimed beyond capture variability.
 
+## Uniform waveform sampling
+
+In the African Horn eight-voice profile at `c001b2d4`, uniform sampling
+accounted for 2,754 of 12,020 samples. About 60% of adjacent output samples
+stayed in the same segment and 24% crossed one knot. Keep the next knot in
+the cursor and handle the first crossing separately. On captured African
+Horn waveforms a loop that cached the knot alone took 1.96 ns per sample.
+Handling the first crossing separately took 1.82 ns. The cursor still checks
+every crossed knot and accumulates phase in the caller's precision.
+
+On an M3 Pro at 48 kHz, 15 paired instrumented replays reduced median
+sampling time from 29.65 to 25.20 µs per 256-sample block with 8,518 calls
+and 2,626,298 waveform segments per replay. Across two independent sets
+of 15 and 21 uninstrumented pairs the whole graph improved in 29 pairs.
+The pooled medians were 153.03 and 148.64 µs. Saxophone 3 had a higher
+whole-graph median (280.78 to 285.32 µs) despite a lower sampling time.
+
+Offline timing of 8,192 paired simultaneous eight-note starts per block
+size alternated both samplers within one process. At 32, 64 and 256 frames
+both stayed within the nominal deadline. At 16 frames, 30 baseline and
+36 candidate calls exceeded 333 µs, including 27 pairs where both did.
+Separate process runs also showed intermittent outliers. These results
+do not establish an increase in safe polyphony.
+
 ## Fixed-time Unison interpolation
 
 The fixed-time compositor used to gather six periodic samples and compute
