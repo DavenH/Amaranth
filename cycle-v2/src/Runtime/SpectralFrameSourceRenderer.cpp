@@ -302,9 +302,8 @@ private:
             rasterizer.setMorphPosition(morph);
             rasterizer.rasterizePrepared(
                     request.random->nextInt(GuideCurveProvider::tableSize),
-                    request.performance == nullptr
-                            ? nullptr
-                            : &request.performance->waveform);
+                    request.performance == nullptr ? nullptr : &request.performance->waveform,
+                    request.activeHarmonicCount);
         }
         CycleDsp::ScopedSourceRenderStage samplingStage(
                 request.performance, CycleDsp::SourceRenderStage::Sampling);

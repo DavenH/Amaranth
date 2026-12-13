@@ -1,10 +1,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <limits>
 
 #include <Array/ScopedAlloc.h>
+#include <Array/VecOps.h>
 #include <Curve/Rasterization/Rasterizer/RasterizerViews.h>
 #include <Curve/Rasterization/Sampling/WaveformSampler.h>
 
@@ -103,6 +105,26 @@ TEST_CASE("Sparse intervals select the last coincident knot and preserve repeate
     REQUIRE(output[2] == wave.waveY[66]);
 }
 
+TEST_CASE("Knot-only interval sampling keeps the width floor after coincident knots",
+        "[rasterization][sampling]") {
+    float x[] { -1.f, 0.f, 0.f, 0.5e-6f, 1.f };
+    float y[] { -1.f, 1.f, 2.f, 3.f, 4.f };
+    Rasterization::WaveformBuffers wave({ x, 5 }, { y, 5 }, {}, {}, {}, 0, 3);
+    float positions[] { 0.f, 0.25e-6f, 0.25e-6f, 0.5e-6f };
+    float output[4] {};
+    Rasterization::WaveformSampler::sampleAtIntervals(wave, { positions, 4 }, { output, 4 });
+    REQUIRE(output[0] == 2.f);
+    REQUIRE(output[1] == 2.25f);
+    REQUIRE(output[2] == 2.25f);
+    REQUIRE(output[3] == 3.f);
+
+    positions[3] = 1.f;
+    Rasterization::WaveformSampler::sampleAtIntervals(wave, { positions, 4 }, { output, 4 });
+    for (float value : output) {
+        REQUIRE(value == 0.f);
+    }
+}
+
 TEST_CASE("Invalid interval batches clear all output even after a valid prefix",
         "[rasterization][sampling]") {
     LinearWaveform linear;
@@ -168,4 +190,45 @@ TEST_CASE("One-point waveforms are not sampleable", "[rasterization][sampling]")
 
     REQUIRE_FALSE(Rasterization::WaveformSampler::isSampleable(onePoint));
     REQUIRE(Rasterization::WaveformSampler::sampleAt(onePoint, false, 0.) == 0.f);
+}
+
+TEST_CASE("Sparse harmonic positions keep their cursor and validation across batches",
+        "[rasterization][sampling]") {
+    constexpr int count = 301;
+    ScopedAlloc<float> memory;
+    Rasterization::WaveformBuffers wave;
+    wave.place(memory, 4097);
+    for (int i = 0; i < wave.waveX.size(); ++i) {
+        wave.waveX[i] = (float) (i * 7) / 32768.f;
+        wave.waveY[i] = (float) ((i * 31) % 73) / 73.f;
+    }
+    auto widths = wave.diffX.withSize(4096);
+    auto slopes = wave.slope.withSize(4096);
+    VecOps::sub(wave.waveX + 1, wave.waveX, widths);
+    VecOps::sub(wave.waveY + 1, wave.waveY, slopes);
+    slopes.div(widths);
+
+    std::array<float, count> positions {};
+    for (int i = 0; i < count; ++i) {
+        positions[i] = (float) i / 400.f;
+    }
+    std::array<float, count> expected {};
+    std::array<float, count> actual {};
+    const Buffer<float> intervals(positions.data(), count);
+    Rasterization::SamplerView(wave, true).sampleAtIntervals(intervals, { expected.data(), count });
+    wave.slope.nullify();
+    wave.diffX.nullify();
+    wave.area.nullify();
+    Rasterization::SamplerView sparse(wave, true);
+    sparse.sampleAtIntervals(intervals, { actual.data(), count });
+    REQUIRE(actual == expected);
+    actual = positions;
+    sparse.sampleAtIntervals({ actual.data(), count }, { actual.data(), count });
+    REQUIRE(actual == expected);
+
+    positions.back() = 0.f;
+    sparse.sampleAtIntervals(intervals, { actual.data(), count });
+    for (float value : actual) {
+        REQUIRE(value == 0.f);
+    }
 }

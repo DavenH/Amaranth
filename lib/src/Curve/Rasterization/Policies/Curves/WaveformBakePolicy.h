@@ -23,6 +23,7 @@ namespace Rasterization {
             bool lowResCurves {};
             bool decoupleComponentDfrms {};
             bool prepareIntegrals { true };
+            int intervalSampleCount {};
             int noiseSeed {};
             WaveformBakeWork* work {};
 
@@ -33,6 +34,12 @@ namespace Rasterization {
 
             WaveformBufferRefs waveform;
         };
+
+        // The measured crossover is near eight segments per interval. Below
+        // that, contiguous preparation beats gathering the selected segments.
+        static bool deferSlopes(int intervalSampleCount, int knotCount) {
+            return intervalSampleCount > 0 && intervalSampleCount <= (knotCount - 1) / 8;
+        }
 
         template<typename AllocateTarget>
         bool build(std::vector<Curve>& curves, Context& context, AllocateTarget allocateTarget) const {
@@ -275,11 +282,6 @@ namespace Rasterization {
 
         static void finalizeBuffers(Context& context, int cumeRes) {
             Buffer<float>& waveX = *context.waveform.waveX;
-            Buffer<float>& waveY = *context.waveform.waveY;
-            Buffer<float>& diffX = *context.waveform.diffX;
-            Buffer<float>& slope = *context.waveform.slope;
-            Buffer<float>& area = *context.waveform.area;
-
             jassert(waveX.front() == waveX.front());
 
             if (*context.waveform.zeroIndex == 0 && waveX.front() < 0.f && waveX.back() > 0.f) {
@@ -292,21 +294,7 @@ namespace Rasterization {
 
             jassert(cumeRes == waveX.size());
 
-            int resSubOne = cumeRes - 1;
-
-            Buffer<float> slp = slope.withSize(resSubOne);
-            Buffer<float> dif = diffX.withSize(resSubOne);
-            VecOps::sub(waveX + 1, waveX, dif);
-            VecOps::sub(waveY + 1, waveY, slp);
-            dif.threshLT(1e-6f);
-            slp.div(dif);
-            prepareSegmentIntegrals(context, 0, resSubOne);
-
-            diffX.offset(resSubOne).zero();
-            slope.offset(resSubOne).zero();
-            if (!area.empty()) {
-                area.offset(resSubOne).zero();
-            }
+            finalizeRange(context, 0, cumeRes);
         }
 
         static void finalizeRange(
@@ -323,14 +311,31 @@ namespace Rasterization {
             const int derivativeEnd = jmin(waveX.size() - 1, waveEnd);
             const int derivativeSize = derivativeEnd - derivativeStart;
 
+            if (context.work != nullptr) {
+                context.work->waveformSegments += (uint64_t) derivativeSize;
+            }
+            if (!context.prepareIntegrals) {
+                area.nullify();
+                if (deferSlopes(context.intervalSampleCount, waveX.size())) {
+                    diffX.nullify();
+                    slope.nullify();
+                    return;
+                }
+            }
+
             if (derivativeSize > 0) {
                 Buffer<float> dif = diffX.section(derivativeStart, derivativeSize);
                 Buffer<float> slp = slope.section(derivativeStart, derivativeSize);
                 VecOps::sub(waveX + derivativeStart + 1, waveX + derivativeStart, dif);
                 VecOps::sub(waveY + derivativeStart + 1, waveY + derivativeStart, slp);
-                dif.threshLT(1e-6f);
+                dif.threshLT(minimumSegmentWidth);
                 slp.div(dif);
-                prepareSegmentIntegrals(context, derivativeStart, derivativeSize);
+                if (context.work != nullptr) {
+                    context.work->preparedSlopes += (uint64_t) derivativeSize;
+                }
+                if (context.prepareIntegrals) {
+                    prepareSegmentIntegrals(context, derivativeStart, derivativeSize);
+                }
             }
 
             if (waveEnd == waveX.size()) {
@@ -343,14 +348,6 @@ namespace Rasterization {
         }
 
         static void prepareSegmentIntegrals(Context& context, int start, int size) {
-            if (context.work != nullptr) {
-                context.work->waveformSegments += (uint64_t) size;
-            }
-            if (!context.prepareIntegrals) {
-                context.waveform.area->nullify();
-                return;
-            }
-
             // The integrated sampler consumes complete segments as trapezoid areas.
             auto area = context.waveform.area->section(start, size);
             auto diff = context.waveform.diffX->section(start, size);

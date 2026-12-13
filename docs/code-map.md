@@ -36,7 +36,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Audio/CycleDsp/` — Cycle DSP kernels and state; reuse for Cycle 1/2 audio parity.
 - `lib/src/Audio/Filters/` — Filters, convolution, oversampling, and delay primitives; reuse in node processors.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
-- `lib/src/Curve/Rasterization/` — Mesh/curve rasterization and static geometry preparation; shared policies and sampling.
+- `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
 - `lib/src/Curve/Rasterization/Rasterizer/` — Authoritative rasterizer interfaces and implementations.
 - `lib/src/Curve/Rasterization/EnvelopePlaybackEngine.h` — Shared envelope playback semantics; reuse across apps.
 - `lib/src/Inter/` — Mature mesh/curve interaction and collision behavior; reuse or extract, never copy.

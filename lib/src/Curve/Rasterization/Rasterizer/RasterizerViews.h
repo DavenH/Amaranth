@@ -32,7 +32,7 @@ namespace Rasterization {
         }
 
         void sampleAtIntervals(Buffer<float> intervals, Buffer<float> dest) const {
-            if (!isSampleable()) {
+            if (!sampleable) {
                 dest.zero();
                 return;
             }

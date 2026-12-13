@@ -24,6 +24,8 @@ namespace Rasterization {
         bool decoupleComponentDeforms {};
         bool integralSampling {};
         bool prepareIntegrals { true };
+        // Positive only when the caller will sample ordered intervals exclusively.
+        int intervalSampleCount {};
         bool interpolateCurves {};
         bool lowResCurves {};
         bool overrideDimension {};
