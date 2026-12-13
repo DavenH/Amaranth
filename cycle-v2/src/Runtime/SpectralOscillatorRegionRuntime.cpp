@@ -39,8 +39,11 @@ bool SpectralOscillatorRegionRuntime::prepare(
     controlIntervalSamples = controlIntervalSamplesToUse;
     pitchIndependentControl = pitchIndependentControlToUse;
     layout = layoutToUse;
-    if (pitchIndependentControl && !fixedTimeClock.prepare(controlIntervalSamples)) {
-        return false;
+    if (pitchIndependentControl) {
+        if (!fixedTimeClock.prepare(controlIntervalSamples)) {
+            return false;
+        }
+        compositor.prepare(maximumFixedFrameSize, (size_t) controlIntervalSamples * layout.order);
     }
 
     const int laneBufferSize = (int) maximumFrameCount + maximumCycleSamples + 1;
@@ -375,13 +378,6 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
         uint64_t frontier,
         const PreparedOscillatorProcessContext& context,
         SpectralOscillatorFrameRenderer& renderer) {
-    for (int channel = 0; channel < 2; ++channel) {
-        currentFrames[(size_t) channel]
-                .withSize(fixedFrameSize)
-                .copyTo(previousFrames[(size_t) channel]
-                        .withSize(fixedFrameSize));
-    }
-
     const size_t elapsedSamples = std::max<uint64_t>(
             1,
             frontier - lastSharedFrameFrontier);
@@ -390,6 +386,7 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
     const uint64_t recipeStartedAt = context.performanceCounts == nullptr
             ? 0
             : AudioPerformanceMetrics::timestampMicroseconds();
+    // Write into the expired frame so the old target and its coefficients stay valid.
     const bool rendered = renderer.renderFrame(
             fixedFrameSize,
             roundToInt(context.midiPitchAt(blockSampleOffsetFor(frontier, context))),
@@ -397,8 +394,8 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
             blockSampleOffsetFor(frontier, context),
             (double) frontier,
             elapsedSamples,
-            currentFrames[0].withSize(fixedFrameSize),
-            currentFrames[1].withSize(fixedFrameSize),
+            previousFrames[0].withSize(fixedFrameSize),
+            previousFrames[1].withSize(fixedFrameSize),
             refreshTimeSources);
     if (context.performanceCounts != nullptr) {
         context.performanceCounts->recipeDurationMicroseconds
@@ -416,7 +413,8 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
 
     lastSharedFrameFrontier = frontier;
     transitionStart = frontier;
-    compositor.setFrames(previousFrames, currentFrames, fixedFrameSize);
+    std::swap(previousFrames, currentFrames);
+    compositor.advanceFrame(currentFrames);
     fixedTimeClock.advance();
     return true;
 }

@@ -37,6 +37,26 @@ public:
 
     static float at(float x, const vector<Vertex2>& points, int& currentIndex);
 
+    struct Hermite6 {
+        float c0;
+        float c1;
+        float c2;
+        float c3;
+
+        float evaluate(float x) const {
+            return ((c3 * x + c2) * x + c1) * x + c0;
+        }
+    };
+
+    static Hermite6 hermite6Coefficients(float yn2, float yn1, float y0, float y1, float y2, float y3) {
+        return {
+            y0,
+            1/12.f * (yn2 - y2) + 2/3.f * (y1 - yn1),
+            5/4.f * yn1 - 7/3.f * y0 + 5/3.f * y1 - 1/2.f * y2 + 1/12.f * y3 - 1/6.f * yn2,
+            1/12.f * (yn2 - y3) + 7/12.f * (y2 - yn1) + 4/3.f * (y0 - y1)
+        };
+    }
+
     static float hermite6_3(float x, float yn2, float yn1, float y0, float y1, float y2, float y3);
     static float bspline6_5(float x, float yn2, float yn1, float y0, float y1, float y2, float y3);
 

@@ -9,6 +9,36 @@ attribution slices remain implemented. Speculative topology and direct-sampling
 changes are explicitly deferred below; no chained wall-time improvement is
 claimed beyond capture variability.
 
+## Fixed-time Unison interpolation
+
+The fixed-time compositor used to gather six periodic samples and compute
+the cubic for each lane, channel and frame lookup. The coefficients depend
+only on the waveform and integer knot. The lane's fractional phase is needed
+only to evaluate the cubic.
+
+For a control interval of H samples and U lanes, prepare coefficients if the
+frame has at most H × U knots. Larger frames use the same six-point formula
+directly. The compositor reserves space off-thread for two stereo frames,
+bounded by the smaller of H × U and the maximum frame size. At H = 64 and
+U = 10 this takes at most 40 KiB per voice. Mono frames compute one channel.
+At each transition the renderer writes into the expired frame. After success
+the old target and its coefficients become the previous frame. Starting a
+new note refreshes both frames even when their addresses have not changed.
+
+On an M3 Pro with H = 64 and U = 10, preparing and sampling a 512-knot stereo
+frame took 3.41 µs per interval versus 7.00 µs for direct sampling. At 2,048
+knots preparation took 7.66 µs versus 7.02 µs. These are medians of nine
+alternating batches. The conservative cutoff limits storage and avoids
+depending on the exact crossover for a particular CPU.
+
+Against `848da9a3`, 11 alternating Release pairs of eight-voice Bright Lead
+at 48 kHz and 256 samples per block reduced median block time from 330.67
+to 243.46 µs at order ten and from 246.59 to 205.18 µs at order five. Both
+improved in every pair. At order one the medians were 180.02 and 175.04 µs.
+All three renders matched exactly. A separate comparison with the original
+compositor matched 7,208,960 float samples bit for bit across frame sizes
+from 4 to 4,096, alternating mono and stereo inputs and varying phases.
+
 ## Prepared guide curve baking
 
 At `8a784b5a`, an eight-voice Acoustic 2 Release trace attributed 2,500 of

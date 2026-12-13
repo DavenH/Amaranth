@@ -1,9 +1,12 @@
 #pragma once
 
+#include <Algo/Resampling.h>
 #include <Array/Buffer.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace CycleDsp {
 
@@ -44,18 +47,33 @@ public:
             double phaseIncrement);
     static float compose(const FixedTimeCyclicFrameSampleRequest& request);
 
+    // Allocate off the audio thread. Larger frames use direct Hermite sampling.
+    void prepare(int maximumFrameSize, size_t lookupsPerInterval);
+
     // Borrows both frame pairs. Refresh after writing either pair, even in place.
     void setFrames(
             const std::array<Buffer<float>, 2>& previous,
             const std::array<Buffer<float>, 2>& target,
             int size);
+
+    // Retain the old target as the previous frame. Its samples must remain unchanged.
+    void advanceFrame(const std::array<Buffer<float>, 2>& target);
     std::array<float, 2> composeStereo(double phaseCycles, float targetWeight) const;
 
 private:
+    struct Frame {
+        std::array<Buffer<float>, 2> samples;
+        std::vector<Resampling::Hermite6> coefficients;
+        bool mono {};
+
+        void update(const std::array<Buffer<float>, 2>& input, int size);
+        bool canPrepare(int size) const;
+        const Resampling::Hermite6* channelCoefficients(size_t channel, int size) const;
+    };
+
     int frameSize {};
-    bool mono {};
-    std::array<Buffer<float>, 2> previousFrames;
-    std::array<Buffer<float>, 2> targetFrames;
+    Frame previousFrame;
+    Frame targetFrame;
 };
 
 }
