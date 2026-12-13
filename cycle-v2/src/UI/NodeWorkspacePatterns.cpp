@@ -66,7 +66,12 @@ void NodeWorkspace::editPattern(const String& id) {
     }
     selectPattern(id);
     const Component::SafePointer<NodeWorkspace> safe(this);
-    keyboard.showSequenceEditor(pattern->sequence, {},
+    keyboard.showSequenceEditor(resolvedPresetSequence().value_or(pattern->sequence),
+            [safe](PresetMidiSequence sequence) {
+                if (safe != nullptr) {
+                    safe->applyEditedSequence(std::move(sequence));
+                }
+            },
             [safe, id](PresetMidiSequence sequence, bool closing,
                     std::function<void(bool)> complete) {
                 if (safe != nullptr) {
@@ -112,30 +117,10 @@ void NodeWorkspace::deletePattern(const String& id) {
             "OK");
 }
 
-void NodeWorkspace::saveEditedSequence(
-        PresetMidiSequence sequence, const String& sourceId) {
-    if (patternLibrary == nullptr) {
-        canvas.setPresetSequence(std::move(sequence));
-        return;
-    }
-    const auto* source = patternLibrary->find(sourceId);
-    const bool updateUserPattern = source != nullptr && !source->factory;
-    const String id = updateUserPattern
-            ? sourceId : patternLibrary->newUserId();
-    const String presetName = canvas.graphFile().getFileNameWithoutExtension();
-    const String name = source != nullptr
-            ? source->name + (updateUserPattern ? "" : " Variation")
-            : (presetName.isNotEmpty() ? presetName : "Untitled") + " Pattern";
-    const auto saved = patternLibrary->saveUserPattern(id, name, sequence,
-            source != nullptr ? source->tag : juce::String(),
-            source != nullptr ? source->tags : juce::StringArray());
-    if (saved.has_value()) {
-        canvas.setPresetPatternId(saved->id);
-        refreshPatternSidebar();
-    } else {
-        keyboard.setSequence(resolvedPresetSequence());
-        showPatternSaveError();
-    }
+void NodeWorkspace::applyEditedSequence(
+        PresetMidiSequence sequence) {
+    canvas.setPresetSequence(std::move(sequence));
+    refreshPatternSidebar();
 }
 
 void NodeWorkspace::showPatternSaveError() {

@@ -209,7 +209,7 @@ TEST_CASE("Pattern browser rows show notes and assign their stable ID",
             now, rowPosition, now, 1, false);
     list->mouseUp(click);
     REQUIRE(selected == "factory-3");
-    REQUIRE(edited == selected);
+    REQUIRE(edited.isEmpty());
     browser.setRecords(records, selected);
     REQUIRE(viewport->getViewPositionY() == scrollBeforeSelection);
     auto* filter = dynamic_cast<SidebarTagCloud*>(
@@ -388,7 +388,23 @@ TEST_CASE("Pattern browser renames and deletes only selected user patterns",
     REQUIRE(renamedId == "user-pad");
     REQUIRE(renamedTitle == "Evening Pad");
 
-    remove->triggerClick();
+    browser.setRecords(records, "factory-pad");
+    const auto targets = browser.pointerTargetsForAutomation();
+    const auto trash = std::find_if(targets.begin(), targets.end(), [](const auto& target) {
+        return target.first == "workspace.sidebar.patternTrash.user-pad";
+    });
+    REQUIRE(trash != targets.end());
+    REQUIRE(std::none_of(targets.begin(), targets.end(), [](const auto& target) {
+        return target.first == "workspace.sidebar.patternTrash.factory-pad";
+    }));
+    const auto point = trash->second.getCentre();
+    auto* list = findChild(browser, "workspace.sidebar.patternList");
+    REQUIRE(list != nullptr);
+    const auto local = list->getLocalPoint(&browser, point);
+    const auto now = Time::getCurrentTime();
+    list->mouseUp(MouseEvent(Desktop::getInstance().getMainMouseSource(), local,
+            ModifierKeys::leftButtonModifier, 1.f, 0.f, 0.f, 0.f, 0.f,
+            list, list, now, local, now, 1, false));
     MessageManager::getInstance()->runDispatchLoopUntil(40);
     auto* deletePrompt = dynamic_cast<AlertWindow*>(
             ModalComponentManager::getInstance()->getModalComponent(0));

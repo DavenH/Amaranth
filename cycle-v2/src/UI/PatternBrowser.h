@@ -38,6 +38,7 @@ private:
     void editSelected();
     void renameSelected();
     void deleteSelected();
+    void deleteRecord(const PatternRecord& record);
     const PatternRecord* selectedRecord() const;
     void updateActions();
     void applyFilter();

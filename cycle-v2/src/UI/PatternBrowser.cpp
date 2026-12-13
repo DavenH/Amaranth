@@ -3,6 +3,8 @@
 #include "UI/PatternBrowser.h"
 #include "UI/MidiPatternMiniMap.h"
 #include "UI/SidebarMediaRow.h"
+#include "UI/CanvasChromeIcons.h"
+#include "UI/CanvasChromePalette.h"
 
 namespace CycleV2 {
 
@@ -19,11 +21,11 @@ juce::StringArray tagsFor(const PatternRecord& record) {
 
 class PatternBrowser::List final : public juce::Component {
 public:
-    List(SelectCallback select, EditCallback edit,
+    List(SelectCallback select, DeleteCallback remove,
             std::function<void(const juce::String&)> favoriteCallback,
             LibraryFavorites* favoriteStore) :
             onSelect(std::move(select))
-        ,   onEdit(std::move(edit))
+        ,   onDelete(std::move(remove))
         ,   onFavorite(std::move(favoriteCallback))
         ,   favorites(favoriteStore) {
         setComponentID("workspace.sidebar.patternList");
@@ -61,6 +63,10 @@ public:
             if (row.intersects(viewportBounds.toFloat())) {
                 targets.push_back({ "workspace.sidebar.pattern." + records[(size_t) index].id,
                         row.getIntersection(viewportBounds.toFloat()) });
+                if (!records[(size_t) index].factory) {
+                    targets.push_back({ "workspace.sidebar.patternTrash." + records[(size_t) index].id,
+                            trashBounds(row) });
+                }
                 targets.push_back({ "workspace.sidebar.patternFavorite."
                                 + records[(size_t) index].id,
                         SidebarMediaRow::patternFavoriteBounds(row) });
@@ -87,6 +93,12 @@ public:
                         preview,
                         MidiPatternMiniMap::pitchRange(record.sequence, 12, 0));
             }
+            if (!record.factory) {
+                const auto trash = trashBounds(row);
+                graphics.setColour(CanvasChromePalette::dockSurface.withAlpha(0.95f));
+                graphics.fillRoundedRectangle(trash, 3.f);
+                CanvasChromeIcons::paintTrash(graphics, trash, CanvasChromePalette::text);
+            }
             SidebarMediaRow::paintPatternLabels(graphics, row, record.name,
                     tagsFor(record),
                     favorites != nullptr && favorites->isPatternFavorite(record.id));
@@ -101,6 +113,12 @@ public:
         const auto row = getLocalBounds()
                 .withY(index * SidebarMediaRow::height)
                 .withHeight(SidebarMediaRow::height).toFloat();
+        if (!records[(size_t) index].factory && trashBounds(row).contains(event.position)
+                && onDelete) {
+            const auto id = records[(size_t) index].id;
+            onDelete(id);
+            return;
+        }
         if (SidebarMediaRow::patternFavoriteBounds(row).contains(event.position)
                 && onFavorite) {
             onFavorite(records[(size_t) index].id);
@@ -109,14 +127,16 @@ public:
         selectedId = records[(size_t) index].id;
         repaint();
         onSelect(selectedId);
-        if (onEdit) {
-            onEdit(selectedId);
-        }
     }
 
 private:
+    static juce::Rectangle<float> trashBounds(juce::Rectangle<float> row) {
+        const auto preview = SidebarMediaRow::patternPreviewBounds(row);
+        return { preview.getRight() - 24.f, preview.getY() + 2.f, 22.f, 22.f };
+    }
+
     SelectCallback onSelect;
-    EditCallback onEdit;
+    DeleteCallback onDelete;
     std::function<void(const juce::String&)> onFavorite;
     LibraryFavorites* favorites {};
     std::vector<PatternRecord> records;
@@ -143,7 +163,13 @@ PatternBrowser::PatternBrowser(
                     }
                     updateActions();
                 },
-                [this](const juce::String&) { editSelected(); },
+                [this](const juce::String& id) {
+                    const auto found = std::find_if(allRecords.begin(), allRecords.end(),
+                            [&id](const auto& record) { return record.id == id; });
+                    if (found != allRecords.end()) {
+                        deleteRecord(*found);
+                    }
+                },
                 [this](const juce::String& id) { toggleFavorite(id); },
                 favorites)) {
     setComponentID("workspace.sidebar.patternBrowser");
@@ -290,11 +316,17 @@ void PatternBrowser::renameSelected() {
 
 void PatternBrowser::deleteSelected() {
     const auto* record = selectedRecord();
-    if (record == nullptr || record->factory || !onDelete) {
+    if (record != nullptr) {
+        deleteRecord(*record);
+    }
+}
+
+void PatternBrowser::deleteRecord(const PatternRecord& record) {
+    if (record.factory || !onDelete) {
         return;
     }
-    const juce::String id = record->id;
-    const juce::String name = record->name;
+    const juce::String id = record.id;
+    const juce::String name = record.name;
     juce::AlertWindow::showOkCancelBox(
             juce::MessageBoxIconType::WarningIcon,
             "Move pattern to Trash?",

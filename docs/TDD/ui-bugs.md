@@ -1499,3 +1499,19 @@ and reproduced all three failures before the Spy display-gain change. Evidence:
 .context/spy-clarity/exact-baseline-tests.log. Explicit-style display-gain and
 spectral mapping coverage is verified separately; no unrelated material-default
 change was added.
+
+## P3: Pattern factory-reference test includes an unreferenced user-named record
+
+The 2026-11-15 MIDI pattern run fails TestPatternLibrary.cpp:162 in
+`Factory preset references resolve through the curated pattern library`:
+`user-2018b17a6a034c77a16bca4cf61697c4` is present in content/patterns but
+is not referenced by a factory preset. The test requires every non-basic record
+to be referenced. Content and PatternLibrary are unchanged by the MIDI editing
+fix. Evidence: `.context/midi-tests.log`. The focused editor/history/browser
+run passes 873 assertions in 36 cases.
+
+The initial pattern-sidebar app fixture also expected `guide1` hover on the
+current sitar-pad-2 graph (actual empty), and attempted a Basic Keys row now
+below the visible viewport. Evidence: `.context/midi-pattern-sidebar-report.json`
+from the first run. The pattern fixture now focuses on visible Basic Bass
+assignment; Guide interaction is outside this change.
