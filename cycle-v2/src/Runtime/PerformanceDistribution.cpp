@@ -11,7 +11,7 @@ namespace {
 
 constexpr std::array<uint64_t, PerformanceDistribution::bucketCount - 1>
         bucketUpperMicroseconds {
-            50, 100, 250, 500, 1000, 2000, 4000, 8000, 16000, 33000, 66000, 100000
+            1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 32, 40, 50, 100, 250, 500, 1000, 2000, 4000, 8000, 16000, 33000, 66000, 100000
         };
 
 size_t bucketFor(uint64_t microseconds) {

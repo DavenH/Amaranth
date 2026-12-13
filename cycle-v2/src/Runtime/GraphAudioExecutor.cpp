@@ -597,6 +597,9 @@ GraphAudioResult GraphAudioExecutor::processInternal(
             continue;
         }
 
+        auto* nodes = operationCounts == nullptr ? nullptr : operationCounts->nodes;
+        const auto started = nodes == nullptr ? std::chrono::steady_clock::time_point {}
+                                              : std::chrono::steady_clock::now();
         const bool oscillatorMaterializer = oscillatorRegion != nullptr
                 && stepIndex == (size_t) oscillatorRegion->materializationStepIndex;
         if (oscillatorMaterializer) {
@@ -640,6 +643,9 @@ GraphAudioResult GraphAudioExecutor::processInternal(
             publishSingleOutput(context, std::move(output));
         } else {
             processor->process(context);
+        }
+        if (nodes != nullptr) {
+            nodes->finish(stepIndex, context.nodeKey, step.kind, started);
         }
         if (captureDiagnostics) {
             ++diagnosticProcessCounts[stepIndex];

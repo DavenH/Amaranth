@@ -1,7 +1,6 @@
 # Cycle V2 DSP benchmarks
 
-Proposed for integration. The measurements below come from a separate
-prototype verified with Xcode 26.6. See [the workflow](../cycle-dsp-benchmarks.md).
+Implemented and verified with Xcode 26.6. See [the workflow](../cycle-dsp-benchmarks.md).
 
 ## Design
 

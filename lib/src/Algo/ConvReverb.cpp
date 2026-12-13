@@ -204,6 +204,8 @@ BlockConvolver::BlockConvolver() :
     ,   blockSize(0)
     ,   baseNoiseLevel{}
     ,   noiseDecay(0) {
+    // The FFT and its buffers belong exclusively to this stateful convolver.
+    fft.setExclusiveRealtimeAccess(true);
 }
 
 void BlockConvolver::init(int sizeOfBlock, const Buffer<float>& kernel, bool usesNoise) {

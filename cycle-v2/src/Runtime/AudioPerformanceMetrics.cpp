@@ -104,6 +104,11 @@ bool AudioPerformanceMetrics::beginRealtimeSample(
     sample = {};
     sample.generation = generation.load(std::memory_order_acquire);
     sample.callbackStartMicroseconds = timestampMicroseconds();
+    if (samplingGeneration != sample.generation) {
+        samplingGeneration = sample.generation;
+        samplingPhase = 0;
+    }
+    sample.nodes.enabled = samplingPhase++ % 16 == 0;
     sample.frameCount = (uint32_t) jmax(0, frameCount);
     if (frameCount > 0 && sampleRate > 0.0) {
         sample.deadlineMicroseconds = (uint64_t) (
@@ -185,6 +190,7 @@ AudioPerformanceMetrics::Snapshot AudioPerformanceMetrics::snapshot() const {
             aggregateData.maximumActiveVoiceCount,
             aggregateData.maximumScheduledMidiEventCount,
             aggregateData.maximumExecutionStepCount,
+            aggregateData.nodes,
             aggregateData.callbackDuration,
             aggregateData.deadlineUtilizationPermille,
             aggregateData.stages,
@@ -201,6 +207,7 @@ var AudioPerformanceMetrics::toVar() const {
     auto* root = new DynamicObject();
     root->setProperty("schema", "cycle-v2-audio-performance.v1");
     root->setProperty("enabled", current.enabled);
+    root->setProperty("nodePerformance", current.nodes.toVar());
     root->setProperty("elapsedMs", (double) current.elapsedMicroseconds / 1000.0);
     root->setProperty("callbackCount", (int64) current.callbackDuration.count);
     root->setProperty("telemetryDrops", (int64) current.telemetryDrops);
@@ -391,6 +398,7 @@ const char* AudioPerformanceMetrics::label(OscillatorRecipeStage stage) {
 }
 
 void AudioPerformanceMetrics::aggregate(const RealtimeSample& sample) {
+    aggregateData.nodes.add(sample.graphRevision, sample.nodes);
     aggregateData.timeSources.add(sample.timeSources);
     aggregateData.spectralSources.add(sample.spectralSources);
     recordPerformanceSample(

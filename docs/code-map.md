@@ -80,6 +80,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Graph/GraphValidator.h` — Coordinates graph validation; reuse focused validators beneath it.
 - `cycle-v2/src/Graph/NodeDefinition.h` — Node types, ports, defaults, constraints, and synthesis capability metadata.
 - `cycle-v2/src/Runtime/GraphRuntime.h` — Owns compiled runtime state and graph execution lifecycle.
+- `cycle-v2/src/Runtime/NodePerformance.h` — Sampled per-step CPU costs for AudioPerformanceMetrics and graph benchmarks.
 - `cycle-v2/src/Runtime/GraphAudioExecutor.h` — Realtime audio/cursors and pre-wet monitoring; GraphPreviewTiming measures PreviewTraversal tails.
 - `cycle-v2/src/Runtime/GraphPreviewExecutor.h` — Scoped preview extraction, full-band spectrum sizing and view-specific row reduction.
 - `cycle-v2/src/Runtime/SignalProbeWaveformCapture.h` — Snapshot-scoped continuous Spy audition reuse and compatible multi-probe capture.
@@ -139,7 +140,6 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `docs/TDD/refactors.md` — Shared refactor backlog; check before adding another architectural wish.
 - `docs/TDD/ui-bugs.md` — UI/runtime incident ledger for incidental failures and focused repro evidence.
 - `docs/TDD/audio-bugs.md` — Realtime audio incident ledger and unresolved pipeline failures.
-- `docs/cycle-dsp-benchmarks.md` — Proposed DSP benchmark workflow, audio equivalence checks and profiling methodology.
 - `docs/cycle-agent-runbook.md` — Focused fixtures, native gestures, screenshots, state assertions, IPC, GL, and crash workflow.
 - `docs/chats/` — Durable user preferences and workflow decisions; not a substitute for architecture docs.
 - `scripts/cycle_automation.py` — Canonical local Cycle automation entry point for exact-PID lifecycle, fixtures, and capture.
@@ -166,6 +166,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 | Cycle 2 semantic edit | `GraphCommandDispatcher.h`, `scripts/create_cycle_v2_candidates.py` | `applyNodeEdits` authors atomic candidates; dispatcher owns validation, undo, and publication. |
 | Synthesis discovery | `Graph/SynthesisCapabilities.h` | Export metadata, physical conversions and canonical spectral authoring coordinates. |
 | Cycle 2 audio execution | `cycle-v2/src/Runtime/GraphAudioExecutor.h`, `cycle-v2/src/Runtime/RealtimeGraphRenderer.h`, `cycle-v2/src/Runtime/VoiceNoteState.h`, `cycle-v2/src/Runtime/OfflineGraphAudioRenderer.h`, `cycle-v2/src/Runtime/VoicePlayback.h` | Graph execution, timed voices, offline PCM and bounded sample-time voice observation. |
+| DSP benchmarks | `scripts/cycle-bench`, `cycle-v2/bench/` | Release processor replay, safety probes, audio comparisons and JSON history. |
 | Performance suites | `scripts/render_cycle_v2_performance_suite.py` | Reuse captureAudio and coordinator; keep scheduling outside DSP. |
 | Cycle 2 node feature | matching `cycle-v2/src/Nodes/<Domain>/` | Keep model, DSP, editor, panel, and rendering responsibilities local. |
 | Canvas interaction/rendering | `cycle-v2/src/UI/NodeCanvas*.{h,cpp}` | Keep `NodeCanvas` orchestration-only; reuse scene and policy collaborators. |

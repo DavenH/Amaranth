@@ -1,15 +1,14 @@
 # Audio Bug Notes
 
-## DSP benchmark prototype findings
+## DSP benchmark findings
 
-These observations use the [separate benchmark prototype](cycle-v2-dsp-benchmarks.md).
-The fixes mentioned here are pending integration.
+See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
 
 ### Prepared IR FFT locks
 
 The Acoustic 2 fixture at 48 kHz reached pthread_mutex_lock eight times in
 one 512-frame block via IrSignalProcessor, BlockConvolver and Transform.
-The previous same-image interposition missed these calls. The prototype avoids them by enabling
+The previous same-image interposition missed these calls. Resolved by enabling
 exclusive access for the convolver's private FFT. The pitch-independent control
 executor test now uses the current preset and the separate macOS probe library.
 

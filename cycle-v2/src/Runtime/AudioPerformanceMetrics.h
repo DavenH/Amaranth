@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Runtime/OscillatorPerformanceTelemetry.h"
-#include "Runtime/PerformanceDistribution.h"
+#include "Runtime/NodePerformance.h"
 
 #include <JuceHeader.h>
 
@@ -40,6 +40,7 @@ public:
     static constexpr size_t queueCapacity = 256;
 
     struct RealtimeSample {
+        NodePerformanceSample nodes;
         uint64_t generation {};
         uint64_t callbackStartMicroseconds {};
         uint64_t callbackDurationMicroseconds {};
@@ -96,6 +97,7 @@ public:
         uint16_t maximumActiveVoiceCount {};
         uint16_t maximumScheduledMidiEventCount {};
         uint32_t maximumExecutionStepCount {};
+        NodePerformance nodes;
         PerformanceDistribution callbackDuration;
         PerformanceDistribution deadlineUtilizationPermille;
         std::array<PerformanceDistribution, stageCount> stages;
@@ -182,6 +184,7 @@ private:
         uint16_t maximumActiveVoiceCount {};
         uint16_t maximumScheduledMidiEventCount {};
         uint32_t maximumExecutionStepCount {};
+        NodePerformance nodes;
         PerformanceDistribution callbackDuration;
         PerformanceDistribution deadlineUtilizationPermille;
         std::array<PerformanceDistribution, stageCount> stages;
@@ -196,6 +199,9 @@ private:
 
     void aggregate(const RealtimeSample& sample);
 
+    // Only the SPSC producer accesses the sampling phase.
+    mutable uint64_t samplingGeneration {};
+    mutable uint32_t samplingPhase {};
     std::array<RealtimeSample, queueCapacity> samples;
     std::atomic<size_t> writePosition {};
     std::atomic<size_t> readPosition {};

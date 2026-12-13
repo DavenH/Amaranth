@@ -8,7 +8,7 @@
 namespace CycleV2 {
 
 struct PerformanceDistribution {
-    static constexpr size_t bucketCount = 13;
+    static constexpr size_t bucketCount = 27;
 
     uint64_t count {};
     uint64_t totalMicroseconds {};
