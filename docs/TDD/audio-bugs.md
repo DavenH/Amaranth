@@ -1,5 +1,40 @@
 # Audio Bug Notes
 
+## DSP benchmark prototype findings
+
+These observations use the [separate benchmark prototype](cycle-v2-dsp-benchmarks.md).
+The fixes mentioned here are pending integration.
+
+### Prepared IR FFT locks
+
+The Acoustic 2 fixture at 48 kHz reached pthread_mutex_lock eight times in
+one 512-frame block via IrSignalProcessor, BlockConvolver and Transform.
+The previous same-image interposition missed these calls. The prototype avoids them by enabling
+exclusive access for the convolver's private FFT. The pitch-independent control
+executor test now uses the current preset and the separate macOS probe library.
+
+### Empty WaveSource in the spectral Unison fixture
+
+At 8d3ab36f the shared spectral Wave Unison test produced silence.
+WaveSource builds a default Trimesh configuration with an empty mesh.
+The reconstruction test now supplies an explicit populated TrilinearMesh.
+The temporary fixture leaked eight VertCubes until the source mesh was
+destroyed after copying. Default WaveSource behavior remains unchanged.
+
+### Small cross-process graph replay differences
+
+Seed 42, 48 kHz, 256 frames and up to eight notes produced differences up to
+2.87e-6 in Acid Stab and 3.66e-7 in Acoustic 2 across independent launches
+of the same Release worker. Track maxReplayPeak separately from A/B error.
+Processor comparisons share a single PCM input across both workers.
+
+### Gain automation depends on block partition
+
+Against 8d3ab36f, `scripts/cycle-bench gain --quick` reports peak absolute differences
+of 0.5722 left and 0.2117 right between 32 and 256 frames at 48 kHz with
+identical parameter changes every 8192 frames. Static gain matches. Check the
+block ramp contract in GainAudioProcessor before changing smoothing behavior.
+
 ## P2: Reusing a scheduled WAV capture path kept the preceding recording
 
 On 2026-10-22, saxophone modelling found that `captureAudio` returned metrics

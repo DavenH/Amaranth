@@ -403,6 +403,10 @@ Common command families:
 
 ## Cycle V2 Performance Regression Loop
 
+The [DSP benchmark proposal](cycle-dsp-benchmarks.md) describes a separate
+prototype for Release comparisons, sampled node timing and Instruments.
+The workflow below uses the existing standalone target.
+
 Build and run the focused fixture against the exact standalone target. The
 coordinator builds by default and records the executable fingerprint and PID.
 Use `--clean` when the fixture must start with a fresh process; this creates a
