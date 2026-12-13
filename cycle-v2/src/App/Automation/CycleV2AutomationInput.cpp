@@ -13,6 +13,13 @@ using namespace AutomationProtocol;
 namespace {
 
 bool automationKeyPress(const String& name, KeyPress& result) {
+    if (name == "commandZ" || name == "commandShiftZ" || name == "commandS") {
+        const ModifierKeys modifiers = ModifierKeys::commandModifier
+                | (name == "commandShiftZ" ? ModifierKeys::shiftModifier : 0);
+        const auto character = name.endsWith("S") ? 'S' : 'Z';
+        result = KeyPress(character, modifiers, character);
+        return true;
+    }
     if (name == "commandG" || name == "commandShiftG") {
         const ModifierKeys modifiers = ModifierKeys::commandModifier
                 | (name == "commandShiftG" ? ModifierKeys::shiftModifier : 0);

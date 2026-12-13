@@ -107,7 +107,7 @@ NodeWorkspace::NodeWorkspace(StandaloneAudioEngine& engine) :
         return true;
     });
     keyboard.setSequenceChangedCallback([this](PresetMidiSequence sequence) {
-        saveEditedSequence(std::move(sequence), canvas.presetPatternId());
+        applyEditedSequence(std::move(sequence));
     });
     keyboard.setRecordingChangedCallback([this](bool enabled) {
         audioEngine.setMidiRecordingEnabled(enabled);

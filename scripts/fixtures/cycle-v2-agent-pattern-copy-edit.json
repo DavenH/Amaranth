@@ -42,8 +42,38 @@
     },
     {
       "command": "assertState",
-      "path": "performance.previewPatternId",
-      "equals": "factory-basic-sustained"
+      "path": "performance.previewSequenceNoteCount",
+      "equals": 5
+    },
+    {
+      "command": "key",
+      "area": "presetMidiEditor",
+      "key": "commandZ"
+    },
+    {
+      "command": "assertState",
+      "path": "performance.previewSequenceNoteCount",
+      "equals": 5
+    },
+    {
+      "command": "key",
+      "area": "presetMidiEditor",
+      "key": "commandZ"
+    },
+    {
+      "command": "assertState",
+      "path": "performance.previewSequenceNoteCount",
+      "equals": 4
+    },
+    {
+      "command": "key",
+      "area": "presetMidiEditor",
+      "key": "commandShiftZ"
+    },
+    {
+      "command": "key",
+      "area": "presetMidiEditor",
+      "key": "commandShiftZ"
     },
     {
       "command": "assertState",
@@ -61,16 +91,6 @@
       "key": "escape"
     },
     {
-      "command": "screenshot",
-      "area": "modal",
-      "path": "../../.context/pattern-copy-prompt.png"
-    },
-    {
-      "command": "key",
-      "area": "modal",
-      "key": "return"
-    },
-    {
       "command": "waitForIdle",
       "delayMs": 150
     },
@@ -78,8 +98,17 @@
       "command": "snapshotState"
     },
     {
-      "command": "exportGraph",
+      "command": "saveGraph",
       "path": "../../.context/pattern-copy-saved.cyclegraph"
+    },
+    {
+      "command": "openGraph",
+      "path": "../../.context/pattern-copy-saved.cyclegraph"
+    },
+    {
+      "command": "assertState",
+      "path": "performance.previewSequenceNoteCount",
+      "equals": 5
     },
     {
       "command": "assertState",
@@ -93,13 +122,13 @@
     },
     {
       "command": "assertState",
-      "path": "performance.previewSequenceNoteCount",
-      "equals": 4
+      "path": "performance.previewPatternId",
+      "equals": "factory-basic-sustained"
     },
     {
       "command": "assertState",
-      "path": "performance.previewPatternId",
-      "equals": "factory-basic-sustained"
+      "path": "performance.previewSequenceNoteCount",
+      "equals": 4
     }
   ],
   "quit": true

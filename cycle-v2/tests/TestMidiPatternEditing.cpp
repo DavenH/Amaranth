@@ -128,3 +128,92 @@ TEST_CASE("MIDI pattern draft saves only on request and cancellation retains the
     REQUIRE(saves == 2);
     REQUIRE(dismissals == 1);
 }
+
+TEST_CASE("Selected note edges resize independently and undo as one gesture",
+        "[cycle-v2][midi-editing]") {
+    ScopedJuceInitialiser_GUI gui;
+    PresetMidiSequence phrase;
+    phrase.notes = {{60, 100, 0.25, 0.5}, {64, 80, 0.5, 0.125}};
+    PresetMidiSequence changed = phrase;
+    int publications {};
+    PresetMidiEditor editor(phrase, [&](auto next) { changed = next; ++publications; });
+    editor.keyPressed(KeyPress('A', ModifierKeys::shiftModifier, 0));
+    const auto grid = editor.noteGrid();
+    const auto x = [&](double time) { return grid.getX() + (float) (time / 2.0) * grid.getWidth(); };
+    const Point<float> edge { x(0.75) - 2.f, editor.pitchRow(60).getCentreY() };
+    const auto finish = edge.translated(x(0.25) - x(0.0), 0.f);
+    editor.mouseDown(pointer(editor, edge, ModifierKeys::leftButtonModifier));
+    editor.mouseDrag(pointer(editor, edge.translated(20.f, 0.f), ModifierKeys::leftButtonModifier));
+    editor.mouseDrag(pointer(editor, finish, ModifierKeys::leftButtonModifier));
+    REQUIRE(publications == 0);
+    editor.mouseUp(pointer(editor, finish, ModifierKeys::leftButtonModifier));
+    REQUIRE(publications == 1);
+    REQUIRE(changed.notes[0].startSeconds == phrase.notes[0].startSeconds);
+    REQUIRE(changed.notes[1].startSeconds == phrase.notes[1].startSeconds);
+    REQUIRE(changed.notes[0].durationSeconds == Catch::Approx(0.75));
+    REQUIRE(changed.notes[1].durationSeconds == Catch::Approx(0.375));
+    editor.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0));
+    REQUIRE(changed.notes[0].durationSeconds == phrase.notes[0].durationSeconds);
+    REQUIRE(changed.notes[1].durationSeconds == phrase.notes[1].durationSeconds);
+    editor.keyPressed(KeyPress('Z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0));
+    REQUIRE(changed.notes[0].durationSeconds == Catch::Approx(0.75));
+    editor.keyPressed(KeyPress('A', ModifierKeys::shiftModifier, 0));
+    const Point<float> newEdge { x(1.0) - 2.f, editor.pitchRow(60).getCentreY() };
+    const auto shrink = newEdge.translated(x(0.0) - x(0.5), 0.f);
+    editor.mouseDown(pointer(editor, newEdge, ModifierKeys::leftButtonModifier));
+    editor.mouseDrag(pointer(editor, shrink, ModifierKeys::leftButtonModifier));
+    editor.mouseUp(pointer(editor, shrink, ModifierKeys::leftButtonModifier));
+    REQUIRE(changed.notes[0].durationSeconds == Catch::Approx(0.25));
+    REQUIRE(changed.notes[1].durationSeconds == Catch::Approx(0.125));
+    editor.keyPressed(KeyPress(KeyPress::deleteKey));
+    REQUIRE(changed.notes.empty());
+    editor.keyPressed(KeyPress('Z', ModifierKeys::ctrlModifier, 0));
+    REQUIRE(changed.notes.size() == 2);
+    editor.keyPressed(KeyPress('Y', ModifierKeys::ctrlModifier, 0));
+    REQUIRE(changed.notes.empty());
+}
+
+TEST_CASE("Closing a changed MIDI editor does not request a save",
+        "[cycle-v2][midi-editing][pattern]") {
+    ScopedJuceInitialiser_GUI gui;
+    PresetMidiSequence phrase;
+    int saves {}, dismissals {};
+    MidiPatternEditorWindow window(std::make_unique<PresetMidiEditor>(phrase, [](auto) {}),
+            phrase, [&](auto, bool, auto) { ++saves; }, [&] { ++dismissals; });
+    phrase.notes.push_back({60, 100, 0.0, 0.5});
+    window.draftChanged(phrase);
+    window.closeButtonPressed();
+    REQUIRE(saves == 0);
+    REQUIRE(dismissals == 1);
+}
+
+TEST_CASE("MIDI edit history restores automation tempo and length and replaces redo branches",
+        "[cycle-v2][midi-editing]") {
+    PresetMidiSequence sequence;
+    sequence.notes = {{60, 100, 0.0, 0.25}};
+    sequence.controls = {{1, 40, 0.0}, {74, 90, 0.5}};
+    MidiEditHistory history(sequence);
+    REQUIRE_FALSE(history.commit(sequence));
+    sequence.tempoBpm = 90.0;
+    sequence.durationSeconds = 8.0;
+    sequence.notes[0].velocity = 64;
+    sequence.controls.erase(sequence.controls.begin());
+    REQUIRE(history.commit(sequence));
+    REQUIRE(history.restore(sequence, false));
+    REQUIRE(sequence.tempoBpm == 120.0);
+    REQUIRE(sequence.durationSeconds == 4.0);
+    REQUIRE(sequence.notes[0].velocity == 100);
+    REQUIRE(sequence.controls.size() == 2);
+    REQUIRE(sequence.controls[0].value == 40);
+    REQUIRE_FALSE(history.commit(sequence));
+    REQUIRE(history.restore(sequence, true));
+    REQUIRE(sequence.tempoBpm == 90.0);
+    REQUIRE(sequence.controls.size() == 1);
+    REQUIRE(sequence.controls[0].controller == 74);
+    REQUIRE(history.restore(sequence, false));
+    sequence.controls[1].value = 12;
+    REQUIRE(history.commit(sequence));
+    REQUIRE_FALSE(history.restore(sequence, true));
+    REQUIRE(history.restore(sequence, false));
+    REQUIRE(sequence.controls[1].value == 90);
+}

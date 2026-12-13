@@ -17,6 +17,7 @@ PresetMidiEditor::PresetMidiEditor(
         std::vector<int> mappedControllers,
         SeekCallback seek, double initialPlaybackPosition) :
         sequence(std::move(phrase))
+    ,   history(sequence)
     ,   onChange(std::move(callback))
     ,   onTogglePlayback(std::move(togglePlayback))
     ,   onAudition(std::move(auditionCallback))
@@ -401,7 +402,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         gestureStart = event.position;
         const float noteRight = xForTime(
                 originalNote.startSeconds + originalNote.durationSeconds);
-        resizingNote = selectedNotes.size() == 1 && event.position.x >= noteRight - 12.f;
+        resizingNote = event.position.x >= noteRight - 12.f;
         draggedNotes.clear();
         for (const int index : selectedNotes) {
             draggedNotes.emplace_back(index, sequence.notes[(size_t) index]);
@@ -465,11 +466,14 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
     }
     auto& note = sequence.notes[(size_t) activeNote];
     if (resizingNote) {
-        note.durationSeconds = jlimit(jmin(minimumNoteDuration(),
-                        PresetMidiSequence::maximumDurationSeconds - note.startSeconds),
-                PresetMidiSequence::maximumDurationSeconds - note.startSeconds,
-                originalNote.durationSeconds
-                        + timeAt(event.position.x) - timeAt(gestureStart.x));
+        const double delta = timeAt(event.position.x) - timeAt(gestureStart.x);
+        for (const auto& [index, original] : draggedNotes) {
+            auto& resized = sequence.notes[(size_t) index];
+            const double maximum = PresetMidiSequence::maximumDurationSeconds - original.startSeconds;
+            resized.durationSeconds = jlimit(jmin(minimumNoteDuration(), maximum),
+                    maximum, original.durationSeconds + delta);
+            extendDurationTo(resized.startSeconds + resized.durationSeconds);
+        }
     } else {
         dragSelectedNotes(event.position);
         audition(note.pitch, note.velocity);
@@ -537,6 +541,22 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
 }
 
 bool PresetMidiEditor::keyPressed(const KeyPress& key) {
+    const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
+    const bool command = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
+    if (command && (letter == 'Z' || letter == 'Y')) {
+        if (activeNote >= 0 || activeControl >= 0 || activeVelocity >= 0) {
+            return true;
+        }
+        releaseAudition();
+        if (history.restore(sequence, letter == 'Y' || key.getModifiers().isShiftDown())) {
+            selectNote(-1);
+            selectedControl = -1;
+            lastEditedNote.reset();
+            tempoValue.setText(String(sequence.tempoBpm, 1) + " BPM", dontSendNotification);
+            publish();
+        }
+        return true;
+    }
     if (CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode()) == 'A'
             && key.getModifiers().isShiftDown()
             && !key.getModifiers().isCommandDown() && !key.getModifiers().isCtrlDown()
@@ -653,6 +673,7 @@ void PresetMidiEditor::mouseWheelMove(
 
 void PresetMidiEditor::publish() {
     updateDurationRange();
+    history.commit(sequence);
     cursorSeconds = cursorPosition();
     repaint();
     if (onChange) {

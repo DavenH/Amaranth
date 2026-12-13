@@ -1510,3 +1510,19 @@ with `Voice audio path does not terminate at Voice Output`. This is the saved
 broken reproduction, outside the top-level factory browser; the regular changed
 presets validate successfully. Berlin's merge evidence is in
 `.context/kelowna-preset-merge/validation.json`.
+
+## P3: Pattern factory-reference test includes an unreferenced user-named record
+
+The 2026-11-15 MIDI pattern run fails TestPatternLibrary.cpp:162 in
+`Factory preset references resolve through the curated pattern library`:
+`user-2018b17a6a034c77a16bca4cf61697c4` is present in content/patterns but
+is not referenced by a factory preset. The test requires every non-basic record
+to be referenced. Content and PatternLibrary are unchanged by the MIDI editing
+fix. Evidence: `.context/midi-tests.log`. The focused editor/history/browser
+run passes 873 assertions in 36 cases.
+
+The initial pattern-sidebar app fixture also expected `guide1` hover on the
+current sitar-pad-2 graph (actual empty), and attempted a Basic Keys row now
+below the visible viewport. Evidence: `.context/midi-pattern-sidebar-report.json`
+from the first run. The pattern fixture now focuses on visible Basic Bass
+assignment; Guide interaction is outside this change.
