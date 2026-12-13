@@ -4,6 +4,8 @@
 #include "../../Array/ScopedAlloc.h"
 
 namespace Rasterization {
+    constexpr float minimumSegmentWidth = 1.e-6f;
+
     struct WaveformBuffers {
         Buffer<float> waveX;
         Buffer<float> waveY;

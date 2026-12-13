@@ -185,3 +185,51 @@ TEST_CASE("Point-only waveform preparation preserves samples and omits integral 
     REQUIRE(pointWork.waveformSegments == fullWork.waveformSegments);
     REQUIRE(pointWork.integralSegments == 0);
 }
+
+TEST_CASE("Knot-only bakes preserve harmonic samples and restore derivative storage on demand",
+        "[rasterization][waveform][parity][complexity]") {
+    CurveTableScope curveTableScope;
+    auto mesh = createWaveformBakeMesh();
+    Rasterization::TrilinearMeshRasterizer full;
+    Rasterization::TrilinearMeshRasterizer sparse;
+    Rasterization::WaveformBakeWork work;
+    Rasterization::CurveWaveformBuilder builder;
+    float positions[] { 0.031f, 0.1f, 0.31f, 0.333f, 0.333f, 0.65f, 0.92f };
+    std::array<float, 7> expected {};
+    std::array<float, 7> actual {};
+
+    for (bool interpolate : { false, true }) {
+        Rasterization::RasterizationRequest request;
+        request.morph = MorphPosition(0.37f, 0.5f, 0.5f);
+        request.cyclic = false;
+        request.interpolateCurves = interpolate;
+        auto& reference = full.renderWaveform({ *mesh, request, 0.f });
+        full.sampler().sampleAtIntervals({ positions, 7 }, { expected.data(), 7 });
+        REQUIRE(expected[1] != 0.f);
+
+        request.prepareIntegrals = false;
+        request.intervalSampleCount = 7;
+        request.waveformWork = &work;
+        auto& output = sparse.renderWaveform({ *mesh, request, 0.f });
+        for (int pass = 0; pass < 2; ++pass) {
+            if (pass == 1) {
+                builder.rebakeAffectedRange(output, request, 0, 1);
+            }
+            REQUIRE(output.waveform.diffX.empty());
+            REQUIRE(output.waveform.slope.empty());
+            REQUIRE(output.waveform.area.empty());
+            sparse.sampler().sampleAtIntervals({ positions, 7 }, { actual.data(), 7 });
+            REQUIRE(actual == expected);
+        }
+
+        request.waveformWork = nullptr;
+        request.intervalSampleCount = output.waveform.waveX.size();
+        builder.rebakeAffectedRange(output, request, 0, 1);
+        REQUIRE(output.waveform.slope.size() == reference.waveform.slope.size());
+        REQUIRE(output.waveform.slope.normDiffL2(reference.waveform.slope) == 0.f);
+        REQUIRE(output.waveform.area.empty());
+    }
+    REQUIRE(work.waveformSegments > 0);
+    REQUIRE(work.preparedSlopes == 0);
+    REQUIRE(work.integralSegments == 0);
+}

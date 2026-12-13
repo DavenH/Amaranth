@@ -6,10 +6,14 @@
 namespace Rasterization {
     class WaveformSampler {
     public:
-        static bool isSampleable(const WaveformBuffers& waveform) {
+        static bool hasKnots(const WaveformBuffers& waveform) {
             return waveform.isSampleable()
                 && waveform.waveX.size() >= 2
-                && waveform.waveY.size() == waveform.waveX.size()
+                && waveform.waveY.size() == waveform.waveX.size();
+        }
+
+        static bool isSampleable(const WaveformBuffers& waveform) {
+            return hasKnots(waveform)
                 && waveform.slope.get() != nullptr
                 && waveform.slope.size() >= waveform.waveX.size() - 1;
         }
@@ -65,46 +69,7 @@ namespace Rasterization {
         static void sampleAtIntervals(
                 const WaveformBuffers& waveform,
                 Buffer<float> intervals,
-                Buffer<float> dest) {
-            jassert(intervals.size() >= dest.size());
-
-            if (dest.empty()) {
-                return;
-            }
-
-            if (intervals.size() < dest.size() || !isSampleable(waveform)) {
-                dest.zero();
-                return;
-            }
-
-            const auto* knots = waveform.waveX.get();
-            const int last = waveform.waveX.size() - 1;
-            int right = jlimit(1, last, waveform.zeroIndex);
-            while (right > 1 && intervals[0] < knots[right - 1]) {
-                --right;
-            }
-
-            float previous = knots[0];
-            for (int i = 0; i < dest.size(); ++i) {
-                const float x = intervals[i];
-                if (!(x >= previous && x < knots[last])) {
-                    dest.zero();
-                    return;
-                }
-                previous = x;
-
-                // Sparse harmonic positions can cross hundreds of knots at a time.
-                constexpr int stride = 16;
-                while (right < last - stride && x >= knots[right + stride]) {
-                    right += stride;
-                }
-                while (x >= knots[right]) {
-                    ++right;
-                }
-                dest[i] = (x - knots[right - 1]) * waveform.slope[right - 1]
-                        + waveform.waveY[right - 1];
-            }
-        }
+                Buffer<float> dest);
 
         static float samplePerfectly(
                 const WaveformBuffers& waveform,

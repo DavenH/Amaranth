@@ -9,6 +9,69 @@ attribution slices remain implemented. Speculative topology and direct-sampling
 changes are explicitly deferred below; no chained wall-time improvement is
 claimed beyond capture variability.
 
+## Sparse spectral interval sampling
+
+In the eight-voice Acoustic 2 Release profile, waveform finalization accounted
+for 2,471 of 12,042 Time Profiler samples. The spectral sources baked 42,737,664
+segments in 128 blocks. Each slope requires two differences, a minimum width
+and a division, even when no harmonic lands in the segment.
+
+The prepared spectral renderer passes its active harmonic count to the
+shared bake policy. With at least eight segments per harmonic, it prepares
+only the knots. The interval sampler gathers the selected segments in
+batches of up to 128 and applies the same width floor and vector division as
+a full bake. Scalar division changed Padder by up to 2.63e-6 in an early
+experiment. The final implementation retains the original interpolation
+expression. No mesh, guide noise, random draw, or frame scheduling changes
+are involved.
+
+For N segments and H harmonic positions, sparse sampling reduces N slope
+calculations to H. The ordered knot search and full knot generation remain.
+Dense, time-domain and integrated calls keep contiguous slope preparation.
+An incremental update that needs missing slope or integral storage triggers
+a full bake. Telemetry counts baked slopes separately from waveform segments.
+
+The cutoff is a local performance heuristic. A Release sweep on Apple M3 Pro
+compared 72 combinations of 96 to 4,096 segments and 16 to 512 intervals.
+All samples matched exactly. With 1,024 segments, sparse sampling was 1.27×
+as fast at 64 intervals and 0.99× at 128. At 2,608 segments it was 1.94×
+as fast at 128 intervals. These timings include slope preparation and
+interval sampling. Each uses the median of nine alternating batches of 500.
+
+### Sparse sampling results
+
+CycleBench compared 11 alternating Release pairs against `2a8c7a55` on
+Apple M3 Pro. Each run used eight voices at 48 kHz with 16 warmup blocks
+and 128 measured blocks of 256 samples. Values are medians of the batch
+averages in µs per block, with telemetry disabled.
+
+| Preset | Before | After | Change in time |
+| --- | ---: | ---: | ---: |
+| Acoustic 2 | 560.98 | 441.72 | −21.3% |
+| Baroque Flute | 321.11 | 303.88 | −5.4% |
+| Padder | 266.78 | 264.23 | −1.0% |
+| Bright Lead | 348.93 | 346.87 | −0.6% |
+| African Horn | 172.57 | 171.43 | −0.7% |
+| Saxophone 3 | 295.77 | 307.01 | +3.8% |
+
+Acoustic 2 and Baroque Flute improved in all 11 pairs. Nine separate
+instrumented Acoustic 2 pairs put median spectral source time at 385.2
+before and 267.8 after. Rasterization fell from 316.9 to 197.0, while
+sampling rose from 36.2 to 38.8. Both builds generated 42,737,664 segments
+in 16,384 spectral rasters. Prepared slopes fell from 42,737,664 to 799,232.
+The remaining rasterization work includes guide baking and mesh slicing.
+
+Saxophone 3 retained all 913,408 prepared slopes. An additional 41 pairs
+showed two timing clusters on both builds. Median time rose from 296.8
+to 307.4 µs, with p95 at 310.6 and 310.8 µs respectively. The paired sign
+test for a slowdown gave p = 0.17. A small regression remains possible.
+
+Graph workload counts matched and realtime diagnostics detected no heap
+operations, locks or waits. All replays stayed within the 1e-6 audio
+tolerance. Separate one- and four-voice checks covered these six presets,
+Filter Saw and Bright Lead 6 C. The two existing phase velocity Spy failures
+reproduce on the baseline and are recorded in [audio bugs](audio-bugs.md).
+
 ## Source Optimization Design
 
 Start from `3db65105` on `cycle2/optimization-2`. First split each source into

@@ -331,6 +331,16 @@ optimized policy. Logs: `/tmp/cycle-realtime-tests.log` and
 `/tmp/cycle-realtime-baseline-full.log`. Status: open; these failures predate
 the warmup removal and should be diagnosed separately.
 
+## Open phase velocity Spy failures
+
+On 2026-12-13, `CycleV2_tests '[phase-velocity][spy]'` failed identically on
+a clean Debug build of `2a8c7a55` and the sparse spectral sampling branch.
+In `TestTrimeshPhaseVelocity.cpp`, the Bright Lead 6 C traversal produced
+0.107929558 instead of 0.093539141 at line 295. The inverse FFT case at
+line 311 could not load `phase-velocity-test.cyclegraph`, removed in
+`9368dacf`. Check the traversal timing and replace the missing test fixture
+separately from audio rendering optimizations.
+
 ## Open: broad Cycle V2 spectral test filter has unrelated fixture failures
 
 During the 2026-10-06 phase-velocity work, the broad

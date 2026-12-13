@@ -2513,7 +2513,12 @@ TEST_CASE("Pitch-independent spectral control performs no realtime allocations o
     AudioVoiceContext voice;
     voice.hasLifecycleSeed = true;
     voice.lifecycleSeed = 0x46544331u;
-    voice.controls.noteNumber = 21;
+    SECTION("Dense bass harmonics") {
+        voice.controls.noteNumber = 21;
+    }
+    SECTION("Sparse upper harmonics") {
+        voice.controls.noteNumber = 72;
+    }
     voice.controls.velocity = 1.f;
     voice.controls.normalizedVoiceTimeIncrement = 1.f / 48000.f;
     voice.events.push_back({ NoteLifecycleType::NoteOn, 0, 0 });
@@ -2525,16 +2530,24 @@ TEST_CASE("Pitch-independent spectral control performs no realtime allocations o
     voice.events.clear();
     voice.controls.normalizedVoiceTime = 512.f / 48000.f;
 
+    GraphExecutionOperationCounts counts;
     ScopedRealtimeDiagnostics diagnostics;
     const auto output = executor.processRealtime(
             compiled.plan,
             512,
             { 48000.0, 120.0, 4 },
-            voice);
+            voice, nullptr, &counts);
 
     REQUIRE(output.isValid());
     REQUIRE(diagnostics.operations.allocations == 0);
     REQUIRE(diagnostics.operations.locks == 0);
+    const auto& work = counts.oscillator.spectralSources.waveform;
+    REQUIRE(work.waveformSegments > 0);
+    if (voice.controls.noteNumber == 72) {
+        REQUIRE(work.preparedSlopes < work.waveformSegments);
+    } else {
+        REQUIRE(work.preparedSlopes > 0);
+    }
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif

@@ -96,6 +96,8 @@ namespace Rasterization {
                 GuideCurveProvider* guideCurveProvider = nullptr,
                 GuideCurveOffsetSeeds* offsetSeeds = nullptr) {
             if ((request.prepareIntegrals && output.waveform.area.empty())
+                    || (output.waveform.slope.empty() && !WaveformBakePolicy::deferSlopes(
+                            request.intervalSampleCount, output.waveform.waveX.size()))
                     || !output.waveform.isSampleable()) {
                 renderResult(output, request, guideCurveProvider, offsetSeeds);
                 return;
@@ -107,6 +109,7 @@ namespace Rasterization {
             WaveformBakePolicy::Context bakeContext;
             bakeContext.lowResCurves = request.lowResCurves;
             bakeContext.prepareIntegrals = request.prepareIntegrals;
+            bakeContext.intervalSampleCount = request.intervalSampleCount;
             bakeContext.work = request.waveformWork;
             bakeContext.morph = request.morph;
             bakeContext.decoupleComponentDfrms = request.decoupleComponentDeforms;
@@ -166,6 +169,7 @@ namespace Rasterization {
             WaveformBakePolicy::Context bakeContext;
             bakeContext.lowResCurves = request.lowResCurves;
             bakeContext.prepareIntegrals = request.prepareIntegrals;
+            bakeContext.intervalSampleCount = request.intervalSampleCount;
             bakeContext.work = request.waveformWork;
             bakeContext.morph = request.morph;
             bakeContext.decoupleComponentDfrms = request.decoupleComponentDeforms;

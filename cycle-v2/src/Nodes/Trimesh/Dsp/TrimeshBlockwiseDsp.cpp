@@ -101,11 +101,13 @@ void TrimeshBlockwiseDsp::setVoiceLifecycleSeed(
     configureGuideCurveSeeds(preparedDomain);
 }
 
-void TrimeshBlockwiseDsp::rasterizePrepared(int noiseSeed, Rasterization::WaveformBakeWork* work) {
+void TrimeshBlockwiseDsp::rasterizePrepared(
+        int noiseSeed, Rasterization::WaveformBakeWork* work, int intervalSampleCount) {
     this->noiseSeed = noiseSeed;
     if (mesh != nullptr && mesh->hasEnoughCubesForCrossSection()) {
         auto request = createRequest(preparedDomain);
         request.waveformWork = work;
+        request.intervalSampleCount = intervalSampleCount;
         if (deltaOverlay != nullptr) {
             rasterizer.renderWaveform(
                     { *mesh, request, 0.f },
@@ -298,12 +300,13 @@ void TrimeshBlockwiseDsp::sampleOutputAtPositions(
         Buffer<float> dest,
         Buffer<float> positions) {
     auto sampler = rasterizer.sampler();
-    if (!sampler.isSampleable()
-            || (!positions.empty() && positions.size() < dest.size())) {
+    if (!positions.empty()) {
+        if (positions.size() >= dest.size()) {
+            sampler.sampleAtIntervals(positions, dest);
+        }
         return;
     }
-    if (!positions.empty()) {
-        sampler.sampleAtIntervals(positions, dest);
+    if (!sampler.isSampleable()) {
         return;
     }
 
@@ -311,7 +314,7 @@ void TrimeshBlockwiseDsp::sampleOutputAtPositions(
     int currentIndex = sampler.initialIndex();
 
     for (int i = 0; i < dest.size(); ++i) {
-        const float phase = positions.empty() ? (float) i * delta : positions[i];
+        const float phase = (float) i * delta;
 
         if (sampler.isSampleableAt(phase)) {
             dest[i] = sampler.sampleAt(phase, currentIndex);
