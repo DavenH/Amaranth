@@ -325,6 +325,51 @@ TEST_CASE("Fixed-time stereo transitions match independent channel sampling",
     REQUIRE(compositor.composeStereo(0.125, 0.5f) == silence);
 }
 
+TEST_CASE("Fixed-time frame rotation preserves Hermite samples as size and stereo content change",
+        "[cycle-dsp][oscillator-lane][fixed-time-control][unison][parity]") {
+    using Compositor = CycleDsp::FixedTimeCyclicFrameCompositor;
+    Compositor compositor;
+    compositor.prepare(32, 16);
+    float samples[2][2][32] {};
+    const auto frame = [&](int slot, int size) {
+        return std::array {
+            Buffer<float>(samples[slot][0], size),
+            Buffer<float>(samples[slot][1], size)
+        };
+    };
+
+    // Cross the preparation threshold in both directions with the same backing storage.
+    for (int size : { 16, 32, 4, 8 }) {
+        auto previous = frame(0, size);
+        auto target = frame(1, size);
+        for (int step = 0; step < 6; ++step) {
+            if (step > 0) {
+                std::swap(previous, target);
+            }
+            for (int i = 0; i < size; ++i) {
+                const float value = (float) ((i * 7 + step * 3) % 17) / 17.f;
+                target[0][i] = value;
+                target[1][i] = step % 3 == 0 ? value : -value;
+            }
+            if (step == 0) {
+                compositor.setFrames(previous, target, size);
+            } else {
+                compositor.advanceFrame(target);
+            }
+            for (double phase : { 0.0, 0.001, 0.375, 0.637, 0.9999, 1.0 }) {
+                for (float weight : { 0.f, 0.375f, 1.f }) {
+                    CAPTURE(size, step, phase, weight);
+                    const auto stereo = compositor.composeStereo(phase, weight);
+                    for (size_t channel = 0; channel < 2; ++channel) {
+                        REQUIRE(stereo[channel] == Compositor::compose({
+                                previous[channel], target[channel], phase, weight }));
+                    }
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("Fixed-time Unison lookup matches the legacy rotated static frame",
         "[cycle-dsp][oscillator-lane][fixed-time-control][unison][parity]") {
     constexpr int frameSize = 32;

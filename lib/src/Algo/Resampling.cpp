@@ -110,12 +110,7 @@ void Resampling::linResample2(
 }
 
 float Resampling::hermite6_3(float x, float yn2, float yn1, float y0, float y1, float y2, float y3) {
-    float c0 = y0;
-    float c1 = 1/12.f * (yn2 - y2) + 2/3.f  * (y1 - yn1);
-    float c2 = 5/4.f  * yn1        - 7/3.f  * y0         + 5/3.f * y1 - 1/2.f * y2 + 1/12.f * y3 - 1/6.f * yn2;
-    float c3 = 1/12.f * (yn2 - y3) + 7/12.f * (y2 - yn1) + 4/3.f * (y0 - y1);
-
-    return ((c3 * x + c2) * x + c1) * x + c0;
+    return hermite6Coefficients(yn2, yn1, y0, y1, y2, y3).evaluate(x);
 }
 
 float Resampling::bspline6_5(float x, float yn2, float yn1, float y0, float y1, float y2, float y3) {
