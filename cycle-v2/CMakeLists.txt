@@ -47,7 +47,7 @@ generate_svg_data(
     genericProcessor voiceContext scratchDefaultOverride waveSource imageSource trilinearMesh
     modulationSource modulationTriple
     fft ifft fourier inverseFourier envelope add multiply guideCurve componentCurve impulseResponse waveshaper
-    spectralLayer unison reverb delay equalizer stereoSplit stereoJoin globalInput voiceOutput output gain
+    spectralLayer unison reverb delay compressor equalizer stereoSplit stereoJoin globalInput voiceOutput output gain
 )
 
 generate_svg_data(
@@ -331,6 +331,9 @@ set(CANVAS_ARCHITECTURE_SOURCES
 )
 
 set(NODE_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Compressor/CompressorAudioProcessor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Compressor/CompressorPreviewPainter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Compressor/CompressorNodeEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Envelope/EnvelopeEditCore.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Control/ModulationSource.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Curve/Editor/CurveEditorPrimitives.cpp"

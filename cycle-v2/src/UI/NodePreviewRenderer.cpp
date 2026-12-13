@@ -14,6 +14,7 @@
 #include "Graph/GraphRenderSemanticResolver.h"
 #include "Graph/NodeParameterMap.h"
 #include "Nodes/Delay/DelayPreviewPainter.h"
+#include "Nodes/Compressor/CompressorPreviewPainter.h"
 #include "Nodes/Equalizer/EqualizerPreviewPainter.h"
 #include "Nodes/Reverb/ReverbPreviewPainter.h"
 #include "Nodes/Trimesh/Rendering/TrimeshSurfaceRenderer.h"
@@ -910,6 +911,10 @@ void NodePreviewRenderer::paintQualitative(
             return;
         }
         ReverbPreviewPainter().paint(graphics, request.area, request.node, request.zoom);
+        return;
+    }
+    if (kind == NodeKind::Compressor) {
+        paintCompressorTransfer(graphics, request.area, request.node);
         return;
     }
     if (kind == NodeKind::Delay) {

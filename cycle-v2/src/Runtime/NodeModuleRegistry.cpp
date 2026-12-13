@@ -72,6 +72,7 @@ String labelForAudioModuleRole(AudioModuleRole role) {
         case AudioModuleRole::Waveshaper:        return "Waveshaper";
         case AudioModuleRole::Unison:            return "Unison";
         case AudioModuleRole::Reverb:            return "Reverb";
+        case AudioModuleRole::Compressor:        return "Compressor";
         case AudioModuleRole::Delay:             return "Delay";
         case AudioModuleRole::Equalizer:         return "Equalizer";
         case AudioModuleRole::StereoSplit:       return "Stereo Split";

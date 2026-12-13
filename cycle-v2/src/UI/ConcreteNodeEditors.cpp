@@ -3,6 +3,7 @@
 #include "Nodes/Curve/Editor/CurveEditorWidget.h"
 #include "Nodes/Curve/Editor/CurveNodeEditorFactory.h"
 #include "Nodes/Delay/DelayNodeEditor.h"
+#include "Nodes/Compressor/CompressorNodeEditor.h"
 #include "Nodes/Equalizer/EqualizerNodeEditor.h"
 #include "Nodes/Reverb/ReverbNodeEditor.h"
 #include "Nodes/Trimesh/Editor/TrimeshExpandedEditorComponent.h"
@@ -506,6 +507,7 @@ NodeEditorFactoryRegistry::NodeEditorFactoryRegistry() {
     factories.emplace_back(NodeKind::Unison, createUnisonNodeEditorFactory());
     factories.emplace_back(NodeKind::Reverb, createReverbNodeEditorFactory());
     factories.emplace_back(NodeKind::Delay, createDelayNodeEditorFactory());
+    factories.emplace_back(NodeKind::Compressor, createCompressorNodeEditorFactory());
     factories.emplace_back(NodeKind::Equalizer, createEqualizerNodeEditorFactory());
 }
 

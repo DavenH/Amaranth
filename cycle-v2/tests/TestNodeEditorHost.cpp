@@ -6743,3 +6743,46 @@ TEST_CASE("Compact Spy resize and palette changes reuse source analysis",
     REQUIRE(resources.cachedSprite("spy").waveformSource != source);
     REQUIRE(resources.cachedSprite("spy").waveformSource->silent);
 }
+
+TEST_CASE("Compressor editor balances controls and exposes precise physical adjustment",
+        "[cycle-v2][editor][compressor]") {
+    ScopedJuceInitialiser_GUI juce;
+    Component parent;
+    NullCommands commands;
+    NullPresentation presentation;
+    NullResources resources;
+    NodeEditorHost host(parent, commands, presentation, resources);
+    auto node = GraphNodeFactory().createNode(NodeKind::Compressor, "compressor", {});
+    REQUIRE(host.bind(&node, { 0, 0, 520, 600 }));
+    auto* editor = host.component();
+    REQUIRE(editor != nullptr);
+    Rectangle<int> occupied;
+    int trackX = -1;
+    for (const auto* id : { "threshold", "ratio", "attack", "release", "makeup" }) {
+        auto* slider = dynamic_cast<PrecisionSlider*>(editor->findChildWithID("compressorEditor." + String(id)));
+        auto* value = dynamic_cast<Label*>(editor->findChildWithID("compressorEditor." + String(id) + ".value"));
+        REQUIRE(slider != nullptr);
+        REQUIRE(value != nullptr);
+        if (trackX < 0) {
+            trackX = slider->getX();
+        }
+        REQUIRE(slider->getX() == trackX);
+        const auto track = slider->visibleTrackBounds().translated(
+                (float) slider->getX(), (float) slider->getY());
+        REQUIRE(track.getCentreX() == Catch::Approx(editor->getWidth() * 0.5f));
+        REQUIRE(track.getX() == Catch::Approx(editor->getWidth() - track.getRight()));
+        REQUIRE(track.getX() >= 18.f);
+        occupied = occupied.getUnion(slider->getBounds()).getUnion(value->getBounds());
+    }
+    REQUIRE(occupied.getCentreX() == editor->getLocalBounds().getCentreX());
+    REQUIRE(occupied.getX() == 18);
+    REQUIRE(editor->getWidth() - occupied.getRight() == 18);
+    REQUIRE(editor->getHeight() - occupied.getBottom() >= 18);
+    auto* threshold = dynamic_cast<PrecisionSlider*>(editor->findChildWithID("compressorEditor.threshold"));
+    auto* readout = dynamic_cast<Label*>(editor->findChildWithID("compressorEditor.threshold.value"));
+    REQUIRE(threshold->keyPressed(KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)));
+    REQUIRE(threshold->getValue() == Catch::Approx(-17.99));
+    REQUIRE(readout->getText().contains("17.99"));
+    readout->setText("-23.45 dB", sendNotificationSync);
+    REQUIRE(threshold->getValue() == Catch::Approx(-23.45));
+}

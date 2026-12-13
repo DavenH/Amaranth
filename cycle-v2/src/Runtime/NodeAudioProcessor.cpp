@@ -59,6 +59,7 @@ std::unique_ptr<NodeAudioProcessor> NodeAudioProcessorFactory::create(AudioModul
             { AudioModuleRole::Waveshaper, createWaveshaperAudioProcessor },
             { AudioModuleRole::Reverb, createReverbAudioProcessor },
             { AudioModuleRole::Delay, createDelayAudioProcessor },
+            { AudioModuleRole::Compressor, createCompressorAudioProcessor },
             { AudioModuleRole::Equalizer, createEqualizerAudioProcessor }
     };
 

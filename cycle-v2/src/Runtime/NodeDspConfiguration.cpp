@@ -4,6 +4,7 @@
 #include <Curve/Mesh/Mesh.h>
 
 #include "Runtime/NodeDspConfiguration.h"
+#include "Nodes/Compressor/CompressorConfiguration.h"
 
 #include "Graph/NodeParameterMap.h"
 #include "Graph/TrimeshSignalSemantics.h"
@@ -316,6 +317,10 @@ std::shared_ptr<const INodeDspConfiguration> NodeDspConfigurationFactory::create
         { AudioModuleRole::Waveshaper, [](AudioModuleRole, const auto& values, const auto& modelState) {
             return std::shared_ptr<const INodeDspConfiguration>(
                     WaveshaperSignalProcessor::buildConfiguration(values, modelState));
+        } },
+        { AudioModuleRole::Compressor, [](AudioModuleRole, const auto& values, const auto&) {
+            return std::shared_ptr<const INodeDspConfiguration>(
+                    std::make_shared<CompressorConfiguration>(values));
         } },
         { AudioModuleRole::Delay, [](AudioModuleRole, const auto& values, const auto&) {
             auto configuration = std::make_shared<DelayConfiguration>();

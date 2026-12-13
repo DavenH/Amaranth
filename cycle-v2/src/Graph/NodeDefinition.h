@@ -28,6 +28,7 @@ enum class AudioModuleRole {
     Reverb,
     Delay,
     Equalizer,
+    Compressor,
     StereoSplit,
     StereoJoin,
     GlobalInput,

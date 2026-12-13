@@ -47,6 +47,7 @@ const NodePalette::Entry kFxEntries[] = {
         { NodeKind::Unison, "Unison" },
         { NodeKind::Reverb, "Reverb" },
         { NodeKind::Delay, "Delay" },
+        { NodeKind::Compressor, "Compressor" },
         { NodeKind::Equalizer, "EQ" }
 };
 

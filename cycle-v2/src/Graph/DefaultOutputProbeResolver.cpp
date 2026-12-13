@@ -8,6 +8,7 @@ namespace {
 
 bool isExcludedOutputEffect(NodeKind kind) {
     return kind == NodeKind::Reverb
+            || kind == NodeKind::Compressor
             || kind == NodeKind::Delay
             || kind == NodeKind::Equalizer;
 }
