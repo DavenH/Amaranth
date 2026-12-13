@@ -2,6 +2,7 @@
 
 #include <Array/Buffer.h>
 
+#include <array>
 #include <cstdint>
 
 namespace CycleDsp {
@@ -42,6 +43,19 @@ public:
             double initialPhaseCycles,
             double phaseIncrement);
     static float compose(const FixedTimeCyclicFrameSampleRequest& request);
+
+    // Borrows both frame pairs. Refresh after writing either pair, even in place.
+    void setFrames(
+            const std::array<Buffer<float>, 2>& previous,
+            const std::array<Buffer<float>, 2>& target,
+            int size);
+    std::array<float, 2> composeStereo(double phaseCycles, float targetWeight) const;
+
+private:
+    int frameSize {};
+    bool mono {};
+    std::array<Buffer<float>, 2> previousFrames;
+    std::array<Buffer<float>, 2> targetFrames;
 };
 
 }

@@ -95,6 +95,7 @@ private:
     uint64_t lastSharedFrameFrontier {};
     uint64_t transitionStart {};
     CycleDsp::FixedTimeFrameClock fixedTimeClock;
+    CycleDsp::FixedTimeCyclicFrameCompositor compositor;
     CycleDsp::UnisonVoiceLayout layout;
     std::array<LaneState, CycleDsp::maximumUnisonOrder> lanes;
     std::array<Buffer<float>, 2> currentFrames;
