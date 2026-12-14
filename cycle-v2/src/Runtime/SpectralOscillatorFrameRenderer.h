@@ -97,6 +97,7 @@ private:
     PreparedCycleEnvelopeBank cycleEnvelopes;
     SpectralFrameTransformStage transformStage;
     ScopedAlloc<float> slotMemory;
+    std::vector<uint8_t> heldSourceSlots;
     ScopedAlloc<float> magnitudeScratch;
     ScopedAlloc<float> phaseScratch;
     ScopedAlloc<float> phaseHarmonicScale;

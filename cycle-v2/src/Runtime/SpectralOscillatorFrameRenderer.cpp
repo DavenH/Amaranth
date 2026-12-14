@@ -204,6 +204,7 @@ bool SpectralOscillatorFrameRenderer::prepare(
     if (outputSlot < 0 || slotCount <= 0) {
         return false;
     }
+    heldSourceSlots.assign((size_t) slotCount, 0);
     slotMemory.resize(2 * slotCount * slotStride);
     const int maximumBinCount = RealFftFullPolarSpectrum::binCountForBufferSize(
             maximumFrameSize);
@@ -360,7 +361,7 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                         : operation.type == OperationType::SpectralTrimesh
                                 ? &performanceCounts->spectralSources
                                 : &performanceCounts->timeSources;
-                operation.source->render(
+                const auto result = operation.source->render(
                         {
                                 frameSize,
                                 midiNote,
@@ -378,6 +379,9 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                         },
                         leftOutput,
                         rightOutput);
+                // Slots have one writer. Computed inputs never inherit a source's hold.
+                heldSourceSlots[(size_t) operation.outputs[0]] =
+                        result == SpectralFrameSourceRenderer::FrameResult::Held;
                 break;
             }
 
@@ -399,9 +403,17 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                         { leftOutput, rightOutput },
                         stereoSlot(operation.outputs[1], binCount),
                         activeHarmonicCount,
-                        frameCapture);
+                        frameCapture,
+                        heldSourceSlots[(size_t) operation.leftInput] != 0);
                 break;
             case OperationType::Ifft: {
+                const bool mono = !operation.leftTransfer.isActive()
+                        && SpectralFrameTransformStage::identicalSpectrum(
+                                stereoSlot(operation.leftInput, binCount),
+                                operation.rightInput < 0
+                                        ? StereoBuffer {}
+                                        : stereoSlot(operation.rightInput, binCount),
+                                hasSpectralMesh ? activeHarmonicCount + 1 : binCount);
                 for (int channel = 0; channel < 2; ++channel) {
                     auto magnitude = magnitudeScratch.withSize(binCount);
                     auto phase = phaseScratch.withSize(binCount);
@@ -416,8 +428,9 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                                 channel,
                                 magnitude.section(1, activeHarmonicCount));
                     }
-                    phase.zero();
-                    if (operation.rightInput >= 0) {
+                    if (operation.rightInput < 0) {
+                        phase.zero();
+                    } else {
                         slot(operation.rightInput, channel, binCount).copyTo(phase);
                     }
                     transformStage.inverse(
@@ -428,7 +441,8 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                             activeHarmonicCount,
                             hasSpectralMesh,
                             frameCapture,
-                            channel);
+                            channel,
+                            channel == 1 && mono ? leftOutput : Buffer<float> {});
                 }
                 break;
             }

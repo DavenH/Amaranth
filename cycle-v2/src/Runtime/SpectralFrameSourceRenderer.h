@@ -43,7 +43,8 @@ public:
             uint32_t timeSeed,
             uint32_t magnitudeSeed,
             uint32_t phaseSeed) = 0;
-    virtual void render(
+    enum class FrameResult { Rendered, Held };
+    virtual FrameResult render(
             const SpectralFrameSourceRenderRequest& request,
             Buffer<float> left,
             Buffer<float> right) = 0;

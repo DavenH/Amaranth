@@ -696,3 +696,18 @@ Chained curve preparation remains material in the CPU sample; removing unused
 integrals alone has not demonstrated a reliable wall-time gain there. None of
 those algorithms was approximated or duplicated. FFT/IFFT, final lane mixing,
 and graph add/multiply were left unchanged.
+
+### Held forward spectra and identical inverse inputs
+
+A time source reports whether it restored the preceding frame. Each operation
+owns its output slots for the entire prepared plan, so a directly connected
+FFT can keep its polar outputs on that signal. Source reset, frame-size
+changes and fresh renders report a new frame. Computed inputs always run
+their FFT. The inverse stage shares reconstruction only for bit-identical
+retained bins on both channels, including DC and phase, with no pending
+magnitude transfer. Both paths still emit channel-specific stage captures.
+
+Seven alternating Release pairs per preset (8 voices, 256 samples, 48 kHz)
+reduced median time per block from 239 to 212 µs for Saxophone 3, 219 to
+210 for Bright Lead, 349 to 341 for Acoustic 2 and 219 to 214 for Padder.
+Peak absolute error was below 1e-6 and callback guard counters stayed zero.

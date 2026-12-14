@@ -53,22 +53,36 @@ void SpectralFrameTransformStage::forward(
         StereoBuffer magnitude,
         StereoBuffer phase,
         int activeHarmonicCount,
-        const CycleDsp::SpectralFrameCapture& capture) const {
-    const bool mono = std::memcmp(
+        const CycleDsp::SpectralFrameCapture& capture,
+        bool held) const {
+    const bool mono = !held && std::memcmp(
             timeFrame.left.get(), timeFrame.right.get(), timeFrame.size() * sizeof(float)) == 0;
     for (int channel = 0; channel < 2; ++channel) {
         capture.capture(CycleDsp::SpectralStage::TimeFrame, channel, timeFrame[channel]);
-        // The transform retains its polar spectrum until the next transform call.
-        if (channel == 0 || !mono) {
-            transform.forward(timeFrame[channel]);
+        // Held frames keep both polar output slots from the last render.
+        if (!held) {
+            if (channel == 0 || !mono) {
+                transform.forward(timeFrame[channel]);
+            }
+            transform.copyFullPolarSpectrumTo(magnitude[channel], phase[channel]);
         }
-        transform.copyFullPolarSpectrumTo(magnitude[channel], phase[channel]);
         capture.capture(
                 CycleDsp::SpectralStage::ForwardFft,
                 channel,
                 magnitude[channel].section(1, activeHarmonicCount),
                 phase[channel].section(1, activeHarmonicCount));
     }
+}
+
+bool SpectralFrameTransformStage::identicalSpectrum(
+        const StereoBuffer& magnitude,
+        const StereoBuffer& phase,
+        int bins) {
+    const auto identical = [bins](const StereoBuffer& values) {
+        jassert(values.size() >= bins);
+        return std::memcmp(values.left.get(), values.right.get(), (size_t) bins * sizeof(float)) == 0;
+    };
+    return identical(magnitude) && (phase.left.empty() || identical(phase));
 }
 
 void SpectralFrameTransformStage::inverse(
@@ -79,20 +93,25 @@ void SpectralFrameTransformStage::inverse(
         int activeHarmonicCount,
         bool clearInactiveBins,
         const CycleDsp::SpectralFrameCapture& capture,
-        int channel) const {
+        int channel,
+        Buffer<float> identicalFrame) const {
     capture.capture(
             CycleDsp::SpectralStage::PostLayerSpectrum,
             channel,
             magnitude.section(1, activeHarmonicCount),
             phase.section(1, activeHarmonicCount));
-    if (clearInactiveBins) {
-        CycleDsp::SpectralLayerCore::clearBinsAbove(
-                magnitude,
-                phase,
-                activeHarmonicCount + 1);
+    if (identicalFrame.empty()) {
+        if (clearInactiveBins) {
+            CycleDsp::SpectralLayerCore::clearBinsAbove(
+                    magnitude,
+                    phase,
+                    activeHarmonicCount + 1);
+        }
+        transform.setFullPolarSpectrum(magnitude, phase);
+        transform.inverse(output);
+    } else {
+        identicalFrame.copyTo(output);
     }
-    transform.setFullPolarSpectrum(magnitude, phase);
-    transform.inverse(output);
     capture.capture(
             CycleDsp::SpectralStage::ReconstructedFrame,
             channel,
