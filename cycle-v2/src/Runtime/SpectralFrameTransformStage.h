@@ -4,7 +4,7 @@
 #include <vector>
 
 #include <Algo/FFT.h>
-#include <Array/Buffer.h>
+#include <Array/StereoBuffer.h>
 #include <Audio/CycleDsp/SpectralStageCapture.h>
 
 namespace CycleV2 {
@@ -17,12 +17,11 @@ public:
 
     void forward(
             Transform& transform,
-            Buffer<float> timeFrame,
-            Buffer<float> magnitude,
-            Buffer<float> phase,
+            const StereoBuffer& timeFrame,
+            StereoBuffer magnitude,
+            StereoBuffer phase,
             int activeHarmonicCount,
-            const CycleDsp::SpectralFrameCapture& capture,
-            int channel) const;
+            const CycleDsp::SpectralFrameCapture& capture) const;
     void inverse(
             Transform& transform,
             Buffer<float> magnitude,

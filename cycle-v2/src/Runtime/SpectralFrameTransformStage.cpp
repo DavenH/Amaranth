@@ -1,5 +1,7 @@
 #include "Runtime/SpectralFrameTransformStage.h"
 
+#include <cstring>
+
 #include <Audio/CycleDsp/SpectralLayerCore.h>
 
 namespace CycleV2 {
@@ -47,23 +49,26 @@ Transform* SpectralFrameTransformStage::transformFor(int frameSize) {
 
 void SpectralFrameTransformStage::forward(
         Transform& transform,
-        Buffer<float> timeFrame,
-        Buffer<float> magnitude,
-        Buffer<float> phase,
+        const StereoBuffer& timeFrame,
+        StereoBuffer magnitude,
+        StereoBuffer phase,
         int activeHarmonicCount,
-        const CycleDsp::SpectralFrameCapture& capture,
-        int channel) const {
-    capture.capture(
-            CycleDsp::SpectralStage::TimeFrame,
-            channel,
-            timeFrame);
-    transform.forward(timeFrame);
-    transform.copyFullPolarSpectrumTo(magnitude, phase);
-    capture.capture(
-            CycleDsp::SpectralStage::ForwardFft,
-            channel,
-            magnitude.section(1, activeHarmonicCount),
-            phase.section(1, activeHarmonicCount));
+        const CycleDsp::SpectralFrameCapture& capture) const {
+    const bool mono = std::memcmp(
+            timeFrame.left.get(), timeFrame.right.get(), timeFrame.size() * sizeof(float)) == 0;
+    for (int channel = 0; channel < 2; ++channel) {
+        capture.capture(CycleDsp::SpectralStage::TimeFrame, channel, timeFrame[channel]);
+        // The transform retains its polar spectrum until the next transform call.
+        if (channel == 0 || !mono) {
+            transform.forward(timeFrame[channel]);
+        }
+        transform.copyFullPolarSpectrumTo(magnitude[channel], phase[channel]);
+        capture.capture(
+                CycleDsp::SpectralStage::ForwardFft,
+                channel,
+                magnitude[channel].section(1, activeHarmonicCount),
+                phase[channel].section(1, activeHarmonicCount));
+    }
 }
 
 void SpectralFrameTransformStage::inverse(

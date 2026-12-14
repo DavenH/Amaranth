@@ -316,11 +316,15 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
             renderCount,
             (uint64_t) voiceSamplePosition,
             midiNote);
+    const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(frameSize);
     const int activeHarmonicCount = jmin(
-            RealFftFullPolarSpectrum::binCountForBufferSize(frameSize) - 1,
+            binCount - 1,
             LogRegionMapping(midiNote + LogRegionMapping::legacyMidiNoteBias).regionSize());
     const SpectralFrameGraphCombiner graphCombiner(
             frameCapture, activeHarmonicCount);
+    const auto stereoSlot = [&](int index, int size) {
+        return StereoBuffer(slot(index, 0, size), slot(index, 1, size));
+    };
     for (auto& operation : operations) {
         const auto performanceStage = [&] {
             switch (operation.type) {
@@ -370,9 +374,7 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                                 &frameRandom,
                                 &frameCapture,
                                 sourcePerformance,
-                                phaseHarmonicScale.withSize(
-                                        RealFftFullPolarSpectrum::binCountForBufferSize(
-                                                frameSize) - 1)
+                                phaseHarmonicScale.withSize(binCount - 1)
                         },
                         leftOutput,
                         rightOutput);
@@ -390,27 +392,16 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                         operation.multiplicative);
                 break;
 
-            case OperationType::Fft: {
-                const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(
-                        frameSize);
-                for (int channel = 0; channel < 2; ++channel) {
-                    auto timeFrame = slot(operation.leftInput, channel, frameSize);
-                    auto magnitude = slot(operation.outputs[0], channel, binCount);
-                    auto phase = slot(operation.outputs[1], channel, binCount);
-                    transformStage.forward(
-                            *transform,
-                            timeFrame,
-                            magnitude,
-                            phase,
-                            activeHarmonicCount,
-                            frameCapture,
-                            channel);
-                }
+            case OperationType::Fft:
+                transformStage.forward(
+                        *transform,
+                        stereoSlot(operation.leftInput, frameSize),
+                        { leftOutput, rightOutput },
+                        stereoSlot(operation.outputs[1], binCount),
+                        activeHarmonicCount,
+                        frameCapture);
                 break;
-            }
             case OperationType::Ifft: {
-                const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(
-                        frameSize);
                 for (int channel = 0; channel < 2; ++channel) {
                     auto magnitude = magnitudeScratch.withSize(binCount);
                     auto phase = phaseScratch.withSize(binCount);
