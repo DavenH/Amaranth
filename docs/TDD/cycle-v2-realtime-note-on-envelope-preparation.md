@@ -349,3 +349,17 @@ superseded: Envelope fixes only its non-grammatical time/yellow coordinate to
 zero and continues to consume red/blue modulation. Audio-parity measurements
 depending on the synthetic 0/0 red/blue inputs were repeated and exposed an
 open mismatch recorded in `audio-bugs.md`.
+
+### Repeated note starts
+
+Reuse a successful preparation only for the same resolved morph in the current
+configuration. A retrigger still advances the cycle-envelope generation and
+starts playback at the new note offset. First use, changed coordinates and
+configuration replacement retain the existing preparation path.
+
+In a local Release replay of 6,144 eight-note starts per preset (MIDI 37–44,
+16 samples at 48 kHz, warmed voices), median / p99 callback times in µs were
+342 / 416 → 165 / 207 for Saxophone 3, 187 / 254 → 177 / 241 for Acoustic 2
+and 172 / 244 → 156 / 172 for Bright Lead. Misses varied between runs,
+including 7 on Bright Lead and 11 on Saxophone 3 after reuse. These are
+retrigger measurements and give no bound on a cold start.
