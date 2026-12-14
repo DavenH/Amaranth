@@ -89,3 +89,19 @@ TEST_CASE("Spectral frame transform stage preserves capture and reconstruction",
                 == Catch::Approx(expected[(size_t) index]).margin(1.0e-5f));
     }
 }
+
+TEST_CASE("Inverse sharing includes DC and every retained magnitude and phase bin",
+        "[cycle-v2][runtime][spectral-frame][transform]") {
+    float left[5] {}, right[5] {}, leftPhase[5] {}, rightPhase[5] {};
+    const StereoBuffer magnitude({ left, 5 }, { right, 5 });
+    const StereoBuffer phase({ leftPhase, 5 }, { rightPhase, 5 });
+    REQUIRE(SpectralFrameTransformStage::identicalSpectrum(magnitude, {}, 5));
+    right[0] = 1.f;
+    REQUIRE_FALSE(SpectralFrameTransformStage::identicalSpectrum(magnitude, phase, 5));
+    left[0] = 1.f;
+    rightPhase[4] = 0.5f;
+    REQUIRE_FALSE(SpectralFrameTransformStage::identicalSpectrum(magnitude, phase, 5));
+    REQUIRE(SpectralFrameTransformStage::identicalSpectrum(magnitude, phase, 4));
+    right[3] = 0.25f;
+    REQUIRE_FALSE(SpectralFrameTransformStage::identicalSpectrum(magnitude, {}, 4));
+}

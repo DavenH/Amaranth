@@ -21,7 +21,12 @@ public:
             StereoBuffer magnitude,
             StereoBuffer phase,
             int activeHarmonicCount,
-            const CycleDsp::SpectralFrameCapture& capture) const;
+            const CycleDsp::SpectralFrameCapture& capture,
+            bool held = false) const;
+    static bool identicalSpectrum(
+            const StereoBuffer& magnitude,
+            const StereoBuffer& phase,
+            int bins);
     void inverse(
             Transform& transform,
             Buffer<float> magnitude,
@@ -30,7 +35,8 @@ public:
             int activeHarmonicCount,
             bool clearInactiveBins,
             const CycleDsp::SpectralFrameCapture& capture,
-            int channel) const;
+            int channel,
+            Buffer<float> identicalFrame = {}) const;
 
 private:
     std::vector<std::unique_ptr<Transform>> transforms;

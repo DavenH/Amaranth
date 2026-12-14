@@ -154,7 +154,7 @@ public:
                 Rasterization::GuideCurveSeed::voiceLifecycle(timeSeed));
     }
 
-    void render(
+    FrameResult render(
             const SpectralFrameSourceRenderRequest& request,
             Buffer<float> left,
             Buffer<float> right) override {
@@ -162,7 +162,7 @@ public:
             const auto frame = cachedFrame.withSize(request.frameSize);
             frame.copyTo(left);
             frame.copyTo(right);
-            return;
+            return FrameResult::Held;
         }
         const MorphPosition morph = core.resolveMorph(request);
         if (!core.configuration->enabled) {
@@ -173,6 +173,7 @@ public:
         }
         left.copyTo(cachedFrame.withSize(request.frameSize));
         cachedFrameSize = request.frameSize;
+        return FrameResult::Rendered;
     }
 
     bool isTimeSource() const override { return true; }
@@ -258,7 +259,7 @@ public:
                 1);
     }
 
-    void render(
+    FrameResult render(
             const SpectralFrameSourceRenderRequest& request,
             Buffer<float> left,
             Buffer<float> right) override {
@@ -271,7 +272,7 @@ public:
                 previousVoiceSamplePosition = request.voiceSamplePosition;
                 hasPreviousFrame = true;
             }
-            return;
+            return FrameResult::Rendered;
         }
         rasterize(request, morph, left);
         core.captureRaster(request, morph, left);
@@ -279,6 +280,7 @@ public:
         CycleDsp::ScopedSourceRenderStage copyStage(
                 request.performance, CycleDsp::SourceRenderStage::StereoCopy);
         left.copyTo(right);
+        return FrameResult::Rendered;
     }
 
     bool isTimeSource() const override { return false; }

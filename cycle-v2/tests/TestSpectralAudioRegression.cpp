@@ -304,9 +304,9 @@ TEST_CASE("A held time raster restores both channels without another random draw
     request.capture = &capture;
     std::vector<float> left(512), right(512);
     const auto render = [&] {
-        source->render(request, { left.data(), request.frameSize }, { right.data(), request.frameSize });
+        return source->render(request, { left.data(), request.frameSize }, { right.data(), request.frameSize });
     };
-    render();
+    REQUIRE(render() == SpectralFrameSourceRenderer::FrameResult::Rendered);
     const auto initial = left;
     REQUIRE(initial == right);
     REQUIRE(std::any_of(initial.begin(), initial.end(), [](float value) { return value != 0.f; }));
@@ -314,15 +314,19 @@ TEST_CASE("A held time raster restores both channels without another random draw
     std::fill(left.begin(), left.end(), -2.f);
     std::fill(right.begin(), right.end(), 2.f);
     request.refreshTimeSource = false;
-    render();
+    REQUIRE(render() == SpectralFrameSourceRenderer::FrameResult::Held);
     REQUIRE(left == initial);
     REQUIRE(right == initial);
     REQUIRE(random.getSeed() == seed);
 
     source->reset();
-    render();
+    REQUIRE(render() == SpectralFrameSourceRenderer::FrameResult::Rendered);
     REQUIRE(random.getSeed() != seed);
     REQUIRE(left == right);
+
+    request.frameSize = 256;
+    REQUIRE(render() == SpectralFrameSourceRenderer::FrameResult::Rendered);
+    REQUIRE(render() == SpectralFrameSourceRenderer::FrameResult::Held);
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif
