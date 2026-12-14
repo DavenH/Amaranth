@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include <App/AppConstants.h>
@@ -59,7 +60,8 @@ enum class TraversalGridFrequencySampling {
 struct TraversalGridAxisResolution {
     double origin {};
     double step { 1.0 };
-    String unit;
+    // Realtime payloads carry four axes but normally have no grid units.
+    std::optional<String> unit;
 };
 
 struct TraversalGridMetadata {

@@ -100,3 +100,17 @@ per block throughout. Acoustic 2 took 646 µs at a 64-sample control interval
 and 235 µs at 256 samples, with recipe renders falling from 32 to 8.
 These settings change the sound. Keep factory settings fixed when evaluating
 an optimization and repeat the audio and operation-count checks.
+
+### Grid units in small callbacks
+
+An absent traversal unit no longer constructs a JUCE string for each of the
+four axes of a signal payload. Present units remain owned by the metadata.
+On this arm64 build the optional tag costs eight bytes per axis.
+
+Five alternating Release replays of eight Saxophone 3 voices at 48 kHz
+reduced median callback time from 28.8 to 26.4 µs at 16 samples and 70.4 to
+68.9 µs at 64. At 256 samples the four-preset medians were within 1%.
+At 16 samples p99 improved from 74.7 to 72.1 µs, but deadline misses rose
+from 2 to 7 in 61,440 callbacks. At 64 samples p99.9 rose from 124 to
+177 µs without a miss. Repeat the tail measurements before inferring a
+polyphony limit from this throughput result.
