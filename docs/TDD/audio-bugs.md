@@ -1174,6 +1174,13 @@ test path without weakening its audio assertions.
 
 ## P2: Offline spectral parity fixtures have stale expectations and paths
 
+On 2026-12-14, running `[spectral-frame],[spectral][transfer],[spectral][parity]`
+on `c06c0e27` and the stereo frame optimization produced the same 12 failing
+cases and assertions. They include absent presets, the Stengah pan edit, the
+time-raster secondary value, a zero final harmonic, and the default Trimesh
+returning no fixed frame or audible Unison output. The split-block comparison
+passes before the nonzero-output assertion fails.
+
 Context:
 
 - On 2026-09-15, `Offline spectral capture records equivalent harmonic

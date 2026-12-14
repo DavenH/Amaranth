@@ -9,6 +9,46 @@ attribution slices remain implemented. Speculative topology and direct-sampling
 changes are explicitly deferred below; no chained wall-time improvement is
 claimed beyond capture variability.
 
+## Shared stereo work in spectral frames
+
+The eight-voice Saxophone 3 trace on `c06c0e27` attributed 768 leaf samples
+to vector power in magnitude transfers and 481 to FFT phase extraction.
+The frame renderer was repeating both operations for identical channels.
+
+- Compiled magnitude transfers point to a mono Trimesh before its pan chain.
+  For Add and Multiply, shape each transferred operand once and apply the
+  two channel gains separately. Reuse the existing magnitude and phase
+  scratch for the second operand. Ordinary stereo inputs retain both channels.
+- Compare the time channels byte for byte before the forward FFT. If equal,
+  read the same polar spectrum into both output slots. Each channel keeps
+  its own stage captures and subsequent processing.
+- Store one held time raster per source. A refresh, reset or size change
+  replaces it. No extra preparation runs at note start.
+
+On an M3 Pro, 512 alternating mono and stereo inputs per power-of-two size
+from 64 to 4,096 matched the previous forward stage bit for bit. Across 15
+alternating batches at 512 samples, mono forward time fell from 2.57 to
+1.49 µs. Stereo took 2.67 and 2.66 µs. In 15 instrumented Saxophone 3
+replays, median forward time per block fell from 40.91 to 22.73 µs and graph
+combining from 31.85 to 21.57 µs. Both runs processed 4,096 forward graph
+operations and 8,192 combines per replay.
+
+Across 11 alternating Release pairs at 48 kHz, eight voices and 256 frames,
+median block time fell from 268.51 to 239.65 µs for Saxophone 3. Baroque
+Flute, Bright Lead, Acoustic 2 and Padder improved by 4.0–5.1%. Padder's
+batch p95 rose from 230.56 to 245.39 µs. The African Horn control went from
+135.21 to 135.41 µs. Peak audio difference across one, four and eight
+voices stayed below 6.6e-7.
+
+Offline Saxophone 3 callback p99 at 64 frames fell from 139 to 127 µs.
+In 1,536 isolated simultaneous eight-note starts, p99 at 64 frames instead
+rose from 306 to 325 µs. A follow-up alternated both frame algorithms in
+one process using the same mono cache. Across 8,192 starts per size, p99
+fell from 323 to 284 µs at 64 frames with no misses. At 32 frames the
+deadline misses were 11 and 12. At 16 frames low notes (MIDI 37–44) missed
+8,192 and 7,971 times respectively. The shorter average processing time
+does not establish a higher safe polyphony limit.
+
 ## Curve preparation
 
 Full-resolution neighbors contribute 32 contiguous points each. Give the
