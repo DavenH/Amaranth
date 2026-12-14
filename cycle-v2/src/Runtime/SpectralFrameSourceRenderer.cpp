@@ -132,11 +132,7 @@ public:
                 Rasterization::VoiceRasterizerPreparation::forMesh(
                         *const_cast<Mesh*>(core.configuration->mesh.get())),
                 { &state });
-        cachedMemory.resize(2 * maximumFrameSize);
-        cachedMemory.resetPlacement();
-        for (auto& frame : cachedFrames) {
-            frame = cachedMemory.place(maximumFrameSize);
-        }
+        cachedFrame.resize(maximumFrameSize);
         reset();
         return true;
     }
@@ -163,8 +159,9 @@ public:
             Buffer<float> left,
             Buffer<float> right) override {
         if (!request.refreshTimeSource && cachedFrameSize == request.frameSize) {
-            cachedFrames[0].withSize(request.frameSize).copyTo(left);
-            cachedFrames[1].withSize(request.frameSize).copyTo(right);
+            const auto frame = cachedFrame.withSize(request.frameSize);
+            frame.copyTo(left);
+            frame.copyTo(right);
             return;
         }
         const MorphPosition morph = core.resolveMorph(request);
@@ -174,8 +171,7 @@ public:
         } else {
             renderEnabled(request, morph, left, right);
         }
-        left.copyTo(cachedFrames[0].withSize(request.frameSize));
-        right.copyTo(cachedFrames[1].withSize(request.frameSize));
+        left.copyTo(cachedFrame.withSize(request.frameSize));
         cachedFrameSize = request.frameSize;
     }
 
@@ -213,8 +209,7 @@ private:
     PreparedSourceCore core;
     Rasterization::VoiceCycleState state;
     Rasterization::VoiceRasterizer rasterizer;
-    ScopedAlloc<float> cachedMemory;
-    std::array<Buffer<float>, 2> cachedFrames;
+    ScopedAlloc<float> cachedFrame;
 };
 
 class SpectralMeshSourceRenderer final : public SpectralFrameSourceRenderer {
