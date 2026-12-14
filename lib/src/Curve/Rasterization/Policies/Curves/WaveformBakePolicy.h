@@ -92,7 +92,6 @@ namespace Rasterization {
         }
 
         void bake(std::vector<Curve>& curves, Context& context) const {
-            int res = Curve::resolution / 2;
             int waveIdx = 0;
             int cumeRes = 0;
 
@@ -109,7 +108,7 @@ namespace Rasterization {
                 if (hasComponentGuide(thisCurve.b.cube, context.guideCurveProvider)) {
                     bakeGuideCurve(thisCurve, nextCurve, context, waveIdx, curveRes);
                 } else {
-                    bakeInterpolatedCurve(thisCurve, nextCurve, context, waveIdx, curveRes, res);
+                    bakeInterpolatedCurve(thisCurve, nextCurve, context, waveIdx);
                 }
 
                 updateBoundaryIndices(context, cumeRes, curveRes);
@@ -128,7 +127,6 @@ namespace Rasterization {
             jassert(endCurve <= (int) curves.size() - 1);
             jassert(firstCurve < endCurve);
 
-            const int res = Curve::resolution / 2;
             const int waveStart = curves[firstCurve].waveIdx;
             int waveEnd = waveStart;
 
@@ -145,13 +143,7 @@ namespace Rasterization {
                             writeIndex,
                             thisCurve.curveRes);
                 } else {
-                    bakeInterpolatedCurve(
-                            thisCurve,
-                            nextCurve,
-                            context,
-                            writeIndex,
-                            thisCurve.curveRes,
-                            res);
+                    bakeInterpolatedCurve(thisCurve, nextCurve, context, writeIndex);
                 }
 
                 waveEnd = writeIndex;
@@ -224,33 +216,40 @@ namespace Rasterization {
         }
 
         static void bakeInterpolatedCurve(
-                Curve& thisCurve,
-                Curve& nextCurve,
+                const Curve& thisCurve,
+                const Curve& nextCurve,
                 Context& context,
-                int& waveIdx,
-                int curveRes,
-                int res) {
-            int offset = res >> thisCurve.resIndex;
-            int xferInc = Curve::resolution / curveRes;
-            int thisShift = jmax(0, nextCurve.resIndex - thisCurve.resIndex);
-            int nextShift = jmax(0, thisCurve.resIndex - nextCurve.resIndex);
-            const float* transferTable = TransferTable::values();
+                int& waveIdx) {
+            constexpr int halfResolution = Curve::resolution / 2;
+            const int curveRes = thisCurve.curveRes;
+            const int offset = halfResolution >> thisCurve.resIndex;
+            const float* transfer = TransferTable::values();
+            float* waveX = context.waveform.waveX->get() + waveIdx;
+            float* waveY = context.waveform.waveY->get() + waveIdx;
 
-            for (int i = 0; i < curveRes; ++i) {
-                float xferValue = transferTable[i * xferInc];
-                int indexA = (i << thisShift) + offset;
-                int indexB = i << nextShift;
+            const auto blend = [&](int count, int thisShift, int nextShift) {
+                const int step = Curve::resolution / count;
+                for (int i = 0; i < count; ++i) {
+                    const float weight = transfer[i * step];
+                    const int indexA = offset + (i << thisShift);
+                    const int indexB = i << nextShift;
+                    const float x1 = thisCurve.transformX[indexA] * (1.f - weight);
+                    const float y1 = thisCurve.transformY[indexA] * (1.f - weight);
+                    const float x2 = nextCurve.transformX[indexB] * weight;
+                    const float y2 = nextCurve.transformY[indexB] * weight;
+                    waveX[i] = x1 + x2;
+                    waveY[i] = y1 + y2;
+                }
+            };
 
-                float t1x = thisCurve.transformX[indexA] * (1.f - xferValue);
-                float t1y = thisCurve.transformY[indexA] * (1.f - xferValue);
-                float t2x = nextCurve.transformX[indexB] * xferValue;
-                float t2y = nextCurve.transformY[indexB] * xferValue;
-
-                (*context.waveform.waveX)[waveIdx] = t1x + t2x;
-                (*context.waveform.waveY)[waveIdx] = t1y + t2y;
-
-                ++waveIdx;
+            // At full resolution both halves are contiguous, with a fixed transfer stride.
+            if (curveRes == halfResolution) {
+                blend(halfResolution, 0, 0);
+            } else {
+                const int delta = nextCurve.resIndex - thisCurve.resIndex;
+                blend(curveRes, jmax(0, delta), jmax(0, -delta));
             }
+            waveIdx += curveRes;
         }
 
         static void updateBoundaryIndices(Context& context, int cumeRes, int curveRes) {

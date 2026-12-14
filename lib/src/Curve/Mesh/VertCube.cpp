@@ -1,11 +1,13 @@
-#include "Mesh.h"
-#include "VertCube.h"
+#include <algorithm>
 
 #include <Algo/Resampling.h>
 #include <Curve/Rasterization/Interpolation/TrilinearMeshSlicer.h>
 #include <Obj/MorphPosition.h>
 #include <Util/CommonEnums.h>
 #include <Util/NumberUtils.h>
+
+#include "Mesh.h"
+#include "VertCube.h"
 
 VertCube::VertCube() {
     init();
@@ -523,12 +525,12 @@ void VertCube::vertexAt(float x, int axis, Vertex const* one, Vertex const* two,
     float mult = (x - one->values[axis]) / diff;
     NumberUtils::constrain(mult, 0.f, 1.f);
 
-    vertex->values[Vertex::Time ] = one->values[Vertex::Time ] + mult * (two->values[Vertex::Time ] - one->values[Vertex::Time ]);
-    vertex->values[Vertex::Phase] = one->values[Vertex::Phase] + mult * (two->values[Vertex::Phase] - one->values[Vertex::Phase]);
-    vertex->values[Vertex::Amp  ] = one->values[Vertex::Amp  ] + mult * (two->values[Vertex::Amp  ] - one->values[Vertex::Amp  ]);
-    vertex->values[Vertex::Red  ] = one->values[Vertex::Red  ] + mult * (two->values[Vertex::Red  ] - one->values[Vertex::Red  ]);
-    vertex->values[Vertex::Blue ] = one->values[Vertex::Blue ] + mult * (two->values[Vertex::Blue ] - one->values[Vertex::Blue ]);
-    vertex->values[Vertex::Curve] = one->values[Vertex::Curve] + mult * (two->values[Vertex::Curve] - one->values[Vertex::Curve]);
+    // Read all coordinates before writing so the output can alias either endpoint.
+    float values[Vertex::numElements];
+    for (int i = 0; i < Vertex::numElements; ++i) {
+        values[i] = one->values[i] + mult * (two->values[i] - one->values[i]);
+    }
+    std::copy_n(values, Vertex::numElements, vertex->values);
 }
 
 MorphPosition VertCube::getCentroid(bool isEnv) const {

@@ -9,6 +9,38 @@ attribution slices remain implemented. Speculative topology and direct-sampling
 changes are explicitly deferred below; no chained wall-time improvement is
 claimed beyond capture variability.
 
+## Curve preparation
+
+Full-resolution neighbors contribute 32 contiguous points each. Give the
+compiler that fixed count and a transfer-table stride of two for the common
+case. Reduced and mixed resolutions use the same blend with variable strides.
+For mesh edges, compute all six coordinates before writing to either endpoint.
+Clang can then vectorize the interpolation even when the output aliases an
+input. Neither change adds per-voice storage or moves work to note start.
+
+Keep the existing curve rotation and projection. Using the chord and midpoint
+directly changed peak audio by up to 0.00298. Deriving sine and cosine from
+the normalized chord changed it by up to 0.00193. Both exceed the 1e-6 limit.
+The two retained changes matched all 600,000 vertex and 2,400,000 blend
+values bit for bit in a randomized Release comparison.
+
+Against `30319f37` on an M3 Pro at 48 kHz with eight voices, 15 paired
+instrumented African Horn runs reduced median rasterization time from 78.31
+to 70.48 µs per 256-frame block. Each replay processed 2,626,298 segments.
+Across 11 alternating Release pairs per preset, whole-graph medians fell
+4.5% for African Horn, 4.4% for Baroque Flute, 3.4% for Acoustic 2, 2.7%
+for Bright Lead and 1.2% for Padder. Saxophone 3 rose 0.5%. The six
+eight-voice reference and candidate captures matched exactly.
+
+Separate-process African Horn replays included one 3.97 ms candidate
+callback at 64 frames. A follow-up alternating both versions in one process
+found no misses in 32,768 callback pairs at that size. Across 8,192 paired
+simultaneous starts per block size, the 64-frame p99 fell from 192 to 180 µs.
+At 16 frames, ordinary starts missed the 333 µs deadline 7 times before and
+8 after. Low-note starts missed 10 times before and 4 after. In a separate
+1,536-start low-note run the counts were 1 and 7. These offline results
+do not establish a higher safe polyphony limit.
+
 ## Uniform waveform sampling
 
 In the African Horn eight-voice profile at `c001b2d4`, uniform sampling
