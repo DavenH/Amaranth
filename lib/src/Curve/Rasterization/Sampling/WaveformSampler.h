@@ -69,7 +69,8 @@ namespace Rasterization {
         static void sampleAtIntervals(
                 const WaveformBuffers& waveform,
                 Buffer<float> intervals,
-                Buffer<float> dest);
+                Buffer<float> dest,
+                Buffer<int> segmentHints = {});
 
         static float samplePerfectly(
                 const WaveformBuffers& waveform,

@@ -247,7 +247,9 @@ void TrimeshBlockwiseDsp::renderPreparedInto(Buffer<float> output) {
     sampleOutput(output);
 }
 
-void TrimeshBlockwiseDsp::renderPreparedHarmonicsInto(Buffer<float> output) {
+void TrimeshBlockwiseDsp::renderPreparedHarmonicsInto(
+        Buffer<float> output,
+        Buffer<int> segmentHints) {
     output.zero();
     if (output.empty()
             || mesh == nullptr
@@ -260,9 +262,10 @@ void TrimeshBlockwiseDsp::renderPreparedHarmonicsInto(Buffer<float> output) {
     const int regionSize = LogRegionMapping(frequencyMidiNote).regionSize();
     const int harmonicCount = jmin(regionSize, output.size());
     auto positions = frequencyPositionsFor(regionSize);
-    sampleOutputAtPositions(
+    rasterizer.sampler().sampleAtIntervals(
+            positions.withSize(harmonicCount),
             output.withSize(harmonicCount),
-            positions.withSize(harmonicCount));
+            segmentHints);
 }
 
 Rasterization::RasterizationRequest TrimeshBlockwiseDsp::createRequest(
@@ -293,12 +296,7 @@ void TrimeshBlockwiseDsp::sampleOutput(Buffer<float> dest) {
     const Buffer<float> positions = spectral
             ? frequencyPositionsFor(dest.size())
             : Buffer<float>();
-    sampleOutputAtPositions(dest, positions);
-}
 
-void TrimeshBlockwiseDsp::sampleOutputAtPositions(
-        Buffer<float> dest,
-        Buffer<float> positions) {
     auto sampler = rasterizer.sampler();
     if (!positions.empty()) {
         if (positions.size() >= dest.size()) {
