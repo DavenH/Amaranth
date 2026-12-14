@@ -711,3 +711,24 @@ Seven alternating Release pairs per preset (8 voices, 256 samples, 48 kHz)
 reduced median time per block from 239 to 212 µs for Saxophone 3, 219 to
 210 for Bright Lead, 349 to 341 for Acoustic 2 and 219 to 214 for Padder.
 Peak absolute error was below 1e-6 and callback guard counters stayed zero.
+
+### Reusing harmonic brackets across sparse frames
+
+The oscillator allocates one integer per possible harmonic per spectral
+source during setup. For knot-only waveforms the shared sampler checks the
+last left index against the current knot count, forward cursor, interval
+order and half-open segment. A hit goes directly to the two current knots.
+On a miss the original cursor advances and records the new index. A changed
+pitch, mesh, note or frame size needs no cache clearing. The sampler reads
+fresh heights and widths and retains the vector division and width floor.
+Dense frames still read prepared slopes. The full X/Y bake remains in place
+because evaluating a ramp at isolated indices can round differently from
+the vector ramp and change the selected segment.
+
+Across 1,000 captured frames each from Acoustic 2, Padder, Saxophone 3,
+Bright Lead and Acid Stab, all 374,124 samples matched the cursor reference
+bit for bit. Nine alternating Release graph pairs per preset (eight voices,
+256 samples, 48 kHz) reduced median Acoustic 2 block time from 357 to 341 µs
+and Padder from 223 to 219 µs. Other medians changed by at most 1.1%.
+The independent Acid Stab processes still differed by up to 2.86e-6
+as recorded in the [replay notes](audio-bugs.md).

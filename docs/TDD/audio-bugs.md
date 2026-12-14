@@ -36,6 +36,13 @@ Seed 42, 48 kHz, 256 frames and up to eight notes produced differences up to
 of the same Release worker. Track maxReplayPeak separately from A/B error.
 Processor comparisons share a single PCM input across both workers.
 
+A 16-sample Acoustic 2 retrigger replay at 48 kHz with seed 42, eight
+simultaneous notes (37–44), 32 voice resets and 1,024 frames per reset
+varied by up to 3.64e-6 over 16 launches of the same worker on c43f6195.
+The envelope, FFT, payload and harmonic lookup stack showed the same
+within-worker maximum. Cross-build comparisons ranged from bit-identical
+to 3.64e-6. This workload exceeds the 1e-6 threshold on both builds.
+
 ### Gain automation depends on block partition
 
 Against 8d3ab36f, `scripts/cycle-bench gain --quick` reports peak absolute differences

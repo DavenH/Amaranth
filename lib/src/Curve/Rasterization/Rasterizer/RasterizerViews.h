@@ -31,12 +31,15 @@ namespace Rasterization {
             return WaveformSampler::sampleAt(buffers(), !isSampleable(), phase, currentIndex);
         }
 
-        void sampleAtIntervals(Buffer<float> intervals, Buffer<float> dest) const {
+        void sampleAtIntervals(
+                Buffer<float> intervals,
+                Buffer<float> dest,
+                Buffer<int> segmentHints = {}) const {
             if (!sampleable) {
                 dest.zero();
                 return;
             }
-            WaveformSampler::sampleAtIntervals(buffers(), intervals, dest);
+            WaveformSampler::sampleAtIntervals(buffers(), intervals, dest, segmentHints);
         }
 
         template<typename T>

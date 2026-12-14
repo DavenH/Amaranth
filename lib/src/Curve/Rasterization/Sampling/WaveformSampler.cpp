@@ -9,6 +9,17 @@ struct IntervalCursor {
     int right;
     float previous;
 
+    bool tryHint(float x, int hint) {
+        // Morph and pitch can move. Trust only a current half-open bracket.
+        if (hint >= right - 1 && hint < last && x >= previous
+                && x >= knots[hint] && x < knots[hint + 1]) {
+            right = hint + 1;
+            previous = x;
+            return true;
+        }
+        return false;
+    }
+
     bool advance(float x) {
         if (!(x >= previous && x < knots[last])) {
             return false;
@@ -33,20 +44,26 @@ bool sampleKnots(
         const WaveformBuffers& waveform,
         Buffer<float> intervals,
         Buffer<float> dest,
-        IntervalCursor cursor) {
+        IntervalCursor cursor,
+        Buffer<int> segmentHints) {
     constexpr int capacity = 128;
     float widths[capacity];
     float heights[capacity];
-    int indices[capacity];
+    int localIndices[capacity];
     for (int start = 0; start < dest.size(); start += capacity) {
         const int count = jmin(capacity, dest.size() - start);
         Buffer<float> slopes(heights, count);
+        const bool useHints = start + count <= segmentHints.size();
+        int* indices = useHints ? segmentHints.get() + start : localIndices;
         for (int i = 0; i < count; ++i) {
-            if (!cursor.advance(intervals[start + i])) {
-                return false;
+            const float x = intervals[start + i];
+            if (!useHints || !cursor.tryHint(x, indices[i])) {
+                if (!cursor.advance(x)) {
+                    return false;
+                }
+                indices[i] = cursor.right - 1;
             }
             const int left = cursor.right - 1;
-            indices[i] = left;
             widths[i] = cursor.knots[cursor.right] - cursor.knots[left];
             slopes[i] = waveform.waveY[cursor.right] - waveform.waveY[left];
         }
@@ -67,7 +84,8 @@ bool sampleKnots(
 void WaveformSampler::sampleAtIntervals(
         const WaveformBuffers& waveform,
         Buffer<float> intervals,
-        Buffer<float> dest) {
+        Buffer<float> dest,
+        Buffer<int> segmentHints) {
     jassert(intervals.size() >= dest.size());
     if (dest.empty()) {
         return;
@@ -87,7 +105,7 @@ void WaveformSampler::sampleAtIntervals(
 
     IntervalCursor cursor { knots, last, right, knots[0] };
     if (waveform.slope.empty() && waveform.diffX.empty() && waveform.area.empty()) {
-        if (!sampleKnots(waveform, intervals, dest, cursor)) {
+        if (!sampleKnots(waveform, intervals, dest, cursor, segmentHints)) {
             dest.zero();
         }
         return;

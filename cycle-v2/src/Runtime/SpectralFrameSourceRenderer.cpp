@@ -17,6 +17,7 @@
 #include <Util/LogRegionMapping.h>
 
 #include <array>
+#include <vector>
 
 namespace CycleV2 {
 
@@ -236,6 +237,7 @@ public:
                 false,
                 core.outputDomain);
         rasterizer.prepareSampling((size_t) maximumFrameSize);
+        segmentHints.resize((size_t) maximumFrameSize / 2);
         phaseAccumulator.prepare((size_t) maximumFrameSize / 2 + 1);
         reset();
         return true;
@@ -305,7 +307,9 @@ private:
         CycleDsp::ScopedSourceRenderStage samplingStage(
                 request.performance, CycleDsp::SourceRenderStage::Sampling);
         output.zero();
-        rasterizer.renderPreparedHarmonicsInto(output.section(1, output.size() - 1));
+        rasterizer.renderPreparedHarmonicsInto(
+                output.section(1, output.size() - 1),
+                { segmentHints.data(), (int) segmentHints.size() });
     }
 
     void applyGainAndPhase(
@@ -347,6 +351,7 @@ private:
     PreparedSourceCore core;
     TrimeshBlockwiseDsp rasterizer;
     TrimeshPhaseAccumulator phaseAccumulator;
+    std::vector<int> segmentHints;
 };
 
 }

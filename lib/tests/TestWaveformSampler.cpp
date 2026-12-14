@@ -261,3 +261,38 @@ TEST_CASE("Sparse harmonic positions keep their cursor and validation across bat
         REQUIRE(value == 0.f);
     }
 }
+
+TEST_CASE("Sparse harmonic hints follow moving knots and reject invalid batches",
+        "[rasterization][sampling]") {
+    float x[] { -1.f, 0.f, 0.5f, 0.5f, 1.f };
+    float y[] { -1.f, 0.f, 1.f, 2.f, 4.f };
+    Rasterization::WaveformBuffers wave({ x, 5 }, { y, 5 }, {}, {}, {}, 0, 3);
+    Rasterization::SamplerView sampler(wave, true);
+    float positions[] { 0.f, 0.25f, 0.5f, 0.5f, 0.75f };
+    int hints[] { -1, 100, 2, 0, 3 };
+    float output[5] {};
+    const auto render = [&] {
+        sampler.sampleAtIntervals({ positions, 5 }, { output, 5 }, { hints, 5 });
+    };
+    render();
+    REQUIRE(output[1] == 0.5f);
+    REQUIRE(output[2] == 2.f);
+    REQUIRE(output[3] == 2.f);
+    REQUIRE(output[4] == 3.f);
+
+    // Retain the same positions while segments move in both directions.
+    x[2] = 0.125f;
+    x[3] = 0.625f;
+    y[4] = 8.f;
+    render();
+    REQUIRE(output[1] == 1.25f);
+    REQUIRE(output[2] == 1.75f);
+    REQUIRE(output[3] == 1.75f);
+    REQUIRE(output[4] == 4.f);
+
+    positions[4] = 0.375f;
+    render();
+    for (float value : output) {
+        REQUIRE(value == 0.f);
+    }
+}
