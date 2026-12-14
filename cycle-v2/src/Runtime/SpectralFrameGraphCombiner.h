@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Array/StereoBuffer.h>
 #include <Audio/CycleDsp/SpectralStageCapture.h>
 
 #include "Runtime/BinarySignalMath.h"
@@ -7,9 +8,10 @@
 namespace CycleV2 {
 
 struct SpectralFrameOperand {
-    Buffer<float> values;
+    StereoBuffer values;
     const SpectralMagnitudeTransfer* transfer {};
-    bool connected {};
+
+    bool hasTransfer() const { return transfer != nullptr && transfer->isActive(); }
 };
 
 class SpectralFrameGraphCombiner final {
@@ -26,26 +28,16 @@ public:
             Buffer<float> right,
             float pan,
             bool multiplicative);
-    void add(
-            SpectralFrameOperand left,
-            SpectralFrameOperand right,
-            Buffer<float> output,
-            Buffer<float> scratch,
-            PortDomain outputDomain,
-            int channel) const;
-    void multiply(
-            SpectralFrameOperand left,
-            SpectralFrameOperand right,
-            Buffer<float> output,
-            Buffer<float> scratch,
-            PortDomain outputDomain,
-            int channel) const;
+    void combine(
+            BinarySignalOperation operation,
+            const SpectralFrameOperand& first,
+            const SpectralFrameOperand& second,
+            StereoBuffer output,
+            StereoBuffer scratch,
+            PortDomain outputDomain) const;
 
 private:
-    void copyOperand(
-            Buffer<float> output,
-            SpectralFrameOperand operand,
-            int channel) const;
+    void copyOperand(StereoBuffer output, const SpectralFrameOperand& operand) const;
 
     const CycleDsp::SpectralFrameCapture& capture;
     int activeHarmonicCount;

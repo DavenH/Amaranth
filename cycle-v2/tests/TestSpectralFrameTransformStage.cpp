@@ -33,14 +33,36 @@ TEST_CASE("Spectral frame transform stage preserves capture and reconstruction",
     CycleDsp::SpectralStageCaptureRecorder recorder;
     REQUIRE(recorder.prepare(frameSize, 0));
     const CycleDsp::SpectralFrameCapture capture(&recorder, 0, 0, 48);
-    stage.forward(
-            *transform,
-            { time.data(), frameSize },
-            { magnitude.data(), (int) magnitude.size() },
-            { phase.data(), (int) phase.size() },
-            activeHarmonicCount,
-            capture,
-            0);
+    auto rightTime = time;
+    auto rightMagnitude = magnitude;
+    auto rightPhase = phase;
+    const int binCount = (int) magnitude.size();
+    for (float offset : { 0.f, 0.5f, 0.f }) {
+        recorder.reset();
+        rightTime.back() = time.back() + offset;
+        stage.forward(
+                *transform,
+                { { time.data(), frameSize }, { rightTime.data(), frameSize } },
+                { { magnitude.data(), binCount }, { rightMagnitude.data(), binCount } },
+                { { phase.data(), binCount }, { rightPhase.data(), binCount } },
+                activeHarmonicCount,
+                capture);
+        REQUIRE((magnitude == rightMagnitude) == (offset == 0.f));
+        const auto* right = recorder.record(CycleDsp::SpectralStage::ForwardFft, 1);
+        REQUIRE(right != nullptr);
+        for (int i = 0; i < activeHarmonicCount; ++i) {
+            REQUIRE(right->primary[i] == rightMagnitude[i + 1]);
+            REQUIRE(right->secondary[i] == rightPhase[i + 1]);
+        }
+
+        std::vector<float> referenceMagnitude(magnitude.size());
+        std::vector<float> referencePhase(phase.size());
+        transform->forward({ rightTime.data(), frameSize });
+        transform->copyFullPolarSpectrumTo(
+                { referenceMagnitude.data(), binCount }, { referencePhase.data(), binCount });
+        REQUIRE(rightMagnitude == referenceMagnitude);
+        REQUIRE(rightPhase == referencePhase);
+    }
     stage.inverse(
             *transform,
             { magnitude.data(), (int) magnitude.size() },

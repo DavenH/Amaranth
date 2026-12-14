@@ -316,11 +316,15 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
             renderCount,
             (uint64_t) voiceSamplePosition,
             midiNote);
+    const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(frameSize);
     const int activeHarmonicCount = jmin(
-            RealFftFullPolarSpectrum::binCountForBufferSize(frameSize) - 1,
+            binCount - 1,
             LogRegionMapping(midiNote + LogRegionMapping::legacyMidiNoteBias).regionSize());
     const SpectralFrameGraphCombiner graphCombiner(
             frameCapture, activeHarmonicCount);
+    const auto stereoSlot = [&](int index, int size) {
+        return StereoBuffer(slot(index, 0, size), slot(index, 1, size));
+    };
     for (auto& operation : operations) {
         const auto performanceStage = [&] {
             switch (operation.type) {
@@ -370,9 +374,7 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                                 &frameRandom,
                                 &frameCapture,
                                 sourcePerformance,
-                                phaseHarmonicScale.withSize(
-                                        RealFftFullPolarSpectrum::binCountForBufferSize(
-                                                frameSize) - 1)
+                                phaseHarmonicScale.withSize(binCount - 1)
                         },
                         leftOutput,
                         rightOutput);
@@ -390,27 +392,16 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                         operation.multiplicative);
                 break;
 
-            case OperationType::Fft: {
-                const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(
-                        frameSize);
-                for (int channel = 0; channel < 2; ++channel) {
-                    auto timeFrame = slot(operation.leftInput, channel, frameSize);
-                    auto magnitude = slot(operation.outputs[0], channel, binCount);
-                    auto phase = slot(operation.outputs[1], channel, binCount);
-                    transformStage.forward(
-                            *transform,
-                            timeFrame,
-                            magnitude,
-                            phase,
-                            activeHarmonicCount,
-                            frameCapture,
-                            channel);
-                }
+            case OperationType::Fft:
+                transformStage.forward(
+                        *transform,
+                        stereoSlot(operation.leftInput, frameSize),
+                        { leftOutput, rightOutput },
+                        stereoSlot(operation.outputs[1], binCount),
+                        activeHarmonicCount,
+                        frameCapture);
                 break;
-            }
             case OperationType::Ifft: {
-                const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(
-                        frameSize);
                 for (int channel = 0; channel < 2; ++channel) {
                     auto magnitude = magnitudeScratch.withSize(binCount);
                     auto phase = phaseScratch.withSize(binCount);
@@ -443,50 +434,32 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
             }
 
             case OperationType::Add:
-                for (int channel = 0; channel < 2; ++channel) {
-                    auto output = slot(operation.outputs[0], channel, count);
-                    graphCombiner.add(
-                            {
-                                    operation.leftInput >= 0
-                                            ? slot(operation.leftInput, channel, count)
-                                            : Buffer<float> {},
-                                    &operation.leftTransfer,
-                                    operation.leftInput >= 0
-                            },
-                            {
-                                    operation.rightInput >= 0
-                                            ? slot(operation.rightInput, channel, count)
-                                            : Buffer<float> {},
-                                    &operation.rightTransfer,
-                                    operation.rightInput >= 0
-                            },
-                            output,
-                            magnitudeScratch.withSize(count),
-                            operation.outputDomain,
-                            channel);
+            case OperationType::Multiply: {
+                const auto operand = [&](int index, const SpectralMagnitudeTransfer& transfer) {
+                    if (index < 0) {
+                        return SpectralFrameOperand {};
+                    }
+                    // A compiled transfer points directly to the mono Trimesh before any pan layers.
+                    if (transfer.isActive()) {
+                        return SpectralFrameOperand { StereoBuffer(slot(index, 0, count)), &transfer };
+                    }
+                    return SpectralFrameOperand { stereoSlot(index, count) };
+                };
+                StereoBuffer scratch;
+                if (operation.rightTransfer.isActive()) {
+                    scratch = { magnitudeScratch.withSize(count), phaseScratch.withSize(count) };
                 }
+                graphCombiner.combine(
+                        operation.type == OperationType::Add
+                                ? BinarySignalOperation::Add
+                                : BinarySignalOperation::Multiply,
+                        operand(operation.leftInput, operation.leftTransfer),
+                        operand(operation.rightInput, operation.rightTransfer),
+                        { leftOutput, rightOutput },
+                        scratch,
+                        operation.outputDomain);
                 break;
-
-            case OperationType::Multiply:
-                for (int channel = 0; channel < 2; ++channel) {
-                    auto output = slot(operation.outputs[0], channel, count);
-                    graphCombiner.multiply(
-                            {
-                                    slot(operation.leftInput, channel, count),
-                                    &operation.leftTransfer,
-                                    true
-                            },
-                            {
-                                    slot(operation.rightInput, channel, count),
-                                    &operation.rightTransfer,
-                                    true
-                            },
-                            output,
-                            magnitudeScratch.withSize(count),
-                            operation.outputDomain,
-                            channel);
-                }
-                break;
+            }
         }
     }
 

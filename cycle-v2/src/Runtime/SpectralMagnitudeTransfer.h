@@ -47,6 +47,27 @@ struct SpectralMagnitudeTransfer {
         return mode == SpectralMagnitudeTransferMode::AddBipolar
                 || mode == SpectralMagnitudeTransferMode::MultiplyBipolar;
     }
+
+    void shape(Buffer<float> values, int harmonicCount) const {
+        if (!enabled) {
+            values.set(isAdditive() ? 0.f : 1.f);
+            return;
+        }
+        CycleDsp::SpectralLayerCore::shapeMagnitudeOperand(
+                values, range, isAdditive(), isBipolar(), harmonicCount);
+    }
+
+    void applyPan(Buffer<float> values, size_t channel) const {
+        if (!enabled) {
+            return;
+        }
+        const float pan = channel == 0 ? leftPan : rightPan;
+        if (isAdditive()) {
+            values.mul(pan);
+        } else {
+            CycleDsp::SpectralLayerCore::applyMultiplicativePan(values, pan);
+        }
+    }
 };
 
 inline void applySpectralMagnitudeTransfer(
@@ -54,25 +75,9 @@ inline void applySpectralMagnitudeTransfer(
         const SpectralMagnitudeTransfer& transfer,
         size_t channel,
         int harmonicCount) {
-    if (!transfer.isActive()) {
-        return;
-    }
-    if (!transfer.enabled) {
-        values.set(transfer.isAdditive() ? 0.f : 1.f);
-        return;
-    }
-
-    CycleDsp::SpectralLayerCore::shapeMagnitudeOperand(
-            values,
-            transfer.range,
-            transfer.isAdditive(),
-            transfer.isBipolar(),
-            harmonicCount);
-    const float pan = channel == 0 ? transfer.leftPan : transfer.rightPan;
-    if (transfer.isAdditive()) {
-        values.mul(pan);
-    } else {
-        CycleDsp::SpectralLayerCore::applyMultiplicativePan(values, pan);
+    if (transfer.isActive()) {
+        transfer.shape(values, harmonicCount);
+        transfer.applyPan(values, channel);
     }
 }
 

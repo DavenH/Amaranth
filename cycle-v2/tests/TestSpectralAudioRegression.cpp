@@ -18,6 +18,7 @@
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphSerializer.h"
 #include "Runtime/GraphAudioExecutor.h"
+#include "Runtime/SpectralFrameSourceRenderer.h"
 #include "Runtime/SpectralOscillatorFrameRenderer.h"
 
 using namespace CycleV2;
@@ -279,6 +280,49 @@ TEST_CASE("Spectral reference content remains harmonic after realtime reconstruc
             REQUIRE(betweenHarmonics / actualFundamental < 0.03f);
         }
     }
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
+TEST_CASE("A held time raster restores both channels without another random draw",
+        "[cycle-v2][runtime][spectral-frame][held-frame]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const auto plan = loadPresetPlan("filter-saw");
+    const auto step = std::find_if(plan.steps.begin(), plan.steps.end(), [](const auto& candidate) {
+        return candidate.nodeId == "timeLayer1";
+    });
+    REQUIRE(step != plan.steps.end());
+    auto source = SpectralFrameSourceRenderer::create(plan, *step, 512);
+    REQUIRE(source != nullptr);
+    Random random(12345);
+    const CycleDsp::SpectralFrameCapture capture(nullptr, 0, 0, 60);
+    SpectralFrameSourceRenderRequest request;
+    request.frameSize = 512;
+    request.midiNote = 60;
+    request.random = &random;
+    request.capture = &capture;
+    std::vector<float> left(512), right(512);
+    const auto render = [&] {
+        source->render(request, { left.data(), request.frameSize }, { right.data(), request.frameSize });
+    };
+    render();
+    const auto initial = left;
+    REQUIRE(initial == right);
+    REQUIRE(std::any_of(initial.begin(), initial.end(), [](float value) { return value != 0.f; }));
+    const auto seed = random.getSeed();
+    std::fill(left.begin(), left.end(), -2.f);
+    std::fill(right.begin(), right.end(), 2.f);
+    request.refreshTimeSource = false;
+    render();
+    REQUIRE(left == initial);
+    REQUIRE(right == initial);
+    REQUIRE(random.getSeed() == seed);
+
+    source->reset();
+    render();
+    REQUIRE(random.getSeed() != seed);
+    REQUIRE(left == right);
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif
