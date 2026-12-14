@@ -235,10 +235,14 @@ bool EnvelopeSignalProcessor::prepareEnvelope(
     const MorphInputs inputs { { inputAt(context, 2), inputAt(context, 0), inputAt(context, 1) } };
     const auto morph = inputs.resolve(activeConfiguration->morph,
             MorphDimensions(activeConfiguration->dimensionCount), sampleOffset);
-    if (preservePlayback && hasPreparedMorph
+    if (hasPreparedMorph
             && morph.time == preparedMorph.time
             && morph.red == preparedMorph.red
             && morph.blue == preparedMorph.blue) {
+        // A retrigger starts a new playback generation even when the geometry is unchanged.
+        if (!preservePlayback) {
+            ++preparedGeneration;
+        }
         return true;
     }
     const auto previous = preparedPlaybackView();

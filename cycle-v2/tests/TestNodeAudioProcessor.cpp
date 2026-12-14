@@ -913,9 +913,19 @@ TEST_CASE("Envelope latches absolute morph inputs per note",
     REQUIRE(unchangedActiveNote == firstNote);
     REQUIRE(processor.realtimePreparationDiagnostics().attempts == preparationsAfterLatch);
 
+    const auto firstGeneration = processor.cycleEnvelopeGeneration();
+    REQUIRE(processAt(0.1f, true) == firstNote);
+    REQUIRE(processor.cycleEnvelopeGeneration() == firstGeneration + 1);
+    REQUIRE(processor.realtimePreparationDiagnostics().attempts == preparationsAfterLatch);
+
     const auto secondNote = processAt(0.9f, true);
     REQUIRE(processor.realtimePreparationDiagnostics().attempts == preparationsAfterLatch + 1);
     REQUIRE(secondNote != firstNote);
+
+    processor.adoptConfiguration({ 2, "revised-envelope", configuration });
+    processor.prepareExecution(spec);
+    REQUIRE(processAt(0.9f, true) == secondNote);
+    REQUIRE(processor.realtimePreparationDiagnostics().attempts == 1);
 }
 
 TEST_CASE("Envelope materializes routed morph at a nonzero note-on sample offset",
