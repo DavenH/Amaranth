@@ -36,60 +36,56 @@ void SpectralFrameGraphCombiner::applyPan(
     }
 }
 
-void SpectralFrameGraphCombiner::add(
-        SpectralFrameOperand left,
-        SpectralFrameOperand right,
-        Buffer<float> output,
-        Buffer<float> scratch,
-        PortDomain outputDomain,
-        int channel) const {
-    output.zero();
-    if (left.connected) {
-        copyOperand(output, left, channel);
-    }
-    if (right.connected) {
-        if (right.transfer != nullptr && right.transfer->isActive()) {
-            copyOperand(scratch, right, channel);
-            BinarySignalMath::combine(output, scratch, BinarySignalOperation::Add);
-        } else {
-            BinarySignalMath::combine(output, right.values, BinarySignalOperation::Add);
-        }
-    }
-    BinarySignalMath::clampOutputDomain(output, outputDomain);
-}
-
-void SpectralFrameGraphCombiner::multiply(
-        SpectralFrameOperand left,
-        SpectralFrameOperand right,
-        Buffer<float> output,
-        Buffer<float> scratch,
-        PortDomain outputDomain,
-        int channel) const {
-    copyOperand(output, left, channel);
-    if (right.transfer != nullptr && right.transfer->isActive()) {
-        copyOperand(scratch, right, channel);
-        BinarySignalMath::combine(output, scratch, BinarySignalOperation::Multiply);
+void SpectralFrameGraphCombiner::combine(
+        BinarySignalOperation operation,
+        const SpectralFrameOperand& first,
+        const SpectralFrameOperand& second,
+        StereoBuffer output,
+        StereoBuffer scratch,
+        PortDomain outputDomain) const {
+    if (first.values.isEmpty()) {
+        output.clear();
     } else {
-        BinarySignalMath::combine(output, right.values, BinarySignalOperation::Multiply);
+        copyOperand(output, first);
     }
-    BinarySignalMath::clampOutputDomain(output, outputDomain);
+    if (second.hasTransfer()) {
+        copyOperand(scratch, second);
+    }
+    const auto& values = second.hasTransfer() ? scratch : second.values;
+    for (int channel = 0; channel < 2; ++channel) {
+        const auto captureOperand = [&](Buffer<float> bins) {
+            capture.capture(
+                    CycleDsp::SpectralStage::MagnitudeOperand,
+                    channel,
+                    bins.section(1, activeHarmonicCount));
+        };
+        if (first.hasTransfer()) {
+            captureOperand(output[channel]);
+        }
+        if (second.hasTransfer()) {
+            captureOperand(values[channel]);
+        }
+        if (!values.isEmpty()) {
+            BinarySignalMath::combine(output[channel], values[channel], operation);
+        }
+        BinarySignalMath::clampOutputDomain(output[channel], outputDomain);
+    }
 }
 
 void SpectralFrameGraphCombiner::copyOperand(
-        Buffer<float> output,
-        SpectralFrameOperand operand,
-        int channel) const {
-    operand.values.copyTo(output);
-    if (BinarySignalMath::applyTransfer(
-            output,
-            operand.transfer,
-            (size_t) channel,
-            activeHarmonicCount)) {
-        capture.capture(
-                CycleDsp::SpectralStage::MagnitudeOperand,
-                channel,
-                output.section(1, activeHarmonicCount));
+        StereoBuffer output,
+        const SpectralFrameOperand& operand) const {
+    operand.values.left.copyTo(output.left);
+    if (!operand.hasTransfer()) {
+        operand.values.right.copyTo(output.right);
+        return;
     }
+
+    jassert(operand.values.numChannels == 1);
+    operand.transfer->shape(output.left, activeHarmonicCount);
+    output.left.copyTo(output.right);
+    operand.transfer->applyPan(output.left, 0);
+    operand.transfer->applyPan(output.right, 1);
 }
 
 }
