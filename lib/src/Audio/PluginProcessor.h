@@ -47,8 +47,7 @@ public:
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void processBlock (AudioSampleBuffer& buffer, MidiBuffer& midiMessages) override;
     void documentAboutToLoad() override {}
-    void documentHasLoaded() override;
-    void presetHasLoaded();
+    void documentHasLoaded() override {}
     void updateLatency();
 
     void setParameter (int index, float newValue) override;
@@ -93,7 +92,6 @@ private:
 
     bool suspendStateRead;
     int totalLatency;
-    int64 presetOpenTime, creationTime;
 
     AudioPlayHead::CurrentPositionInfo lastPosInfo;
 

@@ -156,16 +156,10 @@ int PluginProcessor::getCurrentProgram() {
 }
 
 void PluginProcessor::setCurrentProgram(int index) {
-    int64 currentTime = Time::currentTimeMillis();
-
-    if (currentTime - presetOpenTime < 400 || currentTime - creationTime < 400)
-        return;
-
-    getObj(DocumentLibrary).triggerAsyncLoad(index);
-}
-
-void PluginProcessor::documentHasLoaded() {
-    presetHasLoaded();
+    auto& library = getObj(DocumentLibrary);
+    if (isPositiveAndBelow(index, library.getSize())) {
+        library.triggerAsyncLoad(index);
+    }
 }
 
 const String PluginProcessor::getProgramName(int index) {
@@ -193,10 +187,6 @@ void PluginProcessor::updateLatency() {
 const String PluginProcessor::getName() const {
     return   getObj(AppConstants).getStringAppConstant(Constants::ProductName);
     // return getStrConstant(ProductName);
-}
-
-void PluginProcessor::presetHasLoaded() {
-    presetOpenTime = Time::currentTimeMillis();
 }
 
 #endif

@@ -7,14 +7,11 @@
 
 DocumentLibrary::DocumentLibrary(SingletonRepo* repo) :
         SingletonAccessor   (repo, "DocumentLibrary")
-    ,   pendingPresetIndex  (NullPresetIndex)
-    ,   currentPresetIndex  (NullPresetIndex)
     ,   shouldOpenDefault   (formatSplit(false, true)) {
 }
 
 void DocumentLibrary::handleAsyncUpdate() {
-    load(pendingPresetIndex);
-    pendingPresetIndex = NullPresetIndex;
+    load(pendingPresetIndex.exchange(NullPresetIndex));
 }
 
 void DocumentLibrary::init() {
@@ -38,6 +35,7 @@ void DocumentLibrary::readDocuments(const String& dir) {
     directory.findChildFiles(files, File::findFiles, false, "*." + getStrConstant(DocumentExt),
                              File::FollowSymlinks::no);
 
+    files.sort();
     for (auto& file : files) {
         DocumentDetails details;
 
@@ -67,13 +65,30 @@ void DocumentLibrary::readDocuments(const String& dir) {
     }
 }
 
+void DocumentLibrary::bindPrograms(const File& initial, std::function<void(const File&)> open) {
+    openProgram = std::move(open);
+    if (initial.existsAsFile()) {
+        readDocuments(initial.getParentDirectory().getFullPathName());
+    }
+    for (int index = 0; index < allDocs.size(); ++index) {
+        if (allDocs.getReference(index).getFilename() == initial.getFullPathName()) {
+            currentPresetIndex = index;
+            break;
+        }
+    }
+}
+
 void DocumentLibrary::load(int index) {
     if (isPositiveAndBelow(index, allDocs.size())) {
         currentPresetIndex = index;
         DocumentDetails doc = allDocs[index];
         File file(doc.getFilename());
 
-        getObj(Document).open(file.getFullPathName());
+        if (openProgram) {
+            openProgram(file);
+        } else {
+            getObj(Document).open(file.getFullPathName());
+        }
     }
 }
 
