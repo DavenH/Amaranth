@@ -113,14 +113,14 @@ Texture stays stationary during playback and panning.
 ## Linked duplicates
 
 Each clip owns its placement, trim, offset and clip ID. Duplicate creates
-another instance on the same track and implicitly links the source notes
-and CC lanes. A fresh clip or clipboard paste starts independent. Splitting
+another instance in the same lane and implicitly links the source notes
+or controller points. A fresh clip or clipboard paste starts independent. Splitting
 a linked clip gives two windows into its pattern. Make Unique detaches one
 window without changing its sound. Removing an instance must leave the
 others editable, including after deleting the first clip.
 
 Use an optional patternId only for groups with multiple members. Keep
-version 1 manifests playable by older hosts with full events on every clip.
+full events on every clip and support reading version 1 manifests.
 Replace immutable event arrays for the group in one undo transaction after
 merging any visible-only edits. Reuse the track scheduler and preview cache.
 Verify rejection and rollback, undo/redo, round trip, and playback of linked
@@ -134,3 +134,20 @@ lead plays alone for four repeats. At bar 17 it rises an octave, the
 bass enters 12 semitones above its source, and the 19 additional notes
 per phrase form the backing. Verify 636 notes after reopening, including
 the two local trims on the last releases.
+
+## Independent MIDI automation
+
+Give each controller a sequencer lane under its instrument track. Use the
+same placement, trim, split, duplicate, make-unique and history commands
+as note clips. Overlap is exclusive within a lane. The optional controller
+number distinguishes an automation clip from a MIDI clip. Migrate embedded
+CC arrays on open and accept them on create for older clients. Linked MIDI
+edits must never write through to the automation at another placement.
+
+Use the shared 200 Hz scheduler for playback and its interpolation for
+clipped edges. In the roll, project same-track automation onto the selected
+clip's absolute beat window. Keep each region separate and preserve offscreen
+points. Edit the owning automation clip in one transaction. Drawing in a gap
+creates an independent clip inside that gap. Selecting automation directly
+opens its full lane for editing. Verify moving either clip, crossing windows,
+disjoint and linked curves, hidden points, undo, migration and repeat saves.

@@ -138,25 +138,35 @@ void Workspace::handleAsyncUpdate() {
     }
     const auto clip = locate(root, session.selection());
     tracks.clear();
+    rows.clear();
     std::map<String, Preview> old;
     old.swap(previews);
     const double bpm = root["tempo"];
     for (auto track : root) {
         if (track.hasType("track")) {
             tracks.push_back(track);
+            rows.push_back({ track, -1 });
+            std::set<int> controllers;
             for (auto item : track) {
                 if (item.hasType("clip")) {
+                    if (laneOf(item) >= 0) {
+                        controllers.insert(laneOf(item));
+                    }
+                    const auto source = item[laneOf(item) >= 0 ? "cc" : "notes"];
                     auto previous = old.find(item["id"]);
                     if (previous != old.end() && previous->second.phrase.tempoBpm == bpm
                             && previous->second.length == (double) item["lengthBeats"]
                             && previous->second.offset == (double) item["offset"]
-                            && previous->second.notes.getArray() == item["notes"].getArray()) {
+                            && previous->second.events.getArray() == source.getArray()) {
                         previews.insert(old.extract(previous));
                     } else {
                         previews.emplace(item["id"].toString(), Preview { phrase(item, bpm),
-                                item["notes"], item["offset"], item["lengthBeats"] });
+                                source, item["offset"], item["lengthBeats"] });
                     }
                 }
+            }
+            for (const int controller : controllers) {
+                rows.push_back({ track, controller });
             }
         }
     }
@@ -167,8 +177,10 @@ void Workspace::handleAsyncUpdate() {
         currentTrack = tracks.empty() ? String() : tracks.front()["id"].toString();
     }
     if (clip != boundClip || boundTempo != bpm || boundLength != (double) clip["lengthBeats"]
-            || boundOffset != (double) clip["offset"] || boundNotes != clip["notes"] || boundControls != clip["cc"]) {
+            || boundOffset != (double) clip["offset"] || boundNotes != clip["notes"]) {
         bindRoll(clip);
+    } else if (roll) {
+        refreshAutomation(false);
     }
     if (roll) {
         roll->setNoteColour(colour(clip.getParent()));
@@ -195,7 +207,8 @@ void Workspace::bindRoll(Tree clip) {
     boundLength = clip["lengthBeats"];
     boundOffset = clip["offset"];
     boundNotes = clip["notes"];
-    boundControls = clip["cc"];
+    automation.clear();
+    owners.clear();
     if (!clip.isValid()) {
         if (mode == Mode::Roll) {
             mode = Mode::Dock;
@@ -204,14 +217,18 @@ void Workspace::bindRoll(Tree clip) {
     }
     const String track = clip.getParent()["id"];
     auto commit = [this, clip](Phrase sequence) {
+        const bool controls = laneOf(clip) >= 0;
+        if (!controls) {
+            sequence.controls.clear();
+        }
         auto change = events(sequence);
         auto* data = change.getDynamicObject();
-        data->setProperty("type", "setNotes");
+        data->removeProperty(controls ? "notes" : "cc");
+        data->setProperty("type", controls ? "setCCLane" : "setNotes");
         data->setProperty("clipId", clip["id"]);
         data->setProperty("visibleOnly", true);
         send(change);
         boundNotes = clip["notes"];
-        boundControls = clip["cc"];
     };
     auto audition = [this, track](int pitch, int, bool down) {
         send(object({ { "type", "audition" }, { "trackId", track }, { "pitch", down ? pitch : -1 } }));
@@ -222,8 +239,12 @@ void Workspace::bindRoll(Tree clip) {
     auto seek = [this, clip](double seconds) {
         send(object({ { "type", "seek" }, { "beat", (double) clip["startBeat"] + seconds * boundTempo / 60 } }));
     };
-    roll = std::make_unique<Amaranth::PresetMidiEditor>(phrase(clip, boundTempo), commit,
+    auto sequence = phrase(clip, boundTempo);
+    sequence.controls.clear();
+    roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, 0.0, true);
+    roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
+    refreshAutomation(true);
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
     if (previous) {
         roll->retainView(*previous);
@@ -250,6 +271,7 @@ void Workspace::resized() {
     tempo.setBounds(centre.removeFromLeft(86));
     mixer = mode == Mode::Side ? area.removeFromRight(276) : Area();
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : roundToInt(area.getHeight() * 0.45));
+    layoutTimeline();
     const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
     add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");

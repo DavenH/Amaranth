@@ -51,6 +51,8 @@ private:
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    void refreshAutomation(bool force);
+    void editControl(int index, const Amaranth::PresetMidiControl* point);
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
@@ -63,6 +65,8 @@ private:
     void stepTrack(int direction);
     void clipboardAction(int key);
     void shortcuts();
+    void automationMenu(juce::PopupMenu& menu, Tree track, double start, double length);
+    void insertClip(Tree track, int controller, double start, double length);
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at);
     void duplicateClip(const juce::String& id);
@@ -70,13 +74,13 @@ private:
     void renderOptions();
     void showActivity();
     void paintTimeline(juce::Graphics&);
-    void paintTrack(juce::Graphics&, Tree track, Area row);
+    void paintTrack(juce::Graphics&, int index, Area row);
     void paintClip(juce::Graphics&, Tree clip, Area bounds);
     void paintMixer(juce::Graphics&);
     void paintStrip(juce::Graphics&, Tree track, Area bounds);
     void meter(juce::Graphics&, Tree track, Area bounds);
     void mixerDown(juce::Point<int> point, bool popup);
-    void trackDown(Tree track, Area row, const juce::MouseEvent&);
+    void trackDown(int index, Area row, const juce::MouseEvent&);
     void scrub(int x);
     void finishDrag();
     void setMix(Tree track, const juce::String& key, juce::var value);
@@ -89,7 +93,8 @@ private:
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;
     int xAt(double beat) const;
-    int trackHeight() const;
+    void layoutTimeline();
+    int rowAt(int y) const;
     bool snapshot(const juce::File& path);
 
     Session& session;
@@ -122,13 +127,33 @@ private:
     Tree displayedProject;
     Tree boundClip;
     juce::var boundNotes;
-    juce::var boundControls;
+    struct Source {
+        Tree clip;
+        juce::var events;
+        juce::Range<double> beats;
+        double origin;
+
+        bool operator==(const Source& other) const {
+            return clip == other.clip && events.getArray() == other.events.getArray()
+                    && beats == other.beats && origin == other.origin;
+        }
+    };
+    std::vector<Source> automation;
+    std::vector<std::pair<size_t, int>> owners;
     Area timeline, detail, mixer, rail, instrumentHover;
     std::vector<Tree> tracks;
+    struct Lane {
+        Tree track;
+        int controller;
+        int top = 0;
+        int height = 0;
+    };
+    std::vector<Lane> rows;
+    int lastFirstRow = 0;
     std::vector<std::pair<Tree, Area>> strips;
     struct Preview {
         Phrase phrase;
-        juce::var notes;
+        juce::var events;
         double offset;
         double length;
     };

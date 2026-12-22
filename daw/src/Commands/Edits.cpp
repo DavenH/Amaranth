@@ -118,10 +118,10 @@ static void detach(Tree clip, UndoManager& undo) {
     }
 }
 
-static double nextSpace(Tree track, double start, double length) {
+static double nextSpace(Tree track, int lane, double start, double length) {
     std::vector<Range<double>> spans;
     for (auto clip : track) {
-        if (clip.hasType("clip")) {
+        if (clip.hasType("clip") && laneOf(clip) == lane) {
             spans.push_back(Range<double>::withStartAndLength(clip["startBeat"], clip["lengthBeats"]));
         }
     }
@@ -171,6 +171,11 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
     changes.sequence = changes.sequence || op != "makeClipUnique";
     changes.track = track["id"].toString();
     changes.id = clip["id"].toString();
+    const bool automation = laneOf(clip) >= 0;
+    if ((automation && (op == "editNotes" || op == "setNotes" || cmd.hasProperty("notes")))
+            || (!automation && (op == "editCCPoints" || op == "setCCLane" || cmd.hasProperty("cc")))) {
+        return Result::fail("Target the clip in the corresponding note or automation lane");
+    }
     if (op == "makeClipUnique") {
         if (!clip.hasProperty("patternId")) {
             return Result::fail("Clip is already unique");
@@ -195,7 +200,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
         const double start = clip["startBeat"];
         const double length = clip["lengthBeats"];
         const double beat = cmd.hasProperty("startBeat") ? (double) cmd["startBeat"]
-                : nextSpace(track, start + length, length);
+                : nextSpace(track, laneOf(clip), start + length, length);
         copy.setProperty("startBeat", beat, nullptr);
         if (op == "splitClip") {
             const double left = beat - start;
@@ -266,7 +271,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
                 { "channel", cmd.getProperty("channel", 1) }, { "colour", cmd.getProperty("colour", "") } }), &undo);
         return Result::ok();
     }
-    if (op != "createClip" && cmd.hasProperty("clipId")) {
+    if (op != "createClip" && op != "createAutomationClip" && cmd.hasProperty("clipId")) {
         auto clip = locate(root, cmd["clipId"]);
         return clip.hasType("clip") ? editClip(clip, cmd, undo, changes) : Result::fail("Clip not found");
     }
@@ -277,17 +282,31 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
     if (op == "loadInstrument" || op == "addEffect") {
         return insertPlugin(track, cmd, undo, catalog, changes);
     }
-    if (op == "createClip") {
+    if (op == "createClip" || op == "createAutomationClip") {
         changes.track = track["id"].toString();
         changes.id = identity(cmd, "clipId");
         changes.sequence = true;
-        Tree clip("clip", { { "id", changes.id }, { "startBeat", cmd["startBeat"] },
-                { "lengthBeats", cmd["lengthBeats"] }, { "name", cmd.getProperty("name", "Phrase") },
-                { "notes", cmd.getProperty("notes", Array<var>()) }, { "cc", cmd.getProperty("cc", Array<var>()) } });
+        const bool automation = op == "createAutomationClip";
+        const auto controller = cmd.getProperty("controller", 1);
+        if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, 128) || cmd.hasProperty("notes")))
+                || (cmd.hasProperty("cc") && !cmd["cc"].isArray())) {
+            return Result::fail("Invalid automation clip");
+        }
+        Tree clip = automation ? automationClip(controller, cmd["startBeat"], cmd["lengthBeats"])
+                : Tree("clip", { { "startBeat", cmd["startBeat"] }, { "lengthBeats", cmd["lengthBeats"] },
+                        { "notes", cmd.getProperty("notes", Array<var>()) }, { "name", "Phrase" } });
+        clip.setProperty("id", changes.id, nullptr);
+        if (cmd.hasProperty("name")) {
+            clip.setProperty("name", cmd["name"], nullptr);
+        }
+        if (cmd.hasProperty("cc")) {
+            clip.setProperty("cc", cmd["cc"], nullptr);
+        }
         if (cmd.hasProperty("offset")) {
             clip.setProperty("offset", cmd["offset"], nullptr);
         }
         track.appendChild(clip, &undo);
+        separateControllers(clip, &undo);
         return Result::ok();
     }
     if (op == "bypassEffect" || op == "moveEffect" || op == "removeEffect") {

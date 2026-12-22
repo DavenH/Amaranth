@@ -118,7 +118,9 @@ PresetMidiEditor::~PresetMidiEditor() {
 void PresetMidiEditor::clearEvents() {
     releaseAudition();
     sequence.notes.clear();
-    sequence.controls.clear();
+    if (!onControlEdit || automationOnly) {
+        sequence.controls.clear();
+    }
     selectNote(-1);
     selectedControl = hoveredControl = activeControl = activeNote = activeVelocity = -1;
     lastEditedNote.reset();
@@ -181,7 +183,9 @@ void PresetMidiEditor::configureControllers(std::vector<int> mappedControllers) 
     std::sort(controllers.begin(), controllers.end());
     controllers.erase(std::unique(controllers.begin(), controllers.end()),
             controllers.end());
-    setSize(1120, 820 + controllerStride * ((int) controllers.size() - 1));
+    if (!onControlEdit) {
+        setSize(1120, 820 + controllerStride * ((int) controllers.size() - 1));
+    }
 }
 
 void PresetMidiEditor::timerCallback() {
@@ -411,9 +415,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         if (selectedControl >= 0) {
             selectNote(-1);
             if (event.mods.isRightButtonDown()) {
-                sequence.controls.erase(sequence.controls.begin() + selectedControl);
-                selectedControl = -1;
-                publish();
+                publishControl(selectedControl, true);
             } else {
                 activeControl = selectedControl;
                 repaint();
@@ -520,7 +522,7 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
         control.value = jlimit(0, 127, roundToInt(127.f
                 * (grid.getBottom() - event.position.y)
                 / grid.getHeight()));
-        control.timeSeconds = timeAt(event.position.x);
+        control.timeSeconds = limitControlTime(activeControl, timeAt(event.position.x));
         pendingChange = true;
         repaint();
         return;
@@ -563,11 +565,16 @@ void PresetMidiEditor::mouseUp(const MouseEvent&) {
     releaseAudition();
     activeNote = -1;
     activeVelocity = -1;
+    const int control = activeControl;
     activeControl = -1;
     draggingPlayback = false;
     if (pendingChange) {
         pendingChange = false;
-        publish();
+        if (control >= 0) {
+            publishControl(control, false);
+        } else {
+            publish();
+        }
     }
 }
 
@@ -674,9 +681,7 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
     if (key == KeyPress::deleteKey
             && selectedControl >= 0
             && selectedControl < (int) sequence.controls.size()) {
-        sequence.controls.erase(sequence.controls.begin() + selectedControl);
-        selectedControl = -1;
-        publish();
+        publishControl(selectedControl, true);
         return true;
     }
     if (key == KeyPress::deleteKey
@@ -772,7 +777,7 @@ void PresetMidiEditor::mouseMagnify(const MouseEvent& event, float factor) {
 
 void PresetMidiEditor::zoomAt(const MouseEvent& event, double factor, bool vertical) {
     const auto grid = noteGrid();
-    if (vertical || event.mods.isShiftDown() || event.position.x < grid.getX()) {
+    if (!automationOnly && (vertical || event.mods.isShiftDown() || event.position.x < grid.getX())) {
         zoomPitch(factor, event.position.y);
     } else {
         zoom(factor, (event.position.x - grid.getX()) / grid.getWidth());

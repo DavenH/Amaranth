@@ -99,7 +99,13 @@ static Result restoreLinks(Tree track) {
         if (first) {
             continue;
         }
+        if (laneOf(clip) != laneOf(it->second)) {
+            return Result::fail("Linked clips must be in the same lane");
+        }
         for (auto key : { "notes", "cc" }) {
+            if (!clip.hasProperty(key) && !it->second.hasProperty(key)) {
+                continue;
+            }
             const auto source = it->second[key];
             if (JSON::toString(source) != JSON::toString(clip[key])) {
                 return Result::fail("Conflicting events in linked clips");
@@ -129,6 +135,13 @@ Result readProject(const File& file, Tree& project) {
         if (auto restored = restoreLinks(track); restored.failed()) {
             return restored;
         }
+        const int originalCount = track.getNumChildren();
+        for (int i = 0; i < originalCount; ++i) {
+            auto clip = track.getChild(i);
+            if (clip.hasType("clip")) {
+                separateControllers(clip, nullptr);
+            }
+        }
         for (auto slot : track) {
             if (auto* entry = archive.getEntry(entryName(slot))) {
                 std::unique_ptr<InputStream> stream(archive.createStreamForEntry(*entry));
@@ -140,6 +153,9 @@ Result readProject(const File& file, Tree& project) {
                 slot.setProperty("state", var(state), nullptr);
             }
         }
+    }
+    if (auto migrated = validate(root); migrated.failed()) {
+        return migrated;
     }
     project = root;
     return Result::ok();

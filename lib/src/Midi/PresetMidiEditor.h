@@ -54,6 +54,16 @@ public:
 
     PresetMidiSequence copyNotes() const;
     bool pasteNotes(const PresetMidiSequence& notes, double startSeconds);
+    struct ControlRegion {
+        int controller;
+        juce::Range<double> seconds;
+        size_t first, count;
+        std::optional<PresetMidiControl> before, after;
+    };
+
+    void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
+            int singleController);
+    std::function<void(int, const PresetMidiControl*)> onControlEdit;
     void clearEvents();
     void setSnapEnabled(bool enabled);
     void setNoteColour(juce::Colour colour);
@@ -110,6 +120,8 @@ private:
     int timeOffsetLimit(double endSeconds) const;
     int velocityAt(float y) const;
     juce::Range<int> overviewPitches() const;
+    void publishControl(int index, bool removed);
+    double limitControlTime(int index, double seconds) const;
     int controlAt(juce::Point<float> point) const;
     bool resizeZone(int index, float x) const;
     int noteAt(juce::Point<float> point) const;
@@ -147,6 +159,8 @@ private:
     juce::TextButton saveButton { "Save..." };
     SnapToggle snapButton;
     std::vector<int> controllers;
+    std::vector<ControlRegion> controlRegions;
+    bool automationOnly = false;
     juce::Label tempoValue;
     juce::ScrollBar automationScroll { true };
     int pitchCentre { 66 };

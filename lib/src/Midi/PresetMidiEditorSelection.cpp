@@ -2,6 +2,57 @@
 
 namespace Amaranth {
 
+void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
+        std::vector<ControlRegion> regions, int singleController) {
+    int selection = -1;
+    if (juce::isPositiveAndBelow(selectedControl, (int) sequence.controls.size())) {
+        const auto& old = sequence.controls[(size_t) selectedControl];
+        for (size_t i = 0; i < points.size(); ++i) {
+            if (points[i].controller == old.controller && points[i].value == old.value
+                    && std::abs(points[i].timeSeconds - old.timeSeconds) < 1.e-8) {
+                selection = (int) i;
+                break;
+            }
+        }
+    }
+    selectedControl = selection;
+    hoveredControl = activeControl = -1;
+    if (singleController >= 0 && !automationOnly) {
+        viewSteps = juce::jmin(256., sequence.durationSeconds / gridStep());
+    }
+    automationOnly = singleController >= 0;
+    sequence.controls = std::move(points);
+    controlRegions = std::move(regions);
+    std::vector<int> lanes;
+    for (const auto& region : controlRegions) {
+        lanes.push_back(region.controller);
+    }
+    configureControllers(std::move(lanes));
+    resized();
+    repaint();
+}
+
+void PresetMidiEditor::publishControl(int index, bool removed) {
+    if (removed) {
+        sequence.controls.erase(sequence.controls.begin() + index);
+        selectedControl = hoveredControl = -1;
+    }
+    if (onControlEdit) {
+        onControlEdit(index, removed ? nullptr : &sequence.controls[(size_t) index]);
+    } else {
+        publish();
+    }
+}
+
+double PresetMidiEditor::limitControlTime(int index, double seconds) const {
+    for (const auto& region : controlRegions) {
+        if ((size_t) index >= region.first && (size_t) index < region.first + region.count) {
+            return region.seconds.clipValue(seconds);
+        }
+    }
+    return juce::jlimit(0., durationLimit(), seconds);
+}
+
 bool PresetMidiEditor::isNoteSelected(int index) const {
     return selectedNotes.count(index) != 0;
 }
@@ -58,7 +109,7 @@ PresetMidiSequence PresetMidiEditor::copyNotes() const {
 }
 
 bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double startSeconds) {
-    if (copied.notes.empty() || startSeconds < 0.) {
+    if (automationOnly || copied.notes.empty() || startSeconds < 0.) {
         return false;
     }
     const double ratio = copied.tempoBpm / sequence.tempoBpm;
@@ -133,11 +184,11 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
     if (!transpose && isPositiveAndBelow(selectedControl, (int) sequence.controls.size())) {
         auto& point = sequence.controls[(size_t) selectedControl];
         if (horizontal) {
-            point.timeSeconds = jlimit(0., durationLimit(), point.timeSeconds + step);
+            point.timeSeconds = limitControlTime(selectedControl, point.timeSeconds + step);
         } else {
             point.value = jlimit(0, 127, point.value + sign);
         }
-        publish();
+        publishControl(selectedControl, false);
         return true;
     }
     const int semitones = vertical ? sign * (octave ? 12 : 1) : 0;

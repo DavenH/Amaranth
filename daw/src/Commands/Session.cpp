@@ -112,7 +112,7 @@ var Session::apply(const var& command) {
         } else {
             live->refresh(root, changes.track, changes.sequence);
         }
-        if (changes.id.isNotEmpty() && locate(root, changes.id).hasType("clip")) {
+        if (!(bool) command["keepSelection"] && changes.id.isNotEmpty() && locate(root, changes.id).hasType("clip")) {
             selected = changes.id;
         }
         publish();

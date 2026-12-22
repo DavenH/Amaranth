@@ -59,12 +59,24 @@ including older `.amaranthdaw` files. Shift-Command-S opens Save As to make
 an `.amr` copy. Press **?** for the shortcut reference.
 
 In the arrangement, Command-D or **Duplicate** creates a linked copy in
-the next free space on the track. The chain marks linked clips. Selecting
-one highlights the other headers in its group. Notes, velocity and CC edits
-apply to the group. Placement and trims stay local. Right-click **Make Unique**
+the next free space in the same lane. The chain marks linked clips. Selecting
+one highlights the others in its group. MIDI copies share notes and velocity.
+Automation copies share controller points. Moving, trimming or duplicating
+a MIDI clip leaves the automation in place. Right-click **Make Unique**
 or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
+
+Right-click a track or MIDI clip and choose **Automation clip → Modulation**
+or another MIDI controller. Each controller gets a compact lane beneath the
+track. Select an automation clip to edit its curve directly. A curve can
+span several MIDI clips or play on its own.
+
+Select a MIDI clip to edit just the section of each overlapping curve that
+falls inside its time range. Drag a point to change it or right-click to
+remove it. Drawing in a gap creates an automation clip in the free part of
+that range. Opening older projects separates embedded CC data into independent
+clips for each placement and controller. Use Save As to keep the original.
 
 Pinch horizontally to zoom in time. In the piano roll, pinch vertically or
 pinch over the keys to zoom in pitch. At least two octaves stay visible.
@@ -127,6 +139,12 @@ Sweet B. Only the generator needs `mido`.
 Use `duplicateClip` with `clipId` and optional `newId` and `startBeat`.
 Linked clips returned by `inspectClip` have a common `patternId`. Send
 `makeClipUnique` with `clipId` to detach. No pattern assignment is needed.
+
+Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
+`controller` (0–127, default 1). Optional `cc` points each have a source
+`beat`, matching `controller` and `value`. Use the automation clip ID for
+`inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
+with embedded `cc` create separate clips visible in `inspectTrack`.
 
 Use `listPrograms` with a trackId or slotId to obtain the names in program
 index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or

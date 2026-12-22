@@ -291,7 +291,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     REQUIRE((double) run(manual, query)["startBeat"] == 0.);
 }
 
-TEST_CASE_METHOD(Fixture, "Linked placements share note and CC edits through trim, history and reload", "[daw]") {
+TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent through trim, history and reload", "[daw]") {
     Session session(catalog);
     auto clip = [&](const String& id) { return locate(session.project(), id); };
     auto point = object({ { "beat", 1. }, { "controller", 1 }, { "value", 40 } });
@@ -329,10 +329,16 @@ TEST_CASE_METHOD(Fixture, "Linked placements share note and CC edits through tri
         }
     }
     REQUIRE(occurrences == 3);
-    auto cc = object({ { "type", "editCCPoints" }, { "clipId", "a" },
+    REQUIRE_FALSE(clip("a").hasProperty("cc"));
+    REQUIRE_FALSE(clip("b").hasProperty("cc"));
+    const auto lane = find(session.project(), "lane");
+    REQUIRE(lane.getNumChildren() == 4);
+    const auto mod = lane.getChildWithProperty("controller", 1)["id"].toString();
+    auto cc = object({ { "type", "editCCPoints" }, { "clipId", mod },
             { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
     run(session, cc);
-    REQUIRE(phrase(clip("b"), 120.).controls.front().value == 88);
+    REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
+    REQUIRE(phrase(clip("b"), 120.).controls.empty());
     run(session, object({ { "type", "makeClipUnique" }, { "clipId", "a" } }));
     REQUIRE_FALSE(clip("a").hasProperty("patternId"));
     REQUIRE(clip("c")["patternId"] == pattern);
@@ -350,9 +356,9 @@ TEST_CASE_METHOD(Fixture, "Linked placements share note and CC edits through tri
             { "edits", Array<var> { object({ { "index", 1 }, { "pitch", 60 } }) } } }));
     REQUIRE(phrase(clip("b"), 120.).notes.front().pitch == 60);
     REQUIRE(phrase(clip("a"), 120.).notes.back().pitch == 55);
-    run(session, object({ { "type", "setCCLane" }, { "clipId", "b" }, { "cc", Array<var>() } }));
-    REQUIRE(phrase(clip("c"), 120.).controls.empty());
-    REQUIRE(phrase(clip("a"), 120.).controls.size() == 1);
+    REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setCCLane" }, { "clipId", "b" },
+            { "cc", Array<var>() } }))["ok"]);
     run(session, object({ { "type", "deleteClip" }, { "clipId", "b" } }));
     REQUIRE_FALSE(clip("c").hasProperty("patternId"));
     run(session, object({ { "type", "undo" } }));
@@ -378,6 +384,64 @@ TEST_CASE_METHOD(Fixture, "Editing velocity inside a trim preserves both hidden 
     REQUIRE(restored.notes.size() == 1);
     REQUIRE(restored.notes.front().durationSeconds == 2.);
     REQUIRE(restored.notes.front().velocity == 66);
+}
+
+TEST_CASE_METHOD(Fixture, "Controller clips have separate overlap, linking, trims and playback", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "notes" },
+            { "startBeat", 0. }, { "lengthBeats", 12. }, { "notes", Array<var> { note(2., 1.) } } }));
+    auto point = [](int beat, int value) { return object({ { "beat", beat }, { "controller", 1 }, { "value", value } }); };
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "mod" },
+            { "startBeat", 2. }, { "lengthBeats", 4. }, { "offset", 2. }, { "controller", 1 },
+            { "cc", Array<var> { point(0, 0), point(8, 120) } } }));
+    auto other = object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "other" },
+            { "startBeat", 2. }, { "lengthBeats", 2. } });
+    REQUIRE_FALSE((bool) session.dispatch(other)["ok"]);
+    other.getDynamicObject()->setProperty("controller", 11);
+    run(session, other);
+    const auto lane = find(session.project(), "a");
+    auto scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    REQUIRE(scheduled.front().at == 48000);
+    REQUIRE(scheduled.front().message.isControllerOfType(1));
+    REQUIRE(scheduled.front().message.getControllerValue() == 30);
+    REQUIRE(scheduled[1].message.isNoteOn());
+    REQUIRE(scheduled.back().message.getControllerValue() == 90);
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "mod" }, { "newId", "copy" } }));
+    REQUIRE((double) find(lane, "copy")["startBeat"] == 6.);
+    run(session, object({ { "type", "setCCLane" }, { "clipId", "copy" }, { "cc", Array<var> { point(2, 56) } } }));
+    REQUIRE((int) find(lane, "mod")["cc"][0]["value"] == 56);
+    run(session, object({ { "type", "makeClipUnique" }, { "clipId", "copy" } }));
+    run(session, object({ { "type", "setCCLane" }, { "clipId", "copy" }, { "cc", Array<var>() } }));
+    REQUIRE((int) find(lane, "mod")["cc"][0]["value"] == 56);
+    run(session, object({ { "type", "deleteClip" }, { "clipId", "notes" } }));
+    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().message.isControllerOfType(1));
+    run(session, object({ { "type", "moveClip" }, { "clipId", "mod" }, { "startBeat", 1. } }));
+    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().at == 24000);
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "intro" },
+            { "startBeat", 0. }, { "lengthBeats", 1. }, { "cc", Array<var> { point(0, 0), point(1, 100) } } }));
+    scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    REQUIRE(scheduled.back().at == 24000);
+    REQUIRE(scheduled.back().message.getControllerValue() == 56);
+}
+
+TEST_CASE_METHOD(Fixture, "Opening embedded CC data creates independent automation for each controller", "[daw]") {
+    auto lane = track("legacy", { note(1., 0.5) });
+    auto first = object({ { "controller", 1 }, { "value", 60 }, { "beat", 1. } });
+    auto second = object({ { "controller", 11 }, { "value", 85 }, { "beat", 2. } });
+    find(lane, "legacy-clip").setProperty("cc", Array<var> { first, second }, nullptr);
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(project, file.getFile(), "legacy-clip").wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    const auto migrated = find(restored, "legacy");
+    REQUIRE_FALSE(find(migrated, "legacy-clip").hasProperty("cc"));
+    REQUIRE((int) migrated.getChildWithProperty("controller", 1)["cc"][0]["value"] == 60);
+    REQUIRE((int) migrated.getChildWithProperty("controller", 11)["cc"][0]["value"] == 85);
+    REQUIRE(saveProject(restored, file.getFile(), "legacy-clip").wasOk());
+    Tree again;
+    REQUIRE(readProject(file.getFile(), again).wasOk());
+    REQUIRE(find(again, "legacy").getNumChildren() == 4);
 }
 
 }

@@ -47,7 +47,8 @@ def exercise(call, plugin, directory):
             dict(type="loadInstrument", trackId=track, plugin=str(plugin), slotId=track + "-slot"),
             dict(type="createClip", trackId=track, clipId=track + "-line", startBeat=0, lengthBeats=4,
                  notes=[dict(beat=i, pitch=key + offset, duration=0.75, velocity=96)
-                        for i, offset in enumerate([0, 7, 3, 5])],
+                        for i, offset in enumerate([0, 7, 3, 5])]),
+            dict(type="createAutomationClip", trackId=track, clipId=track + "-mod", startBeat=0, lengthBeats=4,
                  cc=[dict(controller=1, beat=0, value=12), dict(controller=1, beat=3, value=110)]),
         ])
     call("batch", commands=commands)
@@ -58,12 +59,12 @@ def exercise(call, plugin, directory):
     require(ready()["project"] == original, "Rejected batch leaked an edit")
     call("batch", commands=[
         dict(type="editNotes", clipId="lead-line", edits=[dict(index=1, pitch=73)]),
-        dict(type="editCCPoints", clipId="lead-line", edits=[dict(index=0, value=35)]),
+        dict(type="editCCPoints", clipId="lead-mod", edits=[dict(index=0, value=35)]),
         dict(type="setTempo", tempo=145),
     ])
     line = call("inspectClip", clipId="lead-line")
     require(line["notes"][1]["pitch"] == 73 and line["notes"][1]["beat"] == 1
-            and line["cc"][0]["value"] == 35, "Partial event edit changed timing or wrong values")
+            and call("inspectCCLane", clipId="lead-mod")[0]["value"] == 35, "Partial event edit changed timing or wrong values")
     call("undo")
     require(ready()["project"] == original, "Event edits leaked into undo state")
     call("splitClip", clipId="lead-line", startBeat=2, newId="second")

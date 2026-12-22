@@ -10,6 +10,7 @@ add_executable(AmaranthDaw_tests
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp
     ../src/Commands/Inspection.cpp
+    ../src/UI/Automation.cpp
     ../src/UI/Workspace.cpp
     ../src/UI/Surface.cpp
     ../src/UI/Trackpad.cpp

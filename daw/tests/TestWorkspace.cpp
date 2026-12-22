@@ -481,4 +481,116 @@ TEST_CASE("Clip clipboard preserves trim and pasted notes keep their beat spacin
     REQUIRE(destination.notes[1].startSeconds == 2.);
     REQUIRE(destination.notes[1].durationSeconds == 1.);
 }
+
+TEST_CASE("A MIDI clip edits its track's automation window without moving hidden points", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(25);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "synth" } }));
+    run(object({ { "type", "addTrack" }, { "trackId", "other" } }));
+    auto point = [](double beat, int value) {
+        return object({ { "beat", beat }, { "controller", 1 }, { "value", value } });
+    };
+    for (const auto& id : { "synth", "other" }) {
+        run(object({ { "type", "createAutomationClip" }, { "trackId", id }, { "clipId", String(id) + "-cc" },
+                { "startBeat", 2. }, { "lengthBeats", 8. }, { "offset", 1. },
+                { "cc", Array<var> { point(1., 12), point(5., 64), point(9., 115) } } }));
+    }
+    run(object({ { "type", "createClip" }, { "trackId", "synth" }, { "clipId", "midi" },
+            { "startBeat", 4. }, { "lengthBeats", 4. }, { "offset", 20. } }));
+    Workspace window(session);
+    auto editor = [&]() -> Amaranth::PresetMidiEditor& {
+        for (auto* child : window.getChildren()) {
+            auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
+            if (roll && roll->isVisible() && roll->isEnabled()) {
+                return *roll;
+            }
+        }
+        throw std::runtime_error("Missing piano roll");
+    };
+    const auto owner = locate(session.project(), "synth-cc");
+    const auto grid = editor().controlGrid(1);
+    auto down = pointer(editor(), grid.getCentre());
+    editor().mouseDown(down);
+    auto drag = down.withNewPosition(grid.getRelativePoint(0.75f, 0.25f));
+    editor().mouseDrag(drag);
+    editor().mouseUp(drag);
+    REQUIRE(session.selection() == "midi");
+    REQUIRE(owner["cc"].size() == 3);
+    REQUIRE((double) owner["cc"][1]["beat"] == 6.);
+    REQUIRE((int) owner["cc"][1]["value"] == 95);
+    REQUIRE((int) owner["cc"][0]["value"] == 12);
+    REQUIRE((int) owner["cc"][2]["value"] == 115);
+    REQUIRE((int) locate(session.project(), "other-cc")["cc"][1]["value"] == 64);
+    REQUIRE(editor().keyPressed(KeyPress(KeyPress::backspaceKey)));
+    REQUIRE(owner["cc"].size() == 2);
+    run(object({ { "type", "undo" } }));
+    REQUIRE(owner["cc"].size() == 3);
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) owner["cc"][1]["beat"] == 5.);
+    run(object({ { "type", "moveClip" }, { "clipId", "midi" }, { "startBeat", 8. } }));
+    editor().mouseMove(pointer(editor(), grid.getCentre()));
+    REQUIRE(editor().getMouseCursor() != MouseCursor::DraggingHandCursor);
+    auto gap = pointer(editor(), grid.getRelativePoint(0.75f, 0.5f));
+    editor().mouseDown(gap);
+    editor().mouseUp(gap);
+    REQUIRE(session.selection() == "midi");
+    auto added = find(session.project(), "synth").getChildWithProperty("startBeat", 10.);
+    REQUIRE(added.isValid());
+    REQUIRE((double) added["lengthBeats"] == 2.);
+    REQUIRE((double) added["cc"][0]["beat"] == 1.);
+    REQUIRE(owner["cc"].size() == 3);
+    run(object({ { "type", "selectClip" }, { "clipId", added["id"] } }));
+    REQUIRE(editor().noteGrid().isEmpty());
+    REQUIRE(editor().controlGrid().getHeight() > grid.getHeight());
+    editor().clearEvents();
+    REQUIRE(added["cc"].size() == 0);
+    REQUIRE(owner["cc"].size() == 3);
+    run(object({ { "type", "undo" } }));
+    REQUIRE(added["cc"].size() == 1);
+}
+
+TEST_CASE("Drawing modulation creates a movable lane independent from linked note placements", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "s" } }));
+    session.dispatch(object({ { "type", "createClip" }, { "trackId", "s" }, { "clipId", "one" },
+            { "startBeat", 0. }, { "lengthBeats", 4. } }));
+    session.dispatch(object({ { "type", "duplicateClip" }, { "clipId", "one" }, { "newId", "two" } }));
+    Workspace window(session);
+    window.setSize(1336, 780);
+    auto track = find(session.project(), "s");
+    for (auto* child : window.getChildren()) {
+        auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
+        if (roll && roll->isEnabled()) {
+            auto add = pointer(*roll, roll->controlGrid().getCentre());
+            roll->mouseDown(add);
+            roll->mouseUp(add);
+        }
+    }
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    auto mod = track.getChildWithProperty("controller", 1);
+    REQUIRE(mod.isValid());
+    REQUIRE((double) mod["startBeat"] == 4.);
+    REQUIRE((double) mod["cc"][0]["beat"] == 2.);
+    REQUIRE(session.selection() == "two");
+    REQUIRE_FALSE(find(track, "one").hasProperty("cc"));
+    auto down = pointer(window, { 256.f, 184.f });
+    window.mouseDown(down);
+    auto drag = down.withNewPosition(down.position.translated(-48.f, 0.f));
+    window.mouseDrag(drag);
+    window.mouseUp(drag);
+    REQUIRE(session.selection() == mod["id"].toString());
+    REQUIRE((double) mod["startBeat"] == 0.);
+    REQUIRE((double) find(track, "two")["startBeat"] == 4.);
+    REQUIRE((double) find(track, "one")["startBeat"] == 0.);
+}
+
 }

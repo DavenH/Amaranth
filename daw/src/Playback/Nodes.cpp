@@ -50,10 +50,17 @@ public:
 
 std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate) {
     ControlEvents queue;
+    std::vector<Tree> clips;
     for (auto clip : track) {
-        if (!clip.hasType("clip")) {
-            continue;
+        if (clip.hasType("clip")) {
+            clips.push_back(clip);
         }
+    }
+    // At a shared endpoint the new clip's initial CC must follow the previous clip's final CC.
+    std::stable_sort(clips.begin(), clips.end(), [](const Tree& a, const Tree& b) {
+        return (double) a["startBeat"] < (double) b["startBeat"];
+    });
+    for (auto clip : clips) {
         const auto sequence = phrase(clip, tempo);
         const auto start = (double) clip["startBeat"] * 60 / tempo;
         auto pattern = PatternPlaybackSchedule::prepare(sequence);

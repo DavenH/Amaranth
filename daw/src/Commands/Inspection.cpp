@@ -12,7 +12,7 @@ var Session::inspect(const var& command) {
                 "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
-                "createClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
+                "createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
                 "setNotes editNotes setCCLane editCCPoints inspectCCLane setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
     }
@@ -45,7 +45,13 @@ var Session::inspect(const var& command) {
     if (!node.isValid()) {
         throw String("Unknown project object");
     }
-    return op == "inspectCCLane" ? node["cc"] : describe(node);
+    if (op == "inspectCCLane") {
+        if (laneOf(node) < 0) {
+            throw String("Expected an automation clip ID");
+        }
+        return node["cc"];
+    }
+    return describe(node);
 }
 
 var Session::pluginCommand(const var& command) {

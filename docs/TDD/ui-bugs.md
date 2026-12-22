@@ -1545,6 +1545,10 @@ The Happy Arp program-switch checks also hit this spectrogram assertion
 twice. The two-instance host fixture logged it at column 0, row 24.
 The isolated low note and both mix exports had zero non-finite samples.
 
+The independent automation host test logged the same assertion twice
+on 2026-12-22, including postEnvCols column 104, row 0. Reading the float
+samples back from both mix WAVs and low.wav found no non-finite values.
+
 ### DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at

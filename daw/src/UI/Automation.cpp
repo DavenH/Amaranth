@@ -1,0 +1,111 @@
+#include "UI/Workspace.h"
+
+namespace Daw {
+
+using namespace juce;
+using Control = Amaranth::PresetMidiControl;
+using Region = Amaranth::PresetMidiEditor::ControlRegion;
+
+void Workspace::refreshAutomation(bool force) {
+    const double start = boundClip["startBeat"];
+    const auto window = Range<double>::withStartAndLength(start, boundLength);
+    const int lane = laneOf(boundClip);
+    std::vector<Source> sources;
+    for (auto item : boundClip.getParent()) {
+        if (!item.hasType("clip") || laneOf(item) < 0 || (lane >= 0 && item != boundClip)) {
+            continue;
+        }
+        const auto extent = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
+        if (window.intersects(extent)) {
+            sources.push_back({ item, item["cc"], window.getIntersectionWith(extent) - start,
+                    extent.getStart() - start - (double) item["offset"] });
+        }
+    }
+    if (!force && sources == automation) {
+        return;
+    }
+    automation = std::move(sources);
+    owners.clear();
+    std::vector<Control> points;
+    std::vector<Region> regions;
+    const double scale = 60. / boundTempo;
+    for (size_t i = 0; i < automation.size(); ++i) {
+        const auto& source = automation[i];
+        const auto bounds = source.beats;
+        Region region { laneOf(source.clip), { bounds.getStart() * scale, bounds.getEnd() * scale },
+                points.size(), 0, {}, {} };
+        for (int j = 0; j < source.events.size(); ++j) {
+            const auto& event = source.events[j];
+            const double beat = source.origin + (double) event["beat"];
+            Control point { region.controller, event["value"], beat * scale };
+            if (beat < bounds.getStart() - 1.e-9) {
+                if (!region.before || point.timeSeconds > region.before->timeSeconds) {
+                    region.before = point;
+                }
+            } else if (beat > bounds.getEnd() + 1.e-9) {
+                if (!region.after || point.timeSeconds < region.after->timeSeconds) {
+                    region.after = point;
+                }
+            } else {
+                point.timeSeconds = region.seconds.clipValue(point.timeSeconds);
+                points.push_back(point);
+                owners.emplace_back(i, j);
+                ++region.count;
+            }
+        }
+        regions.push_back(region);
+    }
+    roll->setControlRegions(std::move(points), std::move(regions), lane);
+}
+
+void Workspace::editControl(int index, const Control* point) {
+    const double beat = point ? point->timeSeconds * boundTempo / 60. : 0.;
+    const Source* target = nullptr;
+    int eventIndex = -1;
+    Range<double> gap(0., boundLength);
+    if (isPositiveAndBelow(index, (int) owners.size())) {
+        const auto [source, event] = owners[(size_t) index];
+        target = &automation[source];
+        eventIndex = event;
+    } else if (point) {
+        for (const auto& source : automation) {
+            if (laneOf(source.clip) != point->controller) {
+                continue;
+            }
+            if (source.beats.contains(beat) || (beat >= boundLength && source.beats.getEnd() == boundLength)) {
+                target = &source;
+                break;
+            }
+            if (source.beats.getEnd() <= beat) {
+                gap.setStart(jmax(gap.getStart(), source.beats.getEnd()));
+            } else {
+                gap.setEnd(jmin(gap.getEnd(), source.beats.getStart()));
+            }
+        }
+    }
+    if (!target && !point) {
+        return;
+    }
+    const double origin = target ? target->origin : gap.getStart();
+    Array<var> events;
+    if (target && target->events.isArray()) {
+        events = *target->events.getArray();
+    }
+    if (point) {
+        auto value = object({ { "beat", jmax(0., beat - origin) }, { "controller", point->controller },
+                { "value", point->value } });
+        events.set(eventIndex < 0 ? events.size() : eventIndex, value);
+    } else {
+        events.remove(eventIndex);
+    }
+    auto cmd = target ? object({ { "type", "setCCLane" }, { "clipId", target->clip["id"] } })
+            : object({ { "type", "createAutomationClip" }, { "trackId", boundClip.getParent()["id"] },
+                    { "controller", point->controller }, { "startBeat", (double) boundClip["startBeat"] + origin },
+                    { "lengthBeats", gap.getLength() } });
+    cmd.getDynamicObject()->setProperty("cc", events);
+    cmd.getDynamicObject()->setProperty("keepSelection", true);
+    send(cmd);
+    refreshAutomation(true);
+}
+
+}

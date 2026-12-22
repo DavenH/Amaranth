@@ -12,13 +12,17 @@ void Workspace::stepTrack(int direction) {
     const int index = jlimit(0, (int) tracks.size() - 1, (int) (current - tracks.begin()) + direction);
     auto track = tracks[(size_t) index];
     currentTrack = track["id"].toString();
-    const int visible = jmax(1, (timeline.getHeight() - ruler) / trackHeight());
-    firstRow = jlimit(jmax(0, index - visible + 1), index, firstRow);
+    const auto lane = std::find_if(rows.begin(), rows.end(), [track](const Lane& row) { return row.track == track; });
+    const int target = (int) (lane - rows.begin());
+    firstRow = jmin(firstRow, target);
+    while (firstRow < target && trackBounds(target).getBottom() > timeline.getBottom()) {
+        ++firstRow;
+    }
     const double beat = boundClip.isValid() ? (double) boundClip["startBeat"] : session.audio().position.load();
     String id;
     for (auto clip : track) {
         const double start = clip["startBeat"];
-        if (clip.hasType("clip") && start <= beat && beat < start + (double) clip["lengthBeats"]) {
+        if (clip.hasType("clip") && laneOf(clip) < 0 && start <= beat && beat < start + (double) clip["lengthBeats"]) {
             id = clip["id"].toString();
             break;
         }
@@ -60,10 +64,16 @@ void Workspace::clipboardAction(int key) {
                 notice("Notes do not fit at the playhead");
             }
         } else if (copiedClip.isValid() && selectedTrack().isValid()) {
-            send(object({ { "type", "createClip" }, { "trackId", currentTrack },
-                    { "name", copiedClip["name"] }, { "startBeat", beat },
-                    { "lengthBeats", copiedClip["lengthBeats"] }, { "offset", copiedClip.getProperty("offset", 0.) },
-                    { "notes", copiedClip["notes"] }, { "cc", copiedClip["cc"] } }));
+            const bool automation = laneOf(copiedClip) >= 0;
+            auto command = object({ { "type", automation ? "createAutomationClip" : "createClip" },
+                    { "trackId", currentTrack }, { "name", copiedClip["name"] }, { "startBeat", beat },
+                    { "lengthBeats", copiedClip["lengthBeats"] }, { "offset", copiedClip.getProperty("offset", 0.) } });
+            for (auto key : { "notes", "controller", "cc" }) {
+                if (copiedClip.hasProperty(key)) {
+                    command.getDynamicObject()->setProperty(key, copiedClip[key]);
+                }
+            }
+            send(command);
         }
     } else if (editing) {
         auto notes = roll->copyNotes();

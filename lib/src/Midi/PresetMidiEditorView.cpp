@@ -36,6 +36,9 @@ Rectangle<float> PresetMidiEditor::playbackRuler() const {
 
 Rectangle<float> PresetMidiEditor::noteGrid() const {
     const float top = fixedClip ? 24.f : 100.f;
+    if (automationOnly) {
+        return { 80.f, top, (float) getWidth() - 96.f, 0.f };
+    }
     const float bodyHeight = jmax(fixedClip ? 180.f : 240.f, (float) getHeight() - top - velocityHeight - 3 * laneGap);
     const float laneHeight = (float) controllerStride * (float) controllers.size() - laneGap;
     const float automationHeight = jmin(jmax((float) controllerHeight, laneHeight), bodyHeight * 0.4f);
@@ -52,7 +55,7 @@ Rectangle<float> PresetMidiEditor::pitchRow(int pitch) const {
 
 Rectangle<float> PresetMidiEditor::velocityGrid() const {
     return { noteGrid().getX(), noteGrid().getBottom() + laneGap,
-            noteGrid().getWidth(), (float) velocityHeight };
+            noteGrid().getWidth(), automationOnly ? 0.f : (float) velocityHeight };
 }
 
 Rectangle<float> PresetMidiEditor::automationBounds() const {
@@ -69,6 +72,9 @@ Rectangle<float> PresetMidiEditor::controlGrid(int controller) const {
     const auto lane = std::find(controllers.begin(), controllers.end(), controller);
     if (lane == controllers.end()) {
         return {};
+    }
+    if (automationOnly) {
+        return automationBounds();
     }
     const float offset = (float) controllerStride * (float) std::distance(controllers.begin(), lane)
             - (float) automationScroll.getCurrentRangeStart();
@@ -173,6 +179,11 @@ void PresetMidiEditor::paint(Graphics& graphics) {
                     x - (step == lastGridStep() ? 25 : 8), roundToInt(ruler.getY()), 32, 17,
                     Justification::centredLeft);
         }
+    }
+    if (automationOnly) {
+        paintModulation(graphics);
+        paintPlaybackCursor(graphics);
+        return;
     }
     paintNoteGrid(graphics);
     paintNotes(graphics);
@@ -375,30 +386,67 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             });
     Graphics::ScopedSaveState saveState(graphics);
     graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
-    Path line;
-    for (size_t position = 0; position < points.size(); ++position) {
-        const auto& control = sequence.controls[points[position]];
-        const float x = xForTime(control.timeSeconds);
-        const float y = grid.getBottom() - grid.getHeight()
-                * static_cast<float>(control.value) / 127.f;
-        if (position == 0) {
-            line.startNewSubPath(x, y);
-        } else {
+    auto curve = [&](const ControlRegion& region) {
+        Graphics::ScopedSaveState clip(graphics);
+        const float left = xForTime(region.seconds.getStart());
+        const float right = xForTime(region.seconds.getEnd());
+        Rectangle<float> bounds(left, grid.getY(), right - left, grid.getHeight());
+        if (!graphics.reduceClipRegion(bounds.getSmallestIntegerContainer())) {
+            return;
+        }
+        if (onControlEdit) {
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.06f));
+            graphics.fillRect(bounds);
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.4f));
+            graphics.drawVerticalLine(roundToInt(left), grid.getY(), grid.getBottom());
+        }
+        Path line;
+        auto add = [&](const PresetMidiControl& control) {
+            const float x = xForTime(control.timeSeconds);
+            const float y = grid.getBottom() - grid.getHeight() * control.value / 127.f;
+            if (line.isEmpty()) {
+                line.startNewSubPath(onControlEdit ? jmin(left, x) : x, y);
+            }
             line.lineTo(x, y);
+        };
+        if (region.before) {
+            add(*region.before);
+        }
+        for (const auto index : points) {
+            const auto& point = sequence.controls[index];
+            const bool inserting = (int) index == activeControl && !controlRegions.empty()
+                    && index >= controlRegions.back().first + controlRegions.back().count;
+            if ((index >= region.first && index < region.first + region.count)
+                    || (inserting && region.seconds.contains(point.timeSeconds))) {
+                add(point);
+            }
+        }
+        if (region.after) {
+            add(*region.after);
+        }
+        if (!line.isEmpty()) {
+            if (onControlEdit && !region.after) {
+                line.lineTo(right, line.getCurrentPosition().y);
+            }
+            Path fill(line);
+            fill.lineTo(line.getBounds().getRight(), grid.getBottom());
+            fill.lineTo(line.getBounds().getX(), grid.getBottom());
+            fill.closeSubPath();
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.045f));
+            graphics.fillPath(fill);
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.9f));
+            graphics.strokePath(line, PathStrokeType(1.3f));
+        }
+    };
+    if (!onControlEdit) {
+        curve({ controller, { 0., sequence.durationSeconds }, 0, sequence.controls.size(), {}, {} });
+    } else {
+        for (const auto& region : controlRegions) {
+            if (region.controller == controller) {
+                curve(region);
+            }
         }
     }
-    if (points.size() >= 2) {
-        Path fill(line);
-        fill.lineTo(xForTime(sequence.controls[points.back()].timeSeconds),
-                grid.getBottom());
-        fill.lineTo(xForTime(sequence.controls[points.front()].timeSeconds),
-                grid.getBottom());
-        fill.closeSubPath();
-        graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.045f));
-        graphics.fillPath(fill);
-    }
-    graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.9f));
-    graphics.strokePath(line, PathStrokeType(1.3f));
     for (const size_t index : points) {
         const auto& control = sequence.controls[index];
         const float x = xForTime(control.timeSeconds);

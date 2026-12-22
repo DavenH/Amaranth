@@ -162,9 +162,30 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at) {
     menu(items, at);
 }
 
+void Workspace::automationMenu(PopupMenu& menu, Tree track, double start, double length) {
+    PopupMenu lanes;
+    auto addLane = [&](PopupMenu& parent, int controller) {
+        parent.addItem(controllerName(controller), [this, track, controller, start, length] {
+            insertClip(track, controller, start, length);
+        });
+    };
+    addLane(lanes, 1);
+    for (int first = 0; first < 128; first += 16) {
+        PopupMenu group;
+        for (int controller = first; controller < first + 16; ++controller) {
+            if (controller != 1) {
+                addLane(group, controller);
+            }
+        }
+        lanes.addSubMenu("CC " + String(first) + " – " + String(first + 15), group);
+    }
+    menu.addSubMenu("Automation clip", lanes);
+}
+
 void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
     items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
+    automationMenu(items, track, session.audio().position.load(), 16.);
     items.addItem("Rename...", [this, track] {
         auto* dialog = prompt("Track name", {});
         dialog->addTextEditor("name", track["name"]);
@@ -209,6 +230,9 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
         send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
     });
+    if (laneOf(clip) < 0) {
+        automationMenu(items, clip.getParent(), clip["startBeat"], clip["lengthBeats"]);
+    }
     items.addItem("Split here", [this, id, at] {
         send(object({ { "type", "splitClip" }, { "clipId", id },
                 { "startBeat", std::round(beatAt(at.x) * 4) / 4 } }));

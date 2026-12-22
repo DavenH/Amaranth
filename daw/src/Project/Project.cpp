@@ -35,6 +35,39 @@ double endBeat(Tree project) {
     return end;
 }
 
+int laneOf(Tree clip) {
+    return clip.getProperty("controller", -1);
+}
+
+String controllerName(int controller) {
+    return controller == 1 ? "Modulation" : "CC " + String(controller);
+}
+
+Tree automationClip(int controller, double start, double length) {
+    return Tree("clip", { { "id", Uuid().toString() }, { "controller", controller },
+            { "name", controllerName(controller) }, { "startBeat", start },
+            { "lengthBeats", length }, { "cc", Array<var>() } });
+}
+
+void separateControllers(Tree clip, UndoManager* undo) {
+    if (clip.hasProperty("controller") || !clip.hasProperty("cc")) {
+        return;
+    }
+    std::map<int, Array<var>> lanes;
+    if (auto* points = clip["cc"].getArray()) {
+        for (const auto& point : *points) {
+            lanes[(int) point["controller"]].add(point);
+        }
+    }
+    clip.removeProperty("cc", undo);
+    for (auto& [controller, points] : lanes) {
+        auto automation = automationClip(controller, clip["startBeat"], clip["lengthBeats"]);
+        automation.setProperty("offset", clip.getProperty("offset", 0.), nullptr);
+        automation.setProperty("cc", points, nullptr);
+        clip.getParent().appendChild(automation, undo);
+    }
+}
+
 Phrase phrase(Tree clip, double tempo) {
     Phrase result;
     const double scale = 60.0 / tempo;
@@ -55,9 +88,8 @@ Phrase phrase(Tree clip, double tempo) {
     if (auto* controls = clip["cc"].getArray()) {
         for (auto& point : *controls) {
             const double beat = (double) point["beat"] - offset;
-            if (isPositiveAndNotGreaterThan(beat, length)) {
-                result.controls.push_back({ point["controller"], point["value"], beat * scale });
-            }
+            // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
+            result.controls.push_back({ point["controller"], point["value"], beat * scale });
         }
     }
     return result;
@@ -100,7 +132,8 @@ static bool validEvents(Tree clip, bool notes) {
                     || !number(event.getProperty("velocity", 100), 1, 127, true)) {
                 return false;
             }
-        } else if (!number(event["controller"], 0, 127, true) || !number(event["value"], 0, 127, true)) {
+        } else if (!number(event["controller"], 0, 127, true) || !number(event["value"], 0, 127, true)
+                || (clip.hasProperty("controller") && (int) event["controller"] != laneOf(clip))) {
             return false;
         }
     }
@@ -124,7 +157,7 @@ Result validate(Tree project) {
             return Result::fail("Invalid track or mixer value");
         }
         ids.add(track["id"]);
-        Array<Range<double>> spans;
+        std::map<int, Array<Range<double>>> lanes;
         int instruments = 0;
         for (auto child : track) {
             ids.add(child["id"]);
@@ -138,13 +171,16 @@ Result validate(Tree project) {
             if (!child.hasType("clip") || track.hasType("master") || child.getNumChildren() > 0
                     || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], 0.001, 1000000)
                     || !number(child.getProperty("offset", 0), 0, 1000000)
+                    || (child.hasProperty("controller") && (!number(child["controller"], 0, 127, true)
+                            || child["notes"].size() > 0))
                     || !validEvents(child, true) || !validEvents(child, false)) {
                 return Result::fail("Invalid clip, note or CC point");
             }
             auto range = Range<double>::withStartAndLength(child["startBeat"], child["lengthBeats"]);
+            auto& spans = lanes[laneOf(child)];
             for (auto span : spans) {
                 if (range.intersects(span)) {
-                    return Result::fail("Clips on the same track cannot overlap");
+                    return Result::fail("Clips in the same lane cannot overlap");
                 }
             }
             spans.add(range);
