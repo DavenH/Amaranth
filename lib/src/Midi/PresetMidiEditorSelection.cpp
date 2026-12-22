@@ -144,12 +144,16 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         }
         moveSelectedNotes(vertical ? sign * (mods.isShiftDown() ? 12 : 1) : 0, horizontal ? step : 0.);
         const auto& note = sequence.notes[(size_t) *selectedNotes.begin()];
-        lowestPitch = jlimit(note.pitch - visiblePitches + 1, note.pitch, lowestPitch);
+        const int first = jlimit(note.pitch - visiblePitches + 1, note.pitch, lowestPitch());
+        if (first != lowestPitch()) {
+            pitchCentre = first + visiblePitches / 2;
+        }
         revealPlaybackCursor(note.startSeconds);
         return true;
     }
     if (vertical) {
-        lowestPitch = jlimit(0, 128 - visiblePitches, lowestPitch + sign * (mods.isShiftDown() ? 12 : 1));
+        const int first = lowestPitch() + sign * (mods.isShiftDown() ? 12 : 1);
+        pitchCentre = jlimit(0, 128 - visiblePitches, first) + visiblePitches / 2;
         repaint();
         return true;
     }

@@ -54,6 +54,9 @@ public:
 
     PresetMidiSequence copyNotes() const;
     bool pasteNotes(const PresetMidiSequence& notes, double startSeconds);
+    void clearEvents();
+    void setSnapEnabled(bool enabled);
+    void setNoteColour(juce::Colour colour);
     void retainView(const PresetMidiEditor& previous);
     void setSaveRequest(std::function<void()> callback);
     std::function<void()> onSaveRequest;
@@ -65,16 +68,19 @@ private:
     };
 
     const bool fixedClip;
-    const int visiblePitches;
+    int visiblePitches;
+    juce::Colour noteColour;
     static constexpr int laneGap = 4;
     static constexpr int velocityHeight = 48;
     static constexpr int controllerHeight = 76;
     static constexpr int controllerStride = controllerHeight + laneGap;
 
+    int lowestPitch() const;
     void timerCallback() override;
     void scrollBarMoved(juce::ScrollBar*, double) override;
     juce::Rectangle<float> automationBounds() const;
 
+    void paintKeyboard(juce::Graphics&) const;
     void paintNoteGrid(juce::Graphics& graphics) const;
     void paintNotes(juce::Graphics& graphics) const;
     void paintVelocity(juce::Graphics& graphics) const;
@@ -139,7 +145,7 @@ private:
     std::vector<int> controllers;
     juce::Label tempoValue;
     juce::ScrollBar automationScroll { true };
-    int lowestPitch { 48 };
+    int pitchCentre { 66 };
     int activeNote { -1 };
     int activeVelocity { -1 };
     int selectedNote { -1 };

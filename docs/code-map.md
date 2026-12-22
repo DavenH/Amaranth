@@ -35,7 +35,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h` — Persistent local JSON-lines server and message-thread command dispatch for Cycle 2 and DAW.
-- `lib/src/Midi/` — Shared event data, editor, edit history, palette, playback order and controller interpolation.
+- `lib/src/Midi/` — Shared MIDI editor, vector keyboard, edit history, palette, playback order and controller interpolation.
 
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.

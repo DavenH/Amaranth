@@ -17,7 +17,8 @@ PresetMidiEditor::PresetMidiEditor(
         std::vector<int> mappedControllers,
         SeekCallback seek, double initialPlaybackPosition, bool fixedLength) :
         fixedClip(fixedLength)
-    ,   visiblePitches(fixedLength ? 18 : 36)
+    ,   visiblePitches(36)
+    ,   noteColour(CanvasChromePalette::focus)
     ,   sequence(std::move(phrase))
     ,   history(sequence)
     ,   onChange(std::move(callback))
@@ -29,8 +30,10 @@ PresetMidiEditor::PresetMidiEditor(
     setName("PresetMidiEditor");
     setSize(1120, 820);
     setWantsKeyboardFocus(true);
-    addAndMakeVisible(clearButton);
-    addAndMakeVisible(snapButton);
+    if (!fixedClip) {
+        addAndMakeVisible(clearButton);
+        addAndMakeVisible(snapButton);
+    }
     snapButton.setName("PresetMidiEditor.Snap");
     snapButton.setToggleState(true, dontSendNotification);
     snapButton.setClickingTogglesState(true);
@@ -88,14 +91,10 @@ PresetMidiEditor::PresetMidiEditor(
     automationScroll.addListener(this);
     configureControllers(std::move(mappedControllers));
     updateDurationRange();
-    clearButton.onClick = [this] {
-        releaseAudition();
-        sequence.notes.clear();
-        sequence.controls.clear();
-        selectNote(-1);
-        selectedControl = -1;
-        publish();
-    };
+    clearButton.onClick = [this] { clearEvents(); };
+    if (fixedClip) {
+        pitchCentre = 60;
+    }
     if (!sequence.notes.empty()) {
         int lowest = 127;
         int highest = 0;
@@ -103,8 +102,7 @@ PresetMidiEditor::PresetMidiEditor(
             lowest = jmin(lowest, note.pitch);
             highest = jmax(highest, note.pitch);
         }
-        lowestPitch = jlimit(0, 128 - visiblePitches,
-                (lowest + highest - (visiblePitches - 1)) / 2);
+        pitchCentre = (lowest + highest + 1) / 2;
     }
     revealPlaybackCursor(cursorSeconds);
     if (playbackTime) {
@@ -115,6 +113,25 @@ PresetMidiEditor::PresetMidiEditor(
 PresetMidiEditor::~PresetMidiEditor() {
     automationScroll.removeListener(this);
     releaseAudition();
+}
+
+void PresetMidiEditor::clearEvents() {
+    releaseAudition();
+    sequence.notes.clear();
+    sequence.controls.clear();
+    selectNote(-1);
+    selectedControl = hoveredControl = activeControl = activeNote = activeVelocity = -1;
+    lastEditedNote.reset();
+    publish();
+}
+
+void PresetMidiEditor::setSnapEnabled(bool enabled) {
+    snapButton.setToggleState(enabled, dontSendNotification);
+}
+
+void PresetMidiEditor::setNoteColour(Colour colour) {
+    noteColour = colour;
+    repaint();
 }
 
 void PresetMidiEditor::setSaveRequest(std::function<void()> callback) {
@@ -129,11 +146,18 @@ void PresetMidiEditor::setSaveRequest(std::function<void()> callback) {
     resized();
 }
 
+int PresetMidiEditor::lowestPitch() const {
+    return jlimit(0, 128 - visiblePitches, pitchCentre - visiblePitches / 2);
+}
+
 void PresetMidiEditor::resized() {
     saveButton.setBounds(getWidth() - 158, 8, 70, 28);
     tempoValue.setBounds(16, 8, 108, 28);
-    snapButton.setBounds(fixedClip ? getWidth() - 194 : 148, fixedClip ? 2 : 8, 116, 28);
-    clearButton.setBounds(getWidth() - 80, fixedClip ? 3 : 8, 64, fixedClip ? 26 : 28);
+    snapButton.setBounds(148, 8, 116, 28);
+    clearButton.setBounds(getWidth() - 80, 8, 64, 28);
+    if (fixedClip && getHeight() > 0) {
+        visiblePitches = jlimit(12, 128, roundToInt(noteGrid().getHeight() / 10.f));
+    }
     const auto area = automationBounds();
     const double totalHeight = (double) controllerStride * (double) controllers.size() - laneGap;
     automationScroll.setBounds(getWidth() - 12, roundToInt(area.getY()),
@@ -692,7 +716,7 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
 
 void PresetMidiEditor::retainView(const PresetMidiEditor& previous) {
     viewSteps = previous.viewSteps;
-    lowestPitch = previous.lowestPitch;
+    pitchCentre = previous.pitchCentre;
     timeOffsetSteps = jmin(previous.timeOffsetSteps,
             jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep());
 }
@@ -744,10 +768,12 @@ void PresetMidiEditor::mouseWheelMove(
             : maximumTimeOffsetSteps();
     const double nextTime = jlimit(0., limit, timeOffsetSteps + (fixedClip
             ? -dx * visibleDuration() / gridStep() : horizontalSteps));
-    const int nextPitch = jlimit(0, 128 - visiblePitches, lowestPitch + verticalRows);
-    if (nextTime != timeOffsetSteps || nextPitch != lowestPitch) {
+    const int nextPitch = jlimit(0, 128 - visiblePitches, lowestPitch() + verticalRows);
+    if (nextTime != timeOffsetSteps || nextPitch != lowestPitch()) {
         timeOffsetSteps = nextTime;
-        lowestPitch = nextPitch;
+        if (nextPitch != lowestPitch()) {
+            pitchCentre = nextPitch + visiblePitches / 2;
+        }
         repaint();
     }
     if ((nextTime == 0 && horizontalWheelRemainder < 0.f)

@@ -50,7 +50,8 @@ Artifacts live under `.context/tmp/daw-tests`.
 Run the binary without arguments for a blank arrangement. Click the project
 name for file commands and plugin scans. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
-Click a populated slot to show its editor. Double-click an empty lane to
+Click the track name to select it or the outlined instrument slot to open
+its editor. Drag the ruler to scrub. Double-click an empty lane to
 create a clip, then drag to move or trim. Hold Option to bypass snapping.
 Use File → Open Recent or the project name menu to reopen one of the last
 ten projects. Command-S saves to the current file and Shift-Command-S opens
@@ -58,7 +59,9 @@ Save As. Press **?** for the shortcut reference.
 
 Pinch over the timeline or piano roll to zoom around the pointer. Two-finger
 scroll pans the view. Command-scroll, the magnifier buttons and + / - also
-zoom. Manual navigation stays put during playback.
+zoom. Manual navigation stays put during playback. On the right of the roll,
+the magnet toggles snap and the eraser clears events. New notes start in the
+clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 
 | Keys | Action |
 | --- | --- |

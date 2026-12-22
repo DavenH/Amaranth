@@ -1,5 +1,5 @@
 #include "UI/Icons.h"
-#include "Midi/CanvasChromePalette.h"
+#include "UI/Palette.h"
 
 namespace Daw {
 using namespace juce;
@@ -27,7 +27,9 @@ constexpr Glyph glyphs[] {
     { "Move mixer to the side", "M2 3 H18 V17 H2 Z M12 3 V17 M2 10 H12" },
     { "Dock mixer below arrangement", "M2 3 H18 V17 H2 Z M2 10 H18 M12 10 V17" },
     { "Show all mixer tracks", "M4 3 V17 M10 3 V17 M16 3 V17 M2 7 H6 M8 13 H12 M14 8 H18" },
-    { "Show piano roll", "M2 3 H18 V17 H2 Z M6 3 V10 M10 3 V10 M14 3 V10 M8 10 V17 M12 10 V17" }
+    { "Show piano roll", "M2 3 H18 V17 H2 Z M6 3 V10 M10 3 V10 M14 3 V10 M8 10 V17 M12 10 V17" },
+    { "Snap to sixteenths", "M3 3 V11 A7 7 0 0 0 17 11 V3 H13 V11 A3 3 0 0 1 7 11 V3 Z M3 7 H7 M13 7 H17" },
+    { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 
@@ -60,10 +62,9 @@ void IconButton::show(Icon icon) {
 }
 
 void IconButton::paintButton(Graphics& g, bool over, bool down) {
-    namespace palette = Amaranth::CanvasChromePalette;
-    const bool active = symbol == Icon::Loop && getToggleState();
+    const bool active = getToggleState();
     if (active || over || down) {
-        g.setColour(active ? palette::areaSelection : down ? palette::strongBorder : palette::raisedSurface);
+        g.setColour(active ? Palette::areaSelection : down ? Palette::strongBorder : Palette::raisedSurface);
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));

@@ -62,7 +62,7 @@ void Workspace::meter(Graphics& g, Tree track, Area bounds) {
         g.fillRect(rail);
         const float db = Decibels::gainToDecibels(session.audio().peak(id, ch));
         const float level = jlimit(0.f, 1.f, (db + 48) / 51);
-        g.setColour(db > 0 ? Palette::destructive : db > -4 ? Palette::patternAutomation : Colour(0xff70e3b1));
+        g.setColour(db > 0 ? Palette::destructive : db > -4 ? Palette::patternAutomation : Palette::focus);
         g.fillRect(rail.removeFromBottom(roundToInt(level * rail.getHeight())));
     }
 }
@@ -82,8 +82,12 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
     Strip s(area, mode == Mode::Side || mode == Mode::Roll);
     const auto tint = colour(track);
     const bool master = track.hasType("master");
+    if (master) {
+        g.setColour(Palette::masterSurface);
+        g.fillRect(area);
+    }
     g.setColour(Palette::border);
-    g.drawVerticalLine(area.getX(), (float) mixer.getY(), (float) mixer.getBottom());
+    g.drawVerticalLine(area.getX(), (float) area.getY(), (float) area.getBottom());
     g.setColour(tint);
     g.fillRect(area.withHeight(3));
     g.setFont(FontOptions(14.f, Font::bold));

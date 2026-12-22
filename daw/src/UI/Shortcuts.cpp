@@ -117,7 +117,7 @@ bool Workspace::keyPressed(const KeyPress& key) {
         }
     } else if (!cmd && letter == 'L') {
         toggleLoop();
-    } else if (!cmd && letter == 'F') {
+    } else if (!cmd && letter == 'F' && roll) {
         focus.triggerClick();
     } else if (!cmd && (letter == 'M' || letter == 'S') && selectedTrack().isValid()) {
         const String property = letter == 'M' ? "mute" : "solo";

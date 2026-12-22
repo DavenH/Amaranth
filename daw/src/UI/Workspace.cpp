@@ -15,15 +15,31 @@ Workspace::Workspace(Session& owner, File recentStore) :
     setLookAndFeel(&style);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &expand, &side, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut }) {
+            &add, &expand, &side, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
     render.setColour(TextButton::buttonColourId, Palette::focus);
     render.setColour(TextButton::textColourOffId, Palette::canvasBackground);
-    play.setColour(TextButton::textColourOffId, Colour(0xff70e3b1));
+    play.setColour(TextButton::textColourOffId, Palette::focus);
     add.setColour(TextButton::textColourOffId, Palette::focus);
+    addChildComponent(idleRoll);
+    idleRoll.setInterceptsMouseClicks(false, false);
+    idleRoll.setEnabled(false);
+    idleRoll.setAlpha(0.46f);
+    snap.setToggleState(true, dontSendNotification);
+    snap.setClickingTogglesState(true);
+    snap.onClick = [this] {
+        if (roll) {
+            roll->setSnapEnabled(snap.getToggleState());
+        }
+    };
+    clear.onClick = [this] {
+        if (roll) {
+            roll->clearEvents();
+        }
+    };
     recent.setMaxNumberOfItems(10);
     recent.restoreFromString(recentFile.loadFileAsString());
     session.fileChanged = [this](const File& file) { remember(file); };
@@ -146,6 +162,10 @@ void Workspace::handleAsyncUpdate() {
             || boundOffset != (double) clip["offset"] || boundNotes != clip["notes"] || boundControls != clip["cc"]) {
         bindRoll(clip);
     }
+    if (roll) {
+        roll->setNoteColour(colour(clip.getParent()));
+        roll->setSnapEnabled(snap.getToggleState());
+    }
     project.setButtonText(root["name"].toString());
     tempo.setText(String(bpm, bpm == (int) bpm ? 0 : 1) + " BPM", dontSendNotification);
     loop.setToggleState(root["loop"], dontSendNotification);
@@ -169,6 +189,9 @@ void Workspace::bindRoll(Tree clip) {
     boundNotes = clip["notes"];
     boundControls = clip["cc"];
     if (!clip.isValid()) {
+        if (mode == Mode::Roll) {
+            mode = Mode::Dock;
+        }
         return;
     }
     const String track = clip.getParent()["id"];
@@ -218,7 +241,11 @@ void Workspace::resized() {
     tempo.setBounds(centre.removeFromLeft(86));
     mixer = mode == Mode::Side ? area.removeFromRight(276) : Area();
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : roundToInt(area.getHeight() * 0.45));
-    add.setBounds(6, header + 2, 78, 26);
+    const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
+    add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
+    add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
+    add.setColour(TextButton::buttonColourId, tracks.empty() ? Palette::focus : Palette::surface);
+    add.setColour(TextButton::textColourOffId, tracks.empty() ? Palette::canvasBackground : Palette::focus);
     zoomOut.setBounds(left - 66, header + 1, 30, 28);
     zoomIn.setBounds(left - 34, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
@@ -227,7 +254,10 @@ void Workspace::resized() {
     if (mode != Mode::Side) {
         mixer = area.removeFromRight(mode == Mode::Mixer ? area.getWidth() : 284);
     }
+    rail = area.removeFromRight(34);
     detail = area;
+    idleRoll.setVisible(!roll && !detail.isEmpty());
+    idleRoll.setBounds(detail);
     if (roll) {
         roll->setBounds(detail);
         roll->setVisible(!detail.isEmpty());
@@ -236,11 +266,11 @@ void Workspace::resized() {
     side.show(mode == Mode::Side ? Icon::Dock : Icon::Side);
     side.setVisible(mode == Mode::Side || mode == Mode::Dock);
     focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
-    auto tools = detail.withTrimmedRight(198).withHeight(bar).reduced(0, 3);
-    for (auto* button : { &focus, &rollIn, &rollOut }) {
-        button->setVisible(!detail.isEmpty() && (button == &focus || roll != nullptr));
-        button->setBounds(tools.removeFromRight(30));
-        button->toFront(false);
+    auto tools = rail.reduced(2, 3);
+    for (auto* button : { &focus, &rollIn, &rollOut, &snap, &clear }) {
+        button->setVisible(!detail.isEmpty() && roll != nullptr);
+        button->setBounds(tools.removeFromTop(28));
+        tools.removeFromTop(button == &focus || button == &rollOut ? 9 : 2);
     }
     expand.setBounds(mixer.getRight() - 36, mixer.getY() + 3, 30, 28);
     side.setBounds(mixer.getRight() - 68, mixer.getY() + 3, 30, 28);
@@ -264,24 +294,39 @@ void Workspace::paint(Graphics& g) {
     if (!timeline.isEmpty()) {
         paintTimeline(g);
     }
-    if (!roll && !detail.isEmpty()) {
-        g.setColour(Palette::mutedText);
-        g.drawText(tracks.empty() ? "Add a track to begin" : "Double-click a lane to create a MIDI clip",
-                detail, Justification::centred);
-    }
+    g.setColour(Palette::surface);
+    g.fillRect(rail);
     paintMixer(g);
 }
 
 void Workspace::paintOverChildren(Graphics& g) {
+    g.setColour(Palette::divider);
     if (!detail.isEmpty()) {
+        g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
+    }
+    if (!timeline.isEmpty()) {
+        g.fillRect(0, timeline.getBottom() - 2, timeline.getWidth(), 3);
+        g.setColour(Palette::border);
+        g.fillRect(0, timeline.getBottom(), timeline.getWidth(), 1);
+    }
+    if (mixer.getX() > 0) {
+        g.setColour(Palette::divider);
+        g.fillRect(mixer.getX() - 2, mixer.getY(), 3, mixer.getHeight());
+        g.setColour(Palette::border);
+        g.fillRect(mixer.getX(), mixer.getY(), 1, mixer.getHeight());
+    }
+    if (!roll && !detail.isEmpty()) {
+        const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
+        const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);
+        g.setColour(Palette::insetBackground);
+        g.fillRoundedRectangle(hint.toFloat(), 6.f);
         g.setColour(Palette::text);
-        g.setFont(FontOptions(14.f, Font::bold));
-        g.drawText("Piano roll", detail.getX() + 12, detail.getY(), 84, bar, Justification::centredLeft);
-        if (boundClip.isValid()) {
-            g.setColour(colour(boundClip.getParent()));
-            g.drawText(boundClip.getParent()["name"].toString() + "   /   " + boundClip["name"].toString(),
-                    98, detail.getY(), detail.getWidth() - 395, bar, Justification::centredLeft);
-        }
+        g.setFont(FontOptions(15.f, Font::bold));
+        g.drawText("Piano roll", hint.withHeight(34), Justification::centred);
+        g.setColour(Palette::mutedText.brighter(0.28f));
+        g.setFont(FontOptions(13.f));
+        g.drawText(tracks.empty() ? "Select a MIDI clip to edit its notes" : "Select a clip or double-click an empty lane",
+                hint.withTrimmedTop(28).withHeight(24), Justification::centred);
     }
     if (session.busy() || message.isNotEmpty()) {
         auto area = getLocalBounds().withSizeKeepingCentre(jmin(720, getWidth() - 60), 38).withY(header + 6);

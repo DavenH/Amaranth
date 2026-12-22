@@ -4,6 +4,7 @@
 #include "Midi/PresetMidiEditor.h"
 #include "Midi/CanvasChromePalette.h"
 #include "Midi/MidiPatternMiniMap.h"
+#include "Midi/VectorKey.h"
 
 namespace Amaranth {
 
@@ -24,7 +25,7 @@ void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highligh
 
 Rectangle<float> PresetMidiEditor::miniMap() const {
     if (fixedClip) {
-        return { 80.f, 32.f, (float) getWidth() - 96.f, 0.f };
+        return { 80.f, 0.f, (float) getWidth() - 96.f, 0.f };
     }
     return { 80.f, 44.f, (float) getWidth() - 96.f, 32.f };
 }
@@ -34,7 +35,7 @@ Rectangle<float> PresetMidiEditor::playbackRuler() const {
 }
 
 Rectangle<float> PresetMidiEditor::noteGrid() const {
-    const float top = fixedClip ? 56.f : 100.f;
+    const float top = fixedClip ? 24.f : 100.f;
     const float bodyHeight = jmax(fixedClip ? 180.f : 240.f, (float) getHeight() - top - velocityHeight - 3 * laneGap);
     const float laneHeight = (float) controllerStride * (float) controllers.size() - laneGap;
     const float automationHeight = jmin(jmax((float) controllerHeight, laneHeight), bodyHeight * 0.4f);
@@ -45,7 +46,7 @@ Rectangle<float> PresetMidiEditor::noteGrid() const {
 Rectangle<float> PresetMidiEditor::pitchRow(int pitch) const {
     const auto grid = noteGrid();
     const float height = grid.getHeight() / (float) visiblePitches;
-    return { grid.getX(), grid.getY() + height * (float) (lowestPitch + visiblePitches - 1 - pitch),
+    return { grid.getX(), grid.getY() + height * (float) (lowestPitch() + visiblePitches - 1 - pitch),
             grid.getWidth(), height };
 }
 
@@ -79,7 +80,7 @@ int PresetMidiEditor::pitchAt(float y) const {
     const auto grid = noteGrid();
     const int row = jlimit(0, visiblePitches - 1,
             (int) ((y - grid.getY()) * (float) visiblePitches / grid.getHeight()));
-    return lowestPitch + visiblePitches - 1 - row;
+    return lowestPitch() + visiblePitches - 1 - row;
 }
 
 int PresetMidiEditor::velocityAt(float y) const {
@@ -183,7 +184,9 @@ void PresetMidiEditor::paint(Graphics& graphics) {
     }
     paintVelocity(graphics);
     paintModulation(graphics);
-    paintPlaybackCursor(graphics);
+    if (isEnabled()) {
+        paintPlaybackCursor(graphics);
+    }
 }
 
 void PresetMidiEditor::paintMiniMap(Graphics& graphics) const {
@@ -194,37 +197,52 @@ void PresetMidiEditor::paintMiniMap(Graphics& graphics) const {
     MidiPatternMiniMap::paintNotes(graphics, sequence, map.reduced(0.f, 4.f), pitches);
 }
 
+void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
+    const auto grid = noteGrid();
+    Graphics::ScopedSaveState keys(graphics);
+    const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - 2.f, grid.getHeight());
+    graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer());
+    graphics.setColour(CanvasChromePalette::restingControlSurface);
+    graphics.fillRect(keyboard);
+    // Rotate the performance keyboard keys to line up with semitone rows.
+    for (bool black : { false, true }) {
+        for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
+            if (MidiMessage::isMidiNoteBlack(pitch) != black) {
+                continue;
+            }
+            const auto row = pitchRow(pitch);
+            const float half = row.getHeight() * 0.5f;
+            const float top = row.getY() - (!black && MidiMessage::isMidiNoteBlack(pitch + 1) ? half : 0.f);
+            const float bottom = row.getBottom() + (!black && pitch > 0 && MidiMessage::isMidiNoteBlack(pitch - 1) ? half : 0.f);
+            {
+                Graphics::ScopedSaveState key(graphics);
+                graphics.addTransform(AffineTransform(0.f, 1.f, 0.f, -1.f, 0.f, bottom));
+                paintVectorKey(graphics, { 0.f, 0.f, bottom - top, black ? 48.f : keyboard.getWidth() },
+                        performanceKeys, black, pitch == auditionPitch, false);
+            }
+            if (pitch % 12 == 0) {
+                graphics.setColour(CanvasChromePalette::text);
+                graphics.setFont(FontOptions(10.f, Font::bold));
+                graphics.drawText(MidiMessage::getMidiNoteName(pitch, true, true, 3),
+                        48, roundToInt((top + bottom) * 0.5f) - 6, 26, 12, Justification::centred);
+            }
+        }
+    }
+}
+
 void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
     const auto grid = noteGrid();
-    const auto keyboard = grid.withX(28.f).withWidth(50.f);
-    graphics.setColour(CanvasChromePalette::text.withAlpha(0.62f));
-    graphics.fillRect(keyboard);
+    paintKeyboard(graphics);
     graphics.setColour(CanvasChromePalette::raisedSurface);
     graphics.fillRect(grid);
     for (int row = 0; row < visiblePitches; ++row) {
-        const int pitch = lowestPitch + visiblePitches - 1 - row;
+        const int pitch = lowestPitch() + visiblePitches - 1 - row;
         const auto area = pitchRow(pitch);
         const float y = area.getY();
         const bool black = MidiMessage::isMidiNoteBlack(pitch);
         graphics.setColour(black ? CanvasChromePalette::canvasBackground.withAlpha(0.55f)
                 : Colours::white.withAlpha(0.025f));
         graphics.fillRect(area);
-        graphics.setColour(CanvasChromePalette::canvasBackground);
-        if (black) {
-            graphics.fillRect(Rectangle<float>(keyboard.getX(), y + 0.5f,
-                    32.f, area.getHeight() - 1.f));
-            graphics.drawHorizontalLine(roundToInt(area.getCentreY()),
-                    keyboard.getX() + 32.f, keyboard.getRight());
-        } else if (!MidiMessage::isMidiNoteBlack(pitch + 1)) {
-            graphics.drawHorizontalLine(roundToInt(y), keyboard.getX(), keyboard.getRight());
-        }
-        if (pitch % 12 == 0) {
-            graphics.setColour(CanvasChromePalette::text);
-            graphics.setFont(FontOptions(10.f));
-            graphics.drawText(MidiMessage::getMidiNoteName(pitch, true, true, 3),
-                    0, roundToInt(y), 25, roundToInt(area.getHeight()),
-                    Justification::centredRight);
-        }
         graphics.setColour(Colours::white.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
@@ -253,13 +271,13 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
         }
         const Rectangle<float> bar(x, y + 1.5f,
                 jmax(3.f, right - x), rowHeight - 3.f);
-        graphics.setColour(CanvasChromePalette::focus.withAlpha(
+        graphics.setColour(noteColour.withAlpha(
                 isNoteSelected((int) index) ? 1.f : 0.77f));
         graphics.fillRoundedRectangle(bar, 2.f);
         if (isNoteSelected((int) index)) {
             graphics.setColour(Colours::white.withAlpha(0.9f));
             graphics.drawRoundedRectangle(bar, 2.f, 1.f);
-            if (right >= grid.getX() && right <= grid.getRight()) {
+            if (right - x >= 8.f && right >= grid.getX() && right <= grid.getRight()) {
                 graphics.setColour(CanvasChromePalette::canvasBackground.withAlpha(0.9f));
                 graphics.drawVerticalLine(roundToInt(right - 5.f),
                         y + 3.f, y + rowHeight - 3.f);
@@ -284,11 +302,11 @@ void PresetMidiEditor::paintVelocity(Graphics& graphics) const {
         const auto& note = sequence.notes[index];
         const float x = xForTime(note.startSeconds);
         const float height = grid.getHeight() * note.velocity / 127.f;
-        graphics.setColour(CanvasChromePalette::focus.withAlpha(
+        graphics.setColour(noteColour.withAlpha(
                 isNoteSelected((int) index) ? 0.96f : 0.54f));
         graphics.fillRect(Rectangle<float>(x - 1.f, grid.getBottom() - height, 2.f, height));
         graphics.setColour(isNoteSelected((int) index) ? CanvasChromePalette::text
-                : CanvasChromePalette::focus);
+                : noteColour);
         graphics.fillRect(Rectangle<float>(x - 2.5f, grid.getBottom() - height, 5.f, 2.f));
     }
     paintLaneLabel(graphics, grid, "Velocity");
@@ -407,6 +425,9 @@ void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {
         marker.addTriangle(x - 4.f, noteGrid().getY() - 5.f,
                 x + 4.f, noteGrid().getY() - 5.f, x, noteGrid().getY());
         graphics.fillPath(marker);
+    }
+    if (fixedClip) {
+        return;
     }
     const float mapX = miniMap().getX() + miniMap().getWidth()
             * (float) (position / sequence.durationSeconds);

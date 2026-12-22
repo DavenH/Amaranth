@@ -6,15 +6,14 @@ namespace Daw {
 using namespace juce;
 
 Colour Workspace::colour(Tree track) const {
-    static constexpr uint32 colours[] = { 0xff79b8ff, 0xff64d9bb, 0xffb59af6, 0xfff0b273, 0xffed879e };
     if (track.hasType("master")) {
-        return Palette::text;
+        return Palette::master;
     }
     const auto custom = track["colour"].toString();
     if (custom.isNotEmpty()) {
         return Colour::fromString(custom).withAlpha(1.f);
     }
-    return Colour(colours[jmax(0, track.getParent().indexOf(track) - 1) % 5]);
+    return Palette::tracks[jmax(0, track.getParent().indexOf(track) - 1) % std::size(Palette::tracks)];
 }
 
 Tree Workspace::selectedTrack() const {
@@ -57,13 +56,22 @@ void Workspace::paintTimeline(Graphics& g) {
     Graphics::ScopedSaveState save(g);
     g.reduceClipRegion(timeline);
     auto top = timeline.withHeight(ruler);
-    g.setColour(Palette::raisedSurface);
+    g.setColour(Palette::insetBackground);
+    g.fillRect(timeline);
+    g.setColour(Palette::surface);
+    g.fillRect(timeline.withWidth(left));
+    g.setColour(Palette::rulerSurface);
     g.fillRect(top);
     g.setColour(Palette::text);
     g.setFont(FontOptions(13.f, Font::bold));
     for (int i = firstRow; i < (int) tracks.size() && trackBounds(i).intersects(timeline); ++i) {
         paintTrack(g, tracks[i], trackBounds(i));
     }
+    if (tracks.empty()) {
+        g.drawText("Arrangement", top.reduced(12, 0), Justification::centredLeft);
+    }
+    g.setColour(Palette::border);
+    g.fillRect(left - 1, header, 1, timeline.getHeight());
     g.reduceClipRegion(timeline.withTrimmedLeft(left));
     auto root = session.project();
     if ((bool) root["loop"]) {
@@ -87,12 +95,49 @@ void Workspace::paintTimeline(Graphics& g) {
             }
         }
     }
+    if (tracks.empty()) {
+        g.setColour(Palette::insetBackground.withAlpha(0.72f));
+        g.fillRect(timeline.withTrimmedTop(ruler));
+    }
     const int x = xAt(session.audio().position);
     g.setColour(Colours::white);
     g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
     Path cursor;
     cursor.addTriangle(x - 5.f, (float) header, x + 5.f, (float) header, (float) x, header + 10.f);
     g.fillPath(cursor);
+}
+
+Workspace::Area Workspace::instrumentBounds(Area row) const {
+    return { 10, row.getCentreY(), 88, 21 };
+}
+
+Workspace::Area Workspace::trackButton(Area row, int index) const {
+    return { left - 78 + 27 * index, row.getCentreY() - 11, 23, 22 };
+}
+
+void Workspace::mouseMove(const MouseEvent& event) {
+    Area target;
+    if (timeline.contains(event.getPosition()) && event.x < left && event.y >= header + ruler) {
+        const auto index = firstRow + (event.y - header - ruler) / trackHeight();
+        if (isPositiveAndBelow(index, (int) tracks.size())) {
+            auto button = instrumentBounds(trackBounds(index));
+            if (button.contains(event.getPosition())) {
+                target = button;
+            }
+        }
+    }
+    if (instrumentHover != target) {
+        repaint(instrumentHover);
+        repaint(target);
+        instrumentHover = target;
+    }
+    setMouseCursor(target.isEmpty() ? MouseCursor::NormalCursor : MouseCursor::PointingHandCursor);
+}
+
+void Workspace::mouseExit(const MouseEvent&) {
+    repaint(instrumentHover);
+    instrumentHover = {};
+    setMouseCursor(MouseCursor::NormalCursor);
 }
 
 void Workspace::paintTrack(Graphics& g, Tree track, Area row) {
@@ -108,12 +153,18 @@ void Workspace::paintTrack(Graphics& g, Tree track, Area row) {
     g.setFont(FontOptions(15.f, Font::bold));
     g.drawText(track["name"].toString(), 13, row.getCentreY() - 19, left - 96, 19, Justification::centredLeft);
     auto instrument = track.getChildWithName("instrument");
-    g.setColour(instrument.isValid() && !session.audio().plugin(instrument["id"]) ? Palette::destructive : Palette::mutedText);
+    const auto slot = instrumentBounds(row);
+    const bool hovered = slot == instrumentHover;
+    g.setColour(Palette::canvasBackground.interpolatedWith(tint, hovered ? 0.32f : 0.08f));
+    g.fillRoundedRectangle(slot.toFloat(), 4.f);
+    g.setColour(tint.withAlpha(hovered ? 1.f : 0.44f));
+    g.drawRoundedRectangle(slot.toFloat().reduced(0.5f), 4.f, 1.f);
+    g.setColour(instrument.isValid() && !session.audio().plugin(instrument["id"]) ? Palette::destructive : tint);
     g.setFont(FontOptions(12.f));
-    g.drawText(instrument.getProperty("name", "Instrument...").toString(), 13, row.getCentreY(), left - 96, 18,
+    g.drawText(instrument.getProperty("name", "+ Instrument").toString(), slot.reduced(5, 0),
             Justification::centredLeft);
     for (int i = 0; i < 2; ++i) {
-        Area button(left - 78 + 27 * i, row.getCentreY() - 11, 23, 22);
+        auto button = trackButton(row, i);
         const bool active = track[i ? "solo" : "mute"];
         g.setColour(active ? Palette::patternAutomation : Palette::raisedSurface.brighter(0.05f));
         g.fillRoundedRectangle(button.toFloat(), 3.f);
@@ -192,10 +243,10 @@ void Workspace::trackDown(Tree track, Area row, const MouseEvent& e) {
     if (e.x < left) {
         if (e.mods.isPopupMenu()) {
             trackMenu(track, e.getPosition());
-        } else if (e.x >= left - 80 && e.x < left - 24) {
-            const String key = e.x < left - 53 ? "mute" : "solo";
+        } else if (trackButton(row, 0).contains(e.getPosition()) || trackButton(row, 1).contains(e.getPosition())) {
+            const String key = trackButton(row, 0).contains(e.getPosition()) ? "mute" : "solo";
             setMix(track, key, !(bool) track[key]);
-        } else if (e.y >= row.getCentreY()) {
+        } else if (instrumentBounds(row).contains(e.getPosition())) {
             auto slot = track.getChildWithName("instrument");
             if (slot.isValid()) {
                 send(object({ { "type", "openPluginEditor" }, { "slotId", slot["id"] } }));

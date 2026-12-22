@@ -83,3 +83,8 @@ navigation. Playback repaints the cursor without recentering manual pan.
 Pinch and modified wheel gestures zoom around the pointer. File commands
 share the project menu and native macOS File menu, with recent paths recorded
 only after a successful save or open in a visible session.
+
+The fixed clip editor uses the shared performance keyboard and derives pitch
+range from the available height. Keep the pitch centre when toggling between
+docked and expanded views. Only the instrument slot opens the editor.
+The right rail houses roll controls so notes begin directly below the ruler.

@@ -156,18 +156,16 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         }), true);
     });
     PopupMenu colours;
-    static const Colour tones[] = { Colours::cornflowerblue, Colours::aquamarine, Colours::plum,
-            Colours::sandybrown, Colours::salmon };
-    for (auto tint : tones) {
+    for (auto tint : Palette::tracks) {
         colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
     }
     items.addSubMenu("Colour", colours);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
             [safe = SafePointer<Workspace>(this), track](int choice) {
-                if (safe && choice >= 1 && choice <= 5) {
+                if (safe && choice >= 1 && choice <= (int) std::size(Palette::tracks)) {
                     safe->send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] },
-                            { "colour", tones[choice - 1].toString() } }));
+                            { "colour", Palette::tracks[choice - 1].toString() } }));
                 }
             });
 }

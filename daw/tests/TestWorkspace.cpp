@@ -141,6 +141,45 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
     REQUIRE(locate(session.project(), "clip-a").isValid());
 }
 
+TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    session.dispatch(object({ { "type", "createClip" }, { "clipId", "riff" },
+            { "trackId", "a" }, { "startBeat", 0 }, { "lengthBeats", 16 } }));
+    Workspace window(session);
+    window.setSize(1392, 872);
+    window.mouseMove(pointer(window, { 20.f, 110.f }));
+    REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
+    window.mouseMove(pointer(window, { 20.f, 128.f }));
+    REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
+    window.mouseMove(pointer(window, { 20.f, 151.f }));
+    REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
+
+    auto visibleRows = [&] {
+        for (auto* child : window.getChildren()) {
+            auto* editor = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
+            if (editor && editor->isVisible() && editor->isEnabled()) {
+                const auto grid = editor->noteGrid();
+                REQUIRE(grid.getY() == 24.f);
+                REQUIRE(grid.contains(editor->pitchRow(60).getCentre()));
+                return roundToInt(grid.getHeight() / editor->pitchRow(60).getHeight());
+            }
+        }
+        return 0;
+    };
+    const auto docked = visibleRows();
+    REQUIRE(docked >= 28);
+    REQUIRE(window.keyPressed(KeyPress('F', 0, 0)));
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    const auto expanded = visibleRows();
+    REQUIRE(expanded >= 64);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE(visibleRows() == docked);
+}
+
 TEST_CASE("Every DAW action icon has an accessible title and legible native size", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     constexpr int count = (int) Icon::Count;

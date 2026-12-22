@@ -2,12 +2,10 @@
 
 #include "Commands/Session.h"
 #include "UI/Icons.h"
-#include "Midi/CanvasChromePalette.h"
+#include "UI/Palette.h"
 #include "Midi/PresetMidiEditor.h"
 
 namespace Daw {
-
-namespace Palette = Amaranth::CanvasChromePalette;
 
 class Workspace final :
         public juce::Component
@@ -24,6 +22,8 @@ public:
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
@@ -75,6 +75,8 @@ private:
     void layoutMixer();
     juce::Colour colour(Tree track) const;
     Tree selectedTrack() const;
+    Area instrumentBounds(Area row) const;
+    Area trackButton(Area row, int index) const;
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;
@@ -112,7 +114,7 @@ private:
     Tree boundClip;
     juce::var boundNotes;
     juce::var boundControls;
-    Area timeline, detail, mixer;
+    Area timeline, detail, mixer, rail, instrumentHover;
     std::vector<Tree> tracks;
     std::vector<std::pair<Tree, Area>> strips;
     struct Preview {
@@ -125,8 +127,10 @@ private:
     std::map<juce::String, Preview> previews;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
+    Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
     juce::TooltipWindow tooltips { this, 450 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
+    IconButton clear { Icon::Clear }, snap { Icon::Snap };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, home { Icon::Home },
             play { Icon::Play }, stop { Icon::Stop }, loop { Icon::Loop },
             expand { Icon::Mixer }, side { Icon::Side }, focus { Icon::Expand },

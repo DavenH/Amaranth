@@ -48,10 +48,7 @@ PerformanceKeyboard::PerformanceKeyboard(
     setUseVectorKeys(true);
     // The JUCE backing remains visible through antialiased key edges and corners.
     setColour(MidiKeyboardComponent::whiteNoteColourId, CanvasChromePalette::restingControlSurface);
-    setVectorKeyPalette({ Colour(0xff465361), Colour(0xff232c36),
-            Colour(0xff171f28), Colour(0xff080e15),
-            Colour(0xff3296b5), Colour(0xff12445e),
-            Colour(0xff27627d), Colour(0xff142d40) });
+    setVectorKeyPalette(Amaranth::performanceKeys);
     setMidiChannel(1);
     setVelocity(1.f, true);
     setAvailableRange(rangeStart, rangeStart + visibleSemitones);
