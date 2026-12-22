@@ -27,6 +27,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## DAW
 
+- `daw/src/UI/`, `scripts/daw_low_orbit.py` — Arrangement, shared piano roll, mixer and agent-authored demo.
+
 - `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.
 - `daw/src/Playback/`, `scripts/test_daw_host.py`, `daw/README.md` — Live graph, schedule, WAV jobs and disposable host fixtures.
 

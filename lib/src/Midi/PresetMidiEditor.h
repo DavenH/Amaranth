@@ -26,7 +26,8 @@ public:
             AuditionCallback audition = {},
             PlaybackTimeCallback playbackTime = {},
             std::vector<int> mappedControllers = {},
-            SeekCallback seek = {}, double initialPlaybackPosition = 0.0);
+            SeekCallback seek = {}, double initialPlaybackPosition = 0.0,
+            bool fixedLength = false);
     ~PresetMidiEditor() override;
 
     juce::Rectangle<float> noteGrid() const;
@@ -57,7 +58,8 @@ private:
         void paintButton(juce::Graphics&, bool highlighted, bool down) override;
     };
 
-    static constexpr int visiblePitches = 36;
+    const bool fixedClip;
+    const int visiblePitches;
     static constexpr int laneGap = 4;
     static constexpr int velocityHeight = 48;
     static constexpr int controllerHeight = 76;
@@ -82,6 +84,8 @@ private:
     double rawTimeAt(float x) const;
     float xForTime(double time) const;
     double visibleDuration() const;
+    double durationLimit() const;
+    int visibleSteps() const;
     double gridStep() const;
     double timeOffset() const;
     int maximumTimeOffsetSteps() const;

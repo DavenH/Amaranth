@@ -44,3 +44,28 @@ Run `python3 scripts/test_daw_host.py` for a two-instance composition, undo,
 project round trip, two render rates and orderly shutdown. Pass additional
 instrument paths as positional arguments to run a separate process per case.
 Artifacts live under `.context/tmp/daw-tests`.
+
+## Working in the app
+
+Run the binary without arguments for a blank arrangement. Click the project
+name for file commands and plugin scans. Drop a VST3 bundle to scan it.
+Right-click a track to load an instrument, rename it or change its colour.
+Click a populated slot to show its editor. Double-click an empty lane to
+create a clip, then drag to move or trim. Hold Option to bypass snapping.
+Use Space for transport, L for loop, Command-D to duplicate, Command-E to
+split at the playhead, and Escape to return to the docked editor.
+
+### Low Orbit demo on macOS
+
+Build Cycle and the host first. From the repository root, launch a visible
+session and populate its empty arrangement once the window opens.
+
+```sh
+work=$(mktemp -d /tmp/daw.XXXXXX)
+"$daw" --agent-session "$work/session" &
+python3 scripts/daw_low_orbit.py "$work/session"
+```
+
+This uses two Cycle VST3 instances, three Apple DLS instruments and Apple
+effects. The loop covers bars 9 through 12. Click Render and choose Loop
+with a one-second tail for a nine-second example.

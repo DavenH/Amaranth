@@ -30,7 +30,7 @@ void paintNotes(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        juce::Range<int> pitches) {
+        juce::Range<int> pitches, juce::Colour colour) {
     juce::Graphics::ScopedSaveState save(graphics);
     graphics.reduceClipRegion(bounds.toNearestInt());
     for (const auto& note : sequence.notes) {
@@ -41,7 +41,7 @@ void paintNotes(
         const float y = bounds.getBottom() - bounds.getHeight()
                 * ((float) (note.pitch - pitches.getStart()) + 0.5f)
                 / (float) pitches.getLength();
-        graphics.setColour(CanvasChromePalette::focus.withAlpha(
+        graphics.setColour(colour.withAlpha(
                 0.55f + 0.42f * note.velocity / 127.f));
         graphics.fillRoundedRectangle({ x, y - 1.5f, width, 3.f }, 1.5f);
     }

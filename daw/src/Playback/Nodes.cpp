@@ -24,9 +24,10 @@ void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
     }
 }
 
-SequenceNode::SequenceNode(const Timeline& timeline) :
+SequenceNode::SequenceNode(const Timeline& timeline, int midiChannel) :
         InternalNode(BusesProperties())
-    ,   clock(timeline) {}
+    ,   clock(timeline)
+    ,   channel(midiChannel) {}
 
 class ControlEvents final : public MidiEventSink {
 public:
@@ -69,14 +70,16 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
                 || (m.isNoteOff() && --held[m.getNoteNumber()] > 0)) {
             continue;
         }
-        result.push_back({ std::llround(event.timeSeconds * rate), m });
+        auto mapped = m;
+        mapped.setChannel(track.getProperty("channel", 1));
+        result.push_back({ std::llround(event.timeSeconds * rate), mapped });
     }
     return result;
 }
 
 void SequenceNode::chase(MidiBuffer& midi) {
-    midi.addEvent(MidiMessage::controllerEvent(1, 64, 0), 0);
-    midi.addEvent(MidiMessage::allNotesOff(1), 0);
+    midi.addEvent(MidiMessage::controllerEvent(channel, 64, 0), 0);
+    midi.addEvent(MidiMessage::allNotesOff(channel), 0);
     next = 0;
     if (!clock.playing) {
         return;
@@ -93,12 +96,12 @@ void SequenceNode::chase(MidiBuffer& midi) {
     }
     for (int i = 0; i < 128; ++i) {
         if (controls[i] >= 0) {
-            midi.addEvent(MidiMessage::controllerEvent(1, i, controls[i]), 0);
+            midi.addEvent(MidiMessage::controllerEvent(channel, i, controls[i]), 0);
         }
     }
     for (int i = 0; i < 128; ++i) {
         if (notes[i] > 0) {
-            midi.addEvent(MidiMessage::noteOn(1, i, (uint8) notes[i]), 0);
+            midi.addEvent(MidiMessage::noteOn(channel, i, (uint8) notes[i]), 0);
         }
     }
 }
@@ -112,10 +115,10 @@ void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     const int key = audition.load();
     if (preview != key) {
         if (preview >= 0) {
-            midi.addEvent(MidiMessage::noteOff(1, preview), 0);
+            midi.addEvent(MidiMessage::noteOff(channel, preview), 0);
         }
         if (key >= 0) {
-            midi.addEvent(MidiMessage::noteOn(1, key, (uint8) 96), 0);
+            midi.addEvent(MidiMessage::noteOn(channel, key, (uint8) 96), 0);
         }
         preview = key;
     }

@@ -118,7 +118,7 @@ void Engine::connect(Tree root) {
         if (!instrument) {
             continue;
         }
-        auto source = std::make_unique<SequenceNode>(clock);
+        auto source = std::make_unique<SequenceNode>(clock, track.getProperty("channel", 1));
         sources[track["id"]] = source.get();
         auto input = graph.addNode(std::move(source), {}, Update::none);
         if (!graph.addConnection({ { input->nodeID, Graph::midiChannelIndex },

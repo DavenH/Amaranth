@@ -1,0 +1,123 @@
+#pragma once
+
+#include "Commands/Session.h"
+#include "Midi/CanvasChromePalette.h"
+#include "Midi/PresetMidiEditor.h"
+
+namespace Daw {
+
+namespace Palette = Amaranth::CanvasChromePalette;
+
+class Workspace final :
+        public juce::Component
+    ,   private juce::Timer
+    ,   private juce::AsyncUpdater
+    ,   public juce::FileDragAndDropTarget {
+public:
+    explicit Workspace(Session& owner);
+    void logEdit(const juce::String& entry);
+    ~Workspace() override;
+
+    void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+    bool isInterestedInFileDrag(const juce::StringArray&) override;
+    void filesDropped(const juce::StringArray&, int, int) override;
+
+private:
+    using Area = juce::Rectangle<int>;
+    enum class Mode { Dock, Side, Mixer, Roll };
+    enum class Gesture { None, Move, Left, Right, Pan, Gain };
+
+    void timerCallback() override;
+    void handleAsyncUpdate() override;
+    juce::var send(juce::var command);
+    void simple(const juce::String& op);
+    void togglePlay();
+    void toggleLoop();
+    void bindRoll(Tree clip);
+    void notice(const juce::String& text);
+    void choose(const juce::String& operation);
+    void menu(juce::PopupMenu& items, juce::Point<int> at);
+    void projectMenu();
+    void trackMenu(Tree track, juce::Point<int> at);
+    void pluginMenu(Tree track, bool effect, juce::Point<int> at);
+    void clipMenu(Tree clip, juce::Point<int> at);
+    void renderOptions();
+    void showActivity();
+    void paintTimeline(juce::Graphics&);
+    void paintTrack(juce::Graphics&, Tree track, Area row);
+    void paintClip(juce::Graphics&, Tree clip, Area bounds);
+    void paintMixer(juce::Graphics&);
+    void paintStrip(juce::Graphics&, Tree track, Area bounds);
+    void meter(juce::Graphics&, Tree track, Area bounds);
+    void mixerDown(juce::Point<int> point, bool popup);
+    void trackDown(Tree track, Area row, const juce::MouseEvent&);
+    void finishDrag();
+    void setMix(Tree track, const juce::String& key, juce::var value);
+    void layoutMixer();
+    juce::Colour colour(Tree track) const;
+    Tree selectedTrack() const;
+    Area trackBounds(int index) const;
+    Area clipBounds(Tree clip, Area row) const;
+    double beatAt(int x) const;
+    int xAt(double beat) const;
+    int trackHeight() const;
+    bool snapshot(const juce::File& path);
+
+    Session& session;
+    Mode mode = Mode::Dock;
+    Gesture gesture = Gesture::None;
+    juce::String currentTrack;
+    juce::String boundId;
+    juce::String message;
+    juce::String job;
+    juce::String scan;
+    juce::StringArray activity;
+    juce::uint32 expires = 0;
+    double firstBeat = 0;
+    double span = 96;
+    double dragValue = 0;
+    double original = 0;
+    double boundTempo = 0;
+    double boundLength = 0;
+    double boundOffset = 0;
+    int firstRow = 0;
+    int firstStrip = 0;
+    int insertOffset = 0;
+    juce::var options;
+    Tree dragging;
+    Tree boundClip;
+    juce::var boundNotes;
+    juce::var boundControls;
+    Area timeline, detail, mixer;
+    std::vector<Tree> tracks;
+    std::vector<std::pair<Tree, Area>> strips;
+    struct Preview {
+        Phrase phrase;
+        juce::var notes;
+        double offset;
+        double length;
+    };
+
+    std::map<juce::String, Preview> previews;
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<Amaranth::PresetMidiEditor> roll;
+    juce::TextButton project, undo { juce::String::fromUTF8("↶") }, redo { juce::String::fromUTF8("↷") }, home { juce::String::fromUTF8("|◀") }, play { juce::String::fromUTF8("▶") },
+            stop { juce::String::fromUTF8("■") }, loop { "Loop" }, agent { "Agent activity" }, render { "Render" },
+            add { "+ Track" }, expand { "All tracks" }, side { "Side" }, focus { "Expand" };
+    juce::Label tempo;
+    juce::LookAndFeel_V4 style;
+    static constexpr int header = 44;
+    static constexpr int left = 184;
+    static constexpr int ruler = 30;
+    static constexpr int bar = 34;
+};
+
+}

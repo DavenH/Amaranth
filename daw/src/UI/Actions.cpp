@@ -1,0 +1,246 @@
+#include "UI/Workspace.h"
+
+namespace Daw {
+
+using namespace juce;
+
+void Workspace::notice(const String& text) {
+    message = text;
+    expires = Time::getMillisecondCounter() + 3400;
+    repaint();
+}
+
+var Workspace::send(var command) {
+    auto response = session.dispatch(command);
+    if (!(bool) response["ok"]) {
+        notice(response["message"]);
+    }
+    return response["data"];
+}
+
+void Workspace::simple(const String& op) {
+    send(object({ { "type", op } }));
+}
+
+void Workspace::togglePlay() {
+    simple(session.audio().playing ? "stop" : "play");
+}
+
+void Workspace::toggleLoop() {
+    auto root = session.project();
+    const bool enabled = !(bool) root["loop"];
+    const double start = boundClip.isValid() ? (double) boundClip["startBeat"] : 0;
+    const double end = boundClip.isValid() ? start + (double) boundClip["lengthBeats"] : jmax(4., endBeat(root));
+    send(object({ { "type", "setLoop" }, { "enabled", enabled }, { "startBeat", start }, { "endBeat", end } }));
+    if (enabled) {
+        send(object({ { "type", "seek" }, { "beat", start } }));
+    }
+}
+
+void Workspace::menu(PopupMenu& items, Point<int> at) {
+    items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
+            .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this));
+}
+
+void Workspace::projectMenu() {
+    PopupMenu items;
+    items.addItem("New project", [this] { simple("newProject"); });
+    items.addItem("Open...", [this] { choose("openProject"); });
+    items.addItem("Save as...", [this] { choose("saveProject"); });
+    items.addSeparator();
+    items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
+  #if JUCE_MAC
+    for (auto* format : session.catalog.formats.getFormats()) {
+        if (format->getName() != "AudioUnit") {
+            continue;
+        }
+        PopupMenu units;
+        auto ids = format->searchPathsForPlugins({}, false, false);
+        for (auto id : ids) {
+            units.addItem(format->getNameOfPluginFromIdentifier(id), [this, id] {
+                scan = send(object({ { "type", "scanPlugins" }, { "path", id } }))["jobId"].toString();
+            });
+        }
+        if (units.getNumItems() > 0) {
+            items.addSubMenu("Scan Audio Unit", units);
+        }
+    }
+  #endif
+    menu(items, project.getBounds().getBottomLeft());
+}
+
+void Workspace::pluginMenu(Tree track, bool effect, Point<int> at) {
+    PopupMenu items;
+    for (const auto& plugin : session.catalog.plugins.getTypes()) {
+        if (plugin.isInstrument != effect) {
+            items.addItem(plugin.name + "   /   " + plugin.pluginFormatName, [this, track, plugin, effect] {
+                send(object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
+                        { "plugin", plugin.createIdentifierString() } }));
+            });
+        }
+    }
+    items.addSeparator();
+    items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
+    menu(items, at);
+}
+
+void Workspace::trackMenu(Tree track, Point<int> at) {
+    PopupMenu items;
+    items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
+    items.addItem("Rename...", [this, track] {
+        auto* prompt = new AlertWindow("Track name", {}, MessageBoxIconType::NoIcon);
+        prompt->addTextEditor("name", track["name"]);
+        prompt->addButton("Rename", 1, KeyPress(KeyPress::returnKey));
+        prompt->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+        prompt->enterModalState(true, ModalCallbackFunction::create([safe = SafePointer<Workspace>(this), prompt, track](int ok) {
+            if (safe && ok) {
+                safe->send(object({ { "type", "renameTrack" }, { "trackId", track["id"] },
+                        { "name", prompt->getTextEditorContents("name") } }));
+            }
+        }), true);
+    });
+    PopupMenu colours;
+    static const Colour tones[] = { Colours::cornflowerblue, Colours::aquamarine, Colours::plum,
+            Colours::sandybrown, Colours::salmon };
+    for (auto tint : tones) {
+        colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
+    }
+    items.addSubMenu("Colour", colours);
+    items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
+            .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
+            [safe = SafePointer<Workspace>(this), track](int choice) {
+                if (safe && choice >= 1 && choice <= 5) {
+                    safe->send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] },
+                            { "colour", tones[choice - 1].toString() } }));
+                }
+            });
+}
+
+void Workspace::clipMenu(Tree clip, Point<int> at) {
+    PopupMenu items;
+    const auto id = clip["id"];
+    items.addItem("Duplicate", [this, id] { send(object({ { "type", "duplicateClip" }, { "clipId", id } })); });
+    items.addItem("Split here", [this, id, at] {
+        send(object({ { "type", "splitClip" }, { "clipId", id },
+                { "startBeat", std::round(beatAt(at.x) * 4) / 4 } }));
+    });
+    items.addItem("Delete", [this, id] { send(object({ { "type", "deleteClip" }, { "clipId", id } })); });
+    menu(items, at);
+}
+
+bool Workspace::isInterestedInFileDrag(const StringArray& files) {
+    return files.size() == 1 && File(files[0]).hasFileExtension("vst3;amaranthdaw");
+}
+
+void Workspace::filesDropped(const StringArray& files, int, int) {
+    if (File(files[0]).hasFileExtension("vst3")) {
+        scan = send(object({ { "type", "scanPlugins" }, { "path", files[0] } }))["jobId"].toString();
+        notice("Scanning plugin...");
+    } else {
+        send(object({ { "type", "openProject" }, { "path", files[0] } }));
+    }
+}
+
+void Workspace::choose(const String& op) {
+    const bool saving = op == "saveProject" || op == "renderAudio";
+    const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : ".amaranthdaw";
+    const auto base = File::getSpecialLocation(File::userDocumentsDirectory);
+    chooser = std::make_unique<FileChooser>(saving ? "Save" : "Open",
+            saving ? base.getChildFile(project.getButtonText() + extension) : base, "*" + extension);
+    const int flags = saving ? FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting
+            : FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles;
+    chooser->launchAsync(flags, [safe = SafePointer<Workspace>(this), op, extension, saving](const FileChooser& dialog) {
+        if (!safe || dialog.getResult() == File()) {
+            return;
+        }
+        auto file = dialog.getResult();
+        if (!saving) {
+            safe->filesDropped({ file.getFullPathName() }, 0, 0);
+            return;
+        }
+        auto cmd = op == "renderAudio" ? safe->options : object({ { "type", op } });
+        cmd.getDynamicObject()->setProperty("path", file.withFileExtension(extension).getFullPathName());
+        auto result = safe->send(cmd);
+        if (op == "renderAudio" && result.isObject()) {
+            safe->job = result["jobId"].toString();
+            safe->render.setButtonText("Cancel");
+        } else if (result.isString()) {
+            safe->notice("Project saved");
+        }
+    });
+}
+
+void Workspace::renderOptions() {
+    if (job.isNotEmpty()) {
+        send(object({ { "type", "cancelRender" }, { "jobId", job } }));
+        return;
+    }
+    auto* dialog = new AlertWindow("Render stereo WAV", "32-bit float", MessageBoxIconType::NoIcon);
+    dialog->addComboBox("range", { "Project", "Loop" }, "Range");
+    dialog->addComboBox("rate", { "48000", "44100", "96000" }, "Sample rate");
+    dialog->addComboBox("block", { "512", "128", "256", "1024" }, "Block size");
+    dialog->addTextEditor("tail", "2", "Tail in seconds");
+    dialog->addButton("Choose file...", 1, KeyPress(KeyPress::returnKey));
+    dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+    dialog->enterModalState(true, ModalCallbackFunction::create([safe = SafePointer<Workspace>(this), dialog](int ok) {
+        if (!safe || !ok) {
+            return;
+        }
+        auto root = safe->session.project();
+        const bool looped = dialog->getComboBoxComponent("range")->getSelectedItemIndex() == 1;
+        safe->options = object({ { "type", "renderAudio" },
+                { "startBeat", looped ? (double) root["loopStart"] : 0.0 },
+                { "endBeat", looped ? (double) root["loopEnd"] : endBeat(root) },
+                { "tailSeconds", dialog->getTextEditorContents("tail").getDoubleValue() },
+                { "sampleRate", dialog->getComboBoxComponent("rate")->getText().getIntValue() },
+                { "blockSize", dialog->getComboBoxComponent("block")->getText().getIntValue() } });
+        safe->choose("renderAudio");
+    }), true);
+}
+
+void Workspace::logEdit(const String& entry) {
+    activity.insert(0, entry);
+    if (activity.size() > 12) {
+        activity.remove(12);
+    }
+}
+
+void Workspace::showActivity() {
+    PopupMenu items;
+    items.addSectionHeader("Recent agent commands");
+    if (activity.isEmpty()) {
+        items.addItem(1, "No edits this session", false);
+    }
+    for (auto& actionName : activity) {
+        items.addItem(1, actionName, false);
+    }
+    menu(items, agent.getBounds().getBottomLeft());
+}
+
+bool Workspace::keyPressed(const KeyPress& key) {
+    const bool cmd = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
+    const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
+    if (cmd && letter == 'Z') {
+        simple(key.getModifiers().isShiftDown() ? "redo" : "undo");
+    } else if (cmd && (letter == 'S' || letter == 'O')) {
+        choose(letter == 'S' ? "saveProject" : "openProject");
+    } else if (key == KeyPress::spaceKey) {
+        togglePlay();
+    } else if (key == KeyPress::escapeKey) {
+        mode = Mode::Dock;
+        resized();
+    } else if (!cmd && letter == 'L') {
+        toggleLoop();
+    } else if (cmd && letter == 'D' && boundClip.isValid()) {
+        send(object({ { "type", "duplicateClip" }, { "clipId", boundId } }));
+    } else if (cmd && letter == 'E' && boundClip.isValid()) {
+        send(object({ { "type", "splitClip" }, { "clipId", boundId }, { "startBeat", session.audio().position.load() } }));
+    } else if (key == KeyPress::deleteKey && hasKeyboardFocus(false) && boundClip.isValid()) {
+        send(object({ { "type", "deleteClip" }, { "clipId", boundId } }));
+    } else {
+        return false;
+    }
+    return true;
+}
+
+}

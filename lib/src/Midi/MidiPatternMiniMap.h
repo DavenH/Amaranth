@@ -12,7 +12,7 @@ void paintNotes(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        juce::Range<int> pitches);
+        juce::Range<int> pitches, juce::Colour colour = juce::Colour(0xff79b8ff));
 void paintControls(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,

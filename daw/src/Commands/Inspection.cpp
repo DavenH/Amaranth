@@ -8,7 +8,7 @@ var Session::inspect(const var& command) {
     const auto op = action(command);
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
-                "ping newProject openProject saveProject inspectProject batch undo redo scanPlugins getScanStatus "
+                "ping newProject renameProject openProject saveProject inspectProject batch undo redo scanPlugins getScanStatus "
                 "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter selectProgram openPluginEditor closePluginEditor "
                 "addTrack renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "

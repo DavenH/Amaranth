@@ -33,3 +33,17 @@ checks a stereo float WAV. Do not add chat, audio recording, sends or a graph ca
    Keep missing slots and their state. Verify close, reopen and rerender.
 7. Isolate each plugin fixture in a disposable process. Collect machine-readable
    metrics, hangs and crashes. Verify the next case still runs.
+
+## Native workflow checkpoint
+
+Low Orbit exercises the socket against the visible host. The five tracks use
+two Cycle VST3 instances, three Apple DLS instruments (drums on MIDI channel
+10), stereo AU inserts and a master limiter. Verified editor reuse, live meter
+output, save, and a nine-second loop export. The disposable headless fixture
+also checks undo, batch rollback and reopening a two-Cycle project at a
+different render rate. See daw/README.md for reproduction.
+
+Keep the compact transport and reserve the bottom edge for MIDI and mixer
+content. Use one visible affordance per action. The remaining verification
+includes timeline boundary cases, deterministic processor alignment, failure
+recovery, and Cycle program selection.

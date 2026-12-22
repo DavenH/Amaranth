@@ -118,6 +118,7 @@ Result validate(Tree project) {
     for (auto track : project) {
         if ((!track.hasType("track") && !track.hasType("master"))
                 || track.hasType("master") != (track["id"].toString() == "master")
+                || !number(track.getProperty("channel", 1), 1, 16, true)
                 || !number(track.getProperty("gain", 0), -96, 12)
                 || !number(track.getProperty("pan", 0), -1, 1)) {
             return Result::fail("Invalid track or mixer value");

@@ -49,7 +49,7 @@ public:
         juce::MidiMessage message;
     };
 
-    explicit SequenceNode(const Timeline& clock);
+    SequenceNode(const Timeline& clock, int midiChannel);
     static std::vector<Event> prepare(Tree track, double tempo, double rate);
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     bool producesMidi() const override { return true; }
@@ -62,6 +62,7 @@ public:
 private:
     void chase(juce::MidiBuffer& midi);
     const Timeline& clock;
+    const int channel;
     size_t next = 0;
     int preview = -1;
 };

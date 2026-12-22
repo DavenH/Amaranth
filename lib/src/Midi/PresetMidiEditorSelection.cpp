@@ -51,7 +51,7 @@ bool PresetMidiEditor::moveSelectedNotes(int semitones, double seconds) {
         if (note.pitch + semitones < 0 || note.pitch + semitones > 127
                 || note.startSeconds + seconds < 0.0
                 || note.startSeconds + note.durationSeconds + seconds
-                        > PresetMidiSequence::maximumDurationSeconds) {
+                        > durationLimit()) {
             return true;
         }
     }
@@ -74,7 +74,7 @@ void PresetMidiEditor::dragSelectedNotes(juce::Point<float> position) {
     for (const auto& [index, note] : draggedNotes) {
         semitones = juce::jlimit(-note.pitch, 127 - note.pitch, semitones);
         seconds = juce::jlimit(-note.startSeconds,
-                PresetMidiSequence::maximumDurationSeconds
+                durationLimit()
                         - note.startSeconds - note.durationSeconds, seconds);
     }
     for (const auto& [index, original] : draggedNotes) {

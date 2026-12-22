@@ -1,0 +1,310 @@
+#include "UI/Workspace.h"
+#include "Midi/MidiPatternMiniMap.h"
+
+namespace Daw {
+
+using namespace juce;
+
+Colour Workspace::colour(Tree track) const {
+    static constexpr uint32 colours[] = { 0xff79b8ff, 0xff64d9bb, 0xffb59af6, 0xfff0b273, 0xffed879e };
+    if (track.hasType("master")) {
+        return Palette::text;
+    }
+    const auto custom = track["colour"].toString();
+    if (custom.isNotEmpty()) {
+        return Colour::fromString(custom).withAlpha(1.f);
+    }
+    return Colour(colours[jmax(0, track.getParent().indexOf(track) - 1) % 5]);
+}
+
+Tree Workspace::selectedTrack() const {
+    return find(session.project(), currentTrack);
+}
+
+int Workspace::xAt(double beat) const {
+    return left + roundToInt((beat - firstBeat) * (timeline.getWidth() - left) / span);
+}
+
+double Workspace::beatAt(int x) const {
+    return firstBeat + (x - left) * span / (timeline.getWidth() - left);
+}
+
+int Workspace::trackHeight() const {
+    return jlimit(50, 92, (timeline.getHeight() - ruler) / jlimit(1, 7, (int) tracks.size()));
+}
+
+Workspace::Area Workspace::trackBounds(int index) const {
+    return timeline.withY(header + ruler + trackHeight() * (index - firstRow)).withHeight(trackHeight());
+}
+
+Workspace::Area Workspace::clipBounds(Tree clip, Area row) const {
+    double start = clip["startBeat"];
+    double end = start + (double) clip["lengthBeats"];
+    if (dragging == clip) {
+        if (gesture == Gesture::Move) {
+            end = dragValue + end - start;
+            start = dragValue;
+        } else if (gesture == Gesture::Right) {
+            end = dragValue;
+        } else if (gesture == Gesture::Left) {
+            start = dragValue;
+        }
+    }
+    return { xAt(start) + 2, row.getY() + 3, jmax(3, xAt(end) - xAt(start) - 4), row.getHeight() - 6 };
+}
+
+void Workspace::paintTimeline(Graphics& g) {
+    Graphics::ScopedSaveState save(g);
+    g.reduceClipRegion(timeline);
+    auto top = timeline.withHeight(ruler);
+    g.setColour(Palette::raisedSurface);
+    g.fillRect(top);
+    g.setColour(Palette::text);
+    g.setFont(FontOptions(13.f, Font::bold));
+    g.drawText("Arrangement", top.reduced(12, 0), Justification::centredLeft);
+    for (int i = firstRow; i < (int) tracks.size() && trackBounds(i).intersects(timeline); ++i) {
+        paintTrack(g, tracks[i], trackBounds(i));
+    }
+    g.reduceClipRegion(timeline.withTrimmedLeft(left));
+    auto root = session.project();
+    if ((bool) root["loop"]) {
+        g.setColour(Palette::focus);
+        g.fillRect(xAt(root["loopStart"]), header, xAt(root["loopEnd"]) - xAt(root["loopStart"]), 5);
+    }
+    g.setFont(FontOptions(12.f));
+    for (int i = (int) firstBeat / 4; i <= (firstBeat + span) / 4; ++i) {
+        const int x = xAt(i * 4);
+        g.setColour(i % 4 ? Palette::mutedText : Palette::text);
+        if (span <= 112 || i % 4 == 0) {
+            g.drawText(String(i + 1), x + 5, header + 3, 40, 26, Justification::centredLeft);
+        }
+        g.setColour(Palette::strongBorder.withAlpha(i % 4 ? 0.13f : 0.28f));
+        g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
+    }
+    for (int i = firstRow; i < (int) tracks.size() && trackBounds(i).intersects(timeline); ++i) {
+        for (auto clip : tracks[i]) {
+            if (clip.hasType("clip")) {
+                paintClip(g, clip, clipBounds(clip, trackBounds(i)));
+            }
+        }
+    }
+    const int x = xAt(session.audio().position);
+    g.setColour(Colours::white);
+    g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
+    Path cursor;
+    cursor.addTriangle(x - 5.f, (float) header, x + 5.f, (float) header, (float) x, header + 10.f);
+    g.fillPath(cursor);
+}
+
+void Workspace::paintTrack(Graphics& g, Tree track, Area row) {
+    auto tint = colour(track);
+    const bool selected = currentTrack == track["id"].toString();
+    g.setColour(selected ? Palette::raisedSurface : Palette::insetBackground);
+    g.fillRect(row.withTrimmedBottom(1));
+    g.setColour(selected ? Palette::surface.interpolatedWith(tint, 0.15f) : Palette::surface);
+    g.fillRect(row.withWidth(left).withTrimmedBottom(1));
+    g.setColour(tint);
+    g.fillRect(row.withWidth(4).withTrimmedBottom(1));
+    g.setColour(Palette::text);
+    g.setFont(FontOptions(15.f, Font::bold));
+    g.drawText(track["name"].toString(), 13, row.getCentreY() - 19, left - 96, 19, Justification::centredLeft);
+    auto instrument = track.getChildWithName("instrument");
+    g.setColour(instrument.isValid() && !session.audio().plugin(instrument["id"]) ? Palette::destructive : Palette::mutedText);
+    g.setFont(FontOptions(12.f));
+    g.drawText(instrument.getProperty("name", "Instrument...").toString(), 13, row.getCentreY(), left - 96, 18,
+            Justification::centredLeft);
+    for (int i = 0; i < 2; ++i) {
+        Area button(left - 78 + 27 * i, row.getCentreY() - 11, 23, 22);
+        const bool active = track[i ? "solo" : "mute"];
+        g.setColour(active ? Palette::patternAutomation : Palette::raisedSurface.brighter(0.05f));
+        g.fillRoundedRectangle(button.toFloat(), 3.f);
+        g.setColour(active ? Palette::canvasBackground : Palette::text);
+        g.drawText(i ? "S" : "M", button, Justification::centred);
+    }
+    meter(g, track, { left - 17, row.getY() + 9, 8, row.getHeight() - 18 });
+}
+
+void Workspace::paintClip(Graphics& g, Tree clip, Area area) {
+    if (!area.intersects(timeline)) {
+        return;
+    }
+    Graphics::ScopedSaveState save(g);
+    g.reduceClipRegion(area);
+    auto track = clip.getParent();
+    auto tint = colour(track);
+    if ((bool) track["mute"]) {
+        tint = tint.withMultipliedSaturation(0.15f);
+    }
+    const bool selected = session.selection() == clip["id"].toString();
+    g.setColour(Palette::canvasBackground.interpolatedWith(tint, selected ? 0.46f : 0.24f));
+    g.fillRoundedRectangle(area.toFloat(), 4);
+    g.setColour(selected ? tint : tint.withAlpha(0.15f));
+    g.fillRect(area.withHeight(19).reduced(1, 1));
+    g.setColour(selected ? Palette::canvasBackground : tint.brighter(0.25f));
+    g.setFont(FontOptions(13.f, Font::bold));
+    g.drawText(clip["name"].toString(), area.withHeight(19).reduced(6, 0), Justification::centredLeft);
+    g.setColour(selected ? Colours::white : tint.withAlpha(0.65f));
+    g.drawRoundedRectangle(area.toFloat().reduced(0.75f), 4, selected ? 1.5f : 1.f);
+    if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
+        auto bounds = area.withTrimmedTop(19).reduced(4, 4);
+        auto range = Amaranth::MidiPatternMiniMap::pitchRange(it->second.phrase, 9, 1);
+        Amaranth::MidiPatternMiniMap::paintNotes(g, it->second.phrase, bounds.toFloat(), range, selected ? Colours::white : tint);
+    }
+}
+
+void Workspace::mouseDown(const MouseEvent& e) {
+    grabKeyboardFocus();
+    if (mixer.contains(e.getPosition())) {
+        mixerDown(e.getPosition(), e.mods.isPopupMenu());
+        return;
+    }
+    if (!timeline.contains(e.getPosition())) {
+        return;
+    }
+    if (e.y < header + ruler && e.x >= left) {
+        send(object({ { "type", "seek" }, { "beat", beatAt(e.x) } }));
+        return;
+    }
+    for (int i = firstRow; i < (int) tracks.size(); ++i) {
+        auto row = trackBounds(i);
+        if (row.contains(e.getPosition())) {
+            trackDown(tracks[i], row, e);
+            return;
+        }
+    }
+}
+
+void Workspace::trackDown(Tree track, Area row, const MouseEvent& e) {
+    currentTrack = track["id"].toString();
+    layoutMixer();
+    repaint();
+    if (e.x < left) {
+        if (e.mods.isPopupMenu()) {
+            trackMenu(track, e.getPosition());
+        } else if (e.x >= left - 80 && e.x < left - 24) {
+            const String key = e.x < left - 53 ? "mute" : "solo";
+            setMix(track, key, !(bool) track[key]);
+        } else if (e.y >= row.getCentreY()) {
+            auto slot = track.getChildWithName("instrument");
+            if (slot.isValid()) {
+                send(object({ { "type", "openPluginEditor" }, { "slotId", slot["id"] } }));
+            } else {
+                pluginMenu(track, false, e.getPosition());
+            }
+        }
+        return;
+    }
+    for (auto clip : track) {
+        if (!clip.hasType("clip")) {
+            continue;
+        }
+        auto box = clipBounds(clip, row);
+        if (box.contains(e.getPosition())) {
+            send(object({ { "type", "selectClip" }, { "clipId", clip["id"] } }));
+            if (e.mods.isPopupMenu()) {
+                clipMenu(clip, e.getPosition());
+                return;
+            }
+            dragging = clip;
+            gesture = e.x < box.getX() + 6 ? Gesture::Left
+                    : e.x >= box.getRight() - 6 ? Gesture::Right : Gesture::Move;
+            original = (double) clip["startBeat"] + (gesture == Gesture::Right ? (double) clip["lengthBeats"] : 0.0);
+            dragValue = original;
+            break;
+        }
+    }
+}
+
+void Workspace::mouseDrag(const MouseEvent& e) {
+    if (gesture == Gesture::None) {
+        return;
+    }
+    if (gesture == Gesture::Gain || gesture == Gesture::Pan) {
+        const double delta = gesture == Gesture::Pan ? e.getDistanceFromDragStartX() : -e.getDistanceFromDragStartY();
+        double scale = gesture == Gesture::Pan ? 0.01 : 0.2;
+        dragValue = original + delta * scale * (e.mods.isShiftDown() ? 0.1 : 1.0);
+        dragValue = gesture == Gesture::Pan ? jlimit(-1., 1., dragValue) : jlimit(-60., 6., dragValue);
+    } else {
+        const double step = e.mods.isAltDown() ? 0.001 : 0.25;
+        const double delta = beatAt(e.x) - beatAt(e.getMouseDownX());
+        dragValue = jmax(0., original + step * std::round(delta / step));
+        if (gesture == Gesture::Left) {
+            dragValue = jlimit(jmax(0., original - (double) dragging["offset"]),
+                    original + (double) dragging["lengthBeats"] - 0.001, dragValue);
+        }
+    }
+    repaint();
+}
+
+void Workspace::mouseUp(const MouseEvent&) {
+    if (dragValue != original && dragging.isValid()) {
+        finishDrag();
+    }
+    dragging = {};
+    gesture = Gesture::None;
+    repaint();
+}
+
+void Workspace::finishDrag() {
+    if (gesture == Gesture::Gain || gesture == Gesture::Pan) {
+        setMix(dragging, gesture == Gesture::Gain ? "gain" : "pan", dragValue);
+        return;
+    }
+    const double start = dragging["startBeat"];
+    const double length = dragging["lengthBeats"];
+    const bool trim = gesture == Gesture::Left;
+    send(object({ { "type", "resizeClip" }, { "clipId", dragging["id"] },
+            { "startBeat", gesture == Gesture::Right ? start : dragValue },
+            { "offset", (double) dragging["offset"] + (trim ? dragValue - start : 0) },
+            { "lengthBeats", gesture == Gesture::Right ? dragValue - start
+                    : length - (trim ? dragValue - start : 0) } }));
+}
+
+void Workspace::mouseDoubleClick(const MouseEvent& e) {
+    if (e.x < left || !timeline.contains(e.getPosition()) || e.y < header + ruler) {
+        return;
+    }
+    const int index = firstRow + (e.y - header - ruler) / trackHeight();
+    if (index >= (int) tracks.size()) {
+        return;
+    }
+    auto track = tracks[(size_t) index];
+    const double start = 4 * std::floor(beatAt(e.x) / 4);
+    double length = 16;
+    for (auto clip : track) {
+        if (clip.hasType("clip")) {
+            const double next = clip["startBeat"];
+            if (start >= next && start < next + (double) clip["lengthBeats"]) {
+                return;
+            }
+            if (next > start) {
+                length = jmin(length, next - start);
+            }
+        }
+    }
+    send(object({ { "type", "createClip" }, { "trackId", track["id"] }, { "startBeat", start },
+            { "lengthBeats", length } }));
+}
+
+void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
+    const int delta = wheel.deltaY > 0 ? -1 : 1;
+    if (mixer.contains(e.getPosition())) {
+        if (e.mods.isShiftDown()) {
+            firstStrip = jlimit(0, jmax(0, (int) tracks.size() - 1), firstStrip + delta);
+        } else {
+            insertOffset = jmax(0, insertOffset + delta);
+        }
+        layoutMixer();
+    } else if (timeline.contains(e.getPosition())) {
+        if (e.mods.isCommandDown()) {
+            span = jlimit(8., 256., span * (delta < 0 ? 0.8 : 1.25));
+        } else if (e.mods.isShiftDown() || std::abs(wheel.deltaX) > std::abs(wheel.deltaY)) {
+            firstBeat = jmax(0., firstBeat + (e.mods.isShiftDown() ? delta * 4. : -wheel.deltaX * span));
+        } else {
+            firstRow = jlimit(0, jmax(0, (int) tracks.size() - timeline.getHeight() / trackHeight()), firstRow + delta);
+        }
+    }
+    repaint();
+}
+
+}

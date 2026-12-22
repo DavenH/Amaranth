@@ -45,6 +45,27 @@ static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
     return Result::ok();
 }
 
+static var mergeVisible(Tree clip, const Identifier& key, var input) {
+    const double start = clip["offset"];
+    const double end = start + (double) clip["lengthBeats"];
+    Array<var> merged;
+    if (auto* existing = clip[key].getArray()) {
+        for (const auto& event : *existing) {
+            const double beat = event["beat"];
+            const bool note = event.hasProperty("duration");
+            if (note ? beat + (double) event["duration"] <= start || beat >= end : beat < start || beat > end) {
+                merged.add(event);
+            }
+        }
+    }
+    for (const auto& event : *input.getArray()) {
+        auto shifted = event.clone();
+        shifted.getDynamicObject()->setProperty("beat", start + (double) event["beat"]);
+        merged.add(shifted);
+    }
+    return merged;
+}
+
 static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& changes) {
     const auto op = action(cmd);
     auto track = clip.getParent();
@@ -80,7 +101,15 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
         }
         for (auto key : { "notes", "cc" }) {
             if (cmd.hasProperty(key)) {
-                clip.setProperty(key, cmd[key], &undo);
+                auto value = cmd[key];
+                if ((bool) cmd["visibleOnly"] && value.isArray()) {
+                    if (!std::all_of(value.getArray()->begin(), value.getArray()->end(),
+                            [](const var& e) { return e.isObject(); })) {
+                        return Result::fail("Invalid event");
+                    }
+                    value = mergeVisible(clip, key, value);
+                }
+                clip.setProperty(key, value, &undo);
             }
         }
     } else {
@@ -105,6 +134,10 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         changes.track.clear();
         return Result::ok();
     }
+    if (op == "renameProject") {
+        root.setProperty("name", cmd["name"], &undo);
+        return Result::ok();
+    }
     if (op == "setTempo") {
         root.setProperty("tempo", cmd["tempo"], &undo);
         changes.sequence = true;
@@ -119,7 +152,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
     if (op == "addTrack") {
         changes.id = identity(cmd, "trackId");
         root.appendChild(Tree("track", { { "id", changes.id }, { "name", cmd.getProperty("name", "Track") },
-                { "colour", cmd.getProperty("colour", "") } }), &undo);
+                { "channel", cmd.getProperty("channel", 1) }, { "colour", cmd.getProperty("colour", "") } }), &undo);
         return Result::ok();
     }
     if (op != "createClip" && cmd.hasProperty("clipId")) {

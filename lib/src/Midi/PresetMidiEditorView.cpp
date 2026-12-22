@@ -23,6 +23,9 @@ void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highligh
 }
 
 Rectangle<float> PresetMidiEditor::miniMap() const {
+    if (fixedClip) {
+        return { 80.f, 32.f, (float) getWidth() - 96.f, 0.f };
+    }
     return { 80.f, 44.f, (float) getWidth() - 96.f, 32.f };
 }
 
@@ -31,12 +34,12 @@ Rectangle<float> PresetMidiEditor::playbackRuler() const {
 }
 
 Rectangle<float> PresetMidiEditor::noteGrid() const {
-    constexpr float top = 100.f;
-    const float bodyHeight = jmax(240.f, (float) getHeight() - top - velocityHeight - 3 * laneGap);
+    const float top = fixedClip ? 56.f : 100.f;
+    const float bodyHeight = jmax(fixedClip ? 180.f : 240.f, (float) getHeight() - top - velocityHeight - 3 * laneGap);
     const float laneHeight = (float) controllerStride * (float) controllers.size() - laneGap;
     const float automationHeight = jmin(jmax((float) controllerHeight, laneHeight), bodyHeight * 0.4f);
     return { 80.f, top, (float) getWidth() - 96.f,
-            jmax(180.f, bodyHeight - automationHeight) };
+            jmax(fixedClip ? 96.f : 180.f, bodyHeight - automationHeight) };
 }
 
 Rectangle<float> PresetMidiEditor::pitchRow(int pitch) const {
@@ -85,7 +88,15 @@ int PresetMidiEditor::velocityAt(float y) const {
 }
 
 double PresetMidiEditor::visibleDuration() const {
-    return gridStep() * 16.0;
+    return fixedClip ? jmin(sequence.durationSeconds, gridStep() * 64) : gridStep() * 16;
+}
+
+double PresetMidiEditor::durationLimit() const {
+    return fixedClip ? sequence.durationSeconds : PresetMidiSequence::maximumDurationSeconds;
+}
+
+int PresetMidiEditor::visibleSteps() const {
+    return roundToInt(visibleDuration() / gridStep());
 }
 
 double PresetMidiEditor::gridStep() const {
@@ -97,7 +108,7 @@ double PresetMidiEditor::timeOffset() const {
 }
 
 int PresetMidiEditor::maximumTimeOffsetSteps() const {
-    const double end = jmin(PresetMidiSequence::maximumDurationSeconds,
+    const double end = jmin(durationLimit(),
             jmax(sequence.durationSeconds, contentEndSeconds + visibleDuration() * 2.0));
     return timeOffsetLimit(end);
 }
@@ -110,14 +121,14 @@ int PresetMidiEditor::timeOffsetLimit(double endSeconds) const {
 double PresetMidiEditor::timeAt(float x) const {
     const double time = rawTimeAt(x);
     return snapButton.getToggleState()
-            ? jlimit(0.0, PresetMidiSequence::maximumDurationSeconds,
+            ? jlimit(0.0, durationLimit(),
                     std::round(time / gridStep()) * gridStep()) : time;
 }
 
 double PresetMidiEditor::rawTimeAt(float x) const {
     const auto grid = noteGrid();
     const float proportion = (x - grid.getX()) / grid.getWidth();
-    return jlimit(0.0, PresetMidiSequence::maximumDurationSeconds,
+    return jlimit(0.0, durationLimit(),
             timeOffset() + proportion * visibleDuration());
 }
 
@@ -132,11 +143,13 @@ Range<int> PresetMidiEditor::overviewPitches() const {
 
 void PresetMidiEditor::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::dockSurface);
-    paintMiniMap(graphics);
+    if (!fixedClip) {
+        paintMiniMap(graphics);
+    }
     graphics.setColour(CanvasChromePalette::mutedText);
     graphics.setFont(FontOptions(10.f));
     const auto ruler = playbackRuler();
-    for (int step = 0; step <= 16; ++step) {
+    for (int step = 0; step <= visibleSteps(); ++step) {
         const int absoluteStep = timeOffsetSteps + step;
         const int x = roundToInt(xForTime(absoluteStep * gridStep()));
         const bool beatTick = absoluteStep % 4 == 0;
@@ -146,7 +159,7 @@ void PresetMidiEditor::paint(Graphics& graphics) {
         if (beatTick) {
             const int beat = absoluteStep / 4;
             graphics.drawText(String(beat / 4 + 1) + "." + String(beat % 4 + 1),
-                    x - (step == 16 ? 25 : 8), roundToInt(ruler.getY()), 32, 17,
+                    x - (step == visibleSteps() ? 25 : 8), roundToInt(ruler.getY()), 32, 17,
                     Justification::centredLeft);
         }
     }
@@ -205,7 +218,7 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
         graphics.setColour(Colours::white.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
-    for (int step = 0; step <= 16; ++step) {
+    for (int step = 0; step <= visibleSteps(); ++step) {
         const float x = xForTime(timeOffset() + step * gridStep());
         graphics.setColour(Colours::white.withAlpha(
                 (timeOffsetSteps + step) % 16 == 0 ? 0.3f
@@ -284,7 +297,7 @@ void PresetMidiEditor::paintLaneGrid(Graphics& graphics, Rectangle<float> grid) 
         graphics.setColour(Colours::white.withAlpha(0.13f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
-    for (int step = 0; step <= 16; ++step) {
+    for (int step = 0; step <= visibleSteps(); ++step) {
         if ((timeOffsetSteps + step) % 4 == 0) {
             graphics.setColour(Colours::white.withAlpha(0.15f));
             graphics.drawVerticalLine(roundToInt(xForTime(timeOffset() + step * gridStep())),

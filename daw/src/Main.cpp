@@ -1,9 +1,25 @@
 #include "Automation/SessionTransport.h"
-#include "Commands/Session.h"
+#include "UI/Workspace.h"
 
 namespace Daw {
 
 using namespace juce;
+
+class MainWindow final : public DocumentWindow {
+public:
+    explicit MainWindow(Session& session) :
+            DocumentWindow("Amaranth DAW", Palette::canvasBackground, allButtons) {
+        setUsingNativeTitleBar(true);
+        setResizable(true, false);
+        setResizeLimits(980, 660, 5000, 3000);
+        setContentOwned(new Workspace(session), true);
+        const auto screen = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+        centreWithSize(jmin(1392, screen.getWidth() - 40), jmin(872, screen.getHeight() - 70));
+        setVisible(true);
+    }
+
+    void closeButtonPressed() override { JUCEApplicationBase::quit(); }
+};
 
 class Application final : public JUCEApplication {
 public:
@@ -23,21 +39,35 @@ public:
             return;
         }
         session = std::make_unique<Session>(*catalog);
+        if (!args.contains("--headless")) {
+            window = std::make_unique<MainWindow>(*session);
+        }
         if (args.contains("--agent-session")) {
             const auto path = args[args.indexOf("--agent-session") + 1];
             transport = std::make_unique<Amaranth::SessionTransport>(
-                    [this](const var& command) { return session->dispatch(command); });
+                    [this](const var& command) {
+                        const int previous = session->revision();
+                        auto result = session->dispatch(command);
+                        if (window && previous != session->revision()) {
+                            static_cast<Workspace*>(window->getContentComponent())->logEdit(
+                                    "r" + String(session->revision()) + "   " + action(command));
+                        }
+                        return result;
+                    });
             String message;
             if (!File::isAbsolutePath(path) || File(path).exists() || !transport->start(path, message)) {
                 finish("Cannot open session socket: " + message);
             }
             return;
         }
-        finish("Usage: --agent-session /path/to/socket");
+        if (!window) {
+            finish("Usage: --agent-session /path/to/socket");
+        }
     }
 
     void shutdown() override {
         transport.reset();
+        window.reset();
         session.reset();
         editor.reset();
         if (instance) {
@@ -104,6 +134,7 @@ private:
 
     std::unique_ptr<Catalog> catalog;
     std::unique_ptr<Session> session;
+    std::unique_ptr<MainWindow> window;
     std::unique_ptr<Amaranth::SessionTransport> transport;
     std::unique_ptr<AudioPluginInstance> instance;
     std::unique_ptr<EditorWindow> editor;
