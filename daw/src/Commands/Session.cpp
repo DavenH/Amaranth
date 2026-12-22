@@ -138,6 +138,9 @@ var Session::files(const var& command) {
             }
             savedVersion = version;
             mayHavePluginEdits = false;
+            if (fileChanged) {
+                fileChanged(File(path));
+            }
             return path;
         }
         auto read = readProject(File(path), next);
@@ -147,6 +150,9 @@ var Session::files(const var& command) {
     }
     live->seek(0, false);
     root = next;
+    if (fileChanged) {
+        fileChanged(op == "newProject" ? File() : File(command["path"].toString()));
+    }
     selected = root["selectedClip"].toString();
     root.removeProperty("selectedClip", nullptr);
     if (!locate(root, selected).hasType("clip")) {
@@ -239,7 +245,7 @@ var Session::execute(const var& command) {
     }
     if (op == "selectClip") {
         const String id = command["clipId"];
-        if (!locate(root, id).hasType("clip")) {
+        if (id.isNotEmpty() && !locate(root, id).hasType("clip")) {
             throw String("Unknown clip");
         }
         selected = id;

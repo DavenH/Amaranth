@@ -5,7 +5,7 @@ namespace Daw {
 
 using namespace juce;
 
-class MainWindow final : public DocumentWindow {
+class MainWindow final : public DocumentWindow, private MenuBarModel {
 public:
     explicit MainWindow(Session& session) :
             DocumentWindow("Amaranth DAW", Palette::canvasBackground, allButtons) {
@@ -16,6 +16,21 @@ public:
         const auto screen = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
         centreWithSize(jmin(1392, screen.getWidth() - 40), jmin(872, screen.getHeight() - 70));
         setVisible(true);
+      #if JUCE_MAC
+        setMacMainMenu(this);
+      #endif
+    }
+
+    ~MainWindow() override {
+      #if JUCE_MAC
+        setMacMainMenu(nullptr);
+      #endif
+    }
+
+    StringArray getMenuBarNames() override { return { "File" }; }
+    void menuItemSelected(int, int) override {}
+    PopupMenu getMenuForIndex(int, const String&) override {
+        return static_cast<Workspace*>(getContentComponent())->fileMenu();
     }
 
     void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }

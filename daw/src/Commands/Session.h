@@ -20,6 +20,7 @@ public:
 
     Catalog& catalog;
     std::function<void()> changed;
+    std::function<void(const juce::File&)> fileChanged;
     std::function<bool(const juce::File&)> screenshot;
 
 private:

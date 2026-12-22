@@ -73,7 +73,7 @@ PresetMidiEditor::PresetMidiEditor(
         tempoValue.setText(String(bpm, 1) + " BPM", dontSendNotification);
         if (bpm != sequence.tempoBpm) {
             sequence.tempoBpm = bpm;
-            timeOffsetSteps = jmin(timeOffsetSteps, maximumTimeOffsetSteps());
+            timeOffsetSteps = jmin(timeOffsetSteps, (double) maximumTimeOffsetSteps());
             publish();
         }
         if (isShowing()) {
@@ -166,7 +166,7 @@ void PresetMidiEditor::timerCallback() {
     const auto position = playbackTime ? playbackTime() : std::optional<double> {};
     if (position.has_value()) {
         cursorSeconds = jlimit(0.0, sequence.durationSeconds, *position);
-        if (!draggingPlayback) {
+        if (!draggingPlayback && !fixedClip) {
             revealPlaybackCursor(cursorSeconds);
         }
         repaint();
@@ -183,8 +183,13 @@ double PresetMidiEditor::cursorPosition() const {
 
 void PresetMidiEditor::revealPlaybackCursor(double seconds) {
     if (seconds < timeOffset() || seconds >= timeOffset() + visibleDuration()) {
-        timeOffsetSteps = jlimit(0, timeOffsetLimit(sequence.durationSeconds),
-                (int) (seconds / gridStep()) - 8);
+        if (fixedClip) {
+            const auto limit = jmax(0., sequence.durationSeconds - visibleDuration());
+            timeOffsetSteps = jlimit(0., limit, seconds - visibleDuration() * 0.5) / gridStep();
+        } else {
+            timeOffsetSteps = jlimit(0, timeOffsetLimit(sequence.durationSeconds),
+                    (int) (seconds / gridStep()) - 8);
+        }
     }
 }
 
@@ -547,6 +552,9 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
 bool PresetMidiEditor::keyPressed(const KeyPress& key) {
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
     const bool command = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
+    if (fixedClip && clipShortcut(key)) {
+        return true;
+    }
     if (command && (letter == 'Z' || letter == 'Y')) {
         if (activeNote >= 0 || activeControl >= 0 || activeVelocity >= 0) {
             return true;
@@ -636,6 +644,8 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
         releaseAudition();
         if (onCloseRequest) {
             onCloseRequest();
+        } else if (fixedClip) {
+            return false;
         } else if (auto* dialog = findParentComponentOfClass<DialogWindow>()) {
             dialog->setVisible(false);
         }
@@ -644,23 +654,53 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
     return false;
 }
 
+void PresetMidiEditor::zoom(double factor, double anchor) {
+    if (!fixedClip || factor <= 0.) {
+        return;
+    }
+    const double steps = sequence.durationSeconds / gridStep();
+    const double previous = visibleDuration() / gridStep();
+    viewSteps = jlimit(jmin(4., steps), jmin(256., steps), previous / factor);
+    timeOffsetSteps = jlimit(0., jmax(0., steps - viewSteps),
+            timeOffsetSteps + (previous - viewSteps) * jlimit(0., 1., anchor));
+    repaint();
+}
+
+void PresetMidiEditor::mouseMagnify(const MouseEvent& event, float factor) {
+    if (fixedClip) {
+        zoom(factor, (event.position.x - noteGrid().getX()) / noteGrid().getWidth());
+    } else {
+        Component::mouseMagnify(event, factor);
+    }
+}
+
 void PresetMidiEditor::mouseWheelMove(
         const MouseEvent& event,
         const MouseWheelDetails& wheel) {
+    if (fixedClip && (event.mods.isCommandDown() || event.mods.isCtrlDown())) {
+        mouseMagnify(event, std::exp(wheel.deltaY * 2.f));
+        return;
+    }
     if (automationScroll.isVisible() && automationBounds().contains(event.position)
             && std::abs(wheel.deltaY) > std::abs(wheel.deltaX)) {
         automationScroll.mouseWheelMove(event.getEventRelativeTo(&automationScroll), wheel);
         return;
     }
-    const float direction = wheel.isReversed ? -1.f : 1.f;
-    horizontalWheelRemainder -= wheel.deltaX * direction * 16.f;
-    verticalWheelRemainder += wheel.deltaY * direction * 36.f;
+    const float direction = !fixedClip && wheel.isReversed ? -1.f : 1.f;
+    const bool shifted = fixedClip && event.mods.isShiftDown();
+    const float dx = shifted && wheel.deltaX == 0 ? wheel.deltaY : wheel.deltaX;
+    horizontalWheelRemainder -= dx * direction * 16.f;
+    if (!shifted) {
+        verticalWheelRemainder += wheel.deltaY * direction * 36.f;
+    }
     const int horizontalSteps = (int) horizontalWheelRemainder;
     const int verticalRows = (int) verticalWheelRemainder;
     horizontalWheelRemainder -= horizontalSteps;
     verticalWheelRemainder -= verticalRows;
-    const int nextTime = jlimit(0, maximumTimeOffsetSteps(),
-            timeOffsetSteps + horizontalSteps);
+    const double limit = fixedClip ? jmax(0., (sequence.durationSeconds - visibleDuration()) / gridStep())
+            : maximumTimeOffsetSteps();
+    const double nextTime = jlimit(0., limit, timeOffsetSteps + (fixedClip
+            ? -dx * visibleDuration() / gridStep() : horizontalSteps));
     const int nextPitch = jlimit(0, 128 - visiblePitches, lowestPitch + verticalRows);
     if (nextTime != timeOffsetSteps || nextPitch != lowestPitch) {
         timeOffsetSteps = nextTime;
@@ -668,7 +708,7 @@ void PresetMidiEditor::mouseWheelMove(
         repaint();
     }
     if ((nextTime == 0 && horizontalWheelRemainder < 0.f)
-            || (nextTime == maximumTimeOffsetSteps()
+            || (nextTime == limit
                     && horizontalWheelRemainder > 0.f)) {
         horizontalWheelRemainder = 0.f;
     }

@@ -58,10 +58,48 @@ void Workspace::confirmDiscard(std::function<void()> proceed) {
     }));
 }
 
-void Workspace::projectMenu() {
+void Workspace::remember(const File& file) {
+    activeFile = file;
+    if (file != File()) {
+        recent.addFile(file);
+        recentFile.getParentDirectory().createDirectory();
+        recentFile.replaceWithText(recent.toString());
+    }
+}
+
+void Workspace::newProjectPrompt() {
+    confirmDiscard([this] { simple("newProject"); });
+}
+
+void Workspace::save() {
+    if (activeFile == File()) {
+        choose("saveProject");
+    } else if (send(object({ { "type", "saveProject" }, { "path", activeFile.getFullPathName() } })).isString()) {
+        notice("Project saved");
+    }
+}
+
+PopupMenu Workspace::fileMenu() {
     PopupMenu items;
-    items.addItem("New project", [this] { confirmDiscard([this] { simple("newProject"); }); });
+    items.addItem("New project", [this] { newProjectPrompt(); });
     items.addItem("Open...", [this] { choose("openProject"); });
+    PopupMenu list;
+    recent.removeNonExistentFiles();
+    for (int i = 0; i < recent.getNumFiles(); ++i) {
+        const File file = recent.getFile(i);
+        list.addItem(file.getFileNameWithoutExtension() + "    " + file.getParentDirectory().getFileName(),
+                [this, file] { filesDropped({ file.getFullPathName() }, 0, 0); });
+    }
+    if (list.getNumItems() > 0) {
+        list.addSeparator();
+        list.addItem("Clear recent projects", [this] {
+            recent.clear();
+            recentFile.replaceWithText({});
+        });
+    }
+    items.addSubMenu("Open Recent", list, recent.getNumFiles() > 0);
+    items.addSeparator();
+    items.addItem("Save", [this] { save(); });
     items.addItem("Save as...", [this] { choose("saveProject"); });
     items.addSeparator();
     items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
@@ -82,7 +120,7 @@ void Workspace::projectMenu() {
         }
     }
   #endif
-    menu(items, project.getBounds().getBottomLeft());
+    return items;
 }
 
 void Workspace::pluginMenu(Tree track, bool effect, Point<int> at) {
@@ -233,32 +271,6 @@ void Workspace::showActivity() {
         items.addItem(1, actionName, false);
     }
     menu(items, agent.getBounds().getBottomLeft());
-}
-
-bool Workspace::keyPressed(const KeyPress& key) {
-    const bool cmd = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
-    const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
-    if (cmd && letter == 'Z') {
-        simple(key.getModifiers().isShiftDown() ? "redo" : "undo");
-    } else if (cmd && (letter == 'S' || letter == 'O')) {
-        choose(letter == 'S' ? "saveProject" : "openProject");
-    } else if (key == KeyPress::spaceKey) {
-        togglePlay();
-    } else if (key == KeyPress::escapeKey) {
-        mode = Mode::Dock;
-        resized();
-    } else if (!cmd && letter == 'L') {
-        toggleLoop();
-    } else if (cmd && letter == 'D' && boundClip.isValid()) {
-        send(object({ { "type", "duplicateClip" }, { "clipId", boundId } }));
-    } else if (cmd && letter == 'E' && boundClip.isValid()) {
-        send(object({ { "type", "splitClip" }, { "clipId", boundId }, { "startBeat", session.audio().position.load() } }));
-    } else if (key == KeyPress::deleteKey && hasKeyboardFocus(false) && boundClip.isValid()) {
-        send(object({ { "type", "deleteClip" }, { "clipId", boundId } }));
-    } else {
-        return false;
-    }
-    return true;
 }
 
 }

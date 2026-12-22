@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Commands/Session.h"
+#include "UI/Icons.h"
 #include "Midi/CanvasChromePalette.h"
 #include "Midi/PresetMidiEditor.h"
 
@@ -15,6 +16,7 @@ class Workspace final :
     ,   public juce::FileDragAndDropTarget {
 public:
     explicit Workspace(Session& owner);
+    juce::PopupMenu fileMenu();
     void logEdit(const juce::String& entry);
     void confirmDiscard(std::function<void()> proceed);
     ~Workspace() override;
@@ -26,6 +28,7 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
+    void mouseMagnify(const juce::MouseEvent&, float factor) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
     bool isInterestedInFileDrag(const juce::StringArray&) override;
@@ -46,7 +49,11 @@ private:
     void notice(const juce::String& text);
     void choose(const juce::String& operation);
     void menu(juce::PopupMenu& items, juce::Point<int> at);
-    void projectMenu();
+    void zoomTimeline(double factor, double anchor);
+    void remember(const juce::File& file);
+    void save();
+    void newProjectPrompt();
+    void stepTrack(int direction);
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at);
     void clipMenu(Tree clip, juce::Point<int> at);
@@ -73,6 +80,10 @@ private:
     bool snapshot(const juce::File& path);
 
     Session& session;
+    juce::File activeFile;
+    juce::RecentlyOpenedFilesList recent;
+    const juce::File recentFile = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+            .getChildFile("Amaranth DAW/recent.txt");
     Mode mode = Mode::Dock;
     Gesture gesture = Gesture::None;
     juce::String currentTrack;
@@ -110,9 +121,13 @@ private:
     std::map<juce::String, Preview> previews;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
-    juce::TextButton project, undo { juce::String::fromUTF8("↶") }, redo { juce::String::fromUTF8("↷") }, home { juce::String::fromUTF8("|◀") }, play { juce::String::fromUTF8("▶") },
-            stop { juce::String::fromUTF8("■") }, loop { "Loop" }, agent { "Agent activity" }, render { "Render" },
-            add { "+ Track" }, expand { "All tracks" }, side { "Side" }, focus { "Expand" };
+    juce::TooltipWindow tooltips { this, 450 };
+    juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
+    IconButton undo { Icon::Undo }, redo { Icon::Redo }, home { Icon::Home },
+            play { Icon::Play }, stop { Icon::Stop }, loop { Icon::Loop },
+            expand { Icon::Mixer }, side { Icon::Side }, focus { Icon::Expand },
+            zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
+            rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
     juce::Label tempo;
     juce::LookAndFeel_V4 style;
     static constexpr int header = 44;

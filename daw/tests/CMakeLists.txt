@@ -1,5 +1,6 @@
 add_executable(AmaranthDaw_tests
     TestPlayback.cpp
+    TestWorkspace.cpp
     ../src/Playback/Engine.cpp
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
@@ -11,6 +12,8 @@ add_executable(AmaranthDaw_tests
     ../src/Commands/Inspection.cpp
     ../src/UI/Workspace.cpp
     ../src/UI/Actions.cpp
+    ../src/UI/Icons.cpp
+    ../src/UI/Shortcuts.cpp
     ../src/UI/Arrangement.cpp
     ../src/UI/Mixer.cpp)
 target_include_directories(AmaranthDaw_tests PRIVATE ../src)

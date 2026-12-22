@@ -88,15 +88,19 @@ int PresetMidiEditor::velocityAt(float y) const {
 }
 
 double PresetMidiEditor::visibleDuration() const {
-    return fixedClip ? jmin(sequence.durationSeconds, gridStep() * 64) : gridStep() * 16;
+    return fixedClip ? jmin(sequence.durationSeconds, gridStep() * viewSteps) : gridStep() * 16;
 }
 
 double PresetMidiEditor::durationLimit() const {
     return fixedClip ? sequence.durationSeconds : PresetMidiSequence::maximumDurationSeconds;
 }
 
-int PresetMidiEditor::visibleSteps() const {
-    return roundToInt(visibleDuration() / gridStep());
+int PresetMidiEditor::firstGridStep() const {
+    return (int) std::ceil(timeOffsetSteps);
+}
+
+int PresetMidiEditor::lastGridStep() const {
+    return (int) std::floor(timeOffsetSteps + visibleDuration() / gridStep() + 1.e-8);
 }
 
 double PresetMidiEditor::gridStep() const {
@@ -149,17 +153,16 @@ void PresetMidiEditor::paint(Graphics& graphics) {
     graphics.setColour(CanvasChromePalette::mutedText);
     graphics.setFont(FontOptions(10.f));
     const auto ruler = playbackRuler();
-    for (int step = 0; step <= visibleSteps(); ++step) {
-        const int absoluteStep = timeOffsetSteps + step;
-        const int x = roundToInt(xForTime(absoluteStep * gridStep()));
-        const bool beatTick = absoluteStep % 4 == 0;
+    for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
+        const int x = roundToInt(xForTime(step * gridStep()));
+        const bool beatTick = step % 4 == 0;
         graphics.setColour(CanvasChromePalette::mutedText.withAlpha(beatTick ? 0.9f : 0.55f));
         graphics.drawVerticalLine(x, ruler.getBottom() - (beatTick ? 7.f : 4.f),
                 ruler.getBottom());
-        if (beatTick) {
-            const int beat = absoluteStep / 4;
+        if (beatTick && (step % 16 == 0 || noteGrid().getWidth() * gridStep() * 4 / visibleDuration() >= 36)) {
+            const int beat = step / 4;
             graphics.drawText(String(beat / 4 + 1) + "." + String(beat % 4 + 1),
-                    x - (step == visibleSteps() ? 25 : 8), roundToInt(ruler.getY()), 32, 17,
+                    x - (step == lastGridStep() ? 25 : 8), roundToInt(ruler.getY()), 32, 17,
                     Justification::centredLeft);
         }
     }
@@ -218,11 +221,11 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
         graphics.setColour(Colours::white.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
-    for (int step = 0; step <= visibleSteps(); ++step) {
-        const float x = xForTime(timeOffset() + step * gridStep());
+    for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
+        const float x = xForTime(step * gridStep());
         graphics.setColour(Colours::white.withAlpha(
-                (timeOffsetSteps + step) % 16 == 0 ? 0.3f
-                        : ((timeOffsetSteps + step) % 4 == 0 ? 0.2f : 0.055f)));
+                step % 16 == 0 ? 0.3f
+                        : (step % 4 == 0 ? 0.2f : 0.055f)));
         graphics.drawVerticalLine(roundToInt(x), grid.getY(), grid.getBottom());
     }
 }
@@ -297,10 +300,10 @@ void PresetMidiEditor::paintLaneGrid(Graphics& graphics, Rectangle<float> grid) 
         graphics.setColour(Colours::white.withAlpha(0.13f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
-    for (int step = 0; step <= visibleSteps(); ++step) {
-        if ((timeOffsetSteps + step) % 4 == 0) {
+    for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
+        if (step % 4 == 0) {
             graphics.setColour(Colours::white.withAlpha(0.15f));
-            graphics.drawVerticalLine(roundToInt(xForTime(timeOffset() + step * gridStep())),
+            graphics.drawVerticalLine(roundToInt(xForTime(step * gridStep())),
                     grid.getY(), grid.getBottom());
         }
     }

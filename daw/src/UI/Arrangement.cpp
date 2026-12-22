@@ -61,7 +61,6 @@ void Workspace::paintTimeline(Graphics& g) {
     g.fillRect(top);
     g.setColour(Palette::text);
     g.setFont(FontOptions(13.f, Font::bold));
-    g.drawText("Arrangement", top.reduced(12, 0), Justification::centredLeft);
     for (int i = firstRow; i < (int) tracks.size() && trackBounds(i).intersects(timeline); ++i) {
         paintTrack(g, tracks[i], trackBounds(i));
     }
@@ -177,6 +176,9 @@ void Workspace::mouseDown(const MouseEvent& e) {
 }
 
 void Workspace::trackDown(Tree track, Area row, const MouseEvent& e) {
+    if (e.x < left && boundClip.isValid() && boundClip.getParent() != track) {
+        send(object({ { "type", "selectClip" }, { "clipId", "" } }));
+    }
     currentTrack = track["id"].toString();
     layoutMixer();
     repaint();
@@ -300,6 +302,21 @@ void Workspace::mouseDoubleClick(const MouseEvent& e) {
             { "lengthBeats", length } }));
 }
 
+void Workspace::zoomTimeline(double factor, double anchor) {
+    if (factor > 0.) {
+        const double previous = span;
+        span = jlimit(2., 512., span / factor);
+        firstBeat = jmax(0., firstBeat + (previous - span) * jlimit(0., 1., anchor));
+        repaint();
+    }
+}
+
+void Workspace::mouseMagnify(const MouseEvent& e, float factor) {
+    if (timeline.contains(e.getPosition())) {
+        zoomTimeline(factor, (e.position.x - left) / (timeline.getWidth() - left));
+    }
+}
+
 void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
     const int delta = wheel.deltaY > 0 ? -1 : 1;
     if (mixer.contains(e.getPosition())) {
@@ -310,10 +327,11 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
         }
         layoutMixer();
     } else if (timeline.contains(e.getPosition())) {
-        if (e.mods.isCommandDown()) {
-            span = jlimit(8., 256., span * (delta < 0 ? 0.8 : 1.25));
+        if (e.mods.isCommandDown() || e.mods.isCtrlDown()) {
+            mouseMagnify(e, std::exp(wheel.deltaY * 2.f));
         } else if (e.mods.isShiftDown() || std::abs(wheel.deltaX) > std::abs(wheel.deltaY)) {
-            firstBeat = jmax(0., firstBeat + (e.mods.isShiftDown() ? delta * 4. : -wheel.deltaX * span));
+            const auto dx = e.mods.isShiftDown() && wheel.deltaX == 0 ? wheel.deltaY : wheel.deltaX;
+            firstBeat = jmax(0., firstBeat - dx * span);
         } else {
             firstRow = jlimit(0, jmax(0, (int) tracks.size() - timeline.getHeight() / trackHeight()), firstRow + delta);
         }

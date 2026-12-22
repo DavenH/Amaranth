@@ -1,0 +1,78 @@
+#include "UI/Icons.h"
+#include "Midi/CanvasChromePalette.h"
+
+namespace Daw {
+using namespace juce;
+namespace {
+
+struct Glyph {
+    const char* label;
+    const char* path;
+    bool solid = false;
+};
+
+// SVG paths occupy 16 units on a 20-unit canvas, centred in a 30 x 28 button.
+constexpr Glyph glyphs[] {
+    { "Undo (Cmd Z)", "M7 3 L2.5 7.5 L7 12 M3 7.5 H12 Q17 7.5 17 12.5 V16" },
+    { "Redo (Cmd Shift Z)", "M13 3 L17.5 7.5 L13 12 M17 7.5 H8 Q3 7.5 3 12.5 V16" },
+    { "Return to start (Enter)", "M3 3 H5 V17 H3 Z M16 3 L6 10 L16 17 Z", true },
+    { "Play (Space)", "M5 2.5 L17 10 L5 17.5 Z", true },
+    { "Pause (Space)", "M4 3 H8 V17 H4 Z M12 3 H16 V17 H12 Z", true },
+    { "Stop", "M5 4 H15 Q16 4 16 5 V15 Q16 16 15 16 H5 Q4 16 4 15 V5 Q4 4 5 4 Z", true },
+    { "Loop (L)", "M2.5 10 V8 Q2.5 5 6 5 H16 L13 2 M16 5 L13 8 M17.5 10 V12 Q17.5 15 14 15 H4 L7 12 M4 15 L7 18" },
+    { "Zoom out (- or pinch)", "M14 8 A6 6 0 1 1 2 8 A6 6 0 1 1 14 8 Z M12.5 12.5 L18 18 M5.5 8 H10.5" },
+    { "Zoom in (+ or pinch)", "M14 8 A6 6 0 1 1 2 8 A6 6 0 1 1 14 8 Z M12.5 12.5 L18 18 M5.5 8 H10.5 M8 5.5 V10.5" },
+    { "Expand piano roll (F)", "M3 8 V3 H8 M12 3 H17 V8 M17 12 V17 H12 M8 17 H3 V12" },
+    { "Restore arrangement (F)", "M8 3 V8 H3 M17 8 H12 V3 M12 17 V12 H17 M3 12 H8 V17" },
+    { "Move mixer to the side", "M2 3 H18 V17 H2 Z M12 3 V17 M2 10 H12" },
+    { "Dock mixer below arrangement", "M2 3 H18 V17 H2 Z M2 10 H18 M12 10 V17" },
+    { "Show all mixer tracks", "M4 3 V17 M10 3 V17 M16 3 V17 M2 7 H6 M8 13 H12 M14 8 H18" },
+    { "Show piano roll", "M2 3 H18 V17 H2 Z M6 3 V10 M10 3 V10 M14 3 V10 M8 10 V17 M12 10 V17" }
+};
+static_assert(std::size(glyphs) == (size_t) Icon::Count);
+
+const Path& artwork(Icon icon) {
+    static const auto paths = [] {
+        std::array<Path, std::size(glyphs)> result;
+        for (size_t i = 0; i < result.size(); ++i) {
+            result[i] = Drawable::parseSVGPath(glyphs[i].path);
+        }
+        return result;
+    }();
+    return paths[(size_t) icon];
+}
+
+}
+
+IconButton::IconButton(Icon icon) {
+    show(icon);
+}
+
+void IconButton::show(Icon icon) {
+    if (symbol != icon) {
+        symbol = icon;
+        const String label = glyphs[(size_t) symbol].label;
+        setName(label.upToFirstOccurrenceOf(" (", false, false));
+        setTitle(getName());
+        setTooltip(label);
+        repaint();
+    }
+}
+
+void IconButton::paintButton(Graphics& g, bool over, bool down) {
+    namespace palette = Amaranth::CanvasChromePalette;
+    const bool active = symbol == Icon::Loop && getToggleState();
+    if (active || over || down) {
+        g.setColour(active ? palette::areaSelection : down ? palette::strongBorder : palette::raisedSurface);
+        g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
+    }
+    g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));
+    const auto origin = AffineTransform::translation((getWidth() - 20) * 0.5f, (getHeight() - 20) * 0.5f);
+    if (glyphs[(size_t) symbol].solid) {
+        g.fillPath(artwork(symbol), origin);
+    } else {
+        g.strokePath(artwork(symbol), PathStrokeType(1.65f, PathStrokeType::curved, PathStrokeType::rounded), origin);
+    }
+}
+
+}

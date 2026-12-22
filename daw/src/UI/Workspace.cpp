@@ -11,21 +11,37 @@ Workspace::Workspace(Session& owner) : session(owner) {
     style.setColour(TextButton::textColourOffId, Palette::text);
     setLookAndFeel(&style);
     setWantsKeyboardFocus(true);
-    for (auto* button : { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &expand, &side, &focus }) {
+    for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
+            &add, &expand, &side, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
+        button->setMouseClickGrabsKeyboardFocus(false);
     }
     render.setColour(TextButton::buttonColourId, Palette::focus);
     render.setColour(TextButton::textColourOffId, Palette::canvasBackground);
     play.setColour(TextButton::textColourOffId, Colour(0xff70e3b1));
     add.setColour(TextButton::textColourOffId, Palette::focus);
-    project.onClick = [this] { projectMenu(); };
+    recent.setMaxNumberOfItems(10);
+    recent.restoreFromString(recentFile.loadFileAsString());
+    session.fileChanged = [this](const File& file) { remember(file); };
+    project.setTooltip("File menu and recent projects");
+    zoomIn.onClick = [this] { zoomTimeline(2., 0.5); };
+    zoomOut.onClick = [this] { zoomTimeline(0.5, 0.5); };
+    rollIn.onClick = [this] { roll->zoom(2.); };
+    rollOut.onClick = [this] { roll->zoom(0.5); };
+    project.onClick = [this] {
+        auto items = fileMenu();
+        menu(items, project.getBounds().getBottomLeft());
+    };
     undo.onClick = [this] { simple("undo"); };
     redo.onClick = [this] { simple("redo"); };
     home.onClick = [this] { send(object({ { "type", "seek" }, { "beat", 0 } })); };
     play.onClick = [this] { togglePlay(); };
-    stop.onClick = [this] { simple("stop"); };
+    stop.onClick = [this] {
+        simple("stop");
+        auto root = session.project();
+        send(object({ { "type", "seek" }, { "beat", (bool) root["loop"] ? (double) root["loopStart"] : 0. } }));
+    };
     loop.onClick = [this] { toggleLoop(); };
     agent.onClick = [this] { showActivity(); };
     render.onClick = [this] { renderOptions(); };
@@ -62,6 +78,7 @@ Workspace::Workspace(Session& owner) : session(owner) {
 Workspace::~Workspace() {
     stopTimer();
     session.changed = {};
+    session.fileChanged = {};
     session.screenshot = {};
     roll.reset();
     setLookAndFeel(nullptr);
@@ -128,6 +145,7 @@ void Workspace::handleAsyncUpdate() {
 }
 
 void Workspace::bindRoll(Tree clip) {
+    const bool restoreFocus = roll && roll->hasKeyboardFocus(true);
     roll.reset();
     boundId = clip["id"].toString();
     boundClip = clip;
@@ -162,26 +180,32 @@ void Workspace::bindRoll(Tree clip) {
     roll = std::make_unique<Amaranth::PresetMidiEditor>(phrase(clip, boundTempo), commit,
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, 0.0, true);
     addAndMakeVisible(*roll);
+    if (restoreFocus && isShowing()) {
+        roll->grabKeyboardFocus();
+    }
 }
 
 void Workspace::resized() {
     auto area = getLocalBounds();
     auto top = area.removeFromTop(header).reduced(10, 7);
     project.setBounds(top.removeFromLeft(124));
-    undo.setBounds(top.removeFromLeft(32));
-    redo.setBounds(top.removeFromLeft(32));
+    undo.setBounds(top.removeFromLeft(30).reduced(0, 1));
+    redo.setBounds(top.removeFromLeft(30).reduced(0, 1));
     render.setBounds(top.removeFromRight(78));
     agent.setBounds(top.removeFromRight(112).reduced(3, 0));
-    auto centre = top.withSizeKeepingCentre(430, 30);
-    home.setBounds(centre.removeFromLeft(34));
-    play.setBounds(centre.removeFromLeft(34));
-    stop.setBounds(centre.removeFromLeft(34));
-    loop.setBounds(centre.removeFromLeft(56));
+    auto centre = top.withSizeKeepingCentre(390, 28);
+    for (auto* control : { &home, &play, &stop, &loop }) {
+        control->setBounds(centre.removeFromLeft(34).reduced(2, 0));
+    }
     centre.removeFromLeft(146);
     tempo.setBounds(centre.removeFromLeft(86));
     mixer = mode == Mode::Side ? area.removeFromRight(276) : Area();
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : roundToInt(area.getHeight() * 0.45));
-    add.setBounds(timeline.withHeight(ruler).withWidth(76).translated(left - 80, 0).reduced(2, 2));
+    add.setBounds(6, header + 2, 78, 26);
+    zoomOut.setBounds(left - 66, header + 1, 30, 28);
+    zoomIn.setBounds(left - 34, header + 1, 30, 28);
+    zoomIn.setVisible(!timeline.isEmpty());
+    zoomOut.setVisible(!timeline.isEmpty());
     add.setVisible(!timeline.isEmpty());
     if (mode != Mode::Side) {
         mixer = area.removeFromRight(mode == Mode::Mixer ? area.getWidth() : 284);
@@ -191,15 +215,18 @@ void Workspace::resized() {
         roll->setBounds(detail);
         roll->setVisible(!detail.isEmpty());
     }
-    expand.setButtonText(mode == Mode::Mixer ? "Piano roll" : "All tracks");
-    side.setButtonText(mode == Mode::Side ? "Dock" : "Side");
+    expand.show(mode == Mode::Mixer ? Icon::Piano : Icon::Mixer);
+    side.show(mode == Mode::Side ? Icon::Dock : Icon::Side);
     side.setVisible(mode == Mode::Side || mode == Mode::Dock);
-    focus.setVisible(!detail.isEmpty());
-    focus.setButtonText(mode == Mode::Roll ? "Restore" : "Expand");
-    focus.setBounds(detail.getRight() - 274, detail.getY() + 3, 70, 26);
-    focus.toFront(false);
-    expand.setBounds(mixer.getRight() - 88, mixer.getY() + 3, 82, 27);
-    side.setBounds(mixer.getRight() - 150, mixer.getY() + 3, 58, 27);
+    focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
+    auto tools = detail.withTrimmedRight(198).withHeight(bar).reduced(0, 3);
+    for (auto* button : { &focus, &rollIn, &rollOut }) {
+        button->setVisible(!detail.isEmpty() && (button == &focus || roll != nullptr));
+        button->setBounds(tools.removeFromRight(30));
+        button->toFront(false);
+    }
+    expand.setBounds(mixer.getRight() - 36, mixer.getY() + 3, 30, 28);
+    side.setBounds(mixer.getRight() - 68, mixer.getY() + 3, 30, 28);
     layoutMixer();
     repaint();
 }
@@ -236,7 +263,7 @@ void Workspace::paintOverChildren(Graphics& g) {
         if (boundClip.isValid()) {
             g.setColour(colour(boundClip.getParent()));
             g.drawText(boundClip.getParent()["name"].toString() + "   /   " + boundClip["name"].toString(),
-                    98, detail.getY(), detail.getWidth() - 380, bar, Justification::centredLeft);
+                    98, detail.getY(), detail.getWidth() - 395, bar, Justification::centredLeft);
         }
     }
     if (session.busy() || message.isNotEmpty()) {
@@ -282,7 +309,7 @@ void Workspace::timerCallback() {
             }
         }
     }
-    play.setToggleState(session.audio().playing, dontSendNotification);
+    play.show(session.audio().playing ? Icon::Pause : Icon::Play);
     repaint();
 }
 

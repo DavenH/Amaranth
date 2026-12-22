@@ -47,6 +47,8 @@ public:
     void mouseMove(const juce::MouseEvent& event) override;
     void mouseWheelMove(const juce::MouseEvent& event,
             const juce::MouseWheelDetails& wheel) override;
+    void mouseMagnify(const juce::MouseEvent&, float factor) override;
+    void zoom(double factor, double anchor = 0.5);
     bool keyPressed(const juce::KeyPress& key) override;
 
     void setSaveRequest(std::function<void()> callback);
@@ -85,7 +87,8 @@ private:
     float xForTime(double time) const;
     double visibleDuration() const;
     double durationLimit() const;
-    int visibleSteps() const;
+    int firstGridStep() const;
+    int lastGridStep() const;
     double gridStep() const;
     double timeOffset() const;
     int maximumTimeOffsetSteps() const;
@@ -101,6 +104,7 @@ private:
     void updateDurationRange();
     void extendDurationTo(double endTime);
     double minimumNoteDuration() const;
+    bool clipShortcut(const juce::KeyPress& key);
     bool moveSelectedNotes(int semitones, double seconds);
     bool isNoteSelected(int index) const;
     void selectNote(int index);
@@ -135,7 +139,8 @@ private:
     int activeControl { -1 };
     int selectedControl { -1 };
     int auditionPitch { -1 };
-    int timeOffsetSteps {};
+    double timeOffsetSteps {};
+    double viewSteps = 64.;
     double contentEndSeconds {};
     double cursorSeconds {};
     float horizontalWheelRemainder {};
