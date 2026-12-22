@@ -70,6 +70,7 @@ void Workspace::meter(Graphics& g, Tree track, Area bounds) {
 void Workspace::paintMixer(Graphics& g) {
     g.setColour(Palette::surface);
     g.fillRect(mixer);
+    paintTexture(g, mixer.withHeight(bar));
     g.setColour(Palette::text);
     g.setFont(FontOptions(14.f, Font::bold));
     g.drawText("Mixer", mixer.withHeight(bar).reduced(11, 0), Justification::centredLeft);
@@ -86,6 +87,7 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
         g.setColour(Palette::masterSurface);
         g.fillRect(area);
     }
+    paintTexture(g, area);
     g.setColour(Palette::border);
     g.drawVerticalLine(area.getX(), (float) area.getY(), (float) area.getBottom());
     g.setColour(tint);

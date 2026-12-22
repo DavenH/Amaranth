@@ -62,6 +62,11 @@ void Workspace::paintTimeline(Graphics& g) {
     g.fillRect(timeline.withWidth(left));
     g.setColour(Palette::rulerSurface);
     g.fillRect(top);
+    paintTexture(g, top);
+    const int used = jmax(0, (int) tracks.size() - firstRow) * trackHeight();
+    if (ruler + used < timeline.getHeight()) {
+        paintTexture(g, timeline.withTrimmedTop(ruler + used));
+    }
     g.setColour(Palette::text);
     g.setFont(FontOptions(13.f, Font::bold));
     for (int i = firstRow; i < (int) tracks.size() && trackBounds(i).intersects(timeline); ++i) {
@@ -94,10 +99,6 @@ void Workspace::paintTimeline(Graphics& g) {
                 paintClip(g, clip, clipBounds(clip, trackBounds(i)));
             }
         }
-    }
-    if (tracks.empty()) {
-        g.setColour(Palette::insetBackground.withAlpha(0.72f));
-        g.fillRect(timeline.withTrimmedTop(ruler));
     }
     const int x = xAt(session.audio().position);
     g.setColour(Colours::white);
@@ -147,6 +148,7 @@ void Workspace::paintTrack(Graphics& g, Tree track, Area row) {
     g.fillRect(row.withTrimmedBottom(1));
     g.setColour(selected ? Palette::surface.interpolatedWith(tint, 0.15f) : Palette::surface);
     g.fillRect(row.withWidth(left).withTrimmedBottom(1));
+    paintTexture(g, row.withTrimmedBottom(1));
     g.setColour(tint);
     g.fillRect(row.withWidth(4).withTrimmedBottom(1));
     g.setColour(Palette::text);
@@ -188,6 +190,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area) {
     const bool selected = session.selection() == clip["id"].toString();
     g.setColour(Palette::canvasBackground.interpolatedWith(tint, selected ? 0.46f : 0.24f));
     g.fillRoundedRectangle(area.toFloat(), 4);
+    paintTexture(g, area.reduced(1), 0.62f);
     g.setColour(selected ? tint : tint.withAlpha(0.15f));
     g.fillRect(area.withHeight(19).reduced(1, 1));
     g.setColour(selected ? Palette::canvasBackground : tint.brighter(0.25f));

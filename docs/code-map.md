@@ -27,7 +27,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## DAW
 
 - `daw/src/Main.cpp`, `daw/src/Hosting/`, `docs/TDD/amaranth-daw.md` — Standalone host, isolated plugin discovery and editor ownership.
-- `daw/src/UI/`, `scripts/daw_low_orbit.py` — Arrangement, shared piano roll, mixer and agent-authored demo.
+- `daw/src/UI/`, `scripts/daw_low_orbit.py` — Arrangement, textured surfaces, shared piano roll, mixer and agent-authored demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.
 - `daw/src/Playback/`, `daw/tests/` — Live graph, WAV jobs and deterministic timing, routing and editing parity tests.
 - `scripts/test_daw_host.py`, `daw/README.md` — Disposable host fixtures, builds and the DAW automation runbook.

@@ -11,6 +11,7 @@ add_executable(AmaranthDaw_tests
     ../src/Commands/Edits.cpp
     ../src/Commands/Inspection.cpp
     ../src/UI/Workspace.cpp
+    ../src/UI/Surface.cpp
     ../src/UI/Actions.cpp
     ../src/UI/Icons.cpp
     ../src/UI/Shortcuts.cpp

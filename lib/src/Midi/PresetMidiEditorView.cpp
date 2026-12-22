@@ -153,8 +153,19 @@ Range<int> PresetMidiEditor::overviewPitches() const {
     return MidiPatternMiniMap::pitchRange(sequence, 48, 12);
 }
 
+void PresetMidiEditor::setSurfaceTexture(const Image& image) {
+    texture = image;
+    repaint();
+}
+
 void PresetMidiEditor::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::dockSurface);
+    if (texture.isValid()) {
+        Graphics::ScopedSaveState save(graphics);
+        graphics.excludeClipRegion(noteGrid().toNearestInt());
+        graphics.setTiledImageFill(texture, 0, 0, 0.8f);
+        graphics.fillRect(getLocalBounds());
+    }
     if (!fixedClip) {
         paintMiniMap(graphics);
     }
@@ -245,6 +256,10 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
         graphics.fillRect(area);
         graphics.setColour(Colours::white.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
+    }
+    if (texture.isValid()) {
+        graphics.setTiledImageFill(texture, 0, 0, 0.48f);
+        graphics.fillRect(grid);
     }
     for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
         const float x = xForTime(step * gridStep());

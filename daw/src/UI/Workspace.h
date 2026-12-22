@@ -39,6 +39,8 @@ private:
     enum class Mode { Dock, Side, Mixer, Roll };
     enum class Gesture { None, Scrub, Move, Left, Right, Pan, Gain };
 
+    static juce::Image makeTexture();
+    void paintTexture(juce::Graphics&, Area, float strength = 1.f) const;
     void timerCallback() override;
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
@@ -128,6 +130,7 @@ private:
 
     std::map<juce::String, Preview> previews;
     std::unique_ptr<juce::FileChooser> chooser;
+    const juce::Image texture { makeTexture() };
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
     juce::TooltipWindow tooltips { this, 450 };

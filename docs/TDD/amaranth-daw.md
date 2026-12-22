@@ -93,3 +93,8 @@ Cycle 2 and DAW prompts share an icon-free window and Amaranth button painting.
 The window owns the theme because a plugin host must keep JUCE defaults local
 to each binary. Cancel gets initial focus for discard. A later revision of
 the document invalidates an outstanding discard confirmation.
+
+A seeded Burnt Alum wash and fine grain are rendered once into a tile per
+workspace. Reuse the tile at a lower opacity under notes and clip previews.
+Texture stays stationary during playback and panning. Keep event marks,
+controls, labels and cursors sharp.

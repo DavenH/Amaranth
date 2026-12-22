@@ -27,6 +27,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     addChildComponent(idleRoll);
     idleRoll.setInterceptsMouseClicks(false, false);
     idleRoll.setEnabled(false);
+    idleRoll.setSurfaceTexture(texture);
     idleRoll.setAlpha(0.46f);
     snap.setToggleState(true, dontSendNotification);
     snap.setClickingTogglesState(true);
@@ -219,6 +220,7 @@ void Workspace::bindRoll(Tree clip) {
     if (previous) {
         roll->retainView(*previous);
     }
+    roll->setSurfaceTexture(texture);
     addAndMakeVisible(*roll);
     if (restoreFocus && isShowing()) {
         roll->grabKeyboardFocus();
@@ -282,6 +284,7 @@ void Workspace::paint(Graphics& g) {
     g.fillAll(Palette::canvasBackground);
     g.setColour(Palette::surface);
     g.fillRect(0, 0, getWidth(), header);
+    paintTexture(g, getLocalBounds().withHeight(header), 0.8f);
     const int steps = (int) (session.audio().position.load() * 4);
     const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
     g.setColour(Palette::insetBackground);
@@ -296,6 +299,7 @@ void Workspace::paint(Graphics& g) {
     }
     g.setColour(Palette::surface);
     g.fillRect(rail);
+    paintTexture(g, rail);
     paintMixer(g);
 }
 
