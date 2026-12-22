@@ -73,9 +73,11 @@ void paintControls(
         const float y = bounds.getBottom() - bounds.getHeight()
                 * point.value / 127.f;
         if (index == 0) {
-            path.startNewSubPath(x, y);
-        } else {
-            path.lineTo(x, y);
+            path.startNewSubPath(juce::jmin(bounds.getX(), x), y);
+        }
+        path.lineTo(x, y);
+        if (index + 1 == points.size() && x < bounds.getRight()) {
+            path.lineTo(bounds.getRight(), y);
         }
     }
     juce::Graphics::ScopedSaveState save(graphics);

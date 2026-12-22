@@ -529,6 +529,14 @@ TEST_CASE("A MIDI clip edits its track's automation window without moving hidden
     REQUIRE((int) locate(session.project(), "other-cc")["cc"][1]["value"] == 64);
     REQUIRE(editor().keyPressed(KeyPress(KeyPress::backspaceKey)));
     REQUIRE(owner["cc"].size() == 2);
+    // Both endpoints now lie outside the window. Add a point on the crossing curve.
+    editor().mouseDown(down);
+    editor().mouseUp(down);
+    REQUIRE(owner["cc"].size() == 3);
+    REQUIRE((double) owner["cc"][2]["beat"] == 5.);
+    REQUIRE((double) owner["cc"][1]["beat"] == 9.);
+    run(object({ { "type", "undo" } }));
+    REQUIRE(owner["cc"].size() == 2);
     run(object({ { "type", "undo" } }));
     REQUIRE(owner["cc"].size() == 3);
     run(object({ { "type", "undo" } }));
@@ -545,6 +553,16 @@ TEST_CASE("A MIDI clip edits its track's automation window without moving hidden
     REQUIRE((double) added["lengthBeats"] == 2.);
     REQUIRE((double) added["cc"][0]["beat"] == 1.);
     REQUIRE(owner["cc"].size() == 3);
+    editor().clearEvents();
+    REQUIRE(owner["cc"].size() == 3);
+    REQUIRE(added["cc"].size() == 1);
+    auto existing = pointer(editor(), grid.getRelativePoint(0.25f, 0.5f));
+    editor().mouseDown(existing);
+    editor().mouseUp(existing);
+    REQUIRE(owner["cc"].size() == 4);
+    REQUIRE((double) owner["cc"][3]["beat"] == 8.);
+    REQUIRE(added["cc"].size() == 1);
+    run(object({ { "type", "undo" } }));
     run(object({ { "type", "selectClip" }, { "clipId", added["id"] } }));
     REQUIRE(editor().noteGrid().isEmpty());
     REQUIRE(editor().controlGrid().getHeight() > grid.getHeight());
