@@ -291,6 +291,74 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     REQUIRE((double) run(manual, query)["startBeat"] == 0.);
 }
 
+TEST_CASE_METHOD(Fixture, "Linked placements share note and CC edits through trim, history and reload", "[daw]") {
+    Session session(catalog);
+    auto clip = [&](const String& id) { return locate(session.project(), id); };
+    auto point = object({ { "beat", 1. }, { "controller", 1 }, { "value", 40 } });
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 0.25), note(1., 0.25) } },
+            { "cc", Array<var> { point } } }));
+    auto duplicate = object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } });
+    auto overlap = duplicate.clone();
+    overlap.getDynamicObject()->setProperty("startBeat", 2.);
+    REQUIRE_FALSE((bool) session.dispatch(overlap)["ok"]);
+    REQUIRE_FALSE(clip("a").hasProperty("patternId"));
+    run(session, duplicate);
+    const auto pattern = clip("a")["patternId"];
+    REQUIRE(pattern.toString().isNotEmpty());
+    REQUIRE(clip("b")["patternId"] == pattern);
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "c" } }));
+    REQUIRE((double) clip("c")["startBeat"] == 8.);
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "b" },
+            { "offset", 1. }, { "lengthBeats", 3. } }));
+    auto visible = phrase(clip("b"), 120.);
+    REQUIRE(visible.notes.size() == 1);
+    visible.notes.front().pitch = 55;
+    run(session, object({ { "type", "setNotes" }, { "clipId", "b" }, { "visibleOnly", true },
+            { "notes", events(visible)["notes"] } }));
+    REQUIRE(phrase(clip("a"), 120.).notes.size() == 2);
+    REQUIRE(phrase(clip("c"), 120.).notes.back().pitch == 55);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(phrase(clip("c"), 120.).notes.back().pitch == 48);
+    run(session, object({ { "type", "redo" } }));
+    int occurrences = 0;
+    for (const auto& event : SequenceNode::prepare(clip("a").getParent(), 120., 48000.)) {
+        if (event.message.isNoteOn() && event.message.getNoteNumber() == 55) {
+            ++occurrences;
+        }
+    }
+    REQUIRE(occurrences == 3);
+    auto cc = object({ { "type", "editCCPoints" }, { "clipId", "a" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
+    run(session, cc);
+    REQUIRE(phrase(clip("b"), 120.).controls.front().value == 88);
+    run(session, object({ { "type", "makeClipUnique" }, { "clipId", "a" } }));
+    REQUIRE_FALSE(clip("a").hasProperty("patternId"));
+    REQUIRE(clip("c")["patternId"] == pattern);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(clip("a")["patternId"] == pattern);
+    run(session, object({ { "type", "redo" } }));
+    TemporaryFile projectFile(".amaranthdaw");
+    const auto path = projectFile.getFile().getFullPathName();
+    run(session, object({ { "type", "saveProject" }, { "path", path } }));
+    run(session, object({ { "type", "openProject" }, { "path", path } }));
+    waitForGraph(session);
+    REQUIRE(clip("b")["patternId"] == pattern);
+    REQUIRE_FALSE(clip("a").hasProperty("patternId"));
+    run(session, object({ { "type", "editNotes" }, { "clipId", "c" },
+            { "edits", Array<var> { object({ { "index", 1 }, { "pitch", 60 } }) } } }));
+    REQUIRE(phrase(clip("b"), 120.).notes.front().pitch == 60);
+    REQUIRE(phrase(clip("a"), 120.).notes.back().pitch == 55);
+    run(session, object({ { "type", "setCCLane" }, { "clipId", "b" }, { "cc", Array<var>() } }));
+    REQUIRE(phrase(clip("c"), 120.).controls.empty());
+    REQUIRE(phrase(clip("a"), 120.).controls.size() == 1);
+    run(session, object({ { "type", "deleteClip" }, { "clipId", "b" } }));
+    REQUIRE_FALSE(clip("c").hasProperty("patternId"));
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(clip("c")["patternId"] == pattern);
+}
+
 TEST_CASE_METHOD(Fixture, "Editing velocity inside a trim preserves both hidden ends", "[daw]") {
     Session session(catalog);
     run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));

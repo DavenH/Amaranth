@@ -186,6 +186,9 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     PopupMenu items;
     const auto id = clip["id"];
     items.addItem("Duplicate", [this, id] { send(object({ { "type", "duplicateClip" }, { "clipId", id } })); });
+    items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
+        send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
+    });
     items.addItem("Split here", [this, id, at] {
         send(object({ { "type", "splitClip" }, { "clipId", id },
                 { "startBeat", std::round(beatAt(at.x) * 4) / 4 } }));

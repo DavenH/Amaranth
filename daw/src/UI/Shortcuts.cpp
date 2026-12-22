@@ -34,7 +34,8 @@ void Workspace::shortcuts() {
             "+ / -   Zoom      Pinch or Cmd-scroll   Zoom at pointer\n\n"
             "Arrangement\n"
             "Left / Right   Seek by bar      Up / Down   Select track\n"
-            "Shift Left / Right   Nudge clip      Cmd E   Split\n\n"
+            "Shift Left / Right   Nudge clip      Cmd E   Split\n"
+            "Cmd D   Duplicate linked clip      Cmd U   Make unique\n\n"
             "Piano roll\n"
             "Vertical pinch or Shift-pinch   Zoom in pitch\n"
             "Cmd A   Select all notes      Esc   Deselect\n"
@@ -125,6 +126,8 @@ bool Workspace::keyPressed(const KeyPress& key) {
         setMix(selectedTrack(), property, !(bool) selectedTrack()[property]);
     } else if (cmd && letter == 'D' && boundClip.isValid()) {
         send(object({ { "type", "duplicateClip" }, { "clipId", boundId } }));
+    } else if (cmd && letter == 'U' && boundClip.hasProperty("patternId")) {
+        send(object({ { "type", "makeClipUnique" }, { "clipId", boundId } }));
     } else if (cmd && letter == 'E' && boundClip.isValid()) {
         send(object({ { "type", "splitClip" }, { "clipId", boundId }, { "startBeat", session.audio().position.load() } }));
     } else if (code == '+' || code == '=' || code == '-') {

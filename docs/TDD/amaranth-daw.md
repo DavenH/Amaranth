@@ -103,3 +103,19 @@ A seeded Burnt Alum wash and fine grain are rendered once into a tile per
 workspace. Keep the wash on arrangement lanes, track headers and mixer
 strips. Clips, rulers, transport and the piano roll have clean backgrounds.
 Texture stays stationary during playback and panning.
+
+## Linked duplicates
+
+Each clip owns its placement, trim, offset and clip ID. Duplicate creates
+another instance on the same track and implicitly links the source notes
+and CC lanes. A fresh clip or clipboard paste starts independent. Splitting
+a linked clip gives two windows into its pattern. Make Unique detaches one
+window without changing its sound. Removing an instance must leave the
+others editable, including after deleting the first clip.
+
+Use an optional patternId only for groups with multiple members. Keep
+version 1 manifests playable by older hosts with full events on every clip.
+Replace immutable event arrays for the group in one undo transaction after
+merging any visible-only edits. Reuse the track scheduler and preview cache.
+Verify rejection and rollback, undo/redo, round trip, and playback of linked
+instances. Happy Arp is the four-bar repetition fixture at 130 BPM.

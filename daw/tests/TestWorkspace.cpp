@@ -218,6 +218,30 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
     REQUIRE(locate(session.project(), "clip-a").isValid());
 }
 
+TEST_CASE("Arrangement duplicate links clips and Make Unique detaches the selection", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    session.dispatch(object({ { "type", "createClip" }, { "clipId", "riff" },
+            { "trackId", "a" }, { "startBeat", 0 }, { "lengthBeats", 4 } }));
+    Workspace window(session);
+    REQUIRE(window.keyPressed(KeyPress('D', ModifierKeys::commandModifier, 0)));
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    const auto original = locate(session.project(), "riff");
+    const auto copy = locate(session.project(), session.selection());
+    REQUIRE(copy != original);
+    REQUIRE(copy.hasProperty("patternId"));
+    REQUIRE(copy["patternId"] == original["patternId"]);
+    REQUIRE(window.keyPressed(KeyPress('U', ModifierKeys::commandModifier, 0)));
+    REQUIRE_FALSE(copy.hasProperty("patternId"));
+    REQUIRE_FALSE(original.hasProperty("patternId"));
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
+    REQUIRE(copy.hasProperty("patternId"));
+    REQUIRE(copy["patternId"] == original["patternId"]);
+}
+
 TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

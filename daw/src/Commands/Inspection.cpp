@@ -12,7 +12,7 @@ var Session::inspect(const var& command) {
                 "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
-                "createClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip deleteClip "
+                "createClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
                 "setNotes editNotes setCCLane editCCPoints inspectCCLane setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
     }

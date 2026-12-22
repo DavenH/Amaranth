@@ -57,6 +57,14 @@ Use File → Open Recent or the project name menu to reopen one of the last
 ten projects. Command-S saves to the current file and Shift-Command-S opens
 Save As. Press **?** for the shortcut reference.
 
+In the arrangement, Command-D or **Duplicate** creates a linked copy in
+the next free space on the track. The chain marks linked clips. Selecting
+one highlights the other headers in its group. Notes, velocity and CC edits
+apply to the group. Placement and trims stay local. Right-click **Make Unique**
+or press Command-U to detach the selected clip before writing a variation.
+Copy and paste makes an independent clip. In the piano roll, Command-D
+duplicates the selected notes within the current pattern.
+
 Pinch horizontally to zoom in time. In the piano roll, pinch vertically or
 pinch over the keys to zoom in pitch. At least two octaves stay visible.
 Shift-pinch and Shift-Command-scroll also zoom in pitch. Two-finger scroll
@@ -115,3 +123,7 @@ cmake --preset tests
 cmake --build --preset tests --parallel 10 --target AmaranthDaw_tests
 ctest --preset tests -R '^AmaranthDaw_playback$' --output-on-failure
 ```
+
+Use `duplicateClip` with `clipId` and optional `newId` and `startBeat`.
+Linked clips returned by `inspectClip` have a common `patternId`. Send
+`makeClipUnique` with `clipId` to detach. No pattern assignment is needed.

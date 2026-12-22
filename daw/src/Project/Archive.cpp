@@ -85,6 +85,31 @@ static Tree decode(const var& item, int depth) {
     return result;
 }
 
+static Result restoreLinks(Tree track) {
+    std::map<String, Tree> patterns;
+    for (auto clip : track) {
+        if (!clip.hasType("clip") || !clip.hasProperty("patternId")) {
+            continue;
+        }
+        const auto id = clip["patternId"];
+        if (!id.isString() || id.toString().isEmpty()) {
+            return Result::fail("Invalid pattern ID");
+        }
+        auto [it, first] = patterns.emplace(id.toString(), clip);
+        if (first) {
+            continue;
+        }
+        for (auto key : { "notes", "cc" }) {
+            const auto source = it->second[key];
+            if (JSON::toString(source) != JSON::toString(clip[key])) {
+                return Result::fail("Conflicting events in linked clips");
+            }
+            clip.setProperty(key, source, nullptr);
+        }
+    }
+    return Result::ok();
+}
+
 Result readProject(const File& file, Tree& project) {
     ZipFile archive(file);
     auto* manifest = archive.getEntry("manifest.json");
@@ -101,6 +126,9 @@ Result readProject(const File& file, Tree& project) {
         return status;
     }
     for (auto track : root) {
+        if (auto restored = restoreLinks(track); restored.failed()) {
+            return restored;
+        }
         for (auto slot : track) {
             if (auto* entry = archive.getEntry(entryName(slot))) {
                 std::unique_ptr<InputStream> stream(archive.createStreamForEntry(*entry));

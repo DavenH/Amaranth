@@ -84,6 +84,57 @@ static var mergeVisible(Tree clip, const Identifier& key, var input) {
     return merged;
 }
 
+// Published event arrays are immutable, including those held by render snapshots.
+static void replaceLane(Tree clip, const Identifier& key, const var& events, UndoManager& undo) {
+    const auto pattern = clip["patternId"];
+    clip.setProperty(key, events, &undo);
+    if (pattern.isVoid()) {
+        return;
+    }
+    for (auto other : clip.getParent()) {
+        if (other != clip && other.hasType("clip") && other["patternId"] == pattern) {
+            other.setProperty(key, events, &undo);
+        }
+    }
+}
+
+static void detach(Tree clip, UndoManager& undo) {
+    const auto pattern = clip["patternId"];
+    if (pattern.isVoid()) {
+        return;
+    }
+    clip.removeProperty("patternId", &undo);
+    Tree last;
+    for (auto other : clip.getParent()) {
+        if (other.hasType("clip") && other["patternId"] == pattern) {
+            if (last.isValid()) {
+                return;
+            }
+            last = other;
+        }
+    }
+    if (last.isValid()) {
+        last.removeProperty("patternId", &undo);
+    }
+}
+
+static double nextSpace(Tree track, double start, double length) {
+    std::vector<Range<double>> spans;
+    for (auto clip : track) {
+        if (clip.hasType("clip")) {
+            spans.push_back(Range<double>::withStartAndLength(clip["startBeat"], clip["lengthBeats"]));
+        }
+    }
+    std::sort(spans.begin(), spans.end(), [](auto a, auto b) { return a.getStart() < b.getStart(); });
+    for (auto span : spans) {
+        if (span.getStart() >= start + length) {
+            break;
+        }
+        start = jmax(start, span.getEnd());
+    }
+    return start;
+}
+
 static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoManager& undo) {
     const auto* edits = cmd["edits"].getArray();
     if (!edits || edits->isEmpty()) {
@@ -110,17 +161,23 @@ static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoM
         }
         updated.set((int) index, event);
     }
-    clip.setProperty(key, var(updated), &undo);
+    replaceLane(clip, key, var(updated), undo);
     return Result::ok();
 }
 
 static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& changes) {
     const auto op = action(cmd);
     auto track = clip.getParent();
-    changes.sequence = true;
+    changes.sequence = changes.sequence || op != "makeClipUnique";
     changes.track = track["id"].toString();
     changes.id = clip["id"].toString();
-    if (op == "deleteClip") {
+    if (op == "makeClipUnique") {
+        if (!clip.hasProperty("patternId")) {
+            return Result::fail("Clip is already unique");
+        }
+        detach(clip, undo);
+    } else if (op == "deleteClip") {
+        detach(clip, undo);
         track.removeChild(clip, &undo);
     } else if (op == "moveClip" || op == "resizeClip") {
         for (auto key : { "startBeat", "lengthBeats", "offset" }) {
@@ -129,12 +186,16 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
             }
         }
     } else if (op == "duplicateClip" || op == "splitClip") {
+        if (op == "duplicateClip" && !clip.hasProperty("patternId")) {
+            clip.setProperty("patternId", Uuid().toString(), &undo);
+        }
         auto copy = clip.createCopy();
         changes.id = identity(cmd, "newId");
         copy.setProperty("id", changes.id, nullptr);
         const double start = clip["startBeat"];
         const double length = clip["lengthBeats"];
-        const double beat = cmd.getProperty("startBeat", start + length);
+        const double beat = cmd.hasProperty("startBeat") ? (double) cmd["startBeat"]
+                : nextSpace(track, start + length, length);
         copy.setProperty("startBeat", beat, nullptr);
         if (op == "splitClip") {
             const double left = beat - start;
@@ -159,7 +220,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
                     }
                     value = mergeVisible(clip, key, value);
                 }
-                clip.setProperty(key, value, &undo);
+                replaceLane(clip, key, value, undo);
             }
         }
     } else {

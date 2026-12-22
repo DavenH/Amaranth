@@ -210,13 +210,23 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area) {
         tint = tint.withMultipliedSaturation(0.15f);
     }
     const bool selected = session.selection() == clip["id"].toString();
+    const bool linked = clip.hasProperty("patternId");
+    const bool related = linked && clip["patternId"] == boundClip["patternId"];
     g.setColour(Palette::canvasBackground.interpolatedWith(tint, selected ? 0.46f : 0.24f));
     g.fillRoundedRectangle(area.toFloat(), 4);
-    g.setColour(selected ? tint : tint.withAlpha(0.15f));
+    g.setColour(selected ? tint : tint.withAlpha(related ? 0.36f : 0.15f));
     g.fillRect(area.withHeight(19).reduced(1, 1));
     g.setColour(selected ? Palette::canvasBackground : tint.brighter(0.25f));
     g.setFont(FontOptions(13.f, Font::bold));
-    g.drawText(clip["name"].toString(), area.withHeight(19).reduced(6, 0), Justification::centredLeft);
+    auto title = area.withHeight(19).reduced(6, 0);
+    if (linked && title.getWidth() >= 16) {
+        static const auto chain = Drawable::parseSVGPath(
+                "M5 3 H3.5 A3.5 3.5 0 0 0 3.5 10 H5 M9 3 H10.5 A3.5 3.5 0 0 1 10.5 10 H9 M4 6.5 H10");
+        g.strokePath(chain, PathStrokeType(1.4f, PathStrokeType::curved, PathStrokeType::rounded),
+                AffineTransform::translation((float) title.getRight() - 14.f, (float) title.getY() + 3.f));
+        title.removeFromRight(19);
+    }
+    g.drawText(clip["name"].toString(), title, Justification::centredLeft);
     g.setColour(selected ? Colours::white : tint.withAlpha(0.65f));
     g.drawRoundedRectangle(area.toFloat().reduced(0.75f), 4, selected ? 1.5f : 1.f);
     if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
