@@ -1454,3 +1454,8 @@ abort on module load disappeared when the macOS host stopped exporting symbols.
 State synchronisation then crashed in XmlElement::writeElementAsText. Settings
 gave the plugin a dangling child and attempted to serialize transient settings
 with empty keys (juce_Identifier.cpp:61). Transfer ownership and skip unnamed keys.
+
+A restored VST3 sometimes crashed in EnvRasterizer::renderWaveformOnly on the
+first note. The embedded document header overwrote the plugin settings at
+offset zero. Direct document restore also skipped FileManager mesh rebinding.
+Use a separate preset stream and the normal preset load lifecycle.

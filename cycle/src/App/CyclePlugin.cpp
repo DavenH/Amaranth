@@ -24,6 +24,10 @@ PluginProcessor::PluginProcessor() :
     getObj(AudioSourceRepo).setAudioProcessor(AudioSourceRepo::SynthSource);
 }
 
+bool PluginProcessor::restoreDocument(InputStream& stream) {
+    return getObj(FileManager).openCurrentPreset(&stream);
+}
+
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
     return new PluginProcessor();
 }

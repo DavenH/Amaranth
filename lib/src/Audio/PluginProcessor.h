@@ -89,6 +89,8 @@ public:
     AudioProcessorEditor* createEditor() override;
 
 private:
+    bool restoreDocument(InputStream& stream);
+
     bool suspendStateRead;
     int totalLatency;
     int64 presetOpenTime, creationTime;

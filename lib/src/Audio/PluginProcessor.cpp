@@ -95,7 +95,9 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
         out.writeInt(xmlBlock.getSize());
         out.write(xmlBlock.getData(), xmlBlock.getSize());
 
-        getObj(Document).save(&out);
+        MemoryOutputStream preset;
+        getObj(Document).save(&preset);
+        out.write(preset.getData(), preset.getDataSize());
     }
 }
 
@@ -106,6 +108,9 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
 
         if (in.readInt() == getConstant(DocMagicCode)) {
             int xmlSize = in.readInt();
+            if (xmlSize <= 0 || xmlSize > in.getNumBytesRemaining()) {
+                return;
+            }
             in.readIntoMemoryBlock(xmlBlock, xmlSize);
             std::unique_ptr xmlState(getXmlFromBinary(xmlBlock.getData(), xmlBlock.getSize()));
 
@@ -118,7 +123,7 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
             suspendProcessing(true);
             ScopedLock lock(getObj(AudioHub).getLock());
 
-            if (getObj(Document).open(&in)) {
+            if (restoreDocument(in)) {
                 getObj(DocumentLibrary).setShouldOpenDefault(false);
             }
 
