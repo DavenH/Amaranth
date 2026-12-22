@@ -10,10 +10,10 @@ var Session::inspect(const var& command) {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectProject batch undo redo scanPlugins getScanStatus "
                 "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
-                "listParameters setParameter selectProgram openPluginEditor closePluginEditor "
+                "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip deleteClip "
-                "setNotes setCCLane inspectCCLane setTempo setLoop play stop seek audition "
+                "setNotes editNotes setCCLane editCCPoints inspectCCLane setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
     }
     if (op == "listPlugins") {
@@ -28,7 +28,7 @@ var Session::inspect(const var& command) {
     if (op == "inspectProject") {
         return object({ { "project", describe(root) }, { "beat", live->position.load() },
                 { "playing", live->playing.load() }, { "loading", busy() }, { "errors", live->errors },
-                { "selected", selected } });
+                { "selected", selected }, { "modified", dirty() } });
     }
     if (op == "readMeters") {
         Array<var> meters;
@@ -62,9 +62,12 @@ var Session::pluginCommand(const var& command) {
     if (op == "inspectPlugin") {
         return object({ { "slotId", id }, { "name", instance->getName() },
                 { "parameters", parameters.size() }, { "programs", instance->getNumPrograms() },
+                { "currentProgram", instance->getCurrentProgram() },
                 { "latency", instance->getLatencySamples() } });
     }
     if (op == "openPluginEditor") {
+        // A native editor may change opaque state without notifying the host.
+        mayHavePluginEdits = true;
         auto& window = windows[id];
         if (!window) {
             window = std::make_unique<EditorWindow>(*instance);
@@ -76,6 +79,13 @@ var Session::pluginCommand(const var& command) {
     if (op == "closePluginEditor") {
         windows.erase(id);
         return id;
+    }
+    if (op == "listPrograms") {
+        StringArray names;
+        for (int i = 0; i < instance->getNumPrograms(); ++i) {
+            names.add(instance->getProgramName(i));
+        }
+        return names;
     }
     if (op == "listParameters") {
         Array<var> result;

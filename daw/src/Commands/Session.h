@@ -16,6 +16,7 @@ public:
     bool busy() const { return pending != nullptr; }
     const juce::String& selection() const { return selected; }
     int revision() const { return version; }
+    bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
 
     Catalog& catalog;
     std::function<void()> changed;
@@ -38,6 +39,8 @@ private:
     Tree root = newProject();
     juce::UndoManager history;
     int version = 0;
+    int savedVersion = 0;
+    bool mayHavePluginEdits = false;
     juce::String selected;
     juce::String job;
     juce::String scanStatus;

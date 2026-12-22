@@ -17,7 +17,7 @@ double endBeat(Tree project);
 Phrase phrase(Tree clip, double tempo);
 juce::var events(const Phrase& sequence);
 juce::Result validate(Tree project);
-juce::Result saveProject(Tree project, const juce::File& file);
+juce::Result saveProject(Tree project, const juce::File& file, const juce::String& selection);
 juce::Result readProject(const juce::File& file, Tree& project);
 
 }

@@ -16,6 +16,7 @@ class Workspace final :
 public:
     explicit Workspace(Session& owner);
     void logEdit(const juce::String& entry);
+    void confirmDiscard(std::function<void()> proceed);
     ~Workspace() override;
 
     void paint(juce::Graphics&) override;

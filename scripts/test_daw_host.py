@@ -56,6 +56,16 @@ def exercise(call, plugin, directory):
     call("batch", commands=[dict(type="setTempo", tempo=145),
                             dict(type="duplicateClip", clipId="bass-line", startBeat=1)], reject=True)
     require(ready()["project"] == original, "Rejected batch leaked an edit")
+    call("batch", commands=[
+        dict(type="editNotes", clipId="lead-line", edits=[dict(index=1, pitch=73)]),
+        dict(type="editCCPoints", clipId="lead-line", edits=[dict(index=0, value=35)]),
+        dict(type="setTempo", tempo=145),
+    ])
+    line = call("inspectClip", clipId="lead-line")
+    require(line["notes"][1]["pitch"] == 73 and line["notes"][1]["beat"] == 1
+            and line["cc"][0]["value"] == 35, "Partial event edit changed timing or wrong values")
+    call("undo")
+    require(ready()["project"] == original, "Event edits leaked into undo state")
     call("splitClip", clipId="lead-line", startBeat=2, newId="second")
     call("undo")
     require(ready()["project"] == original, "Split undo lost clip data")
@@ -63,7 +73,10 @@ def exercise(call, plugin, directory):
     require(call("inspectClip", clipId="second")["offset"] == 2, "Split offset lost")
     call("undo")
     path = directory / "test.amaranthdaw"
+    call("selectClip", clipId="lead-line")
+    require(ready()["modified"], "Missing dirty flag")
     call("saveProject", path=str(path))
+    require(not ready()["modified"], "Save did not clear dirty flag")
     with zipfile.ZipFile(path) as archive:
         states = [name for name in archive.namelist() if name.startswith("states/")]
         require(len(states) == 2 and all(archive.read(name) for name in states), "Missing plugin states")
@@ -79,7 +92,32 @@ def exercise(call, plugin, directory):
         if rate == 48000:
             call("newProject")
             call("openProject", path=str(path))
-            require(ready()["project"] == original, "Project round trip changed the arrangement")
+            reopened = ready()
+            require(reopened["project"] == original and reopened["selected"] == "lead-line",
+                    "Project round trip changed the arrangement or selection")
+    check_missing_plugin(call, path, directory)
+
+
+def check_missing_plugin(call, path, directory):
+    damaged = directory / "missing.amaranthdaw"
+    saved = directory / "recovered.amaranthdaw"
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(damaged, "w") as fixture:
+        manifest = json.loads(source.read("manifest.json"))
+        track = next(t for t in manifest["children"] if t["id"] == "bass")
+        slot = next(s for s in track["children"] if s["kind"] == "instrument")
+        slot["plugin"] = "unavailable"
+        slot.pop("description")
+        fixture.writestr("manifest.json", json.dumps(manifest))
+        states = {s: source.read(s) for s in source.namelist() if s.startswith("states/")}
+        for name, data in states.items():
+            fixture.writestr(name, data)
+    call("openProject", path=str(damaged))
+    status = wait(lambda: call("inspectProject"), lambda data: not data["loading"])
+    require(len(status["errors"]) == 1 and "unavailable" in status["errors"][0], status["errors"])
+    call("saveProject", path=str(saved))
+    with zipfile.ZipFile(saved) as restored:
+        name = next(s for s in states if bytes.fromhex(Path(s).stem).decode() == slot["id"])
+        require(restored.read(name) == states[name], "Missing plugin lost its state")
 
 
 def run_case(plugin, directory):
@@ -87,7 +125,8 @@ def run_case(plugin, directory):
     replies = []
     with tempfile.TemporaryDirectory(prefix="daw-", dir="/tmp") as temp, (directory / "host.log").open("w") as log:
         sock = Path(temp) / "session"
-        host = subprocess.Popen([str(PRODUCTS["daw"].executable), "--agent-session", str(sock), "--headless"],
+        host = subprocess.Popen([str(PRODUCTS["daw"].executable), "--agent-session", str(sock), "--headless",
+                                 "--temporary-catalog"],
                                 cwd=ROOT, stdout=log, stderr=log)
         try:
             wait(lambda: host.poll() is not None or sock.is_socket(), bool)

@@ -28,10 +28,14 @@ static String entryName(Tree slot) {
     return "states/" + String::toHexString(id.toRawUTF8(), id.getNumBytesAsUTF8(), 0) + ".bin";
 }
 
-Result saveProject(Tree project, const File& file) {
+Result saveProject(Tree project, const File& file, const String& selection) {
     TemporaryFile temp(file);
     ZipFile::Builder archive;
-    const String json = JSON::toString(describe(project));
+    auto manifest = describe(project);
+    if (selection.isNotEmpty()) {
+        manifest.getDynamicObject()->setProperty("selectedClip", selection);
+    }
+    const String json = JSON::toString(manifest);
     archive.addEntry(new MemoryInputStream(json.toRawUTF8(), json.getNumBytesAsUTF8(), true),
             5, "manifest.json", Time::getCurrentTime());
     for (auto track : project) {

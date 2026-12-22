@@ -127,10 +127,12 @@ var Session::files(const var& command) {
         }
         if (op == "saveProject") {
             live->capture(root);
-            auto saved = saveProject(root, File(path));
+            auto saved = saveProject(root, File(path), selected);
             if (saved.failed()) {
                 throw saved.getErrorMessage();
             }
+            savedVersion = version;
+            mayHavePluginEdits = false;
             return path;
         }
         auto read = readProject(File(path), next);
@@ -140,7 +142,13 @@ var Session::files(const var& command) {
     }
     live->seek(0, false);
     root = next;
-    selected.clear();
+    selected = root["selectedClip"].toString();
+    root.removeProperty("selectedClip", nullptr);
+    if (!locate(root, selected).hasType("clip")) {
+        selected.clear();
+    }
+    savedVersion = version + 1;
+    mayHavePluginEdits = false;
     history.clearUndoHistory();
     reload();
     publish();
@@ -254,7 +262,7 @@ var Session::execute(const var& command) {
         return {};
     }
     if (op == "openPluginEditor" || op == "closePluginEditor" || op == "setParameter" || op == "selectProgram"
-            || op == "listParameters") {
+            || op == "listPrograms" || op == "listParameters") {
         return pluginCommand(command);
     }
     return apply(command);

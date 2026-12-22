@@ -69,3 +69,17 @@ python3 scripts/daw_low_orbit.py "$work/session"
 This uses two Cycle VST3 instances, three Apple DLS instruments and Apple
 effects. The loop covers bars 9 through 12. Click Render and choose Loop
 with a one-second tail for a nine-second example.
+
+Use `listPrograms` with a trackId or slotId to obtain the names in program
+index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or
+`editCCPoints` to update individual events in the order returned by
+`inspectClip`. Each patch includes its index and only the fields to change.
+
+```json
+{"id":4,"command":{"type":"editNotes","clipId":"riff","edits":[{"index":0,"velocity":110}]}}
+```
+
+The test runner uses a temporary plugin catalog. Each fixture checks that
+unavailable plugins preserve their original binary state on resave.
+Interactive new, open and quit actions prompt before discarding edits.
+Automation commands perform these operations directly.

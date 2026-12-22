@@ -42,9 +42,25 @@ void Workspace::menu(PopupMenu& items, Point<int> at) {
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this));
 }
 
+void Workspace::confirmDiscard(std::function<void()> proceed) {
+    if (!session.dirty()) {
+        proceed();
+        return;
+    }
+    const auto revision = session.revision();
+    AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon, "Discard changes?",
+            "Unsaved changes to " + project.getButtonText() + " will be lost.",
+            "Discard", "Cancel", this, ModalCallbackFunction::create(
+                    [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int ok) {
+        if (safe && ok && safe->session.revision() == revision) {
+            proceed();
+        }
+    }));
+}
+
 void Workspace::projectMenu() {
     PopupMenu items;
-    items.addItem("New project", [this] { simple("newProject"); });
+    items.addItem("New project", [this] { confirmDiscard([this] { simple("newProject"); }); });
     items.addItem("Open...", [this] { choose("openProject"); });
     items.addItem("Save as...", [this] { choose("saveProject"); });
     items.addSeparator();
@@ -137,7 +153,9 @@ void Workspace::filesDropped(const StringArray& files, int, int) {
         scan = send(object({ { "type", "scanPlugins" }, { "path", files[0] } }))["jobId"].toString();
         notice("Scanning plugin...");
     } else {
-        send(object({ { "type", "openProject" }, { "path", files[0] } }));
+        confirmDiscard([this, file = files[0]] {
+            send(object({ { "type", "openProject" }, { "path", file } }));
+        });
     }
 }
 

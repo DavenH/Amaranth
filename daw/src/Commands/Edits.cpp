@@ -66,6 +66,36 @@ static var mergeVisible(Tree clip, const Identifier& key, var input) {
     return merged;
 }
 
+static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoManager& undo) {
+    const auto* edits = cmd["edits"].getArray();
+    if (!edits || edits->isEmpty()) {
+        return Result::fail("Expected event edits");
+    }
+    auto* current = clip[key].getArray();
+    Array<var> updated = current ? *current : Array<var>();
+    for (const auto& patch : *edits) {
+        const auto index = patch["index"];
+        if (!index.isInt() || !isPositiveAndBelow((int) index, updated.size())) {
+            return Result::fail("Invalid event index");
+        }
+        auto event = updated[(int) index].clone();
+        if (!event.isObject()) {
+            return Result::fail("Invalid event");
+        }
+        for (auto& field : patch.getDynamicObject()->getProperties()) {
+            if (field.name != Identifier("index")) {
+                if (!event.hasProperty(field.name) && !(key == Identifier("notes") && field.name == Identifier("velocity"))) {
+                    return Result::fail("Invalid event field");
+                }
+                event.getDynamicObject()->setProperty(field.name, field.value);
+            }
+        }
+        updated.set((int) index, event);
+    }
+    clip.setProperty(key, var(updated), &undo);
+    return Result::ok();
+}
+
 static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& changes) {
     const auto op = action(cmd);
     auto track = clip.getParent();
@@ -95,6 +125,8 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
             copy.setProperty("offset", (double) clip["offset"] + left, nullptr);
         }
         track.appendChild(copy, &undo);
+    } else if ((op == "editNotes" || op == "editCCPoints") && cmd.hasProperty("edits")) {
+        return editEvents(clip, op == "editNotes" ? "notes" : "cc", cmd, undo);
     } else if (op == "setNotes" || op == "editNotes" || op == "setCCLane" || op == "editCCPoints") {
         if (!cmd.hasProperty("notes") && !cmd.hasProperty("cc")) {
             return Result::fail("Expected notes or cc");

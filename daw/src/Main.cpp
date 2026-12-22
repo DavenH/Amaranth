@@ -18,7 +18,7 @@ public:
         setVisible(true);
     }
 
-    void closeButtonPressed() override { JUCEApplicationBase::quit(); }
+    void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
 };
 
 class Application final : public JUCEApplication {
@@ -32,8 +32,13 @@ public:
             finish(Catalog::scanChild(args[1], File(args[2])) ? "" : "No plugin found");
             return;
         }
-        catalog = std::make_unique<Catalog>(File::getSpecialLocation(File::userApplicationDataDirectory)
-                    .getChildFile("Amaranth DAW/plugins.xml"));
+        auto cache = File::getSpecialLocation(File::userApplicationDataDirectory)
+                .getChildFile("Amaranth DAW/plugins.xml");
+        if (args.contains("--temporary-catalog")) {
+            temporaryCatalog = std::make_unique<TemporaryFile>(".xml");
+            cache = temporaryCatalog->getFile();
+        }
+        catalog = std::make_unique<Catalog>(cache);
         if (args[0] == "--probe" && args.size() == 2) {
             probe(args[1]);
             return;
@@ -62,6 +67,14 @@ public:
         }
         if (!window) {
             finish("Usage: --agent-session /path/to/socket");
+        }
+    }
+
+    void systemRequestedQuit() override {
+        if (window) {
+            static_cast<Workspace*>(window->getContentComponent())->confirmDiscard([] { quit(); });
+        } else {
+            quit();
         }
     }
 
@@ -132,6 +145,7 @@ private:
         });
     }
 
+    std::unique_ptr<TemporaryFile> temporaryCatalog;
     std::unique_ptr<Catalog> catalog;
     std::unique_ptr<Session> session;
     std::unique_ptr<MainWindow> window;

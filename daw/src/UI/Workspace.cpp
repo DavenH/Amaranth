@@ -260,7 +260,23 @@ void Workspace::timerCallback() {
             token.clear();
             render.setButtonText("Render");
             if (exporting) {
-                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Render report", JSON::toString(result));
+                const auto report = result["report"];
+                String summary = result["error"];
+                if (result["status"].toString() == "cancelled") {
+                    summary = "Render cancelled";
+                } else if (report.isObject()) {
+                    summary = String((double) report["duration"], 2) + " seconds   /   Peak "
+                            + Decibels::toString(Decibels::gainToDecibels((float) report["peak"]), 1)
+                            + "   /   RMS " + Decibels::toString(Decibels::gainToDecibels((float) report["rms"]), 1)
+                            + "\nClipped samples  " + report["clipped"].toString()
+                            + "     Non-finite samples  " + report["nonFinite"].toString();
+                    if (auto* errors = report["errors"].getArray()) {
+                        for (const auto& error : *errors) {
+                            summary += "\n" + error.toString();
+                        }
+                    }
+                }
+                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Render report", summary);
             } else {
                 notice(result["error"].toString().isEmpty() ? "Plugin added" : result["error"].toString());
             }
