@@ -124,7 +124,8 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         pasteNotes(selection, selection.durationSeconds);
         return true;
     }
-    const bool transpose = vertical && (mods.isCtrlDown() || (!command && mods.isShiftDown()));
+    const bool octave = vertical && mods.isCommandDown();
+    const bool transpose = octave || (vertical && !command && mods.isShiftDown());
     if ((command && !transpose) || (!horizontal && !vertical)) {
         return false;
     }
@@ -139,7 +140,7 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         publish();
         return true;
     }
-    const int semitones = vertical ? sign * (mods.isCtrlDown() ? 12 : 1) : 0;
+    const int semitones = vertical ? sign * (octave ? 12 : 1) : 0;
     if (transpose && selectedNotes.empty()) {
         return moveSelectedNotes(semitones, 0.);
     }

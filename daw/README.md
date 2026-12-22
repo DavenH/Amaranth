@@ -83,7 +83,7 @@ clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 | Shift Left / Right in arrangement | Move selected clip by one sixteenth |
 | Arrows on notes | Move by a sixteenth or semitone. Shift-Left/Right moves by a beat |
 | Shift-Up/Down in piano roll | Transpose selected notes or the entire clip by a semitone |
-| Control-Up/Down in piano roll | Transpose selected notes or the entire clip by an octave |
+| Command-Up/Down in piano roll | Transpose selected notes or the entire clip by an octave |
 | Command-A in piano roll | Select all notes |
 | Command-C, X, V, D | Copy, cut, paste at playhead, duplicate clips or notes |
 | Command-U in arrangement | Make the selected clip unique |

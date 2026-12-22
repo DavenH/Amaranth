@@ -46,7 +46,7 @@ TEST_CASE("Piano roll transposes the score or selected notes without clipping in
         phrase = std::move(next);
         ++changes;
     }, {}, {}, {}, {}, {}, 0., true);
-    const KeyPress octaveUp(KeyPress::upKey, ModifierKeys::ctrlModifier, 0);
+    const KeyPress octaveUp(KeyPress::upKey, ModifierKeys::commandModifier, 0);
     const KeyPress halfStepDown(KeyPress::downKey, ModifierKeys::shiftModifier, 0);
     REQUIRE(editor.keyPressed(octaveUp));
     REQUIRE(editor.keyPressed(halfStepDown));
@@ -56,7 +56,7 @@ TEST_CASE("Piano roll transposes the score or selected notes without clipping in
     const auto event = pointer(editor, { editor.noteGrid().getX() + 2.f, editor.pitchRow(71).getCentreY() });
     editor.mouseDown(event);
     editor.mouseUp(event);
-    REQUIRE(editor.keyPressed(KeyPress(KeyPress::downKey, ModifierKeys::ctrlModifier, 0)));
+    REQUIRE(editor.keyPressed(KeyPress(KeyPress::downKey, ModifierKeys::commandModifier, 0)));
     REQUIRE(editor.keyPressed(KeyPress(KeyPress::upKey, ModifierKeys::shiftModifier, 0)));
     REQUIRE(phrase.notes[0].pitch == 60);
     REQUIRE(phrase.notes[1].pitch == 75);

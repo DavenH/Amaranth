@@ -41,7 +41,7 @@ void Workspace::shortcuts() {
             "Cmd A   Select all notes      Esc   Deselect\n"
             "Arrows   Move notes by grid step or semitone\n"
             "Shift Left / Right   Move selected notes by beat\n"
-            "Shift Up / Down   Semitone      Ctrl Up / Down   Octave\n"
+            "Shift Up / Down   Semitone      Cmd Up / Down   Octave\n"
             "Transpose the selection or all notes if none are selected\n\n"
             "Cmd C / X / V   Copy, cut, paste at playhead\n"
             "Cmd D   Duplicate      Backspace   Delete selection\n"

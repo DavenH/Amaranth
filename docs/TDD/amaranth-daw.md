@@ -78,7 +78,7 @@ The Low Orbit fixture explicitly selects SimpleBass and Plucked. The two
 programs survive project reopen and the live audio device transition.
 
 In fixed-length mode, the piano roll owns note and controller shortcuts.
-Control-Up/Down transposes an octave and Shift-Up/Down a semitone. Apply
+Command-Up/Down transposes an octave and Shift-Up/Down a semitone. Apply
 the interval to selected notes or the whole visible clip, rejecting the
 entire move if any pitch would exceed MIDI bounds. Let the workspace take
 initial keyboard focus so Space works before the first click.
