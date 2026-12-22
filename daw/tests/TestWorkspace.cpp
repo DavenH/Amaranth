@@ -36,6 +36,52 @@ TEST_CASE("DAW piano roll arrow edits, duplication and Backspace stay inside the
     REQUIRE(changes == 4);
 }
 
+TEST_CASE("Piano roll inserts in the clicked cell and resizes by quarter cells", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.durationSeconds = 4.;
+    phrase.notes.push_back({ 60, 90, 0., 0.0625 });
+    int changes = 0;
+    Amaranth::PresetMidiEditor editor(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++changes;
+    }, {}, {}, {}, {}, {}, 0., true);
+    const auto grid = editor.noteGrid();
+    const auto at = [&](float step) {
+        return pointer(editor, { grid.getX() + step * grid.getWidth() / 32.f, editor.pitchRow(60).getCentreY() });
+    };
+    editor.mouseDown(at(0.45f));
+    editor.mouseDrag(at(0.46f));
+    editor.mouseUp(at(0.46f));
+    REQUIRE(changes == 0);
+    editor.mouseDown(at(0.45f));
+    editor.mouseDrag(at(0.7f));
+    editor.mouseUp(at(0.7f));
+    REQUIRE(phrase.notes.front().durationSeconds == 0.09375);
+    editor.mouseDown(at(3.501f));
+    editor.mouseUp(at(3.501f));
+    REQUIRE(phrase.notes.size() == 2);
+    REQUIRE(phrase.notes.back().startSeconds == 0.375);
+}
+
+TEST_CASE("Hover identifies the controller point that will move", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.controls.push_back({ 1, 64, 2. });
+    Amaranth::PresetMidiEditor editor(phrase, [&](Phrase next) { phrase = std::move(next); },
+            {}, {}, {}, {}, {}, 0., true);
+    const auto grid = editor.controlGrid(1);
+    const auto near = pointer(editor, grid.getCentre().translated(5.f, 0.f));
+    editor.mouseMove(near);
+    REQUIRE(editor.getMouseCursor() == MouseCursor::DraggingHandCursor);
+    editor.mouseDown(near);
+    auto moved = near.withNewPosition(grid.getCentre().translated(0.f, 20.f));
+    editor.mouseDrag(moved);
+    editor.mouseUp(moved);
+    REQUIRE(phrase.controls.size() == 1);
+    REQUIRE(phrase.controls.front().value < 64);
+}
+
 TEST_CASE("Clip pinch anchors time and playback leaves manual pan alone", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;
@@ -79,7 +125,9 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
     window.mouseMagnify(at, 2.f);
     window.mouseDown(at);
     REQUIRE(session.audio().position.load() == 24.);
-    window.mouseDown(pointer(window, { 496.f, 52.f }));
+    auto dragged = at.withNewPosition(Point<float>(496.f, 150.f));
+    window.mouseDrag(dragged);
+    window.mouseUp(dragged);
     REQUIRE(session.audio().position.load() == 25.);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
     REQUIRE(session.audio().position.load() == 29.);

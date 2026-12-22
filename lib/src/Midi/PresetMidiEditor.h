@@ -44,6 +44,7 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
+    void mouseExit(const juce::MouseEvent&) override;
     void mouseMove(const juce::MouseEvent& event) override;
     void mouseWheelMove(const juce::MouseEvent& event,
             const juce::MouseWheelDetails& wheel) override;
@@ -87,6 +88,7 @@ private:
     int pitchAt(float y) const;
     double timeAt(float x) const;
     double rawTimeAt(float x) const;
+    double noteTimeAt(float x) const;
     float xForTime(double time) const;
     double visibleDuration() const;
     double durationLimit() const;
@@ -98,6 +100,8 @@ private:
     int timeOffsetLimit(double endSeconds) const;
     int velocityAt(float y) const;
     juce::Range<int> overviewPitches() const;
+    int controlAt(juce::Point<float> point) const;
+    bool resizeZone(int index, float x) const;
     int noteAt(juce::Point<float> point) const;
     int velocityNoteAt(float x) const;
     void scrubPlayback(juce::Point<float> point);
@@ -141,6 +145,7 @@ private:
     int selectedNote { -1 };
     int activeControl { -1 };
     int selectedControl { -1 };
+    int hoveredControl { -1 };
     int auditionPitch { -1 };
     double timeOffsetSteps {};
     double viewSteps = 64.;

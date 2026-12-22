@@ -151,6 +151,12 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area) {
     }
 }
 
+void Workspace::scrub(int x) {
+    const auto beat = beatAt(jlimit(left, timeline.getRight(), x));
+    send(object({ { "type", "seek" }, { "beat", beat } }));
+    repaint(timeline);
+}
+
 void Workspace::mouseDown(const MouseEvent& e) {
     if (isShowing()) {
         grabKeyboardFocus();
@@ -163,7 +169,8 @@ void Workspace::mouseDown(const MouseEvent& e) {
         return;
     }
     if (e.y < header + ruler && e.x >= left) {
-        send(object({ { "type", "seek" }, { "beat", beatAt(e.x) } }));
+        gesture = Gesture::Scrub;
+        scrub(e.x);
         return;
     }
     for (int i = firstRow; i < (int) tracks.size(); ++i) {
@@ -220,6 +227,10 @@ void Workspace::trackDown(Tree track, Area row, const MouseEvent& e) {
 }
 
 void Workspace::mouseDrag(const MouseEvent& e) {
+    if (gesture == Gesture::Scrub) {
+        scrub(e.x);
+        return;
+    }
     if (gesture == Gesture::None) {
         return;
     }

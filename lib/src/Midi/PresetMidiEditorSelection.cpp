@@ -181,7 +181,7 @@ bool PresetMidiEditor::moveSelectedNotes(int semitones, double seconds) {
 
 void PresetMidiEditor::dragSelectedNotes(juce::Point<float> position) {
     int semitones = pitchAt(position.y) - pitchAt(gestureStart.y);
-    double seconds = timeAt(position.x) - timeAt(gestureStart.x);
+    double seconds = noteTimeAt(position.x) - noteTimeAt(gestureStart.x);
     for (const auto& [index, note] : draggedNotes) {
         semitones = juce::jlimit(-note.pitch, 127 - note.pitch, semitones);
         seconds = juce::jlimit(-note.startSeconds,

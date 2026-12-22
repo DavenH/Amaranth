@@ -37,7 +37,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Side, Mixer, Roll };
-    enum class Gesture { None, Move, Left, Right, Pan, Gain };
+    enum class Gesture { None, Scrub, Move, Left, Right, Pan, Gain };
 
     void timerCallback() override;
     void handleAsyncUpdate() override;
@@ -69,6 +69,7 @@ private:
     void meter(juce::Graphics&, Tree track, Area bounds);
     void mixerDown(juce::Point<int> point, bool popup);
     void trackDown(Tree track, Area row, const juce::MouseEvent&);
+    void scrub(int x);
     void finishDrag();
     void setMix(Tree track, const juce::String& key, juce::var value);
     void layoutMixer();

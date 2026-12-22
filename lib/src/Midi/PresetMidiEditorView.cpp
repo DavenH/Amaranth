@@ -129,6 +129,13 @@ double PresetMidiEditor::timeAt(float x) const {
                     std::round(time / gridStep()) * gridStep()) : time;
 }
 
+double PresetMidiEditor::noteTimeAt(float x) const {
+    if (fixedClip && snapButton.getToggleState()) {
+        return std::floor(rawTimeAt(x) / gridStep() + 1.e-8) * gridStep();
+    }
+    return timeAt(x);
+}
+
 double PresetMidiEditor::rawTimeAt(float x) const {
     const auto grid = noteGrid();
     const float proportion = (x - grid.getX()) / grid.getWidth();
@@ -374,7 +381,13 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
         const float x = xForTime(control.timeSeconds);
         const float y = grid.getBottom() - grid.getHeight()
                 * static_cast<float>(control.value) / 127.f;
-        graphics.setColour((int) index == selectedControl
+        if ((int) index == hoveredControl || (int) index == activeControl) {
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.28f));
+            graphics.fillEllipse(x - 7.f, y - 7.f, 14.f, 14.f);
+            graphics.setColour(CanvasChromePalette::text);
+            graphics.drawEllipse(x - 5.f, y - 5.f, 10.f, 10.f, 1.f);
+        }
+        graphics.setColour((int) index == selectedControl || (int) index == hoveredControl
                 ? Colours::white : CanvasChromePalette::patternAutomation);
         graphics.fillEllipse(x - 2.5f, y - 2.5f, 5.f, 5.f);
         graphics.setColour(CanvasChromePalette::dockSurface);
