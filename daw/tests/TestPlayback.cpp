@@ -1,0 +1,291 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "UI/Workspace.h"
+
+namespace {
+using namespace juce;
+using namespace Daw;
+
+// A unit step per active note makes every transition measurable to one sample.
+class Probe final : public AudioPluginInstance {
+public:
+    explicit Probe(const PluginDescription& desc) :
+            AudioPluginInstance(layout(desc.isInstrument)), description(desc) {
+        if (desc.name == "Delay") {
+            setLatencySamples(7);
+        }
+    }
+
+    static BusesProperties layout(bool synth) {
+        BusesProperties buses;
+        if (!synth) {
+            buses.addBus(true, "In", AudioChannelSet::stereo(), true);
+        }
+        buses.addBus(false, "Out", AudioChannelSet::stereo(), true);
+        return buses;
+    }
+
+    void processBlock(AudioBuffer<float>& block, MidiBuffer& midi) override {
+        if (description.isInstrument) {
+            auto it = midi.begin();
+            for (int i = 0; i < block.getNumSamples(); ++i) {
+                while (it != midi.end() && (*it).samplePosition == i) {
+                    auto event = (*it).getMessage();
+                    if (event.isAllNotesOff()) {
+                        held = 0;
+                    } else if (event.isNoteOn()) {
+                        ++held;
+                    } else if (event.isNoteOff() && held > 0) {
+                        --held;
+                    }
+                    ++it;
+                }
+                for (int ch = 0; ch < 2; ++ch) {
+                    block.setSample(ch, i, (float) held);
+                }
+            }
+        } else if (description.name == "Delay") {
+            for (int i = 0; i < block.getNumSamples(); ++i) {
+                for (int ch = 0; ch < 2; ++ch) {
+                    std::swap(block.getWritePointer(ch)[i], delay[ch][cursor]);
+                }
+                cursor = (cursor + 1) % 7;
+            }
+        } else if (description.name == "Double") {
+            block.applyGain(2.f);
+        } else {
+            for (int ch = 0; ch < 2; ++ch) {
+                FloatVectorOperations::add(block.getWritePointer(ch), 1.f, block.getNumSamples());
+            }
+        }
+    }
+
+    void fillInPluginDescription(PluginDescription& desc) const override { desc = description; }
+    const String getName() const override { return description.name; }
+    void prepareToPlay(double, int) override {}
+    void releaseResources() override {}
+    double getTailLengthSeconds() const override { return 0; }
+    bool acceptsMidi() const override { return description.isInstrument; }
+    bool producesMidi() const override { return false; }
+    AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const String&) override {}
+    void getStateInformation(MemoryBlock&) override {}
+    void setStateInformation(const void*, int) override {}
+
+private:
+    const PluginDescription description;
+    int held = 0;
+    int cursor = 0;
+    float delay[2][7] {};
+};
+
+class ProbeFormat final : public AudioPluginFormat {
+public:
+    String getName() const override { return "Probe"; }
+    void findAllTypesForFile(OwnedArray<PluginDescription>&, const String&) override {}
+    bool fileMightContainThisPluginType(const String&) override { return true; }
+    String getNameOfPluginFromIdentifier(const String& id) override { return id; }
+    bool pluginNeedsRescanning(const PluginDescription&) override { return false; }
+    bool doesPluginStillExist(const PluginDescription&) override { return true; }
+    bool canScanForPlugins() const override { return false; }
+    bool isTrivialToScan() const override { return true; }
+    StringArray searchPathsForPlugins(const FileSearchPath&, bool, bool) override { return {}; }
+    FileSearchPath getDefaultLocationsToSearch() override { return {}; }
+    bool requiresUnblockedMessageThreadDuringCreation(const PluginDescription&) const override { return false; }
+    void createPluginInstance(const PluginDescription& desc, double, int, PluginCreationCallback callback) override {
+        callback(std::make_unique<Probe>(desc), {});
+    }
+};
+
+struct Fixture {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache { ".xml" };
+    Catalog catalog { cache.getFile() };
+    Tree project = newProject();
+    std::shared_ptr<Engine> engine;
+
+    Fixture() {
+        catalog.formats.addFormat(new ProbeFormat());
+    }
+
+    Tree append(Tree track, String name) {
+        PluginDescription desc;
+        desc.name = desc.fileOrIdentifier = name;
+        desc.pluginFormatName = "Probe";
+        desc.uniqueId = name.hashCode();
+        desc.isInstrument = name == "Step";
+        catalog.plugins.addType(desc);
+        Tree slot(desc.isInstrument ? "instrument" : "effect",
+                { { "id", Uuid().toString() }, { "plugin", desc.createIdentifierString() } });
+        track.appendChild(slot, nullptr);
+        return slot;
+    }
+
+    Tree track(const String& id, Array<var> notes) {
+        Tree lane("track", { { "id", id } });
+        project.appendChild(lane, nullptr);
+        append(lane, "Step");
+        lane.appendChild(Tree("clip", { { "id", id + "-clip" }, { "startBeat", 0 },
+                { "lengthBeats", 4 }, { "notes", notes } }), nullptr);
+        return lane;
+    }
+
+    void load(int rate = 48000, int block = 128, bool offline = false) {
+        REQUIRE(validate(project).wasOk());
+        engine = std::make_shared<Engine>(rate, block, offline);
+        bool ready = false;
+        engine->load(project, catalog, [&] { ready = true; });
+        for (int i = 0; !ready && i < 100; ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        REQUIRE(ready);
+        REQUIRE(engine->errors.isEmpty());
+        engine->seek(0, true);
+    }
+
+    AudioBuffer<float> process(int size) {
+        AudioBuffer<float> buffer(2, size);
+        engine->process(buffer);
+        return buffer;
+    }
+};
+
+var note(double beat, double duration) {
+    return object({ { "beat", beat }, { "duration", duration }, { "pitch", 48 } });
+}
+
+TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sample offsets", "[daw]") {
+    track("a", { note(0.25, 0.5), note(0.5, 0.5) });
+    load(44100, 127);
+    auto output = process(22051);
+    REQUIRE(output.getSample(0, 5512) == 0.f);
+    REQUIRE(output.getSample(0, 5513) == 1.f);
+    REQUIRE(output.getMagnitude(0, 22051) == 1.f);
+    REQUIRE(output.getSample(0, 22049) == 1.f);
+    REQUIRE(output.getSample(0, 22050) == 0.f);
+    engine->seek(0.8, true);
+    REQUIRE(process(1).getSample(0, 0) == 1.f);
+    project.setProperty("tempo", 60., nullptr);
+    engine->refresh(project, {}, true);
+    engine->seek(0., true);
+    auto slower = process(11026);
+    REQUIRE(slower.getSample(0, 11024) == 0.f);
+    REQUIRE(slower.getSample(0, 11025) == 1.f);
+}
+
+TEST_CASE_METHOD(Fixture, "A loop wraps mid-block without hanging or doubling notes", "[daw]") {
+    track("a", { note(0, 0.125), note(0.25, 1) });
+    project.setProperty("loop", true, nullptr);
+    project.setProperty("loopEnd", 0.5, nullptr);
+    load();
+    engine->seek(0.499, true);
+    auto output = process(3200);
+    REQUIRE(output.getMagnitude(0, 3200) == 1.f);
+    REQUIRE(output.getSample(0, 3023) == 1.f);
+    REQUIRE(output.getSample(0, 3024) == 0.f);
+    engine->seek(0.05, false);
+    REQUIRE(process(128).getMagnitude(0, 128) == 0.f);
+}
+
+TEST_CASE_METHOD(Fixture, "Parallel tracks align with reported insert latency", "[daw]") {
+    auto a = track("a", { note(0, 1.) });
+    append(a, "Delay");
+    track("b", { note(0, 1.) });
+    load(48000, 512, true);
+    auto output = process(256);
+    REQUIRE(engine->latency() == 7);
+    REQUIRE(output.getMagnitude(0, 7) == 0.f);
+    REQUIRE(output.getSample(0, 7) == 2.f);
+}
+
+TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the final mix", "[daw]") {
+    auto a = track("a", { note(0, 1.) });
+    append(a, "Add");
+    auto twice = append(a, "Double");
+    auto b = track("b", { note(0, 1.) });
+    load();
+    REQUIRE(process(64).getSample(0, 0) == 5.f);
+    twice.setProperty("bypass", true, nullptr);
+    a.setProperty("pan", 1., nullptr);
+    engine->refresh(project, {}, false);
+    auto panned = process(64);
+    REQUIRE(panned.getSample(0, 0) == 1.f);
+    REQUIRE(panned.getSample(1, 0) == 3.f);
+    b.setProperty("solo", true, nullptr);
+    engine->refresh(project, {}, false);
+    REQUIRE(process(64).getSample(1, 0) == 1.f);
+    b.setProperty("mute", true, nullptr);
+    engine->refresh(project, {}, false);
+    REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
+}
+
+static var run(Session& session, const var& command) {
+    const auto reply = session.dispatch(command);
+    INFO(reply["message"].toString().toStdString());
+    REQUIRE((bool) reply["ok"]);
+    return reply["data"];
+}
+
+static void waitForGraph(Session& session) {
+    for (int i = 0; session.busy() && i < 100; ++i) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+    }
+    REQUIRE_FALSE(session.busy());
+    REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {
+    auto lane = track("seed", {});
+    auto pluginId = lane.getChildWithName("instrument")["plugin"];
+    Session manual(catalog), scripted(catalog);
+    for (auto* session : { &manual, &scripted }) {
+        run(*session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+        run(*session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", pluginId } }));
+        waitForGraph(*session);
+        run(*session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "phrase" },
+                { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0, 0.25) } } }));
+    }
+    Workspace window(manual);
+    window.setSize(1336, 780);
+    const Point<float> start(206, 110);
+    const auto now = Time::getCurrentTime();
+    MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
+            1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);
+    window.mouseDown(down);
+    auto dragged = down.withNewPosition(start.translated(12, 0));
+    const int revision = manual.revision();
+    window.mouseDrag(dragged);
+    REQUIRE(manual.revision() == revision);
+    window.mouseUp(dragged);
+    REQUIRE(manual.revision() == revision + 1);
+    run(scripted, object({ { "type", "moveClip" }, { "clipId", "phrase" }, { "startBeat", 1.0 } }));
+    const auto query = object({ { "type", "inspectClip" }, { "clipId", "phrase" } });
+    REQUIRE(JSON::toString(run(manual, query)) == JSON::toString(run(scripted, query)));
+    TemporaryFile first(".wav"), second(".wav");
+    const auto bounce = [](Session& session, const File& path) {
+        auto token = run(session, object({ { "type", "renderAudio" }, { "path", path.getFullPathName() },
+                { "endBeat", 1.5 }, { "tailSeconds", 0 } }));
+        var result;
+        for (int i = 0; i < 100; ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+            result = run(session, object({ { "type", "getRenderStatus" }, { "jobId", token["jobId"] } }));
+            if (result["status"].toString() != "running") {
+                break;
+            }
+        }
+        REQUIRE(result["status"].toString() == "done");
+        REQUIRE((double) result["report"]["peak"] == 1.);
+    };
+    bounce(manual, first.getFile());
+    bounce(scripted, second.getFile());
+    REQUIRE(first.getFile().hasIdenticalContentTo(second.getFile()));
+    run(manual, object({ { "type", "undo" } }));
+    REQUIRE((double) run(manual, query)["startBeat"] == 0.);
+}
+
+}

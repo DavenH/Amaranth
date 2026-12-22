@@ -27,6 +27,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## DAW
 
+- `daw/tests/` — Deterministic instrument and insert tests for timing, routing and GUI versus agent audio parity.
+
 - `daw/src/UI/`, `scripts/daw_low_orbit.py` — Arrangement, shared piano roll, mixer and agent-authored demo.
 
 - `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.

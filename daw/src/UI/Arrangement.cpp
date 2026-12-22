@@ -153,7 +153,9 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area) {
 }
 
 void Workspace::mouseDown(const MouseEvent& e) {
-    grabKeyboardFocus();
+    if (isShowing()) {
+        grabKeyboardFocus();
+    }
     if (mixer.contains(e.getPosition())) {
         mixerDown(e.getPosition(), e.mods.isPopupMenu());
         return;
@@ -248,6 +250,10 @@ void Workspace::mouseUp(const MouseEvent&) {
 void Workspace::finishDrag() {
     if (gesture == Gesture::Gain || gesture == Gesture::Pan) {
         setMix(dragging, gesture == Gesture::Gain ? "gain" : "pan", dragValue);
+        return;
+    }
+    if (gesture == Gesture::Move) {
+        send(object({ { "type", "moveClip" }, { "clipId", dragging["id"] }, { "startBeat", dragValue } }));
         return;
     }
     const double start = dragging["startBeat"];

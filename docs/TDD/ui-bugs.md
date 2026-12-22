@@ -1534,3 +1534,9 @@ post-preset updates for two Cycle VST3s. Spectrogram input postEnvCols had a
 NaN at column 10, row 254. Both WAV reports had zero non-finite samples.
 Earlier PluginWindow focus and OpenGLContext.cpp:1154 close assertions stopped
 after detaching panels before editor teardown.
+
+### DAW timeline focus in an offscreen test
+
+Calling Workspace::mouseDown on an offscreen component asserted at
+juce_Component.cpp:2694. Guarded the focus request with isShowing().
+The drag parity test now runs without the assertion.

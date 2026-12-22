@@ -148,3 +148,7 @@ option(BUILD_DAW "Build the standalone Amaranth plugin host" OFF)
 if(BUILD_DAW)
     add_subdirectory(daw)
 endif()
+
+if(BUILD_TESTING)
+    add_subdirectory(daw/tests)
+endif()

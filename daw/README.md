@@ -83,3 +83,11 @@ The test runner uses a temporary plugin catalog. Each fixture checks that
 unavailable plugins preserve their original binary state on resave.
 Interactive new, open and quit actions prompt before discarding edits.
 Automation commands perform these operations directly.
+
+Run deterministic graph and editing checks without third-party plugins.
+
+```sh
+cmake --preset tests
+cmake --build --preset tests --parallel 10 --target AmaranthDaw_tests
+ctest --preset tests -R '^AmaranthDaw_playback$' --output-on-failure
+```
