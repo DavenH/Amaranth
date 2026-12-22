@@ -56,7 +56,6 @@ public:
     bool pasteNotes(const PresetMidiSequence& notes, double startSeconds);
     void clearEvents();
     void setSnapEnabled(bool enabled);
-    void setSurfaceTexture(const juce::Image& image);
     void setNoteColour(juce::Colour colour);
     void retainView(const PresetMidiEditor& previous);
     void setSaveRequest(std::function<void()> callback);
@@ -71,7 +70,6 @@ private:
     const bool fixedClip;
     int visiblePitches;
     juce::Colour noteColour;
-    juce::Image texture;
     static constexpr int laneGap = 4;
     static constexpr int velocityHeight = 48;
     static constexpr int controllerHeight = 76;

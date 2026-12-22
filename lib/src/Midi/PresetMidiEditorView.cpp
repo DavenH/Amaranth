@@ -153,19 +153,8 @@ Range<int> PresetMidiEditor::overviewPitches() const {
     return MidiPatternMiniMap::pitchRange(sequence, 48, 12);
 }
 
-void PresetMidiEditor::setSurfaceTexture(const Image& image) {
-    texture = image;
-    repaint();
-}
-
 void PresetMidiEditor::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::dockSurface);
-    if (texture.isValid()) {
-        Graphics::ScopedSaveState save(graphics);
-        graphics.excludeClipRegion(noteGrid().toNearestInt());
-        graphics.setTiledImageFill(texture, 0, 0, 0.8f);
-        graphics.fillRect(getLocalBounds());
-    }
     if (!fixedClip) {
         paintMiniMap(graphics);
     }
@@ -215,6 +204,11 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
     graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer());
     graphics.setColour(CanvasChromePalette::restingControlSurface);
     graphics.fillRect(keyboard);
+    auto colours = performanceKeys;
+    if (fixedClip) {
+        colours.naturalTop = Colour(0xff8898a7);
+        colours.naturalBottom = Colour(0xff52606e);
+    }
     // Rotate the performance keyboard keys to line up with semitone rows.
     for (bool black : { false, true }) {
         for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
@@ -229,7 +223,7 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
                 Graphics::ScopedSaveState key(graphics);
                 graphics.addTransform(AffineTransform(0.f, 1.f, 0.f, -1.f, 0.f, bottom));
                 paintVectorKey(graphics, { 0.f, 0.f, bottom - top, black ? 48.f : keyboard.getWidth() },
-                        performanceKeys, black, pitch == auditionPitch, false);
+                        colours, black, pitch == auditionPitch, false);
             }
             if (pitch % 12 == 0) {
                 graphics.setColour(CanvasChromePalette::text);
@@ -256,10 +250,6 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
         graphics.fillRect(area);
         graphics.setColour(Colours::white.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
-    }
-    if (texture.isValid()) {
-        graphics.setTiledImageFill(texture, 0, 0, 0.48f);
-        graphics.fillRect(grid);
     }
     for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
         const float x = xForTime(step * gridStep());

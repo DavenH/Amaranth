@@ -86,7 +86,8 @@ only after a successful save or open in a visible session.
 
 The fixed clip editor uses the shared performance keyboard and derives pitch
 range from the available height. Keep the pitch centre when toggling between
-docked and expanded views. Only the instrument slot opens the editor.
+docked and expanded views. The name and launch arrow share a hover target
+below the track name. Mute and solo stack vertically beside the meter.
 The right rail houses roll controls so notes begin directly below the ruler.
 
 Cycle 2 and DAW prompts share an icon-free window and Amaranth button painting.
@@ -95,6 +96,6 @@ to each binary. Cancel gets initial focus for discard. A later revision of
 the document invalidates an outstanding discard confirmation.
 
 A seeded Burnt Alum wash and fine grain are rendered once into a tile per
-workspace. Reuse the tile at a lower opacity under notes and clip previews.
-Texture stays stationary during playback and panning. Keep event marks,
-controls, labels and cursors sharp.
+workspace. Keep the wash on arrangement lanes, track headers and mixer
+strips. Clips, rulers, transport and the piano roll have clean backgrounds.
+Texture stays stationary during playback and panning.

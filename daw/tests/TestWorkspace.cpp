@@ -182,6 +182,19 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     window.mouseMove(pointer(window, { 20.f, 151.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
 
+    window.mouseMove(pointer(window, { 110.f, 128.f }));
+    REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
+    auto press = [&](float y) {
+        auto event = pointer(window, { 144.f, y });
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    press(109.f);
+    REQUIRE((bool) find(session.project(), "a")["mute"]);
+    REQUIRE_FALSE((bool) find(session.project(), "a")["solo"]);
+    press(132.f);
+    REQUIRE((bool) find(session.project(), "a")["solo"]);
+
     auto visibleRows = [&] {
         for (auto* child : window.getChildren()) {
             auto* editor = dynamic_cast<Amaranth::PresetMidiEditor*>(child);

@@ -40,7 +40,7 @@ private:
     enum class Gesture { None, Scrub, Move, Left, Right, Pan, Gain };
 
     static juce::Image makeTexture();
-    void paintTexture(juce::Graphics&, Area, float strength = 1.f) const;
+    void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
@@ -79,7 +79,7 @@ private:
     void layoutMixer();
     juce::Colour colour(Tree track) const;
     Tree selectedTrack() const;
-    Area instrumentBounds(Area row) const;
+    Area instrumentBounds(Tree track, Area row) const;
     Area trackButton(Area row, int index) const;
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;

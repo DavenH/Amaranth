@@ -50,7 +50,7 @@ Artifacts live under `.context/tmp/daw-tests`.
 Run the binary without arguments for a blank arrangement. Click the project
 name for file commands and plugin scans. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
-Click the track name to select it or the outlined instrument slot to open
+Click the track name to select it or the instrument name or ↗ to open
 its editor. Drag the ruler to scrub. Double-click an empty lane to
 create a clip, then drag to move or trim. Hold Option to bypass snapping.
 Use File → Open Recent or the project name menu to reopen one of the last

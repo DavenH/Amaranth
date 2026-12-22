@@ -49,9 +49,9 @@ Image Workspace::makeTexture() {
     return tile;
 }
 
-void Workspace::paintTexture(Graphics& g, Area area, float strength) const {
+void Workspace::paintTexture(Graphics& g, Area area) const {
     Graphics::ScopedSaveState save(g);
-    g.setTiledImageFill(texture, 0, 0, strength);
+    g.setTiledImageFill(texture, 0, 0, 1.f);
     g.fillRect(area);
 }
 
