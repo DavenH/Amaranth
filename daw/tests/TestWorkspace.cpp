@@ -64,6 +64,30 @@ TEST_CASE("Piano roll inserts in the clicked cell and resizes by quarter cells",
     REQUIRE(phrase.notes.back().startSeconds == 0.375);
 }
 
+TEST_CASE("Shrinking an imported note below a quarter cell cannot lengthen it", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.tempoBpm = 120.;
+    phrase.durationSeconds = 4.;
+    phrase.notes.push_back({ 12, 90, 0., 0.015625 });
+    Amaranth::PresetMidiEditor editor(phrase, [&](Phrase next) { phrase = std::move(next); },
+            {}, {}, {}, {}, {}, 0., true);
+    editor.setSize(1074, 455);
+    const auto row = editor.pitchRow(12);
+    REQUIRE(editor.noteGrid().contains(row.getCentre()));
+    auto edge = pointer(editor, { row.getX() + 3.f, row.getCentreY() });
+    auto shorter = edge.withNewPosition(edge.position.translated(-row.getWidth() / 128.f, 0.f));
+    editor.mouseDown(edge);
+    editor.mouseDrag(shorter);
+    editor.mouseUp(shorter);
+    REQUIRE(phrase.notes.front().durationSeconds == 0.015625);
+    auto longer = edge.withNewPosition(edge.position.translated(row.getWidth() / 128.f, 0.f));
+    editor.mouseDown(edge);
+    editor.mouseDrag(longer);
+    editor.mouseUp(longer);
+    REQUIRE(phrase.notes.front().durationSeconds == 0.046875);
+}
+
 TEST_CASE("Hover identifies the controller point that will move", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;

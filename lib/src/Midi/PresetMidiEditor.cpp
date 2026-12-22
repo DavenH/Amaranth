@@ -538,8 +538,9 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
         for (const auto& [index, original] : draggedNotes) {
             auto& resized = sequence.notes[(size_t) index];
             const double maximum = durationLimit() - original.startSeconds;
+            const double minimum = fixedClip ? jmin(tick, original.durationSeconds) : tick;
             resized.durationSeconds = delta == 0. ? original.durationSeconds
-                    : jlimit(jmin(minimumNoteDuration(), maximum), maximum, original.durationSeconds + delta);
+                    : jlimit(jmin(minimum, maximum), maximum, original.durationSeconds + delta);
             extendDurationTo(resized.startSeconds + resized.durationSeconds);
         }
     } else {

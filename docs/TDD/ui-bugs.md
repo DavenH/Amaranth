@@ -1537,8 +1537,9 @@ after detaching panels before editor teardown.
 
 The two-Cycle program restore fixture also logged VisualDsp.cpp:75 twice
 on 2026-12-22 with SimpleBass and Plucked. Both program identities and
-the audio reports passed. The visible Low Orbit session reopened and
-played without this assertion.
+the audio reports passed. A subsequent headless run logged the same check
+at column 336, row 0. Both WAVs had zero non-finite samples. The visible
+debug and release Low Orbit sessions reopened and played without this assertion.
 
 ### DAW timeline focus in an offscreen test
 
