@@ -115,11 +115,12 @@ run this in a fresh, empty agent session.
 python3 scripts/daw_happy_arp.py "$work/session"
 ```
 
-The script reads `cycle-v2/content/midi/happy-arp.mid` and splits the two
-velocity ranges in Plunk into a counterline and lead. Cycle plays Subbass,
-Plucked2 and Plucked on the three tracks. Five four-bar patterns cover all
-32 bars at 130 BPM. Try editing Arp A, then making its fourth clip unique
-to vary the transition into Arp B. Only the generator needs `mido`.
+The script matches the lead in `cycle-v2/content/midi/happy-arp.mid` against
+`happy-sweet.mid`. Plucked plays the full four-bar melody alone four times.
+At bar 17 the lead rises an octave, SimpleBass enters an octave above the
+original bass MIDI, and Plucked2 plays the remaining backing notes.
+Try making the fourth Sweet A clip unique to vary the transition into
+Sweet B. Only the generator needs `mido`.
 
 ### Scripted edits
 

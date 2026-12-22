@@ -11,36 +11,52 @@ from cycle_automation_support.session import Session
 from daw_demo import CYCLE, populate_instruments
 
 SOURCE = ROOT / "cycle-v2/content/midi/happy-arp.mid"
-PRESETS = {"bass": "Subbass", "counter": "Plucked2", "lead": "Plucked"}
+THEME = SOURCE.with_name("happy-sweet.mid")
+PRESETS = {"lead": "Plucked", "bass": "SimpleBass", "backing": "Plucked2"}
 PHRASE_BEATS = 16
+INTRO_PHRASES = 4
+
+
+def track_notes(midi, name):
+    track = next(track for track in midi.tracks if track.name == name)
+    tick = 0
+    held = {}
+    notes = []
+    for event in track:
+        tick += event.time
+        if event.type not in ("note_on", "note_off"):
+            continue
+        key = event.channel, event.note
+        if event.type == "note_on" and event.velocity:
+            held[key] = tick, event.velocity
+        else:
+            start, velocity = held.pop(key)
+            notes.append((start, event.note, tick - start, velocity))
+    if held:
+        raise ValueError(f"Unterminated notes in {name}")
+    return sorted(notes)
 
 
 def voices(midi):
+    theme = mido.MidiFile(THEME)
+    if theme.ticks_per_beat != midi.ticks_per_beat:
+        raise ValueError("Happy Sweet and Happy Arp must use the same tick resolution")
+    span = PHRASE_BEATS * midi.ticks_per_beat
+    entrance = INTRO_PHRASES * span
+    # The later lead is an octave up with different velocities on its quieter notes.
+    melody = {(s, p, d) for s, p, d, _ in track_notes(theme, "Plunk 1")}
     parts = {key: [] for key in PRESETS}
-    for track in midi.tracks:
-        tick = 0
-        held = {}
-        for event in track:
-            tick += event.time
-            if event.type not in ("note_on", "note_off"):
-                continue
-            key = event.channel, event.note
-            if event.type == "note_on" and event.velocity:
-                held[key] = tick, event.velocity
-                continue
-            start, velocity = held.pop(key)
-            # Plunk's two voices overlap in pitch, but the quieter answer tops
-            # out at velocity 84 and the theme starts at 103.
-            if track.name == "Bass":
-                part = "bass"
-            elif track.name == "Plunk":
-                part = "lead" if velocity >= 103 else "counter"
-            else:
-                raise ValueError(f"Unexpected pitched track {track.name}")
-            parts[part].append((start, event.note, tick - start, velocity))
-        if held:
-            raise ValueError(f"Unterminated notes in {track.name}")
-    return {key: sorted(notes) for key, notes in parts.items()}
+    for note in track_notes(midi, "Plunk"):
+        start, pitch, duration, _ = note
+        octave = 12 if start >= entrance else 0
+        if (start % span, pitch - octave, duration) in melody:
+            parts["lead"].append(note)
+        elif start >= entrance:
+            parts["backing"].append(note)
+    if len(parts["lead"]) != 8 * len(melody):
+        raise ValueError("Incomplete Happy Sweet phrase in Happy Arp")
+    parts["bass"] = [(s, p + 12, d, v) for s, p, d, v in track_notes(midi, "Bass") if s >= entrance]
+    return parts
 
 
 def placements(part, notes, ticks):
@@ -51,9 +67,11 @@ def placements(part, notes, ticks):
         clip = f"{part}-{index + 1}"
         phrase = [(s - start, pitch, duration, vel) for s, pitch, duration, vel in notes
                   if start <= s < start + span]
-        # The last bass and counterline releases are one tick early. Keep the
+        if not phrase:
+            continue
+        # The last bass and backing releases are one tick early. Keep the
         # pattern intact and shorten only that placement's playback window.
-        trim = index == 7 and part in ("bass", "counter")
+        trim = index == 7 and part in ("bass", "backing")
         if trim:
             beat, pitch, length, vel = phrase[-1]
             if beat + length != span - 1:
@@ -64,9 +82,9 @@ def placements(part, notes, ticks):
             yield dict(type="duplicateClip", clipId=patterns[signature], newId=clip,
                        startBeat=start / ticks)
         else:
-            title = {"bass": "Pulse", "counter": "Answer", "lead": "Arp"}[part]
-            if part != "bass":
-                title += " " + chr(ord("A") + len(patterns))
+            title = {"bass": "Pulse", "backing": "Answer", "lead": "Sweet"}[part]
+            if part == "lead":
+                title += " B" if patterns else " A"
             patterns[signature] = clip
             events = [dict(beat=s / ticks, pitch=p, duration=d / ticks, velocity=v)
                       for s, p, d, v in phrase]
@@ -83,8 +101,8 @@ def arrangement():
     commands = [dict(type="renameProject", name="Happy Arp"),
                 dict(type="setTempo", tempo=round(mido.tempo2bpm(tempo))),
                 dict(type="setLoop", enabled=False, startBeat=0, endBeat=128)]
-    for part, name, gain, pan in [("bass", "Bass", -6, 0), ("counter", "Counterline", -12, -.16),
-                                  ("lead", "Lead", -8.5, .1)]:
+    for part, name, gain, pan in [("lead", "Lead", -9, 0), ("bass", "Bass", -10, 0),
+                                  ("backing", "Backing", -12, -.16)]:
         commands.extend([dict(type="addTrack", trackId=part, name=name),
                          dict(type="loadInstrument", trackId=part, plugin=CYCLE),
                          dict(type="setTrackGain", trackId=part, gain=gain),

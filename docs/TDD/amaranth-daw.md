@@ -128,6 +128,9 @@ instances. Happy Arp is the four-bar repetition fixture at 130 BPM.
 
 Frame the arrangement on open with a span of 96 to 512 beats. Scroll to
 reveal a duplicate placed beyond the visible region. Happy Arp opens with
-all 32 bars visible. Its 24 clips share five patterns across three tracks.
-After save and reopen, the 828 notes match the source MIDI in pitch,
-velocity and start and end ticks, including the two final local trims.
+all 32 bars visible. Its 16 clips share four patterns across three tracks.
+Match the 46 notes of happy-sweet.mid by onset, pitch and duration. The
+lead plays alone for four repeats. At bar 17 it rises an octave, the
+bass enters 12 semitones above its source, and the 19 additional notes
+per phrase form the backing. Verify 636 notes after reopening, including
+the two local trims on the last releases.
