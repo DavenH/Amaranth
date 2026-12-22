@@ -19,8 +19,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Root And Build
 
-- `CMakeLists.txt` — Root build graph; reuse its platform flags and subproject wiring.
-- `CMakePresets.json` — Canonical configure, build, and test presets; reuse named presets in automation.
+- `CMakeLists.txt`, `CMakePresets.json` — Root build graph, platform flags and canonical build and test presets.
+- `daw/src/Main.cpp`, `daw/src/Hosting/`, `docs/TDD/amaranth-daw.md` — Standalone Amaranth DAW, isolated plugin discovery, editor ownership and implementation gates.
 - `.clang-tidy` — Repository lint policy for handwritten C++; exclude generated JUCE sources.
 - `README.md` — Product overview, dependency setup, builds, tests, and packaging entry point.
 - `AGENTS.md` — Compact always-loaded agent router; keep detailed or conditional guidance elsewhere.

@@ -143,3 +143,8 @@ add_subdirectory(oscillo)
 add_subdirectory(cycle)
 add_subdirectory(cycle-v2)
 add_subdirectory(installer)
+
+option(BUILD_DAW "Build the standalone Amaranth plugin host" OFF)
+if(BUILD_DAW)
+    add_subdirectory(daw)
+endif()

@@ -1,0 +1,25 @@
+get_filename_component(DAW_JUCE_ROOT "${JUCE_MODULES_DIR}" DIRECTORY)
+add_subdirectory("${DAW_JUCE_ROOT}" juce EXCLUDE_FROM_ALL)
+
+juce_add_gui_app(AmaranthDaw
+    PRODUCT_NAME "Amaranth DAW"
+    COMPANY_NAME Amaranth
+    BUNDLE_ID com.amaranth.daw
+    PLUGINHOST_AU ${APPLE})
+juce_generate_juce_header(AmaranthDaw)
+target_compile_definitions(AmaranthDaw PRIVATE
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=$<BOOL:${APPLE}>
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_HOST_CROSS_PLATFORM_UID=1)
+target_link_libraries(AmaranthDaw PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+target_include_directories(AmaranthDaw PRIVATE src ../lib/src)
+target_sources(AmaranthDaw PRIVATE src/Main.cpp src/Hosting/Catalog.cpp)
+
+# The standalone presets select Cycle's plugin-client main. The host owns its own main.
+set_source_files_properties(src/Main.cpp PROPERTIES COMPILE_OPTIONS "-UJucePlugin_Build_Standalone")
+if(APPLE)
+    # Keep the executable's JUCE globals private when loading another JUCE binary.
+    target_link_options(AmaranthDaw PRIVATE "-Wl,-no_exported_symbols")
+endif()
