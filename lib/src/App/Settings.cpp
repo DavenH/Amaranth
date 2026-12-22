@@ -82,7 +82,9 @@ void Settings::readGlobalSettings(XmlElement* settingsDocElem) {
     if (settingsElem != nullptr) {
         for (auto & settingPair : globalSettingsMap) {
             Setting& setting = settingPair.second;
-            setting.value = settingsElem->getIntAttribute(setting.key, setting.value);
+            if (setting.key.isNotEmpty()) {
+                setting.value = settingsElem->getIntAttribute(setting.key, setting.value);
+            }
         }
     }
 }
@@ -93,14 +95,16 @@ void Settings::saveGlobalSettings(XmlElement* pluginElem) {
     for (auto& settingPair : globalSettingsMap) {
         const Setting& setting = settingPair.second;
 
-        settingsElem->setAttribute(setting.key, setting.value);
+        if (setting.key.isNotEmpty()) {
+            settingsElem->setAttribute(setting.key, setting.value);
+        }
     }
 
     std::unique_ptr<XmlElement> settingsDocElem(new XmlElement("SettingsDocument"));
     settingsDocElem->addChildElement(settingsElem);
 
   #if PLUGIN_MODE
-    pluginElem->addChildElement(settingsDocElem.get());
+    pluginElem->addChildElement(settingsDocElem.release());
   #else
 
     if(settingsFile.existsAsFile()) {

@@ -1450,3 +1450,7 @@ Opening build/plugin-debug/cycle/Cycle.vst3 in the DAW scan worker crashed in
 DocumentLibrary::getSize from PluginProcessor::getNumPrograms. The processor
 initialised an empty repository. A separate debug JUCE StringHolder release
 abort on module load disappeared when the macOS host stopped exporting symbols.
+
+State synchronisation then crashed in XmlElement::writeElementAsText. Settings
+gave the plugin a dangling child and attempted to serialize transient settings
+with empty keys (juce_Identifier.cpp:61). Transfer ownership and skip unnamed keys.
