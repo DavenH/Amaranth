@@ -69,3 +69,17 @@ in place and publishes one project change on release.
   crash and hang injection, and broader third-party plugin compatibility
   remain outside the verified cases. See the bug notes for intermittent
   debug diagnostics in CoreMIDI device enumeration and Cycle visual analysis.
+
+## Editing and recall
+
+The DAW restores the current Cycle program by matching preset name, author
+and pack against the loaded document. Serialized edits remain authoritative.
+The Low Orbit fixture explicitly selects SimpleBass and Plucked. The two
+programs survive project reopen and the live audio device transition.
+
+In fixed-length mode, the piano roll owns note and controller shortcuts.
+The workspace handles project commands, clipboard transfer and arrangement
+navigation. Playback repaints the cursor without recentering manual pan.
+Pinch and modified wheel gestures zoom around the pointer. File commands
+share the project menu and native macOS File menu, with recent paths recorded
+only after a successful save or open in a visible session.

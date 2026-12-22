@@ -1535,6 +1535,11 @@ NaN at column 10, row 254. Both WAV reports had zero non-finite samples.
 Earlier PluginWindow focus and OpenGLContext.cpp:1154 close assertions stopped
 after detaching panels before editor teardown.
 
+The two-Cycle program restore fixture also logged VisualDsp.cpp:75 twice
+on 2026-12-22 with SimpleBass and Plucked. Both program identities and
+the audio reports passed. The visible Low Orbit session reopened and
+played without this assertion.
+
 ### DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at

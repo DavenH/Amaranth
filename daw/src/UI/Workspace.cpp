@@ -4,7 +4,10 @@ namespace Daw {
 
 using namespace juce;
 
-Workspace::Workspace(Session& owner) : session(owner) {
+Workspace::Workspace(Session& owner, File recentStore) :
+        session(owner)
+    ,   recentFile(recentStore == File() ? File::getSpecialLocation(File::userApplicationDataDirectory)
+                .getChildFile("Amaranth DAW/recent.txt") : recentStore) {
     style.setColour(TextButton::buttonColourId, Palette::surface);
     style.setColour(TextButton::buttonOnColourId, Palette::areaSelection);
     style.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
@@ -27,8 +30,16 @@ Workspace::Workspace(Session& owner) : session(owner) {
     project.setTooltip("File menu and recent projects");
     zoomIn.onClick = [this] { zoomTimeline(2., 0.5); };
     zoomOut.onClick = [this] { zoomTimeline(0.5, 0.5); };
-    rollIn.onClick = [this] { roll->zoom(2.); };
-    rollOut.onClick = [this] { roll->zoom(0.5); };
+    rollIn.onClick = [this] {
+        if (roll) {
+            roll->zoom(2.);
+        }
+    };
+    rollOut.onClick = [this] {
+        if (roll) {
+            roll->zoom(0.5);
+        }
+    };
     project.onClick = [this] {
         auto items = fileMenu();
         menu(items, project.getBounds().getBottomLeft());
@@ -146,7 +157,10 @@ void Workspace::handleAsyncUpdate() {
 
 void Workspace::bindRoll(Tree clip) {
     const bool restoreFocus = roll && roll->hasKeyboardFocus(true);
-    roll.reset();
+    auto previous = std::move(roll);
+    if (clip != boundClip) {
+        previous.reset();
+    }
     boundId = clip["id"].toString();
     boundClip = clip;
     boundTempo = session.project()["tempo"];
@@ -179,6 +193,9 @@ void Workspace::bindRoll(Tree clip) {
     };
     roll = std::make_unique<Amaranth::PresetMidiEditor>(phrase(clip, boundTempo), commit,
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, 0.0, true);
+    if (previous) {
+        roll->retainView(*previous);
+    }
     addAndMakeVisible(*roll);
     if (restoreFocus && isShowing()) {
         roll->grabKeyboardFocus();
@@ -238,7 +255,7 @@ void Workspace::paint(Graphics& g) {
     const int steps = (int) (session.audio().position.load() * 4);
     const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
     g.setColour(Palette::insetBackground);
-    g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 250.f, 32.f, 4.f);
+    g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
     g.setColour(Palette::focus.brighter(0.5f));
     g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
     g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);

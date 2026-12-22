@@ -15,7 +15,7 @@ class Workspace final :
     ,   private juce::AsyncUpdater
     ,   public juce::FileDragAndDropTarget {
 public:
-    explicit Workspace(Session& owner);
+    explicit Workspace(Session& owner, juce::File recentStore = {});
     juce::PopupMenu fileMenu();
     void logEdit(const juce::String& entry);
     void confirmDiscard(std::function<void()> proceed);
@@ -54,6 +54,8 @@ private:
     void save();
     void newProjectPrompt();
     void stepTrack(int direction);
+    void clipboardAction(int key);
+    void shortcuts();
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at);
     void clipMenu(Tree clip, juce::Point<int> at);
@@ -82,8 +84,9 @@ private:
     Session& session;
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;
-    const juce::File recentFile = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Amaranth DAW/recent.txt");
+    const juce::File recentFile;
+    Phrase copiedNotes;
+    Tree copiedClip;
     Mode mode = Mode::Dock;
     Gesture gesture = Gesture::None;
     juce::String currentTrack;

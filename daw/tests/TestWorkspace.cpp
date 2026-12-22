@@ -129,4 +129,61 @@ TEST_CASE("Every DAW action icon has an accessible title and legible native size
         REQUIRE(PNGImageFormat().writeImageToStream(strip, out));
     }
 }
+
+TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt"), project(".amaranthdaw"), missing(".amaranthdaw");
+    Catalog catalog(cache.getFile());
+    const auto path = project.getFile().getFullPathName();
+    {
+        Session first(catalog);
+        Workspace window(first, recent.getFile());
+        first.dispatch(object({ { "type", "renameProject" }, { "name", "Recent test" } }));
+        REQUIRE((bool) first.dispatch(object({ { "type", "saveProject" }, { "path", path } }))["ok"]);
+        REQUIRE_FALSE((bool) first.dispatch(object({ { "type", "openProject" },
+                { "path", missing.getFile().getFullPathName() } }))["ok"]);
+        REQUIRE(recent.getFile().loadFileAsString() == path);
+    }
+    Session second(catalog);
+    Workspace window(second, recent.getFile());
+    auto menu = window.fileMenu();
+    PopupMenu::MenuItemIterator it(menu, true);
+    while (it.next()) {
+        if (it.getItem().text.startsWith(project.getFile().getFileNameWithoutExtension())) {
+            it.getItem().action();
+            break;
+        }
+    }
+    REQUIRE(second.project()["name"].toString() == "Recent test");
+}
+
+TEST_CASE("Clip clipboard preserves trim and pasted notes keep their beat spacing", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "part" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "offset", 1 } }));
+    Workspace window(session);
+    REQUIRE(window.keyPressed(KeyPress('C', ModifierKeys::commandModifier, 0)));
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
+    REQUIRE(window.keyPressed(KeyPress('V', ModifierKeys::commandModifier, 0)));
+    const auto pasted = locate(session.project(), session.selection());
+    REQUIRE((double) pasted["startBeat"] == 4.);
+    REQUIRE((double) pasted["offset"] == 1.);
+    Phrase notes, destination;
+    notes.tempoBpm = 120.;
+    notes.durationSeconds = 2.;
+    notes.notes = { { 60, 90, 1., 0.25 }, { 62, 82, 1.5, 0.5 } };
+    destination.tempoBpm = 60.;
+    destination.durationSeconds = 4.;
+    Amaranth::PresetMidiEditor editor(destination, [&](Phrase next) { destination = std::move(next); },
+            {}, {}, {}, {}, {}, 0., true);
+    REQUIRE_FALSE(editor.pasteNotes(notes, 3.));
+    REQUIRE(editor.pasteNotes(notes, 1.));
+    REQUIRE(destination.notes.size() == 2);
+    REQUIRE(destination.notes[1].startSeconds == 2.);
+    REQUIRE(destination.notes[1].durationSeconds == 1.);
+}
 }

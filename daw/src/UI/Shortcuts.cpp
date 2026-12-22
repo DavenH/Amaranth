@@ -26,13 +26,70 @@ void Workspace::stepTrack(int direction) {
     send(object({ { "type", "selectClip" }, { "clipId", id } }));
 }
 
+void Workspace::shortcuts() {
+    AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "Keyboard shortcuts",
+            "Space   Play or pause      Enter   Return to start\n"
+            "L   Loop      M   Mute      S   Solo      F   Expand or restore\n"
+            "Tab   Switch between arrangement and piano roll\n"
+            "+ / -   Zoom      Pinch or Cmd-scroll   Zoom at pointer\n\n"
+            "Arrangement\n"
+            "Left / Right   Seek by bar      Up / Down   Select track\n"
+            "Shift Left / Right   Nudge clip      Cmd E   Split\n\n"
+            "Piano roll\n"
+            "Cmd A   Select all notes      Esc   Deselect\n"
+            "Arrows   Move notes by grid step or semitone\n"
+            "Shift Arrows   Move notes by beat or octave\n\n"
+            "Cmd C / X / V   Copy, cut, paste at playhead\n"
+            "Cmd D   Duplicate      Backspace   Delete selection\n"
+            "Cmd Z / Shift Cmd Z   Undo or redo\n"
+            "Cmd N / O / S   New, open, save      Shift Cmd S   Save as\n"
+            "Cmd T   Add track      Cmd R   Render");
+}
+
+void Workspace::clipboardAction(int key) {
+    const bool editing = roll && roll->hasKeyboardFocus(true);
+    if (key == 'V') {
+        const double beat = session.audio().position.load();
+        if (editing && !copiedNotes.empty()) {
+            const double seconds = jmax(0., beat - (double) boundClip["startBeat"]) * 60 / boundTempo;
+            if (!roll->pasteNotes(copiedNotes, seconds)) {
+                notice("Notes do not fit at the playhead");
+            }
+        } else if (copiedClip.isValid() && selectedTrack().isValid()) {
+            send(object({ { "type", "createClip" }, { "trackId", currentTrack },
+                    { "name", copiedClip["name"] }, { "startBeat", beat },
+                    { "lengthBeats", copiedClip["lengthBeats"] }, { "offset", copiedClip.getProperty("offset", 0.) },
+                    { "notes", copiedClip["notes"] }, { "cc", copiedClip["cc"] } }));
+        }
+    } else if (editing) {
+        auto notes = roll->copyNotes();
+        if (!notes.empty()) {
+            copiedNotes = std::move(notes);
+            copiedClip = {};
+            if (key == 'X') {
+                roll->keyPressed(KeyPress(KeyPress::deleteKey));
+            }
+        }
+    } else if (boundClip.isValid()) {
+        copiedClip = boundClip.createCopy();
+        copiedNotes = {};
+        if (key == 'X') {
+            send(object({ { "type", "deleteClip" }, { "clipId", boundId } }));
+        }
+    }
+}
+
 bool Workspace::keyPressed(const KeyPress& key) {
     const auto mods = key.getModifiers();
     const bool cmd = mods.isCommandDown() || mods.isCtrlDown();
     const auto code = key.getKeyCode();
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) code);
     const bool editing = roll && roll->hasKeyboardFocus(true);
-    if (cmd && (letter == 'Z' || letter == 'Y')) {
+    if (code == '?' || key.getTextCharacter() == '?') {
+        shortcuts();
+    } else if (cmd && (letter == 'C' || letter == 'X' || letter == 'V')) {
+        clipboardAction((int) letter);
+    } else if (cmd && (letter == 'Z' || letter == 'Y')) {
         simple(mods.isShiftDown() || letter == 'Y' ? "redo" : "undo");
     } else if (cmd && letter == 'S' && !mods.isShiftDown()) {
         save();

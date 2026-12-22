@@ -654,6 +654,13 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
     return false;
 }
 
+void PresetMidiEditor::retainView(const PresetMidiEditor& previous) {
+    viewSteps = previous.viewSteps;
+    lowestPitch = previous.lowestPitch;
+    timeOffsetSteps = jmin(previous.timeOffsetSteps,
+            jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep());
+}
+
 void PresetMidiEditor::zoom(double factor, double anchor) {
     if (!fixedClip || factor <= 0.) {
         return;

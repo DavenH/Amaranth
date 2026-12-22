@@ -45,6 +45,45 @@ void PresetMidiEditor::updateBoxSelection(juce::Point<float> position) {
     repaint();
 }
 
+PresetMidiSequence PresetMidiEditor::copyNotes() const {
+    PresetMidiSequence result;
+    result.tempoBpm = sequence.tempoBpm;
+    result.durationSeconds = 0.;
+    for (int index : selectedNotes) {
+        const auto& note = sequence.notes[(size_t) index];
+        result.notes.push_back(note);
+        result.durationSeconds = juce::jmax(result.durationSeconds, note.startSeconds + note.durationSeconds);
+    }
+    return result;
+}
+
+bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double startSeconds) {
+    if (copied.notes.empty() || startSeconds < 0.) {
+        return false;
+    }
+    const double ratio = copied.tempoBpm / sequence.tempoBpm;
+    double first = copied.durationSeconds;
+    for (const auto& note : copied.notes) {
+        first = juce::jmin(first, note.startSeconds);
+    }
+    if (startSeconds + (copied.durationSeconds - first) * ratio > durationLimit() + 1.e-9) {
+        return false;
+    }
+    selectNote(-1);
+    selectedControl = -1;
+    velocitySelected = false;
+    for (auto note : copied.notes) {
+        note.startSeconds = startSeconds + (note.startSeconds - first) * ratio;
+        note.durationSeconds *= ratio;
+        selectedNotes.insert((int) sequence.notes.size());
+        sequence.notes.push_back(note);
+    }
+    selectedNote = *selectedNotes.begin();
+    revealPlaybackCursor(startSeconds);
+    publish();
+    return true;
+}
+
 bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
     using namespace juce;
     const int code = key.getKeyCode();
@@ -81,25 +120,8 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         if (selectedNotes.empty()) {
             return true;
         }
-        double begin = durationLimit(), end = 0.;
-        for (int index : selectedNotes) {
-            const auto& note = sequence.notes[(size_t) index];
-            begin = jmin(begin, note.startSeconds);
-            end = jmax(end, note.startSeconds + note.durationSeconds);
-        }
-        if (end + (end - begin) <= durationLimit() + 1.e-9) {
-            const auto indices = selectedNotes;
-            selectNote(-1);
-            for (int index : indices) {
-                auto copy = sequence.notes[(size_t) index];
-                copy.startSeconds += end - begin;
-                selectedNotes.insert((int) sequence.notes.size());
-                sequence.notes.push_back(copy);
-            }
-            selectedNote = *selectedNotes.begin();
-            revealPlaybackCursor(end);
-            publish();
-        }
+        const auto selection = copyNotes();
+        pasteNotes(selection, selection.durationSeconds);
         return true;
     }
     if (command || (!horizontal && !vertical)) {

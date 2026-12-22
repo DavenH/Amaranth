@@ -223,6 +223,9 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         Tree clip("clip", { { "id", changes.id }, { "startBeat", cmd["startBeat"] },
                 { "lengthBeats", cmd["lengthBeats"] }, { "name", cmd.getProperty("name", "Phrase") },
                 { "notes", cmd.getProperty("notes", Array<var>()) }, { "cc", cmd.getProperty("cc", Array<var>()) } });
+        if (cmd.hasProperty("offset")) {
+            clip.setProperty("offset", cmd["offset"], nullptr);
+        }
         track.appendChild(clip, &undo);
         return Result::ok();
     }

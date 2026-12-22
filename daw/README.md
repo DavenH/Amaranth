@@ -52,8 +52,27 @@ name for file commands and plugin scans. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
 Click a populated slot to show its editor. Double-click an empty lane to
 create a clip, then drag to move or trim. Hold Option to bypass snapping.
-Use Space for transport, L for loop, Command-D to duplicate, Command-E to
-split at the playhead, and Escape to return to the docked editor.
+Use File → Open Recent or the project name menu to reopen one of the last
+ten projects. Command-S saves to the current file and Shift-Command-S opens
+Save As. Press **?** for the shortcut reference.
+
+Pinch over the timeline or piano roll to zoom around the pointer. Two-finger
+scroll pans the view. Command-scroll, the magnifier buttons and + / - also
+zoom. Manual navigation stays put during playback.
+
+| Keys | Action |
+| --- | --- |
+| Space, Enter, L | Play or pause, return to start, loop |
+| Tab, F, Escape | Switch editor focus, expand or restore, dismiss selection or return to dock |
+| M, S | Mute or solo selected track |
+| Left / Right, Up / Down in arrangement | Seek by bar, select adjacent track |
+| Shift Left / Right in arrangement | Move selected clip by one sixteenth |
+| Arrows on notes | Move by a sixteenth or semitone. Hold Shift for beats or octaves |
+| Command-A in piano roll | Select all notes |
+| Command-C, X, V, D | Copy, cut, paste at playhead, duplicate clips or notes |
+| Backspace or Delete | Delete the focused selection |
+| Command-E, T, R | Split at playhead, add track, render |
+| Command-Z, Shift-Command-Z | Undo, redo |
 
 ### Low Orbit demo on macOS
 
@@ -66,8 +85,8 @@ work=$(mktemp -d /tmp/daw.XXXXXX)
 python3 scripts/daw_low_orbit.py "$work/session"
 ```
 
-This uses two Cycle VST3 instances, three Apple DLS instruments and Apple
-effects. The loop covers bars 9 through 12. Click Render and choose Loop
+This uses Cycle SimpleBass for the bass and Plucked for the arp, three
+Apple DLS instruments and Apple effects. The loop covers bars 9 through 12. Click Render and choose Loop
 with a one-second tail for a nine-second example.
 
 Use `listPrograms` with a trackId or slotId to obtain the names in program

@@ -120,6 +120,8 @@ PopupMenu Workspace::fileMenu() {
         }
     }
   #endif
+    items.addSeparator();
+    items.addItem("Keyboard shortcuts...", [this] { shortcuts(); });
     return items;
 }
 

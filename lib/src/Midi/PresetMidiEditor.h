@@ -51,6 +51,9 @@ public:
     void zoom(double factor, double anchor = 0.5);
     bool keyPressed(const juce::KeyPress& key) override;
 
+    PresetMidiSequence copyNotes() const;
+    bool pasteNotes(const PresetMidiSequence& notes, double startSeconds);
+    void retainView(const PresetMidiEditor& previous);
     void setSaveRequest(std::function<void()> callback);
     std::function<void()> onSaveRequest;
     std::function<void()> onCloseRequest;
