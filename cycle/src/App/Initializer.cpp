@@ -462,6 +462,8 @@ Initializer::~Initializer() {
   #if ! PLUGIN_MODE
     getObj(SynthAudioSource).allNotesOff();
     getObj(AudioHub).stopAudio();
+  #else
+    freeUIResources();
   #endif
 
     --numInstances;
