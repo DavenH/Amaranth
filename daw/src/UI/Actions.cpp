@@ -182,10 +182,20 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
             });
 }
 
+void Workspace::duplicateClip(const String& id) {
+    const auto result = send(object({ { "type", "duplicateClip" }, { "clipId", id } }));
+    const auto copy = locate(session.project(), result["id"]);
+    if (copy.isValid()) {
+        const double start = copy["startBeat"];
+        const double end = start + (double) copy["lengthBeats"];
+        firstBeat = jlimit(jmin(start, end - span), start, firstBeat);
+    }
+}
+
 void Workspace::clipMenu(Tree clip, Point<int> at) {
     PopupMenu items;
     const auto id = clip["id"];
-    items.addItem("Duplicate", [this, id] { send(object({ { "type", "duplicateClip" }, { "clipId", id } })); });
+    items.addItem("Duplicate", [this, id] { duplicateClip(id); });
     items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
         send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
     });

@@ -125,7 +125,7 @@ bool Workspace::keyPressed(const KeyPress& key) {
         const String property = letter == 'M' ? "mute" : "solo";
         setMix(selectedTrack(), property, !(bool) selectedTrack()[property]);
     } else if (cmd && letter == 'D' && boundClip.isValid()) {
-        send(object({ { "type", "duplicateClip" }, { "clipId", boundId } }));
+        duplicateClip(boundId);
     } else if (cmd && letter == 'U' && boundClip.hasProperty("patternId")) {
         send(object({ { "type", "makeClipUnique" }, { "clipId", boundId } }));
     } else if (cmd && letter == 'E' && boundClip.isValid()) {

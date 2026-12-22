@@ -128,6 +128,14 @@ bool Workspace::snapshot(const File& path) {
 
 void Workspace::handleAsyncUpdate() {
     const auto root = session.project();
+    if (displayedProject != root) {
+        displayedProject = root;
+        firstRow = firstStrip = 0;
+        firstBeat = 0.;
+        span = jlimit(96., 512., endBeat(root));
+        currentTrack.clear();
+        boundId.clear();
+    }
     const auto clip = locate(root, session.selection());
     tracks.clear();
     std::map<String, Preview> old;

@@ -242,6 +242,26 @@ TEST_CASE("Arrangement duplicate links clips and Make Unique detaches the select
     REQUIRE(copy["patternId"] == original["patternId"]);
 }
 
+TEST_CASE("Opening a long arrangement and duplicating its last clip keeps the end visible", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    session.dispatch(object({ { "type", "createClip" }, { "clipId", "last" },
+            { "trackId", "a" }, { "startBeat", 112 }, { "lengthBeats", 16 } }));
+    Workspace window(session);
+    auto rightEdge = [&] {
+        auto event = pointer(window, { (float) window.getWidth() - 1.f, 52.f });
+        window.mouseDown(event);
+        window.mouseUp(event);
+        return session.audio().position.load();
+    };
+    REQUIRE(rightEdge() > 127.);
+    REQUIRE(window.keyPressed(KeyPress('D', ModifierKeys::commandModifier, 0)));
+    REQUIRE(rightEdge() > 143.);
+}
+
 TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

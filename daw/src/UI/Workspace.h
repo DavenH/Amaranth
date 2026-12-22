@@ -65,6 +65,7 @@ private:
     void shortcuts();
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at);
+    void duplicateClip(const juce::String& id);
     void clipMenu(Tree clip, juce::Point<int> at);
     void renderOptions();
     void showActivity();
@@ -118,6 +119,7 @@ private:
     int insertOffset = 0;
     juce::var options;
     Tree dragging;
+    Tree displayedProject;
     Tree boundClip;
     juce::var boundNotes;
     juce::var boundControls;
