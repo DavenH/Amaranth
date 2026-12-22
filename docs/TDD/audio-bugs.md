@@ -1443,3 +1443,10 @@ legacy preset fixtures and the spectral secondary-value expectation). The same
 eight reproduce in the independent b87afb37 binary; evidence:
 .context/output-amplitude/offline-baseline-tests.log. Focused gain and waveform
 regressions pass. No workaround for unrelated baseline failures was added.
+
+### Cycle VST3 discovery
+
+Opening build/plugin-debug/cycle/Cycle.vst3 in the DAW scan worker crashed in
+DocumentLibrary::getSize from PluginProcessor::getNumPrograms. The processor
+initialised an empty repository. A separate debug JUCE StringHolder release
+abort on module load disappeared when the macOS host stopped exporting symbols.

@@ -17,6 +17,7 @@ using std::vector;
 using namespace juce;
 
 class SingletonRepo;
+class SingletonAccessor;
 
 class PluginProcessor :
         public AudioProcessor
@@ -94,6 +95,7 @@ private:
 
     AudioPlayHead::CurrentPositionInfo lastPosInfo;
 
+    std::unique_ptr<SingletonAccessor> initializer;
     Ref<SingletonRepo>   repo;
     Ref<AudioHub>        audioHub;
 

@@ -16,27 +16,13 @@
 #include "../Definitions.h"
 
 
-PluginProcessor::PluginProcessor() :
-        suspendStateRead(false)
-    ,   presetOpenTime(0)
-{
-    // Set up some default values.
-    lastPosInfo.resetToDefault();
-
-    repo = new SingletonRepo();
-    repo->init();
-    repo->setPluginProcessor(this);
-
-    audioHub = &getObj(AudioHub);
-}
-
 PluginProcessor::~PluginProcessor() {
     repo->setPluginProcessor(nullptr);
 }
 
 float PluginProcessor::getParameter(int index) {
     if (isPositiveAndBelow(index, (int) parameters.size())) {
-        parameters[index].getValue();
+        return parameters[index].getValue();
     }
 
     return 0;
@@ -202,10 +188,6 @@ void PluginProcessor::updateLatency() {
 const String PluginProcessor::getName() const {
     return   getObj(AppConstants).getStringAppConstant(Constants::ProductName);
     // return getStrConstant(ProductName);
-}
-
-AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new PluginProcessor();
 }
 
 void PluginProcessor::presetHasLoaded() {
