@@ -217,6 +217,43 @@ TEST_CASE("Every DAW action icon has an accessible title and legible native size
     }
 }
 
+TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revision", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "renameProject" }, { "name", "Low Orbit" } }));
+    Workspace window(session);
+    bool proceeded = false;
+    auto open = [&] {
+        window.confirmDiscard([&] { proceeded = true; });
+        MessageManager::getInstance()->runDispatchLoopUntil(30);
+        auto* alert = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
+        REQUIRE(alert != nullptr);
+        REQUIRE(alert->getAlertType() == MessageBoxIconType::NoIcon);
+        REQUIRE(alert->getButton("Cancel"));
+        REQUIRE(alert->getButton("Discard"));
+        return alert;
+    };
+    auto* first = open();
+    if (auto path = SystemStats::getEnvironmentVariable("DAW_DIALOG_REVIEW", {}); path.isNotEmpty()) {
+        FileOutputStream out { File(path) };
+        auto image = first->createComponentSnapshot(first->getLocalBounds(), true, 2.f);
+        REQUIRE(PNGImageFormat().writeImageToStream(image, out));
+    }
+    static_cast<Component*>(first)->keyPressed(KeyPress(KeyPress::escapeKey));
+    MessageManager::getInstance()->runDispatchLoopUntil(60);
+    REQUIRE_FALSE(proceeded);
+    auto* second = open();
+    session.dispatch(object({ { "type", "renameProject" }, { "name", "New edits" } }));
+    second->triggerButtonClick("Discard");
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    REQUIRE_FALSE(proceeded);
+    open()->triggerButtonClick("Discard");
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    REQUIRE(proceeded);
+}
+
 TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt"), project(".amaranthdaw"), missing(".amaranthdaw");

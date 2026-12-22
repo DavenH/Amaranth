@@ -88,3 +88,8 @@ The fixed clip editor uses the shared performance keyboard and derives pitch
 range from the available height. Keep the pitch centre when toggling between
 docked and expanded views. Only the instrument slot opens the editor.
 The right rail houses roll controls so notes begin directly below the ruler.
+
+Cycle 2 and DAW prompts share an icon-free window and Amaranth button painting.
+The window owns the theme because a plugin host must keep JUCE defaults local
+to each binary. Cancel gets initial focus for discard. A later revision of
+the document invalidates an outstanding discard confirmation.

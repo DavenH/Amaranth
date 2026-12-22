@@ -27,7 +27,7 @@ void Workspace::stepTrack(int direction) {
 }
 
 void Workspace::shortcuts() {
-    AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "Keyboard shortcuts",
+    showReport("Keyboard shortcuts",
             "Space   Play or pause      Enter   Return to start\n"
             "L   Loop      M   Mute      S   Solo      F   Expand or restore\n"
             "Tab   Switch between arrangement and piano roll\n"

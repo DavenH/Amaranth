@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/DialogLookAndFeel.h"
 
 namespace Daw {
 
@@ -42,20 +43,31 @@ void Workspace::menu(PopupMenu& items, Point<int> at) {
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this));
 }
 
+AlertWindow* Workspace::prompt(const String& title, const String& body) {
+    return new Amaranth::StyledAlertWindow(title, body, this, Palette::areaSelection);
+}
+
+void Workspace::showReport(const String& title, const String& body) {
+    auto* dialog = prompt(title, body);
+    dialog->addButton("OK", 1, KeyPress(KeyPress::returnKey), KeyPress(KeyPress::escapeKey));
+    dialog->enterModalState(true, nullptr, true);
+}
+
 void Workspace::confirmDiscard(std::function<void()> proceed) {
     if (!session.dirty()) {
         proceed();
         return;
     }
     const auto revision = session.revision();
-    AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon, "Discard changes?",
-            "Unsaved changes to " + project.getButtonText() + " will be lost.",
-            "Discard", "Cancel", this, ModalCallbackFunction::create(
-                    [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int ok) {
-        if (safe && ok && safe->session.revision() == revision) {
+    auto* dialog = prompt("Discard changes?", "Unsaved changes to " + project.getButtonText() + " will be lost.");
+    dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+    dialog->addButton("Discard", 1);
+    dialog->enterModalState(true, ModalCallbackFunction::create(
+            [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int ok) {
+        if (safe && ok == 1 && safe->session.revision() == revision) {
             proceed();
         }
-    }));
+    }), true);
 }
 
 void Workspace::remember(const File& file) {
@@ -144,14 +156,14 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
     items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
     items.addItem("Rename...", [this, track] {
-        auto* prompt = new AlertWindow("Track name", {}, MessageBoxIconType::NoIcon);
-        prompt->addTextEditor("name", track["name"]);
-        prompt->addButton("Rename", 1, KeyPress(KeyPress::returnKey));
-        prompt->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
-        prompt->enterModalState(true, ModalCallbackFunction::create([safe = SafePointer<Workspace>(this), prompt, track](int ok) {
+        auto* dialog = prompt("Track name", {});
+        dialog->addTextEditor("name", track["name"]);
+        dialog->addButton("Rename", 1, KeyPress(KeyPress::returnKey));
+        dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+        dialog->enterModalState(true, ModalCallbackFunction::create([safe = SafePointer<Workspace>(this), dialog, track](int ok) {
             if (safe && ok) {
                 safe->send(object({ { "type", "renameTrack" }, { "trackId", track["id"] },
-                        { "name", prompt->getTextEditorContents("name") } }));
+                        { "name", dialog->getTextEditorContents("name") } }));
             }
         }), true);
     });
@@ -231,7 +243,7 @@ void Workspace::renderOptions() {
         send(object({ { "type", "cancelRender" }, { "jobId", job } }));
         return;
     }
-    auto* dialog = new AlertWindow("Render stereo WAV", "32-bit float", MessageBoxIconType::NoIcon);
+    auto* dialog = prompt("Render stereo WAV", "32-bit float");
     dialog->addComboBox("range", { "Project", "Loop" }, "Range");
     dialog->addComboBox("rate", { "48000", "44100", "96000" }, "Sample rate");
     dialog->addComboBox("block", { "512", "128", "256", "1024" }, "Block size");

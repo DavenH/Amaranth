@@ -365,7 +365,7 @@ void Workspace::timerCallback() {
                         }
                     }
                 }
-                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Render report", summary);
+                showReport("Render report", summary);
             } else {
                 notice(result["error"].toString().isEmpty() ? "Plugin added" : result["error"].toString());
             }

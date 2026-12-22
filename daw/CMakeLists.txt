@@ -24,6 +24,7 @@ if(APPLE)
 endif()
 
 target_sources(AmaranthDaw PRIVATE
+    ../lib/src/UI/DialogLookAndFeel.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp
     ../lib/src/Midi/PresetMidiEditorView.cpp

@@ -142,7 +142,7 @@ void NodeWorkspace::savePatternCopy(const String& sourceId,
     }
     const auto tag = source->tag;
     const auto tags = source->tags;
-    auto* prompt = new StyledAlertWindow("Save pattern copy",
+    auto* prompt = new Amaranth::StyledAlertWindow("Save pattern copy",
             "Name a new pattern. The original pattern will stay unchanged.",
             getTopLevelComponent());
     prompt->setComponentID("PatternCopy.Prompt");

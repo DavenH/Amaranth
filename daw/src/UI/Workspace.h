@@ -46,6 +46,8 @@ private:
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
+    void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
     void choose(const juce::String& operation);
     void menu(juce::PopupMenu& items, juce::Point<int> at);
