@@ -543,13 +543,13 @@ void PerformanceKeyboardPanel::recordMidiMessage(
         const int note = message.getNoteNumber();
         const double start = recordedNoteStarts[(size_t) note];
         if (start >= 0.0
-                && sequence->notes.size() < PresetMidiSequence::maximumEventsPerLane) {
+                && sequence->canAddNote()) {
             sequence->notes.push_back({ note, recordedVelocities[(size_t) note],
                     start, jmax(0.05, time - start) });
             recordedNoteStarts[(size_t) note] = -1.0;
         }
     } else if (message.isController()
-            && sequence->controls.size() < PresetMidiSequence::maximumEventsPerLane) {
+            && sequence->canAddControl()) {
         sequence->controls.push_back({
                 message.getControllerNumber(), message.getControllerValue(), time });
     }
@@ -573,7 +573,7 @@ void PerformanceKeyboardPanel::stopRecording() {
     for (int note = 0; note < 128; ++note) {
         const double start = recordedNoteStarts[(size_t) note];
         if (start >= 0.0
-                && sequence->notes.size() < PresetMidiSequence::maximumEventsPerLane) {
+                && sequence->canAddNote()) {
             sequence->notes.push_back({ note, recordedVelocities[(size_t) note],
                     start, jmax(0.05, end - start) });
         }

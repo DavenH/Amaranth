@@ -7,6 +7,8 @@
 
 namespace CycleV2 {
 
+static_assert(PresetMidiSequence::maximumPlaybackEvents <= RealtimeMidiEventQueue::capacity);
+
 namespace {
 
 class PatternScheduleSink final : public MidiEventSink {

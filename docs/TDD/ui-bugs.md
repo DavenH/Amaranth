@@ -1,5 +1,12 @@
 # Cycle V2 UI Bug Notes
 
+## P3: Factory preset 24-h has no tags
+
+Run `CycleV2_tests "Factory preset references resolve*"`. At revision
+`002fe744`, `content/presets/24-h.cyclegraph` has an empty
+`presetPresentation.tags` array, so the factory tag check fails. The
+separate `[midi-import]` check passes.
+
 ## P3: Broad modulation bundle fixtures fail before transport startup
 
 The 2026-11-04 initial-controller broad run fails in TestNodeCanvasAuthoring.cpp

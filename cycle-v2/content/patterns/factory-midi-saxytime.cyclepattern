@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "factory-midi-saxytime",
+  "name": "Saxytime",
+  "tag": "Lead",
+  "tags": ["Lead", "Melody"],
+  "sequence": {
+    "durationSeconds": 3.5101744186,
+    "tempoBpm": 172,
+    "notes": [
+      {"pitch": 62, "velocity": 83, "startSeconds": 0.0072674419, "durationSeconds": 0.0363372093},
+      {"pitch": 66, "velocity": 84, "startSeconds": 0.0363372093, "durationSeconds": 0.1744186047},
+      {"pitch": 69, "velocity": 84, "startSeconds": 0.2834302326, "durationSeconds": 0.07267441860000001},
+      {"pitch": 71, "velocity": 55, "startSeconds": 0.4978197674, "durationSeconds": 0.05087209309999996},
+      {"pitch": 72, "velocity": 103, "startSeconds": 0.5414244186, "durationSeconds": 0.07267441860000001},
+      {"pitch": 71, "velocity": 90, "startSeconds": 0.6104651163, "durationSeconds": 0.07994186039999995},
+      {"pitch": 69, "velocity": 59, "startSeconds": 0.6940406977, "durationSeconds": 0.08357558139999999},
+      {"pitch": 73, "velocity": 109, "startSeconds": 0.8902616279, "durationSeconds": 0.07267441860000001},
+      {"pitch": 76, "velocity": 92, "startSeconds": 1.1119186047, "durationSeconds": 0.3161337208999999},
+      {"pitch": 78, "velocity": 95, "startSeconds": 1.4353197674, "durationSeconds": 0.23619186049999996},
+      {"pitch": 81, "velocity": 103, "startSeconds": 1.7005813953, "durationSeconds": 0.04723837210000004},
+      {"pitch": 81, "velocity": 105, "startSeconds": 1.9476744186, "durationSeconds": 0.03270348840000015},
+      {"pitch": 84, "velocity": 95, "startSeconds": 1.976744186, "durationSeconds": 0.2216569768000003},
+      {"pitch": 83, "velocity": 103, "startSeconds": 2.2165697674, "durationSeconds": 0.05087209310000018},
+      {"pitch": 81, "velocity": 79, "startSeconds": 2.3183139535, "durationSeconds": 0.047238372099999815},
+      {"pitch": 83, "velocity": 108, "startSeconds": 2.4345930233, "durationSeconds": 0.2470930231999997},
+      {"pitch": 81, "velocity": 88, "startSeconds": 2.6962209302, "durationSeconds": 0.0545058140000001},
+      {"pitch": 78, "velocity": 116, "startSeconds": 2.8088662791, "durationSeconds": 0.10901162789999974},
+      {"pitch": 76, "velocity": 84, "startSeconds": 2.917877907, "durationSeconds": 0.03997093019999998},
+      {"pitch": 74, "velocity": 84, "startSeconds": 2.9760174419, "durationSeconds": 0.06540697670000029},
+      {"pitch": 72, "velocity": 78, "startSeconds": 3.0377906977, "durationSeconds": 0.06540697669999984},
+      {"pitch": 71, "velocity": 63, "startSeconds": 3.1068313953, "durationSeconds": 0.061773255899999935},
+      {"pitch": 69, "velocity": 60, "startSeconds": 3.1686046512, "durationSeconds": 0.08357558140000032},
+      {"pitch": 67, "velocity": 48, "startSeconds": 3.2449127907, "durationSeconds": 0.06904069770000021},
+      {"pitch": 66, "velocity": 72, "startSeconds": 3.3139534884, "durationSeconds": 0.19622093019999998}
+    ],
+    "controls": []
+  }
+}

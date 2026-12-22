@@ -3,6 +3,7 @@
 #include "Graph/GraphNodeFactory.h"
 #include "Graph/GraphSerializer.h"
 #include "UI/PatternBrowser.h"
+#include "UI/PatternPlaybackSchedule.h"
 #include "UI/NodeCanvasPresentation.h"
 #include "UI/SidebarMediaRow.h"
 #include "Graph/PatternLibrary.h"
@@ -136,6 +137,7 @@ TEST_CASE("Factory preset references resolve through the curated pattern library
     int references = 0;
     for (const auto& file : content.getChildFile("presets").findChildFiles(
             File::findFiles, false, "*.cyclegraph")) {
+        INFO(file.getFileName());
         const var root = JSON::parse(file);
         const auto* object = root.getDynamicObject();
         REQUIRE(object != nullptr);
@@ -158,12 +160,87 @@ TEST_CASE("Factory preset references resolve through the curated pattern library
             REQUIRE_FALSE(record.tags.isEmpty());
             REQUIRE(record.sequence.notes.size() >= 4);
             ++curatedCount;
-        } else {
+        } else if (!record.id.startsWith("factory-midi-")) {
             REQUIRE(referencedIds.contains(record.id));
         }
     }
     REQUIRE(curatedCount == 6);
   #endif
+}
+
+TEST_CASE("Factory MIDI patterns include every playable performance and fit the playback queue",
+        "[cycle-v2][pattern][factory][midi-import]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const File content = File(CYCLE_V2_SOURCE_DIR).getChildFile("content");
+    PatternLibrary library(content.getChildFile("patterns"), {});
+    StringArray midiIds;
+    for (const auto& file : content.getChildFile("midi").findChildFiles(
+            File::findFiles, false, "*.mid")) {
+        INFO(file.getFileName().toStdString());
+        FileInputStream input(file);
+        MidiFile midi;
+        REQUIRE(midi.readFrom(input, false));
+        size_t notes = 0;
+        size_t controls = 0;
+        for (int track = 0; track < midi.getNumTracks(); ++track) {
+            for (const auto* event : *midi.getTrack(track)) {
+                notes += event->message.isNoteOn();
+                controls += event->message.isController();
+            }
+        }
+        const auto id = "factory-midi-" + file.getFileNameWithoutExtension();
+        const auto* pattern = library.find(id);
+        if (notes == 0) {
+            REQUIRE(pattern == nullptr);
+            continue;
+        }
+        REQUIRE(pattern != nullptr);
+        REQUIRE(pattern->factory);
+        REQUIRE_FALSE(pattern->tags.isEmpty());
+        REQUIRE(pattern->sequence.notes.size() == notes);
+        REQUIRE(pattern->sequence.controls.size() == controls);
+        String error;
+        const auto schedule = PatternPlaybackSchedule::expand(pattern->sequence, error);
+        INFO(error.toStdString());
+        REQUIRE(schedule.has_value());
+        size_t scheduledNotes = 0;
+        for (const auto& event : *schedule) {
+            scheduledNotes += event.message.isNoteOn();
+        }
+        REQUIRE(scheduledNotes == notes);
+        midiIds.add(id);
+    }
+    REQUIRE_FALSE(midiIds.isEmpty());
+    for (const auto& record : library.records()) {
+        if (record.id.startsWith("factory-midi-")) {
+            REQUIRE(midiIds.contains(record.id));
+        }
+    }
+  #endif
+}
+
+TEST_CASE("Pattern storage counts both note edges against the MIDI queue",
+        "[cycle-v2][pattern][serialization]") {
+    PresetMidiSequence phrase;
+    phrase.notes.resize(RealtimeMidiEventQueue::capacity / 2 - 1);
+    phrase.controls = {{ 1, 0, 0.0 }, { 2, 0, 0.0 }};
+    const auto roundTrip = [&phrase] {
+        return PresetPresentationCodec::readSequenceJSON(
+                PresetPresentationCodec::writeSequenceJSON(phrase));
+    };
+    REQUIRE(roundTrip().has_value());
+    REQUIRE_FALSE(phrase.canAddNote());
+    REQUIRE_FALSE(phrase.canAddControl());
+    phrase.controls.push_back({ 3, 0, 0.0 });
+    REQUIRE_FALSE(roundTrip().has_value());
+    phrase.controls.clear();
+    phrase.notes.emplace_back();
+    REQUIRE(roundTrip().has_value());
+    phrase.notes.emplace_back();
+    REQUIRE_FALSE(roundTrip().has_value());
+    phrase.notes.clear();
+    phrase.controls.resize(513);
+    REQUIRE_FALSE(roundTrip().has_value());
 }
 
 TEST_CASE("Pattern browser rows show notes and assign their stable ID",
