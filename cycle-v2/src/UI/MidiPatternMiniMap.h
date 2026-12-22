@@ -1,22 +1,8 @@
 #pragma once
 
-#include <JuceHeader.h>
-
 #include "Graph/PresetPresentation.h"
+#include "Midi/MidiPatternMiniMap.h"
 
-namespace CycleV2::MidiPatternMiniMap {
-
-juce::Range<int> pitchRange(
-        const PresetMidiSequence& sequence, int minimumSpan, int margin);
-void paintNotes(
-        juce::Graphics& graphics,
-        const PresetMidiSequence& sequence,
-        juce::Rectangle<float> bounds,
-        juce::Range<int> pitches);
-void paintControls(
-        juce::Graphics& graphics,
-        const PresetMidiSequence& sequence,
-        juce::Rectangle<float> bounds,
-        int controller);
-
+namespace CycleV2 {
+namespace MidiPatternMiniMap = Amaranth::MidiPatternMiniMap;
 }

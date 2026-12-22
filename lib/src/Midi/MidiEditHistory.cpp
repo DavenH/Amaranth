@@ -1,6 +1,6 @@
-#include "Graph/MidiEditHistory.h"
+#include "Midi/MidiEditHistory.h"
 
-namespace CycleV2 {
+namespace Amaranth {
 
 namespace {
 

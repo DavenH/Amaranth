@@ -1,10 +1,10 @@
-#include "UI/PatternControlScheduler.h"
+#include "Midi/PatternControlScheduler.h"
 
 #include <algorithm>
 #include <cmath>
 #include <utility>
 
-namespace CycleV2 {
+namespace Amaranth {
 
 void PatternControlScheduler::reset(
         std::vector<PresetMidiControl> nextPoints,

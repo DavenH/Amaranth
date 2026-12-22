@@ -23,3 +23,13 @@ if(APPLE)
     # Keep the executable's JUCE globals private when loading another JUCE binary.
     target_link_options(AmaranthDaw PRIVATE "-Wl,-no_exported_symbols")
 endif()
+
+target_sources(AmaranthDaw PRIVATE
+    ../lib/src/Midi/PresetMidiEditor.cpp
+    ../lib/src/Midi/PresetMidiEditorSelection.cpp
+    ../lib/src/Midi/PresetMidiEditorView.cpp
+    ../lib/src/Midi/PatternPlaybackSchedule.cpp
+    ../lib/src/Midi/PatternControlScheduler.cpp
+    ../lib/src/Midi/MidiPatternMiniMap.cpp
+    ../lib/src/Midi/MidiEditHistory.cpp
+    ../lib/src/Automation/SessionTransport.cpp)

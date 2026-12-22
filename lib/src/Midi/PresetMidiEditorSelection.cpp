@@ -1,6 +1,6 @@
-#include "UI/PresetMidiEditor.h"
+#include "Midi/PresetMidiEditor.h"
 
-namespace CycleV2 {
+namespace Amaranth {
 
 bool PresetMidiEditor::isNoteSelected(int index) const {
     return selectedNotes.count(index) != 0;

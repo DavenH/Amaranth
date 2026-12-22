@@ -1,6 +1,4 @@
-#include "App/Automation/CycleV2AutomationSessionTransport.h"
-
-#include "App/Automation/CycleV2AutomationProtocol.h"
+#include "Automation/SessionTransport.h"
 
 #include <algorithm>
 #include <atomic>
@@ -18,18 +16,17 @@
 #include <unistd.h>
 #endif
 
-namespace CycleV2 {
+namespace Amaranth {
 
 using namespace juce;
-using namespace AutomationProtocol;
 
-class CycleV2AutomationSessionTransport::Server :
+class SessionTransport::Server :
         public Thread {
 public:
     using RequestHandler = std::function<var(const var&)>;
 
     Server(RequestHandler requestHandler, String targetSocketPath) :
-            Thread("CycleV2AutomationSession")
+            Thread("AutomationSession")
         ,   handleRequest(std::move(requestHandler))
         ,   socketPath(std::move(targetSocketPath)) {
     }
@@ -53,24 +50,24 @@ public:
         sockaddr_un address {};
         const auto path = socketPath.toRawUTF8();
         if (std::strlen(path) >= sizeof(address.sun_path)) {
-            message = "Cycle V2 session socket path is too long";
+            message = "session socket path is too long";
             return false;
         }
         ::unlink(path);
         serverFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
         if (serverFd < 0 || !makeNonblocking(serverFd)) {
-            message = "Could not create Cycle V2 session socket: " + String(std::strerror(errno));
+            message = "Could not create session socket: " + String(std::strerror(errno));
             return false;
         }
         address.sun_family = AF_UNIX;
         std::strcpy(address.sun_path, path);
         if (::bind(serverFd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0
                 || ::listen(serverFd, maximumClients) != 0) {
-            message = "Could not bind/listen Cycle V2 session socket: " + String(std::strerror(errno));
+            message = "Could not bind/listen session socket: " + String(std::strerror(errno));
             return false;
         }
         startThread();
-        message = "Cycle V2 automation session listening: " + socketPath;
+        message = "automation session listening: " + socketPath;
         return true;
       #else
         ignoreUnused(message);
@@ -166,11 +163,11 @@ private:
     };
 
     static var errorResponse(const String& message, const var& request = {}) {
-        var response = makeObject();
-        auto* object = objectFor(response);
+        var response = new DynamicObject();
+        auto* object = response.getDynamicObject();
         object->setProperty("ok", false);
         object->setProperty("message", message);
-        if (const auto* requestObject = objectFor(request)) {
+        if (const auto* requestObject = request.getDynamicObject()) {
             object->setProperty("id", requestObject->getProperty("id"));
         }
         return response;
@@ -204,7 +201,7 @@ private:
                 client.pending.reset();
             } else if (Time::getMillisecondCounterHiRes() - pending.started > 30000) {
                 pending.cancelled.store(true);
-                queueResponse(client, errorResponse("Timed out waiting for Cycle V2 message thread", pending.request));
+                queueResponse(client, errorResponse("Timed out waiting for message thread", pending.request));
                 client.pending.reset();
             }
         }
@@ -227,7 +224,7 @@ private:
                 pending->completed.signal();
             }
         })) {
-            queueResponse(client, errorResponse("Could not dispatch Cycle V2 session request", pending->request));
+            queueResponse(client, errorResponse("Could not dispatch session request", pending->request));
             client.pending.reset();
         }
     }
@@ -283,14 +280,14 @@ private:
     int serverFd { -1 };
 };
 
-CycleV2AutomationSessionTransport::CycleV2AutomationSessionTransport(
+SessionTransport::SessionTransport(
         CommandHandler commandHandler) :
         handleCommand(std::move(commandHandler)) {
 }
 
-CycleV2AutomationSessionTransport::~CycleV2AutomationSessionTransport() = default;
+SessionTransport::~SessionTransport() = default;
 
-bool CycleV2AutomationSessionTransport::start(const String& socketPath, String& message) {
+bool SessionTransport::start(const String& socketPath, String& message) {
     if (server != nullptr) {
         return true;
     }
@@ -306,14 +303,14 @@ bool CycleV2AutomationSessionTransport::start(const String& socketPath, String& 
     return true;
 }
 
-bool CycleV2AutomationSessionTransport::isRunning() const {
+bool SessionTransport::isRunning() const {
     return server != nullptr;
 }
 
-var CycleV2AutomationSessionTransport::handleRequest(
+var SessionTransport::handleRequest(
         const var& request, const CommandHandler& handler) {
-    var response = makeObject();
-    auto* responseObject = objectFor(response);
+    var response = new DynamicObject();
+    auto* responseObject = response.getDynamicObject();
     responseObject->setProperty("ok", false);
     if (request.isVoid()) {
         responseObject->setProperty("message", "Invalid JSON request");
@@ -321,7 +318,7 @@ var CycleV2AutomationSessionTransport::handleRequest(
     }
 
     var command = request;
-    if (const auto* requestObject = objectFor(request)) {
+    if (const auto* requestObject = request.getDynamicObject()) {
         const var id = requestObject->getProperty("id");
         if (!id.isVoid()) {
             responseObject->setProperty("id", id);
@@ -334,9 +331,9 @@ var CycleV2AutomationSessionTransport::handleRequest(
     }
 
     const var result = handler(command);
-    responseObject->setProperty("ok", boolProperty(result, "ok"));
+    responseObject->setProperty("ok", (bool) result.getProperty("ok", false));
     responseObject->setProperty("result", result);
-    if (stringProperty(command, "command") == "quit") {
+    if (command.getProperty("command", {}).toString() == "quit") {
         MessageManager::callAsync([] {
             JUCEApplicationBase::quit();
         });

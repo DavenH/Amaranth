@@ -1,9 +1,9 @@
 #include <algorithm>
 
-#include "UI/MidiPatternMiniMap.h"
-#include "UI/CanvasChromePalette.h"
+#include "Midi/MidiPatternMiniMap.h"
+#include "Midi/CanvasChromePalette.h"
 
-namespace CycleV2::MidiPatternMiniMap {
+namespace Amaranth::MidiPatternMiniMap {
 
 juce::Range<int> pitchRange(
         const PresetMidiSequence& sequence, int minimumSpan, int margin) {

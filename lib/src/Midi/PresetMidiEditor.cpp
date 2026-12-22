@@ -1,10 +1,10 @@
 #include <algorithm>
 #include <cmath>
 
-#include "UI/PresetMidiEditor.h"
-#include "UI/CanvasChromePalette.h"
+#include "Midi/PresetMidiEditor.h"
+#include "Midi/CanvasChromePalette.h"
 
-namespace CycleV2 {
+namespace Amaranth {
 
 using namespace juce;
 
