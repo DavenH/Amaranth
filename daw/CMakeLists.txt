@@ -19,6 +19,7 @@ target_include_directories(AmaranthDaw PRIVATE src ../lib/src)
 # The standalone presets select Cycle's plugin-client main. The host owns its own main.
 set_source_files_properties(src/Main.cpp PROPERTIES COMPILE_OPTIONS "-UJucePlugin_Build_Standalone")
 if(APPLE)
+    target_sources(AmaranthDaw PRIVATE src/UI/Trackpad_mac.mm)
     # Keep the executable's JUCE globals private when loading another JUCE binary.
     target_link_options(AmaranthDaw PRIVATE "-Wl,-no_exported_symbols")
 endif()

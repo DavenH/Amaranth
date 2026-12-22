@@ -80,9 +80,13 @@ programs survive project reopen and the live audio device transition.
 In fixed-length mode, the piano roll owns note and controller shortcuts.
 The workspace handles project commands, clipboard transfer and arrangement
 navigation. Playback repaints the cursor without recentering manual pan.
-Pinch and modified wheel gestures zoom around the pointer. File commands
-share the project menu and native macOS File menu, with recent paths recorded
-only after a successful save or open in a visible session.
+Pitch and time zoom anchor to the pointer. AppKit supplies finger separation
+for detecting the pinch axis. JUCE handles magnification. Lock the axis
+during each pinch, accumulate small scale changes, and retain at least
+24 semitones. The keys and Shift modifier always select pitch zoom.
+
+The project menu and native macOS File menu share file commands. Record
+recent paths only after a successful save or open in a visible session.
 
 The fixed clip editor uses the shared performance keyboard and derives pitch
 range from the available height. Keep the pitch centre when toggling between

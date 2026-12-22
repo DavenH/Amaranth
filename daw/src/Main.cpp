@@ -12,11 +12,13 @@ public:
         setUsingNativeTitleBar(true);
         setResizable(true, false);
         setResizeLimits(980, 660, 5000, 3000);
-        setContentOwned(new Workspace(session), true);
+        auto* workspace = new Workspace(session);
+        setContentOwned(workspace, true);
         const auto screen = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
         centreWithSize(jmin(1392, screen.getWidth() - 40), jmin(872, screen.getHeight() - 70));
         setVisible(true);
       #if JUCE_MAC
+        trackpad.emplace(*getPeer(), workspace->pinchAxis);
         setMacMainMenu(this);
       #endif
     }
@@ -34,6 +36,11 @@ public:
     }
 
     void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
+
+private:
+  #if JUCE_MAC
+    std::optional<Trackpad> trackpad;
+  #endif
 };
 
 class Application final : public JUCEApplication {

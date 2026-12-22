@@ -59,6 +59,7 @@ public:
     void setNoteColour(juce::Colour colour);
     void retainView(const PresetMidiEditor& previous);
     void setSaveRequest(std::function<void()> callback);
+    std::function<bool()> isVerticalPinch;
     std::function<void()> onSaveRequest;
     std::function<void()> onCloseRequest;
 
@@ -76,6 +77,9 @@ private:
     static constexpr int controllerStride = controllerHeight + laneGap;
 
     int lowestPitch() const;
+    void updatePitchRange();
+    void zoomAt(const juce::MouseEvent&, double factor, bool vertical);
+    void zoomPitch(double factor, float y);
     void timerCallback() override;
     void scrollBarMoved(juce::ScrollBar*, double) override;
     juce::Rectangle<float> automationBounds() const;
@@ -146,6 +150,7 @@ private:
     juce::Label tempoValue;
     juce::ScrollBar automationScroll { true };
     int pitchCentre { 66 };
+    double pitchRowHeight = 10.;
     int activeNote { -1 };
     int activeVelocity { -1 };
     int selectedNote { -1 };

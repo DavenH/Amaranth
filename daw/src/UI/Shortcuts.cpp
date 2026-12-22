@@ -36,6 +36,7 @@ void Workspace::shortcuts() {
             "Left / Right   Seek by bar      Up / Down   Select track\n"
             "Shift Left / Right   Nudge clip      Cmd E   Split\n\n"
             "Piano roll\n"
+            "Vertical pinch or Shift-pinch   Zoom in pitch\n"
             "Cmd A   Select all notes      Esc   Deselect\n"
             "Arrows   Move notes by grid step or semitone\n"
             "Shift Arrows   Move notes by beat or octave\n\n"

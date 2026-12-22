@@ -133,6 +133,59 @@ TEST_CASE("Clip pinch anchors time and playback leaves manual pan alone", "[daw]
     REQUIRE(std::abs(seek - 4.) < 0.001);
 }
 
+TEST_CASE("Pitch pinch stays anchored, bounded and independent of time zoom", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.durationSeconds = 16.;
+    phrase.tempoBpm = 120.;
+    double seek = -1.;
+    Amaranth::PresetMidiEditor editor(phrase, {}, {}, {}, {}, {},
+            [&](double time) { seek = time; }, 0., true);
+    PinchAxis axis;
+    editor.isVerticalPinch = [&] { return axis.vertical(); };
+    auto rows = [&] {
+        return roundToInt(editor.noteGrid().getHeight() / editor.pitchRow(60).getHeight());
+    };
+    auto at = pointer(editor, editor.pitchRow(71).getCentre());
+    const auto ruler = pointer(editor, editor.playbackRuler().getCentre());
+    auto middleTime = [&] {
+        editor.mouseDown(ruler);
+        editor.mouseUp(ruler);
+        return seek;
+    };
+    const auto initialRows = rows();
+    const double initialTime = middleTime();
+    axis.observe({ 70.f, 36.f });
+    axis.observe({ -71.f, -49.f });
+    for (int i = 0; i < 50; ++i) {
+        editor.mouseMagnify(at, 1.005f);
+    }
+    REQUIRE(rows() < initialRows);
+    REQUIRE(editor.pitchRow(71).contains(at.position));
+    REQUIRE(middleTime() == initialTime);
+    axis.observe({ 130.f, 40.f });
+    editor.mouseMagnify(at, 100.f);
+    REQUIRE(rows() >= 24);
+    REQUIRE(editor.pitchRow(71).getHeight() <= 23.f);
+    REQUIRE(middleTime() == initialTime);
+    const int enlarged = rows();
+    axis.reset();
+    axis.observe({ 80.f, 25.f });
+    axis.observe({ 96.f, 27.f });
+    editor.mouseMagnify(at.withNewPosition(Point<float> { editor.noteGrid().getX(), at.position.y }), 2.f);
+    REQUIRE(rows() == enlarged);
+    REQUIRE(middleTime() == initialTime / 2.);
+    axis.reset();
+    editor.setSize(1074, 455);
+    REQUIRE(rows() == 24);
+    const auto keys = pointer(editor, { 32.f, editor.noteGrid().getCentreY() });
+    editor.mouseMagnify(keys, 0.01f);
+    REQUIRE(rows() > 40);
+    REQUIRE(editor.pitchRow(60).getHeight() >= 5.9f);
+    editor.mouseMagnify(keys, 100.f);
+    REQUIRE(rows() == 24);
+}
+
 TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect track selection", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

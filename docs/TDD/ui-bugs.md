@@ -1546,3 +1546,10 @@ debug and release Low Orbit sessions reopened and played without this assertion.
 Calling Workspace::mouseDown on an offscreen component asserted at
 juce_Component.cpp:2694. Guarded the focus request with isShowing().
 The drag parity test now runs without the assertion.
+
+### Synthetic macOS touch events
+
+A standalone test harness passed mock touches through NSWindow routing
+and raised an AppKit exception on missing native event fields. Consuming
+the simulated event in a second local monitor after the DAW observer
+verified direction, axis lock, lift and teardown. The release app ran cleanly.

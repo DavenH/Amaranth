@@ -57,9 +57,11 @@ Use File → Open Recent or the project name menu to reopen one of the last
 ten projects. Command-S saves to the current file and Shift-Command-S opens
 Save As. Press **?** for the shortcut reference.
 
-Pinch over the timeline or piano roll to zoom around the pointer. Two-finger
-scroll pans the view. Command-scroll, the magnifier buttons and + / - also
-zoom. Manual navigation stays put during playback. On the right of the roll,
+Pinch horizontally to zoom in time. In the piano roll, pinch vertically or
+pinch over the keys to zoom in pitch. At least two octaves stay visible.
+Shift-pinch and Shift-Command-scroll also zoom in pitch. Two-finger scroll
+pans the view. Command-scroll, the magnifier buttons and + / - zoom in
+time. Manual navigation stays put during playback. On the right of the roll,
 the magnet toggles snap and the eraser clears events. New notes start in the
 clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 

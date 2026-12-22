@@ -3,6 +3,7 @@
 #include "Commands/Session.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
+#include "UI/Trackpad.h"
 #include "Midi/PresetMidiEditor.h"
 
 namespace Daw {
@@ -18,6 +19,8 @@ public:
     void logEdit(const juce::String& entry);
     void confirmDiscard(std::function<void()> proceed);
     ~Workspace() override;
+
+    PinchAxis pinchAxis;
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;

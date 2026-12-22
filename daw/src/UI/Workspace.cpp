@@ -216,6 +216,7 @@ void Workspace::bindRoll(Tree clip) {
     };
     roll = std::make_unique<Amaranth::PresetMidiEditor>(phrase(clip, boundTempo), commit,
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, 0.0, true);
+    roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
     if (previous) {
         roll->retainView(*previous);
     }

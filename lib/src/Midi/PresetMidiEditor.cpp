@@ -155,9 +155,7 @@ void PresetMidiEditor::resized() {
     tempoValue.setBounds(16, 8, 108, 28);
     snapButton.setBounds(148, 8, 116, 28);
     clearButton.setBounds(getWidth() - 80, 8, 64, 28);
-    if (fixedClip && getHeight() > 0) {
-        visiblePitches = jlimit(12, 128, roundToInt(noteGrid().getHeight() / 10.f));
-    }
+    updatePitchRange();
     const auto area = automationBounds();
     const double totalHeight = (double) controllerStride * (double) controllers.size() - laneGap;
     automationScroll.setBounds(getWidth() - 12, roundToInt(area.getY()),
@@ -718,6 +716,8 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
 void PresetMidiEditor::retainView(const PresetMidiEditor& previous) {
     viewSteps = previous.viewSteps;
     pitchCentre = previous.pitchCentre;
+    pitchRowHeight = previous.pitchRowHeight;
+    updatePitchRange();
     timeOffsetSteps = jmin(previous.timeOffsetSteps,
             jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep());
 }
@@ -734,11 +734,48 @@ void PresetMidiEditor::zoom(double factor, double anchor) {
     repaint();
 }
 
+void PresetMidiEditor::updatePitchRange() {
+    if (fixedClip && getHeight() > 0) {
+        visiblePitches = jlimit(24, 128, roundToInt(noteGrid().getHeight() / pitchRowHeight));
+    }
+}
+
+void PresetMidiEditor::zoomPitch(double factor, float y) {
+    if (factor <= 0.) {
+        return;
+    }
+    const auto height = (double) noteGrid().getHeight();
+    const int anchor = pitchAt(y);
+    const int before = visiblePitches;
+    const double minimum = jmax(6., height / 128.);
+    const double maximum = jmax(minimum, jmin(22., height / 24.));
+    const double current = jlimit(minimum, maximum, pitchRowHeight);
+    pitchRowHeight = jlimit(minimum, maximum, current * factor);
+    updatePitchRange();
+    if (before != visiblePitches) {
+        const int first = lowestPitch() + anchor - pitchAt(y);
+        pitchCentre = jlimit(0, 128 - visiblePitches, first) + visiblePitches / 2;
+        verticalWheelRemainder = 0.f;
+        repaint();
+    }
+}
+
 void PresetMidiEditor::mouseMagnify(const MouseEvent& event, float factor) {
-    if (fixedClip) {
-        zoom(factor, (event.position.x - noteGrid().getX()) / noteGrid().getWidth());
-    } else {
+    if (!fixedClip) {
         Component::mouseMagnify(event, factor);
+        return;
+    }
+    if (factor != 1.f) {
+        zoomAt(event, factor, isVerticalPinch && isVerticalPinch());
+    }
+}
+
+void PresetMidiEditor::zoomAt(const MouseEvent& event, double factor, bool vertical) {
+    const auto grid = noteGrid();
+    if (vertical || event.mods.isShiftDown() || event.position.x < grid.getX()) {
+        zoomPitch(factor, event.position.y);
+    } else {
+        zoom(factor, (event.position.x - grid.getX()) / grid.getWidth());
     }
 }
 
@@ -746,7 +783,7 @@ void PresetMidiEditor::mouseWheelMove(
         const MouseEvent& event,
         const MouseWheelDetails& wheel) {
     if (fixedClip && (event.mods.isCommandDown() || event.mods.isCtrlDown())) {
-        mouseMagnify(event, std::exp(wheel.deltaY * 2.f));
+        zoomAt(event, std::exp(wheel.deltaY * 2.f), false);
         return;
     }
     if (automationScroll.isVisible() && automationBounds().contains(event.position)
