@@ -11,8 +11,12 @@ Level::Level() :
                 .withOutput("Output", AudioChannelSet::stereo(), true)) {}
 
 void Level::set(Tree track, bool silenced) {
-    const float gain = silenced || (bool) track["mute"] ? 0.f : Decibels::decibelsToGain((float) track["gain"]);
-    const float pan = track["pan"];
+    muted = silenced || (bool) track["mute"];
+    setMix(track["gain"], track["pan"]);
+}
+
+void Level::setMix(float gainDb, float pan) {
+    const float gain = muted ? 0.f : Decibels::decibelsToGain(gainDb);
     scale[0] = gain * jmin(1.f, 1.f - pan);
     scale[1] = gain * jmin(1.f, 1.f + pan);
 }

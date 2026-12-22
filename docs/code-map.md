@@ -20,19 +20,17 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Root And Build
 
 - `CMakeLists.txt`, `CMakePresets.json` — Root build graph, platform flags and canonical build and test presets.
-- `daw/src/Main.cpp`, `daw/src/Hosting/`, `docs/TDD/amaranth-daw.md` — Standalone Amaranth DAW, isolated plugin discovery, editor ownership and implementation gates.
 - `.clang-tidy` — Repository lint policy for handwritten C++; exclude generated JUCE sources.
 - `README.md` — Product overview, dependency setup, builds, tests, and packaging entry point.
 - `AGENTS.md` — Compact always-loaded agent router; keep detailed or conditional guidance elsewhere.
 
 ## DAW
 
-- `daw/tests/` — Deterministic instrument and insert tests for timing, routing and GUI versus agent audio parity.
-
+- `daw/src/Main.cpp`, `daw/src/Hosting/`, `docs/TDD/amaranth-daw.md` — Standalone host, isolated plugin discovery and editor ownership.
 - `daw/src/UI/`, `scripts/daw_low_orbit.py` — Arrangement, shared piano roll, mixer and agent-authored demo.
-
 - `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.
-- `daw/src/Playback/`, `scripts/test_daw_host.py`, `daw/README.md` — Live graph, schedule, WAV jobs and disposable host fixtures.
+- `daw/src/Playback/`, `daw/tests/` — Live graph, WAV jobs and deterministic timing, routing and editing parity tests.
+- `scripts/test_daw_host.py`, `daw/README.md` — Disposable host fixtures, builds and the DAW automation runbook.
 
 ## Shared Library
 

@@ -1,6 +1,6 @@
 # Amaranth DAW
 
-In Progress
+Implemented and exercised on macOS in Debug
 
 ## Contract
 
@@ -44,6 +44,28 @@ also checks undo, batch rollback and reopening a two-Cycle project at a
 different render rate. See daw/README.md for reproduction.
 
 Keep the compact transport and reserve the bottom edge for MIDI and mixer
-content. Use one visible affordance per action. The remaining verification
-includes timeline boundary cases, deterministic processor alignment, failure
-recovery, and Cycle program selection.
+content. Use one visible affordance per action. The roll constrains edits to
+the clip length and lets the project own undo. A drag updates the mixer level
+in place and publishes one project change on release.
+
+## Verification and constraints
+
+- A deterministic JUCE instrument and inserts in daw/tests exercise overlapping
+  pitches, seek, loop wrap, tempo changes, delay compensation, insert order,
+  bypass, pan, solo, mute and non-destructive trim. A mouse drag and the
+  equivalent agent command produce the same clip data and byte-identical WAVs.
+- Cycle exposed 276 programs from the local factory bank. Selecting a program
+  while stopped and while playing opened the intended preset. Cycle now starts
+  with OohAah in the plugin build. The VST3 parameter count includes MIDI
+  mappings and does not imply that every synth control is automatable.
+- An invalid VST3 scan failed before a successful independent Cycle fixture.
+  A missing instrument survived save with its original binary state. A live
+  plugin runs in process and can still crash its host.
+- The GUI and agent share the same archive service and revision history.
+  Interactive file replacement warns about unsaved edits. Agent file commands
+  are explicit and do not open dialogs. Scanning uses the JUCE known plugin
+  list with a child process per requested candidate.
+- Real-device testing was limited to this Mac. Stress testing dense MIDI,
+  crash and hang injection, and broader third-party plugin compatibility
+  remain outside the verified cases. See the bug notes for intermittent
+  debug diagnostics in CoreMIDI device enumeration and Cycle visual analysis.

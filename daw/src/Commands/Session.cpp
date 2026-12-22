@@ -12,19 +12,24 @@ Session::Session(Catalog& registry) :
 
 Session::~Session() {
     *alive = false;
-    device.removeAudioCallback(&player);
-    player.setSource(nullptr);
-    device.closeAudioDevice();
+    if (device) {
+        device->removeAudioCallback(&player);
+        player.setSource(nullptr);
+        device->closeAudioDevice();
+    }
 }
 
 String Session::startDevice() {
-    if (device.getCurrentAudioDevice()) {
+    if (!device) {
+        device = std::make_unique<AudioDeviceManager>();
+    }
+    if (device->getCurrentAudioDevice()) {
         return {};
     }
-    const auto error = device.initialiseWithDefaultDevices(0, 2);
+    const auto error = device->initialiseWithDefaultDevices(0, 2);
     if (error.isEmpty()) {
         player.setSource(this);
-        device.addAudioCallback(&player);
+        device->addAudioCallback(&player);
     }
     return error;
 }
@@ -49,7 +54,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
 }
 
 void Session::reload() {
-    auto* output = device.getCurrentAudioDevice();
+    auto* output = device ? device->getCurrentAudioDevice() : nullptr;
     pending = std::make_shared<Engine>(output ? output->getCurrentSampleRate() : 48000,
             output ? output->getCurrentBufferSizeSamples() : 512, false);
     pending->load(root, catalog, [this] {

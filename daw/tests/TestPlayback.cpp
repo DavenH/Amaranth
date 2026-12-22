@@ -210,6 +210,9 @@ TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the f
     auto b = track("b", { note(0, 1.) });
     load();
     REQUIRE(process(64).getSample(0, 0) == 5.f);
+    engine->previewMix("a", 0.f, 1.f);
+    REQUIRE(process(64).getSample(0, 0) == 1.f);
+    REQUIRE_FALSE(a.hasProperty("pan"));
     twice.setProperty("bypass", true, nullptr);
     a.setProperty("pan", 1., nullptr);
     engine->refresh(project, {}, false);
@@ -286,6 +289,27 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     REQUIRE(first.getFile().hasIdenticalContentTo(second.getFile()));
     run(manual, object({ { "type", "undo" } }));
     REQUIRE((double) run(manual, query)["startBeat"] == 0.);
+}
+
+TEST_CASE_METHOD(Fixture, "Editing velocity inside a trim preserves both hidden ends", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "clip" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "clip" }, { "startBeat", 1 },
+            { "lengthBeats", 2 }, { "offset", 1 } }));
+    auto clip = locate(session.project(), "clip");
+    auto visible = phrase(clip, 137.);
+    REQUIRE(visible.notes.size() == 1);
+    visible.notes.front().velocity = 66;
+    run(session, object({ { "type", "setNotes" }, { "clipId", "clip" }, { "visibleOnly", true },
+            { "notes", events(visible)["notes"] } }));
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "clip" }, { "startBeat", 0 },
+            { "lengthBeats", 4 }, { "offset", 0 } }));
+    auto restored = phrase(clip, 120.);
+    REQUIRE(restored.notes.size() == 1);
+    REQUIRE(restored.notes.front().durationSeconds == 2.);
+    REQUIRE(restored.notes.front().velocity == 66);
 }
 
 }

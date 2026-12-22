@@ -48,6 +48,12 @@ static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
 static var mergeVisible(Tree clip, const Identifier& key, var input) {
     const double start = clip["offset"];
     const double end = start + (double) clip["lengthBeats"];
+    // A clipped note has two durations. Keep its full source span when the
+    // editor publishes the same visible span after a velocity or lane edit.
+    auto span = [](const var& note, double from, double to) {
+        return std::make_tuple((int) note["pitch"], std::llround(from * 1.e8), std::llround(to * 1.e8));
+    };
+    std::multimap<std::tuple<int, long long, long long>, var> crossing;
     Array<var> merged;
     if (auto* existing = clip[key].getArray()) {
         for (const auto& event : *existing) {
@@ -55,12 +61,24 @@ static var mergeVisible(Tree clip, const Identifier& key, var input) {
             const bool note = event.hasProperty("duration");
             if (note ? beat + (double) event["duration"] <= start || beat >= end : beat < start || beat > end) {
                 merged.add(event);
+            } else if (note && (beat < start || beat + (double) event["duration"] > end)) {
+                const double visibleEnd = jmin(end, beat + (double) event["duration"]);
+                crossing.emplace(span(event, jmax(start, beat), visibleEnd), event);
             }
         }
     }
     for (const auto& event : *input.getArray()) {
         auto shifted = event.clone();
-        shifted.getDynamicObject()->setProperty("beat", start + (double) event["beat"]);
+        const double beat = start + (double) event["beat"];
+        shifted.getDynamicObject()->setProperty("beat", beat);
+        if (!crossing.empty()) {
+            auto match = crossing.find(span(event, beat, beat + (double) event["duration"]));
+            if (match != crossing.end()) {
+                shifted.getDynamicObject()->setProperty("beat", match->second["beat"]);
+                shifted.getDynamicObject()->setProperty("duration", match->second["duration"]);
+                crossing.erase(match);
+            }
+        }
         merged.add(shifted);
     }
     return merged;

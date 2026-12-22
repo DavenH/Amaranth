@@ -1459,3 +1459,11 @@ A restored VST3 sometimes crashed in EnvRasterizer::renderWaveformOnly on the
 first note. The embedded document header overwrote the plugin settings at
 offset zero. Direct document restore also skipped FileManager mesh rebinding.
 Use a separate preset stream and the normal preset load lifecycle.
+
+### DAW startup device discovery
+
+One debug session on 2026-12-22 logged CoreMIDI error 580 and two
+juce_CoreMidi_mac.mm:595 assertions before the first plugin loaded.
+Project reopen and offline render continued. The DAW now creates its audio
+device manager on first live play or audition so editing and offline work do
+not initiate host device discovery. The OS error may recur on a live device.

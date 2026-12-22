@@ -226,6 +226,11 @@ void Workspace::mouseDrag(const MouseEvent& e) {
         double scale = gesture == Gesture::Pan ? 0.01 : 0.2;
         dragValue = original + delta * scale * (e.mods.isShiftDown() ? 0.1 : 1.0);
         dragValue = gesture == Gesture::Pan ? jlimit(-1., 1., dragValue) : jlimit(-60., 6., dragValue);
+        if (dragging.getParent() == session.project()) {
+            session.audio().previewMix(dragging["id"],
+                    gesture == Gesture::Gain ? (float) dragValue : (float) dragging["gain"],
+                    gesture == Gesture::Pan ? (float) dragValue : (float) dragging["pan"]);
+        }
     } else {
         const double step = e.mods.isAltDown() ? 0.001 : 0.25;
         const double delta = beatAt(e.x) - beatAt(e.getMouseDownX());
@@ -239,8 +244,11 @@ void Workspace::mouseDrag(const MouseEvent& e) {
 }
 
 void Workspace::mouseUp(const MouseEvent&) {
-    if (dragValue != original && dragging.isValid()) {
+    if (dragValue != original && dragging.isValid() && dragging.isAChildOf(session.project())) {
         finishDrag();
+    }
+    if ((gesture == Gesture::Gain || gesture == Gesture::Pan) && dragging.getParent() == session.project()) {
+        session.audio().previewMix(dragging["id"], dragging["gain"], dragging["pan"]);
     }
     dragging = {};
     gesture = Gesture::None;

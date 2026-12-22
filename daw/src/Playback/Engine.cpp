@@ -149,6 +149,13 @@ void Engine::capture(Tree root) {
     }
 }
 
+void Engine::previewMix(const String& track, float gainDb, float pan) {
+    auto it = levels.find(track);
+    if (it != levels.end()) {
+        it->second->setMix(gainDb, pan);
+    }
+}
+
 void Engine::audition(const String& track, int pitch) {
     auto it = sources.find(track);
     if (it != sources.end()) {

@@ -96,7 +96,9 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
         g.drawText(title, bounds.reduced(3, 0), Justification::centred);
     };
     const auto synth = track.getChildWithName("instrument");
-    button(s.instrument, master ? "Stereo out" : synth.getProperty("name", "Instrument...").toString(), tint);
+    const bool missing = synth.isValid() && !session.busy() && !session.audio().plugin(synth["id"]);
+    button(s.instrument, master ? "Stereo out" : synth.getProperty("name", "Instrument...").toString(),
+            missing ? Palette::destructive : tint);
     auto list = effects(track);
     int start = jlimit(0, jmax(0, list.size() - s.inserts.getHeight() / 26), insertOffset);
     for (int i = start; i < list.size() && !s.inserts.isEmpty(); ++i) {

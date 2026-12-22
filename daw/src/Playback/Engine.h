@@ -21,6 +21,7 @@ public:
     void capture(Tree root);
     void seek(double beat, bool start);
     void process(juce::AudioBuffer<float>& buffer);
+    void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
     float peak(const juce::String& id, int channel) const;

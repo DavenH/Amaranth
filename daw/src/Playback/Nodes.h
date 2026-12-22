@@ -28,10 +28,12 @@ class Level final : public InternalNode {
 public:
     Level();
     void set(Tree track, bool silenced);
+    void setMix(float gainDb, float pan);
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     std::atomic<float> peak[2] {};
 
 private:
+    bool muted = false;
     std::atomic<float> scale[2] {};
 };
 

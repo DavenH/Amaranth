@@ -46,7 +46,7 @@ private:
     juce::String scanStatus;
     juce::String scanError;
     juce::String scanId;
-    juce::AudioDeviceManager device;
+    std::unique_ptr<juce::AudioDeviceManager> device;
     juce::AudioSourcePlayer player;
     juce::SpinLock lock;
     std::shared_ptr<Engine> live;
