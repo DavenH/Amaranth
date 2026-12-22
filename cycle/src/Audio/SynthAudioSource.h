@@ -150,7 +150,8 @@ public:
     void doAudioThreadUpdates() override;
 
 private:
-    enum { numOctaves = 9 };
+    // FFT and crossfade tables cover powers of two from 8 through MaxCyclePeriod.
+    enum { numOctaves = 10 };
 
     enum
     {

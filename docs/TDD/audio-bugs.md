@@ -1482,3 +1482,15 @@ assertions at CycleBasedVoice.cpp:574. SimpleBass on bass triggered 34
 in beats 64–80 at both 44.1 and 48 kHz. Epiano on the counterline
 triggered 24 in beats 0–16 at 48 kHz. With Subbass, Plucked2 and Plucked
 the full 32 bars rendered at 48 kHz without assertions or clipping.
+
+Cycle's internal 44.1 kHz oscillator needs 2,141 samples per period at
+adjusted note 28. The next power of two is 4,096. The FFT and fade tables
+stopped at 2,048, so a missing map entry selected the eight-sample table.
+Extending both tables through MaxCyclePeriod removed all 34 voice assertions
+in the same passage. The host fixture now renders note 28 with SimpleBass
+soloed to check for actual output.
+
+The supplied terminal trace finished loading BrightLead6c and continued
+logging modulation. It contained no assertion. Live changes to BrightLead6c
+and BrightLead7 kept the transport and master signal active in both sections
+of the revised project. The reported full dropout remains unconfirmed.

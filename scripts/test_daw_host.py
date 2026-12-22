@@ -106,6 +106,15 @@ def exercise(call, plugin, directory):
             for track, index in programs.items():
                 info = call("inspectPlugin", trackId=track)
                 require(info["currentProgram"] == index, f"{track} program lost after reload: {info}")
+    if programs:
+        # MIDI 28 needs Cycle's largest FFT and crossfade tables. Isolate it
+        # so the lead and subsequent bass notes cannot mask a silent voice.
+        call("setSolo", trackId="bass", solo=True)
+        call("editNotes", clipId="bass-line", edits=[dict(index=0, pitch=28)])
+        low = job("renderAudio", "getRenderStatus", path=str(directory / "low.wav"),
+                  sampleRate=48000, startBeat=0, endBeat=0.75, tailSeconds=0)
+        require(low["status"] == "done" and low["report"]["rms"] > 0.001
+                and low["report"]["nonFinite"] == 0, low)
     check_missing_plugin(call, path, directory)
 
 

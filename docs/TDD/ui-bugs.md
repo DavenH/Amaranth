@@ -1541,6 +1541,10 @@ the audio reports passed. A subsequent headless run logged the same check
 at column 336, row 0. Both WAVs had zero non-finite samples. The visible
 debug and release Low Orbit sessions reopened and played without this assertion.
 
+The Happy Arp program-switch checks also hit this spectrogram assertion
+twice. The two-instance host fixture logged it at column 0, row 24.
+The isolated low note and both mix exports had zero non-finite samples.
+
 ### DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at
