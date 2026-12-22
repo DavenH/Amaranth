@@ -40,7 +40,7 @@ def exercise(call, plugin, directory):
 
     scan = job("scanPlugins", "getScanStatus", path=str(plugin))
     require(scan["status"] == "done", scan)
-    commands = []
+    commands = [dict(type="setTrackGain", trackId="master", gain=-9)]
     for track, key in [("bass", 48), ("lead", 67)]:
         commands.extend([
             dict(type="addTrack", trackId=track, name=track.title()),
@@ -94,6 +94,8 @@ def exercise(call, plugin, directory):
         report = result["report"]
         require(report["peak"] > 0 and report["rms"] > 0 and report["nonFinite"] == 0
                 and not report["errors"] and len(report["plugins"]) == 2, report)
+        if programs:
+            require(report["clipped"] == 0, report)
         require(report["duration"] == 2.25 and output.stat().st_size >= 2.25 * 8 * rate, "Short WAV")
         if rate == 48000:
             call("newProject")

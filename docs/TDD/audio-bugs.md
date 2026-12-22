@@ -1467,3 +1467,10 @@ juce_CoreMidi_mac.mm:595 assertions before the first plugin loaded.
 Project reopen and offline render continued. The DAW now creates its audio
 device manager on first live play or audition so editing and offline work do
 not initiate host device discovery. The OS error may recur on a live device.
+
+### Cycle fixture headroom
+
+With SimpleBass and Plucked summed at unity, the two-track test reported
+441 over-range samples at 48 kHz and 415 at 44.1 kHz. The test now sets
+the master to -9 dB and requires zero clipped samples for this preset pair.
+The five-track Low Orbit mix already had independent gain staging.
