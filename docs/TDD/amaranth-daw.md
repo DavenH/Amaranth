@@ -119,3 +119,9 @@ Replace immutable event arrays for the group in one undo transaction after
 merging any visible-only edits. Reuse the track scheduler and preview cache.
 Verify rejection and rollback, undo/redo, round trip, and playback of linked
 instances. Happy Arp is the four-bar repetition fixture at 130 BPM.
+
+Frame the arrangement on open with a span of 96 to 512 beats. Scroll to
+reveal a duplicate placed beyond the visible region. Happy Arp opens with
+all 32 bars visible. Its 24 clips share five patterns across three tracks.
+After save and reopen, the 828 notes match the source MIDI in pitch,
+velocity and start and end ticks, including the two final local trims.

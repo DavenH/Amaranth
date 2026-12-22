@@ -1474,3 +1474,11 @@ With SimpleBass and Plucked summed at unity, the two-track test reported
 441 over-range samples at 48 kHz and 415 at 44.1 kHz. The test now sets
 the master to -9 dB and requires zero clipped samples for this preset pair.
 The five-track Low Orbit mix already had independent gain staging.
+
+### Happy Arp preset checks
+
+Rendering Happy Arp with the debug Cycle VST3 triggered empty srcBuffer
+assertions at CycleBasedVoice.cpp:574. SimpleBass on bass triggered 34
+in beats 64–80 at both 44.1 and 48 kHz. Epiano on the counterline
+triggered 24 in beats 0–16 at 48 kHz. With Subbass, Plucked2 and Plucked
+the full 32 bars rendered at 48 kHz without assertions or clipping.

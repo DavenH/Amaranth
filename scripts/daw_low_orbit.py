@@ -3,12 +3,10 @@
 
 import argparse
 from pathlib import Path
-import time
 
-from cycle_automation_support.profiles import ROOT
 from cycle_automation_support.session import Session
+from daw_demo import CYCLE, populate_instruments
 
-CYCLE = str(ROOT / "build/plugin-debug/cycle/Cycle.vst3")
 DLS = "AudioUnit:Synths/aumu,dls ,appl"
 EQ = "AudioUnit:Effects/aufx,nbeq,appl"
 DELAY = "AudioUnit:Effects/aufx,dely,appl"
@@ -78,33 +76,10 @@ def arrangement():
 
 
 def populate(session):
-    def call(op, **kwargs):
-        return session.command(dict(type=op, **kwargs), timeout=60)["result"]["data"]
-
-    def wait(op, **kwargs):
-        deadline = time.monotonic() + 120
-        while time.monotonic() < deadline:
-            state = call(op, **kwargs)
-            if not state.get("loading") and state.get("status") != "running":
-                if state.get("error") or state.get("errors"):
-                    raise RuntimeError(state.get("error") or state.get("errors"))
-                return
-            time.sleep(.2)
-        raise TimeoutError(op)
-
-    if len(call("inspectProject")["project"]["children"]) > 1:
-        raise ValueError("Low Orbit needs an empty project")
-    known = {p["path"] for p in call("listPlugins")["plugins"]}
-    for path in [CYCLE, DLS, EQ, DELAY, LIMITER, ROOM]:
-        if path not in known:
-            wait("getScanStatus", **call("scanPlugins", path=path))
-    call("batch", commands=arrangement())
-    wait("inspectProject")
-    for track, name in [("bass", "SimpleBass"), ("arp", "Plucked")]:
-        programs = call("listPrograms", trackId=track)
-        call("selectProgram", trackId=track, index=programs.index(name))
-    call("selectClip", clipId="bass-8")
-    call("seek", beat=38)
+    populate_instruments(session, arrangement(), [CYCLE, DLS, EQ, DELAY, LIMITER, ROOM],
+                         {"bass": "SimpleBass", "arp": "Plucked"})
+    session.command(dict(type="selectClip", clipId="bass-8"))
+    session.command(dict(type="seek", beat=38))
 
 
 if __name__ == "__main__":

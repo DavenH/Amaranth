@@ -83,6 +83,7 @@ clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 | Arrows on notes | Move by a sixteenth or semitone. Hold Shift for beats or octaves |
 | Command-A in piano roll | Select all notes |
 | Command-C, X, V, D | Copy, cut, paste at playhead, duplicate clips or notes |
+| Command-U in arrangement | Make the selected clip unique |
 | Backspace or Delete | Delete the focused selection |
 | Command-E, T, R | Split at playhead, add track, render |
 | Command-Z, Shift-Command-Z | Undo, redo |
@@ -102,6 +103,27 @@ This uses Cycle SimpleBass for the bass and Plucked for the arp, three
 Apple DLS instruments and Apple effects. The loop covers bars 9 through 12. Click Render and choose Loop
 with a one-second tail for a nine-second example.
 
+### Happy Arp demo
+
+With Cycle built as above and `mido` installed in your Python environment,
+run this in a fresh, empty agent session.
+
+```sh
+python3 scripts/daw_happy_arp.py "$work/session"
+```
+
+The script reads `cycle-v2/content/midi/happy-arp.mid` and splits the two
+velocity ranges in Plunk into a counterline and lead. Cycle plays Subbass,
+Plucked2 and Plucked on the three tracks. Five four-bar patterns cover all
+32 bars at 130 BPM. Try editing Arp A, then making its fourth clip unique
+to vary the transition into Arp B. Only the generator needs `mido`.
+
+### Scripted edits
+
+Use `duplicateClip` with `clipId` and optional `newId` and `startBeat`.
+Linked clips returned by `inspectClip` have a common `patternId`. Send
+`makeClipUnique` with `clipId` to detach. No pattern assignment is needed.
+
 Use `listPrograms` with a trackId or slotId to obtain the names in program
 index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or
 `editCCPoints` to update individual events in the order returned by
@@ -110,6 +132,8 @@ index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or
 ```json
 {"id":4,"command":{"type":"editNotes","clipId":"riff","edits":[{"index":0,"velocity":110}]}}
 ```
+
+### Tests
 
 The test runner uses a temporary plugin catalog. Each fixture checks that
 unavailable plugins preserve their original binary state on resave.
@@ -123,7 +147,3 @@ cmake --preset tests
 cmake --build --preset tests --parallel 10 --target AmaranthDaw_tests
 ctest --preset tests -R '^AmaranthDaw_playback$' --output-on-failure
 ```
-
-Use `duplicateClip` with `clipId` and optional `newId` and `startBeat`.
-Linked clips returned by `inspectClip` have a common `patternId`. Send
-`makeClipUnique` with `clipId` to detach. No pattern assignment is needed.
