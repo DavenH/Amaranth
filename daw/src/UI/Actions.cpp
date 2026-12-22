@@ -97,10 +97,20 @@ PopupMenu Workspace::fileMenu() {
     items.addItem("Open...", [this] { choose("openProject"); });
     PopupMenu list;
     recent.removeNonExistentFiles();
+    StringArray names, filenames;
+    for (int i = 0; i < recent.getNumFiles(); ++i) {
+        names.add(recent.getFile(i).getFileNameWithoutExtension());
+        filenames.add(recent.getFile(i).getFileName());
+    }
     for (int i = 0; i < recent.getNumFiles(); ++i) {
         const File file = recent.getFile(i);
-        list.addItem(file.getFileNameWithoutExtension() + "    " + file.getParentDirectory().getFileName(),
-                [this, file] { filesDropped({ file.getFullPathName() }, 0, 0); });
+        String label = names[i];
+        if (std::count(filenames.begin(), filenames.end(), filenames[i]) > 1) {
+            label += " — " + file.getParentDirectory().getFileName();
+        } else if (std::count(names.begin(), names.end(), names[i]) > 1) {
+            label = filenames[i];
+        }
+        list.addItem(label, [this, file] { filesDropped({ file.getFullPathName() }, 0, 0); });
     }
     if (list.getNumItems() > 0) {
         list.addSeparator();
@@ -208,7 +218,7 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
 }
 
 bool Workspace::isInterestedInFileDrag(const StringArray& files) {
-    return files.size() == 1 && File(files[0]).hasFileExtension("vst3;amaranthdaw");
+    return files.size() == 1 && (isProjectFile(File(files[0])) || File(files[0]).hasFileExtension("vst3"));
 }
 
 void Workspace::filesDropped(const StringArray& files, int, int) {
@@ -224,10 +234,11 @@ void Workspace::filesDropped(const StringArray& files, int, int) {
 
 void Workspace::choose(const String& op) {
     const bool saving = op == "saveProject" || op == "renderAudio";
-    const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : ".amaranthdaw";
+    const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : projectExtension;
+    const String filter = op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
     const auto base = File::getSpecialLocation(File::userDocumentsDirectory);
     chooser = std::make_unique<FileChooser>(saving ? "Save" : "Open",
-            saving ? base.getChildFile(project.getButtonText() + extension) : base, "*" + extension);
+            saving ? base.getChildFile(project.getButtonText() + extension) : base, filter);
     const int flags = saving ? FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting
             : FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles;
     chooser->launchAsync(flags, [safe = SafePointer<Workspace>(this), op, extension, saving](const FileChooser& dialog) {

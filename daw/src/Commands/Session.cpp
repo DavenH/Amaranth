@@ -127,8 +127,8 @@ var Session::files(const var& command) {
     Tree next = newProject();
     if (op != "newProject") {
         const String path = command["path"];
-        if (!File::isAbsolutePath(path) || !File(path).hasFileExtension("amaranthdaw")) {
-            throw String("Expected an absolute .amaranthdaw path");
+        if (!File::isAbsolutePath(path) || !isProjectFile(File(path))) {
+            throw String("Expected an absolute .amr project path");
         }
         if (op == "saveProject") {
             live->capture(root);

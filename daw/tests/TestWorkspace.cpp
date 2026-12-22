@@ -36,6 +36,40 @@ TEST_CASE("DAW piano roll arrow edits, duplication and Backspace stay inside the
     REQUIRE(changes == 4);
 }
 
+TEST_CASE("Piano roll transposes the score or selected notes without clipping intervals", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.durationSeconds = 4.;
+    phrase.notes = { { 60, 90, 0., 0.25 }, { 64, 80, 1., 0.25 } };
+    int changes = 0;
+    Amaranth::PresetMidiEditor editor(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++changes;
+    }, {}, {}, {}, {}, {}, 0., true);
+    const KeyPress octaveUp(KeyPress::upKey, ModifierKeys::ctrlModifier, 0);
+    const KeyPress halfStepDown(KeyPress::downKey, ModifierKeys::shiftModifier, 0);
+    REQUIRE(editor.keyPressed(octaveUp));
+    REQUIRE(editor.keyPressed(halfStepDown));
+    REQUIRE(phrase.notes[0].pitch == 71);
+    REQUIRE(phrase.notes[1].pitch == 75);
+    REQUIRE(editor.copyNotes().notes.empty());
+    const auto event = pointer(editor, { editor.noteGrid().getX() + 2.f, editor.pitchRow(71).getCentreY() });
+    editor.mouseDown(event);
+    editor.mouseUp(event);
+    REQUIRE(editor.keyPressed(KeyPress(KeyPress::downKey, ModifierKeys::ctrlModifier, 0)));
+    REQUIRE(editor.keyPressed(KeyPress(KeyPress::upKey, ModifierKeys::shiftModifier, 0)));
+    REQUIRE(phrase.notes[0].pitch == 60);
+    REQUIRE(phrase.notes[1].pitch == 75);
+    REQUIRE(changes == 4);
+    REQUIRE(editor.keyPressed(KeyPress(KeyPress::escapeKey)));
+    for (int i = 0; i < 5; ++i) {
+        REQUIRE(editor.keyPressed(octaveUp));
+    }
+    REQUIRE(phrase.notes[0].pitch == 108);
+    REQUIRE(phrase.notes[1].pitch == 123);
+    REQUIRE(changes == 8);
+}
+
 TEST_CASE("Piano roll inserts in the clicked cell and resizes by quarter cells", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;
@@ -390,7 +424,7 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
 
 TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
-    TemporaryFile cache(".xml"), recent(".txt"), project(".amaranthdaw"), missing(".amaranthdaw");
+    TemporaryFile cache(".xml"), recent(".txt"), project(".amr"), missing(".amr");
     Catalog catalog(cache.getFile());
     const auto path = project.getFile().getFullPathName();
     {
@@ -404,10 +438,13 @@ TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "
     }
     Session second(catalog);
     Workspace window(second, recent.getFile());
+    REQUIRE(window.isInterestedInFileDrag({ path }));
+    REQUIRE(window.isInterestedInFileDrag({ project.getFile().withFileExtension(".amaranthdaw").getFullPathName() }));
+    REQUIRE_FALSE(window.isInterestedInFileDrag({ recent.getFile().getFullPathName() }));
     auto menu = window.fileMenu();
     PopupMenu::MenuItemIterator it(menu, true);
     while (it.next()) {
-        if (it.getItem().text.startsWith(project.getFile().getFileNameWithoutExtension())) {
+        if (it.getItem().text == project.getFile().getFileNameWithoutExtension()) {
             it.getItem().action();
             break;
         }

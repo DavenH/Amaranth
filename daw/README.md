@@ -54,8 +54,9 @@ Click the track name to select it or the instrument name or ↗ to open
 its editor. Drag the ruler to scrub. Double-click an empty lane to
 create a clip, then drag to move or trim. Hold Option to bypass snapping.
 Use File → Open Recent or the project name menu to reopen one of the last
-ten projects. Command-S saves to the current file and Shift-Command-S opens
-Save As. Press **?** for the shortcut reference.
+ten projects. New projects use `.amr`. Command-S saves to the current file,
+including older `.amaranthdaw` files. Shift-Command-S opens Save As to make
+an `.amr` copy. Press **?** for the shortcut reference.
 
 In the arrangement, Command-D or **Duplicate** creates a linked copy in
 the next free space on the track. The chain marks linked clips. Selecting
@@ -80,7 +81,9 @@ clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 | M, S | Mute or solo selected track |
 | Left / Right, Up / Down in arrangement | Seek by bar, select adjacent track |
 | Shift Left / Right in arrangement | Move selected clip by one sixteenth |
-| Arrows on notes | Move by a sixteenth or semitone. Hold Shift for beats or octaves |
+| Arrows on notes | Move by a sixteenth or semitone. Shift-Left/Right moves by a beat |
+| Shift-Up/Down in piano roll | Transpose selected notes or the entire clip by a semitone |
+| Control-Up/Down in piano roll | Transpose selected notes or the entire clip by an octave |
 | Command-A in piano roll | Select all notes |
 | Command-C, X, V, D | Copy, cut, paste at playhead, duplicate clips or notes |
 | Command-U in arrangement | Make the selected clip unique |

@@ -9,6 +9,13 @@ namespace Daw {
 using Tree = juce::ValueTree;
 using Phrase = Amaranth::PresetMidiSequence;
 
+inline constexpr auto projectExtension = ".amr";
+inline constexpr auto legacyExtension = ".amaranthdaw";
+
+inline bool isProjectFile(const juce::File& file) {
+    return file.hasFileExtension(projectExtension) || file.hasFileExtension(legacyExtension);
+}
+
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> fields);
 juce::var describe(Tree node);
 Tree newProject();

@@ -10,6 +10,7 @@ public:
     explicit MainWindow(Session& session) :
             DocumentWindow("Amaranth DAW", Palette::canvasBackground, allButtons) {
         setUsingNativeTitleBar(true);
+        setWantsKeyboardFocus(false);
         setResizable(true, false);
         setResizeLimits(980, 660, 5000, 3000);
         auto* workspace = new Workspace(session);

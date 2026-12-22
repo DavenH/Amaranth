@@ -78,6 +78,10 @@ The Low Orbit fixture explicitly selects SimpleBass and Plucked. The two
 programs survive project reopen and the live audio device transition.
 
 In fixed-length mode, the piano roll owns note and controller shortcuts.
+Control-Up/Down transposes an octave and Shift-Up/Down a semitone. Apply
+the interval to selected notes or the whole visible clip, rejecting the
+entire move if any pitch would exceed MIDI bounds. Let the workspace take
+initial keyboard focus so Space works before the first click.
 The workspace handles project commands, clipboard transfer and arrangement
 navigation. Playback repaints the cursor without recentering manual pan.
 Pitch and time zoom anchor to the pointer. AppKit supplies finger separation
@@ -87,6 +91,8 @@ during each pinch, accumulate small scale changes, and retain at least
 
 The project menu and native macOS File menu share file commands. Record
 recent paths only after a successful save or open in a visible session.
+Show project names alone unless two conflict. Use .amr for new saves
+and continue to open and resave existing .amaranthdaw archives in place.
 
 The fixed clip editor uses the shared performance keyboard and derives pitch
 range from the available height. Keep the pitch centre when toggling between

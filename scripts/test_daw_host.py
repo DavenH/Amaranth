@@ -78,7 +78,7 @@ def exercise(call, plugin, directory):
             index = call("listPrograms", trackId=track).index(name)
             call("selectProgram", trackId=track, index=index)
             programs[track] = index
-    path = directory / "test.amaranthdaw"
+    path = directory / "test.amr"
     call("selectClip", clipId="lead-line")
     require(ready()["modified"], "Missing dirty flag")
     call("saveProject", path=str(path))
@@ -119,8 +119,8 @@ def exercise(call, plugin, directory):
 
 
 def check_missing_plugin(call, path, directory):
-    damaged = directory / "missing.amaranthdaw"
-    saved = directory / "recovered.amaranthdaw"
+    damaged = directory / "missing.amr"
+    saved = directory / "recovered.amr"
     with zipfile.ZipFile(path) as source, zipfile.ZipFile(damaged, "w") as fixture:
         manifest = json.loads(source.read("manifest.json"))
         track = next(t for t in manifest["children"] if t["id"] == "bass")

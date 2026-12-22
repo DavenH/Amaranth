@@ -124,25 +124,30 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         pasteNotes(selection, selection.durationSeconds);
         return true;
     }
-    if (command || (!horizontal && !vertical)) {
+    const bool transpose = vertical && (mods.isCtrlDown() || (!command && mods.isShiftDown()));
+    if ((command && !transpose) || (!horizontal && !vertical)) {
         return false;
     }
     const double step = sign * gridStep() * (mods.isShiftDown() ? 4 : 1);
-    if (isPositiveAndBelow(selectedControl, (int) sequence.controls.size())) {
+    if (!transpose && isPositiveAndBelow(selectedControl, (int) sequence.controls.size())) {
         auto& point = sequence.controls[(size_t) selectedControl];
         if (horizontal) {
             point.timeSeconds = jlimit(0., durationLimit(), point.timeSeconds + step);
         } else {
-            point.value = jlimit(0, 127, point.value + sign * (mods.isShiftDown() ? 10 : 1));
+            point.value = jlimit(0, 127, point.value + sign);
         }
         publish();
         return true;
     }
+    const int semitones = vertical ? sign * (mods.isCtrlDown() ? 12 : 1) : 0;
+    if (transpose && selectedNotes.empty()) {
+        return moveSelectedNotes(semitones, 0.);
+    }
     if (!selectedNotes.empty()) {
-        if (vertical && velocitySelected && !mods.isShiftDown()) {
+        if (vertical && velocitySelected && !transpose) {
             return false;
         }
-        moveSelectedNotes(vertical ? sign * (mods.isShiftDown() ? 12 : 1) : 0, horizontal ? step : 0.);
+        moveSelectedNotes(semitones, horizontal ? step : 0.);
         const auto& note = sequence.notes[(size_t) *selectedNotes.begin()];
         const int first = jlimit(note.pitch - visiblePitches + 1, note.pitch, lowestPitch());
         if (first != lowestPitch()) {
@@ -152,7 +157,7 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         return true;
     }
     if (vertical) {
-        const int first = lowestPitch() + sign * (mods.isShiftDown() ? 12 : 1);
+        const int first = lowestPitch() + sign;
         pitchCentre = jlimit(0, 128 - visiblePitches, first) + visiblePitches / 2;
         repaint();
         return true;
@@ -161,16 +166,30 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
 }
 
 bool PresetMidiEditor::moveSelectedNotes(int semitones, double seconds) {
-    for (const int index : selectedNotes) {
-        const auto& note = sequence.notes[(size_t) index];
-        if (note.pitch + semitones < 0 || note.pitch + semitones > 127
-                || note.startSeconds + seconds < 0.0
-                || note.startSeconds + note.durationSeconds + seconds
-                        > durationLimit()) {
+    const bool entireClip = fixedClip && selectedNotes.empty() && semitones != 0;
+    if (sequence.notes.empty() || (selectedNotes.empty() && !entireClip)) {
+        return true;
+    }
+    const auto canMove = [&](const PresetMidiNote& note) {
+        return juce::isPositiveAndBelow(note.pitch + semitones, 128)
+                && note.startSeconds + seconds >= 0.
+                && note.startSeconds + note.durationSeconds + seconds <= durationLimit() + 1.e-9;
+    };
+    if (entireClip) {
+        if (!std::all_of(sequence.notes.begin(), sequence.notes.end(), canMove)) {
             return true;
         }
-    }
-    if (!selectedNotes.empty()) {
+        releaseAudition();
+        for (auto& note : sequence.notes) {
+            note.pitch += semitones;
+        }
+        pitchCentre = juce::jlimit(0, 128 - visiblePitches, lowestPitch() + semitones) + visiblePitches / 2;
+    } else {
+        for (const int index : selectedNotes) {
+            if (!canMove(sequence.notes[(size_t) index])) {
+                return true;
+            }
+        }
         releaseAudition();
         for (const int index : selectedNotes) {
             auto& note = sequence.notes[(size_t) index];
@@ -178,8 +197,8 @@ bool PresetMidiEditor::moveSelectedNotes(int semitones, double seconds) {
             note.startSeconds += seconds;
             extendDurationTo(note.startSeconds + note.durationSeconds);
         }
-        publish();
     }
+    publish();
     return true;
 }
 
