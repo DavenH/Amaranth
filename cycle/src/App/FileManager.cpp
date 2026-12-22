@@ -1,6 +1,7 @@
 #include <Algo/Pitch/PitchTracker.h>
 #include <App/AppConstants.h>
 #include <App/Doc/Document.h>
+#include <App/DocumentLibrary.h>
 #include <App/Doc/PresetJson.h>
 #include <App/EditWatcher.h>
 #include <App/MeshLibrary.h>
@@ -220,6 +221,14 @@ bool FileManager::openCurrentPreset(InputStream* state) {
     DBG("FileManager::openCurrentPreset calling Document::open");
     auto& document = getObj(Document);
     const bool loaded = state ? document.open(state) : document.open(currentPresetName);
+  #if PLUGIN_MODE
+    if (loaded) {
+        const auto path = getObj(DocumentLibrary).syncProgram(document.getDetails());
+        if (state) {
+            currentPresetName = path;
+        }
+    }
+  #endif
     DBG("FileManager::openCurrentPreset Document::open returned");
     getObj(EnvelopeInter2D).rebindRasterizersToCurrentMeshes();
     doPostPresetLoad();
@@ -236,7 +245,7 @@ bool FileManager::canSaveOverCurrentPreset() {
     // a backdoor condition to help with saving factory presets
     showSaveDialog	|= currentPresetName.endsWithIgnoreCase("empty." + getStrConstant(DocumentExt));
 
-    return ! showSaveDialog;
+    return currentPresetName.isNotEmpty() && !showSaveDialog;
 }
 
 void FileManager::doPostPresetLoad() {

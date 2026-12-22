@@ -100,6 +100,9 @@ def populate(session):
             wait("getScanStatus", **call("scanPlugins", path=path))
     call("batch", commands=arrangement())
     wait("inspectProject")
+    for track, name in [("bass", "SimpleBass"), ("arp", "Plucked")]:
+        programs = call("listPrograms", trackId=track)
+        call("selectProgram", trackId=track, index=programs.index(name))
     call("selectClip", clipId="bass-8")
     call("seek", beat=38)
 

@@ -158,7 +158,11 @@ int PluginProcessor::getCurrentProgram() {
 void PluginProcessor::setCurrentProgram(int index) {
     auto& library = getObj(DocumentLibrary);
     if (isPositiveAndBelow(index, library.getSize())) {
-        library.triggerAsyncLoad(index);
+        if (MessageManager::getInstance()->isThisTheMessageThread()) {
+            library.load(index);
+        } else {
+            library.triggerAsyncLoad(index);
+        }
     }
 }
 

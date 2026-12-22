@@ -72,6 +72,12 @@ def exercise(call, plugin, directory):
     call("redo")
     require(call("inspectClip", clipId="second")["offset"] == 2, "Split offset lost")
     call("undo")
+    programs = {}
+    if plugin.name == "Cycle.vst3":
+        for track, name in [("bass", "SimpleBass"), ("lead", "Plucked")]:
+            index = call("listPrograms", trackId=track).index(name)
+            call("selectProgram", trackId=track, index=index)
+            programs[track] = index
     path = directory / "test.amaranthdaw"
     call("selectClip", clipId="lead-line")
     require(ready()["modified"], "Missing dirty flag")
@@ -95,6 +101,9 @@ def exercise(call, plugin, directory):
             reopened = ready()
             require(reopened["project"] == original and reopened["selected"] == "lead-line",
                     "Project round trip changed the arrangement or selection")
+            for track, index in programs.items():
+                info = call("inspectPlugin", trackId=track)
+                require(info["currentProgram"] == index, f"{track} program lost after reload: {info}")
     check_missing_plugin(call, path, directory)
 
 

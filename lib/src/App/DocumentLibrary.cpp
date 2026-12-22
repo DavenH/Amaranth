@@ -78,6 +78,21 @@ void DocumentLibrary::bindPrograms(const File& initial, std::function<void(const
     }
 }
 
+String DocumentLibrary::syncProgram(const DocumentDetails& details) {
+    // A restored document already contains the edited sound. Only reconcile
+    // the host's program identity, without opening the factory file again.
+    pendingPresetIndex = NullPresetIndex;
+    const auto key = details.getKey();
+    for (int index = 0; index < allDocs.size(); ++index) {
+        const auto& candidate = allDocs.getReference(index);
+        if (candidate.getKey() == key) {
+            currentPresetIndex = index;
+            return candidate.getFilename();
+        }
+    }
+    return {};
+}
+
 void DocumentLibrary::load(int index) {
     if (isPositiveAndBelow(index, allDocs.size())) {
         currentPresetIndex = index;

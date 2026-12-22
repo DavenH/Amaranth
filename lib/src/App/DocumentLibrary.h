@@ -22,6 +22,7 @@ public:
     void load(int index);
     void readDocuments(const String& dir);
     void triggerAsyncLoad(int index);
+    String syncProgram(const DocumentDetails& details);
     void bindPrograms(const File& initial, std::function<void(const File&)> open);
 
     void writeSettingsFile();
