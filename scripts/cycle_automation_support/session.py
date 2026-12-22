@@ -93,7 +93,7 @@ def repl(socket_path, timeout=30, input_stream=None, output_stream=None):
     interactive = source.isatty()
     with Session(socket_path, timeout) as session:
         if interactive:
-            print("Cycle V2 session ready. JSON commands or command names; :reconnect, :exit.",
+            print("Automation session ready. JSON commands or command names; :reconnect, :exit.",
                   file=output, flush=True)
         while True:
             if interactive:

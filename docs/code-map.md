@@ -25,6 +25,11 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `README.md` — Product overview, dependency setup, builds, tests, and packaging entry point.
 - `AGENTS.md` — Compact always-loaded agent router; keep detailed or conditional guidance elsewhere.
 
+## DAW
+
+- `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.
+- `daw/src/Playback/`, `scripts/test_daw_host.py`, `daw/README.md` — Live graph, schedule, WAV jobs and disposable host fixtures.
+
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h` — Persistent local JSON-lines server and message-thread command dispatch for Cycle 2 and DAW.

@@ -155,6 +155,7 @@ private:
 
         bool closed { false };
         bool readClosed { false };
+        bool quitAfterReply { false };
         int fd;
         size_t written { 0 };
         std::string input;
@@ -197,6 +198,9 @@ private:
         if (client.pending != nullptr) {
             auto& pending = *client.pending;
             if (pending.completed.wait(0)) {
+                const auto command = pending.request.getProperty("command", pending.request);
+                client.quitAfterReply = command.getProperty("type", command["command"]).toString() == "quit"
+                        && (bool) pending.response["ok"];
                 queueResponse(client, pending.response);
                 client.pending.reset();
             } else if (Time::getMillisecondCounterHiRes() - pending.started > 30000) {
@@ -263,6 +267,10 @@ private:
         if (count > 0) {
             client.written += size_t(count);
             if (client.written == client.output.size()) {
+                if (client.quitAfterReply) {
+                    client.quitAfterReply = false;
+                    MessageManager::callAsync([] { JUCEApplicationBase::quit(); });
+                }
                 client.output.clear();
                 client.written = 0;
             }
@@ -333,11 +341,6 @@ var SessionTransport::handleRequest(
     const var result = handler(command);
     responseObject->setProperty("ok", (bool) result.getProperty("ok", false));
     responseObject->setProperty("result", result);
-    if (command.getProperty("command", {}).toString() == "quit") {
-        MessageManager::callAsync([] {
-            JUCEApplicationBase::quit();
-        });
-    }
     return response;
 }
 

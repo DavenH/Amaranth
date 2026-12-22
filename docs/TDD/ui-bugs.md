@@ -1526,3 +1526,11 @@ current sitar-pad-2 graph (actual empty), and attempted a Basic Keys row now
 below the visible viewport. Evidence: `.context/midi-pattern-sidebar-report.json`
 from the first run. The pattern fixture now focuses on visible Basic Bass
 assignment; Guide interaction is outside this change.
+
+### Hosted Cycle visual analysis
+
+One debug run of scripts/test_daw_host.py logged VisualDsp.cpp:75 during
+post-preset updates for two Cycle VST3s. Spectrogram input postEnvCols had a
+NaN at column 10, row 254. Both WAV reports had zero non-finite samples.
+Earlier PluginWindow focus and OpenGLContext.cpp:1154 close assertions stopped
+after detaching panels before editor teardown.

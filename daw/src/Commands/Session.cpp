@@ -1,0 +1,263 @@
+#include "Commands/Session.h"
+
+namespace Daw {
+
+using namespace juce;
+
+Session::Session(Catalog& registry) :
+        catalog(registry)
+    ,   live(std::make_shared<Engine>(48000, 512, false)) {
+    live->load(root, catalog, [] {});
+}
+
+Session::~Session() {
+    *alive = false;
+    device.removeAudioCallback(&player);
+    player.setSource(nullptr);
+    device.closeAudioDevice();
+}
+
+String Session::startDevice() {
+    if (device.getCurrentAudioDevice()) {
+        return {};
+    }
+    const auto error = device.initialiseWithDefaultDevices(0, 2);
+    if (error.isEmpty()) {
+        player.setSource(this);
+        device.addAudioCallback(&player);
+    }
+    return error;
+}
+
+void Session::prepareToPlay(int size, double rate) {
+    MessageManager::callAsync([this, active = alive, rate, size] {
+        if (*active && !busy() && (rate != live->rate || size != live->block)) {
+            live->capture(root);
+            reload();
+        }
+    });
+}
+
+void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
+    const SpinLock::ScopedTryLockType guard(lock);
+    if (!guard.isLocked() || info.buffer->getNumChannels() < 2) {
+        info.clearActiveBufferRegion();
+        return;
+    }
+    AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
+    live->process(view);
+}
+
+void Session::reload() {
+    auto* output = device.getCurrentAudioDevice();
+    pending = std::make_shared<Engine>(output ? output->getCurrentSampleRate() : 48000,
+            output ? output->getCurrentBufferSizeSamples() : 512, false);
+    pending->load(root, catalog, [this] {
+        windows.clear();
+        pending->seek(live->position.load(), live->playing.load());
+        {
+            const SpinLock::ScopedLockType guard(lock);
+            live.swap(pending);
+        }
+        pending.reset();
+        if (changed) {
+            changed();
+        }
+    });
+}
+
+void Session::publish() {
+    ++version;
+    if (changed) {
+        changed();
+    }
+}
+
+var Session::apply(const var& command) {
+    const auto op = action(command);
+    if (op == "undo" || op == "redo") {
+        const bool undo = op == "undo";
+        const bool topology = (undo ? history.getUndoDescription() : history.getRedoDescription()) == "Routing";
+        if (topology) {
+            live->capture(root);
+        }
+        if (!(undo ? history.undo() : history.redo())) {
+            throw String("No history");
+        }
+        if (topology) {
+            reload();
+        } else {
+            live->refresh(root, {}, true);
+        }
+    } else {
+        history.beginNewTransaction(op);
+        Changes changes;
+        auto result = edit(root, command, history, catalog, changes);
+        if (result.wasOk()) {
+            result = validate(root);
+        }
+        if (result.failed()) {
+            history.undoCurrentTransactionOnly();
+            throw result.getErrorMessage();
+        }
+        if (changes.topology) {
+            history.setCurrentTransactionName("Routing");
+            live->capture(root);
+            reload();
+        } else {
+            live->refresh(root, changes.track, changes.sequence);
+        }
+        if (changes.id.isNotEmpty() && locate(root, changes.id).hasType("clip")) {
+            selected = changes.id;
+        }
+        publish();
+        return object({ { "id", changes.id }, { "loading", busy() } });
+    }
+    publish();
+    return {};
+}
+
+var Session::files(const var& command) {
+    const auto op = action(command);
+    Tree next = newProject();
+    if (op != "newProject") {
+        const String path = command["path"];
+        if (!File::isAbsolutePath(path) || !File(path).hasFileExtension("amaranthdaw")) {
+            throw String("Expected an absolute .amaranthdaw path");
+        }
+        if (op == "saveProject") {
+            live->capture(root);
+            auto saved = saveProject(root, File(path));
+            if (saved.failed()) {
+                throw saved.getErrorMessage();
+            }
+            return path;
+        }
+        auto read = readProject(File(path), next);
+        if (read.failed()) {
+            throw read.getErrorMessage();
+        }
+    }
+    live->seek(0, false);
+    root = next;
+    selected.clear();
+    history.clearUndoHistory();
+    reload();
+    publish();
+    return object({ { "loading", busy() } });
+}
+
+var Session::jobs(const var& command) {
+    const auto op = action(command);
+    if (op == "scanPlugins") {
+        if (scanStatus == "running" || command["path"].toString().isEmpty()) {
+            throw String("Scan active or missing path");
+        }
+        scanId = Uuid().toString();
+        scanStatus = "running";
+        scanError.clear();
+        catalog.scan(command["path"], [this, active = alive](String error) {
+            if (*active) {
+                scanError = error;
+                scanStatus = error.isEmpty() ? "done" : "failed";
+                if (changed) {
+                    changed();
+                }
+            }
+        });
+        return object({ { "jobId", scanId } });
+    }
+    if (op == "getScanStatus" && scanId.isNotEmpty() && scanId == command["jobId"].toString()) {
+        return object({ { "status", scanStatus }, { "error", scanError } });
+    }
+    if (op == "renderAudio") {
+        if (busy() || (render && !render->finished()) || !File::isAbsolutePath(command["path"].toString())) {
+            throw String("Busy or missing absolute output path");
+        }
+        live->capture(root);
+        job = Uuid().toString();
+        render = std::make_unique<Render>(root.createCopy(), command);
+        render->begin(catalog);
+        return object({ { "jobId", job } });
+    }
+    if (!render || command["jobId"].toString() != job) {
+        throw String("Unknown job");
+    }
+    if (op == "cancelRender" && !render->finished()) {
+        render->cancel();
+    }
+    return render->status();
+}
+
+var Session::dispatch(const var& command) {
+    try {
+        auto data = execute(command);
+        return object({ { "ok", true }, { "revision", version }, { "data", data } });
+    } catch (const String& error) {
+        return object({ { "ok", false }, { "revision", version }, { "message", error },
+                { "type", action(command) } });
+    }
+}
+
+var Session::execute(const var& command) {
+    const auto op = action(command);
+    if (op == "ping" || op == "quit") {
+        return "Amaranth DAW";
+    }
+    if (op.startsWith("inspect") || op == "readMeters" || op == "capabilities" || op == "listPlugins") {
+        return inspect(command);
+    }
+    if (op == "scanPlugins" || op == "getScanStatus" || op == "renderAudio"
+            || op == "getRenderStatus" || op == "cancelRender") {
+        return jobs(command);
+    }
+    if (op == "screenshot" && screenshot && File::isAbsolutePath(command["path"].toString())) {
+        return screenshot(File(command["path"].toString()));
+    }
+    if (op == "stop") {
+        live->seek(live->position, false);
+        return {};
+    }
+    if (busy()) {
+        throw String("Plugin loading in progress");
+    }
+    if (op == "newProject" || op == "saveProject" || op == "openProject") {
+        return files(command);
+    }
+    if (op == "selectClip") {
+        const String id = command["clipId"];
+        if (!locate(root, id).hasType("clip")) {
+            throw String("Unknown clip");
+        }
+        selected = id;
+        if (changed) {
+            changed();
+        }
+        return selected;
+    }
+    if (op == "play" || op == "seek" || op == "audition") {
+        if (op != "seek") {
+            auto error = startDevice();
+            if (error.isNotEmpty()) {
+                throw error;
+            }
+        }
+        if (op == "audition") {
+            live->audition(command["trackId"], jlimit(-1, 127, (int) command["pitch"]));
+        } else {
+            const double beat = command.getProperty("beat", live->position.load());
+            if (!(beat >= 0 && beat <= 1000000)) {
+                throw String("Invalid beat");
+            }
+            live->seek(beat, op == "play" || live->playing);
+        }
+        return {};
+    }
+    if (op == "openPluginEditor" || op == "closePluginEditor" || op == "setParameter" || op == "selectProgram"
+            || op == "listParameters") {
+        return pluginCommand(command);
+    }
+    return apply(command);
+}
+
+}

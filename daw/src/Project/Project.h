@@ -1,0 +1,23 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+#include "Midi/Sequence.h"
+
+namespace Daw {
+
+using Tree = juce::ValueTree;
+using Phrase = Amaranth::PresetMidiSequence;
+
+juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> fields);
+juce::var describe(Tree node);
+Tree newProject();
+Tree find(Tree parent, const juce::String& id);
+double endBeat(Tree project);
+Phrase phrase(Tree clip, double tempo);
+juce::var events(const Phrase& sequence);
+juce::Result validate(Tree project);
+juce::Result saveProject(Tree project, const juce::File& file);
+juce::Result readProject(const juce::File& file, Tree& project);
+
+}

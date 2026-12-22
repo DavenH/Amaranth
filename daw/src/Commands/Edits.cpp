@@ -1,0 +1,176 @@
+#include "Commands/Edits.h"
+
+namespace Daw {
+
+using namespace juce;
+
+String action(const var& command) {
+    return command.getProperty("type", command["command"]).toString();
+}
+
+Tree locate(Tree project, const String& id) {
+    for (auto track : project) {
+        auto node = find(track, id);
+        if (node.isValid()) {
+            return node;
+        }
+    }
+    return {};
+}
+
+static String identity(const var& command, const Identifier& key) {
+    return command.getProperty(key, Uuid().toString()).toString();
+}
+
+static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, Changes& changes) {
+    const bool synth = action(cmd) == "loadInstrument";
+    auto type = catalog.plugins.getTypeForIdentifierString(cmd["plugin"].toString());
+    if (!type) {
+        type = catalog.plugins.getTypeForFile(cmd["plugin"].toString());
+    }
+    if (!type || synth != type->isInstrument || (synth && track.hasType("master"))) {
+        return Result::fail("Scan a compatible plugin before loading");
+    }
+    if (synth) {
+        auto old = track.getChildWithName("instrument");
+        if (old.isValid()) {
+            track.removeChild(old, &undo);
+        }
+    }
+    changes.id = identity(cmd, "slotId");
+    Tree slot(synth ? "instrument" : "effect", { { "id", changes.id }, { "name", type->name },
+            { "plugin", type->createIdentifierString() }, { "description", type->createXml()->toString() } });
+    track.appendChild(slot, &undo);
+    changes.topology = true;
+    return Result::ok();
+}
+
+static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& changes) {
+    const auto op = action(cmd);
+    auto track = clip.getParent();
+    changes.sequence = true;
+    changes.track = track["id"].toString();
+    changes.id = clip["id"].toString();
+    if (op == "deleteClip") {
+        track.removeChild(clip, &undo);
+    } else if (op == "moveClip" || op == "resizeClip") {
+        for (auto key : { "startBeat", "lengthBeats", "offset" }) {
+            if (cmd.hasProperty(key)) {
+                clip.setProperty(key, cmd[key], &undo);
+            }
+        }
+    } else if (op == "duplicateClip" || op == "splitClip") {
+        auto copy = clip.createCopy();
+        changes.id = identity(cmd, "newId");
+        copy.setProperty("id", changes.id, nullptr);
+        const double start = clip["startBeat"];
+        const double length = clip["lengthBeats"];
+        const double beat = cmd.getProperty("startBeat", start + length);
+        copy.setProperty("startBeat", beat, nullptr);
+        if (op == "splitClip") {
+            const double left = beat - start;
+            clip.setProperty("lengthBeats", left, &undo);
+            copy.setProperty("lengthBeats", length - left, nullptr);
+            copy.setProperty("offset", (double) clip["offset"] + left, nullptr);
+        }
+        track.appendChild(copy, &undo);
+    } else if (op == "setNotes" || op == "editNotes" || op == "setCCLane" || op == "editCCPoints") {
+        if (!cmd.hasProperty("notes") && !cmd.hasProperty("cc")) {
+            return Result::fail("Expected notes or cc");
+        }
+        for (auto key : { "notes", "cc" }) {
+            if (cmd.hasProperty(key)) {
+                clip.setProperty(key, cmd[key], &undo);
+            }
+        }
+    } else {
+        return Result::fail("Unknown clip command");
+    }
+    return Result::ok();
+}
+
+Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Changes& changes) {
+    const auto op = action(cmd);
+    if (op == "batch") {
+        auto* commands = cmd["commands"].getArray();
+        if (!commands || commands->isEmpty()) {
+            return Result::fail("Expected commands");
+        }
+        for (auto& child : *commands) {
+            auto result = edit(root, child, undo, catalog, changes);
+            if (result.failed()) {
+                return result;
+            }
+        }
+        changes.track.clear();
+        return Result::ok();
+    }
+    if (op == "setTempo") {
+        root.setProperty("tempo", cmd["tempo"], &undo);
+        changes.sequence = true;
+        return Result::ok();
+    }
+    if (op == "setLoop") {
+        root.setProperty("loop", cmd.getProperty("enabled", true), &undo);
+        root.setProperty("loopStart", cmd.getProperty("startBeat", root["loopStart"]), &undo);
+        root.setProperty("loopEnd", cmd.getProperty("endBeat", root["loopEnd"]), &undo);
+        return Result::ok();
+    }
+    if (op == "addTrack") {
+        changes.id = identity(cmd, "trackId");
+        root.appendChild(Tree("track", { { "id", changes.id }, { "name", cmd.getProperty("name", "Track") },
+                { "colour", cmd.getProperty("colour", "") } }), &undo);
+        return Result::ok();
+    }
+    if (op != "createClip" && cmd.hasProperty("clipId")) {
+        auto clip = locate(root, cmd["clipId"]);
+        return clip.hasType("clip") ? editClip(clip, cmd, undo, changes) : Result::fail("Clip not found");
+    }
+    auto track = find(root, cmd["trackId"]);
+    if (!track.isValid()) {
+        return Result::fail("Unknown command or track");
+    }
+    if (op == "loadInstrument" || op == "addEffect") {
+        return insertPlugin(track, cmd, undo, catalog, changes);
+    }
+    if (op == "createClip") {
+        changes.track = track["id"].toString();
+        changes.id = identity(cmd, "clipId");
+        changes.sequence = true;
+        Tree clip("clip", { { "id", changes.id }, { "startBeat", cmd["startBeat"] },
+                { "lengthBeats", cmd["lengthBeats"] }, { "name", cmd.getProperty("name", "Phrase") },
+                { "notes", cmd.getProperty("notes", Array<var>()) }, { "cc", cmd.getProperty("cc", Array<var>()) } });
+        track.appendChild(clip, &undo);
+        return Result::ok();
+    }
+    if (op == "bypassEffect" || op == "moveEffect" || op == "removeEffect") {
+        auto slot = find(track, cmd["slotId"]);
+        if (!slot.hasType("effect")) {
+            return Result::fail("Unknown insert");
+        }
+        if (op == "bypassEffect") {
+            slot.setProperty("bypass", cmd["bypass"], &undo);
+        } else {
+            changes.topology = true;
+            if (op == "removeEffect") {
+                track.removeChild(slot, &undo);
+            } else {
+                auto before = find(track, cmd["before"]);
+                track.moveChild(track.indexOf(slot), track.indexOf(before), &undo);
+            }
+        }
+        return Result::ok();
+    }
+    static const std::map<String, String> properties {
+        { "setTrackGain", "gain" }, { "setPan", "pan" }, { "setMute", "mute" },
+        { "setSolo", "solo" }, { "renameTrack", "name" }, { "setTrackColour", "colour" }
+    };
+    auto key = properties.find(op);
+    if (key == properties.end() || !cmd.hasProperty(key->second)) {
+        return Result::fail("Unknown edit or missing value");
+    }
+    track.setProperty(key->second, cmd[Identifier(key->second)], &undo);
+    return Result::ok();
+}
+
+}

@@ -1,0 +1,56 @@
+#pragma once
+
+#include "Commands/Edits.h"
+#include "Playback/Render.h"
+
+namespace Daw {
+
+class Session final : private juce::AudioSource {
+public:
+    explicit Session(Catalog& registry);
+    ~Session() override;
+
+    juce::var dispatch(const juce::var& command);
+    Tree project() const { return root; }
+    Engine& audio() const { return *live; }
+    bool busy() const { return pending != nullptr; }
+    const juce::String& selection() const { return selected; }
+    int revision() const { return version; }
+
+    Catalog& catalog;
+    std::function<void()> changed;
+    std::function<bool(const juce::File&)> screenshot;
+
+private:
+    juce::var execute(const juce::var& command);
+    juce::var pluginCommand(const juce::var& command);
+    juce::var apply(const juce::var& command);
+    juce::var files(const juce::var& command);
+    juce::var jobs(const juce::var& command);
+    juce::var inspect(const juce::var& command);
+    void reload();
+    void publish();
+    void prepareToPlay(int size, double rate) override;
+    void releaseResources() override {}
+    void getNextAudioBlock(const juce::AudioSourceChannelInfo&) override;
+    juce::String startDevice();
+
+    Tree root = newProject();
+    juce::UndoManager history;
+    int version = 0;
+    juce::String selected;
+    juce::String job;
+    juce::String scanStatus;
+    juce::String scanError;
+    juce::String scanId;
+    juce::AudioDeviceManager device;
+    juce::AudioSourcePlayer player;
+    juce::SpinLock lock;
+    std::shared_ptr<Engine> live;
+    std::shared_ptr<Engine> pending;
+    std::map<juce::String, std::unique_ptr<EditorWindow>> windows;
+    std::unique_ptr<Render> render;
+    std::shared_ptr<bool> alive { std::make_shared<bool>(true) };
+};
+
+}

@@ -15,7 +15,6 @@ target_compile_definitions(AmaranthDaw PRIVATE
     JUCE_VST3_HOST_CROSS_PLATFORM_UID=1)
 target_link_libraries(AmaranthDaw PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
 target_include_directories(AmaranthDaw PRIVATE src ../lib/src)
-target_sources(AmaranthDaw PRIVATE src/Main.cpp src/Hosting/Catalog.cpp)
 
 # The standalone presets select Cycle's plugin-client main. The host owns its own main.
 set_source_files_properties(src/Main.cpp PROPERTIES COMPILE_OPTIONS "-UJucePlugin_Build_Standalone")
@@ -33,3 +32,6 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/Midi/MidiPatternMiniMap.cpp
     ../lib/src/Midi/MidiEditHistory.cpp
     ../lib/src/Automation/SessionTransport.cpp)
+
+file(GLOB_RECURSE DAW_SOURCES CONFIGURE_DEPENDS src/*.cpp)
+target_sources(AmaranthDaw PRIVATE ${DAW_SOURCES})

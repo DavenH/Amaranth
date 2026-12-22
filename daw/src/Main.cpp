@@ -1,4 +1,5 @@
-#include "Hosting/Catalog.h"
+#include "Automation/SessionTransport.h"
+#include "Commands/Session.h"
 
 namespace Daw {
 
@@ -15,16 +16,29 @@ public:
             finish(Catalog::scanChild(args[1], File(args[2])) ? "" : "No plugin found");
             return;
         }
-        if (args[0] == "--probe" && args.size() == 2) {
-            catalog = std::make_unique<Catalog>(File::getSpecialLocation(File::userApplicationDataDirectory)
+        catalog = std::make_unique<Catalog>(File::getSpecialLocation(File::userApplicationDataDirectory)
                     .getChildFile("Amaranth DAW/plugins.xml"));
+        if (args[0] == "--probe" && args.size() == 2) {
             probe(args[1]);
             return;
         }
-        finish("Usage: --probe /path/to/instrument.vst3");
+        session = std::make_unique<Session>(*catalog);
+        if (args.contains("--agent-session")) {
+            const auto path = args[args.indexOf("--agent-session") + 1];
+            transport = std::make_unique<Amaranth::SessionTransport>(
+                    [this](const var& command) { return session->dispatch(command); });
+            String message;
+            if (!File::isAbsolutePath(path) || File(path).exists() || !transport->start(path, message)) {
+                finish("Cannot open session socket: " + message);
+            }
+            return;
+        }
+        finish("Usage: --agent-session /path/to/socket");
     }
 
     void shutdown() override {
+        transport.reset();
+        session.reset();
         editor.reset();
         if (instance) {
             instance->releaseResources();
@@ -89,6 +103,8 @@ private:
     }
 
     std::unique_ptr<Catalog> catalog;
+    std::unique_ptr<Session> session;
+    std::unique_ptr<Amaranth::SessionTransport> transport;
     std::unique_ptr<AudioPluginInstance> instance;
     std::unique_ptr<EditorWindow> editor;
 };

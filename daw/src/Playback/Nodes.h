@@ -1,0 +1,69 @@
+#pragma once
+
+#include "Project/Project.h"
+
+namespace Daw {
+
+class InternalNode : public juce::AudioProcessor {
+public:
+    explicit InternalNode(const BusesProperties& buses) : AudioProcessor(buses) {}
+    const juce::String getName() const override { return "Channel"; }
+    void prepareToPlay(double, int) override {}
+    void releaseResources() override {}
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override {}
+    void setStateInformation(const void*, int) override {}
+};
+
+class Level final : public InternalNode {
+public:
+    Level();
+    void set(Tree track, bool silenced);
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    std::atomic<float> peak[2] {};
+
+private:
+    std::atomic<float> scale[2] {};
+};
+
+struct Timeline {
+    juce::int64 sample {};
+    int frames {};
+    bool playing {};
+    bool reset {};
+};
+
+class SequenceNode final : public InternalNode {
+public:
+    struct Event {
+        juce::int64 at;
+        juce::MidiMessage message;
+    };
+
+    explicit SequenceNode(const Timeline& clock);
+    static std::vector<Event> prepare(Tree track, double tempo, double rate);
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool producesMidi() const override { return true; }
+    bool isMidiEffect() const override { return true; }
+
+    std::vector<Event> events;
+    std::atomic<int> audition { -1 };
+    bool changed = true;
+
+private:
+    void chase(juce::MidiBuffer& midi);
+    const Timeline& clock;
+    size_t next = 0;
+    int preview = -1;
+};
+
+}
