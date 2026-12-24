@@ -96,8 +96,11 @@ and continue to open and resave existing .amaranthdaw archives in place.
 
 The fixed clip editor uses the shared performance keyboard and derives pitch
 range from the available height. Keep the pitch centre when toggling between
-docked and expanded views. The name and launch arrow share a hover target
-below the track name. Mute and solo stack vertically beside the meter.
+docked and expanded views. Use a single neutral colour for notes and velocity
+across all tracks. A bold track name and lighter instrument name share a line and both select
+the track. Reserve the last 77 px for a compact two-by-two group and meter.
+Place the launch arrow (plus for an empty slot) below automation and beside
+stacked mute and solo. Only the icon opens the instrument from the header.
 The right rail houses roll controls so notes begin directly below the ruler.
 
 Cycle 2 and DAW prompts share an icon-free window and Amaranth button painting.
@@ -106,8 +109,8 @@ to each binary. Cancel gets initial focus for discard. A later revision of
 the document invalidates an outstanding discard confirmation.
 
 A seeded Burnt Alum wash and fine grain are rendered once into a tile per
-workspace. Keep the wash on arrangement lanes, track headers and mixer
-strips. Clips, rulers, transport and the piano roll have clean backgrounds.
+workspace. Restrict the wash to track headers and mixer strips. Keep lanes,
+clips, rulers, transport and the piano roll clean.
 Texture stays stationary during playback and panning.
 
 ## Linked duplicates
@@ -185,7 +188,9 @@ Shift for tenfold precision and double-click to centre. Keep a single tick
 and a moving headphone position so balance remains visible without text.
 
 The mixer fader rides on its stereo meter. Use one -60 to +6 dB axis for
-the thumb, peaks and graduations. Full travel follows the rendered height,
+the thumb and peaks. Centre a 38 by 10 px ivory handle over 26 px of
+paired rose bars, with a 64 px hit area. Retain a discreet unity mark and
+the gain readout below the fader. Full travel follows the rendered height,
 with Shift for tenths of a pixel of gain travel per dragged pixel. Preserve
 one undoable commit per gesture and a wide hit area. Keep compact track
 meters, master differentiation and routing. Verify at minimum and regular

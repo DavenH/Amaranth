@@ -36,7 +36,7 @@ struct Strip {
         automate = buttons.removeFromLeft(width).reduced(1);
         value = area.removeFromBottom(21);
         fader = area.withSizeKeepingCentre(64, area.getHeight());
-        meter = fader.reduced(21, 12);
+        meter = fader.reduced(19, 12);
     }
 
     Box name, instrument, inserts, add, mute, solo, automate, pan, fader, meter, value;
@@ -73,7 +73,7 @@ void Workspace::layoutMixer() {
     }
 }
 
-void Workspace::meter(Graphics& g, Tree track, Area bounds) {
+void Workspace::meter(Graphics& g, Tree track, Area bounds, const FillType& fill) {
     auto id = track["id"].toString();
     int width = (bounds.getWidth() - 2) / 2;
     for (int ch = 0; ch < 2; ++ch) {
@@ -82,7 +82,7 @@ void Workspace::meter(Graphics& g, Tree track, Area bounds) {
         g.fillRect(rail);
         const float db = Decibels::gainToDecibels(session.audio().peak(id, ch));
         const int top = levelY(rail, db);
-        g.setColour(Palette::periwinkle);
+        g.setFillType(fill);
         g.fillRect(rail.withTop(top));
         if (db > -4.f) {
             g.setColour(Palette::copper);
@@ -107,26 +107,24 @@ void Workspace::paintMixer(Graphics& g) {
 }
 
 static void paintLevel(Graphics& g, Rectangle<int> rail, double gain, bool hover) {
-    g.setFont(FontOptions(11.f));
-    for (int db : { 6, 0, -12, -24, -36, -48, -60 }) {
-        if (db == 6 && rail.getHeight() < 165) {
-            continue;
-        }
-        const int y = levelY(rail, db);
-        g.setColour(db == 0 ? Palette::text : Palette::mutedText);
-        g.fillRect(rail.getRight() + 3, y, db == 0 ? 7 : 4, 1);
-        if (db == 0 || db == -24 || db == -48 || (rail.getHeight() > 320 && db % 12 == 0)) {
-            g.drawText(String(db), rail.getRight() + 15, y - 7, 24, 14, Justification::centredLeft);
-        }
-    }
+    const int unity = levelY(rail, 0.);
+    g.setColour(Palette::strongBorder);
+    g.fillRect(rail.getX() - 11, unity, 6, 1);
+    g.fillRect(rail.getRight() + 5, unity, 6, 1);
+
     const auto centre = Point<float>((float) rail.getCentreX(), (float) levelY(rail, gain));
-    const auto tab = Rectangle<float>(36.f, 12.f).withCentre(centre);
-    g.setColour(Palette::canvasBackground);
-    g.fillRoundedRectangle(tab.expanded(1.f), 3.f);
-    g.setColour(hover ? Palette::text : Palette::selectionOutline);
+    const auto tab = Rectangle<float>(38.f, 10.f).withCentre(centre);
+    g.setColour(Colours::black.withAlpha(0.55f));
+    g.fillRoundedRectangle(tab.expanded(1.5f).translated(0.f, 1.f), 3.f);
+    const auto ivory = hover ? Colours::white : Palette::master;
+    auto face = ColourGradient::vertical(ivory, tab.getY(), ivory.darker(0.14f), tab.getBottom());
+    face.addColour(0.45, ivory.darker(0.25f));
+    face.addColour(0.55, ivory.darker(0.32f));
+    g.setGradientFill(face);
     g.fillRoundedRectangle(tab, 2.f);
-    g.setColour(Palette::canvasBackground);
-    g.drawHorizontalLine((int) centre.y, tab.getX() + 2.f, tab.getRight() - 2.f);
+    g.setColour(ivory);
+    g.drawRoundedRectangle(tab.reduced(0.5f), 1.5f, 1.f);
+    g.drawHorizontalLine((int) centre.y, tab.getX() + 1.f, tab.getRight() - 1.f);
 }
 
 static void paintPan(Graphics& g, Rectangle<int> area, double pan, Colour tint) {
@@ -191,7 +189,13 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
     const double pan = gesture == Gesture::Pan && dragging == track ? dragValue : (double) track["pan"];
     const double gain = gesture == Gesture::Gain && dragging == track ? dragValue : (double) track["gain"];
     paintPan(g, s.pan, pan, controlHover == s.pan ? Palette::text : tint);
-    meter(g, track, s.meter);
+    g.setColour(Palette::divider);
+    g.fillRoundedRectangle(s.meter.expanded(1).toFloat(), 2.f);
+    g.setColour(Palette::raisedSurface);
+    g.fillRect(s.meter);
+    const auto rose = ColourGradient::vertical(Palette::meterRose, (float) s.meter.getY(),
+            Palette::meterPlum, (float) s.meter.getBottom());
+    meter(g, track, s.meter, FillType(rose));
     paintLevel(g, s.meter, gain, controlHover == s.fader || (dragging == track && gesture == Gesture::Gain));
     g.setFont(FontOptions(13.f));
     g.setColour(Palette::text);

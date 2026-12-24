@@ -361,8 +361,12 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     window.setSize(1392, 872);
     window.mouseMove(pointer(window, { 20.f, 110.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
+    REQUIRE(window.getTooltip() == "Track");
     window.mouseMove(pointer(window, { 20.f, 128.f }));
+    REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
+    window.mouseMove(pointer(window, { 118.f, 132.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
+    REQUIRE(window.getTooltip() == "Add instrument");
     window.mouseMove(pointer(window, { 20.f, 151.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
 
@@ -371,7 +375,7 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
         REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
         REQUIRE(window.getTooltip().contains("Automate"));
     }
-    window.mouseMove(pointer(window, { 110.f, 128.f }));
+    window.mouseMove(pointer(window, { 105.f, 128.f }));
     REQUIRE(window.getTooltip().isEmpty());
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
     auto press = [&](float y) {

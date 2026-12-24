@@ -83,7 +83,7 @@ private:
     void paintClip(juce::Graphics&, Tree clip, Area bounds, bool selected);
     void paintMixer(juce::Graphics&);
     void paintStrip(juce::Graphics&, Tree track, Area bounds);
-    void meter(juce::Graphics&, Tree track, Area bounds);
+    void meter(juce::Graphics&, Tree track, Area bounds, const juce::FillType& fill);
     void mixerDown(const juce::MouseEvent&);
     void dragMix(const juce::MouseEvent&);
     void trackDown(int index, Area row, const juce::MouseEvent&);
@@ -97,8 +97,6 @@ private:
     void layoutMixer();
     juce::Colour colour(Tree track) const;
     Tree selectedTrack() const;
-    Area instrumentBounds(Tree track, Area row) const;
-    Area trackButton(Area row, int index) const;
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;

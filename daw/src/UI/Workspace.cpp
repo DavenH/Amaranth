@@ -193,7 +193,6 @@ void Workspace::handleAsyncUpdate() {
         refreshAutomation(false);
     }
     if (roll) {
-        roll->setNoteColour(colour(clip.getParent()));
         roll->setSnapEnabled(snap.getToggleState());
     }
     project.setButtonText(root["name"].toString());
@@ -253,6 +252,7 @@ void Workspace::bindRoll(Tree clip) {
     sequence.controls.clear();
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, 0.0, true);
+    roll->setNoteColour(Palette::note);
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     refreshAutomation(true);
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
