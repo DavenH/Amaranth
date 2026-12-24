@@ -45,6 +45,8 @@ private:
     enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Split, Gain };
 
     static juce::Image makeTexture();
+    void chooseScheme();
+    void applyScheme(const Palette::Scheme&);
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void handleAsyncUpdate() override;
@@ -109,6 +111,8 @@ private:
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;
     const juce::File recentFile;
+    const Palette::Scheme* scheme = &Palette::schemes[0];
+    juce::ImageButton schemePicker;
     Phrase copiedNotes;
     Tree copiedClip;
     Mode mode = Mode::Dock;

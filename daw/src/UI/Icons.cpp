@@ -64,7 +64,7 @@ void IconButton::show(Icon icon) {
 void IconButton::paintButton(Graphics& g, bool over, bool down) {
     const bool active = getToggleState();
     if (active || over || down) {
-        g.setColour(active ? Palette::areaSelection : down ? Palette::strongBorder : Palette::raisedSurface);
+        g.setColour(active ? findColour(buttonOnColourId) : down ? Palette::strongBorder : Palette::raisedSurface);
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));

@@ -206,3 +206,20 @@ with Shift for tenths of a pixel of gain travel per dragged pixel. Preserve
 one undoable commit per gesture and a wide hit area. Keep compact track
 meters, master differentiation and routing. Verify at minimum and regular
 heights and compare actual channel behaviour with the mixer displayed.
+
+## Colour schemes and automation gestures
+
+Reuse Cycle 2's gradient popup rows. The workspace owns the selected scheme,
+stores it beside the recent list and leaves explicit track colours intact.
+Keep notes neutral and the ghost visible at each lane end throughout a press.
+
+Shift-drag in the controller area selects visible point centres. Delete the
+selected source indices in one transaction, merging linked copies before
+publishing. A normal point hit wins over a segment. In a segment, a click
+still inserts, vertical drag changes the outgoing exponential bend, and
+returning to the original position makes no edit. Show the hovered span
+with a heavier line. Respect trimmed neighbours, clip boundaries and gaps.
+
+Store an optional signed curve on each CC point. Zero or absent preserves
+linear playback. Use the same interpolation in the editor, arrangement
+preview and prepared controller schedule. No audio graph work during drag.

@@ -160,7 +160,7 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
         auto row = s.inserts.removeFromTop(insertHeight).reduced(0, 1);
         auto bypass = row.removeFromLeft(bypassWidth);
         const bool enabled = !(bool) slot["bypass"];
-        button(bypass, enabled ? juce::String::fromUTF8("●") : juce::String::fromUTF8("○"), enabled ? Palette::focus : Palette::mutedText);
+        button(bypass, enabled ? juce::String::fromUTF8("●") : juce::String::fromUTF8("○"), enabled ? scheme->accent : Palette::mutedText);
         button(row, slot["name"].toString(), session.audio().plugin(slot["id"])
                 ? enabled ? Palette::text : Palette::mutedText : Palette::destructive);
     }
@@ -170,9 +170,9 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
     g.fillRoundedRectangle(s.meter.expanded(1).toFloat(), 2.f);
     g.setColour(Palette::raisedSurface);
     g.fillRect(s.meter);
-    const auto rose = ColourGradient::vertical(Palette::meterRose, (float) s.meter.getY(),
-            Palette::meterPlum, (float) s.meter.getBottom());
-    meter(g, track, s.meter, FillType(rose));
+    const auto gradient = ColourGradient::vertical(scheme->meterTop, (float) s.meter.getY(),
+            scheme->meterBase, (float) s.meter.getBottom());
+    meter(g, track, s.meter, FillType(gradient));
     paintLevel(g, s.meter, gain, controlHover == s.fader || (dragging == track && gesture == Gesture::Gain));
     g.setFont(FontOptions(13.f));
     g.setColour(Palette::text);

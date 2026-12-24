@@ -1,9 +1,52 @@
 #include "UI/Workspace.h"
 #include "UI/DialogLookAndFeel.h"
+#include "UI/GradientMenuItem.h"
 
 namespace Daw {
 
 using namespace juce;
+
+Image Palette::Scheme::preview() const {
+    Image strip(Image::RGB, 240, 16, true);
+    Graphics g(strip);
+    auto gradient = ColourGradient::horizontal(Colour(stops.front()), 0.f, Colour(stops.back()), 239.f);
+    for (size_t i = 1; i + 1 < stops.size(); ++i) {
+        gradient.addColour((double) i / (stops.size() - 1), Colour(stops[i]));
+    }
+    g.setGradientFill(gradient);
+    g.fillRect(strip.getBounds());
+    return strip;
+}
+
+void Workspace::applyScheme(const Palette::Scheme& option) {
+    scheme = &option;
+    style.setColour(TextButton::buttonOnColourId, option.selection);
+    render.setColour(TextButton::buttonColourId, option.selection);
+    const auto strip = option.preview();
+    schemePicker.setImages(false, true, false, strip, 0.9f, {}, strip, 1.f, {}, strip, 0.7f, {});
+    schemePicker.setTooltip("Colour scheme: " + String(option.name));
+    repaint();
+}
+
+void Workspace::chooseScheme() {
+    using namespace Amaranth::GradientMenu;
+    PopupMenu items;
+    int index = 1;
+    for (const auto& option : Palette::schemes) {
+        Choice choice { option.id, option.name, option.preview() };
+        items.addCustomItem(index++, std::make_unique<GradientMenuItem>(choice, scheme == &option), nullptr, choice.label);
+    }
+    items.showMenuAsync(PopupMenu::Options().withTargetComponent(&schemePicker)
+            .withTargetScreenArea(schemePicker.getScreenBounds()).withDeletionCheck(*this),
+            [safe = SafePointer<Workspace>(this)](int id) {
+                if (safe && id > 0 && id <= (int) std::size(Palette::schemes)) {
+                    safe->applyScheme(Palette::schemes[id - 1]);
+                    auto file = safe->recentFile.withFileExtension("colours");
+                    file.getParentDirectory().createDirectory();
+                    file.replaceWithText(safe->scheme->id);
+                }
+            });
+}
 
 void Workspace::notice(const String& text) {
     message = text;
@@ -44,7 +87,7 @@ void Workspace::menu(PopupMenu& items, Point<int> at) {
 }
 
 AlertWindow* Workspace::prompt(const String& title, const String& body) {
-    return new Amaranth::StyledAlertWindow(title, body, this, Palette::areaSelection);
+    return new Amaranth::StyledAlertWindow(title, body, this, scheme->selection);
 }
 
 void Workspace::showReport(const String& title, const String& body) {
@@ -221,16 +264,21 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         }), true);
     });
     PopupMenu colours;
-    for (auto tint : Palette::tracks) {
-        colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
+    colours.addItem("Use colour scheme", [this, track] {
+        send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] }, { "colour", "" } }));
+    });
+    colours.addSeparator();
+    int swatchId = 2;
+    for (auto stop : scheme->stops) {
+        colours.addColouredItem(swatchId++, juce::String::fromUTF8("━━━━━━━━━━━━"), Colour(stop), true, false);
     }
     items.addSubMenu("Colour", colours);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
             [safe = SafePointer<Workspace>(this), track](int choice) {
-                if (safe && choice >= 1 && choice <= (int) std::size(Palette::tracks)) {
+                if (safe && choice >= 2 && choice <= (int) safe->scheme->stops.size() + 1) {
                     safe->send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] },
-                            { "colour", Palette::tracks[choice - 1].toString() } }));
+                            { "colour", Colour(safe->scheme->stops[choice - 2]).toString() } }));
                 }
             });
 }

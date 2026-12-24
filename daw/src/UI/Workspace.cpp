@@ -9,7 +9,6 @@ Workspace::Workspace(Session& owner, File recentStore) :
     ,   recentFile(recentStore == File() ? File::getSpecialLocation(File::userApplicationDataDirectory)
                 .getChildFile("Amaranth DAW/recent.txt") : recentStore) {
     style.setColour(TextButton::buttonColourId, Palette::surface);
-    style.setColour(TextButton::buttonOnColourId, Palette::areaSelection);
     style.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
     style.setColour(TextButton::textColourOffId, Palette::text);
     setLookAndFeel(&style);
@@ -20,7 +19,19 @@ Workspace::Workspace(Session& owner, File recentStore) :
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
-    render.setColour(TextButton::buttonColourId, Palette::areaSelection);
+    addAndMakeVisible(schemePicker);
+    schemePicker.setName("Colour scheme");
+    schemePicker.setTitle(schemePicker.getName());
+    schemePicker.setWantsKeyboardFocus(false);
+    schemePicker.setMouseClickGrabsKeyboardFocus(false);
+    schemePicker.onClick = [this] { chooseScheme(); };
+    const auto saved = recentFile.withFileExtension("colours").loadFileAsString().trim();
+    for (const auto& option : Palette::schemes) {
+        if (saved == option.id) {
+            scheme = &option;
+        }
+    }
+    applyScheme(*scheme);
     render.setColour(TextButton::textColourOffId, Palette::text);
     play.setColour(TextButton::textColourOffId, Palette::copper);
     addChildComponent(idleRoll);
@@ -293,7 +304,9 @@ void Workspace::resized() {
     const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
     add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
-    add.setColour(TextButton::buttonColourId, tracks.empty() ? Palette::areaSelection : Palette::surface);
+    add.setColour(TextButton::buttonColourId, tracks.empty() ? scheme->selection : Palette::surface);
+    schemePicker.setBounds(88, header + 5, 28, 20);
+    schemePicker.setVisible(!timeline.isEmpty());
     zoomOut.setBounds(left - 66, header + 1, 30, 28);
     zoomIn.setBounds(left - 34, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
