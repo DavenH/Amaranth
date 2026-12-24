@@ -42,6 +42,8 @@ class MidiEventSink {
 public:
     virtual ~MidiEventSink() = default;
 
+    // Pattern transport calls this on the message thread before scheduling notes.
+    virtual void setPlaybackTempo(double) {}
     virtual bool enqueueMidiMessage(
             const juce::MidiMessage& message,
             MidiEventSource source) = 0;

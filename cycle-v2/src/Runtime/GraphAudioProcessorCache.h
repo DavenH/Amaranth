@@ -23,6 +23,7 @@ public:
     void retain(const std::unordered_set<NodeAudioProcessor*>& referencedProcessors);
     void clear();
     size_t preparationCount(const String& nodeId, int voiceIndex) const;
+    void prepareTempo(double bpm);
     size_t serviceNonRealtimePreparation();
 
 private:

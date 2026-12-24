@@ -221,6 +221,7 @@ void PerformanceKeyboardPanel::setSequence(std::optional<PresetMidiSequence> nex
     releaseEditorAudition();
     usePatternDuration = false;
     sequence = std::move(nextSequence);
+    eventSink.setPlaybackTempo(sequence ? sequence->tempoBpm : PresetMidiSequence::defaultTempoBpm);
     patternLoopDuration = sequence.has_value() ? PatternPlaybackSchedule::loopDuration(*sequence) : 0.0;
     rebuildPlaybackEvents();
     if (sequence.has_value() && !sequence->notes.empty()) {
