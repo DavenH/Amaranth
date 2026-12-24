@@ -38,8 +38,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h` — Persistent local JSON-lines server and message-thread command dispatch for Cycle 2 and DAW.
-- `lib/src/UI/WaveformGradients.h` — Shared Cycle waveform gradient IDs, source images and material renderers.
-- `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h`, `lib/src/UI/GradientMenuItem.h` — Amaranth dialogs, buttons, pan drawing and gradient menu rows.
+- `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Amaranth dialogs, buttons and Cycle 2 pan display.
 - `lib/src/Midi/` — Shared MIDI editor, vector keyboard, edit history, palette, playback order and controller interpolation.
 
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.
@@ -118,7 +117,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/NodeCanvasScene.h` — Retained node scene and geometry used by hit-testing and rendering.
 - `cycle-v2/src/UI/NodeEditorHost.h` — Expanded editor lifecycle and factory-owned placement; PanelPlaybackOverlay draws bounded audio cursor frames.
 - `cycle-v2/src/UI/NodeCanvasExplanations.cpp` — Preset/node/group explanations, shared editor and attached card orchestration.
-- `cycle-v2/src/UI/SurfaceAppearanceDialog.h`, `cycle-v2/src/UI/WaveformColourStyles.h`, `scripts/test_cycle_v2_surface_appearance.py` — Modal palette selectors, waveform selection, and UI verification.
+- `cycle-v2/src/UI/SurfaceAppearanceDialog.h`, `cycle-v2/src/UI/WaveformColourStyles.h`, `scripts/test_cycle_v2_surface_appearance.py` — Modal palette selectors, waveform gradient identity, and UI verification.
 - `cycle-v2/src/UI/NodePreviewRenderer.h`, `cycle-v2/src/UI/ComparisonSurfaceView.h`, `cycle-v2/src/UI/SignalProbeDetailPanel.h`, `cycle-v2/src/UI/SpyFrameRenderer.h`, `cycle-v2/src/UI/SpyPlaybackRipple.h` — Preview plots, expanded Spy capture and palette-preserving saturation playback ripples.
 - `cycle-v2/src/UI/SignalProbeCanvas.h`, `scripts/test_cycle_v2_spy_refresh.py` — Spy views; refresh-count, tray update and retained-waveform regression checks.
 - `cycle-v2/src/UI/InlinePresetBrowser.h`, `cycle-v2/src/UI/GuideCurveShelf.h` — Sidebar tabs, library cards and curve list; WorkspaceDock owns shared geometry.

@@ -1,68 +1,9 @@
 #include "UI/Workspace.h"
 #include "UI/DialogLookAndFeel.h"
-#include "UI/GradientMenuItem.h"
 
 namespace Daw {
 
 using namespace juce;
-
-Palette::Scheme::Scheme(const Amaranth::WaveformGradients::Entry& entry) :
-        id(entry.id)
-    ,   name(entry.label)
-    ,   gradient(Amaranth::WaveformGradients::gradient(entry.style)) {
-    for (size_t i = 0; i < stops.size(); ++i) {
-        const auto t = (i + 0.5) / stops.size();
-        const auto sample = gradient.getPixelAt(roundToInt(t * (gradient.getWidth() - 1)), 0);
-        // Lift only the darkest samples for small labels on the navy surface.
-        const float light = sample.getPerceivedBrightness();
-        stops[i] = light < 0.45f ? sample.interpolatedWith(Colours::white, (0.45f - light) / (1.f - light)) : sample;
-    }
-    accent = stops[4];
-    selection = Palette::surface.interpolatedWith(stops[4], 0.6f);
-    meterTop = stops.back();
-    meterBase = stops[3];
-}
-
-const std::vector<Palette::Scheme>& Palette::schemes() {
-    static const auto options = [] {
-        std::vector<Scheme> result;
-        for (const auto& entry : Amaranth::WaveformGradients::entries) {
-            result.emplace_back(entry);
-        }
-        return result;
-    }();
-    return options;
-}
-
-void Workspace::applyScheme(const Palette::Scheme& option) {
-    scheme = &option;
-    style.setColour(TextButton::buttonOnColourId, option.selection);
-    render.setColour(TextButton::buttonColourId, option.selection);
-    const auto strip = option.gradient;
-    schemePicker.setImages(false, true, false, strip, 0.9f, {}, strip, 1.f, {}, strip, 0.7f, {});
-    schemePicker.setTooltip("Colour scheme: " + String(option.name));
-    repaint();
-}
-
-void Workspace::chooseScheme() {
-    using namespace Amaranth::GradientMenu;
-    PopupMenu items;
-    int index = 1;
-    for (const auto& option : Palette::schemes()) {
-        Choice choice { option.id, option.name, option.gradient };
-        items.addCustomItem(index++, std::make_unique<GradientMenuItem>(choice, scheme == &option), nullptr, choice.label);
-    }
-    items.showMenuAsync(PopupMenu::Options().withTargetComponent(&schemePicker)
-            .withTargetScreenArea(schemePicker.getScreenBounds()).withDeletionCheck(*this),
-            [safe = SafePointer<Workspace>(this)](int id) {
-                if (safe && id > 0 && id <= (int) std::size(Palette::schemes())) {
-                    safe->applyScheme(Palette::schemes()[id - 1]);
-                    auto file = safe->recentFile.withFileExtension("colours");
-                    file.getParentDirectory().createDirectory();
-                    file.replaceWithText(safe->scheme->id);
-                }
-            });
-}
 
 void Workspace::notice(const String& text) {
     message = text;
@@ -103,7 +44,7 @@ void Workspace::menu(PopupMenu& items, Point<int> at) {
 }
 
 AlertWindow* Workspace::prompt(const String& title, const String& body) {
-    return new Amaranth::StyledAlertWindow(title, body, this, scheme->selection);
+    return new Amaranth::StyledAlertWindow(title, body, this, Palette::areaSelection);
 }
 
 void Workspace::showReport(const String& title, const String& body) {
@@ -280,21 +221,16 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         }), true);
     });
     PopupMenu colours;
-    colours.addItem("Use colour scheme", [this, track] {
-        send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] }, { "colour", "" } }));
-    });
-    colours.addSeparator();
-    int swatchId = 2;
-    for (auto stop : scheme->stops) {
-        colours.addColouredItem(swatchId++, juce::String::fromUTF8("━━━━━━━━━━━━"), stop, true, false);
+    for (auto tint : Palette::tracks) {
+        colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
     }
     items.addSubMenu("Colour", colours);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
             [safe = SafePointer<Workspace>(this), track](int choice) {
-                if (safe && choice >= 2 && choice <= (int) safe->scheme->stops.size() + 1) {
+                if (safe && choice >= 1 && choice <= (int) std::size(Palette::tracks)) {
                     safe->send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] },
-                            { "colour", safe->scheme->stops[choice - 2].toString() } }));
+                            { "colour", Palette::tracks[choice - 1].toString() } }));
                 }
             });
 }

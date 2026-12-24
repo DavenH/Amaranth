@@ -401,41 +401,27 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     REQUIRE(visibleRows() == docked);
 }
 
-TEST_CASE("Colour schemes respect overrides and pressing a clip keeps its add ghost visible", "[daw][ui]") {
+TEST_CASE("Track colours respect overrides and pressing a clip keeps its add ghost visible", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     TemporaryFile recent(".txt");
-    auto settings = recent.getFile().withFileExtension("colours");
     Catalog catalog(cache.getFile());
     Session session(catalog);
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 0. }, { "lengthBeats", 16. } }));
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "b" }, { "colour", "ff30a299" } }));
-    for (const auto& option : Palette::schemes()) {
-        using namespace Amaranth::WaveformGradients;
-        const auto original = gradient(fromId(option.id));
-        REQUIRE(option.gradient.getBounds() == original.getBounds());
-        for (int x = 0; x < original.getWidth(); ++x) {
-            REQUIRE(option.gradient.getPixelAt(x, 0) == original.getPixelAt(x, 0));
-        }
-    }
-    for (int index : { 0, 2 }) {
-        const auto& scheme = Palette::schemes()[index];
-        REQUIRE(settings.replaceWithText(scheme.id));
-        Workspace window(session, recent.getFile());
-        window.setSize(1488, 780);
-        const auto snap = [&] { return window.createComponentSnapshot(window.getLocalBounds()); };
-        const auto before = snap();
-        REQUIRE(before.getPixelAt(1, 110) == scheme.track(0));
-        REQUIRE(before.getPixelAt(1, 202) == Colour(0xff30a299));
-        auto down = pointer(window, { 255.f, 110.f });
-        window.mouseDown(down);
-        const auto during = snap();
-        REQUIRE(before.getPixelAt(472, 120) != before.getPixelAt(462, 120));
-        REQUIRE(during.getPixelAt(472, 120) == before.getPixelAt(472, 120));
-        window.mouseUp(down);
-    }
-    settings.deleteFile();
+    Workspace window(session, recent.getFile());
+    window.setSize(1488, 780);
+    const auto snap = [&] { return window.createComponentSnapshot(window.getLocalBounds()); };
+    const auto before = snap();
+    REQUIRE(before.getPixelAt(1, 110) == Palette::vermilion);
+    REQUIRE(before.getPixelAt(1, 202) == Colour(0xff30a299));
+    auto down = pointer(window, { 255.f, 110.f });
+    window.mouseDown(down);
+    const auto during = snap();
+    REQUIRE(before.getPixelAt(472, 120) != before.getPixelAt(462, 120));
+    REQUIRE(during.getPixelAt(472, 120) == before.getPixelAt(472, 120));
+    window.mouseUp(down);
 }
 
 TEST_CASE("A lane plus appends four empty bars after its latest end and still allows marquee drags", "[daw][ui]") {

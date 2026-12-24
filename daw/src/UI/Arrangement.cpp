@@ -13,7 +13,7 @@ Colour Workspace::colour(Tree track) const {
     if (custom.isNotEmpty()) {
         return Colour::fromString(custom).withAlpha(1.f);
     }
-    return scheme->track(jmax(0, track.getParent().indexOf(track) - 1));
+    return Palette::tracks[jmax(0, track.getParent().indexOf(track) - 1) % std::size(Palette::tracks)];
 }
 
 Tree Workspace::selectedTrack() const {
@@ -151,9 +151,9 @@ void Workspace::paintTimeline(Graphics& g) {
     }
     if (marquee.getWidth() > 3) {
         const auto box = marquee.toFloat().reduced(1.5f);
-        g.setColour(scheme->accent.withAlpha(0.15f));
+        g.setColour(Palette::focus.withAlpha(0.15f));
         g.fillRoundedRectangle(box, 7.f);
-        g.setColour(scheme->accent.withAlpha(0.95f));
+        g.setColour(Palette::focus.withAlpha(0.95f));
         g.drawRoundedRectangle(box, 7.f, 2.5f);
     }
     const int x = xAt(session.audio().position);
@@ -323,12 +323,12 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     for (auto button : { controls.mute, controls.solo }) {
         const bool mute = button == controls.mute;
         const bool active = track[mute ? "mute" : "solo"];
-        g.setColour(active ? scheme->selection : button == controlHover ? Palette::border : Palette::raisedSurface);
+        g.setColour(active ? Palette::areaSelection : button == controlHover ? Palette::border : Palette::raisedSurface);
         g.fillRoundedRectangle(button.toFloat(), 3.f);
         g.setColour(Palette::text);
         g.drawText(mute ? "M" : "S", button, Justification::centred);
     }
-    meter(g, track, controls.meter, FillType(scheme->accent));
+    meter(g, track, controls.meter, FillType(Palette::periwinkle));
 }
 
 void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {

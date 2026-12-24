@@ -49,9 +49,6 @@ Artifacts live under `.context/tmp/daw-tests`.
 
 Run the binary without arguments for a blank arrangement. Click the project
 name for file commands and plugin scans. Drop a VST3 bundle to scan it.
-Click the gradient beside the sequencer zoom controls to pick one of Cycle 2’s
-waveform gradients. The app remembers the scheme across projects. Choose Colour →
-Use colour scheme on a track to clear a manual override.
 Right-click a track to load an instrument, rename it or change its colour.
 Click the track or instrument name to select the track. Click ↗ beside
 Solo to open the instrument editor, or + in an empty slot to load one.

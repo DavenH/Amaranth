@@ -209,13 +209,11 @@ one undoable commit per gesture and a wide hit area. Keep compact track
 meters, master differentiation and routing. Verify at minimum and regular
 heights and compare actual channel behaviour with the mixer displayed.
 
-## Colour schemes and automation gestures
-
-Share Cycle 2’s waveform gradient catalogue, original images, renderers
-and popup rows. Sample track accents from the selected image, lifting
-dark samples for readability. The workspace owns the selected scheme,
-stores it beside the recent list and leaves explicit track colours intact.
+Use the fixed Burnt Alum accents for tracks, blue for selections and
+rose-to-plum meters. Preserve individual track colour overrides.
 Keep notes neutral and the ghost visible at each lane end throughout a press.
+
+## Automation gestures
 
 Shift-drag in the controller area selects visible point centres. Delete the
 selected source indices in one transaction, merging linked copies before
