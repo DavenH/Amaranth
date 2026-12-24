@@ -29,7 +29,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Main.cpp`, `daw/src/Hosting/`, `docs/TDD/amaranth-daw.md` — Standalone host, isolated plugin discovery and editor ownership.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
-- `daw/src/UI/`, `daw/src/UI/Automation.cpp` — Arrangement, track automation windows, shared piano roll and mixer.
+- `daw/src/UI/`, `daw/src/UI/Automation.cpp` — Arrangement, track automation windows, adjustable roll split and compact mixer.
 - `scripts/daw_demo.py`, `scripts/daw_low_orbit.py`, `scripts/daw_happy_arp.py` — Shared demo setup, Low Orbit and linked Happy Arp patterns.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.
 - `daw/src/Playback/`, `daw/tests/` — Live graph, WAV jobs and deterministic timing, routing and editing parity tests.
@@ -38,7 +38,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h` — Persistent local JSON-lines server and message-thread command dispatch for Cycle 2 and DAW.
-- `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Shared Cycle 2 and DAW dialogs and controls.
+- `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Amaranth dialogs, buttons and Cycle 2 pan display.
 - `lib/src/Midi/` — Shared MIDI editor, vector keyboard, edit history, palette, playback order and controller interpolation.
 
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.

@@ -11,7 +11,7 @@ void wash(Graphics& g, Random& random, int size, int spacing, int strength) {
     Image samples(Image::ARGB, count + 2, count + 2, true);
     for (int y = 1; y <= count; ++y) {
         for (int x = 1; x <= count; ++x) {
-            const auto pigment = random.nextBool() ? Palette::areaSelection : Colour(0xff384564);
+            const auto pigment = random.nextBool() ? Colour(0xff84344f) : Colour(0xff384564);
             samples.setPixelAt(x, y, pigment.withAlpha((uint8) random.nextInt(strength)));
         }
         samples.setPixelAt(0, y, samples.getPixelAt(count, y));

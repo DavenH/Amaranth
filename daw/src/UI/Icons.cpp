@@ -24,10 +24,10 @@ constexpr Glyph glyphs[] {
     { "Zoom in (+ or pinch)", "M14 8 A6 6 0 1 1 2 8 A6 6 0 1 1 14 8 Z M12.5 12.5 L18 18 M5.5 8 H10.5 M8 5.5 V10.5" },
     { "Expand piano roll (F)", "M3 8 V3 H8 M12 3 H17 V8 M17 12 V17 H12 M8 17 H3 V12" },
     { "Restore arrangement (F)", "M8 3 V8 H3 M17 8 H12 V3 M12 17 V12 H17 M3 12 H8 V17" },
-    { "Move mixer to the side", "M2 3 H18 V17 H2 Z M12 3 V17 M2 10 H12" },
-    { "Dock mixer below arrangement", "M2 3 H18 V17 H2 Z M2 10 H18 M12 10 V17" },
-    { "Show all mixer tracks", "M4 3 V17 M10 3 V17 M16 3 V17 M2 7 H6 M8 13 H12 M14 8 H18" },
-    { "Show piano roll", "M2 3 H18 V17 H2 Z M6 3 V10 M10 3 V10 M14 3 V10 M8 10 V17 M12 10 V17" },
+    { "Show velocity", "M4 17 V9 M2 9 H6 M10 17 V3 M8 3 H12 M16 17 V6 M14 6 H18" },
+    { "Show modulation and controllers", "M2 14 L7 6 L13 13 L18 5 M5.5 6 H8.5 M11.5 13 H14.5" },
+    { "Show more mixer tracks", "M4 3 V17 M10 3 V17 M16 3 V17 M2 7 H6 M8 13 H12 M14 8 H18" },
+    { "Show selected mixer track", "M2 3 H18 V17 H2 Z M12 3 V17 M3 10 H11" },
     { "Snap to sixteenths", "M3 3 V11 A7 7 0 0 0 17 11 V3 H13 V11 A3 3 0 0 1 7 11 V3 Z M3 7 H7 M13 7 H17" },
     { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" }
 };

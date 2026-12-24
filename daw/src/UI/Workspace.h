@@ -41,8 +41,8 @@ public:
 
 private:
     using Area = juce::Rectangle<int>;
-    enum class Mode { Dock, Side, Mixer, Roll };
-    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Pan, Gain };
+    enum class Mode { Dock, Mixer, Roll };
+    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Split, Gain };
 
     static juce::Image makeTexture();
     void paintTexture(juce::Graphics&, Area) const;
@@ -85,7 +85,7 @@ private:
     void paintStrip(juce::Graphics&, Tree track, Area bounds);
     void meter(juce::Graphics&, Tree track, Area bounds, const juce::FillType& fill);
     void mixerDown(const juce::MouseEvent&);
-    void dragMix(const juce::MouseEvent&);
+    void dragGain(const juce::MouseEvent&);
     void trackDown(int index, Area row, const juce::MouseEvent&);
     void scrub(int x);
     void finishDrag();
@@ -131,7 +131,8 @@ private:
     int firstStrip = 0;
     int insertOffset = 0;
     int insertRows = 0;
-    double mixSensitivity = 0.;
+    double gainPerPixel = 0.;
+    double splitRatio = defaultSplit;
     juce::var options;
     ClipSelection selection;
     ClipSelection beforeMarquee;
@@ -155,15 +156,17 @@ private:
     };
     std::vector<Source> automation;
     std::vector<std::pair<size_t, int>> owners;
-    Area timeline, detail, mixer, rail, controlHover;
+    Area timeline, detail, mixer, rail, divider, controlHover;
     std::vector<Tree> tracks;
     struct Lane {
         Tree track;
         int controller;
+        double end = 0.;
         int top = 0;
         int height = 0;
     };
     std::vector<Lane> rows;
+    Area nextClipBounds(int index) const;
     int lastFirstRow = 0;
     std::vector<std::pair<Tree, Area>> strips;
     struct Preview {
@@ -181,9 +184,10 @@ private:
     juce::TooltipWindow tooltips { this, 450 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
+    IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, home { Icon::Home },
             play { Icon::Play }, stop { Icon::Stop }, loop { Icon::Loop },
-            expand { Icon::Mixer }, side { Icon::Side }, focus { Icon::Expand },
+            expand { Icon::Mixer }, focus { Icon::Expand },
             zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
             rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
     juce::Label tempo;
@@ -191,7 +195,13 @@ private:
     static constexpr int header = 44;
     static constexpr int left = 184;
     static constexpr int ruler = 30;
-    static constexpr int bar = 34;
+    static constexpr int bar = ruler;
+    static constexpr int stripWidth = 96;
+    static constexpr double defaultSplit = 0.41;
+    static constexpr int splitHeight = 8;
+    static constexpr int minTracks = 218;
+    static constexpr int minRoll = 268;
+    static constexpr double newClipLength = 16.;
 };
 
 }

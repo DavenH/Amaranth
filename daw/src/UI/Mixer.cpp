@@ -1,5 +1,4 @@
 #include "UI/Workspace.h"
-#include "UI/HeadphonePan.h"
 
 namespace Daw {
 
@@ -8,6 +7,7 @@ using namespace juce;
 namespace {
 
 constexpr int insertHeight = 24;
+constexpr int bypassWidth = 18;
 constexpr double floorDb = -60.;
 constexpr double ceilingDb = 6.;
 
@@ -19,27 +19,25 @@ int levelY(Rectangle<int> rail, double db) {
 struct Strip {
     using Box = Rectangle<int>;
 
-    Strip(Box bounds, int rows, bool master) {
-        auto area = bounds.reduced(9, 6);
+    Strip(Box bounds, int rows) {
+        auto area = bounds.reduced(4, 6);
         name = area.removeFromTop(25);
-        instrument = area.removeFromTop(24);
         inserts = area.removeFromTop(rows * insertHeight);
-        inserts = inserts.withSizeKeepingCentre(jmin(180, inserts.getWidth()), inserts.getHeight());
         add = area.removeFromTop(22);
-        auto buttons = area.removeFromTop(32);
-        buttons = buttons.withSizeKeepingCentre(jmin(124, buttons.getWidth()), buttons.getHeight());
-        pan = master ? buttons.withSizeKeepingCentre(48, buttons.getHeight()) : buttons.removeFromRight(48);
-        buttons.reduce(0, 4);
-        const int width = jmin(25, buttons.getWidth() / 3);
-        mute = buttons.removeFromLeft(width).reduced(1);
-        solo = buttons.removeFromLeft(width).reduced(1);
-        automate = buttons.removeFromLeft(width).reduced(1);
         value = area.removeFromBottom(21);
         fader = area.withSizeKeepingCentre(64, area.getHeight());
         meter = fader.reduced(19, 12);
     }
 
-    Box name, instrument, inserts, add, mute, solo, automate, pan, fader, meter, value;
+    int firstEffect(int count, int offset) const {
+        return jlimit(0, jmax(0, count - inserts.getHeight() / insertHeight), offset);
+    }
+
+    int effectIndex(int count, int offset, int y) const {
+        return firstEffect(count, offset) + (y - inserts.getY()) / insertHeight;
+    }
+
+    Box name, inserts, add, fader, meter, value;
 };
 
 Array<Tree> effects(Tree track) {
@@ -56,8 +54,11 @@ Array<Tree> effects(Tree track) {
 
 void Workspace::layoutMixer() {
     strips.clear();
+    if (mixer.isEmpty()) {
+        return;
+    }
     auto area = mixer.withTrimmedTop(bar);
-    const int visible = jmax(1, area.getWidth() / 130 - 1);
+    const int visible = jmax(1, area.getWidth() / stripWidth - 1);
     firstStrip = jlimit(0, jmax(0, (int) tracks.size() - visible), firstStrip);
     const int count = mode == Mode::Mixer ? jmin(visible, (int) tracks.size()) : (selectedTrack().isValid() ? 1 : 0);
     const int width = area.getWidth() / (count + 1);
@@ -67,7 +68,7 @@ void Workspace::layoutMixer() {
     }
     strips.emplace_back(find(session.project(), "master"), area);
     insertRows = 0;
-    const int available = jlimit(1, 5, (area.getHeight() - 250) / insertHeight);
+    const int available = jlimit(1, 5, (area.getHeight() - 178) / insertHeight);
     for (const auto& strip : strips) {
         insertRows = jmax(insertRows, jmin(available, effects(strip.first).size()));
     }
@@ -127,18 +128,9 @@ static void paintLevel(Graphics& g, Rectangle<int> rail, double gain, bool hover
     g.drawHorizontalLine((int) centre.y, tab.getX() + 1.f, tab.getRight() - 1.f);
 }
 
-static void paintPan(Graphics& g, Rectangle<int> area, double pan, Colour tint) {
-    const auto centre = area.toFloat().getCentre();
-    const float x = centre.x + (float) pan * 10.f;
-    g.setColour(Palette::strongBorder);
-    g.drawVerticalLine(roundToInt(centre.x), area.getY() + 1.f, area.getY() + 4.f);
-    const auto icon = Rectangle<float>(27.f, 27.f).withCentre({ x, centre.y + 1.f });
-    Amaranth::paintHeadphonePan(g, icon, (float) (pan + 1.) * 0.5f, tint);
-}
-
 void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
     const bool master = track.hasType("master");
-    Strip s(area, insertRows, master);
+    Strip s(area, insertRows);
     const auto tint = colour(track);
     if (master) {
         g.setColour(Palette::masterSurface);
@@ -151,44 +143,29 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
     g.fillRect(area.withHeight(3));
     g.setFont(FontOptions(14.f, Font::bold));
     g.drawText(track["name"].toString(), s.name, Justification::centred);
-    g.setFont(FontOptions(13.f));
+    g.setFont(FontOptions(12.f));
     const auto mouse = getMouseXYRelative();
-    auto button = [&](Area bounds, String title, Colour ink, bool active = false) {
-        if (active || bounds == s.mute || bounds == s.solo || bounds.contains(mouse)) {
-            g.setColour(active ? Palette::areaSelection : Palette::raisedSurface);
+    auto button = [&](Area bounds, String title, Colour ink) {
+        if (bounds.contains(mouse)) {
+            g.setColour(Palette::raisedSurface);
             g.fillRoundedRectangle(bounds.toFloat(), 3.f);
         }
         g.setColour(ink);
-        g.drawText(title, bounds.reduced(3, 0), Justification::centred);
+        g.drawFittedText(title, bounds.reduced(1, 0), Justification::centred, 1, 0.9f);
     };
-    const auto synth = track.getChildWithName("instrument");
-    const bool missing = synth.isValid() && !session.busy() && !session.audio().plugin(synth["id"]);
-    if (master) {
-        g.setColour(tint);
-        g.drawText("Stereo out", s.instrument, Justification::centred);
-    } else {
-        button(s.instrument, synth.getProperty("name", "Instrument...").toString(), missing ? Palette::destructive : tint);
-    }
     auto list = effects(track);
-    int start = jlimit(0, jmax(0, list.size() - insertRows), insertOffset);
+    const int start = s.firstEffect(list.size(), insertOffset);
     for (int i = start; i < list.size() && !s.inserts.isEmpty(); ++i) {
         auto slot = list[i];
         auto row = s.inserts.removeFromTop(insertHeight).reduced(0, 1);
-        auto bypass = row.removeFromLeft(24);
+        auto bypass = row.removeFromLeft(bypassWidth);
         const bool enabled = !(bool) slot["bypass"];
         button(bypass, enabled ? juce::String::fromUTF8("●") : juce::String::fromUTF8("○"), enabled ? Palette::focus : Palette::mutedText);
         button(row, slot["name"].toString(), session.audio().plugin(slot["id"])
                 ? enabled ? Palette::text : Palette::mutedText : Palette::destructive);
     }
     button(s.add, "+ FX", Palette::mutedText.brighter(0.2f));
-    if (!master) {
-        button(s.mute, "M", Palette::text, track["mute"]);
-        button(s.solo, "S", Palette::text, track["solo"]);
-        paintAutomate(g, s.automate, tint);
-    }
-    const double pan = gesture == Gesture::Pan && dragging == track ? dragValue : (double) track["pan"];
     const double gain = gesture == Gesture::Gain && dragging == track ? dragValue : (double) track["gain"];
-    paintPan(g, s.pan, pan, controlHover == s.pan ? Palette::text : tint);
     g.setColour(Palette::divider);
     g.fillRoundedRectangle(s.meter.expanded(1).toFloat(), 2.f);
     g.setColour(Palette::raisedSurface);
@@ -202,14 +179,11 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
     g.drawText(String(gain, 1) + " dB", s.value, Justification::centred);
 }
 
-void Workspace::dragMix(const MouseEvent& e) {
-    const bool panning = gesture == Gesture::Pan;
-    const double delta = panning ? e.getDistanceFromDragStartX() : -e.getDistanceFromDragStartY();
-    const double value = original + delta * mixSensitivity * (e.mods.isShiftDown() ? 0.1 : 1.);
-    dragValue = panning ? jlimit(-1., 1., value) : jlimit(floorDb, ceilingDb, value);
+void Workspace::dragGain(const MouseEvent& e) {
+    const double delta = -e.getDistanceFromDragStartY() * gainPerPixel;
+    dragValue = jlimit(floorDb, ceilingDb, original + delta * (e.mods.isShiftDown() ? 0.1 : 1.));
     if (dragging.getParent() == session.project()) {
-        session.audio().previewMix(dragging["id"], panning ? (float) dragging["gain"] : (float) dragValue,
-                panning ? (float) dragValue : (float) dragging["pan"]);
+        session.audio().previewMix(dragging["id"], (float) dragValue, (float) dragging["pan"]);
     }
 }
 
@@ -224,21 +198,25 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
         if (!area.contains(point)) {
             continue;
         }
-        Strip s(area, insertRows, track.hasType("master"));
-        if (s.pan.contains(point)) {
-            cursor = MouseCursor::LeftRightResizeCursor;
-            hint = "Pan: drag left or right, double-click to centre";
-            return s.pan;
-        }
+        Strip s(area, insertRows);
         if (s.fader.contains(point)) {
             cursor = MouseCursor::UpDownResizeCursor;
             hint = "Gain: drag vertically, Shift for fine adjustment";
             return s.fader;
         }
-        if (!track.hasType("master") && s.automate.contains(point)) {
+        if (s.add.contains(point)) {
             cursor = MouseCursor::PointingHandCursor;
-            hint = "Automate MIDI controller";
-            return s.automate;
+            hint = "Add an effect";
+            return s.add;
+        }
+        if (s.inserts.contains(point)) {
+            auto list = effects(track);
+            const int index = s.effectIndex(list.size(), insertOffset, point.y);
+            if (index < list.size()) {
+                hint = list[index]["name"].toString();
+                cursor = MouseCursor::PointingHandCursor;
+                return s.inserts;
+            }
         }
     }
     return {};
@@ -251,20 +229,13 @@ void Workspace::mixerDown(const MouseEvent& event) {
         if (!area.contains(p)) {
             continue;
         }
-        Strip s(area, insertRows, track.hasType("master"));
+        Strip s(area, insertRows);
         Tree slot;
-        if (s.instrument.contains(p) && !track.hasType("master")) {
-            slot = track.getChildWithName("instrument");
-            if (popup || !slot.isValid()) {
-                pluginMenu(track, false, p);
-                return;
-            }
-        } else if (s.add.contains(p)) {
+        if (s.add.contains(p)) {
             pluginMenu(track, true, p);
         } else if (s.inserts.contains(p)) {
             auto list = effects(track);
-            int start = jlimit(0, jmax(0, list.size() - insertRows), insertOffset);
-            const int index = start + (p.y - s.inserts.getY()) / insertHeight;
+            const int index = s.effectIndex(list.size(), insertOffset, p.y);
             if (index >= list.size()) {
                 return;
             }
@@ -284,26 +255,20 @@ void Workspace::mixerDown(const MouseEvent& event) {
                 menu(items, p);
                 return;
             }
-            if (p.x - s.inserts.getX() < 24) {
+            if (p.x - s.inserts.getX() < bypassWidth) {
                 send(object({ { "type", "bypassEffect" }, { "trackId", track["id"] },
                         { "slotId", slot["id"] }, { "bypass", !(bool) slot["bypass"] } }));
                 return;
             }
-        } else if (s.automate.contains(p) && !track.hasType("master")) {
-            automate(track, s.automate);
-        } else if ((s.mute.contains(p) || s.solo.contains(p)) && !track.hasType("master")) {
-            const String key = s.mute.contains(p) ? "mute" : "solo";
-            setMix(track, key, !(bool) track[key]);
-        } else if (s.pan.contains(p) || s.fader.contains(p)) {
-            const bool panning = s.pan.contains(p);
+        } else if (s.fader.contains(p)) {
             if (event.getNumberOfClicks() == 2) {
-                setMix(track, panning ? "pan" : "gain", 0.);
+                setMix(track, "gain", 0.);
                 return;
             }
             dragging = track;
-            gesture = panning ? Gesture::Pan : Gesture::Gain;
-            mixSensitivity = panning ? 0.01 : (ceilingDb - floorDb) / s.meter.getHeight();
-            original = track[gesture == Gesture::Pan ? "pan" : "gain"];
+            gesture = Gesture::Gain;
+            gainPerPixel = (ceilingDb - floorDb) / s.meter.getHeight();
+            original = track["gain"];
             dragValue = original;
         }
         if (slot.isValid()) {

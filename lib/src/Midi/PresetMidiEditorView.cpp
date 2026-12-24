@@ -39,7 +39,12 @@ Rectangle<float> PresetMidiEditor::noteGrid() const {
     if (automationOnly) {
         return { 80.f, top, (float) getWidth() - 96.f, 0.f };
     }
-    const float bodyHeight = jmax(fixedClip ? 180.f : 240.f, (float) getHeight() - top - velocityHeight - 3 * laneGap);
+    const float velocitySpace = showVelocity ? velocityHeight + laneGap : 0;
+    const float available = (float) getHeight() - top - velocitySpace - laneGap;
+    if (!showControllers) {
+        return { 80.f, top, (float) getWidth() - 96.f, jmax(0.f, available) };
+    }
+    const float bodyHeight = jmax(fixedClip ? 180.f : 240.f, available - laneGap);
     const float laneHeight = (float) controllerStride * (float) controllers.size() - laneGap;
     const float automationHeight = jmin(jmax((float) controllerHeight, laneHeight), bodyHeight * 0.4f);
     return { 80.f, top, (float) getWidth() - 96.f,
@@ -54,11 +59,17 @@ Rectangle<float> PresetMidiEditor::pitchRow(int pitch) const {
 }
 
 Rectangle<float> PresetMidiEditor::velocityGrid() const {
-    return { noteGrid().getX(), noteGrid().getBottom() + laneGap,
-            noteGrid().getWidth(), automationOnly ? 0.f : (float) velocityHeight };
+    const auto grid = noteGrid();
+    if (!showVelocity && !automationOnly) {
+        return { grid.getX(), grid.getBottom(), grid.getWidth(), 0.f };
+    }
+    return { grid.getX(), grid.getBottom() + laneGap, grid.getWidth(), automationOnly ? 0.f : (float) velocityHeight };
 }
 
 Rectangle<float> PresetMidiEditor::automationBounds() const {
+    if (!showControllers && !automationOnly) {
+        return velocityGrid().withTop(velocityGrid().getBottom());
+    }
     const float top = velocityGrid().getBottom() + laneGap;
     return { noteGrid().getX(), top, noteGrid().getWidth(),
             jmax(0.f, (float) getHeight() - laneGap - top) };
@@ -70,7 +81,7 @@ Rectangle<float> PresetMidiEditor::controlGrid() const {
 
 Rectangle<float> PresetMidiEditor::controlGrid(int controller) const {
     const auto lane = std::find(controllers.begin(), controllers.end(), controller);
-    if (lane == controllers.end()) {
+    if (lane == controllers.end() || (!showControllers && !automationOnly)) {
         return {};
     }
     if (automationOnly) {
@@ -193,8 +204,12 @@ void PresetMidiEditor::paint(Graphics& graphics) {
         graphics.setColour(CanvasChromePalette::focus);
         graphics.drawRect(*selectionBox, 1.f);
     }
-    paintVelocity(graphics);
-    paintModulation(graphics);
+    if (showVelocity) {
+        paintVelocity(graphics);
+    }
+    if (showControllers) {
+        paintModulation(graphics);
+    }
     if (isEnabled()) {
         paintPlaybackCursor(graphics);
     }

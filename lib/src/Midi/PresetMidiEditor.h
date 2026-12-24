@@ -61,6 +61,7 @@ public:
         std::optional<PresetMidiControl> before, after;
     };
 
+    void setLaneVisibility(bool velocity, bool controllersVisible);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
@@ -161,6 +162,8 @@ private:
     std::vector<int> controllers;
     std::vector<ControlRegion> controlRegions;
     bool automationOnly = false;
+    bool showVelocity = true;
+    bool showControllers = true;
     juce::Label tempoValue;
     juce::ScrollBar automationScroll { true };
     int pitchCentre { 66 };

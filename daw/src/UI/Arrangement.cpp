@@ -76,6 +76,15 @@ Workspace::Area Workspace::clipBounds(Tree clip, Area row) const {
     return { xAt(start) + 2, row.getY() + 3, jmax(3, xAt(end) - xAt(start) - 4), row.getHeight() - 6 };
 }
 
+Workspace::Area Workspace::nextClipBounds(int index) const {
+    const auto start = rows[index].end;
+    const int x = xAt(start);
+    auto row = trackBounds(index).reduced(0, 3);
+    const auto ghost = row.withX(x + 2).withWidth(jmax(24, xAt(start + newClipLength) - x - 4))
+            .getIntersection(timeline.withTrimmedLeft(left).withTrimmedTop(ruler));
+    return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
+}
+
 void Workspace::paintTimeline(Graphics& g) {
     Graphics::ScopedSaveState save(g);
     g.reduceClipRegion(timeline);
@@ -113,6 +122,20 @@ void Workspace::paintTimeline(Graphics& g) {
         g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
     }
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
+        const auto ghost = nextClipBounds(i);
+        if (!ghost.isEmpty() && gesture != Gesture::Move
+                && gesture != Gesture::Duplicate && gesture != Gesture::Left && gesture != Gesture::Right) {
+            const bool hover = ghost == controlHover;
+            const auto box = ghost.toFloat().reduced(0.5f);
+            g.setColour(Palette::strongBorder.withAlpha(hover ? 0.16f : 0.04f));
+            g.fillRoundedRectangle(box, 4.f);
+            g.setColour(hover ? Palette::navigationAccent : Palette::border);
+            g.drawRoundedRectangle(box, 4.f, 1.f);
+            g.setColour(hover ? Palette::text : Palette::mutedText);
+            const auto centre = box.getCentre();
+            g.drawLine(centre.x - 5, centre.y, centre.x + 5, centre.y, 1.6f);
+            g.drawLine(centre.x, centre.y - 5, centre.x, centre.y + 5, 1.6f);
+        }
         for (auto clip : rows[i].track) {
             if (clip.hasType("clip") && laneOf(clip) == rows[i].controller) {
                 const auto bounds = clipBounds(clip, trackBounds(i));
@@ -179,7 +202,11 @@ void Workspace::mouseMove(const MouseEvent& event) {
     Area target;
     String hint;
     MouseCursor cursor;
-    if (mixer.contains(event.getPosition())) {
+    if (divider.contains(event.getPosition())) {
+        target = divider;
+        cursor = MouseCursor::UpDownResizeCursor;
+        hint = "Drag to resize, double-click to reset";
+    } else if (mixer.contains(event.getPosition())) {
         target = mixerControlAt(event.getPosition(), hint, cursor);
     } else if (timeline.contains(event.getPosition()) && event.x < left && event.y >= header + ruler) {
         const int index = rowAt(event.y);
@@ -205,6 +232,13 @@ void Workspace::mouseMove(const MouseEvent& event) {
             }
         }
         if (!target.isEmpty()) {
+            cursor = MouseCursor::PointingHandCursor;
+        }
+    } else if (timeline.contains(event.getPosition()) && event.y >= header + ruler) {
+        const int index = rowAt(event.y);
+        if (index >= 0 && nextClipBounds(index).contains(event.getPosition())) {
+            target = nextClipBounds(index);
+            hint = rows[index].controller < 0 ? "Add MIDI clip" : "Add automation clip";
             cursor = MouseCursor::PointingHandCursor;
         }
     }
@@ -311,10 +345,10 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     }
     const bool linked = clip.hasProperty("patternId");
     const bool related = linked && clip["patternId"] == boundClip["patternId"];
-    g.setColour(Palette::canvasBackground.interpolatedWith(tint, selected ? 0.46f : 0.24f));
+    g.setColour(selected ? Palette::border : Palette::rulerSurface);
     g.fillRoundedRectangle(area.toFloat(), 4);
     if (laneOf(clip) >= 0) {
-        g.setColour(selected ? Colours::white : tint.withAlpha(related ? 0.95f : 0.55f));
+        g.setColour(selected ? Palette::text : related ? Palette::selectionOutline : Palette::border);
         g.drawRoundedRectangle(area.toFloat().reduced(0.75f), 4, selected ? 1.5f : 1.f);
         if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
             Amaranth::MidiPatternMiniMap::paintControls(g, it->second.phrase, area.reduced(4, 4).toFloat(), laneOf(clip));
@@ -323,10 +357,14 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
             return;
         }
     } else {
-        g.setColour(selected ? tint : tint.withAlpha(related ? 0.36f : 0.15f));
-        g.fillRect(area.withHeight(19).reduced(1, 1));
+        const auto title = area.withHeight(19).reduced(1, 1);
+        g.setColour(selected ? tint : tint.withAlpha(related ? 0.33f : 0.16f));
+        g.fillRect(title);
+        g.setColour(tint);
+        g.fillRect(title.withHeight(2));
     }
-    g.setColour(selected ? Palette::canvasBackground : tint.brighter(0.25f));
+    const bool darkText = laneOf(clip) < 0 && selected && tint.getPerceivedBrightness() > 0.53f;
+    g.setColour(darkText ? Palette::canvasBackground : Palette::text);
     g.setFont(FontOptions(13.f, Font::bold));
     auto title = area.withHeight(19).reduced(6, 0);
     if (linked && title.getWidth() >= 16) {
@@ -340,12 +378,12 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
         return;
     }
     g.drawText(clip["name"].toString(), title, Justification::centredLeft);
-    g.setColour(selected ? Colours::white : tint.withAlpha(0.65f));
+    g.setColour(selected ? Palette::text : related ? Palette::selectionOutline : Palette::border);
     g.drawRoundedRectangle(area.toFloat().reduced(0.75f), 4, selected ? 1.5f : 1.f);
     if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
         auto bounds = area.withTrimmedTop(19).reduced(4, 4);
         auto range = Amaranth::MidiPatternMiniMap::pitchRange(it->second.phrase, 9, 1);
-        Amaranth::MidiPatternMiniMap::paintNotes(g, it->second.phrase, bounds.toFloat(), range, selected ? Colours::white : tint);
+        Amaranth::MidiPatternMiniMap::paintNotes(g, it->second.phrase, bounds.toFloat(), range, selected ? Colours::white : Palette::navigationAccent);
     }
 }
 
@@ -358,6 +396,16 @@ void Workspace::scrub(int x) {
 void Workspace::mouseDown(const MouseEvent& e) {
     if (isShowing()) {
         grabKeyboardFocus();
+    }
+    if (divider.contains(e.getPosition())) {
+        if (e.getNumberOfClicks() == 2) {
+            splitRatio = defaultSplit;
+            resized();
+        } else {
+            gesture = Gesture::Split;
+            original = timeline.getHeight();
+        }
+        return;
     }
     if (mixer.contains(e.getPosition())) {
         mixerDown(e);
@@ -451,14 +499,22 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
         PopupMenu items;
         const double start = 4 * std::floor(beatAt(e.x) / 4);
         items.addItem(controller < 0 ? "New MIDI clip" : "New automation clip", [this, track, controller, start] {
-            insertClip(track, controller, start, 16.);
+            insertClip(track, controller, start, newClipLength);
         });
-        items.addSubMenu("Automation clip", automationMenu(track, start, 16.));
+        items.addSubMenu("Automation clip", automationMenu(track, start, newClipLength));
         menu(items, e.getPosition());
     }
 }
 
 void Workspace::mouseDrag(const MouseEvent& e) {
+    if (gesture == Gesture::Split) {
+        const int available = getHeight() - header;
+        const int height = jlimit(minTracks, available - minRoll - splitHeight,
+                (int) original + e.getDistanceFromDragStartY());
+        splitRatio = (double) height / available;
+        resized();
+        return;
+    }
     if (gesture == Gesture::Marquee) {
         updateMarquee(e);
         return;
@@ -470,8 +526,8 @@ void Workspace::mouseDrag(const MouseEvent& e) {
     if (gesture == Gesture::None) {
         return;
     }
-    if (gesture == Gesture::Gain || gesture == Gesture::Pan) {
-        dragMix(e);
+    if (gesture == Gesture::Gain) {
+        dragGain(e);
     } else {
         const int threshold = gesture == Gesture::Duplicate ? 4 : 1;
         dragValue = std::abs(e.getDistanceFromDragStartX()) < threshold ? original : snapDrag(e);
@@ -481,7 +537,17 @@ void Workspace::mouseDrag(const MouseEvent& e) {
 
 void Workspace::mouseUp(const MouseEvent& e) {
     if (gesture == Gesture::Marquee) {
-        if (!selection.count(session.selection())) {
+        const int index = rowAt(e.y);
+        if (index >= 0 && !e.mods.isShiftDown() && !e.mods.isCommandDown()
+                && !e.mouseWasDraggedSinceMouseDown() && e.getDistanceFromDragStart() < 4
+                && nextClipBounds(index).contains(e.getMouseDownPosition())
+                && nextClipBounds(index).contains(e.getPosition())) {
+            const auto lane = rows[index];
+            insertClip(lane.track, lane.controller, lane.end, newClipLength);
+            if (span >= newClipLength * 2.) {
+                firstBeat = jmax(firstBeat, lane.end + newClipLength * 2. - span);
+            }
+        } else if (!selection.count(session.selection())) {
             selectPrimary(marqueePrimary);
         }
         marqueePrimary = {};
@@ -493,7 +559,7 @@ void Workspace::mouseUp(const MouseEvent& e) {
     if (dragValue != original && dragging.isValid() && dragging.isAChildOf(session.project())) {
         finishDrag();
     }
-    if ((gesture == Gesture::Gain || gesture == Gesture::Pan) && dragging.getParent() == session.project()) {
+    if (gesture == Gesture::Gain && dragging.getParent() == session.project()) {
         session.audio().previewMix(dragging["id"], dragging["gain"], dragging["pan"]);
     }
     dragging = {};
@@ -502,8 +568,8 @@ void Workspace::mouseUp(const MouseEvent& e) {
 }
 
 void Workspace::finishDrag() {
-    if (gesture == Gesture::Gain || gesture == Gesture::Pan) {
-        setMix(dragging, gesture == Gesture::Gain ? "gain" : "pan", dragValue);
+    if (gesture == Gesture::Gain) {
+        setMix(dragging, "gain", dragValue);
         return;
     }
     if (gesture == Gesture::Move || gesture == Gesture::Duplicate) {
@@ -526,7 +592,7 @@ void Workspace::mouseDoubleClick(const MouseEvent& e) {
     }
     const int index = rowAt(e.y);
     if (index >= 0) {
-        insertClip(rows[index].track, rows[index].controller, 4 * std::floor(beatAt(e.x) / 4), 16.);
+        insertClip(rows[index].track, rows[index].controller, 4 * std::floor(beatAt(e.x) / 4), newClipLength);
     }
 }
 

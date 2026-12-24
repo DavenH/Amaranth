@@ -152,6 +152,23 @@ int PresetMidiEditor::lowestPitch() const {
     return jlimit(0, 128 - visiblePitches, pitchCentre - visiblePitches / 2);
 }
 
+void PresetMidiEditor::setLaneVisibility(bool velocity, bool controllersVisible) {
+    if (showVelocity == velocity && showControllers == controllersVisible) {
+        return;
+    }
+    showVelocity = velocity;
+    showControllers = controllersVisible;
+    if (!showVelocity) {
+        velocitySelected = false;
+        activeVelocity = -1;
+    }
+    if (!showControllers && !automationOnly) {
+        activeControl = selectedControl = hoveredControl = -1;
+    }
+    resized();
+    repaint();
+}
+
 void PresetMidiEditor::resized() {
     saveButton.setBounds(getWidth() - 158, 8, 70, 28);
     tempoValue.setBounds(16, 8, 108, 28);
@@ -159,6 +176,10 @@ void PresetMidiEditor::resized() {
     clearButton.setBounds(getWidth() - 80, 8, 64, 28);
     updatePitchRange();
     const auto area = automationBounds();
+    if (area.isEmpty()) {
+        automationScroll.setVisible(false);
+        return;
+    }
     const double totalHeight = (double) controllerStride * (double) controllers.size() - laneGap;
     automationScroll.setBounds(getWidth() - 12, roundToInt(area.getY()),
             8, roundToInt(area.getHeight()));
@@ -166,6 +187,7 @@ void PresetMidiEditor::resized() {
             dontSendNotification);
     automationScroll.setCurrentRange(automationScroll.getCurrentRangeStart(),
             area.getHeight(), dontSendNotification);
+    automationScroll.setVisible(totalHeight > area.getHeight());
 }
 
 void PresetMidiEditor::scrollBarMoved(ScrollBar*, double) {

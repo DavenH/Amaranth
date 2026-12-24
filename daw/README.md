@@ -52,8 +52,10 @@ name for file commands and plugin scans. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
 Click the track or instrument name to select the track. Click ↗ beside
 Solo to open the instrument editor, or + in an empty slot to load one.
-Drag the ruler to scrub. Double-click an empty lane to create a clip, then
-drag to move or trim. Clips snap to bars at normal zoom
+Drag the ruler to scrub. Click the outlined + after the last clip in a
+MIDI or automation lane to append four bars. Double-click elsewhere in an
+empty part of a lane to create a clip there. Drag clips to move or trim.
+Clips snap to bars at normal zoom
 and to beats, eighths and sixteenths as you zoom in. Hold Option to bypass
 snapping. Drag empty space or Command-drag over clips to select across lanes.
 Shift-drag from empty space to extend a selection. Shift-drag a clip or
@@ -75,11 +77,18 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-Drag the headphones left or right to pan. Drag vertically on the stereo
-meter to adjust gain. Hold Shift for fine control or double-click to reset
-pan to centre or gain to 0 dB.
+The mixer sits beside the arrangement. Drag vertically on the stereo meter
+to adjust gain. Hold Shift for fine control or double-click to reset to 0 dB.
+Use + FX to add effects, including panning plugins. Existing projects retain
+their saved pan values. The mixer icon shows more channels. Shift-scroll
+over the mixer to reach additional strips.
 
-Click the rising line beside M/S on a track or mixer strip to choose a MIDI
+Drag the divider above the piano roll to resize it. Double-click the divider
+to reset the split. The two bottom buttons on the roll’s right edge toggle
+velocity and controller lanes independently. Selecting an automation clip
+always shows its curve.
+
+Click the rising line beside M/S on a track to choose a MIDI
 controller. The new lane uses the selected clip’s range on that track, or
 starts at the playhead if no clip on that track is selected.
 You can also right-click a track or MIDI clip and choose **Automation clip → Modulation**

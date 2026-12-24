@@ -26,7 +26,7 @@ checks a stereo float WAV. Do not add chat, audio recording, sends or a graph ca
 4. Extract the Cycle 2 roll, minimap, event deltas, scheduling and 200 Hz CC to lib.
    Preserve Cycle draft saves and seconds. Bind DAW beats at the editor edge.
    Delete superseded code. Verify existing MIDI, transport and gesture tests.
-5. Single window with 40–44 px transport, no footer, track-coloured clips,
+5. Single window with 40–44 px transport, no footer, track-coloured clip headers,
    docked roll with velocity and CC, selected and master strips and expanded mix.
    Prefer one label or icon per action. Drag locally and commit one undoable edit.
 6. Save versioned ZIP with readable manifest and binary states by atomic replacement.
@@ -43,8 +43,8 @@ output, save, and a nine-second loop export. The disposable headless fixture
 also checks undo, batch rollback and reopening a two-Cycle project at a
 different render rate. See daw/README.md for reproduction.
 
-Keep the compact transport and reserve the bottom edge for MIDI and mixer
-content. Use one visible affordance per action. The roll constrains edits to
+Keep the compact transport and reserve the bottom section for the full-width
+piano roll. Use one visible affordance per action. The roll constrains edits to
 the clip length and lets the project own undo. A drag updates the mixer level
 in place and publishes one project change on release.
 
@@ -175,17 +175,28 @@ Shift-drag a clip or selection to preview linked copies while keeping all
 sources fixed as placement obstacles. Commit on release in one undo step.
 A click or a return to the starting point makes no edit. Keep additive
 marquee from empty space. Expose the same MIDI controller menu through
-track and mixer buttons, using the selected clip window on that track or
+the track button, using the selected clip window on that track or
 the playhead otherwise. Preserve existing lanes and custom track colours.
 
-## Mixer pan and level
+## Workspace split and mixer
 
-Extract the headphone drawing from Cycle 2 NodePreviewRenderer into a
-shared UI painter. Keep the original geometry and earcup weighting. Cycle
-passes a unit pan and domain colour. DAW maps bipolar pan to the same unit
-range and supplies the strip colour. Drag horizontally with 100 px per side,
-Shift for tenfold precision and double-click to centre. Keep a single tick
-and a moving headphone position so balance remains visible without text.
+Keep the selected channel and master in 96 px strips on the right of
+the arrangement. The mixer toggle adds more strips up to half the window.
+Keep instruments, mute, solo and automation in track headers. Limit the
+mixer to names, inserts, meters and gain. Keep stored pan for playback
+and compatibility, leaving new pan adjustments to insert plugins.
+
+Start the sequencer at 41 percent, with an 8 px split handle and the
+full width below for the piano roll. Clamp the divider so the faders,
+roll tools and pitch grid stay usable. Preserve the split across focus
+changes. Velocity and controller visibility belong to the workspace and
+survive rebinding. Explicit automation clip selection always shows its
+curve. Hiding lanes must not change note or controller data.
+
+Keep the clip body neutral and put track colour in the title. Each lane
+gets a preview of the next four-bar block at its greatest clip end. Use
+the existing insertion command on click release. Preserve marquee drags,
+modifier selection and double-click insertion elsewhere.
 
 The mixer fader rides on its stereo meter. Use one -60 to +6 dB axis for
 the thumb and peaks. Centre a 38 by 10 px ivory handle over 26 px of
