@@ -1548,6 +1548,8 @@ The isolated low note and both mix exports had zero non-finite samples.
 The independent automation host test logged the same assertion twice
 on 2026-12-22, including postEnvCols column 104, row 0. Reading the float
 samples back from both mix WAVs and low.wav found no non-finite values.
+The 2026-12-24 device-rate regression run logged column 0, row 24 once
+in the debug host fixture. Both mix renders and the low note passed.
 
 ### DAW timeline focus in an offscreen test
 

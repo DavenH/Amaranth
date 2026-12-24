@@ -1468,6 +1468,16 @@ Project reopen and offline render continued. The DAW now creates its audio
 device manager on first live play or audition so editing and offline work do
 not initiate host device discovery. The OS error may recur on a live device.
 
+### DAW first-play pitch
+
+On first play with a 44.1 kHz device the host let its 48 kHz graph run
+during an asynchronous reload. That ratio lowers pitch by 1.47 semitones.
+The host now prepares the graph in place before playback. On 2026-12-24
+the release Happy Arp session reported 44.1 kHz for all three Cycle instances
+immediately after Play and a second later with programs unchanged. The
+first-buffer fixture checks sample offsets at both rates and silence without
+transport advance while an off-thread device change awaits preparation.
+
 ### Cycle fixture headroom
 
 With SimpleBass and Plucked summed at unity, the two-track test reported

@@ -5,7 +5,7 @@
 
 namespace Daw {
 
-class Session final : private juce::AudioSource {
+class Session final : public juce::AudioSource {
 public:
     explicit Session(Catalog& registry);
     ~Session() override;
@@ -31,6 +31,7 @@ private:
     juce::var jobs(const juce::var& command);
     juce::var inspect(const juce::var& command);
     void reload();
+    void matchOutput();
     void publish();
     void prepareToPlay(int size, double rate) override;
     void releaseResources() override {}
@@ -50,6 +51,9 @@ private:
     std::unique_ptr<juce::AudioDeviceManager> device;
     juce::AudioSourcePlayer player;
     juce::SpinLock lock;
+    double outputRate = 48000.;
+    int outputBlock = 512;
+    bool outputReady = true;
     std::shared_ptr<Engine> live;
     std::shared_ptr<Engine> pending;
     std::map<juce::String, std::unique_ptr<EditorWindow>> windows;

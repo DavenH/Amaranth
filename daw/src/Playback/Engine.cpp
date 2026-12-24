@@ -168,6 +168,18 @@ float Engine::peak(const String& id, int channel) const {
     return it == levels.end() ? 0.f : it->second->peak[channel].load();
 }
 
+void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
+    if (rate == sampleRate && block == blockSize) {
+        return;
+    }
+    graph.releaseResources();
+    rate = sampleRate;
+    block = blockSize;
+    graph.prepareToPlay(rate, block);
+    refresh(root, {}, true);
+    seek(position.load(), playing.load());
+}
+
 void Engine::refresh(Tree root, const String& trackId, bool reschedule) {
     const double tempo = root["tempo"];
     const bool solo = root.getChildWithProperty("solo", true).isValid();

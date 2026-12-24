@@ -17,6 +17,7 @@ public:
     ~Engine() override;
 
     void load(Tree root, Catalog& catalog, Ready ready);
+    void prepareOutput(Tree root, double sampleRate, int blockSize);
     void refresh(Tree root, const juce::String& trackId, bool reschedule);
     void capture(Tree root);
     void seek(double beat, bool start);
@@ -28,9 +29,9 @@ public:
     juce::Optional<PositionInfo> getPosition() const override;
     int latency() const { return graph.getLatencySamples(); }
 
-    const double rate;
-    const int block;
-    const bool offline;
+    double sampleRate() const { return rate; }
+    int blockSize() const { return block; }
+
     std::atomic<double> position { 0 };
     std::atomic<bool> playing { false };
     juce::StringArray errors;
@@ -46,6 +47,9 @@ private:
     void processSegment(juce::AudioBuffer<float>& buffer, int offset, int count);
     juce::int64 samples(double beats) const;
 
+    double rate;
+    int block;
+    const bool offline;
     Timeline clock;
     juce::SpinLock lock;
     double bpm = 120;

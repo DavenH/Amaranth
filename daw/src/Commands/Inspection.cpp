@@ -69,6 +69,7 @@ var Session::pluginCommand(const var& command) {
         return object({ { "slotId", id }, { "name", instance->getName() },
                 { "parameters", parameters.size() }, { "programs", instance->getNumPrograms() },
                 { "currentProgram", instance->getCurrentProgram() },
+                { "sampleRate", instance->getSampleRate() }, { "blockSize", instance->getBlockSize() },
                 { "latency", instance->getLatencySamples() } });
     }
     if (op == "openPluginEditor") {

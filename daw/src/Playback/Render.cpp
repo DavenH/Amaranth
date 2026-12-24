@@ -21,7 +21,8 @@ Render::~Render() {
 
 void Render::begin(Catalog& catalog) {
     if (!(start >= 0 && end > start && end <= 1000000 && tail >= 0 && tail <= 600
-            && engine->rate >= 8000 && engine->rate <= 192000 && engine->block >= 16 && engine->block <= 8192)
+            && engine->sampleRate() >= 8000 && engine->sampleRate() <= 192000
+            && engine->blockSize() >= 16 && engine->blockSize() <= 8192)
             || !target.hasFileExtension("wav")) {
         failure = "Invalid WAV path, range, sample rate, block size or tail";
         complete = true;
@@ -50,7 +51,7 @@ void Render::run() {
 
 String Render::write() {
     const double began = Time::getMillisecondCounterHiRes();
-    const double rate = engine->rate;
+    const double rate = engine->sampleRate();
     const double perBeat = rate * 60 / (double) project["tempo"];
     const int64 music = std::llround(end * perBeat) - std::llround(start * perBeat);
     const int64 latency = engine->latency();
@@ -69,7 +70,7 @@ String Render::write() {
         return "Cannot create WAV writer";
     }
     stream.release();
-    AudioBuffer<float> audio(2, engine->block);
+    AudioBuffer<float> audio(2, engine->blockSize());
     float peak = 0;
     double squares = 0;
     int64 clipped = 0;
@@ -83,7 +84,7 @@ String Render::write() {
         if (cursor == music) {
             engine->seek(end, false);
         }
-        const int count = (int) jmin<int64>(engine->block, (cursor < music ? music : total) - cursor);
+        const int count = (int) jmin<int64>(engine->blockSize(), (cursor < music ? music : total) - cursor);
         audio.setSize(2, count, false, false, true);
         engine->process(audio);
         const int trim = (int) jlimit<int64>(0, count, latency - cursor);

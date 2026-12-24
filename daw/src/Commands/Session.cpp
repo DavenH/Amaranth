@@ -6,7 +6,7 @@ using namespace juce;
 
 Session::Session(Catalog& registry) :
         catalog(registry)
-    ,   live(std::make_shared<Engine>(48000, 512, false)) {
+    ,   live(std::make_shared<Engine>(outputRate, outputBlock, false)) {
     live->load(root, catalog, [] {});
 }
 
@@ -35,17 +35,43 @@ String Session::startDevice() {
 }
 
 void Session::prepareToPlay(int size, double rate) {
-    MessageManager::callAsync([this, active = alive, rate, size] {
-        if (*active && !busy() && (rate != live->rate || size != live->block)) {
-            live->capture(root);
-            reload();
+    {
+        const SpinLock::ScopedLockType guard(lock);
+        outputReady = false;
+        outputRate = rate;
+        outputBlock = size;
+    }
+    if (MessageManager::getInstance()->isThisTheMessageThread()) {
+        matchOutput();
+    } else {
+        MessageManager::callAsync([this, active = alive] {
+            if (*active) {
+                matchOutput();
+            }
+        });
+    }
+}
+
+void Session::matchOutput() {
+    double rate;
+    int size;
+    {
+        const SpinLock::ScopedLockType guard(lock);
+        if (busy() || outputReady) {
+            return;
         }
-    });
+        rate = outputRate;
+        size = outputBlock;
+    }
+    // The callback stays silent while plugins prepare, without holding the device lock.
+    live->prepareOutput(root, rate, size);
+    const SpinLock::ScopedLockType guard(lock);
+    outputReady = rate == outputRate && size == outputBlock;
 }
 
 void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
     const SpinLock::ScopedTryLockType guard(lock);
-    if (!guard.isLocked() || info.buffer->getNumChannels() < 2) {
+    if (!guard.isLocked() || !outputReady || info.buffer->getNumChannels() < 2) {
         info.clearActiveBufferRegion();
         return;
     }
@@ -54,17 +80,16 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
 }
 
 void Session::reload() {
-    auto* output = device ? device->getCurrentAudioDevice() : nullptr;
-    pending = std::make_shared<Engine>(output ? output->getCurrentSampleRate() : 48000,
-            output ? output->getCurrentBufferSizeSamples() : 512, false);
+    pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
     pending->load(root, catalog, [this] {
         windows.clear();
-        pending->seek(live->position.load(), live->playing.load());
         {
             const SpinLock::ScopedLockType guard(lock);
+            pending->seek(live->position.load(), live->playing.load());
             live.swap(pending);
         }
         pending.reset();
+        matchOutput();
         if (changed) {
             changed();
         }

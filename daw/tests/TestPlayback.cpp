@@ -242,6 +242,53 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
+TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardware rate without replacing plugins", "[daw]") {
+    auto pluginId = track("seed", {}).getChildWithName("instrument")["plugin"];
+    Session session(catalog);
+    AudioSource& output = session;
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 0 },
+            { "lengthBeats", 4 }, { "notes", Array<var> { note(1., 0.5) } } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "step" },
+            { "plugin", pluginId } }));
+    SECTION("First play after opening the project") {
+        waitForGraph(session);
+        auto* instrument = session.audio().plugin("step");
+        REQUIRE(instrument != nullptr);
+        session.audio().seek(0.99, true);
+        output.prepareToPlay(512, 44100.);
+        REQUIRE(session.audio().plugin("step") == instrument);
+        REQUIRE(instrument->getSampleRate() == 44100.);
+        AudioBuffer<float> buffer(2, 512);
+        output.getNextAudioBlock({ &buffer, 0, 512 });
+        REQUIRE(buffer.getSample(0, 219) == 0.f);
+        REQUIRE(buffer.getSample(0, 220) == 1.f);
+        MessageManager::getInstance()->runDispatchLoopUntil(25);
+        REQUIRE(session.audio().plugin("step") == instrument);
+        REQUIRE_FALSE(session.busy());
+    }
+    SECTION("Device change during asynchronous load and again off the message thread") {
+        output.prepareToPlay(256, 44100.);
+        waitForGraph(session);
+        auto* instrument = session.audio().plugin("step");
+        REQUIRE(instrument != nullptr);
+        REQUIRE(instrument->getSampleRate() == 44100.);
+        session.audio().seek(0.99, true);
+        std::thread device([&] { output.prepareToPlay(512, 48000.); });
+        device.join();
+        AudioBuffer<float> buffer(2, 512);
+        buffer.setSample(0, 0, 1.f);
+        output.getNextAudioBlock({ &buffer, 0, 512 });
+        REQUIRE(buffer.getMagnitude(0, 512) == 0.f);
+        REQUIRE(session.audio().position.load() == 0.99);
+        MessageManager::getInstance()->runDispatchLoopUntil(25);
+        REQUIRE(instrument->getSampleRate() == 48000.);
+        output.getNextAudioBlock({ &buffer, 0, 512 });
+        REQUIRE(buffer.getSample(0, 239) == 0.f);
+        REQUIRE(buffer.getSample(0, 240) == 1.f);
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {
     auto lane = track("seed", {});
     auto pluginId = lane.getChildWithName("instrument")["plugin"];
