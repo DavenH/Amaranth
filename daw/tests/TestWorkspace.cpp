@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/Workspace.h"
+#include "Midi/PatternPlaybackSchedule.h"
 
 namespace {
 using namespace juce;
@@ -633,6 +634,112 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     REQUIRE(next.isEnabled());
     window.mouseMove(mixer);
     REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+}
+
+TEST_CASE("Automation selection and exponential bends publish one undoable change", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    auto point = [](double beat, int value) {
+        return object({ { "beat", beat }, { "controller", 1 }, { "value", value } });
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "s" } }));
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "s" }, { "clipId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 4. },
+            { "cc", Array<var> { point(1., 20), point(3., 108) } } }));
+    run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "s" }, { "clipId", "m" },
+            { "startBeat", 0. }, { "lengthBeats", 8. } }));
+    auto a = locate(session.project(), "a");
+    auto b = locate(session.project(), "b");
+    Workspace window(session);
+    auto editor = [&]() -> Amaranth::PresetMidiEditor& {
+        for (auto* child : window.getChildren()) {
+            auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
+            if (roll && roll->isVisible() && roll->isEnabled()) {
+                return *roll;
+            }
+        }
+        throw String("Missing piano roll");
+    };
+    auto drag = [&](float x, float y, float endX, float endY, bool shift) {
+        const auto grid = editor().controlGrid();
+        auto down = pointer(editor(), grid.getRelativePoint(x, y), shift ? ModifierKeys::shiftModifier : 0);
+        const auto move = down.withNewPosition(grid.getRelativePoint(endX, endY));
+        const int before = session.revision();
+        editor().mouseMove(down);
+        editor().mouseDown(down);
+        editor().mouseDrag(move);
+        REQUIRE(session.revision() == before);
+        editor().mouseUp(move);
+    };
+    SECTION("Shift boxes start on points or empty space and delete linked source indices once") {
+        const int revision = session.revision();
+        drag(0.25f, 0.5f, 0.25f, 0.5f, true);
+        REQUIRE(session.revision() == revision);
+        drag(0.125f, 107.f / 127.f, 0.92f, 0.05f, true);
+        REQUIRE(session.revision() == revision);
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::backspaceKey)));
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE(a["cc"].size() == 0);
+        REQUIRE(b["cc"].size() == 0);
+        REQUIRE(session.selection() == "m");
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE(b["cc"].size() == 2);
+        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+        drag(0.95f, 0.02f, 0.55f, 0.9f, true);
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
+        REQUIRE(a["cc"].size() == 1);
+        REQUIRE((int) a["cc"][0]["value"] == 20);
+    }
+    SECTION("Hover, bend, schedule, save, reopen and undo") {
+        const auto grid = editor().controlGrid();
+        editor().mouseMove(pointer(editor(), grid.getRelativePoint(0.25f, 0.5f)));
+        REQUIRE(editor().getMouseCursor() == MouseCursor::UpDownResizeCursor);
+        const int revision = session.revision();
+        drag(0.25f, 0.5f, 0.25f, 0.25f, false);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE(a["cc"].size() == 2);
+        const double bend = a["cc"][0]["curve"];
+        REQUIRE(bend < -1.);
+        REQUIRE((double) b["cc"][0]["curve"] == bend);
+        REQUIRE((int) b["cc"][1]["value"] == 108);
+        TemporaryFile archive(".amr");
+        REQUIRE(saveProject(session.project(), archive.getFile(), "m").wasOk());
+        Tree saved;
+        REQUIRE(readProject(archive.getFile(), saved).wasOk());
+        auto sequence = phrase(locate(saved, "a"), 120.);
+        REQUIRE(std::abs(sequence.controls[0].curve - bend) < 1.e-6);
+        String error;
+        auto expanded = Amaranth::PatternPlaybackSchedule::expand(sequence, error);
+        REQUIRE(expanded.has_value());
+        int midpoint = -1;
+        for (auto& event : *expanded) {
+            if (event.timeSeconds <= 1.) {
+                midpoint = event.message.getControllerValue();
+            }
+        }
+        REQUIRE(midpoint >= 94);
+        REQUIRE(midpoint <= 97);
+        run(object({ { "type", "undo" } }));
+        REQUIRE((double) a["cc"][0]["curve"] == 0.);
+        REQUIRE((double) b["cc"][0]["curve"] == 0.);
+    }
+    SECTION("A visible slice bends the segment whose endpoints are both outside") {
+        run(object({ { "type", "createClip" }, { "trackId", "s" }, { "clipId", "tail" },
+                { "startBeat", 10. }, { "lengthBeats", 1. } }));
+        run(object({ { "type", "moveClip" }, { "clipId", "a" }, { "startBeat", 8.5 } }));
+        run(object({ { "type", "selectClip" }, { "clipId", "tail" } }));
+        drag(0.5f, 0.5f, 0.5f, 0.8f, false);
+        REQUIRE((double) a["cc"][0]["curve"] > 0.);
+        REQUIRE(a["cc"].size() == 2);
+    }
 }
 
 TEST_CASE("Every DAW action icon has an accessible title and legible native size", "[daw][ui]") {

@@ -6,6 +6,8 @@
 #include "Midi/MidiPatternMiniMap.h"
 #include "Midi/VectorKey.h"
 
+#include "Midi/ControlCurve.h"
+
 namespace Amaranth {
 
 using namespace juce;
@@ -384,6 +386,12 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) const {
     for (const int controller : controllers) {
         paintModulationLane(graphics, controller);
     }
+    if (controlBox) {
+        graphics.setColour(CanvasChromePalette::focus.withAlpha(0.14f));
+        graphics.fillRoundedRectangle(*controlBox, 3.f);
+        graphics.setColour(CanvasChromePalette::focus);
+        graphics.drawRoundedRectangle(*controlBox, 3.f, 1.5f);
+    }
 }
 
 void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) const {
@@ -392,20 +400,9 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
         return;
     }
     paintLaneGrid(graphics, grid);
-    std::vector<size_t> points;
-    for (size_t index = 0; index < sequence.controls.size(); ++index) {
-        if (sequence.controls[index].controller == controller) {
-            points.push_back(index);
-        }
-    }
-    std::stable_sort(points.begin(), points.end(),
-            [this](size_t first, size_t second) {
-                return sequence.controls[first].timeSeconds
-                        < sequence.controls[second].timeSeconds;
-            });
     Graphics::ScopedSaveState saveState(graphics);
     graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
-    auto curve = [&](const ControlRegion& region) {
+    auto curve = [&](const ControlRegion& region, size_t regionIndex) {
         Graphics::ScopedSaveState clip(graphics);
         const float left = xForTime(region.seconds.getStart());
         const float right = xForTime(region.seconds.getEnd());
@@ -419,29 +416,22 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.4f));
             graphics.drawVerticalLine(roundToInt(left), grid.getY(), grid.getBottom());
         }
-        Path line;
-        auto add = [&](const PresetMidiControl& control) {
-            const float x = xForTime(control.timeSeconds);
-            const float y = grid.getBottom() - grid.getHeight() * control.value / 127.f;
-            if (line.isEmpty()) {
-                line.startNewSubPath(onControlEdit ? jmin(left, x) : x, y);
+        const auto vertices = controlVertices(region);
+        Path line, highlight;
+        const auto& hot = activeSegment ? activeSegment : hoveredSegment;
+        for (size_t i = 0; i < vertices.size(); ++i) {
+            const auto end = controlPosition(*vertices[i].point);
+            if (i == 0) {
+                line.startNewSubPath(onControlEdit ? jmin(left, end.x) : end.x, end.y);
+                line.lineTo(end);
+                continue;
             }
-            line.lineTo(x, y);
-        };
-        if (region.before) {
-            add(*region.before);
-        }
-        for (const auto index : points) {
-            const auto& point = sequence.controls[index];
-            const bool inserting = (int) index == activeControl && !controlRegions.empty()
-                    && index >= controlRegions.back().first + controlRegions.back().count;
-            if ((index >= region.first && index < region.first + region.count)
-                    || (inserting && region.seconds.contains(point.timeSeconds))) {
-                add(point);
+            const auto& start = vertices[i - 1];
+            if (hot && hot->region == regionIndex && hot->index == start.index) {
+                highlight.startNewSubPath(line.getCurrentPosition());
+                ControlCurve::append(highlight, end, start.point->curve);
             }
-        }
-        if (region.after) {
-            add(*region.after);
+            ControlCurve::append(line, end, start.point->curve);
         }
         if (!line.isEmpty()) {
             if (onControlEdit && !region.after) {
@@ -455,29 +445,38 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             graphics.fillPath(fill);
             graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.9f));
             graphics.strokePath(line, PathStrokeType(1.3f));
+            if (!highlight.isEmpty()) {
+                graphics.strokePath(highlight, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
+            }
         }
     };
     if (!onControlEdit) {
-        curve({ controller, { 0., sequence.durationSeconds }, 0, sequence.controls.size(), {}, {} });
+        curve({ controller, { 0., sequence.durationSeconds }, 0, sequence.controls.size(), {}, {} }, 0);
     } else {
-        for (const auto& region : controlRegions) {
+        for (size_t i = 0; i < controlRegions.size(); ++i) {
+            const auto& region = controlRegions[i];
             if (region.controller == controller) {
-                curve(region);
+                curve(region, i);
             }
         }
     }
-    for (const size_t index : points) {
+    for (size_t index = 0; index < sequence.controls.size(); ++index) {
         const auto& control = sequence.controls[index];
-        const float x = xForTime(control.timeSeconds);
-        const float y = grid.getBottom() - grid.getHeight()
-                * static_cast<float>(control.value) / 127.f;
+        if (control.controller != controller) {
+            continue;
+        }
+        const auto [x, y] = controlPosition(control);
+        if (boxedControls.count((int) index)) {
+            graphics.setColour(CanvasChromePalette::focus);
+            graphics.fillEllipse(x - 4.5f, y - 4.5f, 9.f, 9.f);
+        }
         if ((int) index == hoveredControl || (int) index == activeControl) {
             graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.28f));
             graphics.fillEllipse(x - 7.f, y - 7.f, 14.f, 14.f);
             graphics.setColour(CanvasChromePalette::text);
             graphics.drawEllipse(x - 5.f, y - 5.f, 10.f, 10.f, 1.f);
         }
-        graphics.setColour((int) index == selectedControl || (int) index == hoveredControl
+        graphics.setColour(boxedControls.count((int) index) || (int) index == selectedControl || (int) index == hoveredControl
                 ? Colours::white : CanvasChromePalette::patternAutomation);
         graphics.fillEllipse(x - 2.5f, y - 2.5f, 5.f, 5.f);
         graphics.setColour(CanvasChromePalette::dockSurface);

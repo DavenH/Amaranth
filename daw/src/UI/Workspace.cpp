@@ -278,6 +278,8 @@ void Workspace::bindRoll(Tree clip) {
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, 0.0, true);
     roll->setNoteColour(Palette::note);
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
+    roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
+    roll->onCurveEdit = [this](size_t source, int index, double curve) { bendControl(source, index, curve); };
     refreshAutomation(true);
     roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };

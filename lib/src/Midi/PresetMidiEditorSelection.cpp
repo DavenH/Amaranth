@@ -15,6 +15,7 @@ void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
             }
         }
     }
+    clearControlGesture();
     selectedControl = selection;
     hoveredControl = activeControl = -1;
     if (singleController >= 0 && !automationOnly) {

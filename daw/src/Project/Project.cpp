@@ -1,4 +1,5 @@
 #include "Project/Project.h"
+#include "Midi/ControlCurve.h"
 
 namespace Daw {
 
@@ -89,7 +90,7 @@ Phrase phrase(Tree clip, double tempo) {
         for (auto& point : *controls) {
             const double beat = (double) point["beat"] - offset;
             // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
-            result.controls.push_back({ point["controller"], point["value"], beat * scale });
+            result.controls.push_back({ point["controller"], point["value"], beat * scale, point["curve"] });
         }
     }
     return result;
@@ -103,8 +104,12 @@ var events(const Phrase& sequence) {
                 { "beat", note.startSeconds * scale }, { "duration", note.durationSeconds * scale } }));
     }
     for (auto& point : sequence.controls) {
-        cc.add(object({ { "controller", point.controller }, { "value", point.value },
-                { "beat", point.timeSeconds * scale } }));
+        auto event = object({ { "controller", point.controller }, { "value", point.value },
+                { "beat", point.timeSeconds * scale } });
+        if (point.curve != 0.) {
+            event.getDynamicObject()->setProperty("curve", point.curve);
+        }
+        cc.add(event);
     }
     return object({ { "notes", notes }, { "cc", cc } });
 }
@@ -133,6 +138,7 @@ static bool validEvents(Tree clip, bool notes) {
                 return false;
             }
         } else if (!number(event["controller"], 0, 127, true) || !number(event["value"], 0, 127, true)
+                || !number(event.getProperty("curve", 0.), -Amaranth::ControlCurve::limit, Amaranth::ControlCurve::limit)
                 || (clip.hasProperty("controller") && (int) event["controller"] != laneOf(clip))) {
             return false;
         }

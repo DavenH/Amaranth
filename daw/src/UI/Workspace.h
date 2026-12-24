@@ -57,6 +57,8 @@ private:
     void bindRoll(Tree clip);
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
+    void removeControls(const std::set<int>& indices);
+    void bendControl(size_t source, int index, double curve);
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
@@ -154,6 +156,7 @@ private:
         juce::var events;
         juce::Range<double> beats;
         double origin;
+        int precedingIndex = -1;
 
         bool operator==(const Source& other) const {
             return clip == other.clip && events.getArray() == other.events.getArray()

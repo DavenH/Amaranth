@@ -117,6 +117,7 @@ PresetMidiEditor::~PresetMidiEditor() {
 
 void PresetMidiEditor::clearEvents() {
     releaseAudition();
+    clearControlGesture();
     sequence.notes.clear();
     if (!onControlEdit || automationOnly) {
         sequence.controls.clear();
@@ -163,6 +164,7 @@ void PresetMidiEditor::setLaneVisibility(bool velocity, bool controllersVisible)
         activeVelocity = -1;
     }
     if (!showControllers && !automationOnly) {
+        clearControlGesture();
         activeControl = selectedControl = hoveredControl = -1;
     }
     resized();
@@ -341,15 +343,12 @@ int PresetMidiEditor::controlAt(Point<float> point) const {
     if (controller < 0) {
         return -1;
     }
-    const auto grid = controlGrid(controller);
     int nearest = -1;
     float distance = 8.f;
     for (size_t i = 0; i < sequence.controls.size(); ++i) {
         const auto& control = sequence.controls[i];
         if (control.controller == controller) {
-            Point<float> centre(xForTime(control.timeSeconds),
-                    grid.getBottom() - grid.getHeight() * control.value / 127.f);
-            const float delta = centre.getDistanceFrom(point);
+            const float delta = controlPosition(control).getDistanceFrom(point);
             if (delta <= distance) {
                 nearest = (int) i;
                 distance = delta;
@@ -360,15 +359,23 @@ int PresetMidiEditor::controlAt(Point<float> point) const {
 }
 
 void PresetMidiEditor::mouseExit(const MouseEvent&) {
+    hoveredSegment.reset();
     hoveredControl = -1;
     repaint();
 }
 
 void PresetMidiEditor::mouseMove(const MouseEvent& event) {
-    const int hovered = controlAt(event.position);
-    if (hovered != hoveredControl) {
+    const bool selecting = onRemoveControls && event.mods.isShiftDown() && controllerAt(event.position) >= 0;
+    const int hovered = selecting ? -1 : controlAt(event.position);
+    const bool hadSegment = hoveredSegment.has_value();
+    hoveredSegment = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
+    if (hovered != hoveredControl || hadSegment || hoveredSegment) {
         hoveredControl = hovered;
         repaint();
+    }
+    if (selecting || hoveredSegment) {
+        setMouseCursor(selecting ? MouseCursor::CrosshairCursor : MouseCursor::UpDownResizeCursor);
+        return;
     }
     if (hoveredControl >= 0) {
         setMouseCursor(MouseCursor::DraggingHandCursor);
@@ -412,6 +419,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         scrubPlayback(event.position);
         return;
     }
+    clearControlGesture();
     if (velocityGrid().contains(event.position)) {
         const int index = velocityNoteAt(event.position.x);
         if (index >= 0 && !event.mods.isRightButtonDown()) {
@@ -433,9 +441,15 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
     if (controller >= 0) {
         velocitySelected = false;
         hoveredControl = -1;
+        selectNote(-1);
+        selectedControl = -1;
+        gestureStart = event.position;
+        if (event.mods.isShiftDown() && onRemoveControls) {
+            updateControlBox(event.position);
+            return;
+        }
         selectedControl = controlAt(event.position);
         if (selectedControl >= 0) {
-            selectNote(-1);
             if (event.mods.isRightButtonDown()) {
                 publishControl(selectedControl, true);
             } else {
@@ -445,6 +459,11 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
             return;
         }
         if (event.mods.isRightButtonDown()) {
+            return;
+        }
+        activeSegment = segmentAt(event.position);
+        if (activeSegment) {
+            repaint();
             return;
         }
         editControl(event.position, controller);
@@ -520,6 +539,14 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
+    if (controlBox) {
+        updateControlBox(event.position);
+        return;
+    }
+    if (activeSegment) {
+        bendSegment(event.position.y);
+        return;
+    }
     if (selectionBox.has_value()) {
         updateBoxSelection(event.position);
         return;
@@ -576,6 +603,10 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseUp(const MouseEvent&) {
+    controlBox.reset();
+    if (activeSegment) {
+        finishSegment();
+    }
     selectionBox.reset();
     selectionBeforeBox.clear();
     draggedNotes.clear();
@@ -640,6 +671,27 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
 bool PresetMidiEditor::keyPressed(const KeyPress& key) {
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
     const bool command = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
+    if (activeSegment || controlBox) {
+        return true;
+    }
+    if (!boxedControls.empty()) {
+        const int code = key.getKeyCode();
+        if (code == KeyPress::deleteKey || code == KeyPress::backspaceKey) {
+            auto indices = std::move(boxedControls);
+            boxedControls.clear();
+            onRemoveControls(indices);
+            repaint();
+            return true;
+        }
+        if (code == KeyPress::escapeKey) {
+            boxedControls.clear();
+            repaint();
+            return true;
+        }
+        if (command && letter == 'A') {
+            boxedControls.clear();
+        }
+    }
     if (fixedClip && clipShortcut(key)) {
         return true;
     }

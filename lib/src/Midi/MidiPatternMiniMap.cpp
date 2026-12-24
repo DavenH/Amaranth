@@ -3,6 +3,8 @@
 #include "Midi/MidiPatternMiniMap.h"
 #include "Midi/CanvasChromePalette.h"
 
+#include "Midi/ControlCurve.h"
+
 namespace Amaranth::MidiPatternMiniMap {
 
 juce::Range<int> pitchRange(
@@ -75,7 +77,7 @@ void paintControls(
         if (index == 0) {
             path.startNewSubPath(juce::jmin(bounds.getX(), x), y);
         }
-        path.lineTo(x, y);
+        ControlCurve::append(path, { x, y }, index == 0 ? 0. : points[index - 1]->curve);
         if (index + 1 == points.size() && x < bounds.getRight()) {
             path.lineTo(bounds.getRight(), y);
         }

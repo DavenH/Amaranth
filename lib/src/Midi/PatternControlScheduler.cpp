@@ -4,6 +4,8 @@
 #include <cmath>
 #include <utility>
 
+#include "Midi/ControlCurve.h"
+
 namespace Amaranth {
 
 void PatternControlScheduler::reset(
@@ -53,7 +55,7 @@ bool PatternControlScheduler::scheduleUntil(
                 const double fraction = juce::jlimit(0.0, 1.0,
                         (time - first.timeSeconds) / span);
                 value = juce::roundToInt(first.value
-                        + (second.value - first.value) * fraction);
+                        + (second.value - first.value) * ControlCurve::fraction(fraction, first.curve));
             }
         }
         if (value != lastValue) {

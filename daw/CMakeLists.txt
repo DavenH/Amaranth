@@ -36,6 +36,7 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/Array/ScopedAlloc.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp
+    ../lib/src/Midi/PresetMidiEditorAutomation.cpp
     ../lib/src/Midi/PresetMidiEditorView.cpp
     ../lib/src/Midi/PatternPlaybackSchedule.cpp
     ../lib/src/Midi/PatternControlScheduler.cpp

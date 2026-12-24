@@ -102,7 +102,11 @@ span several MIDI clips or play on its own.
 
 Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
-remove it. Drawing in a gap creates an automation clip in the free part of
+remove it. Shift-drag to box select points, then press Delete or Backspace.
+Hover over a sloping segment to highlight it. Drag up or down to bend the
+curve while keeping its endpoints fixed. Click to insert a point.
+
+Drawing in a gap creates an automation clip in the free part of
 that range. Opening older projects separates embedded CC data into independent
 clips for each placement and controller. Use Save As to keep the original.
 
@@ -170,7 +174,9 @@ Linked clips returned by `inspectClip` have a common `patternId`. Send
 
 Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
 `controller` (0–127, default 1). Optional `cc` points each have a source
-`beat`, matching `controller` and `value`. Use the automation clip ID for
+`beat`, matching `controller` and `value`. An optional `curve` from −8 to 8 shapes
+the outgoing segment. Negative values change faster at the start, positive
+values change faster at the end and zero is linear. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
 

@@ -30,17 +30,18 @@ void Workspace::refreshAutomation(bool force) {
     std::vector<Region> regions;
     const double scale = 60. / boundTempo;
     for (size_t i = 0; i < automation.size(); ++i) {
-        const auto& source = automation[i];
+        auto& source = automation[i];
         const auto bounds = source.beats;
         Region region { laneOf(source.clip), { bounds.getStart() * scale, bounds.getEnd() * scale },
                 points.size(), 0, {}, {} };
         for (int j = 0; j < source.events.size(); ++j) {
             const auto& event = source.events[j];
             const double beat = source.origin + (double) event["beat"];
-            Control point { region.controller, event["value"], beat * scale };
+            Control point { region.controller, event["value"], beat * scale, event["curve"] };
             if (beat < bounds.getStart() - 1.e-9) {
                 if (!region.before || point.timeSeconds > region.before->timeSeconds) {
                     region.before = point;
+                    source.precedingIndex = j;
                 }
             } else if (beat > bounds.getEnd() + 1.e-9) {
                 if (!region.after || point.timeSeconds < region.after->timeSeconds) {
@@ -56,6 +57,43 @@ void Workspace::refreshAutomation(bool force) {
         regions.push_back(region);
     }
     roll->setControlRegions(std::move(points), std::move(regions), lane);
+}
+
+void Workspace::bendControl(size_t source, int index, double curve) {
+    const auto& lane = automation[source];
+    const int event = index < 0 ? lane.precedingIndex : owners[(size_t) index].second;
+    auto patch = object({ { "index", event }, { "curve", curve } });
+    send(object({ { "type", "editCCPoints" }, { "clipId", lane.clip["id"] },
+            { "edits", Array<var> { patch } }, { "keepSelection", true } }));
+    refreshAutomation(true);
+}
+
+void Workspace::removeControls(const std::set<int>& indices) {
+    // Linked placements publish to the same pattern. Remove their union once.
+    struct Removal {
+        Tree clip;
+        std::set<int> points;
+    };
+    std::map<std::pair<bool, String>, Removal> removals;
+    for (int index : indices) {
+        const auto [source, point] = owners[(size_t) index];
+        const auto clip = automation[source].clip;
+        const bool linked = clip.hasProperty("patternId");
+        auto& removal = removals[{ linked, clip[linked ? "patternId" : "id"].toString() }];
+        removal.clip = clip;
+        removal.points.insert(point);
+    }
+    Array<var> commands;
+    for (const auto& entry : removals) {
+        const auto& removal = entry.second;
+        auto events = *removal.clip["cc"].getArray();
+        for (auto it = removal.points.rbegin(); it != removal.points.rend(); ++it) {
+            events.remove(*it);
+        }
+        commands.add(object({ { "type", "setCCLane" }, { "clipId", removal.clip["id"] }, { "cc", events } }));
+    }
+    send(object({ { "type", "batch" }, { "commands", commands }, { "keepSelection", true } }));
+    refreshAutomation(true);
 }
 
 void Workspace::editControl(int index, const Control* point) {
@@ -94,6 +132,9 @@ void Workspace::editControl(int index, const Control* point) {
     if (point) {
         auto value = object({ { "beat", jmax(0., beat - origin) }, { "controller", point->controller },
                 { "value", point->value } });
+        if (point->curve != 0.) {
+            value.getDynamicObject()->setProperty("curve", point->curve);
+        }
         events.set(eventIndex < 0 ? events.size() : eventIndex, value);
     } else {
         events.remove(eventIndex);

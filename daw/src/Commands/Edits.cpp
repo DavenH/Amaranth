@@ -153,7 +153,9 @@ static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoM
         }
         for (auto& field : patch.getDynamicObject()->getProperties()) {
             if (field.name != Identifier("index")) {
-                if (!event.hasProperty(field.name) && !(key == Identifier("notes") && field.name == Identifier("velocity"))) {
+                const bool optional = key == Identifier("notes") ? field.name == Identifier("velocity")
+                        : field.name == Identifier("curve");
+                if (!event.hasProperty(field.name) && !optional) {
                     return Result::fail("Invalid event field");
                 }
                 event.getDynamicObject()->setProperty(field.name, field.value);

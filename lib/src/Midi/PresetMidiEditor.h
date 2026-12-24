@@ -65,6 +65,8 @@ public:
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
+    std::function<void(const std::set<int>&)> onRemoveControls;
+    std::function<void(size_t, int, double)> onCurveEdit;
     void clearEvents();
     void setSnapEnabled(bool enabled);
     void setNoteColour(juce::Colour colour);
@@ -123,6 +125,25 @@ private:
     juce::Range<int> overviewPitches() const;
     void publishControl(int index, bool removed);
     double limitControlTime(int index, double seconds) const;
+    struct Vertex {
+        const PresetMidiControl* point;
+        int index;
+    };
+    struct Segment {
+        size_t region;
+        int index;
+        double progress;
+        double height;
+        double original;
+    };
+    std::vector<Vertex> controlVertices(const ControlRegion&) const;
+    juce::Point<float> controlPosition(const PresetMidiControl&) const;
+    std::optional<Segment> segmentAt(juce::Point<float>) const;
+    void updateControlBox(juce::Point<float>);
+    void bendSegment(float y);
+    void finishSegment();
+    double& activeBend();
+    void clearControlGesture();
     int controlAt(juce::Point<float> point) const;
     bool resizeZone(int index, float x) const;
     int noteAt(juce::Point<float> point) const;
@@ -174,6 +195,11 @@ private:
     int activeControl { -1 };
     int selectedControl { -1 };
     int hoveredControl { -1 };
+    std::optional<Segment> hoveredSegment;
+    std::optional<Segment> activeSegment;
+    bool bending = false;
+    std::optional<juce::Rectangle<float>> controlBox;
+    std::set<int> boxedControls;
     int auditionPitch { -1 };
     double timeOffsetSteps {};
     double viewSteps = 64.;
