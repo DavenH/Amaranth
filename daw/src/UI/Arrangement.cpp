@@ -374,7 +374,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
         auto bounds = area.withTrimmedTop(19).reduced(4, 4);
         auto range = Amaranth::MidiPatternMiniMap::pitchRange(it->second.phrase, 9, 1);
-        Amaranth::MidiPatternMiniMap::paintNotes(g, it->second.phrase, bounds.toFloat(), range, selected ? Colours::white : Palette::navigationAccent);
+        Amaranth::MidiPatternMiniMap::paintNotes(g, it->second.phrase, bounds.toFloat(), range, Palette::note);
     }
 }
 

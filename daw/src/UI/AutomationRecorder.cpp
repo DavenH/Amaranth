@@ -77,7 +77,7 @@ double AutomationRecorder::seconds() const {
 void AutomationRecorder::timerCallback() {
     const auto time = seconds();
     if (writing()) {
-        if (!session.audio().playing || pass != session.audio().transportPass || time < take.points().back().timeSeconds) {
+        if (!session.audio().playing || pass != session.audio().transportPass) {
             finish();
             return;
         }
@@ -111,15 +111,29 @@ void AutomationRecorder::mouseDown(const MouseEvent& e) {
         return;
     }
     startTimerHz(60);
-    update(e.position.y);
+    update(e);
 }
 
-void AutomationRecorder::update(float y) {
-    lastMotion = jlimit(0., source.durationSeconds, seconds());
-    value = jlimit(0, 127, roundToInt(127.f * (getHeight() - 8.f - y) / (getHeight() - 44.f)));
+void AutomationRecorder::update(const MouseEvent& event) {
+    const double clock = seconds();
+    double time = clock;
+    if (writing()) {
+        // Several mouse positions can arrive in one audio block. Retain their
+        // spacing while the gesture clock agrees with the transport.
+        const double elapsed = event.getLengthOfMousePress() * 0.001;
+        const double gesture = take.points().front().timeSeconds + elapsed;
+        const double block = session.audio().blockSize() / session.audio().sampleRate();
+        if (elapsed > 0. && std::abs(gesture - clock) <= block) {
+            time = gesture;
+        }
+    }
+    lastMotion = jlimit(0., source.durationSeconds, time);
+    value = jlimit(0, 127, roundToInt(127.f * (getHeight() - 8.f - event.position.y) / (getHeight() - 44.f)));
     take.sample({ controller, value, lastMotion });
     session.audio().monitor(track, controller, value);
-    repaint();
+    if (auto* editor = getParentComponent()) {
+        editor->repaint();
+    }
 }
 
 void AutomationRecorder::mouseDrag(const MouseEvent& e) {
@@ -127,7 +141,7 @@ void AutomationRecorder::mouseDrag(const MouseEvent& e) {
         if (pass != session.audio().transportPass || !session.audio().playing || seconds() >= source.durationSeconds) {
             timerCallback();
         } else {
-            update(e.position.y);
+            update(e);
         }
     }
 }

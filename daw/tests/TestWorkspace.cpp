@@ -667,6 +667,20 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(session.revision() == before);
         editor().mouseUp(move);
     };
+    SECTION("The cached CC lane keeps its contrast with or without velocity") {
+        auto& roll = editor();
+        auto peak = [&] {
+            const auto grid = roll.controlGrid();
+            const auto p = grid.getRelativePoint(0.125f, 107.f / 127.f).roundToInt();
+            const auto image = roll.createComponentSnapshot(roll.getLocalBounds());
+            return image.getPixelAt(p.x, p.y).getRed();
+        };
+        const auto withVelocity = peak();
+        REQUIRE(withVelocity > 160);
+        REQUIRE(peak() == withVelocity);
+        roll.setLaneVisibility(false, true);
+        REQUIRE(peak() == withVelocity);
+    }
     SECTION("An armed touch replaces only the played span and previews before one linked commit") {
         run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
         auto& roll = editor();
@@ -687,6 +701,19 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(window.keyPressed(KeyPress('R')));
         const auto snap = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
         const auto original = snap();
+        fader->mouseDown(down);
+        auto motion = [&](float y, int milliseconds) {
+            fader->mouseDrag(MouseEvent(down.source, { 24.f, y }, down.mods, 1.f, 0.f, 0.f, 0.f, 0.f,
+                    fader, fader, down.eventTime + RelativeTime::milliseconds(milliseconds),
+                    down.position, down.eventTime, 1, true));
+        };
+        // Two changes of direction before the transport publishes the next block.
+        motion(low.position.y, 3);
+        motion(down.position.y, 7);
+        REQUIRE(fader->preview().size() == 3);
+        REQUIRE(std::abs(fader->preview()[1].timeSeconds - 0.253) < 1.e-8);
+        REQUIRE(std::abs(fader->preview()[2].timeSeconds - 0.257) < 1.e-8);
+        fader->cancel();
         fader->mouseDown(down);
         // Timer ticks between mouse events must not create a staircase.
         session.audio().position = 0.65;

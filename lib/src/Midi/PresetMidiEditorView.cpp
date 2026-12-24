@@ -297,7 +297,7 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, 1.5f);
         if (bar.intersects(grid)) {
-            graphics.setColour(noteColour.withAlpha(isNoteSelected((int) index) ? 1.f : 0.77f));
+            graphics.setColour(noteColour.withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
             graphics.fillRoundedRectangle(bar, 2.f);
         }
     }
@@ -416,6 +416,7 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
             layer.addTransform(AffineTransform::translation(0.f, -area.getY()).scaled(scale));
             drawLanes(layer);
         }
+        graphics.setOpacity(1.f);
         graphics.drawImageTransformed(controlLayer, AffineTransform::scale(1.f / scale).translated(0.f, area.getY()));
     } else {
         drawLanes(graphics);

@@ -15,7 +15,7 @@ inline const juce::Colour tracks[] {
 };
 inline const juce::Colour focus { 0xff8aaef0 };
 inline const juce::Colour areaSelection { 0xff395578 };
-inline const juce::Colour note { 0xffdedbd5 };
+inline const juce::Colour note { 0xffffeb99 };
 inline const juce::Colour meterRose { 0xffca6c70 };
 inline const juce::Colour meterPlum { 0xff82465e };
 inline const juce::Colour master { 0xffdad4c8 };

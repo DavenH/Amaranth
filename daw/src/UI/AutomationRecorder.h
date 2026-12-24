@@ -28,7 +28,7 @@ private:
     bool writing() const { return !take.points().empty(); }
     void timerCallback() override;
     double seconds() const;
-    void update(float y);
+    void update(const juce::MouseEvent& event);
     void finish();
     void updateArm();
 

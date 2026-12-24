@@ -96,7 +96,7 @@ and continue to open and resave existing .amaranthdaw archives in place.
 
 The fixed clip editor uses the shared performance keyboard and derives pitch
 range from the available height. Keep the pitch centre when toggling between
-docked and expanded views. Use a single neutral colour for notes and velocity
+docked and expanded views. Use a single light yellow for notes and velocity
 across all tracks. A bold track name and lighter instrument name share a line and both select
 the track. Reserve the last 77 px for a compact two-by-two group and meter.
 Place the launch arrow (plus for an empty slot) below automation and beside
@@ -211,7 +211,7 @@ heights and compare actual channel behaviour with the mixer displayed.
 
 Use the fixed Burnt Alum accents for tracks, blue for selections and
 rose-to-plum meters. Preserve individual track colour overrides.
-Keep notes neutral and the ghost visible at each lane end throughout a press.
+Use the same light yellow in clip previews and keep the ghost visible at each lane end throughout a press.
 
 ## Automation gestures
 
@@ -238,7 +238,8 @@ Do not write plugin state, audio, or unrelated controller lanes.
 Use the audio clock and simplify on the message thread. AutoModeller's
 triangle area threshold depends on the initial time spacing. For irregular
 mouse samples, instead intersect the allowed slopes from the last retained
-point so the error at every sample is at most one CC unit. Retain endpoints.
+point to limit error to one CC unit. Retain endpoints. Use mouse event
+timestamps within one block of the transport to preserve fast changes.
 Connect mouse events linearly. Only sample a stationary fader after a 180 ms
 pause so timer ticks between pointer updates cannot introduce stair steps.
 Merge with the original curve only on commit, leaving short transitions at

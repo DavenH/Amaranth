@@ -136,6 +136,7 @@ void RecordingTrace::paint(juce::Graphics& g, const std::vector<PresetMidiContro
             draw(ink, rendered++);
         }
     }
+    g.setOpacity(1.f);
     g.drawImageTransformed(layer, AffineTransform::scale(1.f / scale).translated(area.getX(), area.getY()));
     g.setColour(CanvasChromePalette::destructive);
     draw(g, points.size() - 1);
