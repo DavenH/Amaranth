@@ -57,12 +57,34 @@ public:
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return true; }
 
-    std::vector<Event> events;
+    struct State {
+        State() { controls.fill(-1); }
+        void apply(const juce::MidiMessage& message);
+        std::array<juce::uint8, 128> notes {};
+        std::array<short, 128> controls {};
+    };
+
+    struct Schedule {
+        explicit Schedule(std::vector<Event> prepared = {});
+        State before(juce::int64 sample, size_t& index) const;
+        std::vector<Event> events;
+    private:
+        static constexpr size_t interval = 256;
+        std::vector<State> checkpoints;
+    };
+
+    void replace(Schedule& prepared, bool controllersOnly);
+    void monitor(int controller, int value);
+
     std::atomic<int> audition { -1 };
-    bool changed = true;
 
 private:
-    void chase(juce::MidiBuffer& midi);
+    void chase(juce::MidiBuffer& midi, bool resetNotes, int overridden);
+    Schedule schedule;
+    bool changed = true;
+    bool resetNotes = true;
+    std::atomic<int> touch { -1 };
+    int lastTouch = -1;
     const Timeline& clock;
     const int channel;
     size_t next = 0;

@@ -225,3 +225,27 @@ with a heavier line. Respect trimmed neighbours, clip boundaries and gaps.
 Store an optional signed curve on each CC point. Zero or absent preserves
 linear playback. Use the same interpolation in the editor, arrangement
 preview and prepared controller schedule. No audio graph work during drag.
+
+## Touch recording and playback cost
+
+Select an automation clip to expose a DAW fader for its MIDI CC. Arm explicitly.
+While the transport is rolling, touching the fader overrides that controller
+only. Show the replacement span during the drag. Release, stop, seek, wrap or
+the clip boundary ends a pass. Keep the existing linked-pattern semantics,
+trimmed neighbours and one undo transaction per pass. Disarm on clip change.
+Do not write plugin state, audio, or unrelated controller lanes.
+
+Use the audio clock and simplify on the message thread. AutoModeller's
+triangle area threshold depends on the initial time spacing. For irregular
+mouse samples, instead intersect the allowed slopes from the last retained
+point so the error at every sample is at most one CC unit. Retain endpoints.
+Merge with the original curve only on commit, leaving short transitions at
+the edges to return to the underlying automation.
+
+Keep the existing 200 Hz prepared MIDI stream. Store periodic snapshots of
+held notes and CCs alongside it. Binary search for the next event and replay
+less than one snapshot interval to chase a seek or loop. Monitor a single
+controller override without rebuilding the schedule or allocating in the
+callback. A controller edit must not retrigger notes. Cache static automation
+drawing separately from playheads and live input. Verify long histories,
+overrides, linked edits, overwrites, curved boundaries, undo and playback.

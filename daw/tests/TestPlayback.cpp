@@ -491,4 +491,61 @@ TEST_CASE_METHOD(Fixture, "Opening embedded CC data creates independent automati
     REQUIRE(find(again, "legacy").getNumChildren() == 4);
 }
 
+TEST_CASE("Dense automation chases up to but excluding the seek sample", "[daw]") {
+    std::vector<SequenceNode::Event> events;
+    events.push_back({ 0, MidiMessage::noteOn(1, 54, (uint8) 91) });
+    for (int i = 1; i < 100000; ++i) {
+        events.push_back({ i, MidiMessage::controllerEvent(1, 1, i % 128) });
+    }
+    events.push_back({ 100000, MidiMessage::noteOff(1, 54) });
+    const SequenceNode::Schedule schedule(std::move(events));
+    size_t next = 0;
+    for (int sample : { 99999, 256, 255, 257, 100000, 100001, 0 }) {
+        const auto state = schedule.before(sample, next);
+        REQUIRE(next == (size_t) sample);
+        REQUIRE(state.notes[54] == (sample == 0 || sample > 100000 ? 0 : 91));
+        REQUIRE(state.controls[1] == (sample == 0 ? -1 : jmin(sample - 1, 99999) % 128));
+    }
+}
+
+TEST_CASE("Touch overrides one controller without interrupting notes or other controllers", "[daw]") {
+    Timeline clock { 10, 10, true, false };
+    SequenceNode node(clock, 3);
+    auto prepare = [] {
+        return SequenceNode::Schedule({
+            { 0, MidiMessage::noteOn(3, 54, (uint8) 91) },
+            { 2, MidiMessage::controllerEvent(3, 1, 7) },
+            { 14, MidiMessage::controllerEvent(3, 1, 55) },
+            { 17, MidiMessage::controllerEvent(3, 2, 23) }
+        });
+    };
+    AudioBuffer<float> block(2, 10);
+    MidiBuffer midi;
+    auto schedule = prepare();
+    node.replace(schedule, false);
+    node.monitor(1, 88);
+    node.processBlock(block, midi);
+    int count = 0;
+    for (auto event : midi) {
+        const auto m = event.getMessage();
+        if (m.isControllerOfType(1) || m.isControllerOfType(2)) {
+            REQUIRE(m.getChannel() == 3);
+            REQUIRE(m.getControllerValue() == (m.isControllerOfType(1) ? 88 : 23));
+            ++count;
+        }
+    }
+    REQUIRE(count == 2);
+    clock.sample += 10;
+    schedule = prepare();
+    node.replace(schedule, true);
+    node.monitor(1, -1);
+    node.processBlock(block, midi);
+    REQUIRE(midi.getNumEvents() == 2);
+    REQUIRE((*midi.begin()).getMessage().isControllerOfType(1));
+    REQUIRE((*midi.begin()).getMessage().getControllerValue() == 55);
+    clock.sample += 10;
+    node.processBlock(block, midi);
+    REQUIRE(midi.isEmpty());
+}
+
 }

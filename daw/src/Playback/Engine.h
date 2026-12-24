@@ -18,7 +18,8 @@ public:
 
     void load(Tree root, Catalog& catalog, Ready ready);
     void prepareOutput(Tree root, double sampleRate, int blockSize);
-    void refresh(Tree root, const juce::String& trackId, bool reschedule);
+    void refresh(Tree root, const juce::String& trackId, bool reschedule, bool controllersOnly = false);
+    void monitor(const juce::String& track, int controller, int value);
     void capture(Tree root);
     void seek(double beat, bool start);
     void process(juce::AudioBuffer<float>& buffer);

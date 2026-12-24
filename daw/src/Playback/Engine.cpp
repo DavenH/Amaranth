@@ -180,7 +180,13 @@ void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
     seek(position.load(), playing.load());
 }
 
-void Engine::refresh(Tree root, const String& trackId, bool reschedule) {
+void Engine::monitor(const String& track, int controller, int value) {
+    if (auto it = sources.find(track); it != sources.end()) {
+        it->second->monitor(controller, value);
+    }
+}
+
+void Engine::refresh(Tree root, const String& trackId, bool reschedule, bool controllersOnly) {
     const double tempo = root["tempo"];
     const bool solo = root.getChildWithProperty("solo", true).isValid();
     for (auto track : root) {
@@ -194,11 +200,10 @@ void Engine::refresh(Tree root, const String& trackId, bool reschedule) {
             }
         }
         if (reschedule && sources.count(id) && (trackId.isEmpty() || id == trackId)) {
-            auto events = SequenceNode::prepare(track, tempo, rate);
+            SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate));
             auto& source = *sources.at(id);
             const SpinLock::ScopedLockType guard(lock);
-            source.events.swap(events);
-            source.changed = true;
+            source.replace(prepared, controllersOnly);
         }
     }
     const SpinLock::ScopedLockType guard(lock);

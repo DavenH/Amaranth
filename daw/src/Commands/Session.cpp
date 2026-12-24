@@ -135,7 +135,7 @@ var Session::apply(const var& command) {
             live->capture(root);
             reload();
         } else {
-            live->refresh(root, changes.track, changes.sequence);
+            live->refresh(root, changes.track, changes.sequence, op == "setCCLane" || op == "editCCPoints");
         }
         if (!(bool) command["keepSelection"] && changes.id.isNotEmpty() && locate(root, changes.id).hasType("clip")) {
             selected = changes.id;
