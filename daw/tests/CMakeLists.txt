@@ -4,12 +4,14 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/Engine.cpp
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
+    ../src/Project/ClipPlacement.cpp
     ../src/Project/Project.cpp
     ../src/Project/Archive.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp
     ../src/Commands/Inspection.cpp
+    ../src/UI/ClipSelection.cpp
     ../src/UI/Automation.cpp
     ../src/UI/Workspace.cpp
     ../src/UI/Surface.cpp

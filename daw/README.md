@@ -52,7 +52,12 @@ name for file commands and plugin scans. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
 Click the track name to select it or the instrument name or ↗ to open
 its editor. Drag the ruler to scrub. Double-click an empty lane to
-create a clip, then drag to move or trim. Hold Option to bypass snapping.
+create a clip, then drag to move or trim. Clips snap to bars at normal zoom
+and to beats, eighths and sixteenths as you zoom in. Hold Option to bypass
+snapping. Drag empty space or Shift-drag over clips to select across lanes.
+Drag any highlighted clip to move the group together. The preview shows the
+closest available placement, preserving spacing. Shift-Left/Right nudges
+the group by a sixteenth. Command-Z undoes the whole move.
 Use File → Open Recent or the project name menu to reopen one of the last
 ten projects. New projects use `.amr`. Command-S saves to the current file,
 including older `.amaranthdaw` files. Shift-Command-S opens Save As to make

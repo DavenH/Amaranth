@@ -611,4 +611,71 @@ TEST_CASE("Drawing modulation creates a movable lane independent from linked not
     REQUIRE((double) find(track, "one")["startBeat"] == 0.);
 }
 
+
+TEST_CASE("Marquee drags MIDI and automation by one legal offset and undoes together", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    for (auto id : { "one", "two" }) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", id } }))["ok"]);
+    }
+    auto add = [&](String id, String track, double beat, bool cc = false) {
+        REQUIRE((bool) session.dispatch(object({ { "type", cc ? "createAutomationClip" : "createClip" },
+                { "trackId", track }, { "clipId", id }, { "startBeat", beat }, { "lengthBeats", 4. } }))["ok"]);
+        return locate(session.project(), id);
+    };
+    auto a = add("a", "one", 4.);
+    auto mod = add("mod", "one", 6., true);
+    auto b = add("b", "two", 4.);
+    auto blocker = add("blocker", "two", 14.);
+    auto outside = add("other", "one", 20., true);
+    Workspace window(session);
+    window.setSize(1336, 780);
+    auto drag = [&](Point<float> start, Point<float> end) {
+        auto down = pointer(window, start);
+        window.mouseDown(down);
+        auto move = down.withNewPosition(end);
+        window.mouseDrag(move);
+        const int before = session.revision();
+        window.mouseUp(move);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+        return session.revision() - before;
+    };
+    REQUIRE(drag({ 310.f, 210.f }, { 230.f, 110.f }) == 0);
+    REQUIRE(drag({ 250.f, 110.f }, { 350.f, 110.f }) == 1);
+    REQUIRE((double) a["startBeat"] == 10.);
+    REQUIRE((double) mod["startBeat"] == 12.);
+    REQUIRE((double) b["startBeat"] == 10.);
+    REQUIRE((double) blocker["startBeat"] == 14.);
+    REQUIRE((double) outside["startBeat"] == 20.);
+    REQUIRE((bool) session.dispatch(object({ { "type", "undo" } }))["ok"]);
+    REQUIRE((double) a["startBeat"] == 4.);
+    REQUIRE((double) mod["startBeat"] == 6.);
+    REQUIRE((double) b["startBeat"] == 4.);
+    REQUIRE(drag({ 275.f, 180.f }, { 145.f, 180.f }) == 1);
+    REQUIRE((double) mod["startBeat"] == 2.);
+    REQUIRE((double) a["startBeat"] == 0.);
+    REQUIRE((double) b["startBeat"] == 0.);
+}
+
+TEST_CASE("Clip drag finds the nearest gap on either side and retains exact fits", "[daw]") {
+    Tree lane("track");
+    auto add = [&](String id, double beat) {
+        Tree clip("clip", { { "id", id }, { "startBeat", beat }, { "lengthBeats", 4. } });
+        lane.appendChild(clip, nullptr);
+        return clip;
+    };
+    auto moving = add("a", 0.);
+    add("b", 6.);
+    add("c", 14.);
+    ClipPlacement placement;
+    placement.prepare({ { "a", moving } });
+    REQUIRE(placement.nearest(4.) == 2.);
+    REQUIRE(placement.nearest(8.) == 10.);
+    REQUIRE(placement.nearest(12.) == 10.);
+    REQUIRE(placement.nearest(17.) == 18.);
+    REQUIRE(placement.nearest(-4.) == 0.);
+}
+
 }

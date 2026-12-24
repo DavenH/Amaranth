@@ -260,19 +260,19 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);
     window.mouseDown(down);
-    auto dragged = down.withNewPosition(start.translated(12, 0));
+    auto dragged = down.withNewPosition(start.translated(41, 0));
     const int revision = manual.revision();
     window.mouseDrag(dragged);
     REQUIRE(manual.revision() == revision);
     window.mouseUp(dragged);
     REQUIRE(manual.revision() == revision + 1);
-    run(scripted, object({ { "type", "moveClip" }, { "clipId", "phrase" }, { "startBeat", 1.0 } }));
+    run(scripted, object({ { "type", "moveClip" }, { "clipId", "phrase" }, { "startBeat", 4.0 } }));
     const auto query = object({ { "type", "inspectClip" }, { "clipId", "phrase" } });
     REQUIRE(JSON::toString(run(manual, query)) == JSON::toString(run(scripted, query)));
     TemporaryFile first(".wav"), second(".wav");
     const auto bounce = [](Session& session, const File& path) {
         auto token = run(session, object({ { "type", "renderAudio" }, { "path", path.getFullPathName() },
-                { "endBeat", 1.5 }, { "tailSeconds", 0 } }));
+                { "endBeat", 4.5 }, { "tailSeconds", 0 } }));
         var result;
         for (int i = 0; i < 100; ++i) {
             MessageManager::getInstance()->runDispatchLoopUntil(10);

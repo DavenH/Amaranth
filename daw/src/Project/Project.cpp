@@ -179,7 +179,8 @@ Result validate(Tree project) {
             auto range = Range<double>::withStartAndLength(child["startBeat"], child["lengthBeats"]);
             auto& spans = lanes[laneOf(child)];
             for (auto span : spans) {
-                if (range.intersects(span)) {
+                // A translated endpoint can differ from its neighbour by a rounding error.
+                if (range.getIntersectionWith(span).getLength() > 1.e-9) {
                     return Result::fail("Clips in the same lane cannot overlap");
                 }
             }

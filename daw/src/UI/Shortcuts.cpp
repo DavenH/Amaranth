@@ -37,6 +37,7 @@ void Workspace::shortcuts() {
             "Tab   Switch between arrangement and piano roll\n"
             "+ / -   Zoom      Pinch or Cmd-scroll   Zoom at pointer\n\n"
             "Arrangement\n"
+            "Drag empty space or Shift-drag   Select clips across lanes\n"
             "Left / Right   Seek by bar      Up / Down   Select track\n"
             "Shift Left / Right   Nudge clip      Cmd E   Split\n"
             "Cmd D   Duplicate linked clip      Cmd U   Make unique\n\n"
@@ -118,6 +119,10 @@ bool Workspace::keyPressed(const KeyPress& key) {
     } else if (key == KeyPress::spaceKey) {
         togglePlay();
     } else if (key == KeyPress::escapeKey) {
+        if (selection.size() > 1 && boundClip.isValid()) {
+            selection = { { boundId, boundClip } };
+            repaint(timeline);
+        }
         mode = Mode::Dock;
         resized();
         if (isShowing()) {
@@ -151,8 +156,8 @@ bool Workspace::keyPressed(const KeyPress& key) {
     } else if (key == KeyPress::upKey || key == KeyPress::downKey) {
         stepTrack(code == KeyPress::upKey ? -1 : 1);
     } else if (mods.isShiftDown() && boundClip.isValid() && (code == KeyPress::leftKey || code == KeyPress::rightKey)) {
-        const auto beat = (double) boundClip["startBeat"] + (code == KeyPress::leftKey ? -0.25 : 0.25);
-        send(object({ { "type", "moveClip" }, { "clipId", boundId }, { "startBeat", jmax(0., beat) } }));
+        placement.prepare(selection);
+        moveSelection(placement.nearest(code == KeyPress::leftKey ? -0.25 : 0.25));
     } else if (key == KeyPress::leftKey || key == KeyPress::rightKey || key == KeyPress::homeKey
             || key == KeyPress::endKey || key == KeyPress::backspaceKey || key == KeyPress::returnKey) {
         double beat = 0.;

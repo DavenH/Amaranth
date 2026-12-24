@@ -276,20 +276,24 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     const float rowHeight = grid.getHeight() / (float) visiblePitches;
     Graphics::ScopedSaveState saveState(graphics);
     graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
+    // Draw edges after every fill so a later, longer note cannot hide a shorter one.
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        const auto& note = sequence.notes[index];
-        const float x = xForTime(note.startSeconds);
-        const float right = xForTime(note.startSeconds + note.durationSeconds);
-        const float y = pitchRow(note.pitch).getY();
-        if (y < grid.getY() || y >= grid.getBottom()
-                || right < grid.getX() || x > grid.getRight()) {
+        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, 1.5f);
+        if (bar.intersects(grid)) {
+            graphics.setColour(noteColour.withAlpha(isNoteSelected((int) index) ? 1.f : 0.77f));
+            graphics.fillRoundedRectangle(bar, 2.f);
+        }
+    }
+    for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, 1.5f);
+        if (!bar.intersects(grid)) {
             continue;
         }
-        const Rectangle<float> bar(x, y + 1.5f,
-                jmax(3.f, right - x), rowHeight - 3.f);
-        graphics.setColour(noteColour.withAlpha(
-                isNoteSelected((int) index) ? 1.f : 0.77f));
-        graphics.fillRoundedRectangle(bar, 2.f);
+        const float x = bar.getX();
+        const float right = bar.getRight();
+        const float y = bar.getY() - 1.5f;
+        graphics.setColour(CanvasChromePalette::canvasBackground.withAlpha(0.92f));
+        graphics.drawRoundedRectangle(bar, 2.f, 1.25f);
         if (isNoteSelected((int) index)) {
             graphics.setColour(Colours::white.withAlpha(0.9f));
             graphics.drawRoundedRectangle(bar, 2.f, 1.f);

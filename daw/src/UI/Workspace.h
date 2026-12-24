@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Commands/Session.h"
+#include "Project/ClipPlacement.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
 #include "UI/Trackpad.h"
@@ -40,7 +41,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Side, Mixer, Roll };
-    enum class Gesture { None, Scrub, Move, Left, Right, Pan, Gain };
+    enum class Gesture { None, Scrub, Marquee, Move, Left, Right, Pan, Gain };
 
     static juce::Image makeTexture();
     void paintTexture(juce::Graphics&, Area) const;
@@ -83,6 +84,10 @@ private:
     void trackDown(int index, Area row, const juce::MouseEvent&);
     void scrub(int x);
     void finishDrag();
+    void updateMarquee(const juce::MouseEvent&);
+    void selectPrimary(Tree clip);
+    void moveSelection(double delta);
+    double snapDrag(const juce::MouseEvent&) const;
     void setMix(Tree track, const juce::String& key, juce::var value);
     void layoutMixer();
     juce::Colour colour(Tree track) const;
@@ -123,6 +128,11 @@ private:
     int firstStrip = 0;
     int insertOffset = 0;
     juce::var options;
+    ClipSelection selection;
+    ClipSelection beforeMarquee;
+    ClipPlacement placement;
+    Area marquee;
+    Tree marqueePrimary;
     Tree dragging;
     Tree displayedProject;
     Tree boundClip;

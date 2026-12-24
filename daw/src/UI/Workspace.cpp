@@ -137,6 +137,17 @@ void Workspace::handleAsyncUpdate() {
         boundId.clear();
     }
     const auto clip = locate(root, session.selection());
+    if (gesture != Gesture::Marquee) {
+        for (auto it = selection.begin(); it != selection.end();) {
+            it = it->second.isAChildOf(root) ? std::next(it) : selection.erase(it);
+        }
+        if (!selection.count(session.selection())) {
+            selection.clear();
+            if (clip.isValid()) {
+                selection.emplace(session.selection(), clip);
+            }
+        }
+    }
     tracks.clear();
     rows.clear();
     std::map<String, Preview> old;

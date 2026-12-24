@@ -151,3 +151,17 @@ points. Edit the owning automation clip in one transaction. Drawing in a gap
 creates an independent clip inside that gap. Selecting automation directly
 opens its full lane for editing. Verify moving either clip, crossing windows,
 disjoint and linked curves, hidden points, undo, migration and repeat saves.
+
+## Arrangement selection and first playback
+
+Use the same single clip ID for the roll and keep arrangement group selection
+local to the workspace. A drag on empty space or Shift-drag spans complete
+touched lanes. Preview one horizontal displacement for all members. Compute
+forbidden offsets once at drag start from stationary clips in matching lanes,
+preserve exact fits, and choose the closest legal displacement after snapping.
+Commit one batch on release. Verify gaps, touching clips, time zero, group undo,
+automation and MIDI, and fine movement. Draw note edges above overlapping fills.
+
+Match the live graph to the output device before processing its first buffer.
+Handle a change while plugins load without running the transport at a stale
+sample rate. Verify first playback at 44.1 and 48 kHz, including a seek.

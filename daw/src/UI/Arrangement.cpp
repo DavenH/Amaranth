@@ -63,11 +63,11 @@ int Workspace::rowAt(int y) const {
 Workspace::Area Workspace::clipBounds(Tree clip, Area row) const {
     double start = clip["startBeat"];
     double end = start + (double) clip["lengthBeats"];
-    if (dragging == clip) {
-        if (gesture == Gesture::Move) {
-            end = dragValue + end - start;
-            start = dragValue;
-        } else if (gesture == Gesture::Right) {
+    if (gesture == Gesture::Move && selection.count(clip["id"])) {
+        start += dragValue;
+        end += dragValue;
+    } else if (dragging == clip) {
+        if (gesture == Gesture::Right) {
             end = dragValue;
         } else if (gesture == Gesture::Left) {
             start = dragValue;
@@ -122,6 +122,13 @@ void Workspace::paintTimeline(Graphics& g) {
                 paintClip(g, clip, clipBounds(clip, trackBounds(i)));
             }
         }
+    }
+    if (marquee.getWidth() > 3) {
+        const auto box = marquee.toFloat().reduced(1.5f);
+        g.setColour(Palette::focus.withAlpha(0.15f));
+        g.fillRoundedRectangle(box, 7.f);
+        g.setColour(Palette::focus.withAlpha(0.95f));
+        g.drawRoundedRectangle(box, 7.f, 2.5f);
     }
     const int x = xAt(session.audio().position);
     g.setColour(Colours::white);
@@ -253,7 +260,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area) {
     if ((bool) track["mute"]) {
         tint = tint.withMultipliedSaturation(0.15f);
     }
-    const bool selected = session.selection() == clip["id"].toString();
+    const bool selected = selection.count(clip["id"]) != 0;
     const bool linked = clip.hasProperty("patternId");
     const bool related = linked && clip["patternId"] == boundClip["patternId"];
     g.setColour(Palette::canvasBackground.interpolatedWith(tint, selected ? 0.46f : 0.24f));
@@ -317,8 +324,15 @@ void Workspace::mouseDown(const MouseEvent& e) {
         return;
     }
     const int index = rowAt(e.y);
-    if (index >= 0) {
+    const bool additive = e.mods.isShiftDown() && !e.mods.isPopupMenu();
+    if (index >= 0 && (!additive || e.x < left)) {
         trackDown(index, trackBounds(index), e);
+    }
+    if (gesture == Gesture::None && e.x >= left && !e.mods.isPopupMenu() && e.getNumberOfClicks() == 1) {
+        gesture = Gesture::Marquee;
+        beforeMarquee = additive ? selection : ClipSelection();
+        selection = beforeMarquee;
+        repaint(timeline);
     }
 }
 
@@ -328,10 +342,10 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
     if (e.x < left && boundClip.isValid() && boundClip.getParent() != track) {
         send(object({ { "type", "selectClip" }, { "clipId", "" } }));
     }
-    currentTrack = track["id"].toString();
-    layoutMixer();
-    repaint();
     if (e.x < left) {
+        currentTrack = track["id"].toString();
+        layoutMixer();
+        repaint();
         if (e.mods.isPopupMenu()) {
             trackMenu(track, e.getPosition());
         } else if (controller >= 0) {
@@ -355,15 +369,25 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
         }
         auto box = clipBounds(clip, row);
         if (box.contains(e.getPosition())) {
-            send(object({ { "type", "selectClip" }, { "clipId", clip["id"] } }));
+            if (!selection.count(clip["id"]) || e.mods.isPopupMenu()) {
+                selection = { { clip["id"].toString(), clip } };
+            }
+            selectPrimary(clip);
+            repaint(timeline);
             if (e.mods.isPopupMenu()) {
                 clipMenu(clip, e.getPosition());
                 return;
             }
             dragging = clip;
-            gesture = e.x < box.getX() + 6 ? Gesture::Left
-                    : e.x >= box.getRight() - 6 ? Gesture::Right : Gesture::Move;
-            original = (double) clip["startBeat"] + (gesture == Gesture::Right ? (double) clip["lengthBeats"] : 0.0);
+            const int edge = selection.size() > 1 ? 0 : jmin(6, box.getWidth() / 4);
+            gesture = e.x < box.getX() + edge ? Gesture::Left
+                    : e.x >= box.getRight() - edge ? Gesture::Right : Gesture::Move;
+            if (gesture == Gesture::Move) {
+                placement.prepare(selection);
+                original = 0.;
+            } else {
+                original = (double) clip["startBeat"] + (gesture == Gesture::Right ? (double) clip["lengthBeats"] : 0.);
+            }
             dragValue = original;
             return;
         }
@@ -380,6 +404,10 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
 }
 
 void Workspace::mouseDrag(const MouseEvent& e) {
+    if (gesture == Gesture::Marquee) {
+        updateMarquee(e);
+        return;
+    }
     if (gesture == Gesture::Scrub) {
         scrub(e.x);
         return;
@@ -398,18 +426,22 @@ void Workspace::mouseDrag(const MouseEvent& e) {
                     gesture == Gesture::Pan ? (float) dragValue : (float) dragging["pan"]);
         }
     } else {
-        const double step = e.mods.isAltDown() ? 0.001 : 0.25;
-        const double delta = beatAt(e.x) - beatAt(e.getMouseDownX());
-        dragValue = jmax(0., original + step * std::round(delta / step));
-        if (gesture == Gesture::Left) {
-            dragValue = jlimit(jmax(0., original - (double) dragging["offset"]),
-                    original + (double) dragging["lengthBeats"] - 0.001, dragValue);
-        }
+        dragValue = e.getDistanceFromDragStartX() == 0 ? original : snapDrag(e);
     }
     repaint();
 }
 
-void Workspace::mouseUp(const MouseEvent&) {
+void Workspace::mouseUp(const MouseEvent& e) {
+    if (gesture == Gesture::Marquee) {
+        if (!selection.count(session.selection())) {
+            selectPrimary(marqueePrimary);
+        }
+        marqueePrimary = {};
+        marquee = {};
+        beforeMarquee.clear();
+    } else if (gesture == Gesture::Move && !e.mouseWasDraggedSinceMouseDown() && dragValue == 0.) {
+        selection = { { dragging["id"].toString(), dragging } };
+    }
     if (dragValue != original && dragging.isValid() && dragging.isAChildOf(session.project())) {
         finishDrag();
     }
@@ -427,7 +459,7 @@ void Workspace::finishDrag() {
         return;
     }
     if (gesture == Gesture::Move) {
-        send(object({ { "type", "moveClip" }, { "clipId", dragging["id"] }, { "startBeat", dragValue } }));
+        moveSelection(dragValue);
         return;
     }
     const double start = dragging["startBeat"];
