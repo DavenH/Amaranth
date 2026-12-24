@@ -54,6 +54,9 @@ Array<Tree> effects(Tree track) {
 
 void Workspace::layoutMixer() {
     strips.clear();
+    const bool paging = mode == Mode::Mixer && (int) tracks.size() > mixerTracks;
+    previousStrip.setVisible(paging);
+    nextStrip.setVisible(paging);
     if (mixer.isEmpty()) {
         return;
     }
@@ -61,17 +64,21 @@ void Workspace::layoutMixer() {
     const int visible = jmax(1, area.getWidth() / stripWidth - 1);
     firstStrip = jlimit(0, jmax(0, (int) tracks.size() - visible), firstStrip);
     const int count = mode == Mode::Mixer ? jmin(visible, (int) tracks.size()) : (selectedTrack().isValid() ? 1 : 0);
+    previousStrip.setEnabled(firstStrip > 0);
+    nextStrip.setEnabled(firstStrip + count < (int) tracks.size());
     const int width = area.getWidth() / (count + 1);
     for (int i = 0; i < count; ++i) {
         auto track = mode == Mode::Mixer ? tracks[(size_t) (i + firstStrip)] : selectedTrack();
         strips.emplace_back(track, area.removeFromLeft(width));
     }
     strips.emplace_back(find(session.project(), "master"), area);
-    insertRows = 0;
+    int longest = 0;
     const int available = jlimit(1, 5, (area.getHeight() - 178) / insertHeight);
     for (const auto& strip : strips) {
-        insertRows = jmax(insertRows, jmin(available, effects(strip.first).size()));
+        longest = jmax(longest, effects(strip.first).size());
     }
+    insertRows = jmin(available, longest);
+    insertOffset = jlimit(0, longest - insertRows, insertOffset);
 }
 
 void Workspace::meter(Graphics& g, Tree track, Area bounds, const FillType& fill) {
@@ -102,6 +109,12 @@ void Workspace::paintMixer(Graphics& g) {
     g.setColour(Palette::text);
     g.setFont(FontOptions(14.f, Font::bold));
     g.drawText("Mixer", mixer.withHeight(bar).reduced(11, 0), Justification::centredLeft);
+    if (previousStrip.isVisible()) {
+        g.setColour(Palette::navigationAccent);
+        g.setFont(FontOptions(12.f));
+        const String range = String(firstStrip + 1) + "–" + String(firstStrip + mixerTracks) + " / " + String(tracks.size());
+        g.drawText(range, mixer.withHeight(bar).withTrimmedLeft(72), Justification::centredLeft);
+    }
     for (auto& strip : strips) {
         paintStrip(g, strip.first, strip.second);
     }

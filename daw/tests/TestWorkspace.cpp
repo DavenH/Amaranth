@@ -231,7 +231,7 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
                 { "trackId", track }, { "startBeat", 0 }, { "lengthBeats", 8 } }));
     }
     Workspace window(session);
-    window.setSize(1528, 780);
+    window.setSize(1488, 780);
     auto at = pointer(window, { 472.f, 52.f });
     window.mouseMagnify(at, 2.f);
     window.mouseDown(at);
@@ -286,7 +286,7 @@ TEST_CASE("Opening a long arrangement and duplicating its last clip keeps the en
             { "trackId", "a" }, { "startBeat", 112 }, { "lengthBeats", 16 } }));
     Workspace window(session);
     auto rightEdge = [&] {
-        auto event = pointer(window, { (float) window.getWidth() - 193.f, 52.f });
+        auto event = pointer(window, { (float) window.getWidth() - 153.f, 52.f });
         window.mouseDown(event);
         window.mouseUp(event);
         return session.audio().position.load();
@@ -323,7 +323,7 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
     };
     SECTION("Dragging 40 percent of the meter changes only the selected gain") {
         REQUIRE((bool) session.dispatch(object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", 0.5 } }))["ok"]);
-        const Point<float> meter(1248.f, 200.f);
+        const Point<float> meter(1278.f, 200.f);
         drag(pointer(window, meter), 0.f, 82.f);
         REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
         REQUIRE(std::abs((double) track["gain"] + 26.4) < 0.001);
@@ -334,7 +334,7 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
     }
     SECTION("Master fine gain remains accessible at minimum size") {
         window.setSize(980, 660);
-        drag(pointer(window, { 932.f, 165.f }, ModifierKeys::shiftModifier), 0.f, 119.f);
+        drag(pointer(window, { 942.f, 165.f }, ModifierKeys::shiftModifier), 0.f, 119.f);
         REQUIRE(std::abs((double) master["gain"] + 6.6) < 0.001);
         REQUIRE((double) track["gain"] == 0.);
     }
@@ -422,7 +422,7 @@ TEST_CASE("Colour schemes respect overrides and pressing a clip keeps its add gh
         const auto& scheme = Palette::schemes()[index];
         REQUIRE(settings.replaceWithText(scheme.id));
         Workspace window(session, recent.getFile());
-        window.setSize(1528, 780);
+        window.setSize(1488, 780);
         const auto snap = [&] { return window.createComponentSnapshot(window.getLocalBounds()); };
         const auto before = snap();
         REQUIRE(before.getPixelAt(1, 110) == scheme.track(0));
@@ -448,7 +448,7 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
     };
     run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     Workspace window(session);
-    window.setSize(1528, 780);
+    window.setSize(1488, 780);
     auto append = [&](float x, float y, double start, int lane) {
         auto click = pointer(window, { x, y });
         window.mouseMove(click);
@@ -573,6 +573,66 @@ TEST_CASE("Divider and independent roll lanes return space without editing clips
         REQUIRE(editor().getHeight() >= 268);
         REQUIRE(editor().noteGrid().getHeight() > 100.f);
     }
+}
+
+TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in view", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    for (int i = 0; i < 10; ++i) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", "Channel " + String(i + 1) } }))["ok"]);
+    }
+    Workspace window(session);
+    window.setSize(980, 660);
+    const auto row = pointer(window, { 25.f, 94.f });
+    auto top = [&] {
+        window.mouseMove(row);
+        return window.getTooltip();
+    };
+    auto wheel = [&](MouseEvent position, float y, bool inertia = false) {
+        MouseWheelDetails motion {};
+        motion.deltaY = y;
+        motion.isInertial = inertia;
+        window.mouseWheelMove(position, motion);
+    };
+    wheel(row, -1.f);
+    REQUIRE(top() == "Channel 2");
+    wheel(row, 1.f);
+    REQUIRE(top() == "Channel 1");
+    wheel(row, 0.f);
+    wheel(row, -0.0001f, true);
+    MessageManager::getInstance()->runDispatchLoopUntil(100);
+    REQUIRE(top() == "Channel 1");
+    auto button = [&](String name) -> IconButton& {
+        for (auto* child : window.getChildren()) {
+            if (auto* icon = dynamic_cast<IconButton*>(child); icon && icon->getName() == name) {
+                return *icon;
+            }
+        }
+        throw String("Missing button ") + name;
+    };
+    button("Show more mixer tracks").triggerClick();
+    MessageManager::getInstance()->runDispatchLoopUntil(100);
+    auto& next = button("Next mixer channels");
+    REQUIRE(next.isVisible());
+    const auto mixer = pointer(window, { 714.f, 189.f });
+    for (int i = 0; i < 7; ++i) {
+        REQUIRE(next.isEnabled());
+        wheel(mixer, -1.f);
+    }
+    REQUIRE_FALSE(next.isEnabled());
+    auto drag = mixer.withNewPosition(mixer.position.translated(0, 20));
+    window.mouseDown(mixer);
+    window.mouseDrag(drag);
+    window.mouseUp(drag);
+    REQUIRE((double) session.project().getChildWithProperty("name", "Channel 8")["gain"] < 0.);
+    REQUIRE((double) session.project().getChildWithProperty("name", "Channel 1")["gain"] == 0.);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", "Eleven" } }))["ok"]);
+    MessageManager::getInstance()->runDispatchLoopUntil(20);
+    REQUIRE(next.isEnabled());
+    window.mouseMove(mixer);
+    REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
 }
 
 TEST_CASE("Every DAW action icon has an accessible title and legible native size", "[daw][ui]") {
@@ -810,7 +870,7 @@ TEST_CASE("Drawing modulation creates a movable lane independent from linked not
             { "startBeat", 0. }, { "lengthBeats", 4. } }));
     session.dispatch(object({ { "type", "duplicateClip" }, { "clipId", "one" }, { "newId", "two" } }));
     Workspace window(session);
-    window.setSize(1528, 780);
+    window.setSize(1488, 780);
     auto track = find(session.project(), "s");
     for (auto* child : window.getChildren()) {
         auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
@@ -858,7 +918,7 @@ TEST_CASE("Marquee drags MIDI and automation by one legal offset and undoes toge
     auto blocker = add("blocker", "two", 14.);
     auto outside = add("other", "one", 20., true);
     Workspace window(session);
-    window.setSize(1528, 780);
+    window.setSize(1488, 780);
     auto drag = [&](Point<float> start, Point<float> end) {
         auto down = pointer(window, start);
         window.mouseDown(down);
@@ -921,7 +981,7 @@ TEST_CASE("Shift-drag previews linked copies and commits a selection only on dro
     run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "mod" },
             { "startBeat", 6. }, { "lengthBeats", 4. } }));
     Workspace window(session);
-    window.setSize(1528, 780);
+    window.setSize(1488, 780);
     auto lane = find(session.project(), "a");
     auto riff = find(lane, "riff");
     auto mod = find(lane, "mod");

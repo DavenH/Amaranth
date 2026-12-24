@@ -180,8 +180,10 @@ the playhead otherwise. Preserve existing lanes and custom track colours.
 
 ## Workspace split and mixer
 
-Keep the selected channel and master in 96 px strips on the right of
-the arrangement. The mixer toggle adds more strips up to half the window.
+Keep the selected channel and master in 76 px strips on the right of
+the arrangement. Show at most three tracks beside the fixed master when
+expanded. Page by arrows or scroll by channel. Ignore zero and momentum
+events for discrete rows and strips so lifting a finger leaves the view stable.
 Keep instruments, mute, solo and automation in track headers. Limit the
 mixer to names, inserts, meters and gain. Keep stored pan for playback
 and compatibility, leaving new pan adjustments to insert plugins.

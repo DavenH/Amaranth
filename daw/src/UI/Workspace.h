@@ -133,6 +133,8 @@ private:
     double boundOffset = 0;
     int firstRow = 0;
     int firstStrip = 0;
+    float rowWheel = 0.f;
+    float stripWheel = 0.f;
     int insertOffset = 0;
     int insertRows = 0;
     double gainPerPixel = 0.;
@@ -188,6 +190,7 @@ private:
     juce::TooltipWindow tooltips { this, 450 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
+    IconButton previousStrip { Icon::Previous }, nextStrip { Icon::Next };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, home { Icon::Home },
             play { Icon::Play }, stop { Icon::Stop }, loop { Icon::Loop },
@@ -200,7 +203,8 @@ private:
     static constexpr int left = 184;
     static constexpr int ruler = 30;
     static constexpr int bar = ruler;
-    static constexpr int stripWidth = 96;
+    static constexpr int stripWidth = 76;
+    static constexpr int mixerTracks = 3;
     static constexpr double defaultSplit = 0.41;
     static constexpr int splitHeight = 8;
     static constexpr int minTracks = 218;

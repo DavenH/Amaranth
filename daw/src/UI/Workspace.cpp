@@ -14,7 +14,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     setLookAndFeel(&style);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap }) {
+            &add, &expand, &previousStrip, &nextStrip, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -85,6 +85,16 @@ Workspace::Workspace(Session& owner, File recentStore) :
     add.onClick = [this] {
         auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));
         currentTrack = result["id"].toString();
+    };
+    previousStrip.onClick = [this] {
+        firstStrip -= mixerTracks;
+        layoutMixer();
+        repaint(mixer);
+    };
+    nextStrip.onClick = [this] {
+        firstStrip += mixerTracks;
+        layoutMixer();
+        repaint(mixer);
     };
     expand.onClick = [this] {
         mode = mode == Mode::Mixer ? Mode::Dock : Mode::Mixer;
@@ -298,7 +308,7 @@ void Workspace::resized() {
             roundToInt(area.getHeight() * splitRatio));
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
-    const int channels = mode == Mode::Mixer ? jmin((int) tracks.size() + 1, getWidth() / (2 * stripWidth)) : 2;
+    const int channels = mode == Mode::Mixer ? jmin((int) tracks.size(), mixerTracks) + 1 : 2;
     mixer = timeline.removeFromRight(jmax(2, channels) * stripWidth);
     layoutTimeline();
     const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
@@ -334,6 +344,8 @@ void Workspace::resized() {
         button->setBounds(tools.removeFromBottom(28));
         tools.removeFromBottom(2);
     }
+    previousStrip.setBounds(mixer.getRight() - 100, mixer.getY() + 1, 30, 28);
+    nextStrip.setBounds(mixer.getRight() - 70, mixer.getY() + 1, 30, 28);
     expand.setBounds(mixer.getRight() - 34, mixer.getY() + 1, 30, 28);
     layoutMixer();
     repaint();

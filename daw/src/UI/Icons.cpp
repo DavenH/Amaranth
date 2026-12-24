@@ -28,6 +28,8 @@ constexpr Glyph glyphs[] {
     { "Show modulation and controllers", "M2 14 L7 6 L13 13 L18 5 M5.5 6 H8.5 M11.5 13 H14.5" },
     { "Show more mixer tracks", "M4 3 V17 M10 3 V17 M16 3 V17 M2 7 H6 M8 13 H12 M14 8 H18" },
     { "Show selected mixer track", "M2 3 H18 V17 H2 Z M12 3 V17 M3 10 H11" },
+    { "Previous mixer channels", "M14 3 L6 10 L14 17 M6 10 H17" },
+    { "Next mixer channels", "M6 3 L14 10 L6 17 M3 10 H14" },
     { "Snap to sixteenths", "M3 3 V11 A7 7 0 0 0 17 11 V3 H13 V11 A3 3 0 0 1 7 11 V3 Z M3 7 H7 M13 7 H17" },
     { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" }
 };

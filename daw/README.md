@@ -83,8 +83,9 @@ duplicates the selected notes within the current pattern.
 The mixer sits beside the arrangement. Drag vertically on the stereo meter
 to adjust gain. Hold Shift for fine control or double-click to reset to 0 dB.
 Use + FX to add effects, including panning plugins. Existing projects retain
-their saved pan values. The mixer icon shows more channels. Shift-scroll
-over the mixer to reach additional strips.
+their saved pan values. The mixer icon shows up to three channels beside
+the master. Use the arrows or scroll horizontally or vertically to see other
+channels. Shift-scroll to reach more inserts.
 
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle

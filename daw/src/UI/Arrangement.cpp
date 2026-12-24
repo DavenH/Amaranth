@@ -629,12 +629,30 @@ void Workspace::mouseMagnify(const MouseEvent& e, float factor) {
 }
 
 void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
-    const int delta = wheel.deltaY > 0 ? -1 : 1;
+    if (wheel.deltaX == 0.f && wheel.deltaY == 0.f) {
+        return;
+    }
+    const auto steps = [&](float delta, float& remainder) {
+        if (wheel.isInertial || delta == 0.f) {
+            return 0;
+        }
+        if (!wheel.isSmooth) {
+            return delta > 0.f ? -1 : 1;
+        }
+        if (remainder * delta > 0.f) {
+            remainder = 0.f;
+        }
+        remainder -= delta * 5.f;
+        const int count = (int) remainder;
+        remainder -= count;
+        return count;
+    };
     if (mixer.contains(e.getPosition())) {
-        if (e.mods.isShiftDown()) {
-            firstStrip = jlimit(0, jmax(0, (int) tracks.size() - 1), firstStrip + delta);
+        const bool horizontal = std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
+        if (mode == Mode::Mixer && (int) tracks.size() > mixerTracks && !e.mods.isShiftDown()) {
+            firstStrip += steps(horizontal ? wheel.deltaX : wheel.deltaY, stripWheel);
         } else {
-            insertOffset = jmax(0, insertOffset + delta);
+            insertOffset = jmax(0, insertOffset + steps(wheel.deltaY, stripWheel));
         }
         layoutMixer();
     } else if (timeline.contains(e.getPosition())) {
@@ -644,7 +662,7 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
             const auto dx = e.mods.isShiftDown() && wheel.deltaX == 0 ? wheel.deltaY : wheel.deltaX;
             firstBeat = jmax(0., firstBeat - dx * span);
         } else {
-            firstRow = jlimit(0, lastFirstRow, firstRow + delta);
+            firstRow = jlimit(0, lastFirstRow, firstRow + steps(wheel.deltaY, rowWheel));
         }
     }
     repaint();
