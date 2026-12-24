@@ -681,7 +681,7 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         roll.setLaneVisibility(false, true);
         REQUIRE(peak() == withVelocity);
     }
-    SECTION("An armed touch replaces only the played span and previews before one linked commit") {
+    SECTION("An armed touch replaces only the played span and detaches the recorded copy in one commit") {
         run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
         auto& roll = editor();
         AutomationRecorder* fader = nullptr;
@@ -731,13 +731,14 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         fader->mouseUp(low);
         REQUIRE(fader->preview().empty());
         REQUIRE(session.revision() == before + 1);
-        REQUIRE(a["cc"].size() == b["cc"].size());
+        REQUIRE_FALSE(a.hasProperty("patternId"));
+        REQUIRE(b["cc"].size() == 2);
         const auto result = phrase(a, 120.).controls;
         REQUIRE(AutomationTake::valueAt(result, 0.25) > 115);
         REQUIRE(AutomationTake::valueAt(result, 0.75) < 10);
         REQUIRE(std::abs(AutomationTake::valueAt(result, 0.5) - 63) <= 2);
         REQUIRE(AutomationTake::valueAt(result, 1.5) == 108);
-        REQUIRE(AutomationTake::valueAt(phrase(b, 120.).controls, 0.25) > 115);
+        REQUIRE(AutomationTake::valueAt(phrase(b, 120.).controls, 0.25) == 20);
         run(object({ { "type", "undo" } }));
         REQUIRE(a["cc"].size() == 2);
         REQUIRE((int) a["cc"][0]["value"] == 20);

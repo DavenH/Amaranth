@@ -180,9 +180,9 @@ void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
     seek(position.load(), playing.load());
 }
 
-void Engine::monitor(const String& track, int controller, int value) {
+void Engine::monitor(const String& track, int controller, int value, int second, int otherValue) {
     if (auto it = sources.find(track); it != sources.end()) {
-        it->second->monitor(controller, value);
+        it->second->monitor(controller, value, second, otherValue);
     }
 }
 

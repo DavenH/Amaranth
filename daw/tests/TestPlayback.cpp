@@ -580,4 +580,37 @@ TEST_CASE("Touch overrides one controller without interrupting notes or other co
     REQUIRE(midi.isEmpty());
 }
 
+TEST_CASE("XY touch suppresses both lanes and restores playback without restarting notes", "[daw]") {
+    Timeline clock { 10, 10, true, false };
+    SequenceNode node(clock, 2);
+    SequenceNode::Schedule schedule({
+        { 0, MidiMessage::noteOn(2, 60, (uint8) 100) },
+        { 1, MidiMessage::controllerEvent(2, 1, 42) },
+        { 12, MidiMessage::controllerEvent(2, 1, 50) },
+        { 15, MidiMessage::controllerEvent(2, 11, 90) },
+        { 17, MidiMessage::controllerEvent(2, 74, 77) }
+    });
+    node.replace(schedule, false);
+    AudioBuffer<float> block(2, 10);
+    MidiBuffer midi;
+    node.monitor(1, 26, 11, 72);
+    node.processBlock(block, midi);
+    SequenceNode::State state;
+    for (auto e : midi) {
+        state.apply(e.getMessage());
+    }
+    REQUIRE(state.controls[1] == 26);
+    REQUIRE(state.controls[11] == 72);
+    REQUIRE(state.controls[74] == 77);
+    clock.sample = 20;
+    node.monitor(1, -1);
+    node.processBlock(block, midi);
+    for (auto e : midi) {
+        REQUIRE(e.getMessage().isController());
+        state.apply(e.getMessage());
+    }
+    REQUIRE(state.controls[1] == 50);
+    REQUIRE(state.controls[11] == 90);
+}
+
 }

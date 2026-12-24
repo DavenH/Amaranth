@@ -179,7 +179,7 @@ void AutomationRecorder::finish() {
         point.timeSeconds = jmax(0., point.timeSeconds + offset * 60. / source.tempoBpm);
     }
     const auto response = session.dispatch(object({ { "type", "setCCLane" }, { "clipId", clip["id"] },
-            { "cc", events(result)["cc"] }, { "keepSelection", true } }));
+            { "cc", events(result)["cc"] }, { "makeUnique", true }, { "keepSelection", true } }));
     cancel();
     if (!(bool) response["ok"]) {
         notice(response["message"]);

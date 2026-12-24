@@ -74,17 +74,24 @@ public:
     };
 
     void replace(Schedule& prepared, bool controllersOnly);
-    void monitor(int controller, int value);
+    void monitor(int controller, int value, int second = -1, int otherValue = -1);
 
     std::atomic<int> audition { -1 };
 
 private:
-    void chase(juce::MidiBuffer& midi, bool resetNotes, int overridden);
+    struct Touch {
+        short cc = -1;
+        short value = -1;
+    };
+    using Pair = std::array<Touch, 2>;
+    static_assert(std::atomic<Pair>::is_always_lock_free);
+
+    void chase(juce::MidiBuffer& midi, bool restart, const Pair& live);
     Schedule schedule;
     bool changed = true;
     bool resetNotes = true;
-    std::atomic<int> touch { -1 };
-    int lastTouch = -1;
+    std::atomic<Pair> touch { Pair {} };
+    Pair lastTouch {};
     const Timeline& clock;
     const int channel;
     size_t next = 0;

@@ -231,7 +231,7 @@ preview and prepared controller schedule. No audio graph work during drag.
 Select an automation clip to expose a DAW fader for its MIDI CC. Arm explicitly.
 While the transport is rolling, touching the fader overrides that controller
 only. Show the replacement span during the drag. Release, stop, seek, wrap or
-the clip boundary ends a pass. Keep the existing linked-pattern semantics,
+the clip boundary ends a pass. Detach the recorded placement and preserve
 trimmed neighbours and one undo transaction per pass. Disarm on clip change.
 Do not write plugin state, audio, or unrelated controller lanes.
 
@@ -247,8 +247,29 @@ the edges to return to the underlying automation.
 
 Keep the existing 200 Hz prepared MIDI stream. Store periodic snapshots of
 held notes and CCs alongside it. Binary search for the next event and replay
-less than one snapshot interval to chase a seek or loop. Monitor a single
+less than one snapshot interval to chase a seek or loop. Monitor a live
 controller override without rebuilding the schedule or allocating in the
 callback. A controller edit must not retrigger notes. Cache static automation
 drawing separately from playheads and live input. Verify long histories,
 overrides, linked edits, overwrites, curved boundaries, undo and playback.
+
+## XY touch recording
+
+The pad routes two distinct CCs on the selected track. Use the selected
+clip as a viewing window only. Seed X from a selected controller clip,
+remember the pair per track while the project is open, and follow playback.
+Read both values from sorted lane regions and show separate live traces.
+Disarmed gestures audition without history. R arms, Escape cancels, and
+release, stop, seek or loop wrap ends the pass.
+
+Use one atomic pair of live overrides in SequenceNode, replacing the single
+override. Suppress only the touched controllers. Restore scheduled values
+without replaying notes. Cache the original regions when binding, use binary
+search for display and AutomationTake for each axis. No project mutation,
+schedule rebuild or full-lane scan per mouse move. On release partition the
+gesture at each lane's own boundaries, interpolating at cuts. Create ordinary
+automation clips in gaps, bounded by neighbouring clips and enclosing bars.
+Use the existing splice and edit batch for one undo, preserving trim and
+selection. Detach recorded placements for XY and fader takes while keeping
+manual edits linked. Verify different spans, gaps, cancellation, monitoring,
+undo/redo and playback recovery. No new clip type or archive schema.

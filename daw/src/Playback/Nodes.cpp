@@ -125,23 +125,37 @@ void SequenceNode::replace(Schedule& prepared, bool controllersOnly) {
     resetNotes = resetNotes || !controllersOnly;
 }
 
-void SequenceNode::monitor(int controller, int value) {
-    // Publish the controller and its value together at the next block boundary.
-    touch = value < 0 ? -1 : (controller << 7) | value;
+void SequenceNode::monitor(int controller, int value, int second, int otherValue) {
+    // Publish both axes together at the next block boundary.
+    Pair nextTouch {};
+    if (value >= 0) {
+        nextTouch[0] = { (short) controller, (short) value };
+        nextTouch[1] = { (short) second, (short) otherValue };
+    }
+    touch.store(nextTouch);
 }
 
-void SequenceNode::chase(MidiBuffer& midi, bool restart, int overridden) {
+void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live) {
     if (restart) {
         midi.addEvent(MidiMessage::controllerEvent(channel, 64, 0), 0);
         midi.addEvent(MidiMessage::allNotesOff(channel), 0);
     }
     next = 0;
+    const auto state = schedule.before(clock.sample, next);
+    for (const auto& previous : lastTouch) {
+        if (previous.cc >= 0 && previous.cc != live[0].cc && previous.cc != live[1].cc) {
+            const int saved = state.controls[previous.cc];
+            if (!clock.playing || saved < 0) {
+                const int value = saved < 0 ? controllerDefault(previous.cc) : saved;
+                midi.addEvent(MidiMessage::controllerEvent(channel, previous.cc, value), 0);
+            }
+        }
+    }
     if (!clock.playing) {
         return;
     }
-    const auto state = schedule.before(clock.sample, next);
     for (int i = 0; i < 128; ++i) {
-        if (state.controls[i] >= 0 && i != overridden) {
+        if (state.controls[i] >= 0 && i != live[0].cc && i != live[1].cc) {
             midi.addEvent(MidiMessage::controllerEvent(channel, i, state.controls[i]), 0);
         }
     }
@@ -156,14 +170,16 @@ void SequenceNode::chase(MidiBuffer& midi, bool restart, int overridden) {
 
 void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     midi.clear();
-    const int live = clock.playing ? touch.load() : -1;
-    const int overridden = live < 0 ? -1 : live >> 7;
-    if (clock.reset || changed || (lastTouch >= 0 && live < 0)) {
-        chase(midi, clock.reset || resetNotes, overridden);
+    const auto live = touch.load();
+    if (clock.reset || changed || live[0].cc != lastTouch[0].cc || live[1].cc != lastTouch[1].cc) {
+        chase(midi, clock.reset || resetNotes, live);
         changed = resetNotes = false;
     }
-    if (live >= 0 && (live != lastTouch || clock.reset)) {
-        midi.addEvent(MidiMessage::controllerEvent(channel, overridden, live & 127), 0);
+    for (size_t i = 0; i < live.size(); ++i) {
+        const auto axis = live[i];
+        if (axis.cc >= 0 && (clock.reset || axis.cc != lastTouch[i].cc || axis.value != lastTouch[i].value)) {
+            midi.addEvent(MidiMessage::controllerEvent(channel, axis.cc, axis.value), 0);
+        }
     }
     lastTouch = live;
     const int key = audition.load();
@@ -179,7 +195,8 @@ void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     const auto& events = schedule.events;
     while (clock.playing && next < events.size() && events[next].at < clock.sample + clock.frames) {
         const auto& event = events[next++];
-        if (overridden < 0 || !event.message.isControllerOfType(overridden)) {
+        if (!event.message.isController() || (event.message.getControllerNumber() != live[0].cc
+                && event.message.getControllerNumber() != live[1].cc)) {
             midi.addEvent(event.message, (int) (event.at - clock.sample));
         }
     }

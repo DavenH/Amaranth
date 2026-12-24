@@ -174,6 +174,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
     changes.track = track["id"].toString();
     changes.id = clip["id"].toString();
     const bool automation = laneOf(clip) >= 0;
+    changes.controllersOnly &= automation;
     if ((automation && (op == "editNotes" || op == "setNotes" || cmd.hasProperty("notes")))
             || (!automation && (op == "editCCPoints" || op == "setCCLane" || cmd.hasProperty("cc")))) {
         return Result::fail("Target the clip in the corresponding note or automation lane");
@@ -217,6 +218,9 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
         if (!cmd.hasProperty("notes") && !cmd.hasProperty("cc")) {
             return Result::fail("Expected notes or cc");
         }
+        if (automation && (bool) cmd["makeUnique"]) {
+            detach(clip, undo);
+        }
         for (auto key : { "notes", "cc" }) {
             if (cmd.hasProperty(key)) {
                 auto value = cmd[key];
@@ -244,12 +248,23 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
             return Result::fail("Expected commands");
         }
         for (auto& child : *commands) {
-            auto result = edit(root, child, undo, catalog, changes);
+            Changes part;
+            auto result = edit(root, child, undo, catalog, part);
             if (result.failed()) {
                 return result;
             }
+            changes.id = part.id;
+            changes.topology |= part.topology;
+            if (part.sequence) {
+                if (!changes.sequence) {
+                    changes.track = part.track;
+                } else if (changes.track != part.track) {
+                    changes.track.clear();
+                }
+                changes.sequence = true;
+                changes.controllersOnly &= part.controllersOnly;
+            }
         }
-        changes.track.clear();
         return Result::ok();
     }
     if (op == "renameProject") {
@@ -257,6 +272,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         return Result::ok();
     }
     if (op == "setTempo") {
+        changes.controllersOnly = false;
         root.setProperty("tempo", cmd["tempo"], &undo);
         changes.sequence = true;
         return Result::ok();
@@ -289,6 +305,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         changes.id = identity(cmd, "clipId");
         changes.sequence = true;
         const bool automation = op == "createAutomationClip";
+        changes.controllersOnly &= automation;
         const auto controller = cmd.getProperty("controller", 1);
         if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, 128) || cmd.hasProperty("notes")))
                 || (cmd.hasProperty("cc") && !cmd["cc"].isArray())) {

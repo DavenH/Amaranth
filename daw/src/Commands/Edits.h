@@ -7,6 +7,7 @@ namespace Daw {
 struct Changes {
     bool topology = false;
     bool sequence = false;
+    bool controllersOnly = true;
     juce::String track;
     juce::String id;
 };

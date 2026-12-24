@@ -22,6 +22,7 @@ Tree newProject();
 Tree find(Tree parent, const juce::String& id);
 double endBeat(Tree project);
 int laneOf(Tree clip);
+int controllerDefault(int controller);
 juce::String controllerName(int controller);
 Tree automationClip(int controller, double start, double length);
 void separateControllers(Tree clip, juce::UndoManager* undo);

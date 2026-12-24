@@ -40,6 +40,15 @@ int laneOf(Tree clip) {
     return clip.getProperty("controller", -1);
 }
 
+int controllerDefault(int controller) {
+    switch (controller) {
+        case 7:     return 100;
+        case 10:    return 64;
+        case 11:    return 127;
+        default:    return 0;
+    }
+}
+
 String controllerName(int controller) {
     return controller == 1 ? "Modulation" : "CC " + String(controller);
 }
