@@ -6,23 +6,39 @@ namespace Daw {
 
 using namespace juce;
 
-Image Palette::Scheme::preview() const {
-    Image strip(Image::RGB, 240, 16, true);
-    Graphics g(strip);
-    auto gradient = ColourGradient::horizontal(Colour(stops.front()), 0.f, Colour(stops.back()), 239.f);
-    for (size_t i = 1; i + 1 < stops.size(); ++i) {
-        gradient.addColour((double) i / (stops.size() - 1), Colour(stops[i]));
+Palette::Scheme::Scheme(const Amaranth::WaveformGradients::Entry& entry) :
+        id(entry.id)
+    ,   name(entry.label)
+    ,   gradient(Amaranth::WaveformGradients::gradient(entry.style)) {
+    for (size_t i = 0; i < stops.size(); ++i) {
+        const auto t = (i + 0.5) / stops.size();
+        const auto sample = gradient.getPixelAt(roundToInt(t * (gradient.getWidth() - 1)), 0);
+        // Lift only the darkest samples for small labels on the navy surface.
+        const float light = sample.getPerceivedBrightness();
+        stops[i] = light < 0.45f ? sample.interpolatedWith(Colours::white, (0.45f - light) / (1.f - light)) : sample;
     }
-    g.setGradientFill(gradient);
-    g.fillRect(strip.getBounds());
-    return strip;
+    accent = stops[4];
+    selection = Palette::surface.interpolatedWith(stops[4], 0.6f);
+    meterTop = stops.back();
+    meterBase = stops[3];
+}
+
+const std::vector<Palette::Scheme>& Palette::schemes() {
+    static const auto options = [] {
+        std::vector<Scheme> result;
+        for (const auto& entry : Amaranth::WaveformGradients::entries) {
+            result.emplace_back(entry);
+        }
+        return result;
+    }();
+    return options;
 }
 
 void Workspace::applyScheme(const Palette::Scheme& option) {
     scheme = &option;
     style.setColour(TextButton::buttonOnColourId, option.selection);
     render.setColour(TextButton::buttonColourId, option.selection);
-    const auto strip = option.preview();
+    const auto strip = option.gradient;
     schemePicker.setImages(false, true, false, strip, 0.9f, {}, strip, 1.f, {}, strip, 0.7f, {});
     schemePicker.setTooltip("Colour scheme: " + String(option.name));
     repaint();
@@ -32,15 +48,15 @@ void Workspace::chooseScheme() {
     using namespace Amaranth::GradientMenu;
     PopupMenu items;
     int index = 1;
-    for (const auto& option : Palette::schemes) {
-        Choice choice { option.id, option.name, option.preview() };
+    for (const auto& option : Palette::schemes()) {
+        Choice choice { option.id, option.name, option.gradient };
         items.addCustomItem(index++, std::make_unique<GradientMenuItem>(choice, scheme == &option), nullptr, choice.label);
     }
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(&schemePicker)
             .withTargetScreenArea(schemePicker.getScreenBounds()).withDeletionCheck(*this),
             [safe = SafePointer<Workspace>(this)](int id) {
-                if (safe && id > 0 && id <= (int) std::size(Palette::schemes)) {
-                    safe->applyScheme(Palette::schemes[id - 1]);
+                if (safe && id > 0 && id <= (int) std::size(Palette::schemes())) {
+                    safe->applyScheme(Palette::schemes()[id - 1]);
                     auto file = safe->recentFile.withFileExtension("colours");
                     file.getParentDirectory().createDirectory();
                     file.replaceWithText(safe->scheme->id);
@@ -270,7 +286,7 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
     colours.addSeparator();
     int swatchId = 2;
     for (auto stop : scheme->stops) {
-        colours.addColouredItem(swatchId++, juce::String::fromUTF8("━━━━━━━━━━━━"), Colour(stop), true, false);
+        colours.addColouredItem(swatchId++, juce::String::fromUTF8("━━━━━━━━━━━━"), stop, true, false);
     }
     items.addSubMenu("Colour", colours);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
@@ -278,7 +294,7 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
             [safe = SafePointer<Workspace>(this), track](int choice) {
                 if (safe && choice >= 2 && choice <= (int) safe->scheme->stops.size() + 1) {
                     safe->send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] },
-                            { "colour", Colour(safe->scheme->stops[choice - 2]).toString() } }));
+                            { "colour", safe->scheme->stops[choice - 2].toString() } }));
                 }
             });
 }

@@ -410,8 +410,16 @@ TEST_CASE("Colour schemes respect overrides and pressing a clip keeps its add gh
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 0. }, { "lengthBeats", 16. } }));
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "b" }, { "colour", "ff30a299" } }));
+    for (const auto& option : Palette::schemes()) {
+        using namespace Amaranth::WaveformGradients;
+        const auto original = gradient(fromId(option.id));
+        REQUIRE(option.gradient.getBounds() == original.getBounds());
+        for (int x = 0; x < original.getWidth(); ++x) {
+            REQUIRE(option.gradient.getPixelAt(x, 0) == original.getPixelAt(x, 0));
+        }
+    }
     for (int index : { 0, 2 }) {
-        const auto& scheme = Palette::schemes[index];
+        const auto& scheme = Palette::schemes()[index];
         REQUIRE(settings.replaceWithText(scheme.id));
         Workspace window(session, recent.getFile());
         window.setSize(1528, 780);

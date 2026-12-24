@@ -209,7 +209,9 @@ heights and compare actual channel behaviour with the mixer displayed.
 
 ## Colour schemes and automation gestures
 
-Reuse Cycle 2's gradient popup rows. The workspace owns the selected scheme,
+Share Cycle 2’s waveform gradient catalogue, original images, renderers
+and popup rows. Sample track accents from the selected image, lifting
+dark samples for readability. The workspace owns the selected scheme,
 stores it beside the recent list and leaves explicit track colours intact.
 Keep notes neutral and the ghost visible at each lane end throughout a press.
 

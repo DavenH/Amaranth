@@ -111,7 +111,7 @@ private:
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;
     const juce::File recentFile;
-    const Palette::Scheme* scheme = &Palette::schemes[0];
+    const Palette::Scheme* scheme = &Palette::schemes()[0];
     juce::ImageButton schemePicker;
     Phrase copiedNotes;
     Tree copiedClip;

@@ -26,6 +26,14 @@ endif()
 
 target_sources(AmaranthDaw PRIVATE
     ../lib/src/UI/DialogLookAndFeel.cpp
+    ../lib/src/UI/WaveformGradients.cpp
+    ../lib/src/UI/Panels/ScalarSurfaceMaterial.cpp
+    ../lib/src/UI/Panels/ScalarSurfaceProgram.cpp
+    ../lib/src/Binary/Gradients.cpp
+    ../lib/src/Array/Buffer.cpp
+    ../lib/src/Array/BufferMac.cpp
+    ../lib/src/Array/VecOps.cpp
+    ../lib/src/Array/ScopedAlloc.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp
     ../lib/src/Midi/PresetMidiEditorView.cpp
@@ -34,6 +42,13 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/Midi/MidiPatternMiniMap.cpp
     ../lib/src/Midi/MidiEditHistory.cpp
     ../lib/src/Automation/SessionTransport.cpp)
+
+if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+    target_link_libraries(AmaranthDaw PRIVATE ${ACCELERATE_FRAMEWORK})
+else()
+    target_include_directories(AmaranthDaw PRIVATE ${IPP_DIR}/include/ipp)
+    target_link_libraries(AmaranthDaw PRIVATE IPP::ippcore IPP::ipps IPP::ippcv IPP::ippi IPP::ippvm)
+endif()
 
 file(GLOB_RECURSE DAW_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 target_sources(AmaranthDaw PRIVATE ${DAW_SOURCES})

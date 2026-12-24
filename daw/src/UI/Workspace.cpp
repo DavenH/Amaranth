@@ -26,7 +26,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     schemePicker.setMouseClickGrabsKeyboardFocus(false);
     schemePicker.onClick = [this] { chooseScheme(); };
     const auto saved = recentFile.withFileExtension("colours").loadFileAsString().trim();
-    for (const auto& option : Palette::schemes) {
+    for (const auto& option : Palette::schemes()) {
         if (saved == option.id) {
             scheme = &option;
         }
