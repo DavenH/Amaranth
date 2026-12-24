@@ -33,7 +33,7 @@ void Workspace::stepTrack(int direction) {
 void Workspace::shortcuts() {
     showReport("Keyboard shortcuts",
             "Space   Play or pause      Enter   Return to start\n"
-            "R   Arm automation in the selected controller clip\n"
+            "X   XY pad      R   Arm automation      Esc   Cancel take\n"
             "L   Loop      M   Mute      S   Solo      F   Expand or restore\n"
             "Tab   Switch between arrangement and piano roll\n"
             "+ / -   Zoom      Pinch or Cmd-scroll   Zoom at pointer\n\n"
@@ -101,6 +101,10 @@ bool Workspace::keyPressed(const KeyPress& key) {
     const auto code = key.getKeyCode();
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) code);
     const bool editing = roll && roll->hasKeyboardFocus(true);
+    if (key == KeyPress::escapeKey && pad.touching()) {
+        pad.cancel();
+        return true;
+    }
     if (key == KeyPress::escapeKey && !recorder.preview().empty()) {
         recorder.cancel();
         trace = {};
@@ -140,11 +144,17 @@ bool Workspace::keyPressed(const KeyPress& key) {
         } else if (roll->isShowing()) {
             roll->grabKeyboardFocus();
         }
+    } else if (!cmd && letter == 'X' && xy.isVisible()) {
+        xy.triggerClick();
     } else if (!cmd && letter == 'R') {
-        recorder.toggleArm();
+        if (pad.isVisible()) {
+            pad.toggleArm();
+        } else {
+            recorder.toggleArm();
+        }
     } else if (!cmd && letter == 'L') {
         toggleLoop();
-    } else if (!cmd && letter == 'F' && roll) {
+    } else if (!cmd && letter == 'F' && (roll || pad.isVisible())) {
         focus.triggerClick();
     } else if (!cmd && (letter == 'M' || letter == 'S') && selectedTrack().isValid()) {
         const String property = letter == 'M' ? "mute" : "solo";

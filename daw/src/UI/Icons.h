@@ -6,7 +6,7 @@ namespace Daw {
 
 enum class Icon {
     Undo, Redo, Home, Play, Pause, Stop, Loop, ZoomOut, ZoomIn,
-    Expand, Restore, Velocity, Controllers, Mixer, Compact, Previous, Next, Snap, Clear, Record, Count
+    Expand, Restore, Velocity, Controllers, Mixer, Compact, Previous, Next, Snap, Clear, Record, XY, Count
 };
 
 class IconButton final : public juce::TextButton {

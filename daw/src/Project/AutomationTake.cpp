@@ -6,6 +6,23 @@ namespace Daw {
 
 using namespace juce;
 
+void AutomationTake::sort(Points& points) {
+    std::stable_sort(points.begin(), points.end(), [](const Point& a, const Point& b) {
+        return a.timeSeconds < b.timeSeconds;
+    });
+}
+
+double AutomationTake::timestamp(double clock, double elapsed, double block) const {
+    // Retain the spacing of mouse events landing in the same audio block.
+    if (!kept.empty() && elapsed > 0.) {
+        const auto gesture = kept.front().timeSeconds + elapsed;
+        if (std::abs(gesture - clock) <= block) {
+            return gesture;
+        }
+    }
+    return clock;
+}
+
 void AutomationTake::sample(Point point) {
     if (!kept.empty() && point.timeSeconds <= kept.back().timeSeconds) {
         return;
@@ -45,6 +62,41 @@ int AutomationTake::valueAt(const Points& source, double seconds) {
     }
     const auto& left = *std::prev(right);
     return right == source.end() ? left.value : Amaranth::ControlCurve::value(left, *right, seconds);
+}
+
+AutomationTake AutomationTake::slice(Range<double> seconds) const {
+    AutomationTake part;
+    if (kept.empty()) {
+        return part;
+    }
+    const double start = jmax(seconds.getStart(), kept.front().timeSeconds);
+    const double end = jmin(seconds.getEnd(), kept.back().timeSeconds);
+    if (start > end) {
+        return part;
+    }
+    const auto add = [&](double time, int value) {
+        part.kept.push_back({ kept.front().controller, value, time - seconds.getStart() });
+    };
+    add(start, valueAt(kept, start));
+    for (auto it = after(kept, start); it != kept.end() && it->timeSeconds < end; ++it) {
+        add(it->timeSeconds, it->value);
+    }
+    if (end > start) {
+        add(end, valueAt(kept, end));
+    }
+    return part;
+}
+
+var AutomationTake::edit(Tree clip, const Points& source, double tempo) const {
+    Phrase result;
+    const double scale = 60. / tempo;
+    result.tempoBpm = tempo;
+    result.controls = splice(source, (double) clip["lengthBeats"] * scale);
+    for (auto& point : result.controls) {
+        point.timeSeconds = jmax(0., point.timeSeconds + (double) clip["offset"] * scale);
+    }
+    return object({ { "type", "setCCLane" }, { "clipId", clip["id"] }, { "cc", events(result)["cc"] },
+            { "makeUnique", true }, { "keepSelection", true } });
 }
 
 AutomationTake::Points AutomationTake::splice(const Points& source, double duration) const {

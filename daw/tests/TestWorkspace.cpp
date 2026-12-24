@@ -842,6 +842,120 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
     }
 }
 
+TEST_CASE("XY recording crosses automation clips and gaps in one local, undoable take", "[daw][ui][xy]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        const auto response = session.dispatch(command);
+        INFO(response["message"].toString().toStdString());
+        REQUIRE((bool) response["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(20);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "t" }, { "name", "Lead" } }));
+    auto track = find(session.project(), "t");
+    Workspace window(session);
+    auto open = [&]() -> XYRecorder& {
+        REQUIRE(window.keyPressed(KeyPress('X')));
+        MessageManager::getInstance()->runDispatchLoopUntil(100);
+        for (auto* child : window.getChildren()) {
+            if (auto* pad = dynamic_cast<XYRecorder*>(child); pad && pad->isVisible()) {
+                return *pad;
+            }
+        }
+        throw String("XY pad did not open");
+    };
+    auto clipAt = [&](int cc, double start) {
+        for (auto item : track) {
+            if (laneOf(item) == cc && (double) item["startBeat"] == start) {
+                return item;
+            }
+        }
+        return Tree();
+    };
+    SECTION("Empty track, escape, seek, and a fresh pass") {
+        auto& pad = open();
+        const auto down = pointer(pad, { 100.f, 100.f });
+        const int before = session.revision();
+        REQUIRE(window.keyPressed(KeyPress('R')));
+        pad.mouseDown(down);
+        REQUIRE_FALSE(pad.touching());
+        session.audio().seek(5., true);
+        pad.mouseDown(down);
+        REQUIRE(pad.touching());
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+        pad.mouseUp(down);
+        REQUIRE(session.revision() == before);
+        pad.mouseDown(down);
+        session.audio().position = 6.;
+        pad.mouseDrag(down.withNewPosition(Point<float>(212.f, 220.f)));
+        session.audio().seek(0., true);
+        pad.mouseUp(down);
+        REQUIRE(session.revision() == before + 1);
+        REQUIRE(track.getNumChildren() == 2);
+        REQUIRE(clipAt(1, 4.)["cc"].size() == 2);
+        REQUIRE(clipAt(11, 4.)["cc"].size() == 2);
+        REQUIRE((double) clipAt(11, 4.)["lengthBeats"] == 4.);
+        REQUIRE(session.selection().isEmpty());
+        run(object({ { "type", "undo" } }));
+        REQUIRE(track.getNumChildren() == 0);
+        run(object({ { "type", "redo" } }));
+        REQUIRE(track.getNumChildren() == 2);
+    }
+    SECTION("Mapped X splits at a trim, a gap and a linked copy while Y spans the take") {
+        auto point = [](double beat, int value) {
+            return object({ { "controller", 74 }, { "value", value }, { "beat", beat } });
+        };
+        run(object({ { "type", "createAutomationClip" }, { "trackId", "t" }, { "clipId", "a" },
+                { "controller", 74 }, { "startBeat", 0. }, { "lengthBeats", 4. }, { "offset", 1. },
+                { "cc", Array<var> { point(0., 11), point(2., 25), point(6., 110) } } }));
+        run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" }, { "startBeat", 6. } }));
+        run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "c" }, { "startBeat", 12. } }));
+        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+        auto& pad = open();
+        const auto down = pointer(pad, { 25.f, 58.f });
+        const auto high = down.withNewPosition(Point<float>(440.f, 480.f));
+        const int before = session.revision();
+        REQUIRE(window.keyPressed(KeyPress('R')));
+        session.audio().seek(2., true);
+        pad.mouseDown(down);
+        session.audio().position = 5.;
+        pad.mouseDrag(down.withNewPosition(Point<float>(200.f, 240.f)));
+        REQUIRE(session.revision() == before);
+        session.audio().position = 8.;
+        pad.mouseUp(high);
+        REQUIRE(session.revision() == before + 1);
+        REQUIRE(session.selection() == "a");
+        REQUIRE(track.getNumChildren() == 5);
+        const auto a = clipAt(74, 0.);
+        const auto gap = clipAt(74, 4.);
+        const auto b = clipAt(74, 6.);
+        REQUIRE_FALSE(a.hasProperty("patternId"));
+        REQUIRE_FALSE(b.hasProperty("patternId"));
+        REQUIRE((double) gap["lengthBeats"] == 2.);
+        REQUIRE((double) clipAt(11, 0.)["lengthBeats"] == 8.);
+        REQUIRE((int) a["cc"][0]["value"] == 11);
+        REQUIRE((int) b["cc"][b["cc"].size() - 1]["value"] == 110);
+        REQUIRE(clipAt(74, 12.)["cc"].size() == 3);
+        AutomationLane x;
+        AutomationLane y;
+        x.bind(track, 74);
+        y.bind(track, 11);
+        REQUIRE(x.valueAt(1.) < 10);
+        REQUIRE(x.valueAt(4.) == 127);
+        REQUIRE(y.valueAt(1.) > 110);
+        REQUIRE(y.valueAt(4.) == 0);
+        REQUIRE(std::abs(x.valueAt(2.) - x.valueAt(1.99999)) <= 1);
+        REQUIRE(std::abs(x.valueAt(3.) - x.valueAt(2.99999)) <= 1);
+        run(object({ { "type", "undo" } }));
+        REQUIRE(track.getNumChildren() == 3);
+        REQUIRE(a.hasProperty("patternId"));
+        REQUIRE(a["patternId"] == b["patternId"]);
+        REQUIRE(a["cc"].size() == 3);
+    }
+}
+
 TEST_CASE("Every DAW action icon has an accessible title and legible native size", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     constexpr int count = (int) Icon::Count;

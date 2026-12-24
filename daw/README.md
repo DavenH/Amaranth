@@ -109,7 +109,21 @@ is inside the clip. Only the selected controller is overridden. The red line
 in both views previews the take. Release to commit one undoable edit, or
 press Escape while dragging to cancel. Stopping, seeking, wrapping the loop
 or reaching the clip end finishes the pass. Touch again to start another.
-Linked copies share the take. Use Make Unique first to edit one placement.
+Recording automatically makes the touched placement unique. Manual point
+edits still propagate between linked copies.
+
+For two controllers, select a track or clip and press **X** or click the XY
+pad icon below Expand. Pick two distinct MIDI CCs from the lane menus.
+X starts on the selected automation clip's controller. The pad remembers
+each track's pair until the project closes. Drag while disarmed to audition.
+Press **R**, start playback with **Space** and drag to record. The puck
+follows both curves on playback. Drag the ruler to seek.
+
+The selected clip frames the view. An XY take can cross any number of
+clips. Each lane keeps its own clip boundaries, with new clips in gaps
+extending to the nearest enclosing bars or neighbouring clips. Release to
+commit both lanes together. Escape cancels the drag and Cmd Z undoes both
+lanes in one step. Press **X** again to return to the editor.
 
 Recorded points connect linearly, with redundant samples removed within
 one CC unit. The original curve resumes just beyond the touched interval.

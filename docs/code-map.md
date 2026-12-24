@@ -28,6 +28,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `daw/src/Main.cpp`, `daw/src/Hosting/`, `docs/TDD/amaranth-daw.md` — Standalone host, isolated plugin discovery and editor ownership.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — MIDI CC touch recording, reduction and curve splicing.
+- `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp` — Arrangement, track automation windows, adjustable roll split and compact mixer.

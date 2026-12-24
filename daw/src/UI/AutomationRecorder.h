@@ -41,7 +41,6 @@ private:
     AutomationTake take;
     int controller = -1;
     int value = 0;
-    static constexpr double holdSeconds = 0.18;
     double lastMotion = 0.;
     double start = 0.;
     double offset = 0.;

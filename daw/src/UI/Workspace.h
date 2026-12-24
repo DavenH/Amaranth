@@ -6,6 +6,7 @@
 #include "UI/Icons.h"
 #include "UI/Palette.h"
 #include "UI/Trackpad.h"
+#include "UI/XYRecorder.h"
 #include "Midi/PresetMidiEditor.h"
 
 namespace Daw {
@@ -187,6 +188,8 @@ private:
     std::map<juce::String, Preview> previews;
     std::unique_ptr<juce::FileChooser> chooser;
     const juce::Image texture { makeTexture() };
+    IconButton xy { Icon::XY };
+    XYRecorder pad { session, texture };
     AutomationRecorder recorder { session };
     Amaranth::MidiPatternMiniMap::RecordingTrace trace;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;

@@ -32,7 +32,9 @@ constexpr Glyph glyphs[] {
     { "Next mixer channels", "M6 3 L14 10 L6 17 M3 10 H14" },
     { "Snap to sixteenths", "M3 3 V11 A7 7 0 0 0 17 11 V3 H13 V11 A3 3 0 0 1 7 11 V3 Z M3 7 H7 M13 7 H17" },
     { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" },
-    { "Arm automation (R)", "M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 Z", true }
+    { "Arm automation (R)", "M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 Z", true },
+    { "XY automation pad (X)", "M4 2.5 H16 Q17.5 2.5 17.5 4 V16 Q17.5 17.5 16 17.5 H4 Q2.5 17.5 2.5 16 V4 Q2.5 2.5 4 2.5 Z "
+            "M12 3 V5 M12 10 V17 M3 7.5 H9.5 M14.5 7.5 H17 M12 5 A2.5 2.5 0 1 1 12 10 A2.5 2.5 0 1 1 12 5 Z" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 

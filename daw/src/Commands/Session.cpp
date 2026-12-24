@@ -107,7 +107,8 @@ var Session::apply(const var& command) {
     const auto op = action(command);
     if (op == "undo" || op == "redo") {
         const bool undo = op == "undo";
-        const bool topology = (undo ? history.getUndoDescription() : history.getRedoDescription()) == "Routing";
+        const auto operation = undo ? history.getUndoDescription() : history.getRedoDescription();
+        const bool topology = operation == "Routing";
         if (topology) {
             live->capture(root);
         }
@@ -117,7 +118,7 @@ var Session::apply(const var& command) {
         if (topology) {
             reload();
         } else {
-            live->refresh(root, {}, true);
+            live->refresh(root, {}, true, operation == "Automation");
         }
     } else {
         history.beginNewTransaction(op);
@@ -135,6 +136,9 @@ var Session::apply(const var& command) {
             live->capture(root);
             reload();
         } else {
+            if (changes.sequence && changes.controllersOnly) {
+                history.setCurrentTransactionName("Automation");
+            }
             live->refresh(root, changes.track, changes.sequence, changes.controllersOnly);
         }
         if (!(bool) command["keepSelection"] && changes.id.isNotEmpty() && locate(root, changes.id).hasType("clip")) {

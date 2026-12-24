@@ -4,14 +4,18 @@
 
 namespace Daw {
 
-// The take uses clip-local seconds, just like the editor. Only the final
-// splice touches the source points, including those outside a trim.
+// An XY take uses transport seconds until sliced into clip-local takes.
 class AutomationTake {
 public:
     using Point = Amaranth::PresetMidiControl;
     using Points = std::vector<Point>;
+    static constexpr double holdSeconds = 0.18;
 
+    static void sort(Points& points);
+    double timestamp(double clock, double elapsed, double block) const;
     void sample(Point point);
+    AutomationTake slice(juce::Range<double> seconds) const;
+    juce::var edit(Tree clip, const Points& source, double tempo) const;
     const Points& points() const { return kept; }
     Points splice(const Points& source, double duration) const;
     static int valueAt(const Points& source, double seconds);

@@ -62,9 +62,7 @@ void AutomationRecorder::bind(Tree target) {
     offset = clip["offset"];
     original = clip["cc"];
     source = phrase(clip, session.project()["tempo"]);
-    std::stable_sort(source.controls.begin(), source.controls.end(), [](const auto& a, const auto& b) {
-        return a.timeSeconds < b.timeSeconds;
-    });
+    AutomationTake::sort(source.controls);
     timerCallback();
     startTimerHz(30);
 }
@@ -86,7 +84,7 @@ void AutomationRecorder::timerCallback() {
         if (time >= source.durationSeconds) {
             take.sample({ controller, value, source.durationSeconds });
             finish();
-        } else if (time - lastMotion >= holdSeconds) {
+        } else if (time - lastMotion >= AutomationTake::holdSeconds) {
             take.sample({ controller, value, time });
         }
     } else {
@@ -115,18 +113,8 @@ void AutomationRecorder::mouseDown(const MouseEvent& e) {
 }
 
 void AutomationRecorder::update(const MouseEvent& event) {
-    const double clock = seconds();
-    double time = clock;
-    if (writing()) {
-        // Several mouse positions can arrive in one audio block. Retain their
-        // spacing while the gesture clock agrees with the transport.
-        const double elapsed = event.getLengthOfMousePress() * 0.001;
-        const double gesture = take.points().front().timeSeconds + elapsed;
-        const double block = session.audio().blockSize() / session.audio().sampleRate();
-        if (elapsed > 0. && std::abs(gesture - clock) <= block) {
-            time = gesture;
-        }
-    }
+    const double block = session.audio().blockSize() / session.audio().sampleRate();
+    const double time = take.timestamp(seconds(), event.getLengthOfMousePress() * 0.001, block);
     lastMotion = jlimit(0., source.durationSeconds, time);
     value = jlimit(0, 127, roundToInt(127.f * (getHeight() - 8.f - event.position.y) / (getHeight() - 44.f)));
     take.sample({ controller, value, lastMotion });
@@ -172,14 +160,7 @@ void AutomationRecorder::finish() {
         notice("Automation changed during recording. Take discarded.");
         return;
     }
-    Phrase result;
-    result.tempoBpm = source.tempoBpm;
-    result.controls = take.splice(source.controls, source.durationSeconds);
-    for (auto& point : result.controls) {
-        point.timeSeconds = jmax(0., point.timeSeconds + offset * 60. / source.tempoBpm);
-    }
-    const auto response = session.dispatch(object({ { "type", "setCCLane" }, { "clipId", clip["id"] },
-            { "cc", events(result)["cc"] }, { "makeUnique", true }, { "keepSelection", true } }));
+    const auto response = session.dispatch(take.edit(clip, source.controls, source.tempoBpm));
     cancel();
     if (!(bool) response["ok"]) {
         notice(response["message"]);

@@ -163,33 +163,51 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at) {
 }
 
 PopupMenu Workspace::automationMenu(Tree track, double start, double length) {
+    return controllerMenu([this, track, start, length](int controller) {
+        insertClip(track, controller, start, length);
+    });
+}
+
+static const std::map<int, String> commonControllers {
+    { 1, "Modulation" }, { 7, "Volume" }, { 10, "Pan" }, { 11, "Expression" },
+    { 64, "Sustain" }, { 74, "Brightness" }
+};
+
+String controllerLabel(int controller, bool compact) {
+    const String number = "CC " + String(controller);
+    const auto it = commonControllers.find(controller);
+    if (it != commonControllers.end()) {
+        return compact ? it->second : it->second + String::fromUTF8("  ·  ") + number;
+    }
+    if (compact) {
+        return number;
+    }
+    if (const auto* name = MidiMessage::getControllerName(controller)) {
+        return number + "   /   " + String(name);
+    }
+    return number;
+}
+
+PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disabled) {
     PopupMenu lanes;
     auto addLane = [&](PopupMenu& parent, int controller, const String& label) {
-        parent.addItem(label, [this, track, controller, start, length] {
-            insertClip(track, controller, start, length);
+        parent.addItem(label, controller != disabled, controller == current, [choose, controller] {
+            choose(controller);
         });
     };
-    const std::map<int, String> common {
-        { 1, "Modulation" }, { 7, "Volume" }, { 10, "Pan" }, { 11, "Expression" },
-        { 64, "Sustain" }, { 74, "Brightness" }
-    };
-    for (const auto& [controller, name] : common) {
-        addLane(lanes, controller, name + "   /   CC " + String(controller));
+    for (const auto& entry : commonControllers) {
+        addLane(lanes, entry.first, controllerLabel(entry.first));
     }
     lanes.addSeparator();
     PopupMenu other;
     for (int first = 0; first < 128; first += 16) {
         PopupMenu group;
         for (int controller = first; controller < first + 16; ++controller) {
-            if (!common.count(controller)) {
-                auto label = controllerName(controller);
-                if (const auto* name = MidiMessage::getControllerName(controller)) {
-                    label += "   /   " + String(name);
-                }
-                addLane(group, controller, label);
+            if (!commonControllers.count(controller)) {
+                addLane(group, controller, controllerLabel(controller));
             }
         }
-        other.addSubMenu("CC " + String(first) + " – " + String(first + 15), group);
+        other.addSubMenu("CC " + String(first) + String::fromUTF8(" – ") + String(first + 15), group);
     }
     lanes.addSubMenu("Other CC", other);
     return lanes;

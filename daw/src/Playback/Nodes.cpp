@@ -171,7 +171,8 @@ void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live) {
 void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     midi.clear();
     const auto live = touch.load();
-    if (clock.reset || changed || live[0].cc != lastTouch[0].cc || live[1].cc != lastTouch[1].cc) {
+    const bool released = lastTouch[0].cc >= 0 && (live[0].cc != lastTouch[0].cc || live[1].cc != lastTouch[1].cc);
+    if (clock.reset || changed || released) {
         chase(midi, clock.reset || resetNotes, live);
         changed = resetNotes = false;
     }

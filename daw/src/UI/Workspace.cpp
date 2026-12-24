@@ -15,7 +15,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     setLookAndFeel(&style);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &expand, &previousStrip, &nextStrip, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap }) {
+            &add, &xy, &expand, &previousStrip, &nextStrip, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -24,6 +24,16 @@ Workspace::Workspace(Session& owner, File recentStore) :
     render.setColour(TextButton::textColourOffId, Palette::text);
     play.setColour(TextButton::textColourOffId, Palette::copper);
     recorder.notice = [this](const String& text) { notice(text); };
+    addChildComponent(pad);
+    pad.notice = recorder.notice;
+    xy.setClickingTogglesState(true);
+    xy.onClick = [this] {
+        recorder.cancel();
+        resized();
+        if (isShowing()) {
+            grabKeyboardFocus();
+        }
+    };
     addChildComponent(idleRoll);
     idleRoll.setInterceptsMouseClicks(false, false);
     idleRoll.setEnabled(false);
@@ -148,6 +158,7 @@ void Workspace::handleAsyncUpdate() {
         firstRow = firstStrip = 0;
         firstBeat = 0.;
         span = jlimit(96., 512., endBeat(root) + newClipLength);
+        xy.setToggleState(false, dontSendNotification);
         currentTrack.clear();
         boundId.clear();
     }
@@ -234,9 +245,6 @@ void Workspace::bindRoll(Tree clip) {
     automation.clear();
     owners.clear();
     if (!clip.isValid()) {
-        if (mode == Mode::Roll) {
-            mode = Mode::Dock;
-        }
         return;
     }
     const String track = clip.getParent()["id"];
@@ -288,6 +296,12 @@ void Workspace::bindRoll(Tree clip) {
 }
 
 void Workspace::resized() {
+    const auto target = selectedTrack();
+    const bool available = target.hasType("track");
+    const bool showPad = available && xy.getToggleState();
+    if (!showPad && !roll && mode == Mode::Roll) {
+        mode = Mode::Dock;
+    }
     auto area = getLocalBounds();
     auto top = area.removeFromTop(header).reduced(10, 7);
     project.setBounds(top.removeFromLeft(124));
@@ -319,24 +333,33 @@ void Workspace::resized() {
     add.setVisible(!timeline.isEmpty());
     rail = area.removeFromRight(34);
     detail = area;
-    idleRoll.setVisible(!roll && !detail.isEmpty());
+    xy.setVisible(available);
+    pad.bind(showPad ? target : Tree(), showPad ? boundClip : Tree());
+    pad.setBounds(detail);
+    pad.setVisible(showPad);
+    idleRoll.setVisible(!showPad && !roll && !detail.isEmpty());
     idleRoll.setBounds(detail);
     if (roll) {
         roll->setBounds(detail);
         recorder.setBounds(0, 0, 52, detail.getHeight());
-        roll->setVisible(!detail.isEmpty());
+        roll->setVisible(!showPad && !detail.isEmpty());
     }
     expand.setVisible(!mixer.isEmpty() && tracks.size() > 1);
     expand.show(mode == Mode::Mixer ? Icon::Compact : Icon::Mixer);
     focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
     auto tools = rail.reduced(2, 3);
-    for (auto* button : { &focus, &rollIn, &rollOut, &snap, &clear }) {
-        button->setVisible(!detail.isEmpty() && roll != nullptr);
+    focus.setVisible(showPad || roll != nullptr);
+    focus.setBounds(tools.removeFromTop(28));
+    tools.removeFromTop(2);
+    xy.setBounds(tools.removeFromTop(28));
+    tools.removeFromTop(6);
+    for (auto* button : { &rollIn, &rollOut, &snap, &clear }) {
+        button->setVisible(!showPad && roll != nullptr);
         button->setBounds(tools.removeFromTop(28));
-        tools.removeFromTop(button == &focus || button == &rollOut ? 9 : 2);
+        tools.removeFromTop(button == &rollOut ? 6 : 2);
     }
     for (auto* button : { &controllers, &velocity }) {
-        button->setVisible(roll != nullptr && laneOf(boundClip) < 0);
+        button->setVisible(!showPad && roll != nullptr && laneOf(boundClip) < 0);
         button->setBounds(tools.removeFromBottom(28));
         tools.removeFromBottom(2);
     }
@@ -387,7 +410,7 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.setColour(Palette::border);
         g.fillRect(mixer.getX(), mixer.getY(), 1, mixer.getHeight());
     }
-    if (!roll && !detail.isEmpty()) {
+    if (idleRoll.isVisible()) {
         const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
         const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);
         g.setColour(Palette::insetBackground);

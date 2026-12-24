@@ -432,6 +432,9 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
     if (e.x < left) {
         const TrackHeader controls(row.withWidth(left));
         currentTrack = track["id"].toString();
+        if (pad.isVisible()) {
+            pad.bind(track, boundClip.getParent() == track ? boundClip : Tree());
+        }
         layoutMixer();
         repaint();
         if (e.mods.isPopupMenu()) {

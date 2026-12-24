@@ -10,6 +10,7 @@ public:
     explicit Session(Catalog& registry);
     ~Session() override;
 
+    juce::String startDevice();
     juce::var dispatch(const juce::var& command);
     Tree project() const { return root; }
     Engine& audio() const { return *live; }
@@ -36,7 +37,6 @@ private:
     void prepareToPlay(int size, double rate) override;
     void releaseResources() override {}
     void getNextAudioBlock(const juce::AudioSourceChannelInfo&) override;
-    juce::String startDevice();
 
     Tree root = newProject();
     juce::UndoManager history;

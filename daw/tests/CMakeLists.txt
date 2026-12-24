@@ -5,6 +5,7 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
     ../src/Project/AutomationTake.cpp
+    ../src/Project/AutomationLane.cpp
     ../src/Project/ClipPlacement.cpp
     ../src/Project/Project.cpp
     ../src/Project/Archive.cpp
@@ -15,6 +16,8 @@ add_executable(AmaranthDaw_tests
     ../src/UI/ClipSelection.cpp
     ../src/UI/Automation.cpp
     ../src/UI/AutomationRecorder.cpp
+    ../src/UI/XYRecorder.cpp
+    ../src/UI/XYView.cpp
     ../src/UI/Workspace.cpp
     ../src/UI/Surface.cpp
     ../src/UI/Trackpad.cpp
