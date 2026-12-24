@@ -54,7 +54,9 @@ Click the track name to select it or the instrument name or ↗ to open
 its editor. Drag the ruler to scrub. Double-click an empty lane to
 create a clip, then drag to move or trim. Clips snap to bars at normal zoom
 and to beats, eighths and sixteenths as you zoom in. Hold Option to bypass
-snapping. Drag empty space or Shift-drag over clips to select across lanes.
+snapping. Drag empty space or Command-drag over clips to select across lanes.
+Shift-drag from empty space to extend a selection. Shift-drag a clip or
+selected group to place linked duplicates. Release to commit as one undo step.
 Drag any highlighted clip to move the group together. The preview shows the
 closest available placement, preserving spacing. Shift-Left/Right nudges
 the group by a sixteenth. Command-Z undoes the whole move.
@@ -72,7 +74,10 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-Right-click a track or MIDI clip and choose **Automation clip → Modulation**
+Click the rising line beside M/S on a track or mixer strip to choose a MIDI
+controller. The new lane uses the selected clip’s range on that track, or
+starts at the playhead if no clip on that track is selected.
+You can also right-click a track or MIDI clip and choose **Automation clip → Modulation**
 or another MIDI controller. Each controller gets a compact lane beneath the
 track. Select an automation clip to edit its curve directly. A curve can
 span several MIDI clips or play on its own.

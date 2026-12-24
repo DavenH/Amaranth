@@ -4,7 +4,7 @@ namespace Daw {
 
 using namespace juce;
 
-void ClipPlacement::prepare(const ClipSelection& moving) {
+void ClipPlacement::prepare(const ClipSelection& moving, bool duplicate) {
     blocked.clear();
     minimum = -std::numeric_limits<double>::max();
     for (const auto& [id, clip] : moving) {
@@ -12,7 +12,8 @@ void ClipPlacement::prepare(const ClipSelection& moving) {
         const double end = start + (double) clip["lengthBeats"];
         minimum = jmax(minimum, -start);
         for (auto other : clip.getParent()) {
-            if (other.hasType("clip") && laneOf(other) == laneOf(clip) && !moving.count(other["id"])) {
+            if (other.hasType("clip") && laneOf(other) == laneOf(clip)
+                    && (duplicate || !moving.count(other["id"]))) {
                 const double beat = other["startBeat"];
                 blocked.emplace_back(beat - end, beat + (double) other["lengthBeats"] - start);
             }

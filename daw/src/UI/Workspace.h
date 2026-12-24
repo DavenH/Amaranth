@@ -11,6 +11,7 @@ namespace Daw {
 
 class Workspace final :
         public juce::Component
+    ,   public juce::SettableTooltipClient
     ,   private juce::Timer
     ,   private juce::AsyncUpdater
     ,   public juce::FileDragAndDropTarget {
@@ -41,7 +42,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Side, Mixer, Roll };
-    enum class Gesture { None, Scrub, Marquee, Move, Left, Right, Pan, Gain };
+    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Pan, Gain };
 
     static juce::Image makeTexture();
     void paintTexture(juce::Graphics&, Area) const;
@@ -66,7 +67,10 @@ private:
     void stepTrack(int direction);
     void clipboardAction(int key);
     void shortcuts();
-    void automationMenu(juce::PopupMenu& menu, Tree track, double start, double length);
+    juce::PopupMenu automationMenu(Tree track, double start, double length);
+    void automate(Tree track, Area button);
+    void paintAutomate(juce::Graphics&, Area button, juce::Colour tint);
+    Area mixerAutomationAt(juce::Point<int> point) const;
     void insertClip(Tree track, int controller, double start, double length);
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at);
@@ -76,7 +80,7 @@ private:
     void showActivity();
     void paintTimeline(juce::Graphics&);
     void paintTrack(juce::Graphics&, int index, Area row);
-    void paintClip(juce::Graphics&, Tree clip, Area bounds);
+    void paintClip(juce::Graphics&, Tree clip, Area bounds, bool selected);
     void paintMixer(juce::Graphics&);
     void paintStrip(juce::Graphics&, Tree track, Area bounds);
     void meter(juce::Graphics&, Tree track, Area bounds);
@@ -86,7 +90,7 @@ private:
     void finishDrag();
     void updateMarquee(const juce::MouseEvent&);
     void selectPrimary(Tree clip);
-    void moveSelection(double delta);
+    void moveSelection(double delta, bool duplicate = false);
     double snapDrag(const juce::MouseEvent&) const;
     void setMix(Tree track, const juce::String& key, juce::var value);
     void layoutMixer();
@@ -150,7 +154,7 @@ private:
     };
     std::vector<Source> automation;
     std::vector<std::pair<size_t, int>> owners;
-    Area timeline, detail, mixer, rail, instrumentHover;
+    Area timeline, detail, mixer, rail, controlHover;
     std::vector<Tree> tracks;
     struct Lane {
         Tree track;

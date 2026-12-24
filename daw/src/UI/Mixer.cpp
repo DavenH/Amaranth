@@ -16,15 +16,17 @@ struct Strip {
         inserts = area.removeFromTop(tall ? 130 : 52);
         add = area.removeFromTop(26).reduced(0, 2);
         auto buttons = area.removeFromTop(30).reduced(0, 3);
-        mute = buttons.removeFromLeft(25).reduced(1);
-        solo = buttons.removeFromLeft(25).reduced(1);
+        const int width = jlimit(19, 25, (buttons.getWidth() - 54) / 3);
+        mute = buttons.removeFromLeft(width).reduced(1);
+        solo = buttons.removeFromLeft(width).reduced(1);
+        automate = buttons.removeFromLeft(width).reduced(1);
         pan = buttons;
         value = area.removeFromBottom(21);
         fader = area.withSizeKeepingCentre(86, area.getHeight() - 8);
         meter = fader.removeFromRight(22);
     }
 
-    Box name, instrument, inserts, add, mute, solo, pan, fader, meter, value;
+    Box name, instrument, inserts, add, mute, solo, automate, pan, fader, meter, value;
 };
 
 Array<Tree> effects(Tree track) {
@@ -119,6 +121,7 @@ void Workspace::paintStrip(Graphics& g, Tree track, Area area) {
     if (!master) {
         button(s.mute, "M", Palette::text, track["mute"]);
         button(s.solo, "S", Palette::text, track["solo"]);
+        paintAutomate(g, s.automate, tint);
     }
     const double pan = gesture == Gesture::Pan && dragging == track ? dragValue : (double) track["pan"];
     const double gain = gesture == Gesture::Gain && dragging == track ? dragValue : (double) track["gain"];
@@ -159,6 +162,18 @@ void Workspace::setMix(Tree track, const String& key, var value) {
     String name = "set" + key.substring(0, 1).toUpperCase() + key.substring(1);
     send(object({ { "type", key == "gain" ? String("setTrackGain") : name },
             { "trackId", track["id"] }, { Identifier(key), value } }));
+}
+
+Workspace::Area Workspace::mixerAutomationAt(Point<int> point) const {
+    for (const auto& [track, area] : strips) {
+        if (!track.hasType("master") && area.contains(point)) {
+            const auto button = Strip(area, mode == Mode::Side || mode == Mode::Roll).automate;
+            if (button.contains(point)) {
+                return button;
+            }
+        }
+    }
+    return {};
 }
 
 void Workspace::mixerDown(Point<int> p, bool popup) {
@@ -204,6 +219,8 @@ void Workspace::mixerDown(Point<int> p, bool popup) {
                         { "slotId", slot["id"] }, { "bypass", !(bool) slot["bypass"] } }));
                 return;
             }
+        } else if (s.automate.contains(p) && !track.hasType("master")) {
+            automate(track, s.automate);
         } else if ((s.mute.contains(p) || s.solo.contains(p)) && !track.hasType("master")) {
             const String key = s.mute.contains(p) ? "mute" : "solo";
             setMix(track, key, !(bool) track[key]);

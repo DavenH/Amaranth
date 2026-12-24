@@ -37,7 +37,7 @@ void Workspace::shortcuts() {
             "Tab   Switch between arrangement and piano roll\n"
             "+ / -   Zoom      Pinch or Cmd-scroll   Zoom at pointer\n\n"
             "Arrangement\n"
-            "Drag empty space or Shift-drag   Select clips across lanes\n"
+            "Drag empty space   Select clips      Shift-drag clip   Duplicate\n"
             "Left / Right   Seek by bar      Up / Down   Select track\n"
             "Shift Left / Right   Nudge clip      Cmd E   Split\n"
             "Cmd D   Duplicate linked clip      Cmd U   Make unique\n\n"

@@ -50,12 +50,13 @@ double Workspace::snapDrag(const MouseEvent& e) const {
     const double delta = beatAt(e.x) - beatAt(e.getMouseDownX());
     const double pixels = (timeline.getWidth() - left) / span;
     const double step = pixels < 18. ? 4. : pixels < 48. ? 1. : pixels < 96. ? 0.5 : 0.25;
-    const bool moving = gesture == Gesture::Move;
+    const bool moving = gesture == Gesture::Move || gesture == Gesture::Duplicate;
     const double start = dragging["startBeat"];
     const double anchor = moving ? start : original;
     const double target = e.mods.isAltDown() ? anchor + delta : step * std::round((anchor + delta) / step);
     if (moving) {
-        return placement.nearest(target - start);
+        const auto snapped = target - start;
+        return placement.nearest(gesture == Gesture::Duplicate && snapped == 0. ? delta : snapped);
     }
     const double end = start + (double) dragging["lengthBeats"];
     const double shortest = jmin(e.mods.isAltDown() ? 0.001 : step, end - start);
@@ -75,17 +76,38 @@ double Workspace::snapDrag(const MouseEvent& e) const {
     return jlimit(low, high, target);
 }
 
-void Workspace::moveSelection(double delta) {
+void Workspace::moveSelection(double delta, bool duplicate) {
     if (delta == 0. || selection.empty()) {
         return;
     }
     Array<var> commands;
+    StringArray copies;
+    String primary;
     for (const auto& [id, clip] : selection) {
-        commands.add(object({ { "type", "moveClip" }, { "clipId", id },
-                { "startBeat", (double) clip["startBeat"] + delta } }));
+        auto command = object({ { "type", duplicate ? "duplicateClip" : "moveClip" }, { "clipId", id },
+                { "startBeat", (double) clip["startBeat"] + delta } });
+        if (duplicate) {
+            const String newId = Uuid().toString();
+            command.getDynamicObject()->setProperty("newId", newId);
+            copies.add(newId);
+            if (clip == dragging) {
+                primary = newId;
+            }
+        }
+        commands.add(command);
     }
-    send(commands.size() == 1 ? commands[0]
+    auto result = send(commands.size() == 1 ? commands[0]
             : object({ { "type", "batch" }, { "commands", commands }, { "keepSelection", true } }));
+    if (duplicate && result.isObject()) {
+        selection.clear();
+        for (const auto& id : copies) {
+            selection.emplace(id, locate(session.project(), id));
+        }
+        const auto selected = selection.find(primary);
+        if (selected != selection.end()) {
+            selectPrimary(selected->second);
+        }
+    }
 }
 
 }

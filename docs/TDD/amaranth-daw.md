@@ -165,3 +165,12 @@ automation and MIDI, and fine movement. Draw note edges above overlapping fills.
 Match the live graph to the output device before processing its first buffer.
 Handle a change while plugins load without running the transport at a stale
 sample rate. Verify first playback at 44.1 and 48 kHz, including a seek.
+
+## Linked drag copies and automation access
+
+Shift-drag a clip or selection to preview linked copies while keeping all
+sources fixed as placement obstacles. Commit on release in one undo step.
+A click or a return to the starting point makes no edit. Keep additive
+marquee from empty space. Expose the same MIDI controller menu through
+track and mixer buttons, using the selected clip window on that track or
+the playhead otherwise. Preserve existing lanes and custom track colours.

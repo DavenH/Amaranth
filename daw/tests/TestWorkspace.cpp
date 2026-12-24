@@ -6,9 +6,9 @@ namespace {
 using namespace juce;
 using namespace Daw;
 
-MouseEvent pointer(Component& target, Point<float> position) {
+MouseEvent pointer(Component& target, Point<float> position, int modifiers = 0) {
     const auto now = Time::getCurrentTime();
-    return { Desktop::getInstance().getMainMouseSource(), position, ModifierKeys::leftButtonModifier,
+    return { Desktop::getInstance().getMainMouseSource(), position, ModifierKeys::leftButtonModifier | modifiers,
             1.f, 0.f, 0.f, 0.f, 0.f, &target, &target, now, position, now, 1, false };
 }
 
@@ -313,7 +313,13 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     window.mouseMove(pointer(window, { 20.f, 151.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
 
+    for (auto pos : { Point<float>(118.f, 109.f), Point<float>(1174.f, 603.f) }) {
+        window.mouseMove(pointer(window, pos));
+        REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
+        REQUIRE(window.getTooltip().contains("Automate"));
+    }
     window.mouseMove(pointer(window, { 110.f, 128.f }));
+    REQUIRE(window.getTooltip().isEmpty());
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
     auto press = [&](float y) {
         auto event = pointer(window, { 144.f, y });
@@ -676,6 +682,78 @@ TEST_CASE("Clip drag finds the nearest gap on either side and retains exact fits
     REQUIRE(placement.nearest(12.) == 10.);
     REQUIRE(placement.nearest(17.) == 18.);
     REQUIRE(placement.nearest(-4.) == 0.);
+}
+
+
+TEST_CASE("Shift-drag previews linked copies and commits a selection only on drop", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 4. }, { "lengthBeats", 4. } }));
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "mod" },
+            { "startBeat", 6. }, { "lengthBeats", 4. } }));
+    Workspace window(session);
+    window.setSize(1336, 780);
+    auto lane = find(session.project(), "a");
+    auto riff = find(lane, "riff");
+    auto mod = find(lane, "mod");
+    auto down = pointer(window, { 250.f, 110.f }, ModifierKeys::shiftModifier);
+    auto moved = down.withNewPosition(Point<float> { 292.f, 110.f });
+    const int revision = session.revision();
+    window.mouseDown(down);
+    window.mouseDrag(moved);
+    REQUIRE(lane.getNumChildren() == 2);
+    REQUIRE_FALSE(riff.hasProperty("patternId"));
+    window.mouseDrag(down);
+    window.mouseUp(down);
+    REQUIRE(session.revision() == revision);
+    SECTION("Single copy adjacent to the original") {
+        window.mouseDown(down);
+        window.mouseDrag(moved);
+        window.mouseUp(moved);
+        REQUIRE(lane.getNumChildren() == 3);
+        auto copy = find(lane, session.selection());
+        REQUIRE((double) copy["startBeat"] == 8.);
+        REQUIRE((double) riff["startBeat"] == 4.);
+        REQUIRE(copy.hasProperty("patternId"));
+        REQUIRE(copy["patternId"] == riff["patternId"]);
+        REQUIRE_FALSE(mod.hasProperty("patternId"));
+    }
+    SECTION("Selected MIDI and automation keep spacing and become the moving group") {
+        auto box = pointer(window, { 220.f, 110.f });
+        window.mouseDown(box);
+        auto end = box.withNewPosition(Point<float> { 330.f, 188.f });
+        window.mouseDrag(end);
+        window.mouseUp(end);
+        window.mouseDown(down);
+        auto far = down.withNewPosition(Point<float> { 346.f, 110.f });
+        window.mouseDrag(far);
+        window.mouseUp(far);
+        MessageManager::getInstance()->runDispatchLoopUntil(20);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE(lane.getNumChildren() == 4);
+        auto copy = find(lane, session.selection());
+        auto curve = lane.getChildWithProperty("startBeat", 14.);
+        REQUIRE((double) copy["startBeat"] == 12.);
+        REQUIRE(copy["patternId"] == riff["patternId"]);
+        REQUIRE(curve["patternId"] == mod["patternId"]);
+        REQUIRE(curve["patternId"] != copy["patternId"]);
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)));
+        REQUIRE((double) copy["startBeat"] == 12.25);
+        REQUIRE((double) curve["startBeat"] == 14.25);
+        run(object({ { "type", "undo" } }));
+    }
+    run(object({ { "type", "undo" } }));
+    REQUIRE(lane.getNumChildren() == 2);
+    REQUIRE_FALSE(riff.hasProperty("patternId"));
+    REQUIRE_FALSE(mod.hasProperty("patternId"));
 }
 
 }

@@ -162,30 +162,52 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at) {
     menu(items, at);
 }
 
-void Workspace::automationMenu(PopupMenu& menu, Tree track, double start, double length) {
+PopupMenu Workspace::automationMenu(Tree track, double start, double length) {
     PopupMenu lanes;
-    auto addLane = [&](PopupMenu& parent, int controller) {
-        parent.addItem(controllerName(controller), [this, track, controller, start, length] {
+    auto addLane = [&](PopupMenu& parent, int controller, const String& label) {
+        parent.addItem(label, [this, track, controller, start, length] {
             insertClip(track, controller, start, length);
         });
     };
-    addLane(lanes, 1);
+    const std::map<int, String> common {
+        { 1, "Modulation" }, { 7, "Volume" }, { 10, "Pan" }, { 11, "Expression" },
+        { 64, "Sustain" }, { 74, "Brightness" }
+    };
+    for (const auto& [controller, name] : common) {
+        addLane(lanes, controller, name + "   /   CC " + String(controller));
+    }
+    lanes.addSeparator();
+    PopupMenu other;
     for (int first = 0; first < 128; first += 16) {
         PopupMenu group;
         for (int controller = first; controller < first + 16; ++controller) {
-            if (controller != 1) {
-                addLane(group, controller);
+            if (!common.count(controller)) {
+                auto label = controllerName(controller);
+                if (const auto* name = MidiMessage::getControllerName(controller)) {
+                    label += "   /   " + String(name);
+                }
+                addLane(group, controller, label);
             }
         }
-        lanes.addSubMenu("CC " + String(first) + " – " + String(first + 15), group);
+        other.addSubMenu("CC " + String(first) + " – " + String(first + 15), group);
     }
-    menu.addSubMenu("Automation clip", lanes);
+    lanes.addSubMenu("Other CC", other);
+    return lanes;
+}
+
+void Workspace::automate(Tree track, Area button) {
+    const auto clip = locate(session.project(), session.selection());
+    const bool sameTrack = clip.getParent() == track;
+    auto items = automationMenu(track, sameTrack ? (double) clip["startBeat"] : session.audio().position.load(),
+            sameTrack ? (double) clip["lengthBeats"] : 16.);
+    items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
+            .withTargetScreenArea(localAreaToGlobal(button)).withDeletionCheck(*this));
 }
 
 void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
     items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
-    automationMenu(items, track, session.audio().position.load(), 16.);
+    items.addSubMenu("Automation clip", automationMenu(track, session.audio().position.load(), 16.));
     items.addItem("Rename...", [this, track] {
         auto* dialog = prompt("Track name", {});
         dialog->addTextEditor("name", track["name"]);
@@ -231,7 +253,7 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
         send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
     });
     if (laneOf(clip) < 0) {
-        automationMenu(items, clip.getParent(), clip["startBeat"], clip["lengthBeats"]);
+        items.addSubMenu("Automation clip", automationMenu(clip.getParent(), clip["startBeat"], clip["lengthBeats"]));
     }
     items.addItem("Split here", [this, id, at] {
         send(object({ { "type", "splitClip" }, { "clipId", id },
