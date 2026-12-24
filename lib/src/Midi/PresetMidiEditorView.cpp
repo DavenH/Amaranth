@@ -332,7 +332,7 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
 
 void PresetMidiEditor::paintVelocity(Graphics& graphics) const {
     const auto grid = velocityGrid();
-    paintLaneGrid(graphics, grid);
+    paintLaneGrid(graphics, grid, Lane::Velocity);
     Graphics::ScopedSaveState saveState(graphics);
     graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
@@ -349,7 +349,7 @@ void PresetMidiEditor::paintVelocity(Graphics& graphics) const {
     paintLaneLabel(graphics, grid, "Velocity");
 }
 
-void PresetMidiEditor::paintLaneGrid(Graphics& graphics, Rectangle<float> grid) const {
+void PresetMidiEditor::paintLaneGrid(Graphics& graphics, Rectangle<float> grid, Lane lane) const {
     graphics.setColour(CanvasChromePalette::raisedSurface.withAlpha(0.55f));
     graphics.fillRect(grid);
     graphics.setFont(FontOptions(10.f));
@@ -357,14 +357,29 @@ void PresetMidiEditor::paintLaneGrid(Graphics& graphics, Rectangle<float> grid) 
     graphics.drawText("127", 52, roundToInt(grid.getY()), 24, 12, Justification::centredRight);
     graphics.drawText("0", 52, roundToInt(grid.getBottom()) - 12, 24, 12,
             Justification::centredRight);
-    for (const int value : { 0, 64, 127 }) {
-        const float y = grid.getBottom() - grid.getHeight() * (float) value / 127.f;
-        graphics.setColour(Colours::white.withAlpha(0.13f));
+
+    const bool fine = lane == Lane::Automation && fixedClip;
+    const auto subdivide = [fine](int interval, int minimum, double pixelsPerUnit) {
+        constexpr double minimumSpacing = 12.;
+        while (fine && interval > minimum && pixelsPerUnit * (interval / 2) >= minimumSpacing) {
+            interval /= 2;
+        }
+        return interval;
+    };
+    const int valueStep = subdivide(64, 8, grid.getHeight() / 127.);
+    for (int value = 0; value <= 128; value += valueStep) {
+        const int level = jmin(value, 127);
+        const float y = grid.getBottom() - grid.getHeight() * (float) level / 127.f;
+        const float alpha = value % 64 == 0 ? 0.11f : value % 32 == 0 ? 0.075f : 0.045f;
+        graphics.setColour(Colours::white.withAlpha(fine ? alpha : 0.13f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
+
+    const int stride = subdivide(4, 1, grid.getWidth() * gridStep() / visibleDuration());
     for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
-        if (step % 4 == 0) {
-            graphics.setColour(Colours::white.withAlpha(0.15f));
+        if (step % stride == 0) {
+            const float alpha = step % 16 == 0 ? 0.15f : step % 4 == 0 ? 0.09f : 0.04f;
+            graphics.setColour(Colours::white.withAlpha(fine ? alpha : 0.15f));
             graphics.drawVerticalLine(roundToInt(xForTime(step * gridStep())),
                     grid.getY(), grid.getBottom());
         }
@@ -399,7 +414,7 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
     if (!grid.intersects(automationBounds())) {
         return;
     }
-    paintLaneGrid(graphics, grid);
+    paintLaneGrid(graphics, grid, Lane::Automation);
     Graphics::ScopedSaveState saveState(graphics);
     graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
     auto curve = [&](const ControlRegion& region, size_t regionIndex) {

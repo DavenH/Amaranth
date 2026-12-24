@@ -101,7 +101,8 @@ private:
     void paintNoteGrid(juce::Graphics& graphics) const;
     void paintNotes(juce::Graphics& graphics) const;
     void paintVelocity(juce::Graphics& graphics) const;
-    void paintLaneGrid(juce::Graphics& graphics, juce::Rectangle<float> grid) const;
+    enum class Lane { Velocity, Automation };
+    void paintLaneGrid(juce::Graphics& graphics, juce::Rectangle<float> grid, Lane lane) const;
     void paintLaneLabel(juce::Graphics& graphics, juce::Rectangle<float> grid,
             const juce::String& label) const;
     void paintModulation(juce::Graphics& graphics) const;

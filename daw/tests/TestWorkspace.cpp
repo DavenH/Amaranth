@@ -664,6 +664,20 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(session.revision() == before);
         editor().mouseUp(move);
     };
+    SECTION("Automation guides mark sixteenths and controller levels more softly than beats and centre") {
+        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+        const auto grid = editor().controlGrid();
+        const auto image = editor().createComponentSnapshot(editor().getLocalBounds());
+        auto brightness = [&](float beat, int value) {
+            const auto p = grid.getRelativePoint(beat / 4.f, 1.f - value / 127.f).roundToInt();
+            return image.getPixelAt(p.x, p.y).getPerceivedBrightness();
+        };
+        const auto background = brightness(0.125f, 92);
+        REQUIRE(background < brightness(0.25f, 92));
+        REQUIRE(brightness(0.25f, 92) < brightness(1.f, 92));
+        REQUIRE(background < brightness(0.125f, 96));
+        REQUIRE(brightness(0.125f, 96) < brightness(0.125f, 64));
+    }
     SECTION("Shift boxes start on points or empty space and delete linked source indices once") {
         const int revision = session.revision();
         drag(0.25f, 0.5f, 0.25f, 0.5f, true);
