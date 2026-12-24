@@ -268,13 +268,6 @@ static void automationGlyph(Graphics& g, Point<float> centre) {
     }
 }
 
-void Workspace::paintAutomate(Graphics& g, Area button, Colour tint) {
-    g.setColour(button == controlHover ? tint.withAlpha(0.22f) : Palette::raisedSurface);
-    g.fillRoundedRectangle(button.toFloat(), 3.f);
-    g.setColour(button == controlHover ? Palette::text : tint);
-    automationGlyph(g, button.toFloat().getCentre());
-}
-
 void Workspace::paintTrack(Graphics& g, int index, Area row) {
     const auto& lane = rows[index];
     auto track = lane.track;
@@ -305,12 +298,13 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     const TrackHeader controls(row.withWidth(left));
     auto instrument = track.getChildWithName("instrument");
     paintTrackName(g, controls.label, track["name"].toString(), instrument);
-    paintAutomate(g, controls.automate, tint);
-    const auto slot = controls.instrument;
-    if (slot == controlHover) {
-        g.setColour(tint.withAlpha(0.22f));
-        g.fillRoundedRectangle(slot.toFloat(), 3.f);
+    for (auto button : { controls.automate, controls.instrument }) {
+        g.setColour(button == controlHover ? tint.withAlpha(0.22f) : Palette::raisedSurface);
+        g.fillRoundedRectangle(button.toFloat(), 3.f);
     }
+    g.setColour(controls.automate == controlHover ? Palette::text : tint);
+    automationGlyph(g, controls.automate.toFloat().getCentre());
+    const auto slot = controls.instrument;
     const bool missing = instrument.isValid() && !session.busy() && !session.audio().plugin(instrument["id"]);
     g.setColour(missing ? Palette::destructive : slot == controlHover ? Palette::text : tint);
     static const auto launch = Drawable::parseSVGPath("M1 9 L9 1 M2 1 H9 V8");

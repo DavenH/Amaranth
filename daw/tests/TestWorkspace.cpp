@@ -351,6 +351,9 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
             { "trackId", "a" }, { "startBeat", 0 }, { "lengthBeats", 16 } }));
     Workspace window(session);
     window.setSize(1392, 872);
+    const auto header = window.createComponentSnapshot(window.getLocalBounds());
+    REQUIRE(header.getPixelAt(111, 122) == Palette::raisedSurface);
+    REQUIRE(header.getPixelAt(111, 122) == header.getPixelAt(111, 99));
     window.mouseMove(pointer(window, { 20.f, 110.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
     REQUIRE(window.getTooltip() == "Track");

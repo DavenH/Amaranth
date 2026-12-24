@@ -71,7 +71,6 @@ private:
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
     void automate(Tree track, Area button);
-    void paintAutomate(juce::Graphics&, Area button, juce::Colour tint);
     Area mixerControlAt(juce::Point<int> point, juce::String& hint, juce::MouseCursor& cursor) const;
     void insertClip(Tree track, int controller, double start, double length);
     void trackMenu(Tree track, juce::Point<int> at);
