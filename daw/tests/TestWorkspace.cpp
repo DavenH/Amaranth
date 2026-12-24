@@ -6,10 +6,10 @@ namespace {
 using namespace juce;
 using namespace Daw;
 
-MouseEvent pointer(Component& target, Point<float> position, int modifiers = 0) {
+MouseEvent pointer(Component& target, Point<float> position, int modifiers = 0, int clicks = 1) {
     const auto now = Time::getCurrentTime();
     return { Desktop::getInstance().getMainMouseSource(), position, ModifierKeys::leftButtonModifier | modifiers,
-            1.f, 0.f, 0.f, 0.f, 0.f, &target, &target, now, position, now, 1, false };
+            1.f, 0.f, 0.f, 0.f, 0.f, &target, &target, now, position, now, clicks, false };
 }
 
 TEST_CASE("DAW piano roll arrow edits, duplication and Backspace stay inside the clip", "[daw][ui]") {
@@ -296,6 +296,59 @@ TEST_CASE("Opening a long arrangement and duplicating its last clip keeps the en
     REQUIRE(rightEdge() > 143.);
 }
 
+TEST_CASE("Mixer headphones and stereo meters control only their channel", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    Workspace window(session);
+    window.setSize(1392, 872);
+    auto track = find(session.project(), "a");
+    auto master = find(session.project(), "master");
+    auto drag = [&](MouseEvent down, float dx, float dy) {
+        const int revision = session.revision();
+        window.mouseMove(down);
+        window.mouseDown(down);
+        auto moved = down.withNewPosition(down.position.translated(dx, dy));
+        window.mouseDrag(moved);
+        REQUIRE(session.revision() == revision);
+        window.mouseUp(moved);
+        REQUIRE(session.revision() == revision + 1);
+    };
+    auto reset = [&](Point<float> at) {
+        auto click = pointer(window, at, 0, 2);
+        window.mouseDown(click);
+        window.mouseUp(click);
+    };
+    SECTION("Headphones respond to horizontal movement and reset to centre") {
+        const Point<float> pan(1217.f, 544.f);
+        drag(pointer(window, pan), 50.f, 18.f);
+        REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+        REQUIRE((double) track["pan"] == 0.5);
+        REQUIRE((double) master["pan"] == 0.);
+        reset(pan);
+        REQUIRE((double) track["pan"] == 0.);
+    }
+    SECTION("A third of the stereo meter travels 22 dB") {
+        const Point<float> meter(1179.f, 610.f);
+        drag(pointer(window, meter), 0.f, 87.f);
+        REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+        REQUIRE(std::abs((double) track["gain"] + 22.) < 0.001);
+        REQUIRE((double) master["gain"] == 0.);
+        reset(meter);
+        REQUIRE((double) track["gain"] == 0.);
+    }
+    SECTION("Master pan and fine gain remain accessible at minimum size") {
+        window.setSize(980, 660);
+        drag(pointer(window, { 909.f, 448.f }), -100.f, 0.f);
+        REQUIRE((double) master["pan"] == -1.);
+        drag(pointer(window, { 909.f, 490.f }, ModifierKeys::shiftModifier), 0.f, 145.f);
+        REQUIRE(std::abs((double) master["gain"] + 6.6) < 0.001);
+        REQUIRE((double) track["gain"] == 0.);
+    }
+}
+
 TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -313,7 +366,7 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     window.mouseMove(pointer(window, { 20.f, 151.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
 
-    for (auto pos : { Point<float>(118.f, 109.f), Point<float>(1174.f, 603.f) }) {
+    for (auto pos : { Point<float>(118.f, 109.f), Point<float>(1174.f, 544.f) }) {
         window.mouseMove(pointer(window, pos));
         REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
         REQUIRE(window.getTooltip().contains("Automate"));

@@ -174,3 +174,19 @@ A click or a return to the starting point makes no edit. Keep additive
 marquee from empty space. Expose the same MIDI controller menu through
 track and mixer buttons, using the selected clip window on that track or
 the playhead otherwise. Preserve existing lanes and custom track colours.
+
+## Mixer pan and level
+
+Extract the headphone drawing from Cycle 2 NodePreviewRenderer into a
+shared UI painter. Keep the original geometry and earcup weighting. Cycle
+passes a unit pan and domain colour. DAW maps bipolar pan to the same unit
+range and supplies the strip colour. Drag horizontally with 100 px per side,
+Shift for tenfold precision and double-click to centre. Keep a single tick
+and a moving headphone position so balance remains visible without text.
+
+The mixer fader rides on its stereo meter. Use one -60 to +6 dB axis for
+the thumb, peaks and graduations. Full travel follows the rendered height,
+with Shift for tenths of a pixel of gain travel per dragged pixel. Preserve
+one undoable commit per gesture and a wide hit area. Keep compact track
+meters, master differentiation and routing. Verify at minimum and regular
+heights and compare actual channel behaviour with the mixer displayed.

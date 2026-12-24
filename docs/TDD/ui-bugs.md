@@ -1,5 +1,14 @@
 # Cycle V2 UI Bug Notes
 
+## P3: Existing failures in the broad preview test filter
+
+On 2026-12-24, `CycleV2_tests '*preview*,*Spectral layer*'` failed 8 of
+106 cases. Relinking with NodePreviewRenderer from 89333f37 reproduced
+the same 16 failed assertions in TestScalarSurfaceReference:66,
+TestGraphPreviewExecutor:45/370/904, TestGraphAudioExecutor:1166,
+TestInteractionComplexityParity:451, TestGraphSerializer:1172 and
+TestTrimeshNodeDsp:2999.
+
 ## P3: Broad modulation bundle fixtures fail before transport startup
 
 The 2026-11-04 initial-controller broad run fails in TestNodeCanvasAuthoring.cpp

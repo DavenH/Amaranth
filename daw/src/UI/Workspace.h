@@ -70,7 +70,7 @@ private:
     juce::PopupMenu automationMenu(Tree track, double start, double length);
     void automate(Tree track, Area button);
     void paintAutomate(juce::Graphics&, Area button, juce::Colour tint);
-    Area mixerAutomationAt(juce::Point<int> point) const;
+    Area mixerControlAt(juce::Point<int> point, juce::String& hint, juce::MouseCursor& cursor) const;
     void insertClip(Tree track, int controller, double start, double length);
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at);
@@ -84,7 +84,8 @@ private:
     void paintMixer(juce::Graphics&);
     void paintStrip(juce::Graphics&, Tree track, Area bounds);
     void meter(juce::Graphics&, Tree track, Area bounds);
-    void mixerDown(juce::Point<int> point, bool popup);
+    void mixerDown(const juce::MouseEvent&);
+    void dragMix(const juce::MouseEvent&);
     void trackDown(int index, Area row, const juce::MouseEvent&);
     void scrub(int x);
     void finishDrag();
@@ -131,6 +132,8 @@ private:
     int firstRow = 0;
     int firstStrip = 0;
     int insertOffset = 0;
+    int insertRows = 0;
+    double mixSensitivity = 0.;
     juce::var options;
     ClipSelection selection;
     ClipSelection beforeMarquee;

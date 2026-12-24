@@ -74,6 +74,10 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
+Drag the headphones left or right to pan. Drag vertically on the stereo
+meter to adjust gain. Hold Shift for fine control or double-click to reset
+pan to centre or gain to 0 dB.
+
 Click the rising line beside M/S on a track or mixer strip to choose a MIDI
 controller. The new lane uses the selected clip’s range on that track, or
 starts at the playhead if no clip on that track is selected.

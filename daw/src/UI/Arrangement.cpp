@@ -171,10 +171,10 @@ Workspace::Area Workspace::trackButton(Area row, int index) const {
 
 void Workspace::mouseMove(const MouseEvent& event) {
     Area target;
-    bool automateHover = false;
+    String hint;
+    MouseCursor cursor;
     if (mixer.contains(event.getPosition())) {
-        target = mixerAutomationAt(event.getPosition());
-        automateHover = !target.isEmpty();
+        target = mixerControlAt(event.getPosition(), hint, cursor);
     } else if (timeline.contains(event.getPosition()) && event.x < left && event.y >= header + ruler) {
         const int index = rowAt(event.y);
         if (index >= 0 && rows[index].controller < 0) {
@@ -182,19 +182,22 @@ void Workspace::mouseMove(const MouseEvent& event) {
             const auto automation = trackButton(trackBounds(index), 2);
             if (automation.contains(event.getPosition())) {
                 target = automation;
-                automateHover = true;
+                hint = "Automate MIDI controller";
             } else if (button.contains(event.getPosition())) {
                 target = button;
             }
+        }
+        if (!target.isEmpty()) {
+            cursor = MouseCursor::PointingHandCursor;
         }
     }
     if (controlHover != target) {
         repaint(controlHover);
         repaint(target);
         controlHover = target;
-        setTooltip(automateHover ? "Automate MIDI controller" : "");
+        setTooltip(hint);
     }
-    setMouseCursor(target.isEmpty() ? MouseCursor::NormalCursor : MouseCursor::PointingHandCursor);
+    setMouseCursor(cursor);
 }
 
 void Workspace::mouseExit(const MouseEvent&) {
@@ -345,7 +348,7 @@ void Workspace::mouseDown(const MouseEvent& e) {
         grabKeyboardFocus();
     }
     if (mixer.contains(e.getPosition())) {
-        mixerDown(e.getPosition(), e.mods.isPopupMenu());
+        mixerDown(e);
         return;
     }
     if (!timeline.contains(e.getPosition())) {
@@ -455,15 +458,7 @@ void Workspace::mouseDrag(const MouseEvent& e) {
         return;
     }
     if (gesture == Gesture::Gain || gesture == Gesture::Pan) {
-        const double delta = gesture == Gesture::Pan ? e.getDistanceFromDragStartX() : -e.getDistanceFromDragStartY();
-        double scale = gesture == Gesture::Pan ? 0.01 : 0.2;
-        dragValue = original + delta * scale * (e.mods.isShiftDown() ? 0.1 : 1.0);
-        dragValue = gesture == Gesture::Pan ? jlimit(-1., 1., dragValue) : jlimit(-60., 6., dragValue);
-        if (dragging.getParent() == session.project()) {
-            session.audio().previewMix(dragging["id"],
-                    gesture == Gesture::Gain ? (float) dragValue : (float) dragging["gain"],
-                    gesture == Gesture::Pan ? (float) dragValue : (float) dragging["pan"]);
-        }
+        dragMix(e);
     } else {
         const int threshold = gesture == Gesture::Duplicate ? 4 : 1;
         dragValue = std::abs(e.getDistanceFromDragStartX()) < threshold ? original : snapDrag(e);
