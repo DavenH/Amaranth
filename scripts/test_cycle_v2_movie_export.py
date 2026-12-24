@@ -32,7 +32,8 @@ def main():
         'ffmpeg': ffmpeg, 'gradient': '', 'width': 320, 'height': 180,
         'fps': 10, 'bitrateMbps': 2, 'tailSeconds': .1}
     results = []
-    cases = ['success with spaces', 'existing', 'missing-ffmpeg', 'encoder-error', 'cancel', 'invalid', 'blocked-parent']
+    success_cases = ['success with spaces', 'one beat at 240 bpm']
+    cases = success_cases + ['existing', 'missing-ffmpeg', 'encoder-error', 'cancel', 'invalid', 'blocked-parent']
     if os.name != 'nt':
         cases.append('encoding-cancel')
     for case in cases:
@@ -41,7 +42,9 @@ def main():
         job = json.loads(json.dumps(template))
         output = folder / 'movie'
         job['outputDirectory'] = str(output)
-        if case == 'existing':
+        if case == 'one beat at 240 bpm':
+            job['sequence']['tempoBpm'] = 240
+        elif case == 'existing':
             output.mkdir()
             (output / 'sentinel').write_text('keep')
         elif case == 'missing-ffmpeg':
@@ -85,7 +88,7 @@ def main():
                 process.kill()
                 raise RuntimeError(f'Worker timed out: {case}')
         status = json.loads((folder / 'status.json').read_text())
-        expected = 'complete' if case == 'success with spaces' else 'cancelled' if case in ('cancel', 'encoding-cancel') else 'failed'
+        expected = 'complete' if case in success_cases else 'cancelled' if case in ('cancel', 'encoding-cancel') else 'failed'
         assert status['status'] == expected, (case, status)
         assert (process.returncode == 0) == (expected == 'complete')
         if expected == 'complete':
@@ -95,6 +98,11 @@ def main():
                 assert struct.unpack('>II', frame.read_bytes()[16:24]) == (320, 180)
             with wave.open(str(output / 'audio.wav')) as audio:
                 assert (audio.getframerate(), audio.getnchannels(), audio.getnframes()) == (48000, 2, 14400)
+                if case == 'one beat at 240 bpm':
+                    # The preset's one-beat delay falls inside this 300 ms clip only at 240 BPM.
+                    with wave.open(str(root / 'success with spaces/movie/audio.wav')) as baseline:
+                        assert audio.readframes(12000) == baseline.readframes(12000)
+                        assert audio.readframes(2400) != baseline.readframes(2400)
             streams = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_streams',
                 '-of', 'json', str(output / 'sequence.mp4')]))['streams']
             assert streams[0]['codec_name'] == 'h264' and int(streams[0]['nb_frames']) == 3

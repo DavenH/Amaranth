@@ -81,6 +81,16 @@ size_t GraphAudioProcessorCache::preparationCount(
     return found == entries.end() ? 0 : found->second.preparationCount;
 }
 
+void GraphAudioProcessorCache::prepareTempo(double bpm) {
+    for (auto& [key, entry] : entries) {
+        ignoreUnused(key);
+        if (entry.prepared && entry.preparation.bpm != bpm) {
+            entry.processor->prepareTempo(bpm);
+            entry.preparation.bpm = bpm;
+        }
+    }
+}
+
 size_t GraphAudioProcessorCache::serviceNonRealtimePreparation() {
     size_t preparedCount = 0;
     for (auto& [key, entry] : entries) {

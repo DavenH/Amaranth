@@ -54,7 +54,7 @@ PresetMidiEditor::PresetMidiEditor(
     tempoValue.setColour(TextEditor::focusedOutlineColourId, CanvasChromePalette::focus);
     tempoValue.setColour(TextEditor::highlightColourId, CanvasChromePalette::border);
     tempoValue.setText(String(sequence.tempoBpm, 1) + " BPM", dontSendNotification);
-    tempoValue.setTooltip("Grid tempo; existing note and automation times stay unchanged");
+    tempoValue.setTooltip("Sets the grid and delay tempo. Note and automation times stay unchanged.");
     tempoValue.onEditorShow = [this] {
         if (auto* editor = tempoValue.getCurrentTextEditor()) {
             editor->setText(String(sequence.tempoBpm, 1));

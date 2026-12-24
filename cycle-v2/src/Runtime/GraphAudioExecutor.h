@@ -76,6 +76,7 @@ public:
             const GraphExecutionPlan& plan,
             const AudioExecutionSpec& spec) const;
     size_t preparationCount(const String& nodeId, int voiceIndex = 0) const;
+    void prepareTempo(double bpm) { processorCache.prepareTempo(bpm); }
     size_t serviceNonRealtimePreparation() const;
     size_t preparedBlockStorageValueCount() const;
     size_t preparedGridStorageValueCount() const;

@@ -42,6 +42,7 @@ struct OfflineGraphAudioRequest {
     size_t sampleCount {};
     std::vector<OfflineGraphAudioEvent> events;
     CycleDsp::SpectralStageCaptureSink* spectralStageCapture {};
+    double tempoBpm { PresetMidiSequence::defaultTempoBpm };
 };
 
 struct OfflineGraphAudioResult {

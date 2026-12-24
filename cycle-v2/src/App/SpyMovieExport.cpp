@@ -207,6 +207,7 @@ bool SpyMovieExportWorker::prepare(String& error) {
     }
     OfflineGraphAudioRequest request;
     request.sampleRate = 48000;
+    request.tempoBpm = sequence->tempoBpm;
     request.voiceDurationSeconds = 0;
     request.keyScaleNoteOverride = *state->frame.midiNote;
     request.hasRandomSeed = true;
