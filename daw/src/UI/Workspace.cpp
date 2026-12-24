@@ -20,10 +20,9 @@ Workspace::Workspace(Session& owner, File recentStore) :
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
-    render.setColour(TextButton::buttonColourId, Palette::focus);
-    render.setColour(TextButton::textColourOffId, Palette::canvasBackground);
-    play.setColour(TextButton::textColourOffId, Palette::focus);
-    add.setColour(TextButton::textColourOffId, Palette::focus);
+    render.setColour(TextButton::buttonColourId, Palette::areaSelection);
+    render.setColour(TextButton::textColourOffId, Palette::text);
+    play.setColour(TextButton::textColourOffId, Palette::copper);
     addChildComponent(idleRoll);
     idleRoll.setInterceptsMouseClicks(false, false);
     idleRoll.setEnabled(false);
@@ -286,8 +285,7 @@ void Workspace::resized() {
     const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
     add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
-    add.setColour(TextButton::buttonColourId, tracks.empty() ? Palette::focus : Palette::surface);
-    add.setColour(TextButton::textColourOffId, tracks.empty() ? Palette::canvasBackground : Palette::focus);
+    add.setColour(TextButton::buttonColourId, tracks.empty() ? Palette::areaSelection : Palette::surface);
     zoomOut.setBounds(left - 66, header + 1, 30, 28);
     zoomIn.setBounds(left - 34, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
@@ -328,10 +326,11 @@ void Workspace::paint(Graphics& g) {
     const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
     g.setColour(Palette::insetBackground);
     g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
-    g.setColour(Palette::focus.brighter(0.5f));
+    g.setColour(Palette::master);
     g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
     g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);
     g.setFont(FontOptions(13.f));
+    g.setColour(Palette::text);
     g.drawText("4/4", tempo.getRight(), 0, 36, header, Justification::centred);
     if (!timeline.isEmpty()) {
         paintTimeline(g);

@@ -103,7 +103,7 @@ void Workspace::paintTimeline(Graphics& g) {
     g.reduceClipRegion(timeline.withTrimmedLeft(left));
     auto root = session.project();
     if ((bool) root["loop"]) {
-        g.setColour(Palette::focus);
+        g.setColour(Palette::patternAutomation);
         g.fillRect(xAt(root["loopStart"]), header, xAt(root["loopEnd"]) - xAt(root["loopStart"]), 5);
     }
     g.setFont(FontOptions(12.f));
@@ -241,9 +241,9 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     for (int i = 0; i < 2; ++i) {
         auto button = trackButton(row, i);
         const bool active = track[i ? "solo" : "mute"];
-        g.setColour(active ? Palette::patternAutomation : Palette::raisedSurface.brighter(0.05f));
+        g.setColour(active ? Palette::areaSelection : Palette::raisedSurface.brighter(0.05f));
         g.fillRoundedRectangle(button.toFloat(), 3.f);
-        g.setColour(active ? Palette::canvasBackground : Palette::text);
+        g.setColour(Palette::text);
         g.drawText(i ? "S" : "M", button, Justification::centred);
     }
     meter(g, track, { left - 17, row.getY() + 9, 8, row.getHeight() - 18 });

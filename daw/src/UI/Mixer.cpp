@@ -62,7 +62,7 @@ void Workspace::meter(Graphics& g, Tree track, Area bounds) {
         g.fillRect(rail);
         const float db = Decibels::gainToDecibels(session.audio().peak(id, ch));
         const float level = jlimit(0.f, 1.f, (db + 48) / 51);
-        g.setColour(db > 0 ? Palette::destructive : db > -4 ? Palette::patternAutomation : Palette::focus);
+        g.setColour(db > 0 ? Palette::destructive : db > -4 ? Palette::copper : Palette::periwinkle);
         g.fillRect(rail.removeFromBottom(roundToInt(level * rail.getHeight())));
     }
 }
