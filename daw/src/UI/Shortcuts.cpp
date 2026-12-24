@@ -33,6 +33,7 @@ void Workspace::stepTrack(int direction) {
 void Workspace::shortcuts() {
     showReport("Keyboard shortcuts",
             "Space   Play or pause      Enter   Return to start\n"
+            "R   Arm automation in the selected controller clip\n"
             "L   Loop      M   Mute      S   Solo      F   Expand or restore\n"
             "Tab   Switch between arrangement and piano roll\n"
             "+ / -   Zoom      Pinch or Cmd-scroll   Zoom at pointer\n\n"
@@ -100,6 +101,11 @@ bool Workspace::keyPressed(const KeyPress& key) {
     const auto code = key.getKeyCode();
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) code);
     const bool editing = roll && roll->hasKeyboardFocus(true);
+    if (key == KeyPress::escapeKey && !recorder.preview().empty()) {
+        recorder.cancel();
+        trace = {};
+        return true;
+    }
     if (code == '?' || key.getTextCharacter() == '?') {
         shortcuts();
     } else if (cmd && (letter == 'C' || letter == 'X' || letter == 'V')) {
@@ -134,6 +140,8 @@ bool Workspace::keyPressed(const KeyPress& key) {
         } else if (roll->isShowing()) {
             roll->grabKeyboardFocus();
         }
+    } else if (!cmd && letter == 'R') {
+        recorder.toggleArm();
     } else if (!cmd && letter == 'L') {
         toggleLoop();
     } else if (!cmd && letter == 'F' && roll) {

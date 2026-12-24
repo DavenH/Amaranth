@@ -13,6 +13,15 @@ inline double fraction(double progress, double bend) {
     return bend == 0. ? progress : std::expm1(progress * bend) / std::expm1(bend);
 }
 
+inline int value(const PresetMidiControl& first, const PresetMidiControl& second, double time) {
+    const double span = second.timeSeconds - first.timeSeconds;
+    if (span <= 0. || time <= first.timeSeconds) {
+        return first.value;
+    }
+    const double t = juce::jmin(1., (time - first.timeSeconds) / span);
+    return juce::roundToInt(first.value + (second.value - first.value) * fraction(t, first.curve));
+}
+
 inline void append(juce::Path& path, juce::Point<float> end, double bend) {
     const auto start = path.getCurrentPosition();
     if (bend != 0. && end.x > start.x && end.y != start.y) {

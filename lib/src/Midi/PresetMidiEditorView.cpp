@@ -394,12 +394,34 @@ void PresetMidiEditor::paintLaneLabel(Graphics& graphics, Rectangle<float> grid,
             Justification::topRight);
 }
 
-void PresetMidiEditor::paintModulation(Graphics& graphics) const {
+void PresetMidiEditor::paintModulation(Graphics& graphics) {
     Graphics::ScopedSaveState saveState(graphics);
     const auto area = automationBounds();
     graphics.reduceClipRegion(area.withX(0.f).withRight((float) getWidth()).getSmallestIntegerContainer());
-    for (const int controller : controllers) {
-        paintModulationLane(graphics, controller);
+    const auto drawLanes = [&](Graphics& target) {
+        for (const int controller : controllers) {
+            paintModulationLane(target, controller);
+        }
+    };
+    // The timer moves the cursor over an unchanged set of curves. Rasterise
+    // those once per edit or viewport, at the display's actual pixel scale.
+    if (onControlEdit && !activeSegment && activeControl < 0 && !controlBox && !area.isEmpty()) {
+        const float scale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
+        if (controlLayer.isNull() || scale != controlScale) {
+            controlScale = scale;
+            controlLayer = Image(Image::RGB, roundToInt(getWidth() * scale),
+                    jmax(1, roundToInt(area.getHeight() * scale)), true);
+            Graphics layer(controlLayer);
+            layer.fillAll(CanvasChromePalette::dockSurface);
+            layer.addTransform(AffineTransform::translation(0.f, -area.getY()).scaled(scale));
+            drawLanes(layer);
+        }
+        graphics.drawImageTransformed(controlLayer, AffineTransform::scale(1.f / scale).translated(0.f, area.getY()));
+    } else {
+        drawLanes(graphics);
+    }
+    if (recordingPreview) {
+        paintRecording(graphics, recordingPreview());
     }
     if (controlBox) {
         graphics.setColour(CanvasChromePalette::focus.withAlpha(0.14f));

@@ -8,6 +8,7 @@
 
 #include "Midi/Sequence.h"
 #include "Midi/MidiEditHistory.h"
+#include "Midi/MidiPatternMiniMap.h"
 
 namespace Amaranth {
 
@@ -67,6 +68,7 @@ public:
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
     std::function<void(const std::set<int>&)> onRemoveControls;
     std::function<void(size_t, int, double)> onCurveEdit;
+    std::function<const std::vector<PresetMidiControl>&()> recordingPreview;
     void clearEvents();
     void setSnapEnabled(bool enabled);
     void setNoteColour(juce::Colour colour);
@@ -105,7 +107,8 @@ private:
     void paintLaneGrid(juce::Graphics& graphics, juce::Rectangle<float> grid, Lane lane) const;
     void paintLaneLabel(juce::Graphics& graphics, juce::Rectangle<float> grid,
             const juce::String& label) const;
-    void paintModulation(juce::Graphics& graphics) const;
+    void paintModulation(juce::Graphics& graphics);
+    void paintRecording(juce::Graphics& graphics, const std::vector<PresetMidiControl>& points);
     void paintModulationLane(juce::Graphics& graphics, int controller) const;
     void paintMiniMap(juce::Graphics& graphics) const;
     void paintPlaybackCursor(juce::Graphics& graphics) const;
@@ -183,6 +186,9 @@ private:
     SnapToggle snapButton;
     std::vector<int> controllers;
     std::vector<ControlRegion> controlRegions;
+    MidiPatternMiniMap::RecordingTrace trace;
+    juce::Image controlLayer;
+    float controlScale = 0.f;
     bool automationOnly = false;
     bool showVelocity = true;
     bool showControllers = true;

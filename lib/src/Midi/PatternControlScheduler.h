@@ -16,9 +16,9 @@ public:
     bool scheduleUntil(double elapsedSeconds, double startSeconds,
             MidiEventSink& sink);
 
-private:
     static constexpr double stepSeconds = 0.005;
 
+private:
     std::vector<PresetMidiControl> points;
     int controller { 1 };
     double durationSeconds {};

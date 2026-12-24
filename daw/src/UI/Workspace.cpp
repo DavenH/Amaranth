@@ -23,6 +23,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     render.setColour(TextButton::buttonColourId, Palette::areaSelection);
     render.setColour(TextButton::textColourOffId, Palette::text);
     play.setColour(TextButton::textColourOffId, Palette::copper);
+    recorder.notice = [this](const String& text) { notice(text); };
     addChildComponent(idleRoll);
     idleRoll.setInterceptsMouseClicks(false, false);
     idleRoll.setEnabled(false);
@@ -223,6 +224,7 @@ void Workspace::bindRoll(Tree clip) {
     if (clip != boundClip) {
         previous.reset();
     }
+    recorder.bind({});
     boundId = clip["id"].toString();
     boundClip = clip;
     boundTempo = session.project()["tempo"];
@@ -269,6 +271,10 @@ void Workspace::bindRoll(Tree clip) {
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, double curve) { bendControl(source, index, curve); };
+    if (laneOf(clip) >= 0) {
+        roll->addChildComponent(recorder);
+        roll->recordingPreview = [this]() -> const auto& { return recorder.preview(); };
+    }
     refreshAutomation(true);
     roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
@@ -317,6 +323,7 @@ void Workspace::resized() {
     idleRoll.setBounds(detail);
     if (roll) {
         roll->setBounds(detail);
+        recorder.setBounds(0, 0, 52, detail.getHeight());
         roll->setVisible(!detail.isEmpty());
     }
     expand.setVisible(!mixer.isEmpty() && tracks.size() > 1);

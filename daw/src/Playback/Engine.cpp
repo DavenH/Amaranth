@@ -223,6 +223,7 @@ int64 Engine::samples(double beats) const {
 
 void Engine::seek(double beat, bool start) {
     const SpinLock::ScopedLockType guard(lock);
+    ++transportPass;
     clock.sample = samples(beat);
     clock.playing = start;
     clock.reset = true;
@@ -264,6 +265,7 @@ void Engine::process(AudioBuffer<float>& buffer) {
         int count = jmin(block, buffer.getNumSamples() - offset);
         if (loop && clock.playing) {
             if (clock.sample >= loopEnd) {
+                ++transportPass;
                 clock.sample = loopStart;
                 clock.reset = true;
             }

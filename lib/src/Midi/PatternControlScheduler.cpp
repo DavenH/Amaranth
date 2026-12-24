@@ -47,17 +47,8 @@ bool PatternControlScheduler::scheduleUntil(
         }
 
         const auto& first = points[segment];
-        int value = first.value;
-        if (segment + 1 < points.size()) {
-            const auto& second = points[segment + 1];
-            const double span = second.timeSeconds - first.timeSeconds;
-            if (span > 0.0 && time > first.timeSeconds) {
-                const double fraction = juce::jlimit(0.0, 1.0,
-                        (time - first.timeSeconds) / span);
-                value = juce::roundToInt(first.value
-                        + (second.value - first.value) * ControlCurve::fraction(fraction, first.curve));
-            }
-        }
+        const int value = segment + 1 < points.size()
+                ? ControlCurve::value(first, points[segment + 1], time) : first.value;
         if (value != lastValue) {
             if (!sink.enqueueMidiMessageAt(
                     juce::MidiMessage::controllerEvent(1, controller, value),

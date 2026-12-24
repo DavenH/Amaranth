@@ -116,6 +116,7 @@ PresetMidiEditor::~PresetMidiEditor() {
 }
 
 void PresetMidiEditor::clearEvents() {
+    controlLayer = {};
     releaseAudition();
     clearControlGesture();
     sequence.notes.clear();
@@ -172,6 +173,7 @@ void PresetMidiEditor::setLaneVisibility(bool velocity, bool controllersVisible)
 }
 
 void PresetMidiEditor::resized() {
+    controlLayer = {};
     saveButton.setBounds(getWidth() - 158, 8, 70, 28);
     tempoValue.setBounds(16, 8, 108, 28);
     snapButton.setBounds(148, 8, 116, 28);
@@ -193,6 +195,7 @@ void PresetMidiEditor::resized() {
 }
 
 void PresetMidiEditor::scrollBarMoved(ScrollBar*, double) {
+    controlLayer = {};
     repaint();
 }
 
@@ -359,6 +362,7 @@ int PresetMidiEditor::controlAt(Point<float> point) const {
 }
 
 void PresetMidiEditor::mouseExit(const MouseEvent&) {
+    controlLayer = {};
     hoveredSegment.reset();
     hoveredControl = -1;
     repaint();
@@ -370,6 +374,7 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
     const bool hadSegment = hoveredSegment.has_value();
     hoveredSegment = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
     if (hovered != hoveredControl || hadSegment || hoveredSegment) {
+        controlLayer = {};
         hoveredControl = hovered;
         repaint();
     }
@@ -403,6 +408,7 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDown(const MouseEvent& event) {
+    controlLayer = {};
     if (isShowing()) {
         grabKeyboardFocus();
     }
@@ -603,6 +609,7 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseUp(const MouseEvent&) {
+    controlLayer = {};
     controlBox.reset();
     if (activeSegment) {
         finishSegment();
@@ -669,6 +676,7 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
 }
 
 bool PresetMidiEditor::keyPressed(const KeyPress& key) {
+    controlLayer = {};
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
     const bool command = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
     if (activeSegment || controlBox) {
@@ -802,6 +810,7 @@ void PresetMidiEditor::retainView(const PresetMidiEditor& previous) {
 }
 
 void PresetMidiEditor::zoom(double factor, double anchor) {
+    controlLayer = {};
     if (!fixedClip || factor <= 0.) {
         return;
     }
@@ -887,6 +896,7 @@ void PresetMidiEditor::mouseWheelMove(
             ? -dx * visibleDuration() / gridStep() : horizontalSteps));
     const int nextPitch = jlimit(0, 128 - visiblePitches, lowestPitch() + verticalRows);
     if (nextTime != timeOffsetSteps || nextPitch != lowestPitch()) {
+        controlLayer = {};
         timeOffsetSteps = nextTime;
         if (nextPitch != lowestPitch()) {
             pitchCentre = nextPitch + visiblePitches / 2;

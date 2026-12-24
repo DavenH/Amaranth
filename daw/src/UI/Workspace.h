@@ -2,6 +2,7 @@
 
 #include "Commands/Session.h"
 #include "Project/ClipPlacement.h"
+#include "UI/AutomationRecorder.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
 #include "UI/Trackpad.h"
@@ -82,6 +83,7 @@ private:
     void paintTimeline(juce::Graphics&);
     void paintTrack(juce::Graphics&, int index, Area row);
     void paintClip(juce::Graphics&, Tree clip, Area bounds, bool selected);
+    void paintAutomationPreview(juce::Graphics&, Tree clip, Area bounds);
     void paintMixer(juce::Graphics&);
     void paintStrip(juce::Graphics&, Tree track, Area bounds);
     void meter(juce::Graphics&, Tree track, Area bounds, const juce::FillType& fill);
@@ -178,11 +180,15 @@ private:
         juce::var events;
         double offset;
         double length;
+        juce::Image automationImage;
+        Area imageBounds;
     };
 
     std::map<juce::String, Preview> previews;
     std::unique_ptr<juce::FileChooser> chooser;
     const juce::Image texture { makeTexture() };
+    AutomationRecorder recorder { session };
+    Amaranth::MidiPatternMiniMap::RecordingTrace trace;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
     juce::TooltipWindow tooltips { this, 450 };

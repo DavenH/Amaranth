@@ -96,4 +96,49 @@ void paintControls(
     }
 }
 
+// The recorder can replace its provisional endpoint. All preceding points
+// are fixed, so each finished segment needs rasterising only once.
+void RecordingTrace::paint(juce::Graphics& g, const std::vector<PresetMidiControl>& points,
+        juce::Rectangle<float> area, juce::Range<double> seconds, bool handles) {
+    using namespace juce;
+    if (points.empty() || area.isEmpty() || seconds.isEmpty()) {
+        *this = {};
+        return;
+    }
+    const auto scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto size = area.withZeroOrigin().transformedBy(AffineTransform::scale(scale)).getSmallestIntegerContainer();
+    if (layer.getBounds() != size || window != seconds || rendered >= points.size()
+            || start != points.front().timeSeconds) {
+        layer = Image(Image::ARGB, size.getWidth(), size.getHeight(), true);
+        start = points.front().timeSeconds;
+        window = seconds;
+        rendered = 0;
+    }
+    const auto position = [&](size_t index) {
+        const auto& point = points[index];
+        return area.getRelativePoint((float) ((point.timeSeconds - seconds.getStart()) / seconds.getLength()),
+                1.f - point.value / 127.f);
+    };
+    const auto draw = [&](Graphics& target, size_t index) {
+        const auto point = position(index);
+        if (index > 0) {
+            target.drawLine({ position(index - 1), point }, handles ? 1.6f : 1.2f);
+        }
+        if (handles) {
+            target.fillEllipse(point.x - 2.5f, point.y - 2.5f, 5.f, 5.f);
+        }
+    };
+    if (rendered + 1 < points.size()) {
+        Graphics ink(layer);
+        ink.addTransform(AffineTransform::translation(-area.getX(), -area.getY()).scaled(scale));
+        ink.setColour(CanvasChromePalette::destructive);
+        while (rendered + 1 < points.size()) {
+            draw(ink, rendered++);
+        }
+    }
+    g.drawImageTransformed(layer, AffineTransform::scale(1.f / scale).translated(area.getX(), area.getY()));
+    g.setColour(CanvasChromePalette::destructive);
+    draw(g, points.size() - 1);
+}
+
 }

@@ -19,4 +19,16 @@ void paintControls(
         juce::Rectangle<float> bounds,
         int controller);
 
+class RecordingTrace {
+public:
+    void paint(juce::Graphics&, const std::vector<PresetMidiControl>& points,
+            juce::Rectangle<float> area, juce::Range<double> seconds, bool handles);
+
+private:
+    juce::Image layer;
+    juce::Range<double> window;
+    double start = 0.;
+    size_t rendered = 0;
+};
+
 }

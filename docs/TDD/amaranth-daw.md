@@ -239,6 +239,8 @@ Use the audio clock and simplify on the message thread. AutoModeller's
 triangle area threshold depends on the initial time spacing. For irregular
 mouse samples, instead intersect the allowed slopes from the last retained
 point so the error at every sample is at most one CC unit. Retain endpoints.
+Connect mouse events linearly. Only sample a stationary fader after a 180 ms
+pause so timer ticks between pointer updates cannot introduce stair steps.
 Merge with the original curve only on commit, leaving short transitions at
 the edges to return to the underlying automation.
 

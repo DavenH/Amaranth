@@ -491,6 +491,38 @@ TEST_CASE_METHOD(Fixture, "Opening embedded CC data creates independent automati
     REQUIRE(find(again, "legacy").getNumChildren() == 4);
 }
 
+TEST_CASE("Touch reduction bounds vertical CC error even with jitter and an abrupt turn", "[daw]") {
+    AutomationTake take;
+    AutomationTake::Points input;
+    for (int i = 0; i <= 2000; ++i) {
+        const double time = i * 0.007 + (i % 4) * 0.0003;
+        const int value = roundToInt(i < 1000 ? 8. * time : 8. * (14. - time));
+        input.push_back({ 1, value, time });
+        take.sample(input.back());
+    }
+    REQUIRE(take.points().size() < 50);
+    REQUIRE(take.points().front().timeSeconds == input.front().timeSeconds);
+    REQUIRE(take.points().back().timeSeconds == input.back().timeSeconds);
+    for (const auto& point : input) {
+        REQUIRE(std::abs(AutomationTake::valueAt(take.points(), point.timeSeconds) - point.value) <= 1);
+    }
+}
+
+TEST_CASE("Touch preserves trimmed points and the exponential shape outside the punch", "[daw]") {
+    const AutomationTake::Points original { { 7, 12, -1., -3. }, { 7, 103, 2., 2. }, { 7, 0, 5. } };
+    AutomationTake take;
+    take.sample({ 7, 90, 1. });
+    take.sample({ 7, 20, 3. });
+    const auto result = take.splice(original, 4.);
+    REQUIRE(result.size() == 6);
+    REQUIRE(result.front().timeSeconds == -1.);
+    REQUIRE(result.back().timeSeconds == 5.);
+    REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
+    for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
+        REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+    }
+}
+
 TEST_CASE("Dense automation chases up to but excluding the seek sample", "[daw]") {
     std::vector<SequenceNode::Event> events;
     events.push_back({ 0, MidiMessage::noteOn(1, 54, (uint8) 91) });

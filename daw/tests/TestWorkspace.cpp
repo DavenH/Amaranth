@@ -667,6 +667,75 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(session.revision() == before);
         editor().mouseUp(move);
     };
+    SECTION("An armed touch replaces only the played span and previews before one linked commit") {
+        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+        auto& roll = editor();
+        AutomationRecorder* fader = nullptr;
+        for (auto* child : roll.getChildren()) {
+            if (auto* candidate = dynamic_cast<AutomationRecorder*>(child)) {
+                fader = candidate;
+            }
+        }
+        REQUIRE(fader != nullptr);
+        const auto down = pointer(*fader, { 24.f, 48.f });
+        const auto low = down.withNewPosition(Point<float> { 24.f, (float) fader->getHeight() - 14.f });
+        const int before = session.revision();
+        session.audio().seek(0.5, true);
+        fader->mouseDown(down);
+        fader->mouseUp(down);
+        REQUIRE(session.revision() == before);
+        REQUIRE(window.keyPressed(KeyPress('R')));
+        const auto snap = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
+        const auto original = snap();
+        fader->mouseDown(down);
+        // Timer ticks between mouse events must not create a staircase.
+        session.audio().position = 0.65;
+        MessageManager::getInstance()->runDispatchLoopUntil(55);
+        REQUIRE(fader->preview().size() == 1);
+        session.audio().position = 1.5;
+        fader->mouseDrag(low);
+        REQUIRE(fader->preview().size() == 2);
+        REQUIRE(session.revision() == before);
+        const auto during = snap();
+        const auto grid = roll.controlGrid();
+        const auto pixel = grid.getRelativePoint(0.25f, 0.5f).roundToInt();
+        REQUIRE(during.getPixelAt(pixel.x, pixel.y) != original.getPixelAt(pixel.x, pixel.y));
+        session.audio().position = 2.;
+        fader->mouseUp(low);
+        REQUIRE(fader->preview().empty());
+        REQUIRE(session.revision() == before + 1);
+        REQUIRE(a["cc"].size() == b["cc"].size());
+        const auto result = phrase(a, 120.).controls;
+        REQUIRE(AutomationTake::valueAt(result, 0.25) > 115);
+        REQUIRE(AutomationTake::valueAt(result, 0.75) < 10);
+        REQUIRE(std::abs(AutomationTake::valueAt(result, 0.5) - 63) <= 2);
+        REQUIRE(AutomationTake::valueAt(result, 1.5) == 108);
+        REQUIRE(AutomationTake::valueAt(phrase(b, 120.).controls, 0.25) > 115);
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE((int) a["cc"][0]["value"] == 20);
+        REQUIRE((int) b["cc"][0]["value"] == 20);
+        fader->mouseDown(down);
+        session.audio().position = 2.5;
+        fader->mouseDrag(low);
+        session.audio().seek(0., true);
+        fader->mouseUp(down);
+        REQUIRE(fader->preview().empty());
+        REQUIRE(AutomationTake::valueAt(phrase(a, 120.).controls, 0.5) == 20);
+        REQUIRE(AutomationTake::valueAt(phrase(a, 120.).controls, 1.25) < 10);
+        session.audio().seek(1., false);
+        fader->mouseDown(down);
+        REQUIRE(fader->preview().empty());
+        run(object({ { "type", "moveClip" }, { "clipId", "a" }, { "startBeat", 12. } }));
+        session.audio().seek(13., true);
+        fader->mouseDown(down);
+        REQUIRE(fader->preview().size() == 1);
+        REQUIRE(fader->preview().front().timeSeconds == 0.5);
+        const int moved = session.revision();
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+        fader->mouseUp(low);
+        REQUIRE(session.revision() == moved);
+    }
     SECTION("Automation guides mark sixteenths and controller levels more softly than beats and centre") {
         run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
         const auto grid = editor().controlGrid();

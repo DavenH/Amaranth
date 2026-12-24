@@ -31,7 +31,8 @@ constexpr Glyph glyphs[] {
     { "Previous mixer channels", "M14 3 L6 10 L14 17 M6 10 H17" },
     { "Next mixer channels", "M6 3 L14 10 L6 17 M3 10 H14" },
     { "Snap to sixteenths", "M3 3 V11 A7 7 0 0 0 17 11 V3 H13 V11 A3 3 0 0 1 7 11 V3 Z M3 7 H7 M13 7 H17" },
-    { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" }
+    { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" },
+    { "Arm automation (R)", "M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 Z", true }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 
@@ -66,7 +67,7 @@ void IconButton::show(Icon icon) {
 void IconButton::paintButton(Graphics& g, bool over, bool down) {
     const bool active = getToggleState();
     if (active || over || down) {
-        g.setColour(active ? Palette::areaSelection : down ? Palette::strongBorder : Palette::raisedSurface);
+        g.setColour(active ? findColour(buttonOnColourId) : down ? Palette::strongBorder : Palette::raisedSurface);
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));

@@ -103,8 +103,20 @@ remove it. Shift-drag to box select points, then press Delete or Backspace.
 Hover over a sloping segment to highlight it. Drag up or down to bend the
 curve while keeping its endpoints fixed. Click to insert a point.
 
-Drawing in a gap creates an automation clip in the free part of
-that range. Opening older projects separates embedded CC data into independent
+To record, select an automation clip and press **R** or click the red
+circle above the fader. Start playback and drag the fader while the playhead
+is inside the clip. Only the selected controller is overridden. The red line
+in both views previews the take. Release to commit one undoable edit, or
+press Escape while dragging to cancel. Stopping, seeking, wrapping the loop
+or reaching the clip end finishes the pass. Touch again to start another.
+Linked copies share the take. Use Make Unique first to edit one placement.
+
+Recorded points connect linearly, with redundant samples removed within
+one CC unit. The original curve resumes just beyond the touched interval.
+The fader follows playback when untouched. Changing clips disarms recording.
+
+Drawing in a gap in a MIDI clip creates an automation clip in the free part
+of that range. Opening older projects separates embedded CC data into independent
 clips for each placement and controller. Use Save As to keep the original.
 
 Pinch horizontally to zoom in time. In the piano roll, pinch vertically or

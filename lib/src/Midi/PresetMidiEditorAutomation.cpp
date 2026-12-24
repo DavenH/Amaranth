@@ -1,5 +1,6 @@
 #include "Midi/PresetMidiEditor.h"
 #include "Midi/ControlCurve.h"
+#include "Midi/CanvasChromePalette.h"
 
 namespace Amaranth {
 
@@ -132,6 +133,32 @@ void PresetMidiEditor::updateControlBox(Point<float> position) {
         }
     }
     repaint();
+}
+
+void PresetMidiEditor::paintRecording(Graphics& g, const std::vector<PresetMidiControl>& points) {
+    if (points.empty()) {
+        trace = {};
+        return;
+    }
+    const auto grid = controlGrid(points.front().controller);
+    const auto first = controlPosition(points.front());
+    const float right = xForTime(jmax(cursorPosition(), points.back().timeSeconds));
+    Graphics::ScopedSaveState clip(g);
+    if (!g.reduceClipRegion(grid.getSmallestIntegerContainer())) {
+        return;
+    }
+    {
+        Graphics::ScopedSaveState span(g);
+        g.reduceClipRegion(Rectangle<float>(first.x, grid.getY(), right - first.x, grid.getHeight())
+                .getSmallestIntegerContainer());
+        g.fillAll(CanvasChromePalette::dockSurface);
+        paintLaneGrid(g, grid, Lane::Automation);
+        g.setColour(CanvasChromePalette::destructive.withAlpha(0.07f));
+        g.fillRect(grid);
+    }
+    trace.paint(g, points, grid, Range<double>::withStartAndLength(timeOffset(), visibleDuration()), true);
+    const auto last = controlPosition(points.back());
+    g.drawLine({ last, last.withX(right) }, 1.6f);
 }
 
 }

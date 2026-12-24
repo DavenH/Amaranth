@@ -33,6 +33,7 @@ public:
     double sampleRate() const { return rate; }
     int blockSize() const { return block; }
 
+    std::atomic<juce::uint64> transportPass { 0 };
     std::atomic<double> position { 0 };
     std::atomic<bool> playing { false };
     juce::StringArray errors;

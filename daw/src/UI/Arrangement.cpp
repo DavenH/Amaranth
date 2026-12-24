@@ -343,9 +343,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     if (laneOf(clip) >= 0) {
         g.setColour(selected ? Palette::text : related ? Palette::selectionOutline : Palette::border);
         g.drawRoundedRectangle(area.toFloat().reduced(0.75f), 4, selected ? 1.5f : 1.f);
-        if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
-            Amaranth::MidiPatternMiniMap::paintControls(g, it->second.phrase, area.reduced(4, 4).toFloat(), laneOf(clip));
-        }
+        paintAutomationPreview(g, clip, area.reduced(4));
         if (!linked) {
             return;
         }

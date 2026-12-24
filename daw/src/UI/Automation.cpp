@@ -6,6 +6,36 @@ using namespace juce;
 using Control = Amaranth::PresetMidiControl;
 using Region = Amaranth::PresetMidiEditor::ControlRegion;
 
+void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
+    const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(left));
+    const auto it = previews.find(clip["id"]);
+    if (visible.isEmpty() || bounds.getWidth() <= 2 || it == previews.end()) {
+        return;
+    }
+    auto& preview = it->second;
+    const auto relative = bounds - visible.getPosition();
+    if (preview.imageBounds != relative || preview.automationImage.getBounds() != visible.withZeroOrigin()) {
+        preview.imageBounds = relative;
+        preview.automationImage = Image(Image::ARGB, visible.getWidth(), visible.getHeight(), true);
+        Graphics layer(preview.automationImage);
+        Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip));
+    }
+    g.drawImageAt(preview.automationImage, visible.getX(), visible.getY());
+    const auto& take = recorder.preview();
+    if (clip != boundClip || take.empty()) {
+        return;
+    }
+    const double perPixel = preview.phrase.durationSeconds / bounds.getWidth();
+    const double from = (visible.getX() - bounds.getX()) * perPixel;
+    const auto seconds = Range<double>::withStartAndLength(from, visible.getWidth() * perPixel);
+    Graphics::ScopedSaveState clipTrace(g);
+    g.reduceClipRegion(visible);
+    g.setColour(Palette::border);
+    g.fillRect(visible.toFloat().withX((float) (bounds.getX() + take.front().timeSeconds / perPixel))
+            .withRight((float) (bounds.getX() + take.back().timeSeconds / perPixel)));
+    trace.paint(g, take, visible.toFloat(), seconds, false);
+}
+
 void Workspace::refreshAutomation(bool force) {
     const double start = boundClip["startBeat"];
     const auto window = Range<double>::withStartAndLength(start, boundLength);
@@ -23,6 +53,10 @@ void Workspace::refreshAutomation(bool force) {
     }
     if (!force && sources == automation) {
         return;
+    }
+    if (lane >= 0) {
+        recorder.bind(boundClip);
+        trace = {};
     }
     automation = std::move(sources);
     owners.clear();
