@@ -39,9 +39,9 @@ already ordered playback events to absolute times. `RealtimeMidiEventQueue`
 owns cancellation generations, and `RealtimeGraphRenderer` owns sample-offset
 execution. The app's `StandaloneAudioEngine` only translates clock time into
 the queue API. No layer repeats the note scheduling or cancellation policy.
-The queue capacity rises to 2048 to hold the codec's maximum 512 notes
-(1024 note events) and 512 controls. Generation-based filtering scans future
-events only after cancellation, rather than every audio callback. A future
+The queue holds 2,048 events. The pattern library now budgets two events per
+note and one per stored control, with at most 512 controls. Generation-based
+filtering scans future events only after cancellation. A future
 keyboard panel extraction should move layout and recording into collaborators;
 that is separate from the timestamp scheduling boundary here.
 

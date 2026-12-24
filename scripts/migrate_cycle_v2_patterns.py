@@ -87,7 +87,7 @@ def main():
     PATTERNS.mkdir(parents=True, exist_ok=True)
     keep = {entry["id"] for entry in available}
     for path in PATTERNS.glob("factory-*.cyclepattern"):
-        if path.stem not in keep:
+        if path.stem not in keep and not path.stem.startswith("factory-midi-"):
             path.unlink()
     for entry in available:
         path = PATTERNS / (entry["id"] + ".cyclepattern")

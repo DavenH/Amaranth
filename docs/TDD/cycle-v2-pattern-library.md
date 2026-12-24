@@ -2,6 +2,20 @@
 
 Status: Complete
 
+## MIDI compositions
+
+The Patterns browser also offers the 15 nonempty performances from
+`content/midi` under stable `factory-midi-<stem>` IDs. They are independent
+of the six basic templates and need no preset references. Bellissimo contains
+only tempo and meter. Each performance keeps its original tempo, notes and CC
+points on the pattern's single channel. The format does not store program
+changes or pitch bends.
+
+Happy Arp has 828 notes and 108 CC points. The codec, recorder and editor
+count two events per note and one per stored control against a shared limit
+of 2,048, retaining the 512-control limit. The playback scheduler still checks
+the expanded event count after CC interpolation. Queue capacity is unchanged.
+
 ## Sidebar cohesion and guide hover follow-up
 
 Before this slice, the 272 px Patterns sidebar painted each 88 px row almost

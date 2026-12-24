@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "factory-midi-ancholite",
+  "name": "Ancholite",
+  "tag": "Pad",
+  "tags": ["Pad", "Chords", "Sustained"],
+  "sequence": {
+    "durationSeconds": 14.1176470588,
+    "tempoBpm": 136,
+    "notes": [
+      {"pitch": 62, "velocity": 110, "startSeconds": 0.0, "durationSeconds": 3.5294117647},
+      {"pitch": 64, "velocity": 110, "startSeconds": 0.0, "durationSeconds": 3.5294117647},
+      {"pitch": 57, "velocity": 100, "startSeconds": 0.0, "durationSeconds": 3.5294117647},
+      {"pitch": 50, "velocity": 100, "startSeconds": 0.0, "durationSeconds": 3.5294117647},
+      {"pitch": 38, "velocity": 100, "startSeconds": 0.0, "durationSeconds": 3.5294117647},
+      {"pitch": 57, "velocity": 100, "startSeconds": 3.5294117647, "durationSeconds": 3.5294117647},
+      {"pitch": 45, "velocity": 100, "startSeconds": 3.5294117647, "durationSeconds": 3.5294117647},
+      {"pitch": 64, "velocity": 100, "startSeconds": 3.5294117647, "durationSeconds": 3.5294117647},
+      {"pitch": 74, "velocity": 100, "startSeconds": 3.5294117647, "durationSeconds": 3.5294117647},
+      {"pitch": 53, "velocity": 100, "startSeconds": 7.0588235294, "durationSeconds": 3.5294117647000007},
+      {"pitch": 60, "velocity": 100, "startSeconds": 7.0588235294, "durationSeconds": 3.5294117647000007},
+      {"pitch": 41, "velocity": 100, "startSeconds": 7.0588235294, "durationSeconds": 3.5294117647000007},
+      {"pitch": 71, "velocity": 100, "startSeconds": 7.0588235294, "durationSeconds": 3.5294117647000007},
+      {"pitch": 60, "velocity": 100, "startSeconds": 10.5882352941, "durationSeconds": 3.529411764699999},
+      {"pitch": 43, "velocity": 100, "startSeconds": 10.5882352941, "durationSeconds": 3.529411764699999},
+      {"pitch": 55, "velocity": 100, "startSeconds": 10.5882352941, "durationSeconds": 3.529411764699999},
+      {"pitch": 72, "velocity": 100, "startSeconds": 10.5882352941, "durationSeconds": 3.529411764699999}
+    ],
+    "controls": []
+  }
+}

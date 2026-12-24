@@ -411,7 +411,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         repaint();
         return;
     }
-    if (event.mods.isRightButtonDown()) {
+    if (event.mods.isRightButtonDown() || !sequence.canAddNote()) {
         return;
     }
     const double duration = lastEditedNote.has_value() ? lastEditedNote->durationSeconds : gridStep();
@@ -528,6 +528,9 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
                 return control.controller == controller && control.timeSeconds == time;
             });
     if (existing == sequence.controls.end()) {
+        if (!sequence.canAddControl()) {
+            return;
+        }
         sequence.controls.push_back({ controller, value, time });
         selectedControl = (int) sequence.controls.size() - 1;
     } else {
