@@ -49,6 +49,7 @@ private:
     static juce::Image makeTexture();
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
+    void updateTransport();
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
     void simple(const juce::String& op);
@@ -125,6 +126,7 @@ private:
     juce::String scan;
     juce::StringArray activity;
     juce::uint32 expires = 0;
+    double displayBeat = 0.;
     double firstBeat = 0;
     double span = 96;
     double dragValue = 0;
@@ -214,6 +216,7 @@ private:
     static constexpr int bar = ruler;
     static constexpr int stripWidth = 76;
     static constexpr int mixerTracks = 3;
+    std::array<std::array<float, 2>, mixerTracks + 1> meterPeaks {};
     static constexpr double defaultSplit = 0.41;
     static constexpr int splitHeight = 8;
     static constexpr int minTracks = 218;

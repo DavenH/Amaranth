@@ -189,6 +189,8 @@ private:
     std::vector<ControlRegion> controlRegions;
     MidiPatternMiniMap::RecordingTrace trace;
     juce::Image controlLayer;
+    juce::Image controlDot;
+    juce::Image selectedDot;
     float controlScale = 0.f;
     bool automationOnly = false;
     bool showVelocity = true;

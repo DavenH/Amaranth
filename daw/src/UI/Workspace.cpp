@@ -142,6 +142,7 @@ bool Workspace::snapshot(const File& path) {
     if (!path.hasFileExtension("png")) {
         return false;
     }
+    updateTransport();
     auto image = createComponentSnapshot(getLocalBounds());
     TemporaryFile temp(path);
     {
@@ -154,6 +155,7 @@ bool Workspace::snapshot(const File& path) {
 }
 
 void Workspace::handleAsyncUpdate() {
+    displayBeat = session.audio().position;
     const auto root = session.project();
     if (displayedProject != root) {
         displayedProject = root;
@@ -276,7 +278,7 @@ void Workspace::bindRoll(Tree clip) {
     auto sequence = phrase(clip, boundTempo);
     sequence.controls.clear();
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
-            [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, 0.0, true);
+            [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, cursor().value_or(0.), true);
     roll->setNoteColour(Palette::note);
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
@@ -380,7 +382,7 @@ void Workspace::paint(Graphics& g) {
     g.fillAll(Palette::canvasBackground);
     g.setColour(Palette::surface);
     g.fillRect(0, 0, getWidth(), header);
-    const int steps = (int) (session.audio().position.load() * 4);
+    const int steps = (int) (displayBeat * 4);
     const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
     g.setColour(Palette::insetBackground);
     g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
@@ -390,12 +392,12 @@ void Workspace::paint(Graphics& g) {
     g.setFont(FontOptions(13.f));
     g.setColour(Palette::text);
     g.drawText("4/4", tempo.getRight(), 0, 36, header, Justification::centred);
-    if (!timeline.isEmpty()) {
+    if (g.clipRegionIntersects(timeline)) {
         paintTimeline(g);
     }
     g.setColour(Palette::surface);
     g.fillRect(rail);
-    if (!mixer.isEmpty()) {
+    if (g.clipRegionIntersects(mixer)) {
         paintMixer(g);
     }
 }
@@ -441,6 +443,7 @@ void Workspace::paintOverChildren(Graphics& g) {
 void Workspace::timerCallback() {
     if (Time::getMillisecondCounter() >= expires && message.isNotEmpty()) {
         message.clear();
+        repaint();
     }
     if (job.isNotEmpty() || scan.isNotEmpty()) {
         const bool exporting = job.isNotEmpty();
@@ -472,8 +475,33 @@ void Workspace::timerCallback() {
             }
         }
     }
-    play.show(session.audio().playing ? Icon::Pause : Icon::Play);
-    repaint();
+    updateTransport();
+}
+
+void Workspace::updateTransport() {
+    auto& audio = session.audio();
+    play.show(audio.playing ? Icon::Pause : Icon::Play);
+    const double beat = audio.position;
+    if ((int) (displayBeat * 4) != (int) (beat * 4)) {
+        repaint(loop.getRight() + 14, 0, 130, header);
+    }
+    if (!recorder.preview().empty()) {
+        repaint(timeline);
+    } else if (!timeline.isEmpty() && xAt(beat) != xAt(displayBeat)) {
+        for (auto x : { xAt(displayBeat), xAt(beat) }) {
+            repaint(timeline.getIntersection({ x - 6, header, 13, timeline.getHeight() }));
+        }
+    }
+    displayBeat = beat;
+    // Audition and plugin tails can move meters while transport is stopped.
+    for (size_t i = 0; i < strips.size(); ++i) {
+        const auto id = strips[i].first["id"].toString();
+        const std::array<float, 2> peaks { audio.peak(id, 0), audio.peak(id, 1) };
+        if (meterPeaks[i] != peaks) {
+            meterPeaks[i] = peaks;
+            repaint(strips[i].second);
+        }
+    }
 }
 
 }

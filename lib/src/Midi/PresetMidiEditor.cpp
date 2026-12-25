@@ -218,11 +218,20 @@ void PresetMidiEditor::configureControllers(std::vector<int> mappedControllers) 
 void PresetMidiEditor::timerCallback() {
     const auto position = playbackTime ? playbackTime() : std::optional<double> {};
     if (position.has_value()) {
+        const double previous = cursorSeconds;
         cursorSeconds = jlimit(0.0, sequence.durationSeconds, *position);
-        if (!draggingPlayback && !fixedClip) {
-            revealPlaybackCursor(cursorSeconds);
+        if (!fixedClip) {
+            if (!draggingPlayback) {
+                revealPlaybackCursor(cursorSeconds);
+            }
+            repaint();
+        } else if (recordingPreview && !recordingPreview().empty()) {
+            repaint();
+        } else if (previous != cursorSeconds) {
+            for (auto time : { previous, cursorSeconds }) {
+                repaint(roundToInt(xForTime(time)) - 5, 0, 11, getHeight());
+            }
         }
-        repaint();
     } else if (wasPlaybackActive) {
         repaint();
     }
@@ -408,7 +417,10 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDown(const MouseEvent& event) {
-    controlLayer = {};
+    if (!event.mods.isShiftDown() || !onRemoveControls || hoveredSegment || hoveredControl >= 0
+            || selectedControl >= 0 || controllerAt(event.position) < 0) {
+        controlLayer = {};
+    }
     if (isShowing()) {
         grabKeyboardFocus();
     }
@@ -609,7 +621,9 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseUp(const MouseEvent&) {
-    controlLayer = {};
+    if (!controlBox) {
+        controlLayer = {};
+    }
     controlBox.reset();
     if (activeSegment) {
         finishSegment();

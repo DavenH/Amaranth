@@ -681,6 +681,24 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         roll.setLaneVisibility(false, true);
         REQUIRE(peak() == withVelocity);
     }
+    SECTION("Shift-drag highlights the cached handles and Escape restores the lane") {
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto handle = grid.getRelativePoint(0.125f, 107.f / 127.f).roundToInt();
+        auto colour = [&] {
+            return roll.createComponentSnapshot(roll.getLocalBounds()).getPixelAt(handle.x, handle.y);
+        };
+        const auto before = colour();
+        auto down = pointer(roll, grid.getRelativePoint(0.05f, 0.7f), ModifierKeys::shiftModifier);
+        auto move = down.withNewPosition(grid.getRelativePoint(0.2f, 0.95f));
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        REQUIRE(colour() != before);
+        roll.mouseUp(move);
+        REQUIRE(colour() == Colours::white);
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        REQUIRE(colour() == before);
+    }
     SECTION("An armed touch replaces only the played span and detaches the recorded copy in one commit") {
         run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
         auto& roll = editor();

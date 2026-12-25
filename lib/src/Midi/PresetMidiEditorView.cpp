@@ -229,7 +229,9 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
     const auto grid = noteGrid();
     Graphics::ScopedSaveState keys(graphics);
     const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - 2.f, grid.getHeight());
-    graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer());
+    if (!graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer())) {
+        return;
+    }
     graphics.setColour(CanvasChromePalette::restingControlSurface);
     graphics.fillRect(keyboard);
     auto colours = performanceKeys;
@@ -296,14 +298,14 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     // Draw edges after every fill so a later, longer note cannot hide a shorter one.
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, 1.5f);
-        if (bar.intersects(grid)) {
+        if (graphics.clipRegionIntersects(bar.getSmallestIntegerContainer())) {
             graphics.setColour(noteColour.withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
             graphics.fillRoundedRectangle(bar, 2.f);
         }
     }
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, 1.5f);
-        if (!bar.intersects(grid)) {
+        if (!graphics.clipRegionIntersects(bar.expanded(1.f).getSmallestIntegerContainer())) {
             continue;
         }
         const float x = bar.getX();
@@ -394,10 +396,46 @@ void PresetMidiEditor::paintLaneLabel(Graphics& graphics, Rectangle<float> grid,
             Justification::topRight);
 }
 
+namespace {
+
+Image controlMarker(float scale, bool selected) {
+    const int size = roundToInt(10.f * scale);
+    Image image(Image::ARGB, size, size, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(scale));
+    if (selected) {
+        g.setColour(CanvasChromePalette::focus);
+        g.fillEllipse(0.5f, 0.5f, 9.f, 9.f);
+    }
+    g.setColour(selected ? Colours::white : CanvasChromePalette::patternAutomation);
+    g.fillEllipse(2.5f, 2.5f, 5.f, 5.f);
+    g.setColour(CanvasChromePalette::dockSurface);
+    g.drawEllipse(2.5f, 2.5f, 5.f, 5.f, 0.75f);
+    return image;
+}
+
+void drawMarker(Graphics& g, const Image& image, Point<float> point, float scale) {
+    const auto pixel = (point * scale).roundToInt();
+    g.setOpacity(1.f);
+    g.drawImageTransformed(image, AffineTransform::translation((float) (pixel.x - image.getWidth() / 2),
+            (float) (pixel.y - image.getHeight() / 2)).scaled(1.f / scale));
+}
+
+}
+
 void PresetMidiEditor::paintModulation(Graphics& graphics) {
     Graphics::ScopedSaveState saveState(graphics);
     const auto area = automationBounds();
-    graphics.reduceClipRegion(area.withX(0.f).withRight((float) getWidth()).getSmallestIntegerContainer());
+    if (!graphics.reduceClipRegion(area.withX(0.f).withRight((float) getWidth()).getSmallestIntegerContainer())) {
+        return;
+    }
+    const float scale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
+    if (scale != controlScale) {
+        controlScale = scale;
+        controlLayer = {};
+        controlDot = controlMarker(scale, false);
+        selectedDot = controlMarker(scale, true);
+    }
     const auto drawLanes = [&](Graphics& target) {
         for (const int controller : controllers) {
             paintModulationLane(target, controller);
@@ -405,10 +443,8 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
     };
     // The timer moves the cursor over an unchanged set of curves. Rasterise
     // those once per edit or viewport, at the display's actual pixel scale.
-    if (onControlEdit && !activeSegment && activeControl < 0 && !controlBox && !area.isEmpty()) {
-        const float scale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
-        if (controlLayer.isNull() || scale != controlScale) {
-            controlScale = scale;
+    if (onControlEdit && !activeSegment && activeControl < 0 && !area.isEmpty()) {
+        if (controlLayer.isNull()) {
             controlLayer = Image(Image::RGB, roundToInt(getWidth() * scale),
                     jmax(1, roundToInt(area.getHeight() * scale)), true);
             Graphics layer(controlLayer);
@@ -420,6 +456,22 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
         graphics.drawImageTransformed(controlLayer, AffineTransform::scale(1.f / scale).translated(0.f, area.getY()));
     } else {
         drawLanes(graphics);
+    }
+    // The box changes the selection only. Keep the grid, curve and unselected
+    // handles cached and draw one highlight per occupied display pixel.
+    if (!boxedControls.empty()) {
+        Graphics::ScopedSaveState clip(graphics);
+        graphics.reduceClipRegion(area.getSmallestIntegerContainer());
+        Point<int> previous(-1, -1);
+        for (const int index : boxedControls) {
+            const auto point = controlPosition(sequence.controls[(size_t) index]);
+            const auto pixel = (point * scale).roundToInt();
+            if (pixel != previous && graphics.clipRegionIntersects({ roundToInt(point.x) - 5,
+                    roundToInt(point.y) - 5, 11, 11 })) {
+                drawMarker(graphics, selectedDot, point, scale);
+                previous = pixel;
+            }
+        }
     }
     if (recordingPreview) {
         paintRecording(graphics, recordingPreview());
@@ -504,9 +556,8 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             continue;
         }
         const auto [x, y] = controlPosition(control);
-        if (boxedControls.count((int) index)) {
-            graphics.setColour(CanvasChromePalette::focus);
-            graphics.fillEllipse(x - 4.5f, y - 4.5f, 9.f, 9.f);
+        if (!grid.expanded(7.f).contains(x, y)) {
+            continue;
         }
         if ((int) index == hoveredControl || (int) index == activeControl) {
             graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.28f));
@@ -514,8 +565,11 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             graphics.setColour(CanvasChromePalette::text);
             graphics.drawEllipse(x - 5.f, y - 5.f, 10.f, 10.f, 1.f);
         }
-        graphics.setColour(boxedControls.count((int) index) || (int) index == selectedControl || (int) index == hoveredControl
-                ? Colours::white : CanvasChromePalette::patternAutomation);
+        if ((int) index != selectedControl && (int) index != hoveredControl) {
+            drawMarker(graphics, controlDot, { x, y }, controlScale);
+            continue;
+        }
+        graphics.setColour(Colours::white);
         graphics.fillEllipse(x - 2.5f, y - 2.5f, 5.f, 5.f);
         graphics.setColour(CanvasChromePalette::dockSurface);
         graphics.drawEllipse(x - 2.5f, y - 2.5f, 5.f, 5.f, 0.75f);
@@ -524,7 +578,7 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
 }
 
 void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {
-    const double position = cursorPosition();
+    const double position = fixedClip ? cursorSeconds : cursorPosition();
     const float x = xForTime(position);
     if (x >= noteGrid().getX() && x <= noteGrid().getRight()) {
         graphics.setColour(CanvasChromePalette::navigationAccent.withAlpha(0.92f));
