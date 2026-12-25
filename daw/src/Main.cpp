@@ -8,7 +8,7 @@ using namespace juce;
 class MainWindow final : public DocumentWindow, private MenuBarModel {
 public:
     explicit MainWindow(Session& session) :
-            DocumentWindow("Amaranth DAW", Palette::canvasBackground, allButtons) {
+            DocumentWindow(ProjectInfo::projectName, Palette::canvasBackground, allButtons) {
         setUsingNativeTitleBar(true);
         setWantsKeyboardFocus(false);
         setResizable(true, false);
@@ -46,7 +46,7 @@ private:
 
 class Application final : public JUCEApplication {
 public:
-    const String getApplicationName() override { return "Amaranth DAW"; }
+    const String getApplicationName() override { return ProjectInfo::projectName; }
     const String getApplicationVersion() override { return "1.0"; }
 
     void initialise(const String&) override {

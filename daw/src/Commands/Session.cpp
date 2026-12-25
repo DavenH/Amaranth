@@ -250,7 +250,7 @@ var Session::dispatch(const var& command) {
 var Session::execute(const var& command) {
     const auto op = action(command);
     if (op == "ping" || op == "quit") {
-        return "Amaranth DAW";
+        return "Strata";
     }
     if (op.startsWith("inspect") || op == "readMeters" || op == "capabilities" || op == "listPlugins") {
         return inspect(command);

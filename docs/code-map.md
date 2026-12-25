@@ -24,7 +24,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `README.md` — Product overview, dependency setup, builds, tests, and packaging entry point.
 - `AGENTS.md` — Compact always-loaded agent router; keep detailed or conditional guidance elsewhere.
 
-## DAW
+## Strata (DAW)
 
 - `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated plugin discovery and editor ownership.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — MIDI CC touch recording, reduction and curve splicing.

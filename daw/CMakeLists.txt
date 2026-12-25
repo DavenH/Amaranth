@@ -2,7 +2,7 @@ get_filename_component(DAW_JUCE_ROOT "${JUCE_MODULES_DIR}" DIRECTORY)
 add_subdirectory("${DAW_JUCE_ROOT}" juce EXCLUDE_FROM_ALL)
 
 juce_add_gui_app(AmaranthDaw
-    PRODUCT_NAME "Amaranth DAW"
+    PRODUCT_NAME "Strata"
     COMPANY_NAME Amaranth
     BUNDLE_ID com.amaranth.daw
     PLUGINHOST_AU ${APPLE})
