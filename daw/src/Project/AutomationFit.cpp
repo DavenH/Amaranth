@@ -53,77 +53,140 @@ double initialSlope(double delta, double bend) {
     return bend == 0. ? delta : delta * bend / std::expm1(bend);
 }
 
+// Turns are mandatory anchors. Between anchors the integer CC value can
+// change at most 127 times. On a flat stretch a monotone fit has its worst
+// error at one end, but every interior knot remains a possible route vertex.
+struct Interval {
+    const Point* left;
+    double logSlope;
+};
+
+struct Witness {
+    double time = 0.;
+    double level = 0.;
+};
+
 struct Error {
     double low = 0.;
     double high = 0.;
+    Witness below;
+    Witness above;
 
-    void include(double difference) {
-        low = jmin(low, difference);
-        high = jmax(high, difference);
+    void include(Witness point, double difference) {
+        if (difference < low) {
+            low = difference;
+            below = point;
+        }
+        if (difference > high) {
+            high = difference;
+            above = point;
+        }
     }
 
     double peak() const { return jmax(high, -low); }
 };
 
-// On each original interval both derivatives are exponentials, so they
-// coincide at most once unless parallel. Check that interior extremum too.
-Error measure(const Point* first, const Point* last, double bend, double tolerance) {
-    const double span = last->beat - first->beat;
-    const double delta = last->value - first->value;
-    const double slope = initialSlope(delta, bend);
-    Error error;
-    for (auto p = first; p < last; ++p) {
-        const double t = (p->beat - first->beat) / span;
-        const double width = (p[1].beat - p->beat) / span;
-        const auto difference = [&](double u) {
-            return first->value + delta * Curve::fraction(t + u * width, bend)
-                    - p->value - (p[1].value - p->value) * Curve::fraction(u, p->curve);
-        };
-        error.include(difference(0.));
-        const double rate = bend * width - p->curve;
-        const double oldSlope = initialSlope(p[1].value - p->value, p->curve);
-        if (rate != 0. && slope * oldSlope > 0.) {
-            const double u = (std::log(oldSlope / (slope * width)) - bend * t) / rate;
-            if (u > 0. && u < 1.) {
-                error.include(difference(u));
-            }
-        }
-        if (error.low < -tolerance && error.high > tolerance) {
-            break;
-        }
-    }
-    return error;
-}
-
 struct Segment {
-    double error;
-    double bend;
+    double error = std::numeric_limits<double>::infinity();
+    double bend = 0.;
 };
 
-Segment bestSegment(const Point* first, const Point* last, double tolerance) {
-    Segment best { std::numeric_limits<double>::infinity(), 0. };
-    double low = -Curve::limit;
-    double high = Curve::limit;
-    // Increasing bend lowers every interior value of a rise, and raises
-    // every interior value of a fall. Balance the two signed extremes.
-    for (int step = 0; step < 32; ++step) {
-        const double bend = (low + high) * 0.5;
-        const auto error = measure(first, last, bend, tolerance);
-        if (error.peak() < best.error) {
-            best = { error.peak(), bend };
-        }
-        if (first->value == last->value || (error.low < -tolerance && error.high > tolerance)
-                || std::abs(error.high + error.low) < 1.e-10) {
-            break;
-        }
-        if ((error.high + error.low) * (last->value - first->value) > 0.) {
-            low = bend;
-        } else {
-            high = bend;
+class Run {
+    using Iterator = std::vector<Interval>::const_iterator;
+
+public:
+    Run(const Point* points, size_t end) {
+        for (size_t i = 0; i < end; ++i) {
+            const auto& a = points[i];
+            const auto& b = points[i + 1];
+            if (a.value != b.value) {
+                const double slope = initialSlope(b.value - a.value, a.curve);
+                edges.push_back({ &a, std::log(std::abs(slope)) - std::log(b.beat - a.beat) });
+            }
         }
     }
-    return best;
-}
+
+    Segment fit(const Point* first, const Point* last, double limit) const {
+        const double delta = last->value - first->value;
+        if (delta == 0.) {
+            return { 0., 0. };
+        }
+        const auto begin = std::lower_bound(edges.begin(), edges.end(), first,
+                [](const Interval& edge, const Point* p) { return edge.left < p; });
+        Segment best;
+        double low = -Curve::limit;
+        double high = Curve::limit;
+
+        Error previous;
+        for (int step = 0; step < 32; ++step) {
+            const double bend = (low + high) * 0.5;
+            const auto error = measure(begin, first, last, bend, limit, previous);
+            // One violation rules out this bend and every bend further
+            // in that direction. Only a complete scan can improve the fit.
+            if (error.peak() <= limit && error.peak() < best.error) {
+                best = { error.peak(), bend };
+                limit = best.error;
+            }
+            if ((error.low < -limit && error.high > limit) || std::abs(error.high + error.low) < 1.e-10) {
+                break;
+            }
+            if ((error.high + error.low) * delta > 0.) {
+                low = bend;
+            } else {
+                high = bend;
+            }
+        }
+        return best;
+    }
+
+private:
+    Error measure(Iterator begin, const Point* first, const Point* last, double bend,
+            double limit, Error& previous) const {
+        const double span = last->beat - first->beat;
+        const double delta = last->value - first->value;
+        Error error;
+        const auto check = [&](Witness point) {
+            error.include(point, first->value + delta * Curve::fraction(point.time, bend) - point.level);
+        };
+        // A single known violation is sufficient to discard half the
+        // bend range. Recheck the last two extrema before scanning.
+        if (previous.high > 0.) {
+            check(previous.above);
+        }
+        if (previous.low < 0.) {
+            check(previous.below);
+        }
+        if (error.peak() > limit) {
+            return error;
+        }
+        const double logSlope = std::log(std::abs(initialSlope(delta, bend))) - std::log(span);
+        for (auto it = begin; it != edges.end() && it->left < last; ++it) {
+            const auto* p = it->left;
+            const double t = (p->beat - first->beat) / span;
+            const double width = (p[1].beat - p->beat) / span;
+            if (it == begin || std::prev(it)->left + 1 != p) {
+                check({ t, (double) p->value });
+            }
+            check({ (p[1].beat - first->beat) / span, (double) p[1].value });
+            // Both log derivatives are affine. Test their intersection too.
+            const double rate = bend * width - p->curve;
+            if (rate != 0.) {
+                const double u = (it->logSlope - logSlope - bend * t) / rate;
+                if (u > 0. && u < 1.) {
+                    check({ t + u * width, p->value
+                            + (p[1].value - p->value) * Curve::fraction(u, p->curve) });
+                }
+            }
+            if (error.low < -limit && error.high > limit) {
+                break;
+            }
+        }
+        previous = error;
+        return error;
+    }
+
+    std::vector<Interval> edges;
+};
 
 struct Route {
     size_t count;
@@ -132,36 +195,28 @@ struct Route {
     double peak;
 };
 
-// A single exponential is monotone. Once a suffix has both a rise and
-// a fall beyond the tolerance bands, no earlier start can cover it either.
-bool bestRoute(const Point* points, std::vector<Route>& routes, size_t end, double tolerance,
+bool bestRoute(const Run& run, const Point* points, std::vector<Route>& routes, size_t end, double tolerance,
         const std::function<bool()>& cancelled) {
     const auto& previous = routes[end - 1];
     auto& best = routes[end];
     best = { previous.count + 1, end - 1, points[end - 1].curve, previous.peak };
-    double minValue = points[end].value;
-    double maxValue = minValue;
-    bool rising = true;
-    bool falling = true;
-    for (size_t i = end; i-- > 0;) {
+    if (end > 1) {
+        const auto direct = run.fit(points, points + end, tolerance);
+        if (direct.error <= tolerance) {
+            best = { 1, 0, direct.bend, direct.error };
+            return true;
+        }
+    }
+    for (size_t i = end - 1; i-- > 1;) {
         if (cancelled && cancelled()) {
             return false;
         }
-        const int value = points[i].value;
-        rising &= value - tolerance <= minValue;
-        falling &= value + tolerance >= maxValue;
-        if (!rising && !falling) {
-            break;
-        }
-        const bool reachable = (rising && value <= minValue) || (falling && value >= maxValue);
-        minValue = jmin(minValue, value + tolerance);
-        maxValue = jmax(maxValue, value - tolerance);
         const size_t count = routes[i].count + 1;
-        if (!reachable || i == end - 1 || count > best.count
-                || (count == best.count && routes[i].peak >= best.peak)) {
+        if (count > best.count || (count == best.count && routes[i].peak >= best.peak)) {
             continue;
         }
-        const auto segment = bestSegment(points + i, points + end, tolerance);
+        const double limit = count == best.count ? best.peak : tolerance;
+        const auto segment = run.fit(points + i, points + end, limit);
         const double peak = jmax(routes[i].peak, segment.error);
         if (peak <= tolerance && (count < best.count || peak < best.peak)) {
             best = { count, i, segment.bend, peak };
@@ -178,7 +233,8 @@ bool appendFit(Points& result, const Point* points, size_t end, double tolerance
         result.push_back(points[end]);
         return true;
     }
-    const auto direct = bestSegment(points, points + end, tolerance);
+    const Run run(points, end);
+    const auto direct = run.fit(points, points + end, tolerance);
     if (direct.error <= tolerance) {
         result.back().curve = direct.bend;
         result.push_back(points[end]);
@@ -186,7 +242,7 @@ bool appendFit(Points& result, const Point* points, size_t end, double tolerance
     }
     std::vector<Route> routes(end + 1);
     for (size_t j = 1; j <= end; ++j) {
-        if (!bestRoute(points, routes, j, tolerance, cancelled)) {
+        if ((cancelled && cancelled()) || !bestRoute(run, points, routes, j, tolerance, cancelled)) {
             return false;
         }
     }

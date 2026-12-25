@@ -39,6 +39,27 @@ TEST_CASE("Simplify bounds continuous CC error between samples, including previo
     }
 }
 
+TEST_CASE("Dense rises and falls keep the shortest bounded fit across short holds", "[daw][simplify]") {
+    for (const bool rising : { true, false }) {
+        Points source;
+        for (int i = 0; i < 256; ++i) {
+            const double t = i / 255.;
+            const int value = roundToInt(63.5 * (1. - std::cos(MathConstants<double>::pi * t)));
+            source.push_back({ 8. * t, rising ? value : 127 - value, 0., i, true });
+        }
+        const auto fit = AutomationFit::simplify(source, 2.);
+        REQUIRE(fit.size() == 6);
+        double peak = 0.;
+        for (int i = 0; i <= 8192; ++i) {
+            const double beat = i / 1024.;
+            peak = jmax(peak, std::abs(level(fit, beat) - level(source, beat)));
+        }
+        REQUIRE(peak <= 2.);
+        int polls = 0;
+        REQUIRE(AutomationFit::simplify(source, 2., [&] { return ++polls > 10; }).empty());
+    }
+}
+
 TEST_CASE("A held minimum, equal-time jumps and unselected points constrain the fit", "[daw][simplify]") {
     Points source;
     for (int value : { 80, 60, 40, 20, 20, 20, 40, 60, 80 }) {
