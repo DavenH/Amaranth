@@ -46,13 +46,16 @@ std::optional<PresetMidiSequence> readSequence(const juce::var& value) {
         sequence.tempoBpm = *tempo;
     }
     const juce::var notesValue = object->getProperty("notes");
-    if (object->hasProperty("notes") && !notesValue.isArray()) {
+    const juce::var controlsValue = object->getProperty("controls");
+    const auto* notes = notesValue.getArray();
+    const auto* controls = controlsValue.getArray();
+    if ((object->hasProperty("notes") && notes == nullptr)
+            || (object->hasProperty("controls") && controls == nullptr)
+            || !PresetMidiSequence::fitsEventBudget(
+                    notes != nullptr ? notes->size() : 0, controls != nullptr ? controls->size() : 0)) {
         return std::nullopt;
     }
-    if (const auto* notes = notesValue.getArray()) {
-        if (notes->size() > (int) PresetMidiSequence::maximumEventsPerLane) {
-            return std::nullopt;
-        }
+    if (notes != nullptr) {
         for (const auto& item : *notes) {
             const auto* note = item.getDynamicObject();
             if (note == nullptr) {
@@ -69,14 +72,7 @@ std::optional<PresetMidiSequence> readSequence(const juce::var& value) {
             sequence.notes.push_back({ (int) *pitch, (int) *velocity, *start, *length });
         }
     }
-    const juce::var controlsValue = object->getProperty("controls");
-    if (object->hasProperty("controls") && !controlsValue.isArray()) {
-        return std::nullopt;
-    }
-    if (const auto* controls = controlsValue.getArray()) {
-        if (controls->size() > (int) PresetMidiSequence::maximumEventsPerLane) {
-            return std::nullopt;
-        }
+    if (controls != nullptr) {
         for (const auto& item : *controls) {
             const auto* control = item.getDynamicObject();
             if (control == nullptr) {

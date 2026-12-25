@@ -13,6 +13,9 @@ namespace CycleV2 {
 namespace {
 
 juce::String validateRequest(const OfflineGraphAudioRequest& request) {
+    if (!PresetMidiSequence::isValidTempo(request.tempoBpm)) {
+        return "Invalid render tempo";
+    }
     if (request.sampleRate <= 0.0) {
         return "Sample rate must be positive";
     }
@@ -113,6 +116,7 @@ OfflineGraphAudioResult OfflineGraphAudioRenderer::render(
     AudioExecutionSpec spec;
     spec.maximumFrameCount = maximumRenderFrameCount;
     spec.sampleRate = renderSampleRate;
+    spec.bpm = request.tempoBpm;
     auto prepared = RealtimeGraphRenderer::prepareGraph(
             std::move(plan),
             revision,

@@ -60,7 +60,7 @@ PresetMidiEditor::PresetMidiEditor(
     tempoValue.setColour(TextEditor::focusedOutlineColourId, CanvasChromePalette::focus);
     tempoValue.setColour(TextEditor::highlightColourId, CanvasChromePalette::border);
     tempoValue.setText(String(sequence.tempoBpm, 1) + " BPM", dontSendNotification);
-    tempoValue.setTooltip("Grid tempo; existing note and automation times stay unchanged");
+    tempoValue.setTooltip("Sets the grid and delay tempo. Note and automation times stay unchanged.");
     tempoValue.onEditorShow = [this] {
         if (auto* editor = tempoValue.getCurrentTextEditor()) {
             editor->setText(String(sequence.tempoBpm, 1));
@@ -519,7 +519,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         repaint();
         return;
     }
-    if (event.mods.isRightButtonDown()) {
+    if (event.mods.isRightButtonDown() || (!fixedClip && !sequence.canAddNote())) {
         return;
     }
     const double duration = jmin(durationLimit(), lastEditedNote.has_value()
@@ -663,6 +663,9 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
                 return control.controller == controller && control.timeSeconds == time;
             });
     if (existing == sequence.controls.end()) {
+        if (!fixedClip && !sequence.canAddControl()) {
+            return;
+        }
         sequence.controls.push_back({ controller, value, time });
         selectedControl = (int) sequence.controls.size() - 1;
     } else {

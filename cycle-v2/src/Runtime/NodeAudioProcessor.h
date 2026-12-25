@@ -17,6 +17,7 @@ public:
     virtual AudioModuleRole role() const = 0;
     virtual void prepareExecution(const AudioExecutionSpec& spec);
     virtual void adoptConfiguration(const PublishedNodeConfiguration& configuration);
+    virtual void prepareTempo(double) {}
     virtual bool serviceNonRealtimePreparation();
     virtual bool isVoiceActive() const;
     virtual const CycleEnvelopePlaybackSource* cycleEnvelopePlaybackSource() const;

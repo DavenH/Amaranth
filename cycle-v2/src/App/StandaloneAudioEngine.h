@@ -37,6 +37,7 @@ public:
     bool start();
     void stop();
     bool publishGraph(GraphExecutionPlan plan, uint64_t revision);
+    void setPlaybackTempo(double bpm) override;
     void setVoiceDurationSeconds(float durationSeconds);
     Status status() const;
     PlaybackCursorFrame playbackCursors(const juce::String& nodeId);
@@ -118,6 +119,7 @@ private:
     std::atomic<bool> referencePlaying {};
 
     std::atomic<bool> ready {};
+    double playbackTempo { PresetMidiSequence::defaultTempoBpm };
     std::atomic<double> currentSampleRate { 44100.0 };
     std::atomic<int> currentBlockSize { 512 };
     std::atomic<uint64_t> devicePreparationRevision { 1 };

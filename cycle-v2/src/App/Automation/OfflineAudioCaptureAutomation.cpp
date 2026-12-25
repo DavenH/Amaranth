@@ -143,6 +143,7 @@ bool parseRequest(
         const var& command,
         OfflineGraphAudioRequest& request,
         String& error) {
+    request.tempoBpm = doubleProperty(command, "tempoBpm", request.tempoBpm);
     request.sampleRate = doubleProperty(command, "sampleRate", 44100.0);
     request.blockSize = jlimit(16, 8192, (int) doubleProperty(command, "blockSize", 512.0));
     request.channelCount = jlimit(1, 2, (int) doubleProperty(command, "channels", 2.0));
@@ -352,6 +353,7 @@ bool OfflineAudioCaptureAutomation::isScheduledCapture(const var& command) {
 
     const Identifier properties[] {
             "sampleRate",
+            "tempoBpm",
             "blockSize",
             "channels",
             "durationMs",

@@ -1,6 +1,7 @@
-#include "Nodes/Delay/DelaySignalProcessor.h"
+#include <array>
+#include <atomic>
 
-#include "Runtime/AudioProcessContextUtils.h"
+#include "Nodes/Delay/DelaySignalProcessor.h"
 #include "Runtime/AudioProcessorFactories.h"
 #include "Runtime/NodeAudioProcessorSupport.h"
 
@@ -17,24 +18,40 @@ public:
     }
 
     void prepareExecution(const AudioExecutionSpec& spec) override {
-        if (configuration == nullptr) {
+        timing.sampleRate = spec.sampleRate;
+        timing.beatsPerMeasure = spec.beatsPerMeasure;
+        prepareTempo(spec.bpm);
+    }
+
+    void prepareTempo(double bpm) override {
+        if (configuration == nullptr || !configuration->enabled) {
             return;
         }
 
-        AudioProcessTiming timing;
-        timing.sampleRate = spec.sampleRate;
-        timing.bpm = spec.bpm;
-        timing.beatsPerMeasure = spec.beatsPerMeasure;
-        operation.configure(*configuration, timing);
+        timing.bpm = bpm;
+        operations[writer].configure(*configuration, timing);
+        writer = handoff.exchange(writer | ready, std::memory_order_acq_rel) & ~ready;
+        operations[writer] = {};
     }
 
     void process(AudioProcessContext& context) override {
+        if ((handoff.load(std::memory_order_acquire) & ready) != 0) {
+            reader = handoff.exchange(reader, std::memory_order_acq_rel) & ~ready;
+        }
         const bool enabled = configuration != nullptr && configuration->enabled;
-        processUnaryEffect(operation, processor, context, enabled);
+        processUnaryEffect(operations[reader], processor, context, enabled);
     }
 
 private:
-    DelaySignalProcessor operation;
+    // The message thread owns writer and the audio thread owns reader. The
+    // third slot carries either a new delay or a buffer returned for disposal.
+    static constexpr unsigned ready = 4;
+    static_assert(std::atomic<unsigned>::is_always_lock_free);
+    std::array<DelaySignalProcessor, 3> operations;
+    unsigned reader {};
+    unsigned writer { 1 };
+    std::atomic<unsigned> handoff { 2 };
+    AudioProcessTiming timing;
     UnarySignalProcessor processor;
     std::shared_ptr<const DelayConfiguration> configuration;
 };

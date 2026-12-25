@@ -102,6 +102,7 @@ bool StandaloneAudioEngine::publishGraph(
     spec.maximumFrameCount = (size_t) jmax(1, currentBlockSize.load(std::memory_order_acquire));
     spec.sampleRate = currentSampleRate.load(std::memory_order_acquire);
     spec.channelLayout = ChannelLayout::LinkedStereo;
+    spec.bpm = playbackTempo;
     auto graph = RealtimeGraphRenderer::prepareGraph(
             std::move(plan),
             revision,
@@ -114,6 +115,16 @@ bool StandaloneAudioEngine::publishGraph(
             std::memory_order_acq_rel);
     reclaimGraph(superseded);
     return true;
+}
+
+void StandaloneAudioEngine::setPlaybackTempo(double bpm) {
+    if (bpm == playbackTempo || !PresetMidiSequence::isValidTempo(bpm)) {
+        return;
+    }
+    playbackTempo = bpm;
+    for (const auto& graph : graphOwners) {
+        graph->executor.prepareTempo(bpm);
+    }
 }
 
 void StandaloneAudioEngine::setVoiceDurationSeconds(float durationSeconds) {

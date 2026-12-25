@@ -12,6 +12,7 @@
 #include <cmath>
 #include <vector>
 
+#include "App/StandaloneAudioEngine.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphEditor.h"
 #include "Graph/GraphNodeStateEditor.h"
@@ -19,7 +20,9 @@
 #include "Graph/NodeParameterMap.h"
 #include "Graph/GraphSerializer.h"
 #include "Graph/NodeGraph.h"
+#include "Runtime/OfflineGraphAudioRenderer.h"
 #include "Runtime/RealtimeGraphRenderer.h"
+#include "UI/PerformanceKeyboard.h"
 #include "Runtime/GraphPresentationModel.h"
 #include "Graph/GraphDocument.h"
 #include "Graph/GraphCommandDispatcher.h"
@@ -836,14 +839,15 @@ TEST_CASE("Realtime graph renderer stops immediately without a volume envelope",
     REQUIRE(renderer.diagnostics(queue).activeVoiceCount == 0);
 }
 
-TEST_CASE("Global delay continues after its source voice retires",
-        "[cycle-v2][audio-device][realtime][delay][audio-scope]") {
+namespace {
+
+GraphExecutionPlan delayPlan(const String& time) {
     NodeGraph graph = legatoGraph();
     GraphNodeFactory factory;
     graph.addNode(factory.createNode(NodeKind::Delay, "delay", {}));
     graph.replaceNodeParameters("delay", {
             { "enabled", "Enabled", "1" },
-            { "time", "Time", "0" },
+            { "time", "Time", time },
             { "feedback", "Feedback", "0.5" },
             { "wet", "Wet", "1" },
             { "spin", "Pan Amount", "0" },
@@ -871,13 +875,127 @@ TEST_CASE("Global delay continues after its source voice retires",
     const auto compiled = GraphCompiler().compile(graph);
     REQUIRE(compiled.succeeded());
 
+    return compiled.plan;
+}
+
+void checkFirstEcho(const std::vector<float>& samples, int delay) {
+    constexpr int frames = 256;
+    const auto peak = [&](int start, int end) {
+        float result = 0.f;
+        for (int i = start; i < end; ++i) {
+            result = std::max(result, std::abs(samples[(size_t) i]));
+        }
+        return result;
+    };
+    REQUIRE(peak(0, frames) > 0.0001f);
+    REQUIRE(peak(frames, delay) < 0.00001f);
+    float error = 0.f;
+    for (int i = 0; i < frames; ++i) {
+        error = std::max(error, std::abs(samples[(size_t) (delay + i)] - samples[(size_t) i]));
+    }
+    REQUIRE(error < 0.00001f);
+}
+
+}
+
+TEST_CASE("Offline delay follows the requested beat across block boundaries",
+        "[cycle-v2][offline][delay][tempo]") {
+    OfflineGraphAudioRequest request;
+    request.sampleRate = 48000;
+    request.blockSize = 256;
+    request.sampleCount = 25000;
+    request.events = {
+            { 0, MidiMessage::noteOn(1, 60, (uint8) 100) },
+            { 256, MidiMessage::noteOff(1, 60) }
+    };
+    const auto plan = delayPlan("0.5");
+    const auto legacy = OfflineGraphAudioRenderer::render(plan, 1, request);
+    REQUIRE(legacy.succeeded);
+    checkFirstEcho(legacy.channels[0], 24000);
+
+    request.tempoBpm = 140;
+    const auto faster = OfflineGraphAudioRenderer::render(plan, 1, request);
+    REQUIRE(faster.succeeded);
+    checkFirstEcho(faster.channels[0], 20571);
+
+    request.tempoBpm = 0;
+    REQUIRE_FALSE(OfflineGraphAudioRenderer::render(plan, 1, request).succeeded);
+}
+
+TEST_CASE("Pattern tempo reaches the live delay without republishing or clearing held voices",
+        "[cycle-v2][audio-engine][delay][tempo]") {
+    ScopedJuceInitialiser_GUI gui;
+    StandaloneAudioEngine engine;
+    MidiKeyboardState keyboard;
+    PerformanceKeyboardPanel panel(keyboard, engine);
+    PresetMidiSequence phrase;
+    phrase.tempoBpm = 140;
+    panel.setSequence(phrase);
+    REQUIRE(engine.publishGraph(delayPlan("0.5"), 1));
+
+    constexpr int frames = 256;
+    AudioBuffer<float> output(2, frames);
+    float* channels[] { output.getWritePointer(0), output.getWritePointer(1) };
+    const auto process = [&] {
+        engine.audioDeviceIOCallbackWithContext(nullptr, 0, channels, 2, frames, {});
+    };
+    const auto play = [&] {
+        REQUIRE(engine.enqueueMidiMessage(
+                MidiMessage::noteOn(1, 60, (uint8) 100), MidiEventSource::Hardware));
+        process();
+        REQUIRE(engine.status().renderer.activeVoiceCount == 1);
+    };
+    const auto capture = [&](int delay, bool reselect = false) {
+        play();
+        std::vector<float> samples(channels[0], channels[0] + frames);
+        if (reselect) {
+            panel.setSequence(phrase);
+        }
+        REQUIRE(engine.enqueueMidiMessage(
+                MidiMessage::noteOff(1, 60), MidiEventSource::Hardware));
+        while ((int) samples.size() < delay + frames) {
+            process();
+            samples.insert(samples.end(), channels[0], channels[0] + frames);
+        }
+        checkFirstEcho(samples, delay);
+    };
+    SECTION("Selecting the same tempo preserves the pending repeat") {
+        capture(18900, true);
+    }
+    SECTION("Only the latest change before the next block is audible") {
+        capture(18900);
+        phrase.tempoBpm = 80;
+        panel.setSequence(phrase);
+        phrase.tempoBpm = 150;
+        panel.setSequence(phrase);
+        capture(17640);
+        phrase.tempoBpm = 140;
+        panel.setSequence(phrase);
+        capture(18900);
+    }
+    SECTION("Clearing a pattern restores the default") {
+        panel.setSequence(std::nullopt);
+        capture(22050);
+    }
+    SECTION("An active hardware note survives a change") {
+        play();
+        phrase.tempoBpm = 160;
+        panel.setSequence(phrase);
+        process();
+        REQUIRE(engine.status().renderer.activeVoiceCount == 1);
+    }
+}
+
+TEST_CASE("Global delay continues after its source voice retires",
+        "[cycle-v2][audio-device][realtime][delay][audio-scope]") {
+    const auto plan = delayPlan("0");
     constexpr int frameCount = 256;
     constexpr double sampleRate = 44'100.0;
     constexpr double blockDuration = frameCount / sampleRate;
     AudioExecutionSpec spec;
     spec.maximumFrameCount = frameCount;
     spec.sampleRate = sampleRate;
-    auto prepared = RealtimeGraphRenderer::prepareGraph(compiled.plan, 29, spec);
+    auto prepared = RealtimeGraphRenderer::prepareGraph(plan, 29, spec);
     RealtimeGraphRenderer renderer;
     RealtimeMidiEventQueue queue;
     renderer.setPreparedGraph(prepared.get());
@@ -928,7 +1046,7 @@ TEST_CASE("Compiled linked-stereo graph preserves distinct channels through Dela
     const File preset = File(String(CYCLE_V2_SOURCE_DIR))
             .getChildFile("content")
             .getChildFile("presets")
-            .getChildFile("Icycle.cyclegraph");
+            .getChildFile("icycle.cyclegraph");
     const GraphLoadResult loaded = GraphSerializer().loadJsonString(
             preset.loadFileAsString());
     REQUIRE(loaded.succeeded());
@@ -937,10 +1055,10 @@ TEST_CASE("Compiled linked-stereo graph preserves distinct channels through Dela
             graph.getEdges().begin(),
             graph.getEdges().end(),
             [](const Edge& edge) {
-                return edge.sourceNodeId == "impulseResponse"
-                        && edge.destNodeId == "delay";
+                return edge.destNodeId == "delay" && edge.destPortId == "time";
             });
     REQUIRE(delayInput != graph.getEdges().end());
+    const auto upstream = *delayInput;
     REQUIRE(GraphEditor().removeEdgeAt(
             graph,
             (size_t) std::distance(graph.getEdges().begin(), delayInput)).succeeded());
@@ -954,7 +1072,7 @@ TEST_CASE("Compiled linked-stereo graph preserves distinct channels through Dela
             "delayStereoJoin",
             {}));
     graph.addEdge({
-            "impulseResponse", "time", "delayStereoSplit", "time",
+            upstream.sourceNodeId, upstream.sourcePortId, "delayStereoSplit", "time",
             PortDomain::TimeSignal, ConnectionKind::Signal
     });
     graph.addEdge({

@@ -7,6 +7,8 @@
 
 namespace Amaranth {
 
+static_assert(PresetMidiSequence::maximumPlaybackEvents <= midiQueueCapacity);
+
 namespace {
 
 class PatternScheduleSink final : public MidiEventSink {
