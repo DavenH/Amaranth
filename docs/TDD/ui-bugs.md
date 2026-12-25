@@ -995,26 +995,27 @@ remained attached, and the expanded surface rendered. Log:
 Current status: open; unrelated to scalar-surface shader compilation or GL
 resource lifetime.
 
-## P1: Cycle 1 can crash rasterizing presets with more than ten unison voices
+## Resolved P1: Cycle 1 crashed displaying presets with more than ten unison voices
 
-Five Cycle 1 crash reports from 2026-09-29 and 2026-09-30 terminate on the
-main thread with `EXC_BAD_ACCESS` in
-`Cycle::Rasterization::UnisonPhaseColumnRenderer::render`, during the
-`VisualDsp` spectrogram refresh after a preset load. Reports:
-`~/Library/Logs/DiagnosticReports/Cycle-2026-09-29-{145603,150303,153814}.ips`
-and `Cycle-2026-09-30-{014550,015513}.ips` in the same directory.
+On 2026-12-24, double-clicking SnappySaw in Cycle VST3 crashed Amaranth DAW.
+The 21:32:54 report and the isolated 21:35:50 reproduction both show
+`EXC_BAD_ACCESS` in the main-thread spectrogram refresh at
+`UnisonPhaseColumnRenderer.h:144` (Cycle build 4792). Five earlier Cycle
+reports on 2026-09-29 and 2026-09-30 had similar stacks, with unknown presets.
 
-The renderer allocates `phases` and `gains` for `maximumUnisonOrder` (10),
-but loops to `Unison::getOrder(false)`, which returns the uncapped saved voice
-count in individual mode. Several factory `.cyc` presets contain 11–36
-individual voices. This is a likely stack-buffer overrun; the exact preset
-loaded at each crash has not been established. This is a visualization/preset
-rasterization path, not evidence of a scalar shader failure. The earlier
-scratch-buffer repair noted above did not cover this fixed-array bound.
+SnappySaw has 12 individual voices. The renderer wrote each voice's phase
+and gain into arrays sized for the group slider's maximum of 10. Both views
+now use the actual voice count in the existing render allocation. All ten
+factory presets with 11–36 individual voices loaded in the release DAW and
+standalone Cycle. The editor-open check in `scripts/test_daw_host.py`
+switches between SnappySaw, AngryLead and Plucked, then back to SnappySaw.
 
-Current status: open. Size the renderer's scratch storage for the actual
-individual voice count without truncating authored voices, then regression-test
-loading and rasterizing a preset with more than ten voices.
+## DAW test harness quit timeout
+
+On 2026-12-24 the disposable debug host remained in its event loop for
+15 seconds after the old unchecked quit request. An empty host also
+timed out after three seconds. The checked quit command used by the new
+fixture returned a successful reply and a clean process exit.
 
 ## P3: Direct Cycle V2 agent launch with a relative script path asserted
 

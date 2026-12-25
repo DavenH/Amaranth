@@ -28,6 +28,19 @@ def wait(read, ready):
     raise TimeoutError("DAW job timed out")
 
 
+def check_unison_programs(call):
+    # The editor refreshes the spectrogram on preset load. Individual voices
+    # can exceed the group slider's ten-voice limit (12 and 36 here).
+    programs = call("listPrograms", trackId="lead")
+    call("openPluginEditor", trackId="lead")
+    for name in ("SnappySaw", "AngryLead", "Plucked", "SnappySaw"):
+        index = programs.index(name)
+        call("selectProgram", trackId="lead", index=index)
+        info = call("inspectPlugin", trackId="lead")
+        require(info["currentProgram"] == index, f"Failed to load {name}: {info}")
+    call("closePluginEditor", trackId="lead")
+
+
 def exercise(call, plugin, directory):
     def job(name, status, **args):
         token = call(name, **args)["jobId"]
@@ -75,6 +88,7 @@ def exercise(call, plugin, directory):
     call("undo")
     programs = {}
     if plugin.name == "Cycle.vst3":
+        check_unison_programs(call)
         for track, name in [("bass", "SimpleBass"), ("lead", "Plucked")]:
             index = call("listPrograms", trackId=track).index(name)
             call("selectProgram", trackId=track, index=index)
@@ -160,7 +174,7 @@ def run_case(plugin, directory):
                     return response["result"].get("data")
 
                 exercise(call, plugin, directory)
-                session.command({"command": "quit"}, require_ok=False)
+                call("quit")
             require(host.wait(15) == 0, "Host failed at shutdown")
         finally:
             if host.poll() is None:
