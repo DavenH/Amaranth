@@ -950,6 +950,37 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(a["cc"].size() == 3);
         check();
     }
+    SECTION("A stale box selection cannot erase a replacement lane before the next UI update") {
+        drag(0.05f, 0.05f, 0.45f, 0.95f, true);
+        REQUIRE(editor().controlSelection().size() == 2);
+        const auto replaced = session.dispatch(object({ { "type", "setCCLane" }, { "clipId", "a" },
+                { "cc", Array<var> { point(1., 88) } }, { "keepSelection", true } }));
+        REQUIRE((bool) replaced["ok"]);
+        const int revision = session.revision();
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
+        REQUIRE(session.revision() == revision);
+        REQUIRE(a["cc"].size() == 1);
+        REQUIRE((int) a["cc"][0]["value"] == 88);
+        REQUIRE(editor().controlSelection().empty());
+    }
+    SECTION("Box deletion combines linked selections and preserves unsorted survivors") {
+        const Array<var> source { point(3., 20), point(2.75, 112), point(1.5, 24),
+                point(2., 116), point(1.75, 28), point(1., 106) };
+        run(object({ { "type", "setCCLane" }, { "clipId", "a" }, { "cc", source }, { "keepSelection", true } }));
+        // The box catches index 0 in the first placement and 2 and 4 in the second.
+        drag(0.30f, 0.70f, 0.76f, 0.95f, true);
+        REQUIRE(editor().controlSelection().size() == 3);
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
+        for (auto clip : { a, b }) {
+            REQUIRE(clip["cc"].size() == 3);
+            REQUIRE((int) clip["cc"][0]["value"] == 112);
+            REQUIRE((int) clip["cc"][1]["value"] == 116);
+            REQUIRE((int) clip["cc"][2]["value"] == 106);
+        }
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 6);
+        REQUIRE(b["cc"].size() == 6);
+    }
     SECTION("Shift boxes start on points or empty space and delete linked source indices once") {
         const int revision = session.revision();
         drag(0.25f, 0.5f, 0.25f, 0.5f, true);

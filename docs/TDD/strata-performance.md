@@ -97,3 +97,22 @@ The drag moves a newly inserted point before release. Backspace removes the sele
 
 Both dense inserts and deletions went from 1358 roll and 164 preview columns to 128 and 64.
 Edits spanning distant linked placements can still cover the intervening columns.
+
+## Large box deletions
+
+Combine selected indices in a bit mask per affected pattern, then copy retained events in source
+order. For one pattern this takes linear time in the number of source events and selected indices.
+Reject stale selections if a replacement lane arrived before the UI update. A batch remains one
+undo step across linked placements.
+
+Paired Release runs against 8def8d3d measured median thread CPU ms over 11 repetitions. The
+selection already existed. Times include deletion, UI publication and a full workspace paint.
+
+| Selection | Before | After |
+| --- | ---: | ---: |
+| Middle 2048 of 4096 | 5.80 | 3.99 |
+| Middle 8192 of 16384 | 33.14 | 6.38 |
+| Every other point of 16384 | 43.39 | 16.87 |
+
+Deleting the middle 8192 previously shifted 4096 survivors for each removal. The new path copies
+each survivor once. Deleting alternating points still redraws nearly the entire curve.

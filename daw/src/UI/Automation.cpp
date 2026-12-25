@@ -117,25 +117,46 @@ void Workspace::removeControls(const std::set<int>& indices) {
     // Linked placements publish to the same pattern. Remove their union once.
     struct Removal {
         Tree clip;
-        std::set<int> points;
+        std::vector<bool> points;
     };
     std::map<std::pair<bool, String>, Removal> removals;
-    for (int index : indices) {
-        const auto [source, point] = owners[(size_t) index];
+    // The editor lists points by source. Resolve each placement once.
+    for (auto it = indices.begin(); it != indices.end();) {
+        const auto source = owners[(size_t) *it].first;
         const auto clip = automation[source].clip;
+        // Another edit can publish a new array before the UI refreshes.
+        if (clip["cc"].getArray() != automation[source].events.getArray()) {
+            refreshAutomation(true);
+            return;
+        }
         const bool linked = clip.hasProperty("patternId");
         auto& removal = removals[{ linked, clip[linked ? "patternId" : "id"].toString() }];
-        removal.clip = clip;
-        removal.points.insert(point);
+        if (!removal.clip.isValid()) {
+            removal.clip = clip;
+            removal.points.resize((size_t) clip["cc"].size());
+        }
+        while (it != indices.end()) {
+            const auto [placement, point] = owners[(size_t) *it];
+            if (placement != source) {
+                break;
+            }
+            removal.points[(size_t) point] = true;
+            ++it;
+        }
     }
     Array<var> commands;
     for (const auto& entry : removals) {
         const auto& removal = entry.second;
-        auto events = *removal.clip["cc"].getArray();
-        for (auto it = removal.points.rbegin(); it != removal.points.rend(); ++it) {
-            events.remove(*it);
+        const auto& events = *removal.clip["cc"].getArray();
+        Array<var> retained;
+        retained.ensureStorageAllocated(events.size());
+        for (int i = 0; i < events.size(); ++i) {
+            if (!removal.points[(size_t) i]) {
+                retained.add(events.getReference(i));
+            }
         }
-        commands.add(object({ { "type", "setCCLane" }, { "clipId", removal.clip["id"] }, { "cc", events } }));
+        commands.add(object({ { "type", "setCCLane" }, { "clipId", removal.clip["id"] },
+                { "cc", std::move(retained) } }));
     }
     send(object({ { "type", "batch" }, { "commands", commands }, { "keepSelection", true } }));
     refreshAutomation(true);
