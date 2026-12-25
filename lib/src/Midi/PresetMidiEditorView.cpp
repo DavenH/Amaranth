@@ -6,7 +6,7 @@
 #include "Midi/MidiPatternMiniMap.h"
 #include "Midi/VectorKey.h"
 
-#include "Midi/ControlCurve.h"
+#include "Midi/ControlCurveView.h"
 
 namespace Amaranth {
 
@@ -441,13 +441,20 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
             paintModulationLane(target, controller);
         }
     };
-    // The timer moves the cursor over an unchanged set of curves. Rasterise
-    // those once per edit or viewport, at the display's actual pixel scale.
-    if (onControlEdit && !activeSegment && activeControl < 0 && !area.isEmpty()) {
+    // Cursor and selection overlays leave the lane intact. A point edit
+    // rerasterises just the strips touching its old and new segments.
+    if (onControlEdit && !area.isEmpty()) {
         if (controlLayer.isNull()) {
             controlLayer = Image(Image::RGB, roundToInt(getWidth() * scale),
                     jmax(1, roundToInt(area.getHeight() * scale)), true);
+            dirtyColumns = { 0, getWidth() };
+        }
+        if (!dirtyColumns.isEmpty()) {
             Graphics layer(controlLayer);
+            const auto columns = ControlCurve::paintColumns(dirtyColumns, getWidth());
+            dirtyColumns = {};
+            const int left = roundToInt(columns.getStart() * scale);
+            layer.reduceClipRegion(left, 0, roundToInt(columns.getEnd() * scale) - left, controlLayer.getHeight());
             layer.fillAll(CanvasChromePalette::dockSurface);
             layer.addTransform(AffineTransform::translation(0.f, -area.getY()).scaled(scale));
             drawLanes(layer);
@@ -491,7 +498,10 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
     }
     paintLaneGrid(graphics, grid, Lane::Automation);
     Graphics::ScopedSaveState saveState(graphics);
-    graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
+    if (!graphics.reduceClipRegion(grid.getSmallestIntegerContainer())) {
+        return;
+    }
+    const auto visible = graphics.getClipBounds().expanded(9).toFloat();
     auto curve = [&](const ControlRegion& region, size_t regionIndex) {
         Graphics::ScopedSaveState clip(graphics);
         const float left = xForTime(region.seconds.getStart());
@@ -507,38 +517,43 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             graphics.drawVerticalLine(roundToInt(left), grid.getY(), grid.getBottom());
         }
         const auto vertices = controlVertices(region);
-        Path line, highlight;
-        const auto& hot = activeSegment ? activeSegment : hoveredSegment;
-        for (size_t i = 0; i < vertices.size(); ++i) {
-            const auto end = controlPosition(*vertices[i].point);
-            if (i == 0) {
-                line.startNewSubPath(onControlEdit ? jmin(left, end.x) : end.x, end.y);
-                line.lineTo(end);
-                continue;
+        ControlCurve::paintStrips(graphics, [&](int from, int to) {
+            Path line, highlight;
+            const auto& hot = activeSegment ? activeSegment : hoveredSegment;
+            const auto range = ControlCurve::visibleVertices(vertices, rawTimeAt(from - 5.f),
+                    rawTimeAt(to + 5.f), [](const Vertex& v) { return v.point->timeSeconds; });
+            for (size_t i = range.getStart(); i < range.getEnd(); ++i) {
+                const auto end = controlPosition(*vertices[i].point);
+                if (i == range.getStart()) {
+                    line.startNewSubPath(onControlEdit && i == 0 ? jmin(left, end.x) : end.x, end.y);
+                    line.lineTo(end);
+                    continue;
+                }
+                const auto& start = vertices[i - 1];
+                if (hot && hot->region == regionIndex && hot->index == start.index) {
+                    highlight.startNewSubPath(line.getCurrentPosition());
+                    ControlCurve::append(highlight, end, start.point->curve);
+                }
+                ControlCurve::append(line, end, start.point->curve);
             }
-            const auto& start = vertices[i - 1];
-            if (hot && hot->region == regionIndex && hot->index == start.index) {
-                highlight.startNewSubPath(line.getCurrentPosition());
-                ControlCurve::append(highlight, end, start.point->curve);
+            if (!line.isEmpty()) {
+                if (onControlEdit && !region.after && range.getEnd() == vertices.size()) {
+                    line.lineTo(right, line.getCurrentPosition().y);
+                }
+                Path fill(line);
+                fill.lineTo(line.getBounds().getRight(), grid.getBottom());
+                fill.lineTo(line.getBounds().getX(), grid.getBottom());
+                fill.closeSubPath();
+                graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.045f));
+                graphics.fillPath(fill);
+                graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.9f));
+                graphics.strokePath(line, PathStrokeType(1.3f));
+                if (!highlight.isEmpty()) {
+                    graphics.strokePath(highlight,
+                            PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
+                }
             }
-            ControlCurve::append(line, end, start.point->curve);
-        }
-        if (!line.isEmpty()) {
-            if (onControlEdit && !region.after) {
-                line.lineTo(right, line.getCurrentPosition().y);
-            }
-            Path fill(line);
-            fill.lineTo(line.getBounds().getRight(), grid.getBottom());
-            fill.lineTo(line.getBounds().getX(), grid.getBottom());
-            fill.closeSubPath();
-            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.045f));
-            graphics.fillPath(fill);
-            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.9f));
-            graphics.strokePath(line, PathStrokeType(1.3f));
-            if (!highlight.isEmpty()) {
-                graphics.strokePath(highlight, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
-            }
-        }
+        });
     };
     if (!onControlEdit) {
         curve({ controller, { 0., sequence.durationSeconds }, 0, sequence.controls.size(), {}, {} }, 0);
@@ -556,7 +571,7 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             continue;
         }
         const auto [x, y] = controlPosition(control);
-        if (!grid.expanded(7.f).contains(x, y)) {
+        if (!visible.contains(x, y)) {
             continue;
         }
         if ((int) index == hoveredControl || (int) index == activeControl) {

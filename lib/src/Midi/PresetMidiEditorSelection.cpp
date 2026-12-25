@@ -15,6 +15,10 @@ void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
             }
         }
     }
+    const bool sameLayout = automationOnly == (singleController >= 0) && updateControlLayer(points, regions);
+    invalidateHandle(hoveredControl);
+    invalidateHandle(activeControl);
+    invalidateHandle(selectedControl);
     clearControlGesture();
     selectedControl = selection;
     hoveredControl = activeControl = -1;
@@ -24,6 +28,11 @@ void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
     automationOnly = singleController >= 0;
     sequence.controls = std::move(points);
     controlRegions = std::move(regions);
+    if (sameLayout) {
+        invalidateHandle(selectedControl);
+        repaint();
+        return;
+    }
     std::vector<int> lanes;
     for (const auto& region : controlRegions) {
         lanes.push_back(region.controller);
@@ -35,6 +44,7 @@ void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
 
 void PresetMidiEditor::publishControl(int index, bool removed) {
     if (removed) {
+        controlLayer = {};
         sequence.controls.erase(sequence.controls.begin() + index);
         selectedControl = hoveredControl = -1;
     }

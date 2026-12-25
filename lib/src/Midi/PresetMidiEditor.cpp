@@ -371,7 +371,10 @@ int PresetMidiEditor::controlAt(Point<float> point) const {
 }
 
 void PresetMidiEditor::mouseExit(const MouseEvent&) {
-    controlLayer = {};
+    if (hoveredSegment) {
+        invalidateControls(hoveredSegment->seconds);
+    }
+    invalidateHandle(hoveredControl);
     hoveredSegment.reset();
     hoveredControl = -1;
     repaint();
@@ -380,10 +383,19 @@ void PresetMidiEditor::mouseExit(const MouseEvent&) {
 void PresetMidiEditor::mouseMove(const MouseEvent& event) {
     const bool selecting = onRemoveControls && event.mods.isShiftDown() && controllerAt(event.position) >= 0;
     const int hovered = selecting ? -1 : controlAt(event.position);
-    const bool hadSegment = hoveredSegment.has_value();
-    hoveredSegment = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
-    if (hovered != hoveredControl || hadSegment || hoveredSegment) {
-        controlLayer = {};
+    const auto next = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
+    const bool changed = next.has_value() != hoveredSegment.has_value() || (next && hoveredSegment
+            && (next->region != hoveredSegment->region || next->index != hoveredSegment->index));
+    if (hovered != hoveredControl || changed) {
+        if (hoveredSegment) {
+            invalidateControls(hoveredSegment->seconds);
+        }
+        hoveredSegment = next;
+        if (hoveredSegment) {
+            invalidateControls(hoveredSegment->seconds);
+        }
+        invalidateHandle(hoveredControl);
+        invalidateHandle(hovered);
         hoveredControl = hovered;
         repaint();
     }
@@ -417,10 +429,8 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDown(const MouseEvent& event) {
-    if (!event.mods.isShiftDown() || !onRemoveControls || hoveredSegment || hoveredControl >= 0
-            || selectedControl >= 0 || controllerAt(event.position) < 0) {
-        controlLayer = {};
-    }
+    invalidateHandle(hoveredControl);
+    invalidateHandle(selectedControl);
     if (isShowing()) {
         grabKeyboardFocus();
     }
@@ -472,6 +482,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
                 publishControl(selectedControl, true);
             } else {
                 activeControl = selectedControl;
+                invalidateHandle(activeControl);
                 repaint();
             }
             return;
@@ -481,6 +492,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         }
         activeSegment = segmentAt(event.position);
         if (activeSegment) {
+            invalidateControls(activeSegment->seconds);
             repaint();
             return;
         }
@@ -589,7 +601,9 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
         control.value = jlimit(0, 127, roundToInt(127.f
                 * (grid.getBottom() - event.position.y)
                 / grid.getHeight()));
+        const double previousTime = control.timeSeconds;
         control.timeSeconds = limitControlTime(activeControl, timeAt(event.position.x));
+        invalidateMove(activeControl, previousTime);
         pendingChange = true;
         repaint();
         return;
@@ -621,9 +635,7 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseUp(const MouseEvent&) {
-    if (!controlBox) {
-        controlLayer = {};
-    }
+    invalidateHandle(activeControl);
     controlBox.reset();
     if (activeSegment) {
         finishSegment();
@@ -665,6 +677,7 @@ int PresetMidiEditor::controllerAt(Point<float> point) const {
 }
 
 void PresetMidiEditor::editControl(Point<float> point, int controller) {
+    controlLayer = {};
     const auto grid = controlGrid(controller);
     if (!grid.contains(point) || !automationBounds().contains(point)) {
         return;

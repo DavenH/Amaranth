@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "Midi/ControlCurveView.h"
 
 namespace Daw {
 
@@ -156,15 +157,30 @@ bool Workspace::snapshot(const File& path) {
 
 void Workspace::Preview::refresh(Tree clip, double bpm) {
     const auto& source = clip[laneOf(clip) >= 0 ? "cc" : "notes"];
-    if (phrase.tempoBpm == bpm && length == (double) clip["lengthBeats"]
-            && offset == (double) clip["offset"] && events.getArray() == source.getArray()) {
+    const bool sameWindow = phrase.tempoBpm == bpm && length == (double) clip["lengthBeats"]
+            && offset == (double) clip["offset"];
+    if (sameWindow && events.getArray() == source.getArray()) {
         return;
     }
-    phrase = Daw::phrase(clip, bpm);
+    auto updated = Daw::phrase(clip, bpm);
+    if (!sameWindow || laneOf(clip) < 0) {
+        automationImage = {};
+    } else if (automationImage.isValid()) {
+        const auto span = Amaranth::ControlCurve::changedSpan(phrase.controls, updated.controls,
+                { 0., updated.durationSeconds });
+        if (span) {
+            const auto x = [&](double seconds) {
+                return imageBounds.getX() + roundToInt(seconds * imageBounds.getWidth() / updated.durationSeconds);
+            };
+            const auto columns = Amaranth::ControlCurve::paintColumns(
+                    { x(span->getStart()) - 3, x(span->getEnd()) + 3 }, automationImage.getWidth());
+            dirtyArea = dirtyArea.getUnion({ columns.getStart(), 0, columns.getLength(), automationImage.getHeight() });
+        }
+    }
+    phrase = std::move(updated);
     events = source;
     length = clip["lengthBeats"];
     offset = clip["offset"];
-    automationImage = {};
 }
 
 void Workspace::handleAsyncUpdate() {

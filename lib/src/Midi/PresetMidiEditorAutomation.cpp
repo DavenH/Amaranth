@@ -1,12 +1,80 @@
 #include "Midi/PresetMidiEditor.h"
-#include "Midi/ControlCurve.h"
+#include "Midi/ControlCurveView.h"
 #include "Midi/CanvasChromePalette.h"
 
 namespace Amaranth {
 
 using namespace juce;
 
+bool PresetMidiEditor::updateControlLayer(Span<const PresetMidiControl> points, Span<const ControlRegion> regions) {
+    if (regions.size() != controlRegions.size() || points.size() != sequence.controls.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < regions.size(); ++i) {
+        const auto& region = regions[i];
+        const auto& old = controlRegions[i];
+        if (old.controller != region.controller || old.seconds != region.seconds
+                || old.first != region.first || old.count != region.count
+                || region.first > points.size() || region.count > points.size() - region.first) {
+            return false;
+        }
+        if (controlLayer.isNull()) {
+            continue;
+        }
+        if (old.before || old.after || region.before || region.after) {
+            // A point outside a trim can change the curve at either edge.
+            invalidateControls(region.seconds);
+            continue;
+        }
+        if (region.count == 0) {
+            continue;
+        }
+        const auto span = ControlCurve::changedSpan({ sequence.controls.data() + region.first, region.count },
+                { points.data() + region.first, region.count }, region.seconds);
+        if (span) {
+            invalidateControls(*span);
+        }
+    }
+    return true;
+}
+
+void PresetMidiEditor::invalidateControls(Range<double> seconds) {
+    if (controlLayer.isNull()) {
+        return;
+    }
+    // Allow for the hover halo, stroke joins and antialiasing.
+    const Range<int> columns(roundToInt(xForTime(seconds.getStart())) - 9,
+            roundToInt(xForTime(seconds.getEnd())) + 9);
+    dirtyColumns = dirtyColumns.isEmpty() ? columns : dirtyColumns.getUnionWith(columns);
+}
+
+void PresetMidiEditor::invalidateHandle(int index) {
+    if (isPositiveAndBelow(index, (int) sequence.controls.size())) {
+        const auto time = sequence.controls[(size_t) index].timeSeconds;
+        invalidateControls({ time, time });
+    }
+}
+
+void PresetMidiEditor::invalidateMove(int index, double previousTime) {
+    for (const auto& region : controlRegions) {
+        if ((size_t) index >= region.first && (size_t) index < region.first + region.count
+                && region.count <= sequence.controls.size() - region.first) {
+            const auto span = Range<double>::between(previousTime, sequence.controls[(size_t) index].timeSeconds);
+            invalidateControls(ControlCurve::neighbouringSpan(
+                    { sequence.controls.data() + region.first, region.count }, span, region.seconds));
+            return;
+        }
+    }
+    controlLayer = {};
+}
+
 void PresetMidiEditor::clearControlGesture() {
+    if (hoveredSegment) {
+        invalidateControls(hoveredSegment->seconds);
+    }
+    if (activeSegment) {
+        invalidateControls(activeSegment->seconds);
+    }
     hoveredSegment.reset();
     activeSegment.reset();
     bending = false;
@@ -40,9 +108,12 @@ std::vector<PresetMidiEditor::Vertex> PresetMidiEditor::controlVertices(const Co
     if (region.after) {
         vertices.push_back({ &*region.after, -1 });
     }
-    std::stable_sort(vertices.begin(), vertices.end(), [](const Vertex& a, const Vertex& b) {
-        return a.point->timeSeconds < b.point->timeSeconds;
-    });
+    const auto earlier = [](const Vertex& first, const Vertex& second) {
+        return first.point->timeSeconds < second.point->timeSeconds;
+    };
+    if (!std::is_sorted(vertices.begin(), vertices.end(), earlier)) {
+        std::stable_sort(vertices.begin(), vertices.end(), earlier);
+    }
     return vertices;
 }
 
@@ -74,7 +145,7 @@ std::optional<PresetMidiEditor::Segment> PresetMidiEditor::segmentAt(Point<float
             path.getNearestPoint(position, nearest);
             if (nearest.getDistanceFrom(position) <= 5.f) {
                 return Segment { i, start.index, jlimit(0.01f, 0.99f, (nearest.x - a.x) / (b.x - a.x)),
-                        b.y - a.y, start.point->curve };
+                        b.y - a.y, start.point->curve, { start.point->timeSeconds, vertices[j].point->timeSeconds } };
             }
         }
     }
@@ -107,6 +178,7 @@ void PresetMidiEditor::bendSegment(float y) {
             high = middle;
         }
     }
+    invalidateControls(segment.seconds);
     activeBend() = dy == 0. ? segment.original : std::abs(target - t) < 0.012 ? 0. : (low + high) * 0.5;
     repaint();
 }
@@ -114,6 +186,7 @@ void PresetMidiEditor::bendSegment(float y) {
 void PresetMidiEditor::finishSegment() {
     const auto segment = *activeSegment;
     const auto bend = activeBend();
+    invalidateControls(segment.seconds);
     activeSegment.reset();
     if (!bending) {
         editControl(gestureStart, controlRegions[segment.region].controller);

@@ -17,7 +17,13 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
     if (preview.imageBounds != relative || preview.automationImage.getBounds() != visible.withZeroOrigin()) {
         preview.imageBounds = relative;
         preview.automationImage = Image(Image::ARGB, visible.getWidth(), visible.getHeight(), true);
+        preview.dirtyArea = preview.automationImage.getBounds();
+    }
+    if (!preview.dirtyArea.isEmpty()) {
+        preview.automationImage.clear(preview.dirtyArea);
         Graphics layer(preview.automationImage);
+        layer.reduceClipRegion(preview.dirtyArea);
+        preview.dirtyArea = {};
         Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip));
     }
     g.drawImageAt(preview.automationImage, visible.getX(), visible.getY());

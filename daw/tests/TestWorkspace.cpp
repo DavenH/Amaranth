@@ -13,6 +13,83 @@ MouseEvent pointer(Component& target, Point<float> position, int modifiers = 0, 
             1.f, 0.f, 0.f, 0.f, 0.f, &target, &target, now, position, now, clicks, false };
 }
 
+TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.durationSeconds = 8.;
+    Amaranth::PresetMidiEditor roll(phrase, {}, {}, {}, {}, { 1 }, {}, 0., true);
+    roll.onControlEdit = [](int, const Amaranth::PresetMidiControl*) {};
+    roll.onCurveEdit = [](size_t, int, double) {};
+    roll.setSize(960, 400);
+    std::vector<Amaranth::PresetMidiControl> source;
+    for (int i = 0; i <= 128; ++i) {
+        source.push_back({ 1, (i * 37) % 128, i / 16., i % 2 ? -2. : 1.5 });
+    }
+    std::swap(source[33], source[95]);
+    auto points = source;
+    const auto publish = [&] {
+        roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), {}, {} } }, 1);
+    };
+    auto identical = [](const Image& first, const Image& second) {
+        Image::BitmapData a(first, Image::BitmapData::readOnly);
+        Image::BitmapData b(second, Image::BitmapData::readOnly);
+        for (int row = 0; row < a.height; ++row) {
+            if (std::memcmp(a.getLinePointer(row), b.getLinePointer(row), (size_t) a.width * a.pixelStride) != 0) {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (float scale : { 1.f, 2.f }) {
+        CAPTURE(scale);
+        points = source;
+        const auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds(), true, scale); };
+        const auto check = [&] {
+            const auto partial = snapshot();
+            roll.resized();
+            REQUIRE(identical(partial, snapshot()));
+        };
+        publish();
+        const auto original = snapshot();
+        points[33].value = 127 - points[33].value;
+        publish();
+        REQUIRE_FALSE(identical(original, snapshot()));
+        check();
+        points[20].timeSeconds += 0.17;
+        publish();
+        points[87].curve *= -1.;
+        publish();
+        check();
+        const auto grid = roll.controlGrid(1);
+        const auto down = pointer(roll, grid.getRelativePoint(0.5f, 1.f - points[64].value / 127.f));
+        roll.mouseMove(down);
+        roll.mouseDown(down);
+        check();
+        roll.mouseDrag(down.withNewPosition(down.position.translated(20.f, -38.f)));
+        check();
+        roll.mouseUp(down);
+        check();
+
+        points[0].value = 120;
+        points.back().value = 12;
+        publish();
+        check();
+
+        // Use a long linear segment so the pointer is clear of both handles.
+        points = { { 1, 20, 1., 0. }, { 1, 100, 7., 0. } };
+        publish();
+        snapshot();
+        const auto bend = pointer(roll, grid.getRelativePoint(0.5f, 1.f - 60.f / 127.f));
+        roll.mouseMove(bend);
+        check();
+        roll.mouseDown(bend);
+        roll.mouseDrag(bend.withNewPosition(bend.position.translated(0.f, 36.f)));
+        check();
+        roll.mouseUp(bend);
+        check();
+    }
+}
+
 TEST_CASE("DAW piano roll arrow edits, duplication and Backspace stay inside the clip", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;

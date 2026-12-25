@@ -188,6 +188,7 @@ private:
         double length = 0.;
         juce::Image automationImage;
         Area imageBounds;
+        Area dirtyArea;
     };
 
     std::map<juce::String, Preview> previews;

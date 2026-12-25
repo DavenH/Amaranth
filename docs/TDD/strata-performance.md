@@ -42,7 +42,7 @@ search is quadratic with linear auxiliary space. A long densely sampled monotone
 
 A local edit regenerates one changed clip in the scaling fixture. The engine still merges and sorts
 events and rebuilds checkpoints for the affected track. Remaining work includes full validation on
-structural changes, arrangement layout on publication and rebuilding the lane image on committed edits.
+structural changes and arrangement layout on publication.
 
 ## Dense lane updates
 
@@ -54,3 +54,24 @@ the arrangement, recorder and roll. Only the recorder sorts its own input.
 Redraw the affected time interval with its neighbouring segments and handle margins. Unchanged
 pixels should match a fresh render. Layout, viewport and scale changes discard stale layers.
 Check point drags and commits, linked placements, trim boundaries, history and cancellation.
+
+A second paired Release run against 1fbd19e4 used the same display and audio setup. Each row
+reports median / 95th percentile thread CPU milliseconds over 25 iterations after three warmups.
+An edit alternates the middle point between 60 and 61, publishes the change and paints the entire
+workspace. A drag moves the active point and paints the roll before mouse-up.
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| Edit, Happy Arp | 6.53 / 6.67 | 4.61 / 5.02 |
+| Drag, Happy Arp | 3.22 / 3.26 | 1.32 / 1.38 |
+| Edit, 4096-point ramp | 15.42 / 15.94 | 3.45 / 3.49 |
+| Drag, 4096-point ramp | 8.50 / 8.83 | 1.29 / 1.34 |
+| Edit, 4096-point oscillating lane | 18.09 / 19.14 | 4.05 / 4.88 |
+| Drag, 4096-point oscillating lane | 9.53 / 9.65 | 1.37 / 1.42 |
+
+For both dense edits the roll rebuilt 128 of 1358 columns and the clip preview rebuilt 64 of 164.
+Fixed 64-pixel strips keep JUCE path tessellation consistent with a fresh render. Comparing source
+points and finding neighbours still costs a linear scan of the affected lane. Drawing uses binary
+search per strip on time-ordered vertices, with a stable sort for unsorted inputs. Changing region
+layout or point count still requires a full render. Rebuilding the entire 4096-point roll layer
+alone took 8.15 ms for the ramp and 9.25 ms for the oscillating lane.
