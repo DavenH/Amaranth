@@ -2856,11 +2856,13 @@ TEST_CASE("Eight live Envelope voices prepare without allocation or locks",
         size_t lockCount = 0;
         {
             ScopedRealtimeDiagnostics diagnostics;
-            for (int block = 0; block < 32; ++block) {
+            // Exercise 32 new slices followed by returns to the last two.
+            for (int block = 0; block < 64; ++block) {
+                const int step = block < 32 ? block : 30 + block % 2;
                 const int64 startedAt = juce::Time::getHighResolutionTicks();
                 for (size_t voice = 0; voice < processors.size(); ++voice) {
                     contexts[voice].inputs.front().block.samples.front()
-                            = block % 2 == 0 ? 0.8f : 0.2f;
+                            = 0.25f + (float) step / 64.f;
                     processors[voice].process(contexts[voice]);
                     outputs[voice] = std::move(contexts[voice].outputs.front());
                 }

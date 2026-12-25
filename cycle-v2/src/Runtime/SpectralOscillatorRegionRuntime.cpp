@@ -69,9 +69,13 @@ bool SpectralOscillatorRegionRuntime::prepare(
     for (int channel = 0; channel < 2; ++channel) {
         currentFrames[(size_t) channel] = frameMemory.place(maximumFixedFrameSize);
         previousFrames[(size_t) channel] = frameMemory.place(maximumFixedFrameSize);
+        currentFrames[(size_t) channel].zero();
+        previousFrames[(size_t) channel].zero();
     }
     fadeIn = frameMemory.place(maximumHalfSize);
     fadeOut = frameMemory.place(maximumHalfSize);
+    fadeIn.zero();
+    fadeOut.zero();
     biasedFrame = frameMemory.place(maximumFixedFrameSize);
     shiftedCurrentFrame = frameMemory.place(maximumFixedFrameSize);
     shiftedPreviousFrame = frameMemory.place(maximumFixedFrameSize);

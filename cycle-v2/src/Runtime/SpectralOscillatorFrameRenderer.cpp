@@ -98,7 +98,6 @@ bool SpectralOscillatorFrameRenderer::prepare(
             pitchEnvelopeNodeId)) {
         return false;
     }
-    slotStride = maximumFrameSize + 2;
     outputSlot = -1;
     hasSpectralMesh = false;
     operations.clear();
@@ -205,11 +204,17 @@ bool SpectralOscillatorFrameRenderer::prepare(
         return false;
     }
     heldSourceSlots.assign((size_t) slotCount, 0);
-    slotMemory.resize(2 * slotCount * slotStride);
+    slotMemory.resize(2 * slotCount * (maximumFrameSize + 2));
+    // Cover periods down to 24 Hz at 48 kHz without touching the full
+    // detuned, pitch-bent capacity of every channel.
+    const int warmFrameSize = jmin(maximumFrameSize, 2048);
+    slotMemory.withSize(2 * slotCount * (warmFrameSize + 2)).zero();
     const int maximumBinCount = RealFftFullPolarSpectrum::binCountForBufferSize(
             maximumFrameSize);
     magnitudeScratch.resize(maximumFrameSize);
     phaseScratch.resize(maximumBinCount);
+    magnitudeScratch.zero();
+    phaseScratch.zero();
     phaseHarmonicScale.resize(maximumBinCount - 1);
     CycleDsp::SpectralLayerCore::preparePhaseHarmonicScale(
             phaseHarmonicScale.withSize(maximumBinCount - 1));
@@ -304,6 +309,9 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
         return false;
     }
 
+    // A size change forces every time source to refresh its held frame.
+    // Pack the current frames together so the first writes use warmed pages.
+    slotStride = frameSize + 2;
     prepareFrameRandom(context);
     if (context != nullptr && context->voice != nullptr) {
         cycleEnvelopes.advanceAll(

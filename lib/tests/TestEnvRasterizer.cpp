@@ -261,7 +261,12 @@ TEST_CASE("Staged Envelope materialization remains invisible until adoption",
     plan.capacity = Rasterization::envelopeMaterializationCapacity(
             envelope.mesh, plan.request, nullptr);
     Rasterization::RealtimeEnvelopeMaterializer materializer;
-    REQUIRE(materializer.prepare(plan));
+    EnvRasterizer rasterizer;
+    rasterizer.renderWaveformOnly(&envelope.mesh);
+    const auto reference = rasterizer.preparedPlaybackView();
+    REQUIRE(materializer.prepare(plan, &reference));
+    REQUIRE_FALSE(materializer.hasPreparedEnvelope());
+    REQUIRE(materializer.diagnostics().attempts == 0);
     REQUIRE(materializer.stage(0.1f, 0.2f));
     REQUIRE_FALSE(materializer.hasPreparedEnvelope());
     materializer.adoptStaged();
@@ -271,6 +276,13 @@ TEST_CASE("Staged Envelope materialization remains invisible until adoption",
     REQUIRE(materializer.preparedPlaybackView().display.waveform.waveY.get() == activeWaveform);
     materializer.adoptStaged();
     REQUIRE(materializer.preparedPlaybackView().display.waveform.waveY.get() != activeWaveform);
+    REQUIRE(materializer.stage(0.1f, 0.2f));
+    REQUIRE(materializer.diagnostics().attempts == 2);
+    REQUIRE(materializer.preparedPlaybackView().display.waveform.waveY.get() != activeWaveform);
+    materializer.adoptStaged();
+    REQUIRE(materializer.preparedPlaybackView().display.waveform.waveY.get() == activeWaveform);
+    REQUIRE(materializer.materialize(0.8f, 0.2f));
+    REQUIRE(materializer.diagnostics().attempts == 3);
 }
 
 TEST_CASE("A failed staged Envelope replacement retains its complete active result",
@@ -286,6 +298,7 @@ TEST_CASE("A failed staged Envelope replacement retains its complete active resu
             envelope.mesh, plan.request, nullptr);
     Rasterization::RealtimeEnvelopeMaterializer materializer;
     REQUIRE(materializer.prepare(plan));
+    REQUIRE(materializer.materialize(0.4f, 0.5f));
     REQUIRE(materializer.materialize(0.25f, 0.5f));
     const auto active = materializer.preparedPlaybackView();
     REQUIRE_FALSE(materializer.stage(1.f, 0.5f));
@@ -295,6 +308,7 @@ TEST_CASE("A failed staged Envelope replacement retains its complete active resu
     REQUIRE(materializer.preparedPlaybackView().loopIndex == active.loopIndex);
     REQUIRE(materializer.diagnostics().failures == 1);
     REQUIRE(materializer.materialize(0.4f, 0.5f));
+    REQUIRE(materializer.diagnostics().attempts == 4);
     REQUIRE(materializer.diagnostics().failures == 1);
 }
 

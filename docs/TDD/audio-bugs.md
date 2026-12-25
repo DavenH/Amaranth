@@ -4,6 +4,16 @@
 
 See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
 
+### Saxophone 3 note-start tail at 16 samples
+
+In the 48 kHz Release [note-start replay](cycle-v2-realtime-note-on-envelope-preparation.md#release-measurements-against-35e222a4),
+one eight-voice callback took 20.26 ms at start index 59 of an 81-start
+sequence. The process reported zero minor faults on that call. Several
+surrounding callbacks also ran long. A separate candidate-only replay of
+16,056 changing chords peaked at 498 µs wall time and 488 µs thread time
+with 37 deadline misses. The extreme outlier remains unexplained. Check
+live scheduling and thread time before drawing a polyphony conclusion.
+
 ### Unison regression fixtures
 
 `build/tests/cycle-v2/CycleV2_tests '[unison]'` includes five failures seen

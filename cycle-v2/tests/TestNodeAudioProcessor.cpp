@@ -922,6 +922,14 @@ TEST_CASE("Envelope latches absolute morph inputs per note",
     REQUIRE(processor.realtimePreparationDiagnostics().attempts == preparationsAfterLatch + 1);
     REQUIRE(secondNote != firstNote);
 
+    const auto secondGeneration = processor.cycleEnvelopeGeneration();
+    REQUIRE(processAt(0.1f, true) == firstNote);
+    REQUIRE(processor.cycleEnvelopeGeneration() == secondGeneration + 1);
+    REQUIRE(processor.realtimePreparationDiagnostics().attempts == preparationsAfterLatch + 1);
+    const auto view = processor.cycleEnvelopePlaybackView();
+    REQUIRE(view.display.waveform.area.empty());
+    REQUIRE_FALSE(view.display.waveform.slope.empty());
+
     processor.adoptConfiguration({ 2, "revised-envelope", configuration });
     processor.prepareExecution(spec);
     REQUIRE(processAt(0.9f, true) == secondNote);
