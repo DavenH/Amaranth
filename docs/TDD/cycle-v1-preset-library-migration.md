@@ -323,6 +323,17 @@ lane count, with no allocation during playback. Verify every converted voice
 against canonical export and exercise rendering past the tenth lane. Reject
 oversized or non-normalized models without writing partial presets.
 
+### Individual detune outside the knob range
+
+Group jitter in `UnisonCore::makeGroupLayout` can push an outer voice
+past either endpoint. Cycle 1 stores the resulting `finePct` as `fine`
+and in individual mode computes cents as `width * (2 * fine - 1)`.
+The nine remaining Unison sources span −0.013542 to 1.030008. Their actual
+tuning spans −28.7495 to +32.4728 cents across the authored widths. Cycle V2
+validates individual positions in [0, 1] and clamps them again in DSP.
+Clipping to the knob range would change the outer voices. Group jitter is
+already supported independently of the individual model.
+
 ## Lifecycle And Ownership
 
 - Cycle 1 owns `.cyc` loading and canonical export on its GUI/message thread.
