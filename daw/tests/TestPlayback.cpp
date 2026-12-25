@@ -582,11 +582,26 @@ TEST_CASE_METHOD(Fixture, "Controller clips have separate overlap, linking, trim
     other.getDynamicObject()->setProperty("controller", 11);
     run(session, other);
     const auto lane = find(session.project(), "a");
-    auto scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    SequenceNode::ClipCache cache;
+    auto prepare = [&](double tempo = 120.) {
+        auto events = SequenceNode::prepare(lane, tempo, 48000., &cache);
+        const auto cold = SequenceNode::prepare(lane, tempo, 48000.);
+        REQUIRE(events.size() == cold.size());
+        for (size_t i = 0; i < events.size(); ++i) {
+            REQUIRE(events[i].at == cold[i].at);
+            const auto& a = events[i].message;
+            const auto& b = cold[i].message;
+            REQUIRE(a.getRawDataSize() == b.getRawDataSize());
+            REQUIRE(std::equal(a.getRawData(), a.getRawData() + a.getRawDataSize(), b.getRawData()));
+        }
+        return events;
+    };
+    auto scheduled = prepare();
     REQUIRE(scheduled.front().at == 48000);
     REQUIRE(scheduled.front().message.isControllerOfType(1));
     REQUIRE(scheduled.front().message.getControllerValue() == 30);
     REQUIRE(scheduled[1].message.isNoteOn());
+    REQUIRE(prepare(60.).front().at == 96000);
     REQUIRE(scheduled.back().message.getControllerValue() == 90);
     run(session, object({ { "type", "duplicateClip" }, { "clipId", "mod" }, { "newId", "copy" } }));
     REQUIRE((double) find(lane, "copy")["startBeat"] == 6.);
@@ -596,12 +611,12 @@ TEST_CASE_METHOD(Fixture, "Controller clips have separate overlap, linking, trim
     run(session, object({ { "type", "setCCLane" }, { "clipId", "copy" }, { "cc", Array<var>() } }));
     REQUIRE((int) find(lane, "mod")["cc"][0]["value"] == 56);
     run(session, object({ { "type", "deleteClip" }, { "clipId", "notes" } }));
-    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().message.isControllerOfType(1));
+    REQUIRE(prepare().front().message.isControllerOfType(1));
     run(session, object({ { "type", "moveClip" }, { "clipId", "mod" }, { "startBeat", 1. } }));
-    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().at == 24000);
+    REQUIRE(prepare().front().at == 24000);
     run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "intro" },
             { "startBeat", 0. }, { "lengthBeats", 1. }, { "cc", Array<var> { point(0, 0), point(1, 100) } } }));
-    scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    scheduled = prepare();
     REQUIRE(scheduled.back().at == 24000);
     REQUIRE(scheduled.back().message.getControllerValue() == 56);
 }
