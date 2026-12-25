@@ -1014,7 +1014,7 @@ SnappySaw has 12 individual voices. The renderer wrote each voice's phase
 and gain into arrays sized for the group slider's maximum of 10. Both views
 now use the actual voice count in the existing render allocation. All ten
 factory presets with 11–36 individual voices loaded in the release DAW and
-standalone Cycle. The editor-open check in `scripts/test_daw_host.py`
+standalone Cycle. The editor-open check in `daw/tests/TestPluginHost.cpp`
 switches between SnappySaw, AngryLead and Plucked, then back to SnappySaw.
 
 ## DAW test harness quit timeout
@@ -1546,7 +1546,7 @@ assignment; Guide interaction is outside this change.
 
 ### Hosted Cycle visual analysis
 
-One debug run of scripts/test_daw_host.py logged VisualDsp.cpp:75 during
+One debug run of the DAW host test logged VisualDsp.cpp:75 during
 post-preset updates for two Cycle VST3s. Spectrogram input postEnvCols had a
 NaN at column 10, row 254. Both WAV reports had zero non-finite samples.
 Earlier PluginWindow focus and OpenGLContext.cpp:1154 close assertions stopped

@@ -1,5 +1,13 @@
 # Amaranth DAW
 
+Arrange MIDI clips, edit notes in the piano roll and record automation for
+hosted instruments. The app and the scripting interface share the same
+project, so you can switch between them while you work.
+
+![Happy Arp with linked clips, a piano roll and modulation automation](images/arrangement.png)
+
+## Build on macOS
+
 Use the repository dependency setup and a full JUCE checkout in the parent
 of JUCE_MODULES_DIR. Build the host and Cycle separately on macOS.
 
@@ -8,7 +16,7 @@ cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
 cmake --preset plugin-debug
 cmake --build --preset plugin-debug --target Cycle --parallel 10
-daw="build/standalone-debug/daw/AmaranthDaw_artefacts/Debug/Amaranth DAW.app/Contents/MacOS/Amaranth DAW"
+daw="$PWD/build/standalone-debug/daw/AmaranthDaw_artefacts/Debug/Amaranth DAW.app/Contents/MacOS/Amaranth DAW"
 "$daw" --probe "$PWD/build/plugin-debug/cycle/Cycle.vst3"
 ```
 
@@ -40,10 +48,8 @@ Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
 normalized. For multiple edits send batch with a commands array.
 
-Run `python3 scripts/test_daw_host.py` for a two-instance composition, undo,
-project round trip, two render rates and orderly shutdown. Pass additional
-instrument paths as positional arguments to run a separate process per case.
-Artifacts live under `.context/tmp/daw-tests`.
+The app prompts before discarding edits on New, Open or Quit.
+Scripted commands perform those actions immediately.
 
 ## Working in the app
 
@@ -125,6 +131,8 @@ extending to the nearest enclosing bars or neighbouring clips. Release to
 commit both lanes together. Escape cancels the drag and Cmd Z undoes both
 lanes in one step. Press **X** again to return to the editor.
 
+![One XY gesture recorded as modulation and expression curves](images/xy-recording.png)
+
 Recorded points connect linearly, with redundant samples removed within
 one CC unit. The original curve resumes just beyond the touched interval.
 The fader follows playback when untouched. Changing clips disarms recording.
@@ -158,27 +166,17 @@ clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 | Command-E, T, R | Split at playhead, add track, render |
 | Command-Z, Shift-Command-Z | Undo, redo |
 
-### Low Orbit demo on macOS
+### Happy Arp demo
 
-Build Cycle and the host first. From the repository root, launch a visible
-session and populate its empty arrangement once the window opens.
+Build Cycle and the host as above and install `mido` in your Python
+environment. From the repository root, start a fresh session and wait for
+the socket before populating the arrangement.
 
 ```sh
 work=$(mktemp -d /tmp/daw.XXXXXX)
 "$daw" --agent-session "$work/session" &
-python3 scripts/daw_low_orbit.py "$work/session"
-```
-
-This uses Cycle SimpleBass for the bass and Plucked for the arp, three
-Apple DLS instruments and Apple effects. The loop covers bars 9 through 12. Click Render and choose Loop
-with a one-second tail for a nine-second example.
-
-### Happy Arp demo
-
-With Cycle built as above and `mido` installed in your Python environment,
-run this in a fresh, empty agent session.
-
-```sh
+pid=$!
+while [ ! -S "$work/session" ] && kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
 python3 scripts/daw_happy_arp.py "$work/session"
 ```
 
@@ -212,17 +210,25 @@ index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or
 {"id":4,"command":{"type":"editNotes","clipId":"riff","edits":[{"index":0,"velocity":110}]}}
 ```
 
-### Tests
+## Tests
 
-The test runner uses a temporary plugin catalog. Each fixture checks that
-unavailable plugins preserve their original binary state on resave.
-Interactive new, open and quit actions prompt before discarding edits.
-Automation commands perform these operations directly.
-
-Run deterministic graph and editing checks without third-party plugins.
+Run the graph, editing and project recovery tests without third-party plugins.
 
 ```sh
 cmake --preset tests
 cmake --build --preset tests --parallel 10 --target AmaranthDaw_tests
 ctest --preset tests -R '^AmaranthDaw_playback$' --output-on-failure
 ```
+
+To exercise the standalone host, build the app and Cycle as above and run
+the optional integration test from the repository root.
+
+```sh
+DAW_HOST="$daw" build/tests/daw/tests/AmaranthDaw_tests '[plugin-host]'
+```
+
+The test launches a separate host with a temporary plugin catalog. It
+switches presets with the Cycle editor open, saves and reloads two instances,
+renders at 48 and 44.1 kHz and checks that the host exits cleanly. Set
+`DAW_PLUGIN` to another instrument's VST3 path to skip the Cycle-specific
+preset and low-note checks.

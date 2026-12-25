@@ -242,6 +242,59 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
+TEST_CASE_METHOD(Fixture, "Resaving with a missing instrument preserves its opaque state", "[daw]") {
+    auto slot = track("lane", {}).getChildWithName("instrument");
+    const MemoryBlock bytes("\x01\0\xff", 3);
+    slot.setProperty("plugin", "unavailable", nullptr);
+    slot.setProperty("state", var(bytes), nullptr);
+    TemporaryFile source(".amr");
+    REQUIRE(saveProject(project, source.getFile(), {}).wasOk());
+
+    Session session(catalog);
+    run(session, object({ { "type", "openProject" }, { "path", source.getFile().getFullPathName() } }));
+    REQUIRE_FALSE(session.busy());
+    REQUIRE(session.audio().errors.size() == 1);
+    REQUIRE(session.audio().errors[0].contains("unavailable"));
+
+    TemporaryFile saved(".amr");
+    run(session, object({ { "type", "saveProject" }, { "path", saved.getFile().getFullPathName() } }));
+    Tree restored;
+    REQUIRE(readProject(saved.getFile(), restored).wasOk());
+    const auto state = locate(restored, slot["id"].toString())["state"];
+    REQUIRE(state.isBinaryData());
+    REQUIRE(*state.getBinaryData() == bytes);
+}
+
+TEST_CASE_METHOD(Fixture, "Batches roll back on overlap and undo partial edits together", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(1., 0.25) } } }));
+    auto snapshot = [&] { return JSON::toString(describe(session.project())); };
+    const auto original = snapshot();
+    const auto tempo = object({ { "type", "setTempo" }, { "tempo", 145 } });
+    const auto overlap = object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "startBeat", 1 } });
+    const auto invalid = object({ { "type", "batch" }, { "commands", Array<var> { tempo, overlap } } });
+    REQUIRE_FALSE((bool) session.dispatch(invalid)["ok"]);
+    REQUIRE(snapshot() == original);
+
+    const auto edit = object({ { "type", "editNotes" }, { "clipId", "a" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "pitch", 73 } }) } } });
+    run(session, object({ { "type", "batch" }, { "commands", Array<var> { tempo, edit } } }));
+    const auto notes = locate(session.project(), "a")["notes"];
+    REQUIRE((int) notes[0]["pitch"] == 73);
+    REQUIRE((double) notes[0]["beat"] == 1.);
+    REQUIRE((double) session.project()["tempo"] == 145.);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(snapshot() == original);
+
+    run(session, object({ { "type", "splitClip" }, { "clipId", "a" }, { "startBeat", 2 }, { "newId", "b" } }));
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(snapshot() == original);
+    run(session, object({ { "type", "redo" } }));
+    REQUIRE((double) locate(session.project(), "b")["offset"] == 2.);
+}
+
 TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardware rate without replacing plugins", "[daw]") {
     auto pluginId = track("seed", {}).getChildWithName("instrument")["plugin"];
     Session session(catalog);

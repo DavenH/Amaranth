@@ -2,14 +2,15 @@
 """Arrange the factory Happy Arp MIDI in an empty DAW session. Requires mido."""
 
 import argparse
+import time
 from pathlib import Path
 
 import mido
 
 from cycle_automation_support.profiles import ROOT
 from cycle_automation_support.session import Session
-from daw_demo import CYCLE, populate_instruments
 
+CYCLE = str(ROOT / "build/plugin-debug/cycle/Cycle.vst3")
 SOURCE = ROOT / "cycle-v2/content/midi/happy-arp.mid"
 THEME = SOURCE.with_name("happy-sweet.mid")
 PRESETS = {"lead": "Plucked", "bass": "SimpleBass", "backing": "Plucked2"}
@@ -112,9 +113,32 @@ def arrangement():
 
 
 def populate(session):
-    populate_instruments(session, arrangement(), [CYCLE], PRESETS)
-    session.command(dict(type="selectClip", clipId="lead-1"))
-    session.command(dict(type="seek", beat=0))
+    def call(op, **kwargs):
+        return session.command(dict(type=op, **kwargs), timeout=60)["result"]["data"]
+
+    def wait(op, **kwargs):
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            state = call(op, **kwargs)
+            if not state.get("loading") and state.get("status") != "running":
+                if state.get("error") or state.get("errors"):
+                    raise RuntimeError(state.get("error") or state.get("errors"))
+                return
+            time.sleep(.2)
+        raise TimeoutError(op)
+
+    if len(call("inspectProject")["project"]["children"]) > 1:
+        raise ValueError("This demo needs an empty project")
+    known = {p["path"] for p in call("listPlugins")["plugins"]}
+    if CYCLE not in known:
+        wait("getScanStatus", **call("scanPlugins", path=CYCLE))
+    call("batch", commands=arrangement())
+    wait("inspectProject")
+    for track, name in PRESETS.items():
+        programs = call("listPrograms", trackId=track)
+        call("selectProgram", trackId=track, index=programs.index(name))
+    call("selectClip", clipId="lead-1")
+    call("seek", beat=0)
 
 
 if __name__ == "__main__":

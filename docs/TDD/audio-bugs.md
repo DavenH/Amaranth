@@ -1500,6 +1500,13 @@ Extending both tables through MaxCyclePeriod removed all 34 voice assertions
 in the same passage. The host fixture now renders note 28 with SimpleBass
 soloed to check for actual output.
 
+During the native host test migration, one isolated SimpleBass render of
+MIDI 28 after project reload returned zero peak and RMS with no reported
+errors. That run omitted CC 1 and rendered 2.25 seconds at 48 kHz with
+512-sample blocks. The same setup also produced audio on a separate run.
+The original 0.75-beat probe with CC 1 starting at 12 passed on repeat.
+The cause of the silent render is unconfirmed.
+
 The supplied terminal trace finished loading BrightLead6c and continued
 logging modulation. It contained no assertion. Live changes to BrightLead6c
 and BrightLead7 kept the transport and master signal active in both sections

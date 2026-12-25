@@ -1,5 +1,6 @@
 add_executable(AmaranthDaw_tests
     TestPlayback.cpp
+    TestPluginHost.cpp
     TestWorkspace.cpp
     ../src/Playback/Engine.cpp
     ../src/Playback/Nodes.cpp
