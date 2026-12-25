@@ -18,7 +18,7 @@ using Points = std::vector<Point>;
 
 // Only the chosen source window enters the fit. Original array indices survive sorting.
 Points window(const juce::var& events, const std::set<int>& selected);
-Points simplify(const Points& source, double tolerance, bool preserveTurns,
+Points simplify(const Points& source, double tolerance,
         const std::function<bool()>& cancelled = {});
 juce::var replace(const juce::var& events, const Points& source, const Points& fit);
 

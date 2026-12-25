@@ -114,10 +114,10 @@ points. Shift-drag a box first to limit the edit to selected points. With
 no box, Simplify uses the automation clip or the portion inside the selected
 MIDI clip. If several clips qualify, choose one in the popover.
 
-The copper curve previews the fit over the original. The default tolerance
-limits the difference to **2 CC units** at any time, including between
-points. Adjust it from 1 to 8. Endpoints stay fixed. **Preserve peaks and
-holds** also keeps turning points and plateaus of a sixteenth note or longer.
+The copper curve previews the fit over the original. **Max error** limits
+how far it can move from the original at any time, including between points.
+The default is about **1.6%** of the controller’s full range. Simplify keeps
+endpoints, turning points and holds of a sixteenth note or longer fixed.
 **Apply** updates linked copies together in one undo step. Use **Make Unique**
 first for a local edit. Cancel or Escape leaves the automation untouched.
 

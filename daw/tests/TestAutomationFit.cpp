@@ -21,16 +21,18 @@ double level(const Points& points, double beat) {
 TEST_CASE("Simplify bounds continuous CC error between samples, including previous bends", "[daw][simplify]") {
     // Three collinear handles disguise two steep curves with opposite bends.
     Points curved { { 0., 0, 6., 0, true }, { 1., 60, -6., 1, true }, { 2., 120, 0., 2, true } };
-    REQUIRE(AutomationFit::simplify(curved, 2., false).size() == 3);
+    REQUIRE(AutomationFit::simplify(curved, 2.).size() == 3);
 
     Points rise;
     for (int i = 0; i <= 32; ++i) {
         const int value = roundToInt(120. * Amaranth::ControlCurve::fraction(i / 32., 4.));
         rise.push_back({ i / 32., value, 0., i, true });
     }
-    auto fit = AutomationFit::simplify(rise, 2., false);
-    REQUIRE(fit.size() == 2);
-    REQUIRE(fit.front().curve > 3.9);
+    auto fit = AutomationFit::simplify(rise, 2.);
+    // Quantisation creates a short hold at the start of the rise.
+    REQUIRE(fit.size() == 3);
+    REQUIRE(fit[1].beat == rise[1].beat);
+    REQUIRE(fit[1].curve > 3.7);
     for (int i = 0; i <= 1024; ++i) {
         const double beat = i / 1024.;
         REQUIRE(std::abs(level(fit, beat) - level(rise, beat)) <= 2.);
@@ -43,13 +45,13 @@ TEST_CASE("A held minimum, equal-time jumps and unselected points constrain the 
         const int index = (int) source.size();
         source.push_back({ index * 0.25, value, 0., index, true });
     }
-    auto fit = AutomationFit::simplify(source, 2., true);
+    auto fit = AutomationFit::simplify(source, 2.);
     REQUIRE(fit.size() == 4);
     REQUIRE(fit[1].beat == 0.75);
     REQUIRE(fit[2].beat == 1.25);
     source[6].selected = false;
     source[2].beat = source[1].beat;
-    fit = AutomationFit::simplify(source, 2., false);
+    fit = AutomationFit::simplify(source, 2.);
     for (int index : { 1, 2, 5, 6, 7 }) {
         REQUIRE(std::any_of(fit.begin(), fit.end(), [index](auto p) { return p.event == index; }));
     }
@@ -105,7 +107,8 @@ TEST_CASE("Simplify previews the visible source only and publishes once to linke
         REQUIRE(panel != nullptr);
         auto* slider = findChild<Slider>(*panel);
         REQUIRE(slider != nullptr);
-        REQUIRE(slider->getValue() == 2.);
+        REQUIRE(slider->getTextFromValue(slider->getValue()) == "1.6%");
+        REQUIRE(findChild<ToggleButton>(*panel) == nullptr);
         slider->setValue(6., sendNotificationSync);
         slider->setValue(2., sendNotificationSync);
         Component::SafePointer<TextButton> apply = findChild<TextButton>(*panel, "Apply");

@@ -204,7 +204,7 @@ bool appendFit(Points& result, const Point* points, size_t end, double tolerance
 
 }
 
-Points simplify(const Points& source, double tolerance, bool preserveTurns,
+Points simplify(const Points& source, double tolerance,
         const std::function<bool()>& cancelled) {
     if (source.size() < 3) {
         return source;
@@ -222,15 +222,13 @@ Points simplify(const Points& source, double tolerance, bool preserveTurns,
         if (a.value != b.value) {
             const bool turn = flatStart == 0 || (a.value - source[flatStart - 1].value) * (b.value - a.value) < 0;
             const bool hold = a.beat - source[flatStart].beat >= 0.25;
-            if (preserveTurns && (turn || hold)) {
+            if (turn || hold) {
                 pin[flatStart] = pin[i - 1] = true;
             }
             flatStart = i;
         }
     }
-    if (preserveTurns) {
-        pin[flatStart] = true;
-    }
+    pin[flatStart] = true;
     pin.back() = true;
     Points result { source.front() };
     size_t start = 0;

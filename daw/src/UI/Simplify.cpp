@@ -21,7 +21,7 @@ public:
 
     SimplifyPanel(std::vector<Target> lanes, Commit commit) :
             targets(std::move(lanes)) {
-        setSize(358, 264);
+        setSize(358, 220);
         for (const auto& target : targets) {
             const auto clip = target.clip;
             String name = controllerName(laneOf(clip));
@@ -59,10 +59,8 @@ public:
         if (!lane.isVisible()) {
             g.drawText(lane.getText(), 150, 8, 196, 25, Justification::centredRight);
         }
-        g.drawText("Tolerance", 12, 150, 76, 26, Justification::centredLeft);
-        g.drawText(String((int) slider.getValue()) + " CC", 294, 150, 52, 26, Justification::centredRight);
-        g.setColour(Palette::copper);
-        g.drawText(summary, 12, 224, 166, 28, Justification::centredLeft);
+        g.drawText("Max error", 12, 150, 76, 26, Justification::centredLeft);
+        g.drawText(slider.getTextFromValue(slider.getValue()), 294, 150, 52, 26, Justification::centredRight);
         g.setColour(Palette::insetBackground);
         g.fillRoundedRectangle(10.f, 40.f, 338.f, 102.f, 5.f);
         drawCurve(g, *current().source, Palette::periwinkle.withAlpha(0.6f), false);
@@ -81,10 +79,13 @@ private:
     }
 
     void setupControls() {
-        for (Component* child : std::initializer_list<Component*> { &slider, &preserve, &apply, &cancel }) {
+        for (Component* child : std::initializer_list<Component*> { &slider, &apply, &cancel }) {
             addAndMakeVisible(child);
         }
-        slider.setName("Tolerance in CC units");
+        slider.setName("Maximum error");
+        slider.textFromValueFunction = [](double value) {
+            return String(100. * value / 127., 1) + "%";
+        };
         slider.setRange(1., 8., 1.);
         slider.setValue(2., dontSendNotification);
         slider.setTextBoxStyle(Slider::NoTextBox, true, 0, 0);
@@ -92,12 +93,9 @@ private:
         slider.setColour(Slider::thumbColourId, Palette::text);
         slider.setBounds(82, 150, 210, 26);
         slider.onValueChange = [this] { update(); };
-        preserve.setToggleState(true, dontSendNotification);
-        preserve.setBounds(8, 182, 300, 25);
-        preserve.onClick = [this] { update(); };
-        apply.setBounds(268, 224, 80, 28);
+        apply.setBounds(268, 180, 80, 28);
         apply.setColour(TextButton::buttonColourId, Palette::areaSelection);
-        cancel.setBounds(182, 224, 80, 28);
+        cancel.setBounds(182, 180, 80, 28);
     }
 
     void drawCurve(Graphics& g, const Points& points, Colour colour, bool handles) const {
@@ -125,12 +123,11 @@ private:
         worker.removeAllJobs(true, 0);
         apply.setEnabled(false);
         fit.clear();
-        summary = "Fitting...";
         repaint();
         worker.addJob([panel = SafePointer<SimplifyPanel>(this), id = ++generation, source = current().source,
-                limit = slider.getValue(), turns = preserve.getToggleState()] {
+                limit = slider.getValue()] {
             const auto* job = ThreadPoolJob::getCurrentThreadPoolJob();
-            auto result = AutomationFit::simplify(*source, limit, turns, [job] { return job->shouldExit(); });
+            auto result = AutomationFit::simplify(*source, limit, [job] { return job->shouldExit(); });
             if (!job->shouldExit()) {
                 MessageManager::callAsync([panel, id, result = std::move(result)]() mutable {
                     if (panel && id == panel->generation) {
@@ -143,19 +140,15 @@ private:
 
     void publish(Points result) {
         fit = std::move(result);
-        const auto count = current().source->size();
-        apply.setEnabled(fit.size() < count);
-        summary = String((int) count) + "  " + String::charToString(0x2192) + "  " + String((int) fit.size()) + " points";
+        apply.setEnabled(fit.size() < current().source->size());
         repaint();
     }
 
     std::vector<Target> targets;
     Points fit;
-    String summary;
     int generation = 0;
     ComboBox lane;
     Slider slider;
-    ToggleButton preserve { "Preserve peaks and holds" };
     TextButton cancel { "Cancel" }, apply { "Apply" };
     ThreadPool worker { 1 };
 };
