@@ -1,0 +1,548 @@
+#include <algorithm>
+#include <cmath>
+
+#include "Midi/PresetMidiEditor.h"
+#include "Midi/CanvasChromePalette.h"
+#include "Midi/MidiPatternMiniMap.h"
+#include "Midi/VectorKey.h"
+
+#include "Midi/ControlCurve.h"
+
+namespace Amaranth {
+
+using namespace juce;
+
+void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highlighted, bool down) {
+    const bool enabled = getToggleState();
+    const Rectangle<float> track(2.f, 7.f, 28.f, 14.f);
+    graphics.setColour(enabled ? CanvasChromePalette::focus.withAlpha(down ? 0.7f : 0.9f)
+            : CanvasChromePalette::border.brighter(highlighted ? 0.15f : 0.f));
+    graphics.fillRoundedRectangle(track, 7.f);
+    graphics.setColour(CanvasChromePalette::text);
+    graphics.fillEllipse(enabled ? 18.f : 4.f, 9.f, 10.f, 10.f);
+    graphics.setFont(FontOptions(12.f));
+    graphics.drawText("Snap 1/16", 38, 0, getWidth() - 38, getHeight(),
+            Justification::centredLeft);
+}
+
+Rectangle<float> PresetMidiEditor::miniMap() const {
+    if (fixedClip) {
+        return { 80.f, 0.f, (float) getWidth() - 96.f, 0.f };
+    }
+    return { 80.f, 44.f, (float) getWidth() - 96.f, 32.f };
+}
+
+Rectangle<float> PresetMidiEditor::playbackRuler() const {
+    return { noteGrid().getX(), miniMap().getBottom(), noteGrid().getWidth(), 24.f };
+}
+
+Rectangle<float> PresetMidiEditor::noteGrid() const {
+    const float top = fixedClip ? 24.f : 100.f;
+    if (automationOnly) {
+        return { 80.f, top, (float) getWidth() - 96.f, 0.f };
+    }
+    const float velocitySpace = showVelocity ? velocityHeight + laneGap : 0;
+    const float available = (float) getHeight() - top - velocitySpace - laneGap;
+    if (!showControllers) {
+        return { 80.f, top, (float) getWidth() - 96.f, jmax(0.f, available) };
+    }
+    const float bodyHeight = jmax(fixedClip ? 180.f : 240.f, available - laneGap);
+    const float laneHeight = (float) controllerStride * (float) controllers.size() - laneGap;
+    const float automationHeight = jmin(jmax((float) controllerHeight, laneHeight), bodyHeight * 0.4f);
+    return { 80.f, top, (float) getWidth() - 96.f,
+            jmax(fixedClip ? 96.f : 180.f, bodyHeight - automationHeight) };
+}
+
+Rectangle<float> PresetMidiEditor::pitchRow(int pitch) const {
+    const auto grid = noteGrid();
+    const float height = grid.getHeight() / (float) visiblePitches;
+    return { grid.getX(), grid.getY() + height * (float) (lowestPitch() + visiblePitches - 1 - pitch),
+            grid.getWidth(), height };
+}
+
+Rectangle<float> PresetMidiEditor::velocityGrid() const {
+    const auto grid = noteGrid();
+    if (!showVelocity && !automationOnly) {
+        return { grid.getX(), grid.getBottom(), grid.getWidth(), 0.f };
+    }
+    return { grid.getX(), grid.getBottom() + laneGap, grid.getWidth(), automationOnly ? 0.f : (float) velocityHeight };
+}
+
+Rectangle<float> PresetMidiEditor::automationBounds() const {
+    if (!showControllers && !automationOnly) {
+        return velocityGrid().withTop(velocityGrid().getBottom());
+    }
+    const float top = velocityGrid().getBottom() + laneGap;
+    return { noteGrid().getX(), top, noteGrid().getWidth(),
+            jmax(0.f, (float) getHeight() - laneGap - top) };
+}
+
+Rectangle<float> PresetMidiEditor::controlGrid() const {
+    return controlGrid(controllers.front());
+}
+
+Rectangle<float> PresetMidiEditor::controlGrid(int controller) const {
+    const auto lane = std::find(controllers.begin(), controllers.end(), controller);
+    if (lane == controllers.end() || (!showControllers && !automationOnly)) {
+        return {};
+    }
+    if (automationOnly) {
+        return automationBounds();
+    }
+    const float offset = (float) controllerStride * (float) std::distance(controllers.begin(), lane)
+            - (float) automationScroll.getCurrentRangeStart();
+    return { noteGrid().getX(), automationBounds().getY() + offset,
+            noteGrid().getWidth(), (float) controllerHeight };
+}
+
+int PresetMidiEditor::pitchAt(float y) const {
+    const auto grid = noteGrid();
+    const int row = jlimit(0, visiblePitches - 1,
+            (int) ((y - grid.getY()) * (float) visiblePitches / grid.getHeight()));
+    return lowestPitch() + visiblePitches - 1 - row;
+}
+
+int PresetMidiEditor::velocityAt(float y) const {
+    return jlimit(1, 127, roundToInt(127.f
+            * (velocityGrid().getBottom() - y) / velocityGrid().getHeight()));
+}
+
+double PresetMidiEditor::visibleDuration() const {
+    return fixedClip ? jmin(sequence.durationSeconds, gridStep() * viewSteps) : gridStep() * 16;
+}
+
+double PresetMidiEditor::durationLimit() const {
+    return fixedClip ? sequence.durationSeconds : PresetMidiSequence::maximumDurationSeconds;
+}
+
+int PresetMidiEditor::firstGridStep() const {
+    return (int) std::ceil(timeOffsetSteps);
+}
+
+int PresetMidiEditor::lastGridStep() const {
+    return (int) std::floor(timeOffsetSteps + visibleDuration() / gridStep() + 1.e-8);
+}
+
+double PresetMidiEditor::gridStep() const {
+    return 60.0 / sequence.tempoBpm / 4.0;
+}
+
+double PresetMidiEditor::timeOffset() const {
+    return (double) timeOffsetSteps * gridStep();
+}
+
+int PresetMidiEditor::maximumTimeOffsetSteps() const {
+    const double end = jmin(durationLimit(),
+            jmax(sequence.durationSeconds, contentEndSeconds + visibleDuration() * 2.0));
+    return timeOffsetLimit(end);
+}
+
+int PresetMidiEditor::timeOffsetLimit(double endSeconds) const {
+    return jmax(0, (int) std::ceil(
+            (endSeconds - visibleDuration()) / gridStep()));
+}
+
+double PresetMidiEditor::timeAt(float x) const {
+    const double time = rawTimeAt(x);
+    return snapButton.getToggleState()
+            ? jlimit(0.0, durationLimit(),
+                    std::round(time / gridStep()) * gridStep()) : time;
+}
+
+double PresetMidiEditor::noteTimeAt(float x) const {
+    if (fixedClip && snapButton.getToggleState()) {
+        return std::floor(rawTimeAt(x) / gridStep() + 1.e-8) * gridStep();
+    }
+    return timeAt(x);
+}
+
+double PresetMidiEditor::rawTimeAt(float x) const {
+    const auto grid = noteGrid();
+    const float proportion = (x - grid.getX()) / grid.getWidth();
+    return jlimit(0.0, durationLimit(),
+            timeOffset() + proportion * visibleDuration());
+}
+
+float PresetMidiEditor::xForTime(double time) const {
+    return noteGrid().getX() + noteGrid().getWidth()
+            * (float) ((time - timeOffset()) / visibleDuration());
+}
+
+Range<int> PresetMidiEditor::overviewPitches() const {
+    return MidiPatternMiniMap::pitchRange(sequence, 48, 12);
+}
+
+void PresetMidiEditor::paint(Graphics& graphics) {
+    graphics.fillAll(CanvasChromePalette::dockSurface);
+    if (!fixedClip) {
+        paintMiniMap(graphics);
+    }
+    graphics.setColour(CanvasChromePalette::mutedText);
+    graphics.setFont(FontOptions(10.f));
+    const auto ruler = playbackRuler();
+    for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
+        const int x = roundToInt(xForTime(step * gridStep()));
+        const bool beatTick = step % 4 == 0;
+        graphics.setColour(CanvasChromePalette::mutedText.withAlpha(beatTick ? 0.9f : 0.55f));
+        graphics.drawVerticalLine(x, ruler.getBottom() - (beatTick ? 7.f : 4.f),
+                ruler.getBottom());
+        if (beatTick && (step % 16 == 0 || noteGrid().getWidth() * gridStep() * 4 / visibleDuration() >= 36)) {
+            const int beat = step / 4;
+            graphics.drawText(String(beat / 4 + 1) + "." + String(beat % 4 + 1),
+                    x - (step == lastGridStep() ? 25 : 8), roundToInt(ruler.getY()), 32, 17,
+                    Justification::centredLeft);
+        }
+    }
+    if (automationOnly) {
+        paintModulation(graphics);
+        paintPlaybackCursor(graphics);
+        return;
+    }
+    paintNoteGrid(graphics);
+    paintNotes(graphics);
+    if (selectionBox.has_value()) {
+        graphics.setColour(CanvasChromePalette::focus.withAlpha(0.15f));
+        graphics.fillRect(*selectionBox);
+        graphics.setColour(CanvasChromePalette::focus);
+        graphics.drawRect(*selectionBox, 1.f);
+    }
+    if (showVelocity) {
+        paintVelocity(graphics);
+    }
+    if (showControllers) {
+        paintModulation(graphics);
+    }
+    if (isEnabled()) {
+        paintPlaybackCursor(graphics);
+    }
+}
+
+void PresetMidiEditor::paintMiniMap(Graphics& graphics) const {
+    const auto map = miniMap();
+    const auto pitches = overviewPitches();
+    graphics.setColour(CanvasChromePalette::raisedSurface.withAlpha(0.55f));
+    graphics.fillRect(map);
+    MidiPatternMiniMap::paintNotes(graphics, sequence, map.reduced(0.f, 4.f), pitches);
+}
+
+void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
+    const auto grid = noteGrid();
+    Graphics::ScopedSaveState keys(graphics);
+    const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - 2.f, grid.getHeight());
+    graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer());
+    graphics.setColour(CanvasChromePalette::restingControlSurface);
+    graphics.fillRect(keyboard);
+    auto colours = performanceKeys;
+    if (fixedClip) {
+        colours.naturalTop = Colour(0xff8898a7);
+        colours.naturalBottom = Colour(0xff52606e);
+    }
+    // Rotate the performance keyboard keys to line up with semitone rows.
+    for (bool black : { false, true }) {
+        for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
+            if (MidiMessage::isMidiNoteBlack(pitch) != black) {
+                continue;
+            }
+            const auto row = pitchRow(pitch);
+            const float half = row.getHeight() * 0.5f;
+            const float top = row.getY() - (!black && MidiMessage::isMidiNoteBlack(pitch + 1) ? half : 0.f);
+            const float bottom = row.getBottom() + (!black && pitch > 0 && MidiMessage::isMidiNoteBlack(pitch - 1) ? half : 0.f);
+            {
+                Graphics::ScopedSaveState key(graphics);
+                graphics.addTransform(AffineTransform(0.f, 1.f, 0.f, -1.f, 0.f, bottom));
+                paintVectorKey(graphics, { 0.f, 0.f, bottom - top, black ? 48.f : keyboard.getWidth() },
+                        colours, black, pitch == auditionPitch, false);
+            }
+            if (pitch % 12 == 0) {
+                graphics.setColour(CanvasChromePalette::text);
+                graphics.setFont(FontOptions(10.f, Font::bold));
+                graphics.drawText(MidiMessage::getMidiNoteName(pitch, true, true, 3),
+                        48, roundToInt((top + bottom) * 0.5f) - 6, 26, 12, Justification::centred);
+            }
+        }
+    }
+}
+
+void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
+    const auto grid = noteGrid();
+    paintKeyboard(graphics);
+    graphics.setColour(CanvasChromePalette::raisedSurface);
+    graphics.fillRect(grid);
+    for (int row = 0; row < visiblePitches; ++row) {
+        const int pitch = lowestPitch() + visiblePitches - 1 - row;
+        const auto area = pitchRow(pitch);
+        const float y = area.getY();
+        const bool black = MidiMessage::isMidiNoteBlack(pitch);
+        graphics.setColour(black ? CanvasChromePalette::canvasBackground.withAlpha(0.55f)
+                : Colours::white.withAlpha(0.025f));
+        graphics.fillRect(area);
+        graphics.setColour(Colours::white.withAlpha(0.035f));
+        graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
+    }
+    for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
+        const float x = xForTime(step * gridStep());
+        graphics.setColour(Colours::white.withAlpha(
+                step % 16 == 0 ? 0.3f
+                        : (step % 4 == 0 ? 0.2f : 0.055f)));
+        graphics.drawVerticalLine(roundToInt(x), grid.getY(), grid.getBottom());
+    }
+}
+
+void PresetMidiEditor::paintNotes(Graphics& graphics) const {
+    const auto grid = noteGrid();
+    const float rowHeight = grid.getHeight() / (float) visiblePitches;
+    Graphics::ScopedSaveState saveState(graphics);
+    graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
+    // Draw edges after every fill so a later, longer note cannot hide a shorter one.
+    for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, 1.5f);
+        if (bar.intersects(grid)) {
+            graphics.setColour(noteColour.withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
+            graphics.fillRoundedRectangle(bar, 2.f);
+        }
+    }
+    for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, 1.5f);
+        if (!bar.intersects(grid)) {
+            continue;
+        }
+        const float x = bar.getX();
+        const float right = bar.getRight();
+        const float y = bar.getY() - 1.5f;
+        graphics.setColour(CanvasChromePalette::canvasBackground.withAlpha(0.92f));
+        graphics.drawRoundedRectangle(bar, 2.f, 1.25f);
+        if (isNoteSelected((int) index)) {
+            graphics.setColour(Colours::white.withAlpha(0.9f));
+            graphics.drawRoundedRectangle(bar, 2.f, 1.f);
+            if (right - x >= 8.f && right >= grid.getX() && right <= grid.getRight()) {
+                graphics.setColour(CanvasChromePalette::canvasBackground.withAlpha(0.9f));
+                graphics.drawVerticalLine(roundToInt(right - 5.f),
+                        y + 3.f, y + rowHeight - 3.f);
+                graphics.drawVerticalLine(roundToInt(right - 3.f),
+                        y + 3.f, y + rowHeight - 3.f);
+            }
+        }
+        if (x < grid.getX()) {
+            graphics.setColour(Colours::white.withAlpha(0.85f));
+            graphics.drawLine(grid.getX() + 3.f, y + rowHeight * 0.5f,
+                    grid.getX() + 8.f, y + rowHeight * 0.5f, 1.f);
+        }
+    }
+}
+
+void PresetMidiEditor::paintVelocity(Graphics& graphics) const {
+    const auto grid = velocityGrid();
+    paintLaneGrid(graphics, grid, Lane::Velocity);
+    Graphics::ScopedSaveState saveState(graphics);
+    graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
+    for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        const auto& note = sequence.notes[index];
+        const float x = xForTime(note.startSeconds);
+        const float height = grid.getHeight() * note.velocity / 127.f;
+        graphics.setColour(noteColour.withAlpha(
+                isNoteSelected((int) index) ? 0.96f : 0.54f));
+        graphics.fillRect(Rectangle<float>(x - 1.f, grid.getBottom() - height, 2.f, height));
+        graphics.setColour(isNoteSelected((int) index) ? CanvasChromePalette::text
+                : noteColour);
+        graphics.fillRect(Rectangle<float>(x - 2.5f, grid.getBottom() - height, 5.f, 2.f));
+    }
+    paintLaneLabel(graphics, grid, "Velocity");
+}
+
+void PresetMidiEditor::paintLaneGrid(Graphics& graphics, Rectangle<float> grid, Lane lane) const {
+    graphics.setColour(CanvasChromePalette::raisedSurface.withAlpha(0.55f));
+    graphics.fillRect(grid);
+    graphics.setFont(FontOptions(10.f));
+    graphics.setColour(CanvasChromePalette::mutedText);
+    graphics.drawText("127", 52, roundToInt(grid.getY()), 24, 12, Justification::centredRight);
+    graphics.drawText("0", 52, roundToInt(grid.getBottom()) - 12, 24, 12,
+            Justification::centredRight);
+
+    const bool fine = lane == Lane::Automation && fixedClip;
+    const auto subdivide = [fine](int interval, int minimum, double pixelsPerUnit) {
+        constexpr double minimumSpacing = 12.;
+        while (fine && interval > minimum && pixelsPerUnit * (interval / 2) >= minimumSpacing) {
+            interval /= 2;
+        }
+        return interval;
+    };
+    const int valueStep = subdivide(64, 8, grid.getHeight() / 127.);
+    for (int value = 0; value <= 128; value += valueStep) {
+        const int level = jmin(value, 127);
+        const float y = grid.getBottom() - grid.getHeight() * (float) level / 127.f;
+        const float alpha = value % 64 == 0 ? 0.11f : value % 32 == 0 ? 0.075f : 0.045f;
+        graphics.setColour(Colours::white.withAlpha(fine ? alpha : 0.13f));
+        graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
+    }
+
+    const int stride = subdivide(4, 1, grid.getWidth() * gridStep() / visibleDuration());
+    for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
+        if (step % stride == 0) {
+            const float alpha = step % 16 == 0 ? 0.15f : step % 4 == 0 ? 0.09f : 0.04f;
+            graphics.setColour(Colours::white.withAlpha(fine ? alpha : 0.15f));
+            graphics.drawVerticalLine(roundToInt(xForTime(step * gridStep())),
+                    grid.getY(), grid.getBottom());
+        }
+    }
+}
+
+void PresetMidiEditor::paintLaneLabel(Graphics& graphics, Rectangle<float> grid,
+        const String& label) const {
+    graphics.setColour(CanvasChromePalette::text.withAlpha(0.85f));
+    graphics.setFont(FontOptions(10.f));
+    graphics.drawText(label, grid.reduced(8.f, 4.f).removeFromTop(16.f),
+            Justification::topRight);
+}
+
+void PresetMidiEditor::paintModulation(Graphics& graphics) {
+    Graphics::ScopedSaveState saveState(graphics);
+    const auto area = automationBounds();
+    graphics.reduceClipRegion(area.withX(0.f).withRight((float) getWidth()).getSmallestIntegerContainer());
+    const auto drawLanes = [&](Graphics& target) {
+        for (const int controller : controllers) {
+            paintModulationLane(target, controller);
+        }
+    };
+    // The timer moves the cursor over an unchanged set of curves. Rasterise
+    // those once per edit or viewport, at the display's actual pixel scale.
+    if (onControlEdit && !activeSegment && activeControl < 0 && !controlBox && !area.isEmpty()) {
+        const float scale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
+        if (controlLayer.isNull() || scale != controlScale) {
+            controlScale = scale;
+            controlLayer = Image(Image::RGB, roundToInt(getWidth() * scale),
+                    jmax(1, roundToInt(area.getHeight() * scale)), true);
+            Graphics layer(controlLayer);
+            layer.fillAll(CanvasChromePalette::dockSurface);
+            layer.addTransform(AffineTransform::translation(0.f, -area.getY()).scaled(scale));
+            drawLanes(layer);
+        }
+        graphics.setOpacity(1.f);
+        graphics.drawImageTransformed(controlLayer, AffineTransform::scale(1.f / scale).translated(0.f, area.getY()));
+    } else {
+        drawLanes(graphics);
+    }
+    if (recordingPreview) {
+        paintRecording(graphics, recordingPreview());
+    }
+    if (controlBox) {
+        graphics.setColour(CanvasChromePalette::focus.withAlpha(0.14f));
+        graphics.fillRoundedRectangle(*controlBox, 3.f);
+        graphics.setColour(CanvasChromePalette::focus);
+        graphics.drawRoundedRectangle(*controlBox, 3.f, 1.5f);
+    }
+}
+
+void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) const {
+    const auto grid = controlGrid(controller);
+    if (!grid.intersects(automationBounds())) {
+        return;
+    }
+    paintLaneGrid(graphics, grid, Lane::Automation);
+    Graphics::ScopedSaveState saveState(graphics);
+    graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
+    auto curve = [&](const ControlRegion& region, size_t regionIndex) {
+        Graphics::ScopedSaveState clip(graphics);
+        const float left = xForTime(region.seconds.getStart());
+        const float right = xForTime(region.seconds.getEnd());
+        Rectangle<float> bounds(left, grid.getY(), right - left, grid.getHeight());
+        if (!graphics.reduceClipRegion(bounds.getSmallestIntegerContainer())) {
+            return;
+        }
+        if (onControlEdit) {
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.06f));
+            graphics.fillRect(bounds);
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.4f));
+            graphics.drawVerticalLine(roundToInt(left), grid.getY(), grid.getBottom());
+        }
+        const auto vertices = controlVertices(region);
+        Path line, highlight;
+        const auto& hot = activeSegment ? activeSegment : hoveredSegment;
+        for (size_t i = 0; i < vertices.size(); ++i) {
+            const auto end = controlPosition(*vertices[i].point);
+            if (i == 0) {
+                line.startNewSubPath(onControlEdit ? jmin(left, end.x) : end.x, end.y);
+                line.lineTo(end);
+                continue;
+            }
+            const auto& start = vertices[i - 1];
+            if (hot && hot->region == regionIndex && hot->index == start.index) {
+                highlight.startNewSubPath(line.getCurrentPosition());
+                ControlCurve::append(highlight, end, start.point->curve);
+            }
+            ControlCurve::append(line, end, start.point->curve);
+        }
+        if (!line.isEmpty()) {
+            if (onControlEdit && !region.after) {
+                line.lineTo(right, line.getCurrentPosition().y);
+            }
+            Path fill(line);
+            fill.lineTo(line.getBounds().getRight(), grid.getBottom());
+            fill.lineTo(line.getBounds().getX(), grid.getBottom());
+            fill.closeSubPath();
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.045f));
+            graphics.fillPath(fill);
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.9f));
+            graphics.strokePath(line, PathStrokeType(1.3f));
+            if (!highlight.isEmpty()) {
+                graphics.strokePath(highlight, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
+            }
+        }
+    };
+    if (!onControlEdit) {
+        curve({ controller, { 0., sequence.durationSeconds }, 0, sequence.controls.size(), {}, {} }, 0);
+    } else {
+        for (size_t i = 0; i < controlRegions.size(); ++i) {
+            const auto& region = controlRegions[i];
+            if (region.controller == controller) {
+                curve(region, i);
+            }
+        }
+    }
+    for (size_t index = 0; index < sequence.controls.size(); ++index) {
+        const auto& control = sequence.controls[index];
+        if (control.controller != controller) {
+            continue;
+        }
+        const auto [x, y] = controlPosition(control);
+        if (boxedControls.count((int) index)) {
+            graphics.setColour(CanvasChromePalette::focus);
+            graphics.fillEllipse(x - 4.5f, y - 4.5f, 9.f, 9.f);
+        }
+        if ((int) index == hoveredControl || (int) index == activeControl) {
+            graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.28f));
+            graphics.fillEllipse(x - 7.f, y - 7.f, 14.f, 14.f);
+            graphics.setColour(CanvasChromePalette::text);
+            graphics.drawEllipse(x - 5.f, y - 5.f, 10.f, 10.f, 1.f);
+        }
+        graphics.setColour(boxedControls.count((int) index) || (int) index == selectedControl || (int) index == hoveredControl
+                ? Colours::white : CanvasChromePalette::patternAutomation);
+        graphics.fillEllipse(x - 2.5f, y - 2.5f, 5.f, 5.f);
+        graphics.setColour(CanvasChromePalette::dockSurface);
+        graphics.drawEllipse(x - 2.5f, y - 2.5f, 5.f, 5.f, 0.75f);
+    }
+    paintLaneLabel(graphics, grid, controller == 1 ? "MOD" : "CC " + String(controller));
+}
+
+void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {
+    const double position = cursorPosition();
+    const float x = xForTime(position);
+    if (x >= noteGrid().getX() && x <= noteGrid().getRight()) {
+        graphics.setColour(CanvasChromePalette::navigationAccent.withAlpha(0.92f));
+        graphics.drawVerticalLine(roundToInt(x),
+                noteGrid().getY(), automationBounds().getBottom());
+        Path marker;
+        marker.addTriangle(x - 4.f, noteGrid().getY() - 5.f,
+                x + 4.f, noteGrid().getY() - 5.f, x, noteGrid().getY());
+        graphics.fillPath(marker);
+    }
+    if (fixedClip) {
+        return;
+    }
+    const float mapX = miniMap().getX() + miniMap().getWidth()
+            * (float) (position / sequence.durationSeconds);
+    graphics.setColour(CanvasChromePalette::navigationAccent);
+    graphics.drawVerticalLine(roundToInt(mapX),
+            miniMap().getY(), miniMap().getBottom());
+}
+
+}

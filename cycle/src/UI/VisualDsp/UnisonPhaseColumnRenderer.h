@@ -1,7 +1,5 @@
 #pragma once
 
-#include <array>
-
 #include <App/AppConstants.h>
 #include <App/MeshLibrary.h>
 #include <Array/Buffer.h>
@@ -53,9 +51,6 @@ namespace Cycle::Rasterization {
                 columnSize = jmax(columnSize, column.size());
             }
 
-            ScopedAlloc<Float32> memBuf(columnSize * 3);
-            Buffer<float> columnBuf, phaseMoveBuffer, phaseMoveBuffer2;
-
             bool processUnison = context.processUnison && context.unison->isEnabled();
 
             Range<int> midiRange(Constants::LowestMidiNote, Constants::HighestMidiNote);
@@ -63,6 +58,13 @@ namespace Cycle::Rasterization {
             float unisonScale = powf(2.f, -(rawUnisonOrder - 1) * 0.14f);
             int unisonOrder = processUnison ? rawUnisonOrder : 1;
 
+            // Individual presets can exceed the group-mode order limit.
+            ScopedAlloc<Float32> memBuf(columnSize * 3 + unisonOrder * 2);
+            auto source = memBuf.place(columnSize);
+            auto shifted = memBuf.place(columnSize);
+            auto interpolated = memBuf.place(columnSize);
+            auto phases = memBuf.place(unisonOrder);
+            auto gains = memBuf.place(unisonOrder);
             ScopedAlloc<double> cumePhases(unisonOrder);
             cumePhases.zero();
 
@@ -89,18 +91,10 @@ namespace Cycle::Rasterization {
             double unitPortionPerSample = timePerColEnv / (float) samplesPerCol;
 
             for (auto& col : columns) {
-                columnSize = col.size();
                 float unitKey = Arithmetic::getUnitValueForGraphicNote(col.midiKey, midiRange);
-                std::array<float, CycleDsp::maximumUnisonOrder> phases {};
-                std::array<float, CycleDsp::maximumUnisonOrder> gains {};
 
-                memBuf.resetPlacement();
-                columnBuf        = memBuf.place(columnSize);
-                phaseMoveBuffer  = memBuf.place(columnSize);
-                phaseMoveBuffer2 = memBuf.place(columnSize);
-
-                jassert(!(columnSize & (columnSize - 1)));
-
+                jassert(!(col.size() & (col.size() - 1)));
+                auto columnBuf = source.withSize(col.size());
                 col.copyTo(columnBuf);
 
                 for (int i = 0; i < unisonOrder; ++i) {
@@ -108,6 +102,8 @@ namespace Cycle::Rasterization {
                             context.meshLibrary->getCurrentEnvProps(LayerGroups::GroupPitch);
 
                     if (pitchProps == nullptr) {
+                        phases[i] = 0.f;
+                        gains[i] = 0.f;
                         continue;
                     }
 
@@ -135,18 +131,18 @@ namespace Cycle::Rasterization {
                     float phaseOffset = timePerColEnv * envHzAbove + timePerColUni * uniHzAbove;
 
                     double totalPhase = cumePhases[i] + uniPhase;
-                    phases[(size_t) i] = (float) totalPhase;
-                    gains[(size_t) i] = relativePan;
+                    phases[i] = (float) totalPhase;
+                    gains[i] = relativePan;
                     cumePhases[i] += phaseOffset;
                 }
                 CycleDsp::UnisonColumnMixer::mix(
                         columnBuf,
                         col,
-                        phases.data(),
-                        gains.data(),
+                        phases.get(),
+                        gains.get(),
                         unisonOrder,
-                        phaseMoveBuffer,
-                        phaseMoveBuffer2,
+                        shifted,
+                        interpolated,
                         context.interpolate);
             }
         }

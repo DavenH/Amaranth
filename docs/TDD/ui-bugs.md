@@ -1,5 +1,14 @@
 # Cycle V2 UI Bug Notes
 
+## P3: Existing failures in the broad preview test filter
+
+On 2026-12-24, `CycleV2_tests '*preview*,*Spectral layer*'` failed 8 of
+106 cases. Relinking with NodePreviewRenderer from 89333f37 reproduced
+the same 16 failed assertions in TestScalarSurfaceReference:66,
+TestGraphPreviewExecutor:45/370/904, TestGraphAudioExecutor:1166,
+TestInteractionComplexityParity:451, TestGraphSerializer:1172 and
+TestTrimeshNodeDsp:2999.
+
 ## P3: Factory preset 24-h has no tags
 
 Run `CycleV2_tests "Factory preset references resolve*"`. At revision
@@ -993,26 +1002,27 @@ remained attached, and the expanded surface rendered. Log:
 Current status: open; unrelated to scalar-surface shader compilation or GL
 resource lifetime.
 
-## P1: Cycle 1 can crash rasterizing presets with more than ten unison voices
+## Resolved P1: Cycle 1 crashed displaying presets with more than ten unison voices
 
-Five Cycle 1 crash reports from 2026-09-29 and 2026-09-30 terminate on the
-main thread with `EXC_BAD_ACCESS` in
-`Cycle::Rasterization::UnisonPhaseColumnRenderer::render`, during the
-`VisualDsp` spectrogram refresh after a preset load. Reports:
-`~/Library/Logs/DiagnosticReports/Cycle-2026-09-29-{145603,150303,153814}.ips`
-and `Cycle-2026-09-30-{014550,015513}.ips` in the same directory.
+On 2026-12-24, double-clicking SnappySaw in Cycle VST3 crashed Amaranth DAW.
+The 21:32:54 report and the isolated 21:35:50 reproduction both show
+`EXC_BAD_ACCESS` in the main-thread spectrogram refresh at
+`UnisonPhaseColumnRenderer.h:144` (Cycle build 4792). Five earlier Cycle
+reports on 2026-09-29 and 2026-09-30 had similar stacks, with unknown presets.
 
-The renderer allocates `phases` and `gains` for `maximumUnisonOrder` (10),
-but loops to `Unison::getOrder(false)`, which returns the uncapped saved voice
-count in individual mode. Several factory `.cyc` presets contain 11–36
-individual voices. This is a likely stack-buffer overrun; the exact preset
-loaded at each crash has not been established. This is a visualization/preset
-rasterization path, not evidence of a scalar shader failure. The earlier
-scratch-buffer repair noted above did not cover this fixed-array bound.
+SnappySaw has 12 individual voices. The renderer wrote each voice's phase
+and gain into arrays sized for the group slider's maximum of 10. Both views
+now use the actual voice count in the existing render allocation. All ten
+factory presets with 11–36 individual voices loaded in the release DAW and
+standalone Cycle. The editor-open check in `daw/tests/TestPluginHost.cpp`
+switches between SnappySaw, AngryLead and Plucked, then back to SnappySaw.
 
-Current status: open. Size the renderer's scratch storage for the actual
-individual voice count without truncating authored voices, then regression-test
-loading and rasterizing a preset with more than ten voices.
+## DAW test harness quit timeout
+
+On 2026-12-24 the disposable debug host remained in its event loop for
+15 seconds after the old unchecked quit request. An empty host also
+timed out after three seconds. The checked quit command used by the new
+fixture returned a successful reply and a clean process exit.
 
 ## P3: Direct Cycle V2 agent launch with a relative script path asserted
 
@@ -1533,3 +1543,40 @@ current sitar-pad-2 graph (actual empty), and attempted a Basic Keys row now
 below the visible viewport. Evidence: `.context/midi-pattern-sidebar-report.json`
 from the first run. The pattern fixture now focuses on visible Basic Bass
 assignment; Guide interaction is outside this change.
+
+### Hosted Cycle visual analysis
+
+One debug run of the DAW host test logged VisualDsp.cpp:75 during
+post-preset updates for two Cycle VST3s. Spectrogram input postEnvCols had a
+NaN at column 10, row 254. Both WAV reports had zero non-finite samples.
+Earlier PluginWindow focus and OpenGLContext.cpp:1154 close assertions stopped
+after detaching panels before editor teardown.
+
+The two-Cycle program restore fixture also logged VisualDsp.cpp:75 twice
+on 2026-12-22 with SimpleBass and Plucked. Both program identities and
+the audio reports passed. A subsequent headless run logged the same check
+at column 336, row 0. Both WAVs had zero non-finite samples. The visible
+debug and release Low Orbit sessions reopened and played without this assertion.
+
+The Happy Arp program-switch checks also hit this spectrogram assertion
+twice. The two-instance host fixture logged it at column 0, row 24.
+The isolated low note and both mix exports had zero non-finite samples.
+
+The independent automation host test logged the same assertion twice
+on 2026-12-22, including postEnvCols column 104, row 0. Reading the float
+samples back from both mix WAVs and low.wav found no non-finite values.
+The 2026-12-24 device-rate regression run logged column 0, row 24 once
+in the debug host fixture. Both mix renders and the low note passed.
+
+### DAW timeline focus in an offscreen test
+
+Calling Workspace::mouseDown on an offscreen component asserted at
+juce_Component.cpp:2694. Guarded the focus request with isShowing().
+The drag parity test now runs without the assertion.
+
+### Synthetic macOS touch events
+
+A standalone test harness passed mock touches through NSWindow routing
+and raised an AppKit exception on missing native event fields. Consuming
+the simulated event in a second local monitor after the DAW observer
+verified direction, axis lock, lift and teardown. The release app ran cleanly.

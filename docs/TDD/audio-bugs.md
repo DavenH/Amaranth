@@ -1443,3 +1443,71 @@ legacy preset fixtures and the spectral secondary-value expectation). The same
 eight reproduce in the independent b87afb37 binary; evidence:
 .context/output-amplitude/offline-baseline-tests.log. Focused gain and waveform
 regressions pass. No workaround for unrelated baseline failures was added.
+
+### Cycle VST3 discovery
+
+Opening build/plugin-debug/cycle/Cycle.vst3 in the DAW scan worker crashed in
+DocumentLibrary::getSize from PluginProcessor::getNumPrograms. The processor
+initialised an empty repository. A separate debug JUCE StringHolder release
+abort on module load disappeared when the macOS host stopped exporting symbols.
+
+State synchronisation then crashed in XmlElement::writeElementAsText. Settings
+gave the plugin a dangling child and attempted to serialize transient settings
+with empty keys (juce_Identifier.cpp:61). Transfer ownership and skip unnamed keys.
+
+A restored VST3 sometimes crashed in EnvRasterizer::renderWaveformOnly on the
+first note. The embedded document header overwrote the plugin settings at
+offset zero. Direct document restore also skipped FileManager mesh rebinding.
+Use a separate preset stream and the normal preset load lifecycle.
+
+### DAW startup device discovery
+
+One debug session on 2026-12-22 logged CoreMIDI error 580 and two
+juce_CoreMidi_mac.mm:595 assertions before the first plugin loaded.
+Project reopen and offline render continued. The DAW now creates its audio
+device manager on first live play or audition so editing and offline work do
+not initiate host device discovery. The OS error may recur on a live device.
+
+### DAW first-play pitch
+
+On first play with a 44.1 kHz device the host let its 48 kHz graph run
+during an asynchronous reload. That ratio lowers pitch by 1.47 semitones.
+The host now prepares the graph in place before playback. On 2026-12-24
+the release Happy Arp session reported 44.1 kHz for all three Cycle instances
+immediately after Play and a second later with programs unchanged. The
+first-buffer fixture checks sample offsets at both rates and silence without
+transport advance while an off-thread device change awaits preparation.
+
+### Cycle fixture headroom
+
+With SimpleBass and Plucked summed at unity, the two-track test reported
+441 over-range samples at 48 kHz and 415 at 44.1 kHz. The test now sets
+the master to -9 dB and requires zero clipped samples for this preset pair.
+The five-track Low Orbit mix already had independent gain staging.
+
+### Happy Arp preset checks
+
+Rendering Happy Arp with the debug Cycle VST3 triggered empty srcBuffer
+assertions at CycleBasedVoice.cpp:574. SimpleBass on bass triggered 34
+in beats 64–80 at both 44.1 and 48 kHz. Epiano on the counterline
+triggered 24 in beats 0–16 at 48 kHz. With Subbass, Plucked2 and Plucked
+the full 32 bars rendered at 48 kHz without assertions or clipping.
+
+Cycle's internal 44.1 kHz oscillator needs 2,141 samples per period at
+adjusted note 28. The next power of two is 4,096. The FFT and fade tables
+stopped at 2,048, so a missing map entry selected the eight-sample table.
+Extending both tables through MaxCyclePeriod removed all 34 voice assertions
+in the same passage. The host fixture now renders note 28 with SimpleBass
+soloed to check for actual output.
+
+During the native host test migration, one isolated SimpleBass render of
+MIDI 28 after project reload returned zero peak and RMS with no reported
+errors. That run omitted CC 1 and rendered 2.25 seconds at 48 kHz with
+512-sample blocks. The same setup also produced audio on a separate run.
+The original 0.75-beat probe with CC 1 starting at 12 passed on repeat.
+The cause of the silent render is unconfirmed.
+
+The supplied terminal trace finished loading BrightLead6c and continued
+logging modulation. It contained no assertion. Live changes to BrightLead6c
+and BrightLead7 kept the transport and master signal active in both sections
+of the revised project. The reported full dropout remains unconfirmed.

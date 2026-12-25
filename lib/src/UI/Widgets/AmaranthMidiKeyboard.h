@@ -1,22 +1,14 @@
 #pragma once
 
 #include "JuceHeader.h"
+#include "Midi/VectorKey.h"
 
 using namespace juce;
 
 class AmaranthMidiKeyboard :
         public MidiKeyboardComponent {
 public:
-    struct VectorKeyPalette {
-        Colour naturalTop { 0xffb8b8b8 };
-        Colour naturalBottom { 0xff484848 };
-        Colour accidentalTop { 0xff707070 };
-        Colour accidentalBottom { 0xff202020 };
-        Colour pressedTop { 0xffb7642f };
-        Colour pressedBottom { 0xff4f210d };
-        Colour highlightedTop { 0xff4f89aa };
-        Colour highlightedBottom { 0xff18384a };
-    };
+    using VectorKeyPalette = Amaranth::VectorKeyPalette;
 
     AmaranthMidiKeyboard(MidiKeyboardState& state, Orientation orientation);
     void setVectorKeyPalette(const VectorKeyPalette& palette);

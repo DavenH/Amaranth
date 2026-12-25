@@ -96,8 +96,8 @@ def main():
     if args.wait < 0 or args.wait > 300:
         parser.error("--wait must be between 0 and 300 seconds")
     profile = PRODUCTS[args.product]
-    if args.operation == "repl" and args.product != "cycle-v2":
-        parser.error("persistent repl currently requires --product cycle-v2")
+    if args.operation == "repl" and args.product not in ("cycle-v2", "daw"):
+        parser.error("persistent repl currently requires --product cycle-v2 or daw")
     run_id = uuid.uuid4().hex[:12]
     artifacts = output_base(profile.name, run_id)
     if args.operation == "suite":
@@ -214,7 +214,7 @@ def main():
                 result["report"] = str(report)
                 result["lldb_log"] = str(transcript)
             elif args.operation == "repl":
-                print(f"Cycle V2 PID {record['pid']} socket {record['socket']}", flush=True)
+                print(f"{profile.name} PID {record['pid']} socket {record['socket']}", flush=True)
                 repl(record["socket"], timeout=args.timeout)
             elif args.operation == "exec":
                 environment = os.environ.copy()

@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include "App/Automation/CycleV2AutomationSessionTransport.h"
+
 namespace CycleV2 {
 
 using namespace juce;
@@ -9,7 +11,7 @@ using namespace juce;
 class NodeWorkspace;
 class CycleV2AutomationAssertions;
 class CycleV2AutomationInput;
-class CycleV2AutomationSessionTransport;
+
 class CycleV2AutomationWorkspaceCommands;
 
 class CycleV2Automation {

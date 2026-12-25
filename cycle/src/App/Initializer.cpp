@@ -123,11 +123,13 @@ void Initializer::init() {
                                      meshLibrary.getCurrentMesh(LayerGroups::GroupScratch));
     doPostInitWiring();
 
+  #if ! PLUGIN_MODE
     if (instanceId == 1) {
         getObj(PresetPage).downloadCommunityDocumentDetails();
     }
 
     getObj(Dialogs).showDeviceErrorApplicably();
+  #endif
 }
 
 void Initializer::seedMeshLibrary() {
@@ -460,6 +462,8 @@ Initializer::~Initializer() {
   #if ! PLUGIN_MODE
     getObj(SynthAudioSource).allNotesOff();
     getObj(AudioHub).stopAudio();
+  #else
+    freeUIResources();
   #endif
 
     --numInstances;

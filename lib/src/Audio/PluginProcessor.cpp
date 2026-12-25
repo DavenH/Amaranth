@@ -16,27 +16,13 @@
 #include "../Definitions.h"
 
 
-PluginProcessor::PluginProcessor() :
-        suspendStateRead(false)
-    ,   presetOpenTime(0)
-{
-    // Set up some default values.
-    lastPosInfo.resetToDefault();
-
-    repo = new SingletonRepo();
-    repo->init();
-    repo->setPluginProcessor(this);
-
-    audioHub = &getObj(AudioHub);
-}
-
 PluginProcessor::~PluginProcessor() {
     repo->setPluginProcessor(nullptr);
 }
 
 float PluginProcessor::getParameter(int index) {
     if (isPositiveAndBelow(index, (int) parameters.size())) {
-        parameters[index].getValue();
+        return parameters[index].getValue();
     }
 
     return 0;
@@ -109,7 +95,9 @@ void PluginProcessor::getStateInformation(MemoryBlock& destData) {
         out.writeInt(xmlBlock.getSize());
         out.write(xmlBlock.getData(), xmlBlock.getSize());
 
-        getObj(Document).save(&out);
+        MemoryOutputStream preset;
+        getObj(Document).save(&preset);
+        out.write(preset.getData(), preset.getDataSize());
     }
 }
 
@@ -120,6 +108,9 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
 
         if (in.readInt() == getConstant(DocMagicCode)) {
             int xmlSize = in.readInt();
+            if (xmlSize <= 0 || xmlSize > in.getNumBytesRemaining()) {
+                return;
+            }
             in.readIntoMemoryBlock(xmlBlock, xmlSize);
             std::unique_ptr xmlState(getXmlFromBinary(xmlBlock.getData(), xmlBlock.getSize()));
 
@@ -132,7 +123,7 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
             suspendProcessing(true);
             ScopedLock lock(getObj(AudioHub).getLock());
 
-            if (getObj(Document).open(&in)) {
+            if (restoreDocument(in)) {
                 getObj(DocumentLibrary).setShouldOpenDefault(false);
             }
 
@@ -165,16 +156,14 @@ int PluginProcessor::getCurrentProgram() {
 }
 
 void PluginProcessor::setCurrentProgram(int index) {
-    int64 currentTime = Time::currentTimeMillis();
-
-    if (currentTime - presetOpenTime < 400 || currentTime - creationTime < 400)
-        return;
-
-    getObj(DocumentLibrary).triggerAsyncLoad(index);
-}
-
-void PluginProcessor::documentHasLoaded() {
-    presetHasLoaded();
+    auto& library = getObj(DocumentLibrary);
+    if (isPositiveAndBelow(index, library.getSize())) {
+        if (MessageManager::getInstance()->isThisTheMessageThread()) {
+            library.load(index);
+        } else {
+            library.triggerAsyncLoad(index);
+        }
+    }
 }
 
 const String PluginProcessor::getProgramName(int index) {
@@ -202,14 +191,6 @@ void PluginProcessor::updateLatency() {
 const String PluginProcessor::getName() const {
     return   getObj(AppConstants).getStringAppConstant(Constants::ProductName);
     // return getStrConstant(ProductName);
-}
-
-AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new PluginProcessor();
-}
-
-void PluginProcessor::presetHasLoaded() {
-    presetOpenTime = Time::currentTimeMillis();
 }
 
 #endif

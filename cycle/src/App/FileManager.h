@@ -13,7 +13,7 @@ public:
 	void unloadWav(bool);
 	void loadPendingItem();
 	void saveCurrentPreset();
-	void openCurrentPreset();
+	bool openCurrentPreset(InputStream* state = nullptr);
 	void openDefaultPreset();
 	File findFactoryPresetFile(const String& presetName) const;
 	void openFactoryPreset(const String& presetName);

@@ -1,4 +1,5 @@
 #include "AmaranthLookAndFeel.h"
+#include "ButtonPainting.h"
 
 #include <utility>
 #include <App/AppConstants.h>
@@ -274,42 +275,14 @@ void AmaranthLookAndFeel::drawButtonBackground(Graphics& g,
                                                bool isMouseOverButton,
                                                bool isButtonDown) {
 
-    Colour deepRed(0xff200a15);
-
-    float width = button.getWidth();
-    float height = button.getHeight();
-    Rectangle<int> fr(1, 1, width - 1, height - 1);
-
-    Colour colour;
-
-    bool isInactive = button.getProperties().contains("inactive");
-
-    colour = isMouseOverButton ? (isInactive ? Colour::greyLevel(0.17f) : deepRed) : Colour::greyLevel(0.13f);
-
-    g.setColour(colour);
-    g.fillRect(fr);
-
-    g.setColour(Colour::greyLevel(!isInactive && button.hasKeyboardFocus(true) ? 0.8f : 0.4f));
-
-    Path path;
-    path.addRoundedRectangle(fr.expanded(-1, -1).toFloat(), 1.f);
-    g.strokePath(path, PathStrokeType(1.f),
-                 AffineTransform::translation(-0.5f, -0.5f));
-
-    g.setColour(Colours::black);
-    Path path2;
-    path2.addRoundedRectangle(fr.toFloat(), 1.f);
-    g.strokePath(path2, PathStrokeType(1.f), AffineTransform::translation(-0.5f, -0.5f));
+    Amaranth::paintButtonBackground(g, button, isMouseOverButton);
 }
 
 void AmaranthLookAndFeel::drawButtonText(Graphics& g,
                                          TextButton& button,
                                          bool isMouseOverButton,
                                          bool isButtonDown) {
-    g.setFont(Font(FontOptions(16)));
-    g.setColour(button.isEnabled() ? Colours::lightgrey : Colours::grey);
-    g.drawFittedText(button.getButtonText(), 0, 0, button.getWidth(),
-                     button.getHeight(), Justification::centred, 1);
+    Amaranth::paintButtonText(g, button);
 }
 
 void AmaranthLookAndFeel::drawGlassLozenge(Graphics& g,

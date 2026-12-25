@@ -25,6 +25,8 @@ class Product:
 
 
 PRODUCTS = {
+    "daw": Product("daw", Path("build/standalone-debug/daw/AmaranthDaw_artefacts/Debug/Strata.app"),
+                   "Strata", "com.amaranth.daw", "daw-agent-", "AmaranthDaw"),
     "cycle1": Product("cycle1", Path("build/standalone-debug/cycle/Cycle.app"),
                       "Cycle", "com.amaranth.cycle", "cycle-agent-", "Cycle"),
     "cycle-v2": Product("cycle-v2", Path("build/standalone-debug/cycle-v2/CycleV2.app"),

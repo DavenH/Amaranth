@@ -2,11 +2,11 @@
 
 #include <JuceHeader.h>
 
-#include "Graph/PresetPresentation.h"
+#include "UI/PresetMidiEditor.h"
 
 namespace CycleV2 {
 
-class PresetMidiEditor;
+
 
 class MidiPatternEditorWindow final : public juce::DialogWindow {
 public:

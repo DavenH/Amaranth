@@ -411,7 +411,7 @@ public:
             const String graphName = file == File()
                     ? "Untitled"
                     : file.getFileNameWithoutExtension();
-            auto* prompt = new CycleV2::StyledAlertWindow(
+            auto* prompt = new Amaranth::StyledAlertWindow(
                     "Save Current Preset",
                     "Save changes to \"" + graphName
                             + "\" before opening another preset?",

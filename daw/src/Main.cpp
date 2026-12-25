@@ -1,0 +1,182 @@
+#include "Automation/SessionTransport.h"
+#include "UI/Workspace.h"
+
+namespace Daw {
+
+using namespace juce;
+
+class MainWindow final : public DocumentWindow, private MenuBarModel {
+public:
+    explicit MainWindow(Session& session) :
+            DocumentWindow(ProjectInfo::projectName, Palette::canvasBackground, allButtons) {
+        setUsingNativeTitleBar(true);
+        setWantsKeyboardFocus(false);
+        setResizable(true, false);
+        setResizeLimits(980, 660, 5000, 3000);
+        auto* workspace = new Workspace(session);
+        setContentOwned(workspace, true);
+        const auto screen = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+        centreWithSize(jmin(1392, screen.getWidth() - 40), jmin(872, screen.getHeight() - 70));
+        setVisible(true);
+      #if JUCE_MAC
+        trackpad.emplace(*getPeer(), workspace->pinchAxis);
+        setMacMainMenu(this);
+      #endif
+    }
+
+    ~MainWindow() override {
+      #if JUCE_MAC
+        setMacMainMenu(nullptr);
+      #endif
+    }
+
+    StringArray getMenuBarNames() override { return { "File" }; }
+    void menuItemSelected(int, int) override {}
+    PopupMenu getMenuForIndex(int, const String&) override {
+        return static_cast<Workspace*>(getContentComponent())->fileMenu();
+    }
+
+    void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
+
+private:
+  #if JUCE_MAC
+    std::optional<Trackpad> trackpad;
+  #endif
+};
+
+class Application final : public JUCEApplication {
+public:
+    const String getApplicationName() override { return ProjectInfo::projectName; }
+    const String getApplicationVersion() override { return "1.0"; }
+
+    void initialise(const String&) override {
+        const auto args = getCommandLineParameterArray();
+        if (args[0] == "--scan-child" && args.size() == 3) {
+            finish(Catalog::scanChild(args[1], File(args[2])) ? "" : "No plugin found");
+            return;
+        }
+        auto cache = File::getSpecialLocation(File::userApplicationDataDirectory)
+                .getChildFile("Amaranth DAW/plugins.xml");
+        if (args.contains("--temporary-catalog")) {
+            temporaryCatalog = std::make_unique<TemporaryFile>(".xml");
+            cache = temporaryCatalog->getFile();
+        }
+        catalog = std::make_unique<Catalog>(cache);
+        if (args[0] == "--probe" && args.size() == 2) {
+            probe(args[1]);
+            return;
+        }
+        session = std::make_unique<Session>(*catalog);
+        if (!args.contains("--headless")) {
+            window = std::make_unique<MainWindow>(*session);
+        }
+        if (args.contains("--agent-session")) {
+            const auto path = args[args.indexOf("--agent-session") + 1];
+            transport = std::make_unique<Amaranth::SessionTransport>(
+                    [this](const var& command) {
+                        const int previous = session->revision();
+                        auto result = session->dispatch(command);
+                        if (window && previous != session->revision()) {
+                            static_cast<Workspace*>(window->getContentComponent())->logEdit(
+                                    "r" + String(session->revision()) + "   " + action(command));
+                        }
+                        return result;
+                    });
+            String message;
+            if (!File::isAbsolutePath(path) || File(path).exists() || !transport->start(path, message)) {
+                finish("Cannot open session socket: " + message);
+            }
+            return;
+        }
+        if (!window) {
+            finish("Usage: --agent-session /path/to/socket");
+        }
+    }
+
+    void systemRequestedQuit() override {
+        if (window) {
+            static_cast<Workspace*>(window->getContentComponent())->confirmDiscard([] { quit(); });
+        } else {
+            quit();
+        }
+    }
+
+    void shutdown() override {
+        transport.reset();
+        window.reset();
+        session.reset();
+        editor.reset();
+        if (instance) {
+            instance->releaseResources();
+        }
+        instance.reset();
+        catalog.reset();
+    }
+
+private:
+    void finish(const String& error) {
+        if (error.isNotEmpty()) {
+            std::cerr << error << std::endl;
+            setApplicationReturnValue(1);
+        }
+        quit();
+    }
+
+    void probe(String path) {
+        catalog->scan(path, [this, path](String error) {
+            auto type = catalog->plugins.getTypeForFile(path);
+            if (!type || error.isNotEmpty()) {
+                finish(error.isEmpty() ? "Missing plugin" : error);
+                return;
+            }
+            catalog->formats.createPluginInstanceAsync(*type, 48000, 512,
+                    [this](std::unique_ptr<AudioPluginInstance> plugin, const String& failure) {
+                        if (!plugin) {
+                            finish(failure);
+                            return;
+                        }
+                        instance = std::move(plugin);
+                        testInstrument();
+                    });
+        });
+    }
+
+    void testInstrument() {
+        instance->prepareToPlay(48000, 512);
+        MemoryBlock state;
+        instance->getStateInformation(state);
+        instance->setStateInformation(state.getData(), (int) state.getSize());
+        AudioBuffer<float> block(jmax(2, instance->getTotalNumOutputChannels()), 512);
+        MidiBuffer midi;
+        midi.addEvent(MidiMessage::noteOn(1, 60, (uint8) 110), 0);
+        float peak = 0;
+        for (int i = 0; i < 48; ++i) {
+            block.clear();
+            if (i == 32) {
+                midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+            }
+            instance->processBlock(block, midi);
+            midi.clear();
+            peak = jmax(peak, block.getMagnitude(0, 512));
+        }
+        std::cout << instance->getName() << " peak=" << peak << " state=" << state.getSize()
+                << " parameters=" << instance->getParameters().size()
+                << " programs=" << instance->getNumPrograms() << std::endl;
+        editor = std::make_unique<EditorWindow>(*instance);
+        Timer::callAfterDelay(500, [this, peak] {
+            finish(peak > 0 && std::isfinite(peak) ? "" : "No valid signal");
+        });
+    }
+
+    std::unique_ptr<TemporaryFile> temporaryCatalog;
+    std::unique_ptr<Catalog> catalog;
+    std::unique_ptr<Session> session;
+    std::unique_ptr<MainWindow> window;
+    std::unique_ptr<Amaranth::SessionTransport> transport;
+    std::unique_ptr<AudioPluginInstance> instance;
+    std::unique_ptr<EditorWindow> editor;
+};
+
+}
+
+START_JUCE_APPLICATION(Daw::Application)

@@ -22,6 +22,8 @@ public:
     void load(int index);
     void readDocuments(const String& dir);
     void triggerAsyncLoad(int index);
+    String syncProgram(const DocumentDetails& details);
+    void bindPrograms(const File& initial, std::function<void(const File&)> open);
 
     void writeSettingsFile();
     bool readSettingsFile();
@@ -33,8 +35,11 @@ public:
     void setShouldOpenDefault(bool should)  { shouldOpenDefault = should;   }
 
 private:
-    bool settingsArePending, shouldOpenDefault;
-    int currentPresetIndex, pendingPresetIndex;
+    std::function<void(const File&)> openProgram;
+    bool settingsArePending = false;
+    bool shouldOpenDefault;
+    std::atomic<int> currentPresetIndex { NullPresetIndex };
+    std::atomic<int> pendingPresetIndex { NullPresetIndex };
 
     Array<DocumentDetails> allDocs;
     HashMap<int, float> ratingsMap;

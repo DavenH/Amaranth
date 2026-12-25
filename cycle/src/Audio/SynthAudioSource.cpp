@@ -52,6 +52,7 @@ SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
 
     unisonVoicesAction.trigger();
 
+    jassert((8 << (numOctaves - 1)) == getConstant(MaxCyclePeriod));
     for (int fftOrderIdx = 0; fftOrderIdx < numOctaves; ++fftOrderIdx) {
         int fftOrder 		= fftOrderIdx + 3;
         int size 			= 1 << fftOrder;

@@ -19,8 +19,6 @@ public:
 
     void paint (Graphics& g) override;
     void resized() override;
-    void focusLost (FocusChangeType cause) override;
-    void focusGained (FocusChangeType cause) override;
     void changeSizeAndSet(int sizeEnum);
     void moved() override;
     void freeUIResources();

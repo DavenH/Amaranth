@@ -1,0 +1,669 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "UI/Workspace.h"
+
+namespace {
+using namespace juce;
+using namespace Daw;
+
+// A unit step per active note makes every transition measurable to one sample.
+class Probe final : public AudioPluginInstance {
+public:
+    explicit Probe(const PluginDescription& desc) :
+            AudioPluginInstance(layout(desc.isInstrument)), description(desc) {
+        if (desc.name == "Delay") {
+            setLatencySamples(7);
+        }
+    }
+
+    static BusesProperties layout(bool synth) {
+        BusesProperties buses;
+        if (!synth) {
+            buses.addBus(true, "In", AudioChannelSet::stereo(), true);
+        }
+        buses.addBus(false, "Out", AudioChannelSet::stereo(), true);
+        return buses;
+    }
+
+    void processBlock(AudioBuffer<float>& block, MidiBuffer& midi) override {
+        if (description.isInstrument) {
+            auto it = midi.begin();
+            for (int i = 0; i < block.getNumSamples(); ++i) {
+                while (it != midi.end() && (*it).samplePosition == i) {
+                    auto event = (*it).getMessage();
+                    if (event.isAllNotesOff()) {
+                        held = 0;
+                    } else if (event.isNoteOn()) {
+                        ++held;
+                    } else if (event.isNoteOff() && held > 0) {
+                        --held;
+                    }
+                    ++it;
+                }
+                for (int ch = 0; ch < 2; ++ch) {
+                    block.setSample(ch, i, (float) held);
+                }
+            }
+        } else if (description.name == "Delay") {
+            for (int i = 0; i < block.getNumSamples(); ++i) {
+                for (int ch = 0; ch < 2; ++ch) {
+                    std::swap(block.getWritePointer(ch)[i], delay[ch][cursor]);
+                }
+                cursor = (cursor + 1) % 7;
+            }
+        } else if (description.name == "Double") {
+            block.applyGain(2.f);
+        } else {
+            for (int ch = 0; ch < 2; ++ch) {
+                FloatVectorOperations::add(block.getWritePointer(ch), 1.f, block.getNumSamples());
+            }
+        }
+    }
+
+    void fillInPluginDescription(PluginDescription& desc) const override { desc = description; }
+    const String getName() const override { return description.name; }
+    void prepareToPlay(double, int) override {}
+    void releaseResources() override {}
+    double getTailLengthSeconds() const override { return 0; }
+    bool acceptsMidi() const override { return description.isInstrument; }
+    bool producesMidi() const override { return false; }
+    AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const String&) override {}
+    void getStateInformation(MemoryBlock&) override {}
+    void setStateInformation(const void*, int) override {}
+
+private:
+    const PluginDescription description;
+    int held = 0;
+    int cursor = 0;
+    float delay[2][7] {};
+};
+
+class ProbeFormat final : public AudioPluginFormat {
+public:
+    String getName() const override { return "Probe"; }
+    void findAllTypesForFile(OwnedArray<PluginDescription>&, const String&) override {}
+    bool fileMightContainThisPluginType(const String&) override { return true; }
+    String getNameOfPluginFromIdentifier(const String& id) override { return id; }
+    bool pluginNeedsRescanning(const PluginDescription&) override { return false; }
+    bool doesPluginStillExist(const PluginDescription&) override { return true; }
+    bool canScanForPlugins() const override { return false; }
+    bool isTrivialToScan() const override { return true; }
+    StringArray searchPathsForPlugins(const FileSearchPath&, bool, bool) override { return {}; }
+    FileSearchPath getDefaultLocationsToSearch() override { return {}; }
+    bool requiresUnblockedMessageThreadDuringCreation(const PluginDescription&) const override { return false; }
+    void createPluginInstance(const PluginDescription& desc, double, int, PluginCreationCallback callback) override {
+        callback(std::make_unique<Probe>(desc), {});
+    }
+};
+
+struct Fixture {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache { ".xml" };
+    Catalog catalog { cache.getFile() };
+    Tree project = newProject();
+    std::shared_ptr<Engine> engine;
+
+    Fixture() {
+        catalog.formats.addFormat(new ProbeFormat());
+    }
+
+    Tree append(Tree track, String name) {
+        PluginDescription desc;
+        desc.name = desc.fileOrIdentifier = name;
+        desc.pluginFormatName = "Probe";
+        desc.uniqueId = name.hashCode();
+        desc.isInstrument = name == "Step";
+        catalog.plugins.addType(desc);
+        Tree slot(desc.isInstrument ? "instrument" : "effect",
+                { { "id", Uuid().toString() }, { "plugin", desc.createIdentifierString() } });
+        track.appendChild(slot, nullptr);
+        return slot;
+    }
+
+    Tree track(const String& id, Array<var> notes) {
+        Tree lane("track", { { "id", id } });
+        project.appendChild(lane, nullptr);
+        append(lane, "Step");
+        lane.appendChild(Tree("clip", { { "id", id + "-clip" }, { "startBeat", 0 },
+                { "lengthBeats", 4 }, { "notes", notes } }), nullptr);
+        return lane;
+    }
+
+    void load(int rate = 48000, int block = 128, bool offline = false) {
+        REQUIRE(validate(project).wasOk());
+        engine = std::make_shared<Engine>(rate, block, offline);
+        bool ready = false;
+        engine->load(project, catalog, [&] { ready = true; });
+        for (int i = 0; !ready && i < 100; ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        REQUIRE(ready);
+        REQUIRE(engine->errors.isEmpty());
+        engine->seek(0, true);
+    }
+
+    AudioBuffer<float> process(int size) {
+        AudioBuffer<float> buffer(2, size);
+        engine->process(buffer);
+        return buffer;
+    }
+};
+
+var note(double beat, double duration) {
+    return object({ { "beat", beat }, { "duration", duration }, { "pitch", 48 } });
+}
+
+TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sample offsets", "[daw]") {
+    track("a", { note(0.25, 0.5), note(0.5, 0.5) });
+    load(44100, 127);
+    auto output = process(22051);
+    REQUIRE(output.getSample(0, 5512) == 0.f);
+    REQUIRE(output.getSample(0, 5513) == 1.f);
+    REQUIRE(output.getMagnitude(0, 22051) == 1.f);
+    REQUIRE(output.getSample(0, 22049) == 1.f);
+    REQUIRE(output.getSample(0, 22050) == 0.f);
+    engine->seek(0.8, true);
+    REQUIRE(process(1).getSample(0, 0) == 1.f);
+    project.setProperty("tempo", 60., nullptr);
+    engine->refresh(project, {}, true);
+    engine->seek(0., true);
+    auto slower = process(11026);
+    REQUIRE(slower.getSample(0, 11024) == 0.f);
+    REQUIRE(slower.getSample(0, 11025) == 1.f);
+}
+
+TEST_CASE_METHOD(Fixture, "A loop wraps mid-block without hanging or doubling notes", "[daw]") {
+    track("a", { note(0, 0.125), note(0.25, 1) });
+    project.setProperty("loop", true, nullptr);
+    project.setProperty("loopEnd", 0.5, nullptr);
+    load();
+    engine->seek(0.499, true);
+    auto output = process(3200);
+    REQUIRE(output.getMagnitude(0, 3200) == 1.f);
+    REQUIRE(output.getSample(0, 3023) == 1.f);
+    REQUIRE(output.getSample(0, 3024) == 0.f);
+    engine->seek(0.05, false);
+    REQUIRE(process(128).getMagnitude(0, 128) == 0.f);
+}
+
+TEST_CASE_METHOD(Fixture, "Parallel tracks align with reported insert latency", "[daw]") {
+    auto a = track("a", { note(0, 1.) });
+    append(a, "Delay");
+    track("b", { note(0, 1.) });
+    load(48000, 512, true);
+    auto output = process(256);
+    REQUIRE(engine->latency() == 7);
+    REQUIRE(output.getMagnitude(0, 7) == 0.f);
+    REQUIRE(output.getSample(0, 7) == 2.f);
+}
+
+TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the final mix", "[daw]") {
+    auto a = track("a", { note(0, 1.) });
+    append(a, "Add");
+    auto twice = append(a, "Double");
+    auto b = track("b", { note(0, 1.) });
+    load();
+    REQUIRE(process(64).getSample(0, 0) == 5.f);
+    engine->previewMix("a", 0.f, 1.f);
+    REQUIRE(process(64).getSample(0, 0) == 1.f);
+    REQUIRE_FALSE(a.hasProperty("pan"));
+    twice.setProperty("bypass", true, nullptr);
+    a.setProperty("pan", 1., nullptr);
+    engine->refresh(project, {}, false);
+    auto panned = process(64);
+    REQUIRE(panned.getSample(0, 0) == 1.f);
+    REQUIRE(panned.getSample(1, 0) == 3.f);
+    b.setProperty("solo", true, nullptr);
+    engine->refresh(project, {}, false);
+    REQUIRE(process(64).getSample(1, 0) == 1.f);
+    b.setProperty("mute", true, nullptr);
+    engine->refresh(project, {}, false);
+    REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
+}
+
+static var run(Session& session, const var& command) {
+    const auto reply = session.dispatch(command);
+    INFO(reply["message"].toString().toStdString());
+    REQUIRE((bool) reply["ok"]);
+    return reply["data"];
+}
+
+static void waitForGraph(Session& session) {
+    for (int i = 0; session.busy() && i < 100; ++i) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+    }
+    REQUIRE_FALSE(session.busy());
+    REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Resaving with a missing instrument preserves its opaque state", "[daw]") {
+    auto slot = track("lane", {}).getChildWithName("instrument");
+    const MemoryBlock bytes("\x01\0\xff", 3);
+    slot.setProperty("plugin", "unavailable", nullptr);
+    slot.setProperty("state", var(bytes), nullptr);
+    TemporaryFile source(".amr");
+    REQUIRE(saveProject(project, source.getFile(), {}).wasOk());
+
+    Session session(catalog);
+    run(session, object({ { "type", "openProject" }, { "path", source.getFile().getFullPathName() } }));
+    REQUIRE_FALSE(session.busy());
+    REQUIRE(session.audio().errors.size() == 1);
+    REQUIRE(session.audio().errors[0].contains("unavailable"));
+
+    TemporaryFile saved(".amr");
+    run(session, object({ { "type", "saveProject" }, { "path", saved.getFile().getFullPathName() } }));
+    Tree restored;
+    REQUIRE(readProject(saved.getFile(), restored).wasOk());
+    const auto state = locate(restored, slot["id"].toString())["state"];
+    REQUIRE(state.isBinaryData());
+    REQUIRE(*state.getBinaryData() == bytes);
+}
+
+TEST_CASE_METHOD(Fixture, "Batches roll back on overlap and undo partial edits together", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(1., 0.25) } } }));
+    auto snapshot = [&] { return JSON::toString(describe(session.project())); };
+    const auto original = snapshot();
+    const auto tempo = object({ { "type", "setTempo" }, { "tempo", 145 } });
+    const auto overlap = object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "startBeat", 1 } });
+    const auto invalid = object({ { "type", "batch" }, { "commands", Array<var> { tempo, overlap } } });
+    REQUIRE_FALSE((bool) session.dispatch(invalid)["ok"]);
+    REQUIRE(snapshot() == original);
+
+    const auto edit = object({ { "type", "editNotes" }, { "clipId", "a" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "pitch", 73 } }) } } });
+    run(session, object({ { "type", "batch" }, { "commands", Array<var> { tempo, edit } } }));
+    const auto notes = locate(session.project(), "a")["notes"];
+    REQUIRE((int) notes[0]["pitch"] == 73);
+    REQUIRE((double) notes[0]["beat"] == 1.);
+    REQUIRE((double) session.project()["tempo"] == 145.);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(snapshot() == original);
+
+    run(session, object({ { "type", "splitClip" }, { "clipId", "a" }, { "startBeat", 2 }, { "newId", "b" } }));
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(snapshot() == original);
+    run(session, object({ { "type", "redo" } }));
+    REQUIRE((double) locate(session.project(), "b")["offset"] == 2.);
+}
+
+TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardware rate without replacing plugins", "[daw]") {
+    auto pluginId = track("seed", {}).getChildWithName("instrument")["plugin"];
+    Session session(catalog);
+    AudioSource& output = session;
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 0 },
+            { "lengthBeats", 4 }, { "notes", Array<var> { note(1., 0.5) } } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "step" },
+            { "plugin", pluginId } }));
+    SECTION("First play after opening the project") {
+        waitForGraph(session);
+        auto* instrument = session.audio().plugin("step");
+        REQUIRE(instrument != nullptr);
+        session.audio().seek(0.99, true);
+        output.prepareToPlay(512, 44100.);
+        REQUIRE(session.audio().plugin("step") == instrument);
+        REQUIRE(instrument->getSampleRate() == 44100.);
+        AudioBuffer<float> buffer(2, 512);
+        output.getNextAudioBlock({ &buffer, 0, 512 });
+        REQUIRE(buffer.getSample(0, 219) == 0.f);
+        REQUIRE(buffer.getSample(0, 220) == 1.f);
+        MessageManager::getInstance()->runDispatchLoopUntil(25);
+        REQUIRE(session.audio().plugin("step") == instrument);
+        REQUIRE_FALSE(session.busy());
+    }
+    SECTION("Device change during asynchronous load and again off the message thread") {
+        output.prepareToPlay(256, 44100.);
+        waitForGraph(session);
+        auto* instrument = session.audio().plugin("step");
+        REQUIRE(instrument != nullptr);
+        REQUIRE(instrument->getSampleRate() == 44100.);
+        session.audio().seek(0.99, true);
+        std::thread device([&] { output.prepareToPlay(512, 48000.); });
+        device.join();
+        AudioBuffer<float> buffer(2, 512);
+        buffer.setSample(0, 0, 1.f);
+        output.getNextAudioBlock({ &buffer, 0, 512 });
+        REQUIRE(buffer.getMagnitude(0, 512) == 0.f);
+        REQUIRE(session.audio().position.load() == 0.99);
+        MessageManager::getInstance()->runDispatchLoopUntil(25);
+        REQUIRE(instrument->getSampleRate() == 48000.);
+        output.getNextAudioBlock({ &buffer, 0, 512 });
+        REQUIRE(buffer.getSample(0, 239) == 0.f);
+        REQUIRE(buffer.getSample(0, 240) == 1.f);
+    }
+}
+
+TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {
+    auto lane = track("seed", {});
+    auto pluginId = lane.getChildWithName("instrument")["plugin"];
+    Session manual(catalog), scripted(catalog);
+    for (auto* session : { &manual, &scripted }) {
+        run(*session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+        run(*session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", pluginId } }));
+        waitForGraph(*session);
+        run(*session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "phrase" },
+                { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0, 0.25) } } }));
+    }
+    Workspace window(manual);
+    window.setSize(1336, 780);
+    const Point<float> start(206, 110);
+    const auto now = Time::getCurrentTime();
+    MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
+            1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);
+    window.mouseDown(down);
+    auto dragged = down.withNewPosition(start.translated(41, 0));
+    const int revision = manual.revision();
+    window.mouseDrag(dragged);
+    REQUIRE(manual.revision() == revision);
+    window.mouseUp(dragged);
+    REQUIRE(manual.revision() == revision + 1);
+    run(scripted, object({ { "type", "moveClip" }, { "clipId", "phrase" }, { "startBeat", 4.0 } }));
+    const auto query = object({ { "type", "inspectClip" }, { "clipId", "phrase" } });
+    REQUIRE(JSON::toString(run(manual, query)) == JSON::toString(run(scripted, query)));
+    TemporaryFile first(".wav"), second(".wav");
+    const auto bounce = [](Session& session, const File& path) {
+        auto token = run(session, object({ { "type", "renderAudio" }, { "path", path.getFullPathName() },
+                { "endBeat", 4.5 }, { "tailSeconds", 0 } }));
+        var result;
+        for (int i = 0; i < 100; ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+            result = run(session, object({ { "type", "getRenderStatus" }, { "jobId", token["jobId"] } }));
+            if (result["status"].toString() != "running") {
+                break;
+            }
+        }
+        REQUIRE(result["status"].toString() == "done");
+        REQUIRE((double) result["report"]["peak"] == 1.);
+    };
+    bounce(manual, first.getFile());
+    bounce(scripted, second.getFile());
+    REQUIRE(first.getFile().hasIdenticalContentTo(second.getFile()));
+    run(manual, object({ { "type", "undo" } }));
+    REQUIRE((double) run(manual, query)["startBeat"] == 0.);
+}
+
+TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent through trim, history and reload", "[daw]") {
+    Session session(catalog);
+    auto clip = [&](const String& id) { return locate(session.project(), id); };
+    auto point = object({ { "beat", 1. }, { "controller", 1 }, { "value", 40 } });
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 0.25), note(1., 0.25) } },
+            { "cc", Array<var> { point } } }));
+    auto duplicate = object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } });
+    auto overlap = duplicate.clone();
+    overlap.getDynamicObject()->setProperty("startBeat", 2.);
+    REQUIRE_FALSE((bool) session.dispatch(overlap)["ok"]);
+    REQUIRE_FALSE(clip("a").hasProperty("patternId"));
+    run(session, duplicate);
+    const auto pattern = clip("a")["patternId"];
+    REQUIRE(pattern.toString().isNotEmpty());
+    REQUIRE(clip("b")["patternId"] == pattern);
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "c" } }));
+    REQUIRE((double) clip("c")["startBeat"] == 8.);
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "b" },
+            { "offset", 1. }, { "lengthBeats", 3. } }));
+    auto visible = phrase(clip("b"), 120.);
+    REQUIRE(visible.notes.size() == 1);
+    visible.notes.front().pitch = 55;
+    run(session, object({ { "type", "setNotes" }, { "clipId", "b" }, { "visibleOnly", true },
+            { "notes", events(visible)["notes"] } }));
+    REQUIRE(phrase(clip("a"), 120.).notes.size() == 2);
+    REQUIRE(phrase(clip("c"), 120.).notes.back().pitch == 55);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(phrase(clip("c"), 120.).notes.back().pitch == 48);
+    run(session, object({ { "type", "redo" } }));
+    int occurrences = 0;
+    for (const auto& event : SequenceNode::prepare(clip("a").getParent(), 120., 48000.)) {
+        if (event.message.isNoteOn() && event.message.getNoteNumber() == 55) {
+            ++occurrences;
+        }
+    }
+    REQUIRE(occurrences == 3);
+    REQUIRE_FALSE(clip("a").hasProperty("cc"));
+    REQUIRE_FALSE(clip("b").hasProperty("cc"));
+    const auto lane = find(session.project(), "lane");
+    REQUIRE(lane.getNumChildren() == 4);
+    const auto mod = lane.getChildWithProperty("controller", 1)["id"].toString();
+    auto cc = object({ { "type", "editCCPoints" }, { "clipId", mod },
+            { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
+    run(session, cc);
+    REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
+    REQUIRE(phrase(clip("b"), 120.).controls.empty());
+    run(session, object({ { "type", "makeClipUnique" }, { "clipId", "a" } }));
+    REQUIRE_FALSE(clip("a").hasProperty("patternId"));
+    REQUIRE(clip("c")["patternId"] == pattern);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(clip("a")["patternId"] == pattern);
+    run(session, object({ { "type", "redo" } }));
+    TemporaryFile projectFile(".amaranthdaw");
+    const auto path = projectFile.getFile().getFullPathName();
+    run(session, object({ { "type", "saveProject" }, { "path", path } }));
+    run(session, object({ { "type", "openProject" }, { "path", path } }));
+    waitForGraph(session);
+    REQUIRE(clip("b")["patternId"] == pattern);
+    REQUIRE_FALSE(clip("a").hasProperty("patternId"));
+    run(session, object({ { "type", "editNotes" }, { "clipId", "c" },
+            { "edits", Array<var> { object({ { "index", 1 }, { "pitch", 60 } }) } } }));
+    REQUIRE(phrase(clip("b"), 120.).notes.front().pitch == 60);
+    REQUIRE(phrase(clip("a"), 120.).notes.back().pitch == 55);
+    REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setCCLane" }, { "clipId", "b" },
+            { "cc", Array<var>() } }))["ok"]);
+    run(session, object({ { "type", "deleteClip" }, { "clipId", "b" } }));
+    REQUIRE_FALSE(clip("c").hasProperty("patternId"));
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(clip("c")["patternId"] == pattern);
+}
+
+TEST_CASE_METHOD(Fixture, "Editing velocity inside a trim preserves both hidden ends", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "clip" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "clip" }, { "startBeat", 1 },
+            { "lengthBeats", 2 }, { "offset", 1 } }));
+    auto clip = locate(session.project(), "clip");
+    auto visible = phrase(clip, 137.);
+    REQUIRE(visible.notes.size() == 1);
+    visible.notes.front().velocity = 66;
+    run(session, object({ { "type", "setNotes" }, { "clipId", "clip" }, { "visibleOnly", true },
+            { "notes", events(visible)["notes"] } }));
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "clip" }, { "startBeat", 0 },
+            { "lengthBeats", 4 }, { "offset", 0 } }));
+    auto restored = phrase(clip, 120.);
+    REQUIRE(restored.notes.size() == 1);
+    REQUIRE(restored.notes.front().durationSeconds == 2.);
+    REQUIRE(restored.notes.front().velocity == 66);
+}
+
+TEST_CASE_METHOD(Fixture, "Controller clips have separate overlap, linking, trims and playback", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "notes" },
+            { "startBeat", 0. }, { "lengthBeats", 12. }, { "notes", Array<var> { note(2., 1.) } } }));
+    auto point = [](int beat, int value) { return object({ { "beat", beat }, { "controller", 1 }, { "value", value } }); };
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "mod" },
+            { "startBeat", 2. }, { "lengthBeats", 4. }, { "offset", 2. }, { "controller", 1 },
+            { "cc", Array<var> { point(0, 0), point(8, 120) } } }));
+    auto other = object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "other" },
+            { "startBeat", 2. }, { "lengthBeats", 2. } });
+    REQUIRE_FALSE((bool) session.dispatch(other)["ok"]);
+    other.getDynamicObject()->setProperty("controller", 11);
+    run(session, other);
+    const auto lane = find(session.project(), "a");
+    auto scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    REQUIRE(scheduled.front().at == 48000);
+    REQUIRE(scheduled.front().message.isControllerOfType(1));
+    REQUIRE(scheduled.front().message.getControllerValue() == 30);
+    REQUIRE(scheduled[1].message.isNoteOn());
+    REQUIRE(scheduled.back().message.getControllerValue() == 90);
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "mod" }, { "newId", "copy" } }));
+    REQUIRE((double) find(lane, "copy")["startBeat"] == 6.);
+    run(session, object({ { "type", "setCCLane" }, { "clipId", "copy" }, { "cc", Array<var> { point(2, 56) } } }));
+    REQUIRE((int) find(lane, "mod")["cc"][0]["value"] == 56);
+    run(session, object({ { "type", "makeClipUnique" }, { "clipId", "copy" } }));
+    run(session, object({ { "type", "setCCLane" }, { "clipId", "copy" }, { "cc", Array<var>() } }));
+    REQUIRE((int) find(lane, "mod")["cc"][0]["value"] == 56);
+    run(session, object({ { "type", "deleteClip" }, { "clipId", "notes" } }));
+    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().message.isControllerOfType(1));
+    run(session, object({ { "type", "moveClip" }, { "clipId", "mod" }, { "startBeat", 1. } }));
+    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().at == 24000);
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "intro" },
+            { "startBeat", 0. }, { "lengthBeats", 1. }, { "cc", Array<var> { point(0, 0), point(1, 100) } } }));
+    scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    REQUIRE(scheduled.back().at == 24000);
+    REQUIRE(scheduled.back().message.getControllerValue() == 56);
+}
+
+TEST_CASE_METHOD(Fixture, "Opening embedded CC data creates independent automation for each controller", "[daw]") {
+    auto lane = track("legacy", { note(1., 0.5) });
+    auto first = object({ { "controller", 1 }, { "value", 60 }, { "beat", 1. } });
+    auto second = object({ { "controller", 11 }, { "value", 85 }, { "beat", 2. } });
+    find(lane, "legacy-clip").setProperty("cc", Array<var> { first, second }, nullptr);
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(project, file.getFile(), "legacy-clip").wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    const auto migrated = find(restored, "legacy");
+    REQUIRE_FALSE(find(migrated, "legacy-clip").hasProperty("cc"));
+    REQUIRE((int) migrated.getChildWithProperty("controller", 1)["cc"][0]["value"] == 60);
+    REQUIRE((int) migrated.getChildWithProperty("controller", 11)["cc"][0]["value"] == 85);
+    REQUIRE(saveProject(restored, file.getFile(), "legacy-clip").wasOk());
+    Tree again;
+    REQUIRE(readProject(file.getFile(), again).wasOk());
+    REQUIRE(find(again, "legacy").getNumChildren() == 4);
+}
+
+TEST_CASE("Touch reduction bounds vertical CC error even with jitter and an abrupt turn", "[daw]") {
+    AutomationTake take;
+    AutomationTake::Points input;
+    for (int i = 0; i <= 2000; ++i) {
+        const double time = i * 0.007 + (i % 4) * 0.0003;
+        const int value = roundToInt(i < 1000 ? 8. * time : 8. * (14. - time));
+        input.push_back({ 1, value, time });
+        take.sample(input.back());
+    }
+    REQUIRE(take.points().size() < 50);
+    REQUIRE(take.points().front().timeSeconds == input.front().timeSeconds);
+    REQUIRE(take.points().back().timeSeconds == input.back().timeSeconds);
+    for (const auto& point : input) {
+        REQUIRE(std::abs(AutomationTake::valueAt(take.points(), point.timeSeconds) - point.value) <= 1);
+    }
+}
+
+TEST_CASE("Touch preserves trimmed points and the exponential shape outside the punch", "[daw]") {
+    const AutomationTake::Points original { { 7, 12, -1., -3. }, { 7, 103, 2., 2. }, { 7, 0, 5. } };
+    AutomationTake take;
+    take.sample({ 7, 90, 1. });
+    take.sample({ 7, 20, 3. });
+    const auto result = take.splice(original, 4.);
+    REQUIRE(result.size() == 6);
+    REQUIRE(result.front().timeSeconds == -1.);
+    REQUIRE(result.back().timeSeconds == 5.);
+    REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
+    for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
+        REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+    }
+}
+
+TEST_CASE("Dense automation chases up to but excluding the seek sample", "[daw]") {
+    std::vector<SequenceNode::Event> events;
+    events.push_back({ 0, MidiMessage::noteOn(1, 54, (uint8) 91) });
+    for (int i = 1; i < 100000; ++i) {
+        events.push_back({ i, MidiMessage::controllerEvent(1, 1, i % 128) });
+    }
+    events.push_back({ 100000, MidiMessage::noteOff(1, 54) });
+    const SequenceNode::Schedule schedule(std::move(events));
+    size_t next = 0;
+    for (int sample : { 99999, 256, 255, 257, 100000, 100001, 0 }) {
+        const auto state = schedule.before(sample, next);
+        REQUIRE(next == (size_t) sample);
+        REQUIRE(state.notes[54] == (sample == 0 || sample > 100000 ? 0 : 91));
+        REQUIRE(state.controls[1] == (sample == 0 ? -1 : jmin(sample - 1, 99999) % 128));
+    }
+}
+
+TEST_CASE("Touch overrides one controller without interrupting notes or other controllers", "[daw]") {
+    Timeline clock { 10, 10, true, false };
+    SequenceNode node(clock, 3);
+    auto prepare = [] {
+        return SequenceNode::Schedule({
+            { 0, MidiMessage::noteOn(3, 54, (uint8) 91) },
+            { 2, MidiMessage::controllerEvent(3, 1, 7) },
+            { 14, MidiMessage::controllerEvent(3, 1, 55) },
+            { 17, MidiMessage::controllerEvent(3, 2, 23) }
+        });
+    };
+    AudioBuffer<float> block(2, 10);
+    MidiBuffer midi;
+    auto schedule = prepare();
+    node.replace(schedule, false);
+    node.monitor(1, 88);
+    node.processBlock(block, midi);
+    int count = 0;
+    for (auto event : midi) {
+        const auto m = event.getMessage();
+        if (m.isControllerOfType(1) || m.isControllerOfType(2)) {
+            REQUIRE(m.getChannel() == 3);
+            REQUIRE(m.getControllerValue() == (m.isControllerOfType(1) ? 88 : 23));
+            ++count;
+        }
+    }
+    REQUIRE(count == 2);
+    clock.sample += 10;
+    schedule = prepare();
+    node.replace(schedule, true);
+    node.monitor(1, -1);
+    node.processBlock(block, midi);
+    REQUIRE(midi.getNumEvents() == 2);
+    REQUIRE((*midi.begin()).getMessage().isControllerOfType(1));
+    REQUIRE((*midi.begin()).getMessage().getControllerValue() == 55);
+    clock.sample += 10;
+    node.processBlock(block, midi);
+    REQUIRE(midi.isEmpty());
+}
+
+TEST_CASE("XY touch suppresses both lanes and restores playback without restarting notes", "[daw]") {
+    Timeline clock { 10, 10, true, false };
+    SequenceNode node(clock, 2);
+    SequenceNode::Schedule schedule({
+        { 0, MidiMessage::noteOn(2, 60, (uint8) 100) },
+        { 1, MidiMessage::controllerEvent(2, 1, 42) },
+        { 12, MidiMessage::controllerEvent(2, 1, 50) },
+        { 15, MidiMessage::controllerEvent(2, 11, 90) },
+        { 17, MidiMessage::controllerEvent(2, 74, 77) }
+    });
+    node.replace(schedule, false);
+    AudioBuffer<float> block(2, 10);
+    MidiBuffer midi;
+    node.monitor(1, 26, 11, 72);
+    node.processBlock(block, midi);
+    SequenceNode::State state;
+    for (auto e : midi) {
+        state.apply(e.getMessage());
+    }
+    REQUIRE(state.controls[1] == 26);
+    REQUIRE(state.controls[11] == 72);
+    REQUIRE(state.controls[74] == 77);
+    clock.sample = 20;
+    node.monitor(1, -1);
+    node.processBlock(block, midi);
+    for (auto e : midi) {
+        REQUIRE(e.getMessage().isController());
+        state.apply(e.getMessage());
+    }
+    REQUIRE(state.controls[1] == 50);
+    REQUIRE(state.controls[11] == 90);
+}
+
+}

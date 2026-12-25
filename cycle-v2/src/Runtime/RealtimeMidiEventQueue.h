@@ -6,14 +6,12 @@
 #include <atomic>
 #include <cstdint>
 
+#include "Midi/MidiEventSink.h"
+
 namespace CycleV2 {
 
-enum class MidiEventSource : uint8_t {
-    PerformanceKeyboard,
-    Hardware,
-    PatternPlayback,
-    EditorAudition
-};
+using Amaranth::MidiEventSource;
+using Amaranth::MidiEventSink;
 
 struct RealtimeMidiEvent {
     enum class Kind : uint8_t {
@@ -38,28 +36,9 @@ struct RealtimeMidiEvent {
     juce::MidiMessage toMidiMessage() const;
 };
 
-class MidiEventSink {
-public:
-    virtual ~MidiEventSink() = default;
-
-    // Pattern transport calls this on the message thread before scheduling notes.
-    virtual void setPlaybackTempo(double) {}
-    virtual bool enqueueMidiMessage(
-            const juce::MidiMessage& message,
-            MidiEventSource source) = 0;
-    virtual bool enqueueMidiMessageAt(
-            const juce::MidiMessage& message,
-            MidiEventSource source,
-            double timestampSeconds) {
-        (void) timestampSeconds;
-        return enqueueMidiMessage(message, source);
-    }
-    virtual void releaseMidiSource(MidiEventSource source) = 0;
-};
-
 class RealtimeMidiEventQueue {
 public:
-    static constexpr size_t capacity = 2048;
+    static constexpr size_t capacity = Amaranth::midiQueueCapacity;
     static constexpr size_t sourceCount = 4;
 
     RealtimeMidiEventQueue();

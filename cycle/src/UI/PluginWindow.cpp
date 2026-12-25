@@ -34,7 +34,7 @@ PluginWindow::PluginWindow (PluginProcessor* proc) :
 {
 	info("Created plugin window\n");
 
-	setLookAndFeel(&getObj(SynthLookAndFeel));
+	setLookAndFeel(&getObj(AmaranthLookAndFeel));
 	changeSizeAndSet(getSetting(WindowSize));
 
 	Ref mainPanel = &getObj(MainPanel);
@@ -43,7 +43,7 @@ PluginWindow::PluginWindow (PluginProcessor* proc) :
 
 	if(getSetting(WindowSize) != PlayerSize) {
 		addAndMakeVisible(mainPanel);
-		mainPanel->grabKeyboardFocus();
+		mainPanel->attachVisibleComponents();
 
 		if(haveFreedResources) {
 			info("have freed UI, so activating contexts\n");
@@ -66,8 +66,9 @@ AudioProcessorEditor* PluginProcessor::createEditor() {
 }
 
 PluginWindow::~PluginWindow() {
-	freeUIResources();
-	resizer = nullptr;
+    getObj(MainPanel).detachVisibleComponents();
+    removeAllChildren();
+    setLookAndFeel(nullptr);
 }
 
 void PluginWindow::paint(Graphics& g) {
@@ -98,15 +99,6 @@ void PluginWindow::resized() {
 	if(! willResize) {
 		mp.resized();
 	}
-}
-
-void PluginWindow::focusLost (FocusChangeType cause)
-{
-}
-
-void PluginWindow::focusGained (FocusChangeType cause)
-{
-	jassertfalse;
 }
 
 void PluginWindow::changeSizeAndSet(int sizeEnum)

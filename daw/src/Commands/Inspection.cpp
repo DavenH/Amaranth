@@ -1,0 +1,121 @@
+#include "Commands/Session.h"
+
+namespace Daw {
+
+using namespace juce;
+
+var Session::inspect(const var& command) {
+    const auto op = action(command);
+    if (op == "capabilities") {
+        return object({ { "commands", StringArray::fromTokens(
+                "ping newProject renameProject openProject saveProject inspectProject batch undo redo scanPlugins getScanStatus "
+                "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
+                "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
+                "addTrack renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
+                "createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
+                "setNotes editNotes setCCLane editCCPoints inspectCCLane setTempo setLoop play stop seek audition "
+                "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
+    }
+    if (op == "listPlugins") {
+        Array<var> list;
+        for (auto& type : catalog.plugins.getTypes()) {
+            list.add(object({ { "name", type.name }, { "id", type.createIdentifierString() },
+                    { "format", type.pluginFormatName }, { "path", type.fileOrIdentifier },
+                    { "instrument", type.isInstrument } }));
+        }
+        return object({ { "plugins", list }, { "failed", catalog.plugins.getBlacklistedFiles() } });
+    }
+    if (op == "inspectProject") {
+        return object({ { "project", describe(root) }, { "beat", live->position.load() },
+                { "playing", live->playing.load() }, { "loading", busy() }, { "errors", live->errors },
+                { "selected", selected }, { "modified", dirty() } });
+    }
+    if (op == "readMeters") {
+        Array<var> meters;
+        for (auto track : root) {
+            const String id = track["id"];
+            meters.add(object({ { "trackId", id }, { "left", live->peak(id, 0) }, { "right", live->peak(id, 1) } }));
+        }
+        return meters;
+    }
+    if (op == "inspectPlugin") {
+        return pluginCommand(command);
+    }
+    auto node = op == "inspectTrack" ? find(root, command["trackId"]) : locate(root, command["clipId"]);
+    if (!node.isValid()) {
+        throw String("Unknown project object");
+    }
+    if (op == "inspectCCLane") {
+        if (laneOf(node) < 0) {
+            throw String("Expected an automation clip ID");
+        }
+        return node["cc"];
+    }
+    return describe(node);
+}
+
+var Session::pluginCommand(const var& command) {
+    const auto op = action(command);
+    String id = command["slotId"];
+    if (id.isEmpty()) {
+        id = find(root, command["trackId"]).getChildWithName("instrument")["id"].toString();
+    }
+    auto* instance = live->plugin(id);
+    if (!instance) {
+        throw String("Plugin unavailable");
+    }
+    const auto& parameters = instance->getParameters();
+    if (op == "inspectPlugin") {
+        return object({ { "slotId", id }, { "name", instance->getName() },
+                { "parameters", parameters.size() }, { "programs", instance->getNumPrograms() },
+                { "currentProgram", instance->getCurrentProgram() },
+                { "sampleRate", instance->getSampleRate() }, { "blockSize", instance->getBlockSize() },
+                { "latency", instance->getLatencySamples() } });
+    }
+    if (op == "openPluginEditor") {
+        // A native editor may change opaque state without notifying the host.
+        mayHavePluginEdits = true;
+        auto& window = windows[id];
+        if (!window) {
+            window = std::make_unique<EditorWindow>(*instance);
+        }
+        window->setVisible(true);
+        window->toFront(true);
+        return id;
+    }
+    if (op == "closePluginEditor") {
+        windows.erase(id);
+        return id;
+    }
+    if (op == "listPrograms") {
+        StringArray names;
+        for (int i = 0; i < instance->getNumPrograms(); ++i) {
+            names.add(instance->getProgramName(i));
+        }
+        return names;
+    }
+    if (op == "listParameters") {
+        Array<var> result;
+        for (auto* parameter : parameters) {
+            result.add(object({ { "index", parameter->getParameterIndex() }, { "name", parameter->getName(100) },
+                    { "value", parameter->getValue() } }));
+        }
+        return result;
+    }
+    const int index = command.getProperty("index", -1);
+    if (op == "selectProgram" && isPositiveAndBelow(index, instance->getNumPrograms())) {
+        instance->setCurrentProgram(index);
+    } else if (op == "setParameter" && isPositiveAndBelow(index, parameters.size())
+            && isPositiveAndNotGreaterThan((float) command.getProperty("value", -1), 1.f)) {
+        auto* parameter = parameters[index];
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost(command["value"]);
+        parameter->endChangeGesture();
+    } else {
+        throw String("Invalid program or parameter");
+    }
+    publish();
+    return index;
+}
+
+}

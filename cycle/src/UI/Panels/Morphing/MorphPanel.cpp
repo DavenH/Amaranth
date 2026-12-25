@@ -690,7 +690,6 @@ bool MorphPanel::readJSON(const var& object) {
 //}
 
 void MorphPanel::redDimUpdated(float value) {
-    DBG("MorphPanel::redDimUpdated value=" + String(value));
     redSlider.setCurrentValue(value);
 }
 

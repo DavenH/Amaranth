@@ -954,3 +954,33 @@ TEST_CASE("Overflowing controller lanes scroll and remain editable in compact wi
     editor.setSize(1120, 1200);
     REQUIRE(editor.controlGrid(74).getBottom() <= 1196.f);
 }
+
+TEST_CASE("Fixed-length piano roll keeps gestures inside four bars and delegates undo",
+        "[sequence][editor][daw]") {
+    ScopedJuceInitialiser_GUI gui;
+    PresetMidiSequence phrase;
+    phrase.tempoBpm = 120.0;
+    phrase.durationSeconds = 8.0;
+    phrase.notes.push_back({ 60, 95, 1.0, 0.5 });
+    int publications = 0;
+    PresetMidiSequence changed;
+    PresetMidiEditor editor(phrase, [&](PresetMidiSequence sequence) {
+        changed = std::move(sequence);
+        ++publications;
+    }, {}, {}, {}, {}, {}, 0.0, true);
+    editor.setSize(940, 380);
+    REQUIRE(editor.miniMap().isEmpty());
+    const auto grid = editor.noteGrid();
+    const auto start = Point<float>(grid.getX() + grid.getWidth() * 1.125f / 8.f, pitch60Y(editor));
+    const auto end = Point<float>(grid.getRight() + 20.f, start.y);
+    editor.mouseDown(pointer(editor, start));
+    editor.mouseDrag(pointer(editor, end));
+    REQUIRE(publications == 0);
+    editor.mouseUp(pointer(editor, end));
+    REQUIRE(publications == 1);
+    REQUIRE(changed.durationSeconds == 8.0);
+    REQUIRE(changed.notes.size() == 1);
+    REQUIRE(changed.notes.front().startSeconds == 7.5);
+    REQUIRE(changed.notes.front().durationSeconds == 0.5);
+    REQUIRE_FALSE(editor.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
+}

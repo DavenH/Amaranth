@@ -1,6 +1,7 @@
 #include <Algo/Pitch/PitchTracker.h>
 #include <App/AppConstants.h>
 #include <App/Doc/Document.h>
+#include <App/DocumentLibrary.h>
 #include <App/Doc/PresetJson.h>
 #include <App/EditWatcher.h>
 #include <App/MeshLibrary.h>
@@ -76,11 +77,7 @@ namespace {
 FileManager::FileManager(SingletonRepo* repo) :
         SingletonAccessor(repo, "FileManager")
     ,	shouldOpenDefaultPreset(true) {
-  #if PLUGIN_MODE
-    defaultPresetName = "empty";
-  #else
     defaultPresetName = "OohAah";
-  #endif
 
   #ifdef _DEBUG
     // defaultPresetName = "CalmingKeys";
@@ -196,7 +193,7 @@ void FileManager::saveCurrentPreset() {
     }
 }
 
-void FileManager::openCurrentPreset() {
+bool FileManager::openCurrentPreset(InputStream* state) {
     progressMark
     DBG("FileManager::openCurrentPreset currentPresetName=\"" + currentPresetName + "\"");
 
@@ -222,11 +219,21 @@ void FileManager::openCurrentPreset() {
     // anything that depends on mesh or xml needs to be locked
 
     DBG("FileManager::openCurrentPreset calling Document::open");
-    getObj(Document).open(currentPresetName);
+    auto& document = getObj(Document);
+    const bool loaded = state ? document.open(state) : document.open(currentPresetName);
+  #if PLUGIN_MODE
+    if (loaded) {
+        const auto path = getObj(DocumentLibrary).syncProgram(document.getDetails());
+        if (state) {
+            currentPresetName = path;
+        }
+    }
+  #endif
     DBG("FileManager::openCurrentPreset Document::open returned");
     getObj(EnvelopeInter2D).rebindRasterizersToCurrentMeshes();
     doPostPresetLoad();
     DBG("FileManager::openCurrentPreset finish post-preset updates");
+    return loaded;
 }
 
 bool FileManager::canSaveOverCurrentPreset() {
@@ -238,7 +245,7 @@ bool FileManager::canSaveOverCurrentPreset() {
     // a backdoor condition to help with saving factory presets
     showSaveDialog	|= currentPresetName.endsWithIgnoreCase("empty." + getStrConstant(DocumentExt));
 
-    return ! showSaveDialog;
+    return currentPresetName.isNotEmpty() && !showSaveDialog;
 }
 
 void FileManager::doPostPresetLoad() {

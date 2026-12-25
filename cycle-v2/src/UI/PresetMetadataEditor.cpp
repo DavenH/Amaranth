@@ -10,7 +10,7 @@ void PresetMetadataEditor::editTags(
         const juce::File& file,
         const juce::StringArray& currentTags,
         TagsSaved onSaved) {
-    auto* prompt = new StyledAlertWindow(
+    auto* prompt = new Amaranth::StyledAlertWindow(
             "Edit preset tags", "Separate tags with commas.",
             owner.getTopLevelComponent());
     prompt->addTextEditor("tags", currentTags.joinIntoString(", "), "Tags");
@@ -43,7 +43,7 @@ void PresetMetadataEditor::rename(
         const juce::File& file,
         const juce::String& currentTitle,
         TitleSaved onSaved) {
-    auto* prompt = new StyledAlertWindow(
+    auto* prompt = new Amaranth::StyledAlertWindow(
             "Rename preset", "Choose a display title for this preset.",
             owner.getTopLevelComponent());
     prompt->addTextEditor("title", currentTitle, "Preset title");

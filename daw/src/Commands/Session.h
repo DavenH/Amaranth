@@ -1,0 +1,64 @@
+#pragma once
+
+#include "Commands/Edits.h"
+#include "Playback/Render.h"
+
+namespace Daw {
+
+class Session final : public juce::AudioSource {
+public:
+    explicit Session(Catalog& registry);
+    ~Session() override;
+
+    juce::String startDevice();
+    juce::var dispatch(const juce::var& command);
+    Tree project() const { return root; }
+    Engine& audio() const { return *live; }
+    bool busy() const { return pending != nullptr; }
+    const juce::String& selection() const { return selected; }
+    int revision() const { return version; }
+    bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
+
+    Catalog& catalog;
+    std::function<void()> changed;
+    std::function<void(const juce::File&)> fileChanged;
+    std::function<bool(const juce::File&)> screenshot;
+
+private:
+    juce::var execute(const juce::var& command);
+    juce::var pluginCommand(const juce::var& command);
+    juce::var apply(const juce::var& command);
+    juce::var files(const juce::var& command);
+    juce::var jobs(const juce::var& command);
+    juce::var inspect(const juce::var& command);
+    void reload();
+    void matchOutput();
+    void publish();
+    void prepareToPlay(int size, double rate) override;
+    void releaseResources() override {}
+    void getNextAudioBlock(const juce::AudioSourceChannelInfo&) override;
+
+    Tree root = newProject();
+    juce::UndoManager history;
+    int version = 0;
+    int savedVersion = 0;
+    bool mayHavePluginEdits = false;
+    juce::String selected;
+    juce::String job;
+    juce::String scanStatus;
+    juce::String scanError;
+    juce::String scanId;
+    std::unique_ptr<juce::AudioDeviceManager> device;
+    juce::AudioSourcePlayer player;
+    juce::SpinLock lock;
+    double outputRate = 48000.;
+    int outputBlock = 512;
+    bool outputReady = true;
+    std::shared_ptr<Engine> live;
+    std::shared_ptr<Engine> pending;
+    std::map<juce::String, std::unique_ptr<EditorWindow>> windows;
+    std::unique_ptr<Render> render;
+    std::shared_ptr<bool> alive { std::make_shared<bool>(true) };
+};
+
+}

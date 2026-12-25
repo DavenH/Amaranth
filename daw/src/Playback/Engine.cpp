@@ -1,0 +1,280 @@
+#include "Playback/Engine.h"
+
+namespace Daw {
+
+using namespace juce;
+using Update = AudioProcessorGraph::UpdateKind;
+
+Engine::Engine(double sampleRate, int blockSize, bool render) :
+        rate(sampleRate)
+    ,   block(blockSize)
+    ,   offline(render) {
+    graph.setPlayConfigDetails(0, 2, rate, block);
+    graph.setPlayHead(this);
+    graph.setNonRealtime(offline);
+    midi.ensureSize(32768);
+}
+
+Engine::~Engine() {
+    graph.releaseResources();
+}
+
+void Engine::load(Tree root, Catalog& registry, Ready ready) {
+    catalog = &registry;
+    loading = root;
+    onReady = std::move(ready);
+    for (auto track : root) {
+        for (auto slot : track) {
+            if (slot.hasProperty("plugin")) {
+                pending.push_back(slot);
+            }
+        }
+    }
+    loadNext();
+}
+
+void Engine::loadNext() {
+    while (!pending.empty()) {
+        auto slot = pending.back();
+        pending.pop_back();
+        const String id = slot["plugin"];
+        auto type = catalog->plugins.getTypeForIdentifierString(id);
+        if (!type) {
+            if (auto xml = parseXML(slot["description"].toString())) {
+                PluginDescription saved;
+                if (saved.loadFromXml(*xml) && saved.createIdentifierString() == id) {
+                    type = std::make_unique<PluginDescription>(saved);
+                }
+            }
+        }
+        if (!type) {
+            errors.add("Missing plugin " + id);
+            continue;
+        }
+        catalog->formats.createPluginInstanceAsync(*type, rate, block,
+                [weak = weak_from_this(), slot](std::unique_ptr<AudioPluginInstance> instance, const String& error) {
+                    auto engine = weak.lock();
+                    if (!engine) {
+                        return;
+                    }
+                    const bool instrument = slot.hasType("instrument");
+                    if (!instance || instance->getMainBusNumOutputChannels() != 2
+                            || (!instrument && instance->getMainBusNumInputChannels() != 2)
+                            || (instrument && !instance->acceptsMidi())) {
+                        engine->errors.add(slot["name"].toString() + ": " +
+                                (error.isEmpty() ? String("Unsupported channel layout") : error));
+                    } else {
+                        instance->setNonRealtime(engine->offline);
+                        if (auto* state = slot["state"].getBinaryData()) {
+                            instance->setStateInformation(state->getData(), (int) state->getSize());
+                        }
+                        engine->slots[slot["id"]] = engine->graph.addNode(std::move(instance), {}, Update::none);
+                    }
+                    engine->loadNext();
+                });
+        return;
+    }
+    connect(loading);
+    refresh(loading, {}, true);
+    loading = {};
+    auto done = std::move(onReady);
+    done();
+}
+
+void Engine::stereo(Node from, Node to) {
+    for (int channel = 0; channel < 2; ++channel) {
+        if (!graph.addConnection({ { from->nodeID, channel }, { to->nodeID, channel } }, Update::none)) {
+            errors.add("Stereo routing failed");
+        }
+    }
+}
+
+Engine::Node Engine::inserts(Tree track, Node from) {
+    for (auto child : track) {
+        if (child.hasType("effect")) {
+            if (auto effect = slots[child["id"]]) {
+                stereo(from, effect);
+                from = effect;
+            }
+        }
+    }
+    auto level = std::make_unique<Level>();
+    levels[track["id"]] = level.get();
+    auto output = graph.addNode(std::move(level), {}, Update::none);
+    stereo(from, output);
+    return output;
+}
+
+void Engine::connect(Tree root) {
+    using IO = Graph::AudioGraphIOProcessor;
+    auto output = graph.addNode(std::make_unique<IO>(IO::audioOutputNode), {}, Update::none);
+    auto sum = graph.addNode(std::make_unique<Level>(), {}, Update::none);
+    static_cast<Level*>(sum->getProcessor())->set(Tree("sum"), false);
+    for (auto track : root) {
+        if (!track.hasType("track")) {
+            continue;
+        }
+        auto instrument = slots[track.getChildWithName("instrument")["id"]];
+        if (!instrument) {
+            continue;
+        }
+        auto source = std::make_unique<SequenceNode>(clock, track.getProperty("channel", 1));
+        sources[track["id"]] = source.get();
+        auto input = graph.addNode(std::move(source), {}, Update::none);
+        if (!graph.addConnection({ { input->nodeID, Graph::midiChannelIndex },
+                { instrument->nodeID, Graph::midiChannelIndex } }, Update::none)) {
+            errors.add("MIDI routing failed");
+        }
+        stereo(inserts(track, instrument), sum);
+    }
+    stereo(inserts(find(root, "master"), sum), output);
+    graph.prepareToPlay(rate, block);
+    graph.rebuild();
+}
+
+AudioPluginInstance* Engine::plugin(const String& id) const {
+    auto it = slots.find(id);
+    return it != slots.end() && it->second ? dynamic_cast<AudioPluginInstance*>(it->second->getProcessor()) : nullptr;
+}
+
+void Engine::capture(Tree root) {
+    for (auto track : root) {
+        for (auto child : track) {
+            if (auto* processor = plugin(child["id"])) {
+                MemoryBlock state;
+                processor->getStateInformation(state);
+                child.setProperty("state", var(state), nullptr);
+            }
+        }
+    }
+}
+
+void Engine::previewMix(const String& track, float gainDb, float pan) {
+    auto it = levels.find(track);
+    if (it != levels.end()) {
+        it->second->setMix(gainDb, pan);
+    }
+}
+
+void Engine::audition(const String& track, int pitch) {
+    auto it = sources.find(track);
+    if (it != sources.end()) {
+        it->second->audition = pitch;
+    }
+}
+
+float Engine::peak(const String& id, int channel) const {
+    auto it = levels.find(id);
+    return it == levels.end() ? 0.f : it->second->peak[channel].load();
+}
+
+void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
+    if (rate == sampleRate && block == blockSize) {
+        return;
+    }
+    graph.releaseResources();
+    rate = sampleRate;
+    block = blockSize;
+    graph.prepareToPlay(rate, block);
+    refresh(root, {}, true);
+    seek(position.load(), playing.load());
+}
+
+void Engine::monitor(const String& track, int controller, int value, int second, int otherValue) {
+    if (auto it = sources.find(track); it != sources.end()) {
+        it->second->monitor(controller, value, second, otherValue);
+    }
+}
+
+void Engine::refresh(Tree root, const String& trackId, bool reschedule, bool controllersOnly) {
+    const double tempo = root["tempo"];
+    const bool solo = root.getChildWithProperty("solo", true).isValid();
+    for (auto track : root) {
+        const String id = track["id"];
+        if (levels.count(id)) {
+            levels.at(id)->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
+        }
+        for (auto slot : track) {
+            if (slot.hasType("effect") && slots.count(slot["id"]) && slots.at(slot["id"])) {
+                slots.at(slot["id"])->setBypassed(slot["bypass"]);
+            }
+        }
+        if (reschedule && sources.count(id) && (trackId.isEmpty() || id == trackId)) {
+            SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate));
+            auto& source = *sources.at(id);
+            const SpinLock::ScopedLockType guard(lock);
+            source.replace(prepared, controllersOnly);
+        }
+    }
+    const SpinLock::ScopedLockType guard(lock);
+    if (bpm != tempo) {
+        bpm = tempo;
+        clock.sample = samples(position.load());
+        clock.reset = true;
+    }
+    loopStart = samples(root["loopStart"]);
+    loopEnd = samples(root["loopEnd"]);
+    loop = !offline && (bool) root["loop"];
+}
+
+int64 Engine::samples(double beats) const {
+    return std::llround(beats * 60 * rate / bpm);
+}
+
+void Engine::seek(double beat, bool start) {
+    const SpinLock::ScopedLockType guard(lock);
+    ++transportPass;
+    clock.sample = samples(beat);
+    clock.playing = start;
+    clock.reset = true;
+    position = beat;
+    playing = start;
+}
+
+Optional<AudioPlayHead::PositionInfo> Engine::getPosition() const {
+    PositionInfo info;
+    info.setBpm(bpm);
+    info.setIsPlaying(clock.playing);
+    info.setTimeInSamples(clock.sample);
+    info.setTimeInSeconds(clock.sample / rate);
+    info.setPpqPosition(clock.sample * bpm / (rate * 60));
+    info.setTimeSignature(TimeSignature { 4, 4 });
+    info.setIsLooping(loop);
+    info.setLoopPoints(LoopPoints { loopStart * bpm / (rate * 60), loopEnd * bpm / (rate * 60) });
+    return info;
+}
+
+void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count) {
+    AudioBuffer<float> segment(buffer.getArrayOfWritePointers(), 2, offset, count);
+    clock.frames = count;
+    midi.clear();
+    graph.processBlock(segment, midi);
+    clock.reset = false;
+    if (clock.playing) {
+        clock.sample += count;
+    }
+}
+
+void Engine::process(AudioBuffer<float>& buffer) {
+    buffer.clear();
+    const SpinLock::ScopedTryLockType guard(lock);
+    if (!guard.isLocked()) {
+        return;
+    }
+    for (int offset = 0; offset < buffer.getNumSamples();) {
+        int count = jmin(block, buffer.getNumSamples() - offset);
+        if (loop && clock.playing) {
+            if (clock.sample >= loopEnd) {
+                ++transportPass;
+                clock.sample = loopStart;
+                clock.reset = true;
+            }
+            count = (int) jmin<int64>(count, loopEnd - clock.sample);
+        }
+        processSegment(buffer, offset, count);
+        offset += count;
+    }
+    position = clock.sample * bpm / (rate * 60);
+}
+
+}

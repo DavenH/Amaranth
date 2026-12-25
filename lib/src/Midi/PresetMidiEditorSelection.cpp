@@ -1,0 +1,275 @@
+#include "Midi/PresetMidiEditor.h"
+
+namespace Amaranth {
+
+void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
+        std::vector<ControlRegion> regions, int singleController) {
+    int selection = -1;
+    if (juce::isPositiveAndBelow(selectedControl, (int) sequence.controls.size())) {
+        const auto& old = sequence.controls[(size_t) selectedControl];
+        for (size_t i = 0; i < points.size(); ++i) {
+            if (points[i].controller == old.controller && points[i].value == old.value
+                    && std::abs(points[i].timeSeconds - old.timeSeconds) < 1.e-8) {
+                selection = (int) i;
+                break;
+            }
+        }
+    }
+    clearControlGesture();
+    selectedControl = selection;
+    hoveredControl = activeControl = -1;
+    if (singleController >= 0 && !automationOnly) {
+        viewSteps = juce::jmin(256., sequence.durationSeconds / gridStep());
+    }
+    automationOnly = singleController >= 0;
+    sequence.controls = std::move(points);
+    controlRegions = std::move(regions);
+    std::vector<int> lanes;
+    for (const auto& region : controlRegions) {
+        lanes.push_back(region.controller);
+    }
+    configureControllers(std::move(lanes));
+    resized();
+    repaint();
+}
+
+void PresetMidiEditor::publishControl(int index, bool removed) {
+    if (removed) {
+        sequence.controls.erase(sequence.controls.begin() + index);
+        selectedControl = hoveredControl = -1;
+    }
+    if (onControlEdit) {
+        onControlEdit(index, removed ? nullptr : &sequence.controls[(size_t) index]);
+    } else {
+        publish();
+    }
+}
+
+double PresetMidiEditor::limitControlTime(int index, double seconds) const {
+    for (const auto& region : controlRegions) {
+        if ((size_t) index >= region.first && (size_t) index < region.first + region.count) {
+            return region.seconds.clipValue(seconds);
+        }
+    }
+    return juce::jlimit(0., durationLimit(), seconds);
+}
+
+bool PresetMidiEditor::isNoteSelected(int index) const {
+    return selectedNotes.count(index) != 0;
+}
+
+void PresetMidiEditor::selectNote(int index) {
+    selectedNotes.clear();
+    selectedNote = index;
+    if (index >= 0) {
+        selectedNotes.insert(index);
+    }
+}
+
+void PresetMidiEditor::selectAllNotes() {
+    releaseAudition();
+    selectedNotes.clear();
+    for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        selectedNotes.insert((int) index);
+    }
+    selectedNote = selectedNotes.empty() ? -1 : *selectedNotes.begin();
+    selectedControl = -1;
+    velocitySelected = false;
+    repaint();
+}
+
+juce::Rectangle<float> PresetMidiEditor::noteBounds(const PresetMidiNote& note) const {
+    const auto row = pitchRow(note.pitch);
+    return { xForTime(note.startSeconds), row.getY(),
+            juce::jmax(3.f, xForTime(note.startSeconds + note.durationSeconds)
+                    - xForTime(note.startSeconds)), row.getHeight() };
+}
+
+void PresetMidiEditor::updateBoxSelection(juce::Point<float> position) {
+    selectionBox = juce::Rectangle<float>(gestureStart, position).getIntersection(noteGrid());
+    selectedNotes = selectionBeforeBox;
+    for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        if (selectionBox->intersects(noteBounds(sequence.notes[index]))) {
+            selectedNotes.insert((int) index);
+        }
+    }
+    selectedNote = selectedNotes.empty() ? -1 : *selectedNotes.begin();
+    repaint();
+}
+
+PresetMidiSequence PresetMidiEditor::copyNotes() const {
+    PresetMidiSequence result;
+    result.tempoBpm = sequence.tempoBpm;
+    result.durationSeconds = 0.;
+    for (int index : selectedNotes) {
+        const auto& note = sequence.notes[(size_t) index];
+        result.notes.push_back(note);
+        result.durationSeconds = juce::jmax(result.durationSeconds, note.startSeconds + note.durationSeconds);
+    }
+    return result;
+}
+
+bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double startSeconds) {
+    if (automationOnly || copied.notes.empty() || startSeconds < 0.) {
+        return false;
+    }
+    const double ratio = copied.tempoBpm / sequence.tempoBpm;
+    double first = copied.durationSeconds;
+    for (const auto& note : copied.notes) {
+        first = juce::jmin(first, note.startSeconds);
+    }
+    if (startSeconds + (copied.durationSeconds - first) * ratio > durationLimit() + 1.e-9) {
+        return false;
+    }
+    selectNote(-1);
+    selectedControl = -1;
+    velocitySelected = false;
+    for (auto note : copied.notes) {
+        note.startSeconds = startSeconds + (note.startSeconds - first) * ratio;
+        note.durationSeconds *= ratio;
+        selectedNotes.insert((int) sequence.notes.size());
+        sequence.notes.push_back(note);
+    }
+    selectedNote = *selectedNotes.begin();
+    revealPlaybackCursor(startSeconds);
+    publish();
+    return true;
+}
+
+bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
+    using namespace juce;
+    const int code = key.getKeyCode();
+    const auto mods = key.getModifiers();
+    const bool command = mods.isCommandDown() || mods.isCtrlDown();
+    const bool horizontal = code == KeyPress::leftKey || code == KeyPress::rightKey;
+    const bool vertical = code == KeyPress::upKey || code == KeyPress::downKey;
+    const int sign = code == KeyPress::leftKey || code == KeyPress::downKey ? -1 : 1;
+    if (activeNote >= 0 || activeVelocity >= 0 || activeControl >= 0) {
+        return true;
+    }
+    if (command && code == 'A') {
+        selectAllNotes();
+        return true;
+    }
+    if (code == '+' || code == '=' || code == '-') {
+        zoom(code == '-' ? 0.5 : 2.);
+        return true;
+    }
+    if (code == KeyPress::homeKey || code == KeyPress::endKey) {
+        seekPlayback(code == KeyPress::homeKey ? 0. : sequence.durationSeconds, true);
+        return true;
+    }
+    if (key == KeyPress::escapeKey && (selectedControl >= 0 || !selectedNotes.empty())) {
+        selectNote(-1);
+        selectedControl = -1;
+        repaint();
+        return true;
+    }
+    if (key == KeyPress::backspaceKey && (selectedControl >= 0 || !selectedNotes.empty())) {
+        return keyPressed(KeyPress(KeyPress::deleteKey));
+    }
+    if (command && code == 'D') {
+        if (selectedNotes.empty()) {
+            return true;
+        }
+        const auto selection = copyNotes();
+        pasteNotes(selection, selection.durationSeconds);
+        return true;
+    }
+    const bool octave = vertical && mods.isCommandDown();
+    const bool transpose = octave || (vertical && !command && mods.isShiftDown());
+    if ((command && !transpose) || (!horizontal && !vertical)) {
+        return false;
+    }
+    const double step = sign * gridStep() * (mods.isShiftDown() ? 4 : 1);
+    if (!transpose && isPositiveAndBelow(selectedControl, (int) sequence.controls.size())) {
+        auto& point = sequence.controls[(size_t) selectedControl];
+        if (horizontal) {
+            point.timeSeconds = limitControlTime(selectedControl, point.timeSeconds + step);
+        } else {
+            point.value = jlimit(0, 127, point.value + sign);
+        }
+        publishControl(selectedControl, false);
+        return true;
+    }
+    const int semitones = vertical ? sign * (octave ? 12 : 1) : 0;
+    if (transpose && selectedNotes.empty()) {
+        return moveSelectedNotes(semitones, 0.);
+    }
+    if (!selectedNotes.empty()) {
+        if (vertical && velocitySelected && !transpose) {
+            return false;
+        }
+        moveSelectedNotes(semitones, horizontal ? step : 0.);
+        const auto& note = sequence.notes[(size_t) *selectedNotes.begin()];
+        const int first = jlimit(note.pitch - visiblePitches + 1, note.pitch, lowestPitch());
+        if (first != lowestPitch()) {
+            pitchCentre = first + visiblePitches / 2;
+        }
+        revealPlaybackCursor(note.startSeconds);
+        return true;
+    }
+    if (vertical) {
+        const int first = lowestPitch() + sign;
+        pitchCentre = jlimit(0, 128 - visiblePitches, first) + visiblePitches / 2;
+        repaint();
+        return true;
+    }
+    return false;
+}
+
+bool PresetMidiEditor::moveSelectedNotes(int semitones, double seconds) {
+    const bool entireClip = fixedClip && selectedNotes.empty() && semitones != 0;
+    if (sequence.notes.empty() || (selectedNotes.empty() && !entireClip)) {
+        return true;
+    }
+    const auto canMove = [&](const PresetMidiNote& note) {
+        return juce::isPositiveAndBelow(note.pitch + semitones, 128)
+                && note.startSeconds + seconds >= 0.
+                && note.startSeconds + note.durationSeconds + seconds <= durationLimit() + 1.e-9;
+    };
+    if (entireClip) {
+        if (!std::all_of(sequence.notes.begin(), sequence.notes.end(), canMove)) {
+            return true;
+        }
+        releaseAudition();
+        for (auto& note : sequence.notes) {
+            note.pitch += semitones;
+        }
+        pitchCentre = juce::jlimit(0, 128 - visiblePitches, lowestPitch() + semitones) + visiblePitches / 2;
+    } else {
+        for (const int index : selectedNotes) {
+            if (!canMove(sequence.notes[(size_t) index])) {
+                return true;
+            }
+        }
+        releaseAudition();
+        for (const int index : selectedNotes) {
+            auto& note = sequence.notes[(size_t) index];
+            note.pitch += semitones;
+            note.startSeconds += seconds;
+            extendDurationTo(note.startSeconds + note.durationSeconds);
+        }
+    }
+    publish();
+    return true;
+}
+
+void PresetMidiEditor::dragSelectedNotes(juce::Point<float> position) {
+    int semitones = pitchAt(position.y) - pitchAt(gestureStart.y);
+    double seconds = noteTimeAt(position.x) - noteTimeAt(gestureStart.x);
+    for (const auto& [index, note] : draggedNotes) {
+        semitones = juce::jlimit(-note.pitch, 127 - note.pitch, semitones);
+        seconds = juce::jlimit(-note.startSeconds,
+                durationLimit()
+                        - note.startSeconds - note.durationSeconds, seconds);
+    }
+    for (const auto& [index, original] : draggedNotes) {
+        auto& note = sequence.notes[(size_t) index];
+        note.pitch = original.pitch + semitones;
+        note.startSeconds = original.startSeconds + seconds;
+        extendDurationTo(note.startSeconds + note.durationSeconds);
+    }
+}
+
+}

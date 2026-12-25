@@ -1,0 +1,101 @@
+#pragma once
+
+#include "Project/Project.h"
+
+namespace Daw {
+
+class InternalNode : public juce::AudioProcessor {
+public:
+    explicit InternalNode(const BusesProperties& buses) : AudioProcessor(buses) {}
+    const juce::String getName() const override { return "Channel"; }
+    void prepareToPlay(double, int) override {}
+    void releaseResources() override {}
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override {}
+    void setStateInformation(const void*, int) override {}
+};
+
+class Level final : public InternalNode {
+public:
+    Level();
+    void set(Tree track, bool silenced);
+    void setMix(float gainDb, float pan);
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    std::atomic<float> peak[2] {};
+
+private:
+    bool muted = false;
+    std::atomic<float> scale[2] {};
+};
+
+struct Timeline {
+    juce::int64 sample {};
+    int frames {};
+    bool playing {};
+    bool reset {};
+};
+
+class SequenceNode final : public InternalNode {
+public:
+    struct Event {
+        juce::int64 at;
+        juce::MidiMessage message;
+    };
+
+    SequenceNode(const Timeline& clock, int midiChannel);
+    static std::vector<Event> prepare(Tree track, double tempo, double rate);
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    bool producesMidi() const override { return true; }
+    bool isMidiEffect() const override { return true; }
+
+    struct State {
+        State() { controls.fill(-1); }
+        void apply(const juce::MidiMessage& message);
+        std::array<juce::uint8, 128> notes {};
+        std::array<short, 128> controls {};
+    };
+
+    struct Schedule {
+        explicit Schedule(std::vector<Event> prepared = {});
+        State before(juce::int64 sample, size_t& index) const;
+        std::vector<Event> events;
+    private:
+        static constexpr size_t interval = 256;
+        std::vector<State> checkpoints;
+    };
+
+    void replace(Schedule& prepared, bool controllersOnly);
+    void monitor(int controller, int value, int second = -1, int otherValue = -1);
+
+    std::atomic<int> audition { -1 };
+
+private:
+    struct Touch {
+        short cc = -1;
+        short value = -1;
+    };
+    using Pair = std::array<Touch, 2>;
+    static_assert(std::atomic<Pair>::is_always_lock_free);
+
+    void chase(juce::MidiBuffer& midi, bool restart, const Pair& live);
+    Schedule schedule;
+    bool changed = true;
+    bool resetNotes = true;
+    std::atomic<Pair> touch { Pair {} };
+    Pair lastTouch {};
+    const Timeline& clock;
+    const int channel;
+    size_t next = 0;
+    int preview = -1;
+};
+
+}

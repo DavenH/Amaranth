@@ -155,7 +155,7 @@ std::vector<float> renderAstralRealtimeNote(int midiNote) {
     const File preset = File(String(CYCLE_V2_SOURCE_DIR))
             .getChildFile("content")
             .getChildFile("presets")
-            .getChildFile("astral.cyclegraph");
+            .getChildFile("old/astral.cyclegraph");
     const GraphLoadResult loaded = GraphSerializer().loadJsonString(
             preset.loadFileAsString());
     REQUIRE(loaded.succeeded());

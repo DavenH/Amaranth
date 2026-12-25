@@ -1,0 +1,234 @@
+# Strata
+
+Strata is Amaranth’s MIDI composition studio. Arrange clips, edit notes in
+the piano roll and record automation for hosted instruments. The app and the
+scripting interface share a project so you can switch between them as you work.
+
+![Happy Arp with linked clips, a piano roll and modulation automation](images/arrangement.png)
+
+## Build on macOS
+
+Use the repository dependency setup and a full JUCE checkout in the parent
+of JUCE_MODULES_DIR. Build the host and Cycle separately on macOS.
+
+```sh
+cmake --preset standalone-debug -DBUILD_DAW=ON
+cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
+cmake --preset plugin-debug
+cmake --build --preset plugin-debug --target Cycle --parallel 10
+daw="$PWD/build/standalone-debug/daw/AmaranthDaw_artefacts/Debug/Strata.app/Contents/MacOS/Strata"
+"$daw" --probe "$PWD/build/plugin-debug/cycle/Cycle.vst3"
+```
+
+The probe scans one explicit candidate in a child, creates it asynchronously,
+round trips its state, plays middle C into memory and opens the editor. A
+silent result or scan failure exits nonzero. Run from the repository root so
+the development build of Cycle finds its factory content. Scans update
+the per-user plugin cache. Repeating an explicit scan retries
+a failed candidate. Live plugin code runs in the host process.
+
+## Scripted session
+
+Use `python3 scripts/cycle_automation.py repl --product daw` or start the
+binary with `--agent-session /absolute/private/session.sock --headless`.
+Use a fresh socket in a directory accessible only to your user. Commands can
+load native code and write files. Use only trusted plugins and projects.
+Send JSON lines with an id and nested command. Read result.data on success.
+
+```json
+{"id":1,"command":{"type":"capabilities"}}
+{"id":2,"command":{"type":"addTrack","trackId":"bass","name":"Bass"}}
+{"id":3,"command":{"type":"createClip","trackId":"bass","clipId":"riff","startBeat":0,"lengthBeats":4,"notes":[{"beat":0,"duration":1,"pitch":48,"velocity":92}]}}
+```
+
+Run scanPlugins with an absolute VST3 path or AU identifier. Poll getScanStatus
+with the returned jobId, then loadInstrument with trackId and plugin (path or
+listPlugins ID). Poll inspectProject until loading is false and check errors.
+Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
+Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
+normalized. For multiple edits send batch with a commands array.
+
+The app prompts before discarding edits on New, Open or Quit.
+Scripted commands perform those actions immediately.
+
+## Working in the app
+
+Run the binary without arguments for a blank arrangement. Click the project
+name for file commands and plugin scans. Drop a VST3 bundle to scan it.
+Right-click a track to load an instrument, rename it or change its colour.
+Click the track or instrument name to select the track. Click ↗ beside
+Solo to open the instrument editor, or + in an empty slot to load one.
+Drag the ruler to scrub. Click the outlined + after the last clip in a
+MIDI or automation lane to append four bars. Double-click elsewhere in an
+empty part of a lane to create a clip there. Drag clips to move or trim.
+Clips snap to bars at normal zoom
+and to beats, eighths and sixteenths as you zoom in. Hold Option to bypass
+snapping. Drag empty space or Command-drag over clips to select across lanes.
+Shift-drag from empty space to extend a selection. Shift-drag a clip or
+selected group to place linked duplicates. Release to commit as one undo step.
+Drag any highlighted clip to move the group together. The preview shows the
+closest available placement, preserving spacing. Shift-Left/Right nudges
+the group by a sixteenth. Command-Z undoes the whole move.
+Use File → Open Recent or the project name menu to reopen one of the last
+ten projects. New projects use `.amr`. Command-S saves to the current file,
+including older `.amaranthdaw` files. Shift-Command-S opens Save As to make
+an `.amr` copy. Press **?** for the shortcut reference.
+
+In the arrangement, Command-D or **Duplicate** creates a linked copy in
+the next free space in the same lane. The chain marks linked clips. Selecting
+one highlights the others in its group. MIDI copies share notes and velocity.
+Automation copies share controller points. Moving, trimming or duplicating
+a MIDI clip leaves the automation in place. Right-click **Make Unique**
+or press Command-U to detach the selected clip before writing a variation.
+Copy and paste makes an independent clip. In the piano roll, Command-D
+duplicates the selected notes within the current pattern.
+
+The mixer sits beside the arrangement. Drag vertically on the stereo meter
+to adjust gain. Hold Shift for fine control or double-click to reset to 0 dB.
+Use + FX to add effects, including panning plugins. Existing projects retain
+their saved pan values. The mixer icon shows up to three channels beside
+the master. Use the arrows or scroll horizontally or vertically to see other
+channels. Shift-scroll to reach more inserts.
+
+Drag the divider above the piano roll to resize it. Double-click the divider
+to reset the split. The two bottom buttons on the roll’s right edge toggle
+velocity and controller lanes independently. Selecting an automation clip
+always shows its curve.
+
+Click the rising line beside M/S on a track to choose a MIDI
+controller. The new lane uses the selected clip’s range on that track, or
+starts at the playhead if no clip on that track is selected.
+You can also right-click a track or MIDI clip and choose **Automation clip → Modulation**
+or another MIDI controller. Each controller gets a compact lane beneath the
+track. Select an automation clip to edit its curve directly. A curve can
+span several MIDI clips or play on its own.
+
+Select a MIDI clip to edit just the section of each overlapping curve that
+falls inside its time range. Drag a point to change it or right-click to
+remove it. Shift-drag to box select points, then press Delete or Backspace.
+Hover over a sloping segment to highlight it. Drag up or down to bend the
+curve while keeping its endpoints fixed. Click to insert a point.
+
+To record, select an automation clip and press **R** or click the red
+circle above the fader. Start playback and drag the fader while the playhead
+is inside the clip. Only the selected controller is overridden. The red line
+in both views previews the take. Release to commit one undoable edit, or
+press Escape while dragging to cancel. Stopping, seeking, wrapping the loop
+or reaching the clip end finishes the pass. Touch again to start another.
+Recording automatically makes the touched placement unique. Manual point
+edits still propagate between linked copies.
+
+For two controllers, select a track or clip and press **X** or click the XY
+pad icon below Expand. Pick two distinct MIDI CCs from the lane menus.
+X starts on the selected automation clip's controller. The pad remembers
+each track's pair until the project closes. Drag while disarmed to audition.
+Press **R**, start playback with **Space** and drag to record. The puck
+follows both curves on playback. Drag the ruler to seek.
+
+The selected clip frames the view. An XY take can cross any number of
+clips. Each lane keeps its own clip boundaries, with new clips in gaps
+extending to the nearest enclosing bars or neighbouring clips. Release to
+commit both lanes together. Escape cancels the drag and Cmd Z undoes both
+lanes in one step. Press **X** again to return to the editor.
+
+![One XY gesture recorded as modulation and expression curves](images/xy-recording.png)
+
+Recorded points connect linearly, with redundant samples removed within
+one CC unit. The original curve resumes just beyond the touched interval.
+The fader follows playback when untouched. Changing clips disarms recording.
+
+Drawing in a gap in a MIDI clip creates an automation clip in the free part
+of that range. Opening older projects separates embedded CC data into independent
+clips for each placement and controller. Use Save As to keep the original.
+
+Pinch horizontally to zoom in time. In the piano roll, pinch vertically or
+pinch over the keys to zoom in pitch. At least two octaves stay visible.
+Shift-pinch and Shift-Command-scroll also zoom in pitch. Two-finger scroll
+pans the view. Command-scroll, the magnifier buttons and + / - zoom in
+time. Manual navigation stays put during playback. On the right of the roll,
+the magnet toggles snap and the eraser clears events. New notes start in the
+clicked cell. Drag a note's right edge to resize in quarter-cell increments.
+
+| Keys | Action |
+| --- | --- |
+| Space, Enter, L | Play or pause, return to start, loop |
+| Tab, F, Escape | Switch editor focus, expand or restore, dismiss selection or return to dock |
+| M, S | Mute or solo selected track |
+| Left / Right, Up / Down in arrangement | Seek by bar, select adjacent track |
+| Shift Left / Right in arrangement | Move selected clip by one sixteenth |
+| Arrows on notes | Move by a sixteenth or semitone. Shift-Left/Right moves by a beat |
+| Shift-Up/Down in piano roll | Transpose selected notes or the entire clip by a semitone |
+| Command-Up/Down in piano roll | Transpose selected notes or the entire clip by an octave |
+| Command-A in piano roll | Select all notes |
+| Command-C, X, V, D | Copy, cut, paste at playhead, duplicate clips or notes |
+| Command-U in arrangement | Make the selected clip unique |
+| Backspace or Delete | Delete the focused selection |
+| Command-E, T, R | Split at playhead, add track, render |
+| Command-Z, Shift-Command-Z | Undo, redo |
+
+### Happy Arp demo
+
+Build Cycle and the host as above and install `mido` in your Python
+environment. From the repository root, start a fresh session and wait for
+the socket before populating the arrangement.
+
+```sh
+work=$(mktemp -d /tmp/daw.XXXXXX)
+"$daw" --agent-session "$work/session" &
+pid=$!
+while [ ! -S "$work/session" ] && kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+python3 scripts/daw_happy_arp.py "$work/session"
+```
+
+The script matches the lead in `cycle-v2/content/midi/happy-arp.mid` against
+`happy-sweet.mid`. Plucked plays the full four-bar melody alone four times.
+At bar 17 the lead rises an octave, SimpleBass enters an octave above the
+original bass MIDI, and Plucked2 plays the remaining backing notes.
+Try making the fourth Sweet A clip unique to vary the transition into
+Sweet B. Only the generator needs `mido`.
+
+### Scripted edits
+
+Use `duplicateClip` with `clipId` and optional `newId` and `startBeat`.
+Linked clips returned by `inspectClip` have a common `patternId`. Send
+`makeClipUnique` with `clipId` to detach. No pattern assignment is needed.
+
+Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
+`controller` (0–127, default 1). Optional `cc` points each have a source
+`beat`, matching `controller` and `value`. An optional `curve` from −8 to 8 shapes
+the outgoing segment. Negative values change faster at the start, positive
+values change faster at the end and zero is linear. Use the automation clip ID for
+`inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
+with embedded `cc` create separate clips visible in `inspectTrack`.
+
+Use `listPrograms` with a trackId or slotId to obtain the names in program
+index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or
+`editCCPoints` to update individual events in the order returned by
+`inspectClip`. Each patch includes its index and only the fields to change.
+
+```json
+{"id":4,"command":{"type":"editNotes","clipId":"riff","edits":[{"index":0,"velocity":110}]}}
+```
+
+## Tests
+
+Run the graph, editing and project recovery tests without third-party plugins.
+
+```sh
+cmake --preset tests
+cmake --build --preset tests --parallel 10 --target AmaranthDaw_tests
+ctest --preset tests -R '^AmaranthDaw_playback$' --output-on-failure
+```
+
+To exercise the standalone host, build the app and Cycle as above and run
+the optional integration test from the repository root.
+
+```sh
+DAW_HOST="$daw" build/tests/daw/tests/AmaranthDaw_tests '[plugin-host]'
+```
+
+The test launches a separate host with a temporary plugin catalog. It
+switches presets with the Cycle editor open, saves and reloads two instances,
+renders at 48 and 44.1 kHz and checks that the host exits cleanly. Set
+`DAW_PLUGIN` to another instrument's VST3 path to skip the Cycle-specific
+preset and low-note checks.

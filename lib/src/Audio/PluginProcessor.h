@@ -17,6 +17,7 @@ using std::vector;
 using namespace juce;
 
 class SingletonRepo;
+class SingletonAccessor;
 
 class PluginProcessor :
         public AudioProcessor
@@ -46,8 +47,7 @@ public:
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void processBlock (AudioSampleBuffer& buffer, MidiBuffer& midiMessages) override;
     void documentAboutToLoad() override {}
-    void documentHasLoaded() override;
-    void presetHasLoaded();
+    void documentHasLoaded() override {}
     void updateLatency();
 
     void setParameter (int index, float newValue) override;
@@ -88,12 +88,14 @@ public:
     AudioProcessorEditor* createEditor() override;
 
 private:
+    bool restoreDocument(InputStream& stream);
+
     bool suspendStateRead;
     int totalLatency;
-    int64 presetOpenTime, creationTime;
 
     AudioPlayHead::CurrentPositionInfo lastPosInfo;
 
+    std::unique_ptr<SingletonAccessor> initializer;
     Ref<SingletonRepo>   repo;
     Ref<AudioHub>        audioHub;
 

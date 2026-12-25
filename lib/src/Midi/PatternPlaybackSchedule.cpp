@@ -3,11 +3,11 @@
 #include <map>
 #include <utility>
 
-#include "UI/PatternPlaybackSchedule.h"
+#include "Midi/PatternPlaybackSchedule.h"
 
-namespace CycleV2 {
+namespace Amaranth {
 
-static_assert(PresetMidiSequence::maximumPlaybackEvents <= RealtimeMidiEventQueue::capacity);
+static_assert(PresetMidiSequence::maximumPlaybackEvents <= midiQueueCapacity);
 
 namespace {
 
@@ -21,7 +21,7 @@ public:
             const juce::MidiMessage& message,
             MidiEventSource,
             double timestampSeconds) override {
-        if (events.size() >= RealtimeMidiEventQueue::capacity) {
+        if (events.size() >= midiQueueCapacity) {
             return false;
         }
         events.push_back({ timestampSeconds, message });
