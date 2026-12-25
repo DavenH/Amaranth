@@ -1,11 +1,13 @@
 add_executable(AmaranthDaw_tests
     TestPlayback.cpp
+    TestAutomationFit.cpp
     TestPluginHost.cpp
     TestWorkspace.cpp
     ../src/Playback/Engine.cpp
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
     ../src/Project/AutomationTake.cpp
+    ../src/Project/AutomationFit.cpp
     ../src/Project/AutomationLane.cpp
     ../src/Project/ClipPlacement.cpp
     ../src/Project/Project.cpp
@@ -16,6 +18,7 @@ add_executable(AmaranthDaw_tests
     ../src/Commands/Inspection.cpp
     ../src/UI/ClipSelection.cpp
     ../src/UI/Automation.cpp
+    ../src/UI/Simplify.cpp
     ../src/UI/AutomationRecorder.cpp
     ../src/UI/XYRecorder.cpp
     ../src/UI/XYView.cpp

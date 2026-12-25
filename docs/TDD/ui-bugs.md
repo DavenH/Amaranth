@@ -1573,6 +1573,9 @@ in the debug host fixture. Both mix renders and the low note passed.
 Calling Workspace::mouseDown on an offscreen component asserted at
 juce_Component.cpp:2694. Guarded the focus request with isShowing().
 The drag parity test now runs without the assertion.
+Opening the Simplify callout from an offscreen test also triggered this
+assertion. The fixture now creates a temporary desktop peer before opening
+the modal preview and checks that the preview still exists after dispatch.
 
 ### Synthetic macOS touch events
 

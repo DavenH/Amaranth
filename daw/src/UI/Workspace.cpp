@@ -15,7 +15,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     setLookAndFeel(&style);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &xy, &expand, &previousStrip, &nextStrip, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap }) {
+            &add, &xy, &expand, &previousStrip, &nextStrip, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -45,6 +45,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
             roll->setSnapEnabled(snap.getToggleState());
         }
     };
+    simplify.onClick = [this] { simplifyAutomation(); };
     clear.onClick = [this] {
         if (roll) {
             roll->clearEvents();
@@ -106,6 +107,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
         toggle->onClick = [this] {
             if (roll) {
                 roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
+                resized();
             }
         };
     }
@@ -348,19 +350,23 @@ void Workspace::resized() {
     expand.show(mode == Mode::Mixer ? Icon::Compact : Icon::Mixer);
     focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
     auto tools = rail.reduced(2, 3);
+    const int size = jmin(28, (tools.getHeight() - 26) / 9);
     focus.setVisible(showPad || roll != nullptr);
-    focus.setBounds(tools.removeFromTop(28));
+    focus.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(2);
-    xy.setBounds(tools.removeFromTop(28));
+    xy.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(6);
     for (auto* button : { &rollIn, &rollOut, &snap, &clear }) {
         button->setVisible(!showPad && roll != nullptr);
-        button->setBounds(tools.removeFromTop(28));
+        button->setBounds(tools.removeFromTop(size));
         tools.removeFromTop(button == &rollOut ? 6 : 2);
     }
+    simplify.setVisible(!showPad && roll && !automation.empty()
+            && (laneOf(boundClip) >= 0 || controllers.getToggleState()));
+    simplify.setBounds(tools.removeFromTop(size));
     for (auto* button : { &controllers, &velocity }) {
         button->setVisible(!showPad && roll != nullptr && laneOf(boundClip) < 0);
-        button->setBounds(tools.removeFromBottom(28));
+        button->setBounds(tools.removeFromBottom(size));
         tools.removeFromBottom(2);
     }
     previousStrip.setBounds(mixer.getRight() - 100, mixer.getY() + 1, 30, 28);
