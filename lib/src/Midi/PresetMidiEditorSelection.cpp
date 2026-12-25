@@ -44,13 +44,18 @@ void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
 
 void PresetMidiEditor::publishControl(int index, bool removed) {
     if (removed) {
-        controlLayer = {};
-        sequence.controls.erase(sequence.controls.begin() + index);
+        invalidateHandle(selectedControl);
+        invalidateHandle(hoveredControl);
         selectedControl = hoveredControl = -1;
     }
     if (onControlEdit) {
+        // The host republishes all linked regions. Keep their old indices
+        // intact until setControlRegions compares the two versions.
         onControlEdit(index, removed ? nullptr : &sequence.controls[(size_t) index]);
     } else {
+        if (removed) {
+            sequence.controls.erase(sequence.controls.begin() + index);
+        }
         publish();
     }
 }
@@ -78,6 +83,7 @@ void PresetMidiEditor::selectNote(int index) {
 
 void PresetMidiEditor::selectAllNotes() {
     releaseAudition();
+    invalidateHandle(selectedControl);
     selectedNotes.clear();
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         selectedNotes.insert((int) index);
@@ -132,6 +138,7 @@ bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double start
         return false;
     }
     selectNote(-1);
+    invalidateHandle(selectedControl);
     selectedControl = -1;
     velocitySelected = false;
     for (auto note : copied.notes) {
@@ -171,6 +178,7 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
     }
     if (key == KeyPress::escapeKey && (selectedControl >= 0 || !selectedNotes.empty())) {
         selectNote(-1);
+        invalidateHandle(selectedControl);
         selectedControl = -1;
         repaint();
         return true;
@@ -194,11 +202,13 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
     const double step = sign * gridStep() * (mods.isShiftDown() ? 4 : 1);
     if (!transpose && isPositiveAndBelow(selectedControl, (int) sequence.controls.size())) {
         auto& point = sequence.controls[(size_t) selectedControl];
+        const double previousTime = point.timeSeconds;
         if (horizontal) {
             point.timeSeconds = limitControlTime(selectedControl, point.timeSeconds + step);
         } else {
             point.value = jlimit(0, 127, point.value + sign);
         }
+        invalidateMove(selectedControl, previousTime);
         publishControl(selectedControl, false);
         return true;
     }

@@ -11,6 +11,11 @@ namespace Amaranth::ControlCurve {
 // A change affects both adjacent segments, including a held end of the lane.
 using Controls = juce::Span<const PresetMidiControl>;
 
+inline bool samePoint(const PresetMidiControl& a, const PresetMidiControl& b) {
+    return a.controller == b.controller && a.timeSeconds == b.timeSeconds
+            && a.value == b.value && a.curve == b.curve;
+}
+
 inline juce::Range<double> neighbouringSpan(Controls points, juce::Range<double> changed,
         juce::Range<double> window) {
     auto start = window.getStart();
@@ -27,20 +32,40 @@ inline juce::Range<double> neighbouringSpan(Controls points, juce::Range<double>
 
 inline std::optional<juce::Range<double>> changedSpan(Controls previous, Controls current,
         juce::Range<double> window) {
-    if (previous.size() != current.size()) {
+    if (previous.empty() != current.empty()) {
         return window;
     }
+    // Insertions and removals shift the indices of the unchanged suffix.
+    // Match it from the end without sorting either source array.
+    auto oldEnd = previous.size();
+    auto newEnd = current.size();
+    if (oldEnd != newEnd) {
+        while (oldEnd && newEnd && samePoint(previous[oldEnd - 1], current[newEnd - 1])) {
+            --oldEnd;
+            --newEnd;
+        }
+    }
     std::optional<juce::Range<double>> changed;
-    for (size_t i = 0; i < current.size(); ++i) {
+    const auto include = [&](double time) {
+        changed = changed ? changed->getUnionWith(time) : juce::Range<double>(time, time);
+    };
+    const auto common = juce::jmin(oldEnd, newEnd);
+    for (size_t i = 0; i < common; ++i) {
         const auto& a = previous[i];
         const auto& b = current[i];
         if (a.controller != b.controller) {
             return window;
         }
-        if (a.timeSeconds != b.timeSeconds || a.value != b.value || a.curve != b.curve) {
-            auto span = juce::Range<double>::between(a.timeSeconds, b.timeSeconds);
-            changed = changed ? changed->getUnionWith(span) : span;
+        if (!samePoint(a, b)) {
+            include(a.timeSeconds);
+            include(b.timeSeconds);
         }
+    }
+    for (size_t i = common; i < oldEnd; ++i) {
+        include(previous[i].timeSeconds);
+    }
+    for (size_t i = common; i < newEnd; ++i) {
+        include(current[i].timeSeconds);
     }
     if (changed) {
         return neighbouringSpan(current, *changed, window);

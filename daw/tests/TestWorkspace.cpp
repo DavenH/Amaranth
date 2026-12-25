@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/Workspace.h"
+#include "Midi/ControlCurveView.h"
 #include "Midi/PatternPlaybackSchedule.h"
 
 namespace {
@@ -11,6 +12,41 @@ MouseEvent pointer(Component& target, Point<float> position, int modifiers = 0, 
     const auto now = Time::getCurrentTime();
     return { Desktop::getInstance().getMainMouseSource(), position, ModifierKeys::leftButtonModifier | modifiers,
             1.f, 0.f, 0.f, 0.f, 0.f, &target, &target, now, position, now, clicks, false };
+}
+
+bool samePixels(const Image& first, const Image& second) {
+    if (first.getBounds() != second.getBounds() || first.getFormat() != second.getFormat()) {
+        return false;
+    }
+    Image::BitmapData a(first, Image::BitmapData::readOnly);
+    Image::BitmapData b(second, Image::BitmapData::readOnly);
+    for (int row = 0; row < a.height; ++row) {
+        if (std::memcmp(a.getLinePointer(row), b.getLinePointer(row), (size_t) a.width * a.pixelStride) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+TEST_CASE("Automation insertions and removals only affect neighbouring segments", "[daw][ui]") {
+    using Amaranth::ControlCurve::changedSpan;
+    for (int count : { 16, 4096 }) {
+        CAPTURE(count);
+        const Range<double> window(0., count);
+        std::vector<Amaranth::PresetMidiControl> points;
+        for (int i = 0; i < count; ++i) {
+            points.push_back({ 1, i % 128, (double) i });
+        }
+        std::swap(points[2], points[8]);
+        auto edited = points;
+        edited.erase(edited.begin() + 2);
+        REQUIRE(changedSpan(points, edited, window) == Range<double>(7., 9.));
+        REQUIRE(changedSpan(edited, points, window) == Range<double>(7., 9.));
+        edited = points;
+        edited.push_back({ 1, 123, 3.5 });
+        REQUIRE(changedSpan(points, edited, window) == Range<double>(3., 4.));
+        REQUIRE(changedSpan(edited, points, window) == Range<double>(3., 4.));
+    }
 }
 
 TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][ui]") {
@@ -30,16 +66,6 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
     const auto publish = [&] {
         roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), {}, {} } }, 1);
     };
-    auto identical = [](const Image& first, const Image& second) {
-        Image::BitmapData a(first, Image::BitmapData::readOnly);
-        Image::BitmapData b(second, Image::BitmapData::readOnly);
-        for (int row = 0; row < a.height; ++row) {
-            if (std::memcmp(a.getLinePointer(row), b.getLinePointer(row), (size_t) a.width * a.pixelStride) != 0) {
-                return false;
-            }
-        }
-        return true;
-    };
     for (float scale : { 1.f, 2.f }) {
         CAPTURE(scale);
         points = source;
@@ -47,13 +73,13 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
         const auto check = [&] {
             const auto partial = snapshot();
             roll.resized();
-            REQUIRE(identical(partial, snapshot()));
+            REQUIRE(samePixels(partial, snapshot()));
         };
         publish();
         const auto original = snapshot();
         points[33].value = 127 - points[33].value;
         publish();
-        REQUIRE_FALSE(identical(original, snapshot()));
+        REQUIRE_FALSE(samePixels(original, snapshot()));
         check();
         points[20].timeSeconds += 0.17;
         publish();
@@ -73,6 +99,25 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
         points[0].value = 120;
         points.back().value = 12;
         publish();
+        check();
+
+        points.erase(points.begin() + 24, points.begin() + 30);
+        publish();
+        check();
+        points.push_back({ 1, 111, 1.6, -3. });
+        publish();
+        check();
+
+        // A trimmed clip still interpolates from the point left of its window.
+        points.erase(points.begin());
+        auto trimmed = [&] {
+            Amaranth::PresetMidiControl before { 1, 63, -0.5, 2. };
+            roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), before, {} } }, 1);
+        };
+        trimmed();
+        snapshot();
+        points.erase(points.begin());
+        trimmed();
         check();
 
         // Use a long linear segment so the pointer is clear of both handles.
@@ -872,6 +917,38 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(brightness(0.25f, 92) < brightness(1.f, 92));
         REQUIRE(background < brightness(0.125f, 96));
         REQUIRE(brightness(0.125f, 96) < brightness(0.125f, 64));
+    }
+    SECTION("A provisional point can cross linked clips and be removed by Backspace") {
+        auto& roll = editor();
+        auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
+        const auto check = [&] {
+            const auto partial = snapshot();
+            roll.resized();
+            REQUIRE(samePixels(partial, snapshot()));
+        };
+        const auto original = snapshot();
+        const auto grid = roll.controlGrid();
+        const auto down = pointer(roll, grid.getRelativePoint(0.25f, 0.1f));
+        const auto move = down.withNewPosition(grid.getRelativePoint(0.75f, 0.85f));
+        roll.mouseDown(down);
+        REQUIRE_FALSE(samePixels(original, snapshot()));
+        check();
+        roll.mouseDrag(move);
+        check();
+        REQUIRE(a["cc"].size() == 2);
+        roll.mouseUp(move);
+        REQUIRE(a["cc"].size() == 3);
+        REQUIRE(b["cc"].size() == 3);
+        check();
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::upKey)));
+        check();
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::backspaceKey)));
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE(b["cc"].size() == 2);
+        REQUIRE(samePixels(original, snapshot()));
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 3);
+        check();
     }
     SECTION("Shift boxes start on points or empty space and delete linked source indices once") {
         const int revision = session.revision();

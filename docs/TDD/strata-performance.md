@@ -73,5 +73,27 @@ For both dense edits the roll rebuilt 128 of 1358 columns and the clip preview r
 Fixed 64-pixel strips keep JUCE path tessellation consistent with a fresh render. Comparing source
 points and finding neighbours still costs a linear scan of the affected lane. Drawing uses binary
 search per strip on time-ordered vertices, with a stable sort for unsorted inputs. Changing region
-layout or point count still requires a full render. Rebuilding the entire 4096-point roll layer
+layout still requires a full render. Rebuilding the entire 4096-point roll layer
 alone took 8.15 ms for the ramp and 9.25 ms for the oscillating lane.
+
+## Inserting and removing points
+
+Compare each region using its own old and new offsets. When counts differ, match the unchanged
+suffix from the end so shifted indices do not turn a local edit into a lane-wide change. During
+insertion the temporary point stays outside the published ranges until mouse-up. Repaint the
+neighbours at both ends of a drag, including when the point crosses a clip boundary.
+
+Paired Release measurements against d8ec11ab include the mouse or keyboard action, publication
+and a full workspace paint. Numbers are median / 95th percentile thread CPU ms over 25 samples.
+The drag moves a newly inserted point before release. Backspace removes the selected point.
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| Insert, Happy Arp | 6.16 / 7.50 | 3.76 / 3.87 |
+| Insert, 4096-point ramp | 10.45 / 10.61 | 3.44 / 3.83 |
+| Insert, 4096-point oscillating lane | 13.37 / 13.46 | 3.92 / 3.99 |
+| Drag, 4096-point oscillating lane | 10.86 / 10.97 | 2.45 / 2.53 |
+| Backspace, 4096-point oscillating lane | 13.25 / 13.56 | 3.76 / 3.83 |
+
+Both dense inserts and deletions went from 1358 roll and 164 preview columns to 128 and 64.
+Edits spanning distant linked placements can still cover the intervening columns.

@@ -6,31 +6,46 @@ namespace Amaranth {
 
 using namespace juce;
 
+static bool isProvisional(int index, Span<const PresetMidiEditor::ControlRegion> regions) {
+    return index >= 0 && (regions.empty() || (size_t) index >= regions.back().first + regions.back().count);
+}
+
+static ControlCurve::Controls regionPoints(ControlCurve::Controls points,
+        const PresetMidiEditor::ControlRegion& region) {
+    if (region.count == 0) {
+        return {};
+    }
+    return { points.data() + region.first, region.count };
+}
+
 bool PresetMidiEditor::updateControlLayer(Span<const PresetMidiControl> points, Span<const ControlRegion> regions) {
-    if (regions.size() != controlRegions.size() || points.size() != sequence.controls.size()) {
+    if (regions.size() != controlRegions.size()) {
         return false;
     }
+    const auto fits = [](const ControlRegion& region, size_t size) {
+        return region.first <= size && region.count <= size - region.first;
+    };
+    const auto sameEdge = [](const auto& a, const auto& b) {
+        return a && b ? ControlCurve::samePoint(*a, *b) : !a && !b;
+    };
     for (size_t i = 0; i < regions.size(); ++i) {
         const auto& region = regions[i];
         const auto& old = controlRegions[i];
         if (old.controller != region.controller || old.seconds != region.seconds
-                || old.first != region.first || old.count != region.count
-                || region.first > points.size() || region.count > points.size() - region.first) {
+                || !fits(old, sequence.controls.size()) || !fits(region, points.size())) {
             return false;
         }
         if (controlLayer.isNull()) {
             continue;
         }
-        if (old.before || old.after || region.before || region.after) {
+        if (!sameEdge(old.before, region.before) || !sameEdge(old.after, region.after)) {
             // A point outside a trim can change the curve at either edge.
             invalidateControls(region.seconds);
             continue;
         }
-        if (region.count == 0) {
-            continue;
-        }
-        const auto span = ControlCurve::changedSpan({ sequence.controls.data() + region.first, region.count },
-                { points.data() + region.first, region.count }, region.seconds);
+        // Counts and offsets can shift independently for each linked placement.
+        const auto span = ControlCurve::changedSpan(regionPoints(sequence.controls, old),
+                regionPoints(points, region), region.seconds);
         if (span) {
             invalidateControls(*span);
         }
@@ -56,16 +71,28 @@ void PresetMidiEditor::invalidateHandle(int index) {
 }
 
 void PresetMidiEditor::invalidateMove(int index, double previousTime) {
-    for (const auto& region : controlRegions) {
-        if ((size_t) index >= region.first && (size_t) index < region.first + region.count
-                && region.count <= sequence.controls.size() - region.first) {
-            const auto span = Range<double>::between(previousTime, sequence.controls[(size_t) index].timeSeconds);
-            invalidateControls(ControlCurve::neighbouringSpan(
-                    { sequence.controls.data() + region.first, region.count }, span, region.seconds));
-            return;
-        }
+    if (controlLayer.isNull()) {
+        return;
     }
-    controlLayer = {};
+    const auto& point = sequence.controls[(size_t) index];
+    const auto span = Range<double>::between(previousTime, point.timeSeconds);
+    // A new point is appended outside the published ranges until mouse-up.
+    // It can cross a gap into another clip on the same controller.
+    const bool added = isProvisional(index, controlRegions);
+    auto damage = span;
+    for (const auto& region : controlRegions) {
+        if (added) {
+            if (region.controller != point.controller
+                    || !(region.seconds.contains(previousTime) || region.seconds.contains(point.timeSeconds))) {
+                continue;
+            }
+        } else if ((size_t) index < region.first || (size_t) index >= region.first + region.count) {
+            continue;
+        }
+        const auto points = regionPoints(sequence.controls, region);
+        damage = damage.getUnionWith(ControlCurve::neighbouringSpan(points, span, region.seconds));
+    }
+    invalidateControls(damage);
 }
 
 void PresetMidiEditor::clearControlGesture() {
@@ -98,8 +125,7 @@ std::vector<PresetMidiEditor::Vertex> PresetMidiEditor::controlVertices(const Co
             vertices.push_back({ &sequence.controls[i], (int) i });
         }
     }
-    if (activeControl >= 0 && !controlRegions.empty()
-            && (size_t) activeControl >= controlRegions.back().first + controlRegions.back().count) {
+    if (!controlRegions.empty() && isProvisional(activeControl, controlRegions)) {
         const auto& point = sequence.controls[(size_t) activeControl];
         if (point.controller == region.controller && region.seconds.contains(point.timeSeconds)) {
             vertices.push_back({ &point, activeControl });

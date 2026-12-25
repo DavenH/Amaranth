@@ -245,6 +245,7 @@ double PresetMidiEditor::cursorPosition() const {
 
 void PresetMidiEditor::revealPlaybackCursor(double seconds) {
     if (seconds < timeOffset() || seconds >= timeOffset() + visibleDuration()) {
+        controlLayer = {};
         if (fixedClip) {
             const auto limit = jmax(0., sequence.durationSeconds - visibleDuration());
             timeOffsetSteps = jlimit(0., limit, seconds - visibleDuration() * 0.5) / gridStep();
@@ -677,7 +678,6 @@ int PresetMidiEditor::controllerAt(Point<float> point) const {
 }
 
 void PresetMidiEditor::editControl(Point<float> point, int controller) {
-    controlLayer = {};
     const auto grid = controlGrid(controller);
     if (!grid.contains(point) || !automationBounds().contains(point)) {
         return;
@@ -701,12 +701,12 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
     }
     selectNote(-1);
     activeControl = selectedControl;
+    invalidateMove(activeControl, time);
     pendingChange = true;
     repaint();
 }
 
 bool PresetMidiEditor::keyPressed(const KeyPress& key) {
-    controlLayer = {};
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
     const bool command = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
     if (activeSegment || controlBox) {
