@@ -41,8 +41,8 @@ public:
         renderedPhases[(size_t) request.laneIndex] = request.voice.phaseCycles;
     }
 
-    std::array<int, CycleDsp::maximumUnisonOrder> renderCounts {};
-    std::array<float, CycleDsp::maximumUnisonOrder> renderedPhases {};
+    std::array<int, CycleDsp::maximumUnisonVoices> renderCounts {};
+    std::array<float, CycleDsp::maximumUnisonVoices> renderedPhases {};
 };
 
 struct PartitionedRender {
@@ -527,6 +527,31 @@ bool presetHasEvolvingSpectralRaster(const String& presetName) {
     return false;
 }
 
+}
+
+TEST_CASE("The last individual Unison voice reaches its own channel at full capacity",
+        "[cycle-v2][runtime][oscillator-region][unison]") {
+    CycleDsp::UnisonIndividualConfiguration configuration;
+    configuration.order = CycleDsp::maximumUnisonVoices;
+    configuration.pans.fill(0.f);
+    configuration.pans.back() = 1.f;
+    configuration.phaseCycles.back() = 0.375f;
+    const auto layout = CycleDsp::UnisonCore::makeIndividualLayout(configuration);
+    ChainedOscillatorRegionRuntime runtime;
+    REQUIRE(runtime.prepare(64, 2048, 48000.0, layout));
+
+    std::array<float, 64> left {};
+    std::array<float, 64> right {};
+    ConstantCycleRenderer renderer;
+    REQUIRE(runtime.process(
+            60, 1.f, {},
+            Buffer<float>(left.data(), (int) left.size()),
+            Buffer<float>(right.data(), (int) right.size()),
+            renderer));
+
+    REQUIRE(renderer.renderedPhases.back() == 0.375f);
+    const float scale = CycleDsp::UnisonCore::voiceLevelScale(configuration.order);
+    REQUIRE(right.front() == Catch::Approx(configuration.order * scale));
 }
 
 TEST_CASE("Chained oscillator runtime folds prepared lanes with Cycle 1 pan and level",

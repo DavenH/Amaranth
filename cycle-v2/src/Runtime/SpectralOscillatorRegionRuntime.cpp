@@ -25,7 +25,7 @@ bool SpectralOscillatorRegionRuntime::prepare(
             || sampleRateToUse <= 0.0
             || controlIntervalSamplesToUse <= 0
             || layoutToUse.order < 1
-            || layoutToUse.order > CycleDsp::maximumUnisonOrder) {
+            || layoutToUse.order > CycleDsp::maximumUnisonVoices) {
         return false;
     }
 
@@ -39,6 +39,7 @@ bool SpectralOscillatorRegionRuntime::prepare(
     controlIntervalSamples = controlIntervalSamplesToUse;
     pitchIndependentControl = pitchIndependentControlToUse;
     layout = layoutToUse;
+    lanes = std::vector<LaneState>((size_t) layout.order);
     if (pitchIndependentControl) {
         if (!fixedTimeClock.prepare(controlIntervalSamples)) {
             return false;
@@ -107,7 +108,7 @@ void SpectralOscillatorRegionRuntime::reset() {
     lastSharedFrameFrontier = 0;
     transitionStart = 0;
     fixedTimeClock.reset();
-    for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
+    for (int laneIndex = 0; laneIndex < (int) lanes.size(); ++laneIndex) {
         auto& lane = lanes[(size_t) laneIndex];
         lane.clock = {};
         lane.cycleCount = 0;
@@ -307,8 +308,8 @@ bool SpectralOscillatorRegionRuntime::processFixedTime(
     right.zero();
     const float level = context.velocity
             * CycleDsp::UnisonCore::voiceLevelScale(layout.order);
-    std::array<float, CycleDsp::maximumUnisonOrder> leftPans {};
-    std::array<float, CycleDsp::maximumUnisonOrder> rightPans {};
+    std::array<float, CycleDsp::maximumUnisonVoices> leftPans {};
+    std::array<float, CycleDsp::maximumUnisonVoices> rightPans {};
     for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
         Arithmetic::getPans(
                 layout[laneIndex].pan,
@@ -320,7 +321,7 @@ bool SpectralOscillatorRegionRuntime::processFixedTime(
             ? 0
             : AudioPerformanceMetrics::timestampMicroseconds();
     const bool lanePitch = renderer.hasPitchEnvelope();
-    std::array<double, CycleDsp::maximumUnisonOrder> increments {};
+    std::array<double, CycleDsp::maximumUnisonVoices> increments {};
     double previousMidiPitch {};
     float previousPitch {};
     uint64_t completedCycles = 0;
