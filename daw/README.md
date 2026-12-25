@@ -114,6 +114,8 @@ points. Shift-drag a box first to limit the edit to selected points. With
 no box, Simplify uses the automation clip or the portion inside the selected
 MIDI clip. If several clips qualify, choose one in the popover.
 
+<img src="images/simplify-automation.png" width="402" alt="Simplify automation preview with maximum error set to 1.6%">
+
 The copper curve previews the fit over the original. **Max error** limits
 how far it can move from the original at any time, including between points.
 The default is about **1.6%** of the controller’s full range. Simplify keeps
