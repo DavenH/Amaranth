@@ -34,7 +34,8 @@ constexpr Glyph glyphs[] {
     { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" },
     { "Arm automation (R)", "M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 Z", true },
     { "XY automation pad (X)", "M4 2.5 H16 Q17.5 2.5 17.5 4 V16 Q17.5 17.5 16 17.5 H4 Q2.5 17.5 2.5 16 V4 Q2.5 2.5 4 2.5 Z "
-            "M12 3 V5 M12 10 V17 M3 7.5 H9.5 M14.5 7.5 H17 M12 5 A2.5 2.5 0 1 1 12 10 A2.5 2.5 0 1 1 12 5 Z" }
+            "M12 3 V5 M12 10 V17 M3 7.5 H9.5 M14.5 7.5 H17 M12 5 A2.5 2.5 0 1 1 12 10 A2.5 2.5 0 1 1 12 5 Z" },
+    { "Simplify automation", "M4 15 C12 15 8 5 16 5 M2 13 H5 V16 H2 Z M15 4 H18 V7 H15 Z M3 5 H9" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 

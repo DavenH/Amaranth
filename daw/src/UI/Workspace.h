@@ -55,6 +55,7 @@ private:
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    void simplifyAutomation();
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
     void removeControls(const std::set<int>& indices);
@@ -196,6 +197,7 @@ private:
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
     juce::TooltipWindow tooltips { this, 450 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
+    IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
     IconButton previousStrip { Icon::Previous }, nextStrip { Icon::Next };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };

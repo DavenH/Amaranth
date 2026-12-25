@@ -109,6 +109,18 @@ remove it. Shift-drag to box select points, then press Delete or Backspace.
 Hover over a sloping segment to highlight it. Drag up or down to bend the
 curve while keeping its endpoints fixed. Click to insert a point.
 
+Click **Simplify automation** below the eraser to preview a curve with fewer
+points. Shift-drag a box first to limit the edit to selected points. With
+no box, Simplify uses the automation clip or the portion inside the selected
+MIDI clip. If several clips qualify, choose one in the popover.
+
+The copper curve previews the fit over the original. The default tolerance
+limits the difference to **2 CC units** at any time, including between
+points. Adjust it from 1 to 8. Endpoints stay fixed. **Preserve peaks and
+holds** also keeps turning points and plateaus of a sixteenth note or longer.
+**Apply** updates linked copies together in one undo step. Use **Make Unique**
+first for a local edit. Cancel or Escape leaves the automation untouched.
+
 To record, select an automation clip and press **R** or click the red
 circle above the fader. Start playback and drag the fader while the playhead
 is inside the clip. Only the selected controller is overridden. The red line
