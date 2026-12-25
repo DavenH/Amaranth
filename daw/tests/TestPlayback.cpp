@@ -52,6 +52,11 @@ public:
                 }
                 cursor = (cursor + 1) % 7;
             }
+        } else if (description.name == "Overload") {
+            block.setSample(0, 0, std::numeric_limits<float>::quiet_NaN());
+            block.setSample(0, 1, std::numeric_limits<float>::infinity());
+            block.setSample(1, 0, 2.f);
+            block.setSample(1, 1, -2.f);
         } else if (description.name == "Double") {
             block.applyGain(2.f);
         } else {
@@ -193,6 +198,26 @@ TEST_CASE_METHOD(Fixture, "A loop wraps mid-block without hanging or doubling no
     REQUIRE(output.getSample(0, 3024) == 0.f);
     engine->seek(0.05, false);
     REQUIRE(process(128).getMagnitude(0, 128) == 0.f);
+}
+
+TEST_CASE_METHOD(Fixture, "Render reports count corrupt and clipped samples before writing", "[daw]") {
+    auto lane = track("a", { note(0., 2.) });
+    append(lane, "Overload");
+    TemporaryFile file(".wav");
+    // One full block and a short final block. Both channels otherwise contain unity.
+    Render render(project, object({ { "path", file.getFile().getFullPathName() },
+            { "endBeat", 150. / 24000. }, { "tailSeconds", 0. }, { "blockSize", 128 } }));
+    render.begin(catalog);
+    for (int i = 0; !render.finished() && i < 200; ++i) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+    }
+    const auto status = render.status();
+    REQUIRE(status["status"].toString() == "done");
+    const auto report = status["report"];
+    REQUIRE((int) report["nonFinite"] == 4);
+    REQUIRE((int) report["clipped"] == 4);
+    REQUIRE((double) report["peak"] == 2.);
+    REQUIRE(std::abs((double) report["rms"] - std::sqrt(308. / 300.)) < 1.e-8);
 }
 
 TEST_CASE_METHOD(Fixture, "Parallel tracks align with reported insert latency", "[daw]") {
