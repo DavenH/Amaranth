@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -682,4 +683,39 @@ TEST_CASE("Initial score controllers reach the first note without a preroll",
     REQUIRE(zero.succeeded);
     REQUIRE(zero.channels[0] != simultaneous.channels[0]);
 #endif
+}
+
+TEST_CASE("Large individual Unison factory presets compile every voice and render stereo audio",
+        "[cycle-v2][offline-audio][unison][factory-unison]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const File directory = File(CYCLE_V2_SOURCE_DIR).getChildFile("content/presets");
+    const std::pair<const char*, int> presets[] {
+        { "angry-lead", 36 }, { "octave-lead", 12 }, { "saw-lead-3", 13 },
+        { "silver", 19 }, { "silver-2", 26 }, { "snappy-saw", 12 },
+        { "squishy-saw", 12 }, { "string", 18 }, { "string-2", 18 }, { "supersaw", 11 }
+    };
+    for (const auto& [name, order] : presets) {
+        INFO(name);
+        const auto file = directory.getChildFile(String(name) + ".cyclegraph");
+        const auto loaded = GraphSerializer().loadJsonString(file.loadFileAsString());
+        REQUIRE(loaded.succeeded());
+        auto compiled = GraphCompiler().compile(loaded.graph);
+        REQUIRE(compiled.succeeded());
+        REQUIRE(compiled.plan.voiceContexts.size() == 1);
+        REQUIRE(compiled.plan.voiceContexts.front().lanes.order == order);
+
+        auto request = renderRequest(256, 60);
+        request.voiceDurationSeconds = 0.f;
+        const auto rendered = OfflineGraphAudioRenderer::render(std::move(compiled.plan), 1, request);
+        REQUIRE(rendered.succeeded);
+        for (const auto& channel : rendered.channels) {
+            REQUIRE(std::all_of(channel.begin(), channel.end(), [](float sample) {
+                return std::isfinite(sample);
+            }));
+            REQUIRE(std::any_of(channel.begin(), channel.end(), [](float sample) {
+                return std::abs(sample) > 1.e-6f;
+            }));
+        }
+    }
+  #endif
 }
