@@ -54,10 +54,6 @@ void Workspace::refreshAutomation(bool force) {
     if (!force && sources == automation) {
         return;
     }
-    if (lane >= 0) {
-        recorder.bind(boundClip);
-        trace = {};
-    }
     automation = std::move(sources);
     owners.clear();
     std::vector<Control> points;
@@ -65,26 +61,35 @@ void Workspace::refreshAutomation(bool force) {
     const double scale = 60. / boundTempo;
     for (size_t i = 0; i < automation.size(); ++i) {
         auto& source = automation[i];
+        // A mouse edit refreshes the roll before the asynchronous arrangement
+        // update. Both paths must see the same immutable event array.
+        auto& preview = previews[source.clip["id"]];
+        preview.refresh(source.clip, boundTempo);
+        const auto& sequence = preview.phrase;
+        if (lane >= 0) {
+            recorder.bind(boundClip, sequence);
+            trace = {};
+        }
         const auto bounds = source.beats;
         Region region { laneOf(source.clip), { bounds.getStart() * scale, bounds.getEnd() * scale },
                 points.size(), 0, {}, {} };
-        for (int j = 0; j < source.events.size(); ++j) {
-            const auto& event = source.events[j];
-            const double beat = source.origin + (double) event["beat"];
-            Control point { region.controller, event["value"], beat * scale, event["curve"] };
-            if (beat < bounds.getStart() - 1.e-9) {
+        const double shift = ((double) source.clip["startBeat"] - start) * scale;
+        for (size_t j = 0; j < sequence.controls.size(); ++j) {
+            auto point = sequence.controls[j];
+            point.timeSeconds += shift;
+            if (point.timeSeconds < region.seconds.getStart() - 1.e-9 * scale) {
                 if (!region.before || point.timeSeconds > region.before->timeSeconds) {
                     region.before = point;
-                    source.precedingIndex = j;
+                    source.precedingIndex = (int) j;
                 }
-            } else if (beat > bounds.getEnd() + 1.e-9) {
+            } else if (point.timeSeconds > region.seconds.getEnd() + 1.e-9 * scale) {
                 if (!region.after || point.timeSeconds < region.after->timeSeconds) {
                     region.after = point;
                 }
             } else {
                 point.timeSeconds = region.seconds.clipValue(point.timeSeconds);
                 points.push_back(point);
-                owners.emplace_back(i, j);
+                owners.emplace_back(i, (int) j);
                 ++region.count;
             }
         }

@@ -43,3 +43,14 @@ search is quadratic with linear auxiliary space. A long densely sampled monotone
 A local edit regenerates one changed clip in the scaling fixture. The engine still merges and sorts
 events and rebuilds checkpoints for the affected track. Remaining work includes full validation on
 structural changes, arrangement layout on publication and rebuilding the lane image on committed edits.
+
+## Dense lane updates
+
+For a one-point edit, measure dispatch, editor publication, arrangement preview, lane raster and
+full repaint separately. Include a 4096-point 16-beat ramp and a lane with frequent direction
+changes. Preserve source indices even for unsorted and linked clips. Share decoded data between
+the arrangement, recorder and roll. Only the recorder sorts its own input.
+
+Redraw the affected time interval with its neighbouring segments and handle margins. Unchanged
+pixels should match a fresh render. Layout, viewport and scale changes discard stale layers.
+Check point drags and commits, linked placements, trim boundaries, history and cancellation.

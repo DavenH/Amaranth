@@ -180,10 +180,12 @@ private:
     int lastFirstRow = 0;
     std::vector<std::pair<Tree, Area>> strips;
     struct Preview {
+        void refresh(Tree clip, double bpm);
+
         Phrase phrase;
         juce::var events;
-        double offset;
-        double length;
+        double offset = 0.;
+        double length = 0.;
         juce::Image automationImage;
         Area imageBounds;
     };

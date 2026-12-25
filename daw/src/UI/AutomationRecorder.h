@@ -13,7 +13,7 @@ class AutomationRecorder final :
 public:
     explicit AutomationRecorder(Session& owner);
     ~AutomationRecorder() override;
-    void bind(Tree target);
+    void bind(Tree target, Phrase sequence);
     void toggleArm();
     void cancel();
     const AutomationTake::Points& preview() const { return take.points(); }

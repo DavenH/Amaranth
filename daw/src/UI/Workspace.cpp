@@ -154,6 +154,19 @@ bool Workspace::snapshot(const File& path) {
     return temp.overwriteTargetFileWithTemporary();
 }
 
+void Workspace::Preview::refresh(Tree clip, double bpm) {
+    const auto& source = clip[laneOf(clip) >= 0 ? "cc" : "notes"];
+    if (phrase.tempoBpm == bpm && length == (double) clip["lengthBeats"]
+            && offset == (double) clip["offset"] && events.getArray() == source.getArray()) {
+        return;
+    }
+    phrase = Daw::phrase(clip, bpm);
+    events = source;
+    length = clip["lengthBeats"];
+    offset = clip["offset"];
+    automationImage = {};
+}
+
 void Workspace::handleAsyncUpdate() {
     displayBeat = session.audio().position;
     const auto root = session.project();
@@ -191,17 +204,11 @@ void Workspace::handleAsyncUpdate() {
                 if (item.hasType("clip")) {
                     auto& end = laneEnds[laneOf(item)];
                     end = jmax(end, (double) item["startBeat"] + (double) item["lengthBeats"]);
-                    const auto source = item[laneOf(item) >= 0 ? "cc" : "notes"];
-                    auto previous = old.find(item["id"]);
-                    if (previous != old.end() && previous->second.phrase.tempoBpm == bpm
-                            && previous->second.length == (double) item["lengthBeats"]
-                            && previous->second.offset == (double) item["offset"]
-                            && previous->second.events.getArray() == source.getArray()) {
-                        previews.insert(old.extract(previous));
-                    } else {
-                        previews.emplace(item["id"].toString(), Preview { phrase(item, bpm),
-                                source, item["offset"], item["lengthBeats"] });
+                    const String id = item["id"];
+                    if (auto previous = old.extract(id)) {
+                        previews.insert(std::move(previous));
                     }
+                    previews[id].refresh(item, bpm);
                 }
             }
             for (const auto& [controller, end] : laneEnds) {
@@ -239,7 +246,7 @@ void Workspace::bindRoll(Tree clip) {
     if (clip != boundClip) {
         previous.reset();
     }
-    recorder.bind({});
+    recorder.bind({}, {});
     boundId = clip["id"].toString();
     boundClip = clip;
     boundTempo = session.project()["tempo"];
@@ -275,7 +282,7 @@ void Workspace::bindRoll(Tree clip) {
     auto seek = [this, clip](double seconds) {
         send(object({ { "type", "seek" }, { "beat", (double) clip["startBeat"] + seconds * boundTempo / 60 } }));
     };
-    auto sequence = phrase(clip, boundTempo);
+    auto sequence = previews.at(boundId).phrase;
     sequence.controls.clear();
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, cursor().value_or(0.), true);

@@ -61,6 +61,17 @@ Tree automationClip(int controller, double start, double length) {
             { "lengthBeats", length }, { "cc", Array<var>() } });
 }
 
+// Reuse JUCE's interned keys across the entire event array.
+namespace EventKey {
+    const Identifier beat("beat");
+    const Identifier pitch("pitch");
+    const Identifier duration("duration");
+    const Identifier velocity("velocity");
+    const Identifier controller("controller");
+    const Identifier value("value");
+    const Identifier curve("curve");
+}
+
 void separateControllers(Tree clip, UndoManager* undo) {
     if (clip.hasProperty("controller") || !clip.hasProperty("cc")) {
         return;
@@ -68,7 +79,7 @@ void separateControllers(Tree clip, UndoManager* undo) {
     std::map<int, Array<var>> lanes;
     if (auto* points = clip["cc"].getArray()) {
         for (const auto& point : *points) {
-            lanes[(int) point["controller"]].add(point);
+            lanes[(int) point[EventKey::controller]].add(point);
         }
     }
     clip.removeProperty("cc", undo);
@@ -88,20 +99,23 @@ Phrase phrase(Tree clip, double tempo) {
     result.tempoBpm = tempo;
     result.durationSeconds = length * scale;
     if (auto* notes = clip["notes"].getArray()) {
-        for (auto& note : *notes) {
-            const double from = (double) note["beat"] - offset;
-            const double to = jmin(length, from + (double) note["duration"]);
+        result.notes.reserve((size_t) notes->size());
+        for (const auto& note : *notes) {
+            const double from = (double) note[EventKey::beat] - offset;
+            const double to = jmin(length, from + (double) note[EventKey::duration]);
             if (to > jmax(0.0, from)) {
-                result.notes.push_back({ note["pitch"], note.getProperty("velocity", 100),
+                result.notes.push_back({ note[EventKey::pitch], note.getProperty(EventKey::velocity, 100),
                         jmax(0.0, from) * scale, (to - jmax(0.0, from)) * scale });
             }
         }
     }
     if (auto* controls = clip["cc"].getArray()) {
-        for (auto& point : *controls) {
-            const double beat = (double) point["beat"] - offset;
+        result.controls.reserve((size_t) controls->size());
+        for (const auto& point : *controls) {
+            const double beat = (double) point[EventKey::beat] - offset;
             // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
-            result.controls.push_back({ point["controller"], point["value"], beat * scale, point["curve"] });
+            result.controls.push_back({ point[EventKey::controller], point[EventKey::value],
+                    beat * scale, point[EventKey::curve] });
         }
     }
     return result;
@@ -138,19 +152,20 @@ static bool validEvents(Tree clip, bool notes) {
     if (!lane.isArray()) {
         return lane.isVoid();
     }
+    const int controller = laneOf(clip);
     for (const auto& event : *lane.getArray()) {
-        if (!number(event["beat"], 0, 1000000)) {
+        if (!number(event[EventKey::beat], 0, 1000000)) {
             return false;
         }
         if (notes) {
-            if (!number(event["duration"], 0.0001, 1000000)
-                    || !number(event["pitch"], 0, 127, true)
-                    || !number(event.getProperty("velocity", 100), 1, 127, true)) {
+            if (!number(event[EventKey::duration], 0.0001, 1000000)
+                    || !number(event[EventKey::pitch], 0, 127, true)
+                    || !number(event.getProperty(EventKey::velocity, 100), 1, 127, true)) {
                 return false;
             }
-        } else if (!number(event["controller"], 0, 127, true) || !number(event["value"], 0, 127, true)
-                || !number(event.getProperty("curve", 0.), -Amaranth::ControlCurve::limit, Amaranth::ControlCurve::limit)
-                || (clip.hasProperty("controller") && (int) event["controller"] != laneOf(clip))) {
+        } else if (!number(event[EventKey::controller], 0, 127, true) || !number(event[EventKey::value], 0, 127, true)
+                || !number(event.getProperty(EventKey::curve, 0.), -Amaranth::ControlCurve::limit, Amaranth::ControlCurve::limit)
+                || (controller >= 0 && (int) event[EventKey::controller] != controller)) {
             return false;
         }
     }
