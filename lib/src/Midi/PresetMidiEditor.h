@@ -62,6 +62,7 @@ public:
         std::optional<PresetMidiControl> before, after;
     };
 
+    const std::set<int>& controlSelection() const { return boxedControls; }
     void setLaneVisibility(bool velocity, bool controllersVisible);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
