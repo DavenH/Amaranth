@@ -48,6 +48,32 @@ owners. Each owner retains device setup, MIDI routing, and rendering; the
 shared primitive only preallocates capture storage, copies callback output, and
 reports callback bounds and signal metrics. It is not an alternate renderer.
 
+## Frozen audio inputs
+
+Audio tests and capture fixtures use `cycle-v2/tests/fixtures/presets/`.
+The directory is outside both factory libraries. Native tests resolve a stem
+through `AudioPresetFixture.h` and use the production graph reader and compiler.
+Keep catalog, tagging and shipping-content checks on the live library.
+
+- The 14 equivalence manifests retain their original SHA-256 digests for both
+  engines. Their files were recovered from Git history by digest. Open the
+  exact Cycle 1 source by path to avoid a factory lookup selecting a different
+  revision. Diagnostic manifests retain diagnostic status.
+- Guitar 3 G, Icycle and Organ 2 have distinct `parity-` graphs for those
+  manifests. Native tests use the versions from `5cc1fd62`, which established
+  their envelope routing and numeric expectations.
+- Other native fixtures are snapshots of the relevant active or archived
+  graphs at `7f34e68f`, excluding browser presentation data. Bright Lead 6 C
+  comes from the phase velocity work at `91615f4c`. Phase Velocity Test
+  comes from the parent of its removal in `9368dacf`.
+
+When changing an audio baseline, review the sound and the expected result
+together. Add a distinct fixture if another comparison needs the original.
+Update the affected lines of `SHA256SUMS` and any corresponding manifests.
+Run `python3 -m unittest discover -s scripts/tests -p test_cycle_audio_diff.py`
+to check file membership, hashes and the Cycle 1 file selected for rendering.
+Routine factory regeneration must leave this inventory alone.
+
 ## Initial Supported Preset Contract
 
 The first parity fixture is intentionally narrow:

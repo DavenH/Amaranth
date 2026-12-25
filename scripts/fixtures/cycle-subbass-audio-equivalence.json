@@ -2,12 +2,11 @@
     "schema": "cycle-v1-v2-audio-equivalence.v1",
     "status": "verified",
     "v1": {
-        "factoryPreset": "subbass",
-        "sourceDocument": "cycle/content/presets/subbass.cyc",
+        "sourceDocument": "cycle-v2/tests/fixtures/presets/subbass.cyc",
         "sha256": "6d69896aa049bfa538fc33556dfc37dc63bd086f9700ff572ad04527ca7a6ed4"
     },
     "v2": {
-        "graph": "cycle-v2/content/presets/old/subbass-parity.cyclegraph",
+        "graph": "cycle-v2/tests/fixtures/presets/subbass-parity.cyclegraph",
         "sha256": "ee440b897c3442e25763aad3d3ef499d3f1190f20014d97a2f6bdbc967891642",
         "renderOverrides": {
             "voiceDurationSeconds": 0.2789115905761719

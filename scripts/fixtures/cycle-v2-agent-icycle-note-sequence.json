@@ -2,7 +2,7 @@
   "commands": [
     {
       "command": "openGraph",
-      "path": "../../cycle-v2/content/presets/old/Icycle.cyclegraph",
+      "path": "../../cycle-v2/tests/fixtures/presets/icycle.cyclegraph",
       "waitForIdle": true,
       "idleDelayMs": 300
     },

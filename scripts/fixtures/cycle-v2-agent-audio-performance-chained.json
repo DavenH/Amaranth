@@ -2,7 +2,7 @@
   "commands": [
     {
       "command": "openGraph",
-      "path": "../../cycle-v2/content/presets/african-horn.cyclegraph"
+      "path": "../../cycle-v2/tests/fixtures/presets/african-horn.cyclegraph"
     },
     { "command": "waitForIdle", "delayMs": 500 },
 

@@ -194,6 +194,29 @@ class CycleAudioDiffTest(unittest.TestCase):
         self.assertEqual(environment["MallocNanoZone"], "0")
         self.assertEqual(environment["VECLIB_MAXIMUM_THREADS"], "1")
 
+    def test_audio_regression_inputs_are_pinned_outside_the_factory_library(self):
+        root = compare_cycle_audio.REPO_ROOT
+        presets = root / "cycle-v2/tests/fixtures/presets"
+        inventory = (presets / "SHA256SUMS").read_text().splitlines()
+        expected = {name: digest for digest, name in (line.split("  ") for line in inventory)}
+        files = {p.name: p for p in presets.iterdir() if p.suffix in (".cyc", ".cyclegraph")}
+        self.assertEqual(set(files), set(expected))
+        for name, path in files.items():
+            with self.subTest(preset=name):
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), expected[name])
+
+        fixtures = root / "scripts/fixtures"
+        for path in fixtures.glob("cycle-*-audio-equivalence.json"):
+            with self.subTest(manifest=path.name):
+                manifest = compare_cycle_audio.load_manifest(path, allow_unverified=True)
+                for engine, field in (("v1", "sourceDocument"), ("v2", "graph")):
+                    artifact = root / manifest[engine][field]
+                    self.assertEqual(artifact.parent, presets)
+                    self.assertEqual(manifest[engine]["sha256"], expected[artifact.name])
+                command = compare_cycle_audio.v1_open_command(manifest["v1"])
+                self.assertEqual(command["command"], "openPreset")
+                self.assertEqual(Path(command["path"]), root / manifest["v1"]["sourceDocument"])
+
     def test_allow_unverified_permits_changed_diagnostic_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -8,6 +8,7 @@
 #include <Audio/CycleDsp/SpectralStageCapture.h>
 #include <Util/LogRegionMapping.h>
 
+#include "AudioPresetFixture.h"
 #include "App/Automation/OfflineAudioCaptureAutomation.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphSerializer.h"
@@ -19,91 +20,12 @@ using namespace juce;
 
 namespace {
 
-GraphExecutionPlan spectralReferencePlan() {
+GraphExecutionPlan audioPresetPlan(const String& name) {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("spectral-reference.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
+    INFO(name);
+    auto compiled = GraphCompiler().compile(loadAudioPreset(name));
     REQUIRE(compiled.succeeded());
-    return compiled.plan;
-#else
-    return {};
-#endif
-}
-
-GraphExecutionPlan subbassParityPlan() {
-#if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("subbass-parity.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    String issueMessages;
-    for (const auto& issue : loaded.issues) {
-        issueMessages += issue.message + "\n";
-    }
-    INFO(issueMessages);
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
-    REQUIRE(compiled.succeeded());
-    return compiled.plan;
-#else
-    return {};
-#endif
-}
-
-GraphExecutionPlan filterSawPlan() {
-#if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("filter-saw.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
-    REQUIRE(compiled.succeeded());
-    return compiled.plan;
-#else
-    return {};
-#endif
-}
-
-GraphExecutionPlan flutePlan() {
-#if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("flute.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
-    REQUIRE(compiled.succeeded());
-    return compiled.plan;
-#else
-    return {};
-#endif
-}
-
-GraphExecutionPlan sitarPlan() {
-#if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("sitar.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
-    REQUIRE(compiled.succeeded());
-    return compiled.plan;
+    return std::move(compiled.plan);
 #else
     return {};
 #endif
@@ -127,7 +49,7 @@ OfflineGraphAudioRequest renderRequest(int blockSize, int midiNote = 72) {
 TEST_CASE("Offline graph renderer follows the realtime MIDI path across blocks",
         "[cycle-v2][runtime][offline-audio][spectral]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const auto plan = spectralReferencePlan();
+    const auto plan = audioPresetPlan("spectral-reference");
     const auto regular = OfflineGraphAudioRenderer::render(
             plan,
             7,
@@ -177,7 +99,7 @@ TEST_CASE("Offline guide seed controls chained oscillator noise deterministicall
     auto differentRequest = firstRequest;
     differentRequest.randomSeed += 1;
 
-    const auto plan = flutePlan();
+    const auto plan = audioPresetPlan("flute");
     const auto first = OfflineGraphAudioRenderer::render(plan, 8, firstRequest);
     const auto repeated = OfflineGraphAudioRenderer::render(plan, 8, repeatedRequest);
     const auto different = OfflineGraphAudioRenderer::render(plan, 8, differentRequest);
@@ -202,7 +124,7 @@ TEST_CASE("Offline guide seed controls spectral oscillator noise deterministical
     auto differentRequest = firstRequest;
     differentRequest.randomSeed += 1;
 
-    const auto plan = sitarPlan();
+    const auto plan = audioPresetPlan("sitar");
     const auto first = OfflineGraphAudioRenderer::render(plan, 8, firstRequest);
     const auto repeated = OfflineGraphAudioRenderer::render(plan, 8, repeatedRequest);
     const auto different = OfflineGraphAudioRenderer::render(plan, 8, differentRequest);
@@ -225,7 +147,7 @@ TEST_CASE("Offline graph renderer applies the requested output gain",
     auto halfGainRequest = fullGainRequest;
     halfGainRequest.outputGain = 0.0625f;
 
-    const auto plan = spectralReferencePlan();
+    const auto plan = audioPresetPlan("spectral-reference");
     const auto fullGain = OfflineGraphAudioRenderer::render(
             plan,
             7,
@@ -258,7 +180,7 @@ TEST_CASE("Legacy-rate offline rendering is deterministic and distinct from nati
     auto nativeRequest = legacyRequest;
     nativeRequest.ratePolicy = OfflineGraphAudioRatePolicy::Native;
 
-    const auto plan = filterSawPlan();
+    const auto plan = audioPresetPlan("filter-saw");
     const auto legacy = OfflineGraphAudioRenderer::render(
             plan,
             12,
@@ -307,7 +229,7 @@ TEST_CASE("Offline spectral capture records equivalent harmonic boundaries",
     request.controlNoteOffset = 12;
     request.ratePolicy = OfflineGraphAudioRatePolicy::LegacyInternal44100;
     request.spectralStageCapture = &recorder;
-    const auto plan = filterSawPlan();
+    const auto plan = audioPresetPlan("filter-saw");
     const auto magnitudeStep = std::find_if(
             plan.steps.begin(),
             plan.steps.end(),
@@ -415,7 +337,7 @@ TEST_CASE("Offline graph renderer rejects invalid render contracts",
 TEST_CASE("Compiled Voice Context octave reaches the oscillator region",
         "[cycle-v2][runtime][offline-audio][voice-context]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    auto shiftedPlan = spectralReferencePlan();
+    auto shiftedPlan = audioPresetPlan("spectral-reference");
     REQUIRE(shiftedPlan.voiceContexts.size() == 1);
     shiftedPlan.voiceContexts.front().octave = -1;
     const auto shifted = OfflineGraphAudioRenderer::render(
@@ -423,7 +345,7 @@ TEST_CASE("Compiled Voice Context octave reaches the oscillator region",
             8,
             renderRequest(256, 72));
     const auto reference = OfflineGraphAudioRenderer::render(
-            spectralReferencePlan(),
+            audioPresetPlan("spectral-reference"),
             8,
             renderRequest(256, 60));
 
@@ -468,7 +390,7 @@ TEST_CASE("Scheduled audio automation shares the Cycle capture contract",
     REQUIRE(OfflineAudioCaptureAutomation::capture(
             command,
             {},
-            spectralReferencePlan(),
+            audioPresetPlan("spectral-reference"),
             9,
             data,
             error));
@@ -567,7 +489,7 @@ TEST_CASE("Scheduled audio capture replaces existing WAV and raw recordings",
 TEST_CASE("Strictly ported subbass fixture renders through the realtime path",
         "[cycle-v2][runtime][offline-audio][parity-fixture]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const auto plan = subbassParityPlan();
+    const auto plan = audioPresetPlan("subbass-parity");
     REQUIRE(plan.voiceContexts.size() == 1);
     REQUIRE(plan.voiceContexts.front().octave == -1);
     const auto capture = OfflineGraphAudioRenderer::render(
@@ -655,10 +577,7 @@ TEST_CASE("Offline movie snapshots follow native sample voice allocation without
 TEST_CASE("Initial score controllers reach the first note without a preroll",
         "[cycle-v2][offline-audio][initial-controller]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const auto loaded = GraphSerializer().loadJsonString(File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/bright-lead-7.cyclegraph").loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
+    const auto compiled = GraphCompiler().compile(loadAudioPreset("bright-lead-7"));
     REQUIRE(compiled.succeeded());
     OfflineGraphAudioRequest request;
     request.sampleCount = 4096;
@@ -685,10 +604,9 @@ TEST_CASE("Initial score controllers reach the first note without a preroll",
 #endif
 }
 
-TEST_CASE("Large individual Unison factory presets compile every voice and render stereo audio",
+TEST_CASE("Large individual Unison presets compile every voice and render stereo audio",
         "[cycle-v2][offline-audio][unison][factory-unison]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File directory = File(CYCLE_V2_SOURCE_DIR).getChildFile("content/presets");
     const std::pair<const char*, int> presets[] {
         { "angry-lead", 36 }, { "octave-lead", 12 }, { "saw-lead-3", 13 },
         { "silver", 19 }, { "silver-2", 26 }, { "snappy-saw", 12 },
@@ -696,10 +614,7 @@ TEST_CASE("Large individual Unison factory presets compile every voice and rende
     };
     for (const auto& [name, order] : presets) {
         INFO(name);
-        const auto file = directory.getChildFile(String(name) + ".cyclegraph");
-        const auto loaded = GraphSerializer().loadJsonString(file.loadFileAsString());
-        REQUIRE(loaded.succeeded());
-        auto compiled = GraphCompiler().compile(loaded.graph);
+        auto compiled = GraphCompiler().compile(loadAudioPreset(name));
         REQUIRE(compiled.succeeded());
         REQUIRE(compiled.plan.voiceContexts.size() == 1);
         REQUIRE(compiled.plan.voiceContexts.front().lanes.order == order);

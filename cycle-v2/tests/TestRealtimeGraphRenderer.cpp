@@ -12,6 +12,7 @@
 #include <cmath>
 #include <vector>
 
+#include "AudioPresetFixture.h"
 #include "App/StandaloneAudioEngine.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphEditor.h"
@@ -152,14 +153,7 @@ std::vector<float> renderOutputGain(float gainUnitValue, float& compiledGain,
 
 std::vector<float> renderAstralRealtimeNote(int midiNote) {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("old/astral.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
+    const auto compiled = GraphCompiler().compile(loadAudioPreset("astral"));
     REQUIRE(compiled.succeeded());
 
     constexpr int blockSize = 512;
@@ -209,10 +203,7 @@ std::vector<float> renderAttachedVelocityMapping(
         float constant,
         uint8 velocity) {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("bright-lead-3.cyclegraph");
+    const File preset = audioPresetFile("bright-lead-3");
     GraphLoadResult loaded = GraphSerializer().loadJsonString(preset.loadFileAsString());
     REQUIRE(loaded.succeeded());
     REQUIRE(GraphNodeStateEditor().setNodeParameter(
@@ -1043,14 +1034,7 @@ TEST_CASE("Global delay continues after its source voice retires",
 TEST_CASE("Compiled linked-stereo graph preserves distinct channels through Delay",
         "[cycle-v2][audio-device][realtime][delay][stereo]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("icycle.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    NodeGraph graph = loaded.graph;
+    NodeGraph graph = loadAudioPreset("icycle");
     const auto delayInput = std::find_if(
             graph.getEdges().begin(),
             graph.getEdges().end(),
@@ -1307,14 +1291,7 @@ TEST_CASE("Editor audition hard reset preserves manual and hardware voices",
 TEST_CASE("Fully released spectral notes repeat on the same voice instance",
         "[cycle-v2][audio-device][realtime][midi][spectral-frame][repeat-note]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("filter-saw.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
+    const auto compiled = GraphCompiler().compile(loadAudioPreset("filter-saw"));
     REQUIRE(compiled.succeeded());
 
     constexpr int frameCount = 256;

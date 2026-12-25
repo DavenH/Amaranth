@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "AudioPresetFixture.h"
 #include "Nodes/Guide/GuideGraphEditor.h"
 #include "Graph/GraphCommandDispatcher.h"
 #include "Graph/GraphDocument.h"
@@ -349,8 +350,7 @@ TEST_CASE("Envelope snapshots ignore legacy link fields on load and save",
 
 TEST_CASE("Brass pitch Envelope uses its authored component Guide in prepared playback",
         "[cycle-v2][curve-model][envelope][guide][preset]") {
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/brass-section.cyclegraph");
+    const File preset = audioPresetFile("brass-section");
     const auto loaded = GraphSerializer().readJSON(
             JSON::parse(preset.loadFileAsString()));
     REQUIRE(loaded.succeeded());
