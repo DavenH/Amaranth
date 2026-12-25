@@ -104,6 +104,7 @@ void Session::publish() {
 }
 
 var Session::apply(const var& command) {
+    ProjectChanges scope(root);
     const auto op = action(command);
     if (op == "undo" || op == "redo") {
         const bool undo = op == "undo";
@@ -118,14 +119,14 @@ var Session::apply(const var& command) {
         if (topology) {
             reload();
         } else {
-            live->refresh(root, {}, true, operation == "Automation");
+            live->refresh(root, &scope);
         }
     } else {
         history.beginNewTransaction(op);
-        Changes changes;
+        EditResult changes;
         auto result = edit(root, command, history, catalog, changes);
         if (result.wasOk()) {
-            result = validate(root);
+            result = scope.validate();
         }
         if (result.failed()) {
             history.undoCurrentTransactionOnly();
@@ -136,10 +137,7 @@ var Session::apply(const var& command) {
             live->capture(root);
             reload();
         } else {
-            if (changes.sequence && changes.controllersOnly) {
-                history.setCurrentTransactionName("Automation");
-            }
-            live->refresh(root, changes.track, changes.sequence, changes.controllersOnly);
+            live->refresh(root, &scope);
         }
         if (!(bool) command["keepSelection"] && changes.id.isNotEmpty() && locate(root, changes.id).hasType("clip")) {
             selected = changes.id;

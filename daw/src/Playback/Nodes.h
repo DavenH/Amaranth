@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Midi/PatternPlaybackSchedule.h"
 #include "Project/Project.h"
 
 namespace Daw {
@@ -52,7 +53,22 @@ public:
     };
 
     SequenceNode(const Timeline& clock, int midiChannel);
-    static std::vector<Event> prepare(Tree track, double tempo, double rate);
+
+    // Prepared on the message thread. The audio callback only sees Schedule.
+    struct ClipEvents {
+        bool matches(Tree clip, double bpm) const;
+
+        juce::var notes;
+        juce::var controls;
+        double offset;
+        double length;
+        double tempo;
+        std::vector<Amaranth::PatternPlaybackEvent> events;
+    };
+    using ClipCache = std::map<juce::String, ClipEvents>;
+    static std::vector<Event> prepare(Tree track, double tempo, double rate, ClipCache* cache = nullptr);
+    ClipCache clips;
+
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return true; }

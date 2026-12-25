@@ -34,6 +34,7 @@ public:
                     if (event.isAllNotesOff()) {
                         held = 0;
                     } else if (event.isNoteOn()) {
+                        ++starts;
                         ++held;
                     } else if (event.isNoteOff() && held > 0) {
                         --held;
@@ -59,6 +60,8 @@ public:
             }
         }
     }
+
+    int starts = 0;
 
     void fillInPluginDescription(PluginDescription& desc) const override { desc = description; }
     const String getName() const override { return description.name; }
@@ -171,7 +174,7 @@ TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sam
     engine->seek(0.8, true);
     REQUIRE(process(1).getSample(0, 0) == 1.f);
     project.setProperty("tempo", 60., nullptr);
-    engine->refresh(project, {}, true);
+    engine->refresh(project);
     engine->seek(0., true);
     auto slower = process(11026);
     REQUIRE(slower.getSample(0, 11024) == 0.f);
@@ -213,17 +216,18 @@ TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the f
     engine->previewMix("a", 0.f, 1.f);
     REQUIRE(process(64).getSample(0, 0) == 1.f);
     REQUIRE_FALSE(a.hasProperty("pan"));
+    ProjectChanges changes(project);
     twice.setProperty("bypass", true, nullptr);
     a.setProperty("pan", 1., nullptr);
-    engine->refresh(project, {}, false);
+    engine->refresh(project, &changes);
     auto panned = process(64);
     REQUIRE(panned.getSample(0, 0) == 1.f);
     REQUIRE(panned.getSample(1, 0) == 3.f);
     b.setProperty("solo", true, nullptr);
-    engine->refresh(project, {}, false);
+    engine->refresh(project, &changes);
     REQUIRE(process(64).getSample(1, 0) == 1.f);
     b.setProperty("mute", true, nullptr);
-    engine->refresh(project, {}, false);
+    engine->refresh(project, &changes);
     REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
 }
 
@@ -293,6 +297,58 @@ TEST_CASE_METHOD(Fixture, "Batches roll back on overlap and undo partial edits t
     REQUIRE(snapshot() == original);
     run(session, object({ { "type", "redo" } }));
     REQUIRE((double) locate(session.project(), "b")["offset"] == 2.);
+}
+
+TEST_CASE_METHOD(Fixture, "Editing and history leave unrelated sustained voices alone", "[daw]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    for (String id : { "a", "b" }) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", id } }));
+        run(session, object({ { "type", "createClip" }, { "trackId", id }, { "clipId", id + "-notes" },
+                { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+        run(session, object({ { "type", "loadInstrument" }, { "trackId", id }, { "slotId", id + "-step" },
+                { "plugin", plugin } }));
+        waitForGraph(session);
+    }
+    auto& engine = session.audio();
+    auto* a = dynamic_cast<Probe*>(engine.plugin("a-step"));
+    auto* b = dynamic_cast<Probe*>(engine.plugin("b-step"));
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    AudioBuffer<float> buffer(2, 128);
+    engine.seek(1., true);
+    engine.process(buffer);
+    REQUIRE(a->starts == 1);
+    REQUIRE(b->starts == 1);
+
+    run(session, object({ { "type", "editNotes" }, { "clipId", "a-notes" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "beat", 2. } }) } } }));
+    engine.process(buffer);
+    REQUIRE(buffer.getSample(0, 0) == 1.f);
+    run(session, object({ { "type", "undo" } }));
+    engine.process(buffer);
+    REQUIRE(buffer.getSample(0, 0) == 2.f);
+    REQUIRE(a->starts == 2);
+    run(session, object({ { "type", "redo" } }));
+    engine.process(buffer);
+    REQUIRE(buffer.getSample(0, 0) == 1.f);
+    REQUIRE(b->starts == 1);
+}
+
+TEST_CASE_METHOD(Fixture, "Local validation rolls back bad content and mixer changes together", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "notes" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    const auto before = JSON::toString(describe(session.project()));
+    for (const bool badGain : { true, false }) {
+        auto gain = object({ { "type", "setTrackGain" }, { "trackId", "a" }, { "gain", badGain ? 13 : -3 } });
+        auto notes = object({ { "type", "setNotes" }, { "clipId", "notes" },
+                { "notes", Array<var> { note(0., badGain ? 1. : -1.) } } });
+        auto reply = session.dispatch(object({ { "type", "batch" }, { "commands", Array<var> { gain, notes } } }));
+        REQUIRE_FALSE((bool) reply["ok"]);
+        REQUIRE(JSON::toString(describe(session.project())) == before);
+    }
 }
 
 TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardware rate without replacing plugins", "[daw]") {

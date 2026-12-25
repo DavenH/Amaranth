@@ -1,3 +1,5 @@
+#include <set>
+
 #include "Project/Project.h"
 #include "Midi/ControlCurve.h"
 
@@ -155,27 +157,51 @@ static bool validEvents(Tree clip, bool notes) {
     return true;
 }
 
-Result validate(Tree project) {
+static Result validateHeader(Tree project) {
     if (!project.hasType("project") || (int) project["version"] != 1
             || !number(project["tempo"], 20, 300) || !find(project, "master").hasType("master")
             || !number(project["loopStart"], 0, 1000000) || !number(project["loopEnd"], 0, 1000000)
             || (double) project["loopEnd"] - (double) project["loopStart"] < 0.0625) {
         return Result::fail("Invalid project, tempo or loop range");
     }
-    StringArray ids;
+    return Result::ok();
+}
+
+static bool validTrack(Tree track) {
+    return (track.hasType("track") || track.hasType("master"))
+            && track.hasType("master") == (track["id"].toString() == "master")
+            && number(track.getProperty("channel", 1), 1, 16, true)
+            && number(track.getProperty("gain", 0), -96, 12)
+            && number(track.getProperty("pan", 0), -1, 1);
+}
+
+static bool validContent(Tree clip) {
+    return (!clip.hasProperty("controller") || (number(clip["controller"], 0, 127, true)
+            && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
+}
+
+Result validate(Tree project) {
+    if (auto result = validateHeader(project); result.failed()) {
+        return result;
+    }
+    std::set<String> ids;
+    const auto unique = [&](Tree node) {
+        const auto id = node["id"].toString();
+        return id.isNotEmpty() && ids.insert(id).second;
+    };
     for (auto track : project) {
-        if ((!track.hasType("track") && !track.hasType("master"))
-                || track.hasType("master") != (track["id"].toString() == "master")
-                || !number(track.getProperty("channel", 1), 1, 16, true)
-                || !number(track.getProperty("gain", 0), -96, 12)
-                || !number(track.getProperty("pan", 0), -1, 1)) {
+        if (!validTrack(track)) {
             return Result::fail("Invalid track or mixer value");
         }
-        ids.add(track["id"]);
-        std::map<int, Array<Range<double>>> lanes;
+        if (!unique(track)) {
+            return Result::fail("Missing or duplicate ID");
+        }
+        std::map<int, std::vector<Range<double>>> lanes;
         int instruments = 0;
         for (auto child : track) {
-            ids.add(child["id"]);
+            if (!unique(child)) {
+                return Result::fail("Missing or duplicate ID");
+            }
             if (child.hasType("instrument") || child.hasType("effect")) {
                 if (child["plugin"].toString().isEmpty() || child.getNumChildren() > 0
                         || (child.hasType("instrument") && (++instruments > 1 || track.hasType("master")))) {
@@ -186,25 +212,90 @@ Result validate(Tree project) {
             if (!child.hasType("clip") || track.hasType("master") || child.getNumChildren() > 0
                     || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], 0.001, 1000000)
                     || !number(child.getProperty("offset", 0), 0, 1000000)
-                    || (child.hasProperty("controller") && (!number(child["controller"], 0, 127, true)
-                            || child["notes"].size() > 0))
-                    || !validEvents(child, true) || !validEvents(child, false)) {
+                    || !validContent(child)) {
                 return Result::fail("Invalid clip, note or CC point");
             }
-            auto range = Range<double>::withStartAndLength(child["startBeat"], child["lengthBeats"]);
-            auto& spans = lanes[laneOf(child)];
-            for (auto span : spans) {
+            lanes[laneOf(child)].push_back(Range<double>::withStartAndLength(child["startBeat"], child["lengthBeats"]));
+        }
+        for (auto& [lane, spans] : lanes) {
+            std::sort(spans.begin(), spans.end(), [](auto a, auto b) { return a.getStart() < b.getStart(); });
+            for (size_t i = 1; i < spans.size(); ++i) {
                 // A translated endpoint can differ from its neighbour by a rounding error.
-                if (range.getIntersectionWith(span).getLength() > 1.e-9) {
+                if (spans[i - 1].getIntersectionWith(spans[i]).getLength() > 1.e-9) {
                     return Result::fail("Clips in the same lane cannot overlap");
                 }
             }
-            spans.add(range);
         }
     }
-    const int count = ids.size();
-    ids.removeDuplicates(false);
-    return ids.contains("") || ids.size() != count ? Result::fail("Missing or duplicate ID") : Result::ok();
+    return Result::ok();
+}
+
+ProjectChanges::ProjectChanges(Tree root) : project(root) {
+    project.addListener(this);
+}
+
+ProjectChanges::~ProjectChanges() {
+    project.removeListener(this);
+}
+
+void ProjectChanges::changedClip(Tree track, Tree clip) {
+    auto& update = tracks[track["id"]];
+    update.node = track;
+    update.sequence = true;
+    update.controllersOnly &= laneOf(clip) >= 0;
+}
+
+void ProjectChanges::childChanged(Tree parent, Tree child) {
+    structural = true;
+    if (child.hasType("clip")) {
+        changedClip(parent, child);
+    }
+    solo |= (bool) child["solo"];
+}
+
+void ProjectChanges::valueTreeChildAdded(Tree& parent, Tree& child) {
+    childChanged(parent, child);
+}
+
+void ProjectChanges::valueTreeChildRemoved(Tree& parent, Tree& child, int) {
+    childChanged(parent, child);
+}
+
+void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key) {
+    if (node == project) {
+        tempo |= key == Identifier("tempo");
+    } else if (node.hasType("clip")) {
+        if (key == Identifier("patternId")) {
+            return;
+        }
+        changedClip(node.getParent(), node);
+        if (key == Identifier("notes") || key == Identifier("cc")) {
+            events.push_back(node);
+        } else {
+            structural = true;
+        }
+    } else {
+        auto track = node.hasType("effect") ? node.getParent() : node;
+        tracks[track["id"]].node = track;
+        solo |= key == Identifier("solo");
+    }
+}
+
+Result ProjectChanges::validate() const {
+    if (structural) {
+        return Daw::validate(project);
+    }
+    for (const auto& entry : tracks) {
+        if (!validTrack(entry.second.node)) {
+            return Result::fail("Invalid track or mixer value");
+        }
+    }
+    for (auto clip : events) {
+        if (!validContent(clip)) {
+            return Result::fail("Invalid clip, note or CC point");
+        }
+    }
+    return validateHeader(project);
 }
 
 }

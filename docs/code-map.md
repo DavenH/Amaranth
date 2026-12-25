@@ -34,7 +34,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp` — Arrangement, track automation windows, adjustable roll split and compact mixer.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
-- `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.
+- `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
+- `daw/src/Playback/Nodes.cpp` — Clip event cache, stable track schedules and checkpointed MIDI chase.
 - `daw/src/Playback/`, `daw/tests/` — Live graph, WAV jobs, timing and editing tests, and standalone VST3 integration tests.
 
 ## Shared Library
