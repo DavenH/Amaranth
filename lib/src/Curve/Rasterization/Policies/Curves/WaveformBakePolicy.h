@@ -242,9 +242,12 @@ namespace Rasterization {
                 }
             };
 
-            // At full resolution both halves are contiguous, with a fixed transfer stride.
+            // Full frames and low-resolution envelopes usually have matching halves.
+            constexpr int lowResolution = halfResolution >> (Curve::resolutions - 1);
             if (curveRes == halfResolution) {
                 blend(halfResolution, 0, 0);
+            } else if (curveRes == lowResolution && thisCurve.resIndex == nextCurve.resIndex) {
+                blend(lowResolution, 0, 0);
             } else {
                 const int delta = nextCurve.resIndex - thisCurve.resIndex;
                 blend(curveRes, jmax(0, delta), jmax(0, -delta));

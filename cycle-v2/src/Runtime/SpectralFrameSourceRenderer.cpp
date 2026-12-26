@@ -134,6 +134,7 @@ public:
                         *const_cast<Mesh*>(core.configuration->mesh.get())),
                 { &state });
         cachedFrame.resize(maximumFrameSize);
+        cachedFrame.zero();
         reset();
         return true;
     }
