@@ -363,3 +363,62 @@ In a local Release replay of 6,144 eight-note starts per preset (MIDI 37–44,
 and 172 / 244 → 156 / 172 for Bright Lead. Misses varied between runs,
 including 7 on Bright Lead and 11 on Saxophone 3 after reuse. These are
 retrigger measurements and give no bound on a cold start.
+
+### Cold starts and returning to a previous morph
+
+A fresh graph reserves two materialization slots per envelope. On macOS the
+first writes to that storage and to the spectral frame buffers incurred
+hundreds of minor page faults on a simultaneous eight-note start. The first
+pitch change could pay a second time when writing the inactive slot.
+
+- During preparation, use the authored display and loop sizes to touch both
+  slots' intercepts, curve storage and waveform pages. Clear their logical
+  contents before playback. The first note still resolves its own inputs at
+  the event offset. A larger slice may touch more pages.
+- Keep both completed slices within one immutable plan. The active slice
+  handles a direct repeat. A matching inactive slice can be staged without
+  another bake, with the same joint adoption of display and cycle results.
+  A failed replacement invalidates that slot. Preparing a new configuration
+  invalidates both. A third distinct morph replaces the inactive slice.
+- Playback uses point samples and slopes. Omit integral areas in the realtime
+  plan. Matching low-resolution curve halves use the existing blend with a
+  fixed count and stride. Mixed resolutions retain the general path.
+- Spectral operations keep their slot identities and pack channels at the
+  current frame size. A size change forces time sources to refresh before
+  their FFT can use the new layout. Prepare the first 2,048 samples per
+  channel in aggregate and retain capacity for larger frames. Frame scratch
+  is initialized during graph setup. Note-on performs no warmup render.
+
+The two slots retain the existing waveform capacity. Costs include a morph
+key per slot and more resident pages per graph. Cache hits still advance the
+generation on retrigger. The preparation attempt counter measures actual
+bakes. Tests exercise 32 distinct live morph changes and another 32 returns
+to the last two positions across eight voices.
+
+#### Release measurements against 35e222a4
+
+An offline worker prepared a graph at 48 kHz, ran 16 idle callbacks and
+timed the renderer on 81 successive starts with four callbacks per start.
+It reset voices between starts. Eight notes at velocity 0.8 began at MIDI
+37–44. After direct repeats and alternating one-semitone shifts, the last 40
+chords cycled through 12 roots in steps of five semitones. Runs alternated
+build order. The timed call excluded graph preparation and voice reset.
+
+Across 96 paired fresh launches of Saxophone 3 with a 16-sample block, median
+first-chord time fell from 823 to 547 µs and median minor faults from 328 to
+17. The first pitch change fell from 446 to 367 µs and 103 faults to zero.
+A return to the previous morph fell from 307 to 148 µs. Median preparation
+rose from 16.04 to 16.60 ms and peak process memory at setup from 64.6 to
+73.0 MiB. These are process measurements on one Mac.
+
+The 333 µs deadline still failed on every first chord. Overall onset misses
+fell from 448 to 341 of 7,776, while p99.9 rose from 942 to 1,356 µs. The
+12-root sequence improved in median time from 291 to 279 µs but had 126
+misses versus 103, including a 20.26 ms outlier. Keep that tail in the
+results. At 32 samples after replacing a playing graph, 16 paired launches
+had first-chord medians of 772 and 520 µs, with misses falling from 16 to
+zero. At 64 samples both builds met every measured first-chord deadline.
+
+The onset replays and four warmed graph presets had peak absolute audio
+error below 1e-6 per channel and zero detected callback allocations, frees,
+locks or waits. These stress workloads do not establish live device limits.

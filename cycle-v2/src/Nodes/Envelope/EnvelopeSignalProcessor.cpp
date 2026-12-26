@@ -88,6 +88,7 @@ std::shared_ptr<const EnvelopeConfiguration> prepareEnvelopeConfiguration(
     result->realtimePlan.request.xMaximum = 10.f;
     result->realtimePlan.request.lowResCurves = lowResolution;
     result->realtimePlan.request.calcDepthDimensions = false;
+    result->realtimePlan.request.prepareIntegrals = false;
     result->realtimePlan.guideCurveProvider = result->guideCurveProvider.get();
     result->realtimePlan.capacity = Rasterization::envelopeMaterializationCapacity(
             *result->mesh,
@@ -172,9 +173,11 @@ void EnvelopeSignalProcessor::prepareExecution(const AudioExecutionSpec& spec) {
 
     activeConfiguration = configuration;
     hasPreparedMorph = false;
-    if (!materializer.prepare(configuration->realtimePlan)
+    const auto reference = activeConfiguration->rasterizer->preparedPlaybackView();
+    const auto* workingSet = configuration->dimensionCount > 0 ? &reference : nullptr;
+    if (!materializer.prepare(configuration->realtimePlan, workingSet)
             || (configuration->cycleGuideRequired
-                    && !cycleMaterializer.prepare(configuration->cycleRealtimePlan))) {
+                    && !cycleMaterializer.prepare(configuration->cycleRealtimePlan, workingSet))) {
         activeConfiguration.reset();
         active = false;
         return;
@@ -185,7 +188,7 @@ void EnvelopeSignalProcessor::prepareExecution(const AudioExecutionSpec& spec) {
         active = false;
         return;
     }
-    playback.validate(activeConfiguration->rasterizer->preparedPlaybackView());
+    playback.validate(reference);
     props.logarithmic = configuration->logarithmic;
     level = configuration->level;
     adoptedRevision = pendingRevision;

@@ -91,6 +91,7 @@ namespace Rasterization {
 
             WaveformBakePolicy::Context context;
             context.lowResCurves = request.lowResCurves;
+            context.prepareIntegrals = request.prepareIntegrals;
             context.decoupleComponentDfrms = request.decoupleComponentDeforms;
             context.noiseSeed = request.noiseSeed;
             context.morph = request.morph;
@@ -107,6 +108,22 @@ namespace Rasterization {
                         }
                         return WaveformBufferRefs(target.waveform);
                     });
+        }
+
+        void prewarmPlaybackStorage(RenderResult& target, const RenderResult& source) {
+            // Only touch pages used by the configured slice. Guide capacity can
+            // be orders of magnitude larger than the actual playback waveform.
+            if (!source.sampleable || source.intercepts.size() > target.intercepts.capacity()
+                    || source.curves.size() > target.curves.capacity()) {
+                return;
+            }
+            target.intercepts.assign(source.intercepts.begin(), source.intercepts.end());
+            for (const auto& curve : source.curves) {
+                target.curves.emplace_back(curve.a, curve.b, curve.c);
+            }
+            const int values = jmin(target.waveformMemory.size(), 5 * source.waveform.waveX.size());
+            target.waveformMemory.withSize(values).zero();
+            target.clear();
         }
 
         bool waveformFits(const RenderResult& result) {
@@ -244,14 +261,21 @@ namespace Rasterization {
         return result;
     }
 
-    bool RealtimeEnvelopeMaterializer::prepare(const RealtimeEnvelopePlan& plan) {
+    bool RealtimeEnvelopeMaterializer::prepare(
+            const RealtimeEnvelopePlan& plan,
+            const PreparedEnvelopePlaybackView* workingSet) {
         if (plan.mesh == nullptr || !plan.capacity.isSupported()) {
             return false;
         }
 
-        if (!prepareSlot(slots[0], plan.capacity)
-                || !prepareSlot(slots[1], plan.capacity)) {
-            return false;
+        for (auto& slot : slots) {
+            if (!prepareSlot(slot, plan.capacity)) {
+                return false;
+            }
+            if (workingSet != nullptr) {
+                prewarmPlaybackStorage(slot.display, workingSet->display);
+                prewarmPlaybackStorage(slot.loop, workingSet->loop);
+            }
         }
 
         activePlan = plan;
@@ -272,10 +296,18 @@ namespace Rasterization {
 
     bool RealtimeEnvelopeMaterializer::stage(const MorphPosition& morph) {
         hasStagedResult = false;
+        Slot& target = slots[1 - activeSlot];
+        // Both slots belong to this immutable plan. A return to the previous
+        // morph still requires adoption alongside the cycle envelope.
+        if (target.metadata.sampleable && !target.metadata.capacityFailure
+                && morph.time == target.morph.time
+                && morph.red == target.morph.red
+                && morph.blue == target.morph.blue) {
+            hasStagedResult = true;
+            return true;
+        }
         ++instrumentation.attempts;
         const auto started = std::chrono::steady_clock::now();
-        const int inactiveSlot = 1 - activeSlot;
-        Slot& target = slots[inactiveSlot];
         const auto displayInterceptCapacity = target.display.intercepts.capacity();
         const auto displayCurveCapacity = target.display.curves.capacity();
         const auto displayGuideCapacity = target.display.guideCurveRegions.capacity();
@@ -321,6 +353,7 @@ namespace Rasterization {
             return false;
         }
 
+        target.morph = morph;
         hasStagedResult = true;
         return true;
     }
@@ -349,6 +382,9 @@ namespace Rasterization {
     bool RealtimeEnvelopeMaterializer::prepareSlot(
             Slot& slot,
             const EnvelopeMaterializationCapacity& capacity) {
+        slot.metadata = {};
+        slot.display.clear();
+        slot.loop.clear();
         slot.display.intercepts.reserve(capacity.intercepts);
         slot.display.curves.reserve(capacity.curves);
         slot.display.guideCurveRegions.reserve(capacity.guideCurveRegions);

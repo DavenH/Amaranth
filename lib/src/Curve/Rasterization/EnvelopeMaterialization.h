@@ -74,7 +74,10 @@ namespace Rasterization {
 
     class RealtimeEnvelopeMaterializer {
     public:
-        bool prepare(const RealtimeEnvelopePlan& plan);
+        // The mesh and guide snapshot remain immutable until the next prepare.
+        bool prepare(
+                const RealtimeEnvelopePlan& plan,
+                const PreparedEnvelopePlaybackView* workingSet = nullptr);
         bool materialize(const MorphPosition& morph);
         bool materialize(float red, float blue) { return materialize(MorphPosition(0.f, red, blue)); }
         bool stage(const MorphPosition& morph);
@@ -93,6 +96,7 @@ namespace Rasterization {
             RenderResult loop;
             VertCube::ReductionData reduction;
             EnvelopeMaterializationResult metadata;
+            MorphPosition morph;
         };
 
         static bool prepareSlot(Slot& slot, const EnvelopeMaterializationCapacity& capacity);

@@ -332,6 +332,52 @@ TEST_CASE("A held time raster restores both channels without another random draw
   #endif
 }
 
+TEST_CASE("A held spectrum follows frame size changes across the warmed range",
+        "[cycle-v2][runtime][spectral-frame][held-frame]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const auto plan = loadPresetPlan("filter-saw");
+    REQUIRE(plan.oscillatorRegions.size() == 1);
+    SpectralOscillatorFrameRenderer held;
+    SpectralOscillatorFrameRenderer reference;
+    REQUIRE(held.prepare(plan, plan.oscillatorRegions.front(), 4096));
+    REQUIRE(reference.prepare(plan, plan.oscillatorRegions.front(), 4096));
+    AudioVoiceContext voice;
+    voice.hasDeterministicRandomSeed = true;
+    voice.deterministicRandomSeed = 42;
+    PreparedOscillatorProcessContext context;
+    context.voice = &voice;
+    context.timing.sampleRate = sampleRate;
+    int previousSize = 0;
+    for (int size : { 512, 512, 4096, 4096, 256, 256 }) {
+        CAPTURE(size, previousSize);
+        const auto render = [&](SpectralOscillatorFrameRenderer& renderer, bool refresh) {
+            std::vector<float> stereo((size_t) size * 2);
+            REQUIRE(renderer.renderFrame(
+                    size, 60, context, 0, 0., 0,
+                    { stereo.data(), size }, { stereo.data() + size, size }, refresh));
+            return stereo;
+        };
+        const auto expected = render(reference, size != previousSize);
+        REQUIRE(std::any_of(expected.begin(), expected.end(), [](float sample) {
+            return sample != 0.f;
+        }));
+        const auto actual = render(held, false);
+        float peak = 0.f;
+        for (size_t i = 0; i < expected.size(); ++i) {
+            const float error = std::abs(actual[i] - expected[i]);
+            if (!std::isfinite(error)) {
+                FAIL("Non-finite spectral frame");
+            }
+            peak = std::max(peak, error);
+        }
+        REQUIRE(peak <= 1.e-6f);
+        previousSize = size;
+    }
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
 TEST_CASE("Baroque Flute retains audible output through bipolar magnitude layers",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][audio-regression][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
