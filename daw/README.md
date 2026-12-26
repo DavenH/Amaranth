@@ -100,6 +100,8 @@ edits reported to Strata. Renaming or recoloring a track keeps its brightness.
 Each lane retains up to about 87 seconds at 48 kHz. Turning the lane off clears
 its history. Spectrum visibility is local to the window.
 
+![Bass spectrum after an edit, with the replayed section at full brightness](images/channel-spectrum.png)
+
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle
 velocity and controller lanes independently. Selecting an automation clip
