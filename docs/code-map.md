@@ -32,7 +32,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
-- `daw/src/UI/`, `daw/src/UI/Automation.cpp` — Arrangement, track automation windows, adjustable roll split and compact mixer.
+- `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp` — Arrangement, post-fader spectra, track automation, adjustable roll split and compact mixer.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Playback/Nodes.cpp` — Clip event cache, stable track schedules and checkpointed MIDI chase.
@@ -48,6 +48,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.
 - `lib/src/Array/VecOps.h` — Platform-vectorized primitives; reuse for bulk math and normalization.
 - `lib/src/Algo/` — Shared algorithms, FFT helpers, resampling, and pitch analysis; reuse outside product UI.
+- `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h` — Bounded audio capture, stereo power and cached spectrograms.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
 - `lib/src/Audio/CycleDsp/` — Cycle DSP kernels and state; reuse for Cycle 1/2 audio parity.

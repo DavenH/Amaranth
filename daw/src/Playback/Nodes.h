@@ -3,7 +3,13 @@
 #include "Midi/PatternPlaybackSchedule.h"
 #include "Project/Project.h"
 
+namespace Amaranth {
+class StftInput;
+}
+
 namespace Daw {
+
+struct Timeline;
 
 class InternalNode : public juce::AudioProcessor {
 public:
@@ -27,13 +33,15 @@ public:
 
 class Level final : public InternalNode {
 public:
-    Level();
+    explicit Level(const Timeline* timeline = nullptr);
+    std::shared_ptr<Amaranth::StftInput> spectrum;
     void set(Tree track, bool silenced);
     void setMix(float gainDb, float pan);
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     std::atomic<float> peak[2] {};
 
 private:
+    const Timeline* clock;
     bool muted = false;
     std::atomic<float> scale[2] {};
 };

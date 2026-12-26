@@ -90,6 +90,12 @@ their saved pan values. The mixer icon shows up to three channels beside
 the master. Use the arrows or scroll horizontally or vertically to see other
 channels. Shift-scroll to reach more inserts.
 
+Click the vertical bars beside a track’s instrument button to show its live
+spectrum below the clips. The display follows post-fader stereo power and
+keeps peaks visible when zoomed out. Stop freezes the display. A new playback
+pass, a seek, a loop wrap or hiding the lane starts a fresh history. At 48 kHz
+the lane retains about 87 seconds. Spectrum visibility is local to the window.
+
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle
 velocity and controller lanes independently. Selecting an automation clip

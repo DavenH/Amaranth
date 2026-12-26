@@ -26,6 +26,7 @@ public:
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
+    void monitorSpectrum(const juce::String& id, std::shared_ptr<Amaranth::StftInput> input);
     float peak(const juce::String& id, int channel) const;
     juce::Optional<PositionInfo> getPosition() const override;
     int latency() const { return graph.getLatencySamples(); }

@@ -34,6 +34,10 @@ else()
 endif()
 
 target_sources(AmaranthDaw PRIVATE
+    ../lib/src/Algo/FFT.cpp
+    ../lib/src/Algo/StreamingStft.cpp
+    ../lib/src/Binary/Gradients.cpp
+    ../lib/src/UI/SpectrumHistory.cpp
     ../lib/src/Array/ScopedAlloc.cpp
     ../lib/src/Array/VecOps.cpp
     ../lib/src/UI/DialogLookAndFeel.cpp

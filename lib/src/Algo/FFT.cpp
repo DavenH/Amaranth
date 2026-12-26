@@ -156,6 +156,18 @@ void Transform::forwardInternal(Buffer<float> src) {
   #endif
 }
 
+void Transform::forwardPower(Buffer<float> src, Buffer<float> power) {
+    const int count = (1 << (order - 1)) - 1;
+    jassert(power.size() == count);
+    forward(src);
+  #ifdef USE_ACCELERATE
+    DSPSplitComplex bins { splitComplex.realp + 1, splitComplex.imagp + 1 };
+    vDSP_zvmags(&bins, 1, power.get(), 1, count);
+  #else
+    ippsPowerSpectr_32fc(reinterpret_cast<Complex32*>(fftBuffer.get() + 2), power.get(), count);
+  #endif
+}
+
 RealFftSpectrum Transform::forwardReal(Buffer<float> src) {
     forward(src);
     return getRealSpectrum();

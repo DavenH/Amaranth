@@ -1,5 +1,7 @@
 add_executable(AmaranthDaw_tests
     TestPlayback.cpp
+    TestSpectrum.cpp
+    ../src/UI/SpectrumLane.cpp
     TestAutomationFit.cpp
     TestPluginHost.cpp
     TestWorkspace.cpp

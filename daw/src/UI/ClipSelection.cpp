@@ -33,7 +33,7 @@ void Workspace::updateMarquee(const MouseEvent& e) {
         for (int i = first; i <= finalRow; ++i) {
             for (auto clip : rows[i].track) {
                 if (clip.hasType("clip") && laneOf(clip) == rows[i].controller
-                        && marquee.intersects(clipBounds(clip, trackBounds(i)))) {
+                        && marquee.intersects(clipBounds(clip, clipRow(i)))) {
                     selection.emplace(clip["id"].toString(), clip);
                     if (!marqueePrimary.isValid() || (marqueePrimary.getParent() == clip.getParent()
                             && (double) clip["startBeat"] < (double) marqueePrimary["startBeat"])) {

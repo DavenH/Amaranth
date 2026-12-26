@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/SpectrumLane.h"
 #include "Midi/MidiPatternMiniMap.h"
 
 namespace Daw {
@@ -31,12 +32,16 @@ double Workspace::beatAt(int x) const {
 void Workspace::layoutTimeline() {
     constexpr int automationHeight = 40;
     const int height = timeline.getHeight() - ruler;
-    const int extra = ((int) rows.size() - (int) tracks.size()) * automationHeight;
+    const int extra = ((int) rows.size() - (int) tracks.size()) * automationHeight
+            + (int) spectra.size() * spectrumHeight;
     const int notesHeight = jlimit(50, 92, (height - extra) / jmax(1, (int) tracks.size()));
     int y = 0;
     for (auto& lane : rows) {
         lane.top = y;
         lane.height = lane.controller < 0 ? notesHeight : automationHeight;
+        if (lane.controller < 0 && spectra.count(lane.track["id"].toString())) {
+            lane.height += spectrumHeight;
+        }
         y += lane.height;
     }
     lastFirstRow = 0;
@@ -49,6 +54,17 @@ void Workspace::layoutTimeline() {
 Workspace::Area Workspace::trackBounds(int index) const {
     const auto& lane = rows[(size_t) index];
     return timeline.withY(header + ruler + lane.top - rows[(size_t) firstRow].top).withHeight(lane.height);
+}
+
+Workspace::Area Workspace::spectrumBounds(int index) const {
+    const auto track = trackBounds(index).withTrimmedLeft(left);
+    return track.withTop(track.getBottom() - spectrumHeight);
+}
+
+Workspace::Area Workspace::clipRow(int index) const {
+    const auto& row = rows[index];
+    const bool expanded = row.controller < 0 && spectra.count(row.track["id"].toString());
+    return trackBounds(index).withTrimmedBottom(expanded ? spectrumHeight : 0);
 }
 
 int Workspace::rowAt(int y) const {
@@ -79,7 +95,7 @@ Workspace::Area Workspace::clipBounds(Tree clip, Area row) const {
 Workspace::Area Workspace::nextClipBounds(int index) const {
     const auto start = rows[index].end;
     const int x = xAt(start);
-    auto row = trackBounds(index).reduced(0, 3);
+    auto row = clipRow(index).reduced(0, 3);
     const auto ghost = row.withX(x + 2).withWidth(jmax(24, xAt(start + newClipLength) - x - 4))
             .getIntersection(timeline.withTrimmedLeft(left).withTrimmedTop(ruler));
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
@@ -122,6 +138,19 @@ void Workspace::paintTimeline(Graphics& g) {
         g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
     }
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
+        const auto notes = clipRow(i);
+        if (notes.getHeight() < rows[i].height) {
+            const auto& spectrum = spectra.at(rows[i].track["id"].toString());
+            const auto area = spectrumBounds(i);
+            if (spectrum.view && g.clipRegionIntersects(area)) {
+                g.setOpacity(1.f);
+                const auto& image = spectrum.view->image(firstBeat, span / area.getWidth(), area.getWidth());
+                g.drawImageAt(image, left, area.getY());
+            }
+        }
+        if (!g.clipRegionIntersects(notes)) {
+            continue;
+        }
         const auto ghost = nextClipBounds(i);
         if (!ghost.isEmpty()) {
             const bool hover = ghost == controlHover;
@@ -137,7 +166,7 @@ void Workspace::paintTimeline(Graphics& g) {
         }
         for (auto clip : rows[i].track) {
             if (clip.hasType("clip") && laneOf(clip) == rows[i].controller) {
-                const auto bounds = clipBounds(clip, trackBounds(i));
+                const auto bounds = clipBounds(clip, notes);
                 const bool selected = selection.count(clip["id"]) != 0;
                 const bool copy = selected && gesture == Gesture::Duplicate && dragValue != 0.;
                 paintClip(g, clip, bounds, selected && !copy);
@@ -174,11 +203,12 @@ struct TrackHeader {
         instrument = automate.translated(0, 23);
         mute = automate.translated(26, 0);
         solo = mute.translated(0, 23);
-        label = area.withTrimmedLeft(11).withRight(x - 4);
+        label = { area.getX() + 11, y, x - area.getX() - 15, 21 };
+        spectrum = instrument.translated(-26, 0);
         meter = area.withTrimmedLeft(area.getWidth() - 17).reduced(0, 9).withWidth(8);
     }
 
-    Rectangle<int> automate, instrument, mute, solo, label, meter;
+    Rectangle<int> automate, instrument, mute, solo, label, meter, spectrum;
 };
 
 void paintTrackName(Graphics& g, Rectangle<int> label, String name, Tree instrument) {
@@ -212,7 +242,10 @@ void Workspace::mouseMove(const MouseEvent& event) {
         if (index >= 0 && rows[index].controller < 0) {
             const TrackHeader controls(trackBounds(index).withWidth(left));
             const auto point = event.getPosition();
-            if (controls.label.contains(point)) {
+            if (controls.spectrum.contains(point)) {
+                target = controls.spectrum;
+                hint = "Toggle live channel spectrum";
+            } else if (controls.label.contains(point)) {
                 auto track = rows[index].track;
                 auto slot = track.getChildWithName("instrument");
                 hint = track["name"].toString();
@@ -307,6 +340,15 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     const TrackHeader controls(row.withWidth(left));
     auto instrument = track.getChildWithName("instrument");
     paintTrackName(g, controls.label, track["name"].toString(), instrument);
+    const bool enabled = spectra.count(track["id"].toString()) != 0;
+    g.setColour(enabled ? Palette::areaSelection : controls.spectrum == controlHover ? Palette::border : Palette::raisedSurface);
+    g.fillRoundedRectangle(controls.spectrum.toFloat(), 3.f);
+    g.setColour(enabled ? Palette::text : tint);
+    int x = controls.spectrum.getX() + 5;
+    for (int height : { 6, 12, 9, 4, 7 }) {
+        g.fillRect(x, controls.spectrum.getBottom() - 5 - height, 2, height);
+        x += 3;
+    }
     for (auto button : { controls.automate, controls.instrument }) {
         g.setColour(button == controlHover ? tint.withAlpha(0.22f) : Palette::raisedSurface);
         g.fillRoundedRectangle(button.toFloat(), 3.f);
@@ -435,11 +477,21 @@ void Workspace::mouseDown(const MouseEvent& e) {
 void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
     auto track = rows[index].track;
     const int controller = rows[index].controller;
+    const TrackHeader controls(row.withWidth(left));
+    if (controller < 0 && !e.mods.isPopupMenu() && controls.spectrum.contains(e.getPosition())) {
+        const auto id = track["id"].toString();
+        if (spectra.erase(id) == 0) {
+            spectra[id].index = index;
+        }
+        layoutTimeline();
+        updateSpectra();
+        repaint(timeline);
+        return;
+    }
     if (e.x < left && boundClip.isValid() && boundClip.getParent() != track) {
         send(object({ { "type", "selectClip" }, { "clipId", "" } }));
     }
     if (e.x < left) {
-        const TrackHeader controls(row.withWidth(left));
         currentTrack = track["id"].toString();
         if (pad.isVisible()) {
             pad.bind(track, boundClip.getParent() == track ? boundClip : Tree());
@@ -469,7 +521,7 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
         if (!clip.hasType("clip") || laneOf(clip) != controller) {
             continue;
         }
-        auto box = clipBounds(clip, row);
+        auto box = clipBounds(clip, clipRow(index));
         if (box.contains(e.getPosition())) {
             if (!selection.count(clip["id"]) || e.mods.isPopupMenu()) {
                 selection = { { clip["id"].toString(), clip } };
@@ -594,7 +646,7 @@ void Workspace::mouseDoubleClick(const MouseEvent& e) {
         return;
     }
     const int index = rowAt(e.y);
-    if (index >= 0) {
+    if (index >= 0 && clipRow(index).contains(e.getPosition())) {
         insertClip(rows[index].track, rows[index].controller, 4 * std::floor(beatAt(e.x) / 4), newClipLength);
     }
 }

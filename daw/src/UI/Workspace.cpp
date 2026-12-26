@@ -187,6 +187,7 @@ void Workspace::handleAsyncUpdate() {
     displayBeat = session.audio().position;
     const auto root = session.project();
     if (displayedProject != root) {
+        spectra.clear();
         displayedProject = root;
         firstRow = firstStrip = 0;
         firstBeat = 0.;
@@ -209,12 +210,18 @@ void Workspace::handleAsyncUpdate() {
     }
     tracks.clear();
     rows.clear();
+    for (auto& [id, spectrum] : spectra) {
+        spectrum.index = -1;
+    }
     std::map<String, Preview> old;
     old.swap(previews);
     const double bpm = root["tempo"];
     for (auto track : root) {
         if (track.hasType("track")) {
             tracks.push_back(track);
+            if (auto it = spectra.find(track["id"].toString()); it != spectra.end()) {
+                it->second.index = (int) rows.size();
+            }
             std::map<int, double> laneEnds { { -1, 0. } };
             for (auto item : track) {
                 if (item.hasType("clip")) {
@@ -231,6 +238,9 @@ void Workspace::handleAsyncUpdate() {
                 rows.push_back({ track, controller, end });
             }
         }
+    }
+    for (auto it = spectra.begin(); it != spectra.end();) {
+        it = it->second.index < 0 ? spectra.erase(it) : std::next(it);
     }
     if (clip.isValid() && clip["id"].toString() != boundId) {
         currentTrack = clip.getParent()["id"].toString();
@@ -502,6 +512,7 @@ void Workspace::timerCallback() {
 }
 
 void Workspace::updateTransport() {
+    updateSpectra();
     auto& audio = session.audio();
     play.show(audio.playing ? Icon::Pause : Icon::Play);
     const double beat = audio.position;

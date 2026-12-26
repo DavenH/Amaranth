@@ -98,7 +98,7 @@ Engine::Node Engine::inserts(Tree track, Node from) {
             }
         }
     }
-    auto level = std::make_unique<Level>();
+    auto level = std::make_unique<Level>(offline || track.hasType("master") ? nullptr : &clock);
     levels[track["id"]] = level.get();
     auto output = graph.addNode(std::move(level), {}, Update::none);
     stereo(from, output);
@@ -160,6 +160,13 @@ void Engine::audition(const String& track, int pitch) {
     auto it = sources.find(track);
     if (it != sources.end()) {
         it->second->audition = pitch;
+    }
+}
+
+void Engine::monitorSpectrum(const String& id, std::shared_ptr<Amaranth::StftInput> input) {
+    if (auto it = levels.find(id); it != levels.end()) {
+        const SpinLock::ScopedLockType guard(lock);
+        it->second->spectrum.swap(input);
     }
 }
 
