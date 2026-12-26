@@ -77,6 +77,51 @@ TEST_CASE("A stalled spectrum consumer drops input and restarts without mixing w
     REQUIRE(received == 1);
 }
 
+TEST_CASE("Replay only replaces heard intervals and scrolling can discard the raster", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    StreamingStft stream(1024, 256);
+    SpectrumHistory history(stream, 48000., { 32, 8 });
+    ScopedAlloc<float> power(511);
+    auto write = [&](int start, float value) {
+        power.set(value);
+        history.write(start + 640, power);
+    };
+    auto visible = [&](int x) { return history.image().getPixelAt(x, 0).getAlpha() > 0; };
+    write(0, 1.f);
+    write(256, 1.f);
+    write(512, 1.f);
+    history.update(0., 128., 10);
+    history.releaseImage();
+    REQUIRE(history.image().isNull());
+    history.update(0., 128., 10);
+    REQUIRE(visible(0));
+    REQUIRE(visible(5));
+
+    SECTION("Restart and repeated loop passes leave future columns intact") {
+        for (int pass = 0; pass < 16; ++pass) {
+            write(0, 0.f);
+        }
+        REQUIRE(history.update(0., 128., 10).getBounds() == Rectangle<int>(0, 0, 2, 32));
+        REQUIRE_FALSE(visible(0));
+        REQUIRE(visible(2));
+        REQUIRE(visible(5));
+    }
+    SECTION("Unaligned seeks keep both edges and a gap stays transparent") {
+        write(128, 0.f);
+        write(1024, 1.f);
+        history.update(0., 128., 10);
+        REQUIRE(visible(0));
+        REQUIRE_FALSE(visible(1));
+        REQUIRE_FALSE(visible(2));
+        REQUIRE(visible(3));
+        REQUIRE_FALSE(visible(7));
+        REQUIRE(visible(8));
+        history.update(128., 256., 5);
+        REQUIRE_FALSE(visible(0));
+        REQUIRE(visible(1));
+    }
+}
+
 TEST_CASE("Spectrum history preserves peaks at zoom out and expires wrapped columns", "[daw][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     StreamingStft stream(1024, 256);
@@ -92,7 +137,7 @@ TEST_CASE("Spectrum history preserves peaks at zoom out and expires wrapped colu
         return false;
     };
     auto append = [&](int column) {
-        history.append(384 + column * 256, power, column == 1);
+        history.write(384 + column * 256, power);
     };
     append(1);
     power[31] = 1.f;

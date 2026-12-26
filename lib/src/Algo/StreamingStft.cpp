@@ -13,14 +13,14 @@ void StftInput::push(const AudioBuffer<float>& audio, int64 start, bool reset) n
     for (int offset = 0; offset < audio.getNumSamples(); offset += frames) {
         auto write = fifo.write(1);
         if (write.blockSize1 == 0) {
-            dropped = true;
+            discontinuity = true;
             return;
         }
         auto& packet = packets[write.startIndex1];
         packet.start = start + offset;
         packet.count = jmin(frames, audio.getNumSamples() - offset);
-        packet.reset = dropped || (reset && offset == 0);
-        dropped = false;
+        packet.reset = discontinuity || (reset && offset == 0);
+        discontinuity = false;
         for (int ch = 0; ch < 2; ++ch) {
             const int source = jmin(ch, audio.getNumChannels() - 1);
             FloatVectorOperations::copy(packet.samples[ch], audio.getReadPointer(source, offset), packet.count);

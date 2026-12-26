@@ -10,11 +10,13 @@ public:
     SpectrumLane(Engine& engine, const juce::String& id, double bpm);
     ~SpectrumLane();
 
+    void suspend();
     bool matches(Engine& engine, double bpm) const;
     juce::RectangleList<int> update(double firstBeat, double beatsPerPixel, int width);
     const juce::Image& image(double firstBeat, double beatsPerPixel, int width);
 
 private:
+    void drain();
     juce::RectangleList<int> rasterize(double firstBeat, double beatsPerPixel, int width);
 
     const std::weak_ptr<Engine> source;

@@ -92,9 +92,11 @@ channels. Shift-scroll to reach more inserts.
 
 Click the vertical bars beside a track’s instrument button to show its live
 spectrum below the clips. The display follows post-fader stereo power and
-keeps peaks visible when zoomed out. Stop freezes the display. A new playback
-pass, a seek, a loop wrap or hiding the lane starts a fresh history. At 48 kHz
-the lane retains about 87 seconds. Spectrum visibility is local to the window.
+keeps peaks visible when zoomed out. Stop freezes the display. Scrolling away
+pauses capture and keeps the history. Replaying a section replaces just that
+section, including silence. Other sections show what you last heard, even
+after edits. Each lane retains up to about 87 seconds at 48 kHz. Turning the
+lane off clears its history. Spectrum visibility is local to the window.
 
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle

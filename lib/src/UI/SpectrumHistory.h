@@ -1,5 +1,8 @@
 #pragma once
 
+#include <list>
+#include <map>
+
 #include "Algo/StreamingStft.h"
 
 namespace Amaranth {
@@ -16,13 +19,23 @@ public:
 
     SpectrumHistory(const StreamingStft& stream, double sampleRate, Settings settings);
 
-    void append(juce::int64 end, Buffer<float> power, bool reset);
+    // A transport reset invalidates FFT overlap, but previously heard intervals remain valid.
+    void write(juce::int64 end, Buffer<float> power);
+    void releaseImage();
     // Returns changed x intervals in the cached image, including expired history.
     juce::RectangleList<int> update(double firstSample, double samplesPerPixel, int width);
     const juce::Image& image() const { return raster; }
 
 private:
-    int xAt(juce::int64 sample) const;
+    struct Column {
+        juce::int64 start;
+        juce::int64 end;
+        std::vector<juce::uint16> levels;
+    };
+    using Columns = std::list<Column>;
+
+    void trimOverlap(juce::int64 start, juce::int64 end);
+    void invalidate(juce::int64 start, juce::int64 end);
     void render(juce::Rectangle<int> area);
 
     const Settings settings;
@@ -30,17 +43,14 @@ private:
     const int centreOffset;
     std::vector<juce::Range<int>> bands;
     ScopedAlloc<float> levels;
-    std::vector<juce::uint16> history;
+    // Keep write order independent of time order so a seek never evicts an entire pass.
+    Columns written;
+    std::map<juce::int64, Columns::iterator> timeline;
+    juce::RectangleList<int> dirty;
     std::vector<juce::uint16> peak;
     juce::Image raster;
     double origin = 0.;
     double scale = 0.;
-    juce::int64 endSample = 0;
-    int count = 0;
-    int head = 0;
-    int pending = 0;
-    int expired = 0;
-    bool rebuild = true;
 };
 
 }

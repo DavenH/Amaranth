@@ -22,7 +22,7 @@ private:
 
     juce::AbstractFifo fifo { 129 };
     Packet packets[129];
-    bool dropped = false;
+    bool discontinuity = true;
 };
 
 class StreamingStft {

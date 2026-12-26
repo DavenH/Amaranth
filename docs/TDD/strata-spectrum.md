@@ -1,8 +1,8 @@
 # Live channel spectrum
 
 Implemented. Opt in from a track header. Keep the note editor above a separate time-aligned
-lane with no legend. Show playback history through stop, restart on seek, loop, engine or
-format change. History covers track output during transport playback, including silence.
+lane with no legend. Retain the last heard output across scrolling, stopping, seeking
+and looping. Replace replayed intervals, including silence.
 
 - Capture after the track Level in the live graph. Copy stereo into a bounded single-producer
   FIFO, with sample positions. Drop on overflow. Never wait, allocate or transform in processBlock.
@@ -32,11 +32,21 @@ Centre the first hop on the first half-hop of real audio. At 48 kHz the trailing
 edge of a completed column is 32 ms behind playback, plus hop and UI scheduling.
 Use 72 logarithmic bands from 31 Hz to the lesser of 20 kHz and Nyquist. Map the
 top 84 dB to Cycle’s 512-entry Burnt Alum table with its transparent alpha curve.
-Visible lanes store 4096 columns of 16-bit indices (576 KiB), a viewport ARGB
-image (297 KiB at 1056 px) and a 129-slot input queue (about 260 KiB) plus FFT
-and overlap storage. A full queue drops new input and starts a new run on recovery.
-Hiding the spectrum or scrolling it out of view releases the view and its history.
-Stop freezes the last completed column. Resume, seek and loop reset on new data.
+Each lane retains up to 4096 columns of 16-bit indices (576 KiB of band data plus
+index and container overhead). Visible lanes also use a viewport ARGB image
+(297 KiB at 1056 px) and a 129-slot queue (about 260 KiB). Scrolling away detaches
+the tap, drains pending packets and releases the queue and image. Rebuild the
+image from the retained columns when the lane comes back. Explicitly switching
+the lane off, removing the track, changing engine, project, tempo or sample rate
+clears the cache.
+
+A new input, a transport discontinuity or a dropped packet resets the window
+overlap. The UI stores intervals independently from that analysis state. Write
+each completed hop at its sample position, trimming overlaps at both edges.
+Time order supports a single ordered walk over the visible intervals. Write order
+evicts the oldest remaining interval at capacity. Repeated passes over the same
+loop reuse the same time range. Never infer silence from missing packets or a seek.
+Unplayed regions show the last heard signal and can predate an edit.
 
 ## Release measurements
 
@@ -48,20 +58,23 @@ host scheduling and OS compositing.
 
 | Stage | 1 channel | 4 channels | 32 channels |
 | --- | ---: | ---: | ---: |
-| Level disabled, 2400 blocks | 0.04 / 0.08 | 0.21 / 0.25 | 1.58 / 1.63 |
-| Level enabled, 4800 blocks | 0.13 / 0.17 | 0.38 / 0.50 | 4.83 / 7.33 |
-| Two stereo transforms and band reduction per channel per tick | 17.5 / 18.3 | 70.6 / 75.5 | 604 / 632 |
-| Incremental raster | 0.29 / 0.33 | 1.00 / 1.13 | 8.00 / 9.71 |
-| Software draw clipped to 13 px | 4.67 / 5.13 | 16.6 / 19.9 | 126 / 168 |
-| Full zoom rebuild | 72.6 / 85.4 | 287 / 307 | 2413 / 2541 |
+| Level disabled, 2400 blocks | 0.08 / 0.08 | 0.21 / 0.29 | 1.58 / 1.63 |
+| Level enabled, 4800 blocks | 0.13 / 0.17 | 0.38 / 0.71 | 4.83 / 8.50 |
+| Two stereo transforms and band reduction per channel per tick | 17.6 / 19.0 | 76.7 / 79.3 | 642 / 673 |
+| Incremental raster | 0.29 / 0.38 | 1.46 / 1.79 | 12.9 / 15.5 |
+| Software draw clipped to 13 px | 5.08 / 5.54 | 17.1 / 20.8 | 126 / 179 |
+| Full zoom rebuild | 86.2 / 99.0 | 383 / 445 | 3446 / 4101 |
 
 Drain every eight blocks for 600 ticks at 1056 × 72 and 96 beats. For zoom,
 fill all 4096 columns then alternate 192 and 512 beats for 100 redraws. The
 32-channel case forces all channels visible to stress the shared classes.
-A separate native workspace check used two hosted Cycle VST3 instances.
+A separate native workspace check used two hosted Cycle VST3 instances. The
+first lane was pixel-identical after scrolling out and back while stopped.
+Restarting from zero changed the played prefix and preserved the untouched suffix.
 
 Keep one image per visible lane. Peak reduction across the hops intersecting
 each pixel preserves narrow attacks. Incremental draws revisit just the new
-and expired intervals. A full rebuild costs under 0.31 ms at p95 for four lanes.
+and expired intervals. With four channels the retained timeline increased p95
+zoom rebuild time from 0.31 to 0.45 ms and incremental raster from 1.13 to 1.79 µs.
 Revisit peak mipmaps for longer histories or if profiling identifies horizontal
 reduction as the bottleneck. The steady-state cost here is predominantly analysis.

@@ -10,25 +10,43 @@ SpectrumLane::SpectrumLane(Engine& engine, const String& track, double bpm) :
     ,   id      (track)
     ,   rate    (engine.sampleRate())
     ,   tempo   (bpm)
-    ,   input   (std::make_shared<Amaranth::StftInput>())
-    ,   history (stream, rate, {}) {
-    engine.monitorSpectrum(id, input);
-}
+    ,   history (stream, rate, {}) {}
 
 SpectrumLane::~SpectrumLane() {
+    suspend();
+}
+
+void SpectrumLane::suspend() {
+    if (!input) {
+        return;
+    }
     if (auto engine = source.lock()) {
         engine->monitorSpectrum(id, nullptr);
     }
+    drain();
+    input.reset();
+    history.releaseImage();
 }
 
 bool SpectrumLane::matches(Engine& engine, double bpm) const {
     return source.lock().get() == &engine && rate == engine.sampleRate() && tempo == bpm;
 }
 
-RectangleList<int> SpectrumLane::update(double firstBeat, double beatsPerPixel, int width) {
-    stream.drain(*input, [this](int64 end, Buffer<float> power, bool reset) {
-        history.append(end, power, reset);
+void SpectrumLane::drain() {
+    stream.drain(*input, [this](int64 end, Buffer<float> power, bool) {
+        history.write(end, power);
     });
+}
+
+RectangleList<int> SpectrumLane::update(double firstBeat, double beatsPerPixel, int width) {
+    if (!input) {
+        if (auto engine = source.lock()) {
+            input = std::make_shared<Amaranth::StftInput>();
+            engine->monitorSpectrum(id, input);
+        }
+    } else {
+        drain();
+    }
     return rasterize(firstBeat, beatsPerPixel, width);
 }
 
@@ -52,7 +70,9 @@ void Workspace::updateSpectra() {
     for (auto& [id, lane] : spectra) {
         const auto area = spectrumBounds(lane.index);
         if (lane.index < firstRow || !area.intersects(timeline)) {
-            lane.view.reset();
+            if (lane.view) {
+                lane.view->suspend();
+            }
             continue;
         }
         if (lane.view && !lane.view->matches(engine, bpm)) {
