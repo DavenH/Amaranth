@@ -688,7 +688,7 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
     if (wheel.deltaX == 0.f && wheel.deltaY == 0.f) {
         return;
     }
-    const auto steps = [&](float delta, float& remainder) {
+    const auto steps = [&](float delta, float& remainder, float sensitivity = 5.f) {
         if (wheel.isInertial || delta == 0.f) {
             return 0;
         }
@@ -698,7 +698,7 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
         if (remainder * delta > 0.f) {
             remainder = 0.f;
         }
-        remainder -= delta * 5.f;
+        remainder -= delta * sensitivity;
         const int count = (int) remainder;
         remainder -= count;
         return count;
@@ -718,7 +718,14 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
             const auto dx = e.mods.isShiftDown() && wheel.deltaX == 0 ? wheel.deltaY : wheel.deltaX;
             firstBeat = jmax(0., firstBeat - dx * span);
         } else {
-            firstRow = jlimit(0, lastFirstRow, firstRow + steps(wheel.deltaY, rowWheel));
+            // JUCE normalizes 512 precise macOS scroll points to one unit.
+            constexpr float rowsPerUnit = 12.f;
+            const int next = jlimit(0, lastFirstRow, firstRow + steps(wheel.deltaY, rowWheel, rowsPerUnit));
+            if (next != firstRow) {
+                firstRow = next;
+                repaint(timeline);
+            }
+            return;
         }
     }
     repaint();

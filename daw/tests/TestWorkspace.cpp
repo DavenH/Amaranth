@@ -742,6 +742,17 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     wheel(row, -0.0001f, true);
     MessageManager::getInstance()->runDispatchLoopUntil(100);
     REQUIRE(top() == "Channel 1");
+
+    MouseWheelDetails smooth {};
+    smooth.isSmooth = true;
+    smooth.deltaY = -24.f / 512.f;
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == "Channel 1");
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == "Channel 2");
+    smooth.deltaY = 48.f / 512.f;
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == "Channel 1");
     auto button = [&](String name) -> IconButton& {
         for (auto* child : window.getChildren()) {
             if (auto* icon = dynamic_cast<IconButton*>(child); icon && icon->getName() == name) {
