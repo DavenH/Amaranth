@@ -46,9 +46,29 @@ each completed hop at its sample position, trimming overlaps at both edges.
 Time order supports a single ordered walk over the visible intervals. Write order
 evicts the oldest remaining interval at capacity. Repeated passes over the same
 loop reuse the same time range. Never infer silence from missing packets or a seek.
-Unplayed regions show the last heard signal and can predate an edit.
 
-## Release measurements
+## Edit freshness
+
+Each live track has a revision counter. Advance it for sequence edits, gain,
+pan, insert bypass, changes in effective mute (including solo), program changes
+and plugin gesture or state notifications. Ignore names, colors, selection and
+continuous playback parameter notifications. Opaque plugin edits that never
+notify the host cannot be detected. Revisions cover the whole channel because
+synth and effect state can carry across clip boundaries.
+
+Stamp each packet at capture and restart FFT overlap on a revision boundary.
+Keep that stamp on completed columns, even if they were queued before an edit.
+Older columns use a second Burnt Alum lookup table at 40% opacity. At coarse
+zoom, reduce current columns alone where available so a loud old peak cannot
+mask fresh silence. Returning from scroll or re-rasterizing at a new scale
+uses the same revision comparison.
+
+A two-instance Cycle check changed Bass pan during stop and replayed the
+first half. Only Bass history dimmed and the replayed prefix returned to full
+opacity. A Release rerun with four channels measured 1.75 µs p95 for incremental
+raster and 0.41 ms p95 for a full zoom rebuild.
+
+## Release measurements before edit dimming
 
 Apple M3 Pro, arm64 Release, 48 kHz stereo, 256 frames, 120 BPM. A local harness
 linked the Strata Release objects and drove Level with deterministic noise at unity.

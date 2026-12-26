@@ -20,7 +20,8 @@ public:
     SpectrumHistory(const StreamingStft& stream, double sampleRate, Settings settings);
 
     // A transport reset invalidates FFT overlap, but previously heard intervals remain valid.
-    void write(juce::int64 end, Buffer<float> power);
+    void write(juce::int64 end, Buffer<float> power, juce::uint64 revision = 0);
+    void setCurrentRevision(juce::uint64 revision);
     void releaseImage();
     // Returns changed x intervals in the cached image, including expired history.
     juce::RectangleList<int> update(double firstSample, double samplesPerPixel, int width);
@@ -30,6 +31,7 @@ private:
     struct Column {
         juce::int64 start;
         juce::int64 end;
+        juce::uint64 revision;
         std::vector<juce::uint16> levels;
     };
     using Columns = std::list<Column>;
@@ -49,6 +51,7 @@ private:
     juce::RectangleList<int> dirty;
     std::vector<juce::uint16> peak;
     juce::Image raster;
+    juce::uint64 currentRevision = 0;
     double origin = 0.;
     double scale = 0.;
 };

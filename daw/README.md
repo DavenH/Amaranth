@@ -94,9 +94,11 @@ Click the vertical bars beside a track’s instrument button to show its live
 spectrum below the clips. The display follows post-fader stereo power and
 keeps peaks visible when zoomed out. Stop freezes the display. Scrolling away
 pauses capture and keeps the history. Replaying a section replaces just that
-section, including silence. Other sections show what you last heard, even
-after edits. Each lane retains up to about 87 seconds at 48 kHz. Turning the
-lane off clears its history. Spectrum visibility is local to the window.
+section, including silence. After a note, automation or mix edit, older audio
+on the affected track dims until you replay it. The same applies to plugin
+edits reported to Strata. Renaming or recoloring a track keeps its brightness.
+Each lane retains up to about 87 seconds at 48 kHz. Turning the lane off clears
+its history. Spectrum visibility is local to the window.
 
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle

@@ -16,6 +16,9 @@ Engine::Engine(double sampleRate, int blockSize, bool render) :
 }
 
 Engine::~Engine() {
+    for (auto& [id, listener] : pluginRevisions) {
+        plugin(id)->removeListener(listener);
+    }
     graph.releaseResources();
 }
 
@@ -90,16 +93,25 @@ void Engine::stereo(Node from, Node to) {
 }
 
 Engine::Node Engine::inserts(Tree track, Node from) {
-    for (auto child : track) {
-        if (child.hasType("effect")) {
-            if (auto effect = slots[child["id"]]) {
-                stereo(from, effect);
-                from = effect;
+    const bool liveTrack = !offline && track.hasType("track");
+    auto level = std::make_unique<Level>(liveTrack ? &clock : nullptr);
+    levels[track["id"]] = level.get();
+    for (auto slot : track) {
+        if (!slot.hasType("instrument") && !slot.hasType("effect")) {
+            continue;
+        }
+        const String id = slot["id"];
+        if (auto node = slots[id]) {
+            if (liveTrack) {
+                node->getProcessor()->addListener(&level->revision);
+                pluginRevisions[id] = &level->revision;
+            }
+            if (slot.hasType("effect")) {
+                stereo(from, node);
+                from = node;
             }
         }
     }
-    auto level = std::make_unique<Level>(offline || track.hasType("master") ? nullptr : &clock);
-    levels[track["id"]] = level.get();
     auto output = graph.addNode(std::move(level), {}, Update::none);
     stereo(from, output);
     return output;
@@ -163,6 +175,17 @@ void Engine::audition(const String& track, int pitch) {
     }
 }
 
+uint64 Engine::channelRevision(const String& id) const {
+    const auto it = levels.find(id);
+    return it == levels.end() ? 0 : it->second->revision.value.load();
+}
+
+void Engine::programChanged(const String& slot) {
+    if (auto it = pluginRevisions.find(slot); it != pluginRevisions.end()) {
+        ++it->second->value;
+    }
+}
+
 void Engine::monitorSpectrum(const String& id, std::shared_ptr<Amaranth::StftInput> input) {
     if (auto it = levels.find(id); it != levels.end()) {
         const SpinLock::ScopedLockType guard(lock);
@@ -220,6 +243,9 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
     } else {
         for (const auto& [id, track] : changes->tracks) {
             update(track.node, track.sequence, track.controllersOnly);
+            if ((track.sequence || track.mix) && levels.count(id)) {
+                ++levels.at(id)->revision.value;
+            }
         }
         if (changes->solo) {
             for (auto track : root) {

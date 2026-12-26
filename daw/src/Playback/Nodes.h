@@ -31,10 +31,22 @@ public:
     void setStateInformation(const void*, int) override {}
 };
 
+// Plugin notifications can arrive on the audio thread. Count committed gestures,
+// not the stream of parameter values produced by playback automation.
+class ChannelRevision final : public juce::AudioProcessorListener {
+public:
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override;
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override;
+
+    std::atomic<juce::uint64> value { 0 };
+};
+
 class Level final : public InternalNode {
 public:
     explicit Level(const Timeline* timeline = nullptr);
     std::shared_ptr<Amaranth::StftInput> spectrum;
+    ChannelRevision revision;
     void set(Tree track, bool silenced);
     void setMix(float gainDb, float pan);
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;

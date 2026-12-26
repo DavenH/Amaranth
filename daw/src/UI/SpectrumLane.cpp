@@ -34,18 +34,19 @@ bool SpectrumLane::matches(Engine& engine, double bpm) const {
 
 void SpectrumLane::drain() {
     stream.drain(*input, [this](int64 end, Buffer<float> power, bool) {
-        history.write(end, power);
+        history.write(end, power, stream.revision());
     });
 }
 
 RectangleList<int> SpectrumLane::update(double firstBeat, double beatsPerPixel, int width) {
-    if (!input) {
-        if (auto engine = source.lock()) {
+    if (auto engine = source.lock()) {
+        if (!input) {
             input = std::make_shared<Amaranth::StftInput>();
             engine->monitorSpectrum(id, input);
+        } else {
+            drain();
         }
-    } else {
-        drain();
+        history.setCurrentRevision(engine->channelRevision(id));
     }
     return rasterize(firstBeat, beatsPerPixel, width);
 }

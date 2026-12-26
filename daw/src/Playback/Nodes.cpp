@@ -6,14 +6,28 @@ namespace Daw {
 using namespace juce;
 using namespace Amaranth;
 
+void ChannelRevision::audioProcessorParameterChangeGestureEnd(AudioProcessor*, int) {
+    ++value;
+}
+
+void ChannelRevision::audioProcessorChanged(AudioProcessor*, const ChangeDetails& details) {
+    if (details.programChanged || details.nonParameterStateChanged) {
+        ++value;
+    }
+}
+
 Level::Level(const Timeline* timeline) :
         InternalNode(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true)
                 .withOutput("Output", AudioChannelSet::stereo(), true))
     ,   clock(timeline) {}
 
 void Level::set(Tree track, bool silenced) {
+    const bool wasMuted = muted;
     muted = silenced || (bool) track["mute"];
     setMix(track["gain"], track["pan"]);
+    if (muted != wasMuted) {
+        ++revision.value;
+    }
 }
 
 void Level::setMix(float gainDb, float pan) {
@@ -28,7 +42,7 @@ void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
         peak[ch] = buffer.getMagnitude(ch, 0, buffer.getNumSamples());
     }
     if (spectrum && clock && clock->playing) {
-        spectrum->push(buffer, clock->sample, clock->reset);
+        spectrum->push(buffer, clock->sample, clock->reset, revision.value.load());
     }
 }
 

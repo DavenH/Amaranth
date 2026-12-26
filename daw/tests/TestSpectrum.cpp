@@ -122,6 +122,50 @@ TEST_CASE("Replay only replaces heard intervals and scrolling can discard the ra
     }
 }
 
+TEST_CASE("An edit separates contiguous queued audio before FFT overlap", "[daw][spectrum]") {
+    auto input = std::make_unique<StftInput>();
+    StreamingStft stream(1024, 256);
+    AudioBuffer<float> samples(1, 1024);
+    FloatVectorOperations::fill(samples.getWritePointer(0), 1.f, 1024);
+    input->push(samples, 0, false, 7);
+    samples.clear();
+    input->push(samples, 1024, false, 8);
+    int frames = 0;
+    stream.drain(*input, [&](int64 end, Buffer<float> power, bool reset) {
+        REQUIRE(reset);
+        REQUIRE(end == (frames + 1) * 1024);
+        REQUIRE(stream.revision() == (uint64) (7 + frames));
+        if (frames == 1) {
+            REQUIRE(power.max() == 0.f);
+        }
+        ++frames;
+    });
+    REQUIRE(frames == 2);
+}
+
+TEST_CASE("Fresh silence wins over stale peaks in a zoomed out spectrum", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    StreamingStft stream(1024, 256);
+    SpectrumHistory history(stream, 48000., { 32, 8 });
+    ScopedAlloc<float> power(511);
+    power.set(1.f);
+    for (int i = 0; i < 4; ++i) {
+        history.write(640 + i * 256, power, 1);
+    }
+    history.setCurrentRevision(2);
+    history.update(0., 256., 4);
+    const auto stale = history.image().getPixelAt(0, 0).getAlpha();
+    REQUIRE(stale > 0);
+    REQUIRE(stale < 128);
+    power.zero();
+    history.write(896, power, 2);
+    history.update(0., 512., 2);
+    REQUIRE(history.image().getPixelAt(0, 0).getAlpha() == 0);
+    REQUIRE(history.image().getPixelAt(1, 0).getAlpha() == stale);
+    history.update(0., 256., 4);
+    REQUIRE(history.image().getPixelAt(0, 0).getAlpha() == stale);
+}
+
 TEST_CASE("Spectrum history preserves peaks at zoom out and expires wrapped columns", "[daw][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     StreamingStft stream(1024, 256);

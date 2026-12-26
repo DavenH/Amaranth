@@ -9,14 +9,21 @@ namespace Amaranth {
 
 using namespace juce;
 
-static const auto& burntAlum() {
+struct SpectrumPalette {
+    std::array<PixelARGB, 512> current;
+    std::array<PixelARGB, 512> stale;
+};
+
+static const SpectrumPalette& burntAlum() {
     static const auto pixels = [] {
         const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
-        std::array<PixelARGB, 512> lut;
-        jassert(image.getWidth() == (int) lut.size());
-        for (int i = 0; i < (int) lut.size(); ++i) {
-            const float alpha = ColorGradient::squash((float) i / lut.size());
-            lut[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
+        SpectrumPalette lut;
+        jassert(image.getWidth() == (int) lut.current.size());
+        for (int i = 0; i < (int) lut.current.size(); ++i) {
+            const float alpha = ColorGradient::squash((float) i / lut.current.size());
+            lut.current[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
+            lut.stale[i] = lut.current[i];
+            lut.stale[i].multiplyAlpha(0.4f);
         }
         return lut;
     }();
@@ -66,7 +73,15 @@ void SpectrumHistory::trimOverlap(int64 start, int64 end) {
     }
 }
 
-void SpectrumHistory::write(int64 end, Buffer<float> power) {
+void SpectrumHistory::setCurrentRevision(uint64 revision) {
+    if (revision != currentRevision) {
+        currentRevision = revision;
+        dirty.clear();
+        dirty.add(raster.getBounds());
+    }
+}
+
+void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision) {
     end -= centreOffset;
     const int64 start = end - hop;
     trimOverlap(start, end);
@@ -76,7 +91,7 @@ void SpectrumHistory::write(int64 end, Buffer<float> power) {
         timeline.erase(oldest.start);
         written.pop_front();
     }
-    written.push_back({ start, end, std::vector<uint16>(settings.rows) });
+    written.push_back({ start, end, revision, std::vector<uint16>(settings.rows) });
     timeline.emplace(start, std::prev(written.end()));
     auto& column = written.back().levels;
     for (int y = 0; y < settings.rows; ++y) {
@@ -140,15 +155,26 @@ void SpectrumHistory::render(Rectangle<int> area) {
         while (first != timeline.end() && first->second->end <= left) {
             ++first;
         }
+        // At coarse zoom a fresh hop supersedes stale peaks in the same pixel.
+        bool fresh = false;
         std::fill(peak.begin(), peak.end(), 0);
         for (auto it = first; it != timeline.end() && it->first < right; ++it) {
+            const bool current = it->second->revision == currentRevision;
+            if (fresh && !current) {
+                continue;
+            }
+            if (current && !fresh && it != first) {
+                std::fill(peak.begin(), peak.end(), 0);
+            }
+            fresh |= current;
             const auto& column = it->second->levels;
             for (int y = 0; y < settings.rows; ++y) {
                 peak[y] = jmax(peak[y], column[y]);
             }
         }
+        const auto& colours = fresh ? palette.current : palette.stale;
         for (int y = 0; y < settings.rows; ++y) {
-            *reinterpret_cast<PixelARGB*>(pixels.getPixelPointer(x, y)) = palette[peak[y]];
+            *reinterpret_cast<PixelARGB*>(pixels.getPixelPointer(x, y)) = colours[peak[y]];
         }
     }
 }

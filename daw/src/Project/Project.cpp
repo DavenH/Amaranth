@@ -291,7 +291,9 @@ void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key)
         }
     } else {
         auto track = node.hasType("effect") ? node.getParent() : node;
-        tracks[track["id"]].node = track;
+        auto& update = tracks[track["id"]];
+        update.node = track;
+        update.mix |= key == Identifier("gain") || key == Identifier("pan") || key == Identifier("bypass");
         solo |= key == Identifier("solo");
     }
 }

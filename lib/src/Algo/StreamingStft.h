@@ -7,7 +7,8 @@ namespace Amaranth {
 // One producer, one consumer. Positions are samples on the source timeline.
 class StftInput {
 public:
-    void push(const juce::AudioBuffer<float>& audio, juce::int64 start, bool reset = false) noexcept;
+    void push(const juce::AudioBuffer<float>& audio, juce::int64 start, bool reset = false,
+            juce::uint64 revision = 0) noexcept;
 
 private:
     friend class StreamingStft;
@@ -15,6 +16,7 @@ private:
     static constexpr int frames = 256;
     struct Packet {
         juce::int64 start;
+        juce::uint64 revision;
         int count;
         bool reset;
         float samples[2][frames];
@@ -35,6 +37,8 @@ public:
     explicit StreamingStft(int size = 4096, int hop = 1024, Start start = Start::FullWindow);
     void drain(StftInput& input, const Sink& sink);
 
+    // Revision of the source samples in the current sink callback.
+    juce::uint64 revision() const { return currentRevision; }
     int windowSize() const { return window.size(); }
     int hopSize() const { return hop; }
 
@@ -47,6 +51,7 @@ private:
     int filled = 0;
     bool first = true;
     juce::int64 next = -1;
+    juce::uint64 currentRevision = 0;
     Transform fft;
     juce::AudioBuffer<float> history;
     ScopedAlloc<float> window, work, power, right;

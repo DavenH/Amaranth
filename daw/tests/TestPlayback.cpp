@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/Workspace.h"
+#include "UI/SpectrumLane.h"
 
 namespace {
 using namespace juce;
@@ -165,6 +166,56 @@ struct Fixture {
 
 var note(double beat, double duration) {
     return object({ { "beat", beat }, { "duration", duration }, { "pitch", 48 } });
+}
+
+TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
+    auto a = track("a", { note(0., 1.) });
+    track("b", { note(0., 1.) });
+    load();
+    SpectrumLane first(*engine, "a", 120.);
+    SpectrumLane second(*engine, "b", 120.);
+    constexpr double pixel = 1024. / 24000.;
+    auto opacity = [&](SpectrumLane& lane, int x) {
+        lane.update(0., pixel, 16);
+        const auto& image = lane.image(0., pixel, 16);
+        int result = 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            result = jmax(result, (int) image.getPixelAt(x, y).getAlpha());
+        }
+        return result;
+    };
+    first.update(0., pixel, 16);
+    second.update(0., pixel, 16);
+    process(8192);
+    {
+        ProjectChanges edit(project);
+        a.setProperty("pan", 0.25, nullptr);
+        engine->refresh(project, &edit);
+    }
+    const int fresh = opacity(second, 0);
+    REQUIRE(fresh > 0);
+    const int stale = opacity(first, 0);
+    REQUIRE(stale > 0);
+    REQUIRE(stale < fresh / 2);
+    first.suspend();
+    REQUIRE(opacity(first, 0) == stale);
+    engine->seek(0., true);
+    process(3072);
+    REQUIRE(opacity(first, 0) > stale);
+    {
+        ProjectChanges edit(project);
+        a.setProperty("name", "Rename", nullptr);
+        a.setProperty("colour", "ff335588", nullptr);
+        engine->refresh(project, &edit);
+    }
+    REQUIRE(opacity(first, 0) > stale);
+    {
+        ProjectChanges edit(project);
+        a.getChildWithName("clip").setProperty("notes", Array<var> { note(1., 1.) }, nullptr);
+        engine->refresh(project, &edit);
+    }
+    REQUIRE(opacity(first, 0) <= stale);
+    REQUIRE(opacity(second, 0) == fresh);
 }
 
 TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sample offsets", "[daw]") {

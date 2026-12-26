@@ -39,6 +39,7 @@ public:
     struct Track {
         Tree node;
         bool sequence = false;
+        bool mix = false;
         bool controllersOnly = true;
     };
 
