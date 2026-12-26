@@ -34,7 +34,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp` — Arrangement, track automation windows, adjustable roll split and compact mixer.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
-- `daw/src/Commands/`, `daw/src/Project/` — Shared GUI and agent edits, validation, undo, inspection and project archives.
+- `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
+- `daw/src/Playback/Nodes.cpp` — Clip event cache, stable track schedules and checkpointed MIDI chase.
 - `daw/src/Playback/`, `daw/tests/` — Live graph, WAV jobs, timing and editing tests, and standalone VST3 integration tests.
 
 ## Shared Library
@@ -130,7 +131,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
 - `cycle-v2/src/UI/MidiPatternEditorWindow.h`, `lib/src/Midi/PresetMidiEditorSelection.cpp` — Preset-owned pattern drafts, explicit copy saves and MIDI group resizing.
 - `lib/src/Midi/MidiPatternMiniMap.h` — Clip previews and incremental recording traces for the roll and arrangement.
-- `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — CC interpolation, segment gestures and point selection.
+- `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — CC interpolation, point and segment gestures, incremental lane and preview rendering.
 - `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Compact MIDI authoring, aligned timelines, notes-only overview and scrollable CC lanes.
 - `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py`, `scripts/fixtures/cycle-v2-agent-midi-playhead.json`, `scripts/fixtures/cycle-v2-agent-midi-scroll-tail.json` — MIDI authoring/transport, keys, CC dials, cached waveform/cursors, playhead seeking and two-bar scroll padding.
 - `cycle-v2/tests/` — Graph, runtime, node, UI, serialization, operation-count, and automation contracts.

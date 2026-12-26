@@ -24,7 +24,18 @@ if(APPLE)
     target_link_options(AmaranthDaw PRIVATE "-Wl,-no_exported_symbols")
 endif()
 
+# Use the shared vector kernels without linking a second JUCE runtime.
+if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+    target_sources(AmaranthDaw PRIVATE ../lib/src/Array/BufferMac.cpp)
+    target_link_libraries(AmaranthDaw PRIVATE ${ACCELERATE_FRAMEWORK})
+else()
+    target_sources(AmaranthDaw PRIVATE ../lib/src/Array/Buffer.cpp)
+    target_link_libraries(AmaranthDaw PRIVATE IPP::ipps IPP::ippvm IPP::ippcore)
+endif()
+
 target_sources(AmaranthDaw PRIVATE
+    ../lib/src/Array/ScopedAlloc.cpp
+    ../lib/src/Array/VecOps.cpp
     ../lib/src/UI/DialogLookAndFeel.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp

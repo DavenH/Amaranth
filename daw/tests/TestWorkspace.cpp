@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/Workspace.h"
+#include "Midi/ControlCurveView.h"
 #include "Midi/PatternPlaybackSchedule.h"
 
 namespace {
@@ -11,6 +12,127 @@ MouseEvent pointer(Component& target, Point<float> position, int modifiers = 0, 
     const auto now = Time::getCurrentTime();
     return { Desktop::getInstance().getMainMouseSource(), position, ModifierKeys::leftButtonModifier | modifiers,
             1.f, 0.f, 0.f, 0.f, 0.f, &target, &target, now, position, now, clicks, false };
+}
+
+bool samePixels(const Image& first, const Image& second) {
+    if (first.getBounds() != second.getBounds() || first.getFormat() != second.getFormat()) {
+        return false;
+    }
+    Image::BitmapData a(first, Image::BitmapData::readOnly);
+    Image::BitmapData b(second, Image::BitmapData::readOnly);
+    for (int row = 0; row < a.height; ++row) {
+        if (std::memcmp(a.getLinePointer(row), b.getLinePointer(row), (size_t) a.width * a.pixelStride) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+TEST_CASE("Automation insertions and removals only affect neighbouring segments", "[daw][ui]") {
+    using Amaranth::ControlCurve::changedSpan;
+    for (int count : { 16, 4096 }) {
+        CAPTURE(count);
+        const Range<double> window(0., count);
+        std::vector<Amaranth::PresetMidiControl> points;
+        for (int i = 0; i < count; ++i) {
+            points.push_back({ 1, i % 128, (double) i });
+        }
+        std::swap(points[2], points[8]);
+        auto edited = points;
+        edited.erase(edited.begin() + 2);
+        REQUIRE(changedSpan(points, edited, window) == Range<double>(7., 9.));
+        REQUIRE(changedSpan(edited, points, window) == Range<double>(7., 9.));
+        edited = points;
+        edited.push_back({ 1, 123, 3.5 });
+        REQUIRE(changedSpan(points, edited, window) == Range<double>(3., 4.));
+        REQUIRE(changedSpan(edited, points, window) == Range<double>(3., 4.));
+    }
+}
+
+TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.durationSeconds = 8.;
+    Amaranth::PresetMidiEditor roll(phrase, {}, {}, {}, {}, { 1 }, {}, 0., true);
+    roll.onControlEdit = [](int, const Amaranth::PresetMidiControl*) {};
+    roll.onCurveEdit = [](size_t, int, double) {};
+    roll.setSize(960, 400);
+    std::vector<Amaranth::PresetMidiControl> source;
+    for (int i = 0; i <= 128; ++i) {
+        source.push_back({ 1, (i * 37) % 128, i / 16., i % 2 ? -2. : 1.5 });
+    }
+    std::swap(source[33], source[95]);
+    auto points = source;
+    const auto publish = [&] {
+        roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), {}, {} } }, 1);
+    };
+    for (float scale : { 1.f, 2.f }) {
+        CAPTURE(scale);
+        points = source;
+        const auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds(), true, scale); };
+        const auto check = [&] {
+            const auto partial = snapshot();
+            roll.resized();
+            REQUIRE(samePixels(partial, snapshot()));
+        };
+        publish();
+        const auto original = snapshot();
+        points[33].value = 127 - points[33].value;
+        publish();
+        REQUIRE_FALSE(samePixels(original, snapshot()));
+        check();
+        points[20].timeSeconds += 0.17;
+        publish();
+        points[87].curve *= -1.;
+        publish();
+        check();
+        const auto grid = roll.controlGrid(1);
+        const auto down = pointer(roll, grid.getRelativePoint(0.5f, 1.f - points[64].value / 127.f));
+        roll.mouseMove(down);
+        roll.mouseDown(down);
+        check();
+        roll.mouseDrag(down.withNewPosition(down.position.translated(20.f, -38.f)));
+        check();
+        roll.mouseUp(down);
+        check();
+
+        points[0].value = 120;
+        points.back().value = 12;
+        publish();
+        check();
+
+        points.erase(points.begin() + 24, points.begin() + 30);
+        publish();
+        check();
+        points.push_back({ 1, 111, 1.6, -3. });
+        publish();
+        check();
+
+        // A trimmed clip still interpolates from the point left of its window.
+        points.erase(points.begin());
+        auto trimmed = [&] {
+            Amaranth::PresetMidiControl before { 1, 63, -0.5, 2. };
+            roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), before, {} } }, 1);
+        };
+        trimmed();
+        snapshot();
+        points.erase(points.begin());
+        trimmed();
+        check();
+
+        // Use a long linear segment so the pointer is clear of both handles.
+        points = { { 1, 20, 1., 0. }, { 1, 100, 7., 0. } };
+        publish();
+        snapshot();
+        const auto bend = pointer(roll, grid.getRelativePoint(0.5f, 1.f - 60.f / 127.f));
+        roll.mouseMove(bend);
+        check();
+        roll.mouseDown(bend);
+        roll.mouseDrag(bend.withNewPosition(bend.position.translated(0.f, 36.f)));
+        check();
+        roll.mouseUp(bend);
+        check();
+    }
 }
 
 TEST_CASE("DAW piano roll arrow edits, duplication and Backspace stay inside the clip", "[daw][ui]") {
@@ -681,6 +803,24 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         roll.setLaneVisibility(false, true);
         REQUIRE(peak() == withVelocity);
     }
+    SECTION("Shift-drag highlights the cached handles and Escape restores the lane") {
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto handle = grid.getRelativePoint(0.125f, 107.f / 127.f).roundToInt();
+        auto colour = [&] {
+            return roll.createComponentSnapshot(roll.getLocalBounds()).getPixelAt(handle.x, handle.y);
+        };
+        const auto before = colour();
+        auto down = pointer(roll, grid.getRelativePoint(0.05f, 0.7f), ModifierKeys::shiftModifier);
+        auto move = down.withNewPosition(grid.getRelativePoint(0.2f, 0.95f));
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        REQUIRE(colour() != before);
+        roll.mouseUp(move);
+        REQUIRE(colour() == Colours::white);
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        REQUIRE(colour() == before);
+    }
     SECTION("An armed touch replaces only the played span and detaches the recorded copy in one commit") {
         run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
         auto& roll = editor();
@@ -777,6 +917,69 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(brightness(0.25f, 92) < brightness(1.f, 92));
         REQUIRE(background < brightness(0.125f, 96));
         REQUIRE(brightness(0.125f, 96) < brightness(0.125f, 64));
+    }
+    SECTION("A provisional point can cross linked clips and be removed by Backspace") {
+        auto& roll = editor();
+        auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
+        const auto check = [&] {
+            const auto partial = snapshot();
+            roll.resized();
+            REQUIRE(samePixels(partial, snapshot()));
+        };
+        const auto original = snapshot();
+        const auto grid = roll.controlGrid();
+        const auto down = pointer(roll, grid.getRelativePoint(0.25f, 0.1f));
+        const auto move = down.withNewPosition(grid.getRelativePoint(0.75f, 0.85f));
+        roll.mouseDown(down);
+        REQUIRE_FALSE(samePixels(original, snapshot()));
+        check();
+        roll.mouseDrag(move);
+        check();
+        REQUIRE(a["cc"].size() == 2);
+        roll.mouseUp(move);
+        REQUIRE(a["cc"].size() == 3);
+        REQUIRE(b["cc"].size() == 3);
+        check();
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::upKey)));
+        check();
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::backspaceKey)));
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE(b["cc"].size() == 2);
+        REQUIRE(samePixels(original, snapshot()));
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 3);
+        check();
+    }
+    SECTION("A stale box selection cannot erase a replacement lane before the next UI update") {
+        drag(0.05f, 0.05f, 0.45f, 0.95f, true);
+        REQUIRE(editor().controlSelection().size() == 2);
+        const auto replaced = session.dispatch(object({ { "type", "setCCLane" }, { "clipId", "a" },
+                { "cc", Array<var> { point(1., 88) } }, { "keepSelection", true } }));
+        REQUIRE((bool) replaced["ok"]);
+        const int revision = session.revision();
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
+        REQUIRE(session.revision() == revision);
+        REQUIRE(a["cc"].size() == 1);
+        REQUIRE((int) a["cc"][0]["value"] == 88);
+        REQUIRE(editor().controlSelection().empty());
+    }
+    SECTION("Box deletion combines linked selections and preserves unsorted survivors") {
+        const Array<var> source { point(3., 20), point(2.75, 112), point(1.5, 24),
+                point(2., 116), point(1.75, 28), point(1., 106) };
+        run(object({ { "type", "setCCLane" }, { "clipId", "a" }, { "cc", source }, { "keepSelection", true } }));
+        // The box catches index 0 in the first placement and 2 and 4 in the second.
+        drag(0.30f, 0.70f, 0.76f, 0.95f, true);
+        REQUIRE(editor().controlSelection().size() == 3);
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
+        for (auto clip : { a, b }) {
+            REQUIRE(clip["cc"].size() == 3);
+            REQUIRE((int) clip["cc"][0]["value"] == 112);
+            REQUIRE((int) clip["cc"][1]["value"] == 116);
+            REQUIRE((int) clip["cc"][2]["value"] == 106);
+        }
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 6);
+        REQUIRE(b["cc"].size() == 6);
     }
     SECTION("Shift boxes start on points or empty space and delete linked source indices once") {
         const int revision = session.revision();

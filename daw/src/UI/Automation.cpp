@@ -17,7 +17,13 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
     if (preview.imageBounds != relative || preview.automationImage.getBounds() != visible.withZeroOrigin()) {
         preview.imageBounds = relative;
         preview.automationImage = Image(Image::ARGB, visible.getWidth(), visible.getHeight(), true);
+        preview.dirtyArea = preview.automationImage.getBounds();
+    }
+    if (!preview.dirtyArea.isEmpty()) {
+        preview.automationImage.clear(preview.dirtyArea);
         Graphics layer(preview.automationImage);
+        layer.reduceClipRegion(preview.dirtyArea);
+        preview.dirtyArea = {};
         Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip));
     }
     g.drawImageAt(preview.automationImage, visible.getX(), visible.getY());
@@ -54,10 +60,6 @@ void Workspace::refreshAutomation(bool force) {
     if (!force && sources == automation) {
         return;
     }
-    if (lane >= 0) {
-        recorder.bind(boundClip);
-        trace = {};
-    }
     automation = std::move(sources);
     owners.clear();
     std::vector<Control> points;
@@ -65,26 +67,35 @@ void Workspace::refreshAutomation(bool force) {
     const double scale = 60. / boundTempo;
     for (size_t i = 0; i < automation.size(); ++i) {
         auto& source = automation[i];
+        // A mouse edit refreshes the roll before the asynchronous arrangement
+        // update. Both paths must see the same immutable event array.
+        auto& preview = previews[source.clip["id"]];
+        preview.refresh(source.clip, boundTempo);
+        const auto& sequence = preview.phrase;
+        if (lane >= 0) {
+            recorder.bind(boundClip, sequence);
+            trace = {};
+        }
         const auto bounds = source.beats;
         Region region { laneOf(source.clip), { bounds.getStart() * scale, bounds.getEnd() * scale },
                 points.size(), 0, {}, {} };
-        for (int j = 0; j < source.events.size(); ++j) {
-            const auto& event = source.events[j];
-            const double beat = source.origin + (double) event["beat"];
-            Control point { region.controller, event["value"], beat * scale, event["curve"] };
-            if (beat < bounds.getStart() - 1.e-9) {
+        const double shift = ((double) source.clip["startBeat"] - start) * scale;
+        for (size_t j = 0; j < sequence.controls.size(); ++j) {
+            auto point = sequence.controls[j];
+            point.timeSeconds += shift;
+            if (point.timeSeconds < region.seconds.getStart() - 1.e-9 * scale) {
                 if (!region.before || point.timeSeconds > region.before->timeSeconds) {
                     region.before = point;
-                    source.precedingIndex = j;
+                    source.precedingIndex = (int) j;
                 }
-            } else if (beat > bounds.getEnd() + 1.e-9) {
+            } else if (point.timeSeconds > region.seconds.getEnd() + 1.e-9 * scale) {
                 if (!region.after || point.timeSeconds < region.after->timeSeconds) {
                     region.after = point;
                 }
             } else {
                 point.timeSeconds = region.seconds.clipValue(point.timeSeconds);
                 points.push_back(point);
-                owners.emplace_back(i, j);
+                owners.emplace_back(i, (int) j);
                 ++region.count;
             }
         }
@@ -106,25 +117,46 @@ void Workspace::removeControls(const std::set<int>& indices) {
     // Linked placements publish to the same pattern. Remove their union once.
     struct Removal {
         Tree clip;
-        std::set<int> points;
+        std::vector<bool> points;
     };
     std::map<std::pair<bool, String>, Removal> removals;
-    for (int index : indices) {
-        const auto [source, point] = owners[(size_t) index];
+    // The editor lists points by source. Resolve each placement once.
+    for (auto it = indices.begin(); it != indices.end();) {
+        const auto source = owners[(size_t) *it].first;
         const auto clip = automation[source].clip;
+        // Another edit can publish a new array before the UI refreshes.
+        if (clip["cc"].getArray() != automation[source].events.getArray()) {
+            refreshAutomation(true);
+            return;
+        }
         const bool linked = clip.hasProperty("patternId");
         auto& removal = removals[{ linked, clip[linked ? "patternId" : "id"].toString() }];
-        removal.clip = clip;
-        removal.points.insert(point);
+        if (!removal.clip.isValid()) {
+            removal.clip = clip;
+            removal.points.resize((size_t) clip["cc"].size());
+        }
+        while (it != indices.end()) {
+            const auto [placement, point] = owners[(size_t) *it];
+            if (placement != source) {
+                break;
+            }
+            removal.points[(size_t) point] = true;
+            ++it;
+        }
     }
     Array<var> commands;
     for (const auto& entry : removals) {
         const auto& removal = entry.second;
-        auto events = *removal.clip["cc"].getArray();
-        for (auto it = removal.points.rbegin(); it != removal.points.rend(); ++it) {
-            events.remove(*it);
+        const auto& events = *removal.clip["cc"].getArray();
+        Array<var> retained;
+        retained.ensureStorageAllocated(events.size());
+        for (int i = 0; i < events.size(); ++i) {
+            if (!removal.points[(size_t) i]) {
+                retained.add(events.getReference(i));
+            }
         }
-        commands.add(object({ { "type", "setCCLane" }, { "clipId", removal.clip["id"] }, { "cc", events } }));
+        commands.add(object({ { "type", "setCCLane" }, { "clipId", removal.clip["id"] },
+                { "cc", std::move(retained) } }));
     }
     send(object({ { "type", "batch" }, { "commands", commands }, { "keepSelection", true } }));
     refreshAutomation(true);

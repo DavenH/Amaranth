@@ -1,4 +1,5 @@
 #include "Playback/Render.h"
+#include "Array/ScopedAlloc.h"
 
 namespace Daw {
 
@@ -71,6 +72,7 @@ String Render::write() {
     }
     stream.release();
     AudioBuffer<float> audio(2, engine->blockSize());
+    ScopedAlloc<double> scratch(engine->blockSize());
     float peak = 0;
     double squares = 0;
     int64 clipped = 0;
@@ -89,17 +91,31 @@ String Render::write() {
         engine->process(audio);
         const int trim = (int) jlimit<int64>(0, count, latency - cursor);
         for (int ch = 0; ch < 2 && trim < count; ++ch) {
-            auto* data = audio.getWritePointer(ch);
-            for (int i = trim; i < count; ++i) {
-                if (!std::isfinite(data[i])) {
-                    ++invalid;
-                    data[i] = 0;
+            Buffer<float> samples(audio.getWritePointer(ch) + trim, count - trim);
+            auto wide = scratch.withSize(samples.size());
+            const auto energy = [&] {
+                VecOps::convert(samples, wide);
+                return wide.dot(wide);
+            };
+            // A finite float block cannot overflow a double dot product.
+            double sum = energy();
+            if (!std::isfinite(sum)) {
+                for (int i = 0; i < samples.size(); ++i) {
+                    if (!std::isfinite(samples[i])) {
+                        ++invalid;
+                        samples[i] = 0.f;
+                    }
                 }
-                clipped += data[i] > 1.f || data[i] < -1.f;
+                sum = energy();
             }
-            peak = jmax(peak, audio.getMagnitude(ch, trim, count - trim));
-            const double rms = audio.getRMSLevel(ch, trim, count - trim);
-            squares += rms * rms * (count - trim);
+            squares += sum;
+            const float magnitude = audio.getMagnitude(ch, trim, samples.size());
+            peak = jmax(peak, magnitude);
+            if (magnitude > 1.f) {
+                for (int i = 0; i < samples.size(); ++i) {
+                    clipped += samples[i] > 1.f || samples[i] < -1.f;
+                }
+            }
         }
         if (trim < count && !writer->writeFromAudioSampleBuffer(audio, trim, count - trim)) {
             return "WAV write failed";

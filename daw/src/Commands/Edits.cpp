@@ -22,7 +22,7 @@ static String identity(const var& command, const Identifier& key) {
     return command.getProperty(key, Uuid().toString()).toString();
 }
 
-static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, Changes& changes) {
+static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
     const bool synth = action(cmd) == "loadInstrument";
     auto type = catalog.plugins.getTypeForIdentifierString(cmd["plugin"].toString());
     if (!type) {
@@ -167,14 +167,11 @@ static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoM
     return Result::ok();
 }
 
-static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& changes) {
+static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult& changes) {
     const auto op = action(cmd);
     auto track = clip.getParent();
-    changes.sequence = changes.sequence || op != "makeClipUnique";
-    changes.track = track["id"].toString();
     changes.id = clip["id"].toString();
     const bool automation = laneOf(clip) >= 0;
-    changes.controllersOnly &= automation;
     if ((automation && (op == "editNotes" || op == "setNotes" || cmd.hasProperty("notes")))
             || (!automation && (op == "editCCPoints" || op == "setCCLane" || cmd.hasProperty("cc")))) {
         return Result::fail("Target the clip in the corresponding note or automation lane");
@@ -240,7 +237,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
     return Result::ok();
 }
 
-Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Changes& changes) {
+Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
     const auto op = action(cmd);
     if (op == "batch") {
         auto* commands = cmd["commands"].getArray();
@@ -248,22 +245,13 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
             return Result::fail("Expected commands");
         }
         for (auto& child : *commands) {
-            Changes part;
+            EditResult part;
             auto result = edit(root, child, undo, catalog, part);
             if (result.failed()) {
                 return result;
             }
             changes.id = part.id;
             changes.topology |= part.topology;
-            if (part.sequence) {
-                if (!changes.sequence) {
-                    changes.track = part.track;
-                } else if (changes.track != part.track) {
-                    changes.track.clear();
-                }
-                changes.sequence = true;
-                changes.controllersOnly &= part.controllersOnly;
-            }
         }
         return Result::ok();
     }
@@ -272,9 +260,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         return Result::ok();
     }
     if (op == "setTempo") {
-        changes.controllersOnly = false;
         root.setProperty("tempo", cmd["tempo"], &undo);
-        changes.sequence = true;
         return Result::ok();
     }
     if (op == "setLoop") {
@@ -301,11 +287,8 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         return insertPlugin(track, cmd, undo, catalog, changes);
     }
     if (op == "createClip" || op == "createAutomationClip") {
-        changes.track = track["id"].toString();
         changes.id = identity(cmd, "clipId");
-        changes.sequence = true;
         const bool automation = op == "createAutomationClip";
-        changes.controllersOnly &= automation;
         const auto controller = cmd.getProperty("controller", 1);
         if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, 128) || cmd.hasProperty("notes")))
                 || (cmd.hasProperty("cc") && !cmd["cc"].isArray())) {

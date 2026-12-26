@@ -1,5 +1,7 @@
 #pragma once
 
+#include <map>
+
 #include <JuceHeader.h>
 
 #include "Midi/Sequence.h"
@@ -29,6 +31,39 @@ void separateControllers(Tree clip, juce::UndoManager* undo);
 Phrase phrase(Tree clip, double tempo);
 juce::var events(const Phrase& sequence);
 juce::Result validate(Tree project);
+
+// Observe the actual mutations, including linked patterns and undo/redo.
+// Lives only for the duration of one command on the message thread.
+class ProjectChanges final : private Tree::Listener {
+public:
+    struct Track {
+        Tree node;
+        bool sequence = false;
+        bool controllersOnly = true;
+    };
+
+    explicit ProjectChanges(Tree root);
+    ~ProjectChanges() override;
+    juce::Result validate() const;
+
+    std::map<juce::String, Track> tracks;
+    bool tempo = false;
+    bool solo = false;
+
+private:
+    void valueTreePropertyChanged(Tree& node, const juce::Identifier& key) override;
+    void valueTreeChildAdded(Tree& parent, Tree& child) override;
+    void valueTreeChildRemoved(Tree& parent, Tree& child, int) override;
+    void childChanged(Tree parent, Tree child);
+    void changedClip(Tree track, Tree clip);
+
+    Tree project;
+    bool structural = false;
+    std::vector<Tree> events;
+
+    JUCE_DECLARE_NON_COPYABLE(ProjectChanges)
+};
+
 juce::Result saveProject(Tree project, const juce::File& file, const juce::String& selection);
 juce::Result readProject(const juce::File& file, Tree& project);
 

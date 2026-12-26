@@ -75,7 +75,7 @@ void Engine::loadNext() {
         return;
     }
     connect(loading);
-    refresh(loading, {}, true);
+    refresh(loading);
     loading = {};
     auto done = std::move(onReady);
     done();
@@ -176,7 +176,7 @@ void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
     rate = sampleRate;
     block = blockSize;
     graph.prepareToPlay(rate, block);
-    refresh(root, {}, true);
+    refresh(root);
     seek(position.load(), playing.load());
 }
 
@@ -186,10 +186,10 @@ void Engine::monitor(const String& track, int controller, int value, int second,
     }
 }
 
-void Engine::refresh(Tree root, const String& trackId, bool reschedule, bool controllersOnly) {
+void Engine::refresh(Tree root, const ProjectChanges* changes) {
     const double tempo = root["tempo"];
     const bool solo = root.getChildWithProperty("solo", true).isValid();
-    for (auto track : root) {
+    auto update = [&](Tree track, bool reschedule, bool controllersOnly) {
         const String id = track["id"];
         if (levels.count(id)) {
             levels.at(id)->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
@@ -199,11 +199,27 @@ void Engine::refresh(Tree root, const String& trackId, bool reschedule, bool con
                 slots.at(slot["id"])->setBypassed(slot["bypass"]);
             }
         }
-        if (reschedule && sources.count(id) && (trackId.isEmpty() || id == trackId)) {
-            SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate));
+        if (reschedule && sources.count(id)) {
             auto& source = *sources.at(id);
+            SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate, offline ? nullptr : &source.clips));
             const SpinLock::ScopedLockType guard(lock);
             source.replace(prepared, controllersOnly);
+        }
+    };
+    if (!changes || changes->tempo) {
+        for (auto track : root) {
+            update(track, true, false);
+        }
+    } else {
+        for (const auto& [id, track] : changes->tracks) {
+            update(track.node, track.sequence, track.controllersOnly);
+        }
+        if (changes->solo) {
+            for (auto track : root) {
+                if (!changes->tracks.count(track["id"])) {
+                    update(track, false, false);
+                }
+            }
         }
     }
     const SpinLock::ScopedLockType guard(lock);

@@ -140,6 +140,7 @@ private:
         double progress;
         double height;
         double original;
+        juce::Range<double> seconds;
     };
     std::vector<Vertex> controlVertices(const ControlRegion&) const;
     juce::Point<float> controlPosition(const PresetMidiControl&) const;
@@ -149,6 +150,10 @@ private:
     void finishSegment();
     double& activeBend();
     void clearControlGesture();
+    bool updateControlLayer(juce::Span<const PresetMidiControl> points, juce::Span<const ControlRegion> regions);
+    void invalidateControls(juce::Range<double> seconds);
+    void invalidateHandle(int index);
+    void invalidateMove(int index, double previousTime);
     int controlAt(juce::Point<float> point) const;
     bool resizeZone(int index, float x) const;
     int noteAt(juce::Point<float> point) const;
@@ -189,6 +194,9 @@ private:
     std::vector<ControlRegion> controlRegions;
     MidiPatternMiniMap::RecordingTrace trace;
     juce::Image controlLayer;
+    juce::Range<int> dirtyColumns;
+    juce::Image controlDot;
+    juce::Image selectedDot;
     float controlScale = 0.f;
     bool automationOnly = false;
     bool showVelocity = true;

@@ -43,7 +43,7 @@ void AutomationRecorder::toggleArm() {
     updateArm();
 }
 
-void AutomationRecorder::bind(Tree target) {
+void AutomationRecorder::bind(Tree target, Phrase sequence) {
     cancel();
     if (clip != target) {
         arm.setToggleState(false, dontSendNotification);
@@ -61,7 +61,7 @@ void AutomationRecorder::bind(Tree target) {
     track = clip.getParent()["id"].toString();
     offset = clip["offset"];
     original = clip["cc"];
-    source = phrase(clip, session.project()["tempo"]);
+    source = std::move(sequence);
     AutomationTake::sort(source.controls);
     timerCallback();
     startTimerHz(30);

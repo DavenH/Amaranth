@@ -116,7 +116,9 @@ void Workspace::paintMixer(Graphics& g) {
         g.drawText(range, mixer.withHeight(bar).withTrimmedLeft(72), Justification::centredLeft);
     }
     for (auto& strip : strips) {
-        paintStrip(g, strip.first, strip.second);
+        if (g.clipRegionIntersects(strip.second)) {
+            paintStrip(g, strip.first, strip.second);
+        }
     }
 }
 

@@ -156,7 +156,7 @@ void Workspace::paintTimeline(Graphics& g) {
         g.setColour(Palette::focus.withAlpha(0.95f));
         g.drawRoundedRectangle(box, 7.f, 2.5f);
     }
-    const int x = xAt(session.audio().position);
+    const int x = xAt(displayBeat);
     g.setColour(Colours::white);
     g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
     Path cursor;
@@ -281,16 +281,25 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
         g.setColour(Palette::text.withAlpha(0.037f));
         g.fillRect(row.withTrimmedBottom(1));
     }
-    paintTexture(g, row.withWidth(left).withTrimmedBottom(1));
+    const bool showHeader = g.clipRegionIntersects(row.withWidth(left));
+    if (showHeader) {
+        paintTexture(g, row.withWidth(left).withTrimmedBottom(1));
+    }
     if (lane.controller >= 0) {
         g.setColour(Palette::canvasBackground.withAlpha(0.38f));
         g.fillRect(row);
+        if (!showHeader) {
+            return;
+        }
         g.setColour(tint);
         g.fillRect(row.withWidth(4).withTrimmedBottom(1));
         auto label = row.withWidth(left).reduced(13, 0);
         automationGlyph(g, { 21.f, (float) label.getCentreY() });
         g.setFont(FontOptions(12.f));
         g.drawText(controllerName(lane.controller), label.withTrimmedLeft(26), Justification::centredLeft);
+        return;
+    }
+    if (!showHeader) {
         return;
     }
     g.setColour(tint);
@@ -326,7 +335,7 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
 }
 
 void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
-    if (!area.intersects(timeline)) {
+    if (!g.clipRegionIntersects(area)) {
         return;
     }
     Graphics::ScopedSaveState save(g);
@@ -381,7 +390,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
 void Workspace::scrub(int x) {
     const auto beat = beatAt(jlimit(left, timeline.getRight(), x));
     send(object({ { "type", "seek" }, { "beat", beat } }));
-    repaint(timeline);
+    updateTransport();
 }
 
 void Workspace::mouseDown(const MouseEvent& e) {
