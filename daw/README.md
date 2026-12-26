@@ -92,9 +92,9 @@ channels. Shift-scroll to reach more inserts.
 
 Click the vertical bars beside a track’s instrument button to show its live
 spectrum below the clips. The display follows post-fader stereo power and
-keeps peaks visible when zoomed out. Stop freezes the display. Scrolling away
-pauses capture and keeps the history. Replaying a section replaces just that
-section, including silence. After a note, automation or mix edit, older audio
+keeps peaks visible when zoomed out. Every enabled lane keeps recording during
+playback, even when scrolled out of view. Stop freezes the display. Replaying a
+section replaces just that section, including silence. After a note, automation or mix edit, older audio
 on the affected track dims until you replay it. The same applies to plugin
 edits reported to Strata. Renaming or recoloring a track keeps its brightness.
 Each lane retains up to about 87 seconds at 48 kHz. Turning the lane off clears

@@ -88,6 +88,11 @@ void StreamingStft::consume(const StftInput::Packet& packet, const Sink& sink) {
 }
 
 void StreamingStft::analyze() {
+    // Keep writing transparent hops through rests without transforming silent windows.
+    if (history.getSample(0, 0) == 0.f && history.getMagnitude(0, windowSize()) == 0.f) {
+        power.zero();
+        return;
+    }
     for (int ch = 0; ch < 2; ++ch) {
         Buffer<float>(history, ch).copyTo(work);
         work.mul(window);

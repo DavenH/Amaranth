@@ -33,10 +33,11 @@ edge of a completed column is 32 ms behind playback, plus hop and UI scheduling.
 Use 72 logarithmic bands from 31 Hz to the lesser of 20 kHz and Nyquist. Map the
 top 84 dB to Cycle’s 512-entry Burnt Alum table with its transparent alpha curve.
 Each lane retains up to 4096 columns of 16-bit indices (576 KiB of band data plus
-index and container overhead). Visible lanes also use a viewport ARGB image
-(297 KiB at 1056 px) and a 129-slot queue (about 260 KiB). Scrolling away detaches
-the tap, drains pending packets and releases the queue and image. Rebuild the
-image from the retained columns when the lane comes back. Explicitly switching
+index and container overhead) and a 129-slot queue (about 260 KiB). Each enabled
+lane keeps its tap and analysis active throughout playback. Fully silent windows
+write transparent columns without running the FFT. Scrolling away releases only
+the viewport ARGB image (297 KiB at 1056 px). Rebuild that image from the latest
+columns when the lane comes back. Explicitly switching
 the lane off, removing the track, changing engine, project, tempo or sample rate
 clears the cache.
 
@@ -67,6 +68,19 @@ A two-instance Cycle check changed Bass pan during stop and replayed the
 first half. Only Bass history dimmed and the replayed prefix returned to full
 opacity. A Release rerun with four channels measured 1.75 µs p95 for incremental
 raster and 0.41 ms p95 for a full zoom rebuild.
+
+## Offscreen playback measurements
+
+On the M3 Pro Release harness below, enable 32 lanes, display four and drain
+every eight blocks for 900 ticks. With all channels audible, analysis and
+image updates took 0.71 ms p95. With the 28 offscreen channels silent the
+same work took 0.23 ms p95. Level processing and capture for all 32 channels
+took under 9 µs p95 per 256-frame block in both cases. These measurements
+exclude other workspace updates, plugin processing and screen compositing.
+
+The workspace regression scrolls a track out of view before playback. Its note
+starts beyond the FIFO capacity. After stopping and scrolling back the note
+must appear over a previously empty grid while the earlier rest remains clear.
 
 ## Release measurements before edit dimming
 
