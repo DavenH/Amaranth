@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/Workspace.h"
+#include "UI/SpectrumLane.h"
 
 namespace {
 using namespace juce;
@@ -165,6 +166,54 @@ struct Fixture {
 
 var note(double beat, double duration) {
     return object({ { "beat", beat }, { "duration", duration }, { "pitch", 48 } });
+}
+
+TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
+    auto a = track("a", { note(0., 1.) });
+    track("b", { note(0., 1.) });
+    load();
+    SpectrumLane first(*engine, "a", 120.);
+    SpectrumLane second(*engine, "b", 120.);
+    constexpr double pixel = 1024. / 24000.;
+    auto opacity = [&](SpectrumLane& lane, int x) {
+        lane.update();
+        const auto& image = lane.image(0., pixel, 16);
+        int result = 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            result = jmax(result, (int) image.getPixelAt(x, y).getAlpha());
+        }
+        return result;
+    };
+    process(8192);
+    {
+        ProjectChanges edit(project);
+        a.setProperty("pan", 0.25, nullptr);
+        engine->refresh(project, &edit);
+    }
+    const int fresh = opacity(second, 0);
+    REQUIRE(fresh > 0);
+    const int stale = opacity(first, 0);
+    REQUIRE(stale > 0);
+    REQUIRE(stale < fresh / 2);
+    first.releaseImage();
+    REQUIRE(opacity(first, 0) == stale);
+    engine->seek(0., true);
+    process(3072);
+    REQUIRE(opacity(first, 0) > stale);
+    {
+        ProjectChanges edit(project);
+        a.setProperty("name", "Rename", nullptr);
+        a.setProperty("colour", "ff335588", nullptr);
+        engine->refresh(project, &edit);
+    }
+    REQUIRE(opacity(first, 0) > stale);
+    {
+        ProjectChanges edit(project);
+        a.getChildWithName("clip").setProperty("notes", Array<var> { note(1., 1.) }, nullptr);
+        engine->refresh(project, &edit);
+    }
+    REQUIRE(opacity(first, 0) <= stale);
+    REQUIRE(opacity(second, 0) == fresh);
 }
 
 TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sample offsets", "[daw]") {
@@ -421,6 +470,62 @@ TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardw
         REQUIRE(buffer.getSample(0, 239) == 0.f);
         REQUIRE(buffer.getSample(0, 240) == 1.f);
     }
+}
+
+TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the track was offscreen", "[daw][ui][spectrum]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    for (int i = 0; i < 6; ++i) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", "t" + String(i) },
+                { "name", "Channel " + String(i) } }));
+    }
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "t0" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "t0" }, { "startBeat", 0 },
+            { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
+    Workspace window(session);
+    window.setSize(1392, 640);
+    const Point<float> button(92.f, 110.f);
+    const auto now = Time::getCurrentTime();
+    MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
+            1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
+    window.mouseDown(click);
+    window.mouseUp(click);
+    const Rectangle<int> strip(190, 124, 42, 72);
+    const auto before = window.createComponentSnapshot(strip);
+    auto scroll = [&](float points) {
+        MouseWheelDetails wheel {};
+        wheel.deltaY = points / 512.f;
+        wheel.isSmooth = true;
+        window.mouseWheelMove(click, wheel);
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+    };
+    scroll(-48.f);
+    window.mouseMove(click.withNewPosition(Point<float>(25.f, 94.f)));
+    REQUIRE(window.getTooltip() == "Channel 1");
+
+    // The note starts after more audio than the queue can hold without a consumer.
+    session.audio().seek(0., true);
+    AudioBuffer<float> block(2, 256);
+    for (int i = 0; i < 224; ++i) {
+        session.audio().process(block);
+        if (i % 48 == 47) {
+            MessageManager::getInstance()->runDispatchLoopUntil(60);
+        }
+    }
+    session.audio().seek(0., false);
+    scroll(48.f);
+    const auto after = window.createComponentSnapshot(strip);
+    auto changed = [&](int x) {
+        for (int y = 0; y < strip.getHeight(); ++y) {
+            if (before.getPixelAt(x, y) != after.getPixelAt(x, y)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    REQUIRE_FALSE(changed(5));
+    REQUIRE(changed(16));
 }
 
 TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {

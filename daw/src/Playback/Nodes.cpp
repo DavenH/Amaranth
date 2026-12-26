@@ -1,17 +1,33 @@
 #include "Playback/Nodes.h"
+#include "Algo/StreamingStft.h"
 
 namespace Daw {
 
 using namespace juce;
 using namespace Amaranth;
 
-Level::Level() :
+void ChannelRevision::audioProcessorParameterChangeGestureEnd(AudioProcessor*, int) {
+    ++value;
+}
+
+void ChannelRevision::audioProcessorChanged(AudioProcessor*, const ChangeDetails& details) {
+    if (details.programChanged || details.nonParameterStateChanged) {
+        ++value;
+    }
+}
+
+Level::Level(const Timeline* timeline) :
         InternalNode(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true)
-                .withOutput("Output", AudioChannelSet::stereo(), true)) {}
+                .withOutput("Output", AudioChannelSet::stereo(), true))
+    ,   clock(timeline) {}
 
 void Level::set(Tree track, bool silenced) {
+    const bool wasMuted = muted;
     muted = silenced || (bool) track["mute"];
     setMix(track["gain"], track["pan"]);
+    if (muted != wasMuted) {
+        ++revision.value;
+    }
 }
 
 void Level::setMix(float gainDb, float pan) {
@@ -24,6 +40,9 @@ void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
     for (int ch = 0; ch < 2; ++ch) {
         buffer.applyGain(ch, 0, buffer.getNumSamples(), scale[ch].load());
         peak[ch] = buffer.getMagnitude(ch, 0, buffer.getNumSamples());
+    }
+    if (spectrum && clock && clock->playing) {
+        spectrum->push(buffer, clock->sample, clock->reset, revision.value.load());
     }
 }
 

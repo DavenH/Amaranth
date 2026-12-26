@@ -549,6 +549,32 @@ TEST_CASE("Track colours respect overrides and pressing a clip keeps its add gho
     window.mouseUp(down);
 }
 
+TEST_CASE("Spectrum lanes reserve space without changing clips or session history", "[daw][ui][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    MessageManager::getInstance()->runDispatchLoopUntil(15);
+    Workspace window(session);
+    window.setSize(1488, 780);
+    const auto revision = session.revision();
+    auto toggle = [&](float y) {
+        auto click = pointer(window, { 92.f, y });
+        window.mouseMove(click);
+        REQUIRE(window.getTooltip().contains("spectrum"));
+        window.mouseDown(click);
+        window.mouseUp(click);
+    };
+    toggle(131.f);
+    window.mouseDoubleClick(pointer(window, { 280.f, 185.f }, 0, 2));
+    REQUIRE(session.revision() == revision);
+    toggle(167.f);
+    REQUIRE(session.revision() == revision);
+    window.mouseDoubleClick(pointer(window, { 280.f, 120.f }, 0, 2));
+    REQUIRE(session.revision() == revision + 1);
+}
+
 TEST_CASE("A lane plus appends four empty bars after its latest end and still allows marquee drags", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -715,6 +741,17 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     wheel(row, 0.f);
     wheel(row, -0.0001f, true);
     MessageManager::getInstance()->runDispatchLoopUntil(100);
+    REQUIRE(top() == "Channel 1");
+
+    MouseWheelDetails smooth {};
+    smooth.isSmooth = true;
+    smooth.deltaY = -24.f / 512.f;
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == "Channel 1");
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == "Channel 2");
+    smooth.deltaY = 48.f / 512.f;
+    window.mouseWheelMove(row, smooth);
     REQUIRE(top() == "Channel 1");
     auto button = [&](String name) -> IconButton& {
         for (auto* child : window.getChildren()) {

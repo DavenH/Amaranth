@@ -156,6 +156,8 @@ public:
      * - DivInvByN  => N/A
      */
     void forward(Buffer<float> src);
+    // Ordinary positive bins 1 through N/2 - 1. Excludes packed DC and Nyquist.
+    void forwardPower(Buffer<float> src, Buffer<float> power);
     RealFftSpectrum forwardReal(Buffer<float> src);
 
     /*

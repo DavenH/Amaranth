@@ -105,6 +105,7 @@ var Session::pluginCommand(const var& command) {
     const int index = command.getProperty("index", -1);
     if (op == "selectProgram" && isPositiveAndBelow(index, instance->getNumPrograms())) {
         instance->setCurrentProgram(index);
+        live->programChanged(id);
     } else if (op == "setParameter" && isPositiveAndBelow(index, parameters.size())
             && isPositiveAndNotGreaterThan((float) command.getProperty("value", -1), 1.f)) {
         auto* parameter = parameters[index];

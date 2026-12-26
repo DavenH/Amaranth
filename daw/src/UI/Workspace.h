@@ -11,6 +11,8 @@
 
 namespace Daw {
 
+class SpectrumLane;
+
 class Workspace final :
         public juce::Component
     ,   public juce::SettableTooltipClient
@@ -103,6 +105,9 @@ private:
     void layoutMixer();
     juce::Colour colour(Tree track) const;
     Tree selectedTrack() const;
+    Area spectrumBounds(int index) const;
+    Area clipRow(int index) const;
+    void updateSpectra();
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;
@@ -176,6 +181,12 @@ private:
         int height = 0;
     };
     std::vector<Lane> rows;
+    static constexpr int spectrumHeight = 72;
+    struct Spectrum {
+        int index = -1;
+        std::shared_ptr<SpectrumLane> view;
+    };
+    std::map<juce::String, Spectrum> spectra;
     Area nextClipBounds(int index) const;
     int lastFirstRow = 0;
     std::vector<std::pair<Tree, Area>> strips;

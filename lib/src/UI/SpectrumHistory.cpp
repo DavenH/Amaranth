@@ -1,0 +1,182 @@
+#include <stdexcept>
+
+#include "UI/SpectrumHistory.h"
+
+#include "Binary/Gradients.h"
+#include "UI/ColorGradient.h"
+
+namespace Amaranth {
+
+using namespace juce;
+
+struct SpectrumPalette {
+    std::array<PixelARGB, 512> current;
+    std::array<PixelARGB, 512> stale;
+};
+
+static const SpectrumPalette& burntAlum() {
+    static const auto pixels = [] {
+        const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
+        SpectrumPalette lut;
+        jassert(image.getWidth() == (int) lut.current.size());
+        for (int i = 0; i < (int) lut.current.size(); ++i) {
+            const float alpha = ColorGradient::squash((float) i / lut.current.size());
+            lut.current[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
+            lut.stale[i] = lut.current[i];
+            lut.stale[i].multiplyAlpha(0.4f);
+        }
+        return lut;
+    }();
+    return pixels;
+}
+
+SpectrumHistory::SpectrumHistory(const StreamingStft& stream, double rate, Settings config) :
+        settings     (config)
+    ,   hop          (stream.hopSize())
+    ,   centreOffset ((stream.windowSize() - hop) / 2) {
+    if (config.rows < 1 || config.columns < 1 || !(config.rangeDb > 0.f)
+            || !(config.lowHz > 0.f && config.lowHz < config.highHz && config.lowHz < rate / 2.)) {
+        throw std::invalid_argument("Invalid spectrum dimensions or frequency range");
+    }
+    levels.ensureSize(config.rows);
+    peak.resize(config.rows);
+    const int bins = stream.windowSize() / 2 - 1;
+    const double high = jmin<double>(config.highHz, rate / 2.);
+    auto bin = [&](int y) {
+        const double hz = config.lowHz * std::pow(high / config.lowHz, (double) y / config.rows);
+        return jlimit(0, bins, roundToInt(hz * stream.windowSize() / rate) - 1);
+    };
+    for (int y = config.rows; y > 0; --y) {
+        const int start = jmin(bins - 1, bin(y - 1));
+        bands.emplace_back(start, jmax(start + 1, bin(y)));
+    }
+}
+
+void SpectrumHistory::trimOverlap(int64 start, int64 end) {
+    auto it = timeline.lower_bound(start);
+    if (it != timeline.begin()) {
+        auto& left = *std::prev(it)->second;
+        left.end = jmin(left.end, start);
+    }
+    // Every existing interval is at most one hop long. Only the two edges can survive.
+    while (it != timeline.end() && it->first < end) {
+        auto column = it->second;
+        if (column->end > end) {
+            auto node = timeline.extract(it);
+            column->start = end;
+            node.key() = end;
+            timeline.insert(std::move(node));
+            break;
+        }
+        written.erase(column);
+        it = timeline.erase(it);
+    }
+}
+
+void SpectrumHistory::setCurrentRevision(uint64 revision) {
+    if (revision != currentRevision) {
+        currentRevision = revision;
+        dirty.clear();
+        dirty.add(raster.getBounds());
+    }
+}
+
+void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision) {
+    end -= centreOffset;
+    const int64 start = end - hop;
+    trimOverlap(start, end);
+    if ((int) written.size() == settings.columns) {
+        const auto& oldest = written.front();
+        invalidate(oldest.start, oldest.end);
+        timeline.erase(oldest.start);
+        written.pop_front();
+    }
+    written.push_back({ start, end, revision, std::vector<uint16>(settings.rows) });
+    timeline.emplace(start, std::prev(written.end()));
+    auto& column = written.back().levels;
+    for (int y = 0; y < settings.rows; ++y) {
+        const auto band = bands[y];
+        levels[y] = power.section(band.getStart(), band.getLength()).max();
+    }
+    levels.threshLT(1.e-20f).ln().mul(5110.f / (settings.rangeDb * 2.302585093f)).add(511.f);
+    for (int y = 0; y < settings.rows; ++y) {
+        column[y] = (uint16) (std::isfinite(levels[y]) ? jlimit(0.f, 511.f, levels[y]) : 0.f);
+    }
+    invalidate(start, end);
+}
+
+void SpectrumHistory::invalidate(int64 start, int64 end) {
+    if (raster.isNull()) {
+        return;
+    }
+    const double left = jlimit(0., (double) raster.getWidth(), (start - origin) / scale);
+    const double right = jlimit(0., (double) raster.getWidth(), (end - origin) / scale);
+    const int x = (int) std::floor(left);
+    dirty.add({ x, 0, (int) std::ceil(right) - x, settings.rows });
+}
+
+void SpectrumHistory::releaseImage() {
+    raster = {};
+    dirty.clear();
+}
+
+RectangleList<int> SpectrumHistory::update(double firstSample, double samplesPerPixel, int width) {
+    RectangleList<int> changes;
+    if (width <= 0 || samplesPerPixel <= 0.) {
+        return changes;
+    }
+    if (width != raster.getWidth() || origin != firstSample || scale != samplesPerPixel) {
+        if (width != raster.getWidth()) {
+            raster = Image(Image::ARGB, width, settings.rows, true, SoftwareImageType());
+        }
+        origin = firstSample;
+        scale = samplesPerPixel;
+        dirty.clear();
+        changes.add(raster.getBounds());
+    } else {
+        changes.swapWith(dirty);
+    }
+    for (auto area : changes) {
+        render(area);
+    }
+    return changes;
+}
+
+void SpectrumHistory::render(Rectangle<int> area) {
+    const auto& palette = burntAlum();
+    Image::BitmapData pixels(raster, Image::BitmapData::writeOnly);
+    auto first = timeline.lower_bound((int64) std::floor(origin + area.getX() * scale));
+    if (first != timeline.begin()) {
+        --first;
+    }
+    for (int x = area.getX(); x < area.getRight(); ++x) {
+        const double left = origin + x * scale;
+        const double right = origin + (x + 1) * scale;
+        while (first != timeline.end() && first->second->end <= left) {
+            ++first;
+        }
+        // At coarse zoom a fresh hop supersedes stale peaks in the same pixel.
+        bool fresh = false;
+        std::fill(peak.begin(), peak.end(), 0);
+        for (auto it = first; it != timeline.end() && it->first < right; ++it) {
+            const bool current = it->second->revision == currentRevision;
+            if (fresh && !current) {
+                continue;
+            }
+            if (current && !fresh && it != first) {
+                std::fill(peak.begin(), peak.end(), 0);
+            }
+            fresh |= current;
+            const auto& column = it->second->levels;
+            for (int y = 0; y < settings.rows; ++y) {
+                peak[y] = jmax(peak[y], column[y]);
+            }
+        }
+        const auto& colours = fresh ? palette.current : palette.stale;
+        for (int y = 0; y < settings.rows; ++y) {
+            *reinterpret_cast<PixelARGB*>(pixels.getPixelPointer(x, y)) = colours[peak[y]];
+        }
+    }
+}
+
+}

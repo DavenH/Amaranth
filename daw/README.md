@@ -90,6 +90,18 @@ their saved pan values. The mixer icon shows up to three channels beside
 the master. Use the arrows or scroll horizontally or vertically to see other
 channels. Shift-scroll to reach more inserts.
 
+Click the vertical bars beside a track’s instrument button to show its live
+spectrum below the clips. The display follows post-fader stereo power and
+keeps peaks visible when zoomed out. Every enabled lane keeps recording during
+playback, even when scrolled out of view. Stop freezes the display. Replaying a
+section replaces just that section, including silence. After a note, automation or mix edit, older audio
+on the affected track dims until you replay it. The same applies to plugin
+edits reported to Strata. Renaming or recoloring a track keeps its brightness.
+Each lane retains up to about 87 seconds at 48 kHz. Turning the lane off clears
+its history. Spectrum visibility is local to the window.
+
+![Bass spectrum after an edit, with the replayed section at full brightness](images/channel-spectrum.png)
+
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle
 velocity and controller lanes independently. Selecting an automation clip
