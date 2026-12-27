@@ -89,8 +89,11 @@ private:
     void remember(const juce::File& file);
     void save();
     void newProjectPrompt();
+    bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);
+    bool arrangementNavigation(const juce::KeyPress& key);
+    void seekTimeline(double beat);
     void stepTrack(int direction);
-    void clipboardAction(int key);
+    void clipboardAction(int key, bool editing);
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
     void automate(Tree track, Area button);

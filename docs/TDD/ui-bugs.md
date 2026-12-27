@@ -1586,7 +1586,9 @@ pointer cleared at TestAutomationFit.cpp:140 in the selection section.
 The full suite passed on rerun. No interactive repro confirmed.
 The same temporary peer lost Apply at TestAutomationFit.cpp:181 with seed
 468165814 while a separate Strata launch overlapped the test run. The
-sequential rerun passed.
+sequential rerun passed. Seed 2466607226 reproduced the selection failure
+at line 181 during a standalone build. The isolated test and full suite
+both passed on rerun.
 
 ### Synthetic macOS touch events
 

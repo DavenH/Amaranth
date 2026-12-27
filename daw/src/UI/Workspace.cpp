@@ -77,7 +77,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     };
     undo.onClick = [this] { simple("undo"); };
     redo.onClick = [this] { simple("redo"); };
-    home.onClick = [this] { send(object({ { "type", "seek" }, { "beat", 0 } })); };
+    home.onClick = [this] { seekTimeline(0.); };
     play.onClick = [this] { togglePlay(); };
     stop.onClick = [this] {
         simple("stop");
@@ -115,6 +115,9 @@ Workspace::Workspace(Session& owner, File recentStore) :
     focus.onClick = [this] {
         mode = mode == Mode::Roll ? Mode::Dock : Mode::Roll;
         resized();
+        if (mode == Mode::Roll && roll && roll->isShowing()) {
+            roll->grabKeyboardFocus();
+        }
     };
     addAndMakeVisible(tempo);
     tempo.setFont(FontOptions(15.f));

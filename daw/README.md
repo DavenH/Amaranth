@@ -298,14 +298,18 @@ clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 | Left / Right, Up / Down in arrangement | Seek by bar, select adjacent track |
 | Shift Left / Right in arrangement | Move selected clip by one sixteenth |
 | Arrows on notes | Move by a sixteenth or semitone. Shift-Left/Right moves by a beat |
-| Shift-Up/Down in piano roll | Transpose selected notes or the entire clip by a semitone |
-| Command-Up/Down in piano roll | Transpose selected notes or the entire clip by an octave |
-| Command-A in piano roll | Select all notes |
+| Shift-Up/Down | Transpose selected notes or the entire clip by a semitone |
+| Command-Up/Down | Transpose selected notes or the entire clip by an octave |
+| Command-A | Select all notes and focus the piano roll |
 | Command-C, X, V, D | Copy, cut, paste at playhead, duplicate clips or notes |
 | Command-U in arrangement | Make the selected clip unique |
 | Backspace or Delete | Delete the focused selection |
 | Command-E, T, R | Split at playhead, add track, render |
 | Command-Z, Shift-Command-Z | Undo, redo |
+
+Select all and transpose work from the arrangement whenever a MIDI clip is
+visible in the piano roll. Enter returns to the start of the project even
+while editing notes. Playback continues if it was already running.
 
 ### Happy Arp demo
 

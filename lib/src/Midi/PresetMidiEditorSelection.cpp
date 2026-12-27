@@ -183,8 +183,11 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         repaint();
         return true;
     }
-    if (key == KeyPress::backspaceKey && (selectedControl >= 0 || !selectedNotes.empty())) {
-        return keyPressed(KeyPress(KeyPress::deleteKey));
+    if (key == KeyPress::backspaceKey) {
+        if (selectedControl >= 0 || !selectedNotes.empty()) {
+            return keyPressed(KeyPress(KeyPress::deleteKey));
+        }
+        return true;
     }
     if (command && code == 'D') {
         if (selectedNotes.empty()) {

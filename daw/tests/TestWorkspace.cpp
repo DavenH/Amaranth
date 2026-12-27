@@ -485,6 +485,55 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
     REQUIRE(locate(session.project(), "clip-a").isValid());
 }
 
+TEST_CASE("Workspace routes note shortcuts and Return through the focused component", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    const auto note = object({ { "beat", 1. }, { "duration", 0.5 }, { "pitch", 60 } });
+    session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 8 }, { "lengthBeats", 4 }, { "notes", Array<var> { note } } }));
+    const auto clip = locate(session.project(), "riff");
+    REQUIRE(clip.isValid());
+
+    Workspace window(session);
+    window.addToDesktop(ComponentPeer::windowIsTemporary);
+    window.setTopLeftPosition(-2000, -2000);
+    window.setVisible(true);
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    window.grabKeyboardFocus();
+    auto press = [&](int code, int modifiers = 0) {
+        CAPTURE(code, modifiers);
+        REQUIRE(window.getPeer()->handleKeyPress(KeyPress(code, modifiers, 0)));
+    };
+    REQUIRE(window.hasKeyboardFocus(false));
+    press(KeyPress::upKey, ModifierKeys::commandModifier);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 72);
+    press(KeyPress::downKey, ModifierKeys::shiftModifier);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 71);
+    press('B');
+    press(KeyPress::upKey, ModifierKeys::commandModifier);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 71);
+    press(KeyPress::escapeKey);
+    REQUIRE(window.hasKeyboardFocus(false));
+    press('A', ModifierKeys::commandModifier);
+    REQUIRE(dynamic_cast<Amaranth::PresetMidiEditor*>(Component::getCurrentlyFocusedComponent()));
+    press(KeyPress::upKey);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 72);
+
+    session.audio().seek(10., true);
+    press(KeyPress::returnKey);
+    REQUIRE(session.audio().position.load() == 0.);
+    REQUIRE(session.playRequested());
+    press(KeyPress::deleteKey);
+    press(KeyPress::deleteKey);
+    press(KeyPress::backspaceKey);
+    REQUIRE(session.audio().position.load() == 0.);
+    REQUIRE(clip["notes"].size() == 0);
+    REQUIRE(locate(session.project(), "riff").isValid());
+}
+
 TEST_CASE("Arrangement duplicate links clips and Make Unique detaches the selection", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
