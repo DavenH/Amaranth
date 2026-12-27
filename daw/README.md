@@ -64,6 +64,26 @@ Source offsets and durations use integer frames at the file's native rate.
 {"id":6,"command":{"type":"setAudioClip","clipId":"hit","gain":-3,"rootNote":48,"offsetFrames":0,"durationFrames":2400}}
 ```
 
+## Sample browser
+
+Press **B** or click **Samples** beside **+ Track** to open the browser below
+the arrangement. On macOS, Strata starts with FL Studio’s Packs folder if
+available. **Choose folder** switches libraries and **Refresh** rescans the
+current folder. The folder and favorites are saved locally. **In project**
+lists recordings in use, including those outside the library.
+
+- Press **/** to search file and folder names. Return in the search field
+  moves to the results and previews the selection.
+- Click a result or use the arrow keys to audition. **Auto off** disables
+  automatic playback. **Space** previews or stops while the results have focus.
+  The preview level is independent of the master and starts at −12 dB.
+  Preview audio stays out of renders.
+- Click the waveform to listen from that point or drag across it to mark a
+  range. Click again to clear the range.
+- Drag the sample row onto the timeline to place the whole file or marked
+  range on a quarter-beat grid. **Return** in the results inserts at the
+  playhead. Press **Esc** to close the browser and stop previewing.
+
 ## Audio clips
 
 Drop a WAV or AIFF file onto the arrangement or choose **Import audio** in the

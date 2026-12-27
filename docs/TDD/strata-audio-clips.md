@@ -60,3 +60,15 @@ Mix one prepared audition after live graph processing, independently of
 master gain, transport, undo and export. Drop through the same transaction as
 file imports. Support a source range without copying samples. Verify keyboard
 routing, cancellation, folder changes, preview isolation, and exact placement.
+
+### Browser verification
+
+The browser tests exercise recursive folder scopes, natural sorting, saved
+favorites, project files, search, keyboard selection, range insertion,
+snapped placement and undo. The device callback test checks sample boundaries,
+mono expansion, stop and separation from the render path.
+
+With the installed FL Studio 2026 Packs library, the release app indexed
+3,150 files and found 11 results for 909. Checked Fold and Mesa including
+980 × 660. A quiet audition of FX Holo Drone advanced the preview cursor
+with the transport at beat zero. Closing the browser stopped the cue.

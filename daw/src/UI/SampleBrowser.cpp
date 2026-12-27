@@ -1,0 +1,369 @@
+#include "UI/SampleBrowser.h"
+
+namespace Daw {
+
+using namespace juce;
+
+SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
+        session(owner)
+    ,   library(settings) {
+    setOpaque(true);
+    setWantsKeyboardFocus(true);
+    for (auto* button : std::initializer_list<TextButton*> { &choose, &rescan, &dismiss, &star, &automatic, &add, &listen }) {
+        addAndMakeVisible(button);
+        button->setMouseClickGrabsKeyboardFocus(false);
+        button->setWantsKeyboardFocus(false);
+    }
+    for (auto* list : { &locations, &results }) {
+        addAndMakeVisible(list);
+        list->setRowHeight(27);
+        list->setOutlineThickness(0);
+        list->getViewport()->setScrollBarThickness(9);
+    }
+    addAndMakeVisible(search);
+    search.setFont(FontOptions(15.f));
+    search.onTextChange = [this] { filter(); };
+    search.onEscapeKey = [this] {
+        search.clear();
+        if (isShowing()) {
+            results.grabKeyboardFocus();
+        }
+    };
+    search.onReturnKey = [this] {
+        if (isShowing()) {
+            results.grabKeyboardFocus();
+        }
+        play(0);
+    };
+    addAndMakeVisible(level);
+    level.setName("Preview level");
+    level.setSliderStyle(Slider::LinearHorizontal);
+    level.setTextBoxStyle(Slider::TextBoxRight, true, 56, 22);
+    level.setTextValueSuffix(" dB");
+    level.setRange(-60, 0, 1);
+    level.setValue(-12, dontSendNotification);
+    level.setDoubleClickReturnValue(true, -12);
+    level.onValueChange = [this] { session.audition.setGain((float) level.getValue()); };
+    listen.onClick = [this] { toggle(); };
+    listen.setTooltip("Preview or stop (Space)");
+    automatic.setTooltip("Automatically preview selected samples and ranges");
+    automatic.setClickingTogglesState(true);
+    automatic.setToggleState(true, dontSendNotification);
+    automatic.onClick = [this] {
+        if (!automatic.getToggleState()) {
+            stop();
+        }
+        updateButtons();
+    };
+    star.onClick = [this] {
+        library.favorite(selected);
+        if (locations.getSelectedRow() == 1) {
+            filter();
+        }
+        updateButtons();
+        results.repaint();
+    };
+    add.onClick = [this] { returnKeyPressed(results.getSelectedRow()); };
+    choose.onClick = [this] { chooseFolder(); };
+    rescan.onClick = [this] { scan(library.root()); };
+    dismiss.onClick = [this] { close(); };
+    library.updateProject(session.project());
+    locations.selectRow(0);
+    updateButtons();
+}
+
+SampleBrowser::~SampleBrowser() {
+    stopTimer();
+    stop();
+    decoded.reset();
+    results.setModel(nullptr);
+    locations.setModel(nullptr);
+}
+
+void SampleBrowser::visibilityChanged() {
+    if (isVisible()) {
+        startTimerHz(50);
+        updateProject();
+    } else {
+        stopTimer();
+        stop();
+    }
+}
+
+void SampleBrowser::updateProject() {
+    if (library.updateProject(session.project()) && locations.getSelectedRow() == 2) {
+        filter();
+    }
+}
+
+void SampleBrowser::chooseFolder() {
+    chooser = std::make_unique<FileChooser>("Sample folder", library.root());
+    chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories,
+            [safe = SafePointer<SampleBrowser>(this)](const FileChooser& dialog) {
+                if (safe && dialog.getResult().isDirectory()) {
+                    safe->scan(dialog.getResult());
+                }
+            });
+}
+
+void SampleBrowser::scan(const File& folder) {
+    library.scan(folder);
+    search.setText({}, false);
+    locations.updateContent();
+    locations.selectRow(0);
+    filter();
+}
+
+void SampleBrowser::filter() {
+    const ScopedValueSetter<bool> guard(filtering, true);
+    library.filter(locations.getSelectedRow(), search.getText());
+    results.updateContent();
+    int row = getNumRows() > 0 ? 0 : -1;
+    for (int i = 0; i < getNumRows(); ++i) {
+        if (library.files()[i].file == selected) {
+            row = i;
+            break;
+        }
+    }
+    if (row < 0) {
+        results.deselectAllRows();
+    } else {
+        results.selectRow(row);
+    }
+    select(row, false);
+    repaint();
+}
+
+int SampleBrowser::Folders::getNumRows() {
+    return 3 + owner.library.folders().size();
+}
+
+void SampleBrowser::Folders::selectedRowsChanged(int row) {
+    if (row >= 0) {
+        owner.filter();
+    }
+}
+
+int SampleBrowser::getNumRows() {
+    return (int) library.files().size();
+}
+
+void SampleBrowser::selectedRowsChanged(int row) {
+    if (!filtering) {
+        select(row, automatic.getToggleState());
+    }
+}
+
+void SampleBrowser::listBoxItemClicked(int row, const MouseEvent&) {
+    if (automatic.getToggleState() && row == results.getSelectedRow()) {
+        play(region.getStart());
+    }
+}
+
+void SampleBrowser::select(int row, bool audition) {
+    const File file = isPositiveAndBelow(row, getNumRows()) ? library.files()[row].file : File();
+    if (file == selected) {
+        return;
+    }
+    stop();
+    selected = file;
+    anchor = -1;
+    lastCursor = -1;
+    listen.show(Icon::Play);
+    region = {};
+    error.clear();
+    preview.setSource({});
+    decoded.reset();
+    if (selected != File()) {
+        pendingFrame = audition ? 0 : -1;
+        load();
+    }
+    updateButtons();
+    repaint(inspector);
+    repaint(getLocalBounds().removeFromBottom(28));
+}
+
+void SampleBrowser::load(AudioAsset::Ptr existing) {
+    published = false;
+    decoded = std::make_shared<Decode>();
+    decoded->rate = session.audio().sampleRate();
+    decoder.addJob([file = selected, existing, work = std::weak_ptr<Decode>(decoded)] {
+        if (work.expired()) {
+            return;
+        }
+        auto asset = existing ? existing : AudioAsset::read(file);
+        if (auto target = work.lock()) {
+            if (asset) {
+                target->output = asset->atRate(target->rate);
+                target->source = asset;
+            }
+            target->ready = true;
+        }
+    });
+}
+
+AudioAsset::Ptr SampleBrowser::source() const {
+    return decoded && published ? decoded->source : nullptr;
+}
+
+void SampleBrowser::timerCallback() {
+    if (library.publish()) {
+        locations.updateContent();
+        filter();
+    }
+    if (decoded && decoded->ready && !published) {
+        published = true;
+        if (auto asset = source()) {
+            preview.setSource(asset);
+            if (pendingFrame >= 0) {
+                play(pendingFrame);
+            }
+        } else {
+            pendingFrame = -1;
+            error = "Cannot read this recording";
+        }
+        updateButtons();
+        repaint(inspector);
+    }
+    const int cursor = session.audition.position();
+    if (preview.updated() || lastCursor != cursor) {
+        if ((lastCursor < 0) != (cursor < 0)) {
+            listen.show(cursor < 0 ? Icon::Play : Icon::Stop);
+        }
+        lastCursor = cursor;
+        repaint(waveform);
+    }
+}
+
+void SampleBrowser::stop() {
+    pendingFrame = -1;
+    session.audition.stop();
+}
+
+void SampleBrowser::play(int frame) {
+    if (!decoded) {
+        return;
+    }
+    if (!published) {
+        pendingFrame = frame;
+        return;
+    }
+    const auto asset = source();
+    if (!asset) {
+        return;
+    }
+    pendingFrame = -1;
+    error = session.startDevice();
+    if (error.isNotEmpty()) {
+        repaint(inspector);
+        return;
+    }
+    if (decoded->rate != session.audio().sampleRate()) {
+        pendingFrame = frame;
+        load(asset);
+        updateButtons();
+        return;
+    }
+    const double ratio = decoded->rate / asset->rate;
+    const int end = region.isEmpty() ? decoded->output->getNumSamples() : roundToInt(region.getEnd() * ratio);
+    session.audition.start(decoded->output, decoded->rate, { roundToInt(frame * ratio), end });
+}
+
+void SampleBrowser::toggle() {
+    if (pendingFrame >= 0 || session.audition.position() >= 0) {
+        stop();
+    } else {
+        play(region.getStart());
+    }
+}
+
+void SampleBrowser::updateButtons() {
+    const bool ready = source() != nullptr;
+    add.setEnabled(ready);
+    add.setButtonText(region.isEmpty() ? "Insert at playhead" : "Insert selection");
+    listen.setEnabled(ready);
+    rescan.setEnabled(library.root() != File());
+    star.setEnabled(selected != File());
+    const bool saved = library.starred(selected);
+    star.setToggleState(saved, dontSendNotification);
+    star.setButtonText(saved ? "Starred" : "Favorite");
+    automatic.setButtonText(automatic.getToggleState() ? "Auto on" : "Auto off");
+}
+
+bool SampleBrowser::keyPressed(const KeyPress& key) {
+    if (key == KeyPress::escapeKey) {
+        close();
+    } else if (key == KeyPress::spaceKey) {
+        toggle();
+    } else if (key.getTextCharacter() == '/' || (key.getModifiers().isCommandDown() && key.getKeyCode() == 'F')) {
+        search.grabKeyboardFocus();
+        search.selectAll();
+    } else if (key == KeyPress::downKey || key == KeyPress::upKey) {
+        if (isShowing()) {
+            results.grabKeyboardFocus();
+        }
+        results.keyPressed(key);
+    } else if (key == KeyPress::returnKey && !locations.hasKeyboardFocus(true)) {
+        returnKeyPressed(results.getSelectedRow());
+    } else if (key == KeyPress::backspaceKey || key == KeyPress::deleteKey) {
+        return true;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void SampleBrowser::returnKeyPressed(int row) {
+    if (isPositiveAndBelow(row, getNumRows()) && source() && insert) {
+        stop();
+        insert(selected, region);
+    }
+}
+
+var SampleBrowser::getDragSourceDescription(const SparseSet<int>& rows) {
+    if (rows.size() != 1 || !isPositiveAndBelow(rows[0], getNumRows())) {
+        return {};
+    }
+    stop();
+    const auto file = library.files()[rows[0]].file;
+    const auto range = file == selected ? region : Range<int>();
+    const auto asset = file == selected ? source() : nullptr;
+    double seconds = 0.;
+    if (asset) {
+        seconds = (range.isEmpty() ? asset->samples->getNumSamples() : range.getLength()) / asset->rate;
+    }
+    return object({ { "sample", file.getFullPathName() }, { "offset", range.getStart() },
+            { "end", range.getEnd() }, { "seconds", seconds } });
+}
+
+int SampleBrowser::frameAt(int x) const {
+    const auto count = source()->samples->getNumSamples();
+    return jlimit(0, count, roundToInt(count * (double) (x - waveform.getX()) / waveform.getWidth()));
+}
+
+void SampleBrowser::mouseDown(const MouseEvent& e) {
+    if (waveform.contains(e.getPosition()) && source()) {
+        stop();
+        anchor = frameAt(e.x);
+        region = {};
+        updateButtons();
+        repaint(inspector);
+    }
+}
+
+void SampleBrowser::mouseDrag(const MouseEvent& e) {
+    if (anchor >= 0 && source() && e.mouseWasDraggedSinceMouseDown()) {
+        region = Range<int>::between(anchor, frameAt(e.x));
+        updateButtons();
+        repaint(inspector);
+    }
+}
+
+void SampleBrowser::mouseUp(const MouseEvent&) {
+    if (anchor >= 0 && source() && (region.isEmpty() || automatic.getToggleState())) {
+        play(region.isEmpty() ? anchor : region.getStart());
+    }
+    anchor = -1;
+}
+
+}

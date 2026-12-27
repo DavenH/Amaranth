@@ -32,7 +32,7 @@ void Workspace::stepTrack(int direction) {
 
 void Workspace::shortcuts() {
     showReport("Keyboard shortcuts",
-            "Space   Play or pause      Enter   Return to start\n"
+            "B   Sample browser      Space   Play or pause      Enter   Return to start\n"
             "X   XY pad      R   Arm automation      Esc   Cancel take\n"
             "L   Loop      M   Mute      S   Solo      F   Expand or restore\n"
             "Tab   Switch between arrangement and piano roll\n"
@@ -108,6 +108,14 @@ bool Workspace::keyPressed(const KeyPress& key) {
     const auto code = key.getKeyCode();
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) code);
     const bool editing = roll && roll->hasKeyboardFocus(true);
+    if (!cmd && letter == 'B' && !tempo.hasKeyboardFocus(false)) {
+        toggleSamples();
+        return true;
+    }
+    if (samples.getToggleState() && key == KeyPress::escapeKey) {
+        toggleSamples();
+        return true;
+    }
     if (key == KeyPress::escapeKey && pad.touching()) {
         pad.cancel();
         return true;
@@ -161,7 +169,7 @@ bool Workspace::keyPressed(const KeyPress& key) {
         }
     } else if (!cmd && letter == 'L') {
         toggleLoop();
-    } else if (!cmd && letter == 'F' && (roll || pad.isVisible())) {
+    } else if (!cmd && letter == 'F' && !samples.getToggleState() && (roll || pad.isVisible())) {
         focus.triggerClick();
     } else if (!cmd && (letter == 'M' || letter == 'S') && selectedTrack().isValid()) {
         const String property = letter == 'M' ? "mute" : "solo";

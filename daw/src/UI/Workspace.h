@@ -14,6 +14,7 @@
 
 namespace Daw {
 
+class SampleBrowser;
 class SpectrumLane;
 
 class Workspace final :
@@ -21,6 +22,8 @@ class Workspace final :
     ,   public juce::SettableTooltipClient
     ,   private juce::Timer
     ,   private juce::AsyncUpdater
+    ,   public juce::DragAndDropContainer
+    ,   public juce::DragAndDropTarget
     ,   public juce::FileDragAndDropTarget {
 public:
     explicit Workspace(Session& owner, juce::File recentStore = {});
@@ -43,6 +46,10 @@ public:
     void mouseMagnify(const juce::MouseEvent&, float factor) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    bool isInterestedInDragSource(const SourceDetails&) override;
+    void itemDragMove(const SourceDetails&) override;
+    void itemDragExit(const SourceDetails&) override;
+    void itemDropped(const SourceDetails&) override;
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
 
@@ -157,7 +164,9 @@ private:
     bool snapshot(const juce::File& path);
 
     void audioProperties(Tree clip);
-    void audioDrop(const juce::File& file, int x, int y);
+    void toggleSamples();
+    void audioDrop(const juce::File& file, int x, int y, juce::Range<int> range = {});
+    Area sampleTarget;
     void paintAudioDetail(juce::Graphics& g);
     AudioPreview waveforms;
     Session& session;
@@ -279,6 +288,8 @@ private:
     Style style;
     juce::TooltipWindow tooltips { this, 0 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
+    juce::TextButton samples { "Samples" };
+    std::unique_ptr<SampleBrowser> browser;
     IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };

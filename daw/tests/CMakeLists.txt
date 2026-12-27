@@ -24,6 +24,9 @@ add_executable(AmaranthDaw_tests
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp
     ../src/Commands/Inspection.cpp
+    ../src/UI/SampleLibrary.cpp
+    ../src/UI/SampleBrowser.cpp
+    ../src/UI/SampleBrowserView.cpp
     ../src/UI/AudioPreview.cpp
     ../src/UI/AudioEditing.cpp
     ../src/UI/ClipSelection.cpp

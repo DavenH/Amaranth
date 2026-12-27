@@ -7,6 +7,9 @@ namespace Daw {
 class AudioPreview {
 public:
     void refresh(Tree project);
+    void setSource(AudioAsset::Ptr source);
+    void paint(juce::Graphics& g, AudioAsset::Ptr asset, juce::Rectangle<int> area, juce::Colour tint,
+            double offset, double framesPerPoint, float gain);
     void beginPaint() { previousPaint = serial; }
     juce::Rectangle<int> row(Tree clip, juce::Rectangle<int> track) const;
     void paint(juce::Graphics& g, Tree clip, juce::Rectangle<int> area, juce::Colour tint,
@@ -40,6 +43,7 @@ private:
     };
 
     using Key = std::tuple<juce::Uuid, double, int, int, float>;
+    std::shared_ptr<Peaks> prepare(AudioAsset::Ptr source);
     void partition(Tree track);
     std::shared_ptr<Tile> tile(const Key& key, AudioAsset::Ptr asset, bool detailed);
     static juce::Image raster(const Key& key, AudioAsset::Ptr asset, const Peaks* peaks);

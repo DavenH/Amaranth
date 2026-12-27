@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Project/AudioAsset.h"
+#include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
 
 namespace {
@@ -82,6 +83,133 @@ TEST_CASE_METHOD(AudioFixture, "Sample audition stays independent of transport, 
     REQUIRE(session.revision() == version);
     REQUIRE_FALSE(session.dirty());
     REQUIRE(session.audio().position.load() == 0.);
+}
+
+struct SamplePack {
+    TemporaryFile temp;
+    File root = temp.getFile();
+    File recent = root.getChildFile("recent.txt");
+    File settings = recent.withFileExtension("samples");
+    File kit = root.getChildFile("Packs/Kit");
+    File kick = kit.getChildFile("Kick 2.wav");
+
+    void populate(const File& wav) {
+        REQUIRE(kit.createDirectory().wasOk());
+        REQUIRE(wav.copyFileTo(kick));
+        REQUIRE(wav.copyFileTo(kit.getChildFile("Kick 10.wav")));
+        REQUIRE(wav.copyFileTo(root.getChildFile("Bed.wav")));
+        REQUIRE(settings.replaceWithText(JSON::toString(object({ { "folder", root.getFullPathName() } }))));
+    }
+
+    ~SamplePack() { root.deleteRecursively(); }
+};
+
+TEST_CASE_METHOD(AudioFixture, "Sample scopes follow folders, favorites and project membership", "[daw][browser]") {
+    write();
+    SamplePack pack;
+    pack.populate(source.getFile());
+    {
+        SampleLibrary library(pack.settings);
+        for (int i = 0; i < 200 && !library.publish(); ++i) {
+            Thread::sleep(5);
+        }
+        REQUIRE_FALSE(library.scanning());
+        library.filter(0, "KiCK kit");
+        REQUIRE(library.files().size() == 2);
+        REQUIRE(library.files().front().file == pack.kick);
+        library.filter(3, {});
+        REQUIRE(library.files().size() == 2);
+        library.favorite(pack.kick);
+        library.scan(pack.root);
+        library.scan(pack.kit);
+    }
+    SampleLibrary restored(pack.settings);
+    REQUIRE(restored.root() == pack.kit);
+    restored.filter(1, {});
+    REQUIRE(restored.files().size() == 1);
+    REQUIRE(restored.files().front().file == pack.kick);
+    add();
+    REQUIRE(restored.updateProject(session.project()));
+    restored.filter(2, {});
+    REQUIRE(restored.files().size() == 1);
+    REQUIRE(restored.files().front().file == source.getFile());
+}
+
+TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop and keyboard", "[daw][browser][ui]") {
+    write();
+    SamplePack pack;
+    pack.populate(source.getFile());
+    Workspace view(session, pack.recent);
+    REQUIRE(view.keyPressed(KeyPress('B')));
+    SampleBrowser* browser = nullptr;
+    for (auto* child : view.getChildren()) {
+        if (auto* panel = dynamic_cast<SampleBrowser*>(child)) {
+            browser = panel;
+        }
+    }
+    REQUIRE(browser);
+    ListBox* results = nullptr;
+    TextEditor* search = nullptr;
+    TextButton* insert = nullptr;
+    for (auto* control : browser->getChildren()) {
+        if (control->getName() == "Sample results") {
+            results = dynamic_cast<ListBox*>(control);
+        }
+        if (auto* field = dynamic_cast<TextEditor*>(control)) {
+            search = field;
+        }
+        if (auto* button = dynamic_cast<TextButton*>(control)) {
+            if (button->getButtonText() == "Auto on") {
+                button->setToggleState(false, sendNotificationSync);
+            } else if (button->getButtonText() == "Insert at playhead") {
+                insert = button;
+            }
+        }
+    }
+    REQUIRE(results);
+    REQUIRE(search);
+    REQUIRE(insert);
+    auto waitForRows = [&](int count) {
+        for (int i = 0; i < 200 && (!insert->isEnabled() || results->getModel()->getNumRows() != count); ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        REQUIRE(insert->isEnabled());
+        REQUIRE(results->getModel()->getNumRows() == count);
+    };
+    waitForRows(3);
+    REQUIRE(session.audition.position() == -1);
+    search->setText("kit");
+    waitForRows(2);
+    REQUIRE(browser->keyPressed(KeyPress(KeyPress::downKey)));
+    REQUIRE(results->getSelectedRow() == 1);
+    waitForRows(2);
+    auto now = Time::getCurrentTime();
+    Point<float> point(1051.f, 150.f);
+    MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+            1.f, 0.f, 0.f, 0.f, 0.f, browser, browser, now, point, now, 1, true);
+    browser->mouseDown(event);
+    auto end = event.withNewPosition(Point<float>(1270.f, 150.f));
+    browser->mouseDrag(end);
+    browser->mouseUp(end);
+    REQUIRE(session.audition.position() == -1);
+    auto data = results->getModel()->getDragSourceDescription(results->getSelectedRows());
+    DragAndDropTarget::SourceDetails drop(data, results, { 403, 150 });
+    REQUIRE(view.isInterestedInDragSource(drop));
+    view.itemDragMove(drop);
+    view.itemDropped(drop);
+    auto clip = locate(session.project(), session.selection());
+    REQUIRE(clip["audioPath"].toString() == pack.kit.getChildFile("Kick 10.wav").getFullPathName());
+    REQUIRE((double) clip["startBeat"] == 4.);
+    REQUIRE((int) clip["offsetFrames"] == roundToInt(48000. * 110 / 438));
+    REQUIRE((int) clip["durationFrames"] == 24000);
+    run(object({ { "type", "undo" } }));
+    REQUIRE_FALSE(clip.isAChildOf(session.project()));
+    REQUIRE(results->keyPressed(KeyPress(KeyPress::returnKey)));
+    clip = locate(session.project(), session.selection());
+    REQUIRE((double) clip["startBeat"] == 0.);
+    REQUIRE((int) clip["durationFrames"] == 24000);
+    REQUIRE(browser->keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE_FALSE(browser->isVisible());
 }
 
 struct Latency {

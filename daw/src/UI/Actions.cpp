@@ -126,6 +126,7 @@ PopupMenu Workspace::fileMenu() {
     items.addItem("Save", [this] { save(); });
     items.addItem("Save as...", [this] { choose("saveProject"); });
     items.addSeparator();
+    items.addItem("Sample browser", true, samples.getToggleState(), [this] { toggleSamples(); });
     items.addItem("Import audio...", [this] { choose("createAudioClip"); });
     items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
   #if JUCE_MAC

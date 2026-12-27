@@ -1,3 +1,4 @@
+#include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
 
 namespace Daw {
@@ -87,6 +88,9 @@ void Workspace::applyTheme(bool light) {
     tempo.applyFontToAllText(tempo.getFont());
     render.setColour(TextButton::buttonColourId, palette.areaSelection);
     play.setColour(TextButton::textColourOffId, palette.copper);
+    if (browser) {
+        browser->setTheme(palette);
+    }
     idleRoll.setPalette(palette);
     pad.setTheme(palette);
     recorder.setTheme(palette);

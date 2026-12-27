@@ -77,6 +77,26 @@ void AudioPreview::Peaks::build(AudioAsset::Ptr source) {
     ready = true;
 }
 
+std::shared_ptr<AudioPreview::Peaks> AudioPreview::prepare(AudioAsset::Ptr source) {
+    if (auto it = summaries.find(source->id); it != summaries.end()) {
+        return it->second;
+    }
+    auto peaks = std::make_shared<Peaks>();
+    workers.addJob([this, peaks, source] {
+        peaks->build(source);
+        changed = true;
+    });
+    return peaks;
+}
+
+void AudioPreview::setSource(AudioAsset::Ptr source) {
+    summaries.clear();
+    tiles.clear();
+    if (source) {
+        summaries[source->id] = prepare(source);
+    }
+}
+
 void AudioPreview::refresh(Tree project) {
     bands.clear();
     decltype(summaries) current;
@@ -90,16 +110,7 @@ void AudioPreview::refresh(Tree project) {
             if (!source || current.count(source->id)) {
                 continue;
             }
-            auto& peaks = current[source->id];
-            if (auto it = summaries.find(source->id); it != summaries.end()) {
-                peaks = it->second;
-            } else {
-                peaks = std::make_shared<Peaks>();
-                workers.addJob([this, peaks, source] {
-                    peaks->build(source);
-                    changed = true;
-                });
-            }
+            current[source->id] = prepare(source);
         }
     }
     summaries.swap(current);
@@ -224,7 +235,11 @@ const Image& AudioPreview::Tile::image(Colour tint) {
 
 void AudioPreview::paint(Graphics& g, Tree clip, Rectangle<int> area, Colour tint,
         double offset, double framesPerPoint) {
-    const auto asset = AudioAsset::from(clip);
+    paint(g, AudioAsset::from(clip), area, tint, offset, framesPerPoint, Decibels::decibelsToGain((float) clip["gain"]));
+}
+
+void AudioPreview::paint(Graphics& g, AudioAsset::Ptr asset, Rectangle<int> area, Colour tint,
+        double offset, double framesPerPoint, float gain) {
     const auto visible = g.getClipBounds().getIntersection(area);
     if (!asset || visible.isEmpty() || !summaries.count(asset->id) || !summaries.at(asset->id)->ready) {
         return;
@@ -232,7 +247,6 @@ void AudioPreview::paint(Graphics& g, Tree clip, Rectangle<int> area, Colour tin
     const double scale = g.getInternalContext().getPhysicalPixelScaleFactor();
     const double step = framesPerPoint / scale;
     const int height = jlimit(2, 256, roundToInt(area.getHeight() * scale));
-    const float gain = Decibels::decibelsToGain((float) clip["gain"]);
     const auto first = jmax(0, (int) ((offset + (visible.getX() - area.getX()) * framesPerPoint) / step / tileWidth));
     const auto last = jmin((double) asset->samples->getNumSamples(),
             offset + (visible.getRight() - area.getX()) * framesPerPoint);
