@@ -210,6 +210,24 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
     }
 }
 
+TEST_CASE("Piano roll white keys shade the playing surface inside the rim", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Amaranth::PresetMidiEditor editor({}, {}, {}, {}, {}, {}, {}, 0., true);
+    const bool mesa = GENERATE(false, true);
+    editor.setPalette(Theme(mesa));
+    editor.setSize(908, 403);
+    const auto keys = editor.createComponentSnapshot(editor.getLocalBounds().withWidth(78), true, 2.f);
+    // Compare the middle of D with the three exposed edges, away from the C label.
+    const float bottom = editor.pitchRow(60).getBottom();
+    const float width = (bottom - editor.pitchRow(72).getBottom()) / 7.f;
+    const int middle = roundToInt(2.f * (bottom - 1.5f * width));
+    const auto centre = keys.getPixelAt(118, middle).getBrightness();
+    REQUIRE(centre < keys.getPixelAt(118, middle - roundToInt(width * 0.65f)).getBrightness());
+    REQUIRE(centre < keys.getPixelAt(118, middle + roundToInt(width * 0.65f)).getBrightness());
+    REQUIRE(centre < keys.getPixelAt(144, middle).getBrightness());
+    REQUIRE(centre > keys.getPixelAt(149, middle).getBrightness());
+}
+
 TEST_CASE("Piano roll divides each octave into seven equal white keys", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Amaranth::PresetMidiEditor editor({}, {}, {}, {}, {}, {}, {}, 0., true);

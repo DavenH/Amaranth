@@ -230,10 +230,13 @@ void PresetMidiEditor::paintMiniMap(Graphics& graphics) const {
     MidiPatternMiniMap::paintNotes(graphics, sequence, map.reduced(0.f, 4.f), pitches);
 }
 
+static constexpr float pitchStripeInset = 5.f;
+
 void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
     const auto grid = noteGrid();
     Graphics::ScopedSaveState keys(graphics);
-    const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - 2.f, grid.getHeight());
+    const float inset = palette.pitches ? pitchStripeInset : 2.f;
+    const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - inset, grid.getHeight());
     if (!graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer())) {
         return;
     }
@@ -249,6 +252,7 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
         colours.naturalTop = Colour(0xff8898a7);
         colours.naturalBottom = Colour(0xff52606e);
     }
+    const auto style = fixedClip ? VectorKeyStyle::PianoRoll : VectorKeyStyle::Performance;
     // Keep accidentals on their pitch rows and divide each C-to-C span into seven naturals.
     for (bool black : { false, true }) {
         for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
@@ -265,7 +269,7 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
                 Graphics::ScopedSaveState key(graphics);
                 graphics.addTransform(AffineTransform(0.f, 1.f, 0.f, -1.f, 0.f, bottom));
                 paintVectorKey(graphics, { 0.f, 0.f, width, black ? 48.f : keyboard.getWidth() },
-                        colours, black, pitch == auditionPitch, false);
+                        colours, black, pitch == auditionPitch, false, style);
             }
             if (pitch % 12 == 0) {
                 graphics.setColour(palette.pitches ? Colour(0xff28231d) : palette.text);
@@ -291,7 +295,7 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
             const auto base = black ? palette.canvasBackground : palette.raisedSurface;
             const auto tint = noteTint(pitch);
             graphics.setColour(tint);
-            graphics.fillRect(area.withX(grid.getX() - 5.f).withWidth(4.f));
+            graphics.fillRect(area.withX(grid.getX() - pitchStripeInset).withWidth(pitchStripeInset - 1.f));
             const float amount = pitch % 12 == 0 ? 0.22f : pitch % 12 == 7 ? 0.17f : 0.085f;
             graphics.setColour(base.interpolatedWith(tint, amount));
         } else {
