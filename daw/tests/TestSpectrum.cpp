@@ -175,7 +175,9 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     history.update(0., 256., 8);
     const auto dark = edge(0);
     REQUIRE(dark.isOpaque());
-    REQUIRE(dark.getPerceivedBrightness() > 0.35f);
+    REQUIRE(dark.getPerceivedBrightness() > 0.25f);
+    REQUIRE(dark.getRed() > dark.getGreen() + 40);
+    REQUIRE(dark.getRed() > dark.getBlue() + 20);
     REQUIRE(dark.getPerceivedBrightness() < edge(1).getPerceivedBrightness());
     REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
 
@@ -213,7 +215,8 @@ TEST_CASE("Fold keeps distinct gold tones near the waveform density peak", "[daw
     const auto peak = history.image().getPixelAt(0, 20);
     REQUIRE(higher.getPerceivedBrightness() > high.getPerceivedBrightness() + 0.08f);
     REQUIRE(peak.getPerceivedBrightness() > higher.getPerceivedBrightness() + 0.08f);
-    REQUIRE(peak.getPerceivedBrightness() < 0.8f);
+    REQUIRE(peak.getPerceivedBrightness() > 0.82f);
+    REQUIRE(peak.getPerceivedBrightness() < 0.87f);
     REQUIRE(peak.getRed() > peak.getBlue());
 }
 

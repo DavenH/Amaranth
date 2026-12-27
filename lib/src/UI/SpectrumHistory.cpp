@@ -47,11 +47,11 @@ static SignalPalette burntAlumWaveform() {
     for (int i = 1; i < (int) lut.current.size(); ++i) {
         const float level = (float) i / (lut.current.size() - 1);
         // Expand the upper log densities across Burnt Alum's rust and gold, below the white tip.
-        const float position = jmap(square(level), 0.20f, 0.90f);
+        const float position = 0.35f + 0.55f * square(square(level));
         auto colour = image.getPixelAt(roundToInt(position * (image.getWidth() - 1)), 0);
-        // Lift sparse crossings toward amber so the outline stays warm against Fold.
-        colour = colour.interpolatedWith(Colour(0xffffbb79), jmax(0.f, 0.47f - colour.getPerceivedBrightness()));
-        lut.current[i] = colour.getPixelARGB();
+        // Lift sparse crossings toward red so the outline stays warm against Fold.
+        colour = colour.interpolatedWith(Colour(0xffff7441), jmax(0.f, 0.39f - colour.getPerceivedBrightness()));
+        lut.current[i] = colour.withMultipliedBrightness(1.12f).getPixelARGB();
     }
     lut.prepareStale();
     return lut;
