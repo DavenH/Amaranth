@@ -113,7 +113,7 @@ void ClipEditor::Gain::paint(Graphics& g) {
 void ClipEditor::resized() {
     auto body = getLocalBounds().reduced(14, 0);
     auto top = body.removeFromTop(42).reduced(0, 9);
-    listen.setBounds(top.removeFromLeft(28));
+    listen.setBounds(top.removeFromLeft(48).expanded(0, 3));
     top.removeFromRight(35);
     end.setBounds(top.removeFromRight(82));
     top.removeFromRight(89);

@@ -52,6 +52,7 @@ void SampleBrowser::setTheme(const Theme& theme) {
         button->setColour(TextButton::buttonColourId, theme.raisedSurface);
     }
     add.setColour(TextButton::buttonColourId, theme.areaSelection);
+    listen.setColour(TextButton::buttonColourId, theme.rulerSurface);
     listen.setColour(TextButton::textColourOffId, theme.copper);
     level.setColour(Slider::thumbColourId, theme.text);
     level.setColour(Slider::trackColourId, theme.periwinkle);
@@ -81,7 +82,7 @@ void SampleBrowser::resized() {
     star.setBounds(box.removeFromTop(26).removeFromRight(84));
     box.removeFromTop(28);
     auto controls = box.removeFromBottom(30);
-    listen.setBounds(controls.removeFromLeft(32));
+    listen.setBounds(controls.removeFromLeft(48));
     add.setBounds(controls.removeFromRight(139));
     level.setBounds(controls.reduced(4, 0));
     box.removeFromBottom(28);

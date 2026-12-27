@@ -268,6 +268,10 @@ TEST_CASE_METHOD(AudioFixture, "Inline clip editor moves and trims the source wi
     MessageManager::getInstance()->runDispatchLoopUntil(80);
     auto* editor = dynamic_cast<ClipEditor*>(view.getComponentAt(400, 440));
     REQUIRE(editor);
+    auto* preview = dynamic_cast<IconButton*>(editor->getComponentAt(58, 8));
+    REQUIRE(preview);
+    REQUIRE(preview->getBounds().getCentreY() == 21);
+    REQUIRE(editor->getComponentAt(17, 33) == preview);
     const auto clip = locate(session.project(), "one");
     auto gesture = [&](int x, int dx, bool fine = false, bool cancel = false) {
         const auto now = Time::getCurrentTime();
