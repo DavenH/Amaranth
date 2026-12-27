@@ -283,3 +283,11 @@ switches presets with the Cycle editor open, saves and reloads two instances,
 renders at 48 and 44.1 kHz and checks that the host exits cleanly. Set
 `DAW_PLUGIN` to another instrument's VST3 path to skip the Cycle-specific
 preset and low-note checks.
+
+### Stereo effect probe
+
+Run `"$daw" --probe-effect /absolute/plugin.vst3 --temporary-catalog "Parameter name=0.75"`.
+Optional assignments use normalized values. The probe checks their state recall,
+processes an impulse and a 1 kHz tone at 48 kHz in 511-frame blocks, reports
+per-channel peaks, RMS windows and quarter/half-second taps, then opens the editor.
+Use the temporary catalog flag to avoid changing the user's plugin list.

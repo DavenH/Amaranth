@@ -26,6 +26,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
+- `daw/src/Hosting/EffectProbe.cpp` — Stereo impulse, tone and parameter recall checks through Strata.
+
 - `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated plugin discovery and editor ownership.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — MIDI CC touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
