@@ -214,23 +214,21 @@ struct TrackHeader {
         solo = mute.translated(0, 23);
         label = { area.getX() + 11, y, x - area.getX() - 15, 21 };
         spectrum = instrument.translated(-26, 0);
+        plugin = label.withY(instrument.getY()).withRight(spectrum.getX() - 4);
     }
 
-    Rectangle<int> automate, instrument, mute, solo, label, spectrum;
+    Rectangle<int> automate, instrument, mute, solo, label, plugin, spectrum;
 };
 
-void paintTrackName(Graphics& g, Rectangle<int> label, String name, Tree instrument, const Theme& palette) {
-    const Font bold(FontOptions(14.f, Font::bold));
-    const Font regular(FontOptions(13.f));
-    const auto suffix = instrument.isValid() ? " - " + instrument["name"].toString() : String();
-    const int reserved = jmin(label.getWidth() / 2, GlyphArrangement::getStringWidthInt(regular, suffix));
-    const int width = jmin(label.getWidth() - reserved, GlyphArrangement::getStringWidthInt(bold, name) + 1);
-    g.setFont(bold);
+void paintTrackName(Graphics& g, const TrackHeader& controls, Tree track, Tree instrument, const Theme& palette) {
+    g.setFont(FontOptions(14.f, Font::bold));
     g.setColour(palette.text);
-    g.drawText(name, label.removeFromLeft(width), Justification::centredLeft);
-    g.setFont(regular);
-    g.setColour(palette.navigationAccent);
-    g.drawText(suffix, label, Justification::centredLeft);
+    g.drawText(track["name"].toString(), controls.label, Justification::centredLeft);
+    if (instrument.isValid()) {
+        g.setFont(FontOptions(13.f));
+        g.setColour(palette.navigationAccent);
+        g.drawText(instrument["name"].toString(), controls.plugin, Justification::centredLeft);
+    }
 }
 
 }
@@ -254,29 +252,29 @@ void Workspace::mouseMove(const MouseEvent& event) {
         if (index >= 0 && rows[index].controller < 0) {
             const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
             const auto point = event.getPosition();
+            auto track = rows[index].track;
+            auto slot = track.getChildWithName("instrument");
             if (controls.spectrum.contains(point)) {
                 target = controls.spectrum;
                 hint = "Toggle live channel spectrum";
             } else if (controls.label.contains(point)) {
-                auto track = rows[index].track;
-                auto slot = track.getChildWithName("instrument");
+                target = controls.label;
                 hint = track["name"].toString();
-                if (slot.isValid()) {
-                    hint += " - " + slot["name"].toString();
-                }
+            } else if (controls.plugin.contains(point) && slot.isValid()) {
+                target = controls.plugin;
+                hint = slot["name"].toString();
             } else if (controls.automate.contains(point)) {
                 target = controls.automate;
                 hint = "Automate MIDI controller";
             } else if (controls.instrument.contains(point)) {
                 target = controls.instrument;
-                auto slot = rows[index].track.getChildWithName("instrument");
                 hint = slot.isValid() ? "Open " + slot["name"].toString() : String("Add instrument");
             } else if (controls.mute.contains(point) || controls.solo.contains(point)) {
                 target = controls.mute.contains(point) ? controls.mute : controls.solo;
             }
-        }
-        if (!target.isEmpty()) {
-            cursor = MouseCursor::PointingHandCursor;
+            if (!target.isEmpty() && target != controls.label && target != controls.plugin) {
+                cursor = MouseCursor::PointingHandCursor;
+            }
         }
     } else if (timeline.contains(event.getPosition()) && event.y >= header + ruler) {
         const int index = rowAt(event.y);
@@ -286,21 +284,28 @@ void Workspace::mouseMove(const MouseEvent& event) {
             cursor = MouseCursor::PointingHandCursor;
         }
     }
-    if (controlHover != target) {
-        repaint(controlHover);
-        repaint(target);
-        controlHover = target;
-    }
-    if (getTooltip() != hint) {
-        setTooltip(hint);
-    }
+    updateHover(target, hint);
     setMouseCursor(cursor);
 }
 
-void Workspace::mouseExit(const MouseEvent&) {
+void Workspace::updateHover(Area target, const String& hint) {
+    if (target == controlHover && hint == getTooltip()) {
+        return;
+    }
     repaint(controlHover);
-    controlHover = {};
-    setTooltip({});
+    repaint(target);
+    controlHover = target;
+    setTooltip(hint);
+    if (hint.isEmpty()) {
+        tooltips.hideTip();
+    } else {
+        const Point<int> anchor(target.getCentreX(), target.getY());
+        tooltips.displayTip(localPointToGlobal(anchor), hint);
+    }
+}
+
+void Workspace::mouseExit(const MouseEvent&) {
+    updateHover({}, {});
     setMouseCursor(MouseCursor::NormalCursor);
 }
 
@@ -349,7 +354,7 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     g.fillRect(row.withWidth(4).withTrimmedBottom(1));
     const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
     auto instrument = track.getChildWithName("instrument");
-    paintTrackName(g, controls.label, track["name"].toString(), instrument, palette);
+    paintTrackName(g, controls, track, instrument, palette);
     paintSpectrumButton(g, controls.spectrum, spectra.count(track["id"].toString()) != 0, tint);
     for (auto button : { controls.automate, controls.instrument }) {
         g.setColour(button == controlHover ? tint.withAlpha(0.22f) : palette.raisedSurface);
@@ -439,6 +444,7 @@ void Workspace::scrub(int x) {
 }
 
 void Workspace::mouseDown(const MouseEvent& e) {
+    updateHover({}, {});
     if (isShowing()) {
         grabKeyboardFocus();
     }
@@ -708,6 +714,7 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
     if (wheel.deltaX == 0.f && wheel.deltaY == 0.f) {
         return;
     }
+    updateHover({}, {});
     const auto steps = [&](float delta, float& remainder, float sensitivity = 5.f) {
         if (wheel.isInertial || delta == 0.f) {
             return 0;

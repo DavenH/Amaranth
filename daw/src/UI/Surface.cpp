@@ -4,6 +4,29 @@ namespace Daw {
 
 using namespace juce;
 
+namespace {
+constexpr int shadowMargin = 5;
+constexpr int tipPadding = 9;
+}
+
+Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int> anchor, Area parent) {
+    const int width = GlyphArrangement::getStringWidthInt(tipFont, text) + 2 * (tipPadding + shadowMargin);
+    constexpr int height = 26 + 2 * shadowMargin;
+    const int above = anchor.y - height - 6 + shadowMargin;
+    const int y = above >= parent.getY() ? above : anchor.y + 16;
+    return Area(anchor.x - width / 2, y, width, height).constrainedWithin(parent);
+}
+
+void Workspace::Style::drawTooltip(Graphics& g, const String& text, int width, int height) {
+    const auto face = Area(width, height).reduced(shadowMargin);
+    DropShadow(Colours::black.withAlpha(0.2f), 4, { 0, 1 }).drawForRectangle(g, face);
+    g.setColour(Colour(0xff111923));
+    g.fillRoundedRectangle(face.toFloat(), 4.f);
+    g.setColour(Colours::white);
+    g.setFont(tipFont);
+    g.drawText(text, face.reduced(tipPadding, 0), Justification::centred);
+}
+
 Theme::Theme(bool light) :
         mesa(light) {
     auto pair = [light](uint32 dark, uint32 pale) { return Colour(light ? pale : dark); };

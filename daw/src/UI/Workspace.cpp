@@ -11,6 +11,8 @@ Workspace::Workspace(Session& owner, File recentStore) :
                 .getChildFile("Amaranth DAW/recent.txt") : recentStore) {
     style.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
     setLookAndFeel(&style);
+    tooltips.setOpaque(false);
+    tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
             &add, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
@@ -335,6 +337,7 @@ void Workspace::bindRoll(Tree clip) {
 }
 
 void Workspace::resized() {
+    updateHover({}, {});
     const auto target = selectedTrack();
     const bool available = target.hasType("track");
     const bool showPad = available && xy.getToggleState();
@@ -436,9 +439,6 @@ void Workspace::paint(Graphics& g) {
     if (g.clipRegionIntersects(masterLane)) {
         paintMaster(g);
     }
-}
-
-void Workspace::paintOverChildren(Graphics& g) {
     g.setColour(palette.divider);
     if (!detail.isEmpty()) {
         g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
@@ -459,6 +459,9 @@ void Workspace::paintOverChildren(Graphics& g) {
         }
         g.fillRect(0, masterLane.getY() - 1, getWidth(), 1);
     }
+}
+
+void Workspace::paintOverChildren(Graphics& g) {
     if (idleRoll.isVisible()) {
         const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
         const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);

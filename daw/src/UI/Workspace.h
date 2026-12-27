@@ -52,6 +52,7 @@ private:
 
     Theme palette;
     void applyTheme(bool light);
+    void updateHover(Area target, const juce::String& hint);
     void paintBrand(juce::Graphics&) const;
     static juce::Image makeTexture();
     void paintTexture(juce::Graphics&, Area) const;
@@ -253,7 +254,14 @@ private:
     Amaranth::MidiPatternMiniMap::RecordingTrace trace;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
-    juce::TooltipWindow tooltips { this, 450 };
+    struct Style final : juce::LookAndFeel_V4 {
+        Area getTooltipBounds(const juce::String&, juce::Point<int>, Area) override;
+        void drawTooltip(juce::Graphics&, const juce::String&, int width, int height) override;
+
+        const juce::Font tipFont { juce::FontOptions("Helvetica Neue", 16.f, juce::Font::plain) };
+    };
+    Style style;
+    juce::TooltipWindow tooltips { this, 0 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
     IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
@@ -264,7 +272,6 @@ private:
             zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
             rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
     juce::Label tempo;
-    juce::LookAndFeel_V4 style;
     static constexpr int header = 44;
     static constexpr int trackInfoWidth = 164;
     static constexpr int ruler = 30;

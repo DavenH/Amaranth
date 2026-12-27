@@ -357,6 +357,38 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
+TEST_CASE_METHOD(Fixture, "Header tips follow each name and identical neighbouring slots immediately", "[daw][ui][mix]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    Workspace view(session);
+    TooltipWindow* tip = nullptr;
+    for (auto* child : view.getChildren()) {
+        if (auto* popup = dynamic_cast<TooltipWindow*>(child)) {
+            tip = popup;
+        }
+    }
+    REQUIRE(tip != nullptr);
+    const auto hover = [&](Point<float> point) {
+        const auto now = Time::getCurrentTime();
+        MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, {}, 0.f, 0.f, 0.f, 0.f, 0.f,
+                &view, &view, now, point, now, 0, false);
+        view.mouseMove(event);
+        REQUIRE(tip->isVisible());
+        REQUIRE(tip->getBottom() <= point.y);
+        return view.getTooltip();
+    };
+    REQUIRE(hover({ 20.f, 108.f }) == "Pulse");
+    REQUIRE(hover({ 20.f, 131.f }) == "Step");
+    REQUIRE(hover({ 173.f, 120.f }) == "Add an effect");
+    const auto first = tip->getBounds();
+    REQUIRE(hover({ 184.f, 120.f }) == "Add an effect");
+    REQUIRE(tip->getX() > first.getX());
+    REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
+}
+
 TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
     Session session(catalog);
     auto source = track("seed", {});
@@ -388,6 +420,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     view.mouseMove(down);
     REQUIRE(view.getTooltip() == "Bypass Delay");
     view.mouseDown(down);
+    REQUIRE(view.getTooltip().isEmpty());
     const auto outside = down.withNewPosition(Point<float> { 268.f, 185.f });
     view.mouseDrag(outside);
     view.mouseUp(outside);
