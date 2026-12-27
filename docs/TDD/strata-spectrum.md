@@ -31,8 +31,9 @@ Strata requests a 4096-sample Hann window with 1024-sample hops and left padding
 Centre the first hop on the first half-hop of real audio. At 48 kHz the trailing
 edge of a completed column is 32 ms behind playback, plus hop and UI scheduling.
 Use 72 logarithmic bands from 31 Hz to the lesser of 20 kHz and Nyquist. Map the
-top 84 dB to 512 entries. Fold moves from translucent blue through plum
-and copper to warm white. Mesa runs from amber through rust to dark plum.
+top 84 dB to 512 entries. Fold uses the full Burnt Alum gradient with the original
+low-power fade. Quiet blues give way to darker reds before the gold peaks.
+Mesa uses Iron Oxide, moving from translucent ochre through rust to ink blue.
 Each lane retains up to 4096 columns of 16-bit indices (576 KiB of band data plus
 index and container overhead) and a 129-slot queue (about 260 KiB). Each enabled
 lane keeps its tap and analysis active throughout playback. Fully silent windows

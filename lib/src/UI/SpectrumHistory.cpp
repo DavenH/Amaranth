@@ -4,6 +4,7 @@
 #include "UI/SpectrumHistory.h"
 
 #include "Binary/Gradients.h"
+#include "UI/ColorGradient.h"
 
 namespace Amaranth {
 
@@ -34,15 +35,22 @@ static SignalPalette gradientPalette(Colour low, Colour high,
     return result;
 }
 
+static const Image& burntAlum() {
+    static const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
+    return image;
+}
+
 static SignalPalette burntAlumWaveform() {
-    const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
+    const auto& image = burntAlum();
     SignalPalette lut;
     lut.current.front() = Colours::transparentBlack.getPixelARGB();
     for (int i = 1; i < (int) lut.current.size(); ++i) {
         const float level = (float) i / (lut.current.size() - 1);
-        auto colour = image.getPixelAt(roundToInt(level * 0.96f * (image.getWidth() - 1)), 0);
-        // Burnt Alum's middle shadows merge with a dark canvas at sparse edges.
-        colour = colour.interpolatedWith(Colours::white, jmax(0.f, 0.44f - colour.getPerceivedBrightness()));
+        // Expand the upper log densities across Burnt Alum's rust and gold, below the white tip.
+        const float position = jmap(square(level), 0.20f, 0.90f);
+        auto colour = image.getPixelAt(roundToInt(position * (image.getWidth() - 1)), 0);
+        // Lift sparse crossings toward amber so the outline stays warm against Fold.
+        colour = colour.interpolatedWith(Colour(0xffffbb79), jmax(0.f, 0.47f - colour.getPerceivedBrightness()));
         lut.current[i] = colour.getPixelARGB();
     }
     lut.prepareStale();
@@ -61,14 +69,25 @@ static const SignalPalette& waveformPalette(bool light) {
 }
 
 static const SignalPalette& spectrumPalette(bool light) {
-    static const auto pale = gradientPalette(Colour(0x00b79378), Colour(0xff392132), {
-        { 0.45, Colour(0xffcc925d) }, { 0.75, Colour(0xff994334) }
-    });
-    static const auto dark = gradientPalette(Colour(0x0025324b), Colour(0xfffff5d0), {
-        { 0.23, Colour(0x902a4363) }, { 0.48, Colour(0xff5a4666) },
-        { 0.66, Colour(0xffb84c48) }, { 0.84, Colour(0xfffba755) }
-    });
-    return light ? pale : dark;
+    if (light) {
+        static const auto ironOxide = gradientPalette(Colour(0x00d5a980), Colour(0xff18273a), {
+            { 0.24, Colour(0xafce9757) }, { 0.45, Colour(0xdad27241) },
+            { 0.62, Colour(0xffae4739) }, { 0.78, Colour(0xff684050) }, { 0.92, Colour(0xff3b354e) }
+        });
+        return ironOxide;
+    }
+    static const auto dark = [] {
+        const auto& image = burntAlum();
+        SignalPalette lut;
+        jassert(image.getWidth() == (int) lut.current.size());
+        for (int i = 0; i < (int) lut.current.size(); ++i) {
+            const float alpha = ColorGradient::squash((float) i / lut.current.size());
+            lut.current[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
+        }
+        lut.prepareStale();
+        return lut;
+    }();
+    return dark;
 }
 
 SignalHistory::SignalHistory(const StreamingStft& stream, int height, int columns, Plot type) :

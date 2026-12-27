@@ -194,26 +194,58 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     REQUIRE(edge(0) == dark);
 }
 
-TEST_CASE("Fold spectrum separates low, middle and high power on the dark canvas", "[daw][spectrum]") {
+TEST_CASE("Fold keeps distinct gold tones near the waveform density peak", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto input = std::make_unique<StftInput>();
+    StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);
+    WaveformHistory history(stream, 41);
+    AudioBuffer<float> audio(1, 640);
+    audio.clear();
+    // Three terraces at roughly 90%, 96% and 100% of the log crossing density.
+    for (int i = 1; i < 256; i += 2) {
+        audio.setSample(0, i, i < 148 ? 0.5f : i < 204 ? 0.25f : 0.f);
+    }
+    input->push(audio, 0);
+    stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
+    history.update(0., 256., 1);
+    const auto high = history.image().getPixelAt(0, 10);
+    const auto higher = history.image().getPixelAt(0, 15);
+    const auto peak = history.image().getPixelAt(0, 20);
+    REQUIRE(higher.getPerceivedBrightness() > high.getPerceivedBrightness() + 0.08f);
+    REQUIRE(peak.getPerceivedBrightness() > higher.getPerceivedBrightness() + 0.08f);
+    REQUIRE(peak.getPerceivedBrightness() < 0.8f);
+    REQUIRE(peak.getRed() > peak.getBlue());
+}
+
+TEST_CASE("Spectrum power runs from cool to warm on Fold and warm to cool on Mesa", "[daw][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     StreamingStft stream(1024, 256);
     SpectrumHistory history(stream, 48000., {});
     ScopedAlloc<float> power(511);
     int x = 0;
-    float previous = 0.f;
     for (float level : { 0.f, 1.e-6f, 1.e-4f, 1.e-2f, 1.f }) {
         power.set(level);
         history.write(640 + x * 256, power);
-        history.update(0., 256., 5);
-        const auto colour = history.image().getPixelAt(x, 10);
-        const float brightness = Colour(0xff111822).overlaidWith(colour).getPerceivedBrightness();
-        if (x == 0) {
-            REQUIRE(colour.isTransparent());
-        } else {
-            REQUIRE(brightness > previous + 0.05f);
-        }
-        previous = brightness;
         ++x;
+    }
+    const auto band = [&](int column) { return history.image().getPixelAt(column, 10); };
+    history.update(0., 256., x);
+    REQUIRE(band(0).isTransparent());
+    // Burnt Alum differentiates low and middle power by hue before rising to gold.
+    REQUIRE(band(1).getBlue() > band(1).getRed());
+    REQUIRE(band(2).getRed() > band(2).getBlue());
+    REQUIRE(band(3).getPerceivedBrightness() > band(2).getPerceivedBrightness() + 0.2f);
+    REQUIRE(band(4).getPerceivedBrightness() > band(3).getPerceivedBrightness() + 0.2f);
+
+    history.setLightBackground(true);
+    history.update(0., 256., x);
+    REQUIRE(band(0).isTransparent());
+    REQUIRE(band(1).getRed() > band(1).getBlue());
+    REQUIRE(band(4).getBlue() > band(4).getRed());
+    const auto paper = Colour(0xffdbccb3);
+    for (int i = 1; i < x; ++i) {
+        REQUIRE(paper.overlaidWith(band(i)).getPerceivedBrightness()
+                < paper.overlaidWith(band(i - 1)).getPerceivedBrightness() - 0.05f);
     }
 }
 
