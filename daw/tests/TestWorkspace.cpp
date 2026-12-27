@@ -111,7 +111,7 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
     phrase.durationSeconds = 8.;
     Amaranth::PresetMidiEditor roll(phrase, {}, {}, {}, {}, { 1 }, {}, 0., true);
     roll.onControlEdit = [](int, const Amaranth::PresetMidiControl*) {};
-    roll.onCurveEdit = [](size_t, int, double, double) {};
+    roll.onCurveEdit = [](size_t, int, const Amaranth::ControlBend&) {};
     roll.setSize(960, 400);
     std::vector<Amaranth::PresetMidiControl> source;
     for (int i = 0; i <= 128; ++i) {
@@ -871,7 +871,7 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
 }
 
-TEST_CASE("Automation selection and exponential bends publish one undoable change", "[daw][ui]") {
+TEST_CASE("Automation selection and segment bends publish one undoable change", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
@@ -1126,73 +1126,96 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(a["cc"].size() == 1);
         REQUIRE((int) a["cc"][0]["value"] == 20);
     }
-    SECTION("Horizontal and diagonal drags move the grabbed value and keep both endpoints") {
+    SECTION("Grip and off-centre drags are relative and return exactly to their starting shape") {
         const int revision = session.revision();
         drag(0.25f, 0.5f, 0.3125f, 0.5f, false);
         REQUIRE(session.revision() == revision + 1);
         REQUIRE(a["cc"].size() == 2);
-        REQUIRE((double) a["cc"][0]["curve"] == 0.);
-        REQUIRE((double) a["cc"][0]["skew"] > 0.);
         const auto points = phrase(b, 120.).controls;
+        const auto& bend = points.front().bend;
+        REQUIRE(std::abs(bend.elbow.x - 0.75) < 0.001);
+        REQUIRE(bend.elbow.y == 0.5);
+        REQUIRE(bend.sharpness == 0.12);
         REQUIRE(AutomationTake::valueAt(points, 0.5) == 20);
-        REQUIRE(AutomationTake::valueAt(points, 1.) < 50);
-        REQUIRE(std::abs(AutomationTake::valueAt(points, 1.25) - 64) <= 1);
+        REQUIRE(AutomationTake::valueAt(points, 1.) < 60);
         REQUIRE(AutomationTake::valueAt(points, 1.5) == 108);
 
-        drag(0.3125f, 0.5f, 0.1875f, 0.375f, false);
-        REQUIRE(session.revision() == revision + 2);
-        REQUIRE((double) a["cc"][0]["skew"] < 0.);
-        REQUIRE((double) a["cc"][0]["curve"] < 0.);
-        REQUIRE(std::abs(AutomationTake::valueAt(phrase(a, 120.).controls, 0.75) - 80) <= 1);
-        run(object({ { "type", "undo" } }));
-        REQUIRE((double) a["cc"][0]["skew"] == points.front().skew);
-        REQUIRE((double) b["cc"][0]["curve"] == 0.);
-    }
-    SECTION("Hover, bend, schedule, save, reopen and undo") {
-        const auto grid = editor().controlGrid();
-        editor().mouseMove(pointer(editor(), grid.getRelativePoint(0.25f, 0.5f)));
-        REQUIRE(editor().getMouseCursor() == MouseCursor::DraggingHandCursor);
-        const int revision = session.revision();
-        drag(0.25f, 0.5f, 0.25f, 0.25f, false);
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto at = [&](double x) {
+            return grid.getRelativePoint((float) (0.125 + x * 0.25), (float) ((107. - 88. * bend.value(x)) / 127.));
+        };
+        const auto down = pointer(roll, at(0.25));
+        const auto move = down.withNewPosition(down.position.translated(-grid.getWidth() / 8.f, -grid.getHeight() / 8.f));
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        roll.mouseDrag(down);
+        roll.mouseUp(down);
         REQUIRE(session.revision() == revision + 1);
-        REQUIRE(a["cc"].size() == 2);
-        const double bend = a["cc"][0]["curve"];
-        REQUIRE(bend < -1.);
-        REQUIRE((double) b["cc"][0]["curve"] == bend);
-        REQUIRE((int) b["cc"][1]["value"] == 108);
-        double grabbedTime = 1.;
-        SECTION("Vertical only") {
-            REQUIRE((double) a["cc"][0]["skew"] == 0.);
-        }
-        SECTION("Pull the bent segment to the right") {
-            drag(0.25f, 0.25f, 0.3125f, 0.25f, false);
-            REQUIRE((double) a["cc"][0]["curve"] == bend);
-            grabbedTime = 1.25;
-        }
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        roll.mouseUp(move);
+        REQUIRE(session.revision() == revision + 2);
+        const auto changed = phrase(a, 120.).controls.front().bend;
+        REQUIRE(std::abs(changed.elbow.x - 0.25) < 0.001);
+        REQUIRE(std::abs(changed.elbow.y - (0.5 + 127. / 704.)) < 0.001);
+        run(object({ { "type", "undo" } }));
+        REQUIRE(phrase(a, 120.).controls.front().bend == bend);
+    }
+    SECTION("Hover, wheel during drag, schedule, save, reopen and undo") {
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto down = pointer(roll, grid.getRelativePoint(0.25f, 0.5f));
+        roll.mouseMove(down);
+        REQUIRE(roll.getMouseCursor() == MouseCursor::DraggingHandCursor);
+        const int revision = session.revision();
+        const auto move = down.withNewPosition(grid.getRelativePoint(0.25f, 0.25f));
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        MouseWheelDetails wheel {};
+        wheel.deltaY = 0.25f;
+        roll.mouseWheelMove(move, wheel);
+        roll.mouseDrag(move);
+        REQUIRE(session.revision() == revision);
+        roll.mouseUp(move);
+        REQUIRE(session.revision() == revision + 1);
+        const auto bend = phrase(a, 120.).controls.front().bend;
+        REQUIRE(bend.elbow.y > 0.85);
+        REQUIRE(bend.sharpness == 0.22);
+        REQUIRE(phrase(b, 120.).controls.front().bend == bend);
         TemporaryFile archive(".amr");
         REQUIRE(saveProject(session.project(), archive.getFile(), "m").wasOk());
         Tree saved;
         REQUIRE(readProject(archive.getFile(), saved).wasOk());
         auto sequence = phrase(locate(saved, "a"), 120.);
-        REQUIRE(std::abs(sequence.controls[0].curve - bend) < 1.e-6);
         String error;
         auto expanded = Amaranth::PatternPlaybackSchedule::expand(sequence, error);
         REQUIRE(expanded.has_value());
-        int grabbedValue = -1;
+        int midpoint = -1;
         for (auto& event : *expanded) {
-            if (event.timeSeconds <= grabbedTime) {
-                grabbedValue = event.message.getControllerValue();
+            if (event.timeSeconds <= 1.) {
+                midpoint = event.message.getControllerValue();
             }
         }
-        REQUIRE(grabbedValue >= 94);
-        REQUIRE(grabbedValue <= 97);
-        if (grabbedTime > 1.) {
-            run(object({ { "type", "undo" } }));
-            REQUIRE((double) b["cc"][0]["skew"] == 0.);
-        }
+        REQUIRE(midpoint == roundToInt(20. + 88. * bend.at(0.5).y));
+        REQUIRE(midpoint > 80);
         run(object({ { "type", "undo" } }));
-        REQUIRE((double) a["cc"][0]["curve"] == 0.);
-        REQUIRE((double) b["cc"][0]["curve"] == 0.);
+        REQUIRE(phrase(a, 120.).controls.front().bend.straight());
+        REQUIRE(phrase(b, 120.).controls.front().bend.straight());
+    }
+    SECTION("Wheel on a grip adjusts sharpness without inserting points or stealing adjacent scrolling") {
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto grip = pointer(roll, grid.getRelativePoint(0.25f, 63.f / 127.f));
+        const int revision = session.revision();
+        MouseWheelDetails wheel {};
+        wheel.deltaY = -0.1f;
+        roll.mouseWheelMove(grip.withNewPosition(grid.getRelativePoint(0.1f, 0.5f)), wheel);
+        REQUIRE(session.revision() == revision);
+        roll.mouseWheelMove(grip, wheel);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE(std::abs(phrase(a, 120.).controls.front().bend.sharpness - 0.08) < 1.e-6);
     }
     SECTION("A visible slice bends the segment whose endpoints are both outside") {
         run(object({ { "type", "createClip" }, { "trackId", "s" }, { "clipId", "tail" },
@@ -1200,7 +1223,7 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         run(object({ { "type", "moveClip" }, { "clipId", "a" }, { "startBeat", 8.5 } }));
         run(object({ { "type", "selectClip" }, { "clipId", "tail" } }));
         drag(0.5f, 0.5f, 0.5f, 0.8f, false);
-        REQUIRE((double) a["cc"][0]["curve"] > 0.);
+        REQUIRE(phrase(a, 120.).controls.front().bend.elbow.y < 0.5);
         REQUIRE(a["cc"].size() == 2);
     }
 }

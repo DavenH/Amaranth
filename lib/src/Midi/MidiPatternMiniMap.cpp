@@ -91,7 +91,7 @@ void paintControls(
                 path.startNewSubPath(index == 0 ? juce::jmin(bounds.getX(), x) : x, y);
                 path.lineTo(x, y);
             } else {
-                ControlCurve::append(path, { x, y }, points[index - 1]->curve, points[index - 1]->skew);
+                ControlCurve::append(path, { x, y }, *points[index - 1]);
             }
             if (index + 1 == points.size() && x < bounds.getRight()) {
                 path.lineTo(bounds.getRight(), y);

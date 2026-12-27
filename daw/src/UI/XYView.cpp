@@ -121,12 +121,9 @@ void XYRecorder::paintCurves(Graphics& g) {
             };
             Path path;
             path.startNewSubPath(left, pos(points.front()).y);
-            double bend = 0.;
-            double skew = 0.;
-            for (const auto& p : points) {
-                Amaranth::ControlCurve::append(path, pos(p), bend, skew);
-                bend = p.curve;
-                skew = p.skew;
+            path.lineTo(pos(points.front()));
+            for (size_t j = 1; j < points.size(); ++j) {
+                Amaranth::ControlCurve::append(path, pos(points[j]), points[j - 1]);
             }
             path.lineTo(right, pos(points.back()).y);
             g.setColour(colour);

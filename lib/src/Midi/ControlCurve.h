@@ -28,12 +28,23 @@ inline int value(const PresetMidiControl& first, const PresetMidiControl& second
         return first.value;
     }
     const double t = juce::jmin(1., (time - first.timeSeconds) / span);
-    return juce::roundToInt(first.value + (second.value - first.value) * fraction(t, first.curve, first.skew));
+    const double progress = fraction(first.bend.value(t), first.curve, first.skew);
+    return juce::roundToInt(first.value + (second.value - first.value) * progress);
 }
 
-inline void append(juce::Path& path, juce::Point<float> end, double bend, double skew) {
+inline void append(juce::Path& path, juce::Point<float> end, double bend, double skew, const ControlBend& shape) {
     const auto start = path.getCurrentPosition();
-    if ((bend != 0. || skew != 0.) && end.x > start.x && end.y != start.y) {
+    const auto delta = end - start;
+    if (!shape.straight() && delta.x > 0.f && delta.y != 0.f) {
+        // Parametric drawing avoids an inverse per vertex. A subpixel-wide
+        // segment is already within one pixel of its chord.
+        const float span = juce::jmin(delta.x, std::abs(delta.y));
+        const int steps = span < 1.f ? 1 : juce::jlimit(8, 96, juce::roundToInt(span * 0.5f));
+        for (int i = 1; i < steps; ++i) {
+            const auto p = shape.at((double) i / steps);
+            path.lineTo(start.x + delta.x * (float) p.x, start.y + delta.y * (float) fraction(p.y, bend, skew));
+        }
+    } else if ((bend != 0. || skew != 0.) && end.x > start.x && end.y != start.y) {
         // Bound tessellation even for segments spanning far outside the viewport.
         const int steps = juce::jlimit(8, 96, juce::roundToInt(std::abs(end.y - start.y) * 0.5f));
         for (int i = 1; i < steps; ++i) {
@@ -43,6 +54,10 @@ inline void append(juce::Path& path, juce::Point<float> end, double bend, double
         }
     }
     path.lineTo(end);
+}
+
+inline void append(juce::Path& path, juce::Point<float> end, const PresetMidiControl& point) {
+    append(path, end, point.curve, point.skew, point.bend);
 }
 
 }

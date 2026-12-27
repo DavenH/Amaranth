@@ -32,6 +32,8 @@ juce::String controllerName(int controller);
 Tree automationClip(int controller, double start, double length);
 void separateControllers(Tree clip, juce::UndoManager* undo);
 Phrase phrase(Tree clip, double tempo);
+Amaranth::ControlBend readBend(const juce::var& value);
+juce::var writeBend(const Amaranth::ControlBend& bend);
 juce::var controlEvent(const Amaranth::PresetMidiControl& point, double beat);
 juce::var events(const Phrase& sequence);
 juce::Result validate(Tree project);

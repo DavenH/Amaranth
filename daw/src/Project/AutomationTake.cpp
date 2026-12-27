@@ -104,6 +104,10 @@ var AutomationTake::edit(Tree clip, const Points& source, double tempo) const {
 static void retainCurve(AutomationTake::Point& point, const AutomationTake::Point& source,
         double from, double to) {
     const double skew = source.skew;
+    const auto retained = source.bend.retained(from, to);
+    from = source.bend.value(from);
+    to = source.bend.value(to);
+    point.bend = retained;
     const double span = Amaranth::ControlCurve::warp(to, skew) - Amaranth::ControlCurve::warp(from, skew);
     point.curve = source.curve * span;
     point.skew = skew * (to - from) / (1. + skew * (1. - from - to));

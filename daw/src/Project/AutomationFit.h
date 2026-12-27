@@ -13,6 +13,7 @@ struct Point {
     int event;
     bool selected;
     double skew {};
+    Amaranth::ControlBend bend;
 };
 
 using Points = std::vector<Point>;

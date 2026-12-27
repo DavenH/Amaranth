@@ -7,13 +7,29 @@
 
 namespace Amaranth::ControlCurve {
 
+constexpr float gripWidth = 32.f;
+
+inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end, const PresetMidiControl& point) {
+    const auto p = point.bend.grip();
+    const auto span = end - start;
+    auto position = start + span * juce::Point<float>((float) p.x, (float) fraction(p.y, point.curve, point.skew));
+    // Leave room for both endpoint hit targets even at the diagonal corners.
+    if (position.getDistanceSquaredFrom(start) < 144.f || position.getDistanceSquaredFrom(end) < 144.f) {
+        const double margin = 12. / span.x;
+        const double x = juce::jlimit(margin, 1. - margin, p.x);
+        const double y = fraction(point.bend.value(x), point.curve, point.skew);
+        position = start + span * juce::Point<float>((float) x, (float) y);
+    }
+    return position;
+}
+
 // Source arrays keep their event order, which need not be chronological.
 // A change affects both adjacent segments, including a held end of the lane.
 using Controls = juce::Span<const PresetMidiControl>;
 
 inline bool samePoint(const PresetMidiControl& a, const PresetMidiControl& b) {
     return a.controller == b.controller && a.timeSeconds == b.timeSeconds
-            && a.value == b.value && a.curve == b.curve && a.skew == b.skew;
+            && a.value == b.value && a.curve == b.curve && a.skew == b.skew && a.bend == b.bend;
 }
 
 inline juce::Range<double> neighbouringSpan(Controls points, juce::Range<double> changed,

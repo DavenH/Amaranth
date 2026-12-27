@@ -748,6 +748,11 @@ TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent t
             { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
     run(session, cc);
     REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
+    const auto malformed = object({ { "x", 0.2 }, { "y", 1.1 }, { "sharpness", 0.12 } });
+    const auto badEdit = object({ { "index", 0 }, { "bend", malformed } });
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "editCCPoints" }, { "clipId", mod },
+            { "edits", Array<var> { badEdit } } }))["ok"]);
+    REQUIRE(phrase(clip(mod), 120.).controls.front().bend.straight());
     REQUIRE(phrase(clip("b"), 120.).controls.empty());
     run(session, object({ { "type", "makeClipUnique" }, { "clipId", "a" } }));
     REQUIRE_FALSE(clip("a").hasProperty("patternId"));
@@ -886,11 +891,39 @@ TEST_CASE("Touch reduction bounds vertical CC error even with jitter and an abru
     }
 }
 
-TEST_CASE("Touch preserves trimmed points and the exponential shape outside the punch", "[daw]") {
-    for (bool skewed : { false, true }) {
-        CAPTURE(skewed);
-        const AutomationTake::Points original { { 7, 12, -1., -3., skewed ? 0.7 : 0. },
+TEST_CASE("Bends reflect across the diagonal and playback follows the drawn conic", "[daw]") {
+    using Amaranth::ControlBend;
+    const ControlBend centre;
+    const auto projected = centre.moved({ 1., 0.25 });
+    REQUIRE(projected.elbow == Point<double>(1., 0.5));
+    for (double sharpness : { 0., 0.12, 1. }) {
+        for (double x : { 0., 0.1, 0.6, 1. }) {
+            for (double y : { 0., 0.3, 0.8, 1. }) {
+                const ControlBend bend({ x, y }, sharpness);
+                const ControlBend reflected({ y, x }, sharpness);
+                double previous = 0.;
+                for (int i = 0; i <= 64; ++i) {
+                    const auto p = bend.at(i / 64.);
+                    REQUIRE(p.y >= previous);
+                    REQUIRE(std::abs(bend.value(p.x) - p.y) < 1.e-8);
+                    REQUIRE(std::abs(reflected.value(p.y) - p.x) < 1.e-8);
+                    previous = p.y;
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Touch preserves trimmed points and curve shape outside the punch", "[daw]") {
+    for (int mode : { 0, 1, 2 }) {
+        CAPTURE(mode);
+        const bool skewed = mode != 0;
+        AutomationTake::Points original { { 7, 12, -1., -3., skewed ? 0.7 : 0. },
                 { 7, 103, 2., 2., skewed ? -0.6 : 0. }, { 7, 0, 5. } };
+        if (mode == 2) {
+            original[0].bend = Amaranth::ControlBend({ 0.7, 0.1 }, 0.5);
+            original[1].bend = Amaranth::ControlBend({ 0.15, 0.95 }, 0.75);
+        }
         AutomationTake take;
         take.sample({ 7, 90, 1. });
         take.sample({ 7, 20, 3. });
@@ -898,6 +931,7 @@ TEST_CASE("Touch preserves trimmed points and the exponential shape outside the 
         REQUIRE(result.size() == 6);
         REQUIRE(result.front().timeSeconds == -1.);
         REQUIRE(result.back().timeSeconds == 5.);
+        REQUIRE(readBend(writeBend(result.front().bend)) == result.front().bend);
         REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
         for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
             REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);

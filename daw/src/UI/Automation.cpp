@@ -115,10 +115,10 @@ void Workspace::refreshAutomation(bool force) {
     roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
 }
 
-void Workspace::bendControl(size_t source, int index, double curve, double skew) {
+void Workspace::bendControl(size_t source, int index, const Amaranth::ControlBend& bend) {
     const auto& lane = automation[source];
     const int event = index < 0 ? lane.precedingIndex : owners[(size_t) index].second;
-    auto patch = object({ { "index", event }, { "curve", curve }, { "skew", skew } });
+    auto patch = object({ { "index", event }, { "bend", writeBend(bend) } });
     send(object({ { "type", "editCCPoints" }, { "clipId", lane.clip["id"] },
             { "edits", Array<var> { patch } }, { "keepSelection", true } }));
     refreshAutomation(true);

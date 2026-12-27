@@ -105,17 +105,15 @@ private:
         const double span = source.back().beat - start;
         Path path;
         g.setColour(colour);
-        double bend = 0.;
-        double skew = 0.;
-        for (const auto& point : points) {
+        for (size_t i = 0; i < points.size(); ++i) {
+            const auto& point = points[i];
             Point<float> p { 18.f + (float) ((point.beat - start) / span * 322.), 134.f - point.value * 86.f / 127.f };
-            if (&point == &points.front()) {
+            if (i == 0) {
                 path.startNewSubPath(p);
             } else {
-                Amaranth::ControlCurve::append(path, p, bend, skew);
+                const auto& startPoint = points[i - 1];
+                Amaranth::ControlCurve::append(path, p, startPoint.curve, startPoint.skew, startPoint.bend);
             }
-            bend = point.curve;
-            skew = point.skew;
             const float radius = handles ? 2.6f : 1.7f;
             g.fillEllipse(p.x - radius, p.y - radius, 2 * radius, 2 * radius);
         }

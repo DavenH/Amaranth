@@ -20,7 +20,8 @@ Points window(const var& events, const std::set<int>& selected) {
         const auto& event = events[i];
         const double beat = event["beat"];
         if (beat >= range.getStart() && beat <= range.getEnd()) {
-            points.push_back({ beat, event["value"], event["curve"], i, selected.count(i) != 0, event["skew"] });
+            points.push_back({ beat, event["value"], event["curve"], i, selected.count(i) != 0,
+                    event["skew"], readBend(event["bend"]) });
         }
     }
     std::stable_sort(points.begin(), points.end(), [](const Point& a, const Point& b) {
@@ -273,7 +274,7 @@ Points simplify(const Points& source, double tolerance,
         const auto& a = source[i - 1];
         const auto& b = source[i];
         // The continuous error bound assumes unwarped exponential edges.
-        if (a.skew != 0. || !a.selected || !b.selected || a.beat == b.beat) {
+        if (!(a.bend == Amaranth::ControlBend()) || a.skew != 0. || !a.selected || !b.selected || a.beat == b.beat) {
             pin[i - 1] = pin[i] = true;
         }
         if (a.value != b.value) {

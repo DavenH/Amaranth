@@ -117,17 +117,6 @@ selection already existed. Times include deletion, UI publication and a full wor
 Deleting the middle 8192 previously shifted 4096 survivors for each removal. The new path copies
 each survivor once. Deleting alternating points still redraws nearly the entire curve.
 
-## Two-axis segment edits
-
-Keep the exponential in ControlCurve and apply a monotone rational time map before it.
-Zero skew preserves existing projects. The inverse uses the opposite skew, so drawing
-can sample uniformly in exponential progress and dragging can place the grabbed value
-directly. Limit skew to ±0.8 to keep endpoint time scaling within 9×. Preserve the
-existing hit test, constant work per drag update and single linked edit at release.
-Carry skew through playback, archives, preview paths and touch splices. Pin both ends
-of skewed segments in Simplify since its error proof assumes exponential edges.
-Verify horizontal and diagonal gestures, undo, scheduling and retained subranges.
-
 ## Playback cursor
 
 Drive the arrangement, master output and fixed piano roll from one display frame.
@@ -145,3 +134,49 @@ track and no plug-ins, distinct cursor positions painted per second went from
 22.0 to 59.6 on four tracks and from 22.3 to 58.8 on 32 tracks. Median time
 between updates fell from 41.7 ms to 16.7 ms in both sessions. These figures
 measure arrangement paint calls with a changed position, not GPU presentation.
+
+## Symmetric automation grips
+
+Replace horizontal time-warp editing with a rational quadratic bend. Preserve the
+old exponential and skew as the output mapping so loading and grabbing existing
+clips never changes playback. Project the original elbow plus pointer delta into
+the unit square. Use 12% sharpness by default and keep wheel edits local to the
+grip or active drag. Use a closed-form time inverse for scheduling and bounded
+parametric tessellation for drawing. Keep interpolation allocation-free, commit
+a drag once and preserve the two retained conics on recording. Pin hand-shaped
+edges in Simplify. Compare Release evaluation, schedule expansion, full painting
+and warm drag paints on both ordinary and dense automation.
+
+### Release measurements
+
+Repeat with the opt-in Catch2 filter `[.automation-performance]` in a Release
+build of AmaranthDaw_tests. The comparison used the same standalone Release
+objects as Strata, before (41a89086) and after, with a local driver and the
+same workload as TestAutomationPerformance. Each run warms up ten iterations.
+Each cell is the median of three runs' p50 / p95 in milliseconds.
+
+| Workload | Points | Previous | Symmetric bend |
+| --- | ---: | ---: | ---: |
+| Expand 8 s | 32 | 0.077 / 0.099 | 0.050 / 0.053 |
+| 100k interpolations | 32 | 0.775 / 0.914 | 0.437 / 0.481 |
+| Full repaint | 32 | 5.969 / 6.178 | 5.638 / 6.064 |
+| Drag and repaint | 32 | 2.417 / 2.504 | 2.474 / 2.589 |
+| Expand 8 s | 4096 | 0.085 / 0.092 | 0.067 / 0.076 |
+| 100k interpolations | 4096 | 0.752 / 0.789 | 0.417 / 0.467 |
+| Full repaint | 4096 | 244.482 / 252.661 | 21.408 / 22.166 |
+| Drag and repaint | 4096 | 12.711 / 13.249 | 3.273 / 3.351 |
+
+The 8 s lane alternates CC values 19 and 108. Compare the previous exponential
+(curve 2, skew 0.3) against elbow (0.8, 0.18) at 12% sharpness. These shapes
+exercise different interpolators and can emit different counts of distinct CCs.
+Measure 300 schedule expansions, 80 interpolation batches, 40 full paints
+and 120 drag updates with software painting at 1392 × 600. For dragging,
+reserve two seconds for the first segment and put the rest in the remaining
+six seconds. Each drag commits once on release, outside the timed loop.
+These timings exclude device output, GPU presentation and project publication.
+
+A sorted lane now skips the redundant stable sort. Unsorted data retains the
+original stable ordering. Dense bends narrower than a pixel draw one chord
+instead of up to 96 lines. This accounts for much of the dense repaint win.
+A full dense repaint still exceeds 16.7 ms. Incremental dragging reuses the
+unaffected cached strips.

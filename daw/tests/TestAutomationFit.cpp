@@ -15,7 +15,7 @@ double level(const Points& points, double beat) {
             [](const auto& point, double time) { return point.beat < time; });
     const auto& left = *std::prev(it);
     const double t = (beat - left.beat) / (it->beat - left.beat);
-    return left.value + (it->value - left.value) * Amaranth::ControlCurve::fraction(t, left.curve, left.skew);
+    return left.value + (it->value - left.value) * Amaranth::ControlCurve::fraction(left.bend.value(t), left.curve, left.skew);
 }
 
 TEST_CASE("Simplify bounds continuous CC error between samples, including previous bends", "[daw][simplify]") {
@@ -28,6 +28,10 @@ TEST_CASE("Simplify bounds continuous CC error between samples, including previo
     const auto retained = AutomationFit::simplify(skewed, 2.);
     REQUIRE(retained.size() == 3);
     REQUIRE(level(retained, 0.5) == level(skewed, 0.5));
+
+    skewed.front().skew = 0.;
+    skewed.front().bend = Amaranth::ControlBend({ 0.1, 0.8 }, 0.12);
+    REQUIRE(level(AutomationFit::simplify(skewed, 2.), 0.5) == level(skewed, 0.5));
 
     Points rise;
     for (int i = 0; i <= 32; ++i) {

@@ -328,8 +328,8 @@ void Workspace::bindRoll(Tree clip) {
     roll->setOpaque(true);
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
-    roll->onCurveEdit = [this](size_t source, int index, double curve, double skew) {
-        bendControl(source, index, curve, skew);
+    roll->onCurveEdit = [this](size_t source, int index, const Amaranth::ControlBend& bend) {
+        bendControl(source, index, bend);
     };
     if (laneOf(clip) >= 0) {
         roll->addChildComponent(recorder);

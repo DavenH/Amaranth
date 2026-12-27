@@ -133,10 +133,12 @@ span several MIDI clips or play on its own.
 Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
 remove it. Shift-drag to box select points, then press Delete or Backspace.
-Hover over a sloping segment to highlight it. Drag up or down to bend the
-curve. Drag left or right to shift the grabbed value earlier or later, or
-drag diagonally to adjust both at once. The endpoints stay fixed. Click to
-insert a point.
+Drag the teal grip or anywhere on a sloping segment to shape the bend.
+Every drag starts from the current shape. The endpoints stay fixed. Pull
+farther from the centre for a tighter corner, or past an edge to follow
+the boundary. Scroll over the grip or during a drag to adjust **Sharpness**
+(default 12%). Narrow segments hide the grip to keep points accessible.
+Click without dragging to insert a point.
 
 Click **Simplify automation** below the eraser to preview a curve with fewer
 points. Shift-drag a box first to limit the edit to selected points. With
@@ -149,7 +151,7 @@ The copper curve previews the fit over the original. **Max error** limits
 how far it can move from the original at any time, including between points.
 The default is about **1.6%** of the controller’s full range. Simplify keeps
 endpoints, turning points and holds of a sixteenth note or longer fixed.
-It also preserves both ends of horizontally skewed segments.
+It also preserves both ends of hand-shaped and horizontally skewed segments.
 **Apply** updates linked copies together in one undo step. Use **Make Unique**
 first for a local edit. Cancel or Escape leaves the automation untouched.
 
@@ -243,7 +245,10 @@ Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
 the outgoing segment. Negative values change faster at the start, positive
 values change faster at the end. Optional `skew` from −0.8 to 0.8 shifts the
 transition earlier (negative) or later (positive). Both default to zero,
-which gives a linear ramp. Use the automation clip ID for
+which gives a linear ramp unless a `bend` is set. A `bend` object sets the
+outgoing quadratic control point with `x`, `y` and `sharpness`, each from 0 to
+1. For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.
+Existing exponential and skew settings apply to the result. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
 

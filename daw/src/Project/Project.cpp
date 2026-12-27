@@ -71,6 +71,7 @@ namespace EventKey {
     const Identifier value("value");
     const Identifier curve("curve");
     const Identifier skew("skew");
+    const Identifier bend("bend");
 }
 
 void separateControllers(Tree clip, UndoManager* undo) {
@@ -116,8 +117,28 @@ Phrase phrase(Tree clip, double tempo) {
             const double beat = (double) point[EventKey::beat] - offset;
             // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
             result.controls.push_back({ point[EventKey::controller], point[EventKey::value],
-                    beat * scale, point[EventKey::curve], point[EventKey::skew] });
+                    beat * scale, point[EventKey::curve], point[EventKey::skew], readBend(point[EventKey::bend]) });
         }
+    }
+    return result;
+}
+
+Amaranth::ControlBend readBend(const var& value) {
+    if (value.isVoid()) {
+        return {};
+    }
+    Amaranth::ControlBend result({ value["x"], value["y"] }, value["sharpness"]);
+    if (value.hasProperty("weight")) {
+        result.weight = value["weight"];
+    }
+    return result;
+}
+
+var writeBend(const Amaranth::ControlBend& bend) {
+    auto result = object({ { "x", bend.elbow.x }, { "y", bend.elbow.y }, { "sharpness", bend.sharpness } });
+    // A punch can leave an exact subcurve with a different middle weight.
+    if (bend.weight != Amaranth::ControlBend(bend.elbow, bend.sharpness).weight) {
+        result.getDynamicObject()->setProperty("weight", bend.weight);
     }
     return result;
 }
@@ -126,6 +147,9 @@ var controlEvent(const Amaranth::PresetMidiControl& point, double beat) {
     auto event = object({ { "controller", point.controller }, { "value", point.value }, { "beat", beat } });
     if (point.curve != 0.) {
         event.getDynamicObject()->setProperty(EventKey::curve, point.curve);
+    }
+    if (!(point.bend == Amaranth::ControlBend())) {
+        event.getDynamicObject()->setProperty(EventKey::bend, writeBend(point.bend));
     }
     if (point.skew != 0.) {
         event.getDynamicObject()->setProperty(EventKey::skew, point.skew);
@@ -154,6 +178,12 @@ static bool number(const var& value, double low, double high, bool integer = fal
     return v >= low && v <= high && (!integer || v == (int) v);
 }
 
+static bool validBend(const var& value) {
+    return value.isVoid() || (value.isObject() && number(value["x"], 0., 1.) && number(value["y"], 0., 1.)
+            && number(value["sharpness"], 0., 1.)
+            && number(value.getProperty("weight", 1.), 1., Amaranth::ControlBend::maximumWeight));
+}
+
 static bool validEvents(Tree clip, bool notes) {
     const auto& lane = clip[notes ? "notes" : "cc"];
     if (!lane.isArray()) {
@@ -172,6 +202,7 @@ static bool validEvents(Tree clip, bool notes) {
             }
         } else if (!number(event[EventKey::controller], 0, 127, true) || !number(event[EventKey::value], 0, 127, true)
                 || !number(event.getProperty(EventKey::curve, 0.), -Amaranth::ControlCurve::limit, Amaranth::ControlCurve::limit)
+                || !validBend(event[EventKey::bend])
                 || !number(event.getProperty(EventKey::skew, 0.),
                         -Amaranth::ControlCurve::skewLimit, Amaranth::ControlCurve::skewLimit)
                 || (controller >= 0 && (int) event[EventKey::controller] != controller)) {

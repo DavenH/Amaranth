@@ -71,7 +71,7 @@ private:
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
     void removeControls(const std::set<int>& indices);
-    void bendControl(size_t source, int index, double curve, double skew);
+    void bendControl(size_t source, int index, const Amaranth::ControlBend& bend);
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
