@@ -4,7 +4,9 @@ Strata is Amaranth’s MIDI composition studio. Arrange clips, edit notes in
 the piano roll and record automation for hosted instruments. The app and the
 scripting interface share a project so you can switch between them as you work.
 
-![Happy Arp with linked clips, a piano roll and modulation automation](images/arrangement.png)
+![Strata in Fold with track mixers, modulation and the Strings piano roll](images/arrangement.png)
+
+[View the same arrangement in Mesa](images/arrangement-mesa.png)
 
 ## Build on macOS
 
