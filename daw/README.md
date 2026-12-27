@@ -1,6 +1,6 @@
 # Strata
 
-Strata is Amaranth’s MIDI composition studio. Arrange clips, edit notes in
+Strata is Amaranth’s composition studio. Arrange audio and MIDI clips, edit notes in
 the piano roll and record automation for hosted instruments. The app and the
 scripting interface share a project so you can switch between them as you work.
 
@@ -55,6 +55,34 @@ an effect in a specific slot. Empty positions are saved with the project.
 The app prompts before discarding edits on New, Open or Quit.
 Scripted commands perform those actions immediately.
 
+To import a recording, use an empty or audio track. Start times use beats.
+Source offsets and durations use integer frames at the file's native rate.
+
+```json
+{"id":4,"command":{"type":"addTrack","trackId":"hits","name":"Hits"}}
+{"id":5,"command":{"type":"createAudioClip","trackId":"hits","clipId":"hit","path":"/absolute/path/to/hit.wav","startBeat":4}}
+{"id":6,"command":{"type":"setAudioClip","clipId":"hit","gain":-3,"rootNote":48,"offsetFrames":0,"durationFrames":2400}}
+```
+
+## Audio clips
+
+Drop a WAV or AIFF file onto the arrangement or choose **Import audio** in the
+project menu to insert at the playhead. Dropping on an occupied MIDI track
+creates a new track. Drop on an audio track to layer clips through its shared
+inserts and fader. Overlapping recordings play together on separate rows.
+
+Select a clip to see the full recording below. The dimmed regions are outside
+its trim. Double-click this view or right-click the clip and choose **Clip
+properties** to edit gain, MIDI root note, offset and duration. Root note is
+metadata. Tempo changes preserve the starting beat and natural playback speed.
+Drag edges to trim, use Option for fine adjustments, and press Command-E to
+split at the playhead. Copies share the recording with independent settings.
+
+Keep the source files in place. Projects store absolute paths. Missing sources
+and incompatible file geometry yield silent clips. Restore the file and reopen
+the project to recover playback. Import loads mono or stereo files into memory
+at 8–192 kHz, up to 10 minutes and 32 million frames per file.
+
 ## Working in the app
 
 Run the binary without arguments for a blank arrangement. Click the project
@@ -81,7 +109,7 @@ ten projects. New projects use `.amr`. Command-S saves to the current file,
 including older `.amaranthdaw` files. Shift-Command-S opens Save As to make
 an `.amr` copy. Press **?** for the shortcut reference.
 
-In the arrangement, Command-D or **Duplicate** creates a linked copy in
+For MIDI and automation, Command-D or **Duplicate** creates a linked copy in
 the next free space in the same lane. The chain marks linked clips. Selecting
 one highlights the others in its group. MIDI copies share notes and velocity.
 Automation copies share controller points. Moving, trimming or duplicating

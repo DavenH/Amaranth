@@ -4,7 +4,7 @@
 
 namespace Daw {
 
-inline bool isAudioClip(Tree clip) { return clip.hasProperty("audioPath"); }
+inline bool isAudioClip(Tree clip) { return clip.hasType("clip") && clip.hasProperty("audioPath"); }
 
 class AudioAsset final : public juce::ReferenceCountedObject {
 public:

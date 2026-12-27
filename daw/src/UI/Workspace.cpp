@@ -223,6 +223,7 @@ void Workspace::handleAsyncUpdate() {
             }
         }
     }
+    waveforms.refresh(root);
     tracks.clear();
     std::vector<Lane> previousRows;
     previousRows.swap(rows);
@@ -248,6 +249,9 @@ void Workspace::handleAsyncUpdate() {
                     lane.end = jmax(lane.end, beats.getEnd());
                     if (controller >= 0) {
                         lane.sources.push_back({ item, item["cc"], beats, item["offset"] });
+                    }
+                    if (isAudioClip(item)) {
+                        continue;
                     }
                     const String id = item["id"];
                     if (auto previous = old.extract(id)) {
@@ -317,7 +321,7 @@ void Workspace::bindRoll(Tree clip) {
     boundNotes = clip["notes"];
     automation.clear();
     owners.clear();
-    if (!clip.isValid()) {
+    if (!clip.isValid() || isAudioClip(clip)) {
         return;
     }
     const String track = clip.getParent()["id"];
@@ -372,7 +376,7 @@ void Workspace::bindRoll(Tree clip) {
 void Workspace::resized() {
     updateHover({}, {});
     const auto target = selectedTrack();
-    const bool available = target.hasType("track");
+    const bool available = target.hasType("track") && !(bool) target["audio"];
     const bool showPad = available && xy.getToggleState();
     if (!showPad && !roll && mode == Mode::Roll) {
         mode = Mode::Dock;
@@ -415,7 +419,7 @@ void Workspace::resized() {
     pad.bind(showPad ? target : Tree(), showPad ? boundClip : Tree());
     pad.setBounds(detail);
     pad.setVisible(showPad);
-    idleRoll.setVisible(!showPad && !roll && !detail.isEmpty());
+    idleRoll.setVisible(!showPad && !roll && !isAudioClip(boundClip) && !detail.isEmpty());
     idleRoll.setBounds(detail);
     if (roll) {
         roll->setBounds(detail);
@@ -450,7 +454,11 @@ void Workspace::resized() {
 }
 
 void Workspace::paint(Graphics& g) {
+    waveforms.beginPaint();
     g.fillAll(palette.canvasBackground);
+    if (isAudioClip(boundClip) && g.clipRegionIntersects(detail)) {
+        paintAudioDetail(g);
+    }
     if (g.clipRegionIntersects(getLocalBounds().withHeight(header))) {
         g.setColour(palette.surface);
         g.fillRect(0, 0, getWidth(), header);
@@ -530,6 +538,12 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    if (waveforms.updated()) {
+        repaint(trackViewport().withTrimmedLeft(laneStart()));
+        if (isAudioClip(boundClip)) {
+            repaint(detail);
+        }
+    }
     if (Time::getMillisecondCounter() >= expires && message.isNotEmpty()) {
         message.clear();
         repaint();

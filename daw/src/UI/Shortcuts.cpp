@@ -66,6 +66,13 @@ void Workspace::clipboardAction(int key) {
                 notice("Notes do not fit at the playhead");
             }
         } else if (copiedClip.isValid() && selectedTrack().isValid()) {
+            if (isAudioClip(copiedClip)) {
+                send(object({ { "type", "createAudioClip" }, { "trackId", currentTrack },
+                        { "path", copiedClip["audioPath"] }, { "startBeat", beat },
+                        { "offsetFrames", copiedClip["offsetFrames"] }, { "durationFrames", copiedClip["durationFrames"] },
+                        { "gain", copiedClip["gain"] }, { "rootNote", copiedClip["rootNote"] } }));
+                return;
+            }
             const bool automation = laneOf(copiedClip) >= 0;
             auto command = object({ { "type", automation ? "createAutomationClip" : "createClip" },
                     { "trackId", currentTrack }, { "name", copiedClip["name"] }, { "startBeat", beat },

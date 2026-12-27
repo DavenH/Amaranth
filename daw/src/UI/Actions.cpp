@@ -126,6 +126,7 @@ PopupMenu Workspace::fileMenu() {
     items.addItem("Save", [this] { save(); });
     items.addItem("Save as...", [this] { choose("saveProject"); });
     items.addSeparator();
+    items.addItem("Import audio...", [this] { choose("createAudioClip"); });
     items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
   #if JUCE_MAC
     for (auto* format : session.catalog.formats.getFormats()) {
@@ -239,8 +240,12 @@ void Workspace::automate(Tree track, Area button) {
 
 void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
-    items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
-    items.addSubMenu("Automation clip", automationMenu(track, session.audio().position.load(), 16.));
+    if ((bool) track["audio"]) {
+        items.addItem("Import audio...", [this] { choose("createAudioClip"); });
+    } else {
+        items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
+        items.addSubMenu("Automation clip", automationMenu(track, session.audio().position.load(), 16.));
+    }
     items.addItem("Rename...", [this, track] {
         auto* dialog = prompt("Track name", {});
         dialog->addTextEditor("name", track["name"]);
@@ -282,26 +287,35 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     PopupMenu items;
     const auto id = clip["id"];
     items.addItem("Duplicate", [this, id] { duplicateClip(id); });
-    items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
-        send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
-    });
-    if (laneOf(clip) < 0) {
+    if (isAudioClip(clip)) {
+        items.addItem("Clip properties...", [this, clip] { audioProperties(clip); });
+    } else {
+        items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
+            send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
+        });
+    }
+    if (!isAudioClip(clip) && laneOf(clip) < 0) {
         items.addSubMenu("Automation clip", automationMenu(clip.getParent(), clip["startBeat"], clip["lengthBeats"]));
     }
-    items.addItem("Split here", [this, id, at] {
-        send(object({ { "type", "splitClip" }, { "clipId", id },
-                { "startBeat", std::round(beatAt(at.x) * 4) / 4 } }));
+    const double split = isAudioClip(clip) ? beatAt(at.x) : std::round(beatAt(at.x) * 4) / 4;
+    items.addItem("Split here", [this, id, split] {
+        send(object({ { "type", "splitClip" }, { "clipId", id }, { "startBeat", split } }));
     });
     items.addItem("Delete", [this, id] { send(object({ { "type", "deleteClip" }, { "clipId", id } })); });
     menu(items, at);
 }
 
 bool Workspace::isInterestedInFileDrag(const StringArray& files) {
-    return files.size() == 1 && (isProjectFile(File(files[0])) || File(files[0]).hasFileExtension("vst3"));
+    return files.size() == 1 && (isProjectFile(File(files[0])) || File(files[0]).hasFileExtension("vst3;wav;aif;aiff"));
 }
 
-void Workspace::filesDropped(const StringArray& files, int, int) {
-    if (File(files[0]).hasFileExtension("vst3")) {
+void Workspace::filesDropped(const StringArray& files, int x, int y) {
+    if (!isInterestedInFileDrag(files)) {
+        return;
+    }
+    if (File(files[0]).hasFileExtension("wav;aif;aiff")) {
+        audioDrop(File(files[0]), x, y);
+    } else if (File(files[0]).hasFileExtension("vst3")) {
         scan = send(object({ { "type", "scanPlugins" }, { "path", files[0] } }))["jobId"].toString();
         notice("Scanning plugin...");
     } else {
@@ -314,7 +328,8 @@ void Workspace::filesDropped(const StringArray& files, int, int) {
 void Workspace::choose(const String& op) {
     const bool saving = op == "saveProject" || op == "renderAudio";
     const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : projectExtension;
-    const String filter = op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
+    const String filter = op == "createAudioClip" ? "*.wav;*.aif;*.aiff"
+            : op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
     const auto base = File::getSpecialLocation(File::userDocumentsDirectory);
     chooser = std::make_unique<FileChooser>(saving ? "Save" : "Open",
             saving ? base.getChildFile(project.getButtonText() + extension) : base, filter);

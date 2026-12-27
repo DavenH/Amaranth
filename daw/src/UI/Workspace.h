@@ -4,6 +4,7 @@
 
 #include "Commands/Session.h"
 #include "Project/ClipPlacement.h"
+#include "UI/AudioPreview.h"
 #include "UI/AutomationRecorder.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
@@ -156,6 +157,10 @@ private:
     int rowAt(int y) const;
     bool snapshot(const juce::File& path);
 
+    void audioProperties(Tree clip);
+    void audioDrop(const juce::File& file, int x, int y);
+    void paintAudioDetail(juce::Graphics& g);
+    AudioPreview waveforms;
     Session& session;
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;

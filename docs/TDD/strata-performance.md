@@ -321,3 +321,34 @@ The fixture excludes file reads, decoding, summary construction, allocation of
 images, layout, effects, device playback and display presentation. Retest the
 integrated renderer under playback, including cold loads, contention, zoom
 reversals and high-DPI scrolling, before setting shipping limits.
+
+### Integrated clip rendering
+
+Run `build/tests/daw/tests/AmaranthDaw_tests '[.audio-clip-performance]'`
+for the opt-in fixture. It generates a 20-second stereo WAV by default.
+Set STRATA_BENCH_SAMPLE to an absolute path for a different recording.
+Compare timings only within the same build type and machine.
+
+A standalone Release probe linked with the Strata objects exercised the
+same workload on the M3 Pro using FL Studio's installed FX Long Metal.wav.
+Place 32 copies per track at 24-beat intervals, reuse the same source,
+vary gain across four values and zoom to 96 beats. Warm up 32 frames.
+Draw the 1032 × 260 logical arrangement region at 2× using JUCE software
+graphics. Alternate 120 redraws with horizontal scrolls, then drive 120
+pinch updates. Process 256-frame blocks concurrently at 48 kHz on a paced
+thread. The probe excludes device IO, display presentation, initial decode
+and the source detail panel.
+
+| Tracks | Placements | Audio block p95 | Redraw p95 | Scroll p95 | Zoom p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 128 | 0.016 ms | 3.26 ms | 3.22 ms | 4.14 ms |
+| 32 | 1024 | 0.045 ms | 4.98 ms | 3.54 ms | 3.69 ms |
+
+The 32-track run had a 12.83 ms worst scroll and a 0.20 ms worst block.
+These are whole arrangement timings. A separate control with clip waveform
+painting skipped still took about 2 ms median. For four tracks, caching
+coloured density images reduced median redraw from 3.77 to 2.92 ms.
+The initial policy retains cached detail, draws peaks for uncached tiles
+during zoom, and requests density 90 ms after the last scale change for
+waveforms at least 20 points high. The 256-tile cache leaves overflow at
+peak quality. There is no project-wide track cutoff.

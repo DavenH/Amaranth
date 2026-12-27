@@ -1,3 +1,7 @@
+#include <chrono>
+#include <iostream>
+#include <thread>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "Project/AudioAsset.h"
@@ -14,9 +18,9 @@ struct AudioFixture {
     Catalog catalog { cache.getFile() };
     Session session { catalog };
 
-    void write(int channels = 2, int hz = 48000) {
-        AudioBuffer<float> signal(channels, hz);
-        for (int i = 0; i < hz; ++i) {
+    void write(int channels = 2, int hz = 48000, int seconds = 1) {
+        AudioBuffer<float> signal(channels, hz * seconds);
+        for (int i = 0; i < signal.getNumSamples(); ++i) {
             signal.setSample(0, i, i < hz / 4 ? 0.125f : 0.25f);
             if (channels == 2) {
                 signal.setSample(1, i, -0.25f);
@@ -27,7 +31,7 @@ struct AudioFixture {
         std::unique_ptr<AudioFormatWriter> writer(wav.createWriterFor(file.get(), hz, channels, 24, {}, 0));
         REQUIRE(writer);
         file.release();
-        REQUIRE(writer->writeFromAudioSampleBuffer(signal, 0, hz));
+        REQUIRE(writer->writeFromAudioSampleBuffer(signal, 0, signal.getNumSamples()));
     }
 
     var run(var cmd) {
@@ -50,6 +54,103 @@ struct AudioFixture {
         return result;
     }
 };
+
+struct Latency {
+    using Clock = std::chrono::steady_clock;
+    std::vector<double> times;
+
+    template<class Operation>
+    void measure(Operation operation) {
+        const auto start = Clock::now();
+        operation();
+        times.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+    }
+
+    void print(const char* label) {
+        REQUIRE_FALSE(times.empty());
+        std::sort(times.begin(), times.end());
+        std::cout << label << " (ms) p50 " << times[times.size() / 2]
+                << " p95 " << times[times.size() * 95 / 100] << " max " << times.back() << std::endl;
+    }
+};
+
+TEST_CASE_METHOD(AudioFixture, "Measure audio arrangement while playing", "[.audio-clip-performance]") {
+    auto path = SystemStats::getEnvironmentVariable("STRATA_BENCH_SAMPLE", {});
+    if (path.isEmpty()) {
+        write(2, 44100, 20);
+        path = source.getFile().getFullPathName();
+    }
+    for (int tracks : { 4, 32 }) {
+        run(object({ { "type", "newProject" } }));
+        Array<var> commands;
+        for (int i = 0; i < tracks; ++i) {
+            const auto id = "track" + String(i);
+            commands.add(object({ { "type", "addTrack" }, { "trackId", id } }));
+            for (int j = 0; j < 32; ++j) {
+                commands.add(object({ { "type", "createAudioClip" }, { "trackId", id }, { "path", path },
+                        { "clipId", id + "-" + String(j) }, { "startBeat", j * 24. }, { "gain", i % 4 - 4. } }));
+            }
+        }
+        run(object({ { "type", "batch" }, { "commands", commands } }));
+        run(object({ { "type", "selectClip" }, { "clipId", "track0-1" } }));
+        TemporaryFile recent(".txt");
+        Workspace view(session, recent.getFile());
+        const auto now = Time::getCurrentTime();
+        MouseEvent event(Desktop::getInstance().getMainMouseSource(), { 600, 165 }, {}, 0, 0, 0, 0, 0,
+                &view, &view, now, { 600, 165 }, now, 1, false);
+        view.mouseMagnify(event, 512.f / 96.f);
+        Image surface(Image::RGB, 2784, 1744, true, SoftwareImageType());
+        const auto paint = [&] {
+            Graphics g(surface);
+            g.addTransform(AffineTransform::scale(2.f));
+            g.reduceClipRegion(360, 122, 1032, 260);
+            view.paint(g);
+        };
+        Latency audio, redraw, scroll, zoom;
+        std::atomic<bool> done { false };
+        audio.times.reserve(5000);
+        auto& engine = session.audio();
+        engine.seek(160, true);
+        std::thread callback([&] {
+            AudioBuffer<float> output(2, 256);
+            auto due = Latency::Clock::now();
+            while (!done) {
+                audio.measure([&] { engine.process(output); });
+                due += std::chrono::microseconds(5333);
+                std::this_thread::sleep_until(due);
+            }
+        });
+        for (int i = 0; i < 32; ++i) {
+            paint();
+            MessageManager::getInstance()->runDispatchLoopUntil(12);
+        }
+        for (int i = 0; i < 120; ++i) {
+            redraw.measure(paint);
+            MouseWheelDetails wheel {};
+            wheel.deltaX = i % 20 < 10 ? -0.025f : 0.025f;
+            scroll.measure([&] {
+                view.mouseWheelMove(event, wheel);
+                paint();
+            });
+            MessageManager::getInstance()->runDispatchLoopUntil(3);
+        }
+        for (int i = 0; i < 120; ++i) {
+            zoom.measure([&] {
+                view.mouseMagnify(event, i % 60 < 30 ? 1.025f : 1.f / 1.025f);
+                paint();
+            });
+            MessageManager::getInstance()->runDispatchLoopUntil(4);
+        }
+        done = true;
+        callback.join();
+        REQUIRE(engine.position.load() > 160.);
+        std::cout << tracks << " tracks" << std::endl;
+        audio.print("Audio block");
+        redraw.print("Warm redraw");
+        scroll.print("Scroll");
+        zoom.print("Zoom");
+    }
+}
 
 TEST_CASE_METHOD(AudioFixture, "Audio overlaps sum at exact boundaries and survive edits and archive", "[daw][clips]") {
     write();
@@ -89,6 +190,83 @@ TEST_CASE_METHOD(AudioFixture, "Audio overlaps sum at exact boundaries and survi
     run(object({ { "type", "openProject" }, { "path", path } }));
     REQUIRE_FALSE(session.audio().errors.isEmpty());
     REQUIRE(play(1.25).getMagnitude(0, 64) == 0.f);
+}
+
+TEST_CASE_METHOD(AudioFixture, "Dropped audio shares one track and overlapping rows route clicks", "[daw][clips][ui]") {
+    write();
+    TemporaryFile recent(".txt");
+    Workspace view(session, recent.getFile());
+    const StringArray paths { source.getFile().getFullPathName() };
+    REQUIRE(view.isInterestedInFileDrag(paths));
+    view.filesDropped(paths, 360, 150);
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    const auto first = session.selection();
+    REQUIRE(first.isNotEmpty());
+    view.filesDropped(paths, 360, 160);
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    const auto second = session.selection();
+    REQUIRE(second != first);
+    REQUIRE(session.project().getNumChildren() == 2);
+    REQUIRE(play(0.).getSample(1, 0) == -0.5f);
+    auto click = [&](float y) {
+        auto now = Time::getCurrentTime();
+        Point<float> point(370.f, y);
+        MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
+        view.mouseDown(event);
+        view.mouseUp(event);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+        return session.selection();
+    };
+    REQUIRE(click(146.f) == first);
+    REQUIRE(click(190.f) == second);
+    run(object({ { "type", "undo" } }));
+    MessageManager::getInstance()->runDispatchLoopUntil(25);
+    REQUIRE(click(190.f) == first);
+    REQUIRE(play(0.).getSample(1, 0) == -0.25f);
+}
+
+TEST_CASE_METHOD(AudioFixture, "Audio preview refines stereo peaks and preserves channel separation", "[daw][clips][ui]") {
+    write();
+    add();
+    AudioPreview preview;
+    preview.refresh(session.project());
+    auto image = Image(Image::RGB, 256, 60, true, SoftwareImageType());
+    auto paint = [&] {
+        Graphics graphics(image);
+        graphics.fillAll(Colours::black);
+        graphics.setOpacity(0.08f);
+        preview.paint(graphics, locate(session.project(), "one"), image.getBounds(), Colours::white, 0., 187.5);
+    };
+    preview.zooming();
+    for (int i = 0; i < 100 && !preview.updated(); ++i) {
+        Thread::sleep(2);
+    }
+    paint();
+    REQUIRE(image.getPixelAt(120, 30) != Colours::black);
+    for (int i = 0; i < 200; ++i) {
+        if (preview.updated()) {
+            paint();
+            if (image.getPixelAt(120, 30) == Colours::black) {
+                break;
+            }
+        }
+        Thread::sleep(3);
+    }
+    REQUIRE(image.getPixelAt(120, 30) == Colours::black);
+    REQUIRE(image.getPixelAt(120, 22).getRed() > 200);
+    REQUIRE(image.getPixelAt(120, 36).getRed() > 200);
+}
+
+TEST_CASE_METHOD(AudioFixture, "Cutting resampled audio keeps every frame at an off-grid placement", "[daw][clips]") {
+    write(1, 44100);
+    add();
+    run(object({ { "type", "moveClip" }, { "clipId", "one" }, { "startBeat", 0.00002 } }));
+    const auto whole = play(0., 48001);
+    run(object({ { "type", "splitClip" }, { "clipId", "one" }, { "startBeat", 0.50006 } }));
+    auto pieces = play(0., 48001);
+    pieces.addFrom(0, 0, whole, 0, 0, 48001, -1.f);
+    REQUIRE(pieces.getMagnitude(0, 0, 48001) == 0.f);
 }
 
 TEST_CASE_METHOD(AudioFixture, "Mono resampling follows seek, loop and offline rendering", "[daw][clips]") {

@@ -1584,6 +1584,9 @@ The temporary peer test can still intermittently lose the callout while the
 fit is pending. In a macOS debug run with seed 2241935636, the Apply safe
 pointer cleared at TestAutomationFit.cpp:140 in the selection section.
 The full suite passed on rerun. No interactive repro confirmed.
+The same temporary peer lost Apply at TestAutomationFit.cpp:181 with seed
+468165814 while a separate Strata launch overlapped the test run. The
+sequential rerun passed.
 
 ### Synthetic macOS touch events
 

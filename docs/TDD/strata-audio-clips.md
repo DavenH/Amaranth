@@ -26,3 +26,18 @@ tile memory. Use peaks during zoom and for shallow rows. Keep live history separ
 Verify undo, reopen, invalid ranges, stereo, sample rates, tempo, overlap, seeking,
 transport loops and export. Exercise routed drops, selection, zoom and redraw while
 playing. Compare with the budgets in strata-performance.md and document limitations.
+
+## Verification
+
+TestAudioClips covers drop routing, overlapping selection, peak refinement,
+stereo summation, gain, cut continuity, undo, archive round trips, missing files,
+mono resampling, loop wrap and a sample comparison between live and offline
+rendering at different block sizes. The Release app opened a four-track
+project referencing installed FL Studio 2026 recordings. Observed advancing
+transport and nonzero channel meters with master muted.
+
+Import and device-rate preparation run synchronously outside the callback.
+Files must fit in memory, with a per-file limit of 10 minutes and 32 million
+frames. The manifest records paths and geometry, so moving a recording
+requires restoring its path. A replacement with identical geometry is
+accepted. See strata-performance.md for the interaction probe.
