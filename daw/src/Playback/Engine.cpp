@@ -95,6 +95,9 @@ void Engine::stereo(Node from, Node to) {
 Engine::Node Engine::inserts(Tree track, Node from) {
     const bool liveTrack = !offline;
     auto level = std::make_unique<Level>(liveTrack ? &clock : nullptr);
+    if (liveTrack && track.hasType("track")) {
+        level->revision.downstream = &levels.at("master")->revision.value;
+    }
     levels[track["id"]] = level.get();
     for (auto slot : track) {
         if (!slot.hasType("instrument") && !slot.hasType("effect")) {
@@ -122,6 +125,8 @@ void Engine::connect(Tree root) {
     auto output = graph.addNode(std::make_unique<IO>(IO::audioOutputNode), {}, Update::none);
     auto sum = graph.addNode(std::make_unique<Level>(), {}, Update::none);
     static_cast<Level*>(sum->getProcessor())->set(Tree("sum"), false);
+    // Link every track to the master revision before registering plugin listeners.
+    stereo(inserts(find(root, "master"), sum), output);
     for (auto track : root) {
         if (!track.hasType("track")) {
             continue;
@@ -138,16 +143,6 @@ void Engine::connect(Tree root) {
             errors.add("MIDI routing failed");
         }
         stereo(inserts(track, instrument), sum);
-    }
-    stereo(inserts(find(root, "master"), sum), output);
-    // All levels and listeners live through graph teardown. A changed source
-    // invalidates the corresponding history on the summed output too.
-    if (!offline) {
-        for (auto& [id, level] : levels) {
-            if (id != "master") {
-                level->revision.downstream = &levels.at("master")->revision.value;
-            }
-        }
     }
     graph.prepareToPlay(rate, block);
     graph.rebuild();
