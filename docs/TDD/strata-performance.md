@@ -249,3 +249,75 @@ rate now starts at 44.1 kHz instead of changing from 48 kHz on Play. A local
 probe from the Space handler until the first completed block observed 6.8,
 12.5 and 14.8 ms with a 512-frame buffer and the master muted. This excludes
 physical output latency and the roughly 1.1 s to load the plugins on open.
+
+## Proposed audio clip waveforms
+
+Start with gain, source offset, duration and root note. Leave clip loop
+boundaries and fades outside the first slice. Preserve density for small
+edits and settled views. Keep source previews independent of live post-fader
+history. A change to root note metadata should require no waveform work.
+
+### Release feasibility measurements
+
+On an M3 Pro at e27e78d4, link a temporary standalone fixture with the Strata
+Release objects in place of Main. Use 48 kHz resident stereo, two independent
+filtered noise channels with repeating decays, and four warmups. Shuffle cases
+and rotate stage order for 60 trials each. Times below are median / p95 wall
+milliseconds for each stage separately. The 2× viewport is 1024 logical points
+wide with 36 points of waveform per row, or 2048 × 72 physical pixels per row.
+
+- Rebuild each column with WaveformDensity using both channels, including the
+  shared endpoint, then normalize and write a white ARGB mask.
+- For peaks, combine aligned 32-frame min/max summaries from both channels,
+  include the endpoint and write the mask in row order. Check the top and bottom
+  nonempty pixel of every column against density. Interior gaps may be filled.
+- Repaint prepared density masks at native size using JUCE software Graphics
+  over an RGB destination. Each row uses one image unless otherwise specified.
+
+| Rows | Seconds per row | Density rebuild | Peak rebuild | Cached repaint |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.73 | 1.13 / 1.25 | 0.09 / 0.11 | 0.16 / 0.19 |
+| 1 | 10.92 | 2.71 / 2.92 | 0.09 / 0.11 | 0.16 / 0.18 |
+| 1 | 32.77 | 6.91 / 7.41 | 0.15 / 0.18 | 0.16 / 0.18 |
+| 4 | 2.73 | 4.51 / 4.79 | 0.37 / 0.48 | 0.64 / 0.70 |
+| 4 | 5.46 | 6.53 / 7.07 | 0.42 / 0.51 | 0.64 / 0.71 |
+| 4 | 10.92 | 10.77 / 11.68 | 0.37 / 0.46 | 0.64 / 0.71 |
+| 4 | 32.77 | 27.46 / 29.51 | 0.61 / 0.76 | 0.64 / 0.71 |
+| 8 | 2.73 | 8.94 / 9.42 | 0.80 / 1.19 | 1.30 / 1.41 |
+| 8 | 10.92 | 21.47 / 24.44 | 0.77 / 0.88 | 1.31 / 1.45 |
+| 8 | 32.77 | 54.84 / 60.91 | 1.24 / 1.54 | 1.30 / 1.42 |
+
+At fixed total height of 288 physical pixels and 128 frames per column,
+2, 4, 8 and 16 stacked sources cost 5.01, 7.07, 13.36 and 27.75 ms p95
+to rebuild. Cached redraw stayed within 0.71–0.74 ms. Splitting four
+72-pixel rows into 256 images each raised native repaint to 1.49 ms.
+These isolate source traversal and draw calls, excluding clip layout.
+
+For a 128-pixel exposed strip across four 72-pixel rows, 128, 512 and 2048
+frames per column cost 0.39, 1.23 and 4.62 ms p95 to rebuild density.
+Peak masks took at most 0.05 ms for these strips. At 10% horizontal zoom
+with eight prepared images per row, JUCE medium-quality scaling took 0.61,
+2.49 and 5.10 ms p95 for one, four and eight rows over 100 trials.
+
+### Initial interaction policy to validate in the app
+
+Budget 2 ms of foreground waveform work per frame at 60 Hz and 1 ms at
+120 Hz. These are proposed shares of the frame, subject to end-to-end tests.
+Base the decision on visible dirty regions and cache reuse. Ignore offscreen
+placements. Count each uncached overlapping source, even at reduced height.
+
+- Reuse native density tiles on moves and trims. Clip to the dirty rectangle.
+- During zoom, reuse a nearby scale if drawing it fits the budget. Otherwise
+  draw cached peaks or build peak masks for the newly exposed area only.
+- Schedule density outside paint, prioritize selected and visible regions,
+  and cancel obsolete work. For a rough M3 Pro worker estimate in milliseconds,
+  use 0.25 times the total uncached stereo seconds at 48 kHz plus 5 times the
+  uncached physical megapixels. Recalibrate from observed times. Keep jobs
+  small enough to yield quickly when zoom changes. Restore detail as tiles arrive.
+- Check readability separately for very short rows. There is no measured
+  reason to discard prepared density solely because of the number of tracks.
+
+The fixture excludes file reads, decoding, summary construction, allocation of
+images, layout, effects, device playback and display presentation. Retest the
+integrated renderer under playback, including cold loads, contention, zoom
+reversals and high-DPI scrolling, before setting shipping limits.
