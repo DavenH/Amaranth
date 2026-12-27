@@ -90,6 +90,7 @@ void Session::reload() {
     pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
     pending->load(root, catalog, [this] {
         windows.clear();
+        pending->setLowLatency(live->lowLatency());
         {
             const SpinLock::ScopedLockType guard(lock);
             pending->seek(queuedPlay.value_or(live->position.load()), playRequested());

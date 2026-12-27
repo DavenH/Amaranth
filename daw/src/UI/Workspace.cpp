@@ -538,6 +538,7 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    session.audio().refreshLatency();
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));
         if (isAudioClip(boundClip)) {

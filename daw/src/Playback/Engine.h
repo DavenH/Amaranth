@@ -26,7 +26,10 @@ public:
     void capture(Tree root);
     void seek(double beat, bool start);
     void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
-    OutputClock outputClock;
+    void setLowLatency(bool enabled);
+    void refreshLatency();
+    bool lowLatency() const { return monitoring; }
+    int skippedEffects() const { return skipped; }
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
@@ -40,6 +43,7 @@ public:
     double sampleRate() const { return rate; }
     int blockSize() const { return block; }
 
+    OutputClock outputClock;
     std::atomic<juce::uint64> transportPass { 0 };
     std::atomic<double> position { 0 };
     std::atomic<bool> playing { false };
@@ -49,6 +53,12 @@ private:
     using Graph = juce::AudioProcessorGraph;
     using Node = Graph::Node::Ptr;
 
+    struct Chain {
+        Node input, output;
+        std::vector<Node> effects;
+    };
+
+    void route(Chain& chain);
     void loadNext();
     void connect(Tree root);
     void stereo(Node from, Node to);
@@ -66,7 +76,12 @@ private:
     juce::int64 loopEnd = 0;
     bool loop = false;
     juce::MidiBuffer midi;
+    bool monitoring = false;
+    int skipped = 0;
+    std::atomic<bool> latencyChanged { false };
+    std::atomic<int> graphDelay { 0 };
     Graph graph;
+    std::vector<Chain> chains;
     std::map<juce::String, Node> slots;
     std::map<juce::String, SequenceNode*> sources;
     std::map<juce::String, AudioClips*> audioSources;

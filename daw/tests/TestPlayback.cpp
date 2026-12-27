@@ -334,6 +334,38 @@ TEST_CASE_METHOD(Fixture, "Parallel tracks align with reported insert latency", 
     REQUIRE(output.getSample(0, 7) == 2.f);
 }
 
+TEST_CASE_METHOD(Fixture, "Monitoring removes insert compensation only from live playback", "[daw]") {
+    auto a = track("a", { note(0, 1.) });
+    auto delay = append(a, "Delay");
+    append(a, "Double");
+    append(find(project, "master"), "Delay");
+    track("b", { note(0, 1.) });
+    load();
+    REQUIRE(engine->latency() == 14);
+    AudioBuffer<float> buffer(2, 128);
+    engine->process(buffer, 1.);
+    REQUIRE(engine->outputClock.at(1. + 7. / 48000., -1.) == 0.);
+    REQUIRE(engine->outputClock.at(1. + 20. / 48000., -1.) > 0.);
+    auto* original = engine->plugin(delay["id"]);
+    engine->setLowLatency(true);
+    REQUIRE(engine->latency() == 0);
+    REQUIRE(engine->skippedEffects() == 2);
+    REQUIRE(process(128).getSample(0, 0) == 3.f);
+    REQUIRE_FALSE((bool) delay["bypass"]);
+    REQUIRE(engine->plugin(delay["id"]) == original);
+    original->setLatencySamples(0);
+    engine->refreshLatency();
+    REQUIRE(engine->skippedEffects() == 1);
+    original->setLatencySamples(7);
+    engine->setLowLatency(false);
+    REQUIRE(engine->latency() == 14);
+    REQUIRE(process(128).getSample(0, 64) == 3.f);
+    load(48000, 128, true);
+    engine->setLowLatency(true);
+    REQUIRE(engine->latency() == 14);
+    REQUIRE(process(128).getMagnitude(0, 14) == 0.f);
+}
+
 TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the final mix", "[daw]") {
     auto a = track("a", { note(0, 1.) });
     append(a, "Add");
