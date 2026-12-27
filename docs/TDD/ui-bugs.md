@@ -1594,3 +1594,9 @@ A standalone test harness passed mock touches through NSWindow routing
 and raised an AppKit exception on missing native event fields. Consuming
 the simulated event in a second local monitor after the DAW observer
 verified direction, axis lock, lift and teardown. The release app ran cleanly.
+
+### Strata audio settings test harness
+
+A background test waited through JUCE's 200 ms callout dismissal timer and
+then called Slider::setValue on a deleted control (SIGSEGV). Check the
+callout lifetime and exercise controls before background dismissal.

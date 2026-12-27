@@ -73,6 +73,9 @@ Colour Theme::inkOn(Colour fill) const {
 
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
+    using ColourRole = LookAndFeel_V4::ColourScheme::UIColour;
+    style.getCurrentColourScheme().setUIColour(ColourRole::widgetBackground, palette.surface);
+    style.getCurrentColourScheme().setUIColour(ColourRole::outline, palette.border);
     style.setColour(TextButton::buttonColourId, palette.surface);
     style.setColour(TextButton::buttonOnColourId, palette.areaSelection);
     style.setColour(TextButton::textColourOffId, palette.text);

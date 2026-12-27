@@ -10,12 +10,14 @@ namespace Daw {
 
 class Session final : public juce::AudioSource {
 public:
-    explicit Session(Catalog& registry);
+    explicit Session(Catalog& registry, juce::File preferences = {});
     ~Session() override;
 
     juce::String startDevice();
-    double audibleBeat() const;
-    int displayDelayMs = 0;
+    double audibleBeat(double frameSeconds = 0.) const;
+    const juce::AudioDeviceManager& devices() const { return *device; }
+    int displayDelay() const { return displayDelayMs; }
+    juce::String configureOutput(const juce::AudioDeviceManager::AudioDeviceSetup&, int delayMs);
     juce::var dispatch(const juce::var& command);
     Tree project() const { return root; }
     Engine& audio() const { return *live; }
@@ -56,6 +58,8 @@ private:
     juce::String scanError;
     juce::String scanId;
     std::unique_ptr<juce::AudioDeviceManager> device;
+    juce::File outputPreferences;
+    int displayDelayMs = 0;
     OutputPlayer player;
     juce::SpinLock lock;
     double outputRate = 48000.;

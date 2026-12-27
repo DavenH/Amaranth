@@ -31,7 +31,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
-- `daw/src/Playback/OutputClock.h`, `lib/src/Midi/PlaybackCursor.h` — Audible transport timing and cursor drawing.
+- `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp` — Arrangement, automation, roll split and live channel waveforms and spectra.
 - `daw/src/UI/Mixer.cpp`, `daw/src/UI/Surface.cpp` — Track header faders, insert slots, playhead CC values and Fold and Mesa themes.

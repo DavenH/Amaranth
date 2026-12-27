@@ -295,7 +295,10 @@ TEST_CASE_METHOD(Fixture, "A loop wraps mid-block without hanging or doubling no
     project.setProperty("loopEnd", 0.5, nullptr);
     load();
     engine->seek(0.499, true);
-    auto output = process(3200);
+    AudioBuffer<float> output(2, 3200);
+    engine->process(output, 5.);
+    REQUIRE(engine->outputClock.at(5. + 23. / 48000., -1.) > 0.499);
+    REQUIRE(engine->outputClock.at(5. + 25. / 48000., -1.) < 0.001);
     REQUIRE(output.getMagnitude(0, 3200) == 1.f);
     REQUIRE(output.getSample(0, 3023) == 1.f);
     REQUIRE(output.getSample(0, 3024) == 0.f);

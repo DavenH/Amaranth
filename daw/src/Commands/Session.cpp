@@ -4,8 +4,9 @@ namespace Daw {
 
 using namespace juce;
 
-Session::Session(Catalog& registry) :
+Session::Session(Catalog& registry, File preferences) :
         catalog(registry)
+    ,   outputPreferences(std::move(preferences))
     ,   live(std::make_shared<Engine>(outputRate, outputBlock, false)) {
     live->load(root, catalog, [] {});
 }
@@ -22,21 +23,58 @@ Session::~Session() {
 String Session::startDevice() {
     if (!device) {
         device = std::make_unique<AudioDeviceManager>();
+        player.setSource(this);
+        device->addAudioCallback(&player);
     }
     if (device->getCurrentAudioDevice()) {
         return {};
     }
-    const auto error = device->initialiseWithDefaultDevices(0, 2);
-    if (error.isEmpty()) {
-        player.setSource(this);
-        device->addAudioCallback(&player);
+    AudioDeviceManager::AudioDeviceSetup setup;
+    auto saved = outputPreferences.existsAsFile() ? parseXML(outputPreferences) : nullptr;
+    if (outputPreferences != File()) {
+        setup.bufferSize = 128;
     }
+    auto error = device->initialise(0, 2, saved.get(), true, {}, &setup);
+    if (error.isNotEmpty()) {
+        error = device->initialiseWithDefaultDevices(0, 2);
+    }
+    const auto name = device->getAudioDeviceSetup().outputDeviceName;
+    displayDelayMs = saved && saved->getStringAttribute("audioOutputDeviceName") == name
+            ? jlimit(-500, 500, saved->getIntAttribute("displayDelayMs")) : 0;
     return error;
 }
 
-double Session::audibleBeat() const {
-    const double now = (Time::getMillisecondCounterHiRes() - displayDelayMs) * 0.001;
-    return live->outputClock.at(now, live->position.load());
+String Session::configureOutput(const AudioDeviceManager::AudioDeviceSetup& setup, int delayMs) {
+    const auto previous = device->getAudioDeviceSetup();
+    auto error = device->setAudioDeviceSetup(setup, true);
+    if (error.isNotEmpty() || !device->getCurrentAudioDevice()) {
+        if (previous.outputDeviceName.isNotEmpty()) {
+            device->setAudioDeviceSetup(previous, false);
+        }
+        return error.isEmpty() ? "Output unavailable" : error;
+    }
+    displayDelayMs = jlimit(-500, 500, delayMs);
+    if (outputPreferences != File()) {
+        const auto active = device->getAudioDeviceSetup();
+        XmlElement saved("DEVICESETUP");
+        saved.setAttribute("deviceType", device->getCurrentAudioDeviceType());
+        saved.setAttribute("audioOutputDeviceName", active.outputDeviceName);
+        saved.setAttribute("audioDeviceRate", active.sampleRate);
+        saved.setAttribute("audioDeviceBufferSize", active.bufferSize);
+        saved.setAttribute("displayDelayMs", displayDelayMs);
+        outputPreferences.getParentDirectory().createDirectory();
+        if (!saved.writeTo(outputPreferences)) {
+            return "Could not save audio preferences";
+        }
+    }
+    return {};
+}
+
+double Session::audibleBeat(double frameSeconds) const {
+    const double now = Time::getMillisecondCounterHiRes() * 0.001;
+    // Some display backends use a different epoch from the audio clock.
+    const double display = std::abs(frameSeconds - now) < 0.05 ? frameSeconds : now;
+    return live->outputClock.at(display - displayDelayMs * 0.001, live->position.load());
 }
 
 void Session::prepareToPlay(int size, double rate) {

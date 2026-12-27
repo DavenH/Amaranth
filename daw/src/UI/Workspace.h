@@ -74,6 +74,7 @@ private:
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    void audioSettings();
     void simplifyAutomation();
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);

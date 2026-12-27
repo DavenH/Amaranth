@@ -657,7 +657,7 @@ void Workspace::displayFrame(double seconds) {
     }
     lastDisplayTime = seconds;
     lastFrameMs = Time::getMillisecondCounter();
-    updatePlayhead(session.audibleBeat());
+    updatePlayhead(session.audibleBeat(seconds));
 }
 
 void Workspace::updatePlayhead(double beat) {

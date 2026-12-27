@@ -1,5 +1,6 @@
 add_executable(AmaranthDaw_tests
     TestAudioClips.cpp
+    TestOutput.cpp
     TestPlayback.cpp
     TestSpectrum.cpp
     ../src/UI/SpectrumLane.cpp
@@ -31,6 +32,7 @@ add_executable(AmaranthDaw_tests
     ../src/UI/AudioEditing.cpp
     ../src/UI/ClipSelection.cpp
     ../src/UI/Automation.cpp
+    ../src/UI/AudioSettings.cpp
     ../src/UI/Simplify.cpp
     ../src/UI/AutomationRecorder.cpp
     ../src/UI/XYRecorder.cpp

@@ -53,7 +53,7 @@ void Workspace::shortcuts() {
             "Cmd D   Duplicate      Backspace   Delete selection\n"
             "Cmd Z / Shift Cmd Z   Undo or redo\n"
             "Cmd N / O / S   New, open, save      Shift Cmd S   Save as\n"
-            "Cmd T   Add track      Cmd R   Render");
+            "Cmd T   Add track      Cmd R   Render      Cmd ,   Audio settings");
 }
 
 void Workspace::clipboardAction(int key) {
@@ -125,7 +125,9 @@ bool Workspace::keyPressed(const KeyPress& key) {
         trace = {};
         return true;
     }
-    if (code == '?' || key.getTextCharacter() == '?') {
+    if (cmd && code == ',') {
+        audioSettings();
+    } else if (code == '?' || key.getTextCharacter() == '?') {
         shortcuts();
     } else if (cmd && (letter == 'C' || letter == 'X' || letter == 'V')) {
         clipboardAction((int) letter);

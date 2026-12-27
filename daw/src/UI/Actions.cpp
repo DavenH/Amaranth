@@ -147,6 +147,13 @@ PopupMenu Workspace::fileMenu() {
     }
   #endif
     items.addSeparator();
+    items.addItem("Audio settings...", [this] { audioSettings(); });
+    items.addItem("Low-latency monitoring", true, session.audio().lowLatency(), [this] {
+        auto& audio = session.audio();
+        audio.setLowLatency(!audio.lowLatency());
+        notice(audio.lowLatency() ? "Low-latency monitoring on" : "Full insert chain restored");
+    });
+    items.addSeparator();
     PopupMenu themes;
     for (bool light : { false, true }) {
         themes.addItem(light ? "Mesa (light)" : "Fold (dark)", true, palette.mesa == light, [this, light] {

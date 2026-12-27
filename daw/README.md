@@ -29,6 +29,23 @@ the development build of Cycle finds its factory content. Scans update
 the per-user plugin cache. Repeating an explicit scan retries
 a failed candidate. Live plugin code runs in the host process.
 
+## Audio settings
+
+Open File → Audio settings or press Cmd+, to select the output, rate and
+buffer. Strata requests 128 frames by default and remembers explicit choices
+on this Mac. Increase the buffer if underruns accumulate. A wired output
+reduces the delay when playing an instrument.
+
+The playhead follows the estimated output time, including plugin delay.
+If it still leads what you hear, add positive playhead delay in milliseconds.
+Use a negative value if the cursor lags. The adjustment changes only the
+display and resets when you select another output.
+
+Low-latency monitoring skips track and master effects that report latency.
+Instruments and zero-latency effects stay in the live path. Disable monitoring
+to hear the full mix. The option starts off each launch and leaves exports
+and project settings unchanged.
+
 ## Scripted session
 
 Use `python3 scripts/cycle_automation.py repl --product daw` or start the

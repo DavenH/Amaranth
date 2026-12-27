@@ -228,8 +228,9 @@ void XYRecorder::paint(Graphics& g) {
         g.drawText(label, x + 2, 0, 54, 25, Justification::centredLeft);
         g.drawVerticalLine(x, 24, 30);
     }
-    if (window.contains(session.audibleBeat())) {
-        const float x = ruler.getX() + (float) ((session.audibleBeat() - window.getStart()) / window.getLength()) * ruler.getWidth();
+    const double beat = session.audibleBeat();
+    if (window.contains(beat)) {
+        const float x = ruler.getX() + (float) ((beat - window.getStart()) / window.getLength()) * ruler.getWidth();
         Path head;
         head.addTriangle(x - 5, 23, x + 5, 23, x, 31);
         g.setColour(palette.text);

@@ -66,7 +66,9 @@ public:
             probe(args[1]);
             return;
         }
-        session = std::make_unique<Session>(*catalog);
+        const auto preferences = args.contains("--headless") || temporaryCatalog ? File()
+                : cache.getSiblingFile("audio.xml");
+        session = std::make_unique<Session>(*catalog, preferences);
         if (!args.contains("--headless")) {
             window = std::make_unique<MainWindow>(*session);
             // Open the output before loading plugins so they prepare once, at the device rate.
