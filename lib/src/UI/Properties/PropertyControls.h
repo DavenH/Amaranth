@@ -82,7 +82,8 @@ PropertySliderLayout propertySliderLayout(
         int labelWidth = PropertyControlMetrics::labelWidth,
         int gap = PropertyControlMetrics::inlineGap,
         int valueWidth = PropertyControlMetrics::valueWidth,
-        bool forceCompact = false);
+        bool forceCompact = false,
+        int compactSliderTop = PropertyControlMetrics::compactSliderTop);
 PropertyGroupLabelLayout propertyGroupLabelLayout(
         juce::Rectangle<float> bounds,
         float textWidth);
@@ -151,6 +152,8 @@ public:
     void setValueSnapper(ValueSnapper snapper);
     void setLandmarks(std::vector<Landmark> landmarks);
     void setTrackEndInset(float inset);
+    void setIndicatorHeight(float height);
+    float getIndicatorHeight() const { return indicatorHeight; }
     void setMorphPresentation(juce::Colour accent);
     void setValueFromKeyboard(double value);
     float getTrackEndInset() const { return trackEndInset; }
@@ -173,6 +176,7 @@ private:
     ValueSnapper valueSnapper;
     std::vector<Landmark> landmarks;
     std::optional<juce::Colour> morphAccent;
+    float indicatorHeight { PropertyControlMetrics::indicatorHeight };
     float trackEndInset { PropertyControlMetrics::thumbWidth * 0.5f };
 };
 
@@ -196,7 +200,7 @@ public:
             double ordinaryKeyboardStep,
             double fineKeyboardStep,
             const juce::String& help);
-    void setCompactLayout(bool shouldUseCompactLayout);
+    void setCompactLayout(bool shouldUseCompactLayout, int sliderTop = PropertyControlMetrics::compactSliderTop);
     void setValueJustification(juce::Justification justification);
     void refreshValueText();
 
@@ -221,6 +225,7 @@ private:
     bool invalidValueText {};
     bool syncingValueText {};
     bool forceCompactLayout {};
+    int compactSliderTop { PropertyControlMetrics::compactSliderTop };
     juce::Justification valueJustification { juce::Justification::centredRight };
     ValueFormatter formatter;
     ValueParser parser;

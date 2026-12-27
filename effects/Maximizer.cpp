@@ -68,7 +68,7 @@ private:
 
 class Maximizer final : public Processor {
 public:
-    Maximizer() : Processor("Multiband compression", 3, {
+    Maximizer() : Processor(3, {
         { "low", "Low threshold", "dB", -60, 0, -18 },
         { "mid", "Mid threshold", "dB", -60, 0, -18 },
         { "high", "High threshold", "dB", -60, 0, -18 },

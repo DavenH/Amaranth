@@ -6,7 +6,7 @@ namespace Effects {
 
 class Delay final : public Processor {
 public:
-    Delay() : Processor("Stereo spin delay", 2, {
+    Delay() : Processor(2, {
         { "time", "Time", "ms", 1, 1500, 250, 0.1f, 0.5f },
         { "feedback", "Feedback", "%", 0, 90, 50 },
         { "spin", "Spin", "%", 0, 100, 70 },

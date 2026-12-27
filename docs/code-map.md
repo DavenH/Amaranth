@@ -46,6 +46,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h`, `lib/tests/Support/SocketClient.h` — Local JSON-lines server and test client for Cycle 2 and DAW.
+- `lib/src/UI/GrainWash.h` — Seeded grain and colour wash shared by the keyboard and effect plots.
 - `lib/src/UI/Properties/` — Shared Cycle 2 and VST3 property rows, precise sliders, value editing and segmented selectors.
 - `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Amaranth dialogs, buttons and Cycle 2 pan display.
 - `lib/src/Midi/` — Shared MIDI editor, vector keyboard, edit history, palette, playback order and controller interpolation.

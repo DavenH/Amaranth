@@ -105,7 +105,8 @@ PropertySliderLayout propertySliderLayout(
         int requestedLabelWidth,
         int gap,
         int requestedValueWidth,
-        bool forceCompact) {
+        bool forceCompact,
+        int compactSliderTop) {
     PropertySliderLayout result;
     const int requiredWidth = requestedLabelWidth
             + gap
@@ -121,7 +122,7 @@ PropertySliderLayout propertySliderLayout(
         heading.removeFromRight(gap);
         result.label = heading;
         result.slider = compactBounds
-                .withY(compactBounds.getY() + PropertyControlMetrics::compactSliderTop)
+                .withY(compactBounds.getY() + compactSliderTop)
                 .withHeight(PropertyControlMetrics::rowHeight);
     } else {
         result.label = bounds.removeFromLeft(requestedLabelWidth);
@@ -446,6 +447,11 @@ void PrecisionSlider::setTrackEndInset(float inset) {
     repaint();
 }
 
+void PrecisionSlider::setIndicatorHeight(float height) {
+    indicatorHeight = height;
+    repaint();
+}
+
 void PrecisionSlider::setMorphPresentation(Colour accent) {
     morphAccent = accent;
     repaint();
@@ -634,7 +640,8 @@ void PropertySliderRow::setBounds(
             requestedLabelWidth,
             gap,
             requestedValueWidth,
-            forceCompactLayout);
+            forceCompactLayout,
+            compactSliderTop);
     label.setBounds(layout.label);
     slider.setBounds(layout.slider);
     layout.track = slider.visibleTrackBounds().translated(
@@ -672,7 +679,8 @@ void PropertySliderRow::layoutValueComponents() {
     value.setBounds(valueBounds);
 }
 
-void PropertySliderRow::setCompactLayout(bool shouldUseCompactLayout) {
+void PropertySliderRow::setCompactLayout(bool shouldUseCompactLayout, int sliderTop) {
+    compactSliderTop = sliderTop;
     forceCompactLayout = shouldUseCompactLayout;
 }
 

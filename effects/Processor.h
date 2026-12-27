@@ -21,6 +21,7 @@ struct Plot {
     Graphics& g;
     Rectangle<float> area;
     Rectangle<float> bounds;
+    static Colour gridColour(bool major);
     void grid(int columns, int rows, int majorX, int majorY) const;
     Colour accent(float level) const;
     void trace(Path line, float baseline) const;
@@ -29,7 +30,7 @@ struct Plot {
 
 class Processor : public AudioProcessor {
 public:
-    Processor(String description, int columns, std::vector<Control> controls);
+    Processor(int columns, std::vector<Control> controls);
 
     const String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return false; }
@@ -52,7 +53,6 @@ public:
     virtual void draw(const Plot&) {}
     virtual std::unique_ptr<Component> createOverlay() { return {}; }
     virtual int plotHeight() const { return 186; }
-    const String description;
     const int columns;
     const std::vector<Control> controls;
     AudioProcessorValueTreeState state;

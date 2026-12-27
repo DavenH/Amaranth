@@ -6,7 +6,7 @@ namespace Effects {
 
 class Equalizer final : public Processor {
 public:
-    Equalizer() : Processor("Five-band parametric EQ", 3, {
+    Equalizer() : Processor(3, {
         { "low", "Low shelf", "Hz", 25, 800, 100, 1, 0.5f },
         { "lowGain", "Low gain", "dB", -18, 18, 0 },
         { "input", "Input", "dB", -18, 18, 0 },
@@ -53,16 +53,16 @@ public:
         for (int base : { 10, 100, 1000, 10000 }) {
             for (int tick = 2; tick < 10; ++tick) {
                 const int hz = base * tick;
-                if (hz < 20000) {
+                if (hz < 20000 && tick != 2 && tick != 5) {
                     const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
-                    g.setColour(Colour(0xff202832));
+                    g.setColour(Plot::gridColour(false));
                     g.drawVerticalLine(roundToInt(x), a.getY(), a.getBottom());
                 }
             }
         }
         for (int hz : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 }) {
             const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
-            g.setColour(Colour(0xff24313e));
+            g.setColour(Plot::gridColour(true));
             g.drawVerticalLine(roundToInt(x), a.getY(), a.getBottom());
             plot.label(hz < 1000 ? String(hz) : String(hz / 1000) + "k", x, a.getBottom() + 17);
         }
@@ -71,7 +71,7 @@ public:
             if (db % 6 == 0) {
                 plot.label(String(db), 37, y);
             }
-            g.setColour(Colour(db == 0 ? 0xff526473 : db % 6 == 0 ? 0xff2d3641 : 0xff1e252e));
+            g.setColour(db == 0 ? Colour(0xff414d5b) : Plot::gridColour(db % 6 == 0));
             g.drawHorizontalLine(roundToInt(y), a.getX(), a.getRight());
         }
         drawResponse(plot, preview);

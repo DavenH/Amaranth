@@ -185,6 +185,9 @@ scales and their readable separation, not to an unassigned central gulf.
   operational guidance in the product's established console or help surface
   when one exists; retain local text when it is required to understand a risky
   or unfamiliar choice.
+- Omit subtitles that restate a selected tool, plugin, or view's identity or
+  category. Apply this across the product family. Put quantities and units
+  inside the chart they describe, leaving the header for actions and status.
 - Do not add persistent sublabels that narrate an obvious state already shown
   by the control, such as saying that an unchecked resource is absent or that
   an enabled curve is active. Express ordinary state through the control,

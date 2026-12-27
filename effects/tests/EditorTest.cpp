@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <UI/Properties/PropertyControls.h>
 
 using namespace juce;
 
@@ -9,14 +10,20 @@ int main() {
     editor->addToDesktop(0);
     editor->setVisible(true);
     auto* time = processor->getParameters().getFirst();
-    auto* slider = dynamic_cast<Slider*>(editor->getComponentAt(150, 285));
+    using Amaranth::Properties::PrecisionSlider;
+    const Point<int> grab(150, 269);
+    auto* slider = dynamic_cast<PrecisionSlider*>(editor->getComponentAt(grab));
     if (slider == nullptr || slider->getName() != "Time") {
         return 1;
     }
+    if (slider->getIndicatorHeight() != 12.f || slider->getHeight() != 30
+            || slider->getBounds().getCentreY() != grab.y) {
+        return 5;
+    }
     auto now = Time::currentTimeMillis();
     auto drag = [&](int delta, int modifiers) {
-        auto* target = editor->getComponentAt(150, 285);
-        const auto start = target->getLocalPoint(editor.get(), Point<float>(150, 285));
+        auto* target = editor->getComponentAt(grab);
+        const auto start = target->getLocalPoint(editor.get(), grab.toFloat());
         auto event = [&](int offset, int buttons) {
             return MouseEvent(Desktop::getInstance().getMainMouseSource(), start.translated(offset, 0),
                     ModifierKeys(modifiers | buttons), 1, 0, 0, 0, 0, target, target,

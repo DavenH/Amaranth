@@ -10,7 +10,7 @@ Use three phase-compensated Linkwitz-Riley bands followed by linked sample
 peak limiting. Keep product parameters and plots outside graph and host code.
 
 Use Cycle 2 property controls and Burnt Alum for response data. At 680 px
-width use 18 px margins, a dominant response view, aligned columns of 50 px
+width use 18 px margins, a dominant response view, aligned columns of 46 px
 rows and editable values.
 Use a 300 px relative drag, Shift for fine movement, arrows and numeric entry
 for values finer than one pixel. Restore state through host parameters.
@@ -35,9 +35,13 @@ shelves and centred Q. The delay uses milliseconds and four spin positions.
 Implemented. Move the dependency-free Cycle 2 property rows, slider painters
 and metrics into lib. Keep the mesh lock adapter in Cycle 2. Replace the
 plugin fader implementation with these controls and host attachments. Use
-18 px side insets, a 44 px header and 50 px compact rows. Align three
+18 px side insets, a 44 px header and 46 px compact rows. Align three
 maximizer plots with their control columns. Put labels and gain reduction
 inside each plot. Use subdued subdivisions and stronger scale intervals.
+Keep labels and values 16 px above each track, with a 12 px indicator and
+the full 30 px drag target. Keep Cycle 2 defaults. Omit descriptive subtitles
+across the suite. Reuse the keyboard grain under the plots and clip a cached
+watercolour wash to the response fills.
 
 Reuse Strata's StreamingStft, WaveformHistory and SpectrumHistory on the
 kernel worker with padded edges. Reuse ControlBend evaluation, path, grip

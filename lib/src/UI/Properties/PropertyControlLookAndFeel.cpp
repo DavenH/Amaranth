@@ -24,18 +24,15 @@ struct SliderPaintGeometry {
 SliderPaintGeometry sliderPaintGeometry(
         Rectangle<float> bounds,
         Rectangle<float> track,
-        float sliderPosition) {
+        float sliderPosition,
+        float indicatorHeight = PropertyControlMetrics::indicatorHeight) {
     SliderPaintGeometry result;
     result.bounds = bounds;
     result.track = track;
     result.indicatorX = jlimit(result.track.getX(), result.track.getRight(), sliderPosition);
-    const Rectangle<float> indicatorAnchor {
-            result.indicatorX - PropertyControlMetrics::thumbWidth * 0.5f,
-            result.track.getCentreY() - PropertyControlMetrics::indicatorHeight * 0.5f,
-            PropertyControlMetrics::thumbWidth,
-            PropertyControlMetrics::indicatorHeight
-    };
-    result.indicator = propertySliderIndicatorBounds(indicatorAnchor);
+    const auto thumb = Rectangle<float>(PropertyControlMetrics::thumbWidth, indicatorHeight)
+            .withCentre({ result.indicatorX, track.getCentreY() });
+    result.indicator = propertySliderIndicatorBounds(thumb);
     return result;
 }
 
@@ -94,12 +91,14 @@ public:
                 (float) width,
                 (float) height
         };
+        const auto* precision = dynamic_cast<const PrecisionSlider*>(&slider);
         const SliderPaintGeometry geometry = sliderPaintGeometry(
                 bounds,
                 bounds.withSizeKeepingCentre(
                         bounds.getWidth(),
                         PropertyControlMetrics::visibleTrackHeight),
-                sliderPosition);
+                sliderPosition,
+                precision ? precision->getIndicatorHeight() : PropertyControlMetrics::indicatorHeight);
         const bool enabled = slider.isEnabled();
         const bool hovered = slider.isMouseOverOrDragging();
         const bool focused = slider.hasKeyboardFocus(false);
@@ -141,10 +140,7 @@ Colour propertyControlFocusColour() {
 }
 
 Rectangle<float> propertySliderIndicatorBounds(Rectangle<float> thumbBounds) {
-    return Rectangle<float>(
-            PropertyControlMetrics::indicatorWidth,
-            PropertyControlMetrics::indicatorHeight)
-            .withCentre(thumbBounds.getCentre());
+    return thumbBounds.withSizeKeepingCentre(PropertyControlMetrics::indicatorWidth, thumbBounds.getHeight());
 }
 
 Rectangle<float> morphSliderIndicatorBounds(

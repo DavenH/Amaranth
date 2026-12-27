@@ -1,5 +1,5 @@
 #include <Binary/Gradients.h>
-
+#include <UI/GrainWash.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
 #include <UI/Properties/CanvasChromeMetrics.h>
@@ -13,13 +13,19 @@ namespace Chrome = Amaranth::CanvasChromePalette;
 
 static const Colour copper(0xffff945e);
 
+static constexpr int rowStride = 46;
+
+Colour Plot::gridColour(bool major) {
+    return Chrome::mutedText.withAlpha(major ? 0.17f : 0.06f);
+}
+
 void Plot::grid(int columns, int rows, int majorX, int majorY) const {
     for (int i = 0; i <= columns; ++i) {
-        g.setColour(Colour(i % majorX == 0 ? 0xff2d3641 : 0xff1e252e));
+        g.setColour(gridColour(i % majorX == 0));
         g.drawVerticalLine(roundToInt(area.getX() + area.getWidth() * i / columns), area.getY(), area.getBottom());
     }
     for (int i = 0; i <= rows; ++i) {
-        g.setColour(Colour(i % majorY == 0 ? 0xff2d3641 : 0xff1e252e));
+        g.setColour(gridColour(i % majorY == 0));
         g.drawHorizontalLine(roundToInt(area.getY() + area.getHeight() * i / rows), area.getX(), area.getRight());
     }
 }
@@ -29,16 +35,48 @@ Colour Plot::accent(float level) const {
     return ramp.getPixelAt(roundToInt((ramp.getWidth() - 1) * jmap(jlimit(0.f, 1.f, level), 0.65f, 0.95f)), 0);
 }
 
+// Layer broad, uneven pools and smaller blooms once. Keep the pigment
+// fixed in editor coordinates as the response moves over it.
+static Image pigmentWash() {
+    Image wash(Image::ARGB, 680, 240, true, SoftwareImageType());
+    Graphics brush(wash);
+    Random random(0x45ac12);
+    for (int radius : { 74, 32, 14, 6, 3 }) {
+        const int count = wash.getWidth() * wash.getHeight() / (radius * radius);
+        for (int i = 0; i < count; ++i) {
+            const float x = random.nextFloat() * wash.getWidth();
+            const float y = random.nextFloat() * wash.getHeight();
+            const float r = radius * (0.6f + random.nextFloat());
+            const auto pigment = random.nextBool() ? Colour(0xffffbd71) : Colour(0xff371613);
+            const float strength = radius > 20 ? 0.085f : 0.045f;
+            ColourGradient bloom(pigment.withAlpha(strength), x, y,
+                    pigment.withAlpha(0.f), x + r, y, true);
+            bloom.addColour(0.78, pigment.withAlpha(strength * 0.48f));
+            brush.setGradientFill(bloom);
+            brush.fillEllipse(x - r, y - r, r * 2, r * 2);
+        }
+    }
+    return wash;
+}
+
 void Plot::trace(Path line, float baseline) const {
+    Path fill = line;
+    const auto extent = line.getBounds();
+    fill.lineTo(extent.getRight(), baseline);
+    fill.lineTo(extent.getX(), baseline);
+    fill.closeSubPath();
+    {
+        Graphics::ScopedSaveState save(g);
+        g.reduceClipRegion(fill);
+        g.setGradientFill(ColourGradient(accent(0.72f).withAlpha(0.5f), 0, area.getY(),
+                accent(0.25f).withAlpha(0.1f), 0, area.getBottom(), false));
+        g.fillRect(area);
+        static const Image wash = pigmentWash();
+        g.setOpacity(0.42f);
+        g.drawImageAt(wash, 0, (int) bounds.getY());
+    }
     g.setColour(accent(0.84f));
     g.strokePath(line, PathStrokeType(1.7f));
-    auto bounds = line.getBounds();
-    line.lineTo(bounds.getRight(), baseline);
-    line.lineTo(bounds.getX(), baseline);
-    line.closeSubPath();
-    g.setGradientFill(ColourGradient(accent(0.72f).withAlpha(0.55f), 0, area.getY(),
-            accent(0.25f).withAlpha(0.12f), 0, area.getBottom(), false));
-    g.fillPath(line);
 }
 
 void Plot::label(String text, float x, float y) const {
@@ -61,7 +99,8 @@ public:
             value.showEditor();
             return true;
         });
-        setCompactLayout(true);
+        setCompactLayout(true, 10);
+        slider.setIndicatorHeight(12.f);
         configureValuePresentation([unit = c.unit, step = c.step](double v) {
             return String(v, step >= 1 ? 0 : step >= 0.1f ? 1 : 2) + unit;
         }, [unit = c.unit](const String& text) {
@@ -87,7 +126,7 @@ public:
             fader->slider.onValueChange = [this] { repaint(); };
         }
         const int rows = (faders.size() + effect.columns - 1) / effect.columns;
-        setSize(680, controlsTop() + rows * PropertyControlMetrics::compactRowHeight + 4);
+        setSize(680, controlsTop() + rows * rowStride + 4);
         startTimerHz(24);
     }
 
@@ -96,10 +135,9 @@ public:
             overlay->setBounds(graph());
         }
         const int stride = (graph().getWidth() + 16) / effect.columns;
-        constexpr int height = PropertyControlMetrics::compactRowHeight;
         for (int i = 0; i < faders.size(); ++i) {
             faders[i]->setBounds({ graph().getX() + stride * (i % effect.columns),
-                    controlsTop() + height * (i / effect.columns), stride - 16, height });
+                    controlsTop() + rowStride * (i / effect.columns), stride - 16, rowStride });
         }
     }
 
@@ -109,12 +147,13 @@ public:
         g.setFont(FontOptions(CanvasChromeMetrics::editorTitleFontSize, Font::bold));
         g.drawText(effect.getName().fromFirstOccurrenceOf(" ", false, false), 18, 0, 136, 44,
                 Justification::centredLeft);
-        g.setColour(Chrome::mutedText);
         g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
-        g.drawText(effect.description, 145, 0, 250, 44, Justification::centredLeft);
         drawOutput(g);
         const auto bounds = graph().toFloat();
         g.setColour(Chrome::canvasBackground);
+        g.fillRoundedRectangle(bounds, CanvasChromeMetrics::controlCornerRadius);
+        static const Image paper = Amaranth::makeGrainWash();
+        g.setTiledImageFill(paper, 0, 0, 0.22f);
         g.fillRoundedRectangle(bounds, CanvasChromeMetrics::controlCornerRadius);
         if (!overlay) {
             Graphics::ScopedSaveState save(g);

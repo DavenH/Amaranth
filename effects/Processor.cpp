@@ -12,10 +12,9 @@ static AudioProcessorValueTreeState::ParameterLayout layout(const std::vector<Co
     return result;
 }
 
-Processor::Processor(String title, int count, std::vector<Control> specs) :
+Processor::Processor(int count, std::vector<Control> specs) :
         AudioProcessor(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true)
                 .withOutput("Output", AudioChannelSet::stereo(), true))
-    ,   description(std::move(title))
     ,   columns(count)
     ,   controls(std::move(specs))
     ,   state(*this, nullptr, Identifier(String(JucePlugin_Name).removeCharacters(" ")), layout(controls)) {

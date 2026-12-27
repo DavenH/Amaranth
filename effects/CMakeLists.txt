@@ -24,7 +24,7 @@ function(add_effect target code category)
     target_include_directories(${target} PRIVATE "${core}")
     target_sources(${target} PRIVATE Processor.cpp Editor.cpp ${target}.cpp
         ${core}/UI/Properties/PropertyControls.cpp ${core}/UI/Properties/PropertyControlLookAndFeel.cpp
-        ${core}/Binary/Gradients.cpp ${core}/Array/VecOps.cpp ${core}/Array/ScopedAlloc.cpp ${ARGN})
+        ${core}/UI/GrainWash.cpp ${core}/Binary/Gradients.cpp ${core}/Array/VecOps.cpp ${core}/Array/ScopedAlloc.cpp ${ARGN})
     if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
         target_sources(${target} PRIVATE ${core}/Array/BufferMac.cpp)
         target_link_libraries(${target} PRIVATE ${ACCELERATE_FRAMEWORK})
