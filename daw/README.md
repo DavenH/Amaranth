@@ -101,19 +101,21 @@ Shift-scroll over the inserts to reach longer chains.
 
 Automation headers show the controller value at the playhead. Move the
 playhead to read a different point on the curve. The master stays pinned below the ruler
-with its own inserts and fader. Its waveform shows the combined post-fader
-output as you play. Click the spectrum button to switch between waveform
-and spectrogram, even while stopped.
+with its own inserts and fader.
 
-Click the vertical bars beside a track’s instrument button to show its live
-spectrum below the clips. The display follows post-fader stereo power and
-keeps peaks visible when zoomed out. Every enabled lane keeps recording during
+Use the three-part control in each channel header to turn the display off,
+show waveform density or show the spectrum. Master starts on waveform.
+Tracks start with the display off and show the signal below their clips
+when enabled. The arrow beside an instrument name opens its editor.
+
+Both views follow the post-fader stereo output. Switch between them even
+while stopped. Every enabled lane keeps recording during
 playback, even when scrolled out of view. Stop freezes the display. Replaying a
 section replaces just that section, including silence. After a note, automation or mix edit, older audio
 on the affected track dims until you replay it. The same applies to plugin
 edits reported to Strata. Renaming or recoloring a track keeps its brightness.
 Each lane retains up to about 87 seconds at 48 kHz. Turning the lane off clears
-its history. Spectrum visibility is local to the window.
+its history. Display choices are local to the window.
 
 ![Bass spectrum after an edit, with the replayed section at full brightness](images/channel-spectrum.png)
 

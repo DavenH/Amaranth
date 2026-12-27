@@ -123,9 +123,9 @@ private:
     void paintStrip(juce::Graphics&, const MixRow&);
     void paintController(juce::Graphics&, int index);
     void paintMaster(juce::Graphics&);
-    Area masterButton() const;
-    void paintSpectrumButton(juce::Graphics&, Area button, bool enabled, juce::Colour tint);
-    void toggleSpectrum(Tree track, int index);
+    SignalSelector masterSelector() const;
+    SignalMode signalMode(const juce::String& id) const;
+    void selectSignal(int index, SignalMode mode);
     void finishEffect(const juce::MouseEvent&);
     int destination(juce::Point<int>) const;
     void updateMixer();
@@ -142,9 +142,9 @@ private:
     void layoutMixer();
     juce::Colour colour(Tree track) const;
     Tree selectedTrack() const;
-    Area spectrumBounds(int index) const;
+    Area signalBounds(int index) const;
     Area clipRow(int index) const;
-    void updateSpectra();
+    void updateSignals();
     Area trackViewport() const { return timeline.withTop(masterLane.getBottom()); }
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
@@ -233,13 +233,13 @@ private:
         int value = -1;
     };
     std::vector<Lane> rows;
-    static constexpr int spectrumHeight = 72;
-    struct Spectrum {
+    static constexpr int signalHeight = 72;
+    struct Signal {
+        SignalMode mode = SignalMode::Waveform;
         int index = -1;
         std::shared_ptr<SpectrumLane> view;
     };
-    std::map<juce::String, Spectrum> spectra;
-    bool masterSpectrum = false;
+    std::map<juce::String, Signal> signals;
     Area nextClipBounds(int index) const;
     int lastFirstRow = 0;
     std::vector<MixRow> strips;

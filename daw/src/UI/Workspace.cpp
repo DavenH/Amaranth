@@ -202,9 +202,8 @@ void Workspace::handleAsyncUpdate() {
     displayBeat = session.audio().position;
     const auto root = session.project();
     if (displayedProject != root) {
-        spectra.clear();
-        spectra.try_emplace("master");
-        masterSpectrum = false;
+        signals.clear();
+        signals.try_emplace("master");
         displayedProject = root;
         firstRow = insertOffset = 0;
         firstBeat = 0.;
@@ -228,8 +227,8 @@ void Workspace::handleAsyncUpdate() {
     tracks.clear();
     std::vector<Lane> previousRows;
     previousRows.swap(rows);
-    for (auto& [id, spectrum] : spectra) {
-        spectrum.index = -1;
+    for (auto& [id, signal] : signals) {
+        signal.index = -1;
     }
     std::map<String, Preview> old;
     old.swap(previews);
@@ -237,7 +236,7 @@ void Workspace::handleAsyncUpdate() {
     for (auto track : root) {
         if (track.hasType("track")) {
             tracks.push_back(track);
-            if (auto it = spectra.find(track["id"].toString()); it != spectra.end()) {
+            if (auto it = signals.find(track["id"].toString()); it != signals.end()) {
                 it->second.index = (int) rows.size();
             }
             std::map<int, Lane> lanes;
@@ -271,8 +270,8 @@ void Workspace::handleAsyncUpdate() {
             }
         }
     }
-    for (auto it = spectra.begin(); it != spectra.end();) {
-        it = it->first != "master" && it->second.index < 0 ? spectra.erase(it) : std::next(it);
+    for (auto it = signals.begin(); it != signals.end();) {
+        it = it->first != "master" && it->second.index < 0 ? signals.erase(it) : std::next(it);
     }
     if (clip.isValid() && clip["id"].toString() != boundId) {
         currentTrack = clip.getParent()["id"].toString();
@@ -300,7 +299,7 @@ void Workspace::handleAsyncUpdate() {
         notice(session.audio().errors.joinIntoString(" / "));
     }
     resized();
-    updateSpectra();
+    updateSignals();
 }
 
 void Workspace::bindRoll(Tree clip) {
@@ -569,7 +568,7 @@ void Workspace::timerCallback() {
 }
 
 void Workspace::updateTransport() {
-    updateSpectra();
+    updateSignals();
     auto& audio = session.audio();
     const bool playing = audio.playing;
     play.show(playing ? Icon::Pause : Icon::Play);

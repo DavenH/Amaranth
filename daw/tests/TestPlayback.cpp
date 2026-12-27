@@ -205,7 +205,7 @@ TEST_CASE_METHOD(Fixture, "Waveform pixels follow the display scale and invalida
     track("a", { note(0., 1.) });
     load();
     SpectrumLane lane(*engine, "master", 120.);
-    lane.setMasterView(false, false);
+    lane.setView(SignalMode::Waveform, false);
     Image image(Image::ARGB, 32, 94, true);
     Graphics g(image);
     g.addTransform(AffineTransform::scale(2.f));
@@ -400,7 +400,8 @@ TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow 
         return view.getTooltip();
     };
     REQUIRE(hover({ 20.f, 156.f }).isEmpty());
-    REQUIRE(hover({ 20.f, 179.f }).isEmpty());
+    REQUIRE(hover({ 42.f, 179.f }).isEmpty());
+    REQUIRE(hover({ 20.f, 179.f }) == "Open Step");
     REQUIRE(hover({ 173.f, 168.f }) == "Add an effect");
     const auto first = tip->getBounds();
     REQUIRE(hover({ 184.f, 168.f }) == "Add an effect");
@@ -633,7 +634,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
     Workspace window(session);
     window.setSize(1392, 640);
-    const Point<float> button(92.f, 158.f);
+    const Point<float> button(146.f, 158.f);
     const auto now = Time::getCurrentTime();
     MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
@@ -651,7 +652,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
         MessageManager::getInstance()->runDispatchLoopUntil(60);
     };
     scroll(-48.f);
-    window.mouseMove(click.withNewPosition(Point<float>(118.f, 158.f)));
+    window.mouseMove(click.withNewPosition(Point<float>(21.f, 158.f)));
     REQUIRE(window.getTooltip() == "Add instrument");
 
     // The note starts after more audio than the queue can hold without a consumer.
@@ -677,13 +678,29 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     REQUIRE_FALSE(changed(5));
     REQUIRE(changed(16));
 
+    auto select = [&](float x, float y) {
+        const auto event = click.withNewPosition(Point<float>(x, y));
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    select(122.f, 158.f);
+    const auto trace = window.createComponentSnapshot(strip);
+    select(146.f, 158.f);
+    const auto bands = window.createComponentSnapshot(strip);
+    bool distinct = false;
+    bool visible = false;
+    for (int y = 0; y < strip.getHeight(); ++y) {
+        visible |= trace.getPixelAt(16, y) != before.getPixelAt(16, y);
+        distinct |= trace.getPixelAt(16, y) != after.getPixelAt(16, y);
+        REQUIRE(bands.getPixelAt(16, y) == after.getPixelAt(16, y));
+    }
+    REQUIRE(visible);
+    REQUIRE(distinct);
+
     const auto waveform = master();
-    const auto toggle = click.withNewPosition(Point<float>(92.f, 98.f));
-    window.mouseDown(toggle);
-    window.mouseUp(toggle);
+    select(146.f, 98.f);
     const auto spectrum = master();
-    window.mouseDown(toggle);
-    window.mouseUp(toggle);
+    select(122.f, 98.f);
     const auto restored = master();
     bool heard = false;
     bool different = false;
@@ -694,6 +711,15 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     }
     REQUIRE(heard);
     REQUIRE(different);
+    select(98.f, 98.f);
+    select(98.f, 158.f);
+    select(146.f, 158.f);
+    const auto cleared = window.createComponentSnapshot(strip);
+    const auto off = master();
+    for (int y = 0; y < off.getHeight(); ++y) {
+        REQUIRE(off.getPixelAt(16, y) == silent.getPixelAt(16, y));
+        REQUIRE(cleared.getPixelAt(16, y) == before.getPixelAt(16, y));
+    }
 }
 
 TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {

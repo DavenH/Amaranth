@@ -653,34 +653,34 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     Workspace window(session, recent.getFile());
     window.setSize(1392, 872);
     const auto header = window.createComponentSnapshot(window.getLocalBounds());
-    REQUIRE(header.getPixelAt(111, 170) == fold.raisedSurface);
-    REQUIRE(header.getPixelAt(111, 170) == header.getPixelAt(111, 147));
+    REQUIRE(header.getPixelAt(14, 172) == fold.raisedSurface);
+    REQUIRE(header.getPixelAt(14, 172) == header.getPixelAt(90, 149));
     window.mouseMove(pointer(window, { 20.f, 158.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
     REQUIRE(window.getTooltip().isEmpty());
-    window.mouseMove(pointer(window, { 20.f, 176.f }));
+    window.mouseMove(pointer(window, { 42.f, 176.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    window.mouseMove(pointer(window, { 118.f, 180.f }));
+    window.mouseMove(pointer(window, { 21.f, 180.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
     REQUIRE(window.getTooltip() == "Add instrument");
     window.mouseMove(pointer(window, { 20.f, 199.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
 
-    window.mouseMove(pointer(window, { 118.f, 157.f }));
+    window.mouseMove(pointer(window, { 97.f, 157.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
     REQUIRE(window.getTooltip().contains("Automate"));
-    window.mouseMove(pointer(window, { 105.f, 176.f }));
+    window.mouseMove(pointer(window, { 84.f, 176.f }));
     REQUIRE(window.getTooltip().isEmpty());
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    auto press = [&](float y) {
-        auto event = pointer(window, { 144.f, y });
+    auto press = [&](float x) {
+        auto event = pointer(window, { x, 157.f });
         window.mouseDown(event);
         window.mouseUp(event);
     };
-    press(157.f);
+    press(122.f);
     REQUIRE((bool) find(session.project(), "a")["mute"]);
     REQUIRE_FALSE((bool) find(session.project(), "a")["solo"]);
-    press(180.f);
+    press(147.f);
     REQUIRE((bool) find(session.project(), "a")["solo"]);
 
     auto visibleRows = [&] {
@@ -728,7 +728,7 @@ TEST_CASE("Track colours respect overrides and pressing a clip keeps its add gho
     window.mouseUp(down);
 }
 
-TEST_CASE("Spectrum lanes reserve space without changing clips or session history", "[daw][ui][spectrum]") {
+TEST_CASE("Signal selectors reserve space without changing clips or session history", "[daw][ui][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
@@ -738,21 +738,25 @@ TEST_CASE("Spectrum lanes reserve space without changing clips or session histor
     Workspace window(session);
     window.setSize(1472, 780);
     const auto revision = session.revision();
-    auto toggle = [&](float y) {
-        auto click = pointer(window, { 92.f, y });
+    auto select = [&](float x, float y, const String& hint) {
+        auto click = pointer(window, { x, y });
         window.mouseMove(click);
-        REQUIRE(window.getTooltip().contains("spectrum"));
+        REQUIRE(window.getTooltip() == hint);
+        REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
         window.mouseDown(click);
         window.mouseUp(click);
     };
-    toggle(98.f);
+    select(146.f, 98.f, "Live spectrum");
     window.mouseDoubleClick(pointer(window, { 456.f, 98.f }, 0, 2));
     REQUIRE(session.revision() == revision);
-    toggle(98.f);
-    toggle(179.f);
+    select(98.f, 98.f, "Hide signal");
+    select(122.f, 98.f, "Waveform density");
+    select(122.f, 179.f, "Waveform density");
+    select(122.f, 179.f, "Waveform density");
     window.mouseDoubleClick(pointer(window, { 456.f, 233.f }, 0, 2));
     REQUIRE(session.revision() == revision);
-    toggle(179.f);
+    select(146.f, 179.f, "Live spectrum");
+    select(98.f, 179.f, "Hide signal");
     REQUIRE(session.revision() == revision);
     window.mouseDoubleClick(pointer(window, { 456.f, 168.f }, 0, 2));
     REQUIRE(session.revision() == revision + 1);
