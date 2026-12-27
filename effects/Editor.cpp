@@ -15,6 +15,18 @@ static const Colour copper(0xffff945e);
 
 static constexpr int rowStride = 46;
 
+Rectangle<float> Plot::axes(Rectangle<float> bounds, float sideInset) {
+    return bounds.reduced(sideInset, 0).withTrimmedTop(8).withTrimmedBottom(16);
+}
+
+void Plot::intercept(Graphics& g, Point<float> centre, Colour colour, float diameter) {
+    const auto core = Rectangle<float>(diameter, diameter).withCentre(centre);
+    g.setColour(Chrome::canvasBackground);
+    g.fillEllipse(core.expanded(1.5f));
+    g.setColour(colour);
+    g.fillEllipse(core);
+}
+
 Colour Plot::gridColour(bool major) {
     return Chrome::mutedText.withAlpha(major ? 0.17f : 0.06f);
 }
@@ -41,7 +53,7 @@ static Image pigmentWash() {
     Image wash(Image::ARGB, 680, 240, true, SoftwareImageType());
     Graphics brush(wash);
     Random random(0x45ac12);
-    for (int radius : { 74, 32, 14, 6, 3 }) {
+    for (int radius : { 74, 32, 14, 7 }) {
         const int count = wash.getWidth() * wash.getHeight() / (radius * radius);
         for (int i = 0; i < count; ++i) {
             const float x = random.nextFloat() * wash.getWidth();
@@ -72,7 +84,7 @@ void Plot::trace(Path line, float baseline) const {
                 accent(0.25f).withAlpha(0.1f), 0, area.getBottom(), false));
         g.fillRect(area);
         static const Image wash = pigmentWash();
-        g.setOpacity(0.42f);
+        g.setOpacity(0.31f);
         g.drawImageAt(wash, 0, (int) bounds.getY());
     }
     g.setColour(accent(0.84f));
@@ -81,8 +93,12 @@ void Plot::trace(Path line, float baseline) const {
 
 void Plot::label(String text, float x, float y) const {
     g.setColour(Chrome::mutedText);
-    g.setFont(FontOptions(12.f));
-    g.drawText(text, roundToInt(x) - 48, roundToInt(y) - 9, 96, 18, Justification::centred);
+    g.setFont(FontOptions(CanvasChromeMetrics::legendFontSize));
+    g.drawText(text, roundToInt(x) - 48, roundToInt(y) - 7, 96, 14, Justification::centred);
+}
+
+void Plot::tick(String text, float x) const {
+    label(text, x, area.getBottom() + 9);
 }
 
 class Fader final : public PropertySliderRow {
@@ -117,7 +133,7 @@ public:
     explicit Editor(Processor& owner) :
             AudioProcessorEditor(owner)
         ,   effect(owner)
-        ,   overlay(effect.createOverlay()) {
+        ,   overlay(effect.createOverlay(*this)) {
         if (overlay) {
             addAndMakeVisible(*overlay);
         }
@@ -158,7 +174,7 @@ public:
         if (!overlay) {
             Graphics::ScopedSaveState save(g);
             g.reduceClipRegion(graph());
-            effect.draw({ g, bounds.reduced(38, 0).withTrimmedTop(16).withTrimmedBottom(28), bounds });
+            effect.draw({ g, Plot::axes(bounds, 38), bounds });
         }
     }
 

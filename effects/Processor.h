@@ -21,11 +21,14 @@ struct Plot {
     Graphics& g;
     Rectangle<float> area;
     Rectangle<float> bounds;
+    static Rectangle<float> axes(Rectangle<float> bounds, float sideInset);
+    static void intercept(Graphics& g, Point<float> centre, Colour colour, float diameter = 3.f);
     static Colour gridColour(bool major);
     void grid(int columns, int rows, int majorX, int majorY) const;
     Colour accent(float level) const;
     void trace(Path line, float baseline) const;
     void label(String text, float x, float y) const;
+    void tick(String text, float x) const;
 };
 
 class Processor : public AudioProcessor {
@@ -51,7 +54,7 @@ public:
 
     virtual int revision() const { return 0; }
     virtual void draw(const Plot&) {}
-    virtual std::unique_ptr<Component> createOverlay() { return {}; }
+    virtual std::unique_ptr<Component> createOverlay(Component&) { return {}; }
     virtual int plotHeight() const { return 186; }
     const int columns;
     const std::vector<Control> controls;

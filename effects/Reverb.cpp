@@ -65,8 +65,8 @@ public:
     int revision() const override { return tail.revision.load(); }
     int plotHeight() const override { return 270; }
 
-    std::unique_ptr<Component> createOverlay() override {
-        return createTailEditor(*this, tail);
+    std::unique_ptr<Component> createOverlay(Component& editor) override {
+        return createTailEditor(*this, tail, editor);
     }
 
 private:

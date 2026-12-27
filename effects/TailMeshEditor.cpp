@@ -28,10 +28,10 @@ public:
         drawImpulse(g, tail, strip, duration(), effect.getSampleRate(), true);
         for (int i = 0; i < (int) mesh.slices.size(); ++i) {
             const float x = strip.getX() + strip.getWidth() * mesh.slices[i].time;
-            g.setColour(i == selected ? handle : Chrome::text.withAlpha(0.6f));
+            const auto colour = i == selected ? handle : Chrome::text.withAlpha(0.65f);
+            g.setColour(colour);
             g.drawVerticalLine(roundToInt(x), strip.getY(), strip.getBottom());
-            const float size = i == selected ? 10 : 7;
-            g.fillEllipse(Rectangle<float>(size, size).withCentre({ x, strip.getY() }));
+            Plot::intercept(g, { x, strip.getY() }, colour, i == selected ? 4.f : 3.f);
         }
 
         const auto area = response();
@@ -55,9 +55,9 @@ public:
         graph.trace(line, area.getCentreY());
         for (int i = 0; i < TailMesh::bands; ++i) {
             const float x = area.getX() + area.getWidth() * i / (TailMesh::bands - 1);
-            graph.label(hz[i], x, area.getBottom() + 15);
-            g.setColour(band == i || scrollBand == i ? Colours::white : handle);
-            g.fillEllipse(Rectangle<float>(9, 9).withCentre({ x, y(slice.db[i]) }));
+            graph.tick(hz[i], x);
+            const bool active = band == i || scrollBand == i;
+            Plot::intercept(g, { x, y(slice.db[i]) }, active ? Colours::white : handle, active ? 4.f : 3.f);
         }
         String level = "Gain (dB)";
         if (band >= 0) {
@@ -182,8 +182,9 @@ private:
         return jlimit(0, TailMesh::bands - 1, roundToInt(position));
     }
 
-    Rectangle<float> timeline() const { return { 42, 10, getWidth() - 84.f, 78 }; }
-    Rectangle<float> response() const { return { 42, 120, getWidth() - 84.f, getHeight() - 148.f }; }
+    Rectangle<float> axes() const { return Plot::axes(getLocalBounds().toFloat(), 42); }
+    Rectangle<float> timeline() const { return axes().withHeight(84); }
+    Rectangle<float> response() const { return axes().withTop(timeline().getBottom() + 22); }
     float y(float db) const {
         return response().getCentreY() - db * response().getHeight() / (2 * TailMesh::range);
     }

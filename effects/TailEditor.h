@@ -27,6 +27,6 @@ struct TailState {
 
 void drawImpulse(Graphics& g, TailState& tail, Rectangle<float> area, float duration, double rate, bool compact);
 std::unique_ptr<Component> createTailMeshEditor(Processor& effect, TailState& state);
-std::unique_ptr<Component> createTailEditor(Processor& effect, TailState& state);
+std::unique_ptr<Component> createTailEditor(Processor& effect, TailState& state, Component& editor);
 
 }

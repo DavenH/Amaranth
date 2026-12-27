@@ -114,6 +114,21 @@ Run a space audit: annotate the bounds of the panel, each section, its content,
 and each gap. Any large region must have a stated job. If removing a gap does
 not harm grouping, scanning, pointer safety, or calm, remove or reduce it.
 
+For plots and curve editors, measure the actual drawable height after
+subtracting toolbars, axis text and gaps. Compare it with the height of each
+secondary view and the total space reserved for labels. Give the editable
+plot the largest share. Try the existing header for view controls before
+adding a row. Keep ticks within one compact line of text close to the axis.
+Check the gap between stacked plots against the visible tick glyphs and
+endpoint handles. Return excess space to the graph, keeping labels legible.
+
+Match intercepts to the mature editor at the same display scale. Measure
+the bright centre and surrounding rim separately. Keep the curve visible
+through dense runs of points. Use colour and a small size change for active
+points, with independent, larger hit targets. Check a near miss outside
+the painted dot still starts a drag. Include a regression check for plot
+height, axis clearance and marker size alongside the gesture checks.
+
 For layered editor canvases, define one authoritative drawable rectangle and
 derive the background grid, image or texture, editable content, overlays, and
 interaction mapping from it. Do not subtract padding independently in each

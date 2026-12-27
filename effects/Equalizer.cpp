@@ -64,7 +64,7 @@ public:
             const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
             g.setColour(Plot::gridColour(true));
             g.drawVerticalLine(roundToInt(x), a.getY(), a.getBottom());
-            plot.label(hz < 1000 ? String(hz) : String(hz / 1000) + "k", x, a.getBottom() + 17);
+            plot.tick(hz < 1000 ? String(hz) : String(hz / 1000) + "k", x);
         }
         for (int db = -18; db <= 18; db += 3) {
             const float y = a.getCentreY() - db * a.getHeight() / 36;
@@ -116,8 +116,7 @@ private:
         for (int i = 0; i < 5; ++i) {
             const float hz = value(3 * i);
             const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
-            plot.g.setColour(plot.accent(0.28f + i * 0.17f));
-            plot.g.fillEllipse(x - 4, yAt(hz) - 4, 8, 8);
+            Plot::intercept(plot.g, { x, yAt(hz) }, plot.accent(0.28f + i * 0.17f));
         }
     }
 

@@ -22,7 +22,7 @@ void drawImpulse(Graphics& g, TailState& tail, Rectangle<float> a, float duratio
         g.drawImage(image, a, RectanglePlacement::stretchToFit);
     }
     for (int i = 0; i <= 8; ++i) {
-        graph.label(String(duration * i / 8, 2) + " s", a.getX() + a.getWidth() * i / 8, a.getBottom() + 15);
+        graph.tick(String(duration * i / 8, 2) + " s", a.getX() + a.getWidth() * i / 8);
     }
     if (tail.spectrum) {
         const double upper = jmin(20000., rate / 2.);
@@ -63,12 +63,12 @@ struct Target {
 
 class TailEditor final : public Component, public SettableTooltipClient {
 public:
-    TailEditor(Processor& processor, TailState& model) :
+    TailEditor(Processor& processor, TailState& model, Component& editor) :
             effect(processor)
         ,   tail(model)
         ,   mesh(createTailMeshEditor(effect, tail)) {
         addChildComponent(*mesh);
-        addAndMakeVisible(tool);
+        editor.addAndMakeVisible(tool);
         tool.onChange = [this](const String& value) {
             const bool editing = value == "mesh";
             mesh->setVisible(editing);
@@ -78,8 +78,8 @@ public:
             }
             repaint();
         };
-        addAndMakeVisible(view);
-        addAndMakeVisible(mode);
+        editor.addAndMakeVisible(view);
+        editor.addAndMakeVisible(mode);
         setComponentID("tail");
         setWantsKeyboardFocus(true);
         setTooltip("Click to add a point. Drag a segment to bend it. Scroll over a grip for sharpness. Right-click to remove a point or straighten a bend.");
@@ -102,10 +102,10 @@ public:
     }
 
     void resized() override {
-        view.setBounds(10, 7, 78, 25);
-        mesh->setBounds(getLocalBounds().withTrimmedTop(40));
-        tool.setBounds(100, 7, 140, 25);
-        mode.setBounds(getWidth() - 194, 7, 184, 25);
+        view.setBounds(94, 10, 64, 24);
+        tool.setBounds(166, 10, 84, 24);
+        mode.setBounds(258, 10, 141, 24);
+        mesh->setBounds(getLocalBounds());
     }
 
     void paint(Graphics& g) override {
@@ -230,8 +230,7 @@ private:
         for (auto& p : current.points) {
             top = jmax(top, p.db);
         }
-        return { getLocalBounds().toFloat().withTrimmedLeft(42).withTrimmedRight(42)
-                .withTrimmedTop(50).withTrimmedBottom(28), current.ordinate(-48),
+        return { Plot::axes(getLocalBounds().toFloat(), 42), current.ordinate(-48),
                 current.ordinate(6.f * std::ceil(roundToInt(top * 10) / 60.f)) };
     }
 
@@ -271,19 +270,13 @@ private:
         for (size_t i = 0; i < points.size(); ++i) {
             const auto p = axes.position(current, points[i]);
             const bool hover = hot.index == (int) i;
-            g.setColour(Chrome::canvasBackground);
-            g.fillEllipse(Rectangle<float>(12, 12).withCentre(p));
-            g.setColour(hover && hot.point() ? Colours::white : Colour(0xffffaa64));
-            g.fillEllipse(Rectangle<float>(9, 9).withCentre(p));
+            const bool highlighted = hover && hot.point();
+            Plot::intercept(g, p, highlighted ? Colours::white : Colour(0xffffaa64), highlighted ? 4.f : 3.f);
             if (i + 1 < points.size()) {
                 const auto end = axes.position(current, points[i + 1]);
                 if (end.x - p.x >= Curve::gripWidth && end.y != p.y) {
                     const auto grip = Curve::grip(p, end, points[i].bend);
-                    const float size = hover && !hot.point() ? 10 : 7;
-                    g.setColour(Chrome::canvasBackground);
-                    g.fillEllipse(Rectangle<float>(size + 2, size + 2).withCentre(grip));
-                    g.setColour(Chrome::text);
-                    g.fillEllipse(Rectangle<float>(size, size).withCentre(grip));
+                    Plot::intercept(g, grip, Chrome::text, hover && !hot.point() ? 4.f : 2.5f);
                 }
             }
         }
@@ -396,8 +389,8 @@ private:
 
 }
 
-std::unique_ptr<Component> createTailEditor(Processor& effect, TailState& state) {
-    return std::make_unique<TailEditor>(effect, state);
+std::unique_ptr<Component> createTailEditor(Processor& effect, TailState& state, Component& editor) {
+    return std::make_unique<TailEditor>(effect, state, editor);
 }
 
 }

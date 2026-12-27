@@ -166,8 +166,7 @@ private:
         g.setColour(Colour(0xff566272));
         g.drawLine({ band.area.getBottomLeft(), band.area.getTopRight() });
         band.trace(curve.response(), band.area.getBottom());
-        g.setColour(band.accent(0.92f));
-        g.fillEllipse(Rectangle<float>(6, 6).withCentre(curve.knee()));
+        Plot::intercept(g, curve.knee(), band.accent(0.92f));
     }
 
     void split(const AudioBuffer<float>& audio) {

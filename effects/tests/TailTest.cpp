@@ -68,11 +68,52 @@ static TailEnvelope stored(AudioProcessor& processor) {
 static bool choose(Component& parent, const String& id) {
     for (auto* child : parent.getChildren()) {
         if (auto* button = dynamic_cast<Button*>(child->findChildWithID(id))) {
+            const auto centre = parent.getLocalPoint(button, button->getLocalBounds().getCentre());
+            if (parent.getComponentAt(centre) != button) {
+                return false;
+            }
             button->onClick();
             return true;
         }
     }
     return false;
+}
+
+static bool compactIntercept(Component& graph, Point<int> centre) {
+    const Rectangle<int> patch = Rectangle<int>(16, 16).withCentre(centre);
+    for (int scale : { 1, 2 }) {
+        const auto image = graph.createComponentSnapshot(patch, true, (float) scale);
+        int width = 0;
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const auto pixel = image.getPixelAt(x, image.getHeight() / 2);
+            if (pixel.getRed() > 145 && pixel.getBlue() < 130) {
+                ++width;
+            }
+        }
+        if (width < 2 * scale || width > 4 * scale) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool compactTimeTicks(Component& graph, int baseline) {
+    // Measure the visible middle time label below the last grid line.
+    const Rectangle<int> strip(graph.getWidth() / 2 - 24, baseline, 48, 16);
+    const auto image = graph.createComponentSnapshot(strip, true, 2.f);
+    int first = image.getHeight();
+    int last = -1;
+    for (int y = 0; y < image.getHeight(); ++y) {
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const auto colour = image.getPixelAt(x, y);
+            if (colour.getAlpha() > 128 && colour.getGreen() > 90) {
+                first = jmin(first, y);
+                last = y;
+                break;
+            }
+        }
+    }
+    return first >= 4 && last < image.getHeight() - 2 && last - first >= 10;
 }
 
 static bool checkImages(AudioProcessorEditor& editor, Component& plot, const File& folder) {
@@ -87,7 +128,8 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
         return image;
     };
     const auto density = capture("Density");
-    if (!choose(plot, "spectrum")) {
+    if (!compactIntercept(plot, { 182, 59 }) || !compactTimeTicks(plot, 254)
+            || !choose(editor, "spectrum")) {
         return false;
     }
     const auto spectrum = capture("Spectrogram");
@@ -97,21 +139,23 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
             changed += density.getPixelAt(x, y) != spectrum.getPixelAt(x, y);
         }
     }
-    if (changed <= 200 || !choose(plot, "mesh")) {
+    if (changed <= 200 || !choose(editor, "mesh")) {
         return false;
     }
     auto* mesh = plot.findChildWithID("tailMesh");
-    if (mesh == nullptr || !mesh->isVisible()) {
+    if (mesh == nullptr || !mesh->isVisible() || !compactIntercept(*mesh, { 42, 184 })
+            || !compactTimeTicks(*mesh, 92)) {
         return false;
     }
     auto& processor = dynamic_cast<Processor&>(*editor.getAudioProcessor());
     auto savedMesh = [&] { return TailMesh::load(savedTree(processor).getChildWithName("TailMesh")); };
     drag(*mesh, { 182, 42 }, { 210, 42 });
-    drag(*mesh, { 291, 161 }, { 291, 143 });
-    drag(*mesh, { 478, 161 }, { 478, 185 });
-    drag(*mesh, { 540, 161 }, { 540, 194 });
-    drag(*mesh, { 602, 161 }, { 602, 198 });
-    const Point<float> point(291, 143);
+    // The 140 px response spans +/-18 dB. Grab 6 px below the 3 px centre.
+    drag(*mesh, { 291, 190 }, { 291, 159 });
+    drag(*mesh, { 478, 184 }, { 478, 225 });
+    drag(*mesh, { 540, 184 }, { 540, 241 });
+    drag(*mesh, { 602, 184 }, { 602, 247 });
+    const Point<float> point(291, 153);
     MouseEvent wheelEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(),
             1, 0, 0, 0, 0, mesh, mesh, Time(200), point, Time(100), 0, false);
     MouseWheelDetails wheel {};
@@ -142,9 +186,9 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
         return false;
     }
     processor.setStateInformation(state.getData(), (int) state.getSize());
-    return savedMesh().slices == edited.slices && choose(plot, "gain")
-            && choose(plot, "natural") && stored(processor).mode == TailEnvelope::Mode::Natural
-            && choose(plot, "log");
+    return savedMesh().slices == edited.slices && choose(editor, "gain")
+            && choose(editor, "natural") && stored(processor).mode == TailEnvelope::Mode::Natural
+            && choose(editor, "log");
 }
 
 int main(int argc, char** argv) {
@@ -160,6 +204,7 @@ int main(int argc, char** argv) {
     processor->setRateAndBufferSizeDetails(48000, 512);
     processor->prepareToPlay(48000, 512);
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
+    editor->setVisible(true);
     auto* plot = editor->findChildWithID("tail");
     auto& reverb = dynamic_cast<Processor&>(*processor);
     for (int i = 0; i < 500 && reverb.revision() == 0; ++i) {
@@ -169,19 +214,20 @@ int main(int argc, char** argv) {
         return 2;
     }
     // The default ramp runs from 0 to -40 dB on a 48 dB axis.
-    drag(*plot, { 112, 70 }, { 100, 87 });
+    drag(*plot, { 112, 34 }, { 100, 51 });
     if (stored(*processor).points.front().bend.straight()) {
         return 3;
     }
-    drag(*plot, { 389, 118 }, { 410, 100 });
-    drag(*plot, { 182, 90 }, { 170, 110 });
+    constexpr float pixelsPerDb = 246.f / 48;
+    drag(*plot, { 389, 95 }, { 410, 8 + 12.5f * pixelsPerDb });
+    drag(*plot, { 182, 65 }, { 170, 65 + 5 * pixelsPerDb });
     if (std::abs(reverb.state.getRawParameterValue("body")->load() + 15.f) > 0.1f) {
         return 4;
     }
     MemoryBlock state;
     processor->getStateInformation(state);
-    drag(*plot, { 410, 100 }, { 410, 100 }, ModifierKeys::rightButtonModifier);
-    if (stored(*processor).points.size() != 3 || !choose(*plot, "linear")
+    drag(*plot, { 410, 72 }, { 410, 72 }, ModifierKeys::rightButtonModifier);
+    if (stored(*processor).points.size() != 3 || !choose(*editor, "linear")
             || stored(*processor).mode != TailEnvelope::Mode::Linear) {
         return 5;
     }

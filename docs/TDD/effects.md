@@ -91,3 +91,14 @@ four-slice state and rendered the chain with finite audio at both rates.
 The wider controls run reproduced the known Guide popup and mapped morph
 failures in ui-bugs.md. The Cycle visualizer assertion in audio-bugs.md
 also appeared once during chain verification.
+
+## Space for curve editing
+
+Use Cycle 2's small intercepts with a 3 px core and independent hit targets.
+Move reverb view controls into the existing 44 px header. Reserve 8 px at
+the top and 16 px for ticks below. Inside the 270 px reverb plot, use 246 px
+for the gain curve or split the available height into an 84 px time view,
+22 px of ticks and clearance, and 140 px for the editable response.
+Keep the same plugin and slider bounds. Soften the wash by reducing opacity
+and dropping the smallest blooms. Verify the visible points and plot extents
+in snapshots and exercise drags from outside the painted markers.

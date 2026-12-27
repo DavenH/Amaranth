@@ -65,7 +65,7 @@ public:
                 level *= value(1) * 0.01f;
             }
             if (i % 2 == 0) {
-                plot.label(i == 0 ? "Dry" : String(i * value(0) / 1000, 3) + " s", x, a.getBottom() + 17);
+                plot.tick(i == 0 ? "Dry" : String(i * value(0) / 1000, 3) + " s", x);
             }
         }
         plot.label("L", 35, centre - 32);
