@@ -88,6 +88,7 @@ void Workspace::refreshAutomation(bool force) {
         const auto& sequence = preview.phrase;
         if (lane >= 0) {
             recorder.bind(boundClip, sequence);
+            recorder.setPlaybackPosition((displayPosition.beat - start) * scale);
             trace = {};
         }
         const auto bounds = source.beats;

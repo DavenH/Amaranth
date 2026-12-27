@@ -56,12 +56,16 @@ static auto after(const AutomationTake::Points& points, double seconds) {
 }
 
 int AutomationTake::valueAt(const Points& source, double seconds) {
+    return roundToInt(interpolatedValueAt(source, seconds));
+}
+
+double AutomationTake::interpolatedValueAt(const Points& source, double seconds) {
     const auto right = after(source, seconds);
     if (right == source.begin()) {
         return source.empty() ? 0 : source.front().value;
     }
     const auto& left = *std::prev(right);
-    return right == source.end() ? left.value : Amaranth::ControlCurve::value(left, *right, seconds);
+    return right == source.end() ? left.value : Amaranth::ControlCurve::interpolatedValue(left, *right, seconds);
 }
 
 AutomationTake AutomationTake::slice(Range<double> seconds) const {

@@ -50,6 +50,17 @@ const Path& artwork(Icon icon) {
 
 }
 
+void paintFaderThumb(Graphics& g, Point<float> centre, FaderAxis axis, const Theme& palette, Colour fill) {
+    const auto bounds = [=](float along, float across) {
+        const bool horizontal = axis == FaderAxis::Horizontal;
+        return Rectangle<float>(horizontal ? along : across, horizontal ? across : along).withCentre(centre);
+    };
+    g.setColour(fill);
+    g.fillRoundedRectangle(bounds(14.f, 11.f), 5.5f);
+    g.setColour(palette.surface);
+    g.fillRect(bounds(1.5f, 7.f));
+}
+
 IconButton::IconButton(Icon icon) {
     show(icon);
 }

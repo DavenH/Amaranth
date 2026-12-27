@@ -1230,16 +1230,30 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
         REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
         REQUIRE(colour() == before);
     }
-    SECTION("An armed touch replaces only the played span and detaches the recorded copy in one commit") {
+    auto automationFader = [&]() -> AutomationRecorder& {
         run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
-        auto& roll = editor();
-        AutomationRecorder* fader = nullptr;
-        for (auto* child : roll.getChildren()) {
-            if (auto* candidate = dynamic_cast<AutomationRecorder*>(child)) {
-                fader = candidate;
+        for (auto* child : editor().getChildren()) {
+            if (auto* fader = dynamic_cast<AutomationRecorder*>(child)) {
+                return *fader;
             }
         }
-        REQUIRE(fader != nullptr);
+        throw String("Missing automation fader");
+    };
+    SECTION("The fader follows fractional cursor positions between MIDI steps") {
+        auto& fader = automationFader();
+        const auto snap = [&] { return fader.createComponentSnapshot(fader.getLocalBounds(), true, 2.f); };
+        session.audio().seek(2., false);
+        MessageManager::getInstance()->runDispatchLoopUntil(85);
+        const auto atCursor = snap();
+        // The ramp moves from 20 to 108 in a second. Both times round to CC 64.
+        fader.setPlaybackPosition(1.004);
+        REQUIRE_FALSE(samePixels(atCursor, snap()));
+        fader.setPlaybackPosition(1.);
+        REQUIRE(samePixels(atCursor, snap()));
+    }
+    SECTION("An armed touch replaces only the played span and detaches the recorded copy in one commit") {
+        auto* fader = &automationFader();
+        auto& roll = editor();
         const auto down = pointer(*fader, { 24.f, 48.f });
         const auto low = down.withNewPosition(Point<float> { 24.f, (float) fader->getHeight() - 14.f });
         const int before = session.revision();
@@ -1251,6 +1265,9 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
         const auto snap = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
         const auto original = snap();
         fader->mouseDown(down);
+        const auto touched = fader->createComponentSnapshot(fader->getLocalBounds());
+        fader->setPlaybackPosition(1.);
+        REQUIRE(samePixels(touched, fader->createComponentSnapshot(fader->getLocalBounds())));
         auto motion = [&](float y, int milliseconds) {
             fader->mouseDrag(MouseEvent(down.source, { 24.f, y }, down.mods, 1.f, 0.f, 0.f, 0.f, 0.f,
                     fader, fader, down.eventTime + RelativeTime::milliseconds(milliseconds),

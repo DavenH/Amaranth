@@ -27,14 +27,14 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Strata (DAW)
 
 - `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated plugin discovery and editor ownership.
-- `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — MIDI CC touch recording, reduction and curve splicing.
+- `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp` — Arrangement, automation, roll split and live channel waveforms and spectra.
-- `daw/src/UI/Mixer.cpp`, `daw/src/UI/Surface.cpp` — Track header faders, insert slots, playhead CC values and Fold and Mesa themes.
+- `daw/src/UI/Mixer.cpp`, `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Track headers, shared fader thumbs, insert slots, playhead CC values and Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.

@@ -63,11 +63,8 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
             g.fillRect(pixel, rail.getY() + 10 + 4 * ch, 3, 3);
         }
     }
-    const auto thumb = Rectangle<float>(14.f, 11.f).withCentre({ (float) x, rail.toFloat().getCentreY() });
-    g.setColour(active ? palette.copper : palette.text);
-    g.fillRoundedRectangle(thumb, thumb.getHeight() * 0.5f);
-    g.setColour(palette.surface);
-    g.fillRect(thumb.withSizeKeepingCentre(1.5f, 7.f));
+    paintFaderThumb(g, { (float) x, rail.toFloat().getCentreY() }, FaderAxis::Horizontal,
+            palette, active ? palette.copper : palette.text);
     g.setFont(FontOptions(12.f, Font::bold));
     g.setColour(palette.text);
     const bool right = strip.fader.getHeight() < 44 && x < rail.getCentreX();

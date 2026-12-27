@@ -18,6 +18,7 @@ public:
     juce::var edit(Tree clip, const Points& source, double tempo) const;
     const Points& points() const { return kept; }
     Points splice(const Points& source, double duration) const;
+    static double interpolatedValueAt(const Points& source, double seconds);
     static int valueAt(const Points& source, double seconds);
 
 private:

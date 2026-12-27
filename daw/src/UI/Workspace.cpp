@@ -683,7 +683,9 @@ void Workspace::updatePlayhead(OutputClock::Position position) {
     displayPosition = position;
     updateSignals();
     if (roll) {
-        roll->setPlaybackPosition((beat - (double) boundClip["startBeat"]) * 60 / boundTempo);
+        const double seconds = (beat - (double) boundClip["startBeat"]) * 60 / boundTempo;
+        roll->setPlaybackPosition(seconds);
+        recorder.setPlaybackPosition(seconds);
     }
 }
 
