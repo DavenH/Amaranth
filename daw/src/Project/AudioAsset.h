@@ -11,6 +11,16 @@ public:
     using Ptr = juce::ReferenceCountedObjectPtr<AudioAsset>;
     using Samples = juce::AudioBuffer<float>;
 
+    static constexpr auto extensions = "*.wav;*.aif;*.aiff"
+      #if JUCE_USE_OGGVORBIS
+            ";*.ogg"
+      #endif
+      #if JUCE_USE_FLAC
+            ";*.flac"
+      #endif
+            ;
+    static bool accepts(const juce::File& file);
+    static juce::String formatName(const juce::File& file);
     static Ptr from(Tree clip);
     static Ptr read(const juce::File& file);
     static void restore(Tree project);

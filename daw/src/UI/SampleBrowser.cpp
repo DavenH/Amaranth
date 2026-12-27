@@ -21,7 +21,6 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
         list->getViewport()->setScrollBarThickness(9);
     }
     addAndMakeVisible(search);
-    search.setFont(FontOptions(15.f));
     search.onTextChange = [this] { filter(); };
     search.onEscapeKey = [this] {
         search.clear();
@@ -210,6 +209,10 @@ void SampleBrowser::timerCallback() {
     if (library.publish()) {
         locations.updateContent();
         filter();
+    }
+    if (library.updateFormats(results.getRowContainingPosition(1, 1), results.getHeight() / results.getRowHeight() + 2)) {
+        results.repaint();
+        repaint(inspector);
     }
     if (decoded && decoded->ready && !published) {
         published = true;

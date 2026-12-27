@@ -79,6 +79,8 @@ void SampleLibrary::scan(File directory) {
     entries.clear();
     scopes.clear();
     pending.reset();
+    probing.reset();
+    formats.clear();
     if (folder == File()) {
         return;
     }
@@ -89,7 +91,7 @@ void SampleLibrary::scan(File directory) {
     worker.addJob([directory, job = std::weak_ptr<Index>(pending)] {
         Index index;
         std::set<String> paths;
-        for (const auto& item : RangedDirectoryIterator(directory, true, "*.wav;*.aif;*.aiff",
+        for (const auto& item : RangedDirectoryIterator(directory, true, AudioAsset::extensions,
                 File::findFiles | File::ignoreHiddenFiles, File::FollowSymlinks::no)) {
             if (job.expired() || Thread::currentThreadShouldExit()) {
                 return;
@@ -124,6 +126,57 @@ bool SampleLibrary::publish() {
     scopes.swapWith(pending->folders);
     pending.reset();
     return true;
+}
+
+bool SampleLibrary::updateFormats(int first, int count) {
+    if (probing) {
+        if (!probing->complete) {
+            return false;
+        }
+        formats.merge(probing->values);
+        probing.reset();
+        return true;
+    }
+    const int end = jmin((int) matches.size(), first + count);
+    for (int i = jmax(0, first); i < end; ++i) {
+        const auto& file = matches[i].file;
+        if (!formats.count(file)) {
+            if (!probing) {
+                probing = std::make_shared<Formats>();
+            }
+            probing->values.emplace(file, String());
+        }
+    }
+    if (probing) {
+        worker.addJob([batch = probing] {
+            for (auto& [file, format] : batch->values) {
+                format = AudioAsset::formatName(file);
+            }
+            batch->complete = true;
+        });
+    }
+    return false;
+}
+
+String SampleLibrary::format(const File& file) const {
+    const auto it = formats.find(file);
+    return it == formats.end() ? String() : it->second;
+}
+
+String SampleLibrary::name(const File& file) const {
+    const auto stem = file.getFileNameWithoutExtension();
+    // FL Studio packs append an undelimited codec tag to some numbered takes.
+    if (file.hasFileExtension("wav") && stem.endsWithIgnoreCase("ogg")) {
+        const auto base = stem.dropLastCharacters(3);
+        if (base.endsWithChar('.')) {
+            return base.dropLastCharacters(1);
+        }
+        if (base.endsWithChar(')') || CharacterFunctions::isDigit(base.getLastCharacter())
+                || (base.length() > 1 && CharacterFunctions::isDigit(base[base.length() - 2]))) {
+            return base;
+        }
+    }
+    return stem;
 }
 
 void SampleLibrary::filter(int scope, const String& query) {

@@ -22,6 +22,9 @@ public:
     bool updateProject(Tree project);
     void favorite(const juce::File& file);
     bool starred(const juce::File& file) const { return stars.count(file) > 0; }
+    bool updateFormats(int first, int count);
+    juce::String format(const juce::File& file) const;
+    juce::String name(const juce::File& file) const;
     void filter(int scope, const juce::String& query);
     const juce::File& root() const { return folder; }
     const auto& folders() const { return scopes; }
@@ -34,7 +37,14 @@ private:
         juce::StringArray folders;
     };
 
+    struct Formats {
+        std::atomic<bool> complete { false };
+        std::map<juce::File, juce::String> values;
+    };
+
     void save() const;
+    std::shared_ptr<Formats> probing;
+    std::map<juce::File, juce::String> formats;
     const juce::File settings;
     juce::File folder;
     std::set<juce::File> stars, projectFiles;

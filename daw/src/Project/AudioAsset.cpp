@@ -8,8 +8,13 @@ AudioAsset::Ptr AudioAsset::from(Tree clip) {
     return dynamic_cast<AudioAsset*>(clip["decodedAudio"].getObject());
 }
 
-AudioAsset::Ptr AudioAsset::read(const File& file) {
-    if (!file.hasFileExtension("wav;aif;aiff") || !file.existsAsFile()) {
+bool AudioAsset::accepts(const File& file) {
+    static const WildcardFileFilter audio(extensions, {}, {});
+    return audio.isFileSuitable(file);
+}
+
+static std::unique_ptr<AudioFormatReader> openReader(const File& file) {
+    if (!AudioAsset::accepts(file) || !file.existsAsFile()) {
         return {};
     }
     AudioFormatManager formats;
@@ -22,7 +27,19 @@ AudioAsset::Ptr AudioAsset::read(const File& file) {
   #if JUCE_USE_FLAC
     formats.registerFormat(new FlacAudioFormat(), false);
   #endif
-    std::unique_ptr<AudioFormatReader> reader(formats.createReaderFor(file.createInputStream()));
+    return std::unique_ptr<AudioFormatReader>(formats.createReaderFor(file.createInputStream()));
+}
+
+String AudioAsset::formatName(const File& file) {
+    if (const auto reader = openReader(file)) {
+        const auto name = reader->getFormatName().upToFirstOccurrenceOf(" ", false, false);
+        return name.upToFirstOccurrenceOf("-", false, false).toUpperCase();
+    }
+    return "Unknown";
+}
+
+AudioAsset::Ptr AudioAsset::read(const File& file) {
+    const auto reader = openReader(file);
     if (!reader || reader->numChannels < 1 || reader->numChannels > 2
             || !(reader->sampleRate >= 8000 && reader->sampleRate <= 192000)
             || reader->lengthInSamples < 1 || reader->lengthInSamples > 32000000
@@ -126,7 +143,7 @@ Result importAudio(Tree track, Tree clip, const var& cmd, UndoManager& undo) {
         source = AudioAsset::read(file);
     }
     if (!source) {
-        return Result::fail("Expected mono or stereo WAV or AIFF, 8–192 kHz, up to 10 min and 32 million frames");
+        return Result::fail("Use mono or stereo audio at 8 to 192 kHz, up to 10 min and 32 million smp");
     }
     const int total = source->samples->getNumSamples();
     track.setProperty("audio", true, &undo);

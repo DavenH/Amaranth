@@ -4,6 +4,34 @@ namespace Daw {
 
 using namespace juce;
 
+SampleBrowser::Search::Search() : TextEditor("Search samples") {
+    setFont(FontOptions(15.f));
+    setJustification(Justification::centredLeft);
+    setIndents(0, 0);
+    setBorder(BorderSize<int>(0, 32, 0, 10));
+}
+
+void SampleBrowser::Search::paint(Graphics& g) {
+    const auto box = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(findColour(backgroundColourId));
+    g.fillRoundedRectangle(box, 7.f);
+    const bool focused = hasKeyboardFocus(true);
+    g.setColour(findColour(focused ? focusedOutlineColourId : outlineColourId));
+    g.drawRoundedRectangle(box, 7.f, 1.f);
+    g.setColour(hint);
+    const auto centre = Point<float>(17.f, box.getCentreY());
+    g.drawEllipse(centre.x - 7.f, centre.y - 7.f, 10.5f, 10.5f, 1.6f);
+    g.drawLine(centre.x + 2.f, centre.y + 2.f, centre.x + 7.f, centre.y + 7.f, 1.8f);
+}
+
+void SampleBrowser::Search::paintOverChildren(Graphics& g) {
+    if (isEmpty() && !hasKeyboardFocus(true)) {
+        g.setFont(getFont());
+        g.setColour(hint);
+        g.drawText("Search samples", getBorder().subtractedFrom(getLocalBounds()), Justification::centredLeft);
+    }
+}
+
 void SampleBrowser::setTheme(const Theme& theme) {
     palette = theme;
     search.setColour(TextEditor::backgroundColourId, theme.insetBackground);
@@ -13,7 +41,8 @@ void SampleBrowser::setTheme(const Theme& theme) {
     search.setColour(TextEditor::highlightColourId, theme.areaSelection);
     search.setColour(TextEditor::highlightedTextColourId, theme.text);
     search.setColour(CaretComponent::caretColourId, theme.text);
-    search.setTextToShowWhenEmpty("Search names and folders", theme.mutedText);
+    search.hint = theme.mutedText;
+    search.setOpaque(false);
     search.applyFontToAllText(search.getFont());
     for (auto* list : { &locations, &results }) {
         list->setColour(ListBox::backgroundColourId, Colours::transparentBlack);
@@ -112,11 +141,13 @@ void SampleBrowser::paintListBoxItem(int row, Graphics& g, int w, int h, bool is
     }
     const auto& item = library.files()[row];
     rowBackground(g, palette, w, h, isSelected);
-    auto name = item.file.getFileNameWithoutExtension();
+    auto name = library.name(item.file);
     if (library.starred(item.file)) {
         name = String::fromUTF8("★  ") + name;
     }
-    columns(g, { 0, 0, w, h }, name, item.folder, item.file.getFileExtension().substring(1).toUpperCase(),
+    columns(g, { 0, 0, w, h }, name,
+            item.folder.fromLastOccurrenceOf(File::getSeparatorString(), false, false),
+            library.format(item.file),
             palette.text, isSelected ? palette.text : palette.mutedText);
 }
 
@@ -149,10 +180,17 @@ void SampleBrowser::paint(Graphics& g) {
     auto footer = getLocalBounds().removeFromBottom(28).reduced(12, 0);
     g.setFont(FontOptions(13.f));
     g.setColour(palette.mutedText);
-    g.drawText("Space  Preview     /  Search     Return  Insert     Esc  Close", footer.removeFromRight(375),
+    g.drawText("Space  Preview     Return  Insert     Esc  Close", footer.removeFromRight(310),
             Justification::centredRight);
-    g.drawText(selected == File() ? root.getFullPathName() : selected.getFullPathName(), footer,
-            Justification::centredLeft);
+    const auto path = selected == File() ? root : selected;
+    StringArray parts;
+    for (auto file = path; file != File() && file.getParentDirectory() != file; file = file.getParentDirectory()) {
+        parts.insert(0, file.getFileName());
+        if (file == root) {
+            break;
+        }
+    }
+    g.drawText(parts.joinIntoString(String::fromUTF8("  ›  ")), footer, Justification::centredLeft);
     paintPreview(g);
 }
 
@@ -163,7 +201,7 @@ void SampleBrowser::paintPreview(Graphics& g) {
     auto box = inspector.reduced(13, 7);
     g.setColour(palette.text);
     g.setFont(FontOptions(16.f, Font::bold));
-    g.drawText(selected.getFileNameWithoutExtension(), box.removeFromTop(26).withTrimmedRight(88),
+    g.drawText(library.name(selected), box.removeFromTop(26).withTrimmedRight(88),
             Justification::centredLeft);
     const auto asset = source();
     g.setFont(FontOptions(13.f));
@@ -177,7 +215,7 @@ void SampleBrowser::paintPreview(Graphics& g) {
     }
     const int frames = asset->samples->getNumSamples();
     g.setColour(palette.mutedText);
-    g.drawText(String(frames / asset->rate, 3) + " s    /    " + String(asset->rate / 1000., 1) + " kHz    /    "
+    g.drawText(String(frames / asset->rate, 3) + " s       " + String(asset->rate / 1000., 1) + " kHz       "
             + (asset->samples->getNumChannels() == 1 ? "Mono" : "Stereo"), box.removeFromTop(24), Justification::centredLeft);
     const auto x = [&](int frame) {
         return waveform.getX() + roundToInt((double) frame * waveform.getWidth() / frames);
@@ -196,7 +234,7 @@ void SampleBrowser::paintPreview(Graphics& g) {
     }
     g.setColour(palette.mutedText);
     const auto hint = region.isEmpty() ? String("Drag a row to arrange or mark a range above")
-            : String(region.getLength() / asset->rate, 3) + " s selected    /    Click to clear";
+            : String(region.getLength() / asset->rate, 3) + " s selected      Click to clear";
     g.drawText(hint, waveform.withY(waveform.getBottom()).withHeight(28), Justification::centredLeft);
 }
 

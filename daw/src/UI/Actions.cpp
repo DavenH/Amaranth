@@ -171,7 +171,7 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     PopupMenu items;
     for (const auto& plugin : session.catalog.plugins.getTypes()) {
         if (plugin.isInstrument != effect) {
-            items.addItem(plugin.name + "   /   " + plugin.pluginFormatName, [this, track, plugin, effect, insert] {
+            items.addItem(plugin.name + "      " + plugin.pluginFormatName, [this, track, plugin, effect, insert] {
                 auto cmd = object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
                         { "plugin", plugin.createIdentifierString() } });
                 if (insert >= 0) {
@@ -207,7 +207,7 @@ String controllerLabel(int controller, bool compact) {
         return number;
     }
     if (const auto* name = MidiMessage::getControllerName(controller)) {
-        return number + "   /   " + String(name);
+        return number + "      " + String(name);
     }
     return number;
 }
@@ -314,14 +314,18 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
 }
 
 bool Workspace::isInterestedInFileDrag(const StringArray& files) {
-    return files.size() == 1 && (isProjectFile(File(files[0])) || File(files[0]).hasFileExtension("vst3;wav;aif;aiff"));
+    if (files.size() != 1) {
+        return false;
+    }
+    const File file(files[0]);
+    return isProjectFile(file) || file.hasFileExtension("vst3") || AudioAsset::accepts(file);
 }
 
 void Workspace::filesDropped(const StringArray& files, int x, int y) {
     if (!isInterestedInFileDrag(files)) {
         return;
     }
-    if (File(files[0]).hasFileExtension("wav;aif;aiff")) {
+    if (AudioAsset::accepts(File(files[0]))) {
         audioDrop(File(files[0]), x, y);
     } else if (File(files[0]).hasFileExtension("vst3")) {
         scan = send(object({ { "type", "scanPlugins" }, { "path", files[0] } }))["jobId"].toString();
@@ -336,7 +340,7 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
 void Workspace::choose(const String& op) {
     const bool saving = op == "saveProject" || op == "renderAudio";
     const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : projectExtension;
-    const String filter = op == "createAudioClip" ? "*.wav;*.aif;*.aiff"
+    const String filter = op == "createAudioClip" ? AudioAsset::extensions
             : op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
     const auto base = File::getSpecialLocation(File::userDocumentsDirectory);
     chooser = std::make_unique<FileChooser>(saving ? "Save" : "Open",

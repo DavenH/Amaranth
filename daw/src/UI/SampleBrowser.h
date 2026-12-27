@@ -31,6 +31,12 @@ public:
 
 private:
     using Area = juce::Rectangle<int>;
+    struct Search final : juce::TextEditor {
+        Search();
+        juce::Colour hint;
+        void paint(juce::Graphics&) override;
+        void paintOverChildren(juce::Graphics&) override;
+    };
     struct Folders final : juce::ListBoxModel {
         explicit Folders(SampleBrowser& browser) : owner(browser) {}
         int getNumRows() override;
@@ -71,7 +77,7 @@ private:
     Folders folders { *this };
     juce::ListBox locations { "Sample folders", &folders };
     juce::ListBox results { "Sample results", this };
-    juce::TextEditor search { "Search samples" };
+    Search search;
     juce::TextButton choose { "Choose folder..." }, rescan { "Refresh" }, dismiss { "Close" };
     juce::TextButton star { "Favorite" }, automatic { "Auto play" }, add { "Insert" };
     IconButton listen { Icon::Play };

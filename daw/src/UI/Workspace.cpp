@@ -305,7 +305,7 @@ void Workspace::handleAsyncUpdate() {
     }
     loop.setToggleState(root["loop"], dontSendNotification);
     if (!session.busy() && !session.audio().errors.isEmpty()) {
-        notice(session.audio().errors.joinIntoString(" / "));
+        notice(session.audio().errors.joinIntoString("    "));
     }
     resized();
     updateSignals();
@@ -603,9 +603,9 @@ void Workspace::timerCallback() {
                 if (result["status"].toString() == "cancelled") {
                     summary = "Render cancelled";
                 } else if (report.isObject()) {
-                    summary = String((double) report["duration"], 2) + " seconds   /   Peak "
+                    summary = String((double) report["duration"], 2) + " seconds      Peak "
                             + Decibels::toString(Decibels::gainToDecibels((float) report["peak"]), 1)
-                            + "   /   RMS " + Decibels::toString(Decibels::gainToDecibels((float) report["rms"]), 1)
+                            + "      RMS " + Decibels::toString(Decibels::gainToDecibels((float) report["rms"]), 1)
                             + "\nClipped samples  " + report["clipped"].toString()
                             + "     Non-finite samples  " + report["nonFinite"].toString();
                     if (auto* errors = report["errors"].getArray()) {

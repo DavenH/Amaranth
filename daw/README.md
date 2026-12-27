@@ -73,7 +73,7 @@ The app prompts before discarding edits on New, Open or Quit.
 Scripted commands perform those actions immediately.
 
 To import a recording, use an empty or audio track. Start times use beats.
-Source offsets and durations use integer frames at the file's native rate.
+Source offsets and durations count samples at the file's native rate.
 
 ```json
 {"id":4,"command":{"type":"addTrack","trackId":"hits","name":"Hits"}}
@@ -87,7 +87,9 @@ Press **B** or click **Samples** beside **+ Track** to open the browser below
 the arrangement. On macOS, Strata starts with FL Studio’s Packs folder if
 available. **Choose folder** switches libraries and **Refresh** rescans the
 current folder. The folder and favorites are saved locally. **In project**
-lists recordings in use, including those outside the library.
+lists recordings in use, including those outside the library. **Type** comes
+from the audio reader, so a WAV container with Vorbis audio shows OGG.
+The location bar retains the original filename.
 
 - Press **/** to search file and folder names. Return in the search field
   moves to the results and previews the selection.
@@ -103,9 +105,9 @@ lists recordings in use, including those outside the library.
 
 ## Audio clips
 
-Drop a WAV or AIFF file onto the arrangement or choose **Import audio** in the
-project menu to insert at the playhead. Dropping on an occupied MIDI track
-creates a new track. Drop on an audio track to layer clips through its shared
+Drop a WAV, AIFF, Ogg Vorbis or FLAC file onto the arrangement or choose
+**Import audio** in the project menu to insert at the playhead. Dropping on
+an occupied MIDI track creates a new track. Drop on an audio track to layer clips through its shared
 inserts and fader. Overlapping recordings play together on separate rows.
 
 Select a clip to see the full recording below. The dimmed regions are outside

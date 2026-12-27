@@ -68,7 +68,14 @@ favorites, project files, search, keyboard selection, range insertion,
 snapped placement and undo. The device callback test checks sample boundaries,
 mono expansion, stop and separation from the render path.
 
-With the installed FL Studio 2026 Packs library, the release app indexed
-3,150 files and found 11 results for 909. Checked Fold and Mesa including
+The initial scan of FL Studio 2026 Packs found 3,150 WAV-named files and
+11 results for 909. Checked Fold and Mesa including
 980 × 660. A quiet audition of FX Holo Drone advanced the preview cursor
 with the transport at beat zero. Closing the browser stopped the cue.
+
+The browser now checks visible rows with the same JUCE format reader used
+for playback. Cache types until refresh and keep all file access off the paint
+path. Verify that the display name hides extensions and FL take suffixes, and
+retain the original filename in the location bar. Checking the installed files
+identified 2,975 Ogg Vorbis streams inside WAV containers, 175 ordinary WAVs
+and 221 FLACs. Native Ogg and FLAC import follow the enabled JUCE codecs.

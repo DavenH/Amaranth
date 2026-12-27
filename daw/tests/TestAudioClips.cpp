@@ -212,6 +212,42 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     REQUIRE_FALSE(browser->isVisible());
 }
 
+#if JUCE_USE_OGGVORBIS
+TEST_CASE_METHOD(AudioFixture, "Browser identifies Ogg in a WAV-named take and preserves unrelated names", "[daw][browser]") {
+    write();
+    SamplePack pack;
+    pack.populate(source.getFile());
+    auto take = pack.kit.getChildFile("Hit_002bOGG.wav");
+    auto file = take.createOutputStream();
+    OggVorbisAudioFormat ogg;
+    std::unique_ptr<AudioFormatWriter> writer(ogg.createWriterFor(file.get(), 44100, 1, 16, {}, 3));
+    REQUIRE(writer);
+    file.release();
+    AudioBuffer<float> signal(1, 4096);
+    signal.clear();
+    REQUIRE(writer->writeFromAudioSampleBuffer(signal, 0, signal.getNumSamples()));
+    writer.reset();
+    auto native = pack.kit.getChildFile("Hit.ogg");
+    REQUIRE(take.copyFileTo(native));
+    REQUIRE(AudioAsset::read(native));
+    REQUIRE(AudioAsset::read(take));
+    SampleLibrary library(pack.settings);
+    for (int i = 0; i < 200 && !library.publish(); ++i) {
+        Thread::sleep(5);
+    }
+    library.filter(0, {});
+    for (int i = 0; i < 200 && !library.updateFormats(0, 10); ++i) {
+        Thread::sleep(5);
+    }
+    REQUIRE(library.format(pack.kick) == "WAV");
+    REQUIRE(library.name(pack.kick) == "Kick 2");
+    REQUIRE(library.format(take) == "OGG");
+    REQUIRE(library.name(take) == "Hit_002b");
+    REQUIRE(library.name(native) == "Hit");
+    REQUIRE(library.format(native) == "OGG");
+}
+#endif
+
 struct Latency {
     using Clock = std::chrono::steady_clock;
     std::vector<double> times;
