@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Design, review, and refine application UI layout and interaction aesthetics using measurable proportions, spacing, control precision, visual hierarchy, and production-size screenshot evidence. Use for panels, controls, inspectors, toolbars, editors, meters, keyboards, and visual consistency work; use the SVG icon-system skill instead when the task is specifically a multi-icon vector family.
+description: Design and review application interfaces, control choice, direct manipulation, layout, typography and interaction precision. Use when creating or changing a dialog, inspector, editor, toolbar, meter, keyboard or other user-facing control, including UI added as part of a feature. Use the SVG icon-system skill for multi-icon families.
 ---
 
 # UI Design
@@ -27,6 +27,27 @@ reference screenshots or native controls; do not approximate it from memory.
 Name the property to borrow from a reference, such as the exact reading
 point of a fader or a material's texture. Carry that property into the working
 interface. Leave out incidental branding, decoration and hardware detail.
+
+## Choose the Interaction Before Laying It Out
+
+For each proposed control, trace a real edit to its effect. What can the user
+hear, see or do differently? Which object changes? When does it take effect?
+If a parameter only stores metadata, make that scope clear. If no useful action
+or decision depends on a value, leave it out. Keep this review in the design
+work rather than printing an explanation under every control.
+
+Start with the object the user already sees. Can they grab the thing they
+want to change? Can related parameters become one gesture? In an audio editor,
+for example, offset and duration describe one window over a waveform. Move it
+as a unit and trim its edges. Show the result as it moves. Choose a rotary
+control for clip gain and piano keys for a root note when these provide better
+feedback than typing. Keep compact numeric entry where exact values matter.
+Treat a form mirroring stored fields as a reason to revisit control choice.
+
+Try the edit in context before adding a modal. Preserve access to any reference
+the user needs to see or hear. Use the host's visual language throughout,
+including the less prominent surfaces reached through menus. Inspect the
+actual framework defaults for fields, focus, spacing and buttons in context.
 
 ## Treat Geometry as Four Separate Contracts
 
@@ -177,6 +198,16 @@ scales and their readable separation, not to an unassigned central gulf.
 
 ## Build Hierarchy Without Waste
 
+- Size fields against realistic values and the longest valid signed or
+  fractional value. Compare the occupied text width with the field on screen.
+  Give excess width to the editable content.
+- Read the rendered copy as a practitioner. Use familiar names and units
+  (e.g. `smp` for sample positions in Strata). Replace slash-separated runs
+  of unrelated facts with spatial grouping. Remove redundant headings,
+  sublabels, identifiers and totals that do not help the current decision.
+- Inspect real glyphs, including punctuation, note names, signs and units.
+  Check the source encoding and font when characters render incorrectly.
+
 - Use size, weight, contrast, and spacing before adding boxes, gradients,
   decoration, or extra text.
 - Keep typography legible at normal zoom. Use a small, intentional type scale
@@ -302,6 +333,13 @@ Verify selection, caret and button contrast in each theme, including dialogs.
 ## Visual Review Loop
 
 For a nontrivial visual change:
+
+Review the entire path from the main view through secondary editors and back.
+For each control, predict its effect from the interface alone, try it, and
+compare the result with the prediction. Correct misleading affordances,
+unnecessary reading and missing feedback before polishing geometry. Verify
+what survives commit, cancellation and undo. Preserve successful surrounding
+UI when the problem is local.
 
 1. Capture the current interface and relevant reference at actual size.
 2. Write a compact geometry and state specification before implementation.
