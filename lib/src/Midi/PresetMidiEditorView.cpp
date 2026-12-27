@@ -561,15 +561,6 @@ void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vert
         if (!clip.contains(p)) {
             continue;
         }
-        {
-            Graphics::ScopedSaveState saved(graphics);
-            graphics.reduceClipRegion(Rectangle<int>(18, 18).withCentre(p.roundToInt()));
-            Path accent;
-            accent.startNewSubPath(a);
-            ControlCurve::append(accent, b, *start.point);
-            graphics.setColour(palette.bendGrip);
-            graphics.strokePath(accent, PathStrokeType(active ? 4.f : 3.f));
-        }
         const float radius = active ? 5.f : 3.5f;
         const auto dot = Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(p);
         graphics.setColour(palette.dockSurface);
