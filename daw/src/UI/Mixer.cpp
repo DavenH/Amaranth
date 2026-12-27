@@ -119,10 +119,6 @@ void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palet
         stripe.setX(face.getX() + 3.f);
     }
     g.fillRoundedRectangle(stripe, 1.f);
-    if (bypassed) {
-        g.setColour(palette.surface);
-        g.fillRect(stripe.withSizeKeepingCentre(3.f, 5.f));
-    }
     if (expanded) {
         auto label = bounds.withTrimmedLeft(12).withTrimmedRight(13);
         g.setColour(missing || bypassed ? ink : palette.text);
