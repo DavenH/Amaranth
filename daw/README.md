@@ -91,6 +91,11 @@ lists recordings in use, including those outside the library. **Type** comes
 from the audio reader, so a WAV container with Vorbis audio shows OGG.
 The location bar retains the original filename.
 
+The header shows how many samples the scanner has found. **Cancel** stops
+the current scan. With more than 100,000 matches, you can use the first
+100,000 immediately. **Continue** adds another 100,000 at a time. Cancelling
+a continuation keeps the completed pages. **Refresh** starts over.
+
 - Press **/** to search file and folder names. Return in the search field
   moves to the results and previews the selection.
 - Click a result or use the arrow keys to audition. **Auto off** disables

@@ -62,6 +62,8 @@ private:
     void chooseFolder();
     void scan(const juce::File& folder);
     void filter();
+    void showResults();
+    void updateScan();
     void select(int row, bool listen);
     void load(AudioAsset::Ptr existing = {});
     void play(int frame);
@@ -90,6 +92,9 @@ private:
     int anchor = -1;
     int lastCursor = -1;
     bool filtering = false;
+    bool playResult = false;
+    bool cancelled = false;
+    int scanned = 0;
     int pendingFrame = -1;
     bool published = false;
     std::shared_ptr<Decode> decoded;

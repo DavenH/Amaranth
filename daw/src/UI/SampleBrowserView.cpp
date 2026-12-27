@@ -140,7 +140,7 @@ void SampleBrowser::paintListBoxItem(int row, Graphics& g, int w, int h, bool is
     if (!isPositiveAndBelow(row, getNumRows())) {
         return;
     }
-    const auto& item = library.files()[row];
+    const auto& item = library.at(row);
     rowBackground(g, palette, w, h, isSelected);
     auto name = library.name(item.file);
     if (library.starred(item.file)) {
@@ -171,11 +171,14 @@ void SampleBrowser::paint(Graphics& g) {
             Justification::centredLeft);
     columns(g, centre.withHeight(28).withTrimmedRight(9), "Sample", "Folder", "Type", palette.text, palette.text);
     g.setFont(FontOptions(14.f));
-    const auto count = library.scanning() ? String("Scanning...") : String(getNumRows()) + (getNumRows() == 1 ? " file" : " files");
+    const auto count = library.scanning() ? "Scanning   " + String(scanned)
+            : library.paused() && locations.getSelectedRow() == 0 && search.isEmpty() ? String(scanned) + " indexed"
+            : String(getNumRows()) + (getNumRows() == 1 ? " file" : " files");
     g.drawText(count, inspector.withY(0).withHeight(44).reduced(14, 0), Justification::centredLeft);
     if (!getNumRows()) {
         g.setColour(palette.mutedText);
-        g.drawText(library.scanning() ? "Reading folders..." : root == File() ? "Choose a folder to get started"
+        g.drawText(library.scanning() ? "Reading folders..." : cancelled ? "Scan cancelled"
+                : library.searching() ? "Searching..." : root == File() ? "Choose a folder to get started"
                 : "No matching samples", centre, Justification::centred);
     }
     auto footer = getLocalBounds().removeFromBottom(28).reduced(12, 0);

@@ -1611,3 +1611,6 @@ worker pool destruction. The loop checks thread exit, while JUCE first
 requests job exit and waits up to five seconds before stopping threads.
 Cancel the pending index before pool teardown and check job cancellation
 during traversal. Sorting also needs a cancellation strategy.
+
+Resolved by cancelling the scan before pool teardown, checking every entry
+and sorting in bounded runs. Repeating the release probe took 12 ms.

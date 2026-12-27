@@ -98,3 +98,20 @@ scale near unity, arrow keys and direct entry. Commit once per gesture through
 setAudioClip. Preview through the existing cue path. Keep waveform tiles at
 source amplitude during gain changes. Verify both themes, end stops, narrow
 ranges, entry, undo, cue gain, and the existing browser and arrangement.
+
+## Browser resource limits
+
+Cancel superseded scans and filters cooperatively and invalidate their results
+before waiting for workers. Check traversal even across non-audio entries.
+Publish complete, immutable pages of 100,000 matches. Continue from the saved
+iterator, keeping earlier results usable. Show progress and a Cancel action
+in the existing browser header. Keep sorting, filtering, selection lookup
+and disposal of large indexes off the message thread. Check stale queries,
+page boundaries, directory changes, cancellation, rapid input and shutdown.
+
+Reuse the selected recording and its prepared playback buffers for both drag
+and keyboard insertion. Check source identity before reuse. Bound resident
+decoded and resampled buffers together, counting each allocation once while
+it is live. Check errors before publishing new audio and preserve existing
+playback. Verify sharing, limits, release and recovery with small budgets,
+then repeat the Release folder and long-source probes.

@@ -91,6 +91,13 @@ TEST_CASE_METHOD(AudioFixture, "Sample audition stays independent of transport, 
     REQUIRE(session.audio().position.load() == 0.);
 }
 
+static void waitForSearch(SampleLibrary& library) {
+    for (int i = 0; i < 200 && !library.publishFilter(); ++i) {
+        Thread::sleep(5);
+    }
+    REQUIRE_FALSE(library.searching());
+}
+
 struct SamplePack {
     TemporaryFile temp;
     File root = temp.getFile();
@@ -110,21 +117,64 @@ struct SamplePack {
     ~SamplePack() { root.deleteRecursively(); }
 };
 
+static void waitForIndex(SampleLibrary& library) {
+    for (int i = 0; i < 200 && !library.publish(); ++i) {
+        Thread::sleep(5);
+    }
+    REQUIRE_FALSE(library.scanning());
+}
+
+TEST_CASE_METHOD(AudioFixture, "Browser continues the same scan and publishes only the newest query", "[daw][browser]") {
+    write();
+    SamplePack pack;
+    pack.populate(source.getFile());
+    SampleLibrary library(pack.settings, 2);
+    waitForIndex(library);
+    REQUIRE(library.paused());
+    REQUIRE(library.found() == 2);
+    library.filter(0, {});
+    waitForSearch(library);
+    REQUIRE(library.size() == 2);
+    const auto first = library.at(0).file;
+    library.resume();
+    REQUIRE(library.size() == 2);
+    waitForIndex(library);
+    REQUIRE_FALSE(library.paused());
+    REQUIRE(library.found() == 3);
+    library.filter(0, "nothing");
+    library.filter(0, "kick");
+    library.filter(0, {}, first);
+    waitForSearch(library);
+    REQUIRE(library.size() == 3);
+    REQUIRE(library.selectedRow() >= 0);
+    REQUIRE(library.at(library.selectedRow()).file == first);
+    REQUIRE(library.at(0).file.getFileName() == "Bed.wav");
+    REQUIRE(library.at(1).file == pack.kick);
+    REQUIRE(library.at(2).file.getFileName() == "Kick 10.wav");
+    library.scan(pack.root);
+    library.cancel();
+    REQUIRE_FALSE(library.publish());
+    REQUIRE_FALSE(library.scanning());
+    library.scan(pack.kit);
+    waitForIndex(library);
+    REQUIRE_FALSE(library.paused());
+    REQUIRE(library.found() == 2);
+}
+
 TEST_CASE_METHOD(AudioFixture, "Sample scopes follow folders, favorites and project membership", "[daw][browser]") {
     write();
     SamplePack pack;
     pack.populate(source.getFile());
     {
         SampleLibrary library(pack.settings);
-        for (int i = 0; i < 200 && !library.publish(); ++i) {
-            Thread::sleep(5);
-        }
-        REQUIRE_FALSE(library.scanning());
+        waitForIndex(library);
         library.filter(0, "KiCK kit");
-        REQUIRE(library.files().size() == 2);
-        REQUIRE(library.files().front().file == pack.kick);
+        waitForSearch(library);
+        REQUIRE(library.size() == 2);
+        REQUIRE(library.at(0).file == pack.kick);
         library.filter(3, {});
-        REQUIRE(library.files().size() == 2);
+        waitForSearch(library);
+        REQUIRE(library.size() == 2);
         library.favorite(pack.kick);
         library.scan(pack.root);
         library.scan(pack.kit);
@@ -132,13 +182,15 @@ TEST_CASE_METHOD(AudioFixture, "Sample scopes follow folders, favorites and proj
     SampleLibrary restored(pack.settings);
     REQUIRE(restored.root() == pack.kit);
     restored.filter(1, {});
-    REQUIRE(restored.files().size() == 1);
-    REQUIRE(restored.files().front().file == pack.kick);
+    waitForSearch(restored);
+    REQUIRE(restored.size() == 1);
+    REQUIRE(restored.at(0).file == pack.kick);
     add();
     REQUIRE(restored.updateProject(session.project()));
     restored.filter(2, {});
-    REQUIRE(restored.files().size() == 1);
-    REQUIRE(restored.files().front().file == source.getFile());
+    waitForSearch(restored);
+    REQUIRE(restored.size() == 1);
+    REQUIRE(restored.at(0).file == source.getFile());
 }
 
 TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop and keyboard", "[daw][browser][ui]") {
@@ -238,10 +290,9 @@ TEST_CASE_METHOD(AudioFixture, "Browser identifies Ogg in a WAV-named take and p
     REQUIRE(AudioAsset::read(native));
     REQUIRE(AudioAsset::read(take));
     SampleLibrary library(pack.settings);
-    for (int i = 0; i < 200 && !library.publish(); ++i) {
-        Thread::sleep(5);
-    }
+    waitForIndex(library);
     library.filter(0, {});
+    waitForSearch(library);
     for (int i = 0; i < 200 && !library.updateFormats(0, 10); ++i) {
         Thread::sleep(5);
     }

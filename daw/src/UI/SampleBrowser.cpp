@@ -32,7 +32,11 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
         if (isShowing()) {
             results.grabKeyboardFocus();
         }
-        play(0);
+        if (library.searching()) {
+            playResult = true;
+        } else {
+            play(0);
+        }
     };
     addAndMakeVisible(level);
     level.setName("Preview level");
@@ -64,10 +68,21 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
     };
     add.onClick = [this] { returnKeyPressed(results.getSelectedRow()); };
     choose.onClick = [this] { chooseFolder(); };
-    rescan.onClick = [this] { scan(library.root()); };
+    rescan.onClick = [this] {
+        if (library.scanning()) {
+            library.cancel();
+            cancelled = true;
+        } else if (library.paused()) {
+            library.resume();
+        } else {
+            scan(library.root());
+        }
+        updateScan();
+    };
     dismiss.onClick = [this] { close(); };
     library.updateProject(session.project());
     locations.selectRow(0);
+    updateScan();
     updateButtons();
 }
 
@@ -85,6 +100,7 @@ void SampleBrowser::visibilityChanged() {
         updateProject();
     } else {
         stopTimer();
+        playResult = false;
         stop();
     }
 }
@@ -106,30 +122,38 @@ void SampleBrowser::chooseFolder() {
 }
 
 void SampleBrowser::scan(const File& folder) {
+    cancelled = false;
     library.scan(folder);
+    select(-1, false);
+    results.updateContent();
     search.setText({}, false);
     locations.updateContent();
     locations.selectRow(0);
     filter();
+    updateScan();
 }
 
 void SampleBrowser::filter() {
+    playResult = false;
+    library.filter(locations.getSelectedRow(), search.getText(), selected);
+    updateButtons();
+}
+
+void SampleBrowser::showResults() {
     const ScopedValueSetter<bool> guard(filtering, true);
-    library.filter(locations.getSelectedRow(), search.getText());
     results.updateContent();
-    int row = getNumRows() > 0 ? 0 : -1;
-    for (int i = 0; i < getNumRows(); ++i) {
-        if (library.files()[i].file == selected) {
-            row = i;
-            break;
-        }
-    }
+    const int row = getNumRows() ? jmax(0, library.selectedRow()) : -1;
     if (row < 0) {
         results.deselectAllRows();
     } else {
         results.selectRow(row);
     }
     select(row, false);
+    updateButtons();
+    if (playResult) {
+        playResult = false;
+        play(0);
+    }
     repaint();
 }
 
@@ -138,29 +162,29 @@ int SampleBrowser::Folders::getNumRows() {
 }
 
 void SampleBrowser::Folders::selectedRowsChanged(int row) {
-    if (row >= 0) {
+    if (!owner.filtering && row >= 0) {
         owner.filter();
     }
 }
 
 int SampleBrowser::getNumRows() {
-    return (int) library.files().size();
+    return library.size();
 }
 
 void SampleBrowser::selectedRowsChanged(int row) {
-    if (!filtering) {
+    if (!filtering && !library.searching()) {
         select(row, automatic.getToggleState());
     }
 }
 
 void SampleBrowser::listBoxItemClicked(int row, const MouseEvent&) {
-    if (automatic.getToggleState() && row == results.getSelectedRow()) {
+    if (!library.searching() && automatic.getToggleState() && row == results.getSelectedRow()) {
         play(region.getStart());
     }
 }
 
 void SampleBrowser::select(int row, bool audition) {
-    const File file = isPositiveAndBelow(row, getNumRows()) ? library.files()[row].file : File();
+    const File file = isPositiveAndBelow(row, getNumRows()) ? library.at(row).file : File();
     if (file == selected) {
         return;
     }
@@ -205,10 +229,32 @@ AudioAsset::Ptr SampleBrowser::source() const {
     return decoded && published ? decoded->source : nullptr;
 }
 
+void SampleBrowser::updateScan() {
+    scanned = library.found();
+    rescan.setButtonText(library.scanning() ? "Cancel" : library.paused() ? "Continue" : "Refresh");
+    rescan.setTooltip(library.paused() ? "Index up to 100,000 more samples" : "");
+    repaint();
+}
+
 void SampleBrowser::timerCallback() {
-    if (library.publish()) {
-        locations.updateContent();
-        filter();
+    if (library.scanning()) {
+        const int scope = locations.getSelectedRow();
+        const auto path = scope >= 3 ? library.folders()[scope - 3] : String();
+        if (library.publish()) {
+            const ScopedValueSetter<bool> guard(filtering, true);
+            locations.updateContent();
+            if (scope >= 3) {
+                locations.selectRow(3 + library.folders().indexOf(path));
+            }
+            filter();
+            updateScan();
+        } else if (scanned != library.found()) {
+            scanned = library.found();
+            repaint(inspector.withY(0).withHeight(44));
+        }
+    }
+    if (library.publishFilter()) {
+        showResults();
     }
     if (library.updateFormats(results.getRowContainingPosition(1, 1), results.getHeight() / results.getRowHeight() + 2)) {
         results.repaint();
@@ -281,7 +327,7 @@ void SampleBrowser::toggle() {
 }
 
 void SampleBrowser::updateButtons() {
-    const bool ready = source() != nullptr;
+    const bool ready = source() != nullptr && !library.searching();
     add.setEnabled(ready);
     add.setButtonText(region.isEmpty() ? "Insert at playhead" : "Insert selection");
     listen.setEnabled(ready);
@@ -317,18 +363,18 @@ bool SampleBrowser::keyPressed(const KeyPress& key) {
 }
 
 void SampleBrowser::returnKeyPressed(int row) {
-    if (isPositiveAndBelow(row, getNumRows()) && source() && insert) {
+    if (!library.searching() && isPositiveAndBelow(row, getNumRows()) && source() && insert) {
         stop();
         insert(selected, region);
     }
 }
 
 var SampleBrowser::getDragSourceDescription(const SparseSet<int>& rows) {
-    if (rows.size() != 1 || !isPositiveAndBelow(rows[0], getNumRows())) {
+    if (library.searching() || rows.size() != 1 || !isPositiveAndBelow(rows[0], getNumRows())) {
         return {};
     }
     stop();
-    const auto file = library.files()[rows[0]].file;
+    const auto file = library.at(rows[0]).file;
     const auto range = file == selected ? region : Range<int>();
     const auto asset = file == selected ? source() : nullptr;
     double seconds = 0.;

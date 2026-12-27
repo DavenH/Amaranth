@@ -19,7 +19,7 @@ static File defaultSamples() {
     return {};
 }
 
-SampleLibrary::SampleLibrary(const File& preferences) : settings(preferences) {
+SampleLibrary::SampleLibrary(const File& preferences, int page) : settings(preferences), pageSize(jmax(1, page)) {
     const auto data = JSON::parse(settings);
     if (auto* paths = data["favorites"].getArray()) {
         for (const auto& path : *paths) {
@@ -66,64 +66,135 @@ bool SampleLibrary::updateProject(Tree project) {
 }
 
 static SampleLibrary::Entry entryFor(const File& file, const String& folder) {
-    return { file, folder, (file.getFileName() + " " + folder).toLowerCase() };
+    const auto name = file.getFileName();
+    return { file, name, folder, (name + " " + folder).toLowerCase() };
 }
 
 static bool byName(const SampleLibrary::Entry& a, const SampleLibrary::Entry& b) {
-    return a.file.getFileName().compareNatural(b.file.getFileName()) < 0;
+    return a.name.compareNatural(b.name) < 0;
+}
+
+SampleLibrary::~SampleLibrary() {
+    cancel();
+    query.reset();
+}
+
+void SampleLibrary::cancel() {
+    if (pending) {
+        pending->cancelled = true;
+        scanner.addJob([old = std::move(pending)] {});
+    }
+    cursor.reset();
 }
 
 void SampleLibrary::scan(File directory) {
-    const bool remember = folder != directory;
-    folder = directory;
-    entries.clear();
-    scopes.clear();
-    pending.reset();
+    cancel();
+    query.reset();
     probing.reset();
-    formats.clear();
-    if (folder == File()) {
-        return;
-    }
-    if (remember) {
+    // Last releases of a large library can take tens of milliseconds.
+    worker.addJob([old = std::move(index), rows = std::move(results), cache = std::move(formats)] {});
+    index = std::make_shared<Index>();
+    if (folder != directory) {
+        folder = directory;
         save();
     }
-    pending = std::make_shared<Index>();
-    worker.addJob([directory, job = std::weak_ptr<Index>(pending)] {
-        Index index;
-        std::set<String> paths;
-        for (const auto& item : RangedDirectoryIterator(directory, true, AudioAsset::extensions,
-                File::findFiles | File::ignoreHiddenFiles, File::FollowSymlinks::no)) {
-            if (job.expired() || Thread::currentThreadShouldExit()) {
+    if (folder != File()) {
+        startPage();
+    }
+}
+
+void SampleLibrary::resume() {
+    if (paused()) {
+        startPage();
+    }
+}
+
+void SampleLibrary::startPage() {
+    pending = std::make_shared<Scan>();
+    pending->next = std::move(cursor);
+    const int previous = (int) index->entries.size();
+    pending->count = previous;
+    scanner.addJob([work = pending, base = index, root = folder, limit = previous + pageSize] {
+        work->run(root, *base, limit);
+    });
+}
+
+void SampleLibrary::Scan::run(const File& directory, const Index& base, int limit) {
+    if (cancelled) {
+        return;
+    }
+    if (!next) {
+        next = std::make_unique<RangedDirectoryIterator>(directory, true, "*",
+                File::findFilesAndDirectories | File::ignoreHiddenFiles, File::FollowSymlinks::no);
+    }
+    data = std::make_shared<Index>();
+    auto& entries = data->entries;
+    entries = base.entries;
+    std::set<String> paths(base.folders.begin(), base.folders.end());
+    auto& it = *next;
+    for (; it != RangedDirectoryIterator(); ++it) {
+        if (cancelled) {
+            return;
+        }
+        const auto file = it->getFile();
+        if (it->isDirectory() || !AudioAsset::accepts(file)) {
+            continue;
+        }
+        if ((int) entries.size() == limit) {
+            break;
+        }
+        auto parent = file.getParentDirectory();
+        const auto path = parent == directory ? String() : parent.getRelativePathFrom(directory);
+        entries.push_back(entryFor(file, path));
+        count = (int) entries.size();
+        while (parent != directory && parent.isAChildOf(directory)
+                && paths.insert(parent.getRelativePathFrom(directory)).second) {
+            parent = parent.getParentDirectory();
+        }
+    }
+    if (it == RangedDirectoryIterator()) {
+        next.reset();
+    }
+    // Sort bounded runs so a cancelled scan never waits for a full-library sort.
+    constexpr size_t runSize = 2048;
+    for (size_t i = base.entries.size(); i < entries.size(); i += runSize) {
+        if (cancelled) {
+            return;
+        }
+        std::sort(entries.begin() + i, entries.begin() + std::min(i + runSize, entries.size()), byName);
+    }
+    auto first = entries.begin() + base.entries.size();
+    const auto added = entries.size() - base.entries.size();
+    for (size_t width = runSize; width < added; width *= 2) {
+        for (size_t i = 0; i + width < added; i += 2 * width) {
+            if (cancelled) {
                 return;
             }
-            const auto file = item.getFile();
-            auto parent = file.getParentDirectory();
-            const auto path = parent == directory ? String() : parent.getRelativePathFrom(directory);
-            index.entries.push_back(entryFor(file, path));
-            while (parent != directory && parent.isAChildOf(directory)
-                    && paths.insert(parent.getRelativePathFrom(directory)).second) {
-                parent = parent.getParentDirectory();
-            }
+            std::inplace_merge(first + i, first + i + width, first + std::min(added, i + 2 * width), byName);
         }
-        for (const auto& path : paths) {
-            index.folders.add(path);
-        }
-        index.folders.sortNatural();
-        std::sort(index.entries.begin(), index.entries.end(), byName);
-        if (auto work = job.lock()) {
-            work->entries.swap(index.entries);
-            work->folders.swapWith(index.folders);
-            work->complete = true;
-        }
-    });
+    }
+    if (cancelled) {
+        return;
+    }
+    std::inplace_merge(entries.begin(), first, entries.end(), byName);
+    for (const auto& path : paths) {
+        data->folders.add(path);
+    }
+    data->folders.sortNatural();
+    complete = true;
+}
+
+int SampleLibrary::found() const {
+    return pending ? pending->count.load() : (int) index->entries.size();
 }
 
 bool SampleLibrary::publish() {
     if (!pending || !pending->complete) {
         return false;
     }
-    entries.swap(pending->entries);
-    scopes.swapWith(pending->folders);
+    cursor = std::move(pending->next);
+    scanner.addJob([old = std::move(index)] {});
+    index = std::move(pending->data);
     pending.reset();
     return true;
 }
@@ -137,9 +208,9 @@ bool SampleLibrary::updateFormats(int first, int count) {
         probing.reset();
         return true;
     }
-    const int end = jmin((int) matches.size(), first + count);
+    const int end = jmin(size(), first + count);
     for (int i = jmax(0, first); i < end; ++i) {
-        const auto& file = matches[i].file;
+        const auto& file = at(i).file;
         if (!formats.count(file)) {
             if (!probing) {
                 probing = std::make_shared<Formats>();
@@ -179,28 +250,82 @@ String SampleLibrary::name(const File& file) const {
     return stem;
 }
 
-void SampleLibrary::filter(int scope, const String& query) {
-    matches.clear();
-    const auto words = StringArray::fromTokens(query.toLowerCase(), true);
-    auto include = [&](const Entry& item) {
-        if (std::all_of(words.begin(), words.end(), [&](const String& word) { return item.search.contains(word); })) {
-            matches.push_back(item);
-        }
-    };
-    if (scope == 1 || scope == 2) {
-        for (const auto& file : scope == 1 ? stars : projectFiles) {
-            include(entryFor(file, file.getParentDirectory().getFileName()));
-        }
-        std::sort(matches.begin(), matches.end(), byName);
-        return;
+void SampleLibrary::filter(int scope, const String& text, const File& selection) {
+    query = std::make_shared<Results>();
+    const auto path = scope >= 3 ? folders()[scope - 3] : String();
+    const bool special = scope == 1 || scope == 2;
+    std::set<File> files;
+    if (special) {
+        files = scope == 1 ? stars : projectFiles;
     }
-    const auto path = scope >= 3 ? scopes[scope - 3] : String();
-    const auto prefix = path + File::getSeparatorString();
-    for (const auto& item : entries) {
-        if (scope <= 0 || item.folder == path || item.folder.startsWith(prefix)) {
-            include(item);
+    worker.addJob([base = index, path, text, selection, special, files = std::move(files),
+            ticket = std::weak_ptr<Results>(query)] {
+        if (ticket.expired()) {
+            return;
         }
+        auto data = base;
+        if (special) {
+            data = std::make_shared<Index>();
+            for (const auto& file : files) {
+                data->entries.push_back(entryFor(file, file.getParentDirectory().getFileName()));
+            }
+            std::sort(data->entries.begin(), data->entries.end(), byName);
+        }
+        const auto words = StringArray::fromTokens(text.toLowerCase(), true);
+        const auto prefix = path + File::getSeparatorString();
+        const bool all = path.isEmpty() && words.isEmpty();
+        int selected = -1;
+        std::vector<int> rows;
+        if (!all || selection != File()) {
+            for (int i = 0; i < (int) data->entries.size(); ++i) {
+                if (ticket.expired()) {
+                    return;
+                }
+                const auto& item = data->entries[i];
+                if (!all) {
+                    if (path.isNotEmpty() && item.folder != path && !item.folder.startsWith(prefix)) {
+                        continue;
+                    }
+                    if (!std::all_of(words.begin(), words.end(), [&](const String& word) { return item.search.contains(word); })) {
+                        continue;
+                    }
+                    rows.push_back(i);
+                }
+                if (item.file == selection) {
+                    selected = all ? i : (int) rows.size() - 1;
+                    if (all) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (auto target = ticket.lock()) {
+            target->data = data;
+            target->rows = std::move(rows);
+            target->all = all;
+            target->selected = selected;
+            target->complete = true;
+        }
+    });
+}
+
+bool SampleLibrary::publishFilter() {
+    if (!query || !query->complete) {
+        return false;
     }
+    if (results && results->data != query->data) {
+        worker.addJob([old = std::move(results)] {});
+    }
+    results = std::move(query);
+    return true;
+}
+
+int SampleLibrary::size() const {
+    return results ? (int) (results->all ? results->data->entries.size() : results->rows.size()) : 0;
+}
+
+const SampleLibrary::Entry& SampleLibrary::at(int row) const {
+    return results->data->entries[results->all ? row : results->rows[row]];
 }
 
 }
