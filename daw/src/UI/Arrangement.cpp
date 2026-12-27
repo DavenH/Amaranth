@@ -172,11 +172,9 @@ void Workspace::paintTimeline(Graphics& g) {
         const auto ghost = nextClipBounds(i);
         if (!ghost.isEmpty()) {
             const bool hover = ghost == controlHover;
-            const auto box = ghost.toFloat().reduced(0.5f);
-            g.setColour(palette.strongBorder.withAlpha(hover ? 0.16f : 0.04f));
+            const auto box = ghost.toFloat();
+            g.setColour(palette.strongBorder.withAlpha(hover ? 0.24f : 0.12f));
             g.fillRoundedRectangle(box, 4.f);
-            g.setColour(hover ? palette.navigationAccent : palette.border);
-            g.drawRoundedRectangle(box, 4.f, 1.f);
             g.setColour(hover ? palette.text : palette.mutedText);
             const auto centre = box.getCentre();
             g.drawLine(centre.x - 5, centre.y, centre.x + 5, centre.y, 1.6f);
@@ -417,14 +415,20 @@ static void paintRollViewport(Graphics& g, Rectangle<int> bounds, Range<int> pit
     if (view == bounds) {
         return;
     }
-    {
-        Graphics::ScopedSaveState save(g);
-        g.excludeClipRegion(view);
-        g.setColour(Colours::black.withAlpha(palette.mesa ? 0.16f : 0.32f));
-        g.fillRect(bounds);
-    }
+    const auto box = view.toFloat();
+    const float radius = jmin(3.f, box.getWidth() * 0.5f, box.getHeight() * 0.5f);
+    Path shade;
+    shade.setUsingNonZeroWinding(false);
+    shade.addRectangle(bounds.toFloat());
+    shade.addRoundedRectangle(box, radius);
+    g.setColour(Colours::black.withAlpha(palette.mesa ? 0.16f : 0.32f));
+    g.fillPath(shade);
     g.setColour(palette.text.withAlpha(0.6f));
-    g.drawRect(view, 1);
+    if (radius <= 1.f) {
+        g.fillRoundedRectangle(box, radius);
+    } else {
+        g.drawRoundedRectangle(box.reduced(0.5f), radius - 0.5f, 1.f);
+    }
 }
 
 void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
