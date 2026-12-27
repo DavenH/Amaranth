@@ -96,9 +96,9 @@ PresetMidiEditor::PresetMidiEditor(
     if (fixedClip) {
         pitchCentre = 60;
     }
+    notePitches = MidiPatternMiniMap::pitchRange(sequence, 1, 0);
     if (!sequence.notes.empty()) {
-        const auto notes = MidiPatternMiniMap::pitchRange(sequence, 1, 0);
-        pitchCentre = (notes.getStart() + notes.getEnd()) / 2;
+        pitchCentre = (notePitches.getStart() + notePitches.getEnd()) / 2;
     }
     revealPlaybackCursor(cursorSeconds);
     if (playbackTime) {
@@ -861,6 +861,25 @@ void PresetMidiEditor::viewChanged() {
     }
 }
 
+void PresetMidiEditor::panTo(double startSeconds, int firstPitch) {
+    if (fixedClip) {
+        const double end = jmax(0., sequence.durationSeconds - visibleDuration());
+        panToSteps(jlimit(0., end, startSeconds) / gridStep(), jlimit(0, 128 - visiblePitches, firstPitch));
+    }
+}
+
+void PresetMidiEditor::panToSteps(double steps, int firstPitch) {
+    if (steps == timeOffsetSteps && firstPitch == lowestPitch()) {
+        return;
+    }
+    controlLayer = {};
+    timeOffsetSteps = steps;
+    if (firstPitch != lowestPitch()) {
+        pitchCentre = firstPitch + visiblePitches / 2;
+    }
+    viewChanged();
+}
+
 void PresetMidiEditor::zoom(double factor, double anchor) {
     controlLayer = {};
     if (!fixedClip || factor <= 0.) {
@@ -954,14 +973,7 @@ void PresetMidiEditor::mouseWheelMove(
     const double nextTime = jlimit(0., limit, timeOffsetSteps + (fixedClip
             ? -dx * visibleDuration() / gridStep() : horizontalSteps));
     const int nextPitch = jlimit(0, 128 - visiblePitches, lowestPitch() + verticalRows);
-    if (nextTime != timeOffsetSteps || nextPitch != lowestPitch()) {
-        controlLayer = {};
-        timeOffsetSteps = nextTime;
-        if (nextPitch != lowestPitch()) {
-            pitchCentre = nextPitch + visiblePitches / 2;
-        }
-        viewChanged();
-    }
+    panToSteps(nextTime, nextPitch);
     if ((nextTime == 0 && horizontalWheelRemainder < 0.f)
             || (nextTime == limit
                     && horizontalWheelRemainder > 0.f)) {
@@ -975,7 +987,9 @@ void PresetMidiEditor::mouseWheelMove(
 
 void PresetMidiEditor::publish() {
     updateDurationRange();
-    if (!fixedClip) {
+    if (fixedClip) {
+        notePitches = MidiPatternMiniMap::pitchRange(sequence, 1, 0);
+    } else {
         history.commit(sequence);
     }
     cursorSeconds = cursorPosition();

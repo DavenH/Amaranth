@@ -104,6 +104,11 @@ leave the title and editing targets intact, and omit the overlay for a full
 view or hidden roll. Invalidate the bound clip on navigation. Check both
 axes, scrolling, clip changes, automation and the two palettes.
 
+Use the same projection for pointer input. Drag inside the outline to pan
+from the grabbed point. Press in the shade to centre both axes and continue
+dragging. Hold the pitch scale steady for the gesture and clamp to the map.
+Preserve title moves, edge trims, group moves and modified gestures.
+
 Position button tips from the target edges, using the left side of the
 vertical tool rail. Check pointer entry from both edges and preserve the
 manual track-header targets.

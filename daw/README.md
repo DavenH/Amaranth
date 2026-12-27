@@ -291,9 +291,13 @@ pans the view. Command-scroll, the magnifier buttons and the plus and minus
 keys zoom in time. Manual navigation stays put during playback.
 
 The selected clip outlines the time and pitch range visible in the piano roll.
-Notes outside that window are dimmed. Each clip remembers its zoom and scroll
-position until you close the project. A clip opened for the first time uses
-the previous pitch zoom and centres on its own notes.
+Drag the outline or its contents to pan in time and pitch. Click a dimmed area
+to centre the roll there. Neither gesture moves the playhead. To move the clip
+itself, drag its title. The left and right edges still trim the clip.
+
+Each clip remembers its zoom and scroll position until you close the project.
+A clip opened for the first time uses the previous pitch zoom and centres on
+its own notes.
 
 On the right of the roll, the magnet toggles snap and the eraser clears
 events. New notes start in the clicked cell. Drag a note's right edge to

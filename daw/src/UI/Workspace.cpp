@@ -319,6 +319,9 @@ void Workspace::handleAsyncUpdate() {
 }
 
 void Workspace::bindRoll(Tree clip) {
+    if (gesture == Gesture::PanRoll) {
+        gesture = Gesture::None;
+    }
     const bool restoreFocus = roll && roll->hasKeyboardFocus(true);
     if (roll && boundId.isNotEmpty()) {
         const auto view = roll->viewState();

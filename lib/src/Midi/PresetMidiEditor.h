@@ -97,6 +97,7 @@ public:
     };
     ViewState viewState() const { return { viewSteps, timeOffsetSteps, pitchRowHeight, pitchCentre }; }
     void restoreView(ViewState state);
+    void panTo(double startSeconds, int firstPitch);
     juce::Range<double> visibleTime() const;
     juce::Range<int> visiblePitchRange() const;
     juce::Range<int> overviewPitches() const;
@@ -124,6 +125,7 @@ private:
     int lowestPitch() const;
     int velocityHeight() const;
     void viewChanged();
+    void panToSteps(double steps, int firstPitch);
     int pitchSpan(double height) const;
     void updatePitchRange();
     void zoomAt(const juce::MouseEvent&, double factor, bool vertical);
@@ -236,6 +238,7 @@ private:
     bool showControllers = true;
     juce::Label tempoValue;
     juce::ScrollBar automationScroll { true };
+    juce::Range<int> notePitches;
     int pitchCentre { 66 };
     static constexpr double defaultRowHeight = 10.;
     double pitchRowHeight = defaultRowHeight;

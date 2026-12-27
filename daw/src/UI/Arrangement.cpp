@@ -289,7 +289,10 @@ void Workspace::mouseMove(const MouseEvent& event) {
         }
     } else if (timeline.contains(event.getPosition()) && event.y >= masterLane.getBottom()) {
         const int index = rowAt(event.y);
-        if (index >= 0 && nextClipBounds(index).contains(event.getPosition())) {
+        if (auto map = rollMapAt(index, event)) {
+            cursor = map->viewport(*roll).contains(event.getPosition())
+                    ? MouseCursor::DraggingHandCursor : MouseCursor::PointingHandCursor;
+        } else if (index >= 0 && nextClipBounds(index).contains(event.getPosition())) {
             target = nextClipBounds(index);
             cursor = MouseCursor::PointingHandCursor;
         }
@@ -399,8 +402,15 @@ void Workspace::repaintRollPreview() {
     }
 }
 
-static void paintRollViewport(Graphics& g, Rectangle<int> bounds, Range<int> pitches, double duration,
-                              const Amaranth::PresetMidiEditor& editor, const Theme& palette) {
+static Rectangle<int> notePreviewBounds(Rectangle<int> clip) {
+    return clip.withTrimmedTop(19).reduced(4, 4);
+}
+
+static int trimWidth(Rectangle<int> clip) {
+    return jmin(6, clip.getWidth() / 4);
+}
+
+Workspace::Area Workspace::RollMap::viewport(const Amaranth::PresetMidiEditor& editor) const {
     const auto time = editor.visibleTime();
     const auto notes = editor.visiblePitchRange();
     const auto x = [&](double seconds) {
@@ -411,7 +421,56 @@ static void paintRollViewport(Graphics& g, Rectangle<int> bounds, Range<int> pit
     };
     const int left = jmin(bounds.getRight() - 1, x(time.getStart()));
     const int right = jmax(left + 1, x(time.getEnd()));
-    const auto view = Rectangle<int>::leftTopRightBottom(left, y(notes.getEnd()), right, y(notes.getStart()));
+    return Area::leftTopRightBottom(left, y(notes.getEnd()), right, y(notes.getStart()));
+}
+
+std::optional<Workspace::RollMap> Workspace::rollMapAt(int index, const MouseEvent& event) const {
+    if (index < 0 || !roll || !roll->isVisible() || selection.size() != 1 || !selection.count(boundId)
+            || rows[index].controller >= 0 || rows[index].track != boundClip.getParent()
+            || event.mods.isAnyModifierKeyDown() || event.mods.isPopupMenu()) {
+        return {};
+    }
+    const auto clip = clipBounds(boundClip, clipRow(index));
+    const auto bounds = notePreviewBounds(clip);
+    if (clip.getWidth() <= 10 || !bounds.contains(event.getPosition())
+            || !clip.reduced(trimWidth(clip), 0).contains(event.getPosition())) {
+        return {};
+    }
+    const auto it = previews.find(boundId);
+    if (it == previews.end() || it->second.phrase.notes.empty()) {
+        return {};
+    }
+    RollMap map { bounds, roll->overviewPitches(), it->second.phrase.durationSeconds };
+    if (map.viewport(*roll) == bounds) {
+        return {};
+    }
+    return map;
+}
+
+void Workspace::beginRollPan(RollMap map, const MouseEvent& event) {
+    if (roll->isShowing()) {
+        roll->grabKeyboardFocus();
+    }
+    gesture = Gesture::PanRoll;
+    panMap = map;
+    if (!map.viewport(*roll).contains(event.getPosition())) {
+        const auto point = event.position - map.bounds.getPosition().toFloat();
+        panRoll(map.seconds(point.x) - roll->visibleTime().getLength() / 2.,
+                roundToInt(map.pitches.getEnd() - map.rows(point.y) - roll->visiblePitchRange().getLength() / 2.));
+    }
+    // Anchor at the clamped position so a drag can leave either edge immediately.
+    panStart = roll->visibleTime().getStart();
+    panPitch = roll->visiblePitchRange().getStart();
+    setMouseCursor(MouseCursor::DraggingHandCursor);
+}
+
+void Workspace::panRoll(double seconds, int firstPitch) {
+    const auto pitches = panMap.pitches.getUnionWith(roll->visiblePitchRange());
+    const int last = pitches.getEnd() - roll->visiblePitchRange().getLength();
+    roll->panTo(seconds, jlimit(pitches.getStart(), last, firstPitch));
+}
+
+static void paintRollViewport(Graphics& g, Rectangle<int> bounds, Rectangle<int> view, const Theme& palette) {
     if (view == bounds) {
         return;
     }
@@ -493,14 +552,16 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     const bool missing = audio && !AudioAsset::from(clip);
     g.drawText((missing ? String("Missing · ") : String()) + clip["name"].toString(), title, Justification::centredLeft);
     if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
-        const auto bounds = area.withTrimmedTop(19).reduced(4, 4);
+        const auto bounds = notePreviewBounds(area);
         const auto& phrase = it->second.phrase;
         const bool active = selected && clip == boundClip && roll && roll->isVisible() && !phrase.notes.empty();
-        const auto range = active ? roll->overviewPitches() : Amaranth::MidiPatternMiniMap::pitchRange(phrase, 9, 1);
+        const auto range = !active ? Amaranth::MidiPatternMiniMap::pitchRange(phrase, 9, 1)
+                : gesture == Gesture::PanRoll ? panMap.pitches : roll->overviewPitches();
         Amaranth::MidiPatternMiniMap::paintNotes(g, phrase, bounds.toFloat(), range,
                 tint.interpolatedWith(palette.text, 0.36f), selected ? &*palette.pitches : nullptr);
         if (active) {
-            paintRollViewport(g, bounds, range, phrase.durationSeconds, *roll, palette);
+            const RollMap map { bounds, range, phrase.durationSeconds };
+            paintRollViewport(g, bounds, map.viewport(*roll), palette);
         }
     }
 }
@@ -546,6 +607,12 @@ void Workspace::mouseDown(const MouseEvent& e) {
         return;
     }
     const int index = rowAt(e.y);
+    if (e.x >= laneStart() && e.mods.isLeftButtonDown()) {
+        if (auto map = rollMapAt(index, e)) {
+            beginRollPan(*map, e);
+            return;
+        }
+    }
     const bool additive = e.mods.isShiftDown() && !e.mods.isPopupMenu();
     if (index >= 0 && (e.x < laneStart() || !e.mods.isCommandDown() || e.mods.isPopupMenu())) {
         trackDown(index, trackBounds(index), e);
@@ -615,7 +682,7 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
                 return;
             }
             dragging = clip;
-            const int edge = selection.size() > 1 ? 0 : jmin(6, box.getWidth() / 4);
+            const int edge = selection.size() > 1 ? 0 : trimWidth(box);
             if (e.mods.isShiftDown()) {
                 gesture = Gesture::Duplicate;
             } else {
@@ -644,6 +711,11 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
 }
 
 void Workspace::mouseDrag(const MouseEvent& e) {
+    if (gesture == Gesture::PanRoll) {
+        const auto delta = e.position - e.mouseDownPosition;
+        panRoll(panStart + panMap.seconds(delta.x), panPitch - roundToInt(panMap.rows(delta.y)));
+        return;
+    }
     if (gesture == Gesture::Split) {
         const int available = getHeight() - header;
         const int height = jlimit(minTracks, available - minRoll - splitHeight,
@@ -683,6 +755,12 @@ void Workspace::mouseDrag(const MouseEvent& e) {
 }
 
 void Workspace::mouseUp(const MouseEvent& e) {
+    if (gesture == Gesture::PanRoll) {
+        gesture = Gesture::None;
+        repaintRollPreview();
+        mouseMove(e);
+        return;
+    }
     if (gesture == Gesture::Effect || gesture == Gesture::Bypass) {
         finishEffect(e);
         gesture = Gesture::None;
@@ -742,6 +820,9 @@ void Workspace::finishDrag() {
 }
 
 void Workspace::mouseDoubleClick(const MouseEvent& e) {
+    if (gesture == Gesture::PanRoll) {
+        return;
+    }
     if (e.x < laneStart() || !timeline.contains(e.getPosition()) || e.y < masterLane.getBottom()) {
         return;
     }

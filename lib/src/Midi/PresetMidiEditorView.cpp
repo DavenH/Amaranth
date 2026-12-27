@@ -178,12 +178,11 @@ Range<int> PresetMidiEditor::overviewPitches() const {
         return MidiPatternMiniMap::pitchRange(sequence, 48, 12);
     }
     // Keep the notes stationary as the viewport shrinks, even for a single pitch.
-    const auto notes = MidiPatternMiniMap::pitchRange(sequence, 1, 0);
     const int span = pitchSpan(defaultRowHeight);
-    const int centre = (notes.getStart() + notes.getEnd()) / 2;
+    const int centre = (notePitches.getStart() + notePitches.getEnd()) / 2;
     const int first = jlimit(0, 128 - span, centre - span / 2);
     const auto home = Range<int>::withStartAndLength(first, span);
-    return home.getUnionWith(notes).getUnionWith(visiblePitchRange());
+    return home.getUnionWith(notePitches).getUnionWith(visiblePitchRange());
 }
 
 void PresetMidiEditor::paint(Graphics& graphics) {

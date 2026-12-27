@@ -1084,6 +1084,96 @@ TEST_CASE("A selected MIDI clip maps the visible roll and remembers both axes", 
     REQUIRE(session.revision() == revision);
 }
 
+TEST_CASE("The selected clip pans the piano roll without editing or seeking", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "keys" } }))["ok"]);
+    Array<var> notes;
+    for (int pitch : { 40, 80 }) {
+        notes.add(object({ { "beat", 2. }, { "duration", 0.25 }, { "pitch", pitch } }));
+    }
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "clipId", "riff" }, { "trackId", "keys" },
+            { "startBeat", 0. }, { "lengthBeats", 16. }, { "notes", notes } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 940);
+    auto& roll = activeRoll(window);
+    const auto duration = roll.visibleTime().getLength();
+    roll.zoom(2.);
+    roll.mouseMagnify(pointer(roll, { 20.f, roll.noteGrid().getCentreY() }), 2.f);
+    const auto time = roll.visibleTime();
+    const auto pitches = roll.visiblePitchRange();
+    const auto map = roll.overviewPitches();
+    const int revision = session.revision();
+    const auto beat = session.audiblePosition().beat;
+    const Rectangle<int> preview(365, 145, 162, 64);
+    const auto down = pointer(window, { 420.f, 176.f });
+    SECTION("The initial grab point follows the pointer along both axes") {
+        window.mouseDown(down);
+        REQUIRE(roll.visibleTime() == time);
+        REQUIRE(roll.visiblePitchRange() == pitches);
+        const auto move = down.withNewPosition(down.position.translated(20.f, -6.f));
+        window.mouseDrag(move);
+        REQUIRE(std::abs(roll.visibleTime().getStart() - time.getStart() - duration * 20. / preview.getWidth()) < 0.001);
+        REQUIRE(roll.visiblePitchRange().getStart() == pitches.getStart() + roundToInt(6. * map.getLength() / preview.getHeight()));
+        const auto edge = down.withNewPosition(Point<float> { 950.f, 555.f });
+        window.mouseDrag(edge);
+        REQUIRE(roll.visibleTime().getEnd() == duration);
+        REQUIRE(roll.visiblePitchRange().getStart() == map.getStart());
+        window.mouseDrag(down);
+        window.mouseUp(down);
+        REQUIRE(roll.visibleTime() == time);
+        REQUIRE(roll.visiblePitchRange() == pitches);
+    }
+    SECTION("Clicking the shade recentres and can continue into a drag") {
+        const auto jump = pointer(window, { 466.f, 148.f });
+        window.mouseDown(jump);
+        const double target = duration * (jump.x - preview.getX()) / preview.getWidth();
+        REQUIRE(std::abs(roll.visibleTime().getStart() + time.getLength() / 2. - target) < 0.001);
+        REQUIRE(roll.visiblePitchRange().getEnd() == map.getEnd());
+        const auto move = jump.withNewPosition(Point<float> { 200.f, 156.f });
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE(roll.visibleTime().getStart() == 0.);
+        REQUIRE(roll.visiblePitchRange().getEnd() < map.getEnd());
+    }
+    SECTION("When the whole clip fits horizontally only pitch moves") {
+        roll.zoom(0.5);
+        window.mouseDown(down);
+        const auto move = down.withNewPosition(down.position.translated(60.f, 8.f));
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE(roll.visibleTime() == Range<double>(0., duration));
+        REQUIRE(roll.visiblePitchRange().getStart() < pitches.getStart());
+        REQUIRE(session.revision() == revision);
+        return;
+    }
+    SECTION("The trim edge takes priority over the dimmed preview") {
+        const auto edge = pointer(window, { 526.f, 176.f });
+        const auto move = edge.withNewPosition(Point<float> { 483.f, 176.f });
+        window.mouseDown(edge);
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE((double) locate(session.project(), "riff")["lengthBeats"] == 12.);
+        return;
+    }
+    SECTION("The title still moves the clip") {
+        const auto title = pointer(window, { 420.f, 130.f });
+        const auto move = title.withNewPosition(Point<float> { 463.f, 130.f });
+        window.mouseDown(title);
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE((double) locate(session.project(), "riff")["startBeat"] == 4.);
+        return;
+    }
+    REQUIRE(roll.visibleTime().getLength() == time.getLength());
+    REQUIRE(roll.visiblePitchRange().getLength() == pitches.getLength());
+    REQUIRE(session.selection() == "riff");
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.audiblePosition().beat == beat);
+}
+
 TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");

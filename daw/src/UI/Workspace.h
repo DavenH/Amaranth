@@ -56,7 +56,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Mixer, Roll };
-    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
+    enum class Gesture { None, Scrub, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
 
     Theme palette;
     void applyTheme(bool light);
@@ -75,6 +75,17 @@ private:
     void toggleLoop();
     void bindRoll(Tree clip);
     void repaintRollPreview();
+    struct RollMap {
+        Area bounds;
+        juce::Range<int> pitches;
+        double duration;
+        Area viewport(const Amaranth::PresetMidiEditor& editor) const;
+        double seconds(float pixels) const { return pixels * duration / bounds.getWidth(); }
+        double rows(float pixels) const { return pixels * (double) pitches.getLength() / bounds.getHeight(); }
+    };
+    std::optional<RollMap> rollMapAt(int index, const juce::MouseEvent& event) const;
+    void beginRollPan(RollMap map, const juce::MouseEvent& event);
+    void panRoll(double seconds, int firstPitch);
     void audioSettings();
     void simplifyAutomation();
     void refreshAutomation(bool force);
@@ -283,6 +294,9 @@ private:
     XYRecorder pad { session, texture };
     AutomationRecorder recorder { session };
     Amaranth::MidiPatternMiniMap::RecordingTrace trace;
+    RollMap panMap {};
+    double panStart = 0.;
+    int panPitch = 0;
     std::optional<double> lastPitchHeight;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
