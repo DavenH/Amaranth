@@ -133,6 +133,13 @@ void PresetMidiEditor::setSnapEnabled(bool enabled) {
     snapButton.setToggleState(enabled, dontSendNotification);
 }
 
+void PresetMidiEditor::setPalette(const MidiEditorPalette& colours) {
+    palette = colours;
+    controlScale = 0.f;
+    automationScroll.setColour(ScrollBar::thumbColourId, palette.mutedText);
+    repaint();
+}
+
 void PresetMidiEditor::setNoteColour(Colour colour) {
     noteColour = colour;
     repaint();

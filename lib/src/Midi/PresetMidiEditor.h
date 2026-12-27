@@ -6,11 +6,26 @@
 #include <set>
 #include <vector>
 
+#include "Midi/CanvasChromePalette.h"
 #include "Midi/Sequence.h"
 #include "Midi/MidiEditHistory.h"
 #include "Midi/MidiPatternMiniMap.h"
 
 namespace Amaranth {
+
+struct MidiEditorPalette {
+    juce::Colour canvasBackground = CanvasChromePalette::canvasBackground;
+    juce::Colour dockSurface = CanvasChromePalette::dockSurface;
+    juce::Colour raisedSurface = CanvasChromePalette::raisedSurface;
+    juce::Colour restingControlSurface = CanvasChromePalette::restingControlSurface;
+    juce::Colour text = CanvasChromePalette::text;
+    juce::Colour mutedText = CanvasChromePalette::mutedText;
+    juce::Colour focus = CanvasChromePalette::focus;
+    juce::Colour patternAutomation = CanvasChromePalette::patternAutomation;
+    juce::Colour navigationAccent = CanvasChromePalette::navigationAccent;
+    juce::Colour grid = juce::Colours::white;
+    std::optional<std::array<juce::Colour, 12>> pitches;
+};
 
 class PresetMidiEditor final :
         public juce::Component
@@ -72,6 +87,7 @@ public:
     std::function<const std::vector<PresetMidiControl>&()> recordingPreview;
     void clearEvents();
     void setSnapEnabled(bool enabled);
+    void setPalette(const MidiEditorPalette& colours);
     void setNoteColour(juce::Colour colour);
     void retainView(const PresetMidiEditor& previous);
     void setSaveRequest(std::function<void()> callback);
@@ -86,7 +102,10 @@ private:
 
     const bool fixedClip;
     int visiblePitches;
+    MidiEditorPalette palette;
     juce::Colour noteColour;
+    juce::Colour noteTint(int pitch) const;
+    void paintPitchLabel(juce::Graphics&, int pitch, juce::Rectangle<float> bar) const;
     static constexpr int laneGap = 4;
     static constexpr int velocityHeight = 48;
     static constexpr int controllerHeight = 76;
