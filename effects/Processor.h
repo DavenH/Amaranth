@@ -57,6 +57,7 @@ public:
     virtual int revision() const { return 0; }
     virtual void draw(const Plot&) {}
     virtual std::unique_ptr<Component> createOverlay(Component&) { return {}; }
+    virtual int editorWidth() const { return 680; }
     virtual int plotHeight() const { return 186; }
     const int columns;
     const std::vector<Control> controls;

@@ -17,8 +17,8 @@ static bool checkMesh() {
             return false;
         }
     }
-    for (int i = 5; i < TailMesh::bands; ++i) {
-        mesh.slices.back().db[i] = -12;
+    for (int i = 5; i <= TailMesh::octaves; ++i) {
+        mesh.slices.back().points[i].db = -12;
     }
     mesh.apply(audio, frames);
     auto ratio = [&](int ch, int start) {
@@ -27,6 +27,35 @@ static bool checkMesh() {
     return std::abs(ratio(0, 0) - 1) < 0.001f && std::abs(ratio(0, 45600) - 1) < 0.001f
             && std::abs(ratio(1, 0) - 1) < 0.001f && std::abs(ratio(1, 45600) - 0.27f) < 0.015f
             && std::abs(ratio(1, 34800) - 0.5f) < 0.015f;
+}
+
+static bool checkMovingPeak() {
+    TailMesh mesh;
+    auto& pole = mesh.slices[1].points[4];
+    pole.db = 15;
+    pole.phase = 0.5f;
+    pole.sharpness = 1;
+    float db[901];
+    std::vector<float> scales;
+    mesh.response(0.5f, db, 901, scales);
+    const float peak = db[450];
+    if (peak < 13 || db[400] > peak - 3) {
+        return false;
+    }
+    pole.sharpness = 0;
+    mesh.response(0.5f, db, 901, scales);
+    if (db[450] >= peak - 1) {
+        return false;
+    }
+    const int added = mesh.selectOrInsert(0.25f, 0.01f, true);
+    const auto& halfway = mesh.slices[added].points[4];
+    if (std::abs(halfway.phase - 425.f / 900) > 0.001f || halfway.db != 7.5f) {
+        return false;
+    }
+    while (mesh.removePoint(1)) {}
+    mesh.slices[1].points.front().db = 12;
+    mesh.response(0.25f, db, 901, scales);
+    return scales.size() == 2 && db[50] > 9 && db[850] < 3;
 }
 
 static bool checkScale(TailEnvelope::Mode mode, float midpoint) {
@@ -128,34 +157,48 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
         return image;
     };
     const auto density = capture("Density");
-    if (!compactIntercept(plot, { 182, 59 }) || !compactTimeTicks(plot, 254)
+    if (!compactIntercept(plot, { 267, 83 }) || !compactTimeTicks(plot, 366)
             || !choose(editor, "spectrum")) {
         return false;
     }
     const auto spectrum = capture("Spectrogram");
+    int brightDensity = 0;
+    int brightSpectrum = 0;
     int changed = 0;
     for (int x = 180; x < 1200; x += 10) {
         for (int y = 220; y < 510; y += 10) {
+            brightDensity += density.getPixelAt(x, y).getRed() > 110;
+            brightSpectrum += spectrum.getPixelAt(x, y).getRed() > 80;
             changed += density.getPixelAt(x, y) != spectrum.getPixelAt(x, y);
         }
     }
-    if (changed <= 200 || !choose(editor, "mesh")) {
+    if (brightDensity < 100 || brightSpectrum < 100 || changed <= 200 || !choose(editor, "mesh")) {
         return false;
     }
     auto* mesh = plot.findChildWithID("tailMesh");
-    if (mesh == nullptr || !mesh->isVisible() || !compactIntercept(*mesh, { 42, 184 })
-            || !compactTimeTicks(*mesh, 92)) {
+    if (mesh == nullptr || !mesh->isVisible() || !compactIntercept(*mesh, { 42, 261 })
+            || !compactTimeTicks(*mesh, 134)) {
         return false;
     }
     auto& processor = dynamic_cast<Processor&>(*editor.getAudioProcessor());
     auto savedMesh = [&] { return TailMesh::load(savedTree(processor).getChildWithName("TailMesh")); };
-    drag(*mesh, { 182, 42 }, { 210, 42 });
-    // The 140 px response spans +/-18 dB. Grab 6 px below the 3 px centre.
-    drag(*mesh, { 291, 190 }, { 291, 159 });
-    drag(*mesh, { 478, 184 }, { 478, 225 });
-    drag(*mesh, { 540, 184 }, { 540, 241 });
-    drag(*mesh, { 602, 184 }, { 602, 247 });
-    const Point<float> point(291, 153);
+    drag(*mesh, { 267, 42 }, { 312, 42 });
+    // Grab six pixels below the point, moving it in both dimensions.
+    drag(*mesh, { 442, 267 }, { 482, 219 });
+    drag(*mesh, { 742, 261 }, { 729, 322 });
+    drag(*mesh, { 842, 261 }, { 842, 347 });
+    drag(*mesh, { 942, 261 }, { 942, 356 });
+    // Drag the line outside the hit target to reshape a vertex without moving it.
+    drag(*mesh, { 262, 261 }, { 262, 231 });
+    if (savedMesh().slices[1].points[2].sharpness == TailMesh::defaultSharpness) {
+        return false;
+    }
+    drag(*mesh, { 192, 215 }, { 192, 215 });
+    if (savedMesh().slices.back().points.size() != 11) {
+        return false;
+    }
+    drag(*mesh, { 192, 215 }, { 192, 215 }, ModifierKeys::rightButtonModifier);
+    const Point<float> point(482, 213);
     MouseEvent wheelEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(),
             1, 0, 0, 0, 0, mesh, mesh, Time(200), point, Time(100), 0, false);
     MouseWheelDetails wheel {};
@@ -164,7 +207,9 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
     mesh->mouseWheelMove(wheelEvent, wheel);
     const auto edited = savedMesh();
     if (edited.slices.size() != 4 || std::abs(edited.slices[1].time - 0.3f) > 0.001f
-            || edited.slices[1].sharpness[4] >= 0.2f || edited.slices[1].db[4] < 7 || edited.slices[1].db[8] > -14) {
+            || edited.slices[1].points[4].sharpness >= 0.2f || edited.slices[1].points[4].db < 7
+            || std::abs(edited.slices[1].points[4].phase - 440.f / 900) > 0.001f
+            || edited.slices[1].points[8].db > -14) {
         return false;
     }
     MemoryBlock state;
@@ -181,7 +226,7 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
         return false;
     }
     capture("Mesh");
-    drag(*mesh, { 210, 42 }, { 210, 42 }, ModifierKeys::rightButtonModifier);
+    drag(*mesh, { 312, 42 }, { 312, 42 }, ModifierKeys::rightButtonModifier);
     if (savedMesh().slices.size() != 3) {
         return false;
     }
@@ -191,9 +236,42 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
             && choose(editor, "log");
 }
 
+static bool checkPing(AudioProcessorEditor& editor, AudioProcessor& processor) {
+    auto* button = dynamic_cast<Button*>(editor.findChildWithID("ping"));
+    if (!button || editor.getComponentAt(button->getBounds().getCentre()) != button) {
+        return false;
+    }
+    MidiBuffer midi;
+    AudioBuffer<float> audio(2, 512);
+    audio.clear();
+    processor.processBlock(audio, midi);
+    if (audio.getMagnitude(0, 512) > 1.e-7f) {
+        return false;
+    }
+    button->onClick();
+    for (int i = 0; i < 500 && audio.getMagnitude(0, 512) < 0.01f; ++i) {
+        Thread::sleep(5);
+        audio.clear();
+        processor.processBlock(audio, midi);
+    }
+    float peak = audio.getMagnitude(0, 512);
+    float late = 0;
+    for (int i = 0; i < 250; ++i) {
+        audio.clear();
+        processor.processBlock(audio, midi);
+        const float level = audio.getMagnitude(0, 512);
+        peak = jmax(peak, level);
+        if (i > 30) {
+            late = jmax(late, level);
+        }
+    }
+    std::cout << "Ping peak " << peak << ", wet tail " << late << std::endl;
+    return peak > 0.05f && peak < 1 && late > 1.e-5f && audio.getMagnitude(0, 512) < 1.e-7f;
+}
+
 int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI init;
-    if (!checkMesh()) {
+    if (!checkMesh() || !checkMovingPeak()) {
         std::cerr << "Mesh filtering failed" << std::endl;
         return 7;
     }
@@ -210,23 +288,26 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 500 && reverb.revision() == 0; ++i) {
         Thread::sleep(10);
     }
+    if (!checkPing(*editor, *processor)) {
+        return 8;
+    }
     if (!plot || !checkImages(*editor, *plot, argc > 1 ? File(argv[1]) : File())) {
         return 2;
     }
     // The default ramp runs from 0 to -40 dB on a 48 dB axis.
-    drag(*plot, { 112, 34 }, { 100, 51 });
+    drag(*plot, { 155, 45 }, { 137, 71 });
     if (stored(*processor).points.front().bend.straight()) {
         return 3;
     }
-    constexpr float pixelsPerDb = 246.f / 48;
-    drag(*plot, { 389, 95 }, { 410, 8 + 12.5f * pixelsPerDb });
-    drag(*plot, { 182, 65 }, { 170, 65 + 5 * pixelsPerDb });
+    constexpr float pixelsPerDb = 358.f / 48;
+    drag(*plot, { 600, 126 }, { 630, 8 + 12.5f * pixelsPerDb });
+    drag(*plot, { 267, 89 }, { 250, 89 + 5 * pixelsPerDb });
     if (std::abs(reverb.state.getRawParameterValue("body")->load() + 15.f) > 0.1f) {
         return 4;
     }
     MemoryBlock state;
     processor->getStateInformation(state);
-    drag(*plot, { 410, 72 }, { 410, 72 }, ModifierKeys::rightButtonModifier);
+    drag(*plot, { 630, 101 }, { 630, 101 }, ModifierKeys::rightButtonModifier);
     if (stored(*processor).points.size() != 3 || !choose(*editor, "linear")
             || stored(*processor).mode != TailEnvelope::Mode::Linear) {
         return 5;

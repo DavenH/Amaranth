@@ -45,6 +45,11 @@ coordinates are automatable in the host.
 
 ## Editing the reverb tail
 
+Click **Play ping** for a single short test sound through the current Mix
+and the inserts downstream. In Strata the transport can stay stopped.
+The sample is embedded in Reverb and is independent of the track's clips.
+Set Mix to 100% to hear the wet response alone.
+
 Drag the orange points to set Early, Body and Tail. Body starts one quarter
 of the way through the impulse and can also move in time. Click empty space
 to add points. Drag a segment or white grip to bend it, and scroll over the
@@ -64,11 +69,16 @@ between waveform density and the spectrogram.
 
 - Select a time marker or click between markers to add a slice. Drag an
   interior marker to move it. Right-click it to delete it.
-- Drag the lower points to boost or cut up to 18 dB. Scroll over a band to
-  adjust curve sharpness. Right-click a point to reset it.
-- The ten octave points run from 31.25 Hz to 16 kHz. Cycle's mesh morphs
-  between up to 16 slices. Both Gain and Mesh stay active when you switch
-  views. A flat 0 dB mesh bypasses the filter.
+- Drag a lower point horizontally for frequency and vertically for gain
+  (±18 dB). The two outer frequencies stay at 31.25 Hz and 16 kHz.
+- Drag the curve near a point to change its sharpness. You can also
+  Option-drag the point, use the scroll wheel or use the Sharpness slider.
+- Click empty space to add a frequency point. Right-click an interior
+  point to delete it or an endpoint to reset its gain and sharpness.
+  Adding or deleting a point changes the mesh topology across all slices.
+- Cycle morphs frequency, gain and sharpness between up to 16 time slices.
+  Both Gain and Mesh stay active when switching views. A flat 0 dB mesh
+  bypasses the filter.
 
 ## Build and check on macOS
 

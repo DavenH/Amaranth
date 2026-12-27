@@ -1,5 +1,7 @@
 #include <Audio/CycleDsp/ReverbKernel.h>
 
+#include <ReverbAssets.h>
+
 #include "TailEditor.h"
 
 namespace Effects {
@@ -31,6 +33,7 @@ public:
         published = 2;
         rate = hz;
         dry.setSize(2, frames);
+        preparePing(hz);
         last = settings();
         edit = tail.edits.load();
         build(slots[reading], last);
@@ -42,13 +45,23 @@ public:
     }
 
     void releaseResources() override { stopThread(-1); }
-    void reset() override { convolution.reset(); }
+    void reset() override {
+        convolution.reset();
+        pingOffset = ping.getNumSamples();
+        tail.audition = false;
+        pingReady = false;
+        settleFrames = 0;
+    }
 
     void process(AudioBuffer<float>& audio) override {
+        const bool trigger = pingReady.exchange(false);
         if (published.load() & ready) {
             reading = published.exchange(reading) & ~ready;
             install(slots[reading]);
+            // Allow JUCE's asynchronous IR swap and 50 ms transition to start.
+            settleFrames = roundToInt(rate.load() * 0.05);
         }
+        addPing(audio, trigger);
         const int count = audio.getNumSamples();
         for (int c = 0; c < 2; ++c) {
             dry.copyFrom(c, 0, audio, c, 0, count);
@@ -63,13 +76,49 @@ public:
     }
 
     int revision() const override { return tail.revision.load(); }
-    int plotHeight() const override { return 270; }
+    int editorWidth() const override { return 1020; }
+    int plotHeight() const override { return 382; }
 
     std::unique_ptr<Component> createOverlay(Component& editor) override {
         return createTailEditor(*this, tail, editor);
     }
 
 private:
+    void preparePing(double hz) {
+        WavAudioFormat format;
+        std::unique_ptr<AudioFormatReader> reader(format.createReaderFor(
+                new MemoryInputStream(ReverbAssets::Ping_wav, ReverbAssets::Ping_wavSize, false), true));
+        if (!reader) {
+            ping.setSize(1, 0);
+            return;
+        }
+        const int frames = (int) reader->lengthInSamples;
+        AudioBuffer<float> source(1, frames);
+        reader->read(&source, 0, frames, 0, true, false);
+        const double ratio = reader->sampleRate / hz;
+        ping.setSize(1, roundToInt(frames / ratio));
+        LagrangeInterpolator interpolator;
+        interpolator.process(ratio, source.getReadPointer(0), ping.getWritePointer(0), ping.getNumSamples(), frames, 0);
+    }
+
+    void addPing(AudioBuffer<float>& audio, bool trigger) {
+        if (trigger) {
+            pingOffset = -settleFrames;
+        }
+        settleFrames = jmax(0, settleFrames - audio.getNumSamples());
+        if (pingOffset < 0) {
+            pingOffset = jmin(0, pingOffset + audio.getNumSamples());
+            return;
+        }
+        const int count = jmin(audio.getNumSamples(), ping.getNumSamples() - pingOffset);
+        if (count > 0) {
+            for (int ch = 0; ch < 2; ++ch) {
+                audio.addFrom(ch, 0, ping, 0, pingOffset, count);
+            }
+            pingOffset += count;
+        }
+    }
+
     void appendState(ValueTree& tree) const override {
         tree.appendChild(tail.snapshot().save(), nullptr);
         tree.appendChild(tail.meshSnapshot().save(), nullptr);
@@ -96,6 +145,8 @@ private:
 
     void run() override {
         while (!threadShouldExit()) {
+            // A click immediately after a drag must follow that edit through the worker.
+            const bool audition = tail.audition.exchange(false);
             const auto next = settings();
             const int revision = tail.edits.load();
             const bool changed = next != last || revision != edit;
@@ -112,6 +163,9 @@ private:
                     edit = revision;
                     writing = published.exchange(writing | ready) & ~ready;
                 }
+            }
+            if (audition) {
+                pingReady = true;
             }
             wait(45);
         }
@@ -142,6 +196,10 @@ private:
     std::atomic<double> rate { 48000 };
     dsp::Convolution convolution { dsp::Convolution::NonUniform { 512 } };
     AudioBuffer<float> dry;
+    AudioBuffer<float> ping;
+    std::atomic<bool> pingReady {};
+    int settleFrames {};
+    int pingOffset {};
     TailState tail;
     Settings last {};
     int edit {};

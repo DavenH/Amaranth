@@ -9,9 +9,9 @@ them to JUCE convolution, and preserve the old response during replacement.
 Use three phase-compensated Linkwitz-Riley bands followed by linked sample
 peak limiting. Keep product parameters and plots outside graph and host code.
 
-Use Cycle 2 property controls and Burnt Alum for response data. At 680 px
-width use 18 px margins, a dominant response view, aligned columns of 46 px
-rows and editable values.
+Use Cycle 2 property controls and Burnt Alum for response data. Use 680 px
+width for the standard editor and 1020 px for Reverb. Keep 18 px margins,
+a dominant response view, aligned 46 px rows and editable values.
 Use a 300 px relative drag, Shift for fine movement, arrows and numeric entry
 for values finer than one pixel. Restore state through host parameters.
 
@@ -28,7 +28,8 @@ EffectEditorTest delivers JUCE mouse events to the component at the fader
 coordinates and checks host parameter movement, endpoints and keyboard steps.
 See effects/README.md for the build and usage. Cycle retains first-order
 shelves and its original band mapping. The insert opts into second-order
-shelves and centred Q. The delay uses milliseconds and four spin positions.
+shelves and centred Q. Delay offers milliseconds or tempo divisions and
+four spin positions.
 
 ## Shared controls and editable impulses
 
@@ -71,7 +72,7 @@ Implemented. Use Cycle 2's waveform and spectrum SVGs. Keep descriptive button n
 accessibility. Name the original decay Natural and retain its saved index.
 Draw tail gain and its hover readout inside the amplitude graph.
 
-Use a fixed log-frequency lattice and editable time slices. Use Cycle mesh
+Use log-frequency positions and editable time slices. Use Cycle mesh
 cubes with time as morph, frequency as phase and gain as amplitude. Render
 non-cyclic slices through TrilinearMeshRasterizer for both the response line
 and the impulse filter. Apply the same real gain to each channel's complex
@@ -79,8 +80,8 @@ bins with windowed overlap-add on the impulse builder. Keep the amplitude
 curve independent. Bypass flat meshes exactly, including older states. Test
 early and late tones, both channels, gestures, state recall and hosted audio.
 
-Ten fixed octave points with per-vertex sharpness keep the edit surface
-compact. Limit the mesh to 16 slices and cache the selected response path.
+Start with ten octave-spaced points with per-vertex sharpness. Limit the
+mesh to 16 slices and cache the selected response path.
 TailMeshEditor owns time selection, gestures and drawing. TailMesh owns
 the model, rasterization adapter, offline filtering and preset representation.
 TailState mediates the worker and editor snapshots.
@@ -96,11 +97,10 @@ also appeared once during chain verification.
 
 Use Cycle 2's small intercepts with a 3 px core and independent hit targets.
 Move reverb view controls into the existing 44 px header. Reserve 8 px at
-the top and 16 px for ticks below. Inside the 270 px reverb plot, use 246 px
-for the gain curve or split the available height into an 84 px time view,
-22 px of ticks and clearance, and 140 px for the editable response.
-Keep the same plugin and slider bounds. Soften the wash by reducing opacity
-and dropping the smallest blooms. Verify the visible points and plot extents
+the top and 16 px for ticks below. Inside the 382 px reverb plot, use 358 px
+for the gain curve or split the available height into a 126 px time view,
+22 px of ticks and clearance, and 210 px for the editable response.
+Soften the wash by reducing opacity and dropping the smallest blooms. Verify the visible points and plot extents
 in snapshots and exercise drags from outside the painted markers.
 
 ## Editable maximizer transfer curves
@@ -145,3 +145,13 @@ rasterizer for display and filtering. Support direct sharpness gestures.
 Audition the latest edited response from silence without saving a trigger.
 Check state, timing, real editor gestures, signal output and live Strata
 playback with a repeating test clip.
+
+Implemented. Play ping queues the embedded sample after pending impulse
+edits. Decode and resample in prepareToPlay. Mix with the stereo input
+before the dry split. Strata's master meters registered both channels and
+the decaying tail with the playhead stationary. The original demo produced
+audio from beat zero but contained only one short note. A second project
+reopened with eight beats of looping test hits and a 312.5 ms eighth note
+at 96 BPM. Both offline rates rendered cleanly. Editor tests exercise the
+five EQ handles, tempo changes, preview brightness, moving mesh peaks,
+sharpness, the two-endpoint case, state recall and ping playback.

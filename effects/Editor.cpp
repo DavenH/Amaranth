@@ -85,7 +85,9 @@ void Plot::trace(Path line, float baseline, int textureOffset) const {
         g.fillRect(area);
         static const Image wash = pigmentWash();
         g.setOpacity(0.31f);
-        g.drawImageAt(wash, -textureOffset, (int) bounds.getY());
+        const float width = jmax(bounds.getWidth(), (float) wash.getWidth());
+        const float height = jmax(bounds.getHeight(), (float) wash.getHeight());
+        g.drawImage(wash, { (float) -textureOffset, bounds.getY(), width, height }, RectanglePlacement::stretchToFit);
     }
     g.setColour(accent(0.84f));
     g.strokePath(line, PathStrokeType(1.7f));
@@ -121,7 +123,7 @@ public:
             return String(v, step >= 1 ? 0 : step >= 0.1f ? 1 : 2) + unit;
         }, [unit = c.unit](const String& text) {
             return parsePropertyNumber(text, unit);
-        }, c.initial, c.step, c.step, "Shift-drag for fine control. Double-click resets. Return edits the value.");
+        }, c.initial, c.step, c.step, {});
     }
 
 private:
@@ -145,7 +147,7 @@ public:
             fader->slider.onValueChange = [this] { repaint(); };
         }
         const int rows = (faders.size() + effect.columns - 1) / effect.columns;
-        setSize(680, controlsTop() + rows * rowStride + 4);
+        setSize(effect.editorWidth(), controlsTop() + rows * rowStride + 4);
         startTimerHz(24);
     }
 
@@ -197,11 +199,13 @@ private:
         const float next = jmax(-60.f, level - 1.5f, Decibels::gainToDecibels(effect.peak.exchange(0)));
         if (next != level) {
             level = next;
-            repaint(396, 0, 270, 50);
+            repaint(getWidth() - 284, 0, 270, 44);
         }
     }
 
     void drawOutput(Graphics& g) const {
+        Graphics::ScopedSaveState save(g);
+        g.setOrigin(getWidth() - 680, 0);
         g.setColour(Chrome::mutedText);
         g.drawText("OUT", 400, 0, 36, 44, Justification::centred);
         for (int i = 0; i < 36; ++i) {
@@ -215,7 +219,6 @@ private:
 
     Processor& effect;
     std::unique_ptr<Component> overlay;
-    TooltipWindow tooltips { this, 800 };
     OwnedArray<Fader> faders;
     int revision {};
     float level = -60;

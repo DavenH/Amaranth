@@ -1,8 +1,9 @@
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertySegmentedSelector.h>
+#include <UI/Properties/PropertyControls.h>
 
 #include "TailEditor.h"
-#include <ReverbIcons.h>
+#include <ReverbAssets.h>
 
 namespace Effects {
 
@@ -12,13 +13,14 @@ using Amaranth::Properties::PropertySegmentedSelector;
 
 void drawImpulse(Graphics& g, TailState& tail, Rectangle<float> a, float duration, double rate, bool compact) {
     Plot graph { g, a, a };
-    graph.grid(40, compact ? 12 : 24, 5, 6);
+    graph.grid(64, compact ? 12 : 36, 8, 6);
     Image image;
     {
         const ScopedLock guard(tail.lock);
         image = tail.spectrum ? tail.preview.spectrum : tail.preview.density;
     }
     if (image.isValid()) {
+        g.setOpacity(1.f);
         g.drawImage(image, a, RectanglePlacement::stretchToFit);
     }
     for (int i = 0; i <= 8; ++i) {
@@ -61,12 +63,12 @@ struct Target {
     bool point() const { return index >= 0 && segment == Curve::Hit::None; }
 };
 
-class TailEditor final : public Component, public SettableTooltipClient {
+class TailEditor final : public Component {
 public:
     TailEditor(Processor& processor, TailState& model, Component& editor) :
             effect(processor)
         ,   tail(model)
-        ,   mesh(createTailMeshEditor(effect, tail)) {
+        ,   mesh(createTailMeshEditor(effect, tail, editor)) {
         addChildComponent(*mesh);
         editor.addAndMakeVisible(tool);
         tool.onChange = [this](const String& value) {
@@ -80,9 +82,12 @@ public:
         };
         editor.addAndMakeVisible(view);
         editor.addAndMakeVisible(mode);
+        editor.addAndMakeVisible(play);
+        Amaranth::Properties::stylePropertyButton(play, "Play ping");
+        play.setComponentID("ping");
+        play.onClick = [this] { tail.audition = true; };
         setComponentID("tail");
         setWantsKeyboardFocus(true);
-        setTooltip("Click to add a point. Drag a segment to bend it. Scroll over a grip for sharpness. Right-click to remove a point or straighten a bend.");
         view.setSelectedValue(tail.spectrum ? "spectrum" : "density");
         view.onChange = [this](const String& value) {
             tail.spectrum = value == "spectrum";
@@ -105,6 +110,7 @@ public:
         view.setBounds(94, 10, 64, 24);
         tool.setBounds(166, 10, 84, 24);
         mode.setBounds(258, 10, 141, 24);
+        play.setBounds(getRight() - 350, 10, 78, 24);
         mesh->setBounds(getLocalBounds());
     }
 
@@ -365,13 +371,14 @@ private:
     Processor& effect;
     TailState& tail;
     std::unique_ptr<Component> mesh;
+    TextButton play;
     PropertySegmentedSelector tool {{
         { "Gain", "gain", "gain", "Edit tail amplitude" },
         { "Mesh", "mesh", "mesh", "Edit the spectrum over time" }
     }};
     PropertySegmentedSelector view {{
-        { "Density", "density", "density", "Stereo waveform density", {}, ReverbIcons::referenceCyclogram_svg },
-        { "Spectrogram", "spectrum", "spectrum", "Spectrogram, 31 Hz to 20 kHz", {}, ReverbIcons::referenceSpectrogram_svg }
+        { "Density", "density", "density", "Stereo waveform density", {}, ReverbAssets::referenceCyclogram_svg },
+        { "Spectrogram", "spectrum", "spectrum", "Spectrogram, 31 Hz to 20 kHz", {}, ReverbAssets::referenceSpectrogram_svg }
     }};
     PropertySegmentedSelector mode {{
         { "Log", "log", "log", "Interpolate in decibels" },

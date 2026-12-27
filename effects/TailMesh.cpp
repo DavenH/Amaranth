@@ -19,17 +19,19 @@ public:
         static const CurveTable table;
         const auto& slices = model.slices;
         for (size_t i = 1; i < slices.size(); ++i) {
-            for (int band = 0; band < TailMesh::bands; ++band) {
+            for (size_t band = 0; band < slices[i].points.size(); ++band) {
                 auto* cube = new VertCube(&mesh);
                 mesh.addCube(cube);
-                cube->initLine({ 0, 0, 0 }, (float) band / (TailMesh::bands - 1), 0.5f);
+                cube->initLine({ 0, 0, 0 }, slices[i].points[band].phase, 0.5f);
                 for (int pole = 0; pole < 2; ++pole) {
                     const auto& slice = slices[i - 1 + pole];
+                    const auto& point = slice.points[band];
                     auto face = cube->getFace(Vertex::Time, pole);
                     for (int j = 0; j < face.size(); ++j) {
-                        (*face[j])[Vertex::Curve] = slice.sharpness[band];
+                        (*face[j])[Vertex::Phase] = point.phase;
+                        (*face[j])[Vertex::Curve] = point.sharpness;
                         (*face[j])[Vertex::Time] = slice.time;
-                        (*face[j])[Vertex::Amp] = 0.5f + slice.db[band] / (2 * TailMesh::range);
+                        (*face[j])[Vertex::Amp] = 0.5f + point.db / (2 * TailMesh::range);
                     }
                 }
             }
@@ -38,7 +40,7 @@ public:
 
     ~Surface() { mesh.destroy(); }
 
-    void sample(float time, Buffer<float> positions, Buffer<float> db) {
+    const Rasterization::RenderResult& sample(float time, Buffer<float> positions, Buffer<float> db) {
         Rasterization::RasterizationRequest request;
         request.dimensionCount = 1;
         request.morph = MorphPosition(time, 0, 0);
@@ -46,9 +48,10 @@ public:
         request.calcDepthDimensions = false;
         request.prepareIntegrals = false;
         request.scalingMode = Rasterization::PointScalingMode::Bipolar;
-        rasterizer.renderWaveform({ mesh, request });
+        const auto& geometry = rasterizer.renderWaveform({ mesh, request });
         rasterizer.sampler().sampleAtIntervals(positions, db);
         db.mul(TailMesh::range);
+        return geometry;
     }
 
 private:
@@ -56,6 +59,16 @@ private:
     Rasterization::TrilinearMeshRasterizer rasterizer;
 };
 
+}
+
+TailMesh::TailMesh() {
+    for (float time : { 0.f, 0.5f, 1.f }) {
+        Slice slice { time };
+        for (int i = 0; i <= octaves; ++i) {
+            slice.points.push_back({ (float) i / octaves });
+        }
+        slices.push_back(std::move(slice));
+    }
 }
 
 int TailMesh::selectOrInsert(float time, float tolerance, bool insert) {
@@ -71,9 +84,11 @@ int TailMesh::selectOrInsert(float time, float tolerance, bool insert) {
             const auto& right = slices[i];
             Slice next { time };
             const float amount = (time - left.time) / (right.time - left.time);
-            for (int j = 0; j < bands; ++j) {
-                next.db[j] = jmap(amount, left.db[j], right.db[j]);
-                next.sharpness[j] = jmap(amount, left.sharpness[j], right.sharpness[j]);
+            for (size_t j = 0; j < left.points.size(); ++j) {
+                const auto& a = left.points[j];
+                const auto& b = right.points[j];
+                next.points.push_back({ jmap(amount, a.phase, b.phase), jmap(amount, a.db, b.db),
+                        jmap(amount, a.sharpness, b.sharpness) });
             }
             slices.insert(slices.begin() + i, next);
             return i;
@@ -82,15 +97,58 @@ int TailMesh::selectOrInsert(float time, float tolerance, bool insert) {
     return -1;
 }
 
-void TailMesh::response(float time, float* db, int count) const {
+int TailMesh::insertPoint(int slice, float phase, float db) {
+    const auto& row = slices[slice].points;
+    if (row.size() >= maxPoints || phase <= 0 || phase >= 1) {
+        return -1;
+    }
+    int index = 1;
+    while (row[index].phase < phase) {
+        ++index;
+    }
+    const float amount = (phase - row[index - 1].phase) / (row[index].phase - row[index - 1].phase);
+    // Split the same span on every time face to keep the mesh connected.
+    for (auto& s : slices) {
+        const float width = s.points[index].phase - s.points[index - 1].phase;
+        if (width * jmin(amount, 1 - amount) < 0.001f) {
+            return -1;
+        }
+    }
+    for (auto& s : slices) {
+        const auto& a = s.points[index - 1];
+        const auto& b = s.points[index];
+        const Pole pole { jmap(amount, a.phase, b.phase), jmap(amount, a.db, b.db) };
+        s.points.insert(s.points.begin() + index, pole);
+    }
+    slices[slice].points[index].db = db;
+    return index;
+}
+
+bool TailMesh::removePoint(int index) {
+    if (index <= 0 || index + 1 >= (int) slices.front().points.size()) {
+        return false;
+    }
+    for (auto& slice : slices) {
+        slice.points.erase(slice.points.begin() + index);
+    }
+    return true;
+}
+
+void TailMesh::response(float time, float* db, int count, std::vector<float>& curveScales) const {
     ScopedAlloc<float> positions(count);
     positions.ramp(0, 1.f / (count - 1));
-    Surface(*this).sample(time, positions, { db, count });
+    Surface surface(*this);
+    const auto& result = surface.sample(time, positions, { db, count });
+    curveScales.clear();
+    for (size_t i = 0; i < slices.front().points.size(); ++i) {
+        const size_t index = i + result.paddingSize;
+        curveScales.push_back(index < result.curves.size() ? result.curves[index].tp.scaleY : 1.f);
+    }
 }
 
 void TailMesh::apply(AudioBuffer<float>& impulse, double sampleRate) const {
     if (std::all_of(slices.begin(), slices.end(), [](const auto& slice) {
-        return std::all_of(slice.db.begin(), slice.db.end(), [](float db) { return db == 0; });
+        return std::all_of(slice.points.begin(), slice.points.end(), [](auto& p) { return p.db == 0; });
     })) {
         return;
     }
@@ -109,7 +167,7 @@ void TailMesh::apply(AudioBuffer<float>& impulse, double sampleRate) const {
     dsp::WindowingFunction<float>::fillWindowingTables(window.get(), size + 1, dsp::WindowingFunction<float>::hann, false);
     window.mul(std::sqrt(2.f / 3));
     positions.ramp(0, (float) (sampleRate / (size * firstHz)));
-    positions.threshLT(1.f).ln().mul(1.f / ((bands - 1) * std::log(2.f))).threshGT(1.f);
+    positions.threshLT(1.f).ln().mul(1.f / (octaves * std::log(2.f))).threshGT(1.f);
 
     for (int start = hop - size; start < frames; start += hop) {
         const int offset = jmax(0, -start);
@@ -138,9 +196,9 @@ ValueTree TailMesh::save() const {
     ValueTree tree("TailMesh");
     for (const auto& slice : slices) {
         ValueTree item("Slice", { { "time", slice.time } });
-        for (int i = 0; i < bands; ++i) {
-            item.appendChild(ValueTree("Band", { { "db", slice.db[i] },
-                    { "sharpness", slice.sharpness[i] } }), nullptr);
+        for (const auto& point : slice.points) {
+            item.appendChild(ValueTree("Band", { { "db", point.db }, { "phase", point.phase },
+                    { "sharpness", point.sharpness } }), nullptr);
         }
         tree.appendChild(item, nullptr);
     }
@@ -152,11 +210,15 @@ TailMesh TailMesh::load(const ValueTree& tree) {
         return {};
     }
     TailMesh result;
+    const int bands = tree.getChild(0).getNumChildren();
+    if (bands < 2 || bands > maxPoints) {
+        return {};
+    }
     result.slices.clear();
     for (auto item : tree) {
         const float t = item["time"];
         if (!item.hasType("Slice") || !item.hasProperty("time") || item.getNumChildren() != bands
-                || !(t >= 0 && t <= 1) || (!result.slices.empty() && t - result.slices.back().time < 0.01f)) {
+                || !(t >= 0 && t <= 1) || (!result.slices.empty() && t - result.slices.back().time < 0.009f)) {
             return {};
         }
         Slice slice { t };
@@ -166,12 +228,16 @@ TailMesh TailMesh::load(const ValueTree& tree) {
             if (!band.hasType("Band") || !band.hasProperty("db") || !(db >= -range && db <= range)) {
                 return {};
             }
-            slice.db[i] = db;
-            const float sharpness = band.getProperty("sharpness", slice.sharpness[i]);
-            if (!(sharpness >= 0 && sharpness <= 1)) {
+            const float phase = band.getProperty("phase", (float) i / (bands - 1));
+            const float sharpness = band["sharpness"];
+            if (!(sharpness >= 0 && sharpness <= 1) || !(phase >= 0 && phase <= 1)
+                    || (i > 0 && phase - slice.points.back().phase < 0.0005f)) {
                 return {};
             }
-            slice.sharpness[i] = sharpness;
+            slice.points.push_back({ phase, db, sharpness });
+        }
+        if (slice.points.front().phase != 0 || slice.points.back().phase != 1) {
+            return {};
         }
         result.slices.push_back(slice);
     }

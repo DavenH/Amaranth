@@ -37,7 +37,7 @@ endfunction()
 
 add_effect(Delay AmDl Delay ${core}/UI/Properties/PropertySegmentedSelector.cpp ${core}/Audio/CycleDsp/CycleDelay.cpp)
 set(view_icons "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/resources/ui-icons")
-juce_add_binary_data(ReverbIcons NAMESPACE ReverbIcons HEADER_NAME ReverbIcons.h SOURCES
+juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav
     ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)
 add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
     ${core}/Inter/CurveReshapeStrategy.cpp
@@ -49,7 +49,7 @@ add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp Tail
     ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp
     ${core}/Midi/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
     ${core}/UI/SpectrumHistory.cpp)
-target_link_libraries(Reverb PRIVATE ReverbIcons)
+target_link_libraries(Reverb PRIVATE ReverbAssets)
 add_effect(Maximizer AmMx Dynamics MaximizerEditor.cpp ${core}/Audio/CycleDsp/LinkedCompressor.cpp
     ${core}/Audio/CycleDsp/CompressorCurve.cpp ${core}/Midi/ControlBend.cpp
     ${core}/UI/CompressorTransfer.cpp)

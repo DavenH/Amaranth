@@ -73,7 +73,7 @@ struct Geometry {
     Transfer transfer;
 };
 
-class BandEditor final : public Component, public SettableTooltipClient {
+class BandEditor final : public Component {
 public:
     explicit BandEditor(Band& model) : band(model) {
         setComponentID(band.name.toLowerCase() + "Transfer");
@@ -82,17 +82,6 @@ public:
                 geometryCache.reset();
                 repaint();
             }));
-        }
-    }
-
-    String getTooltip() override {
-        switch (hot) {
-            case Band::Threshold: return "Drag horizontally for threshold. Scroll for knee width.";
-            case Band::Makeup:    return "Drag vertically for makeup gain.";
-            case Band::Ratio:     return "Drag vertically for ratio. Shift-drag for fine control.";
-            case Band::Width:     return "Drag horizontally or scroll. Zero gives a hard knee.";
-            case Band::BendX:     return "Drag to bend. Scroll for sharpness. Right-click to straighten.";
-            default:              return {};
         }
     }
 
