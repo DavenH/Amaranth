@@ -149,6 +149,8 @@ void Workspace::paintTimeline(Graphics& g) {
         if (notes.getHeight() < rows[i].height) {
             const auto& spectrum = spectra.at(rows[i].track["id"].toString());
             const auto area = spectrumBounds(i);
+            g.setColour(palette.border.withAlpha(0.35f));
+            g.fillRect(area.withHeight(1).translated(0, -1));
             if (spectrum.view && g.clipRegionIntersects(area)) {
                 g.setOpacity(1.f);
                 const auto& image = spectrum.view->image(firstBeat, span / area.getWidth(), area.getWidth());

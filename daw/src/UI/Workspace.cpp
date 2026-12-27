@@ -453,10 +453,6 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.fillRect(laneStart() - 1, mixer.getY(), 1, mixer.getHeight());
         for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
             const int bottom = trackBounds(i).getBottom();
-            const int clipBottom = clipRow(i).getBottom();
-            if (clipBottom < bottom && clipBottom < masterLane.getY()) {
-                g.fillRect(0, clipBottom - 1, getWidth(), 1);
-            }
             if (bottom < masterLane.getY()) {
                 g.fillRect(0, bottom - 1, getWidth(), 1);
             }

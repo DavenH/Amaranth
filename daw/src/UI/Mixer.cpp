@@ -18,8 +18,9 @@ struct Strip {
         fader = area.removeFromRight(volumeWidth);
         rail = fader.withSizeKeepingCentre(railWidth, 3);
         value = fader.withY(jmax(fader.getY() + 1, rail.getY() - 19)).withHeight(13);
-        add = area.removeFromRight(21).withSizeKeepingCentre(18, 22);
-        inserts = area.withTrimmedLeft(4).withSizeKeepingCentre(area.getWidth() - 4, jmin(36, area.getHeight() - 4));
+        const int height = jmin(36, area.getHeight() - 4);
+        add = area.removeFromRight(21).withSizeKeepingCentre(18, height);
+        inserts = area.withTrimmedLeft(4).withSizeKeepingCentre(area.getWidth() - 4, height);
     }
 
     Box cell(int index) const {
@@ -210,7 +211,7 @@ void Workspace::paintStrip(Graphics& g, const MixRow& row) {
         draw(cell, dragging, target >= 0);
     }
     g.setColour(controlHover == strip.add ? palette.areaSelection : palette.border.withAlpha(0.32f));
-    g.fillRoundedRectangle(strip.add.toFloat(), 3.f);
+    g.fillRoundedRectangle(strip.add.reduced(0, 1).toFloat(), 2.f);
     g.setColour(palette.text);
     g.drawText(row.firstEmpty(insertOffset) < 0 ? "..." : "+", strip.add, Justification::centred);
     const bool moving = gesture == Gesture::Gain && dragging == track;
