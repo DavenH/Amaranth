@@ -1,9 +1,9 @@
-#include "UI/Editors/PropertyControlLookAndFeel.h"
+#include "UI/Properties/PropertyControlLookAndFeel.h"
 
-#include "UI/CanvasChromeMetrics.h"
-#include "UI/Editors/PropertyControls.h"
+#include "UI/Properties/CanvasChromeMetrics.h"
+#include "UI/Properties/PropertyControls.h"
 
-namespace CycleV2 {
+namespace Amaranth::Properties {
 
 using namespace juce;
 

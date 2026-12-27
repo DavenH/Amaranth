@@ -7,33 +7,8 @@
 
 namespace Amaranth::ControlCurve {
 
-constexpr float gripWidth = 32.f;
-
 inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end, const PresetMidiControl& point) {
-    const auto span = end - start;
-    const auto position = [&](ControlBend::Point p) {
-        return start + span * juce::Point<float>((float) p.x, (float) p.y);
-    };
-    const auto mark = position(point.bend.grip());
-    const bool nearStart = mark.getDistanceSquaredFrom(start) < 144.f;
-    if (!nearStart && mark.getDistanceSquaredFrom(end) >= 144.f) {
-        return mark;
-    }
-    // Stop on the 12 px endpoint circle. Clamping just x here made the
-    // grip jump along steep legs when it crossed the circle.
-    const auto endpoint = nearStart ? start : end;
-    double low = 0.;
-    double high = 1.;
-    for (int i = 0; i < 20; ++i) {
-        const double t = (low + high) * 0.5;
-        const bool inside = position(point.bend.at(t)).getDistanceSquaredFrom(endpoint) < 144.f;
-        if (inside == nearStart) {
-            low = t;
-        } else {
-            high = t;
-        }
-    }
-    return position(point.bend.at((low + high) * 0.5));
+    return grip(start, end, point.bend);
 }
 
 // Source arrays keep their event order, which need not be chronological.
