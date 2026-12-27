@@ -13,6 +13,7 @@ public:
     bool matches(Engine& engine, double bpm) const;
     void update();
     void setMasterView(bool spectrum, bool light);
+    void paint(juce::Graphics&, juce::Rectangle<int> area, double firstBeat, double span);
     void releaseImage() { display->releaseImage(); }
     juce::RectangleList<int> rasterize(double firstBeat, double beatsPerPixel, int width);
     const juce::Image& image(double firstBeat, double beatsPerPixel, int width);
@@ -26,6 +27,7 @@ private:
     Amaranth::StreamingStft stream { 4096, 1024, Amaranth::StreamingStft::Start::PadLeft };
     Amaranth::SpectrumHistory history;
     std::optional<Amaranth::WaveformHistory> waveform;
+    float pixelScale = 1.f;
     Amaranth::SignalHistory* display = &history;
 };
 

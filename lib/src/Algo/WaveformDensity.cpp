@@ -21,8 +21,8 @@ void WaveformDensity::addTrace(Buffer<float> samples, float start, float end) {
         if (!(lower >= top && upper <= bottom)) {
             return;
         }
-        const int first = (int) ((juce::jmax(top, upper) - top) * scale);
-        const int last = juce::jmin(levels.size() - 1, (int) ((juce::jmin(bottom, lower) - top) * scale));
+        const int first = row(juce::jmax(top, upper));
+        const int last = row(juce::jmin(bottom, lower));
         differences[first] += 1.f;
         differences[last + 1] -= 1.f;
     };

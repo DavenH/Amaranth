@@ -57,6 +57,13 @@ void SpectrumLane::setMasterView(bool spectrum, bool light) {
     display->setLightBackground(light);
 }
 
+void SpectrumLane::paint(Graphics& g, Rectangle<int> area, double firstBeat, double span) {
+    pixelScale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto& raster = image(firstBeat, span / area.getWidth(), area.getWidth());
+    g.setOpacity(1.f);
+    g.drawImage(raster, area.toFloat(), RectanglePlacement::stretchToFit);
+}
+
 const Image& SpectrumLane::image(double firstBeat, double beatsPerPixel, int width) {
     // A pan or zoom can repaint between transport ticks.
     rasterize(firstBeat, beatsPerPixel, width);
@@ -64,8 +71,23 @@ const Image& SpectrumLane::image(double firstBeat, double beatsPerPixel, int wid
 }
 
 RectangleList<int> SpectrumLane::rasterize(double firstBeat, double beatsPerPixel, int width) {
+    if (width <= 0) {
+        return {};
+    }
     const double samplesPerBeat = rate * 60. / tempo;
-    return display->update(firstBeat * samplesPerBeat, beatsPerPixel * samplesPerBeat, width);
+    const int pixels = display == &history ? width : jmax(1, roundToInt(width * pixelScale));
+    const double scale = (double) pixels / width;
+    auto dirty = display->update(firstBeat * samplesPerBeat, beatsPerPixel * samplesPerBeat / scale, pixels);
+    if (width == pixels) {
+        return dirty;
+    }
+    RectangleList<int> logical;
+    for (auto rect : dirty) {
+        const int left = (int) std::floor(rect.getX() / scale);
+        const int right = (int) std::ceil(rect.getRight() / scale);
+        logical.add(rect.withX(left).withWidth(right - left));
+    }
+    return logical;
 }
 
 Workspace::Area Workspace::masterButton() const {
@@ -122,8 +144,7 @@ void Workspace::paintMaster(Graphics& g) {
     g.setColour(palette.mesa ? palette.surface : Colour(0xff111822));
     g.fillRect(area);
     if (master.view) {
-        const auto& image = master.view->image(firstBeat, span / area.getWidth(), area.getWidth());
-        g.drawImage(image, area.withTrimmedBottom(1).toFloat(), RectanglePlacement::stretchToFit);
+        master.view->paint(g, area.withTrimmedBottom(1), firstBeat, span);
     }
     g.setColour(palette.mesa ? palette.text : Colours::white);
     Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) area.getY(), (float) area.getBottom(), 0.f);

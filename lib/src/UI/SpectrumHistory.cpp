@@ -143,7 +143,7 @@ void SignalHistory::setCurrentRevision(uint64 revision) {
     }
 }
 
-std::vector<uint16>& SignalHistory::append(int64 end, uint64 revision) {
+SignalHistory::Column& SignalHistory::append(int64 end, uint64 revision) {
     end -= centreOffset;
     const int64 start = end - hop;
     trimOverlap(start, end);
@@ -153,35 +153,47 @@ std::vector<uint16>& SignalHistory::append(int64 end, uint64 revision) {
         timeline.erase(oldest.start);
         written.pop_front();
     }
-    written.push_back({ start, end, revision, std::vector<uint16>(rows) });
+    written.push_back({ start, end, revision, std::vector<uint16>(rows), start, {} });
     timeline.emplace(start, std::prev(written.end()));
     invalidate(start, end);
-    return written.back().levels;
+    return written.back();
 }
 
 WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns) :
         SignalHistory(stream, height, columns, Plot::Waveform)
-    ,   density(height) {}
+    ,   density(height) {
+    if (height > 256) {
+        throw std::invalid_argument("Waveform traces require at most 256 rows");
+    }
+}
 
 void WaveformHistory::write(int64 end, StreamingStft& stream) {
+    auto& column = append(end, stream.revision());
     density.clear();
     for (int ch = 0; ch < 2; ++ch) {
         auto samples = stream.centreHop(ch);
         if (samples.max() != 0.f || samples.min() != 0.f) {
             density.addTrace(samples, 0.f, (float) samples.size() - 1.f);
+            // Identical channels contribute twice to the heat but share one outline.
+            if (ch == 1 && std::equal(samples.begin(), samples.end(), stream.centreHop(0).begin())) {
+                continue;
+            }
+            column.traces.reserve(column.traces.size() + samples.size());
+            for (float sample : samples) {
+                column.traces.push_back((uint8) density.sampleRow(sample));
+            }
         }
     }
     auto counts = density.counts();
     WaveformDensity::normalize(counts);
     counts.mul(511.f);
-    auto& column = append(end, stream.revision());
     for (int y = 0; y < counts.size(); ++y) {
-        column[y] = (uint16) jlimit(0, 511, roundToInt(counts[y]));
+        column.levels[y] = (uint16) jlimit(0, 511, roundToInt(counts[y]));
     }
 }
 
 void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision) {
-    auto& column = append(end, revision);
+    auto& column = append(end, revision).levels;
     for (int y = 0; y < settings.rows; ++y) {
         const auto band = bands[y];
         levels[y] = power.section(band.getStart(), band.getLength()).max();
@@ -236,6 +248,29 @@ RectangleList<int> SignalHistory::update(double firstSample, double samplesPerPi
     return changes;
 }
 
+void SignalHistory::accumulate(const Column& column, double left, double right) {
+    auto include = [&](int first, int last) {
+        for (int y = first; y <= last; ++y) {
+            peak[y] = jmax(peak[y], column.levels[y]);
+        }
+    };
+    const auto start = column.sourceStart;
+    const auto end = start + hop;
+    if (column.traces.empty() || (left <= start && end <= right && column.start == start && column.end == end)) {
+        include(0, rows - 1);
+        return;
+    }
+
+    // A continuous trace crosses every row between its extrema. Clip each channel
+    // separately to this pixel so opposite-polarity signals never fill the gap.
+    const int first = (int) (jmax(left, (double) column.start) - start);
+    const int last = (int) (jmin(right, (double) column.end - 1.) - start);
+    for (int offset = 0; offset < (int) column.traces.size(); offset += hop) {
+        const auto range = Range<uint8>::findMinAndMax(column.traces.data() + offset + first, last - first + 1);
+        include(range.getStart(), range.getEnd());
+    }
+}
+
 void SignalHistory::render(Rectangle<int> area) {
     const auto& palette = plot == Plot::Waveform ? waveformPalette(lightBackground) : spectrumPalette(lightBackground);
     Image::BitmapData pixels(raster, Image::BitmapData::writeOnly);
@@ -261,10 +296,7 @@ void SignalHistory::render(Rectangle<int> area) {
                 std::fill(peak.begin(), peak.end(), 0);
             }
             fresh |= current;
-            const auto& column = it->second->levels;
-            for (int y = 0; y < rows; ++y) {
-                peak[y] = jmax(peak[y], column[y]);
-            }
+            accumulate(*it->second, left, right);
         }
         const auto& colours = fresh ? palette.current : palette.stale;
         for (int y = 0; y < rows; ++y) {

@@ -41,6 +41,13 @@ columns when the lane comes back. Explicitly switching
 the lane off, removing the track, changing engine, project, tempo or sample rate
 clears the cache.
 
+For the waveform, store the crossing heat and one byte per sample for its
+vertical position. Identical channels share geometry, and silent hops omit
+it. At 4096 hops of 1024 samples this costs up to 8 MiB of geometry per
+enabled stereo channel. Reduce each trace over the physical pixel interval
+and use the cached heat for the covered rows. Whole hops need no sample scan.
+Translate changed columns back to logical bounds before requesting repaints.
+
 A new input, a transport discontinuity or a dropped packet resets the window
 overlap. The UI stores intervals independently from that analysis state. Write
 each completed hop at its sample position, trimming overlaps at both edges.

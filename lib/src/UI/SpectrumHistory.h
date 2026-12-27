@@ -20,15 +20,19 @@ public:
 protected:
     enum class Plot { Spectrum, Waveform };
     SignalHistory(const StreamingStft& stream, int rows, int columns, Plot plot);
-    std::vector<juce::uint16>& append(juce::int64 end, juce::uint64 revision);
-
-private:
     struct Column {
         juce::int64 start;
         juce::int64 end;
         juce::uint64 revision;
         std::vector<juce::uint16> levels;
+        // Only waveform columns retain geometry. Replaying an interval can trim either edge.
+        juce::int64 sourceStart;
+        std::vector<juce::uint8> traces;
     };
+    Column& append(juce::int64 end, juce::uint64 revision);
+
+private:
+    void accumulate(const Column& column, double left, double right);
     using Columns = std::list<Column>;
 
     void trimOverlap(juce::int64 start, juce::int64 end);

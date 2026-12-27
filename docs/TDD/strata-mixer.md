@@ -55,3 +55,22 @@ theme switch without clearing the captured intervals.
 Check origin tab coverage, scrolling, mixer gestures, clip editing, stereo,
 silence, revision changes, zoom, mode switching and both palettes. Remove the
 bottom master layout and Cycle 2's private density loop.
+
+## Channel signal selector
+
+Use a 72 × 21 point pill for every audio track and the pinned master. Give
+each of Off, waveform density and spectrum a 24-point target and a centred
+16-unit icon canvas. Use a horizontal dash, a centred bipolar wave and
+bottom-aligned frequency bars with 12–14 units of live art. Keep automation,
+mute and solo together above the selector. Pair the instrument launcher
+with its label. Preserve the 164-point header and 50-point minimum row.
+
+Keep the master on waveform and other tracks off at startup. Retain both
+histories when switching directly between plots. Off releases the tap and
+history, and collapses a track's extra lane. Keep the master pinned.
+
+Separate coverage from colour as in Cycle 2. Keep log heat stable per hop,
+retain compact sample positions for the outline, and resolve coverage at
+physical pixel width. Repaint changed logical strips only. Verify narrow
+attacks, unaligned replay, 1× and 2×, hidden tracks, mode switches while
+stopped and both palettes. Remove the binary master and track toggles.

@@ -201,6 +201,23 @@ TEST_CASE_METHOD(Fixture, "Effect drops preserve sparse positions, signal order 
     REQUIRE(effectSlots(lane) == std::vector<Tree> { first, second, third });
 }
 
+TEST_CASE_METHOD(Fixture, "Waveform pixels follow the display scale and invalidate logical strips", "[daw][spectrum]") {
+    track("a", { note(0., 1.) });
+    load();
+    SpectrumLane lane(*engine, "master", 120.);
+    lane.setMasterView(false, false);
+    Image image(Image::ARGB, 32, 94, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(2.f));
+    constexpr double pixel = 2048. / 24000.;
+    lane.paint(g, { 0, 0, 16, 47 }, 0., pixel * 16);
+    REQUIRE(lane.image(0., pixel, 16).getWidth() == 32);
+    process(3072);
+    lane.update();
+    REQUIRE(lane.rasterize(0., pixel, 16).getBounds() == Rectangle<int>(0, 0, 1, 47));
+    REQUIRE(lane.rasterize(0., pixel, 16).isEmpty());
+}
+
 TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
     auto a = track("a", { note(0., 1.) });
     track("b", { note(0., 1.) });

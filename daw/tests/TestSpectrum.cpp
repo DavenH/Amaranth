@@ -91,6 +91,40 @@ TEST_CASE("Master density preserves stereo excursions, fades old takes and repla
     REQUIRE(alpha(2, 20) == 0);
 }
 
+TEST_CASE("Waveform coverage follows individual pixels inside a hop and after an unaligned replay", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto input = std::make_unique<StftInput>();
+    StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);
+    WaveformHistory history(stream, 41);
+    AudioBuffer<float> audio(2, 640);
+    audio.clear();
+    audio.setSample(0, 37, 0.5f);
+    audio.setSample(1, 198, -0.5f);
+    auto write = [&](int start) {
+        input->push(audio, start, true);
+        stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
+    };
+    write(256);
+    history.update(256., 256., 1);
+    const auto edge = history.image().getPixelAt(0, 10);
+    REQUIRE(edge.isOpaque());
+    history.update(256., 16., 16);
+    for (int x = 0; x < 16; ++x) {
+        REQUIRE(history.image().getPixelAt(x, 10).isOpaque() == (x == 2));
+        REQUIRE(history.image().getPixelAt(x, 30).isOpaque() == (x == 12));
+    }
+    REQUIRE(history.image().getPixelAt(2, 10) == edge);
+    audio.clear();
+    write(128);
+    REQUIRE(history.update(256., 16., 16).getBounds() == Rectangle<int>(0, 0, 8, 41));
+    REQUIRE(history.image().getPixelAt(2, 10).isTransparent());
+    history.update(384., 8., 16);
+    REQUIRE(history.image().getPixelAt(8, 30).isOpaque());
+    history.update(256., 256., 1);
+    REQUIRE(history.image().getPixelAt(0, 10).isTransparent());
+    REQUIRE(history.image().getPixelAt(0, 30).isOpaque());
+}
+
 TEST_CASE("Master waveform edges stay visible when retained audio changes theme", "[daw][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     auto input = std::make_unique<StftInput>();
