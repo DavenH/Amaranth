@@ -72,6 +72,14 @@ void Workspace::applyTheme(bool light) {
     style.setColour(TextButton::textColourOffId, palette.text);
     style.setColour(TextButton::textColourOnId, palette.text);
     style.setColour(Label::textColourId, palette.text);
+    tempo.setColour(TextEditor::textColourId, palette.text);
+    tempo.setColour(TextEditor::backgroundColourId, palette.insetBackground);
+    tempo.setColour(TextEditor::focusedOutlineColourId, palette.copper);
+    tempo.setColour(TextEditor::highlightColourId, palette.areaSelection);
+    tempo.setColour(TextEditor::highlightedTextColourId, palette.text);
+    tempo.setColour(CaretComponent::caretColourId, palette.text);
+    tempo.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
+    tempo.applyFontToAllText(tempo.getFont());
     render.setColour(TextButton::buttonColourId, palette.areaSelection);
     play.setColour(TextButton::textColourOffId, palette.copper);
     idleRoll.setPalette(palette);

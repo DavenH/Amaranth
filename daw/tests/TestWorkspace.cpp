@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "UI/Workspace.h"
 #include "Midi/ControlCurveView.h"
@@ -1495,13 +1496,55 @@ TEST_CASE("Every DAW action icon has an accessible title and legible native size
     }
 }
 
+TEST_CASE("Tempo edits keep the numeric selection separate from BPM", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    theme.getFile().replaceWithText("Mesa");
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.addToDesktop(ComponentPeer::windowIsTemporary);
+    window.setTopLeftPosition(-2000, -2000);
+    window.setVisible(true);
+    MessageManager::getInstance()->runDispatchLoopUntil(100);
+    window.grabKeyboardFocus();
+    TextEditor* editor = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (child->getName() == "Tempo") {
+            editor = dynamic_cast<TextEditor*>(child);
+        }
+    }
+    REQUIRE(editor);
+    const auto digits = [&] { return editor->getTextBounds({ 0, 3 }).getBounds(); };
+    const auto resting = digits();
+    REQUIRE_FALSE(resting.isEmpty());
+    editor->grabKeyboardFocus();
+    REQUIRE(editor->getHighlightedText() == "120");
+    REQUIRE(digits() == resting);
+    editor->insertTextAtCaret("135.5 BPM");
+    REQUIRE(editor->getText() == "135.5");
+    REQUIRE(editor->keyPressed(KeyPress(KeyPress::returnKey)));
+    MessageManager::getInstance()->runDispatchLoopUntil(120);
+    REQUIRE((double) session.project()["tempo"] == 135.5);
+    editor->grabKeyboardFocus();
+    editor->setText("90");
+    editor->keyPressed(KeyPress(KeyPress::escapeKey));
+    MessageManager::getInstance()->runDispatchLoopUntil(120);
+    REQUIRE(editor->getText() == "135.5");
+    REQUIRE((double) session.project()["tempo"] == 135.5);
+}
+
 TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revision", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
     Session session(catalog);
     session.dispatch(object({ { "type", "renameProject" }, { "name", "Low Orbit" } }));
-    Workspace window(session);
+    TemporaryFile theme(".theme");
+    const bool mesa = GENERATE(false, true);
+    theme.getFile().replaceWithText(mesa ? "Mesa" : "Fold");
+    const Theme palette(mesa);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
     bool proceeded = false;
     auto open = [&] {
         window.confirmDiscard([&] { proceeded = true; });
@@ -1511,11 +1554,18 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
         REQUIRE(alert->getAlertType() == MessageBoxIconType::NoIcon);
         REQUIRE(alert->getButton("Cancel"));
         REQUIRE(alert->getButton("Discard"));
+        REQUIRE(alert->findColour(AlertWindow::backgroundColourId) == palette.surface);
+        REQUIRE(alert->findColour(AlertWindow::textColourId) == palette.text);
+        REQUIRE(alert->getButton("Cancel")->findColour(TextButton::textColourOffId) == palette.text);
         return alert;
     };
     auto* first = open();
     if (auto path = SystemStats::getEnvironmentVariable("DAW_DIALOG_REVIEW", {}); path.isNotEmpty()) {
-        FileOutputStream out { File(path) };
+        const File target(path);
+        const auto file = mesa ? target.getSiblingFile(target.getFileNameWithoutExtension() + "-mesa.png") : target;
+        FileOutputStream out(file);
+        REQUIRE(out.setPosition(0));
+        REQUIRE(out.truncate().wasOk());
         auto image = first->createComponentSnapshot(first->getLocalBounds(), true, 2.f);
         REQUIRE(PNGImageFormat().writeImageToStream(image, out));
     }

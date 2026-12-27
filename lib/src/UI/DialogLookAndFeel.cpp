@@ -5,30 +5,55 @@
 namespace Amaranth {
 using namespace juce;
 
-DialogLookAndFeel::DialogLookAndFeel(Colour selection) : focus(selection) {
-    setColour(AlertWindow::outlineColourId, CanvasChromePalette::border);
-    setColour(TextEditor::backgroundColourId, CanvasChromePalette::insetBackground);
-    setColour(TextEditor::textColourId, CanvasChromePalette::text);
-    setColour(TextEditor::focusedOutlineColourId, CanvasChromePalette::patternAutomation);
-    setColour(ComboBox::backgroundColourId, CanvasChromePalette::insetBackground);
-    setColour(ComboBox::outlineColourId, CanvasChromePalette::border);
-    setColour(ComboBox::textColourId, CanvasChromePalette::text);
-    setColour(PopupMenu::highlightedBackgroundColourId, focus);
-    setColour(AlertWindow::backgroundColourId, CanvasChromePalette::dockSurface);
-    setColour(AlertWindow::textColourId, CanvasChromePalette::text);
+DialogLookAndFeel::DialogLookAndFeel(const DialogColours& palette) : colours(palette) {
+    setColour(AlertWindow::backgroundColourId, colours.surface);
+    setColour(AlertWindow::outlineColourId, colours.border);
+    setColour(AlertWindow::textColourId, colours.text);
+    setColour(TextEditor::backgroundColourId, colours.field);
+    setColour(TextEditor::textColourId, colours.text);
+    setColour(TextEditor::outlineColourId, colours.border);
+    setColour(TextEditor::focusedOutlineColourId, colours.accent);
+    setColour(TextEditor::highlightColourId, colours.selection);
+    setColour(TextEditor::highlightedTextColourId, colours.text);
+    setColour(CaretComponent::caretColourId, colours.text);
+    setColour(ComboBox::backgroundColourId, colours.field);
+    setColour(ComboBox::outlineColourId, colours.border);
+    setColour(ComboBox::textColourId, colours.text);
+    setColour(ComboBox::arrowColourId, colours.text);
+    setColour(PopupMenu::backgroundColourId, colours.surface);
+    setColour(PopupMenu::textColourId, colours.text);
+    setColour(PopupMenu::highlightedBackgroundColourId, colours.selection);
+    setColour(PopupMenu::highlightedTextColourId, colours.text);
+    setColour(TextButton::textColourOffId, colours.text);
+    setColour(TextButton::textColourOnId, colours.text);
 }
 
 void DialogLookAndFeel::drawButtonBackground(Graphics& graphics, Button& button,
         const Colour&, bool over, bool down) {
-    paintButtonBackground(graphics, button, over);
-    if (button.isEnabled() && button.hasKeyboardFocus(true)) {
-        graphics.setColour(down ? focus.darker(0.18f) : focus);
-        graphics.fillRect(button.getLocalBounds().reduced(3));
+    const bool focused = button.isEnabled() && button.hasKeyboardFocus(true);
+    if (!colours.button) {
+        paintButtonBackground(graphics, button, over);
+        if (focused) {
+            graphics.setColour(down ? colours.selection.darker(0.18f) : colours.selection);
+            graphics.fillRect(button.getLocalBounds().reduced(3));
+        }
+        return;
     }
+    const auto idle = colours.button->interpolatedWith(colours.selection, over ? 0.5f : 0.f);
+    const auto face = focused || down ? colours.selection : idle;
+    const auto bounds = button.getLocalBounds().toFloat().reduced(1.f);
+    graphics.setColour(face);
+    graphics.fillRoundedRectangle(bounds, 4.f);
+    graphics.setColour(focused ? colours.accent : colours.border);
+    graphics.drawRoundedRectangle(bounds, 4.f, focused ? 1.5f : 1.f);
 }
 
-void DialogLookAndFeel::drawButtonText(Graphics& graphics, TextButton& button, bool, bool) {
-    paintButtonText(graphics, button);
+void DialogLookAndFeel::drawButtonText(Graphics& graphics, TextButton& button, bool over, bool down) {
+    if (colours.button) {
+        LookAndFeel_V4::drawButtonText(graphics, button, over, down);
+    } else {
+        paintButtonText(graphics, button);
+    }
 }
 
 Font DialogLookAndFeel::getAlertWindowTitleFont() {
@@ -52,9 +77,9 @@ void DialogLookAndFeel::drawAlertBox(Graphics& graphics, AlertWindow& alert,
 }
 
 StyledAlertWindow::StyledAlertWindow(const String& title, const String& message,
-        Component* associated, Colour selection) :
+        Component* associated, const DialogColours& colours) :
         AlertWindow(title, message, MessageBoxIconType::NoIcon, associated)
-    ,   theme(selection) {
+    ,   theme(colours) {
     setLookAndFeel(&theme);
 }
 

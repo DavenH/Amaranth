@@ -282,7 +282,8 @@ private:
             expand { Icon::Mixer }, focus { Icon::Expand },
             zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
             rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
-    juce::Label tempo;
+    juce::TextEditor tempo { "Tempo" };
+    juce::String displayedTempo;
     static constexpr int header = 44;
     static constexpr int trackInfoWidth = 164;
     static constexpr int ruler = 30;

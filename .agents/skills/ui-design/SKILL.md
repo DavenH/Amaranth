@@ -205,6 +205,18 @@ scales and their readable separation, not to an unassigned central gulf.
   states related but unmistakable.
 - Avoid visual novelty that makes a standard operation harder to recognize.
 
+## Inline Value Editing
+
+Keep text stationary when a label enters or leaves edit mode. Preserve the
+typeface, size, baseline, alignment and padding. Compare the same value at
+rest, selected, and after commit or Escape. A focus outline must not shift
+the glyphs or resize neighbouring controls.
+
+Keep units, prefixes and explanatory text outside the editable value.
+Select just the number and leave the unit visible in a stable position.
+Check fractional values, keyboard entry, paste, cancellation and focus loss.
+Verify selection, caret and button contrast in each theme, including dialogs.
+
 ## Interaction and Accessibility
 
 - Make the rendered affordance, hit geometry, cursor, and actual event target

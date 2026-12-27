@@ -44,7 +44,9 @@ void Workspace::menu(PopupMenu& items, Point<int> at) {
 }
 
 AlertWindow* Workspace::prompt(const String& title, const String& body) {
-    return new Amaranth::StyledAlertWindow(title, body, this, palette.areaSelection);
+    return new Amaranth::StyledAlertWindow(title, body, this, {
+            palette.surface, palette.insetBackground, palette.text, palette.border,
+            palette.copper, palette.areaSelection, palette.raisedSurface });
 }
 
 void Workspace::showReport(const String& title, const String& body) {

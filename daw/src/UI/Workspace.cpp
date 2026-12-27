@@ -112,12 +112,30 @@ Workspace::Workspace(Session& owner, File recentStore) :
         resized();
     };
     addAndMakeVisible(tempo);
-    tempo.setEditable(true);
-    tempo.setJustificationType(Justification::centred);
-    tempo.onTextChange = [this] {
-        send(object({ { "type", "setTempo" }, { "tempo", tempo.getText().getDoubleValue() } }));
+    tempo.setFont(FontOptions(15.f));
+    tempo.setJustification(Justification::centredRight);
+    tempo.setIndents(0, 0);
+    tempo.setBorder(BorderSize<int>(0, 3, 0, 3));
+    tempo.setInputRestrictions(0, "0123456789.");
+    tempo.setSelectAllWhenFocused(true);
+    tempo.onEscapeKey = [this] {
+        tempo.setText(displayedTempo, false);
+        grabKeyboardFocus();
+    };
+    tempo.onFocusLost = [this] {
+        const auto text = tempo.getText();
+        if (text == displayedTempo) {
+            return;
+        }
+        if (text.isEmpty() || text.indexOfChar('.') != text.lastIndexOfChar('.')) {
+            tempo.setText(displayedTempo, false);
+            return;
+        }
+        send(object({ { "type", "setTempo" }, { "tempo", text.getDoubleValue() } }));
+        displayedTempo = text;
         triggerAsyncUpdate();
     };
+    tempo.onReturnKey = [this] { grabKeyboardFocus(); };
     session.changed = [this] { triggerAsyncUpdate(); };
     session.screenshot = [this](const File& path) { return snapshot(path); };
     setSize(1392, 872);
@@ -272,7 +290,11 @@ void Workspace::handleAsyncUpdate() {
         roll->setSnapEnabled(snap.getToggleState());
     }
     project.setButtonText(root["name"].toString());
-    tempo.setText(String(bpm, bpm == (int) bpm ? 0 : 1) + " BPM", dontSendNotification);
+    const String value(bpm, bpm == (int) bpm ? 0 : 1);
+    if (displayedTempo != value) {
+        displayedTempo = value;
+        tempo.setText(displayedTempo, false);
+    }
     loop.setToggleState(root["loop"], dontSendNotification);
     if (!session.busy() && !session.audio().errors.isEmpty()) {
         notice(session.audio().errors.joinIntoString(" / "));
@@ -370,7 +392,7 @@ void Workspace::resized() {
         control->setBounds(centre.removeFromLeft(34).reduced(2, 0));
     }
     centre.removeFromLeft(146);
-    tempo.setBounds(centre.removeFromLeft(86));
+    tempo.setBounds(centre.removeFromLeft(52));
     const int height = jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
@@ -442,9 +464,10 @@ void Workspace::paint(Graphics& g) {
         g.setColour(palette.text);
         g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
         g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);
+        g.setFont(tempo.getFont());
+        g.drawText("BPM", tempo.getRight(), 0, 34, header, Justification::centredLeft);
         g.setFont(FontOptions(13.f));
-        g.setColour(palette.text);
-        g.drawText("4/4", tempo.getRight(), 0, 36, header, Justification::centred);
+        g.drawText("4/4", tempo.getRight() + 34, 0, 36, header, Justification::centred);
     }
     if (g.clipRegionIntersects(timeline)) {
         paintTimeline(g);

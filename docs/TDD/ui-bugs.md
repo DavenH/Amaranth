@@ -1476,6 +1476,10 @@ fixture on a temporary desktop peer before editing resolves them; 1,632 focused
 assertions and native tempo-entry/cancel verification pass without assertions.
 No production focus workaround was added.
 
+The Strata transport test reproduced the same assertion on 2026-12-27
+during an offscreen label capture. The final test mounts the workspace on a
+temporary peer and exercises Return and Escape without assertions.
+
 ## Open: pre-existing empty demo-model graph fixtures fail and one serializer test crashes
 
 During the usability-polish run, `Compiled Output gain changes the graph audio
