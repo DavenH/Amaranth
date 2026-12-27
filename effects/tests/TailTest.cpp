@@ -2,6 +2,33 @@
 
 using namespace Effects;
 
+static bool checkMesh() {
+    constexpr int frames = 48000;
+    AudioBuffer<float> audio(2, frames);
+    for (int i = 0; i < frames; ++i) {
+        audio.setSample(0, i, std::sin(MathConstants<double>::twoPi * 125 * i / frames));
+        audio.setSample(1, i, std::sin(MathConstants<double>::twoPi * 8000 * i / frames));
+    }
+    TailMesh mesh;
+    const auto input = audio;
+    mesh.apply(audio, frames);
+    for (int ch = 0; ch < 2; ++ch) {
+        if (!std::equal(audio.getReadPointer(ch), audio.getReadPointer(ch) + frames, input.getReadPointer(ch))) {
+            return false;
+        }
+    }
+    for (int i = 5; i < TailMesh::bands; ++i) {
+        mesh.slices.back().db[i] = -12;
+    }
+    mesh.apply(audio, frames);
+    auto ratio = [&](int ch, int start) {
+        return audio.getRMSLevel(ch, start, 2400) / input.getRMSLevel(ch, start, 2400);
+    };
+    return std::abs(ratio(0, 0) - 1) < 0.001f && std::abs(ratio(0, 45600) - 1) < 0.001f
+            && std::abs(ratio(1, 0) - 1) < 0.001f && std::abs(ratio(1, 45600) - 0.27f) < 0.015f
+            && std::abs(ratio(1, 34800) - 0.5f) < 0.015f;
+}
+
 static bool checkScale(TailEnvelope::Mode mode, float midpoint) {
     TailEnvelope curve;
     curve.mode = mode;
@@ -27,11 +54,15 @@ static void drag(Component& target, Point<float> from, Point<float> to, int mods
     target.mouseUp(event(to, 0));
 }
 
-static TailEnvelope stored(AudioProcessor& processor) {
+static ValueTree savedTree(AudioProcessor& processor) {
     MemoryBlock state;
     processor.getStateInformation(state);
     auto xml = AudioProcessor::getXmlFromBinary(state.getData(), (int) state.getSize());
-    return TailEnvelope::load(ValueTree::fromXml(*xml).getChildWithName("Tail"));
+    return ValueTree::fromXml(*xml);
+}
+
+static TailEnvelope stored(AudioProcessor& processor) {
+    return TailEnvelope::load(savedTree(processor).getChildWithName("Tail"));
 }
 
 static bool choose(Component& parent, const String& id) {
@@ -44,7 +75,7 @@ static bool choose(Component& parent, const String& id) {
     return false;
 }
 
-static bool checkImages(Component& editor, Component& plot, const File& folder) {
+static bool checkImages(AudioProcessorEditor& editor, Component& plot, const File& folder) {
     auto capture = [&](String name) {
         const auto image = editor.createComponentSnapshot(editor.getLocalBounds(), true, 2.f);
         if (folder.isDirectory()) {
@@ -66,11 +97,62 @@ static bool checkImages(Component& editor, Component& plot, const File& folder) 
             changed += density.getPixelAt(x, y) != spectrum.getPixelAt(x, y);
         }
     }
-    return changed > 200;
+    if (changed <= 200 || !choose(plot, "mesh")) {
+        return false;
+    }
+    auto* mesh = plot.findChildWithID("tailMesh");
+    if (mesh == nullptr || !mesh->isVisible()) {
+        return false;
+    }
+    auto& processor = dynamic_cast<Processor&>(*editor.getAudioProcessor());
+    auto savedMesh = [&] { return TailMesh::load(savedTree(processor).getChildWithName("TailMesh")); };
+    drag(*mesh, { 182, 42 }, { 210, 42 });
+    drag(*mesh, { 291, 161 }, { 291, 143 });
+    drag(*mesh, { 478, 161 }, { 478, 185 });
+    drag(*mesh, { 540, 161 }, { 540, 194 });
+    drag(*mesh, { 602, 161 }, { 602, 198 });
+    const Point<float> point(291, 143);
+    MouseEvent wheelEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(),
+            1, 0, 0, 0, 0, mesh, mesh, Time(200), point, Time(100), 0, false);
+    MouseWheelDetails wheel {};
+    wheel.deltaY = -0.7f;
+    const int previous = processor.revision();
+    mesh->mouseWheelMove(wheelEvent, wheel);
+    const auto edited = savedMesh();
+    if (edited.slices.size() != 4 || std::abs(edited.slices[1].time - 0.3f) > 0.001f
+            || edited.slices[1].sharpness[4] >= 0.2f || edited.slices[1].db[4] < 7 || edited.slices[1].db[8] > -14) {
+        return false;
+    }
+    MemoryBlock state;
+    processor.getStateInformation(state);
+    mesh->mouseExit(wheelEvent);
+    if (folder.isDirectory()) {
+        folder.getChildFile("Mesh.bin").replaceWithData(state.getData(), state.getSize());
+    }
+    // The edit invalidates the curve immediately. Wait for the worker's image too.
+    for (int i = 0; i < 500 && processor.revision() < previous + 2; ++i) {
+        Thread::sleep(10);
+    }
+    if (processor.revision() < previous + 2) {
+        return false;
+    }
+    capture("Mesh");
+    drag(*mesh, { 210, 42 }, { 210, 42 }, ModifierKeys::rightButtonModifier);
+    if (savedMesh().slices.size() != 3) {
+        return false;
+    }
+    processor.setStateInformation(state.getData(), (int) state.getSize());
+    return savedMesh().slices == edited.slices && choose(plot, "gain")
+            && choose(plot, "natural") && stored(processor).mode == TailEnvelope::Mode::Natural
+            && choose(plot, "log");
 }
 
 int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI init;
+    if (!checkMesh()) {
+        std::cerr << "Mesh filtering failed" << std::endl;
+        return 7;
+    }
     if (!checkScale(TailEnvelope::Mode::Log, 0.1f) || !checkScale(TailEnvelope::Mode::Linear, 0.505f)) {
         return 1;
     }
@@ -110,5 +192,5 @@ int main(int argc, char** argv) {
         return 6;
     }
     processor->releaseResources();
-    std::cout << "Tail scale, views, drag, bend, insertion, deletion and recall passed" << std::endl;
+    std::cout << "Mesh filtering, views, scale, drag, bend, insertion, deletion and recall passed" << std::endl;
 }

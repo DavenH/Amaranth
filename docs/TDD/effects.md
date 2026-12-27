@@ -64,3 +64,30 @@ at both rates without clipping or non-finite output. The wider test filter
 also matched two existing failures confirmed on 4cfc04cf. The offline capture
 test needs the absent spectral-reference.cyclegraph fixture, and the canvas
 automation test cannot find expanded:mesh.panel3D.
+
+## Spectral tail editing
+
+Implemented. Use Cycle 2's waveform and spectrum SVGs. Keep descriptive button names for
+accessibility. Name the original decay Natural and retain its saved index.
+Draw tail gain and its hover readout inside the amplitude graph.
+
+Use a fixed log-frequency lattice and editable time slices. Use Cycle mesh
+cubes with time as morph, frequency as phase and gain as amplitude. Render
+non-cyclic slices through TrilinearMeshRasterizer for both the response line
+and the impulse filter. Apply the same real gain to each channel's complex
+bins with windowed overlap-add on the impulse builder. Keep the amplitude
+curve independent. Bypass flat meshes exactly, including older states. Test
+early and late tones, both channels, gestures, state recall and hosted audio.
+
+Ten fixed octave points with per-vertex sharpness keep the edit surface
+compact. Limit the mesh to 16 slices and cache the selected response path.
+TailMeshEditor owns time selection, gestures and drawing. TailMesh owns
+the model, rasterization adapter, offline filtering and preset representation.
+TailState mediates the worker and editor snapshots.
+
+ReverbEditorTest verifies an unchanged flat mesh and a late 12 dB cut at
+8 kHz with a steady 125 Hz reference. Strata saved and reopened the edited
+four-slice state and rendered the chain with finite audio at both rates.
+The wider controls run reproduced the known Guide popup and mapped morph
+failures in ui-bugs.md. The Cycle visualizer assertion in audio-bugs.md
+also appeared once during chain verification.

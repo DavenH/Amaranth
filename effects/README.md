@@ -29,9 +29,22 @@ anchor level or straighten a segment.
 
 Log mode interpolates in dB. A straight line from 0 to −40 dB reaches
 −20 dB (10% amplitude) halfway through. Linear mode interpolates amplitude,
-reaching 50.5% on the same segment. The lowest level is −48 dB. Cycle mode
+reaching 50.5% on the same segment. The lowest level is −48 dB. Natural mode
 keeps the original built-in decay and applies linear amplitude trim.
-Earlier projects open in Cycle mode. New instances start in Log mode.
+Presets from before the curve editor open in Natural mode. New instances
+start in Log mode.
+
+Use **Mesh** to shape the spectrum as the impulse decays. The upper strip
+shows the same response as the Gain view. Use the two icons to switch
+between waveform density and the spectrogram.
+
+- Select a time marker or click between markers to add a slice. Drag an
+  interior marker to move it. Right-click it to delete it.
+- Drag the lower points to boost or cut up to 18 dB. Scroll over a band to
+  adjust curve sharpness. Right-click a point to reset it.
+- The ten octave points run from 31.25 Hz to 16 kHz. Cycle's mesh morphs
+  between up to 16 slices. Both Gain and Mesh stay active when you switch
+  views. A flat 0 dB mesh bypasses the filter.
 
 ## Build and check on macOS
 

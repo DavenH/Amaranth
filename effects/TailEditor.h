@@ -4,16 +4,20 @@
 
 #include "Processor.h"
 #include "TailEnvelope.h"
+#include "TailMesh.h"
 
 namespace Effects {
 
 struct TailState {
     TailEnvelope snapshot() const;
     void replace(TailEnvelope shape);
+    TailMesh meshSnapshot() const;
+    void replaceMesh(TailMesh next);
     void publish(Amaranth::SignalPreview images);
 
     mutable CriticalSection lock;
     TailEnvelope curve;
+    TailMesh mesh;
     Amaranth::SignalPreview preview;
     std::atomic<int> edits {};
     std::atomic<int> revision {};
@@ -21,6 +25,8 @@ struct TailState {
     bool spectrum {};
 };
 
+void drawImpulse(Graphics& g, TailState& tail, Rectangle<float> area, float duration, double rate, bool compact);
+std::unique_ptr<Component> createTailMeshEditor(Processor& effect, TailState& state);
 std::unique_ptr<Component> createTailEditor(Processor& effect, TailState& state);
 
 }

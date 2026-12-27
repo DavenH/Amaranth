@@ -72,9 +72,15 @@ public:
 private:
     void appendState(ValueTree& tree) const override {
         tree.appendChild(tail.snapshot().save(), nullptr);
+        tree.appendChild(tail.meshSnapshot().save(), nullptr);
     }
 
     void restoreState(ValueTree& tree) override {
+        const auto mesh = tree.getChildWithName("TailMesh");
+        tail.replaceMesh(TailMesh::load(mesh));
+        if (mesh.isValid()) {
+            tree.removeChild(mesh, nullptr);
+        }
         const auto saved = tree.getChildWithName("Tail");
         tail.replace(TailEnvelope::load(saved));
         if (saved.isValid()) {
@@ -120,9 +126,10 @@ private:
         }
         const int frames = 256 * (int) std::ceil(rate.load() * s[0] / 256);
         impulse.setSize(2, frames);
-        CycleDsp::buildReverbKernel({ s[1] / 100, s[3] / 100, s[4] / 100, curve.mode == TailEnvelope::Mode::Cycle },
+        CycleDsp::buildReverbKernel({ s[1] / 100, s[3] / 100, s[4] / 100, curve.mode == TailEnvelope::Mode::Natural },
                 Buffer<float>(impulse.getWritePointer(0), frames),
                 Buffer<float>(impulse.getWritePointer(1), frames), (unsigned) s[2]);
+        tail.meshSnapshot().apply(impulse, rate.load());
         curve.apply(impulse);
     }
 

@@ -12,7 +12,7 @@ struct TailPoint {
 };
 
 struct TailEnvelope {
-    enum class Mode { Log, Linear, Cycle };
+    enum class Mode { Log, Linear, Natural };
 
     Mode mode = Mode::Log;
     std::vector<TailPoint> points { { 0, 0, 0 }, { 0.25, -10, 1 }, { 1, -40, 2 } };

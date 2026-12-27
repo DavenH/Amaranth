@@ -36,11 +36,20 @@ function(add_effect target code category)
 endfunction()
 
 add_effect(Delay AmDl Delay ${core}/Audio/CycleDsp/CycleDelay.cpp)
-add_effect(Reverb AmRv Reverb TailEditor.cpp TailEnvelope.cpp
+set(view_icons "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/resources/ui-icons")
+juce_add_binary_data(ReverbIcons NAMESPACE ReverbIcons HEADER_NAME ReverbIcons.h SOURCES
+    ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)
+add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
+    ${core}/Inter/CurveReshapeStrategy.cpp
+    ${core}/Curve/Curve.cpp ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp
+    ${core}/Curve/Mesh/Vertex.cpp ${core}/Curve/Mesh/MorphDimensions.cpp
+    ${core}/Curve/Mesh/EnvelopeMesh.cpp ${core}/Audio/SmoothedParameter.cpp
+    ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp
     ${core}/UI/Properties/PropertySegmentedSelector.cpp ${core}/UI/SignalPreview.cpp
     ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp
     ${core}/Midi/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
     ${core}/UI/SpectrumHistory.cpp)
+target_link_libraries(Reverb PRIVATE ReverbIcons)
 add_effect(Maximizer AmMx Dynamics ${core}/Audio/CycleDsp/LinkedCompressor.cpp
     ${core}/UI/CompressorTransfer.cpp)
 add_effect(Equalizer AmEq EQ ${core}/Audio/CycleDsp/EqualizerCore.cpp

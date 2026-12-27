@@ -42,6 +42,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Stereo Effects
 
 - `effects/`, `scripts/check_effects.py` — VST3 inserts, editors and Strata response, recall and render checks.
+- `effects/TailMesh.cpp`, `effects/TailMeshEditor.cpp` — Time-varying spectral gain using Cycle mesh slices on the impulse worker.
 
 ## Shared Library
 

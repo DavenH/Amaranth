@@ -2,6 +2,7 @@
 #include <UI/Properties/PropertySegmentedSelector.h>
 
 #include "TailEditor.h"
+#include <ReverbIcons.h>
 
 namespace Effects {
 
@@ -9,22 +10,30 @@ namespace Curve = Amaranth::ControlCurve;
 namespace Chrome = Amaranth::CanvasChromePalette;
 using Amaranth::Properties::PropertySegmentedSelector;
 
-TailEnvelope TailState::snapshot() const {
-    const ScopedLock guard(lock);
-    return curve;
-}
-
-void TailState::replace(TailEnvelope shape) {
-    const ScopedLock guard(lock);
-    curve = std::move(shape);
-    ++edits;
-    ++revision;
-}
-
-void TailState::publish(Amaranth::SignalPreview images) {
-    const ScopedLock guard(lock);
-    preview = std::move(images);
-    ++revision;
+void drawImpulse(Graphics& g, TailState& tail, Rectangle<float> a, float duration, double rate, bool compact) {
+    Plot graph { g, a, a };
+    graph.grid(40, compact ? 12 : 24, 5, 6);
+    Image image;
+    {
+        const ScopedLock guard(tail.lock);
+        image = tail.spectrum ? tail.preview.spectrum : tail.preview.density;
+    }
+    if (image.isValid()) {
+        g.drawImage(image, a, RectanglePlacement::stretchToFit);
+    }
+    for (int i = 0; i <= 8; ++i) {
+        graph.label(String(duration * i / 8, 2) + " s", a.getX() + a.getWidth() * i / 8, a.getBottom() + 15);
+    }
+    if (tail.spectrum) {
+        const double upper = jmin(20000., rate / 2.);
+        for (int hz : { 31, 100, 300, 1000, 3000, 10000, 20000 }) {
+            if (hz <= upper && (!compact || hz == 31 || hz == 300 || hz == 3000 || hz == 20000)) {
+                const float portion = (float) (std::log(hz / 31.) / std::log(upper / 31.));
+                graph.label(hz >= 1000 ? String(hz / 1000) + "k" : String(hz),
+                        a.getRight() + 20, a.getBottom() - portion * a.getHeight());
+            }
+        }
+    }
 }
 
 namespace {
@@ -56,7 +65,19 @@ class TailEditor final : public Component, public SettableTooltipClient {
 public:
     TailEditor(Processor& processor, TailState& model) :
             effect(processor)
-        ,   tail(model) {
+        ,   tail(model)
+        ,   mesh(createTailMeshEditor(effect, tail)) {
+        addChildComponent(*mesh);
+        addAndMakeVisible(tool);
+        tool.onChange = [this](const String& value) {
+            const bool editing = value == "mesh";
+            mesh->setVisible(editing);
+            mode.setVisible(!editing);
+            if (editing) {
+                view.setSelectedValue("spectrum", sendNotificationSync);
+            }
+            repaint();
+        };
         addAndMakeVisible(view);
         addAndMakeVisible(mode);
         setComponentID("tail");
@@ -81,31 +102,30 @@ public:
     }
 
     void resized() override {
-        view.setBounds(10, 7, 196, 25);
+        view.setBounds(10, 7, 78, 25);
+        mesh->setBounds(getLocalBounds().withTrimmedTop(40));
+        tool.setBounds(100, 7, 140, 25);
         mode.setBounds(getWidth() - 194, 7, 184, 25);
     }
 
     void paint(Graphics& g) override {
+        if (mesh->isVisible()) {
+            return;
+        }
         const auto current = shape();
         const auto axes = scale(current);
-        const String modes[] { "log", "linear", "cycle" };
+        const String modes[] { "log", "linear", "natural" };
         if (mode.selectedIndex() != (int) current.mode) {
             mode.setSelectedValue(modes[(int) current.mode]);
         }
-        g.setColour(Chrome::text);
+        drawImpulse(g, tail, axes.area, duration(), effect.getSampleRate(), false);
+        drawScales({ g, axes.area, axes.area }, current, axes);
+        const auto label = axes.area.toNearestInt().reduced(8, 5).removeFromTop(18);
         g.setFont(FontOptions(12.f));
-        g.drawText(readout(current), 210, 6, getWidth() - 410, 26, Justification::centred);
-        Plot graph { g, axes.area, getLocalBounds().toFloat() };
-        graph.grid(40, 24, 5, 6);
-        Image image;
-        {
-            const ScopedLock guard(tail.lock);
-            image = tail.spectrum ? tail.preview.spectrum : tail.preview.density;
-        }
-        if (image.isValid()) {
-            g.drawImage(image, axes.area, RectanglePlacement::stretchToFit);
-        }
-        drawScales(graph, current, axes);
+        g.setColour(Chrome::canvasBackground);
+        g.drawText(readout(current), label.translated(0, 1), Justification::centredRight);
+        g.setColour(Chrome::text);
+        g.drawText(readout(current), label, Justification::centredRight);
         drawCurve(g, current, axes);
     }
 
@@ -220,7 +240,7 @@ private:
     String readout(const TailEnvelope& current) const {
         const Target target = active.index >= 0 ? active : hot;
         if (target.index < 0 || target.index >= (int) current.points.size()) {
-            return "Tail gain  (dB)";
+            return "Tail gain (dB)";
         }
         const auto& p = current.points[target.index];
         if (!target.point()) {
@@ -234,19 +254,6 @@ private:
         for (int i = 0; i <= 4; ++i) {
             const float level = current.decibels(jmap(i * 0.25f, axes.low, axes.high));
             graph.label(String(roundToInt(level)), 19, a.getBottom() - i * a.getHeight() / 4);
-        }
-        for (int i = 0; i <= 8; ++i) {
-            graph.label(String(duration() * i / 8, 2) + " s", a.getX() + a.getWidth() * i / 8, a.getBottom() + 15);
-        }
-        if (tail.spectrum) {
-            const double upper = jmin(20000., effect.getSampleRate() / 2.);
-            for (int hz : { 31, 100, 300, 1000, 3000, 10000, 20000 }) {
-                if (hz <= upper) {
-                    const float portion = (float) (std::log(hz / 31.) / std::log(upper / 31.));
-                    graph.label(hz >= 1000 ? String(hz / 1000) + "k" : String(hz),
-                            a.getRight() + 20, a.getBottom() - portion * a.getHeight());
-                }
-            }
         }
     }
 
@@ -364,14 +371,19 @@ private:
 
     Processor& effect;
     TailState& tail;
+    std::unique_ptr<Component> mesh;
+    PropertySegmentedSelector tool {{
+        { "Gain", "gain", "gain", "Edit tail amplitude" },
+        { "Mesh", "mesh", "mesh", "Edit the spectrum over time" }
+    }};
     PropertySegmentedSelector view {{
-        { "Density", "density", "density", "Stereo waveform density" },
-        { "Spectrogram", "spectrum", "spectrum", "Log frequency, 31 Hz to 20 kHz" }
+        { "Density", "density", "density", "Stereo waveform density", {}, ReverbIcons::referenceCyclogram_svg },
+        { "Spectrogram", "spectrum", "spectrum", "Spectrogram, 31 Hz to 20 kHz", {}, ReverbIcons::referenceSpectrogram_svg }
     }};
     PropertySegmentedSelector mode {{
         { "Log", "log", "log", "Interpolate in decibels" },
         { "Linear", "linear", "linear", "Interpolate in linear amplitude" },
-        { "Cycle", "cycle", "cycle", "Original Cycle decay with linear amplitude trim" }
+        { "Natural", "natural", "natural", "Original Cycle decay with linear amplitude trim" }
     }};
     TailEnvelope initial;
     Scale mapping {};

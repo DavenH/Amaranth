@@ -14,6 +14,7 @@ struct PropertySegmentOption {
     juce::String componentId;
     juce::String tooltip;
     std::vector<juce::Colour> ticks;
+    const char* svg = nullptr;
 };
 
 class PropertySegmentedSelector final : public juce::Component {

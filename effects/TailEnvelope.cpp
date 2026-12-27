@@ -59,7 +59,7 @@ ValueTree TailEnvelope::save() const {
 TailEnvelope TailEnvelope::load(const ValueTree& tree) {
     TailEnvelope result;
     if (!tree.isValid()) {
-        result.mode = Mode::Cycle;
+        result.mode = Mode::Natural;
         return result;
     }
     if (tree.getNumChildren() > 128) {
