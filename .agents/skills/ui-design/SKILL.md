@@ -43,6 +43,11 @@ hide the value it is meant to indicate.
 For continuous controls:
 
 - make the indicator's exact reference point unambiguous;
+- centre grip marks, dots and notches on the painted thumb in both axes.
+  Treat even a half-pixel drift as a defect unless the offset has a clear
+  purpose. Derive each mark from the same floating-point centre, accounting
+  for its full width and height. Check opposing margins at 1× and 2×,
+  especially when mixing odd and even dimensions;
 - keep the thumb small relative to the usable track, or add a hairline, notch,
   fill boundary, or nearby numeric readout that shows the exact value;
 - calculate usable travel after subtracting the thumb radius and end insets;

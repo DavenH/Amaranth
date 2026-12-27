@@ -522,6 +522,29 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
         window.mouseDown(click);
         window.mouseUp(click);
     };
+    SECTION("The three grip dots share the unity thumb's centre") {
+        window.mouseMove(pointer(window, { 302.f, 120.f }));
+        for (int scale : { 1, 2 }) {
+            const auto thumb = window.createComponentSnapshot({ 338, 113, 10, 13 }, true, (float) scale);
+            const int centre = thumb.getWidth() / 2;
+            const auto face = thumb.getPixelAt(centre, 0);
+            const auto marked = [&](int x, int y) {
+                return thumb.getPixelAt(x, y) != face;
+            };
+            int dots = 0;
+            bool inside = false;
+            for (int y = 0; y < thumb.getHeight(); ++y) {
+                const bool left = marked(centre - 1, y);
+                REQUIRE(left == marked(centre, y));
+                REQUIRE(left == marked(centre - 1, thumb.getHeight() - 1 - y));
+                if (left && !inside) {
+                    ++dots;
+                }
+                inside = left;
+            }
+            REQUIRE(dots == 3);
+        }
+    }
     SECTION("Dragging 40 percent of the meter changes only the selected gain") {
         REQUIRE((bool) session.dispatch(object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", 0.5 } }))["ok"]);
         const Point<float> meter(302.f, 120.f);
