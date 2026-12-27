@@ -187,9 +187,8 @@ void Workspace::Preview::refresh(Tree clip, double bpm) {
             const auto x = [&](double seconds) {
                 return imageBounds.getX() + roundToInt(seconds * imageBounds.getWidth() / updated.durationSeconds);
             };
-            const auto columns = Amaranth::ControlCurve::paintColumns(
-                    { x(span->getStart()) - 3, x(span->getEnd()) + 3 }, automationImage.getWidth());
-            dirtyArea = dirtyArea.getUnion({ columns.getStart(), 0, columns.getLength(), automationImage.getHeight() });
+            const Range<int> columns(x(span->getStart()) - 3, x(span->getEnd()) + 3);
+            dirtyColumns = dirtyColumns.isEmpty() ? columns : dirtyColumns.getUnionWith(columns);
         }
     }
     phrase = std::move(updated);

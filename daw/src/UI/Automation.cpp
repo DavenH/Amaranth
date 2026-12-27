@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "Midi/ControlCurveView.h"
 
 namespace Daw {
 
@@ -14,23 +15,32 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colo
     }
     auto& preview = it->second;
     const auto relative = bounds - visible.getPosition();
-    if (preview.imageBounds != relative || preview.automationImage.getBounds() != visible.withZeroOrigin()) {
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto pixels = (visible.withZeroOrigin().toFloat() * scale).toNearestInt();
+    if (preview.imageBounds != relative || preview.imageScale != scale || preview.automationImage.getBounds() != pixels) {
         preview.imageBounds = relative;
-        preview.automationImage = Image(Image::ARGB, visible.getWidth(), visible.getHeight(), true);
-        preview.dirtyArea = preview.automationImage.getBounds();
+        preview.imageScale = scale;
+        preview.automationImage = Image(Image::ARGB, pixels.getWidth(), pixels.getHeight(), true);
+        preview.dirtyColumns = { 0, visible.getWidth() };
     }
     if (preview.automationTint != tint) {
         preview.automationTint = tint;
-        preview.dirtyArea = preview.automationImage.getBounds();
+        preview.dirtyColumns = { 0, visible.getWidth() };
     }
-    if (!preview.dirtyArea.isEmpty()) {
-        preview.automationImage.clear(preview.dirtyArea);
+    // Match the roll's logical tessellation strips, then clear just those device pixels.
+    const auto columns = Amaranth::ControlCurve::paintColumns(preview.dirtyColumns, visible.getWidth());
+    preview.dirtyColumns = {};
+    if (!columns.isEmpty()) {
+        const auto dirty = pixels.withLeft(roundToInt(columns.getStart() * scale))
+                .withRight(roundToInt(columns.getEnd() * scale));
+        preview.automationImage.clear(dirty);
         Graphics layer(preview.automationImage);
-        layer.reduceClipRegion(preview.dirtyArea);
-        preview.dirtyArea = {};
+        layer.reduceClipRegion(dirty);
+        layer.addTransform(AffineTransform::scale(scale));
         Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip), tint);
     }
-    g.drawImageAt(preview.automationImage, visible.getX(), visible.getY());
+    g.drawImageTransformed(preview.automationImage, AffineTransform::scale(1.f / scale)
+            .translated((float) visible.getX(), (float) visible.getY()));
     const auto& take = recorder.preview();
     if (clip != boundClip || take.empty()) {
         return;

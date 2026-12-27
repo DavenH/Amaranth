@@ -113,14 +113,14 @@ void SignalSelector::paint(Graphics& g, const Theme& palette, SignalMode active,
         Drawable::parseSVGPath("M2 8 V13 M5 3 V13 M8 6 V13 M11 10 V13 M14 7 V13")
     };
     g.setColour(palette.insetBackground);
-    g.fillRoundedRectangle(bounds.toFloat(), bounds.getHeight() * 0.5f);
+    g.fillRoundedRectangle(bounds.toFloat(), 3.f);
     for (auto mode : { SignalMode::Off, SignalMode::Waveform, SignalMode::Spectrum }) {
         const auto cell = segment(mode);
         const bool selected = active == mode;
         const auto fill = mode == SignalMode::Off ? palette.border : tint;
         if (selected || cell == hovered) {
             g.setColour(selected ? fill : palette.text.withAlpha(0.12f));
-            g.fillRoundedRectangle(cell.toFloat().reduced(1.f), 9.5f);
+            g.fillRoundedRectangle(cell.toFloat().reduced(1.f), 3.f);
         }
         const auto ink = mode == SignalMode::Off ? palette.text : fill.contrasting(palette.surface, 0.55f);
         g.setColour(selected ? ink : palette.mutedText);

@@ -613,6 +613,50 @@ TEST_CASE("Arrangement groups square clips with finer rules inside a track", "[d
     REQUIRE(image.getPixelAt(emptyLaneX, 294 * 2 - 1) == fold.border);
 }
 
+TEST_CASE("Retina automation clips resolve thin lines and keep edited strips aligned", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    auto points = [](int middle) {
+        Array<var> events;
+        for (int beat = 0; beat <= 16; beat += 2) {
+            events.add(object({ { "beat", beat }, { "controller", 1 }, { "value", beat == 8 ? middle : 62 } }));
+        }
+        return events;
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "cc" },
+            { "startBeat", 0. }, { "lengthBeats", 16. }, { "cc", points(62) } }));
+    Workspace window(session, recent.getFile());
+    window.setSize(1512, 780);
+    const auto snapshot = [&](float scale) {
+        return window.createComponentSnapshot({ 365, 218, 182, 31 }, true, scale);
+    };
+    auto contrast = [](const Image& image) {
+        int red = 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            red = jmax(red, (int) image.getPixelAt(16, y).getRed());
+        }
+        return red - image.getPixelAt(16, 0).getRed();
+    };
+    const auto logical = snapshot(1.f);
+    const auto retina = snapshot(2.f);
+    // A line centred between two logical rows covers two full physical rows at 2×.
+    REQUIRE(contrast(retina) > 1.4f * contrast(logical));
+    run(object({ { "type", "setCCLane" }, { "clipId", "cc" }, { "cc", points(108) } }));
+    const auto edited = snapshot(2.f);
+    REQUIRE_FALSE(samePixels(edited, retina));
+    snapshot(1.f);
+    REQUIRE(samePixels(edited, snapshot(2.f)));
+    run(object({ { "type", "undo" } }));
+    REQUIRE(samePixels(retina, snapshot(2.f)));
+}
+
 TEST_CASE("Automation header follows the playhead and ignores clip hover", "[daw][ui][mix]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

@@ -253,7 +253,8 @@ private:
         juce::Image automationImage;
         juce::Colour automationTint;
         Area imageBounds;
-        Area dirtyArea;
+        float imageScale = 1.f;
+        juce::Range<int> dirtyColumns;
     };
 
     std::map<juce::String, Preview> previews;
