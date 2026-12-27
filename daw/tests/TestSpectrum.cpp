@@ -184,12 +184,37 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     REQUIRE(edge(0).isOpaque());
     REQUIRE(edge(0).getPerceivedBrightness() < 0.7f);
     REQUIRE(edge(0).getPerceivedBrightness() > edge(1).getPerceivedBrightness());
+    REQUIRE(edge(1).getPerceivedBrightness() > history.image().getPixelAt(1, 11).getPerceivedBrightness());
+    REQUIRE(edge(1).getRed() > edge(1).getBlue());
     REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
     history.setLightBackground(true);
     REQUIRE(history.update(0., 256., 8).isEmpty());
     history.setLightBackground(false);
     history.update(0., 256., 8);
     REQUIRE(edge(0) == dark);
+}
+
+TEST_CASE("Fold spectrum separates low, middle and high power on the dark canvas", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    StreamingStft stream(1024, 256);
+    SpectrumHistory history(stream, 48000., {});
+    ScopedAlloc<float> power(511);
+    int x = 0;
+    float previous = 0.f;
+    for (float level : { 0.f, 1.e-6f, 1.e-4f, 1.e-2f, 1.f }) {
+        power.set(level);
+        history.write(640 + x * 256, power);
+        history.update(0., 256., 5);
+        const auto colour = history.image().getPixelAt(x, 10);
+        const float brightness = Colour(0xff111822).overlaidWith(colour).getPerceivedBrightness();
+        if (x == 0) {
+            REQUIRE(colour.isTransparent());
+        } else {
+            REQUIRE(brightness > previous + 0.05f);
+        }
+        previous = brightness;
+        ++x;
+    }
 }
 
 TEST_CASE("A stalled spectrum consumer drops input and restarts without mixing windows", "[daw][spectrum]") {

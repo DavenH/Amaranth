@@ -7,8 +7,8 @@ and looping. Replace replayed intervals, including silence.
 - Capture after the track Level in the live graph. Copy stereo into a bounded single-producer
   FIFO, with sample positions. Drop on overflow. Never wait, allocate or transform in processBlock.
 - Share the input, windowed power transform and logarithmic spectrum image in lib. A VST editor
-  can drain its own input without a Strata clock or project. Reuse Transform, Buffer, the Cycle
-  gradient and its transparent alpha curve. The offline pitched Spectrogram depends on a
+  can drain its own input without a Strata clock or project. Reuse Transform and Buffer. Use a
+  transparent floor and theme-specific colour tables. The offline pitched Spectrogram depends on a
   SingletonRepo and variable sample periods and cannot serve as a streaming analyzer.
 - The workspace timer drains active inputs. Preserve stereo power under phase cancellation.
   Cache bounded history, repaint only changed strips and measure zoom rebuilds before adding
@@ -31,7 +31,8 @@ Strata requests a 4096-sample Hann window with 1024-sample hops and left padding
 Centre the first hop on the first half-hop of real audio. At 48 kHz the trailing
 edge of a completed column is 32 ms behind playback, plus hop and UI scheduling.
 Use 72 logarithmic bands from 31 Hz to the lesser of 20 kHz and Nyquist. Map the
-top 84 dB to Cycle’s 512-entry Burnt Alum table with its transparent alpha curve.
+top 84 dB to 512 entries. Fold moves from translucent blue through plum
+and copper to warm white. Mesa runs from amber through rust to dark plum.
 Each lane retains up to 4096 columns of 16-bit indices (576 KiB of band data plus
 index and container overhead) and a 129-slot queue (about 260 KiB). Each enabled
 lane keeps its tap and analysis active throughout playback. Fully silent windows
@@ -69,7 +70,7 @@ synth and effect state can carry across clip boundaries.
 
 Stamp each packet at capture and restart FFT overlap on a revision boundary.
 Keep that stamp on completed columns, even if they were queued before an edit.
-Older columns use a second Burnt Alum lookup table at 40% opacity. At coarse
+Older columns use a second lookup table at 40% opacity. At coarse
 zoom, reduce current columns alone where available so a loud old peak cannot
 mask fresh silence. Returning from scroll or re-rasterizing at a new scale
 uses the same revision comparison.

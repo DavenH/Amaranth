@@ -1,9 +1,9 @@
+#include <initializer_list>
 #include <stdexcept>
 
 #include "UI/SpectrumHistory.h"
 
 #include "Binary/Gradients.h"
-#include "UI/ColorGradient.h"
 
 namespace Amaranth {
 
@@ -21,10 +21,12 @@ struct SignalPalette {
     }
 };
 
-static SignalPalette gradientPalette(Colour low, Colour middle, Colour high, Colour peak) {
-    ColourGradient gradient(low, 0.f, 0.f, peak, 1.f, 0.f, false);
-    gradient.addColour(0.45, middle);
-    gradient.addColour(0.75, high);
+static SignalPalette gradientPalette(Colour low, Colour high,
+        std::initializer_list<std::pair<double, Colour>> stops) {
+    ColourGradient gradient(low, 0.f, 0.f, high, 1.f, 0.f, false);
+    for (auto [position, colour] : stops) {
+        gradient.addColour(position, colour);
+    }
     SignalPalette result;
     gradient.createLookupTable(result.current.data(), (int) result.current.size());
     result.current.front() = Colours::transparentBlack.getPixelARGB();
@@ -32,24 +34,15 @@ static SignalPalette gradientPalette(Colour low, Colour middle, Colour high, Col
     return result;
 }
 
-static const Image& burntAlum() {
-    static const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
-    return image;
-}
-
-static SignalPalette makeWaveformPalette(bool light) {
-    const auto& gradient = burntAlum();
+static SignalPalette burntAlumWaveform() {
+    const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
     SignalPalette lut;
     lut.current.front() = Colours::transparentBlack.getPixelARGB();
     for (int i = 1; i < (int) lut.current.size(); ++i) {
         const float level = (float) i / (lut.current.size() - 1);
-        // Spread the densest levels across the amber-to-plum end on light backgrounds.
-        const float position = light ? jmap(square(square(level)), 0.84f, 0.39f) : level * 0.96f;
-        auto colour = gradient.getPixelAt(roundToInt(position * (gradient.getWidth() - 1)), 0);
-        if (!light) {
-            // Burnt Alum's middle shadows merge with a dark canvas at sparse edges.
-            colour = colour.interpolatedWith(Colours::white, jmax(0.f, 0.44f - colour.getPerceivedBrightness()));
-        }
+        auto colour = image.getPixelAt(roundToInt(level * 0.96f * (image.getWidth() - 1)), 0);
+        // Burnt Alum's middle shadows merge with a dark canvas at sparse edges.
+        colour = colour.interpolatedWith(Colours::white, jmax(0.f, 0.44f - colour.getPerceivedBrightness()));
         lut.current[i] = colour.getPixelARGB();
     }
     lut.prepareStale();
@@ -57,29 +50,25 @@ static SignalPalette makeWaveformPalette(bool light) {
 }
 
 static const SignalPalette& waveformPalette(bool light) {
-    static const auto dark = makeWaveformPalette(false);
-    static const auto pale = makeWaveformPalette(true);
+    static const auto dark = burntAlumWaveform();
+    // Reserve the deepest reds for the small differences near the log-density peak.
+    static const auto pale = gradientPalette(Colour(0xffe5b08b), Colour(0xff31182e), {
+        { 0.29, Colour(0xffcf825c) }, { 0.59, Colour(0xffe4a257) },
+        { 0.78, Colour(0xffd26a39) }, { 0.89, Colour(0xffc63326) },
+        { 0.955, Colour(0xff8c1c2e) }, { 0.99, Colour(0xff551e34) }
+    });
     return light ? pale : dark;
 }
 
 static const SignalPalette& spectrumPalette(bool light) {
-    if (light) {
-        static const auto pale = gradientPalette(Colour(0x00b79378), Colour(0xffcc925d),
-                Colour(0xff994334), Colour(0xff392132));
-        return pale;
-    }
-    static const auto pixels = [] {
-        const auto& image = burntAlum();
-        SignalPalette lut;
-        jassert(image.getWidth() == (int) lut.current.size());
-        for (int i = 0; i < (int) lut.current.size(); ++i) {
-            const float alpha = ColorGradient::squash((float) i / lut.current.size());
-            lut.current[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
-        }
-        lut.prepareStale();
-        return lut;
-    }();
-    return pixels;
+    static const auto pale = gradientPalette(Colour(0x00b79378), Colour(0xff392132), {
+        { 0.45, Colour(0xffcc925d) }, { 0.75, Colour(0xff994334) }
+    });
+    static const auto dark = gradientPalette(Colour(0x0025324b), Colour(0xfffff5d0), {
+        { 0.23, Colour(0x902a4363) }, { 0.48, Colour(0xff5a4666) },
+        { 0.66, Colour(0xffb84c48) }, { 0.84, Colour(0xfffba755) }
+    });
+    return light ? pale : dark;
 }
 
 SignalHistory::SignalHistory(const StreamingStft& stream, int height, int columns, Plot type) :
@@ -303,6 +292,7 @@ void SignalHistory::blendHeat(Timeline::const_iterator first, double centre) {
 
 void SignalHistory::render(Rectangle<int> area) {
     const auto& palette = plot == Plot::Waveform ? waveformPalette(lightBackground) : spectrumPalette(lightBackground);
+    const bool soften = plot == Plot::Waveform && lightBackground;
     Image::BitmapData pixels(raster, Image::BitmapData::writeOnly);
     auto first = timeline.lower_bound((int64) std::floor(origin + area.getX() * scale));
     if (first != timeline.begin()) {
@@ -333,7 +323,12 @@ void SignalHistory::render(Rectangle<int> area) {
         }
         const auto& colours = fresh ? palette.current : palette.stale;
         for (int y = 0; y < rows; ++y) {
-            *reinterpret_cast<PixelARGB*>(pixels.getPixelPointer(x, y)) = colours[peak[y]];
+            // Lighten the outer row on Mesa without drawing outside the trace.
+            int level = peak[y];
+            if (soften && level && ((y > 0 && !peak[y - 1]) || (y + 1 < rows && !peak[y + 1]))) {
+                level = jmax(1, level * 2 / 3);
+            }
+            *reinterpret_cast<PixelARGB*>(pixels.getPixelPointer(x, y)) = colours[level];
         }
     }
 }

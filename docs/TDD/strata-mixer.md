@@ -46,7 +46,8 @@ raster updates with the spectrogram. Keep both histories across view toggles,
 rasterizing only the selected view. No offline tap, graph edits or session state.
 
 Use Cycle 2's log crossing density per hop. Keep the Burnt Alum waveform
-shadows visible on Fold and reverse the warm range on Mesa.
+shadows visible on Fold. On Mesa, map dense crossings through red into
+plum and lighten the outside row without changing the trace coverage.
 Keep every nonzero waveform level opaque before edit dimming. Fold uses
 a dark backing and lighter dense passages. Mesa uses a light backing and
 darker dense passages for both master views. Recolour retained data on a
