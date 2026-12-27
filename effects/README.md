@@ -10,8 +10,11 @@ track to restore the default.
   to the peak and its bandwidth. Drag a dot for frequency and gain, scroll
   on a bell for Q, or right-click to reset a band. Dots show each band's
   settings. The response includes all five bands and input and output gain.
-- **Delay** adds echoes to the dry signal. Time is in milliseconds and Spin
-  alternates the stereo emphasis over four repeats. Leave output headroom.
+- **Delay** adds echoes to the dry signal. Choose Free for milliseconds or
+  a note division to follow host tempo. T means triplet and a dot adds half
+  the note length. The interval is capped at four seconds. Until the host
+  provides tempo, sync uses 120 BPM. Spin alternates the stereo emphasis
+  over four repeats. Leave output headroom.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
   Density and Spectrogram show the same generated impulse. Length, Room,
   Damping and Low cut shape the noise. The curve sets gain before convolution

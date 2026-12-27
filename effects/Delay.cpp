@@ -1,27 +1,83 @@
 #include <Audio/CycleDsp/CycleDelay.h>
 
+#include <UI/Properties/PropertySegmentedSelector.h>
+
 #include "Processor.h"
 
 namespace Effects {
 
+namespace {
+
+using namespace Amaranth::Properties;
+
+struct Division {
+    const char* label;
+    double beats;
+};
+
+constexpr Division divisions[] {
+    { "Free", 0 }, { "1/16", 0.25 }, { "1/8T", 1. / 3 }, { "1/8", 0.5 },
+    { "1/8.", 0.75 }, { "1/4", 1 }, { "1/4.", 1.5 }, { "1/2", 2 }
+};
+
+StringArray names() {
+    StringArray result;
+    for (auto& division : divisions) {
+        result.add(division.label);
+    }
+    return result;
+}
+
+std::vector<PropertySegmentOption> options() {
+    std::vector<PropertySegmentOption> result;
+    for (auto& division : divisions) {
+        result.push_back({ division.label, division.label, division.label, {} });
+    }
+    return result;
+}
+
+class Timing final : public Component {
+public:
+    Timing(Component& editor, RangedAudioParameter& parameter) :
+            attachment(parameter, [this, &editor](float index) {
+                selector.setSelectedValue(divisions[(int) index].label);
+                editor.repaint();
+            }) {
+        setInterceptsMouseClicks(false, false);
+        editor.addAndMakeVisible(selector);
+        selector.setBounds(88, 10, 304, 24);
+        selector.onChange = [this](const String&) {
+            attachment.setValueAsCompleteGesture((float) selector.selectedIndex());
+        };
+        attachment.sendInitialUpdate();
+    }
+
+private:
+    PropertySegmentedSelector selector { options() };
+    ParameterAttachment attachment;
+};
+
+}
+
 class Delay final : public Processor {
 public:
     Delay() : Processor(2, {
-        { "time", "Time", "ms", 1, 1500, 250, 0.1f, 0.5f },
+        { "time", "Free time", "ms", 1, 1500, 250, 0.1f, 0.5f },
         { "feedback", "Feedback", "%", 0, 90, 50 },
         { "spin", "Spin", "%", 0, 100, 70 },
-        { "wet", "Echo level", "%", 0, 100, 40 }
+        { "wet", "Echo level", "%", 0, 100, 40 },
+        { "division", "Sync", "", 0, (float) std::size(divisions) - 1, 0, 1, 1, true, names() }
     }) {}
 
     double getTailLengthSeconds() const override {
-        return value(0) * 0.001 * (1 + std::ceil(-9.21 / std::log(jmax(0.001f, value(1) * 0.01f))));
+        return seconds() * (1 + std::ceil(-9.21 / std::log(jmax(0.001f, value(1) * 0.01f))));
     }
 
     void prepareToPlay(double rate, int) override {
         for (int i = 0; i < 2; ++i) {
             CycleDsp::DelayConfiguration config;
             config.sampleRate = rate;
-            config.delaySeconds = 1.5;
+            config.delaySeconds = maxSeconds;
             config.channel = i == 0 ? CycleDsp::DelayChannel::Left : CycleDsp::DelayChannel::Right;
             config.spinIterations = 4;
             channels[i].configure(config);
@@ -35,9 +91,23 @@ public:
         }
     }
 
+    std::unique_ptr<Component> createOverlay(Component& editor) override {
+        return std::make_unique<Timing>(editor, *state.getParameter("division"));
+    }
+
+    int revision() const override { return roundToInt(tempo.load() * 100); }
+
     void process(AudioBuffer<float>& audio) override {
+        if (auto* head = getPlayHead()) {
+            if (auto position = head->getPosition()) {
+                if (auto bpm = position->getBpm(); bpm && *bpm > 0 && std::isfinite(*bpm)) {
+                    tempo = *bpm;
+                }
+            }
+        }
+        const double interval = seconds();
         for (int i = 0; i < 2; ++i) {
-            channels[i].updateTaps(value(0) * 0.001, value(1) * 0.01f, value(2) * 0.01f, value(3) * 0.01f);
+            channels[i].updateTaps(interval, value(1) * 0.01f, value(2) * 0.01f, value(3) * 0.01f);
             channels[i].process(Buffer<float>(audio.getWritePointer(i), audio.getNumSamples()));
         }
     }
@@ -65,14 +135,25 @@ public:
                 level *= value(1) * 0.01f;
             }
             if (i % 2 == 0) {
-                plot.tick(i == 0 ? "Dry" : String(i * value(0) / 1000, 3) + " s", x);
+                plot.tick(i == 0 ? "Dry" : String(i * seconds(), 3) + " s", x);
             }
+        }
+        if (value(4) > 0) {
+            plot.label(String(tempo.load(), 1) + " BPM", a.getRight() - 48, a.getY() + 10);
+            plot.label(String(seconds() * 1000, 1) + " ms", a.getRight() - 48, a.getY() + 25);
         }
         plot.label("L", 35, centre - 32);
         plot.label("R", 35, centre + 32);
     }
 
 private:
+    double seconds() const {
+        const auto beats = divisions[(int) value(4)].beats;
+        return beats == 0 ? value(0) * 0.001 : jmin(maxSeconds, beats * 60 / tempo.load());
+    }
+
+    static constexpr double maxSeconds = 4;
+    std::atomic<double> tempo { 120 };
     CycleDsp::CycleDelay channels[2];
 };
 

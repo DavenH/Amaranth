@@ -35,7 +35,7 @@ function(add_effect target code category)
     add_dependencies(AmaranthEffects ${target}_VST3)
 endfunction()
 
-add_effect(Delay AmDl Delay ${core}/Audio/CycleDsp/CycleDelay.cpp)
+add_effect(Delay AmDl Delay ${core}/UI/Properties/PropertySegmentedSelector.cpp ${core}/Audio/CycleDsp/CycleDelay.cpp)
 set(view_icons "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/resources/ui-icons")
 juce_add_binary_data(ReverbIcons NAMESPACE ReverbIcons HEADER_NAME ReverbIcons.h SOURCES
     ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)

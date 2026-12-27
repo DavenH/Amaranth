@@ -16,6 +16,7 @@ struct Control {
     float step = 0.1f;
     float skew = 1.f;
     bool plotOnly {};
+    StringArray choices;
 };
 
 struct Plot {

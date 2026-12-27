@@ -5,6 +5,11 @@ namespace Effects {
 static AudioProcessorValueTreeState::ParameterLayout layout(const std::vector<Control>& controls) {
     AudioProcessorValueTreeState::ParameterLayout result;
     for (auto& c : controls) {
+        if (!c.choices.isEmpty()) {
+            result.add(std::make_unique<AudioParameterChoice>(ParameterID(c.id, 1), c.name,
+                    c.choices, (int) c.initial));
+            continue;
+        }
         NormalisableRange<float> range(c.low, c.high, c.step, c.skew);
         result.add(std::make_unique<AudioParameterFloat>(ParameterID(c.id, 1), c.name, range,
                 c.initial, AudioParameterFloatAttributes().withLabel(c.unit)));
