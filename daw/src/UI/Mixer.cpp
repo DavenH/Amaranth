@@ -73,18 +73,28 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
     g.drawText(String(gain, 1), strip.value.reduced(8, 0), right ? Justification::centredRight : Justification::centredLeft);
 }
 
+void paintEmptySlot(Graphics& g, Rectangle<float> face, const Theme& palette, bool hover, bool add) {
+    const auto fill = palette.mesa ? palette.border.withAlpha(add ? 0.32f : 0.27f)
+                                   : palette.insetBackground.withAlpha(0.68f);
+    g.setColour(hover ? palette.areaSelection : fill);
+    g.fillRoundedRectangle(face, 2.f);
+    if (!palette.mesa || !add) {
+        g.setColour(palette.mesa ? palette.border : palette.strongBorder.withAlpha(hover ? 1.f : 0.75f));
+        g.drawRoundedRectangle(face.reduced(0.5f), 2.f, palette.mesa ? 0.8f : 1.f);
+    }
+}
+
 void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palette, Colour tint,
                bool expanded, bool hover, bool missing) {
     const auto face = bounds.reduced(expanded ? 2 : 1, 1).toFloat();
-    const bool bypassed = slot["bypass"];
-    const auto ink = missing ? palette.destructive : bypassed ? palette.mutedText : tint;
-    g.setColour(hover ? palette.areaSelection : slot.isValid() ? ink.withAlpha(0.22f) : palette.border.withAlpha(0.27f));
-    g.fillRoundedRectangle(face, 2.f);
     if (!slot.isValid()) {
-        g.setColour(palette.border);
-        g.drawRoundedRectangle(face.reduced(0.5f), 2.f, 0.8f);
+        paintEmptySlot(g, face, palette, hover, false);
         return;
     }
+    const bool bypassed = slot["bypass"];
+    const auto ink = missing ? palette.destructive : bypassed ? palette.mutedText : tint;
+    g.setColour(hover ? palette.areaSelection : ink.withAlpha(0.22f));
+    g.fillRoundedRectangle(face, 2.f);
     g.setColour(ink);
     auto stripe = face.withSizeKeepingCentre(3.f, 20.f);
     if (expanded) {
@@ -210,8 +220,7 @@ void Workspace::paintStrip(Graphics& g, const MixRow& row) {
         g.fillRoundedRectangle(cell.toFloat(), 3.f);
         draw(cell, dragging, target >= 0);
     }
-    g.setColour(controlHover == strip.add ? palette.areaSelection : palette.border.withAlpha(0.32f));
-    g.fillRoundedRectangle(strip.add.reduced(0, 1).toFloat(), 2.f);
+    paintEmptySlot(g, strip.add.reduced(0, 1).toFloat(), palette, controlHover == strip.add, true);
     g.setColour(palette.text);
     g.drawText(row.firstEmpty(insertOffset) < 0 ? "..." : "+", strip.add, Justification::centred);
     const bool moving = gesture == Gesture::Gain && dragging == track;
