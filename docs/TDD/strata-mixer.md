@@ -45,7 +45,8 @@ signals. Share interval replacement, stale revisions, eviction and incremental
 raster updates with the spectrogram. Keep both histories across view toggles,
 rasterizing only the selected view. No offline tap, graph edits or session state.
 
-Map log crossing counts against the maximum stereo crossings in a hop.
+Use Cycle 2's log crossing density per hop. Keep the Burnt Alum waveform
+shadows visible on Fold and reverse the warm range on Mesa.
 Keep every nonzero waveform level opaque before edit dimming. Fold uses
 a dark backing and lighter dense passages. Mesa uses a light backing and
 darker dense passages for both master views. Recolour retained data on a

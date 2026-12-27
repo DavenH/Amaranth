@@ -79,7 +79,6 @@ public:
     void write(juce::int64 end, StreamingStft& stream);
 
 private:
-    const float densityScale;
     WaveformDensity density;
 };
 

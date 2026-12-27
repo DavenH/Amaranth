@@ -32,12 +32,33 @@ static SignalPalette gradientPalette(Colour low, Colour middle, Colour high, Col
     return result;
 }
 
+static const Image& burntAlum() {
+    static const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
+    return image;
+}
+
+static SignalPalette makeWaveformPalette(bool light) {
+    const auto& gradient = burntAlum();
+    SignalPalette lut;
+    lut.current.front() = Colours::transparentBlack.getPixelARGB();
+    for (int i = 1; i < (int) lut.current.size(); ++i) {
+        const float level = (float) i / (lut.current.size() - 1);
+        // Spread the densest levels across the amber-to-plum end on light backgrounds.
+        const float position = light ? jmap(square(square(level)), 0.84f, 0.39f) : level * 0.96f;
+        auto colour = gradient.getPixelAt(roundToInt(position * (gradient.getWidth() - 1)), 0);
+        if (!light) {
+            // Burnt Alum's middle shadows merge with a dark canvas at sparse edges.
+            colour = colour.interpolatedWith(Colours::white, jmax(0.f, 0.44f - colour.getPerceivedBrightness()));
+        }
+        lut.current[i] = colour.getPixelARGB();
+    }
+    lut.prepareStale();
+    return lut;
+}
+
 static const SignalPalette& waveformPalette(bool light) {
-    // Even a single crossing defines the silhouette. Only silence is transparent.
-    static const auto dark = gradientPalette(Colour(0xff577daa), Colour(0xff48a4ac),
-            Colour(0xff9ddcc1), Colour(0xfff4e5b8));
-    static const auto pale = gradientPalette(Colour(0xff81849d), Colour(0xff458884),
-            Colour(0xff113e48), Colour(0xff231c31));
+    static const auto dark = makeWaveformPalette(false);
+    static const auto pale = makeWaveformPalette(true);
     return light ? pale : dark;
 }
 
@@ -48,7 +69,7 @@ static const SignalPalette& spectrumPalette(bool light) {
         return pale;
     }
     static const auto pixels = [] {
-        const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
+        const auto& image = burntAlum();
         SignalPalette lut;
         jassert(image.getWidth() == (int) lut.current.size());
         for (int i = 0; i < (int) lut.current.size(); ++i) {
@@ -140,7 +161,6 @@ std::vector<uint16>& SignalHistory::append(int64 end, uint64 revision) {
 
 WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns) :
         SignalHistory(stream, height, columns, Plot::Waveform)
-    ,   densityScale(511.f / std::log1p(2.f * jmax(1, stream.hopSize() - 1)))
     ,   density(height) {}
 
 void WaveformHistory::write(int64 end, StreamingStft& stream) {
@@ -152,8 +172,8 @@ void WaveformHistory::write(int64 end, StreamingStft& stream) {
         }
     }
     auto counts = density.counts();
-    // Use the same stereo crossing budget for every hop, including quiet passages.
-    counts.add(1.f).ln().mul(densityScale);
+    WaveformDensity::normalize(counts);
+    counts.mul(511.f);
     auto& column = append(end, stream.revision());
     for (int y = 0; y < counts.size(); ++y) {
         column[y] = (uint16) jlimit(0, 511, roundToInt(counts[y]));

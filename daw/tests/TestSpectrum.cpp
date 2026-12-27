@@ -109,12 +109,14 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     history.update(0., 256., 8);
     const auto dark = edge(0);
     REQUIRE(dark.isOpaque());
+    REQUIRE(dark.getPerceivedBrightness() > 0.35f);
     REQUIRE(dark.getPerceivedBrightness() < edge(1).getPerceivedBrightness());
     REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
 
     history.setLightBackground(true);
     history.update(0., 256., 8);
     REQUIRE(edge(0).isOpaque());
+    REQUIRE(edge(0).getPerceivedBrightness() < 0.7f);
     REQUIRE(edge(0).getPerceivedBrightness() > edge(1).getPerceivedBrightness());
     REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
     history.setLightBackground(true);
