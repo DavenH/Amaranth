@@ -152,3 +152,8 @@ endif()
 if(BUILD_TESTING)
     add_subdirectory(daw/tests)
 endif()
+
+option(BUILD_EFFECTS "Build Amaranth stereo VST3 effects" OFF)
+if(BUILD_EFFECTS)
+    add_subdirectory(effects)
+endif()

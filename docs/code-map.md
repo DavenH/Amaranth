@@ -26,9 +26,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
-- `daw/src/Hosting/EffectProbe.cpp` — Stereo impulse, tone and parameter recall checks through Strata.
-
-- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated plugin discovery and editor ownership.
+- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated scans, editor ownership and instrument/effect probes.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — MIDI CC touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
@@ -39,8 +37,11 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/Mixer.cpp`, `daw/src/UI/Surface.cpp` — Track header faders, insert slots, playhead CC values and Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
-- `daw/src/Playback/Nodes.cpp` — Clip event cache, stable track schedules and checkpointed MIDI chase.
-- `daw/src/Playback/`, `daw/tests/` — Live graph, WAV jobs, timing and editing tests, and standalone VST3 integration tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip cache, MIDI chase, WAV jobs and VST3 integration tests.
+
+## Stereo Effects
+
+- `effects/`, `scripts/check_effects.py` — VST3 inserts, editors and Strata response, recall and render checks.
 
 ## Shared Library
 
@@ -55,7 +56,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h` — Bounded capture and time-aligned waveform and spectrum histories.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
-- `lib/src/Audio/CycleDsp/` — Cycle DSP kernels and state; reuse for Cycle 1/2 audio parity.
+- `lib/src/Audio/CycleDsp/`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and transfer geometry.
 - `lib/src/Audio/Filters/` — Filters, convolution, oversampling, and delay primitives; reuse in node processors.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
