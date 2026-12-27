@@ -6,7 +6,14 @@ the same style. Keep native menus under macOS control.
 
 The shared MIDI editor draws seven equal white keys per octave. Keep black
 keys and note events on the chromatic grid. Remove the neighbour-dependent
-white key extensions. Check rendered seams at fractional row heights.
+white key extensions. Carry the pitch stripe under the rounded tips in
+both palettes. Check rendered seams at fractional row heights.
+
+Share the mixer thumb with the vertical automation fader. Replace the idle
+30 Hz poll with the cursor's display frames and clip-local audible time.
+Preserve fractional curve values for presentation. Keep MIDI output and
+recording quantized and retain the render clock for the active touch timer.
+Check movement between adjacent MIDI values and touch ownership during playback.
 
 Workspace owns project transport regardless of roll focus. Forward note-only
 shortcuts to the visible MIDI clip through the existing editor handler. Keep

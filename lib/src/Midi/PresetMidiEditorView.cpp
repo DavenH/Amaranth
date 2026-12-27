@@ -231,6 +231,7 @@ void PresetMidiEditor::paintMiniMap(Graphics& graphics) const {
 }
 
 static constexpr float pitchStripeInset = 5.f;
+static constexpr float keyUnderlay = 3.f;
 
 void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
     const auto grid = noteGrid();
@@ -241,7 +242,7 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
         return;
     }
     graphics.setColour(palette.restingControlSurface);
-    graphics.fillRect(keyboard);
+    graphics.fillRect(palette.pitches ? keyboard.withTrimmedRight(keyUnderlay) : keyboard);
     auto colours = performanceKeys;
     if (palette.pitches) {
         colours.naturalTop = Colour(0xfff5ead5);
@@ -283,7 +284,6 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
 
 void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
     const auto grid = noteGrid();
-    paintKeyboard(graphics);
     graphics.setColour(palette.raisedSurface);
     graphics.fillRect(grid);
     for (int row = 0; row < visiblePitches; ++row) {
@@ -295,7 +295,8 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
             const auto base = black ? palette.canvasBackground : palette.raisedSurface;
             const auto tint = noteTint(pitch);
             graphics.setColour(tint);
-            graphics.fillRect(area.withX(grid.getX() - pitchStripeInset).withWidth(pitchStripeInset - 1.f));
+            // Continue the pitch stripe behind the rounded tips of the keys.
+            graphics.fillRect(area.withX(grid.getX() - pitchStripeInset - keyUnderlay).withRight(grid.getX() - 1.f));
             const float amount = pitch % 12 == 0 ? 0.22f : pitch % 12 == 7 ? 0.17f : 0.085f;
             graphics.setColour(base.interpolatedWith(tint, amount));
         } else {
@@ -306,6 +307,7 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
         graphics.setColour(palette.grid.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
+    paintKeyboard(graphics);
     for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
         const float x = xForTime(step * gridStep());
         graphics.setColour(palette.grid.withAlpha(

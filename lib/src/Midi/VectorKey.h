@@ -36,7 +36,7 @@ inline void paintVectorKey(juce::Graphics& g, juce::Rectangle<float> area,
 
     const bool roll = style == VectorKeyStyle::PianoRoll;
     const float corner = blackKey ? jmin(2.5f, area.getWidth() * 0.18f)
-            : roll ? jmin(3.5f, area.getWidth() * 0.24f) : 1.f;
+            : roll ? jmin(2.625f, area.getWidth() * 0.18f) : 1.f;
     const auto face = area.reduced(0.5f);
     Path key;
     // The roll rotates the top of the key to the left edge of the keyboard.

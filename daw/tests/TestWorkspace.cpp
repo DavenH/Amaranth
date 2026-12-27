@@ -226,6 +226,8 @@ TEST_CASE("Piano roll white keys shade the playing surface inside the rim", "[da
     REQUIRE(centre < keys.getPixelAt(118, middle + roundToInt(width * 0.65f)).getBrightness());
     REQUIRE(centre < keys.getPixelAt(144, middle).getBrightness());
     REQUIRE(centre > keys.getPixelAt(149, middle).getBrightness());
+    const int seam = roundToInt(2.f * (bottom - width));
+    REQUIRE(keys.getPixelAt(149, seam) == keys.getPixelAt(152, seam));
 }
 
 TEST_CASE("Piano roll divides each octave into seven equal white keys", "[daw][ui]") {
