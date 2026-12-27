@@ -119,9 +119,15 @@ void SampleBrowser::Folders::paintListBoxItem(int row, Graphics& g, int w, int h
     g.setColour(selected ? theme.text : theme.periwinkle);
     g.drawRect(x, h / 2 - 3, 12, 8, 1);
     g.fillRect(x, h / 2 - 5, 6, 2);
+    const String count(owner.library.folderCount(row - 3));
+    auto line = Rectangle<int>(x + 20, 0, w - x - 32, h);
+    const auto number = line.removeFromRight(count.length() * 8);
     g.setColour(theme.text);
     g.drawText(folder.fromLastOccurrenceOf(File::getSeparatorString(), false, false),
-            x + 20, 0, w - x - 27, h, Justification::centredLeft);
+            line.withTrimmedRight(10), Justification::centredLeft);
+    g.setFont(FontOptions(13.f));
+    g.setColour(selected ? theme.text.withMultipliedAlpha(0.75f) : theme.mutedText);
+    g.drawText(count, number, Justification::centredRight);
 }
 
 static void columns(Graphics& g, Rectangle<int> area, const String& name, const String& folder, const String& type,

@@ -233,6 +233,39 @@ TEST_CASE_METHOD(AudioFixture, "Browser continues the same scan and publishes on
     REQUIRE(library.found() == 2);
 }
 
+TEST_CASE_METHOD(AudioFixture, "Folder totals match recursive browsing across pages and searches", "[daw][browser]") {
+    write();
+    SamplePack pack;
+    pack.populate(source.getFile());
+    REQUIRE(pack.kick.copyFileTo(pack.kit.getParentDirectory().getChildFile("Loop.wav")));
+    auto other = pack.root.getChildFile("Packs Extra");
+    REQUIRE(other.createDirectory().wasOk());
+    REQUIRE(pack.kick.copyFileTo(other.getChildFile("Extra.wav")));
+    REQUIRE(other.getChildFile("notes.txt").replaceWithText("ignored"));
+    SampleLibrary library(pack.settings, 2);
+    do {
+        library.resume();
+        waitForIndex(library);
+        for (int i = 0; i < library.folders().size(); ++i) {
+            library.filter(i + 3, {});
+            waitForSearch(library);
+            REQUIRE(library.folderCount(i) == library.size());
+        }
+    } while (library.paused());
+    library.filter(0, "missing");
+    waitForSearch(library);
+    REQUIRE(library.size() == 0);
+    REQUIRE(library.folders().size() == 3);
+    auto checkTotal = [&](const String& path, int expected) {
+        const int row = library.folders().indexOf(path);
+        REQUIRE(row >= 0);
+        REQUIRE(library.folderCount(row) == expected);
+    };
+    checkTotal("Packs", 3);
+    checkTotal(pack.kit.getRelativePathFrom(pack.root), 2);
+    checkTotal("Packs Extra", 1);
+}
+
 TEST_CASE_METHOD(AudioFixture, "Sample scopes follow folders, favorites and project membership", "[daw][browser]") {
     write();
     SamplePack pack;

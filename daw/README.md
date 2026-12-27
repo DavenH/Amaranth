@@ -89,7 +89,9 @@ available. **Choose folder** switches libraries and **Refresh** rescans the
 current folder. The folder and favorites are saved locally. **In project**
 lists recordings in use, including those outside the library. **Type** comes
 from the audio reader, so a WAV container with Vorbis audio shows OGG.
-The location bar retains the original filename.
+The location bar retains the original filename. Each folder shows how many
+samples have been indexed in it and its subfolders. Searching leaves those
+totals unchanged.
 
 The header shows how many samples the scanner has found. **Cancel** stops
 the current scan. With more than 100,000 matches, you can use the first

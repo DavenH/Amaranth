@@ -38,11 +38,13 @@ public:
     const Entry& at(int row) const;
     const juce::File& root() const { return folder; }
     const auto& folders() const { return index->folders; }
+    int folderCount(int row) const { return index->counts[row]; }
 
 private:
     struct Index {
         std::vector<Entry> entries;
         juce::StringArray folders;
+        std::vector<int> counts;
     };
     struct Scan {
         std::atomic<bool> complete { false }, cancelled { false };

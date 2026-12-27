@@ -427,3 +427,10 @@ a 480-sample selection into an existing track in 0.18–0.20 ms. The probe
 verified shared recording identity. The browser and clip added about 425 MiB
 together. The initial decode and conversion still cover the entire source
 on a worker. Direct imports and opening projects can still block the UI.
+
+With recursive folder counts enabled, the 250,000-file run used 132 MiB
+above baseline. Input p95 was 0.36 ms and result p95 was 73 ms. The
+first page took 8.90 seconds with compilation in progress and 5.50 seconds
+on refresh. Folder rows read their totals by index. The worker accumulates
+direct counts and adds each folder's new matches to its ancestors once per
+page. Searching never recomputes the counts.

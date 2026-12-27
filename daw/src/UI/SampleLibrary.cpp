@@ -130,7 +130,7 @@ void SampleLibrary::Scan::run(const File& directory, const Index& base, int limi
     data = std::make_shared<Index>();
     auto& entries = data->entries;
     entries = base.entries;
-    std::set<String> paths(base.folders.begin(), base.folders.end());
+    std::map<File, int> direct;
     auto& it = *next;
     for (; it != RangedDirectoryIterator(); ++it) {
         if (cancelled) {
@@ -143,14 +143,11 @@ void SampleLibrary::Scan::run(const File& directory, const Index& base, int limi
         if ((int) entries.size() == limit) {
             break;
         }
-        auto parent = file.getParentDirectory();
+        const auto parent = file.getParentDirectory();
         const auto path = parent == directory ? String() : parent.getRelativePathFrom(directory);
         entries.push_back(entryFor(file, path));
         count = (int) entries.size();
-        while (parent != directory && parent.isAChildOf(directory)
-                && paths.insert(parent.getRelativePathFrom(directory)).second) {
-            parent = parent.getParentDirectory();
-        }
+        ++direct[parent];
     }
     if (it == RangedDirectoryIterator()) {
         next.reset();
@@ -177,10 +174,28 @@ void SampleLibrary::Scan::run(const File& directory, const Index& base, int limi
         return;
     }
     std::inplace_merge(entries.begin(), first, entries.end(), byName);
-    for (const auto& path : paths) {
+    // Roll up only this page. A parent includes its own recordings and every descendant.
+    std::map<String, int> totals;
+    for (int i = 0; i < base.folders.size(); ++i) {
+        totals.emplace(base.folders[i], base.counts[i]);
+    }
+    for (const auto& [folder, files] : direct) {
+        if (cancelled) {
+            return;
+        }
+        for (auto parent = folder; parent != directory && parent.isAChildOf(directory);
+                parent = parent.getParentDirectory()) {
+            totals[parent.getRelativePathFrom(directory)] += files;
+        }
+    }
+    for (const auto& [path, files] : totals) {
         data->folders.add(path);
     }
     data->folders.sortNatural();
+    data->counts.reserve(totals.size());
+    for (const auto& path : data->folders) {
+        data->counts.push_back(totals.at(path));
+    }
     complete = true;
 }
 
