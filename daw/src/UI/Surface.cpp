@@ -49,7 +49,7 @@ Theme::Theme(bool light) :
     destructive = pair(0xffff7766, 0xffb72a17);
     meterRose = pair(0xffdc8483, 0xffa54844);
     meterPlum = pair(0xff82465e, 0xffd49491);
-    master = text;
+    master = pair(0xff64dfcc, 0xff00675f);
     periwinkle = pair(0xff96bcd9, 0xff536877);
     focus = periwinkle;
     copper = pair(0xffed895f, 0xffad4327);

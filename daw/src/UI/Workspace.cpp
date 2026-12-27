@@ -374,15 +374,15 @@ void Workspace::resized() {
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
     const int headerWidth = mode == Mode::Mixer ? jmax(minExpandedWidth, getWidth() / 2) : compactHeaderWidth;
     mixer = timeline.withWidth(headerWidth).withTrimmedLeft(trackInfoWidth);
-    masterLane = timeline.removeFromBottom(spectra.count("master") ? 48 : 36);
+    masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
     layoutTimeline();
-    const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(laneStart());
+    const auto lanes = trackViewport().withTrimmedLeft(laneStart());
     add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
     add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
-    zoomOut.setBounds(laneStart() - 102, header + 1, 30, 28);
-    zoomIn.setBounds(laneStart() - 70, header + 1, 30, 28);
-    expand.setBounds(laneStart() - 34, header + 1, 30, 28);
+    zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);
+    zoomIn.setBounds(laneStart() - 76, header + 1, 30, 28);
+    expand.setBounds(laneStart() - 40, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
     zoomOut.setVisible(!timeline.isEmpty());
     add.setVisible(!timeline.isEmpty());
@@ -436,7 +436,7 @@ void Workspace::paint(Graphics& g) {
         const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
         g.setColour(palette.insetBackground);
         g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
-        g.setColour(palette.master);
+        g.setColour(palette.text);
         g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
         g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);
         g.setFont(FontOptions(13.f));
@@ -445,6 +445,10 @@ void Workspace::paint(Graphics& g) {
     }
     if (g.clipRegionIntersects(timeline)) {
         paintTimeline(g);
+        if (displayBeat >= firstBeat) {
+            g.setColour(palette.text);
+            Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) header, (float) timeline.getBottom(), 15.f);
+        }
     }
     g.setColour(palette.surface);
     g.fillRect(rail);
@@ -462,11 +466,11 @@ void Workspace::paint(Graphics& g) {
     }
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);
-        g.fillRect(laneStart() - 1, mixer.getY(), 1, mixer.getHeight());
-        g.fillRect(0, masterLane.getY() - 1, getWidth(), 1);
+        g.fillRect(laneStart() - 1, masterLane.getY(), 1, timeline.getBottom() - masterLane.getY());
+        g.fillRect(0, masterLane.getBottom() - 1, getWidth(), 1);
         for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
             const int bottom = trackBounds(i).getBottom();
-            if (bottom >= masterLane.getY()) {
+            if (bottom >= timeline.getBottom()) {
                 break;
             }
             const bool withinTrack = i + 1 < (int) rows.size() && rows[i + 1].track == rows[i].track;
@@ -577,9 +581,10 @@ void Workspace::updatePlayhead(double beat) {
         repaint(loop.getRight() + 14, 0, 130, header);
     }
     if (!timeline.isEmpty() && beat != displayBeat) {
-        const auto lanes = timeline.getUnion(masterLane).withTrimmedLeft(laneStart());
         for (auto x : { playheadX(displayBeat), playheadX(beat) }) {
-            repaint(lanes.getIntersection(Amaranth::PlaybackCursor::bounds(x, lanes.getHeight()).withY(header)));
+            if (x >= laneStart()) {
+                repaint(timeline.getIntersection(Amaranth::PlaybackCursor::bounds(x, timeline.getHeight()).withY(header)));
+            }
         }
     }
     displayBeat = beat;

@@ -4,7 +4,7 @@ Place the mixer controls in each left track header on one continuous surface.
 Centre the fader and five effect slots on the clip row without an extra title.
 Use the right edge of the header for the ruler origin and all beat mapping.
 Use the arrangement's row geometry for clips, spectra, CC readouts and hit testing.
-Reserve a pinned master below it. Reuse SpectrumLane and the live Level clock
+Reserve a pinned master above the tracks. Reuse SpectrumLane and the live Level clock
 for post-master history. Keep the offline graph free of spectrum capture.
 The common transport clock, tempo and revision rules apply to all taps.
 
@@ -29,3 +29,22 @@ readouts on hover, gain at minimum width, master and track spectrum toggles,
 post-fader history, sparse insert positions across save and reopen, and drag
 cancellation, reordering and undo below a controller lane.
 The old vertical mixer and its paging controls are removed.
+
+## Pinned master and signal history
+
+Pin a 48-point master below the ruler. Keep its controls and signal visible
+when tracks scroll. Use the bottom of that row as the origin for layout,
+selection and clip edits. Keep the cursor at its true beat and allow its tab
+into the ruler margin. Invalidate only the existing old and new cursor strips.
+
+Use the live master Level tap for both views. Keep one bounded FIFO and one
+message-thread consumer. Feed the central hop of each stereo analysis window
+to the crossing-density calculation extracted from Cycle 2. Retain absolute
+post-fader amplitude and combine channel densities to preserve opposite-phase
+signals. Share interval replacement, stale revisions, eviction and incremental
+raster updates with the spectrogram. Keep both histories across view toggles,
+rasterizing only the selected view. No offline tap, graph edits or session state.
+
+Check origin tab coverage, scrolling, mixer gestures, clip editing, stereo,
+silence, revision changes, zoom, mode switching and both palettes. Remove the
+bottom master layout and Cycle 2's private density loop.

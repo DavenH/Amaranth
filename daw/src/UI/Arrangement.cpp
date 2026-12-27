@@ -1,7 +1,6 @@
 #include "UI/Workspace.h"
 #include "UI/SpectrumLane.h"
 #include "Midi/MidiPatternMiniMap.h"
-#include "Midi/PlaybackCursor.h"
 
 namespace Daw {
 
@@ -36,7 +35,7 @@ double Workspace::beatAt(int x) const {
 
 void Workspace::layoutTimeline() {
     constexpr int automationHeight = 40;
-    const int height = timeline.getHeight() - ruler;
+    const int height = trackViewport().getHeight();
     const int extra = ((int) rows.size() - (int) tracks.size()) * automationHeight
             + ((int) spectra.size() - (int) spectra.count("master")) * spectrumHeight;
     const int notesHeight = jlimit(50, 92, (height - extra) / jmax(1, (int) tracks.size()));
@@ -58,7 +57,7 @@ void Workspace::layoutTimeline() {
 
 Workspace::Area Workspace::trackBounds(int index) const {
     const auto& lane = rows[(size_t) index];
-    return timeline.withY(header + ruler + lane.top - rows[(size_t) firstRow].top).withHeight(lane.height);
+    return timeline.withY(masterLane.getBottom() + lane.top - rows[(size_t) firstRow].top).withHeight(lane.height);
 }
 
 Workspace::Area Workspace::spectrumBounds(int index) const {
@@ -102,7 +101,7 @@ Workspace::Area Workspace::nextClipBounds(int index) const {
     const int x = xAt(start);
     auto row = clipRow(index).reduced(0, 3);
     const auto ghost = row.withX(x + 2).withWidth(jmax(24, xAt(start + newClipLength) - x - 4))
-            .getIntersection(timeline.withTrimmedLeft(laneStart()).withTrimmedTop(ruler));
+            .getIntersection(trackViewport().withTrimmedLeft(laneStart()));
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
 }
 
@@ -125,7 +124,7 @@ void Workspace::paintTimeline(Graphics& g) {
         g.drawText("Arrangement", top.reduced(12, 0), Justification::centredLeft);
     }
     for (const auto& strip : strips) {
-        if (g.clipRegionIntersects(strip.bounds)) {
+        if (strip.bounds.intersects(trackViewport()) && g.clipRegionIntersects(strip.bounds)) {
             paintStrip(g, strip);
         }
     }
@@ -199,8 +198,6 @@ void Workspace::paintTimeline(Graphics& g) {
         g.setColour(palette.focus.withAlpha(0.95f));
         g.drawRoundedRectangle(box, 7.f, 2.5f);
     }
-    g.setColour(palette.text);
-    Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) header, (float) timeline.getBottom(), 15.f);
 }
 
 namespace {
@@ -248,7 +245,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
         cursor = MouseCursor::PointingHandCursor;
     } else if (mixer.contains(event.getPosition())) {
         target = mixerControlAt(event.getPosition(), hint, cursor);
-    } else if (timeline.contains(event.getPosition()) && event.x < laneStart() && event.y >= header + ruler) {
+    } else if (timeline.contains(event.getPosition()) && event.x < laneStart() && event.y >= masterLane.getBottom()) {
         const int index = rowAt(event.y);
         if (index >= 0 && rows[index].controller < 0) {
             const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
@@ -277,7 +274,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
                 cursor = MouseCursor::PointingHandCursor;
             }
         }
-    } else if (timeline.contains(event.getPosition()) && event.y >= header + ruler) {
+    } else if (timeline.contains(event.getPosition()) && event.y >= masterLane.getBottom()) {
         const int index = rowAt(event.y);
         if (index >= 0 && nextClipBounds(index).contains(event.getPosition())) {
             target = nextClipBounds(index);
@@ -670,7 +667,7 @@ void Workspace::finishDrag() {
 }
 
 void Workspace::mouseDoubleClick(const MouseEvent& e) {
-    if (e.x < laneStart() || !timeline.contains(e.getPosition()) || e.y < header + ruler) {
+    if (e.x < laneStart() || !timeline.contains(e.getPosition()) || e.y < masterLane.getBottom()) {
         return;
     }
     const int index = rowAt(e.y);

@@ -145,6 +145,7 @@ private:
     Area spectrumBounds(int index) const;
     Area clipRow(int index) const;
     void updateSpectra();
+    Area trackViewport() const { return timeline.withTop(masterLane.getBottom()); }
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;

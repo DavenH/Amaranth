@@ -75,14 +75,14 @@ void Workspace::paintMaster(Graphics& g) {
     auto it = spectra.find("master");
     const auto controls = masterLane.withWidth(laneStart());
     if (g.clipRegionIntersects(controls)) {
-        g.setColour(palette.surface.interpolatedWith(palette.master, 0.07f));
+        g.setColour(palette.surface.interpolatedWith(palette.master, 0.25f));
         g.fillRect(controls);
         paintTexture(g, controls);
-        g.setColour(palette.text);
-        g.fillRect(masterLane.withWidth(4));
+        g.setColour(palette.master);
+        g.fillRect(masterLane.withWidth(5));
         g.setFont(FontOptions(14.f, Font::bold));
         g.drawText("Master", controls.withTrimmedLeft(11), Justification::centredLeft);
-        paintSpectrumButton(g, masterButton(), it != spectra.end(), palette.text);
+        paintSpectrumButton(g, masterButton(), it != spectra.end(), palette.master);
         if (!strips.empty() && g.clipRegionIntersects(strips.back().bounds)) {
             paintStrip(g, strips.back());
         }

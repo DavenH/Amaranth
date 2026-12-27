@@ -380,11 +380,11 @@ TEST_CASE_METHOD(Fixture, "Header tips follow each name and identical neighbouri
         REQUIRE(tip->getBottom() <= point.y);
         return view.getTooltip();
     };
-    REQUIRE(hover({ 20.f, 108.f }) == "Pulse");
-    REQUIRE(hover({ 20.f, 131.f }) == "Step");
-    REQUIRE(hover({ 173.f, 120.f }) == "Add an effect");
+    REQUIRE(hover({ 20.f, 156.f }) == "Pulse");
+    REQUIRE(hover({ 20.f, 179.f }) == "Step");
+    REQUIRE(hover({ 173.f, 168.f }) == "Add an effect");
     const auto first = tip->getBounds();
-    REQUIRE(hover({ 184.f, 120.f }) == "Add an effect");
+    REQUIRE(hover({ 184.f, 168.f }) == "Add an effect");
     REQUIRE(tip->getX() > first.getX());
     REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
 }
@@ -416,12 +416,12 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
     };
     const auto revision = session.revision();
-    const auto down = event({ 201.f, 252.f });
+    const auto down = event({ 201.f, 300.f });
     view.mouseMove(down);
     REQUIRE(view.getTooltip() == "Bypass Delay");
     view.mouseDown(down);
     REQUIRE(view.getTooltip().isEmpty());
-    const auto outside = down.withNewPosition(Point<float> { 268.f, 185.f });
+    const auto outside = down.withNewPosition(Point<float> { 268.f, 233.f });
     view.mouseDrag(outside);
     view.mouseUp(outside);
     REQUIRE(session.revision() == revision);
@@ -431,7 +431,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     view.mouseUp(down);
     REQUIRE(session.revision() == revision);
     view.mouseDown(down);
-    const auto drop = down.withNewPosition(Point<float> { 268.f, 252.f });
+    const auto drop = down.withNewPosition(Point<float> { 268.f, 300.f });
     view.mouseDrag(drop);
     REQUIRE(session.revision() == revision);
     view.mouseUp(drop);
@@ -609,13 +609,13 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
     Workspace window(session);
     window.setSize(1392, 640);
-    const Point<float> button(92.f, 110.f);
+    const Point<float> button(92.f, 158.f);
     const auto now = Time::getCurrentTime();
     MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
     window.mouseDown(click);
     window.mouseUp(click);
-    const Rectangle<int> strip(366, 124, 42, 72);
+    const Rectangle<int> strip(366, 172, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
     auto scroll = [&](float points) {
         MouseWheelDetails wheel {};
@@ -625,7 +625,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
         MessageManager::getInstance()->runDispatchLoopUntil(60);
     };
     scroll(-48.f);
-    window.mouseMove(click.withNewPosition(Point<float>(25.f, 94.f)));
+    window.mouseMove(click.withNewPosition(Point<float>(25.f, 142.f)));
     REQUIRE(window.getTooltip() == "Channel 1");
 
     // The note starts after more audio than the queue can hold without a consumer.
@@ -665,7 +665,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     }
     Workspace window(manual);
     window.setSize(1336, 780);
-    const Point<float> start(382, 110);
+    const Point<float> start(382, 158);
     const auto now = Time::getCurrentTime();
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);
