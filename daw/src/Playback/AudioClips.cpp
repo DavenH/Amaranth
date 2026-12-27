@@ -64,11 +64,8 @@ void AudioClips::mix(AudioBuffer<float>& output, int begin, int end) const {
     const auto first = jmax(clock.sample, span.start);
     const auto last = jmin(until, span.end);
     if (last > first) {
-        for (int channel = 0; channel < 2; ++channel) {
-            const int source = jmin(channel, span.audio->getNumChannels() - 1);
-            output.addFrom(channel, (int) (first - clock.sample), *span.audio, source,
-                    span.offset + (int) (first - span.start), (int) (last - first), span.gain);
-        }
+        mixSamples(output, (int) (first - clock.sample), *span.audio,
+                span.offset + (int) (first - span.start), (int) (last - first), span.gain);
     }
     mix(output, mid + 1, end);
 }

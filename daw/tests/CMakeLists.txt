@@ -7,6 +7,7 @@ add_executable(AmaranthDaw_tests
     TestAutomationPerformance.cpp
     TestPluginHost.cpp
     TestWorkspace.cpp
+    ../src/Playback/SampleAudition.cpp
     ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
     ../src/Playback/Nodes.cpp

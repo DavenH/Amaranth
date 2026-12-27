@@ -77,6 +77,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
     live->process(view);
+    audition.mix(view, outputRate);
 }
 
 void Session::reload() {
@@ -176,6 +177,7 @@ var Session::files(const var& command) {
             throw read.getErrorMessage();
         }
     }
+    audition.stop();
     live->seek(0, false);
     root = next;
     if (fileChanged) {

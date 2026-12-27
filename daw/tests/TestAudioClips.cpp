@@ -55,6 +55,35 @@ struct AudioFixture {
     }
 };
 
+TEST_CASE_METHOD(AudioFixture, "Sample audition stays independent of transport, project and export", "[daw][browser]") {
+    write(1);
+    auto asset = AudioAsset::read(source.getFile());
+    REQUIRE(asset);
+    const auto version = session.revision();
+    AudioBuffer<float> output(2, 32);
+    auto& device = static_cast<AudioSource&>(session);
+    session.audition.setGain(0.f);
+    session.audition.start(asset->samples, 48000., { 11992, 12012 });
+    device.getNextAudioBlock({ &output, 0, 16 });
+    REQUIRE(output.getSample(0, 7) == 0.125f);
+    REQUIRE(output.getSample(1, 8) == 0.25f);
+    REQUIRE(session.audition.position() == 12008);
+    session.audio().process(output);
+    REQUIRE(output.getMagnitude(0, 32) == 0.f);
+    REQUIRE(session.audition.position() == 12008);
+    device.getNextAudioBlock({ &output, 2, 16 });
+    REQUIRE(output.getSample(1, 5) == 0.25f);
+    REQUIRE(output.getSample(1, 6) == 0.f);
+    REQUIRE(session.audition.position() == -1);
+    session.audition.start(asset->samples, 48000., { 0, 1000 });
+    session.audition.stop();
+    device.getNextAudioBlock({ &output, 0, 32 });
+    REQUIRE(output.getMagnitude(0, 32) == 0.f);
+    REQUIRE(session.revision() == version);
+    REQUIRE_FALSE(session.dirty());
+    REQUIRE(session.audio().position.load() == 0.);
+}
+
 struct Latency {
     using Clock = std::chrono::steady_clock;
     std::vector<double> times;

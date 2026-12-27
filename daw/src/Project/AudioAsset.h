@@ -24,6 +24,8 @@ private:
     std::map<double, std::weak_ptr<const Samples>> converted;
 };
 
+void mixSamples(AudioAsset::Samples& output, int destination, const AudioAsset::Samples& input,
+        int offset, int length, float gain);
 double framesPerBeat(Tree clip, double tempo);
 void setAudioWindow(Tree clip, double tempo, int offset, int frames, juce::UndoManager* undo);
 juce::Result importAudio(Tree track, Tree clip, const juce::var& cmd, juce::UndoManager& undo);

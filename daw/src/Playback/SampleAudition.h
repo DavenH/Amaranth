@@ -1,0 +1,26 @@
+#pragma once
+
+#include "Project/AudioAsset.h"
+
+namespace Daw {
+
+// One independent cue at the device output. The producer retains and
+// releases buffers, even after the callback has reached the end.
+class SampleAudition {
+public:
+    void start(std::shared_ptr<const AudioAsset::Samples> audio, double sampleRate, juce::Range<int> range);
+    void stop();
+    void mix(juce::AudioBuffer<float>& output, double sampleRate);
+    void setGain(float db) { gain = juce::Decibels::decibelsToGain(db); }
+    int position() const { return cursor.load(); }
+
+private:
+    juce::SpinLock lock;
+    std::shared_ptr<const AudioAsset::Samples> samples;
+    double rate = 0.;
+    int end = 0;
+    std::atomic<int> cursor { -1 };
+    std::atomic<float> gain { juce::Decibels::decibelsToGain(-12.f) };
+};
+
+}

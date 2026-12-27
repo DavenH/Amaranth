@@ -41,3 +41,22 @@ Files must fit in memory, with a per-file limit of 10 minutes and 32 million
 frames. The manifest records paths and geometry, so moving a recording
 requires restoring its path. A replacement with identical geometry is
 accepted. See strata-performance.md for the interaction probe.
+
+## Sample browser
+
+Open Samples beside + Track or press B. Replace the lower editor temporarily
+and keep the timeline full width. Use a searchable results list between
+folder scopes and the selected waveform. Keep favorites and the chosen library
+local to the user. Include external recordings already used by the project.
+Use the installed FL Studio Packs folder when available. Do not copy its files.
+
+Use JUCE directory iteration and virtual lists. Index paths in the background.
+Decode only the selection on a separate worker. Superseded work cannot publish
+a stale sound. Reuse AudioAsset and AudioPreview for recordings and density.
+Cycle 2 ReferenceLibrary owns pitch analysis and reference edits specific to
+Cycle. Strata needs a filesystem index and its existing audio clip loader.
+
+Mix one prepared audition after live graph processing, independently of
+master gain, transport, undo and export. Drop through the same transaction as
+file imports. Support a source range without copying samples. Verify keyboard
+routing, cancellation, folder changes, preview isolation, and exact placement.

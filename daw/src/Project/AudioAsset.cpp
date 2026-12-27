@@ -15,7 +15,14 @@ AudioAsset::Ptr AudioAsset::read(const File& file) {
     AudioFormatManager formats;
     formats.registerFormat(new WavAudioFormat(), true);
     formats.registerFormat(new AiffAudioFormat(), false);
-    std::unique_ptr<AudioFormatReader> reader(formats.createReaderFor(file));
+    // Some sample libraries use WAV filenames for native Ogg or FLAC streams.
+  #if JUCE_USE_OGGVORBIS
+    formats.registerFormat(new OggVorbisAudioFormat(), false);
+  #endif
+  #if JUCE_USE_FLAC
+    formats.registerFormat(new FlacAudioFormat(), false);
+  #endif
+    std::unique_ptr<AudioFormatReader> reader(formats.createReaderFor(file.createInputStream()));
     if (!reader || reader->numChannels < 1 || reader->numChannels > 2
             || !(reader->sampleRate >= 8000 && reader->sampleRate <= 192000)
             || reader->lengthInSamples < 1 || reader->lengthInSamples > 32000000
@@ -36,7 +43,7 @@ AudioAsset::Ptr AudioAsset::read(const File& file) {
     return asset;
 }
 
-// Message thread only. Schedules retain the prepared rate for as long as it is audible.
+// Prepare on the asset owner thread before publication. Schedules retain the prepared rate for as long as it is audible.
 std::shared_ptr<const AudioAsset::Samples> AudioAsset::atRate(double hz) {
     if (hz == rate) {
         return samples;
@@ -78,6 +85,14 @@ void AudioAsset::restore(Tree project) {
                 clip.setProperty("decodedAudio", var(asset.get()), nullptr);
             }
         }
+    }
+}
+
+void mixSamples(AudioAsset::Samples& output, int destination, const AudioAsset::Samples& input,
+        int offset, int length, float gain) {
+    for (int channel = 0; channel < 2; ++channel) {
+        const int source = jmin(channel, input.getNumChannels() - 1);
+        output.addFrom(channel, destination, input, source, offset, length, gain);
     }
 }
 
