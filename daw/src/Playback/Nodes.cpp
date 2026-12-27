@@ -6,13 +6,20 @@ namespace Daw {
 using namespace juce;
 using namespace Amaranth;
 
-void ChannelRevision::audioProcessorParameterChangeGestureEnd(AudioProcessor*, int) {
+void ChannelRevision::advance() {
     ++value;
+    if (downstream) {
+        ++*downstream;
+    }
+}
+
+void ChannelRevision::audioProcessorParameterChangeGestureEnd(AudioProcessor*, int) {
+    advance();
 }
 
 void ChannelRevision::audioProcessorChanged(AudioProcessor*, const ChangeDetails& details) {
     if (details.programChanged || details.nonParameterStateChanged) {
-        ++value;
+        advance();
     }
 }
 
@@ -26,7 +33,7 @@ void Level::set(Tree track, bool silenced) {
     muted = silenced || (bool) track["mute"];
     setMix(track["gain"], track["pan"]);
     if (muted != wasMuted) {
-        ++revision.value;
+        revision.advance();
     }
 }
 

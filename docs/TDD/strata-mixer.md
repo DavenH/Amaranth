@@ -1,0 +1,18 @@
+# Strata arrangement and mixer
+
+Replace vertical strip paging with one horizontal strip per visible audio row.
+Use the arrangement's row geometry for clips, spectra, CC readouts and hit testing.
+Reserve a pinned master below it. Reuse SpectrumLane and the live Level clock
+for post-master history. Keep the offline graph free of spectrum capture.
+The common transport clock, tempo and revision rules apply to all taps.
+
+Compact and expanded strips share five insert cells, bypass, editor, add and
+remove actions. The expanded mixer uses half the workspace. A drag previews
+a destination locally and dispatches one undoable edit on release. Existing
+long chains stay accessible. Gain previews use the existing engine path.
+Controller rows reuse AutomationLane interpolation and own no audio controls.
+
+Use Fold and Mesa in the arrangement and an opt-in shared MIDI editor palette.
+Keep other editor clients unchanged. Preserve readable selection and omit
+labels where notes are too small. Verify both themes, row boundaries, gain,
+effect order and undo, spectrum toggles and the existing DAW test suite.

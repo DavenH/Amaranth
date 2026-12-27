@@ -93,7 +93,7 @@ void Engine::stereo(Node from, Node to) {
 }
 
 Engine::Node Engine::inserts(Tree track, Node from) {
-    const bool liveTrack = !offline && track.hasType("track");
+    const bool liveTrack = !offline;
     auto level = std::make_unique<Level>(liveTrack ? &clock : nullptr);
     levels[track["id"]] = level.get();
     for (auto slot : track) {
@@ -140,6 +140,15 @@ void Engine::connect(Tree root) {
         stereo(inserts(track, instrument), sum);
     }
     stereo(inserts(find(root, "master"), sum), output);
+    // All levels and listeners live through graph teardown. A changed source
+    // invalidates the corresponding history on the summed output too.
+    if (!offline) {
+        for (auto& [id, level] : levels) {
+            if (id != "master") {
+                level->revision.downstream = &levels.at("master")->revision.value;
+            }
+        }
+    }
     graph.prepareToPlay(rate, block);
     graph.rebuild();
 }
@@ -182,7 +191,7 @@ uint64 Engine::channelRevision(const String& id) const {
 
 void Engine::programChanged(const String& slot) {
     if (auto it = pluginRevisions.find(slot); it != pluginRevisions.end()) {
-        ++it->second->value;
+        it->second->advance();
     }
 }
 
@@ -244,7 +253,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
         for (const auto& [id, track] : changes->tracks) {
             update(track.node, track.sequence, track.controllersOnly);
             if ((track.sequence || track.mix) && levels.count(id)) {
-                ++levels.at(id)->revision.value;
+                levels.at(id)->revision.advance();
             }
         }
         if (changes->solo) {

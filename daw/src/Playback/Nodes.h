@@ -39,7 +39,9 @@ public:
     void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override;
     void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override;
 
+    void advance();
     std::atomic<juce::uint64> value { 0 };
+    std::atomic<juce::uint64>* downstream = nullptr;
 };
 
 class Level final : public InternalNode {

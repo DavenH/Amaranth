@@ -22,6 +22,33 @@ static String identity(const var& command, const Identifier& key) {
     return command.getProperty(key, Uuid().toString()).toString();
 }
 
+static Result placeEffect(Tree track, Tree slot, int target, UndoManager& undo) {
+    auto slots = effectSlots(track);
+    const auto source = std::find(slots.begin(), slots.end(), slot) - slots.begin();
+    if (target < 0 || target >= jmax(5, (int) slots.size()) || source == (int) slots.size()) {
+        return Result::fail("Invalid insert position");
+    }
+    slots.resize(jmax(size_t(5), slots.size()));
+    if (slots[target].isValid()) {
+        slots.erase(slots.begin() + source);
+        slots.insert(slots.begin() + target, slot);
+    } else {
+        std::swap(slots[source], slots[target]);
+    }
+    int before = track.getNumChildren();
+    for (int i = (int) slots.size() - 1; i >= 0; --i) {
+        if (slots[i].isValid()) {
+            slots[i].setProperty("insertIndex", i, &undo);
+            if (i > target) {
+                before = track.indexOf(slots[i]);
+            }
+        }
+    }
+    const int from = track.indexOf(slot);
+    track.moveChild(from, before - (from < before ? 1 : 0), &undo);
+    return Result::ok();
+}
+
 static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
     const bool synth = action(cmd) == "loadInstrument";
     auto type = catalog.plugins.getTypeForIdentifierString(cmd["plugin"].toString());
@@ -42,6 +69,9 @@ static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
             { "plugin", type->createIdentifierString() }, { "description", type->createXml()->toString() } });
     track.appendChild(slot, &undo);
     changes.topology = true;
+    if (!synth && cmd.hasProperty("insertIndex")) {
+        return placeEffect(track, slot, cmd["insertIndex"], undo);
+    }
     return Result::ok();
 }
 
@@ -322,9 +352,18 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
             changes.topology = true;
             if (op == "removeEffect") {
                 track.removeChild(slot, &undo);
+            } else if (cmd.hasProperty("insertIndex")) {
+                return placeEffect(track, slot, cmd["insertIndex"], undo);
             } else {
                 auto before = find(track, cmd["before"]);
-                track.moveChild(track.indexOf(slot), track.indexOf(before), &undo);
+                const int from = track.indexOf(slot);
+                const int to = track.indexOf(before);
+                track.moveChild(from, to > from ? to - 1 : to, &undo);
+                for (auto child : track) {
+                    if (child.hasType("effect")) {
+                        child.removeProperty("insertIndex", &undo);
+                    }
+                }
             }
         }
         return Result::ok();

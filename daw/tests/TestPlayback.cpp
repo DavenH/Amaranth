@@ -168,10 +168,36 @@ var note(double beat, double duration) {
     return object({ { "beat", beat }, { "duration", duration }, { "pitch", 48 } });
 }
 
+TEST_CASE_METHOD(Fixture, "Effect drops preserve sparse positions, signal order and undo", "[daw][mix]") {
+    const auto lane = track("a", {});
+    const auto first = append(lane, "Delay");
+    const auto second = append(lane, "Filter");
+    const auto third = append(lane, "EQ");
+    UndoManager undo;
+    EditResult changes;
+    auto move = [&](Tree slot, int index) {
+        undo.beginNewTransaction();
+        auto cmd = object({ { "type", "moveEffect" }, { "trackId", "a" },
+                { "slotId", slot["id"] }, { "insertIndex", index } });
+        REQUIRE(edit(project, cmd, undo, catalog, changes).wasOk());
+        REQUIRE(changes.topology);
+    };
+    move(first, 2);
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { second, third, first });
+    move(second, 4);
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { {}, third, first, {}, second });
+    REQUIRE(lane.indexOf(first) < lane.indexOf(second));
+    REQUIRE(undo.undo());
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { second, third, first });
+    REQUIRE(undo.undo());
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { first, second, third });
+}
+
 TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
     auto a = track("a", { note(0., 1.) });
     track("b", { note(0., 1.) });
     load();
+    SpectrumLane master(*engine, "master", 120.);
     SpectrumLane first(*engine, "a", 120.);
     SpectrumLane second(*engine, "b", 120.);
     constexpr double pixel = 1024. / 24000.;
@@ -185,6 +211,8 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
         return result;
     };
     process(8192);
+    const int mixed = opacity(master, 0);
+    REQUIRE(mixed > 0);
     {
         ProjectChanges edit(project);
         a.setProperty("pan", 0.25, nullptr);
@@ -193,6 +221,7 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
     const int fresh = opacity(second, 0);
     REQUIRE(fresh > 0);
     const int stale = opacity(first, 0);
+    REQUIRE(opacity(master, 0) < mixed / 2);
     REQUIRE(stale > 0);
     REQUIRE(stale < fresh / 2);
     first.releaseImage();

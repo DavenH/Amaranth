@@ -182,6 +182,22 @@ static Result validateHeader(Tree project) {
     return Result::ok();
 }
 
+// Child order is signal order. Older sessions have densely packed inserts.
+// Never allocate a sparse array based solely on an imported property.
+std::vector<Tree> effectSlots(Tree track) {
+    std::vector<Tree> result;
+    for (auto child : track) {
+        if (child.hasType("effect")) {
+            const int index = child.getProperty("insertIndex", -1);
+            if (index > (int) result.size() && index < track.getNumChildren() + 5) {
+                result.resize((size_t) index);
+            }
+            result.push_back(child);
+        }
+    }
+    return result;
+}
+
 static bool validTrack(Tree track) {
     return (track.hasType("track") || track.hasType("master"))
             && track.hasType("master") == (track["id"].toString() == "master")
