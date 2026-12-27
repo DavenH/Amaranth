@@ -10,6 +10,9 @@ namespace Amaranth {
 
 class SignalHistory {
 public:
+    // Timed columns wait for their pass. Earlier loop passes finish, while a
+    // seek abandons any queued data before firstPass. Untimed writes are immediate.
+    void present(juce::uint64 firstPass, juce::uint64 pass, juce::int64 sample);
     void setCurrentRevision(juce::uint64 revision);
     void releaseImage();
     void setLightBackground(bool light);
@@ -23,13 +26,13 @@ protected:
     struct Column {
         juce::int64 start;
         juce::int64 end;
-        juce::uint64 revision;
+        juce::uint64 revision, pass;
         std::vector<juce::uint16> levels;
         // Only waveform columns retain geometry. Replaying an interval can trim either edge.
         juce::int64 sourceStart;
         std::vector<juce::uint8> traces;
     };
-    Column& append(juce::int64 end, juce::uint64 revision);
+    Column& append(juce::int64 end, juce::uint64 revision, juce::uint64 pass);
 
 private:
     using Columns = std::list<Column>;
@@ -38,6 +41,7 @@ private:
     void accumulate(const Column& column, double left, double right);
     void blendHeat(Timeline::const_iterator first, double centre);
 
+    void commit(juce::int64 end);
     void trimOverlap(juce::int64 start, juce::int64 end);
     void invalidate(juce::int64 start, juce::int64 end);
     void render(juce::Rectangle<int> area);
@@ -49,7 +53,7 @@ private:
     const int hop;
     const int centreOffset;
     // Keep write order independent of time order so a seek never evicts an entire pass.
-    Columns written;
+    Columns pending, written;
     Timeline timeline;
     juce::RectangleList<int> dirty;
     std::vector<juce::uint16> peak;
@@ -72,7 +76,7 @@ public:
     SpectrumHistory(const StreamingStft& stream, double sampleRate, Settings settings);
 
     // A transport reset invalidates FFT overlap, but previously heard intervals remain valid.
-    void write(juce::int64 end, Buffer<float> power, juce::uint64 revision = 0);
+    void write(juce::int64 end, Buffer<float> power, juce::uint64 revision = 0, juce::uint64 pass = 0);
 
 private:
     const Settings settings;

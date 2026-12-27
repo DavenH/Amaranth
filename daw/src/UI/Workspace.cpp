@@ -201,7 +201,7 @@ void Workspace::Preview::refresh(Tree clip, double bpm) {
 }
 
 void Workspace::handleAsyncUpdate() {
-    displayBeat = session.audibleBeat();
+    displayPosition = session.audiblePosition();
     const auto root = session.project();
     if (displayedProject != root) {
         signals.clear();
@@ -348,7 +348,7 @@ void Workspace::bindRoll(Tree clip) {
     auto audition = [this, track](int pitch, int, bool down) {
         send(object({ { "type", "audition" }, { "trackId", track }, { "pitch", down ? pitch : -1 } }));
     };
-    const double cursor = (displayBeat - (double) clip["startBeat"]) * 60 / boundTempo;
+    const double cursor = (displayPosition.beat - (double) clip["startBeat"]) * 60 / boundTempo;
     auto seek = [this, clip](double seconds) {
         send(object({ { "type", "seek" }, { "beat", (double) clip["startBeat"] + seconds * boundTempo / 60 } }));
     };
@@ -498,7 +498,7 @@ void Workspace::paint(Graphics& g) {
         g.setColour(palette.surface);
         g.fillRect(0, 0, getWidth(), header);
         paintBrand(g);
-        const int steps = (int) (displayBeat * 4);
+        const int steps = (int) (displayPosition.beat * 4);
         const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
         g.setColour(palette.insetBackground);
         g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
@@ -518,9 +518,9 @@ void Workspace::paint(Graphics& g) {
             g.setColour(palette.copper);
             g.fillRect(sampleTarget.withWidth(2));
         }
-        if (displayBeat >= firstBeat) {
+        if (displayPosition.beat >= firstBeat) {
             g.setColour(palette.text);
-            Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) header, (float) timeline.getBottom(), 15.f);
+            Amaranth::PlaybackCursor::paint(g, playheadX(displayPosition.beat), (float) header, (float) timeline.getBottom(), 15.f);
         }
     }
     g.setColour(palette.surface);
@@ -624,7 +624,6 @@ void Workspace::timerCallback() {
 }
 
 void Workspace::updateTransport() {
-    updateSignals();
     auto& audio = session.audio();
     const bool playing = audio.playing;
     play.show(session.playRequested() ? Icon::Pause : Icon::Play);
@@ -636,7 +635,7 @@ void Workspace::updateTransport() {
     }
     // Keep detached editors and displays without frame callbacks up to date.
     if (!playing || Time::getMillisecondCounter() - lastFrameMs > 80) {
-        updatePlayhead(session.audibleBeat());
+        updatePlayhead(session.audiblePosition());
     }
     if (!recorder.preview().empty()) {
         repaint(timeline);
@@ -657,21 +656,23 @@ void Workspace::displayFrame(double seconds) {
     }
     lastDisplayTime = seconds;
     lastFrameMs = Time::getMillisecondCounter();
-    updatePlayhead(session.audibleBeat(seconds));
+    updatePlayhead(session.audiblePosition(seconds));
 }
 
-void Workspace::updatePlayhead(double beat) {
-    if ((int) (displayBeat * 4) != (int) (beat * 4)) {
+void Workspace::updatePlayhead(OutputClock::Position position) {
+    const double beat = position.beat;
+    if ((int) (displayPosition.beat * 4) != (int) (beat * 4)) {
         repaint(loop.getRight() + 14, 0, 130, header);
     }
-    if (!timeline.isEmpty() && beat != displayBeat) {
-        for (auto x : { playheadX(displayBeat), playheadX(beat) }) {
+    if (!timeline.isEmpty() && beat != displayPosition.beat) {
+        for (auto x : { playheadX(displayPosition.beat), playheadX(beat) }) {
             if (x >= laneStart()) {
                 repaint(timeline.getIntersection(Amaranth::PlaybackCursor::bounds(x, timeline.getHeight()).withY(header)));
             }
         }
     }
-    displayBeat = beat;
+    displayPosition = position;
+    updateSignals();
     if (roll) {
         roll->setPlaybackPosition((beat - (double) boundClip["startBeat"]) * 60 / boundTempo);
     }

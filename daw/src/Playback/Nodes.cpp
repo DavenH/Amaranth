@@ -52,7 +52,7 @@ void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
         peak[ch] = buffer.getMagnitude(ch, 0, buffer.getNumSamples());
     }
     if (spectrum && clock && clock->playing) {
-        spectrum->push(buffer, clock->sample, clock->reset, revision.value.load());
+        spectrum->push(buffer, clock->sample, clock->reset, revision.value.load(), clock->outputPass);
     }
 }
 

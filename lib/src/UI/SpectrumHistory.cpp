@@ -125,8 +125,14 @@ SpectrumHistory::SpectrumHistory(const StreamingStft& stream, double rate, Setti
 void SignalHistory::trimOverlap(int64 start, int64 end) {
     auto it = timeline.lower_bound(start);
     if (it != timeline.begin()) {
-        auto& left = *std::prev(it)->second;
-        left.end = jmin(left.end, start);
+        auto left = std::prev(it)->second;
+        // A partial replay can lie entirely inside a previously heard hop.
+        if (left->end > end) {
+            auto right = written.insert(std::next(left), *left);
+            right->start = end;
+            timeline.emplace(end, right);
+        }
+        left->end = jmin(left->end, start);
     }
     // Every existing interval is at most one hop long. Only the two edges can survive.
     while (it != timeline.end() && it->first < end) {
@@ -151,20 +157,61 @@ void SignalHistory::setCurrentRevision(uint64 revision) {
     }
 }
 
-SignalHistory::Column& SignalHistory::append(int64 end, uint64 revision) {
+SignalHistory::Column& SignalHistory::append(int64 end, uint64 revision, uint64 pass) {
     end -= centreOffset;
     const int64 start = end - hop;
+    if (!pass) {
+        pending.clear();
+    } else if ((int) pending.size() == capacity) {
+        pending.pop_front();
+    }
+    pending.push_back({ start, end, revision, pass, std::vector<uint16>(rows), start, {} });
+    if (pass == 0) {
+        commit(end);
+        return written.back();
+    }
+    return pending.back();
+}
+
+void SignalHistory::commit(int64 end) {
+    const int64 start = pending.front().start;
     trimOverlap(start, end);
-    if ((int) written.size() == capacity) {
+    while ((int) written.size() >= capacity) {
         const auto& oldest = written.front();
         invalidate(oldest.start, oldest.end);
         timeline.erase(oldest.start);
         written.pop_front();
     }
-    written.push_back({ start, end, revision, std::vector<uint16>(rows), start, {} });
+    written.splice(written.end(), pending, pending.begin());
+    written.back().end = end;
     timeline.emplace(start, std::prev(written.end()));
     invalidate(start, end);
-    return written.back();
+}
+
+void SignalHistory::present(uint64 firstPass, uint64 pass, int64 sample) {
+    // Only the most recently published hop can be partially audible.
+    if (!written.empty()) {
+        auto& last = written.back();
+        if (last.pass && last.pass >= firstPass && last.pass <= pass) {
+            const int64 end = last.sourceStart + hop;
+            const int64 limit = last.pass == pass ? jmin(end, sample) : end;
+            if (limit > last.end) {
+                trimOverlap(last.end, limit);
+                invalidate(last.end, limit);
+                last.end = limit;
+            }
+        }
+    }
+    while (!pending.empty()) {
+        const auto& next = pending.front();
+        if (next.pass < firstPass) {
+            pending.pop_front();
+        } else if (next.pass > pass || (next.pass == pass && sample <= next.start)) {
+            break;
+        } else {
+            commit(next.pass == pass ? jmin(next.end, sample) : next.end);
+        }
+    }
 }
 
 WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns) :
@@ -176,7 +223,7 @@ WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int co
 }
 
 void WaveformHistory::write(int64 end, StreamingStft& stream) {
-    auto& column = append(end, stream.revision());
+    auto& column = append(end, stream.revision(), stream.pass());
     density.clear();
     for (int ch = 0; ch < 2; ++ch) {
         auto samples = stream.centreHop(ch);
@@ -200,8 +247,8 @@ void WaveformHistory::write(int64 end, StreamingStft& stream) {
     }
 }
 
-void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision) {
-    auto& column = append(end, revision).levels;
+void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision, uint64 pass) {
+    auto& column = append(end, revision, pass).levels;
     for (int y = 0; y < settings.rows; ++y) {
         const auto band = bands[y];
         levels[y] = power.section(band.getStart(), band.getLength()).max();

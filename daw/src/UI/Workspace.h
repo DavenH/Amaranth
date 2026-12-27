@@ -66,7 +66,7 @@ private:
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void updateTransport();
-    void updatePlayhead(double beat);
+    void updatePlayhead(OutputClock::Position position);
     void displayFrame(double seconds);
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
@@ -185,7 +185,7 @@ private:
     juce::String scan;
     juce::StringArray activity;
     juce::uint32 expires = 0;
-    double displayBeat = 0.;
+    OutputClock::Position displayPosition;
     double lastDisplayTime = 0.;
     juce::VBlankAttachment display;
     juce::uint32 lastFrameMs = 0;

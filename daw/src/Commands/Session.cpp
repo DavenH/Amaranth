@@ -70,11 +70,11 @@ String Session::configureOutput(const AudioDeviceManager::AudioDeviceSetup& setu
     return {};
 }
 
-double Session::audibleBeat(double frameSeconds) const {
+OutputClock::Position Session::audiblePosition(double frameSeconds) const {
     const double now = Time::getMillisecondCounterHiRes() * 0.001;
     // Some display backends use a different epoch from the audio clock.
     const double display = std::abs(frameSeconds - now) < 0.05 ? frameSeconds : now;
-    return live->outputClock.at(display - displayDelayMs * 0.001, live->position.load());
+    return live->outputClock.positionAt(display - displayDelayMs * 0.001, live->position.load());
 }
 
 void Session::prepareToPlay(int size, double rate) {
@@ -107,7 +107,7 @@ void Session::matchOutput() {
         size = outputBlock;
     }
     // The callback stays silent while plugins prepare, without holding the device lock.
-    live->outputClock.reset();
+    live->outputClock.reset(live->transportPass.load());
     live->prepareOutput(root, rate, size);
     const SpinLock::ScopedLockType guard(lock);
     outputReady = rate == outputRate && size == outputBlock;

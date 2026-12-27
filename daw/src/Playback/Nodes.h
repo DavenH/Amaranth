@@ -66,6 +66,7 @@ struct Timeline {
     int frames {};
     bool playing {};
     bool reset {};
+    juce::uint64 outputPass {};
 };
 
 class SequenceNode final : public InternalNode {

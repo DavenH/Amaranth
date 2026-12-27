@@ -26,12 +26,13 @@ void OutputPlayer::audioDeviceIOCallbackWithContext(const float* const* inputs, 
     AudioSourcePlayer::audioDeviceIOCallbackWithContext(inputs, numInputs, outputs, numOutputs, frames, context);
 }
 
-void OutputClock::reset() {
+void OutputClock::reset(uint64 pass) {
     const SpinLock::ScopedLockType guard(lock);
     count = 0;
+    firstPass = pass;
 }
 
-void OutputClock::publish(double time, double beat, double duration, double bpm) {
+void OutputClock::publish(double time, double beat, double duration, double bpm, uint64 pass) {
     const SpinLock::ScopedTryLockType guard(lock);
     if (!guard.isLocked()) {
         return;
@@ -39,13 +40,13 @@ void OutputClock::publish(double time, double beat, double duration, double bpm)
     if (count && time < history[(count - 1) % history.size()].time) {
         count = 0;
     }
-    history[count++ % history.size()] = { time, beat, duration, bpm / 60. };
+    history[count++ % history.size()] = { time, beat, duration, bpm / 60., pass };
 }
 
-double OutputClock::at(double time, double fallback) const {
+OutputClock::Position OutputClock::positionAt(double time, double fallback) const {
     const SpinLock::ScopedLockType guard(lock);
     if (!count) {
-        return fallback;
+        return { fallback, firstPass, firstPass };
     }
     size_t first = count - jmin(count, history.size());
     size_t end = count;
@@ -58,7 +59,8 @@ double OutputClock::at(double time, double fallback) const {
         }
     }
     const auto& segment = history[first % history.size()];
-    return segment.beat + jlimit(0., segment.duration, time - segment.time) * segment.beatsPerSecond;
+    const auto elapsed = jlimit(0., segment.duration, time - segment.time);
+    return { segment.beat + elapsed * segment.beatsPerSecond, segment.pass, firstPass };
 }
 
 }

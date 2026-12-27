@@ -161,7 +161,7 @@ void Workspace::updateMixer() {
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
         auto& lane = rows[i];
         if (lane.values) {
-            const int value = lane.values->valueAt(displayBeat * 60. / lane.tempo);
+            const int value = lane.values->valueAt(displayPosition.beat * 60. / lane.tempo);
             if (value != lane.value) {
                 lane.value = value;
                 repaint(mixer.withY(trackBounds(i).getY()).withHeight(lane.height));

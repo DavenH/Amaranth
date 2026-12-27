@@ -459,7 +459,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
 void Workspace::scrub(int x) {
     const auto beat = beatAt(jlimit(laneStart(), timeline.getRight(), x));
     send(object({ { "type", "seek" }, { "beat", beat } }));
-    updatePlayhead(session.audio().position);
+    updatePlayhead(session.audiblePosition());
     updateMixer();
 }
 

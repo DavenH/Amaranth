@@ -218,6 +218,59 @@ TEST_CASE_METHOD(Fixture, "Waveform pixels follow the display scale and invalida
     REQUIRE(lane.rasterize(0., pixel, 16).isEmpty());
 }
 
+TEST_CASE_METHOD(Fixture, "Live signal history reveals only the audible part of each pass", "[daw][spectrum]") {
+    track("a", { note(0., 2.) });
+    project.setProperty("loop", true, nullptr);
+    project.setProperty("loopEnd", 0.5, nullptr);
+    load(48000, 256);
+    SpectrumLane master(*engine, "master", 120.);
+    SpectrumLane channel(*engine, "a", 120.);
+    master.setView(SignalMode::Waveform, false);
+    channel.setView(SignalMode::Spectrum, false);
+
+    auto advance = [&](int frames) {
+        const auto position = engine->outputClock.positionAt(10. + frames / 48000., engine->position);
+        master.update(position);
+        channel.update(position);
+    };
+    auto visible = [](SpectrumLane& lane, int sample) {
+        const auto& image = lane.image(0., 16. / 24000., 800);
+        for (int y = 0; y < image.getHeight(); ++y) {
+            if (image.getPixelAt(sample / 16, y).getAlpha() != 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // Queue the next loop while the first pass is still waiting for output.
+    engine->seek(0.25, true);
+    AudioBuffer<float> block(2, 12000);
+    engine->process(block, 10.);
+    advance(-1);
+    REQUIRE_FALSE(visible(master, 6000));
+    advance(512);
+    for (auto* lane : { &master, &channel }) {
+        REQUIRE(visible(*lane, 6496));
+        REQUIRE_FALSE(visible(*lane, 6512));
+        REQUIRE_FALSE(visible(*lane, 0));
+    }
+    master.releaseImage();
+    advance(800);
+    REQUIRE(visible(master, 6784));
+    REQUIRE_FALSE(visible(master, 6800));
+    advance(6256);
+    REQUIRE(visible(master, 9008));
+    REQUIRE(visible(master, 240));
+    REQUIRE_FALSE(visible(master, 256));
+    engine->seek(0.45, false);
+    advance(12000);
+    REQUIRE(visible(master, 240));
+    REQUIRE_FALSE(visible(master, 256));
+    REQUIRE_FALSE(visible(master, 2048));
+    REQUIRE(visible(master, 9008));
+}
+
 TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
     auto a = track("a", { note(0., 1.) });
     track("b", { note(0., 1.) });
