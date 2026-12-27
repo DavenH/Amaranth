@@ -662,6 +662,18 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
     }
 }
 
+void toggleLane(Workspace& window, String name) {
+    for (auto* child : window.getChildren()) {
+        if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == name) {
+            REQUIRE(button->isVisible());
+            button->triggerClick();
+            MessageManager::getInstance()->runDispatchLoopUntil(90);
+            return;
+        }
+    }
+    FAIL("Missing lane toggle");
+}
+
 TEST_CASE("Divider and independent roll lanes return space without editing clips", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -687,25 +699,14 @@ TEST_CASE("Divider and independent roll lanes return space without editing clips
         }
         throw String("Missing roll");
     };
-    auto toggle = [&](String name) {
-        for (auto* child : window.getChildren()) {
-            if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == name) {
-                REQUIRE(button->isVisible());
-                button->triggerClick();
-                MessageManager::getInstance()->runDispatchLoopUntil(90);
-                return;
-            }
-        }
-        FAIL("Missing lane toggle");
-    };
     const int revision = session.revision();
     const auto grid = editor().noteGrid();
     REQUIRE(editor().getWidth() == window.getWidth() - 34);
-    toggle("Show velocity");
+    toggleLane(window, "Show velocity");
     REQUIRE(editor().velocityGrid().isEmpty());
     REQUIRE_FALSE(editor().controlGrid().isEmpty());
     REQUIRE(editor().noteGrid().getHeight() == grid.getHeight() + 52.f);
-    toggle("Show modulation and controllers");
+    toggleLane(window, "Show modulation and controllers");
     REQUIRE(editor().controlGrid().isEmpty());
     REQUIRE(editor().noteGrid().getBottom() == editor().getHeight() - 4);
     auto split = pointer(window, { 1200.f, editor().getY() - 4.f });
@@ -724,10 +725,10 @@ TEST_CASE("Divider and independent roll lanes return space without editing clips
     run(object({ { "type", "selectClip" }, { "clipId", "notes" } }));
     REQUIRE(editor().controlGrid().isEmpty());
     REQUIRE(editor().velocityGrid().isEmpty());
-    toggle("Show velocity");
-    REQUIRE_FALSE(editor().velocityGrid().isEmpty());
+    toggleLane(window, "Show velocity");
+    REQUIRE(editor().velocityGrid().getHeight() == 96.f);
     REQUIRE(editor().controlGrid().isEmpty());
-    toggle("Show modulation and controllers");
+    toggleLane(window, "Show modulation and controllers");
     REQUIRE(editor().noteGrid().getHeight() == grid.getHeight() + 80.f);
     auto reset = pointer(window, drag.position, 0, 2);
     window.mouseDown(reset);
@@ -1459,6 +1460,10 @@ TEST_CASE("A MIDI clip edits its track's automation window without moving hidden
     };
     const auto owner = locate(session.project(), "synth-cc");
     const auto grid = editor().controlGrid(1);
+    run(object({ { "type", "moveClip" }, { "clipId", "midi" }, { "startBeat", 10. } }));
+    REQUIRE(editor().controlGrid().isEmpty());
+    run(object({ { "type", "undo" } }));
+    REQUIRE(editor().controlGrid(1) == grid);
     auto down = pointer(editor(), grid.getCentre());
     editor().mouseDown(down);
     auto drag = down.withNewPosition(grid.getRelativePoint(0.75f, 0.25f));
@@ -1532,9 +1537,16 @@ TEST_CASE("Drawing modulation creates a movable lane independent from linked not
     for (auto* child : window.getChildren()) {
         auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
         if (roll && roll->isEnabled()) {
+            REQUIRE(roll->controlGrid().isEmpty());
+            const auto notesHeight = roll->noteGrid().getHeight();
+            REQUIRE(roll->velocityGrid().getHeight() > 48.f);
+            toggleLane(window, "Show modulation and controllers");
+            REQUIRE(roll->velocityGrid().getHeight() == 48.f);
+            REQUIRE(roll->noteGrid().getHeight() < notesHeight);
             auto add = pointer(*roll, roll->controlGrid().getCentre());
             roll->mouseDown(add);
             roll->mouseUp(add);
+            REQUIRE_FALSE(roll->controlGrid().isEmpty());
         }
     }
     MessageManager::getInstance()->runDispatchLoopUntil(30);

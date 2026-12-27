@@ -36,12 +36,16 @@ Rectangle<float> PresetMidiEditor::playbackRuler() const {
     return { noteGrid().getX(), miniMap().getBottom(), noteGrid().getWidth(), 24.f };
 }
 
+int PresetMidiEditor::velocityHeight() const {
+    return fixedClip && !showControllers ? jlimit(48, 96, getHeight() / 5) : 48;
+}
+
 Rectangle<float> PresetMidiEditor::noteGrid() const {
     const float top = fixedClip ? 24.f : 100.f;
     if (automationOnly) {
         return { 80.f, top, (float) getWidth() - 96.f, 0.f };
     }
-    const float velocitySpace = showVelocity ? velocityHeight + laneGap : 0;
+    const float velocitySpace = showVelocity ? velocityHeight() + laneGap : 0;
     const float available = (float) getHeight() - top - velocitySpace - laneGap;
     if (!showControllers) {
         return { 80.f, top, (float) getWidth() - 96.f, jmax(0.f, available) };
@@ -65,7 +69,7 @@ Rectangle<float> PresetMidiEditor::velocityGrid() const {
     if (!showVelocity && !automationOnly) {
         return { grid.getX(), grid.getBottom(), grid.getWidth(), 0.f };
     }
-    return { grid.getX(), grid.getBottom() + laneGap, grid.getWidth(), automationOnly ? 0.f : (float) velocityHeight };
+    return { grid.getX(), grid.getBottom() + laneGap, grid.getWidth(), automationOnly ? 0.f : (float) velocityHeight() };
 }
 
 Rectangle<float> PresetMidiEditor::automationBounds() const {

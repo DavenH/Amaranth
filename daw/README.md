@@ -115,8 +115,10 @@ its history. Spectrum visibility is local to the window.
 
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle
-velocity and controller lanes independently. Selecting an automation clip
-always shows its curve.
+velocity and controller lanes independently. When no automation overlaps
+the selected MIDI clip on its track, the controller lane collapses to give
+velocity and notes more room. Use the controller button to draw the first
+modulation point. Selecting an automation clip always shows its curve.
 
 Click the rising line beside M/S on a track to choose a MIDI
 controller. The new lane uses the selected clip’s range on that track, or

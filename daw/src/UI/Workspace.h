@@ -205,6 +205,8 @@ private:
         }
     };
     std::vector<Source> automation;
+    bool showAutomation = true;
+    bool editEmptyModulation = false;
     std::vector<std::pair<size_t, int>> owners;
     Area masterLane;
     Area timeline, detail, mixer, rail, divider, controlHover;

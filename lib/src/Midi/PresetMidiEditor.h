@@ -107,11 +107,11 @@ private:
     juce::Colour noteTint(int pitch) const;
     void paintPitchLabel(juce::Graphics&, int pitch, juce::Rectangle<float> bar) const;
     static constexpr int laneGap = 4;
-    static constexpr int velocityHeight = 48;
     static constexpr int controllerHeight = 76;
     static constexpr int controllerStride = controllerHeight + laneGap;
 
     int lowestPitch() const;
+    int velocityHeight() const;
     void updatePitchRange();
     void zoomAt(const juce::MouseEvent&, double factor, bool vertical);
     void zoomPitch(double factor, float y);

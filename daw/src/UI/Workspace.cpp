@@ -34,6 +34,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     addChildComponent(idleRoll);
     idleRoll.setInterceptsMouseClicks(false, false);
     idleRoll.setEnabled(false);
+    idleRoll.setLaneVisibility(false, false);
     idleRoll.setAlpha(0.46f);
     snap.setToggleState(true, dontSendNotification);
     snap.setClickingTogglesState(true);
@@ -91,8 +92,15 @@ Workspace::Workspace(Session& owner, File recentStore) :
     for (auto* toggle : { &velocity, &controllers }) {
         toggle->setToggleState(true, dontSendNotification);
         toggle->setClickingTogglesState(true);
-        toggle->onClick = [this] {
+        toggle->onClick = [this, toggle] {
             if (roll) {
+                if (toggle == &controllers) {
+                    if (automation.empty()) {
+                        editEmptyModulation = controllers.getToggleState();
+                    } else {
+                        showAutomation = controllers.getToggleState();
+                    }
+                }
                 roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
                 resized();
             }
@@ -273,6 +281,7 @@ void Workspace::bindRoll(Tree clip) {
     auto previous = std::move(roll);
     if (clip != boundClip) {
         previous.reset();
+        editEmptyModulation = false;
     }
     recorder.bind({}, {});
     boundId = clip["id"].toString();
@@ -325,7 +334,6 @@ void Workspace::bindRoll(Tree clip) {
         roll->recordingPreview = [this]() -> const auto& { return recorder.preview(); };
     }
     refreshAutomation(true);
-    roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
     if (previous) {
         roll->retainView(*previous);

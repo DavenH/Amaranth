@@ -106,6 +106,13 @@ void Workspace::refreshAutomation(bool force) {
         regions.push_back(region);
     }
     roll->setControlRegions(std::move(points), std::move(regions), lane);
+    if (!automation.empty() && editEmptyModulation) {
+        // Keep the lane open after drawing the first point.
+        showAutomation = true;
+        editEmptyModulation = false;
+    }
+    controllers.setToggleState(automation.empty() ? editEmptyModulation : showAutomation, dontSendNotification);
+    roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
 }
 
 void Workspace::bendControl(size_t source, int index, double curve, double skew) {
