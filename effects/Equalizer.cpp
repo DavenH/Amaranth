@@ -4,6 +4,125 @@
 
 namespace Effects {
 
+namespace {
+
+class EqualizerEditor final : public Component {
+public:
+    explicit EqualizerEditor(Processor& processor) : effect(processor) {
+        for (auto& control : effect.controls) {
+            handles.add(new ParameterAttachment(*effect.state.getParameter(control.id), [this](float) {
+                repaint();
+            }));
+        }
+    }
+
+    ~EqualizerEditor() override { finish(); }
+
+    void paint(Graphics& g) override {
+        Plot plot { g, axes(), getLocalBounds().toFloat() };
+        for (int i = 0; i < 5; ++i) {
+            const bool hot = i == active || i == hover;
+            Plot::intercept(g, point(i), hot ? Colours::white : plot.accent(0.28f + i * 0.17f), hot ? 4.f : 3.f);
+        }
+    }
+
+    void mouseMove(const MouseEvent& e) override {
+        hover = hit(e.position);
+        setMouseCursor(hover < 0 ? MouseCursor::NormalCursor : MouseCursor::DraggingHandCursor);
+        repaint();
+    }
+
+    void mouseExit(const MouseEvent&) override {
+        hover = -1;
+        repaint();
+    }
+
+    void mouseDown(const MouseEvent& e) override {
+        finish();
+        const int i = hit(e.position);
+        if (i < 0) {
+            return;
+        }
+        if (e.mods.isPopupMenu()) {
+            for (int j = 3 * i; j < 3 * i + (bell(i) ? 3 : 2); ++j) {
+                handles[j]->setValueAsCompleteGesture(effect.controls[j].initial);
+            }
+            return;
+        }
+        active = i;
+        origin = point(i);
+        down = e.position;
+        precision = e.mods.isShiftDown() ? 0.1f : 1.f;
+        handles[3 * i]->beginGesture();
+        handles[3 * i + 1]->beginGesture();
+        repaint();
+    }
+
+    void mouseDrag(const MouseEvent& e) override {
+        if (active < 0) {
+            return;
+        }
+        const auto p = origin + (e.position - down) * precision;
+        const auto a = axes();
+        const float fraction = jlimit(0.f, 1.f, (p.x - a.getX()) / a.getWidth());
+        handles[3 * active]->setValueAsPartOfGesture(20.f * std::pow(1000.f, fraction));
+        handles[3 * active + 1]->setValueAsPartOfGesture(36 * (a.getCentreY() - p.y) / a.getHeight());
+    }
+
+    void mouseUp(const MouseEvent&) override { finish(); }
+
+    void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override {
+        const int i = hit(e.position);
+        if (bell(i) && !wheel.isInertial && std::abs(wheel.deltaY) > std::abs(wheel.deltaX)) {
+            const int q = 3 * i + 2;
+            handles[q]->setValueAsCompleteGesture(value(q) * std::exp2(wheel.deltaY));
+        }
+    }
+
+private:
+    static bool bell(int i) { return i > 0 && i < 4; }
+    Rectangle<float> axes() const { return Plot::axes(getLocalBounds().toFloat(), 38); }
+    float value(int i) const { return effect.state.getRawParameterValue(effect.controls[i].id)->load(); }
+
+    Point<float> point(int i) const {
+        const auto a = axes();
+        return { a.getX() + a.getWidth() * std::log10(value(i * 3) / 20.f) / 3,
+                a.getCentreY() - value(i * 3 + 1) * a.getHeight() / 36 };
+    }
+
+    int hit(Point<float> p) const {
+        float nearest = 10;
+        int result = -1;
+        for (int i = 0; i < 5; ++i) {
+            const float distance = p.getDistanceFrom(point(i));
+            if (distance < nearest) {
+                nearest = distance;
+                result = i;
+            }
+        }
+        return result;
+    }
+
+    void finish() {
+        if (active >= 0) {
+            handles[3 * active]->endGesture();
+            handles[3 * active + 1]->endGesture();
+            active = -1;
+            repaint();
+        }
+    }
+
+    Processor& effect;
+    OwnedArray<ParameterAttachment> handles;
+    Point<float> origin;
+    Point<float> down;
+    float precision {};
+    int active = -1;
+    int hover = -1;
+};
+
+}
+
 class Equalizer final : public Processor {
 public:
     Equalizer() : Processor(3, {
@@ -43,6 +162,10 @@ public:
         audio.applyGain(Decibels::decibelsToGain(value(14)));
     }
 
+    std::unique_ptr<Component> createOverlay(Component&) override {
+        return std::make_unique<EqualizerEditor>(*this);
+    }
+
     void draw(const Plot& plot) override {
         CycleDsp::EqualizerCore preview(1);
         const auto a = plot.area;
@@ -69,7 +192,7 @@ public:
         for (int db = -18; db <= 18; db += 3) {
             const float y = a.getCentreY() - db * a.getHeight() / 36;
             if (db % 6 == 0) {
-                plot.label(String(db), 37, y);
+                plot.label(String(db), 18, y);
             }
             g.setColour(db == 0 ? Colour(0xff414d5b) : Plot::gridColour(db % 6 == 0));
             g.drawHorizontalLine(roundToInt(y), a.getX(), a.getRight());
@@ -113,11 +236,6 @@ private:
             path.lineTo(a.getX() + x, yAt(frequency));
         }
         plot.trace(path, a.getCentreY());
-        for (int i = 0; i < 5; ++i) {
-            const float hz = value(3 * i);
-            const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
-            Plot::intercept(plot.g, { x, yAt(hz) }, plot.accent(0.28f + i * 0.17f));
-        }
     }
 
     CycleDsp::EqualizerCore filter { 2 };

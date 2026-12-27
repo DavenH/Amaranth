@@ -7,7 +7,9 @@ track to restore the default.
 
 - **Equalizer** has two shelves and three bells. Positive Q selects the
   parametric response in EqualizerCore. The frequency and Q controls refer
-  to the peak and its bandwidth. The plot includes input and output gain.
+  to the peak and its bandwidth. Drag a dot for frequency and gain, scroll
+  on a bell for Q, or right-click to reset a band. Dots show each band's
+  settings. The response includes all five bands and input and output gain.
 - **Delay** adds echoes to the dry signal. Time is in milliseconds and Spin
   alternates the stereo emphasis over four repeats. Leave output headroom.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
@@ -71,10 +73,11 @@ Use the repository dependency setup with a full JUCE checkout. From the root:
 
 ```sh
 cmake --preset plugin-debug -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-debug --target AmaranthEffects EffectEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
+cmake --build --preset plugin-debug --target AmaranthEffects EffectEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
 cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
 build/plugin-debug/effects/EffectEditorTest
+build/plugin-debug/effects/EqualizerEditorTest
 build/plugin-debug/effects/ReverbEditorTest
 build/plugin-debug/effects/MaximizerEditorTest
 python3 scripts/check_effects.py --chain

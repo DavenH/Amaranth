@@ -174,7 +174,7 @@ public:
         static const Image paper = Amaranth::makeGrainWash();
         g.setTiledImageFill(paper, 0, 0, 0.22f);
         g.fillRoundedRectangle(bounds, CanvasChromeMetrics::controlCornerRadius);
-        if (!overlay) {
+        {
             Graphics::ScopedSaveState save(g);
             g.reduceClipRegion(graph());
             effect.draw({ g, Plot::axes(bounds, 38), bounds });

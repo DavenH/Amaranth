@@ -129,3 +129,19 @@ The Strata probe compares straight and bent responses on a 1 kHz tone below
 the limiter. A saved four-effect project restored all edited parameters
 and rendered at both rates. The known Cycle visualizer assertion recurred
 during the render with zero non-finite output samples.
+
+## Direct editing and audition
+
+Give the EQ five frequency/gain handles and wheel Q on the three bells.
+Use the slider parameters and bracket host automation gestures. Give Delay
+a host-synced division choice alongside free milliseconds. Read the host
+clock in processBlock and reserve the longest tap before playback.
+
+Enlarge Reverb to 1020 px with 126 and 210 px mesh views. Restore image
+opacity before painting both previews. Drop instructional popups. Replace
+fixed octave positions with editable phase on Cycle's one-dimensional time
+mesh. Preserve order, interpolate all vertex dimensions and use the same
+rasterizer for display and filtering. Support direct sharpness gestures.
+Audition the latest edited response from silence without saving a trigger.
+Check state, timing, real editor gestures, signal output and live Strata
+playback with a repeating test clip.
