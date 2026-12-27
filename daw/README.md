@@ -130,7 +130,9 @@ Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
 remove it. Shift-drag to box select points, then press Delete or Backspace.
 Hover over a sloping segment to highlight it. Drag up or down to bend the
-curve while keeping its endpoints fixed. Click to insert a point.
+curve. Drag left or right to shift the grabbed value earlier or later, or
+drag diagonally to adjust both at once. The endpoints stay fixed. Click to
+insert a point.
 
 Click **Simplify automation** below the eraser to preview a curve with fewer
 points. Shift-drag a box first to limit the edit to selected points. With
@@ -143,6 +145,7 @@ The copper curve previews the fit over the original. **Max error** limits
 how far it can move from the original at any time, including between points.
 The default is about **1.6%** of the controller’s full range. Simplify keeps
 endpoints, turning points and holds of a sixteenth note or longer fixed.
+It also preserves both ends of horizontally skewed segments.
 **Apply** updates linked copies together in one undo step. Use **Make Unique**
 first for a local edit. Cancel or Escape leaves the automation untouched.
 
@@ -234,7 +237,9 @@ Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
 `controller` (0–127, default 1). Optional `cc` points each have a source
 `beat`, matching `controller` and `value`. An optional `curve` from −8 to 8 shapes
 the outgoing segment. Negative values change faster at the start, positive
-values change faster at the end and zero is linear. Use the automation clip ID for
+values change faster at the end. Optional `skew` from −0.8 to 0.8 shifts the
+transition earlier (negative) or later (positive). Both default to zero,
+which gives a linear ramp. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
 

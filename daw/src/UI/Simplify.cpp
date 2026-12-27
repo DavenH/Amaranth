@@ -106,14 +106,16 @@ private:
         Path path;
         g.setColour(colour);
         double bend = 0.;
+        double skew = 0.;
         for (const auto& point : points) {
             Point<float> p { 18.f + (float) ((point.beat - start) / span * 322.), 134.f - point.value * 86.f / 127.f };
             if (&point == &points.front()) {
                 path.startNewSubPath(p);
             } else {
-                Amaranth::ControlCurve::append(path, p, bend);
+                Amaranth::ControlCurve::append(path, p, bend, skew);
             }
             bend = point.curve;
+            skew = point.skew;
             const float radius = handles ? 2.6f : 1.7f;
             g.fillEllipse(p.x - radius, p.y - radius, 2 * radius, 2 * radius);
         }

@@ -55,7 +55,7 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
     phrase.durationSeconds = 8.;
     Amaranth::PresetMidiEditor roll(phrase, {}, {}, {}, {}, { 1 }, {}, 0., true);
     roll.onControlEdit = [](int, const Amaranth::PresetMidiControl*) {};
-    roll.onCurveEdit = [](size_t, int, double) {};
+    roll.onCurveEdit = [](size_t, int, double, double) {};
     roll.setSize(960, 400);
     std::vector<Amaranth::PresetMidiControl> source;
     for (int i = 0; i <= 128; ++i) {
@@ -1069,10 +1069,32 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(a["cc"].size() == 1);
         REQUIRE((int) a["cc"][0]["value"] == 20);
     }
+    SECTION("Horizontal and diagonal drags move the grabbed value and keep both endpoints") {
+        const int revision = session.revision();
+        drag(0.25f, 0.5f, 0.3125f, 0.5f, false);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE((double) a["cc"][0]["curve"] == 0.);
+        REQUIRE((double) a["cc"][0]["skew"] > 0.);
+        const auto points = phrase(b, 120.).controls;
+        REQUIRE(AutomationTake::valueAt(points, 0.5) == 20);
+        REQUIRE(AutomationTake::valueAt(points, 1.) < 50);
+        REQUIRE(std::abs(AutomationTake::valueAt(points, 1.25) - 64) <= 1);
+        REQUIRE(AutomationTake::valueAt(points, 1.5) == 108);
+
+        drag(0.3125f, 0.5f, 0.1875f, 0.375f, false);
+        REQUIRE(session.revision() == revision + 2);
+        REQUIRE((double) a["cc"][0]["skew"] < 0.);
+        REQUIRE((double) a["cc"][0]["curve"] < 0.);
+        REQUIRE(std::abs(AutomationTake::valueAt(phrase(a, 120.).controls, 0.75) - 80) <= 1);
+        run(object({ { "type", "undo" } }));
+        REQUIRE((double) a["cc"][0]["skew"] == points.front().skew);
+        REQUIRE((double) b["cc"][0]["curve"] == 0.);
+    }
     SECTION("Hover, bend, schedule, save, reopen and undo") {
         const auto grid = editor().controlGrid();
         editor().mouseMove(pointer(editor(), grid.getRelativePoint(0.25f, 0.5f)));
-        REQUIRE(editor().getMouseCursor() == MouseCursor::UpDownResizeCursor);
+        REQUIRE(editor().getMouseCursor() == MouseCursor::DraggingHandCursor);
         const int revision = session.revision();
         drag(0.25f, 0.5f, 0.25f, 0.25f, false);
         REQUIRE(session.revision() == revision + 1);
@@ -1081,6 +1103,15 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(bend < -1.);
         REQUIRE((double) b["cc"][0]["curve"] == bend);
         REQUIRE((int) b["cc"][1]["value"] == 108);
+        double grabbedTime = 1.;
+        SECTION("Vertical only") {
+            REQUIRE((double) a["cc"][0]["skew"] == 0.);
+        }
+        SECTION("Pull the bent segment to the right") {
+            drag(0.25f, 0.25f, 0.3125f, 0.25f, false);
+            REQUIRE((double) a["cc"][0]["curve"] == bend);
+            grabbedTime = 1.25;
+        }
         TemporaryFile archive(".amr");
         REQUIRE(saveProject(session.project(), archive.getFile(), "m").wasOk());
         Tree saved;
@@ -1090,14 +1121,18 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         String error;
         auto expanded = Amaranth::PatternPlaybackSchedule::expand(sequence, error);
         REQUIRE(expanded.has_value());
-        int midpoint = -1;
+        int grabbedValue = -1;
         for (auto& event : *expanded) {
-            if (event.timeSeconds <= 1.) {
-                midpoint = event.message.getControllerValue();
+            if (event.timeSeconds <= grabbedTime) {
+                grabbedValue = event.message.getControllerValue();
             }
         }
-        REQUIRE(midpoint >= 94);
-        REQUIRE(midpoint <= 97);
+        REQUIRE(grabbedValue >= 94);
+        REQUIRE(grabbedValue <= 97);
+        if (grabbedTime > 1.) {
+            run(object({ { "type", "undo" } }));
+            REQUIRE((double) b["cc"][0]["skew"] == 0.);
+        }
         run(object({ { "type", "undo" } }));
         REQUIRE((double) a["cc"][0]["curve"] == 0.);
         REQUIRE((double) b["cc"][0]["curve"] == 0.);

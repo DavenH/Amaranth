@@ -566,9 +566,9 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
                 const auto& start = vertices[i - 1];
                 if (hot && hot->region == regionIndex && hot->index == start.index) {
                     highlight.startNewSubPath(line.getCurrentPosition());
-                    ControlCurve::append(highlight, end, start.point->curve);
+                    ControlCurve::append(highlight, end, start.point->curve, start.point->skew);
                 }
-                ControlCurve::append(line, end, start.point->curve);
+                ControlCurve::append(line, end, start.point->curve, start.point->skew);
             }
             if (!line.isEmpty()) {
                 if (onControlEdit && !region.after && range.getEnd() == vertices.size()) {

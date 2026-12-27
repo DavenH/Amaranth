@@ -12,6 +12,7 @@ struct Point {
     double curve;
     int event;
     bool selected;
+    double skew {};
 };
 
 using Points = std::vector<Point>;

@@ -166,34 +166,33 @@ std::optional<PresetMidiEditor::Segment> PresetMidiEditor::segmentAt(Point<float
             }
             Path path;
             path.startNewSubPath(a);
-            ControlCurve::append(path, b, start.point->curve);
+            ControlCurve::append(path, b, start.point->curve, start.point->skew);
             Point<float> nearest;
             path.getNearestPoint(position, nearest);
             if (nearest.getDistanceFrom(position) <= 5.f) {
                 return Segment { i, start.index, jlimit(0.01f, 0.99f, (nearest.x - a.x) / (b.x - a.x)),
-                        b.y - a.y, start.point->curve, { start.point->timeSeconds, vertices[j].point->timeSeconds } };
+                        b.x - a.x, b.y - a.y, start.point->curve, start.point->skew,
+                        { start.point->timeSeconds, vertices[j].point->timeSeconds } };
             }
         }
     }
     return {};
 }
 
-double& PresetMidiEditor::activeBend() {
+PresetMidiControl& PresetMidiEditor::segmentStart() {
     const auto& segment = *activeSegment;
-    return segment.index < 0 ? controlRegions[segment.region].before->curve
-            : sequence.controls[(size_t) segment.index].curve;
+    return segment.index < 0 ? *controlRegions[segment.region].before
+            : sequence.controls[(size_t) segment.index];
 }
 
-void PresetMidiEditor::bendSegment(float y) {
-    const double dy = y - gestureStart.y;
-    if (!bending && std::abs(dy) < 2.) {
-        return;
+static double bendAt(double t, double original, double delta) {
+    if (delta == 0.) {
+        return original;
     }
-    bending = true;
-    const auto& segment = *activeSegment;
-    // Solve for the exponent at the grabbed fraction, keeping both endpoints fixed.
-    const double t = segment.progress;
-    const double target = ControlCurve::fraction(t, segment.original) + dy / segment.height;
+    const double target = ControlCurve::fraction(t, original) + delta;
+    if (std::abs(target - t) < 0.012) {
+        return 0.;
+    }
     double low = -ControlCurve::limit;
     double high = ControlCurve::limit;
     for (int i = 0; i < 16; ++i) {
@@ -204,20 +203,42 @@ void PresetMidiEditor::bendSegment(float y) {
             high = middle;
         }
     }
+    return (low + high) * 0.5;
+}
+
+void PresetMidiEditor::bendSegment(Point<float> position) {
+    const auto delta = position - gestureStart;
+    const bool horizontal = std::abs(delta.x) >= 2.f;
+    const bool vertical = std::abs(delta.y) >= 2.f;
+    if (!bending && !horizontal && !vertical) {
+        return;
+    }
+    bending = true;
+    const auto& segment = *activeSegment;
+    auto& point = segmentStart();
+    // Keep the grabbed exponential progress u under the pointer at its new x.
+    const double u = ControlCurve::warp(segment.progress, segment.originalSkew);
+    const double x = jlimit(0., 1., segment.progress + delta.x / segment.width);
+    const double skew = (x - u) / (x + u - 2. * x * u);
     invalidateControls(segment.seconds);
-    activeBend() = dy == 0. ? segment.original : std::abs(target - t) < 0.012 ? 0. : (low + high) * 0.5;
+    point.skew = segment.originalSkew;
+    if (horizontal) {
+        point.skew = std::abs(x - u) * segment.width < 2. ? 0.
+                : jlimit(-ControlCurve::skewLimit, ControlCurve::skewLimit, skew);
+    }
+    point.curve = bendAt(u, segment.originalBend, vertical ? delta.y / segment.height : 0.);
     repaint();
 }
 
 void PresetMidiEditor::finishSegment() {
     const auto segment = *activeSegment;
-    const auto bend = activeBend();
+    const auto point = segmentStart();
     invalidateControls(segment.seconds);
     activeSegment.reset();
     if (!bending) {
         editControl(gestureStart, controlRegions[segment.region].controller);
-    } else if (bend != segment.original) {
-        onCurveEdit(segment.region, segment.index, bend);
+    } else if (point.curve != segment.originalBend || point.skew != segment.originalSkew) {
+        onCurveEdit(segment.region, segment.index, point.curve, point.skew);
     }
     bending = false;
 }

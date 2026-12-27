@@ -15,13 +15,19 @@ double level(const Points& points, double beat) {
             [](const auto& point, double time) { return point.beat < time; });
     const auto& left = *std::prev(it);
     const double t = (beat - left.beat) / (it->beat - left.beat);
-    return left.value + (it->value - left.value) * Amaranth::ControlCurve::fraction(t, left.curve);
+    return left.value + (it->value - left.value) * Amaranth::ControlCurve::fraction(t, left.curve, left.skew);
 }
 
 TEST_CASE("Simplify bounds continuous CC error between samples, including previous bends", "[daw][simplify]") {
     // Three collinear handles disguise two steep curves with opposite bends.
     Points curved { { 0., 0, 6., 0, true }, { 1., 60, -6., 1, true }, { 2., 120, 0., 2, true } };
     REQUIRE(AutomationFit::simplify(curved, 2.).size() == 3);
+
+    Points skewed { { 0., 0, 0., 0, true, 0.7 }, { 1., 40, 0., 1, true },
+            { 2., 80, 0., 2, true }, { 3., 120, 0., 3, true } };
+    const auto retained = AutomationFit::simplify(skewed, 2.);
+    REQUIRE(retained.size() == 3);
+    REQUIRE(level(retained, 0.5) == level(skewed, 0.5));
 
     Points rise;
     for (int i = 0; i <= 32; ++i) {

@@ -408,7 +408,7 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
         repaint();
     }
     if (selecting || hoveredSegment) {
-        setMouseCursor(selecting ? MouseCursor::CrosshairCursor : MouseCursor::UpDownResizeCursor);
+        setMouseCursor(selecting ? MouseCursor::CrosshairCursor : MouseCursor::DraggingHandCursor);
         return;
     }
     if (hoveredControl >= 0) {
@@ -582,7 +582,7 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
         return;
     }
     if (activeSegment) {
-        bendSegment(event.position.y);
+        bendSegment(event.position);
         return;
     }
     if (selectionBox.has_value()) {

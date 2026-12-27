@@ -13,7 +13,7 @@ using Controls = juce::Span<const PresetMidiControl>;
 
 inline bool samePoint(const PresetMidiControl& a, const PresetMidiControl& b) {
     return a.controller == b.controller && a.timeSeconds == b.timeSeconds
-            && a.value == b.value && a.curve == b.curve;
+            && a.value == b.value && a.curve == b.curve && a.skew == b.skew;
 }
 
 inline juce::Range<double> neighbouringSpan(Controls points, juce::Range<double> changed,

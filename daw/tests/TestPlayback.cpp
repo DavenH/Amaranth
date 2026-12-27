@@ -854,17 +854,21 @@ TEST_CASE("Touch reduction bounds vertical CC error even with jitter and an abru
 }
 
 TEST_CASE("Touch preserves trimmed points and the exponential shape outside the punch", "[daw]") {
-    const AutomationTake::Points original { { 7, 12, -1., -3. }, { 7, 103, 2., 2. }, { 7, 0, 5. } };
-    AutomationTake take;
-    take.sample({ 7, 90, 1. });
-    take.sample({ 7, 20, 3. });
-    const auto result = take.splice(original, 4.);
-    REQUIRE(result.size() == 6);
-    REQUIRE(result.front().timeSeconds == -1.);
-    REQUIRE(result.back().timeSeconds == 5.);
-    REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
-    for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
-        REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+    for (bool skewed : { false, true }) {
+        CAPTURE(skewed);
+        const AutomationTake::Points original { { 7, 12, -1., -3., skewed ? 0.7 : 0. },
+                { 7, 103, 2., 2., skewed ? -0.6 : 0. }, { 7, 0, 5. } };
+        AutomationTake take;
+        take.sample({ 7, 90, 1. });
+        take.sample({ 7, 20, 3. });
+        const auto result = take.splice(original, 4.);
+        REQUIRE(result.size() == 6);
+        REQUIRE(result.front().timeSeconds == -1.);
+        REQUIRE(result.back().timeSeconds == 5.);
+        REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
+        for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
+            REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+        }
     }
 }
 

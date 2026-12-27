@@ -108,10 +108,10 @@ void Workspace::refreshAutomation(bool force) {
     roll->setControlRegions(std::move(points), std::move(regions), lane);
 }
 
-void Workspace::bendControl(size_t source, int index, double curve) {
+void Workspace::bendControl(size_t source, int index, double curve, double skew) {
     const auto& lane = automation[source];
     const int event = index < 0 ? lane.precedingIndex : owners[(size_t) index].second;
-    auto patch = object({ { "index", event }, { "curve", curve } });
+    auto patch = object({ { "index", event }, { "curve", curve }, { "skew", skew } });
     send(object({ { "type", "editCCPoints" }, { "clipId", lane.clip["id"] },
             { "edits", Array<var> { patch } }, { "keepSelection", true } }));
     refreshAutomation(true);
@@ -200,11 +200,7 @@ void Workspace::editControl(int index, const Control* point) {
         events = *target->events.getArray();
     }
     if (point) {
-        auto value = object({ { "beat", jmax(0., beat - origin) }, { "controller", point->controller },
-                { "value", point->value } });
-        if (point->curve != 0.) {
-            value.getDynamicObject()->setProperty("curve", point->curve);
-        }
+        auto value = controlEvent(*point, jmax(0., beat - origin));
         events.set(eventIndex < 0 ? events.size() : eventIndex, value);
     } else {
         events.remove(eventIndex);
