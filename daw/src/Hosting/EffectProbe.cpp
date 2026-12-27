@@ -29,7 +29,8 @@ static String recallSettings(AudioPluginInstance& effect, const StringArray& set
     }
     effect.setStateInformation(state.getData(), (int) state.getSize());
     for (auto [parameter, value] : changes) {
-        if (std::abs(parameter->getValue() - value) > 0.0001f) {
+        if (std::abs(parameter->getValue() - value) > 0.0001f
+                && parameter->getText(parameter->getValue(), 128) != parameter->getText(value, 128)) {
             return "Parameter recall failed " + parameter->getName(128);
         }
     }
