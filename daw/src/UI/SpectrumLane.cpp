@@ -12,7 +12,8 @@ SpectrumLane::SpectrumLane(Engine& engine, const String& track, double bpm) :
     ,   rate    (engine.sampleRate())
     ,   tempo   (bpm)
     ,   input   (std::make_shared<Amaranth::StftInput>())
-    ,   history (stream, rate, {}) {
+    ,   history (stream, rate, {})
+    ,   waveform(stream, id == "master" ? 47 : 72) {
     engine.monitorSpectrum(id, input);
 }
 
@@ -29,60 +30,102 @@ bool SpectrumLane::matches(Engine& engine, double bpm) const {
 void SpectrumLane::update() {
     stream.drain(*input, [this](int64 end, Buffer<float> power, bool) {
         history.write(end, power, stream.revision());
+        waveform.write(end, stream);
     });
     if (auto engine = source.lock()) {
-        history.setCurrentRevision(engine->channelRevision(id));
+        const auto revision = engine->channelRevision(id);
+        history.setCurrentRevision(revision);
+        waveform.setCurrentRevision(revision);
     }
+}
+
+void SpectrumLane::setView(SignalMode mode, bool light) {
+    Amaranth::SignalHistory* next = &history;
+    if (mode == SignalMode::Waveform) {
+        next = &waveform;
+    }
+    if (next != display) {
+        releaseImage();
+        display = next;
+    }
+    display->setLightBackground(light);
+}
+
+void SpectrumLane::paint(Graphics& g, Rectangle<int> area, double firstBeat, double span) {
+    pixelScale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto& raster = image(firstBeat, span / area.getWidth(), area.getWidth());
+    g.setOpacity(1.f);
+    g.drawImage(raster, area.toFloat(), RectanglePlacement::stretchToFit);
 }
 
 const Image& SpectrumLane::image(double firstBeat, double beatsPerPixel, int width) {
     // A pan or zoom can repaint between transport ticks.
     rasterize(firstBeat, beatsPerPixel, width);
-    return history.image();
+    return display->image();
 }
 
 RectangleList<int> SpectrumLane::rasterize(double firstBeat, double beatsPerPixel, int width) {
+    if (width <= 0) {
+        return {};
+    }
     const double samplesPerBeat = rate * 60. / tempo;
-    return history.update(firstBeat * samplesPerBeat, beatsPerPixel * samplesPerBeat, width);
-}
-
-Workspace::Area Workspace::masterButton() const {
-    return masterLane.isEmpty() ? Area() : Area(81, masterLane.getCentreY() - 10, 23, 21);
-}
-
-void Workspace::toggleSpectrum(Tree track, int index) {
-    const auto id = track["id"].toString();
-    if (spectra.erase(id) == 0) {
-        spectra[id].index = index;
+    const int pixels = display == &history ? width : jmax(1, roundToInt(width * pixelScale));
+    const double scale = (double) pixels / width;
+    auto dirty = display->update(firstBeat * samplesPerBeat, beatsPerPixel * samplesPerBeat / scale, pixels);
+    if (width == pixels) {
+        return dirty;
     }
-    resized();
-    updateSpectra();
+    RectangleList<int> logical;
+    for (auto rect : dirty) {
+        const int left = (int) std::floor(rect.getX() / scale);
+        const int right = (int) std::ceil(rect.getRight() / scale);
+        logical.add(rect.withX(left).withWidth(right - left));
+    }
+    return logical;
 }
 
-void Workspace::paintSpectrumButton(Graphics& g, Area button, bool enabled, Colour tint) {
-    g.setColour(enabled ? palette.areaSelection : button == controlHover ? palette.border : palette.raisedSurface);
-    g.fillRoundedRectangle(button.toFloat(), 3.f);
-    g.setColour(enabled ? palette.text : tint);
-    int x = button.getX() + 5;
-    for (int height : { 6, 12, 9, 4, 7 }) {
-        g.fillRect(x, button.getBottom() - 5 - height, 2, height);
-        x += 3;
+SignalSelector Workspace::masterSelector() const {
+    return { masterLane.withWidth(trackInfoWidth), true };
+}
+
+SignalMode Workspace::signalMode(const String& id) const {
+    const auto it = signals.find(id);
+    return it == signals.end() ? SignalMode::Off : it->second.mode;
+}
+
+void Workspace::selectSignal(int index, SignalMode mode) {
+    const String id = index < 0 ? String("master") : rows[index].track["id"].toString();
+    const auto previous = signalMode(id);
+    if (previous == mode) {
+        return;
     }
+    if (mode == SignalMode::Off) {
+        signals.erase(id);
+    } else {
+        auto& lane = signals[id];
+        lane.index = index;
+        lane.mode = mode;
+    }
+    if (index >= 0 && (previous == SignalMode::Off || mode == SignalMode::Off)) {
+        resized();
+    } else {
+        repaint(index < 0 ? masterLane : trackBounds(index));
+    }
+    updateSignals();
 }
 
 void Workspace::paintMaster(Graphics& g) {
     auto area = masterLane.withTrimmedLeft(laneStart());
-    auto it = spectra.find("master");
     const auto controls = masterLane.withWidth(laneStart());
     if (g.clipRegionIntersects(controls)) {
-        g.setColour(palette.surface.interpolatedWith(palette.master, 0.07f));
+        g.setColour(palette.surface.interpolatedWith(palette.master, 0.25f));
         g.fillRect(controls);
         paintTexture(g, controls);
-        g.setColour(palette.text);
-        g.fillRect(masterLane.withWidth(4));
+        g.setColour(palette.master);
+        g.fillRect(masterLane.withWidth(5));
         g.setFont(FontOptions(14.f, Font::bold));
         g.drawText("Master", controls.withTrimmedLeft(11), Justification::centredLeft);
-        paintSpectrumButton(g, masterButton(), it != spectra.end(), palette.text);
+        masterSelector().paint(g, palette, signalMode("master"), controlHover, palette.master);
         if (!strips.empty() && g.clipRegionIntersects(strips.back().bounds)) {
             paintStrip(g, strips.back());
         }
@@ -91,23 +134,22 @@ void Workspace::paintMaster(Graphics& g) {
     if (!g.reduceClipRegion(area)) {
         return;
     }
-    g.setColour(it == spectra.end() ? palette.insetBackground : Colour(0xff111822));
+    g.setColour(palette.mesa ? palette.surface : Colour(0xff111822));
     g.fillRect(area);
-    if (it != spectra.end() && it->second.view) {
-        const auto& image = it->second.view->image(firstBeat, span / area.getWidth(), area.getWidth());
-        g.drawImage(image, area.toFloat(), RectanglePlacement::stretchToFit);
+    if (auto it = signals.find("master"); it != signals.end() && it->second.view) {
+        it->second.view->paint(g, area.withTrimmedBottom(1), firstBeat, span);
     }
-    g.setColour(it == spectra.end() ? palette.text : Colours::white);
+    g.setColour(palette.mesa ? palette.text : Colours::white);
     Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) area.getY(), (float) area.getBottom(), 0.f);
 }
 
-void Workspace::updateSpectra() {
-    if (spectra.empty()) {
+void Workspace::updateSignals() {
+    if (signals.empty()) {
         return;
     }
     auto& engine = session.audio();
     const double bpm = session.project()["tempo"];
-    for (auto& [id, lane] : spectra) {
+    for (auto& [id, lane] : signals) {
         if (lane.view && !lane.view->matches(engine, bpm)) {
             lane.view.reset();
         }
@@ -116,7 +158,8 @@ void Workspace::updateSpectra() {
         }
         lane.view->update();
         const bool master = id == "master";
-        const auto area = master ? masterLane.withTrimmedLeft(laneStart()) : spectrumBounds(lane.index);
+        lane.view->setView(lane.mode, palette.mesa);
+        const auto area = master ? masterLane.withTrimmedLeft(laneStart()) : signalBounds(lane.index);
         if (area.isEmpty() || (!master && (lane.index < firstRow || !area.intersects(timeline)))) {
             lane.view->releaseImage();
             continue;

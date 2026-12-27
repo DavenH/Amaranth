@@ -52,7 +52,7 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
     const int unity = strip.levelX(0.);
     g.setColour(palette.border);
     g.fillRect(rail);
-    g.fillRect(unity, rail.getY() - 7, 1, 5);
+    g.fillRect(unity - 0.5f, rail.getY() - 7.f, 1.f, 5.f);
     g.setColour(tint);
     g.fillRect(rail.withRight(x));
     for (int ch = 0; ch < 2; ++ch) {
@@ -63,10 +63,11 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
             g.fillRect(pixel, rail.getY() + 10 + 4 * ch, 3, 3);
         }
     }
+    const auto thumb = Rectangle<float>(14.f, 11.f).withCentre({ (float) x, rail.toFloat().getCentreY() });
     g.setColour(active ? palette.copper : palette.text);
-    g.fillRoundedRectangle((float) x - 5.f, rail.getY() - 5.f, 10.f, 13.f, 2.f);
+    g.fillRoundedRectangle(thumb, thumb.getHeight() * 0.5f);
     g.setColour(palette.surface);
-    g.fillRect(x, rail.getY() - 3, 1, 9);
+    g.fillRect(thumb.withSizeKeepingCentre(1.5f, 7.f));
     g.setFont(FontOptions(12.f, Font::bold));
     g.setColour(palette.text);
     const bool right = strip.fader.getHeight() < 44 && x < rail.getCentreX();
@@ -178,7 +179,7 @@ void Workspace::paintController(Graphics& g, int i) {
     g.setColour(palette.text);
     g.drawText(String(lane.value), area.removeFromRight(26), Justification::centredRight);
     g.setColour(tint);
-    g.drawText(controllerLabel(lane.controller), area.withTrimmedLeft(39).withTrimmedRight(8), Justification::centredLeft);
+    g.drawText(controllerLabel(lane.controller), area.withTrimmedLeft(45).withTrimmedRight(8), Justification::centredLeft);
     g.setColour(palette.border);
     g.fillRect(barArea);
     g.setColour(tint);
@@ -259,7 +260,6 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
     const Strip strip(row->bounds);
     if (strip.fader.contains(point)) {
         cursor = MouseCursor::LeftRightResizeCursor;
-        hint = "Gain: drag horizontally, Shift for fine adjustment";
         return strip.fader;
     }
     cursor = MouseCursor::PointingHandCursor;
@@ -272,7 +272,9 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
         return strip.cell(k);
     }
     if (strip.add.contains(point)) {
-        hint = row->firstEmpty(insertOffset) < 0 ? "Manage effects" : "Add an effect";
+        if (row->firstEmpty(insertOffset) < 0) {
+            hint = "Manage effects";
+        }
         return strip.add;
     }
     cursor = MouseCursor::NormalCursor;

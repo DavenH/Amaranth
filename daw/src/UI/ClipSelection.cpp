@@ -12,7 +12,7 @@ void Workspace::selectPrimary(Tree clip) {
 }
 
 void Workspace::updateMarquee(const MouseEvent& e) {
-    const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(laneStart());
+    const auto lanes = trackViewport().withTrimmedLeft(laneStart());
     auto box = Area(e.getMouseDownPosition(), e.getPosition());
     if (box.getWidth() == 0) {
         box.setWidth(1);

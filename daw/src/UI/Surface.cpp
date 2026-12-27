@@ -49,11 +49,12 @@ Theme::Theme(bool light) :
     destructive = pair(0xffff7766, 0xffb72a17);
     meterRose = pair(0xffdc8483, 0xffa54844);
     meterPlum = pair(0xff82465e, 0xffd49491);
-    master = text;
+    master = pair(0xff64dfcc, 0xff00675f);
     periwinkle = pair(0xff96bcd9, 0xff536877);
     focus = periwinkle;
     copper = pair(0xffed895f, 0xffad4327);
     patternAutomation = copper;
+    bendGrip = pair(0xff68cfca, 0xff006d6b);
     tracks = { copper, periwinkle, pair(0xffeac18b, 0xffaa6d1f), pair(0xff80bab4, 0xff855747),
             pair(0xffd59abc, 0xff88506b), pair(0xffc7c9a2, 0xff4a6665) };
     pitches = std::array<Colour, 12> {
@@ -64,6 +65,11 @@ Theme::Theme(bool light) :
     };
 }
 
+Colour Theme::inkOn(Colour fill) const {
+    const bool darkInk = fill.getPerceivedBrightness() > 0.53f;
+    return darkInk == mesa ? text : surface;
+}
+
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
     style.setColour(TextButton::buttonColourId, palette.surface);
@@ -71,6 +77,14 @@ void Workspace::applyTheme(bool light) {
     style.setColour(TextButton::textColourOffId, palette.text);
     style.setColour(TextButton::textColourOnId, palette.text);
     style.setColour(Label::textColourId, palette.text);
+    tempo.setColour(TextEditor::textColourId, palette.text);
+    tempo.setColour(TextEditor::backgroundColourId, palette.insetBackground);
+    tempo.setColour(TextEditor::focusedOutlineColourId, palette.copper);
+    tempo.setColour(TextEditor::highlightColourId, palette.areaSelection);
+    tempo.setColour(TextEditor::highlightedTextColourId, palette.text);
+    tempo.setColour(CaretComponent::caretColourId, palette.text);
+    tempo.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
+    tempo.applyFontToAllText(tempo.getFont());
     render.setColour(TextButton::buttonColourId, palette.areaSelection);
     play.setColour(TextButton::textColourOffId, palette.copper);
     idleRoll.setPalette(palette);
@@ -79,6 +93,7 @@ void Workspace::applyTheme(bool light) {
     if (roll) {
         roll->setPalette(palette);
     }
+    updateSignals();
     sendLookAndFeelChange();
     resized();
 }

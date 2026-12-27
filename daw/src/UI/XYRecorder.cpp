@@ -95,7 +95,6 @@ void XYRecorder::reload() {
         axis.lane.bind(track, cc[i]);
         const auto label = controllerLabel(cc[i]);
         axis.selector.setButtonText((i == 0 ? "X    " : "Y    ") + label + String::fromUTF8("   ▾"));
-        axis.selector.setTooltip(label);
     }
     curves = {};
     lastBeat = -1.;

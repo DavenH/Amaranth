@@ -503,6 +503,19 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
     } else {
         drawLanes(graphics);
     }
+    const auto& hot = activeSegment ? activeSegment : hoveredSegment;
+    if (hot && (activeSegment || hot->onGrip)) {
+        const auto& region = controlRegions[hot->region];
+        const auto& point = hot->index < 0 ? *region.before : sequence.controls[(size_t) hot->index];
+        const auto grid = controlGrid(region.controller).reduced(4.f);
+        const auto tag = grid.withWidth(102.f).withHeight(19.f);
+        graphics.setColour(palette.dockSurface.withAlpha(0.95f));
+        graphics.fillRoundedRectangle(tag, 4.f);
+        graphics.setColour(palette.bendGrip);
+        graphics.setFont(FontOptions(12.f));
+        graphics.drawText("Sharpness " + String(roundToInt(point.bend.sharpness * 100.)) + "%",
+                tag, Justification::centred);
+    }
     // The box changes the selection only. Keep the grid, curve and unselected
     // handles cached and draw one highlight per occupied display pixel.
     if (!boxedControls.empty()) {
@@ -527,6 +540,33 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
         graphics.fillRoundedRectangle(*controlBox, 3.f);
         graphics.setColour(palette.focus);
         graphics.drawRoundedRectangle(*controlBox, 3.f, 1.5f);
+    }
+}
+
+void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vertex>& vertices,
+        size_t regionIndex) const {
+    const auto clip = graphics.getClipBounds().expanded(10).toFloat();
+    const auto range = ControlCurve::visibleVertices(vertices, rawTimeAt(clip.getX()), rawTimeAt(clip.getRight()),
+            [](const Vertex& v) { return v.point->timeSeconds; });
+    const auto& hot = activeSegment ? activeSegment : hoveredSegment;
+    for (size_t i = range.getStart() + 1; i < range.getEnd(); ++i) {
+        const auto& start = vertices[i - 1];
+        const auto a = controlPosition(*start.point);
+        const auto b = controlPosition(*vertices[i].point);
+        if (b.x - a.x < ControlCurve::gripWidth || a.y == b.y) {
+            continue;
+        }
+        const auto p = ControlCurve::grip(a, b, *start.point);
+        const bool active = hot && hot->region == regionIndex && hot->index == start.index;
+        if (!clip.contains(p)) {
+            continue;
+        }
+        const float radius = active ? 5.f : 3.5f;
+        const auto dot = Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(p);
+        graphics.setColour(palette.dockSurface);
+        graphics.fillEllipse(dot.expanded(1.25f));
+        graphics.setColour(palette.bendGrip);
+        graphics.fillEllipse(dot);
     }
 }
 
@@ -571,9 +611,9 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
                 const auto& start = vertices[i - 1];
                 if (hot && hot->region == regionIndex && hot->index == start.index) {
                     highlight.startNewSubPath(line.getCurrentPosition());
-                    ControlCurve::append(highlight, end, start.point->curve, start.point->skew);
+                    ControlCurve::append(highlight, end, *start.point);
                 }
-                ControlCurve::append(line, end, start.point->curve, start.point->skew);
+                ControlCurve::append(line, end, *start.point);
             }
             if (!line.isEmpty()) {
                 if (onControlEdit && !region.after && range.getEnd() == vertices.size()) {
@@ -593,6 +633,9 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
                 }
             }
         });
+        if (onCurveEdit) {
+            paintBendGrips(graphics, vertices, regionIndex);
+        }
     };
     if (!onControlEdit) {
         curve({ controller, { 0., sequence.durationSeconds }, 0, sequence.controls.size(), {}, {} }, 0);

@@ -60,7 +60,7 @@ void IconButton::show(Icon icon) {
         const String label = glyphs[(size_t) symbol].label;
         setName(label.upToFirstOccurrenceOf(" (", false, false));
         setTitle(getName());
-        setTooltip(label);
+        setTooltip(icon == Icon::Stop ? String() : label);
         repaint();
     }
 }
@@ -77,6 +77,55 @@ void IconButton::paintButton(Graphics& g, bool over, bool down) {
         g.fillPath(artwork(symbol), origin);
     } else {
         g.strokePath(artwork(symbol), PathStrokeType(1.65f, PathStrokeType::curved, PathStrokeType::rounded), origin);
+    }
+}
+
+SignalSelector::SignalSelector(Rectangle<int> header, bool master) {
+    if (!header.isEmpty()) {
+        bounds = { header.getRight() - 6 - width, header.getCentreY() + (master ? -10 : 1), width, 21 };
+    }
+}
+
+SignalMode SignalSelector::at(Point<int> point) const {
+    jassert(bounds.contains(point));
+    return (SignalMode) ((point.x - bounds.getX()) / (width / 3));
+}
+
+Rectangle<int> SignalSelector::segment(SignalMode mode) const {
+    return bounds.withWidth(width / 3).translated((int) mode * (width / 3), 0);
+}
+
+Rectangle<int> SignalSelector::hover(Point<int> point, String& hint) const {
+    const auto mode = at(point);
+    switch (mode) {
+        case SignalMode::Off:      hint = "Hide signal"; break;
+        case SignalMode::Waveform: hint = "Waveform density"; break;
+        case SignalMode::Spectrum: hint = "Live spectrum"; break;
+    }
+    return segment(mode);
+}
+
+void SignalSelector::paint(Graphics& g, const Theme& palette, SignalMode active, Rectangle<int> hovered,
+        Colour tint) const {
+    static const Path icons[] {
+        Drawable::parseSVGPath("M3.5 8 H12.5"),
+        Drawable::parseSVGPath("M2 7 V9 M5 5 V11 M8 2 V14 M11 4 V12 M14 6.5 V9.5"),
+        Drawable::parseSVGPath("M2 8 V13 M5 3 V13 M8 6 V13 M11 10 V13 M14 7 V13")
+    };
+    g.setColour(palette.insetBackground);
+    g.fillRoundedRectangle(bounds.toFloat(), 3.f);
+    for (auto mode : { SignalMode::Off, SignalMode::Waveform, SignalMode::Spectrum }) {
+        const auto cell = segment(mode);
+        const bool selected = active == mode;
+        const auto fill = mode == SignalMode::Off ? palette.border : tint;
+        if (selected || cell == hovered) {
+            g.setColour(selected ? fill : palette.text.withAlpha(0.12f));
+            g.fillRoundedRectangle(cell.toFloat().reduced(1.f), 3.f);
+        }
+        g.setColour(!selected ? palette.mutedText : mode == SignalMode::Off ? palette.text : palette.inkOn(fill));
+        const auto centre = cell.toFloat().getCentre();
+        g.strokePath(icons[(int) mode], PathStrokeType(1.7f, PathStrokeType::curved, PathStrokeType::rounded),
+                AffineTransform::translation(centre.x - 8.f, centre.y - 8.f));
     }
 }
 

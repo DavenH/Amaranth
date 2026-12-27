@@ -100,18 +100,22 @@ the headers and see effect names. Drag an effect within its row to move it.
 Shift-scroll over the inserts to reach longer chains.
 
 Automation headers show the controller value at the playhead. Move the
-playhead to read a different point on the curve. The pinned master row has
-its own inserts, fader and spectrum button for the combined post-fader output.
+playhead to read a different point on the curve. The master stays pinned below the ruler
+with its own inserts and fader.
 
-Click the vertical bars beside a track’s instrument button to show its live
-spectrum below the clips. The display follows post-fader stereo power and
-keeps peaks visible when zoomed out. Every enabled lane keeps recording during
+Use the three-part control in each channel header to turn the display off,
+show waveform density or show the spectrum. Master starts on waveform.
+Tracks start with the display off and show the signal below their clips
+when enabled. The arrow beside an instrument name opens its editor.
+
+Both views follow the post-fader stereo output. Switch between them even
+while stopped. Every enabled lane keeps recording during
 playback, even when scrolled out of view. Stop freezes the display. Replaying a
 section replaces just that section, including silence. After a note, automation or mix edit, older audio
 on the affected track dims until you replay it. The same applies to plugin
 edits reported to Strata. Renaming or recoloring a track keeps its brightness.
 Each lane retains up to about 87 seconds at 48 kHz. Turning the lane off clears
-its history. Spectrum visibility is local to the window.
+its history. Display choices are local to the window.
 
 ![Bass spectrum after an edit, with the replayed section at full brightness](images/channel-spectrum.png)
 
@@ -133,10 +137,12 @@ span several MIDI clips or play on its own.
 Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
 remove it. Shift-drag to box select points, then press Delete or Backspace.
-Hover over a sloping segment to highlight it. Drag up or down to bend the
-curve. Drag left or right to shift the grabbed value earlier or later, or
-drag diagonally to adjust both at once. The endpoints stay fixed. Click to
-insert a point.
+Drag the teal grip or anywhere on a sloping segment to shape the bend.
+Every drag starts from the current shape. The endpoints stay fixed. Pull
+farther from the centre for a tighter corner, or past an edge to follow
+the boundary. Scroll over the grip or during a drag to adjust **Sharpness**
+(default 12%). Narrow segments hide the grip to keep points accessible.
+Click without dragging to insert a point.
 
 Click **Simplify automation** below the eraser to preview a curve with fewer
 points. Shift-drag a box first to limit the edit to selected points. With
@@ -149,7 +155,7 @@ The copper curve previews the fit over the original. **Max error** limits
 how far it can move from the original at any time, including between points.
 The default is about **1.6%** of the controller’s full range. Simplify keeps
 endpoints, turning points and holds of a sixteenth note or longer fixed.
-It also preserves both ends of horizontally skewed segments.
+It also preserves both ends of shaped segments.
 **Apply** updates linked copies together in one undo step. Use **Make Unique**
 first for a local edit. Cancel or Escape leaves the automation untouched.
 
@@ -239,11 +245,10 @@ Linked clips returned by `inspectClip` have a common `patternId`. Send
 
 Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
 `controller` (0–127, default 1). Optional `cc` points each have a source
-`beat`, matching `controller` and `value`. An optional `curve` from −8 to 8 shapes
-the outgoing segment. Negative values change faster at the start, positive
-values change faster at the end. Optional `skew` from −0.8 to 0.8 shifts the
-transition earlier (negative) or later (positive). Both default to zero,
-which gives a linear ramp. Use the automation clip ID for
+`beat`, matching `controller` and `value`. An optional `bend` object sets the outgoing
+rational quadratic control point with `x`, `y` and `sharpness`, each from 0 to 1.
+For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.
+Segments without a bend are straight. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Playback/Engine.h"
+#include "UI/Icons.h"
 #include "UI/SpectrumHistory.h"
 
 namespace Daw {
@@ -12,7 +13,9 @@ public:
 
     bool matches(Engine& engine, double bpm) const;
     void update();
-    void releaseImage() { history.releaseImage(); }
+    void setView(SignalMode mode, bool light);
+    void paint(juce::Graphics&, juce::Rectangle<int> area, double firstBeat, double span);
+    void releaseImage() { display->releaseImage(); }
     juce::RectangleList<int> rasterize(double firstBeat, double beatsPerPixel, int width);
     const juce::Image& image(double firstBeat, double beatsPerPixel, int width);
 
@@ -24,6 +27,9 @@ private:
     std::shared_ptr<Amaranth::StftInput> input;
     Amaranth::StreamingStft stream { 4096, 1024, Amaranth::StreamingStft::Start::PadLeft };
     Amaranth::SpectrumHistory history;
+    Amaranth::WaveformHistory waveform;
+    float pixelScale = 1.f;
+    Amaranth::SignalHistory* display = &history;
 };
 
 }

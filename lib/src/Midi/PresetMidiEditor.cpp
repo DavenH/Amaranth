@@ -396,7 +396,8 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
     const int hovered = selecting ? -1 : controlAt(event.position);
     const auto next = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
     const bool changed = next.has_value() != hoveredSegment.has_value() || (next && hoveredSegment
-            && (next->region != hoveredSegment->region || next->index != hoveredSegment->index));
+            && (next->region != hoveredSegment->region || next->index != hoveredSegment->index
+                    || next->onGrip != hoveredSegment->onGrip));
     if (hovered != hoveredControl || changed) {
         if (hoveredSegment) {
             invalidateControls(hoveredSegment->seconds);
@@ -912,6 +913,9 @@ void PresetMidiEditor::mouseWheelMove(
         const MouseWheelDetails& wheel) {
     if (fixedClip && (event.mods.isCommandDown() || event.mods.isCtrlDown())) {
         zoomAt(event, std::exp(wheel.deltaY * 2.f), false);
+        return;
+    }
+    if (adjustSharpness(event, wheel)) {
         return;
     }
     if (automationScroll.isVisible() && automationBounds().contains(event.position)

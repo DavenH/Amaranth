@@ -71,7 +71,7 @@ private:
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
     void removeControls(const std::set<int>& indices);
-    void bendControl(size_t source, int index, double curve, double skew);
+    void bendControl(size_t source, int index, const Amaranth::ControlBend& bend);
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
@@ -123,9 +123,9 @@ private:
     void paintStrip(juce::Graphics&, const MixRow&);
     void paintController(juce::Graphics&, int index);
     void paintMaster(juce::Graphics&);
-    Area masterButton() const;
-    void paintSpectrumButton(juce::Graphics&, Area button, bool enabled, juce::Colour tint);
-    void toggleSpectrum(Tree track, int index);
+    SignalSelector masterSelector() const;
+    SignalMode signalMode(const juce::String& id) const;
+    void selectSignal(int index, SignalMode mode);
     void finishEffect(const juce::MouseEvent&);
     int destination(juce::Point<int>) const;
     void updateMixer();
@@ -142,9 +142,10 @@ private:
     void layoutMixer();
     juce::Colour colour(Tree track) const;
     Tree selectedTrack() const;
-    Area spectrumBounds(int index) const;
+    Area signalBounds(int index) const;
     Area clipRow(int index) const;
-    void updateSpectra();
+    void updateSignals();
+    Area trackViewport() const { return timeline.withTop(masterLane.getBottom()); }
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;
@@ -232,12 +233,13 @@ private:
         int value = -1;
     };
     std::vector<Lane> rows;
-    static constexpr int spectrumHeight = 72;
-    struct Spectrum {
+    static constexpr int signalHeight = 72;
+    struct Signal {
+        SignalMode mode = SignalMode::Waveform;
         int index = -1;
         std::shared_ptr<SpectrumLane> view;
     };
-    std::map<juce::String, Spectrum> spectra;
+    std::map<juce::String, Signal> signals;
     Area nextClipBounds(int index) const;
     int lastFirstRow = 0;
     std::vector<MixRow> strips;
@@ -251,7 +253,8 @@ private:
         juce::Image automationImage;
         juce::Colour automationTint;
         Area imageBounds;
-        Area dirtyArea;
+        float imageScale = 1.f;
+        juce::Range<int> dirtyColumns;
     };
 
     std::map<juce::String, Preview> previews;
@@ -280,7 +283,8 @@ private:
             expand { Icon::Mixer }, focus { Icon::Expand },
             zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
             rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
-    juce::Label tempo;
+    juce::TextEditor tempo { "Tempo" };
+    juce::String displayedTempo;
     static constexpr int header = 44;
     static constexpr int trackInfoWidth = 164;
     static constexpr int ruler = 30;

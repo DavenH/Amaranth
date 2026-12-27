@@ -164,16 +164,21 @@ std::optional<PresetMidiEditor::Segment> PresetMidiEditor::segmentAt(Point<float
             if (a.y == b.y || a.x >= b.x || position.x < a.x || position.x > b.x) {
                 continue;
             }
-            Path path;
-            path.startNewSubPath(a);
-            ControlCurve::append(path, b, start.point->curve, start.point->skew);
-            Point<float> nearest;
-            path.getNearestPoint(position, nearest);
-            if (nearest.getDistanceFrom(position) <= 5.f) {
-                return Segment { i, start.index, jlimit(0.01f, 0.99f, (nearest.x - a.x) / (b.x - a.x)),
-                        b.x - a.x, b.y - a.y, start.point->curve, start.point->skew,
-                        { start.point->timeSeconds, vertices[j].point->timeSeconds } };
+            const auto& point = *start.point;
+            const bool onGrip = b.x - a.x >= ControlCurve::gripWidth
+                    && position.getDistanceFrom(ControlCurve::grip(a, b, point)) <= 10.f;
+            if (!onGrip) {
+                Path path;
+                path.startNewSubPath(a);
+                ControlCurve::append(path, b, point);
+                Point<float> nearest;
+                path.getNearestPoint(position, nearest);
+                if (nearest.getDistanceFrom(position) > 5.f) {
+                    continue;
+                }
             }
+            return Segment { i, start.index, { b.x - a.x, b.y - a.y }, point.bend, onGrip,
+                    { point.timeSeconds, vertices[j].point->timeSeconds } };
         }
     }
     return {};
@@ -185,60 +190,54 @@ PresetMidiControl& PresetMidiEditor::segmentStart() {
             : sequence.controls[(size_t) segment.index];
 }
 
-static double bendAt(double t, double original, double delta) {
-    if (delta == 0.) {
-        return original;
-    }
-    const double target = ControlCurve::fraction(t, original) + delta;
-    if (std::abs(target - t) < 0.012) {
-        return 0.;
-    }
-    double low = -ControlCurve::limit;
-    double high = ControlCurve::limit;
-    for (int i = 0; i < 16; ++i) {
-        const auto middle = (low + high) * 0.5;
-        if (ControlCurve::fraction(t, middle) > target) {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    return (low + high) * 0.5;
-}
-
 void PresetMidiEditor::bendSegment(Point<float> position) {
     const auto delta = position - gestureStart;
-    const bool horizontal = std::abs(delta.x) >= 2.f;
-    const bool vertical = std::abs(delta.y) >= 2.f;
-    if (!bending && !horizontal && !vertical) {
+    if (!bending && delta.getDistanceSquaredFromOrigin() < 4.f) {
         return;
     }
     bending = true;
     const auto& segment = *activeSegment;
-    auto& point = segmentStart();
-    // Keep the grabbed exponential progress u under the pointer at its new x.
-    const double u = ControlCurve::warp(segment.progress, segment.originalSkew);
-    const double x = jlimit(0., 1., segment.progress + delta.x / segment.width);
-    const double skew = (x - u) / (x + u - 2. * x * u);
+    auto& bend = segmentStart().bend;
+    const auto moved = segment.original.moved({ delta.x / segment.span.x, delta.y / segment.span.y });
+    bend = moved.sharpness == bend.sharpness ? moved : moved.withSharpness(bend.sharpness);
     invalidateControls(segment.seconds);
-    point.skew = segment.originalSkew;
-    if (horizontal) {
-        point.skew = std::abs(x - u) * segment.width < 2. ? 0.
-                : jlimit(-ControlCurve::skewLimit, ControlCurve::skewLimit, skew);
-    }
-    point.curve = bendAt(u, segment.originalBend, vertical ? delta.y / segment.height : 0.);
     repaint();
+}
+
+bool PresetMidiEditor::adjustSharpness(const MouseEvent& event, const MouseWheelDetails& wheel) {
+    if (!onCurveEdit || activeControl >= 0 || controlBox || event.mods.isShiftDown() || wheel.isInertial
+            || std::abs(wheel.deltaY) <= std::abs(wheel.deltaX)) {
+        return false;
+    }
+    const bool dragging = activeSegment.has_value();
+    if (!dragging) {
+        const auto hit = segmentAt(event.position);
+        if (!hit || !hit->onGrip || controlAt(event.position) >= 0) {
+            return false;
+        }
+        activeSegment = hit;
+    }
+    bending = true;
+    auto& bend = segmentStart().bend;
+    bend = bend.withSharpness(bend.sharpness + 0.4 * wheel.deltaY);
+    invalidateControls(activeSegment->seconds);
+    if (!dragging) {
+        finishSegment();
+        mouseMove(event);
+    }
+    repaint();
+    return true;
 }
 
 void PresetMidiEditor::finishSegment() {
     const auto segment = *activeSegment;
-    const auto point = segmentStart();
+    const auto bend = segmentStart().bend;
     invalidateControls(segment.seconds);
     activeSegment.reset();
     if (!bending) {
         editControl(gestureStart, controlRegions[segment.region].controller);
-    } else if (point.curve != segment.originalBend || point.skew != segment.originalSkew) {
-        onCurveEdit(segment.region, segment.index, point.curve, point.skew);
+    } else if (!(bend == segment.original)) {
+        onCurveEdit(segment.region, segment.index, bend);
     }
     bending = false;
 }

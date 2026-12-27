@@ -35,6 +35,8 @@ endif()
 
 target_sources(AmaranthDaw PRIVATE
     ../lib/src/Algo/FFT.cpp
+    ../lib/src/Algo/Resampling.cpp
+    ../lib/src/Algo/WaveformDensity.cpp
     ../lib/src/Algo/StreamingStft.cpp
     ../lib/src/Binary/Gradients.cpp
     ../lib/src/UI/SpectrumHistory.cpp
@@ -46,6 +48,7 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/Midi/PresetMidiEditorAutomation.cpp
     ../lib/src/Midi/PresetMidiEditorView.cpp
     ../lib/src/Midi/PatternPlaybackSchedule.cpp
+    ../lib/src/Midi/ControlBend.cpp
     ../lib/src/Midi/PatternControlScheduler.cpp
     ../lib/src/Midi/MidiPatternMiniMap.cpp
     ../lib/src/Midi/MidiEditHistory.cpp

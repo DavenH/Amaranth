@@ -21,6 +21,7 @@ struct MidiEditorPalette {
     juce::Colour text = CanvasChromePalette::text;
     juce::Colour mutedText = CanvasChromePalette::mutedText;
     juce::Colour focus = CanvasChromePalette::focus;
+    juce::Colour bendGrip { 0xff68cfca };
     juce::Colour patternAutomation = CanvasChromePalette::patternAutomation;
     juce::Colour navigationAccent = CanvasChromePalette::navigationAccent;
     juce::Colour grid = juce::Colours::white;
@@ -84,7 +85,7 @@ public:
             int singleController);
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
     std::function<void(const std::set<int>&)> onRemoveControls;
-    std::function<void(size_t, int, double, double)> onCurveEdit;
+    std::function<void(size_t, int, const ControlBend&)> onCurveEdit;
     std::function<const std::vector<PresetMidiControl>&()> recordingPreview;
     void clearEvents();
     void setSnapEnabled(bool enabled);
@@ -157,18 +158,18 @@ private:
     struct Segment {
         size_t region;
         int index;
-        double progress;
-        double width;
-        double height;
-        double originalBend;
-        double originalSkew;
+        juce::Point<double> span;
+        ControlBend original;
+        bool onGrip;
         juce::Range<double> seconds;
     };
+    void paintBendGrips(juce::Graphics&, const std::vector<Vertex>& vertices, size_t regionIndex) const;
     std::vector<Vertex> controlVertices(const ControlRegion&) const;
     juce::Point<float> controlPosition(const PresetMidiControl&) const;
     std::optional<Segment> segmentAt(juce::Point<float>) const;
     void updateControlBox(juce::Point<float>);
     void bendSegment(juce::Point<float> position);
+    bool adjustSharpness(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel);
     void finishSegment();
     PresetMidiControl& segmentStart();
     void clearControlGesture();

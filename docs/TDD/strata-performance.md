@@ -3,10 +3,11 @@
 Keep the existing project format, immutable published event arrays, linked patterns and sample-accurate
 playback. No validation, fitting, drawing or schedule preparation belongs on the audio callback.
 
-- Simplify retains the shortest path between mandatory anchors and minimises worst continuous error
-  as a tie-break. Turns split the input into monotone runs. Only changing intervals and their ends
-  can be extremal. A run crosses at most 127 MIDI levels. Keep every knot as a candidate, including
-  knots inside short holds. Compare with the original fitter and exercise curved sources and cancellation.
+- Simplify retains the shortest path among verified candidates between mandatory anchors and
+  minimises worst continuous error as a tie-break. Turns split the input into monotone runs.
+  Only changing intervals and their ends can be extremal. A run crosses at most 127 MIDI levels.
+  Keep every knot as a candidate, including knots inside short holds. Compare with the original
+  fitter and exercise curved sources and cancellation.
 - Repaint moving cursors and changed meter values. A stationary cursor stays visible. A box selection
   overlays cached automation without invalidating the grid or curve. Preserve precise hit testing.
 - Local edits and history should carry the affected scope through validation and schedule preparation.
@@ -37,8 +38,9 @@ silent test instruments, with 120 BPM and 16 points per eight-beat clip in the t
 
 The rise retained six points. Source interval inspections fell from 22.1 million to 2.2 million.
 Bisection can discard a direction using a previous extremum, but accepting a bend requires checking
-all changing intervals. Per candidate this takes at most 32 passes over 127 intervals. The predecessor
-search is quadratic with linear auxiliary space. A long densely sampled monotone run can still be costly.
+all changing intervals. This version used at most 32 passes over 127 intervals per candidate.
+The predecessor search considers quadratically many pairs with linear auxiliary space.
+A long densely sampled monotone run can still be costly.
 
 A local edit regenerates one changed clip in the scaling fixture. The engine still merges and sorts
 events and rebuilds checkpoints for the affected track. Remaining work includes full validation on
@@ -117,17 +119,6 @@ selection already existed. Times include deletion, UI publication and a full wor
 Deleting the middle 8192 previously shifted 4096 survivors for each removal. The new path copies
 each survivor once. Deleting alternating points still redraws nearly the entire curve.
 
-## Two-axis segment edits
-
-Keep the exponential in ControlCurve and apply a monotone rational time map before it.
-Zero skew preserves existing projects. The inverse uses the opposite skew, so drawing
-can sample uniformly in exponential progress and dragging can place the grabbed value
-directly. Limit skew to ±0.8 to keep endpoint time scaling within 9×. Preserve the
-existing hit test, constant work per drag update and single linked edit at release.
-Carry skew through playback, archives, preview paths and touch splices. Pin both ends
-of skewed segments in Simplify since its error proof assumes exponential edges.
-Verify horizontal and diagonal gestures, undo, scheduling and retained subranges.
-
 ## Playback cursor
 
 Drive the arrangement, master output and fixed piano roll from one display frame.
@@ -145,3 +136,116 @@ track and no plug-ins, distinct cursor positions painted per second went from
 22.0 to 59.6 on four tracks and from 22.3 to 58.8 on 32 tracks. Median time
 between updates fell from 41.7 ms to 16.7 ms in both sessions. These figures
 measure arrangement paint calls with a changed position, not GPU presentation.
+
+## Symmetric automation grips
+
+Use one rational quadratic per segment. Remove exponential and skew fields,
+their evaluation, edit and recording paths, and the exponential fitter.
+Simplify pins both ends of shaped segments. On remaining runs, try the
+anti-diagonal at default sharpness first, then fit both elbow coordinates
+and vary sharpness if needed. Check each changing input edge at both ends
+and at its unique interior tangent match, if present.
+Keep the grip clear of endpoints along the curve, with no horizontal snap.
+Check reflected gestures through the editor, persistence, drawing and scheduling.
+Project the original elbow plus pointer delta into the unit square.
+Use 12% sharpness by default and keep wheel edits local to the
+grip or active drag. Use a closed-form time inverse for scheduling and bounded
+parametric tessellation for drawing. Keep interpolation allocation-free, commit
+a drag once and preserve the two retained conics on recording.
+Compare Release evaluation, schedule expansion, full painting
+and warm drag paints on both ordinary and dense automation.
+
+### Simplify with independent elbow coordinates
+
+The distance from a bend to its chord is concave. Reject conflicting
+constraints on that distance before iterating. When default bisection fails,
+fit seven samples with up to five damped Gauss-Newton steps at each of
+12%, 0%, 40%, 70% and 100% sharpness. The samples only propose candidates.
+The continuous error check still decides acceptance. This bounded search can
+miss a feasible bend. The route search keeps every original knot available.
+
+Run the opt-in Catch2 filter `[simplify-benchmark]` in Release. The table
+compares 66affeaa with the expanded search using the same standalone Strata
+objects and benchmark driver. Each sweep spans eight beats at a two-unit CC
+tolerance. Times are medians of three paired runs of 31 calls after ten warmups.
+
+| Sweep | Input | Retained before → after | Median ms before → after | p95 ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Off-centre, 82% sharpness | 33 | 3 → 2 | 0.237 → 0.005 | 0.277 → 0.006 |
+| Half cosine | 32 | 6 → 5 | 0.321 → 0.160 | 0.384 → 0.183 |
+| Half cosine | 64 | 6 → 5 | 1.368 → 0.531 | 1.530 → 0.664 |
+| Half cosine | 128 | 6 → 5 | 6.087 → 1.704 | 6.342 → 1.892 |
+| Half cosine | 256 | 6 → 5 | 21.554 → 3.836 | 22.255 → 4.004 |
+| Wavy rise | 256 | 10 → 10 | 5.167 → 5.099 | 5.369 → 5.282 |
+
+An independent scan at 16,385 times on the 256-point half cosine measured
+peak error falling from 1.12 to 0.83 CC. Both end holds remain intact.
+For a separate synthetic check, sweep each elbow coordinate from 0.05
+through 0.95 in steps of 0.05, excluding the diagonal, at sharpness
+0%, 12%, 35%, 65% and 100%. Round 33 evenly spaced samples over one beat
+to integer CC values. Exclude end holds and cases where the generating bend
+exceeds two CC units of error against the linear input at 1,025 evenly
+spaced times. The old search reduced 526 of 1,482 such sweeps to their
+endpoints. The expanded search reduced all 1,482 to their endpoints.
+
+### Release measurements
+
+Repeat with the opt-in Catch2 filter `[.automation-performance]` in a Release
+build of AmaranthDaw_tests. The comparison used the same standalone Release
+objects as Strata, before (41a89086) and after (86f4d803), with a local driver and the
+same workload as TestAutomationPerformance. Each run warms up ten iterations.
+Each cell is the median of three runs' p50 / p95 in milliseconds.
+
+| Workload | Points | Previous | Symmetric bend |
+| --- | ---: | ---: | ---: |
+| Expand 8 s | 32 | 0.077 / 0.099 | 0.050 / 0.053 |
+| 100k interpolations | 32 | 0.775 / 0.914 | 0.437 / 0.481 |
+| Full repaint | 32 | 5.969 / 6.178 | 5.638 / 6.064 |
+| Drag and repaint | 32 | 2.417 / 2.504 | 2.474 / 2.589 |
+| Expand 8 s | 4096 | 0.085 / 0.092 | 0.067 / 0.076 |
+| 100k interpolations | 4096 | 0.752 / 0.789 | 0.417 / 0.467 |
+| Full repaint | 4096 | 244.482 / 252.661 | 21.408 / 22.166 |
+| Drag and repaint | 4096 | 12.711 / 13.249 | 3.273 / 3.351 |
+
+The 8 s lane alternates CC values 19 and 108. Compare the previous exponential
+(curve 2, skew 0.3) against elbow (0.8, 0.18) at 12% sharpness. These shapes
+exercise different interpolators and can emit different counts of distinct CCs.
+Measure 300 schedule expansions, 80 interpolation batches, 40 full paints
+and 120 drag updates with software painting at 1392 × 600. For dragging,
+reserve two seconds for the first segment and put the rest in the remaining
+six seconds. Each drag commits once on release, outside the timed loop.
+These timings exclude device output, GPU presentation and project publication.
+
+A sorted lane now skips the redundant stable sort. Unsorted data retains the
+original stable ordering. Dense bends narrower than a pixel draw one chord
+instead of up to 96 lines. This accounts for much of the dense repaint win.
+A full dense repaint still exceeds 16.7 ms. Incremental dragging reuses the
+unaffected cached strips.
+
+After removing the old interpolation path, another Release run of the opt-in
+test measured median drag and repaint times of 2.42 ms (32 points) and 3.29 ms
+(4096 points). The corresponding p95 times were 2.55 ms and 3.41 ms.
+
+## First playback and Retina clip previews
+
+Start the standalone output before opening a project. Load the graph at the
+device format so the first Space does no device discovery or plugin preparation.
+Keep headless sessions lazy. While a replacement graph loads, retain one play
+request for that graph, including its beat. Stop or another Space cancels it.
+Keep the old graph silent on opening a project and keep edits guarded. Measure
+first callback advancement separately from plugin creation, targeting under
+50 ms from Space on a ready graph.
+
+Give the three signal segments the 3-point header radius. Cache automation
+previews at the drawing context's physical resolution. Keep curve coordinates
+and 64-point invalidation strips in logical space. Check edits against a clean
+redraw at 1× and 2× and verify a scale change without resizing. Preserve Fold
+waveform and Mesa spectrum and compare alternatives on identical live data.
+
+With Happy Arp Automation and three hosted instruments in the Release app,
+the first Play request through the socket to the first observed beat took
+215 ms before and 43 ms after opening the device at launch. The instrument
+rate now starts at 44.1 kHz instead of changing from 48 kHz on Play. A local
+probe from the Space handler until the first completed block observed 6.8,
+12.5 and 14.8 ms with a 512-frame buffer and the master muted. This excludes
+physical output latency and the roughly 1.1 s to load the plugins on open.

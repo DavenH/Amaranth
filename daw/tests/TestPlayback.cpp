@@ -201,6 +201,23 @@ TEST_CASE_METHOD(Fixture, "Effect drops preserve sparse positions, signal order 
     REQUIRE(effectSlots(lane) == std::vector<Tree> { first, second, third });
 }
 
+TEST_CASE_METHOD(Fixture, "Waveform pixels follow the display scale and invalidate logical strips", "[daw][spectrum]") {
+    track("a", { note(0., 1.) });
+    load();
+    SpectrumLane lane(*engine, "master", 120.);
+    lane.setView(SignalMode::Waveform, false);
+    Image image(Image::ARGB, 32, 94, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(2.f));
+    constexpr double pixel = 2048. / 24000.;
+    lane.paint(g, { 0, 0, 16, 47 }, 0., pixel * 16);
+    REQUIRE(lane.image(0., pixel, 16).getWidth() == 32);
+    process(3072);
+    lane.update();
+    REQUIRE(lane.rasterize(0., pixel, 16).getBounds() == Rectangle<int>(0, 0, 1, 47));
+    REQUIRE(lane.rasterize(0., pixel, 16).isEmpty());
+}
+
 TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
     auto a = track("a", { note(0., 1.) });
     track("b", { note(0., 1.) });
@@ -357,7 +374,7 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
-TEST_CASE_METHOD(Fixture, "Header tips follow each name and identical neighbouring slots immediately", "[daw][ui][mix]") {
+TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow neighbouring insert slots", "[daw][ui][mix]") {
     Session session(catalog);
     const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
     run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
@@ -376,17 +393,25 @@ TEST_CASE_METHOD(Fixture, "Header tips follow each name and identical neighbouri
         MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, {}, 0.f, 0.f, 0.f, 0.f, 0.f,
                 &view, &view, now, point, now, 0, false);
         view.mouseMove(event);
-        REQUIRE(tip->isVisible());
-        REQUIRE(tip->getBottom() <= point.y);
+        REQUIRE(tip->isVisible() == view.getTooltip().isNotEmpty());
+        if (tip->isVisible()) {
+            REQUIRE(tip->getBottom() <= point.y);
+        }
         return view.getTooltip();
     };
-    REQUIRE(hover({ 20.f, 108.f }) == "Pulse");
-    REQUIRE(hover({ 20.f, 131.f }) == "Step");
-    REQUIRE(hover({ 173.f, 120.f }) == "Add an effect");
+    REQUIRE(hover({ 20.f, 156.f }).isEmpty());
+    REQUIRE(hover({ 42.f, 179.f }).isEmpty());
+    REQUIRE(hover({ 20.f, 179.f }) == "Open Step");
+    REQUIRE(hover({ 173.f, 168.f }) == "Add an effect");
     const auto first = tip->getBounds();
-    REQUIRE(hover({ 184.f, 120.f }) == "Add an effect");
+    REQUIRE(hover({ 184.f, 168.f }) == "Add an effect");
     REQUIRE(tip->getX() > first.getX());
     REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
+    REQUIRE(hover({ 302.f, 168.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(hover({ 302.f, 98.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(hover({ 226.f, 168.f }).isEmpty());
 }
 
 TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
@@ -416,12 +441,12 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
     };
     const auto revision = session.revision();
-    const auto down = event({ 201.f, 252.f });
+    const auto down = event({ 201.f, 300.f });
     view.mouseMove(down);
     REQUIRE(view.getTooltip() == "Bypass Delay");
     view.mouseDown(down);
     REQUIRE(view.getTooltip().isEmpty());
-    const auto outside = down.withNewPosition(Point<float> { 268.f, 185.f });
+    const auto outside = down.withNewPosition(Point<float> { 268.f, 233.f });
     view.mouseDrag(outside);
     view.mouseUp(outside);
     REQUIRE(session.revision() == revision);
@@ -431,7 +456,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     view.mouseUp(down);
     REQUIRE(session.revision() == revision);
     view.mouseDown(down);
-    const auto drop = down.withNewPosition(Point<float> { 268.f, 252.f });
+    const auto drop = down.withNewPosition(Point<float> { 268.f, 300.f });
     view.mouseDrag(drop);
     REQUIRE(session.revision() == revision);
     view.mouseUp(drop);
@@ -549,6 +574,35 @@ TEST_CASE_METHOD(Fixture, "Local validation rolls back bad content and mixer cha
     }
 }
 
+// Opt in on machines with a real audio output. The test instrument has no notes.
+TEST_CASE_METHOD(Fixture, "Space during plugin loading starts the new graph or cancels on a second press",
+        "[daw][.device]") {
+    Session session(catalog);
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
+    REQUIRE(session.startDevice().isEmpty());
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    REQUIRE(session.busy());
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::spaceKey)));
+    REQUIRE(session.playRequested());
+    REQUIRE_FALSE(session.audio().playing.load());
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "addTrack" } }))["ok"]);
+    SECTION("The queued request follows a seek and starts without a second press") {
+        run(session, object({ { "type", "seek" }, { "beat", 4. } }));
+        waitForGraph(session);
+        REQUIRE(session.audio().playing.load());
+        REQUIRE(session.audio().position.load() >= 4.);
+    }
+    SECTION("Space again cancels playback before publication") {
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::spaceKey)));
+        waitForGraph(session);
+        REQUIRE_FALSE(session.playRequested());
+        REQUIRE_FALSE(session.audio().playing.load());
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardware rate without replacing plugins", "[daw]") {
     auto pluginId = track("seed", {}).getChildWithName("instrument")["plugin"];
     Session session(catalog);
@@ -609,14 +663,16 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
     Workspace window(session);
     window.setSize(1392, 640);
-    const Point<float> button(92.f, 110.f);
+    const Point<float> button(146.f, 158.f);
     const auto now = Time::getCurrentTime();
     MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
     window.mouseDown(click);
     window.mouseUp(click);
-    const Rectangle<int> strip(366, 124, 42, 72);
+    const Rectangle<int> strip(366, 172, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
+    const auto master = [&] { return window.createComponentSnapshot({ 366, 74, 42, 47 }); };
+    const auto silent = master();
     auto scroll = [&](float points) {
         MouseWheelDetails wheel {};
         wheel.deltaY = points / 512.f;
@@ -625,8 +681,8 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
         MessageManager::getInstance()->runDispatchLoopUntil(60);
     };
     scroll(-48.f);
-    window.mouseMove(click.withNewPosition(Point<float>(25.f, 94.f)));
-    REQUIRE(window.getTooltip() == "Channel 1");
+    window.mouseMove(click.withNewPosition(Point<float>(21.f, 158.f)));
+    REQUIRE(window.getTooltip() == "Add instrument");
 
     // The note starts after more audio than the queue can hold without a consumer.
     session.audio().seek(0., true);
@@ -650,6 +706,49 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     };
     REQUIRE_FALSE(changed(5));
     REQUIRE(changed(16));
+
+    auto select = [&](float x, float y) {
+        const auto event = click.withNewPosition(Point<float>(x, y));
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    select(122.f, 158.f);
+    const auto trace = window.createComponentSnapshot(strip);
+    select(146.f, 158.f);
+    const auto bands = window.createComponentSnapshot(strip);
+    bool distinct = false;
+    bool visible = false;
+    for (int y = 0; y < strip.getHeight(); ++y) {
+        visible |= trace.getPixelAt(16, y) != before.getPixelAt(16, y);
+        distinct |= trace.getPixelAt(16, y) != after.getPixelAt(16, y);
+        REQUIRE(bands.getPixelAt(16, y) == after.getPixelAt(16, y));
+    }
+    REQUIRE(visible);
+    REQUIRE(distinct);
+
+    const auto waveform = master();
+    select(146.f, 98.f);
+    const auto spectrum = master();
+    select(122.f, 98.f);
+    const auto restored = master();
+    bool heard = false;
+    bool different = false;
+    for (int y = 0; y < waveform.getHeight(); ++y) {
+        heard |= waveform.getPixelAt(16, y) != silent.getPixelAt(16, y);
+        different |= waveform.getPixelAt(16, y) != spectrum.getPixelAt(16, y);
+        REQUIRE(waveform.getPixelAt(16, y) == restored.getPixelAt(16, y));
+    }
+    REQUIRE(heard);
+    REQUIRE(different);
+    select(98.f, 98.f);
+    select(98.f, 158.f);
+    select(146.f, 158.f);
+    const auto cleared = window.createComponentSnapshot(strip);
+    const auto off = master();
+    for (int y = 0; y < off.getHeight(); ++y) {
+        REQUIRE(off.getPixelAt(16, y) == silent.getPixelAt(16, y));
+        REQUIRE(cleared.getPixelAt(16, y) == before.getPixelAt(16, y));
+    }
 }
 
 TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {
@@ -665,7 +764,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     }
     Workspace window(manual);
     window.setSize(1336, 780);
-    const Point<float> start(382, 110);
+    const Point<float> start(382, 158);
     const auto now = Time::getCurrentTime();
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);
@@ -748,6 +847,11 @@ TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent t
             { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
     run(session, cc);
     REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
+    const auto malformed = object({ { "x", 0.2 }, { "y", 1.1 }, { "sharpness", 0.12 } });
+    const auto badEdit = object({ { "index", 0 }, { "bend", malformed } });
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "editCCPoints" }, { "clipId", mod },
+            { "edits", Array<var> { badEdit } } }))["ok"]);
+    REQUIRE(phrase(clip(mod), 120.).controls.front().bend.straight());
     REQUIRE(phrase(clip("b"), 120.).controls.empty());
     run(session, object({ { "type", "makeClipUnique" }, { "clipId", "a" } }));
     REQUIRE_FALSE(clip("a").hasProperty("patternId"));
@@ -886,11 +990,37 @@ TEST_CASE("Touch reduction bounds vertical CC error even with jitter and an abru
     }
 }
 
-TEST_CASE("Touch preserves trimmed points and the exponential shape outside the punch", "[daw]") {
-    for (bool skewed : { false, true }) {
-        CAPTURE(skewed);
-        const AutomationTake::Points original { { 7, 12, -1., -3., skewed ? 0.7 : 0. },
-                { 7, 103, 2., 2., skewed ? -0.6 : 0. }, { 7, 0, 5. } };
+TEST_CASE("Bends reflect across the diagonal and playback follows the drawn conic", "[daw]") {
+    using Amaranth::ControlBend;
+    const ControlBend centre;
+    const auto projected = centre.moved({ 1., 0.25 });
+    REQUIRE(projected.elbow == Point<double>(1., 0.5));
+    for (double sharpness : { 0., 0.12, 1. }) {
+        for (double x : { 0., 0.1, 0.6, 1. }) {
+            for (double y : { 0., 0.3, 0.8, 1. }) {
+                const ControlBend bend({ x, y }, sharpness);
+                const ControlBend reflected({ y, x }, sharpness);
+                double previous = 0.;
+                for (int i = 0; i <= 64; ++i) {
+                    const auto p = bend.at(i / 64.);
+                    REQUIRE(p.y >= previous);
+                    REQUIRE(std::abs(bend.value(p.x) - p.y) < 1.e-8);
+                    REQUIRE(std::abs(reflected.value(p.y) - p.x) < 1.e-8);
+                    previous = p.y;
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Touch preserves trimmed points and curve shape outside the punch", "[daw]") {
+    for (const bool shaped : { false, true }) {
+        CAPTURE(shaped);
+        AutomationTake::Points original { { 7, 12, -1. }, { 7, 103, 2. }, { 7, 0, 5. } };
+        if (shaped) {
+            original[0].bend = Amaranth::ControlBend({ 0.7, 0.1 }, 0.5);
+            original[1].bend = Amaranth::ControlBend({ 0.15, 0.95 }, 0.75);
+        }
         AutomationTake take;
         take.sample({ 7, 90, 1. });
         take.sample({ 7, 20, 3. });
@@ -898,6 +1028,7 @@ TEST_CASE("Touch preserves trimmed points and the exponential shape outside the 
         REQUIRE(result.size() == 6);
         REQUIRE(result.front().timeSeconds == -1.);
         REQUIRE(result.back().timeSeconds == 5.);
+        REQUIRE(readBend(writeBend(result.front().bend)) == result.front().bend);
         REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
         for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
             REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);

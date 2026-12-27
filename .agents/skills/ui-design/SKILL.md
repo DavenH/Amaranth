@@ -24,6 +24,10 @@ State the intended hierarchy and the few geometry rules that will make it
 visible. When matching a platform or reference, compare directly with current
 reference screenshots or native controls; do not approximate it from memory.
 
+Name the property to borrow from a reference, such as the exact reading
+point of a fader or a material's texture. Carry that property into the working
+interface. Leave out incidental branding, decoration and hardware detail.
+
 ## Treat Geometry as Four Separate Contracts
 
 For every important control, distinguish:
@@ -43,6 +47,11 @@ hide the value it is meant to indicate.
 For continuous controls:
 
 - make the indicator's exact reference point unambiguous;
+- centre grip marks, dots and notches on the painted thumb in both axes.
+  Treat even a half-pixel drift as a defect unless the offset has a clear
+  purpose. Derive each mark from the same floating-point centre, accounting
+  for its full width and height. Check opposing margins at 1× and 2×,
+  especially when mixing odd and even dimensions;
 - keep the thumb small relative to the usable track, or add a hairline, notch,
   fill boundary, or nearby numeric readout that shows the exact value;
 - calculate usable travel after subtracting the thumb radius and end insets;
@@ -90,6 +99,16 @@ not to empty containers.
   Do not compress unrelated controls merely to increase density.
 - Align repeated labels, values, tracks, baselines, and section edges. Optical
   alignment can override mathematical centering when shapes demand it.
+- Count visible working units at the smallest supported window size. Compare
+  empty, populated, expanded and overflowing layouts. Keep major regions
+  recognizable when empty and put creation targets where new items will appear.
+  Collapse inapplicable panes and give the space back to the primary view.
+  Cap growing lists and verify that the last item is reachable.
+- Give frequent actions one obvious home beside their subject. Distinguish
+  selecting an item from opening its editor. Combine readout and adjustment
+  when they share a scale. Reveal secondary names and actions on expansion.
+  Use familiar units and hide internal codes and choices with only one useful
+  setting.
 
 Run a space audit: annotate the bounds of the panel, each section, its content,
 and each gap. Any large region must have a stated job. If removing a gap does
@@ -176,12 +195,10 @@ scales and their readable separation, not to an unassigned central gulf.
   width of the container. Full-width or oversized buttons imply dialog-level
   importance; compact inspector actions should share a row when their labels
   remain clear and their hit targets do not overlap.
-- When a compact region contains a named control group, reserve a heading row
-  at the top of the full group bounds. Center the label over the group and flank
-  it with low-contrast rules extending toward both group edges, for example
-  `--- IR sample ---`. Keep the rules behind the label with deliberate gaps;
-  do not align the heading only to the first control or add another enclosing
-  box. Use the same treatment for peer groups such as Axis and Link.
+- Add a heading only when it clarifies the group's scope. Avoid repeating a
+  header above every row of already identifiable controls. When using a
+  centered heading with flanking rules, center it over the whole group,
+  leave gaps beside the label and treat peer groups alike.
 - Make every button understandable from its local context: users should be able
   to tell what property or action it controls and, for stateful controls, which
   state is active. Do not rely on a short noun, an unexplained icon, or a lone
@@ -200,10 +217,41 @@ scales and their readable separation, not to an unassigned central gulf.
   states related but unmistakable.
 - Avoid visual novelty that makes a standard operation harder to recognize.
 
+## Grouping, Selection and Color
+
+- Keep views of one object on a continuous surface. Use indentation or a
+  shared edge for children, fine rules between siblings and stronger boundaries
+  between parents. Alternate backgrounds at the parent level only. Follow a
+  group through empty space and across columns with optional child rows.
+- Give identity, role, focus and selection distinct cues at their actual scope.
+  Mark a selection region and the individual items it contains. Keep touching
+  objects distinguishable. Switch selection in a populated view and check
+  that group boundaries and unrelated surfaces stay put.
+- Judge pigment and texture by total painted area. Repeat a row across a whole
+  screen. Keep broad surfaces quiet, secondary labels subordinate and precise
+  data marks clear. Concentrate strong accents where they carry information.
+- Inspect composed colors on every theme, including active icons on colored
+  fills, empty slots, popups and dialogs. Choose contrasting ink from the
+  theme. Check that automatic contrast adjustments introduce no foreign hues.
+
+## Inline Value Editing
+
+Keep text stationary when a label enters or leaves edit mode. Preserve the
+typeface, size, baseline, alignment and padding. Compare the same value at
+rest, selected, and after commit or Escape. A focus outline must not shift
+the glyphs or resize neighbouring controls.
+
+Keep units, prefixes and explanatory text outside the editable value.
+Select just the number and leave the unit visible in a stable position.
+Check fractional values, keyboard entry, paste, cancellation and focus loss.
+Verify selection, caret and button contrast in each theme, including dialogs.
+
 ## Interaction and Accessibility
 
 - Make the rendered affordance, hit geometry, cursor, and actual event target
   agree. Test the real routed event, not only a classification helper.
+- Skip popups for obvious controls and fully visible labels. Use tooltips
+  when they reveal a truncated name, a shortcut or a non-obvious action.
 - Keep selection stable while manipulating a selected object.
 - Give every completed action immediate, proportional feedback.
 - Support expected keyboard traversal and shortcuts. Escape dismisses a modal,
@@ -213,6 +261,43 @@ scales and their readable separation, not to an unassigned central gulf.
   or transparency where relevant, focus visibility, and non-color state cues.
 - Do not make an inactive control merely faint; preserve label readability and
   communicate why it is unavailable when the reason is not evident.
+
+## Gestures and Navigation
+
+- Preview the exact point, segment or action within reach. Hover must leave
+  live values, selection and playback position alone. Resolve modifiers for
+  selection and duplication before inserting or moving anything.
+- For relative drags, preserve the grab offset and compute each update from
+  the starting state. Zero motion and returning to the origin must reproduce
+  the original geometry, including off-grid values. Test several grab points,
+  mirrored directions and intermediate handle positions as well as release.
+- For grid placement, target the cell containing the pointer. Match snapping
+  to the object, operation and scale. Clamp movement at the nearest legal
+  limit and preserve spacing within a multi-selection.
+- Test global shortcuts before the first click and local commands after
+  selection, editing and focus changes. Check which objects a command affects.
+- Try both scroll axes, drag and pinch during live updates. Check again several
+  refreshes after release for rebound or flicker. Respect manual navigation,
+  keep useful context visible and check both zoom limits.
+
+## Live Data and Rendering
+
+- Keep overview and detail synchronized over the same interval. Show the scope
+  of linked edits and how to make an independent copy. Check live capture,
+  preserved extrema and subsequent editability separately after simplification.
+- Separate visibility from data collection. Scrolling away or pausing should
+  preserve useful history. Where edits invalidate earlier results, distinguish
+  stale data from current data until refreshed.
+- Compare color mappings on identical input for each requested theme and view
+  pairing. List the pairs first and preserve approved combinations as controls.
+  Inspect silence, faint edges and dense centers. Check for disappearing edges,
+  abrupt cutouts and saturation that collapses neighboring levels.
+- Compare previews and cached imagery with the detailed view at 1× and 2× and
+  across zoom levels. Check physical sample spacing, shared corner masks and
+  boundary markers at both extremes. Compare partial and full repaint results.
+- Measure the first action after cold launch, feedback delays and frame pacing
+  with realistic data. Compare the running UI with the approved mockup in
+  matching states, including transient overlays and intermediate gestures.
 
 ## Visual Review Loop
 

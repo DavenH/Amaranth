@@ -99,16 +99,6 @@ var AutomationTake::edit(Tree clip, const Points& source, double tempo) const {
             { "makeUnique", true }, { "keepSelection", true } });
 }
 
-// On a retained interval the exponential scales with warped time. Normalising
-// the linear denominator of the time map gives the new skew.
-static void retainCurve(AutomationTake::Point& point, const AutomationTake::Point& source,
-        double from, double to) {
-    const double skew = source.skew;
-    const double span = Amaranth::ControlCurve::warp(to, skew) - Amaranth::ControlCurve::warp(from, skew);
-    point.curve = source.curve * span;
-    point.skew = skew * (to - from) / (1. + skew * (1. - from - to));
-}
-
 AutomationTake::Points AutomationTake::splice(const Points& source, double duration) const {
     if (kept.empty()) {
         return source;
@@ -131,7 +121,7 @@ AutomationTake::Points AutomationTake::splice(const Points& source, double durat
         if (!result.empty() && first != source.end()) {
             auto& previous = result.back();
             const double to = (left - previous.timeSeconds) / (first->timeSeconds - previous.timeSeconds);
-            retainCurve(previous, previous, 0., to);
+            previous.bend = previous.bend.retained(0., to);
         }
         result.push_back({ cc, valueAt(source, left), left });
     }
@@ -142,7 +132,7 @@ AutomationTake::Points AutomationTake::splice(const Points& source, double durat
         if (last != source.begin() && last != source.end()) {
             const auto& previous = *std::prev(last);
             const double from = (right - previous.timeSeconds) / (last->timeSeconds - previous.timeSeconds);
-            retainCurve(resume, previous, from, 1.);
+            resume.bend = previous.bend.retained(from, 1.);
         }
         result.push_back(resume);
     }

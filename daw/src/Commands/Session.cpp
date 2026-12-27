@@ -85,7 +85,8 @@ void Session::reload() {
         windows.clear();
         {
             const SpinLock::ScopedLockType guard(lock);
-            pending->seek(live->position.load(), live->playing.load());
+            pending->seek(queuedPlay.value_or(live->position.load()), playRequested());
+            queuedPlay.reset();
             live.swap(pending);
         }
         pending.reset();
@@ -261,10 +262,11 @@ var Session::execute(const var& command) {
         return screenshot(File(command["path"].toString()));
     }
     if (op == "stop") {
+        queuedPlay.reset();
         live->seek(live->position, false);
         return {};
     }
-    if (busy()) {
+    if (busy() && op != "play" && op != "seek") {
         throw String("Plugin loading in progress");
     }
     if (op == "newProject" || op == "saveProject" || op == "openProject") {
@@ -290,11 +292,16 @@ var Session::execute(const var& command) {
         }
         if (op == "audition") {
             live->audition(command["trackId"], jlimit(-1, 127, (int) command["pitch"]));
+            return {};
+        }
+        const double beat = command.getProperty("beat", live->position.load());
+        if (!(beat >= 0 && beat <= 1000000)) {
+            throw String("Invalid beat");
+        }
+        if (busy() && (op == "play" || queuedPlay)) {
+            // Never start the previous project's graph while the new one is loading.
+            queuedPlay = beat;
         } else {
-            const double beat = command.getProperty("beat", live->position.load());
-            if (!(beat >= 0 && beat <= 1000000)) {
-                throw String("Invalid beat");
-            }
             live->seek(beat, op == "play" || live->playing);
         }
         return {};
