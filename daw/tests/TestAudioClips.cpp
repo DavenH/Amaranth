@@ -76,6 +76,12 @@ TEST_CASE_METHOD(AudioFixture, "Sample audition stays independent of transport, 
     REQUIRE(output.getSample(1, 5) == 0.25f);
     REQUIRE(output.getSample(1, 6) == 0.f);
     REQUIRE(session.audition.position() == -1);
+    session.audition.start(asset->samples, 48000., { 0, 1000 }, -6.0206f);
+    device.getNextAudioBlock({ &output, 0, 32 });
+    REQUIRE(std::abs(output.getSample(0, 0) - 0.0625f) < 1.e-6f);
+    session.audition.setClipGain(0.f);
+    device.getNextAudioBlock({ &output, 0, 32 });
+    REQUIRE(output.getSample(0, 0) == 0.125f);
     session.audition.start(asset->samples, 48000., { 0, 1000 });
     session.audition.stop();
     device.getNextAudioBlock({ &output, 0, 32 });
@@ -247,6 +253,91 @@ TEST_CASE_METHOD(AudioFixture, "Browser identifies Ogg in a WAV-named take and p
     REQUIRE(library.format(native) == "OGG");
 }
 #endif
+
+TEST_CASE_METHOD(AudioFixture, "Inline clip editor moves and trims the source without moving the clip", "[daw][clips][ui]") {
+    write();
+    add();
+    run(object({ { "type", "selectClip" }, { "clipId", "one" } }));
+    TemporaryFile recent(".txt");
+    Workspace view(session, recent.getFile());
+    view.centreWithSize(988, 660);
+    view.setAlwaysOnTop(true);
+    view.addToDesktop(ComponentPeer::windowIsTemporary);
+    view.setVisible(true);
+    view.toFront(false);
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    auto* editor = dynamic_cast<ClipEditor*>(view.getComponentAt(400, 440));
+    REQUIRE(editor);
+    const auto clip = locate(session.project(), "one");
+    auto gesture = [&](int x, int dx, bool fine = false, bool cancel = false) {
+        const auto now = Time::getCurrentTime();
+        Point<float> point((float) x, 110.f);
+        const int mods = ModifierKeys::leftButtonModifier | (fine ? ModifierKeys::altModifier : 0);
+        MouseEvent down(Desktop::getInstance().getMainMouseSource(), point, mods,
+                1.f, 0.f, 0.f, 0.f, 0.f, editor, editor, now, point, now, 1, true);
+        editor->mouseDown(down);
+        auto up = down.withNewPosition(point.translated((float) dx, 0.f));
+        const auto revision = session.revision();
+        editor->mouseDrag(up);
+        REQUIRE(session.revision() == revision);
+        if (cancel) {
+            REQUIRE(editor->keyPressed(KeyPress(KeyPress::escapeKey)));
+        }
+        editor->mouseUp(up);
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+    };
+    gesture(14, 240);
+    REQUIRE((int) clip["offsetFrames"] == 12000);
+    REQUIRE((int) clip["durationFrames"] == 36000);
+    gesture(974, -240);
+    REQUIRE((int) clip["durationFrames"] == 24000);
+    gesture(480, 700);
+    REQUIRE((int) clip["offsetFrames"] == 24000);
+    REQUIRE((int) clip["durationFrames"] == 24000);
+    REQUIRE((double) clip["startBeat"] == 0.);
+    run(object({ { "type", "undo" } }));
+    MessageManager::getInstance()->runDispatchLoopUntil(15);
+    REQUIRE((int) clip["offsetFrames"] == 12000);
+    gesture(254, 1, true);
+    REQUIRE((int) clip["offsetFrames"] == 12001);
+    REQUIRE((int) clip["durationFrames"] == 23999);
+    gesture(734, -250, false, true);
+    REQUIRE((int) clip["durationFrames"] == 23999);
+    gesture(734, -900);
+    REQUIRE((int) clip["durationFrames"] == 1);
+
+    auto* keys = dynamic_cast<KeyboardComponentBase*>(editor->getComponentAt(400, editor->getHeight() - 30));
+    REQUIRE(keys);
+    REQUIRE(keys->getX() == 250);
+    REQUIRE(editor->getWidth() - keys->getRight() == 14);
+    REQUIRE(editor->getHeight() - keys->getBottom() == 12);
+    const auto now = Time::getCurrentTime();
+    for (int note : { 0, 61, 127 }) {
+        const auto key = keys->getRectangleForKey(note);
+        Point<float> point(key.getCentreX(), key.getBottom() - 5.f);
+        MouseEvent click(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, keys, keys, now, point, now, 1, false);
+        keys->mouseDown(click);
+        REQUIRE((int) clip["rootNote"] == note);
+    }
+    auto* knob = dynamic_cast<Slider*>(editor->getComponentAt(42, keys->getBounds().getCentreY()));
+    REQUIRE(knob);
+    REQUIRE(knob->getBounds().getCentreY() == keys->getBounds().getCentreY());
+    REQUIRE(knob->keyPressed(KeyPress(KeyPress::downKey)));
+    REQUIRE(std::abs((double) clip["gain"] + 0.1) < 1.e-6);
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) clip["gain"] == 0.);
+    MessageManager::getInstance()->runDispatchLoopUntil(20);
+    auto* field = dynamic_cast<TextEditor*>(editor->getComponentAt(900, 20));
+    REQUIRE(field);
+    field->setText("14200", false);
+    field->onFocusLost();
+    REQUIRE((int) clip["durationFrames"] == 2199);
+    field->setText("100", false);
+    field->onFocusLost();
+    REQUIRE((int) clip["durationFrames"] == 2199);
+    REQUIRE(field->getText() == "14200");
+}
 
 struct Latency {
     using Clock = std::chrono::steady_clock;

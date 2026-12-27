@@ -488,12 +488,6 @@ void Workspace::mouseDown(const MouseEvent& e) {
         }
         return;
     }
-    if (isAudioClip(boundClip) && detail.contains(e.getPosition())) {
-        if (e.mods.isPopupMenu() || e.getNumberOfClicks() == 2) {
-            audioProperties(boundClip);
-        }
-        return;
-    }
     if (!timeline.contains(e.getPosition())) {
         return;
     }

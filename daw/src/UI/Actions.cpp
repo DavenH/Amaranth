@@ -296,7 +296,15 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     const auto id = clip["id"];
     items.addItem("Duplicate", [this, id] { duplicateClip(id); });
     if (isAudioClip(clip)) {
-        items.addItem("Clip properties...", [this, clip] { audioProperties(clip); });
+        items.addItem("Edit sample", [this, clip] {
+            if (samples.getToggleState()) {
+                toggleSamples();
+            }
+            selectPrimary(clip);
+            if (audioEditor.isShowing()) {
+                audioEditor.grabKeyboardFocus();
+            }
+        });
     } else {
         items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
             send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));

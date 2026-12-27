@@ -79,3 +79,22 @@ path. Verify that the display name hides extensions and FL take suffixes, and
 retain the original filename in the location bar. Checking the installed files
 identified 2,975 Ogg Vorbis streams inside WAV containers, 175 ordinary WAVs
 and 221 FLACs. Native Ogg and FLAC import follow the enabled JUCE codecs.
+
+## Inline clip editing
+
+Replace the properties dialog and read-only detail with a single editor on
+selection. Keep the browser independent. Use a 42 px header with a cue button,
+name, duration and compact start and end fields in smp. Leave 14 px on both
+sides of the waveform. The lower strip holds a gain knob and 75 white keys
+covering MIDI 0 through 127. Derive key length from key width. Show the pitch
+name and explain on assignment that root is a tag and preserves playback pitch.
+
+Keep the timeline start fixed. Dragging inside moves the source window with
+constant duration. Each edge changes only that boundary. Use a minimum of
+one sample, enlarged edge targets and opposite handles for very short windows.
+Use the full source width for coarse travel, Option for one sample per pixel,
+and direct entry for exact positions. A gain sweep spans 300 px with a finer
+scale near unity, arrow keys and direct entry. Commit once per gesture through
+setAudioClip. Preview through the existing cue path. Keep waveform tiles at
+source amplitude during gain changes. Verify both themes, end stops, narrow
+ranges, entry, undo, cue gain, and the existing browser and arrangement.

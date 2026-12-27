@@ -110,17 +110,27 @@ Drop a WAV, AIFF, Ogg Vorbis or FLAC file onto the arrangement or choose
 an occupied MIDI track creates a new track. Drop on an audio track to layer clips through its shared
 inserts and fader. Overlapping recordings play together on separate rows.
 
-Select a clip to see the full recording below. The dimmed regions are outside
-its trim. Double-click this view or right-click the clip and choose **Clip
-properties** to edit gain, MIDI root note, offset and duration. Root note is
-metadata. Tempo changes preserve the starting beat and natural playback speed.
-Drag edges to trim, use Option for fine adjustments, and press Command-E to
-split at the playhead. Copies share the recording with independent settings.
+Select a clip to edit it below the arrangement. If the sample browser is open,
+press B to close it or right-click the clip and choose **Edit sample**.
+
+- Drag the highlighted window to play a different part of the recording at
+  the same beat. Drag either edge to trim. Hold Option for one sample per
+  pixel, or enter exact **Start** and **End** positions in smp. End is the
+  first excluded sample. The duration in seconds follows the window.
+- Press the triangle beside the name to preview the trimmed audio. Turn
+  **Gain** to hear the level change, type a dB value or double-click the knob
+  for unity. The waveform shows the original recording.
+- Click a piano key to label the root note. Arrow keys move by semitone and
+  Shift moves by octave. The label leaves playback pitch unchanged.
+
+Tempo changes preserve the starting beat and natural playback speed.
+Press Command-E to split at the playhead. Copies share the recording with
+independent settings.
 
 Keep the source files in place. Projects store absolute paths. Missing sources
 and incompatible file geometry yield silent clips. Restore the file and reopen
 the project to recover playback. Import loads mono or stereo files into memory
-at 8–192 kHz, up to 10 minutes and 32 million frames per file.
+at 8–192 kHz, up to 10 minutes and 32 million samples per channel.
 
 ## Working in the app
 

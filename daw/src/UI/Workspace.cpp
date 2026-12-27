@@ -23,6 +23,8 @@ Workspace::Workspace(Session& owner, File recentStore) :
         button->setMouseClickGrabsKeyboardFocus(false);
     }
     recorder.notice = [this](const String& text) { notice(text); };
+    addChildComponent(audioEditor);
+    audioEditor.notice = [this](const String& text) { notice(text); };
     addChildComponent(pad);
     pad.notice = recorder.notice;
     xy.setClickingTogglesState(true);
@@ -448,8 +450,12 @@ void Workspace::resized() {
         browser->setBounds(area);
         browser->setVisible(browsing);
     }
-    rail = area.removeFromRight(browsing ? 0 : 34);
+    const bool editingAudio = !browsing && isAudioClip(boundClip);
+    rail = area.removeFromRight(browsing || editingAudio ? 0 : 34);
     detail = area;
+    audioEditor.bind(editingAudio ? boundClip : Tree(), palette, editingAudio ? colour(boundClip.getParent()) : Colour());
+    audioEditor.setBounds(detail);
+    audioEditor.setVisible(editingAudio && !detail.isEmpty());
     xy.setVisible(available);
     pad.bind(showPad ? target : Tree(), showPad ? boundClip : Tree());
     pad.setBounds(detail);
@@ -491,9 +497,6 @@ void Workspace::resized() {
 void Workspace::paint(Graphics& g) {
     waveforms.beginPaint();
     g.fillAll(palette.canvasBackground);
-    if (!samples.getToggleState() && isAudioClip(boundClip) && g.clipRegionIntersects(detail)) {
-        paintAudioDetail(g);
-    }
     if (g.clipRegionIntersects(getLocalBounds().withHeight(header))) {
         g.setColour(palette.surface);
         g.fillRect(0, 0, getWidth(), header);
@@ -529,7 +532,7 @@ void Workspace::paint(Graphics& g) {
         paintMaster(g);
     }
     g.setColour(palette.divider);
-    if (!detail.isEmpty()) {
+    if (!rail.isEmpty()) {
         g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
     }
     if (!divider.isEmpty()) {

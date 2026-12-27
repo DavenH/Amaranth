@@ -30,6 +30,8 @@ add_executable(AmaranthDaw_tests
     ../src/UI/SampleBrowserView.cpp
     ../src/UI/AudioPreview.cpp
     ../src/UI/AudioEditing.cpp
+    ../src/UI/ClipEditor.cpp
+    ../src/UI/ClipEditorView.cpp
     ../src/UI/ClipSelection.cpp
     ../src/UI/Automation.cpp
     ../src/UI/AudioSettings.cpp
