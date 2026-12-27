@@ -32,8 +32,11 @@ protected:
     Column& append(juce::int64 end, juce::uint64 revision);
 
 private:
-    void accumulate(const Column& column, double left, double right);
     using Columns = std::list<Column>;
+    using Timeline = std::map<juce::int64, Columns::iterator>;
+
+    void accumulate(const Column& column, double left, double right);
+    void blendHeat(Timeline::const_iterator first, double centre);
 
     void trimOverlap(juce::int64 start, juce::int64 end);
     void invalidate(juce::int64 start, juce::int64 end);
@@ -47,7 +50,7 @@ private:
     const int centreOffset;
     // Keep write order independent of time order so a seek never evicts an entire pass.
     Columns written;
-    std::map<juce::int64, Columns::iterator> timeline;
+    Timeline timeline;
     juce::RectangleList<int> dirty;
     std::vector<juce::uint16> peak;
     juce::Image raster;

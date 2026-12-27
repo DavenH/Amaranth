@@ -208,6 +208,11 @@ void SignalHistory::invalidate(int64 start, int64 end) {
     if (raster.isNull()) {
         return;
     }
+    // The waveform heat interpolates between hop centres when zoomed in.
+    if (plot == Plot::Waveform && scale < hop) {
+        start -= hop / 2;
+        end += hop / 2;
+    }
     const double left = jlimit(0., (double) raster.getWidth(), (start - origin) / scale);
     const double right = jlimit(0., (double) raster.getWidth(), (end - origin) / scale);
     const int x = (int) std::floor(left);
@@ -271,6 +276,31 @@ void SignalHistory::accumulate(const Column& column, double left, double right) 
     }
 }
 
+void SignalHistory::blendHeat(Timeline::const_iterator first, double centre) {
+    if (centre < first->second->sourceStart + 0.5 * hop) {
+        if (first == timeline.begin()) {
+            return;
+        }
+        --first;
+    }
+    const auto next = std::next(first);
+    if (next == timeline.end()) {
+        return;
+    }
+    const auto& a = *first->second;
+    const auto& b = *next->second;
+    if (a.revision != b.revision || a.end != b.start || a.sourceStart + hop != b.sourceStart) {
+        return;
+    }
+    const float weight = (float) ((centre - a.sourceStart) / hop - 0.5);
+    // Only shade covered pixels. A missing row in either hop is an edge, never a fill.
+    for (int y = 0; y < rows; ++y) {
+        if (peak[y] && a.levels[y] && b.levels[y]) {
+            peak[y] = (uint16) roundToInt(jmap(weight, (float) a.levels[y], (float) b.levels[y]));
+        }
+    }
+}
+
 void SignalHistory::render(Rectangle<int> area) {
     const auto& palette = plot == Plot::Waveform ? waveformPalette(lightBackground) : spectrumPalette(lightBackground);
     Image::BitmapData pixels(raster, Image::BitmapData::writeOnly);
@@ -297,6 +327,9 @@ void SignalHistory::render(Rectangle<int> area) {
             }
             fresh |= current;
             accumulate(*it->second, left, right);
+        }
+        if (plot == Plot::Waveform && scale < hop && first != timeline.end() && first->first < right) {
+            blendHeat(first, (left + right) * 0.5);
         }
         const auto& colours = fresh ? palette.current : palette.stale;
         for (int y = 0; y < rows; ++y) {

@@ -46,7 +46,10 @@ vertical position. Identical channels share geometry, and silent hops omit
 it. At 4096 hops of 1024 samples this costs up to 8 MiB of geometry per
 enabled stereo channel. Reduce each trace over the physical pixel interval
 and use the cached heat for the covered rows. Whole hops need no sample scan.
-Translate changed columns back to logical bounds before requesting repaints.
+At close zoom, interpolate heat between consecutive hop centres only on
+covered rows shared by both hops. Stop interpolation across revisions and
+gaps. Include the adjoining half hops in the dirty strip and translate back
+to logical bounds before requesting repaints.
 
 A new input, a transport discontinuity or a dropped packet resets the window
 overlap. The UI stores intervals independently from that analysis state. Write

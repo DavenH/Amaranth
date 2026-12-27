@@ -116,13 +116,45 @@ TEST_CASE("Waveform coverage follows individual pixels inside a hop and after an
     REQUIRE(history.image().getPixelAt(2, 10) == edge);
     audio.clear();
     write(128);
-    REQUIRE(history.update(256., 16., 16).getBounds() == Rectangle<int>(0, 0, 8, 41));
+    history.update(256., 16., 16);
     REQUIRE(history.image().getPixelAt(2, 10).isTransparent());
     history.update(384., 8., 16);
     REQUIRE(history.image().getPixelAt(8, 30).isOpaque());
     history.update(256., 256., 1);
     REQUIRE(history.image().getPixelAt(0, 10).isTransparent());
     REQUIRE(history.image().getPixelAt(0, 30).isOpaque());
+}
+
+TEST_CASE("Zoomed waveform heat blends across consecutive hops without growing the outline", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto input = std::make_unique<StftInput>();
+    StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);
+    WaveformHistory history(stream, 41);
+    AudioBuffer<float> audio(1, 896);
+    audio.clear();
+    for (int i = 0; i < 256; i += 32) {
+        audio.setSample(0, i, 0.5f);
+    }
+    FloatVectorOperations::fill(audio.getWritePointer(0, 256), 0.5f, 256);
+    auto push = [&](int start, int size) {
+        AudioBuffer<float> block(audio.getArrayOfWritePointers(), 1, start, size);
+        input->push(block, start);
+        stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
+        return history.update(0., 64., 16);
+    };
+    push(0, 640);
+    const auto edge = [&](int x) { return history.image().getPixelAt(x, 10); };
+    const auto sparse = edge(3);
+    REQUIRE(push(640, 256).getBounds() == Rectangle<int>(2, 0, 8, 41));
+    REQUIRE(sparse == edge(1));
+    REQUIRE(edge(3) != sparse);
+    REQUIRE(edge(3) != edge(4));
+    REQUIRE(edge(4) != edge(6));
+    REQUIRE(history.image().getPixelAt(4, 11).isTransparent());
+    const auto blended = edge(3);
+    history.releaseImage();
+    history.update(0., 64., 16);
+    REQUIRE(edge(3) == blended);
 }
 
 TEST_CASE("Master waveform edges stay visible when retained audio changes theme", "[daw][spectrum]") {
