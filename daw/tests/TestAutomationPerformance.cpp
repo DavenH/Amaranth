@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 
 #include <catch2/catch_test_macros.hpp>
@@ -7,6 +8,7 @@
 #include "Midi/ControlCurve.h"
 #include "Midi/PatternPlaybackSchedule.h"
 #include "Midi/PresetMidiEditor.h"
+#include "Project/AutomationFit.h"
 
 namespace {
 
@@ -90,6 +92,28 @@ void measureEditor(std::vector<PresetMidiControl> points) {
     REQUIRE(commits == 0);
     roll.mouseUp(down);
     REQUIRE(commits == 1);
+}
+
+TEST_CASE("Measure automation simplification", "[.automation-performance][simplify-benchmark]") {
+    const auto sweep = [](const char* name, int count, auto value) {
+        Daw::AutomationFit::Points source;
+        for (int i = 0; i < count; ++i) {
+            const double t = (double) i / (count - 1);
+            source.push_back({ 8. * t, roundToInt(127. * value(t)), i, true });
+        }
+        size_t retained = 0;
+        measure(name, 31, [&](int) {
+            retained = Daw::AutomationFit::simplify(source, 2.).size();
+        });
+        std::cout << count << " -> " << retained << " points" << std::endl;
+        REQUIRE(retained >= 2);
+    };
+    const ControlBend sharp({ 0.81, 0.40 }, 0.82);
+    sweep("Off-centre bend", 33, [&](double t) { return sharp.value(t); });
+    for (int count : { 32, 64, 128, 256 }) {
+        sweep("Half cosine", count, [](double t) { return 0.5 * (1. - std::cos(MathConstants<double>::pi * t)); });
+    }
+    sweep("Wavy rise", 256, [](double t) { return t + 0.026 * std::sin(10. * MathConstants<double>::pi * t); });
 }
 
 TEST_CASE("Measure controller scheduling and segment editing", "[.automation-performance]") {

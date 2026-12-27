@@ -1,3 +1,4 @@
+#include <array>
 #include <cmath>
 
 #include "Project/AutomationFit.h"
@@ -88,6 +89,64 @@ struct Segment {
     ControlBend bend;
 };
 
+// Use a small, evenly spaced sample of the input to propose elbows.
+// Only measure() can certify a fit against the entire piecewise linear run.
+struct Samples {
+    std::array<Witness, 7> points;
+
+    Samples(const Point* first, const Point* last) {
+        const double span = last->beat - first->beat;
+        const double delta = last->value - first->value;
+        for (size_t i = 0; i < points.size(); ++i) {
+            // Stay a quarter of a sample spacing from either endpoint
+            // to capture steep attacks and releases.
+            const double x = (i + 0.25) / (points.size() - 0.5);
+            const double beat = first->beat + span * x;
+            const auto* right = std::lower_bound(first + 1, last, beat,
+                    [](const Point& p, double time) { return p.beat < time; });
+            const auto& left = right[-1];
+            const double t = (beat - left.beat) / (right->beat - left.beat);
+            points[i] = { x, (left.value - first->value + t * (right->value - left.value)) / delta };
+        }
+    }
+
+    ControlBend solve(ControlBend::Point seed, double sharpness) const {
+        ControlBend bend(seed, sharpness);
+        // Gauss-Newton on the two elbow coordinates. Differentiate the
+        // editor's own curve so the weight follows the moving elbow.
+        for (int pass = 0; pass < 5; ++pass) {
+            const auto p = bend.elbow;
+            const double dx = p.x < 0.5 ? 1.e-5 : -1.e-5;
+            const double dy = p.y < 0.5 ? 1.e-5 : -1.e-5;
+            const ControlBend horizontal({ p.x + dx, p.y }, sharpness);
+            const ControlBend vertical({ p.x, p.y + dy }, sharpness);
+            // Damping keeps the solve stable near the straight diagonal,
+            // where moving both coordinates together has no effect.
+            constexpr double damping = 1.e-4;
+            double xx = damping, xy = 0., yy = damping;
+            double rx = 0., ry = 0.;
+            for (const auto& [x, level] : points) {
+                const double y = bend.value(x);
+                const double a = (horizontal.value(x) - y) / dx;
+                const double b = (vertical.value(x) - y) / dy;
+                xx += a * a;
+                xy += a * b;
+                yy += b * b;
+                rx += a * (level - y);
+                ry += b * (level - y);
+            }
+            const double det = xx * yy - xy * xy;
+            const double x = jlimit(0., 1., p.x + (rx * yy - ry * xy) / det);
+            const double y = jlimit(0., 1., p.y + (ry * xx - rx * xy) / det);
+            bend = ControlBend({ x, y }, sharpness);
+            if (bend.elbow.getDistanceSquaredFrom(p) < 1.e-7) {
+                break;
+            }
+        }
+        return bend;
+    }
+};
+
 class Run {
     using Iterator = std::vector<Interval>::const_iterator;
 
@@ -119,6 +178,14 @@ public:
             const double x = (low + high) * 0.5;
             const ControlBend bend({ x, 1. - x }, ControlBend::defaultSharpness);
             const auto error = measure(begin, first, last, bend, limit, previous);
+            // A bend stays above or below the chord. A violation on
+            // the straight trial fixes the only possible direction.
+            if (step == 0 && error.peak() > limit) {
+                const double sign = error.high > limit ? -1. : 1.;
+                if ((error.low < -limit && error.high > limit) || !possible(begin, first, last, sign, limit)) {
+                    return best;
+                }
+            }
             // One violation rules out this bend and every bend further
             // in that direction. Only a complete scan can improve the fit.
             if (error.peak() <= limit && error.peak() < best.error) {
@@ -128,16 +195,60 @@ public:
             if ((error.low < -limit && error.high > limit) || std::abs(error.high + error.low) < 1.e-10) {
                 break;
             }
+            // Once feasible, sub-millionth elbow precision suffices for
+            // route tie-breaking. Keep bisecting for marginal fits.
+            if (high - low < 1.e-6 && best.error <= limit) {
+                break;
+            }
             if ((error.high + error.low) * delta > 0.) {
                 low = x;
             } else {
                 high = x;
             }
         }
+        if (best.error <= limit) {
+            return best;
+        }
+        // Only pay for a two-axis fit when it can rescue a rejected segment.
+        const double seed = (low + high) * 0.5;
+        const Samples samples(first, last);
+        for (double sharpness : { ControlBend::defaultSharpness, 0., 0.4, 0.7, 1. }) {
+            const auto bend = samples.solve({ seed, 1. - seed }, sharpness);
+            const auto error = measure(begin, first, last, bend, limit, previous);
+            if (error.peak() <= limit) {
+                best = { error.peak(), bend };
+                limit = best.error;
+            }
+        }
         return best;
     }
 
 private:
+    // The gap between a bend and its chord is concave. Moving right,
+    // gap / x cannot increase and gap / (1 - x) cannot decrease.
+    // Track the bounds allowed by the tolerance at each previous knot.
+    bool possible(Iterator begin, const Point* first, const Point* last, double sign, double limit) const {
+        const double span = last->beat - first->beat;
+        const double delta = last->value - first->value;
+        double left = std::numeric_limits<double>::infinity();
+        double right = 0.;
+        for (auto it = begin; it != edges.end() && it->left < last; ++it) {
+            for (const auto* p : { it->left, it->left + 1 }) {
+                if (p == first || p == last) {
+                    continue;
+                }
+                const double x = (p->beat - first->beat) / span;
+                const double gap = sign * (p->value - first->value - x * delta);
+                if (gap - limit > left * x || gap + limit < right * (1. - x)) {
+                    return false;
+                }
+                left = jmin(left, (gap + limit) / x);
+                right = jmax(right, (gap - limit) / (1. - x));
+            }
+        }
+        return true;
+    }
+
     Error measure(Iterator begin, const Point* first, const Point* last, const ControlBend& bend,
             double limit, Error& previous) const {
         const double span = last->beat - first->beat;

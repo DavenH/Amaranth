@@ -3,10 +3,11 @@
 Keep the existing project format, immutable published event arrays, linked patterns and sample-accurate
 playback. No validation, fitting, drawing or schedule preparation belongs on the audio callback.
 
-- Simplify retains the shortest path between mandatory anchors and minimises worst continuous error
-  as a tie-break. Turns split the input into monotone runs. Only changing intervals and their ends
-  can be extremal. A run crosses at most 127 MIDI levels. Keep every knot as a candidate, including
-  knots inside short holds. Compare with the original fitter and exercise curved sources and cancellation.
+- Simplify retains the shortest path among verified candidates between mandatory anchors and
+  minimises worst continuous error as a tie-break. Turns split the input into monotone runs.
+  Only changing intervals and their ends can be extremal. A run crosses at most 127 MIDI levels.
+  Keep every knot as a candidate, including knots inside short holds. Compare with the original
+  fitter and exercise curved sources and cancellation.
 - Repaint moving cursors and changed meter values. A stationary cursor stays visible. A box selection
   overlays cached automation without invalidating the grid or curve. Preserve precise hit testing.
 - Local edits and history should carry the affected scope through validation and schedule preparation.
@@ -37,8 +38,9 @@ silent test instruments, with 120 BPM and 16 points per eight-beat clip in the t
 
 The rise retained six points. Source interval inspections fell from 22.1 million to 2.2 million.
 Bisection can discard a direction using a previous extremum, but accepting a bend requires checking
-all changing intervals. Per candidate this takes at most 32 passes over 127 intervals. The predecessor
-search is quadratic with linear auxiliary space. A long densely sampled monotone run can still be costly.
+all changing intervals. This version used at most 32 passes over 127 intervals per candidate.
+The predecessor search considers quadratically many pairs with linear auxiliary space.
+A long densely sampled monotone run can still be costly.
 
 A local edit regenerates one changed clip in the scaling fixture. The engine still merges and sorts
 events and rebuilds checkpoints for the affected track. Remaining work includes full validation on
@@ -139,9 +141,10 @@ measure arrangement paint calls with a changed position, not GPU presentation.
 
 Use one rational quadratic per segment. Remove exponential and skew fields,
 their evaluation, edit and recording paths, and the exponential fitter.
-Simplify pins both ends of shaped segments. On each remaining run, search
-the anti-diagonal at default sharpness and check each input edge at both
-ends and at its unique interior tangent match, if present.
+Simplify pins both ends of shaped segments. On remaining runs, try the
+anti-diagonal at default sharpness first, then fit both elbow coordinates
+and vary sharpness if needed. Check each changing input edge at both ends
+and at its unique interior tangent match, if present.
 Keep the grip clear of endpoints along the curve, with no horizontal snap.
 Check reflected gestures through the editor, persistence, drawing and scheduling.
 Project the original elbow plus pointer delta into the unit square.
@@ -151,6 +154,39 @@ parametric tessellation for drawing. Keep interpolation allocation-free, commit
 a drag once and preserve the two retained conics on recording.
 Compare Release evaluation, schedule expansion, full painting
 and warm drag paints on both ordinary and dense automation.
+
+### Simplify with independent elbow coordinates
+
+The distance from a bend to its chord is concave. Reject conflicting
+constraints on that distance before iterating. When default bisection fails,
+fit seven samples with up to five damped Gauss-Newton steps at each of
+12%, 0%, 40%, 70% and 100% sharpness. The samples only propose candidates.
+The continuous error check still decides acceptance. This bounded search can
+miss a feasible bend. The route search keeps every original knot available.
+
+Run the opt-in Catch2 filter `[simplify-benchmark]` in Release. The table
+compares 66affeaa with the expanded search using the same standalone Strata
+objects and benchmark driver. Each sweep spans eight beats at a two-unit CC
+tolerance. Times are medians of three paired runs of 31 calls after ten warmups.
+
+| Sweep | Input | Retained before → after | Median ms before → after | p95 ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Off-centre, 82% sharpness | 33 | 3 → 2 | 0.237 → 0.005 | 0.277 → 0.006 |
+| Half cosine | 32 | 6 → 5 | 0.321 → 0.160 | 0.384 → 0.183 |
+| Half cosine | 64 | 6 → 5 | 1.368 → 0.531 | 1.530 → 0.664 |
+| Half cosine | 128 | 6 → 5 | 6.087 → 1.704 | 6.342 → 1.892 |
+| Half cosine | 256 | 6 → 5 | 21.554 → 3.836 | 22.255 → 4.004 |
+| Wavy rise | 256 | 10 → 10 | 5.167 → 5.099 | 5.369 → 5.282 |
+
+An independent scan at 16,385 times on the 256-point half cosine measured
+peak error falling from 1.12 to 0.83 CC. Both end holds remain intact.
+For a separate synthetic check, sweep each elbow coordinate from 0.05
+through 0.95 in steps of 0.05, excluding the diagonal, at sharpness
+0%, 12%, 35%, 65% and 100%. Round 33 evenly spaced samples over one beat
+to integer CC values. Exclude end holds and cases where the generating bend
+exceeds two CC units of error against the linear input at 1,025 evenly
+spaced times. The old search reduced 526 of 1,482 such sweeps to their
+endpoints. The expanded search reduced all 1,482 to their endpoints.
 
 ### Release measurements
 

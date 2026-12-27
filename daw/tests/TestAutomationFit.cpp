@@ -49,6 +49,31 @@ TEST_CASE("Simplify bounds continuous CC error between samples, including previo
     }
 }
 
+TEST_CASE("Simplify recovers off-centre and sharp bends with just the endpoints", "[daw][simplify]") {
+    using Amaranth::ControlBend;
+    for (const ControlBend target : { ControlBend({ 0.85, 0.45 }, 0.12), ControlBend({ 0.45, 0.85 }, 0.12),
+            ControlBend({ 0.81, 0.40 }, 0.82), ControlBend({ 0.15, 0.05 }, 1.) }) {
+        for (bool rising : { true, false }) {
+            CAPTURE(target.elbow.x, target.elbow.y, target.sharpness, rising);
+            Points source;
+            for (int i = 0; i <= 32; ++i) {
+                const int value = roundToInt(127. * target.value(i / 32.));
+                source.push_back({ i / 32., rising ? value : 127 - value, i, true });
+            }
+            const auto fit = AutomationFit::simplify(source, 2.);
+            REQUIRE(fit.size() == 2);
+            REQUIRE(fit.front().event == 0);
+            REQUIRE(fit.back().event == 32);
+            double peak = 0.;
+            for (int i = 0; i <= 8192; ++i) {
+                const double beat = i / 8192.;
+                peak = jmax(peak, std::abs(level(fit, beat) - level(source, beat)));
+            }
+            REQUIRE(peak <= 2.);
+        }
+    }
+}
+
 TEST_CASE("Dense rises and falls keep the shortest bounded fit across short holds", "[daw][simplify]") {
     for (const bool rising : { true, false }) {
         Points source;
@@ -58,7 +83,10 @@ TEST_CASE("Dense rises and falls keep the shortest bounded fit across short hold
             source.push_back({ 8. * t, rising ? value : 127 - value, i, true });
         }
         const auto fit = AutomationFit::simplify(source, 2.);
-        REQUIRE(fit.size() == 6);
+        // Two end holds and two bends meeting at the change of curvature.
+        REQUIRE(fit.size() == 5);
+        REQUIRE(fit[1].event == 10);
+        REQUIRE(fit[3].event == 245);
         double peak = 0.;
         for (int i = 0; i <= 8192; ++i) {
             const double beat = i / 1024.;
