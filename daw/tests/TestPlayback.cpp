@@ -915,12 +915,10 @@ TEST_CASE("Bends reflect across the diagonal and playback follows the drawn coni
 }
 
 TEST_CASE("Touch preserves trimmed points and curve shape outside the punch", "[daw]") {
-    for (int mode : { 0, 1, 2 }) {
-        CAPTURE(mode);
-        const bool skewed = mode != 0;
-        AutomationTake::Points original { { 7, 12, -1., -3., skewed ? 0.7 : 0. },
-                { 7, 103, 2., 2., skewed ? -0.6 : 0. }, { 7, 0, 5. } };
-        if (mode == 2) {
+    for (const bool shaped : { false, true }) {
+        CAPTURE(shaped);
+        AutomationTake::Points original { { 7, 12, -1. }, { 7, 103, 2. }, { 7, 0, 5. } };
+        if (shaped) {
             original[0].bend = Amaranth::ControlBend({ 0.7, 0.1 }, 0.5);
             original[1].bend = Amaranth::ControlBend({ 0.15, 0.95 }, 0.75);
         }

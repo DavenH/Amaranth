@@ -137,21 +137,26 @@ measure arrangement paint calls with a changed position, not GPU presentation.
 
 ## Symmetric automation grips
 
-Replace horizontal time-warp editing with a rational quadratic bend. Preserve the
-old exponential and skew as the output mapping so loading and grabbing existing
-clips never changes playback. Project the original elbow plus pointer delta into
-the unit square. Use 12% sharpness by default and keep wheel edits local to the
+Use one rational quadratic per segment. Remove exponential and skew fields,
+their evaluation, edit and recording paths, and the exponential fitter.
+Simplify pins both ends of shaped segments. On each remaining run, search
+the anti-diagonal at default sharpness and check each input edge at both
+ends and at its unique interior tangent match, if present.
+Keep the grip clear of endpoints along the curve, with no horizontal snap.
+Check reflected gestures through the editor, persistence, drawing and scheduling.
+Project the original elbow plus pointer delta into the unit square.
+Use 12% sharpness by default and keep wheel edits local to the
 grip or active drag. Use a closed-form time inverse for scheduling and bounded
 parametric tessellation for drawing. Keep interpolation allocation-free, commit
-a drag once and preserve the two retained conics on recording. Pin hand-shaped
-edges in Simplify. Compare Release evaluation, schedule expansion, full painting
+a drag once and preserve the two retained conics on recording.
+Compare Release evaluation, schedule expansion, full painting
 and warm drag paints on both ordinary and dense automation.
 
 ### Release measurements
 
 Repeat with the opt-in Catch2 filter `[.automation-performance]` in a Release
 build of AmaranthDaw_tests. The comparison used the same standalone Release
-objects as Strata, before (41a89086) and after, with a local driver and the
+objects as Strata, before (41a89086) and after (86f4d803), with a local driver and the
 same workload as TestAutomationPerformance. Each run warms up ten iterations.
 Each cell is the median of three runs' p50 / p95 in milliseconds.
 
@@ -180,3 +185,7 @@ original stable ordering. Dense bends narrower than a pixel draw one chord
 instead of up to 96 lines. This accounts for much of the dense repaint win.
 A full dense repaint still exceeds 16.7 ms. Incremental dragging reuses the
 unaffected cached strips.
+
+After removing the old interpolation path, another Release run of the opt-in
+test measured median drag and repaint times of 2.42 ms (32 points) and 3.29 ms
+(4096 points). The corresponding p95 times were 2.55 ms and 3.41 ms.

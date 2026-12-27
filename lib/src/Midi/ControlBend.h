@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <JuceHeader.h>
 
 namespace Amaranth {
@@ -19,6 +21,7 @@ struct ControlBend {
     ControlBend withSharpness(double amount) const;
     ControlBend retained(double from, double to) const;
     Point grip() const;
+    std::optional<Point> tangentAtSlope(double slope) const;
     Point at(double t) const;
     double value(double x) const;
 

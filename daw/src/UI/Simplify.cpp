@@ -111,8 +111,7 @@ private:
             if (i == 0) {
                 path.startNewSubPath(p);
             } else {
-                const auto& startPoint = points[i - 1];
-                Amaranth::ControlCurve::append(path, p, startPoint.curve, startPoint.skew, startPoint.bend);
+                Amaranth::ControlCurve::append(path, p, points[i - 1].bend);
             }
             const float radius = handles ? 2.6f : 1.7f;
             g.fillEllipse(p.x - radius, p.y - radius, 2 * radius, 2 * radius);

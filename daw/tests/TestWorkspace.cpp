@@ -84,6 +84,27 @@ TEST_CASE("Fractional playhead motion repaints cleanly inside the two cursor str
     }
 }
 
+TEST_CASE("A grip stops continuously on the endpoint circle on steep legs", "[daw][ui]") {
+    using Amaranth::ControlCurve::grip;
+    Amaranth::PresetMidiControl control;
+    for (const bool reverse : { true, false }) {
+        const Point<float> start { 0.f, 0.f };
+        const Point<float> end { 48.f, 360.f };
+        const auto endpoint = reverse ? end : start;
+        auto previous = endpoint;
+        for (int i = 0; i <= 100; ++i) {
+            const double y = i * 0.001;
+            control.bend = Amaranth::ControlBend({ reverse ? 1. : 0., reverse ? 1. - y : y }, 0.12);
+            const auto mark = grip(start, end, control);
+            REQUIRE(mark.getDistanceFrom(endpoint) >= 11.99f);
+            if (i > 0) {
+                REQUIRE(mark.getDistanceFrom(previous) < 1.f);
+            }
+            previous = mark;
+        }
+    }
+}
+
 TEST_CASE("Automation insertions and removals only affect neighbouring segments", "[daw][ui]") {
     using Amaranth::ControlCurve::changedSpan;
     for (int count : { 16, 4096 }) {
@@ -115,7 +136,8 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
     roll.setSize(960, 400);
     std::vector<Amaranth::PresetMidiControl> source;
     for (int i = 0; i <= 128; ++i) {
-        source.push_back({ 1, (i * 37) % 128, i / 16., i % 2 ? -2. : 1.5 });
+        const double x = i % 2 ? 0.2 : 0.75;
+        source.push_back({ 1, (i * 37) % 128, i / 16., { { x, 1. - x }, 0.12 } });
     }
     std::swap(source[33], source[95]);
     auto points = source;
@@ -139,7 +161,7 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
         check();
         points[20].timeSeconds += 0.17;
         publish();
-        points[87].curve *= -1.;
+        points[87].bend = Amaranth::ControlBend({ 0.8, 0.2 }, 0.12);
         publish();
         check();
         const auto grid = roll.controlGrid(1);
@@ -160,14 +182,14 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
         points.erase(points.begin() + 24, points.begin() + 30);
         publish();
         check();
-        points.push_back({ 1, 111, 1.6, -3. });
+        points.push_back({ 1, 111, 1.6, { { 0.2, 0.8 }, 0.12 } });
         publish();
         check();
 
         // A trimmed clip still interpolates from the point left of its window.
         points.erase(points.begin());
         auto trimmed = [&] {
-            Amaranth::PresetMidiControl before { 1, 63, -0.5, 2. };
+            Amaranth::PresetMidiControl before { 1, 63, -0.5, { { 0.8, 0.2 }, 0.12 } };
             roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), before, {} } }, 1);
         };
         trimmed();
@@ -177,7 +199,7 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
         check();
 
         // Use a long linear segment so the pointer is clear of both handles.
-        points = { { 1, 20, 1., 0. }, { 1, 100, 7., 0. } };
+        points = { { 1, 20, 1. }, { 1, 100, 7. } };
         publish();
         snapshot();
         const auto bend = pointer(roll, grid.getRelativePoint(0.5f, 1.f - 60.f / 127.f));
@@ -1125,6 +1147,29 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
         REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
         REQUIRE(a["cc"].size() == 1);
         REQUIRE((int) a["cc"][0]["value"] == 20);
+    }
+    SECTION("Reflected drags mirror the grip and scheduled levels across the neutral line") {
+        auto start = point(1., 20);
+        start.getDynamicObject()->setProperty("bend", writeBend({ { 1., 0.5 }, 0.12 }));
+        run(object({ { "type", "setCCLane" }, { "clipId", "a" },
+                { "cc", Array<var> { start, point(3., 108) } }, { "keepSelection", true } }));
+        const auto first = phrase(a, 120.).controls;
+        const auto mark = first.front().bend.grip();
+        const float x = (float) (0.125 + mark.x * 0.25);
+        const float y = (float) ((107. - mark.y * 88.) / 127.);
+        drag(x, y, x - 0.125f, y - 44.f / 127.f, false);
+        REQUIRE(a["cc"].size() == 2);
+        const auto second = phrase(a, 120.).controls;
+        const auto reflected = second.front().bend.grip();
+        REQUIRE(std::abs(reflected.x - mark.y) < 1.e-5);
+        REQUIRE(std::abs(reflected.y - mark.x) < 1.e-5);
+        for (int i = 0; i <= 64; ++i) {
+            const auto p = first.front().bend.at(i / 64.);
+            const int level = AutomationTake::valueAt(first, 0.5 + p.x);
+            const int mirror = AutomationTake::valueAt(second, 0.5 + p.y);
+            REQUIRE(std::abs(level - (20. + 88. * p.y)) <= 0.501);
+            REQUIRE(std::abs(mirror - (20. + 88. * p.x)) <= 0.501);
+        }
     }
     SECTION("Grip and off-centre drags are relative and return exactly to their starting shape") {
         const int revision = session.revision();

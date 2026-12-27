@@ -151,7 +151,7 @@ The copper curve previews the fit over the original. **Max error** limits
 how far it can move from the original at any time, including between points.
 The default is about **1.6%** of the controller’s full range. Simplify keeps
 endpoints, turning points and holds of a sixteenth note or longer fixed.
-It also preserves both ends of hand-shaped and horizontally skewed segments.
+It also preserves both ends of shaped segments.
 **Apply** updates linked copies together in one undo step. Use **Make Unique**
 first for a local edit. Cancel or Escape leaves the automation untouched.
 
@@ -241,14 +241,10 @@ Linked clips returned by `inspectClip` have a common `patternId`. Send
 
 Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
 `controller` (0–127, default 1). Optional `cc` points each have a source
-`beat`, matching `controller` and `value`. An optional `curve` from −8 to 8 shapes
-the outgoing segment. Negative values change faster at the start, positive
-values change faster at the end. Optional `skew` from −0.8 to 0.8 shifts the
-transition earlier (negative) or later (positive). Both default to zero,
-which gives a linear ramp unless a `bend` is set. A `bend` object sets the
-outgoing quadratic control point with `x`, `y` and `sharpness`, each from 0 to
-1. For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.
-Existing exponential and skew settings apply to the result. Use the automation clip ID for
+`beat`, matching `controller` and `value`. An optional `bend` object sets the outgoing
+rational quadratic control point with `x`, `y` and `sharpness`, each from 0 to 1.
+For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.
+Segments without a bend are straight. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
 

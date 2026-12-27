@@ -9,10 +9,8 @@ namespace Daw::AutomationFit {
 struct Point {
     double beat;
     int value;
-    double curve;
     int event;
     bool selected;
-    double skew {};
     Amaranth::ControlBend bend;
 };
 

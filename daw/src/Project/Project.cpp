@@ -1,7 +1,6 @@
 #include <set>
 
 #include "Project/Project.h"
-#include "Midi/ControlCurve.h"
 
 namespace Daw {
 
@@ -69,8 +68,6 @@ namespace EventKey {
     const Identifier velocity("velocity");
     const Identifier controller("controller");
     const Identifier value("value");
-    const Identifier curve("curve");
-    const Identifier skew("skew");
     const Identifier bend("bend");
 }
 
@@ -117,7 +114,7 @@ Phrase phrase(Tree clip, double tempo) {
             const double beat = (double) point[EventKey::beat] - offset;
             // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
             result.controls.push_back({ point[EventKey::controller], point[EventKey::value],
-                    beat * scale, point[EventKey::curve], point[EventKey::skew], readBend(point[EventKey::bend]) });
+                    beat * scale, readBend(point[EventKey::bend]) });
         }
     }
     return result;
@@ -145,14 +142,8 @@ var writeBend(const Amaranth::ControlBend& bend) {
 
 var controlEvent(const Amaranth::PresetMidiControl& point, double beat) {
     auto event = object({ { "controller", point.controller }, { "value", point.value }, { "beat", beat } });
-    if (point.curve != 0.) {
-        event.getDynamicObject()->setProperty(EventKey::curve, point.curve);
-    }
     if (!(point.bend == Amaranth::ControlBend())) {
         event.getDynamicObject()->setProperty(EventKey::bend, writeBend(point.bend));
-    }
-    if (point.skew != 0.) {
-        event.getDynamicObject()->setProperty(EventKey::skew, point.skew);
     }
     return event;
 }
@@ -201,10 +192,7 @@ static bool validEvents(Tree clip, bool notes) {
                 return false;
             }
         } else if (!number(event[EventKey::controller], 0, 127, true) || !number(event[EventKey::value], 0, 127, true)
-                || !number(event.getProperty(EventKey::curve, 0.), -Amaranth::ControlCurve::limit, Amaranth::ControlCurve::limit)
                 || !validBend(event[EventKey::bend])
-                || !number(event.getProperty(EventKey::skew, 0.),
-                        -Amaranth::ControlCurve::skewLimit, Amaranth::ControlCurve::skewLimit)
                 || (controller >= 0 && (int) event[EventKey::controller] != controller)) {
             return false;
         }

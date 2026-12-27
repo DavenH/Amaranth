@@ -57,6 +57,21 @@ ControlBend::Point ControlBend::grip() const {
     return at(root / (root + std::sqrt(1. - p)));
 }
 
+std::optional<ControlBend::Point> ControlBend::tangentAtSlope(double slope) const {
+    // dy/dt - slope * dx/dt has a quadratic numerator in u = t/(1-t).
+    // Opposite signs at the endpoints give a unique positive root.
+    const double a = weight * ((1. - elbow.y) - slope * (1. - elbow.x));
+    const double b = 1. - slope;
+    const double c = weight * (elbow.y - slope * elbow.x);
+    if (a * c >= 0.) {
+        return {};
+    }
+    const double root = std::sqrt(b * b - 4. * a * c);
+    const double u = a * b >= 0. ? -2. * c / (b + std::copysign(root, a))
+                                : (std::copysign(root, a) - b) / (2. * a);
+    return at(u / (1. + u));
+}
+
 // Solve x(t) in t/(1-t), choosing the root form that avoids cancellation.
 double ControlBend::parameter(double x) const {
     if (x <= 0. || x >= 1.) {

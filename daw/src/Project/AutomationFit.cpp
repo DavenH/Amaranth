@@ -1,10 +1,11 @@
+#include <cmath>
+
 #include "Project/AutomationFit.h"
-#include "Midi/ControlCurve.h"
 
 namespace Daw::AutomationFit {
 
 using namespace juce;
-namespace Curve = Amaranth::ControlCurve;
+using Amaranth::ControlBend;
 
 Points window(const var& events, const std::set<int>& selected) {
     Points points;
@@ -20,8 +21,7 @@ Points window(const var& events, const std::set<int>& selected) {
         const auto& event = events[i];
         const double beat = event["beat"];
         if (beat >= range.getStart() && beat <= range.getEnd()) {
-            points.push_back({ beat, event["value"], event["curve"], i, selected.count(i) != 0,
-                    event["skew"], readBend(event["bend"]) });
+            points.push_back({ beat, event["value"], i, selected.count(i) != 0, readBend(event["bend"]) });
         }
     }
     std::stable_sort(points.begin(), points.end(), [](const Point& a, const Point& b) {
@@ -37,9 +37,9 @@ var replace(const var& events, const Points& source, const Points& fit) {
     }
     for (const auto& point : fit) {
         auto event = events[point.event];
-        if ((double) event["curve"] != point.curve) {
+        if (!(readBend(event["bend"]) == point.bend)) {
             event = event.clone();
-            event.getDynamicObject()->setProperty("curve", point.curve);
+            event.getDynamicObject()->setProperty("bend", writeBend(point.bend));
         }
         edited.set(point.event, event);
     }
@@ -50,16 +50,12 @@ var replace(const var& events, const Points& source, const Points& fit) {
 
 namespace {
 
-double initialSlope(double delta, double bend) {
-    return bend == 0. ? delta : delta * bend / std::expm1(bend);
-}
-
 // Turns are mandatory anchors. Between anchors the integer CC value can
 // change at most 127 times. On a flat stretch a monotone fit has its worst
 // error at one end, but every interior knot remains a possible route vertex.
 struct Interval {
     const Point* left;
-    double logSlope;
+    double slope;
 };
 
 struct Witness {
@@ -89,7 +85,7 @@ struct Error {
 
 struct Segment {
     double error = std::numeric_limits<double>::infinity();
-    double bend = 0.;
+    ControlBend bend;
 };
 
 class Run {
@@ -101,8 +97,7 @@ public:
             const auto& a = points[i];
             const auto& b = points[i + 1];
             if (a.value != b.value) {
-                const double slope = initialSlope(b.value - a.value, a.curve);
-                edges.push_back({ &a, std::log(std::abs(slope)) - std::log(b.beat - a.beat) });
+                edges.push_back({ &a, (b.value - a.value) / (b.beat - a.beat) });
             }
         }
     }
@@ -110,17 +105,19 @@ public:
     Segment fit(const Point* first, const Point* last, double limit) const {
         const double delta = last->value - first->value;
         if (delta == 0.) {
-            return { 0., 0. };
+            return { 0., {} };
         }
         const auto begin = std::lower_bound(edges.begin(), edges.end(), first,
                 [](const Interval& edge, const Point* p) { return edge.left < p; });
         Segment best;
-        double low = -Curve::limit;
-        double high = Curve::limit;
+        // Along the anti-diagonal, increasing x delays every interior value.
+        double low = 0.;
+        double high = 1.;
 
         Error previous;
         for (int step = 0; step < 32; ++step) {
-            const double bend = (low + high) * 0.5;
+            const double x = (low + high) * 0.5;
+            const ControlBend bend({ x, 1. - x }, ControlBend::defaultSharpness);
             const auto error = measure(begin, first, last, bend, limit, previous);
             // One violation rules out this bend and every bend further
             // in that direction. Only a complete scan can improve the fit.
@@ -132,22 +129,22 @@ public:
                 break;
             }
             if ((error.high + error.low) * delta > 0.) {
-                low = bend;
+                low = x;
             } else {
-                high = bend;
+                high = x;
             }
         }
         return best;
     }
 
 private:
-    Error measure(Iterator begin, const Point* first, const Point* last, double bend,
+    Error measure(Iterator begin, const Point* first, const Point* last, const ControlBend& bend,
             double limit, Error& previous) const {
         const double span = last->beat - first->beat;
         const double delta = last->value - first->value;
         Error error;
         const auto check = [&](Witness point) {
-            error.include(point, first->value + delta * Curve::fraction(point.time, bend) - point.level);
+            error.include(point, first->value + delta * bend.value(point.time) - point.level);
         };
         // A single known violation is sufficient to discard half the
         // bend range. Recheck the last two extrema before scanning.
@@ -160,7 +157,7 @@ private:
         if (error.peak() > limit) {
             return error;
         }
-        const double logSlope = std::log(std::abs(initialSlope(delta, bend))) - std::log(span);
+        const double scale = span / delta;
         for (auto it = begin; it != edges.end() && it->left < last; ++it) {
             const auto* p = it->left;
             const double t = (p->beat - first->beat) / span;
@@ -169,13 +166,12 @@ private:
                 check({ t, (double) p->value });
             }
             check({ (p[1].beat - first->beat) / span, (double) p[1].value });
-            // Both log derivatives are affine. Test their intersection too.
-            const double rate = bend * width - p->curve;
-            if (rate != 0.) {
-                const double u = (it->logSlope - logSlope - bend * t) / rate;
-                if (u > 0. && u < 1.) {
-                    check({ t + u * width, p->value
-                            + (p[1].value - p->value) * Curve::fraction(u, p->curve) });
+            // Inside each straight input edge, error can peak only where
+            // the fitted tangent has the same slope as the source.
+            if (const auto match = bend.tangentAtSlope(it->slope * scale)) {
+                if (match->x > t && match->x < t + width) {
+                    const double level = p->value + (match->x - t) * span * it->slope;
+                    error.include({ match->x, level }, first->value + delta * match->y - level);
                 }
             }
             if (error.low < -limit && error.high > limit) {
@@ -192,7 +188,7 @@ private:
 struct Route {
     size_t count;
     size_t previous;
-    double bend;
+    ControlBend bend;
     double peak;
 };
 
@@ -200,7 +196,7 @@ bool bestRoute(const Run& run, const Point* points, std::vector<Route>& routes, 
         const std::function<bool()>& cancelled) {
     const auto& previous = routes[end - 1];
     auto& best = routes[end];
-    best = { previous.count + 1, end - 1, points[end - 1].curve, previous.peak };
+    best = { previous.count + 1, end - 1, points[end - 1].bend, previous.peak };
     if (end > 1) {
         const auto direct = run.fit(points, points + end, tolerance);
         if (direct.error <= tolerance) {
@@ -237,7 +233,7 @@ bool appendFit(Points& result, const Point* points, size_t end, double tolerance
     const Run run(points, end);
     const auto direct = run.fit(points, points + end, tolerance);
     if (direct.error <= tolerance) {
-        result.back().curve = direct.bend;
+        result.back().bend = direct.bend;
         result.push_back(points[end]);
         return true;
     }
@@ -254,7 +250,7 @@ bool appendFit(Points& result, const Point* points, size_t end, double tolerance
         const auto& route = routes[j];
         auto& point = result[start + route.count - 1];
         point = points[route.previous];
-        point.curve = route.bend;
+        point.bend = route.bend;
     }
     return true;
 }
@@ -273,8 +269,8 @@ Points simplify(const Points& source, double tolerance,
     for (size_t i = 1; i < source.size(); ++i) {
         const auto& a = source[i - 1];
         const auto& b = source[i];
-        // The continuous error bound assumes unwarped exponential edges.
-        if (!(a.bend == Amaranth::ControlBend()) || a.skew != 0. || !a.selected || !b.selected || a.beat == b.beat) {
+        // Keep both ends of shaped edges. Each fitted run has straight input edges.
+        if (!(a.bend == ControlBend()) || !a.selected || !b.selected || a.beat == b.beat) {
             pin[i - 1] = pin[i] = true;
         }
         if (a.value != b.value) {
