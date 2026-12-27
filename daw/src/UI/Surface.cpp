@@ -65,6 +65,11 @@ Theme::Theme(bool light) :
     };
 }
 
+Colour Theme::inkOn(Colour fill) const {
+    const bool darkInk = fill.getPerceivedBrightness() > 0.53f;
+    return darkInk == mesa ? text : surface;
+}
+
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
     style.setColour(TextButton::buttonColourId, palette.surface);

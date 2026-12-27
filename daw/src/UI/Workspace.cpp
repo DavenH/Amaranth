@@ -500,7 +500,8 @@ void Workspace::paint(Graphics& g) {
             const bool withinTrack = i + 1 < (int) rows.size() && rows[i + 1].track == rows[i].track;
             const float thickness = withinTrack ? 0.5f : 1.f;
             g.setColour(withinTrack ? palette.border.withAlpha(0.6f) : palette.border);
-            g.fillRect(0.f, bottom - thickness, (float) getWidth(), thickness);
+            const float start = withinTrack ? 10.f : 0.f;
+            g.fillRect(start, bottom - thickness, getWidth() - start, thickness);
         }
     }
 }

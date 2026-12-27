@@ -75,3 +75,13 @@ retain compact sample positions for the outline, and resolve coverage at
 physical pixel width. Repaint changed logical strips only. Verify narrow
 attacks, unaligned replay, 1× and 2×, hidden tracks, mode switches while
 stopped and both palettes. Remove the binary master and track toggles.
+
+### Arrangement hierarchy
+
+Treat a track, its audio history and its automation as one group. Alternate
+quiet canvas bands by track, carry one identity rail through its rows and
+indent controller labels. Keep clip and audio history contiguous. Reserve
+hairlines for sibling lanes and full rules for track boundaries. Mark the
+current header and selected objects locally so changing focus cannot recolour
+the timeline. Use theme ink on active signal controls. Compare both themes
+with adjacent groups, automation, plots and a selection change at 1× and 2×.

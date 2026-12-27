@@ -613,6 +613,62 @@ TEST_CASE("Arrangement groups square clips with finer rules inside a track", "[d
     REQUIRE(image.getPixelAt(emptyLaneX, 294 * 2 - 1) == fold.border);
 }
 
+TEST_CASE("Track, signal and automation share a band independent of selection", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    for (auto id : { "a", "b" }) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", id } }))["ok"]);
+    }
+    REQUIRE((bool) session.dispatch(object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+            { "controller", 1 }, { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    theme.getFile().replaceWithText(GENERATE("Mesa", "Fold"));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1392, 1100);
+    auto click = [&](Point<float> at) {
+        auto event = pointer(window, at);
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    click({ 122, 179 });
+    auto snapshot = [&] { return window.createComponentSnapshot({ 0, 0, 920, 370 }, true, 2.f); };
+    const auto first = snapshot();
+    click({ 25, 351 });
+    const auto second = snapshot();
+    const int x = 900 * 2;
+    for (const auto& image : { first, second }) {
+        const auto band = image.getPixelAt(x, 140 * 2);
+        REQUIRE(image.getPixelAt(x, 214 * 2 - 1) == band);
+        REQUIRE(image.getPixelAt(x, 230 * 2) == band);
+        REQUIRE(image.getPixelAt(x, 310 * 2) == band);
+        REQUIRE(image.getPixelAt(x, 350 * 2) != band);
+        REQUIRE(image.getPixelAt(2, 286 * 2 - 1) == image.getPixelAt(2, 140 * 2));
+        REQUIRE(image.getPixelAt(2, 310 * 2) == image.getPixelAt(2, 140 * 2));
+    }
+    for (int y : { 140, 310, 350 }) {
+        REQUIRE(first.getPixelAt(8, y * 2) != second.getPixelAt(8, y * 2));
+        REQUIRE(first.getPixelAt(x, y * 2) == second.getPixelAt(x, y * 2));
+    }
+}
+
+TEST_CASE("Active plot symbols use theme ink across track colors", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    const Theme palette(GENERATE(true, false));
+    const SignalSelector selector({ 0, 0, 164, 92 }, false);
+    Image image(Image::RGB, 328, 184, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(2.f));
+    for (auto mode : { SignalMode::Waveform, SignalMode::Spectrum }) {
+        const auto centre = selector.segment(mode).toFloat().getCentre() * 2.f;
+        for (auto tint : palette.tracks) {
+            selector.paint(g, palette, mode, {}, tint);
+            const auto ink = image.getPixelAt((int) centre.x, (int) centre.y);
+            REQUIRE(ink == palette.surface);
+        }
+    }
+}
+
 TEST_CASE("Retina automation clips resolve thin lines and keep edited strips aligned", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");

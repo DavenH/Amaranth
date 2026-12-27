@@ -122,8 +122,7 @@ void SignalSelector::paint(Graphics& g, const Theme& palette, SignalMode active,
             g.setColour(selected ? fill : palette.text.withAlpha(0.12f));
             g.fillRoundedRectangle(cell.toFloat().reduced(1.f), 3.f);
         }
-        const auto ink = mode == SignalMode::Off ? palette.text : fill.contrasting(palette.surface, 0.55f);
-        g.setColour(selected ? ink : palette.mutedText);
+        g.setColour(!selected ? palette.mutedText : mode == SignalMode::Off ? palette.text : palette.inkOn(fill));
         const auto centre = cell.toFloat().getCentre();
         g.strokePath(icons[(int) mode], PathStrokeType(1.7f, PathStrokeType::curved, PathStrokeType::rounded),
                 AffineTransform::translation(centre.x - 8.f, centre.y - 8.f));

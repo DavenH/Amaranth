@@ -7,6 +7,8 @@ namespace Daw {
 struct Theme : Amaranth::MidiEditorPalette {
     explicit Theme(bool light = false);
 
+    juce::Colour inkOn(juce::Colour fill) const;
+
     bool mesa;
     juce::Colour surface;
     juce::Colour insetBackground;

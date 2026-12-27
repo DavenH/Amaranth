@@ -153,8 +153,6 @@ void Workspace::paintTimeline(Graphics& g) {
         if (notes.getHeight() < rows[i].height) {
             const auto& signal = signals.at(rows[i].track["id"].toString());
             const auto area = signalBounds(i);
-            g.setColour(palette.border.withAlpha(0.35f));
-            g.fillRect(area.withHeight(1).translated(0, -1));
             if (signal.view && g.clipRegionIntersects(area)) {
                 signal.view->paint(g, area, firstBeat, span);
             }
@@ -328,35 +326,25 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     auto track = lane.track;
     auto tint = colour(track);
     const bool selected = currentTrack == track["id"].toString();
-    g.setColour(selected ? palette.raisedSurface : palette.insetBackground);
+    const bool alternate = track.getParent().indexOf(track) % 2 == 0;
+    g.setColour(alternate ? palette.insetBackground.interpolatedWith(palette.surface, 0.42f)
+                          : palette.insetBackground);
     g.fillRect(row);
-    g.setColour(palette.surface.interpolatedWith(tint, selected ? 0.24f : 0.10f));
-    g.fillRect(row.withWidth(laneStart()));
-    if (track.getParent().indexOf(track) % 2 == 0) {
-        g.setColour(palette.text.withAlpha(0.037f));
-        g.fillRect(row);
+    const auto label = row.withWidth(laneStart());
+    if (!g.clipRegionIntersects(label)) {
+        return;
     }
-    const bool showHeader = g.clipRegionIntersects(row.withWidth(laneStart()));
-    if (showHeader) {
-        paintTexture(g, row.withWidth(laneStart()));
-    }
+    g.setColour(selected ? palette.surface.interpolatedWith(palette.areaSelection, 0.38f) : palette.surface);
+    g.fillRect(label);
+    paintTexture(g, label);
+    g.setColour(tint);
+    g.fillRect(row.withWidth(selected ? 6 : 3));
     if (lane.controller >= 0) {
-        g.setColour(palette.canvasBackground.withAlpha(0.38f));
-        g.fillRect(row);
-        if (!showHeader) {
-            return;
-        }
-        g.setColour(tint);
-        g.fillRect(row.withWidth(4));
-        automationGlyph(g, { 21.f, (float) row.getCentreY() });
+        g.fillRect(3, row.getCentreY(), 14, 1);
+        automationGlyph(g, { 29.f, (float) row.getCentreY() });
         paintController(g, index);
         return;
     }
-    if (!showHeader) {
-        return;
-    }
-    g.setColour(tint);
-    g.fillRect(row.withWidth(4));
     const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
     auto instrument = track.getChildWithName("instrument");
     paintTrackName(g, controls, track, instrument, palette);
@@ -400,7 +388,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     }
     const bool linked = clip.hasProperty("patternId");
     const bool related = linked && clip["patternId"] == boundClip["patternId"];
-    g.setColour(palette.insetBackground.interpolatedWith(tint, selected ? 0.24f : 0.15f));
+    g.setColour(palette.insetBackground.interpolatedWith(tint, 0.15f));
     g.fillRect(area);
     const bool automation = laneOf(clip) >= 0;
     if (!automation) {
@@ -419,8 +407,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
             return;
         }
     }
-    const bool darkText = !automation && selected && tint.getPerceivedBrightness() > 0.53f;
-    g.setColour(selected ? (darkText ? Colour(0xff171819) : Colour(0xfffdf3e1)) : palette.text);
+    g.setColour(selected && !automation ? palette.inkOn(tint) : palette.text);
     g.setFont(FontOptions(13.f, Font::bold));
     auto title = area.withHeight(19).reduced(6, 0);
     if (linked && title.getWidth() >= 16) {
