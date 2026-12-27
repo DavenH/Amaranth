@@ -218,12 +218,24 @@ struct TrackHeader {
     Rectangle<int> automate, instrument, mute, solo, label, plugin, spectrum;
 };
 
+Font trackLabelFont() {
+    return FontOptions(14.f, Font::bold);
+}
+
+Font pluginLabelFont() {
+    return FontOptions(13.f);
+}
+
+String clippedName(const String& name, const Font& font, Rectangle<int> bounds) {
+    return GlyphArrangement::getStringWidthInt(font, name) > bounds.getWidth() ? name : String();
+}
+
 void paintTrackName(Graphics& g, const TrackHeader& controls, Tree track, Tree instrument, const Theme& palette) {
-    g.setFont(FontOptions(14.f, Font::bold));
+    g.setFont(trackLabelFont());
     g.setColour(palette.text);
     g.drawText(track["name"].toString(), controls.label, Justification::centredLeft);
     if (instrument.isValid()) {
-        g.setFont(FontOptions(13.f));
+        g.setFont(pluginLabelFont());
         g.setColour(palette.navigationAccent);
         g.drawText(instrument["name"].toString(), controls.plugin, Justification::centredLeft);
     }
@@ -257,10 +269,10 @@ void Workspace::mouseMove(const MouseEvent& event) {
                 hint = "Toggle live channel spectrum";
             } else if (controls.label.contains(point)) {
                 target = controls.label;
-                hint = track["name"].toString();
+                hint = clippedName(track["name"].toString(), trackLabelFont(), target);
             } else if (controls.plugin.contains(point) && slot.isValid()) {
                 target = controls.plugin;
-                hint = slot["name"].toString();
+                hint = clippedName(slot["name"].toString(), pluginLabelFont(), target);
             } else if (controls.automate.contains(point)) {
                 target = controls.automate;
                 hint = "Automate MIDI controller";
@@ -278,7 +290,6 @@ void Workspace::mouseMove(const MouseEvent& event) {
         const int index = rowAt(event.y);
         if (index >= 0 && nextClipBounds(index).contains(event.getPosition())) {
             target = nextClipBounds(index);
-            hint = rows[index].controller < 0 ? "Add MIDI clip" : "Add automation clip";
             cursor = MouseCursor::PointingHandCursor;
         }
     }

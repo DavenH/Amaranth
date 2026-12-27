@@ -357,7 +357,7 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
-TEST_CASE_METHOD(Fixture, "Header tips follow each name and identical neighbouring slots immediately", "[daw][ui][mix]") {
+TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow neighbouring insert slots", "[daw][ui][mix]") {
     Session session(catalog);
     const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
     run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
@@ -376,17 +376,24 @@ TEST_CASE_METHOD(Fixture, "Header tips follow each name and identical neighbouri
         MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, {}, 0.f, 0.f, 0.f, 0.f, 0.f,
                 &view, &view, now, point, now, 0, false);
         view.mouseMove(event);
-        REQUIRE(tip->isVisible());
-        REQUIRE(tip->getBottom() <= point.y);
+        REQUIRE(tip->isVisible() == view.getTooltip().isNotEmpty());
+        if (tip->isVisible()) {
+            REQUIRE(tip->getBottom() <= point.y);
+        }
         return view.getTooltip();
     };
-    REQUIRE(hover({ 20.f, 156.f }) == "Pulse");
-    REQUIRE(hover({ 20.f, 179.f }) == "Step");
+    REQUIRE(hover({ 20.f, 156.f }).isEmpty());
+    REQUIRE(hover({ 20.f, 179.f }).isEmpty());
     REQUIRE(hover({ 173.f, 168.f }) == "Add an effect");
     const auto first = tip->getBounds();
     REQUIRE(hover({ 184.f, 168.f }) == "Add an effect");
     REQUIRE(tip->getX() > first.getX());
     REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
+    REQUIRE(hover({ 302.f, 168.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(hover({ 302.f, 98.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(hover({ 226.f, 168.f }).isEmpty());
 }
 
 TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
@@ -627,8 +634,8 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
         MessageManager::getInstance()->runDispatchLoopUntil(60);
     };
     scroll(-48.f);
-    window.mouseMove(click.withNewPosition(Point<float>(25.f, 142.f)));
-    REQUIRE(window.getTooltip() == "Channel 1");
+    window.mouseMove(click.withNewPosition(Point<float>(118.f, 158.f)));
+    REQUIRE(window.getTooltip() == "Add instrument");
 
     // The note starts after more audio than the queue can hold without a consumer.
     session.audio().seek(0., true);

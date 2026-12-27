@@ -260,7 +260,6 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
     const Strip strip(row->bounds);
     if (strip.fader.contains(point)) {
         cursor = MouseCursor::LeftRightResizeCursor;
-        hint = "Gain: drag horizontally, Shift for fine adjustment";
         return strip.fader;
     }
     cursor = MouseCursor::PointingHandCursor;
@@ -273,7 +272,9 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
         return strip.cell(k);
     }
     if (strip.add.contains(point)) {
-        hint = row->firstEmpty(insertOffset) < 0 ? "Manage effects" : "Add an effect";
+        if (row->firstEmpty(insertOffset) < 0) {
+            hint = "Manage effects";
+        }
         return strip.add;
     }
     cursor = MouseCursor::NormalCursor;

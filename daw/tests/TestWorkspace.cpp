@@ -657,7 +657,7 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     REQUIRE(header.getPixelAt(111, 170) == header.getPixelAt(111, 147));
     window.mouseMove(pointer(window, { 20.f, 158.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    REQUIRE(window.getTooltip() == "Track");
+    REQUIRE(window.getTooltip().isEmpty());
     window.mouseMove(pointer(window, { 20.f, 176.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
     window.mouseMove(pointer(window, { 118.f, 180.f }));
@@ -774,6 +774,7 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
         auto click = pointer(window, { x, y });
         window.mouseMove(click);
         REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
+        REQUIRE(window.getTooltip().isEmpty());
         const int revision = session.revision();
         window.mouseDown(click);
         REQUIRE(session.revision() == revision);
@@ -902,8 +903,10 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
     Session session(catalog);
+    // Truncated names expose the complete channel in a tooltip.
+    const auto channel = [](int n) { return "Orchestral strings channel " + String(n); };
     for (int i = 0; i < 10; ++i) {
-        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", "Channel " + String(i + 1) } }))["ok"]);
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", channel(i + 1) } }))["ok"]);
     }
     Workspace window(session);
     window.setSize(980, 660);
@@ -919,24 +922,24 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
         window.mouseWheelMove(position, motion);
     };
     wheel(row, -1.f);
-    REQUIRE(top() == "Channel 2");
+    REQUIRE(top() == channel(2));
     wheel(row, 1.f);
-    REQUIRE(top() == "Channel 1");
+    REQUIRE(top() == channel(1));
     wheel(row, 0.f);
     wheel(row, -0.0001f, true);
     MessageManager::getInstance()->runDispatchLoopUntil(100);
-    REQUIRE(top() == "Channel 1");
+    REQUIRE(top() == channel(1));
 
     MouseWheelDetails smooth {};
     smooth.isSmooth = true;
     smooth.deltaY = -24.f / 512.f;
     window.mouseWheelMove(row, smooth);
-    REQUIRE(top() == "Channel 1");
+    REQUIRE(top() == channel(1));
     window.mouseWheelMove(row, smooth);
-    REQUIRE(top() == "Channel 2");
+    REQUIRE(top() == channel(2));
     smooth.deltaY = 48.f / 512.f;
     window.mouseWheelMove(row, smooth);
-    REQUIRE(top() == "Channel 1");
+    REQUIRE(top() == channel(1));
     auto button = [&](String name) -> IconButton& {
         for (auto* child : window.getChildren()) {
             if (auto* icon = dynamic_cast<IconButton*>(child); icon && icon->getName() == name) {
@@ -954,13 +957,13 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     for (int i = 0; i < 7; ++i) {
         wheel(mixer, -1.f);
     }
-    REQUIRE(top() == "Channel 8");
+    REQUIRE(top() == channel(8));
     auto drag = mixer.withNewPosition(mixer.position.translated(-20, 0));
     window.mouseDown(mixer);
     window.mouseDrag(drag);
     window.mouseUp(drag);
-    REQUIRE((double) session.project().getChildWithProperty("name", "Channel 8")["gain"] < 0.);
-    REQUIRE((double) session.project().getChildWithProperty("name", "Channel 1")["gain"] == 0.);
+    REQUIRE((double) session.project().getChildWithProperty("name", channel(8))["gain"] < 0.);
+    REQUIRE((double) session.project().getChildWithProperty("name", channel(1))["gain"] == 0.);
     window.mouseMove(mixer);
     REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
 }

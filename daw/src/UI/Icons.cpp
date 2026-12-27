@@ -60,7 +60,7 @@ void IconButton::show(Icon icon) {
         const String label = glyphs[(size_t) symbol].label;
         setName(label.upToFirstOccurrenceOf(" (", false, false));
         setTitle(getName());
-        setTooltip(label);
+        setTooltip(icon == Icon::Stop ? String() : label);
         repaint();
     }
 }

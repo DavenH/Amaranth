@@ -221,6 +221,8 @@ Verify selection, caret and button contrast in each theme, including dialogs.
 
 - Make the rendered affordance, hit geometry, cursor, and actual event target
   agree. Test the real routed event, not only a classification helper.
+- Skip popups for obvious controls and fully visible labels. Use tooltips
+  when they reveal a truncated name, a shortcut or a non-obvious action.
 - Keep selection stable while manipulating a selected object.
 - Give every completed action immediate, proportional feedback.
 - Support expected keyboard traversal and shortcuts. Escape dismisses a modal,
