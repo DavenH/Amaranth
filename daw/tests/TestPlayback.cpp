@@ -574,6 +574,35 @@ TEST_CASE_METHOD(Fixture, "Local validation rolls back bad content and mixer cha
     }
 }
 
+// Opt in on machines with a real audio output. The test instrument has no notes.
+TEST_CASE_METHOD(Fixture, "Space during plugin loading starts the new graph or cancels on a second press",
+        "[daw][.device]") {
+    Session session(catalog);
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
+    REQUIRE(session.startDevice().isEmpty());
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    REQUIRE(session.busy());
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::spaceKey)));
+    REQUIRE(session.playRequested());
+    REQUIRE_FALSE(session.audio().playing.load());
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "addTrack" } }))["ok"]);
+    SECTION("The queued request follows a seek and starts without a second press") {
+        run(session, object({ { "type", "seek" }, { "beat", 4. } }));
+        waitForGraph(session);
+        REQUIRE(session.audio().playing.load());
+        REQUIRE(session.audio().position.load() >= 4.);
+    }
+    SECTION("Space again cancels playback before publication") {
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::spaceKey)));
+        waitForGraph(session);
+        REQUIRE_FALSE(session.playRequested());
+        REQUIRE_FALSE(session.audio().playing.load());
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardware rate without replacing plugins", "[daw]") {
     auto pluginId = track("seed", {}).getChildWithName("instrument")["plugin"];
     Session session(catalog);

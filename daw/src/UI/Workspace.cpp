@@ -571,7 +571,7 @@ void Workspace::updateTransport() {
     updateSignals();
     auto& audio = session.audio();
     const bool playing = audio.playing;
-    play.show(playing ? Icon::Pause : Icon::Play);
+    play.show(session.playRequested() ? Icon::Pause : Icon::Play);
     if (playing && display.isEmpty()) {
         display = VBlankAttachment(this, [this](double seconds) { displayFrame(seconds); });
     } else if (!playing && !display.isEmpty()) {

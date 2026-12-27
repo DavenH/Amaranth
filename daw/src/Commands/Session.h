@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "Commands/Edits.h"
 #include "Playback/Render.h"
 
@@ -14,6 +16,7 @@ public:
     juce::var dispatch(const juce::var& command);
     Tree project() const { return root; }
     Engine& audio() const { return *live; }
+    bool playRequested() const { return queuedPlay.has_value() || live->playing.load(); }
     bool busy() const { return pending != nullptr; }
     const juce::String& selection() const { return selected; }
     int revision() const { return version; }
@@ -56,6 +59,7 @@ private:
     bool outputReady = true;
     std::shared_ptr<Engine> live;
     std::shared_ptr<Engine> pending;
+    std::optional<double> queuedPlay;
     std::map<juce::String, std::unique_ptr<EditorWindow>> windows;
     std::unique_ptr<Render> render;
     std::shared_ptr<bool> alive { std::make_shared<bool>(true) };

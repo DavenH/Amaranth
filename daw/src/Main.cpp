@@ -69,6 +69,9 @@ public:
         session = std::make_unique<Session>(*catalog);
         if (!args.contains("--headless")) {
             window = std::make_unique<MainWindow>(*session);
+            // Open the output before loading plugins so they prepare once, at the device rate.
+            // Play retries and reports the error if no device was available at launch.
+            session->startDevice();
         }
         if (args.contains("--agent-session")) {
             const auto path = args[args.indexOf("--agent-session") + 1];

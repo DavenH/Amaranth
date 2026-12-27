@@ -225,3 +225,27 @@ unaffected cached strips.
 After removing the old interpolation path, another Release run of the opt-in
 test measured median drag and repaint times of 2.42 ms (32 points) and 3.29 ms
 (4096 points). The corresponding p95 times were 2.55 ms and 3.41 ms.
+
+## First playback and Retina clip previews
+
+Start the standalone output before opening a project. Load the graph at the
+device format so the first Space does no device discovery or plugin preparation.
+Keep headless sessions lazy. While a replacement graph loads, retain one play
+request for that graph, including its beat. Stop or another Space cancels it.
+Keep the old graph silent on opening a project and keep edits guarded. Measure
+first callback advancement separately from plugin creation, targeting under
+50 ms from Space on a ready graph.
+
+Give the three signal segments the 3-point header radius. Cache automation
+previews at the drawing context's physical resolution. Keep curve coordinates
+and 64-point invalidation strips in logical space. Check edits against a clean
+redraw at 1× and 2× and verify a scale change without resizing. Preserve Fold
+waveform and Mesa spectrum and compare alternatives on identical live data.
+
+With Happy Arp Automation and three hosted instruments in the Release app,
+the first Play request through the socket to the first observed beat took
+215 ms before and 43 ms after opening the device at launch. The instrument
+rate now starts at 44.1 kHz instead of changing from 48 kHz on Play. A local
+probe from the Space handler until the first completed block observed 6.8,
+12.5 and 14.8 ms with a 512-frame buffer and the master muted. This excludes
+physical output latency and the roughly 1.1 s to load the plugins on open.

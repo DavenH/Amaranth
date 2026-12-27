@@ -24,7 +24,7 @@ void Workspace::simple(const String& op) {
 }
 
 void Workspace::togglePlay() {
-    simple(session.audio().playing ? "stop" : "play");
+    simple(session.playRequested() ? "stop" : "play");
 }
 
 void Workspace::toggleLoop() {
