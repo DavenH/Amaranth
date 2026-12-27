@@ -1,7 +1,6 @@
-#include <UI/CompressorTransfer.h>
 #include <Audio/CycleDsp/LinkedCompressor.h>
 
-#include "Processor.h"
+#include "MaximizerBand.h"
 
 namespace Effects {
 
@@ -66,9 +65,8 @@ private:
     double total {};
 };
 
-class Maximizer final : public Processor {
-public:
-    Maximizer() : Processor(3, {
+static std::vector<Control> maximizerControls() {
+    std::vector<Control> controls {
         { "low", "Low threshold", "dB", -60, 0, -18 },
         { "mid", "Mid threshold", "dB", -60, 0, -18 },
         { "high", "High threshold", "dB", -60, 0, -18 },
@@ -84,7 +82,21 @@ public:
         { "lower", "Low split", "Hz", 40, 800, 180, 1, 0.5f },
         { "upper", "High split", "Hz", 1000, 12000, 3200, 1, 0.5f },
         { "ceiling", "Ceiling", "dB", -12, 0, -1 }
-    }) {}
+    };
+    for (String name : { "Low", "Mid", "High" }) {
+        const auto id = name.toLowerCase();
+        controls.push_back({ id + "Knee", name + " knee", "dB", 0, 36, 12, 0.1f, 1, true });
+        controls.push_back({ id + "BendX", name + " bend X", "", 0, 1, 0.5f, 0.001f, 1, true });
+        controls.push_back({ id + "BendY", name + " bend Y", "", 0, 1, 0.5f, 0.001f, 1, true });
+        controls.push_back({ id + "Sharpness", name + " sharpness", "", 0, 1,
+                (float) Amaranth::ControlBend::defaultSharpness, 0.001f, 1, true });
+    }
+    return controls;
+}
+
+class Maximizer final : public Processor {
+public:
+    Maximizer() : Processor(3, maximizerControls()) {}
 
     double getTailLengthSeconds() const override { return 0.25; }
     int revision() const override { return generation.load(); }
@@ -117,12 +129,15 @@ public:
         audio.clear();
         bool changed = false;
         for (int i = 0; i < 3; ++i) {
-            compressors[i].configure(value(i), value(i + 3), value(9), value(10), value(i + 6));
+            using Band = MaximizerBand;
+            auto& settings = parametersByBand[i];
+            compressors[i].configure(settings.value(Band::Threshold), settings.value(Band::Ratio),
+                    value(9), value(10), settings.value(Band::Makeup), settings.value(Band::Width), settings.bend());
             auto& band = bands[i];
             const float gain = compressors[i].process(band.getWritePointer(0), band.getWritePointer(1),
                     audio.getNumSamples());
             const int reduction = roundToInt(-10 * Decibels::gainToDecibels(gain));
-            changed |= reduction != reductions[i].exchange(reduction);
+            changed |= reduction != settings.reduction.exchange(reduction);
             for (int c = 0; c < 2; ++c) {
                 audio.addFrom(c, 0, band, c, 0, audio.getNumSamples());
             }
@@ -133,42 +148,11 @@ public:
         limiter.process(audio, Decibels::decibelsToGain(value(14)));
     }
 
-    void draw(const Plot& plot) override {
-        auto& g = plot.g;
-        constexpr const char* names[] = { "Low", "Mid", "High" };
-        const float stride = (plot.bounds.getWidth() + 16) / 3;
-        for (int i = 0; i < 3; ++i) {
-            const auto cell = plot.bounds.withWidth(stride - 16).translated(i * stride, 0);
-            const auto area = cell.reduced(1).withTrimmedRight(5);
-            const Plot band { g, area, cell };
-            band.grid(20, 20, 4, 4);
-            drawBand(band, i);
-            g.setFont(FontOptions(16.f, Font::bold));
-            g.setColour(Colour(0xffe2e8ef));
-            g.drawText(names[i], cell.reduced(10, 8), Justification::topLeft);
-            const float reduction = reductions[i].load() * 0.1f;
-            g.setColour(plot.accent(0.9f));
-            g.setFont(FontOptions(13.f));
-            g.drawText(String(0.f - reduction, 1) + " dB", cell.reduced(10, 8).withTrimmedTop(20),
-                    Justification::topLeft);
-            g.fillRect(cell.withLeft(area.getRight() + 1).withHeight(area.getHeight() * jmin(1.f, reduction / 30)));
-        }
+    std::unique_ptr<Component> createOverlay(Component&) override {
+        return createMaximizerEditor(parametersByBand);
     }
 
 private:
-    void drawBand(const Plot& band, int index) const {
-        const Amaranth::CompressorTransfer curve {
-            band.area, value(index), value(index + 3), value(index + 6)
-        };
-        auto& g = band.g;
-        Graphics::ScopedSaveState save(g);
-        g.reduceClipRegion(band.area.toNearestInt());
-        g.setColour(Colour(0xff566272));
-        g.drawLine({ band.area.getBottomLeft(), band.area.getTopRight() });
-        band.trace(curve.response(), band.area.getBottom());
-        Plot::intercept(g, curve.knee(), band.accent(0.92f));
-    }
-
     void split(const AudioBuffer<float>& audio) {
         crossovers[0].setCutoffFrequency(value(12));
         const float upper = jmin(value(13), (float) getSampleRate() * 0.45f);
@@ -193,7 +177,9 @@ private:
     AudioBuffer<float> bands[3];
     CycleDsp::LinkedCompressor compressors[3];
     PeakLimiter limiter;
-    std::atomic<int> reductions[3] { 0, 0, 0 };
+    MaximizerBand parametersByBand[3] {
+        { state, "low", "Low" }, { state, "mid", "Mid" }, { state, "high", "High" }
+    };
     std::atomic<int> generation {};
 };
 

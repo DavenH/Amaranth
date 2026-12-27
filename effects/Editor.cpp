@@ -71,7 +71,7 @@ static Image pigmentWash() {
     return wash;
 }
 
-void Plot::trace(Path line, float baseline) const {
+void Plot::trace(Path line, float baseline, int textureOffset) const {
     Path fill = line;
     const auto extent = line.getBounds();
     fill.lineTo(extent.getRight(), baseline);
@@ -85,7 +85,7 @@ void Plot::trace(Path line, float baseline) const {
         g.fillRect(area);
         static const Image wash = pigmentWash();
         g.setOpacity(0.31f);
-        g.drawImageAt(wash, 0, (int) bounds.getY());
+        g.drawImageAt(wash, -textureOffset, (int) bounds.getY());
     }
     g.setColour(accent(0.84f));
     g.strokePath(line, PathStrokeType(1.7f));
@@ -138,6 +138,9 @@ public:
             addAndMakeVisible(*overlay);
         }
         for (auto& c : effect.controls) {
+            if (c.plotOnly) {
+                continue;
+            }
             auto* fader = faders.add(new Fader(*this, c, effect.state));
             fader->slider.onValueChange = [this] { repaint(); };
         }

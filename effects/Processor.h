@@ -15,6 +15,7 @@ struct Control {
     float initial;
     float step = 0.1f;
     float skew = 1.f;
+    bool plotOnly {};
 };
 
 struct Plot {
@@ -26,7 +27,7 @@ struct Plot {
     static Colour gridColour(bool major);
     void grid(int columns, int rows, int majorX, int majorY) const;
     Colour accent(float level) const;
-    void trace(Path line, float baseline) const;
+    void trace(Path line, float baseline, int textureOffset = 0) const;
     void label(String text, float x, float y) const;
     void tick(String text, float x) const;
 };

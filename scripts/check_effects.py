@@ -46,6 +46,11 @@ def responses():
     normal, other = probe("Maximizer")
     assert 0 < normal["tone"] < flat["tone"]
     assert math.isclose(normal["tone"], 2 * other["tone"], abs_tol=0.001)
+    # Keep the detector below 0 dB and the signal clear of the final limiter.
+    setup = ("Drive=0", "Mid makeup=0", "Mid threshold=0.7")
+    straight, _ = probe("Maximizer", *setup)
+    curved, _ = probe("Maximizer", *setup, "Mid bend X=0.75", "Mid bend Y=0.12")
+    assert 0 < curved["tone"] < 0.98 * straight["tone"]
     driven, _ = probe("Maximizer", "Drive=1", "Ceiling=0.5")
     assert abs(driven["peak"] - 10 ** (-6 / 20)) < 0.0001
 

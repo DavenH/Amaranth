@@ -102,3 +102,30 @@ for the gain curve or split the available height into an 84 px time view,
 Keep the same plugin and slider bounds. Soften the wash by reducing opacity
 and dropping the smallest blooms. Verify the visible points and plot extents
 in snapshots and exercise drags from outside the painted markers.
+
+## Editable maximizer transfer curves
+
+Use one dB law in the transfer plot and linked detector. Keep the JUCE
+peak envelope, attack and release. Use a symmetric quadratic knee with
+a variable width (12 dB on a new maximizer, 0 dB in Cycle 2). Shape the
+compressed branch with Strata's rational bend. Constrain its slopes to
+keep output and attenuation monotone. Continue the ratio beyond 0 dB.
+Keep gain computation allocation-free using block vector maths and a
+fixed interpolation table refreshed only when the bend changes.
+
+Each graph edits the same host parameters as its column. Drag threshold
+at the knee, makeup on the lower line, ratio at the upper endpoint, and
+the bend on the compressed segment. Use wheel input for knee width and
+grip sharpness. Keep round-trip state and host gestures for shape edits
+without extra slider rows or migration. Exercise all three bands, soft
+and hard knees, extreme ratios, stereo linking, state and host output.
+
+Implemented. MaximizerEditor owns the band layout, hit testing and host
+gestures. The shared CompressorCurve owns the transfer law, including
+the interpolation table. The graph and detector both use this law.
+MaximizerEditorTest checks the curve at knee boundaries, monotonicity,
+stereo linking, graph and slider synchronization, host gestures and recall.
+The Strata probe compares straight and bent responses on a 1 kHz tone below
+the limiter. A saved four-effect project restored all edited parameters
+and rendered at both rates. The known Cycle visualizer assertion recurred
+during the render with zero non-finite output samples.

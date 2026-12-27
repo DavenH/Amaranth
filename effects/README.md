@@ -19,6 +19,25 @@ track to restore the default.
   sample-peak limiter adds 2 ms of reported lookahead. Inter-sample peaks
   can exceed the ceiling.
 
+## Editing the maximizer
+
+Each graph shows input dB horizontally and output dB vertically, before the
+final limiter. Its orange points share parameters with the sliders below.
+
+- Drag the middle orange point horizontally to set threshold.
+- Drag the lower line up or down for makeup gain, or the right point for ratio.
+- Drag the knee value horizontally or scroll over the threshold to set the
+  transition width from 0 dB (hard) to 36 dB. The default is 12 dB.
+- Drag the white grip or upper curve in two dimensions to bend the response.
+  Scroll for sharpness. The grip appears when there is at least 32 px of
+  horizontal travel above threshold and the ratio exceeds 1.
+- Hold Shift when starting a drag for fine movement. Right-click resets the
+  targeted control. On the upper curve it restores a straight segment.
+
+The bend keeps the response and gain reduction monotone. The indicated ratio
+sets the upper endpoint and continues above 0 dB input. Knee width and bend
+coordinates are automatable in the host.
+
 ## Editing the reverb tail
 
 Drag the orange points to set Early, Body and Tail. Body starts one quarter
@@ -52,11 +71,12 @@ Use the repository dependency setup with a full JUCE checkout. From the root:
 
 ```sh
 cmake --preset plugin-debug -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-debug --target AmaranthEffects EffectEditorTest ReverbEditorTest Cycle --parallel 10
+cmake --build --preset plugin-debug --target AmaranthEffects EffectEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
 cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
 build/plugin-debug/effects/EffectEditorTest
 build/plugin-debug/effects/ReverbEditorTest
+build/plugin-debug/effects/MaximizerEditorTest
 python3 scripts/check_effects.py --chain
 ```
 

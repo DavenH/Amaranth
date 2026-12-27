@@ -50,7 +50,8 @@ add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp Tail
     ${core}/Midi/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
     ${core}/UI/SpectrumHistory.cpp)
 target_link_libraries(Reverb PRIVATE ReverbIcons)
-add_effect(Maximizer AmMx Dynamics ${core}/Audio/CycleDsp/LinkedCompressor.cpp
+add_effect(Maximizer AmMx Dynamics MaximizerEditor.cpp ${core}/Audio/CycleDsp/LinkedCompressor.cpp
+    ${core}/Audio/CycleDsp/CompressorCurve.cpp ${core}/Midi/ControlBend.cpp
     ${core}/UI/CompressorTransfer.cpp)
 add_effect(Equalizer AmEq EQ ${core}/Audio/CycleDsp/EqualizerCore.cpp
     ${core}/Audio/Filters/Biquad.cpp ${core}/Audio/Filters/Butterworth.cpp
@@ -65,3 +66,4 @@ endfunction()
 
 add_editor_test(EffectEditorTest EditorTest Delay)
 add_editor_test(ReverbEditorTest TailTest Reverb)
+add_editor_test(MaximizerEditorTest MaximizerTest Maximizer)

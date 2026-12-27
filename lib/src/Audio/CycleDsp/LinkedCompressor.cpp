@@ -1,3 +1,5 @@
+#include <Array/Buffer.h>
+
 #include "LinkedCompressor.h"
 
 namespace CycleDsp {
@@ -9,16 +11,19 @@ void LinkedCompressor::prepare(double sampleRate, int maximumFrames) {
     peaks.setSize(2, maximumFrames);
 }
 
-void LinkedCompressor::configure(float threshold, float ratio, float attack, float release, float makeupDb) {
-    detector.setThreshold(threshold);
-    detector.setRatio(ratio);
-    detector.setAttack(attack);
-    detector.setRelease(release);
+void LinkedCompressor::configure(float threshold, float ratio, float attack, float release, float makeupDb,
+        float width, Amaranth::ControlBend bend) {
+    curve.configure(threshold, ratio, width, bend);
+    detector.setAttackTime(attack);
+    detector.setReleaseTime(release);
     makeup = Decibels::decibelsToGain(makeupDb);
 }
 
 float LinkedCompressor::process(float* left, float* right, int frames) {
     jassert(frames <= peaks.getNumSamples());
+    if (frames == 0) {
+        return 1.f;
+    }
     auto* levels = peaks.getWritePointer(0);
     FloatVectorOperations::abs(levels, left, frames);
     if (right != nullptr) {
@@ -27,16 +32,31 @@ float LinkedCompressor::process(float* left, float* right, int frames) {
         FloatVectorOperations::max(levels, levels, other, frames);
     }
 
-    float minimumGain = 1.f;
-    for (int frame = 0; frame < frames; ++frame) {
-        const float peak = levels[frame];
-        const float compressed = detector.processSample(0, peak);
-        const float gain = peak > 0.f ? compressed / peak : 1.f;
-        minimumGain = jmin(minimumGain, gain);
-        left[frame] *= gain * makeup;
+    Buffer<float> gains(levels, frames);
+    for (auto& level : gains) {
+        level = detector.processSample(0, level);
+    }
+    // Advance the envelope even at 1:1, so a ratio edit during release
+    // still sees the preceding peak.
+    if (curve.ratio() == 1.f) {
+        FloatVectorOperations::multiply(left, makeup, frames);
         if (right != nullptr) {
-            right[frame] *= gain * makeup;
+            FloatVectorOperations::multiply(right, makeup, frames);
         }
+        return 1.f;
+    }
+
+    constexpr float logGainPerDb = 0.11512925465f; // ln(10) / 20
+    gains.threshLT(1.e-10f).ln().mul(1.f / logGainPerDb);
+    for (auto& level : gains) {
+        level = curve.reduction(level);
+    }
+    gains.mul(-logGainPerDb).exp();
+    const float minimumGain = gains.min();
+    gains.mul(makeup);
+    Buffer<float>(left, frames).mul(gains);
+    if (right != nullptr) {
+        Buffer<float>(right, frames).mul(gains);
     }
     return minimumGain;
 }
