@@ -1,3 +1,4 @@
+#include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
 
 namespace Daw {
@@ -131,6 +132,17 @@ void Engine::connect(Tree root) {
         if (!track.hasType("track")) {
             continue;
         }
+        if ((bool) track["audio"]) {
+            auto source = std::make_unique<AudioClips>(clock);
+            audioSources[track["id"]] = source.get();
+            stereo(inserts(track, graph.addNode(std::move(source), {}, Update::none)), sum);
+            for (auto clip : track) {
+                if (isAudioClip(clip) && !AudioAsset::from(clip)) {
+                    errors.addIfNotAlreadyThere("Missing or changed audio " + clip["audioPath"].toString());
+                }
+            }
+            continue;
+        }
         auto instrument = slots[track.getChildWithName("instrument")["id"]];
         if (!instrument) {
             continue;
@@ -232,6 +244,9 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
             if (slot.hasType("effect") && slots.count(slot["id"]) && slots.at(slot["id"])) {
                 slots.at(slot["id"])->setBypassed(slot["bypass"]);
             }
+        }
+        if (reschedule && audioSources.count(id)) {
+            audioSources.at(id)->schedule(track, tempo, rate, lock);
         }
         if (reschedule && sources.count(id)) {
             auto& source = *sources.at(id);

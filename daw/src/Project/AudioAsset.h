@@ -1,0 +1,32 @@
+#pragma once
+
+#include "Project/Project.h"
+
+namespace Daw {
+
+inline bool isAudioClip(Tree clip) { return clip.hasProperty("audioPath"); }
+
+class AudioAsset final : public juce::ReferenceCountedObject {
+public:
+    using Ptr = juce::ReferenceCountedObjectPtr<AudioAsset>;
+    using Samples = juce::AudioBuffer<float>;
+
+    static Ptr from(Tree clip);
+    static Ptr read(const juce::File& file);
+    static void restore(Tree project);
+    std::shared_ptr<const Samples> atRate(double hz);
+
+    double rate = 0;
+    std::shared_ptr<Samples> samples = std::make_shared<Samples>();
+    const juce::Uuid id;
+
+private:
+    std::map<double, std::weak_ptr<const Samples>> converted;
+};
+
+double framesPerBeat(Tree clip, double tempo);
+void setAudioWindow(Tree clip, double tempo, int offset, int frames, juce::UndoManager* undo);
+juce::Result importAudio(Tree track, Tree clip, const juce::var& cmd, juce::UndoManager& undo);
+juce::Result editAudio(Tree clip, const juce::var& cmd, juce::UndoManager& undo);
+
+}

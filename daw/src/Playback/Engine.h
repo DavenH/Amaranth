@@ -7,6 +7,8 @@
 
 namespace Daw {
 
+class AudioClips;
+
 class Engine final :
         public juce::AudioPlayHead
     ,   public std::enable_shared_from_this<Engine> {
@@ -65,6 +67,7 @@ private:
     Graph graph;
     std::map<juce::String, Node> slots;
     std::map<juce::String, SequenceNode*> sources;
+    std::map<juce::String, AudioClips*> audioSources;
     std::map<juce::String, Level*> levels;
     std::map<juce::String, ChannelRevision*> pluginRevisions;
     std::vector<Tree> pending;

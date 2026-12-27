@@ -29,6 +29,15 @@ void Render::begin(Catalog& catalog) {
         complete = true;
         return;
     }
+    for (auto track : project) {
+        for (auto clip : track) {
+            if (clip.hasProperty("audioPath") && File(clip["audioPath"].toString()) == target) {
+                failure = "Choose an output path different from the source recording";
+                complete = true;
+                return;
+            }
+        }
+    }
     engine->load(project, catalog, [this] {
         if (cancelled || !startThread()) {
             failure = "Render did not start";

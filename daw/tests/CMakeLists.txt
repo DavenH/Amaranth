@@ -1,4 +1,5 @@
 add_executable(AmaranthDaw_tests
+    TestAudioClips.cpp
     TestPlayback.cpp
     TestSpectrum.cpp
     ../src/UI/SpectrumLane.cpp
@@ -6,6 +7,7 @@ add_executable(AmaranthDaw_tests
     TestAutomationPerformance.cpp
     TestPluginHost.cpp
     TestWorkspace.cpp
+    ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
@@ -13,6 +15,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/AutomationFit.cpp
     ../src/Project/AutomationLane.cpp
     ../src/Project/ClipPlacement.cpp
+    ../src/Project/AudioAsset.cpp
     ../src/Project/Project.cpp
     ../src/Project/Archive.cpp
     ../src/Playback/Render.cpp
