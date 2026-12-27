@@ -50,7 +50,8 @@ void createVolumeRamp(
 void buildReverbKernel(
         const ReverbKernelConfiguration& configuration,
         Buffer<float> left,
-        Buffer<float> right) {
+        Buffer<float> right,
+        unsigned noiseVariation) {
     if (left.empty() || left.size() % kernelBlockSize != 0) {
         return;
     }
@@ -85,7 +86,7 @@ void buildReverbKernel(
     forwardRamp.copyTo(inverseRamp);
     inverseRamp.subCRev(1.f);
 
-    unsigned seed = kernelBlockSize ^ 0xc0d3db4d;
+    unsigned seed = kernelBlockSize ^ 0xc0d3db4d ^ noiseVariation;
     Buffer<float> channels[] = { left, right };
     const int numChannels = right.empty() ? 1 : 2;
     const int numBlocks = left.size() / kernelBlockSize;

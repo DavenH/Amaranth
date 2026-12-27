@@ -14,7 +14,9 @@ public:
     explicit EqualizerCore(int channelCount);
     ~EqualizerCore();
 
-    void configureBand(int bandIndex, double sampleRate, float frequency, float gainDecibels);
+    // Positive Q selects centred parametric bells and second-order shelves. Zero retains Cycle voicing.
+    void configureBand(int bandIndex, double sampleRate, float frequency, float gainDecibels,
+            float q = 0.f);
     void process(int channel, Buffer<float> samples);
     void clear();
     float responseDecibels(double frequency) const;

@@ -13,6 +13,7 @@ struct ReverbKernelConfiguration {
 void buildReverbKernel(
         const ReverbKernelConfiguration& configuration,
         Buffer<float> left,
-        Buffer<float> right = {});
+        Buffer<float> right = {},
+        unsigned noiseVariation = 0);
 
 }

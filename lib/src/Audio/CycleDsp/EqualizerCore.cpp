@@ -12,15 +12,26 @@ class EqualizerCore::Band {
 public:
     Band(int channelCount, int index) : iir(channelCount), index(index) {}
 
-    void configure(double sampleRate, float frequency, float gainDecibels) {
+    void configure(double sampleRate, float frequency, float gainDecibels, float q) {
         if (index == 0) {
-            lowShelf.setup(1, sampleRate, frequency, gainDecibels);
+            lowShelf.setup(q > 0 ? 2 : 1, sampleRate, frequency, gainDecibels);
             cascade = &lowShelf;
         } else if (index == bandCount - 1) {
-            highShelf.setup(1, sampleRate, frequency, gainDecibels);
+            highShelf.setup(q > 0 ? 2 : 1, sampleRate, frequency, gainDecibels);
             cascade = &highShelf;
         } else {
-            bandShelf.setup(1, sampleRate, frequency, frequency * 0.7f, gainDecibels);
+            double centre = frequency;
+            double width = frequency * 0.7f;
+            if (q > 0) {
+                // BandPassTransform takes the arithmetic midpoint of the two edges.
+                // Invert its bilinear mapping to put the response peak at frequency.
+                const double radians = MathConstants<double>::twoPi / sampleRate;
+                const double omega = frequency * radians;
+                const double halfWidth = std::atan(std::sin(omega) / (2 * q));
+                centre = std::acos(std::cos(omega) * std::cos(halfWidth)) / radians;
+                width = 2 * halfWidth / radians;
+            }
+            bandShelf.setup(1, sampleRate, centre, width, gainDecibels);
             cascade = &bandShelf;
         }
 
@@ -54,7 +65,8 @@ void EqualizerCore::configureBand(
         int bandIndex,
         double nextSampleRate,
         float frequency,
-        float gainDecibels) {
+        float gainDecibels,
+        float q) {
     if (bandIndex < 0 || bandIndex >= bandCount) {
         return;
     }
@@ -67,7 +79,7 @@ void EqualizerCore::configureBand(
     bands[(size_t) bandIndex]->configure(
             sampleRate,
             limitedFrequency,
-            std::clamp(gainDecibels, -30.f, 30.f));
+            std::clamp(gainDecibels, -30.f, 30.f), q);
 }
 
 void EqualizerCore::process(int channel, Buffer<float> samples) {
