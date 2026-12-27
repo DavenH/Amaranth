@@ -70,16 +70,19 @@ void Workspace::paintSpectrumButton(Graphics& g, Area button, bool enabled, Colo
 }
 
 void Workspace::paintMaster(Graphics& g) {
-    auto area = masterLane.withTrimmedLeft(left);
+    auto area = masterLane.withTrimmedLeft(laneStart());
     g.setColour(palette.surface.interpolatedWith(palette.master, 0.07f));
     g.fillRect(masterLane);
-    paintTexture(g, masterLane.withWidth(left));
+    paintTexture(g, masterLane.withWidth(laneStart()));
     g.setColour(palette.text);
     g.fillRect(masterLane.withWidth(4));
     g.setFont(FontOptions(14.f, Font::bold));
     g.drawText("Master", masterLane.withTrimmedLeft(11), Justification::centredLeft);
     auto it = spectra.find("master");
     paintSpectrumButton(g, masterButton(), it != spectra.end(), palette.text);
+    if (!strips.empty() && g.clipRegionIntersects(strips.back().bounds)) {
+        paintStrip(g, strips.back());
+    }
     g.setColour(it == spectra.end() ? palette.insetBackground : Colour(0xff111822));
     g.fillRect(area);
     if (it != spectra.end() && it->second.view) {
@@ -108,7 +111,7 @@ void Workspace::updateSpectra() {
         }
         lane.view->update();
         const bool master = id == "master";
-        const auto area = master ? masterLane.withTrimmedLeft(left) : spectrumBounds(lane.index);
+        const auto area = master ? masterLane.withTrimmedLeft(laneStart()) : spectrumBounds(lane.index);
         if (area.isEmpty() || (!master && (lane.index < firstRow || !area.intersects(timeline)))) {
             lane.view->releaseImage();
             continue;

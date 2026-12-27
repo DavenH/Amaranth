@@ -94,7 +94,6 @@ private:
     void paintTrack(juce::Graphics&, int index, Area row);
     void paintClip(juce::Graphics&, Tree clip, Area bounds, bool selected);
     void paintAutomationPreview(juce::Graphics&, Tree clip, Area bounds, juce::Colour tint);
-    void paintMixer(juce::Graphics&);
     struct MixRow {
         Tree track;
         Area bounds;
@@ -126,7 +125,7 @@ private:
     void finishEffect(const juce::MouseEvent&);
     int destination(juce::Point<int>) const;
     void updateMixer();
-    void mixerDown(const juce::MouseEvent&);
+    bool mixerDown(const juce::MouseEvent&);
     void dragGain(const juce::MouseEvent&);
     void trackDown(int index, Area row, const juce::MouseEvent&);
     void scrub(int x);
@@ -145,6 +144,7 @@ private:
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;
+    int laneStart() const { return mixer.getRight(); }
     int xAt(double beat) const;
     void layoutTimeline();
     int rowAt(int y) const;
@@ -180,8 +180,6 @@ private:
     float stripWheel = 0.f;
     int insertOffset = 0;
     int maxOffset = 0;
-    int probedRow = -1;
-    double probeBeat = 0.;
     double splitRatio = defaultSplit;
     juce::var options;
     ClipSelection selection;
@@ -268,10 +266,10 @@ private:
     juce::Label tempo;
     juce::LookAndFeel_V4 style;
     static constexpr int header = 44;
-    static constexpr int left = 184;
+    static constexpr int trackInfoWidth = 164;
     static constexpr int ruler = 30;
-    static constexpr int bar = ruler;
-    static constexpr int compactWidth = 192;
+    static constexpr int compactHeaderWidth = 360;
+    static constexpr int minExpandedWidth = 620;
     static constexpr double defaultSplit = 0.41;
     static constexpr int splitHeight = 8;
     static constexpr int minTracks = 218;

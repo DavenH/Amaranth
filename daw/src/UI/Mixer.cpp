@@ -14,15 +14,12 @@ constexpr int volumeWidth = 116;
 struct Strip {
     using Box = Rectangle<int>;
 
-    Strip(Box area, bool master) {
-        if (!master) {
-            title = area.removeFromTop(19);
-        }
+    explicit Strip(Box area) {
         fader = area.removeFromRight(volumeWidth);
-        rail = fader.withSizeKeepingCentre(railWidth, 3).translated(0, master ? 0 : -3);
-        value = master ? fader.withHeight(14) : title.withLeft(fader.getX());
+        rail = fader.withSizeKeepingCentre(railWidth, 3);
+        value = fader.withY(jmax(fader.getY() + 1, rail.getY() - 19)).withHeight(13);
         add = area.removeFromRight(21).withSizeKeepingCentre(18, 22);
-        inserts = area.withTrimmedLeft(4).withSizeKeepingCentre(area.getWidth() - 4, 30);
+        inserts = area.withTrimmedLeft(4).withSizeKeepingCentre(area.getWidth() - 4, jmin(36, area.getHeight() - 4));
     }
 
     Box cell(int index) const {
@@ -44,7 +41,7 @@ struct Strip {
         return rail.getX() + roundToInt(jmap(jlimit(floorDb, ceilingDb, db), floorDb, ceilingDb, 0., (double) railWidth));
     }
 
-    Box title, inserts, add, fader, rail, value;
+    Box inserts, add, fader, rail, value;
 };
 
 void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour tint,
@@ -71,7 +68,7 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
     g.fillRect(x, rail.getY() - 3, 1, 9);
     g.setFont(FontOptions(12.f, Font::bold));
     g.setColour(palette.text);
-    const bool right = strip.title.isEmpty() && x < rail.getCentreX();
+    const bool right = strip.fader.getHeight() < 44 && x < rail.getCentreX();
     g.drawText(String(gain, 1), strip.value.reduced(8, 0), right ? Justification::centredRight : Justification::centredLeft);
 }
 
@@ -114,7 +111,6 @@ void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palet
 }
 
 void Workspace::layoutMixer() {
-    probedRow = -1;
     strips.clear();
     maxOffset = 0;
     if (mixer.isEmpty()) {
@@ -151,10 +147,9 @@ void Workspace::updateMixer() {
         }
     }
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
-        if (rows[i].controller >= 0) {
-            auto& lane = rows[i];
-            const double beat = probedRow == i ? probeBeat : displayBeat;
-            const int value = lane.values->valueAt(beat * 60. / lane.tempo);
+        auto& lane = rows[i];
+        if (lane.values) {
+            const int value = lane.values->valueAt(displayBeat * 60. / lane.tempo);
             if (value != lane.value) {
                 lane.value = value;
                 repaint(mixer.withY(trackBounds(i).getY()).withHeight(lane.height));
@@ -165,72 +160,24 @@ void Workspace::updateMixer() {
 
 void Workspace::paintController(Graphics& g, int i) {
     const auto& lane = rows[i];
-    auto area = mixer.withY(trackBounds(i).getY()).withHeight(lane.height);
+    auto area = trackBounds(i).withWidth(laneStart());
     const auto tint = colour(lane.track);
-    g.setColour(palette.surface.interpolatedWith(tint, 0.09f));
-    g.fillRect(area.withTrimmedBottom(1));
     auto barArea = area.removeFromRight(volumeWidth).withSizeKeepingCentre(railWidth, 3);
     g.setFont(FontOptions(12.f, Font::bold));
     g.setColour(palette.text);
     g.drawText(String(lane.value), area.removeFromRight(26), Justification::centredRight);
-    const String label = mode == Mode::Mixer ? controllerLabel(lane.controller) : "CC " + String(lane.controller);
-    g.drawText(label, area.withTrimmedLeft(7), Justification::centredLeft);
+    g.setColour(tint);
+    g.drawText(controllerLabel(lane.controller), area.withTrimmedLeft(39).withTrimmedRight(8), Justification::centredLeft);
     g.setColour(palette.border);
     g.fillRect(barArea);
     g.setColour(tint);
     g.fillRect(barArea.withWidth(roundToInt(railWidth * lane.value / 127.f)));
 }
 
-void Workspace::paintMixer(Graphics& g) {
-    g.setColour(palette.surface);
-    g.fillRect(mixer);
-    auto top = mixer.withHeight(bar);
-    g.setColour(palette.rulerSurface);
-    g.fillRect(top);
-    g.setColour(palette.text);
-    g.setFont(FontOptions(13.f, Font::bold));
-    auto level = top.removeFromRight(volumeWidth).reduced(8, 0);
-    g.drawText("Volume", level, Justification::centredLeft);
-    g.drawText("dB", level, Justification::centredRight);
-    g.drawText(mode == Mode::Mixer ? "Effects" : "FX", top.withTrimmedLeft(35), Justification::centredLeft);
-    if (maxOffset > 0) {
-        g.drawText(String(insertOffset + 1) + "+", top.reduced(3, 0), Justification::centredRight);
-    }
-    {
-        Graphics::ScopedSaveState save(g);
-        g.reduceClipRegion(mixer.withBottom(masterLane.getY()));
-        for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
-            if (rows[i].controller >= 0) {
-                paintController(g, i);
-            }
-        }
-        for (const auto& row : strips) {
-            if (!row.track.hasType("master") && g.clipRegionIntersects(row.bounds)) {
-                paintStrip(g, row);
-            }
-        }
-    }
-    if (!strips.empty()) {
-        paintStrip(g, strips.back());
-    }
-}
-
 void Workspace::paintStrip(Graphics& g, const MixRow& row) {
     auto track = row.track;
-    const auto area = row.bounds;
-    const bool master = track.hasType("master");
-    const Strip strip(area, master);
+    const Strip strip(row.bounds);
     const auto tint = colour(track);
-    const bool selected = currentTrack == track["id"].toString();
-    g.setColour(palette.surface.interpolatedWith(tint, selected ? 0.15f : 0.07f));
-    g.fillRect(area.withTrimmedBottom(1));
-    paintTexture(g, area.withTrimmedBottom(1));
-    if (!master) {
-        g.setColour(tint.withAlpha(0.1f));
-        g.fillRect(strip.title);
-        g.setColour(tint);
-        g.fillRect(strip.title.withHeight(2).translated(0, 1));
-    }
     g.setFont(FontOptions(12.f));
     const int offset = row.offset(insertOffset);
     std::array<Tree, effectSlotCount> cells;
@@ -299,7 +246,7 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
     if (!row) {
         return {};
     }
-    Strip strip(row->bounds, row->track.hasType("master"));
+    const Strip strip(row->bounds);
     if (strip.fader.contains(point)) {
         cursor = MouseCursor::LeftRightResizeCursor;
         hint = "Gain: drag horizontally, Shift for fine adjustment";
@@ -327,7 +274,7 @@ int Workspace::destination(Point<int> point) const {
     if (!row || dragging.getParent() != row->track) {
         return -1;
     }
-    Strip strip(row->bounds, row->track.hasType("master"));
+    const Strip strip(row->bounds);
     const int k = strip.indexAt(point);
     return k < 0 ? -1 : k + row->offset(insertOffset);
 }
@@ -360,24 +307,24 @@ PopupMenu Workspace::effectMenu(Tree slot) {
     return items;
 }
 
-void Workspace::mixerDown(const MouseEvent& event) {
+bool Workspace::mixerDown(const MouseEvent& event) {
     const auto p = event.getPosition();
     const auto* row = mixRowAt(p);
     if (!row) {
-        return;
+        return false;
     }
     auto track = row->track;
-    Strip strip(row->bounds, track.hasType("master"));
+    const Strip strip(row->bounds);
     if (strip.fader.contains(p)) {
         if (event.getNumberOfClicks() == 2) {
             setMix(track, "gain", 0.);
-            return;
+            return true;
         }
         dragging = track;
         gesture = Gesture::Gain;
         original = track["gain"];
         dragValue = original;
-        return;
+        return true;
     }
     if (strip.add.contains(p)) {
         const int empty = row->firstEmpty(insertOffset);
@@ -392,11 +339,11 @@ void Workspace::mixerDown(const MouseEvent& event) {
             }
             menu(items, p);
         }
-        return;
+        return true;
     }
     const int k = strip.indexAt(p);
     if (k < 0) {
-        return;
+        return false;
     }
     const int index = k + row->offset(insertOffset);
     auto slot = row->slots[index];
@@ -412,6 +359,7 @@ void Workspace::mixerDown(const MouseEvent& event) {
         effectTarget = index;
         effectDelta.reset();
     }
+    return true;
 }
 
 }

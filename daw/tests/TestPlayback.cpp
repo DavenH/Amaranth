@@ -384,11 +384,11 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
     };
     const auto revision = session.revision();
-    const auto down = event({ 681.f, 259.f });
+    const auto down = event({ 201.f, 252.f });
     view.mouseMove(down);
     REQUIRE(view.getTooltip() == "Bypass Delay");
     view.mouseDown(down);
-    const auto outside = down.withNewPosition(Point<float> { 781.f, 185.f });
+    const auto outside = down.withNewPosition(Point<float> { 268.f, 185.f });
     view.mouseDrag(outside);
     view.mouseUp(outside);
     REQUIRE(session.revision() == revision);
@@ -398,7 +398,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     view.mouseUp(down);
     REQUIRE(session.revision() == revision);
     view.mouseDown(down);
-    const auto drop = down.withNewPosition(Point<float> { 781.f, 259.f });
+    const auto drop = down.withNewPosition(Point<float> { 268.f, 252.f });
     view.mouseDrag(drop);
     REQUIRE(session.revision() == revision);
     view.mouseUp(drop);
@@ -582,7 +582,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
     window.mouseDown(click);
     window.mouseUp(click);
-    const Rectangle<int> strip(190, 124, 42, 72);
+    const Rectangle<int> strip(366, 124, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
     auto scroll = [&](float points) {
         MouseWheelDetails wheel {};
@@ -632,7 +632,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     }
     Workspace window(manual);
     window.setSize(1336, 780);
-    const Point<float> start(206, 110);
+    const Point<float> start(382, 110);
     const auto now = Time::getCurrentTime();
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);

@@ -357,15 +357,17 @@ void Workspace::resized() {
             roundToInt(area.getHeight() * splitRatio));
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
-    mixer = timeline.removeFromRight(mode == Mode::Mixer ? getWidth() / 2 : compactWidth);
+    const int headerWidth = mode == Mode::Mixer ? jmax(minExpandedWidth, getWidth() / 2) : compactHeaderWidth;
+    mixer = timeline.withWidth(headerWidth).withTrimmedLeft(trackInfoWidth);
     masterLane = timeline.removeFromBottom(spectra.count("master") ? 48 : 36);
     layoutTimeline();
-    const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
+    const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(laneStart());
     add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
     add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
-    zoomOut.setBounds(left - 66, header + 1, 30, 28);
-    zoomIn.setBounds(left - 34, header + 1, 30, 28);
+    zoomOut.setBounds(laneStart() - 102, header + 1, 30, 28);
+    zoomIn.setBounds(laneStart() - 70, header + 1, 30, 28);
+    expand.setBounds(laneStart() - 34, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
     zoomOut.setVisible(!timeline.isEmpty());
     add.setVisible(!timeline.isEmpty());
@@ -405,7 +407,6 @@ void Workspace::resized() {
         button->setBounds(tools.removeFromBottom(size));
         tools.removeFromBottom(2);
     }
-    expand.setBounds(mixer.getX() + 2, mixer.getY() + 1, 30, 28);
     layoutMixer();
     repaint();
 }
@@ -433,9 +434,6 @@ void Workspace::paint(Graphics& g) {
     if (g.clipRegionIntersects(masterLane)) {
         paintMaster(g);
     }
-    if (g.clipRegionIntersects(mixer)) {
-        paintMixer(g);
-    }
 }
 
 void Workspace::paintOverChildren(Graphics& g) {
@@ -450,7 +448,7 @@ void Workspace::paintOverChildren(Graphics& g) {
     }
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);
-        g.fillRect(mixer.getX(), mixer.getY(), 1, mixer.getHeight());
+        g.fillRect(laneStart() - 1, mixer.getY(), 1, mixer.getHeight());
         for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
             const int bottom = trackBounds(i).getBottom();
             const int clipBottom = clipRow(i).getBottom();

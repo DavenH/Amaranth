@@ -7,7 +7,7 @@ using Control = Amaranth::PresetMidiControl;
 using Region = Amaranth::PresetMidiEditor::ControlRegion;
 
 void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
-    const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(left));
+    const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(laneStart()));
     const auto it = previews.find(clip["id"]);
     if (visible.isEmpty() || bounds.getWidth() <= 2 || it == previews.end()) {
         return;

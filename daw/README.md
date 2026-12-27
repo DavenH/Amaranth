@@ -88,18 +88,17 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-Each track has five visible effect slots and a horizontal fader on its right.
+Each track header on the left holds five effect slots and a horizontal fader.
 Drag the fader to change gain, hold Shift for fine control or double-click
 to reset to 0 dB. Use the + button or an empty slot to add an effect.
 Click an effect to bypass or enable it. Right-click to open its editor or
 remove it. When all five slots are occupied, the + becomes a menu for
-managing the chain. Click the chevrons beside **FX** to expand the mixer to half the
-window and see effect names. Drag an effect within its row to move it.
-Shift-scroll over the mixer to reach longer chains. Vertical scrolling keeps
-the strips aligned with their tracks.
+managing the chain. Click the chevrons beside the zoom buttons to widen
+the headers and see effect names. Drag an effect within its row to move it.
+Shift-scroll over the inserts to reach longer chains.
 
-Automation rows show the controller value at the playhead. Hover over the
-automation lane to read the value at the pointer. The pinned master row has
+Automation headers show the controller value at the playhead. Move the
+playhead to read a different point on the curve. The pinned master row has
 its own inserts, fader and spectrum button for the combined post-fader output.
 
 Click the vertical bars beside a track’s instrument button to show its live

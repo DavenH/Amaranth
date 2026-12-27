@@ -22,11 +22,11 @@ Tree Workspace::selectedTrack() const {
 }
 
 int Workspace::xAt(double beat) const {
-    return left + roundToInt((beat - firstBeat) * (timeline.getWidth() - left) / span);
+    return laneStart() + roundToInt((beat - firstBeat) * (timeline.getWidth() - laneStart()) / span);
 }
 
 double Workspace::beatAt(int x) const {
-    return firstBeat + (x - left) * span / (timeline.getWidth() - left);
+    return firstBeat + (x - laneStart()) * span / (timeline.getWidth() - laneStart());
 }
 
 void Workspace::layoutTimeline() {
@@ -57,7 +57,7 @@ Workspace::Area Workspace::trackBounds(int index) const {
 }
 
 Workspace::Area Workspace::spectrumBounds(int index) const {
-    const auto track = trackBounds(index).withTrimmedLeft(left);
+    const auto track = trackBounds(index).withTrimmedLeft(laneStart());
     return track.withTop(track.getBottom() - spectrumHeight);
 }
 
@@ -97,7 +97,7 @@ Workspace::Area Workspace::nextClipBounds(int index) const {
     const int x = xAt(start);
     auto row = clipRow(index).reduced(0, 3);
     const auto ghost = row.withX(x + 2).withWidth(jmax(24, xAt(start + newClipLength) - x - 4))
-            .getIntersection(timeline.withTrimmedLeft(left).withTrimmedTop(ruler));
+            .getIntersection(timeline.withTrimmedLeft(laneStart()).withTrimmedTop(ruler));
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
 }
 
@@ -108,7 +108,7 @@ void Workspace::paintTimeline(Graphics& g) {
     g.setColour(palette.insetBackground);
     g.fillRect(timeline);
     g.setColour(palette.surface);
-    g.fillRect(timeline.withWidth(left));
+    g.fillRect(timeline.withWidth(laneStart()));
     g.setColour(palette.rulerSurface);
     g.fillRect(top);
     g.setColour(palette.text);
@@ -119,9 +119,16 @@ void Workspace::paintTimeline(Graphics& g) {
     if (tracks.empty()) {
         g.drawText("Arrangement", top.reduced(12, 0), Justification::centredLeft);
     }
-    g.setColour(palette.border);
-    g.fillRect(left - 1, header, 1, timeline.getHeight());
-    g.reduceClipRegion(timeline.withTrimmedLeft(left));
+    for (const auto& strip : strips) {
+        if (g.clipRegionIntersects(strip.bounds)) {
+            paintStrip(g, strip);
+        }
+    }
+    if (maxOffset > 0) {
+        g.setColour(palette.mutedText);
+        g.drawText(String(insertOffset + 1) + "+", top.withTrimmedLeft(trackInfoWidth), Justification::centredLeft);
+    }
+    g.reduceClipRegion(timeline.withTrimmedLeft(laneStart()));
     auto root = session.project();
     if ((bool) root["loop"]) {
         g.setColour(palette.patternAutomation);
@@ -145,7 +152,7 @@ void Workspace::paintTimeline(Graphics& g) {
             if (spectrum.view && g.clipRegionIntersects(area)) {
                 g.setOpacity(1.f);
                 const auto& image = spectrum.view->image(firstBeat, span / area.getWidth(), area.getWidth());
-                g.drawImageAt(image, left, area.getY());
+                g.drawImageAt(image, laneStart(), area.getY());
             }
         }
         if (!g.clipRegionIntersects(notes)) {
@@ -197,7 +204,7 @@ namespace {
 
 struct TrackHeader {
     explicit TrackHeader(Rectangle<int> area) {
-        const int x = area.getRight() - 77;
+        const int x = area.getRight() - 57;
         const int y = area.getCentreY() - 22;
         automate = { x, y, 23, 21 };
         instrument = automate.translated(0, 23);
@@ -227,9 +234,6 @@ void paintTrackName(Graphics& g, Rectangle<int> label, String name, Tree instrum
 }
 
 void Workspace::mouseMove(const MouseEvent& event) {
-    const int indexAtPointer = timeline.contains(event.getPosition()) && event.x >= left ? rowAt(event.y) : -1;
-    probedRow = indexAtPointer >= 0 && rows[indexAtPointer].controller >= 0 ? indexAtPointer : -1;
-    probeBeat = beatAt(event.x);
     Area target;
     String hint;
     MouseCursor cursor;
@@ -243,10 +247,10 @@ void Workspace::mouseMove(const MouseEvent& event) {
         cursor = MouseCursor::PointingHandCursor;
     } else if (mixer.contains(event.getPosition())) {
         target = mixerControlAt(event.getPosition(), hint, cursor);
-    } else if (timeline.contains(event.getPosition()) && event.x < left && event.y >= header + ruler) {
+    } else if (timeline.contains(event.getPosition()) && event.x < laneStart() && event.y >= header + ruler) {
         const int index = rowAt(event.y);
         if (index >= 0 && rows[index].controller < 0) {
-            const TrackHeader controls(clipRow(index).withWidth(left));
+            const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
             const auto point = event.getPosition();
             if (controls.spectrum.contains(point)) {
                 target = controls.spectrum;
@@ -292,7 +296,6 @@ void Workspace::mouseMove(const MouseEvent& event) {
 }
 
 void Workspace::mouseExit(const MouseEvent&) {
-    probedRow = -1;
     repaint(controlHover);
     controlHover = {};
     setTooltip({});
@@ -316,14 +319,14 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     g.setColour(selected ? palette.raisedSurface : palette.insetBackground);
     g.fillRect(row.withTrimmedBottom(1));
     g.setColour(palette.surface.interpolatedWith(tint, selected ? 0.24f : 0.10f));
-    g.fillRect(row.withWidth(left).withTrimmedBottom(1));
+    g.fillRect(row.withWidth(laneStart()).withTrimmedBottom(1));
     if (track.getParent().indexOf(track) % 2 == 0) {
         g.setColour(palette.text.withAlpha(0.037f));
         g.fillRect(row.withTrimmedBottom(1));
     }
-    const bool showHeader = g.clipRegionIntersects(row.withWidth(left));
+    const bool showHeader = g.clipRegionIntersects(row.withWidth(laneStart()));
     if (showHeader) {
-        paintTexture(g, row.withWidth(left).withTrimmedBottom(1));
+        paintTexture(g, row.withWidth(laneStart()).withTrimmedBottom(1));
     }
     if (lane.controller >= 0) {
         g.setColour(palette.canvasBackground.withAlpha(0.38f));
@@ -333,10 +336,8 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
         }
         g.setColour(tint);
         g.fillRect(row.withWidth(4).withTrimmedBottom(1));
-        auto label = row.withWidth(left).reduced(13, 0);
-        automationGlyph(g, { 21.f, (float) label.getCentreY() });
-        g.setFont(FontOptions(12.f));
-        g.drawText(controllerName(lane.controller), label.withTrimmedLeft(26), Justification::centredLeft);
+        automationGlyph(g, { 21.f, (float) row.getCentreY() });
+        paintController(g, index);
         return;
     }
     if (!showHeader) {
@@ -344,7 +345,7 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     }
     g.setColour(tint);
     g.fillRect(row.withWidth(4).withTrimmedBottom(1));
-    const TrackHeader controls(clipRow(index).withWidth(left));
+    const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
     auto instrument = track.getChildWithName("instrument");
     paintTrackName(g, controls.label, track["name"].toString(), instrument, palette);
     paintSpectrumButton(g, controls.spectrum, spectra.count(track["id"].toString()) != 0, tint);
@@ -430,7 +431,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
 }
 
 void Workspace::scrub(int x) {
-    const auto beat = beatAt(jlimit(left, timeline.getRight(), x));
+    const auto beat = beatAt(jlimit(laneStart(), timeline.getRight(), x));
     send(object({ { "type", "seek" }, { "beat", beat } }));
     updateTransport();
 }
@@ -449,30 +450,29 @@ void Workspace::mouseDown(const MouseEvent& e) {
         }
         return;
     }
+    if (mixer.contains(e.getPosition()) && mixerDown(e)) {
+        return;
+    }
     if (masterLane.contains(e.getPosition())) {
         if (masterButton().contains(e.getPosition())) {
             toggleSpectrum(find(session.project(), "master"), -1);
         }
         return;
     }
-    if (mixer.contains(e.getPosition())) {
-        mixerDown(e);
-        return;
-    }
     if (!timeline.contains(e.getPosition())) {
         return;
     }
-    if (e.y < header + ruler && e.x >= left) {
+    if (e.y < header + ruler && e.x >= laneStart()) {
         gesture = Gesture::Scrub;
         scrub(e.x);
         return;
     }
     const int index = rowAt(e.y);
     const bool additive = e.mods.isShiftDown() && !e.mods.isPopupMenu();
-    if (index >= 0 && (e.x < left || !e.mods.isCommandDown() || e.mods.isPopupMenu())) {
+    if (index >= 0 && (e.x < laneStart() || !e.mods.isCommandDown() || e.mods.isPopupMenu())) {
         trackDown(index, trackBounds(index), e);
     }
-    if (gesture == Gesture::None && e.x >= left && !e.mods.isPopupMenu() && e.getNumberOfClicks() == 1) {
+    if (gesture == Gesture::None && e.x >= laneStart() && !e.mods.isPopupMenu() && e.getNumberOfClicks() == 1) {
         gesture = Gesture::Marquee;
         beforeMarquee = additive ? selection : ClipSelection();
         selection = beforeMarquee;
@@ -483,15 +483,15 @@ void Workspace::mouseDown(const MouseEvent& e) {
 void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
     auto track = rows[index].track;
     const int controller = rows[index].controller;
-    const TrackHeader controls(clipRow(index).withWidth(left));
+    const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
     if (controller < 0 && !e.mods.isPopupMenu() && controls.spectrum.contains(e.getPosition())) {
         toggleSpectrum(track, index);
         return;
     }
-    if (e.x < left && boundClip.isValid() && boundClip.getParent() != track) {
+    if (e.x < laneStart() && boundClip.isValid() && boundClip.getParent() != track) {
         send(object({ { "type", "selectClip" }, { "clipId", "" } }));
     }
-    if (e.x < left) {
+    if (e.x < laneStart()) {
         currentTrack = track["id"].toString();
         if (pad.isVisible()) {
             pad.bind(track, boundClip.getParent() == track ? boundClip : Tree());
@@ -660,7 +660,7 @@ void Workspace::finishDrag() {
 }
 
 void Workspace::mouseDoubleClick(const MouseEvent& e) {
-    if (e.x < left || !timeline.contains(e.getPosition()) || e.y < header + ruler) {
+    if (e.x < laneStart() || !timeline.contains(e.getPosition()) || e.y < header + ruler) {
         return;
     }
     const int index = rowAt(e.y);
@@ -697,8 +697,8 @@ void Workspace::zoomTimeline(double factor, double anchor) {
 }
 
 void Workspace::mouseMagnify(const MouseEvent& e, float factor) {
-    if (timeline.contains(e.getPosition())) {
-        zoomTimeline(factor, (e.position.x - left) / (timeline.getWidth() - left));
+    if (timeline.contains(e.getPosition()) && e.x >= laneStart()) {
+        zoomTimeline(factor, (e.position.x - laneStart()) / (timeline.getWidth() - laneStart()));
     }
 }
 
@@ -740,7 +740,6 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
             if (next != firstRow) {
                 firstRow = next;
                 layoutMixer();
-                repaint(mixer);
                 repaint(timeline);
             }
             return;
