@@ -67,6 +67,8 @@ Use **Mesh** to shape the spectrum as the impulse decays. The upper strip
 shows the same response as the Gain view. Use the two icons to switch
 between waveform density and the spectrogram.
 
+![Reverb mesh and spectrogram in Strata](images/reverb-mesh.png)
+
 - Select a time marker or click between markers to add a slice. Drag an
   interior marker to move it. Right-click it to delete it.
 - Drag a lower point horizontally for frequency and vertically for gain
