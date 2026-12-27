@@ -249,27 +249,29 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
         colours.naturalTop = Colour(0xff8898a7);
         colours.naturalBottom = Colour(0xff52606e);
     }
-    // Rotate the performance keyboard keys to line up with semitone rows.
+    // Keep accidentals on their pitch rows and divide each C-to-C span into seven naturals.
     for (bool black : { false, true }) {
         for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
             if (MidiMessage::isMidiNoteBlack(pitch) != black) {
                 continue;
             }
             const auto row = pitchRow(pitch);
-            const float half = row.getHeight() * 0.5f;
-            const float top = row.getY() - (!black && MidiMessage::isMidiNoteBlack(pitch + 1) ? half : 0.f);
-            const float bottom = row.getBottom() + (!black && pitch > 0 && MidiMessage::isMidiNoteBlack(pitch - 1) ? half : 0.f);
+            const float width = black ? row.getHeight() : row.getHeight() * 12.f / 7.f;
+            const int semitone = pitch % 12;
+            const int natural = (semitone + 1) / 2;
+            const float bottom = black ? row.getBottom()
+                    : row.getBottom() + semitone * row.getHeight() - natural * width;
             {
                 Graphics::ScopedSaveState key(graphics);
                 graphics.addTransform(AffineTransform(0.f, 1.f, 0.f, -1.f, 0.f, bottom));
-                paintVectorKey(graphics, { 0.f, 0.f, bottom - top, black ? 48.f : keyboard.getWidth() },
+                paintVectorKey(graphics, { 0.f, 0.f, width, black ? 48.f : keyboard.getWidth() },
                         colours, black, pitch == auditionPitch, false);
             }
             if (pitch % 12 == 0) {
                 graphics.setColour(palette.pitches ? Colour(0xff28231d) : palette.text);
                 graphics.setFont(FontOptions(10.f, Font::bold));
                 graphics.drawText(MidiMessage::getMidiNoteName(pitch, true, true, 3),
-                        48, roundToInt((top + bottom) * 0.5f) - 6, 26, 12, Justification::centred);
+                        48, roundToInt(bottom - width * 0.5f) - 6, 26, 12, Justification::centred);
             }
         }
     }

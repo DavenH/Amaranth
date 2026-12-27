@@ -210,6 +210,24 @@ TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][u
     }
 }
 
+TEST_CASE("Piano roll divides each octave into seven equal white keys", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Amaranth::PresetMidiEditor editor({}, {}, {}, {}, {}, {}, {}, 0., true);
+    editor.setPalette(Theme(true));
+    for (int height : { 403, 557 }) {
+        editor.setSize(908, height);
+        const auto keys = editor.createComponentSnapshot(editor.getLocalBounds().withWidth(78), true, 2.f);
+        const float bottom = editor.pitchRow(60).getBottom();
+        const float width = (bottom - editor.pitchRow(72).getBottom()) / 7.f;
+        // Sample the exposed ivory beyond the accidentals, clear of the C label.
+        for (int i = 0; i < 7; ++i) {
+            const int seam = roundToInt(2.f * (bottom - i * width));
+            REQUIRE(keys.getPixelAt(100, seam).getBrightness() < 0.5f);
+            REQUIRE(keys.getPixelAt(100, seam - roundToInt(width)).getBrightness() > 0.5f);
+        }
+    }
+}
+
 TEST_CASE("DAW piano roll arrow edits, duplication and Backspace stay inside the clip", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;
