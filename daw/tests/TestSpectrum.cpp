@@ -53,6 +53,44 @@ TEST_CASE("Channel power survives stereo cancellation and follows the live fader
     REQUIRE(frames == 3);
 }
 
+TEST_CASE("Master density preserves stereo excursions, fades old takes and replaces replayed silence", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto input = std::make_unique<StftInput>();
+    StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);
+    WaveformHistory history(stream, 41);
+    AudioBuffer<float> audio(2, 896);
+    for (int i = 0; i < audio.getNumSamples(); ++i) {
+        const float level = i % 2 ? 0.5f : -0.5f;
+        audio.setSample(0, i, level);
+        audio.setSample(1, i, -level);
+    }
+    auto play = [&](uint64 revision) {
+        input->push(audio, 0, true, revision);
+        stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
+        return history.update(0., 256., 8);
+    };
+    play(0);
+    const auto alpha = [&](int x, int y) { return history.image().getPixelAt(x, y).getAlpha(); };
+    REQUIRE(alpha(0, 9) == 0);
+    REQUIRE(alpha(0, 10) > 0);
+    REQUIRE(alpha(0, 30) > 0);
+    REQUIRE(alpha(0, 31) == 0);
+    REQUIRE(alpha(2, 20) == 0);
+    const int fresh = alpha(0, 20);
+    history.setCurrentRevision(1);
+    history.update(0., 256., 8);
+    REQUIRE(alpha(0, 20) < fresh / 2);
+    REQUIRE(alpha(0, 20) > 0);
+    audio.setSize(2, 640);
+    audio.clear();
+    REQUIRE(play(1).getBounds() == Rectangle<int>(0, 0, 1, 41));
+    REQUIRE(alpha(0, 20) == 0);
+    REQUIRE(alpha(1, 20) > 0);
+    history.update(256., 128., 8);
+    REQUIRE(alpha(0, 20) > 0);
+    REQUIRE(alpha(2, 20) == 0);
+}
+
 TEST_CASE("A stalled spectrum consumer drops input and restarts without mixing windows", "[daw][spectrum]") {
     auto input = std::make_unique<StftInput>();
     StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);

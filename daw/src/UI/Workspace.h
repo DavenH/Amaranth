@@ -239,6 +239,7 @@ private:
         std::shared_ptr<SpectrumLane> view;
     };
     std::map<juce::String, Spectrum> spectra;
+    bool masterSpectrum = false;
     Area nextClipBounds(int index) const;
     int lastFirstRow = 0;
     std::vector<MixRow> strips;

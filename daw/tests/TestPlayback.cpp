@@ -617,6 +617,8 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     window.mouseUp(click);
     const Rectangle<int> strip(366, 172, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
+    const auto master = [&] { return window.createComponentSnapshot({ 366, 74, 42, 47 }); };
+    const auto silent = master();
     auto scroll = [&](float points) {
         MouseWheelDetails wheel {};
         wheel.deltaY = points / 512.f;
@@ -650,6 +652,24 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     };
     REQUIRE_FALSE(changed(5));
     REQUIRE(changed(16));
+
+    const auto waveform = master();
+    const auto toggle = click.withNewPosition(Point<float>(92.f, 98.f));
+    window.mouseDown(toggle);
+    window.mouseUp(toggle);
+    const auto spectrum = master();
+    window.mouseDown(toggle);
+    window.mouseUp(toggle);
+    const auto restored = master();
+    bool heard = false;
+    bool different = false;
+    for (int y = 0; y < waveform.getHeight(); ++y) {
+        heard |= waveform.getPixelAt(16, y) != silent.getPixelAt(16, y);
+        different |= waveform.getPixelAt(16, y) != spectrum.getPixelAt(16, y);
+        REQUIRE(waveform.getPixelAt(16, y) == restored.getPixelAt(16, y));
+    }
+    REQUIRE(heard);
+    REQUIRE(different);
 }
 
 TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {

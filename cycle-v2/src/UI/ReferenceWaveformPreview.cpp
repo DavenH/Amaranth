@@ -1,6 +1,6 @@
 #include "UI/ReferenceWaveformPreview.h"
 
-#include <Algo/Resampling.h>
+#include <Algo/WaveformDensity.h>
 #include <Algo/PeakCounter.h>
 #include <Audio/PitchedSample.h>
 #include <Array/ScopedAlloc.h>
@@ -25,11 +25,7 @@ float normalizeWaveform(Buffer<float> samples) {
 
 void normalizeDensity(std::vector<float>& density) {
     Buffer<float> values(density.data(), (int) density.size());
-    values.add(1.f).ln();
-    const float peak = values.max();
-    if (peak > 0.f) {
-        values.mul(1.f / peak);
-    }
+    Amaranth::WaveformDensity::normalize(values);
 }
 
 std::array<juce::PixelARGB, 512> signalHeatColours(WaveformColourStyles::Style style) {
@@ -138,43 +134,15 @@ std::vector<float> referenceWaveformDensity(Buffer<float> mono, int width, int h
     if (mono.empty() || width < 1 || height < 2 || span <= 0.f) {
         return {};
     }
-    const int stride = height + 1;
-    std::vector<float> differences((size_t) stride, 0.f);
-    std::vector<float> density((size_t) width * (size_t) height, 0.f);
+    Amaranth::WaveformDensity column(height, y, span);
+    std::vector<float> density((size_t) width * (size_t) height);
     const float sampleStep = (float) (mono.size() - 1) / (float) width;
-    const float yScale = (float) (height - 1) / span;
     for (int x = 0; x < width; ++x) {
-        std::fill(differences.begin(), differences.end(), 0.f);
-        auto* column = differences.data();
         const float start = (float) x * sampleStep;
         const float end = juce::jmin((float) (mono.size() - 1), (float) (x + 1) * sampleStep);
-        float previous = Resampling::lerpC(mono, start / (float) mono.size());
-        const auto accumulate = [&](float next) {
-            const float top = 0.5f * (1.f - juce::jmax(previous, next));
-            const float bottom = 0.5f * (1.f - juce::jmin(previous, next));
-            if (bottom < y || top > y + span) {
-                previous = next;
-                return;
-            }
-            const int first = juce::jlimit(0, height - 1,
-                    (int) ((top - y) * yScale));
-            const int last = juce::jlimit(0, height - 1,
-                    (int) ((bottom - y) * yScale));
-            column[first] += 1.f;
-            column[last + 1] -= 1.f;
-            previous = next;
-        };
-        for (int index = (int) start + 1; index <= (int) end; ++index) {
-            accumulate(mono[index]);
-        }
-        if (end > (float) (int) end || start == end) {
-            accumulate(Resampling::lerpC(mono, end / (float) mono.size()));
-        }
-        float count = 0.f;
-        for (int y = 0; y < height; ++y) {
-            count += column[y];
-            density[(size_t) x * (size_t) height + (size_t) y] = count;
-        }
+        column.clear();
+        column.addTrace(mono, start, end);
+        column.counts().copyTo(Buffer<float>(density.data() + (size_t) x * height, height));
     }
     return density;
 }

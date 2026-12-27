@@ -100,8 +100,10 @@ the headers and see effect names. Drag an effect within its row to move it.
 Shift-scroll over the inserts to reach longer chains.
 
 Automation headers show the controller value at the playhead. Move the
-playhead to read a different point on the curve. The pinned master row has
-its own inserts, fader and spectrum button for the combined post-fader output.
+playhead to read a different point on the curve. The master stays pinned below the ruler
+with its own inserts and fader. Its waveform shows the combined post-fader
+output as you play. Click the spectrum button to switch between waveform
+and spectrogram, even while stopped.
 
 Click the vertical bars beside a track’s instrument button to show its live
 spectrum below the clips. The display follows post-fader stereo power and

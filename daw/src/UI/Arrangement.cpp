@@ -241,7 +241,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
         hint = "Drag to resize, double-click to reset";
     } else if (masterButton().contains(event.getPosition())) {
         target = masterButton();
-        hint = "Toggle master spectrum";
+        hint = masterSpectrum ? "Show master waveform instead of spectrum" : "Show master spectrum";
         cursor = MouseCursor::PointingHandCursor;
     } else if (mixer.contains(event.getPosition())) {
         target = mixerControlAt(event.getPosition(), hint, cursor);

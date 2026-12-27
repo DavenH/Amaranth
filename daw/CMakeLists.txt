@@ -35,6 +35,8 @@ endif()
 
 target_sources(AmaranthDaw PRIVATE
     ../lib/src/Algo/FFT.cpp
+    ../lib/src/Algo/Resampling.cpp
+    ../lib/src/Algo/WaveformDensity.cpp
     ../lib/src/Algo/StreamingStft.cpp
     ../lib/src/Binary/Gradients.cpp
     ../lib/src/UI/SpectrumHistory.cpp

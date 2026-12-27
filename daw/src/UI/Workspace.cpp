@@ -185,6 +185,8 @@ void Workspace::handleAsyncUpdate() {
     const auto root = session.project();
     if (displayedProject != root) {
         spectra.clear();
+        spectra.try_emplace("master");
+        masterSpectrum = false;
         displayedProject = root;
         firstRow = insertOffset = 0;
         firstBeat = 0.;
@@ -276,6 +278,7 @@ void Workspace::handleAsyncUpdate() {
         notice(session.audio().errors.joinIntoString(" / "));
     }
     resized();
+    updateSpectra();
 }
 
 void Workspace::bindRoll(Tree clip) {

@@ -38,6 +38,10 @@ public:
     void drain(StftInput& input, const Sink& sink);
 
     // Revision of the source samples in the current sink callback.
+    // Borrowed, unwindowed centre hop. Only valid during the sink callback.
+    Buffer<float> centreHop(int channel) {
+        return Buffer<float>(history, channel).section((windowSize() - hop) / 2, hop);
+    }
     juce::uint64 revision() const { return currentRevision; }
     int windowSize() const { return window.size(); }
     int hopSize() const { return hop; }

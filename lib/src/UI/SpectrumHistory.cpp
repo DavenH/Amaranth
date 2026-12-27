@@ -9,15 +9,15 @@ namespace Amaranth {
 
 using namespace juce;
 
-struct SpectrumPalette {
+struct SignalPalette {
     std::array<PixelARGB, 512> current;
     std::array<PixelARGB, 512> stale;
 };
 
-static const SpectrumPalette& burntAlum() {
+static const SignalPalette& burntAlum() {
     static const auto pixels = [] {
         const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
-        SpectrumPalette lut;
+        SignalPalette lut;
         jassert(image.getWidth() == (int) lut.current.size());
         for (int i = 0; i < (int) lut.current.size(); ++i) {
             const float alpha = ColorGradient::squash((float) i / lut.current.size());
@@ -30,16 +30,25 @@ static const SpectrumPalette& burntAlum() {
     return pixels;
 }
 
-SpectrumHistory::SpectrumHistory(const StreamingStft& stream, double rate, Settings config) :
-        settings     (config)
+SignalHistory::SignalHistory(const StreamingStft& stream, int height, int columns) :
+        rows         (height)
+    ,   capacity     (columns)
     ,   hop          (stream.hopSize())
     ,   centreOffset ((stream.windowSize() - hop) / 2) {
-    if (config.rows < 1 || config.columns < 1 || !(config.rangeDb > 0.f)
+    if (rows < 1 || columns < 1) {
+        throw std::invalid_argument("Invalid signal history dimensions");
+    }
+    peak.resize(rows);
+}
+
+SpectrumHistory::SpectrumHistory(const StreamingStft& stream, double rate, Settings config) :
+        SignalHistory(stream, config.rows, config.columns)
+    ,   settings(config) {
+    if (!(config.rangeDb > 0.f)
             || !(config.lowHz > 0.f && config.lowHz < config.highHz && config.lowHz < rate / 2.)) {
         throw std::invalid_argument("Invalid spectrum dimensions or frequency range");
     }
     levels.ensureSize(config.rows);
-    peak.resize(config.rows);
     const int bins = stream.windowSize() / 2 - 1;
     const double high = jmin<double>(config.highHz, rate / 2.);
     auto bin = [&](int y) {
@@ -52,7 +61,7 @@ SpectrumHistory::SpectrumHistory(const StreamingStft& stream, double rate, Setti
     }
 }
 
-void SpectrumHistory::trimOverlap(int64 start, int64 end) {
+void SignalHistory::trimOverlap(int64 start, int64 end) {
     auto it = timeline.lower_bound(start);
     if (it != timeline.begin()) {
         auto& left = *std::prev(it)->second;
@@ -73,7 +82,7 @@ void SpectrumHistory::trimOverlap(int64 start, int64 end) {
     }
 }
 
-void SpectrumHistory::setCurrentRevision(uint64 revision) {
+void SignalHistory::setCurrentRevision(uint64 revision) {
     if (revision != currentRevision) {
         currentRevision = revision;
         dirty.clear();
@@ -81,19 +90,45 @@ void SpectrumHistory::setCurrentRevision(uint64 revision) {
     }
 }
 
-void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision) {
+std::vector<uint16>& SignalHistory::append(int64 end, uint64 revision) {
     end -= centreOffset;
     const int64 start = end - hop;
     trimOverlap(start, end);
-    if ((int) written.size() == settings.columns) {
+    if ((int) written.size() == capacity) {
         const auto& oldest = written.front();
         invalidate(oldest.start, oldest.end);
         timeline.erase(oldest.start);
         written.pop_front();
     }
-    written.push_back({ start, end, revision, std::vector<uint16>(settings.rows) });
+    written.push_back({ start, end, revision, std::vector<uint16>(rows) });
     timeline.emplace(start, std::prev(written.end()));
-    auto& column = written.back().levels;
+    invalidate(start, end);
+    return written.back().levels;
+}
+
+WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns) :
+        SignalHistory(stream, height, columns)
+    ,   density(height) {}
+
+void WaveformHistory::write(int64 end, StreamingStft& stream) {
+    density.clear();
+    for (int ch = 0; ch < 2; ++ch) {
+        auto samples = stream.centreHop(ch);
+        if (samples.max() != 0.f || samples.min() != 0.f) {
+            density.addTrace(samples, 0.f, (float) samples.size() - 1.f);
+        }
+    }
+    auto counts = density.counts();
+    WaveformDensity::normalize(counts);
+    counts.mul(511.f);
+    auto& column = append(end, stream.revision());
+    for (int y = 0; y < counts.size(); ++y) {
+        column[y] = (uint16) counts[y];
+    }
+}
+
+void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision) {
+    auto& column = append(end, revision);
     for (int y = 0; y < settings.rows; ++y) {
         const auto band = bands[y];
         levels[y] = power.section(band.getStart(), band.getLength()).max();
@@ -102,32 +137,31 @@ void SpectrumHistory::write(int64 end, Buffer<float> power, uint64 revision) {
     for (int y = 0; y < settings.rows; ++y) {
         column[y] = (uint16) (std::isfinite(levels[y]) ? jlimit(0.f, 511.f, levels[y]) : 0.f);
     }
-    invalidate(start, end);
 }
 
-void SpectrumHistory::invalidate(int64 start, int64 end) {
+void SignalHistory::invalidate(int64 start, int64 end) {
     if (raster.isNull()) {
         return;
     }
     const double left = jlimit(0., (double) raster.getWidth(), (start - origin) / scale);
     const double right = jlimit(0., (double) raster.getWidth(), (end - origin) / scale);
     const int x = (int) std::floor(left);
-    dirty.add({ x, 0, (int) std::ceil(right) - x, settings.rows });
+    dirty.add({ x, 0, (int) std::ceil(right) - x, rows });
 }
 
-void SpectrumHistory::releaseImage() {
+void SignalHistory::releaseImage() {
     raster = {};
     dirty.clear();
 }
 
-RectangleList<int> SpectrumHistory::update(double firstSample, double samplesPerPixel, int width) {
+RectangleList<int> SignalHistory::update(double firstSample, double samplesPerPixel, int width) {
     RectangleList<int> changes;
     if (width <= 0 || samplesPerPixel <= 0.) {
         return changes;
     }
     if (width != raster.getWidth() || origin != firstSample || scale != samplesPerPixel) {
         if (width != raster.getWidth()) {
-            raster = Image(Image::ARGB, width, settings.rows, true, SoftwareImageType());
+            raster = Image(Image::ARGB, width, rows, true, SoftwareImageType());
         }
         origin = firstSample;
         scale = samplesPerPixel;
@@ -142,7 +176,7 @@ RectangleList<int> SpectrumHistory::update(double firstSample, double samplesPer
     return changes;
 }
 
-void SpectrumHistory::render(Rectangle<int> area) {
+void SignalHistory::render(Rectangle<int> area) {
     const auto& palette = burntAlum();
     Image::BitmapData pixels(raster, Image::BitmapData::writeOnly);
     auto first = timeline.lower_bound((int64) std::floor(origin + area.getX() * scale));
@@ -168,12 +202,12 @@ void SpectrumHistory::render(Rectangle<int> area) {
             }
             fresh |= current;
             const auto& column = it->second->levels;
-            for (int y = 0; y < settings.rows; ++y) {
+            for (int y = 0; y < rows; ++y) {
                 peak[y] = jmax(peak[y], column[y]);
             }
         }
         const auto& colours = fresh ? palette.current : palette.stale;
-        for (int y = 0; y < settings.rows; ++y) {
+        for (int y = 0; y < rows; ++y) {
             *reinterpret_cast<PixelARGB*>(pixels.getPixelPointer(x, y)) = colours[peak[y]];
         }
     }
