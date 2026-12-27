@@ -1693,6 +1693,13 @@ TEST_CASE("Appearance follows the workspace across launches without changing the
     Session session(catalog);
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     const auto revision = session.revision();
+    const auto checkMenu = [](Workspace& window, const Theme& theme) {
+        auto& style = window.getLookAndFeel();
+        REQUIRE(style.findColour(PopupMenu::backgroundColourId) == theme.surface);
+        REQUIRE(style.findColour(PopupMenu::textColourId) == theme.text);
+        REQUIRE(style.findColour(PopupMenu::highlightedBackgroundColourId) == theme.areaSelection);
+        REQUIRE(style.findColour(PopupMenu::highlightedTextColourId) == theme.text);
+    };
     const auto accent = [](Workspace& window) {
         window.setSize(1280, 780);
         return window.createComponentSnapshot(window.getLocalBounds()).getPixelAt(1, 158);
@@ -1700,6 +1707,7 @@ TEST_CASE("Appearance follows the workspace across launches without changing the
     {
         Workspace window(session, recent);
         REQUIRE(accent(window) == fold.copper);
+        checkMenu(window, fold);
         auto menu = window.fileMenu();
         PopupMenu::MenuItemIterator it(menu, true);
         while (it.next()) {
@@ -1709,6 +1717,7 @@ TEST_CASE("Appearance follows the workspace across launches without changing the
             }
         }
         REQUIRE(accent(window) == Theme(true).copper);
+        checkMenu(window, Theme(true));
         REQUIRE(session.revision() == revision);
     }
     Workspace restored(session, recent);

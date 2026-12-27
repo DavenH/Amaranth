@@ -39,6 +39,7 @@ void Workspace::toggleLoop() {
 }
 
 void Workspace::menu(PopupMenu& items, Point<int> at) {
+    items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this));
 }
@@ -242,6 +243,7 @@ void Workspace::automate(Tree track, Area button) {
     const bool sameTrack = clip.getParent() == track;
     auto items = automationMenu(track, sameTrack ? (double) clip["startBeat"] : session.audibleBeat(),
             sameTrack ? (double) clip["lengthBeats"] : 16.);
+    items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(localAreaToGlobal(button)).withDeletionCheck(*this));
 }
@@ -271,6 +273,7 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
     }
     items.addSubMenu("Colour", colours);
+    items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
             [safe = SafePointer<Workspace>(this), track](int choice) {

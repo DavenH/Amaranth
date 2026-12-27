@@ -111,6 +111,7 @@ void XYRecorder::choose(int i) {
         }
     }, cc[i], cc[1 - i]);
     auto& button = axes[i].selector;
+    menu.setLookAndFeel(&button.getLookAndFeel());
     menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&button)
             .withTargetScreenArea(button.getScreenBounds()).withDeletionCheck(*this));
 }

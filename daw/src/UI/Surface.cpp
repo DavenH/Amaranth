@@ -81,6 +81,11 @@ void Workspace::applyTheme(bool light) {
     style.setColour(TextButton::textColourOffId, palette.text);
     style.setColour(TextButton::textColourOnId, palette.text);
     style.setColour(Label::textColourId, palette.text);
+    style.setColour(PopupMenu::backgroundColourId, palette.surface);
+    style.setColour(PopupMenu::textColourId, palette.text);
+    style.setColour(PopupMenu::headerTextColourId, palette.copper);
+    style.setColour(PopupMenu::highlightedBackgroundColourId, palette.areaSelection);
+    style.setColour(PopupMenu::highlightedTextColourId, palette.text);
     tempo.setColour(TextEditor::textColourId, palette.text);
     tempo.setColour(TextEditor::backgroundColourId, palette.insetBackground);
     tempo.setColour(TextEditor::focusedOutlineColourId, palette.copper);
