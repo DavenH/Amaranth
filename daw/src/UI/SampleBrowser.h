@@ -74,6 +74,9 @@ private:
     int frameAt(int x) const;
     AudioAsset::Ptr source() const;
     void paintPreview(juce::Graphics& g);
+    void paintFooter(juce::Graphics& g);
+    enum class Shortcuts { Results, Folders, Search };
+    Shortcuts shortcuts = Shortcuts::Results;
 
     Session& session;
     SampleLibrary library;

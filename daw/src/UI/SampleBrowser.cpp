@@ -267,6 +267,12 @@ void SampleBrowser::updateScan() {
 }
 
 void SampleBrowser::timerCallback() {
+    const auto active = search.hasKeyboardFocus(true) ? Shortcuts::Search
+            : locations.hasKeyboardFocus(true) ? Shortcuts::Folders : Shortcuts::Results;
+    if (shortcuts != active) {
+        shortcuts = active;
+        repaint(getLocalBounds().removeFromBottom(28));
+    }
     if (library.scanning()) {
         const int scope = locations.getSelectedRow();
         const auto path = scope >= 3 ? library.folders()[scope - 3] : String();

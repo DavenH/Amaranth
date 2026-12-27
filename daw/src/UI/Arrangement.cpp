@@ -128,7 +128,8 @@ void Workspace::paintTimeline(Graphics& g) {
         paintTrack(g, i, trackBounds(i));
     }
     if (tracks.empty()) {
-        g.drawText("Arrangement", top.reduced(12, 0), Justification::centredLeft);
+        const auto title = top.withLeft(12).withRight(samples.getX() - 14);
+        g.drawText("Arrangement", title, Justification::centredLeft);
     }
     for (const auto& strip : strips) {
         if (strip.bounds.intersects(trackViewport()) && g.clipRegionIntersects(strip.bounds)) {
@@ -137,7 +138,8 @@ void Workspace::paintTimeline(Graphics& g) {
     }
     if (maxOffset > 0) {
         g.setColour(palette.mutedText);
-        g.drawText(String(insertOffset + 1) + "+", top.withTrimmedLeft(trackInfoWidth), Justification::centredLeft);
+        const auto offset = top.withLeft(samples.getRight() + 8).withRight(zoomOut.getX() - 8);
+        g.drawText(String(insertOffset + 1) + "+", offset, Justification::centredLeft);
     }
     g.reduceClipRegion(timeline.withTrimmedLeft(laneStart()));
     auto root = session.project();

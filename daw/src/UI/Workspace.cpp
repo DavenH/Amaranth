@@ -435,7 +435,11 @@ void Workspace::resized() {
     masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
     layoutTimeline();
     const auto lanes = trackViewport().withTrimmedLeft(laneStart());
-    add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
+    auto toolbar = timeline.withHeight(ruler).withWidth(laneStart()).reduced(8, 2);
+    const auto trackAction = toolbar.removeFromLeft(90);
+    toolbar.removeFromLeft(8);
+    samples.setBounds(toolbar.removeFromLeft(90));
+    add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : trackAction);
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
     add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
     zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);
@@ -444,7 +448,6 @@ void Workspace::resized() {
     zoomIn.setVisible(!timeline.isEmpty());
     zoomOut.setVisible(!timeline.isEmpty());
     add.setVisible(!timeline.isEmpty());
-    samples.setBounds(90, header + 2, 90, 26);
     samples.setVisible(!timeline.isEmpty());
     if (browser) {
         browser->setBounds(area);

@@ -305,12 +305,20 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     Workspace view(session, pack.recent);
     REQUIRE(view.keyPressed(KeyPress('B')));
     SampleBrowser* browser = nullptr;
+    TextButton* samples = nullptr;
     for (auto* child : view.getChildren()) {
+        if (auto* button = dynamic_cast<TextButton*>(child); button && button->getButtonText() == "Samples") {
+            samples = button;
+        }
         if (auto* panel = dynamic_cast<SampleBrowser*>(child)) {
             browser = panel;
         }
     }
     REQUIRE(browser);
+    REQUIRE(samples);
+    const auto buttonBounds = samples->getBounds();
+    const Font title(FontOptions(13.f, Font::bold));
+    REQUIRE(buttonBounds.getX() >= 12 + GlyphArrangement::getStringWidthInt(title, "Arrangement") + 12);
     ListBox* results = nullptr;
     TextEditor* search = nullptr;
     TextButton* insert = nullptr;
@@ -363,6 +371,7 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     REQUIRE(view.isInterestedInDragSource(drop));
     view.itemDragMove(drop);
     view.itemDropped(drop);
+    REQUIRE(samples->getBounds() == buttonBounds);
     auto clip = locate(session.project(), session.selection());
     REQUIRE(AudioAsset::from(clip) == preview);
     REQUIRE(clip["audioPath"].toString() == pack.kit.getChildFile("Kick 10.wav").getFullPathName());

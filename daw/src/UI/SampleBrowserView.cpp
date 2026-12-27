@@ -85,7 +85,7 @@ void SampleBrowser::resized() {
     listen.setBounds(controls.removeFromLeft(48));
     add.setBounds(controls.removeFromRight(139));
     level.setBounds(controls.reduced(4, 0));
-    box.removeFromBottom(28);
+    box.removeFromBottom(9);
     waveform = box;
 }
 
@@ -187,11 +187,42 @@ void SampleBrowser::paint(Graphics& g) {
                 : library.searching() ? "Searching..." : root == File() ? "Choose a folder to get started"
                 : "No matching samples", centre, Justification::centred);
     }
+    paintFooter(g);
+    paintPreview(g);
+}
+
+void SampleBrowser::paintFooter(Graphics& g) {
     auto footer = getLocalBounds().removeFromBottom(28).reduced(12, 0);
-    g.setFont(FontOptions(13.f));
-    g.setColour(palette.mutedText);
-    g.drawText("Space  Preview     Return  Insert     Esc  Close", footer.removeFromRight(310),
-            Justification::centredRight);
+    if (!g.clipRegionIntersects(footer)) {
+        return;
+    }
+    const Font labelFont(FontOptions(13.f));
+    const Font keyFont(FontOptions(12.f, Font::bold));
+    auto shortcut = [&](const String& key, const String& action) {
+        g.setFont(labelFont);
+        g.setColour(palette.mutedText);
+        g.drawText(action, footer.removeFromRight(GlyphArrangement::getStringWidthInt(labelFont, action)),
+                Justification::centred);
+        footer.removeFromRight(6);
+        auto cap = footer.removeFromRight(GlyphArrangement::getStringWidthInt(keyFont, key) + 12).reduced(0, 5);
+        g.setColour(palette.border);
+        g.drawRoundedRectangle(cap.toFloat().reduced(0.5f), 3.f, 1.f);
+        g.setColour(palette.text);
+        g.setFont(keyFont);
+        g.drawText(key, cap, Justification::centred);
+        footer.removeFromRight(18);
+    };
+    if (shortcuts == Shortcuts::Search) {
+        shortcut("Esc", "Clear");
+        shortcut("Return", "Preview");
+    } else {
+        shortcut("Esc", "Close");
+        if (shortcuts == Shortcuts::Results) {
+            shortcut("Return", "Insert");
+        }
+        shortcut("Space", "Preview");
+    }
+    const auto root = library.root();
     const auto path = selected == File() ? root : selected;
     StringArray parts;
     for (auto file = path; file != File() && file.getParentDirectory() != file; file = file.getParentDirectory()) {
@@ -200,8 +231,9 @@ void SampleBrowser::paint(Graphics& g) {
             break;
         }
     }
+    g.setFont(labelFont);
+    g.setColour(palette.mutedText);
     g.drawText(parts.joinIntoString(String::fromUTF8("  ›  ")), footer, Justification::centredLeft);
-    paintPreview(g);
 }
 
 void SampleBrowser::paintPreview(Graphics& g) {
@@ -225,8 +257,15 @@ void SampleBrowser::paintPreview(Graphics& g) {
     }
     const int frames = asset->samples->getNumSamples();
     g.setColour(palette.mutedText);
+    auto details = box.removeFromTop(24);
+    if (!region.isEmpty()) {
+        g.setColour(palette.text);
+        g.drawText(String(region.getLength() / asset->rate, 3) + " s selected", details.removeFromRight(112),
+                Justification::centredRight);
+        g.setColour(palette.mutedText);
+    }
     g.drawText(String(frames / asset->rate, 3) + " s       " + String(asset->rate / 1000., 1) + " kHz       "
-            + (asset->samples->getNumChannels() == 1 ? "Mono" : "Stereo"), box.removeFromTop(24), Justification::centredLeft);
+            + (asset->samples->getNumChannels() == 1 ? "Mono" : "Stereo"), details, Justification::centredLeft);
     const auto x = [&](int frame) {
         return waveform.getX() + roundToInt((double) frame * waveform.getWidth() / frames);
     };
@@ -242,10 +281,6 @@ void SampleBrowser::paintPreview(Graphics& g) {
     if (lastCursor >= 0) {
         g.fillRect(x(roundToInt(lastCursor * asset->rate / decoded->rate)), waveform.getY(), 2, waveform.getHeight());
     }
-    g.setColour(palette.mutedText);
-    const auto hint = region.isEmpty() ? String("Drag a row to arrange or mark a range above")
-            : String(region.getLength() / asset->rate, 3) + " s selected      Click to clear";
-    g.drawText(hint, waveform.withY(waveform.getBottom()).withHeight(28), Justification::centredLeft);
 }
 
 }
