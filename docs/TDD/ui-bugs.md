@@ -1600,3 +1600,14 @@ verified direction, axis lock, lift and teardown. The release app ran cleanly.
 A background test waited through JUCE's 200 ms callout dismissal timer and
 then called Slider::setValue on a deleted control (SIGSEGV). Check the
 callout lifetime and exercise controls before background dismissal.
+
+### Strata shutdown waits for an active sample library scan
+
+Release 3e63a0e5, M3 Pro. Point the browser at 100,000 local WAV files,
+open it, wait 100 ms, hide it and destroy the workspace. Hiding took about
+0.03 ms. Destruction took 5,019 and 5,017 ms on two runs, compared with
+20 ms after scanning finished. SampleLibrary owns the pending index past
+worker pool destruction. The loop checks thread exit, while JUCE first
+requests job exit and waits up to five seconds before stopping threads.
+Cancel the pending index before pool teardown and check job cancellation
+during traversal. Sorting also needs a cancellation strategy.

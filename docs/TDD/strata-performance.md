@@ -352,3 +352,49 @@ The initial policy retains cached detail, draws peaks for uncached tiles
 during zoom, and requests density 90 ms after the last scale change for
 waveforms at least 20 points high. The 256-tile cache leaves overflow at
 peak quality. There is no project-wide track cutoff.
+
+## Sample library scale
+
+On 2026-12-27, a Release probe at 3e63a0e5 on the M3 Pro with 18 GiB
+opened the browser in a 1392 × 872 offscreen workspace during Metal Study
+playback. The first row uses the installed FL Studio Packs folder. Larger
+trees used 500 local WAV filenames per leaf, hard-linked to a short test
+recording per leaf. Filesystem caches were left warm. The smaller synthetic
+runs overlapped fixture creation elsewhere on the same disk.
+
+| Files | First results | Publish turn | Search p95 | Added footprint |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,371 | 0.24 s | 0.4 ms | 0.8 ms | 5 MiB |
+| 10,000 | 0.78 s | 1.4 ms | 2.2 ms | 5 MiB |
+| 50,000 | 3.85 s | 5.9 ms | 9.6 ms | 21 MiB |
+| 100,000 | 7.78 s | 14.7 ms | 24.2 ms | 43 MiB |
+| 250,000 | 17.14 s | 30.1 ms | 55.9 ms | 103 MiB |
+
+Opening the panel took under 0.5 ms. Results appeared together after the
+recursive scan and natural sort. Publish turn measures the event-loop
+iteration that exposed the list. Search measures 40 synchronous search
+callbacks per tree, alternating broad, narrow and missing matches, excluding
+display presentation. Footprint is the process delta 100 ms after results,
+including the initial preview. Folder size mainly affected filtering and
+publication. Median browser snapshot time stayed below 2 ms at 1×.
+
+The index has no file or byte budget. The format cache grows with the rows
+visited. Closing the panel retains the library and selected recording.
+Prefer cancellable scans and an asynchronous filter with stale-result
+suppression. Show progress and offer a narrower folder for very large trees.
+A limit on matching files alone cannot bound a walk across unrelated files.
+
+A separate warm import probe held a decoded preview and its conversion
+while inserting 480 samples into an existing audio track. Stereo 44.1 kHz
+PCM at 48 kHz output took 0.7 ms for one second, 31 ms for one minute and
+312 ms for ten minutes on first insert. The ten-minute preview and inserted
+recording together added 844 MiB. Inserting the same source again took
+under 0.2 ms. The loader rejected 601 seconds. Reusing prepared preview data
+would avoid duplicate memory and work. Longer sources still benefit from
+bounded reads and asynchronous import.
+
+The paced audio thread ran Engine::process on 128 samples at 48 kHz.
+Across library sizes the slowest measured block took 1.16 ms, within
+the 2.67 ms period. This measures processing time only. It excludes
+device I/O and wakeup delays. See ui-bugs.md for the five-second delay
+during workspace destruction with an unfinished scan.
