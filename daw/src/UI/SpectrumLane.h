@@ -12,7 +12,7 @@ public:
 
     bool matches(Engine& engine, double bpm) const;
     void update();
-    void showWaveform(bool enabled);
+    void setMasterView(bool spectrum, bool light);
     void releaseImage() { display->releaseImage(); }
     juce::RectangleList<int> rasterize(double firstBeat, double beatsPerPixel, int width);
     const juce::Image& image(double firstBeat, double beatsPerPixel, int width);

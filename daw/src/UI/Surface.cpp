@@ -88,6 +88,7 @@ void Workspace::applyTheme(bool light) {
     if (roll) {
         roll->setPalette(palette);
     }
+    updateSpectra();
     sendLookAndFeelChange();
     resized();
 }

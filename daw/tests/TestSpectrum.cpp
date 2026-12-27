@@ -91,6 +91,39 @@ TEST_CASE("Master density preserves stereo excursions, fades old takes and repla
     REQUIRE(alpha(2, 20) == 0);
 }
 
+TEST_CASE("Master waveform edges stay visible when retained audio changes theme", "[daw][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto input = std::make_unique<StftInput>();
+    StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);
+    WaveformHistory history(stream, 41);
+    AudioBuffer<float> audio(2, 896);
+    audio.clear();
+    // One crossing at the top edge, then a full hop at the same amplitude.
+    audio.setSample(0, 255, 0.5f);
+    for (int i = 256; i < 512; ++i) {
+        audio.setSample(0, i, i % 2 ? 0.5f : -0.5f);
+    }
+    input->push(audio, 0);
+    stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
+    auto edge = [&](int x) { return history.image().getPixelAt(x, 10); };
+    history.update(0., 256., 8);
+    const auto dark = edge(0);
+    REQUIRE(dark.isOpaque());
+    REQUIRE(dark.getPerceivedBrightness() < edge(1).getPerceivedBrightness());
+    REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
+
+    history.setLightBackground(true);
+    history.update(0., 256., 8);
+    REQUIRE(edge(0).isOpaque());
+    REQUIRE(edge(0).getPerceivedBrightness() > edge(1).getPerceivedBrightness());
+    REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
+    history.setLightBackground(true);
+    REQUIRE(history.update(0., 256., 8).isEmpty());
+    history.setLightBackground(false);
+    history.update(0., 256., 8);
+    REQUIRE(edge(0) == dark);
+}
+
 TEST_CASE("A stalled spectrum consumer drops input and restarts without mixing windows", "[daw][spectrum]") {
     auto input = std::make_unique<StftInput>();
     StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);

@@ -45,15 +45,16 @@ void SpectrumLane::update() {
     }
 }
 
-void SpectrumLane::showWaveform(bool enabled) {
+void SpectrumLane::setMasterView(bool spectrum, bool light) {
     Amaranth::SignalHistory* next = &history;
-    if (enabled && waveform) {
+    if (!spectrum && waveform) {
         next = &*waveform;
     }
     if (next != display) {
         releaseImage();
         display = next;
     }
+    display->setLightBackground(light);
 }
 
 const Image& SpectrumLane::image(double firstBeat, double beatsPerPixel, int width) {
@@ -118,13 +119,13 @@ void Workspace::paintMaster(Graphics& g) {
     if (!g.reduceClipRegion(area)) {
         return;
     }
-    g.setColour(Colour(0xff111822));
+    g.setColour(palette.mesa ? palette.surface : Colour(0xff111822));
     g.fillRect(area);
     if (master.view) {
         const auto& image = master.view->image(firstBeat, span / area.getWidth(), area.getWidth());
-        g.drawImage(image, area.toFloat(), RectanglePlacement::stretchToFit);
+        g.drawImage(image, area.withTrimmedBottom(1).toFloat(), RectanglePlacement::stretchToFit);
     }
-    g.setColour(Colours::white);
+    g.setColour(palette.mesa ? palette.text : Colours::white);
     Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) area.getY(), (float) area.getBottom(), 0.f);
 }
 
@@ -144,7 +145,7 @@ void Workspace::updateSpectra() {
         lane.view->update();
         const bool master = id == "master";
         if (master) {
-            lane.view->showWaveform(!masterSpectrum);
+            lane.view->setMasterView(masterSpectrum, palette.mesa);
         }
         const auto area = master ? masterLane.withTrimmedLeft(laneStart()) : spectrumBounds(lane.index);
         if (area.isEmpty() || (!master && (lane.index < firstRow || !area.intersects(timeline)))) {

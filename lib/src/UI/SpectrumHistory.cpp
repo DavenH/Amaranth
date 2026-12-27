@@ -12,9 +12,41 @@ using namespace juce;
 struct SignalPalette {
     std::array<PixelARGB, 512> current;
     std::array<PixelARGB, 512> stale;
+
+    void prepareStale() {
+        stale = current;
+        for (auto& pixel : stale) {
+            pixel.multiplyAlpha(0.4f);
+        }
+    }
 };
 
-static const SignalPalette& burntAlum() {
+static SignalPalette gradientPalette(Colour low, Colour middle, Colour high, Colour peak) {
+    ColourGradient gradient(low, 0.f, 0.f, peak, 1.f, 0.f, false);
+    gradient.addColour(0.45, middle);
+    gradient.addColour(0.75, high);
+    SignalPalette result;
+    gradient.createLookupTable(result.current.data(), (int) result.current.size());
+    result.current.front() = Colours::transparentBlack.getPixelARGB();
+    result.prepareStale();
+    return result;
+}
+
+static const SignalPalette& waveformPalette(bool light) {
+    // Even a single crossing defines the silhouette. Only silence is transparent.
+    static const auto dark = gradientPalette(Colour(0xff577daa), Colour(0xff48a4ac),
+            Colour(0xff9ddcc1), Colour(0xfff4e5b8));
+    static const auto pale = gradientPalette(Colour(0xff81849d), Colour(0xff458884),
+            Colour(0xff113e48), Colour(0xff231c31));
+    return light ? pale : dark;
+}
+
+static const SignalPalette& spectrumPalette(bool light) {
+    if (light) {
+        static const auto pale = gradientPalette(Colour(0x00b79378), Colour(0xffcc925d),
+                Colour(0xff994334), Colour(0xff392132));
+        return pale;
+    }
     static const auto pixels = [] {
         const auto image = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
         SignalPalette lut;
@@ -22,16 +54,16 @@ static const SignalPalette& burntAlum() {
         for (int i = 0; i < (int) lut.current.size(); ++i) {
             const float alpha = ColorGradient::squash((float) i / lut.current.size());
             lut.current[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
-            lut.stale[i] = lut.current[i];
-            lut.stale[i].multiplyAlpha(0.4f);
         }
+        lut.prepareStale();
         return lut;
     }();
     return pixels;
 }
 
-SignalHistory::SignalHistory(const StreamingStft& stream, int height, int columns) :
-        rows         (height)
+SignalHistory::SignalHistory(const StreamingStft& stream, int height, int columns, Plot type) :
+        plot         (type)
+    ,   rows         (height)
     ,   capacity     (columns)
     ,   hop          (stream.hopSize())
     ,   centreOffset ((stream.windowSize() - hop) / 2) {
@@ -42,7 +74,7 @@ SignalHistory::SignalHistory(const StreamingStft& stream, int height, int column
 }
 
 SpectrumHistory::SpectrumHistory(const StreamingStft& stream, double rate, Settings config) :
-        SignalHistory(stream, config.rows, config.columns)
+        SignalHistory(stream, config.rows, config.columns, Plot::Spectrum)
     ,   settings(config) {
     if (!(config.rangeDb > 0.f)
             || !(config.lowHz > 0.f && config.lowHz < config.highHz && config.lowHz < rate / 2.)) {
@@ -107,7 +139,8 @@ std::vector<uint16>& SignalHistory::append(int64 end, uint64 revision) {
 }
 
 WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns) :
-        SignalHistory(stream, height, columns)
+        SignalHistory(stream, height, columns, Plot::Waveform)
+    ,   densityScale(511.f / std::log1p(2.f * jmax(1, stream.hopSize() - 1)))
     ,   density(height) {}
 
 void WaveformHistory::write(int64 end, StreamingStft& stream) {
@@ -119,11 +152,11 @@ void WaveformHistory::write(int64 end, StreamingStft& stream) {
         }
     }
     auto counts = density.counts();
-    WaveformDensity::normalize(counts);
-    counts.mul(511.f);
+    // Use the same stereo crossing budget for every hop, including quiet passages.
+    counts.add(1.f).ln().mul(densityScale);
     auto& column = append(end, stream.revision());
     for (int y = 0; y < counts.size(); ++y) {
-        column[y] = (uint16) counts[y];
+        column[y] = (uint16) jlimit(0, 511, roundToInt(counts[y]));
     }
 }
 
@@ -147,6 +180,13 @@ void SignalHistory::invalidate(int64 start, int64 end) {
     const double right = jlimit(0., (double) raster.getWidth(), (end - origin) / scale);
     const int x = (int) std::floor(left);
     dirty.add({ x, 0, (int) std::ceil(right) - x, rows });
+}
+
+void SignalHistory::setLightBackground(bool light) {
+    if (lightBackground != light) {
+        lightBackground = light;
+        releaseImage();
+    }
 }
 
 void SignalHistory::releaseImage() {
@@ -177,7 +217,7 @@ RectangleList<int> SignalHistory::update(double firstSample, double samplesPerPi
 }
 
 void SignalHistory::render(Rectangle<int> area) {
-    const auto& palette = burntAlum();
+    const auto& palette = plot == Plot::Waveform ? waveformPalette(lightBackground) : spectrumPalette(lightBackground);
     Image::BitmapData pixels(raster, Image::BitmapData::writeOnly);
     auto first = timeline.lower_bound((int64) std::floor(origin + area.getX() * scale));
     if (first != timeline.begin()) {

@@ -45,6 +45,12 @@ signals. Share interval replacement, stale revisions, eviction and incremental
 raster updates with the spectrogram. Keep both histories across view toggles,
 rasterizing only the selected view. No offline tap, graph edits or session state.
 
+Map log crossing counts against the maximum stereo crossings in a hop.
+Keep every nonzero waveform level opaque before edit dimming. Fold uses
+a dark backing and lighter dense passages. Mesa uses a light backing and
+darker dense passages for both master views. Recolour retained data on a
+theme switch without clearing the captured intervals.
+
 Check origin tab coverage, scrolling, mixer gestures, clip editing, stereo,
 silence, revision changes, zoom, mode switching and both palettes. Remove the
 bottom master layout and Cycle 2's private density loop.

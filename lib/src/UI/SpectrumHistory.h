@@ -12,12 +12,14 @@ class SignalHistory {
 public:
     void setCurrentRevision(juce::uint64 revision);
     void releaseImage();
+    void setLightBackground(bool light);
     // Returns changed x intervals in the cached image, including expired history.
     juce::RectangleList<int> update(double firstSample, double samplesPerPixel, int width);
     const juce::Image& image() const { return raster; }
 
 protected:
-    SignalHistory(const StreamingStft& stream, int rows, int columns);
+    enum class Plot { Spectrum, Waveform };
+    SignalHistory(const StreamingStft& stream, int rows, int columns, Plot plot);
     std::vector<juce::uint16>& append(juce::int64 end, juce::uint64 revision);
 
 private:
@@ -33,6 +35,8 @@ private:
     void invalidate(juce::int64 start, juce::int64 end);
     void render(juce::Rectangle<int> area);
 
+    const Plot plot;
+    bool lightBackground = false;
     const int rows;
     const int capacity;
     const int hop;
@@ -75,6 +79,7 @@ public:
     void write(juce::int64 end, StreamingStft& stream);
 
 private:
+    const float densityScale;
     WaveformDensity density;
 };
 
