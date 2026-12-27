@@ -463,13 +463,17 @@ void Workspace::paint(Graphics& g) {
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);
         g.fillRect(laneStart() - 1, mixer.getY(), 1, mixer.getHeight());
+        g.fillRect(0, masterLane.getY() - 1, getWidth(), 1);
         for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
             const int bottom = trackBounds(i).getBottom();
-            if (bottom < masterLane.getY()) {
-                g.fillRect(0, bottom - 1, getWidth(), 1);
+            if (bottom >= masterLane.getY()) {
+                break;
             }
+            const bool withinTrack = i + 1 < (int) rows.size() && rows[i + 1].track == rows[i].track;
+            const float thickness = withinTrack ? 0.5f : 1.f;
+            g.setColour(withinTrack ? palette.border.withAlpha(0.6f) : palette.border);
+            g.fillRect(0.f, bottom - thickness, (float) getWidth(), thickness);
         }
-        g.fillRect(0, masterLane.getY() - 1, getWidth(), 1);
     }
 }
 

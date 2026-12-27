@@ -522,28 +522,28 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
         window.mouseDown(click);
         window.mouseUp(click);
     };
-    SECTION("The three grip dots share the unity thumb's centre") {
-        window.mouseMove(pointer(window, { 302.f, 120.f }));
-        for (int scale : { 1, 2 }) {
-            const auto thumb = window.createComponentSnapshot({ 338, 113, 10, 13 }, true, (float) scale);
-            const int centre = thumb.getWidth() / 2;
-            const auto face = thumb.getPixelAt(centre, 0);
-            const auto marked = [&](int x, int y) {
-                return thumb.getPixelAt(x, y) != face;
-            };
-            int dots = 0;
-            bool inside = false;
-            for (int y = 0; y < thumb.getHeight(); ++y) {
-                const bool left = marked(centre - 1, y);
-                REQUIRE(left == marked(centre, y));
-                REQUIRE(left == marked(centre - 1, thumb.getHeight() - 1 - y));
-                if (left && !inside) {
-                    ++dots;
+    SECTION("The gain mark is continuous and centred at unity and both limits") {
+        auto checkMark = [&](int x) {
+            for (int scale : { 1, 2 }) {
+                const auto thumb = window.createComponentSnapshot({ x - 7, 114, 14, 11 }, true, (float) scale);
+                const int centre = thumb.getWidth() / 2;
+                const auto face = thumb.getPixelAt(centre, 0);
+                for (int y = 0; y < thumb.getHeight(); ++y) {
+                    const auto left = thumb.getPixelAt(centre - 1, y);
+                    REQUIRE(left == thumb.getPixelAt(centre, y));
+                    REQUIRE((left != face) == (y >= 2 * scale && y < 9 * scale));
+                    if (left != face) {
+                        REQUIRE(thumb.getPixelAt(centre + 2 * scale, y) == face);
+                    }
                 }
-                inside = left;
             }
-            REQUIRE(dots == 3);
-        }
+        };
+        window.mouseMove(pointer(window, { 302.f, 120.f }));
+        checkMark(343);
+        drag(pointer(window, { 302.f, 120.f }), -100.f, 0.f);
+        checkMark(252);
+        drag(pointer(window, { 302.f, 120.f }), 100.f, 0.f);
+        checkMark(352);
     }
     SECTION("Dragging 40 percent of the meter changes only the selected gain") {
         REQUIRE((bool) session.dispatch(object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", 0.5 } }))["ok"]);
@@ -562,6 +562,37 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
         REQUIRE(std::abs((double) master["gain"] + 6.6) < 0.001);
         REQUIRE((double) track["gain"] == 0.);
     }
+}
+
+TEST_CASE("Arrangement groups square clips with finer rules inside a track", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    for (int cc : { 1, 11 }) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+                { "controller", cc }, { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    }
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 872);
+    const auto image = window.createComponentSnapshot({ 0, 0, 920, 250 }, true, 2.f);
+    constexpr int right = 531 * 2 - 1;
+    constexpr int emptyLaneX = 900 * 2;
+    for (int top : { 74, 166, 206 }) {
+        REQUIRE(image.getPixelAt(right, top * 2) == image.getPixelAt(right - 12, top * 2));
+    }
+    for (int bottom : { 166, 206 }) {
+        const auto background = image.getPixelAt(emptyLaneX, bottom * 2 - 3);
+        REQUIRE(image.getPixelAt(emptyLaneX, bottom * 2 - 2) == background);
+        REQUIRE(image.getPixelAt(emptyLaneX, bottom * 2 - 1) != background);
+        REQUIRE(image.getPixelAt(emptyLaneX, bottom * 2 - 1) != fold.border);
+    }
+    REQUIRE(image.getPixelAt(emptyLaneX, 246 * 2 - 2) == fold.border);
+    REQUIRE(image.getPixelAt(emptyLaneX, 246 * 2 - 1) == fold.border);
 }
 
 TEST_CASE("Automation header follows the playhead and ignores clip hover", "[daw][ui][mix]") {

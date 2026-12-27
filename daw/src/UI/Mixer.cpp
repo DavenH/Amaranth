@@ -52,7 +52,7 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
     const int unity = strip.levelX(0.);
     g.setColour(palette.border);
     g.fillRect(rail);
-    g.fillRect(unity, rail.getY() - 7, 1, 5);
+    g.fillRect(unity - 0.5f, rail.getY() - 7.f, 1.f, 5.f);
     g.setColour(tint);
     g.fillRect(rail.withRight(x));
     for (int ch = 0; ch < 2; ++ch) {
@@ -63,14 +63,11 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
             g.fillRect(pixel, rail.getY() + 10 + 4 * ch, 3, 3);
         }
     }
-    const Rectangle<float> thumb((float) x - 5.f, rail.getY() - 5.f, 10.f, 13.f);
+    const auto thumb = Rectangle<float>(14.f, 11.f).withCentre({ (float) x, rail.toFloat().getCentreY() });
     g.setColour(active ? palette.copper : palette.text);
-    g.fillRoundedRectangle(thumb, 2.f);
+    g.fillRoundedRectangle(thumb, thumb.getHeight() * 0.5f);
     g.setColour(palette.surface);
-    const auto dot = thumb.withSizeKeepingCentre(2.f, 2.f);
-    for (float offset : { -3.5f, 0.f, 3.5f }) {
-        g.fillEllipse(dot.translated(0.f, offset));
-    }
+    g.fillRect(thumb.withSizeKeepingCentre(1.5f, 7.f));
     g.setFont(FontOptions(12.f, Font::bold));
     g.setColour(palette.text);
     const bool right = strip.fader.getHeight() < 44 && x < rail.getCentreX();

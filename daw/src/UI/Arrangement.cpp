@@ -325,16 +325,16 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     auto tint = colour(track);
     const bool selected = currentTrack == track["id"].toString();
     g.setColour(selected ? palette.raisedSurface : palette.insetBackground);
-    g.fillRect(row.withTrimmedBottom(1));
+    g.fillRect(row);
     g.setColour(palette.surface.interpolatedWith(tint, selected ? 0.24f : 0.10f));
-    g.fillRect(row.withWidth(laneStart()).withTrimmedBottom(1));
+    g.fillRect(row.withWidth(laneStart()));
     if (track.getParent().indexOf(track) % 2 == 0) {
         g.setColour(palette.text.withAlpha(0.037f));
-        g.fillRect(row.withTrimmedBottom(1));
+        g.fillRect(row);
     }
     const bool showHeader = g.clipRegionIntersects(row.withWidth(laneStart()));
     if (showHeader) {
-        paintTexture(g, row.withWidth(laneStart()).withTrimmedBottom(1));
+        paintTexture(g, row.withWidth(laneStart()));
     }
     if (lane.controller >= 0) {
         g.setColour(palette.canvasBackground.withAlpha(0.38f));
@@ -343,7 +343,7 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
             return;
         }
         g.setColour(tint);
-        g.fillRect(row.withWidth(4).withTrimmedBottom(1));
+        g.fillRect(row.withWidth(4));
         automationGlyph(g, { 21.f, (float) row.getCentreY() });
         paintController(g, index);
         return;
@@ -352,7 +352,7 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
         return;
     }
     g.setColour(tint);
-    g.fillRect(row.withWidth(4).withTrimmedBottom(1));
+    g.fillRect(row.withWidth(4));
     const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
     auto instrument = track.getChildWithName("instrument");
     paintTrackName(g, controls, track, instrument, palette);
@@ -397,15 +397,9 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     const bool linked = clip.hasProperty("patternId");
     const bool related = linked && clip["patternId"] == boundClip["patternId"];
     g.setColour(palette.insetBackground.interpolatedWith(tint, selected ? 0.24f : 0.15f));
-    g.fillRoundedRectangle(area.toFloat(), 4);
-    if (laneOf(clip) >= 0) {
-        g.setColour(selected ? palette.text : related ? palette.selectionOutline : palette.border);
-        g.drawRoundedRectangle(area.toFloat().reduced(0.75f), 4, selected ? 1.5f : 1.f);
-        paintAutomationPreview(g, clip, area.reduced(4), tint);
-        if (!linked) {
-            return;
-        }
-    } else {
+    g.fillRect(area);
+    const bool automation = laneOf(clip) >= 0;
+    if (!automation) {
         const auto title = area.withHeight(19).reduced(1, 1);
         g.setColour(selected ? tint : tint.withAlpha(related ? 0.33f : 0.16f));
         g.fillRect(title);
@@ -413,7 +407,15 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
         g.setColour(tint);
         g.fillRect(title.withHeight(2));
     }
-    const bool darkText = laneOf(clip) < 0 && selected && tint.getPerceivedBrightness() > 0.53f;
+    g.setColour(selected ? palette.text : related ? palette.selectionOutline : palette.border);
+    g.drawRect(area.toFloat(), selected ? 1.5f : 1.f);
+    if (automation) {
+        paintAutomationPreview(g, clip, area.reduced(4), tint);
+        if (!linked) {
+            return;
+        }
+    }
+    const bool darkText = !automation && selected && tint.getPerceivedBrightness() > 0.53f;
     g.setColour(selected ? (darkText ? Colour(0xff171819) : Colour(0xfffdf3e1)) : palette.text);
     g.setFont(FontOptions(13.f, Font::bold));
     auto title = area.withHeight(19).reduced(6, 0);
@@ -424,12 +426,10 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
                 AffineTransform::translation((float) title.getRight() - 14.f, (float) title.getY() + 3.f));
         title.removeFromRight(19);
     }
-    if (laneOf(clip) >= 0) {
+    if (automation) {
         return;
     }
     g.drawText(clip["name"].toString(), title, Justification::centredLeft);
-    g.setColour(selected ? palette.text : related ? palette.selectionOutline : palette.border);
-    g.drawRoundedRectangle(area.toFloat().reduced(0.75f), 4, selected ? 1.5f : 1.f);
     if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
         auto bounds = area.withTrimmedTop(19).reduced(4, 4);
         auto range = Amaranth::MidiPatternMiniMap::pitchRange(it->second.phrase, 9, 1);
