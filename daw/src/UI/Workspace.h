@@ -8,7 +8,6 @@
 #include "UI/AutomationRecorder.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
-#include "UI/Playhead.h"
 #include "UI/Trackpad.h"
 #include "UI/XYRecorder.h"
 #include "Midi/PresetMidiEditor.h"
@@ -177,7 +176,7 @@ private:
     juce::StringArray activity;
     juce::uint32 expires = 0;
     double displayBeat = 0.;
-    Playhead playhead;
+    double lastDisplayTime = 0.;
     juce::VBlankAttachment display;
     juce::uint32 lastFrameMs = 0;
     double firstBeat = 0;

@@ -18,7 +18,7 @@ void Workspace::stepTrack(int direction) {
     while (firstRow < target && trackBounds(target).getBottom() > timeline.getBottom()) {
         ++firstRow;
     }
-    const double beat = boundClip.isValid() ? (double) boundClip["startBeat"] : session.audio().position.load();
+    const double beat = boundClip.isValid() ? (double) boundClip["startBeat"] : session.audibleBeat();
     String id;
     for (auto clip : track) {
         const double start = clip["startBeat"];
@@ -59,7 +59,7 @@ void Workspace::shortcuts() {
 void Workspace::clipboardAction(int key) {
     const bool editing = roll && roll->hasKeyboardFocus(true);
     if (key == 'V') {
-        const double beat = session.audio().position.load();
+        const double beat = session.audibleBeat();
         if (editing && !copiedNotes.empty()) {
             const double seconds = jmax(0., beat - (double) boundClip["startBeat"]) * 60 / boundTempo;
             if (!roll->pasteNotes(copiedNotes, seconds)) {
@@ -171,7 +171,7 @@ bool Workspace::keyPressed(const KeyPress& key) {
     } else if (cmd && letter == 'U' && boundClip.hasProperty("patternId")) {
         send(object({ { "type", "makeClipUnique" }, { "clipId", boundId } }));
     } else if (cmd && letter == 'E' && boundClip.isValid()) {
-        send(object({ { "type", "splitClip" }, { "clipId", boundId }, { "startBeat", session.audio().position.load() } }));
+        send(object({ { "type", "splitClip" }, { "clipId", boundId }, { "startBeat", session.audibleBeat() } }));
     } else if (code == '+' || code == '=' || code == '-') {
         zoomTimeline(code == '-' ? 0.5 : 2., 0.5);
     } else if (editing) {
@@ -189,7 +189,7 @@ bool Workspace::keyPressed(const KeyPress& key) {
         if (key == KeyPress::endKey) {
             beat = endBeat(session.project());
         } else if (key == KeyPress::leftKey || key == KeyPress::rightKey) {
-            beat = jmax(0., session.audio().position.load() + (key == KeyPress::leftKey ? -4. : 4.));
+            beat = jmax(0., session.audibleBeat() + (key == KeyPress::leftKey ? -4. : 4.));
         }
         send(object({ { "type", "seek" }, { "beat", beat } }));
         if (beat < firstBeat || beat >= firstBeat + span) {

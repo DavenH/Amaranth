@@ -232,7 +232,7 @@ PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disab
 void Workspace::automate(Tree track, Area button) {
     const auto clip = locate(session.project(), session.selection());
     const bool sameTrack = clip.getParent() == track;
-    auto items = automationMenu(track, sameTrack ? (double) clip["startBeat"] : session.audio().position.load(),
+    auto items = automationMenu(track, sameTrack ? (double) clip["startBeat"] : session.audibleBeat(),
             sameTrack ? (double) clip["lengthBeats"] : 16.);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(localAreaToGlobal(button)).withDeletionCheck(*this));
@@ -244,7 +244,7 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         items.addItem("Import audio...", [this] { choose("createAudioClip"); });
     } else {
         items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
-        items.addSubMenu("Automation clip", automationMenu(track, session.audio().position.load(), 16.));
+        items.addSubMenu("Automation clip", automationMenu(track, session.audibleBeat(), 16.));
     }
     items.addItem("Rename...", [this, track] {
         auto* dialog = prompt("Track name", {});

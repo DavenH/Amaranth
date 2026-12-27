@@ -11,7 +11,7 @@ void Workspace::audioDrop(const File& file, int x, int y) {
     const bool create = !track.hasType("track") || track.getChildWithName("instrument").isValid()
             || (!(bool) track["audio"] && track.getChildWithName("clip").isValid());
     const String trackId = create ? Uuid().toString() : track["id"].toString();
-    const double start = onTimeline ? jmax(0., std::round(beatAt(x) * 4.) / 4.) : session.audio().position.load();
+    const double start = onTimeline ? jmax(0., std::round(beatAt(x) * 4.) / 4.) : session.audibleBeat();
     Array<var> commands;
     if (create) {
         commands.add(object({ { "type", "addTrack" }, { "trackId", trackId },

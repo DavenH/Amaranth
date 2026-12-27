@@ -14,6 +14,8 @@ public:
     ~Session() override;
 
     juce::String startDevice();
+    double audibleBeat() const;
+    int displayDelayMs = 0;
     juce::var dispatch(const juce::var& command);
     Tree project() const { return root; }
     Engine& audio() const { return *live; }
@@ -54,7 +56,7 @@ private:
     juce::String scanError;
     juce::String scanId;
     std::unique_ptr<juce::AudioDeviceManager> device;
-    juce::AudioSourcePlayer player;
+    OutputPlayer player;
     juce::SpinLock lock;
     double outputRate = 48000.;
     int outputBlock = 512;

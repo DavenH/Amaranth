@@ -292,6 +292,7 @@ int64 Engine::samples(double beats) const {
 void Engine::seek(double beat, bool start) {
     const SpinLock::ScopedLockType guard(lock);
     ++transportPass;
+    outputClock.reset();
     clock.sample = samples(beat);
     clock.playing = start;
     clock.reset = true;
@@ -323,7 +324,7 @@ void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count) {
     }
 }
 
-void Engine::process(AudioBuffer<float>& buffer) {
+void Engine::process(AudioBuffer<float>& buffer, double presentationTime) {
     buffer.clear();
     const SpinLock::ScopedTryLockType guard(lock);
     if (!guard.isLocked()) {
@@ -338,6 +339,10 @@ void Engine::process(AudioBuffer<float>& buffer) {
                 clock.reset = true;
             }
             count = (int) jmin<int64>(count, loopEnd - clock.sample);
+        }
+        if (clock.playing && presentationTime > 0.) {
+            outputClock.publish(presentationTime + (offset + latency()) / rate,
+                    clock.sample * bpm / (rate * 60.), count / rate, bpm);
         }
         processSegment(buffer, offset, count);
         offset += count;

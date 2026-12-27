@@ -34,6 +34,11 @@ String Session::startDevice() {
     return error;
 }
 
+double Session::audibleBeat() const {
+    const double now = (Time::getMillisecondCounterHiRes() - displayDelayMs) * 0.001;
+    return live->outputClock.at(now, live->position.load());
+}
+
 void Session::prepareToPlay(int size, double rate) {
     {
         const SpinLock::ScopedLockType guard(lock);
@@ -64,6 +69,7 @@ void Session::matchOutput() {
         size = outputBlock;
     }
     // The callback stays silent while plugins prepare, without holding the device lock.
+    live->outputClock.reset();
     live->prepareOutput(root, rate, size);
     const SpinLock::ScopedLockType guard(lock);
     outputReady = rate == outputRate && size == outputBlock;
@@ -76,7 +82,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
         return;
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
-    live->process(view);
+    live->process(view, player.presentationTime());
     audition.mix(view, outputRate);
 }
 
@@ -265,7 +271,7 @@ var Session::execute(const var& command) {
     }
     if (op == "stop") {
         queuedPlay.reset();
-        live->seek(live->position, false);
+        live->seek(audibleBeat(), false);
         return {};
     }
     if (busy() && op != "play" && op != "seek") {

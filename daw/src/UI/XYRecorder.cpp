@@ -79,7 +79,7 @@ void XYRecorder::bind(Tree target, Tree selection) {
     const auto extent = Range<double>::withStartAndLength((double) clip["startBeat"], (double) clip["lengthBeats"]);
     if (changed || extent != clipWindow) {
         clipWindow = extent;
-        const double bar = std::floor(session.audio().position / 4.) * 4.;
+        const double bar = std::floor(session.audibleBeat() / 4.) * 4.;
         window = clip.isValid() ? extent : Range<double>::withStartAndLength(bar, 16.);
     }
     reload();
@@ -142,7 +142,7 @@ void XYRecorder::timerCallback() {
             sample(seconds());
         }
     }
-    const double beat = audio.position;
+    const double beat = session.audibleBeat();
     if (!active && !audio.playing && beat == lastBeat) {
         return;
     }

@@ -30,30 +30,26 @@ bool samePixels(const Image& first, const Image& second) {
     return true;
 }
 
-TEST_CASE("Playhead follows display frames through uneven blocks and resets on transport jumps", "[daw][ui]") {
+TEST_CASE("Output clock follows audible frames across delayed blocks and transport jumps", "[daw][ui]") {
     const double block = 512. / 44100.;
-    for (int hz : { 60, 120 }) {
-        Playhead clock;
-        double previous = clock.advance(1., 0., 1, 120., block);
-        int updates = 0;
-        for (int i = 1; i <= 2 * hz; ++i) {
-            const double seconds = (double) i / hz;
-            const double position = std::floor(seconds / block) * block * 2.;
-            const double beat = clock.advance(1. + seconds, position, 1, 120., block);
-            REQUIRE(beat <= position);
-            if (beat != previous) {
-                ++updates;
-                if (seconds > 0.5) {
-                    REQUIRE(std::abs(beat - previous - 2. / 60.) < 0.003);
-                }
-            }
-            previous = beat;
+    OutputClock clock;
+    double next = 0.;
+    for (int i = 0; i < 240; ++i) {
+        const double now = i / 120.;
+        while (next <= now) {
+            clock.publish(next + 0.245, 2. * next, block, 120.);
+            next += block;
         }
-        REQUIRE(updates == 120);
-        REQUIRE(clock.advance(3.005, 0.25, 2, 120., block) == 0.25);
-        REQUIRE(clock.advance(3.025, 0.25, 2, 120., block) == 0.25);
-        REQUIRE(clock.advance(3.3, 0.8, 2, 120., block) == 0.8);
+        REQUIRE(std::abs(clock.at(now, 99.) - 2. * jmax(0., now - 0.245)) < 1.e-8);
     }
+    clock.reset();
+    REQUIRE(clock.at(3., 7.) == 7.);
+    clock.publish(3.25, 7., 0.5, 120.);
+    clock.publish(3.75, 2., 0.5, 60.);
+    REQUIRE(clock.at(3., 9.) == 7.);
+    REQUIRE(clock.at(3.5, 9.) == 7.5);
+    REQUIRE(clock.at(3.75, 9.) == 2.);
+    REQUIRE(clock.at(4.5, 9.) == 2.5);
 }
 
 TEST_CASE("Fractional playhead motion repaints cleanly inside the two cursor strips", "[daw][ui]") {

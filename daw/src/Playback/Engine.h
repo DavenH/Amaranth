@@ -4,6 +4,7 @@
 
 #include "Hosting/Catalog.h"
 #include "Playback/Nodes.h"
+#include "Playback/OutputClock.h"
 
 namespace Daw {
 
@@ -24,7 +25,8 @@ public:
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
     void seek(double beat, bool start);
-    void process(juce::AudioBuffer<float>& buffer);
+    void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
+    OutputClock outputClock;
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;

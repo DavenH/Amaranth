@@ -10,6 +10,7 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/SampleAudition.cpp
     ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
+    ../src/Playback/OutputClock.cpp
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
     ../src/Project/AutomationTake.cpp

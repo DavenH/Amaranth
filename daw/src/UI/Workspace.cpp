@@ -198,7 +198,7 @@ void Workspace::Preview::refresh(Tree clip, double bpm) {
 }
 
 void Workspace::handleAsyncUpdate() {
-    displayBeat = session.audio().position;
+    displayBeat = session.audibleBeat();
     const auto root = session.project();
     if (displayedProject != root) {
         signals.clear();
@@ -590,11 +590,11 @@ void Workspace::updateTransport() {
         display = VBlankAttachment(this, [this](double seconds) { displayFrame(seconds); });
     } else if (!playing && !display.isEmpty()) {
         display = {};
-        playhead = {};
+        lastDisplayTime = 0.;
     }
     // Keep detached editors and displays without frame callbacks up to date.
     if (!playing || Time::getMillisecondCounter() - lastFrameMs > 80) {
-        updatePlayhead(audio.position);
+        updatePlayhead(session.audibleBeat());
     }
     if (!recorder.preview().empty()) {
         repaint(timeline);
@@ -610,9 +610,12 @@ void Workspace::displayFrame(double seconds) {
     if (!audio.playing) {
         return;
     }
+    if (seconds > lastDisplayTime && seconds - lastDisplayTime < 1. / 96.) {
+        return;
+    }
+    lastDisplayTime = seconds;
     lastFrameMs = Time::getMillisecondCounter();
-    updatePlayhead(playhead.advance(seconds, audio.position, audio.transportPass, session.project()["tempo"],
-            audio.blockSize() / audio.sampleRate()));
+    updatePlayhead(session.audibleBeat());
 }
 
 void Workspace::updatePlayhead(double beat) {
