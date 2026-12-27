@@ -496,11 +496,14 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
     REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
     REQUIRE(session.audio().position.load() == 29.);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::upKey)));
-    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    const bool waitForRoll = GENERATE(false, true);
+    if (waitForRoll) {
+        MessageManager::getInstance()->runDispatchLoopUntil(30);
+    }
     REQUIRE(session.selection() == "clip-a");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::backspaceKey)));
-    REQUIRE_FALSE(locate(session.project(), "clip-a").isValid());
     REQUIRE(locate(session.project(), "clip-b").isValid());
+    REQUIRE_FALSE(locate(session.project(), "clip-a").isValid());
     REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
     REQUIRE(locate(session.project(), "clip-a").isValid());
 }

@@ -233,8 +233,9 @@ bool Workspace::keyPressed(const KeyPress& key) {
     } else if (code == '+' || code == '=' || code == '-') {
         zoomTimeline(code == '-' ? 0.5 : 2., 0.5);
     } else if (key == KeyPress::backspaceKey || key == KeyPress::deleteKey) {
-        if (!editing && boundClip.isValid()) {
-            send(object({ { "type", "deleteClip" }, { "clipId", boundId } }));
+        // The roll can still be bound to the previous clip until the next UI update.
+        if (!editing && session.selection().isNotEmpty()) {
+            send(object({ { "type", "deleteClip" }, { "clipId", session.selection() } }));
         }
     } else {
         return !editing && arrangementNavigation(key);

@@ -1616,3 +1616,11 @@ during traversal. Sorting also needs a cancellation strategy.
 
 Resolved by cancelling the scan before pool teardown, checking every entry
 and sorting in bounded runs. Repeating the release probe took 12 ms.
+
+### Strata Backspace after a track change
+
+On 2026-12-27 the workspace navigation test failed at TestWorkspace.cpp:502
+with seed 4065952396. Pressing Up and then Backspace before the pending UI
+update deleted clip B even though the session had selected clip A. The
+shortcut used the clip still bound to the piano roll. It now uses the session
+selection. The fixture exercises both immediate and delayed Backspace.
