@@ -91,7 +91,16 @@ public:
     void setSnapEnabled(bool enabled);
     void setPalette(const MidiEditorPalette& colours);
     void setNoteColour(juce::Colour colour);
-    void retainView(const PresetMidiEditor& previous);
+    struct ViewState {
+        double steps, offsetSteps, rowHeight;
+        int centre;
+    };
+    ViewState viewState() const { return { viewSteps, timeOffsetSteps, pitchRowHeight, pitchCentre }; }
+    void restoreView(ViewState state);
+    juce::Range<double> visibleTime() const;
+    juce::Range<int> visiblePitchRange() const;
+    juce::Range<int> overviewPitches() const;
+    std::function<void()> onViewChange;
     void setSaveRequest(std::function<void()> callback);
     std::function<bool()> isVerticalPinch;
     std::function<void()> onSaveRequest;
@@ -114,6 +123,8 @@ private:
 
     int lowestPitch() const;
     int velocityHeight() const;
+    void viewChanged();
+    int pitchSpan(double height) const;
     void updatePitchRange();
     void zoomAt(const juce::MouseEvent&, double factor, bool vertical);
     void zoomPitch(double factor, float y);
@@ -148,7 +159,6 @@ private:
     int maximumTimeOffsetSteps() const;
     int timeOffsetLimit(double endSeconds) const;
     int velocityAt(float y) const;
-    juce::Range<int> overviewPitches() const;
     void publishControl(int index, bool removed);
     double limitControlTime(int index, double seconds) const;
     struct Vertex {
@@ -227,7 +237,8 @@ private:
     juce::Label tempoValue;
     juce::ScrollBar automationScroll { true };
     int pitchCentre { 66 };
-    double pitchRowHeight = 10.;
+    static constexpr double defaultRowHeight = 10.;
+    double pitchRowHeight = defaultRowHeight;
     int activeNote { -1 };
     int activeVelocity { -1 };
     int selectedNote { -1 };

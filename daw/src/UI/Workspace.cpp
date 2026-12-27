@@ -211,6 +211,8 @@ void Workspace::handleAsyncUpdate() {
     if (displayedProject != root) {
         signals.clear();
         signals.try_emplace("master");
+        previews.clear();
+        lastPitchHeight.reset();
         displayedProject = root;
         firstRow = insertOffset = 0;
         firstBeat = 0.;
@@ -318,9 +320,17 @@ void Workspace::handleAsyncUpdate() {
 
 void Workspace::bindRoll(Tree clip) {
     const bool restoreFocus = roll && roll->hasKeyboardFocus(true);
-    auto previous = std::move(roll);
+    if (roll && boundId.isNotEmpty()) {
+        const auto view = roll->viewState();
+        if (auto it = previews.find(boundId); it != previews.end()) {
+            it->second.rollView = view;
+        }
+        if (laneOf(boundClip) < 0) {
+            lastPitchHeight = view.rowHeight;
+        }
+    }
+    roll.reset();
     if (clip != boundClip) {
-        previous.reset();
         editEmptyModulation = false;
     }
     recorder.bind({}, {});
@@ -357,7 +367,8 @@ void Workspace::bindRoll(Tree clip) {
     auto seek = [this, clip](double seconds) {
         send(object({ { "type", "seek" }, { "beat", (double) clip["startBeat"] + seconds * boundTempo / 60 } }));
     };
-    auto sequence = previews.at(boundId).phrase;
+    const auto& preview = previews.at(boundId);
+    auto sequence = preview.phrase;
     sequence.controls.clear();
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, Amaranth::PresetMidiEditor::PlaybackTimeCallback {},
@@ -375,9 +386,14 @@ void Workspace::bindRoll(Tree clip) {
     }
     refreshAutomation(true);
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
-    if (previous) {
-        roll->retainView(*previous);
+    if (preview.rollView) {
+        roll->restoreView(*preview.rollView);
+    } else if (lastPitchHeight && laneOf(clip) < 0) {
+        auto view = roll->viewState();
+        view.rowHeight = *lastPitchHeight;
+        roll->restoreView(view);
     }
+    roll->onViewChange = [this] { repaintRollPreview(); };
     addAndMakeVisible(*roll);
     if (restoreFocus && isShowing()) {
         roll->grabKeyboardFocus();

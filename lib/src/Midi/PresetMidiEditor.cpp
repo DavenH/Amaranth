@@ -97,13 +97,8 @@ PresetMidiEditor::PresetMidiEditor(
         pitchCentre = 60;
     }
     if (!sequence.notes.empty()) {
-        int lowest = 127;
-        int highest = 0;
-        for (const auto& note : sequence.notes) {
-            lowest = jmin(lowest, note.pitch);
-            highest = jmax(highest, note.pitch);
-        }
-        pitchCentre = (lowest + highest + 1) / 2;
+        const auto notes = MidiPatternMiniMap::pitchRange(sequence, 1, 0);
+        pitchCentre = (notes.getStart() + notes.getEnd()) / 2;
     }
     revealPlaybackCursor(cursorSeconds);
     if (playbackTime) {
@@ -177,7 +172,7 @@ void PresetMidiEditor::setLaneVisibility(bool velocity, bool controllersVisible)
         activeControl = selectedControl = hoveredControl = -1;
     }
     resized();
-    repaint();
+    viewChanged();
 }
 
 void PresetMidiEditor::resized() {
@@ -841,13 +836,29 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
     return false;
 }
 
-void PresetMidiEditor::retainView(const PresetMidiEditor& previous) {
-    viewSteps = previous.viewSteps;
-    pitchCentre = previous.pitchCentre;
-    pitchRowHeight = previous.pitchRowHeight;
+void PresetMidiEditor::restoreView(ViewState state) {
+    viewSteps = state.steps;
+    pitchCentre = state.centre;
+    pitchRowHeight = state.rowHeight;
     updatePitchRange();
-    timeOffsetSteps = jmin(previous.timeOffsetSteps,
-            jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep());
+    timeOffsetSteps = jlimit(0., jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep(), state.offsetSteps);
+    controlLayer = {};
+    viewChanged();
+}
+
+Range<double> PresetMidiEditor::visibleTime() const {
+    return Range<double>::withStartAndLength(timeOffset(), visibleDuration());
+}
+
+Range<int> PresetMidiEditor::visiblePitchRange() const {
+    return Range<int>::withStartAndLength(lowestPitch(), visiblePitches);
+}
+
+void PresetMidiEditor::viewChanged() {
+    repaint();
+    if (onViewChange) {
+        onViewChange();
+    }
 }
 
 void PresetMidiEditor::zoom(double factor, double anchor) {
@@ -860,12 +871,16 @@ void PresetMidiEditor::zoom(double factor, double anchor) {
     viewSteps = jlimit(jmin(4., steps), jmin(256., steps), previous / factor);
     timeOffsetSteps = jlimit(0., jmax(0., steps - viewSteps),
             timeOffsetSteps + (previous - viewSteps) * jlimit(0., 1., anchor));
-    repaint();
+    viewChanged();
+}
+
+int PresetMidiEditor::pitchSpan(double height) const {
+    return jlimit(24, 128, roundToInt(noteGrid().getHeight() / height));
 }
 
 void PresetMidiEditor::updatePitchRange() {
     if (fixedClip && getHeight() > 0) {
-        visiblePitches = jlimit(24, 128, roundToInt(noteGrid().getHeight() / pitchRowHeight));
+        visiblePitches = pitchSpan(pitchRowHeight);
     }
 }
 
@@ -885,7 +900,7 @@ void PresetMidiEditor::zoomPitch(double factor, float y) {
         const int first = lowestPitch() + anchor - pitchAt(y);
         pitchCentre = jlimit(0, 128 - visiblePitches, first) + visiblePitches / 2;
         verticalWheelRemainder = 0.f;
-        repaint();
+        viewChanged();
     }
 }
 
@@ -945,7 +960,7 @@ void PresetMidiEditor::mouseWheelMove(
         if (nextPitch != lowestPitch()) {
             pitchCentre = nextPitch + visiblePitches / 2;
         }
-        repaint();
+        viewChanged();
     }
     if ((nextTime == 0 && horizontalWheelRemainder < 0.f)
             || (nextTime == limit

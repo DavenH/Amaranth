@@ -74,6 +74,7 @@ private:
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    void repaintRollPreview();
     void audioSettings();
     void simplifyAutomation();
     void refreshAutomation(bool force);
@@ -264,6 +265,7 @@ private:
         void refresh(Tree clip, double bpm);
 
         Phrase phrase;
+        std::optional<Amaranth::PresetMidiEditor::ViewState> rollView;
         juce::var events;
         double offset = 0.;
         double length = 0.;
@@ -281,15 +283,18 @@ private:
     XYRecorder pad { session, texture };
     AutomationRecorder recorder { session };
     Amaranth::MidiPatternMiniMap::RecordingTrace trace;
+    std::optional<double> lastPitchHeight;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
     struct Style final : juce::LookAndFeel_V4 {
+        explicit Style(Workspace& workspace) : owner(workspace) {}
+        Workspace& owner;
         Area getTooltipBounds(const juce::String&, juce::Point<int>, Area) override;
         void drawTooltip(juce::Graphics&, const juce::String&, int width, int height) override;
 
         const juce::Font tipFont { juce::FontOptions("Helvetica Neue", 16.f, juce::Font::plain) };
     };
-    Style style;
+    Style style { *this };
     juce::TooltipWindow tooltips { this, 0 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
     juce::TextButton samples { "Samples" };

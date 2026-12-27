@@ -389,6 +389,44 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     }
 }
 
+void Workspace::repaintRollPreview() {
+    if (!roll || !roll->isVisible() || timeline.isEmpty() || laneOf(boundClip) >= 0) {
+        return;
+    }
+    for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
+        if (rows[i].track == boundClip.getParent() && rows[i].controller < 0) {
+            repaint(clipBounds(boundClip, clipRow(i)).getIntersection(trackViewport().withTrimmedLeft(laneStart())));
+            return;
+        }
+    }
+}
+
+static void paintRollViewport(Graphics& g, Rectangle<int> bounds, Range<int> pitches, double duration,
+                              const Amaranth::PresetMidiEditor& editor, const Theme& palette) {
+    const auto time = editor.visibleTime();
+    const auto notes = editor.visiblePitchRange();
+    const auto x = [&](double seconds) {
+        return bounds.getX() + roundToInt(seconds * bounds.getWidth() / duration);
+    };
+    const auto y = [&](int pitch) {
+        return bounds.getBottom() - roundToInt((pitch - pitches.getStart()) * (double) bounds.getHeight() / pitches.getLength());
+    };
+    const int left = jmin(bounds.getRight() - 1, x(time.getStart()));
+    const int right = jmax(left + 1, x(time.getEnd()));
+    const auto view = Rectangle<int>::leftTopRightBottom(left, y(notes.getEnd()), right, y(notes.getStart()));
+    if (view == bounds) {
+        return;
+    }
+    {
+        Graphics::ScopedSaveState save(g);
+        g.excludeClipRegion(view);
+        g.setColour(Colours::black.withAlpha(palette.mesa ? 0.16f : 0.32f));
+        g.fillRect(bounds);
+    }
+    g.setColour(palette.text.withAlpha(0.6f));
+    g.drawRect(view, 1);
+}
+
 void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     if (!g.clipRegionIntersects(area)) {
         return;
@@ -451,10 +489,15 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     const bool missing = audio && !AudioAsset::from(clip);
     g.drawText((missing ? String("Missing · ") : String()) + clip["name"].toString(), title, Justification::centredLeft);
     if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
-        auto bounds = area.withTrimmedTop(19).reduced(4, 4);
-        auto range = Amaranth::MidiPatternMiniMap::pitchRange(it->second.phrase, 9, 1);
-        Amaranth::MidiPatternMiniMap::paintNotes(g, it->second.phrase, bounds.toFloat(), range,
+        const auto bounds = area.withTrimmedTop(19).reduced(4, 4);
+        const auto& phrase = it->second.phrase;
+        const bool active = selected && clip == boundClip && roll && roll->isVisible() && !phrase.notes.empty();
+        const auto range = active ? roll->overviewPitches() : Amaranth::MidiPatternMiniMap::pitchRange(phrase, 9, 1);
+        Amaranth::MidiPatternMiniMap::paintNotes(g, phrase, bounds.toFloat(), range,
                 tint.interpolatedWith(palette.text, 0.36f), selected ? &*palette.pitches : nullptr);
+        if (active) {
+            paintRollViewport(g, bounds, range, phrase.durationSeconds, *roll, palette);
+        }
     }
 }
 

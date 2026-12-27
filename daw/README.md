@@ -287,10 +287,17 @@ clips for each placement and controller. Use Save As to keep the original.
 Pinch horizontally to zoom in time. In the piano roll, pinch vertically or
 pinch over the keys to zoom in pitch. At least two octaves stay visible.
 Shift-pinch and Shift-Command-scroll also zoom in pitch. Two-finger scroll
-pans the view. Command-scroll, the magnifier buttons and + / - zoom in
-time. Manual navigation stays put during playback. On the right of the roll,
-the magnet toggles snap and the eraser clears events. New notes start in the
-clicked cell. Drag a note's right edge to resize in quarter-cell increments.
+pans the view. Command-scroll, the magnifier buttons and the plus and minus
+keys zoom in time. Manual navigation stays put during playback.
+
+The selected clip outlines the time and pitch range visible in the piano roll.
+Notes outside that window are dimmed. Each clip remembers its zoom and scroll
+position until you close the project. A clip opened for the first time uses
+the previous pitch zoom and centres on its own notes.
+
+On the right of the roll, the magnet toggles snap and the eraser clears
+events. New notes start in the clicked cell. Drag a note's right edge to
+resize in quarter-cell increments.
 
 | Keys | Action |
 | --- | --- |

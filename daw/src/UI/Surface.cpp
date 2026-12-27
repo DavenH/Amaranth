@@ -13,9 +13,20 @@ constexpr int tipPadding = 9;
 Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int> anchor, Area parent) {
     const int width = GlyphArrangement::getStringWidthInt(tipFont, text) + 2 * (tipPadding + shadowMargin);
     constexpr int height = 26 + 2 * shadowMargin;
-    const int above = anchor.y - height - 6 + shadowMargin;
-    const int y = above >= parent.getY() ? above : anchor.y + 16;
-    return Area(anchor.x - width / 2, y, width, height).constrainedWithin(parent);
+    constexpr int gap = 6 - shadowMargin;
+    Area target(anchor.x, anchor.y, 1, 1);
+    if (owner.controlHover.contains(anchor) && owner.getTooltip() == text) {
+        target = owner.controlHover;
+    } else if (auto* button = dynamic_cast<Button*>(owner.getComponentAt(anchor))) {
+        target = owner.getLocalArea(button, button->getLocalBounds());
+        if (owner.rail.contains(target)) {
+            return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)
+                    .constrainedWithin(parent);
+        }
+    }
+    const int above = target.getY() - height - gap;
+    const int y = above >= parent.getY() ? above : target.getBottom() + gap;
+    return Area(target.getCentreX() - width / 2, y, width, height).constrainedWithin(parent);
 }
 
 void Workspace::Style::drawTooltip(Graphics& g, const String& text, int width, int height) {

@@ -1012,6 +1012,111 @@ void toggleLane(Workspace& window, String name) {
     FAIL("Missing lane toggle");
 }
 
+static Amaranth::PresetMidiEditor& activeRoll(Workspace& window) {
+    for (auto* child : window.getChildren()) {
+        if (auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child); roll && roll->isEnabled()) {
+            return *roll;
+        }
+    }
+    throw String("Missing roll");
+}
+
+TEST_CASE("A selected MIDI clip maps the visible roll and remembers both axes", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    for (int i : { 1, 0 }) {
+        Array<var> notes;
+        notes.add(object({ { "beat", 0. }, { "duration", 0.25 }, { "pitch", i ? 84 : 40 } }));
+        if (i == 0) {
+            notes.add(object({ { "beat", 15. }, { "duration", 0.25 }, { "pitch", 80 } }));
+        }
+        run(object({ { "type", "createClip" }, { "clipId", i ? "b" : "riff" }, { "trackId", "a" },
+                { "startBeat", i * 16. }, { "lengthBeats", 16. }, { "notes", notes } }));
+    }
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 940);
+    const int revision = session.revision();
+    const auto clip = [&] { return window.createComponentSnapshot({ 360, 122, 172, 90 }); };
+    auto& first = activeRoll(window);
+    const auto keys = pointer(first, { 20.f, first.noteGrid().getCentreY() });
+    const int initialRows = first.visiblePitchRange().getLength();
+    first.mouseMagnify(keys, 2.f);
+    first.zoom(2.);
+    const auto view = clip();
+    const auto centre = view.getPixelAt(86, 54).getBrightness();
+    REQUIRE(view.getPixelAt(18, 54).getBrightness() < centre);
+    REQUIRE(view.getPixelAt(86, 27).getBrightness() < centre);
+    REQUIRE(view.getPixelAt(86, 81).getBrightness() < centre);
+    MouseWheelDetails pan {};
+    pan.deltaX = -0.25f;
+    pan.deltaY = 0.12f;
+    first.mouseWheelMove(keys, pan);
+    const auto pitches = first.visiblePitchRange();
+    const auto seconds = first.visibleTime();
+    REQUIRE(pitches.getLength() < initialRows);
+    const auto shifted = clip();
+    REQUIRE_FALSE(samePixels(view, shifted));
+    REQUIRE(shifted.getPixelAt(52, 54).getBrightness() < centre);
+    run(object({ { "type", "selectClip" }, { "clipId", "b" } }));
+    auto& second = activeRoll(window);
+    REQUIRE(second.visiblePitchRange().getLength() == pitches.getLength());
+    REQUIRE(second.visiblePitchRange().contains(84));
+    REQUIRE(second.visibleTime().getStart() == 0.);
+    const auto overview = second.overviewPitches();
+    second.mouseMagnify(pointer(second, { 20.f, second.noteGrid().getCentreY() }), 0.8f);
+    const auto other = second.visiblePitchRange();
+    REQUIRE(other.getLength() > pitches.getLength());
+    REQUIRE(second.overviewPitches() == overview);
+    run(object({ { "type", "selectClip" }, { "clipId", "" } }));
+    run(object({ { "type", "selectClip" }, { "clipId", "riff" } }));
+    REQUIRE(activeRoll(window).visiblePitchRange() == pitches);
+    REQUIRE(activeRoll(window).visibleTime() == seconds);
+    REQUIRE(samePixels(clip(), shifted));
+    run(object({ { "type", "selectClip" }, { "clipId", "b" } }));
+    REQUIRE(activeRoll(window).visiblePitchRange() == other);
+    REQUIRE(session.revision() == revision);
+}
+
+TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    int checked = 0;
+    for (auto* child : window.getChildren()) {
+        auto* button = dynamic_cast<IconButton*>(child);
+        if (!button || !button->isVisible() || !button->getName().startsWith("Zoom")) {
+            continue;
+        }
+        const auto icon = button->getBounds();
+        auto tipAt = [&](int y) {
+            return window.getLookAndFeel().getTooltipBounds(button->getTooltip(), { icon.getCentreX(), y },
+                    window.getLocalBounds());
+        };
+        const auto tip = tipAt(icon.getY() + 1);
+        REQUIRE(tip == tipAt(icon.getBottom() - 2));
+        REQUIRE_FALSE(icon.intersects(tip));
+        REQUIRE(window.getLocalBounds().contains(tip));
+        if (icon.getX() > window.getWidth() / 2) {
+            REQUIRE(tip.getRight() <= icon.getX());
+        }
+        ++checked;
+    }
+    REQUIRE(checked == 4);
+}
+
 TEST_CASE("Divider and independent roll lanes return space without editing clips", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -1028,15 +1133,7 @@ TEST_CASE("Divider and independent roll lanes return space without editing clips
             { "startBeat", 0. }, { "lengthBeats", 16. } }));
     Workspace window(session);
     window.setSize(1392, 872);
-    auto editor = [&]() -> Amaranth::PresetMidiEditor& {
-        for (auto* child : window.getChildren()) {
-            auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
-            if (roll && roll->isEnabled()) {
-                return *roll;
-            }
-        }
-        throw String("Missing roll");
-    };
+    auto editor = [&]() -> auto& { return activeRoll(window); };
     const int revision = session.revision();
     const auto grid = editor().noteGrid();
     REQUIRE(editor().getWidth() == window.getWidth() - 34);

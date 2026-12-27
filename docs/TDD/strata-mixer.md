@@ -90,3 +90,20 @@ hairlines for sibling lanes and full rules for track boundaries. Mark the
 current header and selected objects locally so changing focus cannot recolour
 the timeline. Use theme ink on active signal controls. Compare both themes
 with adjacent groups, automation, plots and a selection change at 1× and 2×.
+
+## Piano roll viewport
+
+Keep the time and pitch view in each live clip preview for the current
+project. A first visit inherits the last MIDI row height and centres on the
+new notes. Revisiting restores both axes, constrained to the current duration
+and editor size. Keep navigation out of the project, undo and audio state.
+
+Map the visible time and pitch intervals into the active MIDI clip using
+the same bounds and pitch range as its note preview. Dim only the outside,
+leave the title and editing targets intact, and omit the overlay for a full
+view or hidden roll. Invalidate the bound clip on navigation. Check both
+axes, scrolling, clip changes, automation and the two palettes.
+
+Position button tips from the target edges, using the left side of the
+vertical tool rail. Check pointer entry from both edges and preserve the
+manual track-header targets.
