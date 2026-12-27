@@ -1,5 +1,6 @@
 #include "UI/Workspace.h"
 #include "Midi/ControlCurveView.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace Daw {
 
@@ -127,6 +128,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
 
 Workspace::~Workspace() {
     stopTimer();
+    display = {};
     session.changed = {};
     session.fileChanged = {};
     session.screenshot = {};
@@ -313,17 +315,17 @@ void Workspace::bindRoll(Tree clip) {
     auto audition = [this, track](int pitch, int, bool down) {
         send(object({ { "type", "audition" }, { "trackId", track }, { "pitch", down ? pitch : -1 } }));
     };
-    auto cursor = [this, clip]() -> std::optional<double> {
-        return (session.audio().position.load() - (double) clip["startBeat"]) * 60 / boundTempo;
-    };
+    const double cursor = (displayBeat - (double) clip["startBeat"]) * 60 / boundTempo;
     auto seek = [this, clip](double seconds) {
         send(object({ { "type", "seek" }, { "beat", (double) clip["startBeat"] + seconds * boundTempo / 60 } }));
     };
     auto sequence = previews.at(boundId).phrase;
     sequence.controls.clear();
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
-            [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, cursor().value_or(0.), true);
+            [this] { togglePlay(); }, audition, Amaranth::PresetMidiEditor::PlaybackTimeCallback {},
+            std::vector<int> { 1 }, seek, cursor, true);
     roll->setPalette(palette);
+    roll->setOpaque(true);
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, double curve, double skew) {
@@ -426,19 +428,21 @@ void Workspace::resized() {
 
 void Workspace::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
-    g.setColour(palette.surface);
-    g.fillRect(0, 0, getWidth(), header);
-    paintBrand(g);
-    const int steps = (int) (displayBeat * 4);
-    const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
-    g.setColour(palette.insetBackground);
-    g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
-    g.setColour(palette.master);
-    g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
-    g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);
-    g.setFont(FontOptions(13.f));
-    g.setColour(palette.text);
-    g.drawText("4/4", tempo.getRight(), 0, 36, header, Justification::centred);
+    if (g.clipRegionIntersects(getLocalBounds().withHeight(header))) {
+        g.setColour(palette.surface);
+        g.fillRect(0, 0, getWidth(), header);
+        paintBrand(g);
+        const int steps = (int) (displayBeat * 4);
+        const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
+        g.setColour(palette.insetBackground);
+        g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
+        g.setColour(palette.master);
+        g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
+        g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);
+        g.setFont(FontOptions(13.f));
+        g.setColour(palette.text);
+        g.drawText("4/4", tempo.getRight(), 0, 36, header, Justification::centred);
+    }
     if (g.clipRegionIntersects(timeline)) {
         paintTimeline(g);
     }
@@ -533,20 +537,51 @@ void Workspace::timerCallback() {
 void Workspace::updateTransport() {
     updateSpectra();
     auto& audio = session.audio();
-    play.show(audio.playing ? Icon::Pause : Icon::Play);
-    const double beat = audio.position;
-    if ((int) (displayBeat * 4) != (int) (beat * 4)) {
-        repaint(loop.getRight() + 14, 0, 130, header);
+    const bool playing = audio.playing;
+    play.show(playing ? Icon::Pause : Icon::Play);
+    if (playing && display.isEmpty()) {
+        display = VBlankAttachment(this, [this](double seconds) { displayFrame(seconds); });
+    } else if (!playing && !display.isEmpty()) {
+        display = {};
+        playhead = {};
+    }
+    // Keep detached editors and displays without frame callbacks up to date.
+    if (!playing || Time::getMillisecondCounter() - lastFrameMs > 80) {
+        updatePlayhead(audio.position);
     }
     if (!recorder.preview().empty()) {
         repaint(timeline);
-    } else if (!timeline.isEmpty() && xAt(beat) != xAt(displayBeat)) {
-        for (auto x : { xAt(displayBeat), xAt(beat) }) {
-            repaint(timeline.getUnion(masterLane).getIntersection({ x - 6, header, 13, mixer.getHeight() }));
+        if (roll) {
+            roll->repaint();
+        }
+    }
+    updateMixer();
+}
+
+void Workspace::displayFrame(double seconds) {
+    auto& audio = session.audio();
+    if (!audio.playing) {
+        return;
+    }
+    lastFrameMs = Time::getMillisecondCounter();
+    updatePlayhead(playhead.advance(seconds, audio.position, audio.transportPass, session.project()["tempo"],
+            audio.blockSize() / audio.sampleRate()));
+}
+
+void Workspace::updatePlayhead(double beat) {
+    if ((int) (displayBeat * 4) != (int) (beat * 4)) {
+        repaint(loop.getRight() + 14, 0, 130, header);
+    }
+    if (!timeline.isEmpty() && beat != displayBeat) {
+        const auto lanes = timeline.getUnion(masterLane).withTrimmedLeft(laneStart());
+        for (auto x : { playheadX(displayBeat), playheadX(beat) }) {
+            repaint(lanes.getIntersection(Amaranth::PlaybackCursor::bounds(x, lanes.getHeight()).withY(header)));
         }
     }
     displayBeat = beat;
-    updateMixer();
+    if (roll) {
+        roll->setPlaybackPosition((beat - (double) boundClip["startBeat"]) * 60 / boundTempo);
+    }
 }
 
 }

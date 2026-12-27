@@ -4,6 +4,7 @@
 #include "Midi/PresetMidiEditor.h"
 #include "Midi/CanvasChromePalette.h"
 #include "Midi/MidiPatternMiniMap.h"
+#include "Midi/PlaybackCursor.h"
 #include "Midi/VectorKey.h"
 
 #include "Midi/ControlCurveView.h"
@@ -635,12 +636,8 @@ void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {
     const float x = xForTime(position);
     if (x >= noteGrid().getX() && x <= noteGrid().getRight()) {
         graphics.setColour(palette.navigationAccent.withAlpha(0.92f));
-        graphics.drawVerticalLine(roundToInt(x),
-                noteGrid().getY(), automationBounds().getBottom());
-        Path marker;
-        marker.addTriangle(x - 4.f, noteGrid().getY() - 5.f,
-                x + 4.f, noteGrid().getY() - 5.f, x, noteGrid().getY());
-        graphics.fillPath(marker);
+        const float height = fixedClip ? 10.f : 5.f;
+        PlaybackCursor::paint(graphics, x + 0.5f, noteGrid().getY() - height, automationBounds().getBottom(), height);
     }
     if (fixedClip) {
         return;

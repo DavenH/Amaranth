@@ -7,6 +7,7 @@
 #include "UI/AutomationRecorder.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
+#include "UI/Playhead.h"
 #include "UI/Trackpad.h"
 #include "UI/XYRecorder.h"
 #include "Midi/PresetMidiEditor.h"
@@ -58,6 +59,8 @@ private:
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void updateTransport();
+    void updatePlayhead(double beat);
+    void displayFrame(double seconds);
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
     void simple(const juce::String& op);
@@ -147,6 +150,7 @@ private:
     double beatAt(int x) const;
     int laneStart() const { return mixer.getRight(); }
     int xAt(double beat) const;
+    float playheadX(double beat) const;
     void layoutTimeline();
     int rowAt(int y) const;
     bool snapshot(const juce::File& path);
@@ -167,6 +171,9 @@ private:
     juce::StringArray activity;
     juce::uint32 expires = 0;
     double displayBeat = 0.;
+    Playhead playhead;
+    juce::VBlankAttachment display;
+    juce::uint32 lastFrameMs = 0;
     double firstBeat = 0;
     double span = 96;
     double dragValue = 0;

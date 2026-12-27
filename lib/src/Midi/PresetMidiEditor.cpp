@@ -3,6 +3,7 @@
 
 #include "Midi/PresetMidiEditor.h"
 #include "Midi/CanvasChromePalette.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace Amaranth {
 
@@ -225,24 +226,26 @@ void PresetMidiEditor::configureControllers(std::vector<int> mappedControllers) 
 void PresetMidiEditor::timerCallback() {
     const auto position = playbackTime ? playbackTime() : std::optional<double> {};
     if (position.has_value()) {
-        const double previous = cursorSeconds;
-        cursorSeconds = jlimit(0.0, sequence.durationSeconds, *position);
-        if (!fixedClip) {
-            if (!draggingPlayback) {
-                revealPlaybackCursor(cursorSeconds);
-            }
-            repaint();
-        } else if (recordingPreview && !recordingPreview().empty()) {
-            repaint();
-        } else if (previous != cursorSeconds) {
-            for (auto time : { previous, cursorSeconds }) {
-                repaint(roundToInt(xForTime(time)) - 5, 0, 11, getHeight());
-            }
-        }
+        setPlaybackPosition(*position);
     } else if (wasPlaybackActive) {
         repaint();
     }
     wasPlaybackActive = position.has_value();
+}
+
+void PresetMidiEditor::setPlaybackPosition(double seconds) {
+    const double previous = cursorSeconds;
+    cursorSeconds = jlimit(0.0, sequence.durationSeconds, seconds);
+    if (!fixedClip) {
+        if (!draggingPlayback) {
+            revealPlaybackCursor(cursorSeconds);
+        }
+        repaint();
+    } else if (previous != cursorSeconds) {
+        for (auto time : { previous, cursorSeconds }) {
+            repaint(PlaybackCursor::bounds(xForTime(time) + 0.5f, getHeight()));
+        }
+    }
 }
 
 double PresetMidiEditor::cursorPosition() const {

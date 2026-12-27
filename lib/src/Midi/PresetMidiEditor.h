@@ -79,6 +79,7 @@ public:
 
     const std::set<int>& controlSelection() const { return boxedControls; }
     void setLaneVisibility(bool velocity, bool controllersVisible);
+    void setPlaybackPosition(double seconds);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
     std::function<void(int, const PresetMidiControl*)> onControlEdit;

@@ -1,6 +1,7 @@
 #include "UI/Workspace.h"
 #include "UI/SpectrumLane.h"
 #include "Midi/MidiPatternMiniMap.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace Daw {
 
@@ -23,6 +24,10 @@ Tree Workspace::selectedTrack() const {
 
 int Workspace::xAt(double beat) const {
     return laneStart() + roundToInt((beat - firstBeat) * (timeline.getWidth() - laneStart()) / span);
+}
+
+float Workspace::playheadX(double beat) const {
+    return laneStart() + 0.5f + (float) ((beat - firstBeat) * (timeline.getWidth() - laneStart()) / span);
 }
 
 double Workspace::beatAt(int x) const {
@@ -194,12 +199,8 @@ void Workspace::paintTimeline(Graphics& g) {
         g.setColour(palette.focus.withAlpha(0.95f));
         g.drawRoundedRectangle(box, 7.f, 2.5f);
     }
-    const int x = xAt(displayBeat);
     g.setColour(palette.text);
-    g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
-    Path cursor;
-    cursor.addTriangle(x - 5.f, (float) header, x + 5.f, (float) header, (float) x, header + 10.f);
-    g.fillPath(cursor);
+    Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) header, (float) timeline.getBottom(), 15.f);
 }
 
 namespace {
@@ -440,7 +441,8 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
 void Workspace::scrub(int x) {
     const auto beat = beatAt(jlimit(laneStart(), timeline.getRight(), x));
     send(object({ { "type", "seek" }, { "beat", beat } }));
-    updateTransport();
+    updatePlayhead(session.audio().position);
+    updateMixer();
 }
 
 void Workspace::mouseDown(const MouseEvent& e) {

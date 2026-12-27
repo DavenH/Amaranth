@@ -1,5 +1,6 @@
 #include "UI/SpectrumLane.h"
 #include "UI/Workspace.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace Daw {
 
@@ -71,17 +72,24 @@ void Workspace::paintSpectrumButton(Graphics& g, Area button, bool enabled, Colo
 
 void Workspace::paintMaster(Graphics& g) {
     auto area = masterLane.withTrimmedLeft(laneStart());
-    g.setColour(palette.surface.interpolatedWith(palette.master, 0.07f));
-    g.fillRect(masterLane);
-    paintTexture(g, masterLane.withWidth(laneStart()));
-    g.setColour(palette.text);
-    g.fillRect(masterLane.withWidth(4));
-    g.setFont(FontOptions(14.f, Font::bold));
-    g.drawText("Master", masterLane.withTrimmedLeft(11), Justification::centredLeft);
     auto it = spectra.find("master");
-    paintSpectrumButton(g, masterButton(), it != spectra.end(), palette.text);
-    if (!strips.empty() && g.clipRegionIntersects(strips.back().bounds)) {
-        paintStrip(g, strips.back());
+    const auto controls = masterLane.withWidth(laneStart());
+    if (g.clipRegionIntersects(controls)) {
+        g.setColour(palette.surface.interpolatedWith(palette.master, 0.07f));
+        g.fillRect(controls);
+        paintTexture(g, controls);
+        g.setColour(palette.text);
+        g.fillRect(masterLane.withWidth(4));
+        g.setFont(FontOptions(14.f, Font::bold));
+        g.drawText("Master", controls.withTrimmedLeft(11), Justification::centredLeft);
+        paintSpectrumButton(g, masterButton(), it != spectra.end(), palette.text);
+        if (!strips.empty() && g.clipRegionIntersects(strips.back().bounds)) {
+            paintStrip(g, strips.back());
+        }
+    }
+    Graphics::ScopedSaveState save(g);
+    if (!g.reduceClipRegion(area)) {
+        return;
     }
     g.setColour(it == spectra.end() ? palette.insetBackground : Colour(0xff111822));
     g.fillRect(area);
@@ -89,11 +97,8 @@ void Workspace::paintMaster(Graphics& g) {
         const auto& image = it->second.view->image(firstBeat, span / area.getWidth(), area.getWidth());
         g.drawImage(image, area.toFloat(), RectanglePlacement::stretchToFit);
     }
-    const int x = xAt(displayBeat);
-    if (area.getHorizontalRange().contains(x)) {
-        g.setColour(it == spectra.end() ? palette.text : Colours::white);
-        g.fillRect(x, area.getY(), 1, area.getHeight());
-    }
+    g.setColour(it == spectra.end() ? palette.text : Colours::white);
+    Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) area.getY(), (float) area.getBottom(), 0.f);
 }
 
 void Workspace::updateSpectra() {

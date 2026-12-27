@@ -3,6 +3,7 @@
 #include "UI/Workspace.h"
 #include "Midi/ControlCurveView.h"
 #include "Midi/PatternPlaybackSchedule.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace {
 using namespace juce;
@@ -26,6 +27,61 @@ bool samePixels(const Image& first, const Image& second) {
         }
     }
     return true;
+}
+
+TEST_CASE("Playhead follows display frames through uneven blocks and resets on transport jumps", "[daw][ui]") {
+    const double block = 512. / 44100.;
+    for (int hz : { 60, 120 }) {
+        Playhead clock;
+        double previous = clock.advance(1., 0., 1, 120., block);
+        int updates = 0;
+        for (int i = 1; i <= 2 * hz; ++i) {
+            const double seconds = (double) i / hz;
+            const double position = std::floor(seconds / block) * block * 2.;
+            const double beat = clock.advance(1. + seconds, position, 1, 120., block);
+            REQUIRE(beat <= position);
+            if (beat != previous) {
+                ++updates;
+                if (seconds > 0.5) {
+                    REQUIRE(std::abs(beat - previous - 2. / 60.) < 0.003);
+                }
+            }
+            previous = beat;
+        }
+        REQUIRE(updates == 120);
+        REQUIRE(clock.advance(3.005, 0.25, 2, 120., block) == 0.25);
+        REQUIRE(clock.advance(3.025, 0.25, 2, 120., block) == 0.25);
+        REQUIRE(clock.advance(3.3, 0.8, 2, 120., block) == 0.8);
+    }
+}
+
+TEST_CASE("Fractional playhead motion repaints cleanly inside the two cursor strips", "[daw][ui]") {
+    using namespace Amaranth::PlaybackCursor;
+    ScopedJuceInitialiser_GUI gui;
+    auto draw = [](Image image, float x, RectangleList<int> region) {
+        Graphics g(image);
+        g.reduceClipRegion(region);
+        g.fillAll(Colours::black);
+        g.setColour(Colours::white);
+        paint(g, x, 0.f, 64.f, 15.f);
+    };
+    Image partial(Image::RGB, 80, 64, true);
+    const auto full = partial.getBounds();
+    float previous = 12.5f;
+    draw(partial, previous, RectangleList<int>(full));
+    REQUIRE(partial.getPixelAt(12, 35) == Colours::white);
+    REQUIRE(partial.getPixelAt(8, 3) == partial.getPixelAt(16, 3));
+    for (auto x : { 12.75f, 13.1f, 56.75f, 0.5f }) {
+        auto before = partial.createCopy();
+        RectangleList<int> dirty(bounds(previous, 64));
+        dirty.add(bounds(x, 64));
+        draw(partial, x, dirty);
+        Image fresh(Image::RGB, 80, 64, true);
+        draw(fresh, x, RectangleList<int>(full));
+        REQUIRE_FALSE(samePixels(before, partial));
+        REQUIRE(samePixels(partial, fresh));
+        previous = x;
+    }
 }
 
 TEST_CASE("Automation insertions and removals only affect neighbouring segments", "[daw][ui]") {
