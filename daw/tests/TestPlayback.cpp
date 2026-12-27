@@ -187,6 +187,14 @@ TEST_CASE_METHOD(Fixture, "Effect drops preserve sparse positions, signal order 
     move(second, 4);
     REQUIRE(effectSlots(lane) == std::vector<Tree> { {}, third, first, {}, second });
     REQUIRE(lane.indexOf(first) < lane.indexOf(second));
+    TemporaryFile saved(".amr");
+    REQUIRE(saveProject(project, saved.getFile(), {}).wasOk());
+    Tree restored;
+    REQUIRE(readProject(saved.getFile(), restored).wasOk());
+    const auto chain = effectSlots(find(restored, "a"));
+    REQUIRE(chain.size() == 5);
+    REQUIRE_FALSE(chain.front().isValid());
+    REQUIRE(chain.back()["id"] == second["id"]);
     REQUIRE(undo.undo());
     REQUIRE(effectSlots(lane) == std::vector<Tree> { second, third, first });
     REQUIRE(undo.undo());
@@ -347,6 +355,60 @@ static void waitForGraph(Session& session) {
     }
     REQUIRE_FALSE(session.busy());
     REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 16 } }));
+    run(session, object({ { "type", "addTrack" }, { "trackId", "b" } }));
+    for (String name : { "Delay", "Double" }) {
+        const auto plugin = append(source, name)["plugin"];
+        run(session, object({ { "type", "addEffect" }, { "trackId", "b" },
+                { "slotId", name }, { "plugin", plugin } }));
+        waitForGraph(session);
+    }
+    Workspace view(session);
+    view.setSize(1280, 872);
+    for (auto* child : view.getChildren()) {
+        if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
+            button->onClick();
+            break;
+        }
+    }
+    const auto event = [&](Point<float> point) {
+        const auto now = Time::getCurrentTime();
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
+    };
+    const auto revision = session.revision();
+    const auto down = event({ 681.f, 259.f });
+    view.mouseMove(down);
+    REQUIRE(view.getTooltip() == "Bypass Delay");
+    view.mouseDown(down);
+    const auto outside = down.withNewPosition(Point<float> { 781.f, 185.f });
+    view.mouseDrag(outside);
+    view.mouseUp(outside);
+    REQUIRE(session.revision() == revision);
+    view.mouseDown(down);
+    view.mouseDrag(outside);
+    view.mouseDrag(down);
+    view.mouseUp(down);
+    REQUIRE(session.revision() == revision);
+    view.mouseDown(down);
+    const auto drop = down.withNewPosition(Point<float> { 781.f, 259.f });
+    view.mouseDrag(drop);
+    REQUIRE(session.revision() == revision);
+    view.mouseUp(drop);
+    waitForGraph(session);
+    REQUIRE(session.revision() == revision + 1);
+    const auto lane = find(session.project(), "b");
+    REQUIRE(effectSlots(lane).front()["id"].toString() == "Double");
+    run(session, object({ { "type", "undo" } }));
+    waitForGraph(session);
+    REQUIRE(effectSlots(lane).front()["id"].toString() == "Delay");
 }
 
 TEST_CASE_METHOD(Fixture, "Resaving with a missing instrument preserves its opaque state", "[daw]") {

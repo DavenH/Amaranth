@@ -354,7 +354,7 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
                 { "trackId", track }, { "startBeat", 0 }, { "lengthBeats", 8 } }));
     }
     Workspace window(session);
-    window.setSize(1488, 780);
+    window.setSize(1528, 780);
     auto at = pointer(window, { 472.f, 52.f });
     window.mouseMagnify(at, 2.f);
     window.mouseDown(at);
@@ -409,7 +409,7 @@ TEST_CASE("Opening a long arrangement and duplicating its last clip keeps the en
             { "trackId", "a" }, { "startBeat", 112 }, { "lengthBeats", 16 } }));
     Workspace window(session);
     auto rightEdge = [&] {
-        auto event = pointer(window, { (float) window.getWidth() - 153.f, 52.f });
+        auto event = pointer(window, { (float) window.getWidth() - 193.f, 52.f });
         window.mouseDown(event);
         window.mouseUp(event);
         return session.audio().position.load();
@@ -446,9 +446,9 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
     };
     SECTION("Dragging 40 percent of the meter changes only the selected gain") {
         REQUIRE((bool) session.dispatch(object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", 0.5 } }))["ok"]);
-        const Point<float> meter(1278.f, 200.f);
-        drag(pointer(window, meter), 0.f, 82.f);
-        REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+        const Point<float> meter(1350.f, 132.f);
+        drag(pointer(window, meter), -40.f, 0.f);
+        REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
         REQUIRE(std::abs((double) track["gain"] + 26.4) < 0.001);
         REQUIRE((double) master["gain"] == 0.);
         REQUIRE((double) track["pan"] == 0.5);
@@ -457,7 +457,7 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
     }
     SECTION("Master fine gain remains accessible at minimum size") {
         window.setSize(980, 660);
-        drag(pointer(window, { 942.f, 165.f }, ModifierKeys::shiftModifier), 0.f, 119.f);
+        drag(pointer(window, { 942.f, 279.f }, ModifierKeys::shiftModifier), -100.f, 0.f);
         REQUIRE(std::abs((double) master["gain"] + 6.6) < 0.001);
         REQUIRE((double) track["gain"] == 0.);
     }
@@ -471,10 +471,11 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     session.dispatch(object({ { "type", "createClip" }, { "clipId", "riff" },
             { "trackId", "a" }, { "startBeat", 0 }, { "lengthBeats", 16 } }));
-    Workspace window(session);
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
     window.setSize(1392, 872);
     const auto header = window.createComponentSnapshot(window.getLocalBounds());
-    REQUIRE(header.getPixelAt(111, 122) == Palette::raisedSurface);
+    REQUIRE(header.getPixelAt(111, 122) == fold.raisedSurface);
     REQUIRE(header.getPixelAt(111, 122) == header.getPixelAt(111, 99));
     window.mouseMove(pointer(window, { 20.f, 110.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
@@ -539,7 +540,7 @@ TEST_CASE("Track colours respect overrides and pressing a clip keeps its add gho
     window.setSize(1488, 780);
     const auto snap = [&] { return window.createComponentSnapshot(window.getLocalBounds()); };
     const auto before = snap();
-    REQUIRE(before.getPixelAt(1, 110) == Palette::vermilion);
+    REQUIRE(before.getPixelAt(1, 110) == fold.copper);
     REQUIRE(before.getPixelAt(1, 202) == Colour(0xff30a299));
     auto down = pointer(window, { 255.f, 110.f });
     window.mouseDown(down);
@@ -566,10 +567,14 @@ TEST_CASE("Spectrum lanes reserve space without changing clips or session histor
         window.mouseDown(click);
         window.mouseUp(click);
     };
+    toggle(328.f);
+    window.mouseDoubleClick(pointer(window, { 280.f, 328.f }, 0, 2));
+    REQUIRE(session.revision() == revision);
+    toggle(322.f);
     toggle(131.f);
     window.mouseDoubleClick(pointer(window, { 280.f, 185.f }, 0, 2));
     REQUIRE(session.revision() == revision);
-    toggle(167.f);
+    toggle(131.f);
     REQUIRE(session.revision() == revision);
     window.mouseDoubleClick(pointer(window, { 280.f, 120.f }, 0, 2));
     REQUIRE(session.revision() == revision + 1);
@@ -761,27 +766,22 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
         }
         throw String("Missing button ") + name;
     };
-    button("Show more mixer tracks").triggerClick();
+    button("Expand mixer").triggerClick();
     MessageManager::getInstance()->runDispatchLoopUntil(100);
-    auto& next = button("Next mixer channels");
-    REQUIRE(next.isVisible());
-    const auto mixer = pointer(window, { 714.f, 189.f });
+    REQUIRE(button("Compact mixer").getX() == window.getWidth() / 2 + 2);
+    const auto mixer = pointer(window, { 910.f, 110.f });
     for (int i = 0; i < 7; ++i) {
-        REQUIRE(next.isEnabled());
         wheel(mixer, -1.f);
     }
-    REQUIRE_FALSE(next.isEnabled());
-    auto drag = mixer.withNewPosition(mixer.position.translated(0, 20));
+    REQUIRE(top() == "Channel 8");
+    auto drag = mixer.withNewPosition(mixer.position.translated(-20, 0));
     window.mouseDown(mixer);
     window.mouseDrag(drag);
     window.mouseUp(drag);
     REQUIRE((double) session.project().getChildWithProperty("name", "Channel 8")["gain"] < 0.);
     REQUIRE((double) session.project().getChildWithProperty("name", "Channel 1")["gain"] == 0.);
-    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", "Eleven" } }))["ok"]);
-    MessageManager::getInstance()->runDispatchLoopUntil(20);
-    REQUIRE(next.isEnabled());
     window.mouseMove(mixer);
-    REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
 }
 
 TEST_CASE("Automation selection and exponential bends publish one undoable change", "[daw][ui]") {
@@ -805,7 +805,8 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
             { "startBeat", 0. }, { "lengthBeats", 8. } }));
     auto a = locate(session.project(), "a");
     auto b = locate(session.project(), "b");
-    Workspace window(session);
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
     auto editor = [&]() -> Amaranth::PresetMidiEditor& {
         for (auto* child : window.getChildren()) {
             auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
@@ -854,7 +855,7 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         roll.mouseDrag(move);
         REQUIRE(colour() != before);
         roll.mouseUp(move);
-        REQUIRE(colour() == Colours::white);
+        REQUIRE(colour() == fold.grid);
         REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
         REQUIRE(colour() == before);
     }
@@ -1201,10 +1202,10 @@ TEST_CASE("Every DAW action icon has an accessible title and legible native size
     constexpr int count = (int) Icon::Count;
     Image strip(Image::ARGB, count * 30, 56, true);
     Graphics g(strip);
-    g.fillAll(Palette::surface);
+    g.fillAll(fold.surface);
     for (int i = 0; i < count; ++i) {
         IconButton button((Icon) i);
-        button.setColour(TextButton::textColourOffId, Palette::text);
+        button.setColour(TextButton::textColourOffId, fold.text);
         button.setSize(30, 28);
         REQUIRE(button.getTitle().isNotEmpty());
         auto image = button.createComponentSnapshot(button.getLocalBounds());
@@ -1268,6 +1269,36 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
     open()->triggerButtonClick("Discard");
     MessageManager::getInstance()->runDispatchLoopUntil(80);
     REQUIRE(proceeded);
+}
+
+TEST_CASE("Appearance follows the workspace across launches without changing the project", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const auto recent = theme.getFile().withFileExtension("txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    const auto revision = session.revision();
+    const auto accent = [](Workspace& window) {
+        window.setSize(1280, 780);
+        return window.createComponentSnapshot(window.getLocalBounds()).getPixelAt(1, 110);
+    };
+    {
+        Workspace window(session, recent);
+        REQUIRE(accent(window) == fold.copper);
+        auto menu = window.fileMenu();
+        PopupMenu::MenuItemIterator it(menu, true);
+        while (it.next()) {
+            if (it.getItem().text == "Mesa (light)") {
+                it.getItem().action();
+                break;
+            }
+        }
+        REQUIRE(accent(window) == Theme(true).copper);
+        REQUIRE(session.revision() == revision);
+    }
+    Workspace restored(session, recent);
+    REQUIRE(accent(restored) == Theme(true).copper);
 }
 
 TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "[daw][ui]") {

@@ -1,5 +1,4 @@
 #include "UI/AutomationRecorder.h"
-#include "UI/Palette.h"
 
 namespace Daw {
 
@@ -22,10 +21,16 @@ AutomationRecorder::~AutomationRecorder() {
     stopTimer();
 }
 
+void AutomationRecorder::setTheme(const Theme& theme) {
+    palette = theme;
+    updateArm();
+    repaint();
+}
+
 void AutomationRecorder::updateArm() {
     const bool armed = arm.getToggleState();
-    arm.setColour(TextButton::textColourOffId, armed ? Palette::destructive : Palette::meterRose);
-    arm.setColour(TextButton::buttonOnColourId, Palette::meterPlum);
+    arm.setColour(TextButton::textColourOffId, armed ? palette.destructive : palette.meterRose);
+    arm.setColour(TextButton::buttonOnColourId, palette.meterPlum);
     arm.setTooltip(armed ? "Disarm automation (R)" : "Arm automation (R)");
     setMouseCursor(armed ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
     setTooltip(armed ? "Drag during playback to overwrite CC " + String(controller)
@@ -168,17 +173,17 @@ void AutomationRecorder::finish() {
 }
 
 void AutomationRecorder::paint(Graphics& g) {
-    const auto tint = writing() ? Palette::destructive : arm.getToggleState() ? Palette::meterRose : Palette::mutedText;
+    const auto tint = writing() ? palette.destructive : arm.getToggleState() ? palette.meterRose : palette.mutedText;
     const float y = getHeight() - 8.f - (getHeight() - 44.f) * value / 127.f;
-    g.setColour(Palette::canvasBackground);
+    g.setColour(palette.canvasBackground);
     g.fillRoundedRectangle(22.f, 34.f, 8.f, getHeight() - 40.f, 4.f);
     g.setColour(tint);
     g.fillRoundedRectangle(24.f, y, 4.f, getHeight() - 6.f - y, 2.f);
-    g.setColour(Palette::divider);
+    g.setColour(palette.divider);
     g.fillRoundedRectangle(10.f, y - 6.f, 32.f, 12.f, 3.f);
     g.setColour(tint);
     g.fillRoundedRectangle(11.f, y - 5.f, 30.f, 10.f, 2.f);
-    g.setColour(Palette::canvasBackground);
+    g.setColour(palette.canvasBackground);
     g.drawHorizontalLine(roundToInt(y), 13.f, 39.f);
 }
 

@@ -1,5 +1,4 @@
 #include "UI/XYRecorder.h"
-#include "UI/Palette.h"
 
 namespace Daw {
 
@@ -10,8 +9,7 @@ XYRecorder::XYRecorder(Session& owner, Image wash) :
     ,   texture(wash) {
     setName("XY automation");
     setMouseClickGrabsKeyboardFocus(false);
-    arm.setColour(TextButton::textColourOffId, Palette::destructive);
-    arm.setColour(TextButton::buttonOnColourId, Palette::meterPlum);
+    setTheme(fold);
     arm.onClick = [this] { toggleArm(); };
     for (auto* button : std::initializer_list<TextButton*> { &arm, &axes[0].selector, &axes[1].selector }) {
         addAndMakeVisible(button);
@@ -21,13 +19,22 @@ XYRecorder::XYRecorder(Session& owner, Image wash) :
     for (int i = 0; i < 2; ++i) {
         auto& button = axes[i].selector;
         button.setName(i == 0 ? "X controller" : "Y controller");
-        button.setColour(TextButton::textColourOffId, i == 0 ? Palette::copper : Palette::focus);
         button.onClick = [this, i] { choose(i); };
     }
 }
 
 XYRecorder::~XYRecorder() {
     cancel();
+}
+
+void XYRecorder::setTheme(const Theme& theme) {
+    palette = theme;
+    arm.setColour(TextButton::textColourOffId, palette.destructive);
+    arm.setColour(TextButton::buttonOnColourId, palette.meterPlum);
+    axes[0].selector.setColour(TextButton::textColourOffId, palette.copper);
+    axes[1].selector.setColour(TextButton::textColourOffId, palette.focus);
+    curves = {};
+    repaint();
 }
 
 void XYRecorder::bind(Tree target, Tree selection) {

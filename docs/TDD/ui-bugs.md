@@ -1576,6 +1576,10 @@ The drag parity test now runs without the assertion.
 Opening the Simplify callout from an offscreen test also triggered this
 assertion. The fixture now creates a temporary desktop peer before opening
 the modal preview and checks that the preview still exists after dispatch.
+The temporary peer test can still intermittently lose the callout while the
+fit is pending. In a macOS debug run with seed 2241935636, the Apply safe
+pointer cleared at TestAutomationFit.cpp:140 in the selection section.
+The full suite passed on rerun. No interactive repro confirmed.
 
 ### Synthetic macOS touch events
 

@@ -16,3 +16,11 @@ Use Fold and Mesa in the arrangement and an opt-in shared MIDI editor palette.
 Keep other editor clients unchanged. Preserve readable selection and omit
 labels where notes are too small. Verify both themes, row boundaries, gain,
 effect order and undo, spectrum toggles and the existing DAW test suite.
+
+## Verification
+
+The standalone app rendered the same four-track arrangement with a CC lane
+in Fold and Mesa. DAW tests cover theme persistence, gain at minimum width,
+master and track spectrum toggles, post-fader history, sparse insert positions
+across save and reopen, and drag cancellation, reordering and undo below a
+controller lane. The old vertical mixer and its paging controls are removed.

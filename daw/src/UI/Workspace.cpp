@@ -9,21 +9,15 @@ Workspace::Workspace(Session& owner, File recentStore) :
         session(owner)
     ,   recentFile(recentStore == File() ? File::getSpecialLocation(File::userApplicationDataDirectory)
                 .getChildFile("Amaranth DAW/recent.txt") : recentStore) {
-    style.setColour(TextButton::buttonColourId, Palette::surface);
-    style.setColour(TextButton::buttonOnColourId, Palette::areaSelection);
     style.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
-    style.setColour(TextButton::textColourOffId, Palette::text);
     setLookAndFeel(&style);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &xy, &expand, &previousStrip, &nextStrip, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
+            &add, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
-    render.setColour(TextButton::buttonColourId, Palette::areaSelection);
-    render.setColour(TextButton::textColourOffId, Palette::text);
-    play.setColour(TextButton::textColourOffId, Palette::copper);
     recorder.notice = [this](const String& text) { notice(text); };
     addChildComponent(pad);
     pad.notice = recorder.notice;
@@ -88,16 +82,6 @@ Workspace::Workspace(Session& owner, File recentStore) :
         auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));
         currentTrack = result["id"].toString();
     };
-    previousStrip.onClick = [this] {
-        firstStrip -= mixerTracks;
-        layoutMixer();
-        repaint(mixer);
-    };
-    nextStrip.onClick = [this] {
-        firstStrip += mixerTracks;
-        layoutMixer();
-        repaint(mixer);
-    };
     expand.onClick = [this] {
         mode = mode == Mode::Mixer ? Mode::Dock : Mode::Mixer;
         resized();
@@ -126,6 +110,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     session.changed = [this] { triggerAsyncUpdate(); };
     session.screenshot = [this](const File& path) { return snapshot(path); };
     setSize(1392, 872);
+    applyTheme(recentFile.withFileExtension("theme").loadFileAsString().trim() == "Mesa");
     handleAsyncUpdate();
     startTimerHz(25);
 }
@@ -189,7 +174,7 @@ void Workspace::handleAsyncUpdate() {
     if (displayedProject != root) {
         spectra.clear();
         displayedProject = root;
-        firstRow = firstStrip = 0;
+        firstRow = insertOffset = 0;
         firstBeat = 0.;
         span = jlimit(96., 512., endBeat(root) + newClipLength);
         xy.setToggleState(false, dontSendNotification);
@@ -209,7 +194,8 @@ void Workspace::handleAsyncUpdate() {
         }
     }
     tracks.clear();
-    rows.clear();
+    std::vector<Lane> previousRows;
+    previousRows.swap(rows);
     for (auto& [id, spectrum] : spectra) {
         spectrum.index = -1;
     }
@@ -222,11 +208,17 @@ void Workspace::handleAsyncUpdate() {
             if (auto it = spectra.find(track["id"].toString()); it != spectra.end()) {
                 it->second.index = (int) rows.size();
             }
-            std::map<int, double> laneEnds { { -1, 0. } };
+            std::map<int, Lane> lanes;
+            lanes.emplace(-1, Lane { track, -1 });
             for (auto item : track) {
                 if (item.hasType("clip")) {
-                    auto& end = laneEnds[laneOf(item)];
-                    end = jmax(end, (double) item["startBeat"] + (double) item["lengthBeats"]);
+                    const int controller = laneOf(item);
+                    auto& lane = lanes.try_emplace(controller, track, controller).first->second;
+                    const auto beats = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
+                    lane.end = jmax(lane.end, beats.getEnd());
+                    if (controller >= 0) {
+                        lane.sources.push_back({ item, item["cc"], beats, item["offset"] });
+                    }
                     const String id = item["id"];
                     if (auto previous = old.extract(id)) {
                         previews.insert(std::move(previous));
@@ -234,13 +226,21 @@ void Workspace::handleAsyncUpdate() {
                     previews[id].refresh(item, bpm);
                 }
             }
-            for (const auto& [controller, end] : laneEnds) {
-                rows.push_back({ track, controller, end });
+            for (auto& [controller, lane] : lanes) {
+                lane.tempo = bpm;
+                if (controller >= 0 && rows.size() < previousRows.size()) {
+                    auto& prior = previousRows[rows.size()];
+                    if (prior.track == track && prior.controller == controller && prior.tempo == bpm
+                            && prior.sources == lane.sources) {
+                        lane.values = std::move(prior.values);
+                    }
+                }
+                rows.push_back(std::move(lane));
             }
         }
     }
     for (auto it = spectra.begin(); it != spectra.end();) {
-        it = it->second.index < 0 ? spectra.erase(it) : std::next(it);
+        it = it->first != "master" && it->second.index < 0 ? spectra.erase(it) : std::next(it);
     }
     if (clip.isValid() && clip["id"].toString() != boundId) {
         currentTrack = clip.getParent()["id"].toString();
@@ -312,7 +312,7 @@ void Workspace::bindRoll(Tree clip) {
     sequence.controls.clear();
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, cursor, std::vector<int> { 1 }, seek, cursor().value_or(0.), true);
-    roll->setNoteColour(Palette::note);
+    roll->setPalette(palette);
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, double curve) { bendControl(source, index, curve); };
@@ -341,7 +341,8 @@ void Workspace::resized() {
     }
     auto area = getLocalBounds();
     auto top = area.removeFromTop(header).reduced(10, 7);
-    project.setBounds(top.removeFromLeft(124));
+    top.removeFromLeft(32);
+    project.setBounds(top.removeFromLeft(110));
     undo.setBounds(top.removeFromLeft(30).reduced(0, 1));
     redo.setBounds(top.removeFromLeft(30).reduced(0, 1));
     render.setBounds(top.removeFromRight(78));
@@ -356,13 +357,13 @@ void Workspace::resized() {
             roundToInt(area.getHeight() * splitRatio));
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
-    const int channels = mode == Mode::Mixer ? jmin((int) tracks.size(), mixerTracks) + 1 : 2;
-    mixer = timeline.removeFromRight(jmax(2, channels) * stripWidth);
+    mixer = timeline.removeFromRight(mode == Mode::Mixer ? getWidth() / 2 : compactWidth);
+    masterLane = timeline.removeFromBottom(spectra.count("master") ? 48 : 36);
     layoutTimeline();
     const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
     add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
-    add.setColour(TextButton::buttonColourId, tracks.empty() ? Palette::areaSelection : Palette::surface);
+    add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
     zoomOut.setBounds(left - 66, header + 1, 30, 28);
     zoomIn.setBounds(left - 34, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
@@ -381,7 +382,7 @@ void Workspace::resized() {
         recorder.setBounds(0, 0, 52, detail.getHeight());
         roll->setVisible(!showPad && !detail.isEmpty());
     }
-    expand.setVisible(!mixer.isEmpty() && tracks.size() > 1);
+    expand.setVisible(!mixer.isEmpty());
     expand.show(mode == Mode::Mixer ? Icon::Compact : Icon::Mixer);
     focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
     auto tools = rail.reduced(2, 3);
@@ -404,71 +405,82 @@ void Workspace::resized() {
         button->setBounds(tools.removeFromBottom(size));
         tools.removeFromBottom(2);
     }
-    previousStrip.setBounds(mixer.getRight() - 100, mixer.getY() + 1, 30, 28);
-    nextStrip.setBounds(mixer.getRight() - 70, mixer.getY() + 1, 30, 28);
-    expand.setBounds(mixer.getRight() - 34, mixer.getY() + 1, 30, 28);
+    expand.setBounds(mixer.getX() + 2, mixer.getY() + 1, 30, 28);
     layoutMixer();
     repaint();
 }
 
 void Workspace::paint(Graphics& g) {
-    g.fillAll(Palette::canvasBackground);
-    g.setColour(Palette::surface);
+    g.fillAll(palette.canvasBackground);
+    g.setColour(palette.surface);
     g.fillRect(0, 0, getWidth(), header);
+    paintBrand(g);
     const int steps = (int) (displayBeat * 4);
     const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
-    g.setColour(Palette::insetBackground);
+    g.setColour(palette.insetBackground);
     g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
-    g.setColour(Palette::master);
+    g.setColour(palette.master);
     g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
     g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);
     g.setFont(FontOptions(13.f));
-    g.setColour(Palette::text);
+    g.setColour(palette.text);
     g.drawText("4/4", tempo.getRight(), 0, 36, header, Justification::centred);
     if (g.clipRegionIntersects(timeline)) {
         paintTimeline(g);
     }
-    g.setColour(Palette::surface);
+    g.setColour(palette.surface);
     g.fillRect(rail);
+    if (g.clipRegionIntersects(masterLane)) {
+        paintMaster(g);
+    }
     if (g.clipRegionIntersects(mixer)) {
         paintMixer(g);
     }
 }
 
 void Workspace::paintOverChildren(Graphics& g) {
-    g.setColour(Palette::divider);
+    g.setColour(palette.divider);
     if (!detail.isEmpty()) {
         g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
     }
     if (!divider.isEmpty()) {
         g.fillRect(divider);
-        g.setColour(gesture == Gesture::Split || controlHover == divider ? Palette::text : Palette::strongBorder);
+        g.setColour(gesture == Gesture::Split || controlHover == divider ? palette.text : palette.strongBorder);
         g.fillRoundedRectangle(divider.withSizeKeepingCentre(44, 2).toFloat(), 1.f);
     }
     if (!mixer.isEmpty()) {
-        g.setColour(Palette::divider);
-        g.fillRect(mixer.getX() - 2, mixer.getY(), 3, mixer.getHeight());
-        g.setColour(Palette::border);
+        g.setColour(palette.border);
         g.fillRect(mixer.getX(), mixer.getY(), 1, mixer.getHeight());
+        for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
+            const int bottom = trackBounds(i).getBottom();
+            const int clipBottom = clipRow(i).getBottom();
+            if (clipBottom < bottom && clipBottom < masterLane.getY()) {
+                g.fillRect(0, clipBottom - 1, getWidth(), 1);
+            }
+            if (bottom < masterLane.getY()) {
+                g.fillRect(0, bottom - 1, getWidth(), 1);
+            }
+        }
+        g.fillRect(0, masterLane.getY() - 1, getWidth(), 1);
     }
     if (idleRoll.isVisible()) {
         const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
         const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);
-        g.setColour(Palette::insetBackground);
+        g.setColour(palette.insetBackground);
         g.fillRoundedRectangle(hint.toFloat(), 6.f);
-        g.setColour(Palette::text);
+        g.setColour(palette.text);
         g.setFont(FontOptions(15.f, Font::bold));
         g.drawText("Piano roll", hint.withHeight(34), Justification::centred);
-        g.setColour(Palette::mutedText.brighter(0.28f));
+        g.setColour(palette.mutedText.brighter(0.28f));
         g.setFont(FontOptions(13.f));
         g.drawText(tracks.empty() ? "Select a MIDI clip to edit its notes" : "Select a clip or double-click an empty lane",
                 hint.withTrimmedTop(28).withHeight(24), Justification::centred);
     }
     if (session.busy() || message.isNotEmpty()) {
         auto area = getLocalBounds().withSizeKeepingCentre(jmin(720, getWidth() - 60), 38).withY(header + 6);
-        g.setColour(Palette::raisedSurface);
+        g.setColour(palette.raisedSurface);
         g.fillRoundedRectangle(area.toFloat(), 5.f);
-        g.setColour(Palette::text);
+        g.setColour(palette.text);
         g.drawText(session.busy() ? "Loading plugins..." : message, area.reduced(8), Justification::centred);
     }
 }
@@ -523,19 +535,11 @@ void Workspace::updateTransport() {
         repaint(timeline);
     } else if (!timeline.isEmpty() && xAt(beat) != xAt(displayBeat)) {
         for (auto x : { xAt(displayBeat), xAt(beat) }) {
-            repaint(timeline.getIntersection({ x - 6, header, 13, timeline.getHeight() }));
+            repaint(timeline.getUnion(masterLane).getIntersection({ x - 6, header, 13, mixer.getHeight() }));
         }
     }
     displayBeat = beat;
-    // Audition and plugin tails can move meters while transport is stopped.
-    for (size_t i = 0; i < strips.size(); ++i) {
-        const auto id = strips[i].first["id"].toString();
-        const std::array<float, 2> peaks { audio.peak(id, 0), audio.peak(id, 1) };
-        if (meterPeaks[i] != peaks) {
-            meterPeaks[i] = peaks;
-            repaint(strips[i].second);
-        }
-    }
+    updateMixer();
 }
 
 }

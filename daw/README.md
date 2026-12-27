@@ -47,6 +47,8 @@ listPlugins ID). Poll inspectProject until loading is false and check errors.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
 normalized. For multiple edits send batch with a commands array.
+Use the optional zero-based insertIndex on addEffect or moveEffect to place
+an effect in a specific slot. Empty positions are saved with the project.
 
 The app prompts before discarding edits on New, Open or Quit.
 Scripted commands perform those actions immediately.
@@ -54,7 +56,10 @@ Scripted commands perform those actions immediately.
 ## Working in the app
 
 Run the binary without arguments for a blank arrangement. Click the project
-name for file commands and plugin scans. Drop a VST3 bundle to scan it.
+name for file commands and plugin scans. Under **Appearance**, choose **Fold**
+(dark, the default) or **Mesa** (light). Strata remembers this choice across
+projects. Piano roll colours follow pitch class, and notes show pitch labels
+when there is room. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
 Click the track or instrument name to select the track. Click ↗ beside
 Solo to open the instrument editor, or + in an empty slot to load one.
@@ -83,12 +88,19 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-The mixer sits beside the arrangement. Drag vertically on the stereo meter
-to adjust gain. Hold Shift for fine control or double-click to reset to 0 dB.
-Use + FX to add effects, including panning plugins. Existing projects retain
-their saved pan values. The mixer icon shows up to three channels beside
-the master. Use the arrows or scroll horizontally or vertically to see other
-channels. Shift-scroll to reach more inserts.
+Each track has five visible effect slots and a horizontal fader on its right.
+Drag the fader to change gain, hold Shift for fine control or double-click
+to reset to 0 dB. Use the + button or an empty slot to add an effect.
+Click an effect to bypass or enable it. Right-click to open its editor or
+remove it. When all five slots are occupied, the + becomes a menu for
+managing the chain. Click the chevrons beside **FX** to expand the mixer to half the
+window and see effect names. Drag an effect within its row to move it.
+Shift-scroll over the mixer to reach longer chains. Vertical scrolling keeps
+the strips aligned with their tracks.
+
+Automation rows show the controller value at the playhead. Hover over the
+automation lane to read the value at the pointer. The pinned master row has
+its own inserts, fader and spectrum button for the combined post-fader output.
 
 Click the vertical bars beside a track’s instrument button to show its live
 spectrum below the clips. The display follows post-fader stereo power and

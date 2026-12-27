@@ -189,13 +189,23 @@ std::vector<Tree> effectSlots(Tree track) {
     for (auto child : track) {
         if (child.hasType("effect")) {
             const int index = child.getProperty("insertIndex", -1);
-            if (index > (int) result.size() && index < track.getNumChildren() + 5) {
+            if (index > (int) result.size() && index < track.getNumChildren() + effectSlotCount) {
                 result.resize((size_t) index);
             }
             result.push_back(child);
         }
     }
     return result;
+}
+
+void reorderEffects(Span<Tree> slots, int source, int target) {
+    if (!slots[target].isValid()) {
+        std::swap(slots[source], slots[target]);
+    } else if (source < target) {
+        std::rotate(slots.begin() + source, slots.begin() + source + 1, slots.begin() + target + 1);
+    } else if (source > target) {
+        std::rotate(slots.begin() + target, slots.begin() + source, slots.begin() + source + 1);
+    }
 }
 
 static bool validTrack(Tree track) {

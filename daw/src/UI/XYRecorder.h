@@ -3,6 +3,7 @@
 #include "Commands/Session.h"
 #include "Project/AutomationLane.h"
 #include "UI/Icons.h"
+#include "UI/Palette.h"
 #include "Midi/MidiPatternMiniMap.h"
 
 namespace Daw {
@@ -14,6 +15,7 @@ class XYRecorder final : public juce::Component, private juce::Timer {
 public:
     explicit XYRecorder(Session& owner, juce::Image wash);
     ~XYRecorder() override;
+    void setTheme(const Theme&);
     void bind(Tree track, Tree selection);
     void toggleArm();
     void cancel();
@@ -50,6 +52,7 @@ private:
     juce::Point<float> puck(double time) const;
 
     Session& session;
+    Theme palette;
     const juce::Image texture;
     IconButton arm { Icon::Record };
     Tree project;

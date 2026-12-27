@@ -25,16 +25,11 @@ static String identity(const var& command, const Identifier& key) {
 static Result placeEffect(Tree track, Tree slot, int target, UndoManager& undo) {
     auto slots = effectSlots(track);
     const auto source = std::find(slots.begin(), slots.end(), slot) - slots.begin();
-    if (target < 0 || target >= jmax(5, (int) slots.size()) || source == (int) slots.size()) {
+    if (target < 0 || target >= jmax(effectSlotCount, (int) slots.size()) || source == (int) slots.size()) {
         return Result::fail("Invalid insert position");
     }
-    slots.resize(jmax(size_t(5), slots.size()));
-    if (slots[target].isValid()) {
-        slots.erase(slots.begin() + source);
-        slots.insert(slots.begin() + target, slot);
-    } else {
-        std::swap(slots[source], slots[target]);
-    }
+    slots.resize(jmax(size_t(effectSlotCount), slots.size()));
+    reorderEffects(slots, (int) source, target);
     int before = track.getNumChildren();
     for (int i = (int) slots.size() - 1; i >= 0; --i) {
         if (slots[i].isValid()) {

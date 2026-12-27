@@ -6,7 +6,7 @@ using namespace juce;
 using Control = Amaranth::PresetMidiControl;
 using Region = Amaranth::PresetMidiEditor::ControlRegion;
 
-void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
+void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
     const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(left));
     const auto it = previews.find(clip["id"]);
     if (visible.isEmpty() || bounds.getWidth() <= 2 || it == previews.end()) {
@@ -19,12 +19,16 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
         preview.automationImage = Image(Image::ARGB, visible.getWidth(), visible.getHeight(), true);
         preview.dirtyArea = preview.automationImage.getBounds();
     }
+    if (preview.automationTint != tint) {
+        preview.automationTint = tint;
+        preview.dirtyArea = preview.automationImage.getBounds();
+    }
     if (!preview.dirtyArea.isEmpty()) {
         preview.automationImage.clear(preview.dirtyArea);
         Graphics layer(preview.automationImage);
         layer.reduceClipRegion(preview.dirtyArea);
         preview.dirtyArea = {};
-        Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip));
+        Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip), tint);
     }
     g.drawImageAt(preview.automationImage, visible.getX(), visible.getY());
     const auto& take = recorder.preview();
@@ -36,7 +40,7 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
     const auto seconds = Range<double>::withStartAndLength(from, visible.getWidth() * perPixel);
     Graphics::ScopedSaveState clipTrace(g);
     g.reduceClipRegion(visible);
-    g.setColour(Palette::border);
+    g.setColour(palette.border);
     g.fillRect(visible.toFloat().withX((float) (bounds.getX() + take.front().timeSeconds / perPixel))
             .withRight((float) (bounds.getX() + take.back().timeSeconds / perPixel)));
     trace.paint(g, take, visible.toFloat(), seconds, false);
