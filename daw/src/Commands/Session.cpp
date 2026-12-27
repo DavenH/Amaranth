@@ -27,7 +27,9 @@ String Session::startDevice() {
         device->addAudioCallback(&player);
     }
     if (device->getCurrentAudioDevice()) {
-        return {};
+        // Retry a device-rate conversion after the user has released audio.
+        matchOutput();
+        return live->errors.contains(AudioAsset::memoryError) ? AudioAsset::memoryError : String();
     }
     AudioDeviceManager::AudioDeviceSetup setup;
     auto saved = outputPreferences.existsAsFile() ? parseXML(outputPreferences) : nullptr;
@@ -41,10 +43,15 @@ String Session::startDevice() {
     const auto name = device->getAudioDeviceSetup().outputDeviceName;
     displayDelayMs = saved && saved->getStringAttribute("audioOutputDeviceName") == name
             ? jlimit(-500, 500, saved->getIntAttribute("displayDelayMs")) : 0;
-    return error;
+    return error.isEmpty() && live->errors.contains(AudioAsset::memoryError) ? AudioAsset::memoryError : error;
 }
 
 String Session::configureOutput(const AudioDeviceManager::AudioDeviceSetup& setup, int delayMs) {
+    Prepared buffers;
+    if (setup.sampleRate > 0. && setup.sampleRate != live->sampleRate()
+            && !prepareAudio(root, setup.sampleRate, buffers)) {
+        return AudioAsset::memoryError;
+    }
     const auto previous = device->getAudioDeviceSetup();
     auto error = device->setAudioDeviceSetup(setup, true);
     if (error.isNotEmpty() || !device->getCurrentAudioDevice()) {
@@ -107,6 +114,15 @@ void Session::matchOutput() {
         size = outputBlock;
     }
     // The callback stays silent while plugins prepare, without holding the device lock.
+    Prepared buffers;
+    if (rate != live->sampleRate() && !prepareAudio(root, rate, buffers)) {
+        live->errors.addIfNotAlreadyThere(AudioAsset::memoryError);
+        if (changed) {
+            changed();
+        }
+        return;
+    }
+    live->errors.removeString(AudioAsset::memoryError);
     live->outputClock.reset(live->transportPass.load());
     live->prepareOutput(root, rate, size);
     const SpinLock::ScopedLockType guard(lock);
@@ -124,9 +140,42 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
     audition.mix(view, outputRate);
 }
 
-void Session::reload() {
+// Keep conversions alive until the new schedule owns them, including asynchronous plugin loads.
+bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes) {
+    auto prepare = [&](Tree track) {
+        if (!(bool) track["audio"]) {
+            return true;
+        }
+        for (auto clip : track) {
+            if (auto asset = AudioAsset::from(clip); asset && asset->rate != rate) {
+                auto audio = asset->atRate(rate);
+                if (!audio) {
+                    return false;
+                }
+                buffers.push_back(std::move(audio));
+            }
+        }
+        return true;
+    };
+    if (changes) {
+        for (const auto& [id, track] : changes->tracks) {
+            if (track.sequence && track.node.getParent() == project && !prepare(track.node)) {
+                return false;
+            }
+        }
+    } else {
+        for (auto track : project) {
+            if (!prepare(track)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void Session::reload(Prepared buffers) {
     pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
-    pending->load(root, catalog, [this] {
+    pending->load(root, catalog, [this, buffers = std::move(buffers)] {
         windows.clear();
         pending->setLowLatency(live->lowLatency());
         {
@@ -151,6 +200,7 @@ void Session::publish() {
 }
 
 var Session::apply(const var& command) {
+    Prepared buffers;
     ProjectChanges scope(root);
     const auto op = action(command);
     if (op == "undo" || op == "redo") {
@@ -163,8 +213,16 @@ var Session::apply(const var& command) {
         if (!(undo ? history.undo() : history.redo())) {
             throw String("No history");
         }
+        if (!prepareAudio(root, live->sampleRate(), buffers, topology ? nullptr : &scope)) {
+            if (undo) {
+                history.redo();
+            } else {
+                history.undo();
+            }
+            throw String(AudioAsset::memoryError);
+        }
         if (topology) {
-            reload();
+            reload(std::move(buffers));
         } else {
             live->refresh(root, &scope);
         }
@@ -175,6 +233,9 @@ var Session::apply(const var& command) {
         if (result.wasOk()) {
             result = scope.validate();
         }
+        if (result.wasOk() && !prepareAudio(root, live->sampleRate(), buffers, &scope)) {
+            result = Result::fail(AudioAsset::memoryError);
+        }
         if (result.failed()) {
             history.undoCurrentTransactionOnly();
             throw result.getErrorMessage();
@@ -182,7 +243,7 @@ var Session::apply(const var& command) {
         if (changes.topology) {
             history.setCurrentTransactionName("Routing");
             live->capture(root);
-            reload();
+            reload(std::move(buffers));
         } else {
             live->refresh(root, &scope);
         }
@@ -222,6 +283,10 @@ var Session::files(const var& command) {
             throw read.getErrorMessage();
         }
     }
+    Prepared buffers;
+    if (!prepareAudio(next, live->sampleRate(), buffers)) {
+        throw String(AudioAsset::memoryError);
+    }
     audition.stop();
     live->seek(0, false);
     root = next;
@@ -236,7 +301,7 @@ var Session::files(const var& command) {
     savedVersion = version + 1;
     mayHavePluginEdits = false;
     history.clearUndoHistory();
-    reload();
+    reload(std::move(buffers));
     publish();
     return object({ { "loading", busy() } });
 }
@@ -274,8 +339,11 @@ var Session::jobs(const var& command) {
         render->begin(catalog);
         return object({ { "jobId", job } });
     }
-    if (!render || command["jobId"].toString() != job) {
+    if (job.isEmpty() || command["jobId"].toString() != job) {
         throw String("Unknown job");
+    }
+    if (!render) {
+        return lastRender;
     }
     if (op == "cancelRender" && !render->finished()) {
         render->cancel();
@@ -284,6 +352,11 @@ var Session::jobs(const var& command) {
 }
 
 var Session::dispatch(const var& command) {
+    // Keep the report, release the offline graph and its sample buffers on the message thread.
+    if (render && render->finished()) {
+        lastRender = render->status();
+        render.reset();
+    }
     try {
         auto data = execute(command);
         return object({ { "ok", true }, { "revision", version }, { "data", data } });

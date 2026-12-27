@@ -56,6 +56,78 @@ struct AudioFixture {
     }
 };
 
+TEST_CASE_METHOD(AudioFixture, "Decoded audio is budgeted until the last playback reference goes away", "[daw][clips]") {
+    write(1, 44100);
+    auto budget = std::make_shared<AudioAsset::Budget>((44100 + 48000) * sizeof(float));
+    String failure;
+    auto asset = AudioAsset::read(source.getFile(), &failure, budget);
+    REQUIRE(asset);
+    REQUIRE(asset->atRate(44100.) == asset->samples);
+    auto prepared = asset->atRate(48000.);
+    REQUIRE(prepared);
+    REQUIRE(asset->atRate(48000.) == prepared);
+    REQUIRE_FALSE(asset->atRate(96000.));
+    REQUIRE_FALSE(AudioAsset::read(source.getFile(), &failure, budget));
+    REQUIRE(failure == AudioAsset::memoryError);
+    asset = nullptr;
+    auto second = AudioAsset::read(source.getFile(), nullptr, budget);
+    REQUIRE(second);
+    REQUIRE_FALSE(second->atRate(48000.));
+    prepared.reset();
+    REQUIRE(second->atRate(48000.));
+}
+
+TEST_CASE_METHOD(AudioFixture, "An over-budget playback conversion rolls back the entire import", "[daw][clips]") {
+    write(1, 44100);
+    auto budget = std::make_shared<AudioAsset::Budget>(44100 * sizeof(float));
+    auto asset = AudioAsset::read(source.getFile(), nullptr, budget);
+    REQUIRE(asset);
+    const auto version = session.revision();
+    Array<var> commands;
+    commands.add(object({ { "type", "addTrack" }, { "trackId", "audio" } }));
+    commands.add(object({ { "type", "createAudioClip" }, { "trackId", "audio" },
+            { "path", source.getFile().getFullPathName() }, { "preparedAudio", var(asset.get()) } }));
+    const auto result = session.dispatch(object({ { "type", "batch" }, { "commands", commands } }));
+    REQUIRE_FALSE((bool) result["ok"]);
+    REQUIRE(result["message"].toString() == AudioAsset::memoryError);
+    REQUIRE_FALSE(locate(session.project(), "audio").isValid());
+    REQUIRE(session.revision() == version);
+    REQUIRE_FALSE(session.busy());
+    add();
+    REQUIRE(play(0).getMagnitude(0, 64) > 0.f);
+}
+
+TEST_CASE_METHOD(AudioFixture, "A failed export leaves live audio intact and never writes a partial mix", "[daw][clips]") {
+    write(1);
+    auto budget = std::make_shared<AudioAsset::Budget>(48000 * sizeof(float));
+    auto asset = AudioAsset::read(source.getFile(), nullptr, budget);
+    REQUIRE(asset);
+    run(object({ { "type", "addTrack" }, { "trackId", "audio" } }));
+    run(object({ { "type", "createAudioClip" }, { "trackId", "audio" },
+            { "path", source.getFile().getFullPathName() }, { "preparedAudio", var(asset.get()) } }));
+    TemporaryFile output(".wav");
+    auto job = run(object({ { "type", "renderAudio" }, { "path", output.getFile().getFullPathName() },
+            { "sampleRate", 96000 } }));
+    const auto result = run(object({ { "type", "getRenderStatus" }, { "jobId", job["jobId"] } }));
+    REQUIRE(result["status"].toString() == "failed");
+    REQUIRE(result["error"].toString() == AudioAsset::memoryError);
+    REQUIRE_FALSE(output.getFile().exists());
+    REQUIRE(play(0).getMagnitude(0, 64) == 0.125f);
+}
+
+TEST_CASE_METHOD(AudioFixture, "A replaced recording cannot be inserted using its stale preview", "[daw][clips]") {
+    write(1);
+    auto asset = AudioAsset::read(source.getFile());
+    REQUIRE(asset);
+    REQUIRE(source.getFile().deleteFile());
+    write(2);
+    run(object({ { "type", "addTrack" }, { "trackId", "audio" } }));
+    const auto result = session.dispatch(object({ { "type", "createAudioClip" }, { "trackId", "audio" },
+            { "path", source.getFile().getFullPathName() }, { "preparedAudio", var(asset.get()) } }));
+    REQUIRE_FALSE((bool) result["ok"]);
+    REQUIRE(result["message"].toString().contains("Recording changed"));
+}
+
 TEST_CASE_METHOD(AudioFixture, "Sample audition stays independent of transport, project and export", "[daw][browser]") {
     write(1);
     auto asset = AudioAsset::read(source.getFile());
@@ -241,6 +313,9 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     REQUIRE(browser->keyPressed(KeyPress(KeyPress::downKey)));
     REQUIRE(results->getSelectedRow() == 1);
     waitForRows(2);
+    AudioAsset::Ptr preview;
+    REQUIRE(browser->withPreview(pack.kit.getChildFile("Kick 10.wav"), [&](AudioAsset::Ptr audio) { preview = audio; }));
+    REQUIRE(preview);
     auto now = Time::getCurrentTime();
     Point<float> point(1051.f, 150.f);
     MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
@@ -256,6 +331,7 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     view.itemDragMove(drop);
     view.itemDropped(drop);
     auto clip = locate(session.project(), session.selection());
+    REQUIRE(AudioAsset::from(clip) == preview);
     REQUIRE(clip["audioPath"].toString() == pack.kit.getChildFile("Kick 10.wav").getFullPathName());
     REQUIRE((double) clip["startBeat"] == 4.);
     REQUIRE((int) clip["offsetFrames"] == roundToInt(48000. * 110 / 438));
@@ -264,10 +340,16 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     REQUIRE_FALSE(clip.isAChildOf(session.project()));
     REQUIRE(results->keyPressed(KeyPress(KeyPress::returnKey)));
     clip = locate(session.project(), session.selection());
+    REQUIRE(AudioAsset::from(clip) == preview);
     REQUIRE((double) clip["startBeat"] == 0.);
     REQUIRE((int) clip["durationFrames"] == 24000);
     REQUIRE(browser->keyPressed(KeyPress(KeyPress::escapeKey)));
     REQUIRE_FALSE(browser->isVisible());
+    REQUIRE(view.keyPressed(KeyPress('B')));
+    AudioAsset::Ptr reopened;
+    REQUIRE(browser->withPreview(pack.kit.getChildFile("Kick 10.wav"), [&](AudioAsset::Ptr audio) { reopened = audio; }));
+    waitForRows(2);
+    REQUIRE(reopened == preview);
 }
 
 #if JUCE_USE_OGGVORBIS

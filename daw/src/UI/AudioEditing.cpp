@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/SampleBrowser.h"
 
 namespace Daw {
 
@@ -66,7 +67,16 @@ void Workspace::audioDrop(const File& file, int x, int y, Range<int> range) {
         command.getDynamicObject()->setProperty("durationFrames", range.getLength());
     }
     commands.add(command);
-    send(object({ { "type", "batch" }, { "commands", commands } }));
+    const auto batch = object({ { "type", "batch" }, { "commands", commands } });
+    if (browser && browser->withPreview(file, [this, command, batch, project = session.project()](AudioAsset::Ptr audio) {
+        if (session.project() == project) {
+            command.getDynamicObject()->setProperty("preparedAudio", var(audio.get()));
+            send(batch);
+        }
+    })) {
+        return;
+    }
+    send(batch);
 }
 
 }

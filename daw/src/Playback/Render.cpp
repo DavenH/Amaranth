@@ -1,4 +1,5 @@
 #include "Playback/Render.h"
+#include "Project/AudioAsset.h"
 #include "Array/ScopedAlloc.h"
 
 namespace Daw {
@@ -39,7 +40,10 @@ void Render::begin(Catalog& catalog) {
         }
     }
     engine->load(project, catalog, [this] {
-        if (cancelled || !startThread()) {
+        if (engine->errors.contains(AudioAsset::memoryError)) {
+            failure = AudioAsset::memoryError;
+            complete = true;
+        } else if (cancelled || !startThread()) {
             failure = "Render did not start";
             complete = true;
         }

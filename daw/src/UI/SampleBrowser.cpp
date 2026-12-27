@@ -98,10 +98,17 @@ void SampleBrowser::visibilityChanged() {
     if (isVisible()) {
         startTimerHz(50);
         updateProject();
+        if (selected != File() && !decoded) {
+            load();
+            updateButtons();
+        }
     } else {
         stopTimer();
         playResult = false;
+        pendingInsert = {};
         stop();
+        decoded.reset();
+        preview.setSource({});
     }
 }
 
@@ -189,6 +196,7 @@ void SampleBrowser::select(int row, bool audition) {
         return;
     }
     stop();
+    pendingInsert = {};
     selected = file;
     anchor = -1;
     lastCursor = -1;
@@ -207,19 +215,29 @@ void SampleBrowser::select(int row, bool audition) {
 }
 
 void SampleBrowser::load(AudioAsset::Ptr existing) {
+    error.clear();
     published = false;
     decoded = std::make_shared<Decode>();
     decoded->rate = session.audio().sampleRate();
+    if (!existing && library.inProject(selected)) {
+        existing = AudioAsset::inProject(session.project(), selected);
+    }
     decoder.addJob([file = selected, existing, work = std::weak_ptr<Decode>(decoded)] {
         if (work.expired()) {
             return;
         }
-        auto asset = existing ? existing : AudioAsset::read(file);
+        String failure;
+        auto asset = existing && existing->matches(file) ? existing : AudioAsset::read(file, &failure);
         if (auto target = work.lock()) {
             if (asset) {
                 target->output = asset->atRate(target->rate);
-                target->source = asset;
+                if (target->output) {
+                    target->source = asset;
+                } else {
+                    failure = AudioAsset::memoryError;
+                }
             }
+            target->error = failure;
             target->ready = true;
         }
     });
@@ -227,6 +245,18 @@ void SampleBrowser::load(AudioAsset::Ptr existing) {
 
 AudioAsset::Ptr SampleBrowser::source() const {
     return decoded && published ? decoded->source : nullptr;
+}
+
+bool SampleBrowser::withPreview(const File& file, std::function<void(AudioAsset::Ptr)> apply) {
+    if (!isVisible() || file != selected || !decoded) {
+        return false;
+    }
+    if (!published) {
+        pendingInsert = std::move(apply);
+    } else if (auto asset = source()) {
+        apply(asset);
+    }
+    return true;
 }
 
 void SampleBrowser::updateScan() {
@@ -263,13 +293,20 @@ void SampleBrowser::timerCallback() {
     if (decoded && decoded->ready && !published) {
         published = true;
         if (auto asset = source()) {
+            if (region.getEnd() > asset->samples->getNumSamples()) {
+                region = {};
+            }
             preview.setSource(asset);
-            if (pendingFrame >= 0) {
+            if (pendingInsert) {
+                auto apply = std::exchange(pendingInsert, {});
+                apply(asset);
+            } else if (pendingFrame >= 0) {
                 play(pendingFrame);
             }
         } else {
             pendingFrame = -1;
-            error = "Cannot read this recording";
+            pendingInsert = {};
+            error = decoded->error.isNotEmpty() ? decoded->error : "Cannot read this recording";
         }
         updateButtons();
         repaint(inspector);

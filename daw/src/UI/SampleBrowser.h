@@ -26,6 +26,7 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void stop();
+    bool withPreview(const juce::File&, std::function<void(AudioAsset::Ptr)> apply);
     std::function<void(const juce::File&, juce::Range<int>)> insert;
     std::function<void()> close;
 
@@ -47,6 +48,7 @@ private:
     struct Decode {
         std::atomic<bool> ready { false };
         AudioAsset::Ptr source;
+        juce::String error;
         std::shared_ptr<const AudioAsset::Samples> output;
         double rate = 0.;
     };
@@ -93,6 +95,7 @@ private:
     int lastCursor = -1;
     bool filtering = false;
     bool playResult = false;
+    std::function<void(AudioAsset::Ptr)> pendingInsert;
     bool cancelled = false;
     int scanned = 0;
     int pendingFrame = -1;

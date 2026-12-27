@@ -20,7 +20,7 @@ int64 AudioClips::index(std::vector<Span>& spans, int begin, int end) {
     return span.latest;
 }
 
-void AudioClips::schedule(Tree track, double tempo, double rate, SpinLock& lock) {
+bool AudioClips::schedule(Tree track, double tempo, double rate, SpinLock& lock) {
     std::vector<Span> prepared;
     for (auto clip : track) {
         auto asset = AudioAsset::from(clip);
@@ -28,6 +28,9 @@ void AudioClips::schedule(Tree track, double tempo, double rate, SpinLock& lock)
             continue;
         }
         auto audio = asset->atRate(rate);
+        if (!audio) {
+            return false;
+        }
         const double ratio = rate / asset->rate;
         // Quantise both boundaries against the same timeline so a cut never
         // adds a silent frame or sums two frames at a fractional sample rate.
@@ -44,6 +47,7 @@ void AudioClips::schedule(Tree track, double tempo, double rate, SpinLock& lock)
     index(prepared, 0, (int) prepared.size());
     const SpinLock::ScopedLockType guard(lock);
     clips.swap(prepared);
+    return true;
 }
 
 void AudioClips::processBlock(AudioBuffer<float>& output, MidiBuffer&) {

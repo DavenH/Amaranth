@@ -197,7 +197,12 @@ void ClipEditor::audition() {
     }
     const double hz = session.audio().sampleRate();
     const double ratio = hz / rate;
-    session.audition.start(asset->atRate(hz), hz,
+    const auto audio = asset->atRate(hz);
+    if (!audio) {
+        notice(AudioAsset::memoryError);
+        return;
+    }
+    session.audition.start(audio, hz,
             { roundToInt(window.getStart() * ratio), roundToInt(window.getEnd() * ratio) }, (float) knob.getValue());
     listen.show(Icon::Stop);
     startTimerHz(50);

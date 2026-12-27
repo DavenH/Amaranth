@@ -24,6 +24,7 @@ public:
     bool paused() const { return cursor != nullptr; }
     int found() const;
     bool updateProject(Tree project);
+    bool inProject(const juce::File& file) const { return projectFiles.count(file) > 0; }
     void favorite(const juce::File& file);
     bool starred(const juce::File& file) const { return stars.count(file) > 0; }
     bool updateFormats(int first, int count);

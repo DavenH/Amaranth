@@ -137,6 +137,13 @@ and incompatible file geometry yield silent clips. Restore the file and reopen
 the project to recover playback. Import loads mono or stereo files into memory
 at 8–192 kHz, up to 10 minutes and 32 million samples per channel.
 
+Decoded recordings and their playback-rate copies share a 1 GiB limit across
+Strata. Inserting a browser preview reuses its audio. Marking a short range
+still loads the full recording. Undo history, previews and renders can keep
+audio in memory. If the limit is reached, close the browser or use a shorter
+source. When switching large projects, save your work and start a blank project
+first to release the current project and its undo history.
+
 ## Working in the app
 
 Run the binary without arguments for a blank arrangement. Click the project

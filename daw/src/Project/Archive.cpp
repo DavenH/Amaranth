@@ -158,7 +158,9 @@ Result readProject(const File& file, Tree& project) {
     if (auto migrated = validate(root); migrated.failed()) {
         return migrated;
     }
-    AudioAsset::restore(root);
+    if (auto restored = AudioAsset::restore(root); restored.failed()) {
+        return restored;
+    }
     project = root;
     return Result::ok();
 }

@@ -22,15 +22,30 @@ public:
     static bool accepts(const juce::File& file);
     static juce::String formatName(const juce::File& file);
     static Ptr from(Tree clip);
-    static Ptr read(const juce::File& file);
-    static void restore(Tree project);
+    static Ptr inProject(Tree project, const juce::File& file);
+
+    struct Budget {
+        explicit Budget(juce::int64 bytes) : remaining(bytes) {}
+        std::atomic<juce::int64> remaining;
+    };
+
+    static constexpr auto memoryError = "Decoded audio limit reached. Close the preview or use a shorter recording.";
+    static Ptr read(const juce::File& file, juce::String* failure = nullptr, std::shared_ptr<Budget> budget = {});
+    static juce::Result restore(Tree project);
+    bool matches(const juce::File& file) const;
     std::shared_ptr<const Samples> atRate(double hz);
 
     double rate = 0;
-    std::shared_ptr<Samples> samples = std::make_shared<Samples>();
+    std::shared_ptr<Samples> samples;
     const juce::Uuid id;
 
 private:
+    std::shared_ptr<Samples> allocate(int channels, int frames) const;
+    std::shared_ptr<Budget> budget;
+    juce::File path;
+    juce::Time modified;
+    juce::int64 bytes = 0;
+    juce::CriticalSection cacheLock;
     std::map<double, std::weak_ptr<const Samples>> converted;
 };
 

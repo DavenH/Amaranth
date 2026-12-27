@@ -41,7 +41,9 @@ private:
     juce::var files(const juce::var& command);
     juce::var jobs(const juce::var& command);
     juce::var inspect(const juce::var& command);
-    void reload();
+    using Prepared = std::vector<std::shared_ptr<const AudioAsset::Samples>>;
+    static bool prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes = nullptr);
+    void reload(Prepared buffers);
     void matchOutput();
     void publish();
     void prepareToPlay(int size, double rate) override;
@@ -55,6 +57,7 @@ private:
     bool mayHavePluginEdits = false;
     juce::String selected;
     juce::String job;
+    juce::var lastRender;
     juce::String scanStatus;
     juce::String scanError;
     juce::String scanId;

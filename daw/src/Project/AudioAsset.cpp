@@ -8,6 +8,15 @@ AudioAsset::Ptr AudioAsset::from(Tree clip) {
     return dynamic_cast<AudioAsset*>(clip["decodedAudio"].getObject());
 }
 
+AudioAsset::Ptr AudioAsset::inProject(Tree project, const File& file) {
+    for (auto track : project) {
+        if (auto source = from(track.getChildWithProperty("audioPath", file.getFullPathName()))) {
+            return source;
+        }
+    }
+    return {};
+}
+
 bool AudioAsset::accepts(const File& file) {
     static const WildcardFileFilter audio(extensions, {}, {});
     return audio.isFileSuitable(file);
@@ -38,7 +47,29 @@ String AudioAsset::formatName(const File& file) {
     return "Unknown";
 }
 
-AudioAsset::Ptr AudioAsset::read(const File& file) {
+std::shared_ptr<AudioAsset::Samples> AudioAsset::allocate(int channels, int frames) const {
+    const int64 size = (int64) channels * frames * sizeof(float);
+    // The schedule or cue can outlive the asset that prepared its buffer.
+    auto data = std::shared_ptr<Samples>(new Samples(), [pool = budget, size](Samples* buffer) {
+        delete buffer;
+        pool->remaining += size;
+    });
+    if (budget->remaining.fetch_sub(size) < size) {
+        return {};
+    }
+    data->setSize(channels, frames);
+    return data;
+}
+
+bool AudioAsset::matches(const File& file) const {
+    return file == path && bytes == file.getSize() && modified == file.getLastModificationTime();
+}
+
+AudioAsset::Ptr AudioAsset::read(const File& file, String* failure, std::shared_ptr<Budget> pool) {
+    static const auto sharedBudget = std::make_shared<Budget>(1024LL * 1024 * 1024);
+    if (failure) {
+        failure->clear();
+    }
     const auto reader = openReader(file);
     if (!reader || reader->numChannels < 1 || reader->numChannels > 2
             || !(reader->sampleRate >= 8000 && reader->sampleRate <= 192000)
@@ -48,7 +79,17 @@ AudioAsset::Ptr AudioAsset::read(const File& file) {
     }
     Ptr asset = new AudioAsset();
     asset->rate = reader->sampleRate;
-    asset->samples->setSize((int) reader->numChannels, (int) reader->lengthInSamples);
+    asset->path = file;
+    asset->bytes = file.getSize();
+    asset->modified = file.getLastModificationTime();
+    asset->budget = pool ? std::move(pool) : sharedBudget;
+    asset->samples = asset->allocate((int) reader->numChannels, (int) reader->lengthInSamples);
+    if (!asset->samples) {
+        if (failure) {
+            *failure = memoryError;
+        }
+        return {};
+    }
     if (!reader->read(asset->samples.get(), 0, asset->samples->getNumSamples(), 0, true, true)) {
         return {};
     }
@@ -60,17 +101,21 @@ AudioAsset::Ptr AudioAsset::read(const File& file) {
     return asset;
 }
 
-// Prepare on the asset owner thread before publication. Schedules retain the prepared rate for as long as it is audible.
+// Preview and schedule preparation may share the same immutable recording.
 std::shared_ptr<const AudioAsset::Samples> AudioAsset::atRate(double hz) {
     if (hz == rate) {
         return samples;
     }
+    const ScopedLock guard(cacheLock);
     if (auto ready = converted[hz].lock()) {
         return ready;
     }
     const int channels = samples->getNumChannels();
     const int frames = jmax(1, roundToInt(samples->getNumSamples() * hz / rate));
-    auto output = std::make_shared<Samples>(channels, frames);
+    auto output = allocate(channels, frames);
+    if (!output) {
+        return {};
+    }
     MemoryAudioSource input(*samples, false);
     ResamplingAudioSource resampler(&input, false, channels);
     resampler.setResamplingRatio(rate / hz);
@@ -83,7 +128,7 @@ std::shared_ptr<const AudioAsset::Samples> AudioAsset::atRate(double hz) {
     return output;
 }
 
-void AudioAsset::restore(Tree project) {
+Result AudioAsset::restore(Tree project) {
     std::map<String, Ptr> sources;
     for (auto track : project) {
         for (auto clip : track) {
@@ -93,7 +138,11 @@ void AudioAsset::restore(Tree project) {
             const String path = clip["audioPath"];
             auto [it, fresh] = sources.try_emplace(path);
             if (fresh) {
-                it->second = read(File(path));
+                String failure;
+                it->second = read(File(path), &failure);
+                if (failure.isNotEmpty()) {
+                    return Result::fail(failure);
+                }
             }
             auto asset = it->second;
             if (asset && asset->rate == (double) clip["sourceRate"]
@@ -103,6 +152,7 @@ void AudioAsset::restore(Tree project) {
             }
         }
     }
+    return Result::ok();
 }
 
 void mixSamples(AudioAsset::Samples& output, int destination, const AudioAsset::Samples& input,
@@ -131,16 +181,23 @@ Result importAudio(Tree track, Tree clip, const var& cmd, UndoManager& undo) {
         return Result::fail("Expected a track and absolute audio path");
     }
     const File file(path);
-    AudioAsset::Ptr source;
-    for (auto lane : track.getParent()) {
-        auto existing = lane.getChildWithProperty("audioPath", file.getFullPathName());
-        source = AudioAsset::from(existing);
-        if (source) {
-            break;
-        }
+    auto source = AudioAsset::inProject(track.getParent(), file);
+    auto* preview = dynamic_cast<AudioAsset*>(cmd["preparedAudio"].getObject());
+    if (preview && !preview->matches(file)) {
+        return Result::fail("Recording changed. Refresh the sample browser.");
+    }
+    if (preview && source && source.get() != preview && !source->matches(file)) {
+        return Result::fail("Recording changed. Reopen the project to reload it.");
     }
     if (!source) {
-        source = AudioAsset::read(file);
+        source = preview;
+    }
+    if (!source) {
+        String failure;
+        source = AudioAsset::read(file, &failure);
+        if (failure.isNotEmpty()) {
+            return Result::fail(failure);
+        }
     }
     if (!source) {
         return Result::fail("Use mono or stereo audio at 8 to 192 kHz, up to 10 min and 32 million smp");

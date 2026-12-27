@@ -378,23 +378,52 @@ display presentation. Footprint is the process delta 100 ms after results,
 including the initial preview. Folder size mainly affected filtering and
 publication. Median browser snapshot time stayed below 2 ms at 1×.
 
-The index has no file or byte budget. The format cache grows with the rows
-visited. Closing the panel retains the library and selected recording.
-Prefer cancellable scans and an asynchronous filter with stale-result
-suppression. Show progress and offer a narrower folder for very large trees.
-A limit on matching files alone cannot bound a walk across unrelated files.
+At baseline, the scanner indexed all matches with no limit, and closing
+the panel retained the library and selected recording. The format cache
+grew with the rows visited.
 
 A separate warm import probe held a decoded preview and its conversion
 while inserting 480 samples into an existing audio track. Stereo 44.1 kHz
 PCM at 48 kHz output took 0.7 ms for one second, 31 ms for one minute and
 312 ms for ten minutes on first insert. The ten-minute preview and inserted
 recording together added 844 MiB. Inserting the same source again took
-under 0.2 ms. The loader rejected 601 seconds. Reusing prepared preview data
-would avoid duplicate memory and work. Longer sources still benefit from
-bounded reads and asynchronous import.
+under 0.2 ms. The loader rejected 601 seconds.
 
 The paced audio thread ran Engine::process on 128 samples at 48 kHz.
 Across library sizes the slowest measured block took 1.16 ms, within
 the 2.67 ms period. This measures processing time only. It excludes
 device I/O and wakeup delays. See ui-bugs.md for the five-second delay
 during workspace destruction with an unfinished scan.
+
+### Paged browser and preview reuse
+
+The same Release probe now keeps the UI free while a worker filters the
+index. Each new search supersedes any pending one. The first timings below
+were taken with paged scanning and asynchronous search. Search p95 measures
+the input handler. Results p95 includes the wait for publication on the
+browser timer, excluding final display presentation.
+
+| Files | First page | Search p95 | Results p95 | Added footprint after all pages |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,371 | 0.22 s | 0.62 ms | 22 ms | 5 MiB |
+| 10,000 | 0.61 s | 0.72 ms | 18 ms | 5 MiB |
+| 50,000 | 2.91 s | 0.42 ms | 30 ms | 24 MiB |
+| 100,000 | 5.73 s | 0.31 ms | 42 ms | 48 MiB |
+| 250,000 | 5.85 s | 0.36 ms | 69 ms | 131 MiB |
+
+At 250,000 matches, Continue added 100,000 files in 5.62 seconds and the
+last 50,000 in 2.84 seconds. Refresh returned in 0.02 ms. Destruction
+100 ms into a scan took 12–13 ms. A repeat with concurrent compilation
+took 9.19 seconds to the first page, 0.78 ms p95 for input and 122 ms p95
+to results. Its slowest measured audio block took 2.47 ms.
+
+A page bounds matching entries per request. Explicit continuations grow
+the index, and a sparse tree may require walking many unrelated entries.
+Cancellation checks between entries cannot interrupt a stalled filesystem
+call. These local measurements give no upper bound on remote storage.
+
+With a synthetic ten-minute stereo WAV, the browser's Return action inserted
+a 480-sample selection into an existing track in 0.18–0.20 ms. The probe
+verified shared recording identity. The browser and clip added about 425 MiB
+together. The initial decode and conversion still cover the entire source
+on a worker. Direct imports and opening projects can still block the UI.

@@ -293,7 +293,9 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
             }
         }
         if (reschedule && audioSources.count(id)) {
-            audioSources.at(id)->schedule(track, tempo, rate, lock);
+            if (!audioSources.at(id)->schedule(track, tempo, rate, lock)) {
+                errors.addIfNotAlreadyThere(AudioAsset::memoryError);
+            }
         }
         if (reschedule && sources.count(id)) {
             auto& source = *sources.at(id);

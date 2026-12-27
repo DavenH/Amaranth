@@ -36,9 +36,11 @@ rendering at different block sizes. The Release app opened a four-track
 project referencing installed FL Studio 2026 recordings. Observed advancing
 transport and nonzero channel meters with master muted.
 
-Import and device-rate preparation run synchronously outside the callback.
+Browser decoding and rate conversion run on a worker. Direct file imports,
+project loading and device changes can still prepare audio synchronously
+outside the audio callback.
 Files must fit in memory, with a per-file limit of 10 minutes and 32 million
-frames. The manifest records paths and geometry, so moving a recording
+samples per channel. The manifest records paths and geometry, so moving a recording
 requires restoring its path. A replacement with identical geometry is
 accepted. See strata-performance.md for the interaction probe.
 
@@ -115,3 +117,10 @@ decoded and resampled buffers together, counting each allocation once while
 it is live. Check errors before publishing new audio and preserve existing
 playback. Verify sharing, limits, release and recovery with small budgets,
 then repeat the Release folder and long-source probes.
+
+The shared limit is 1 GiB of float sample data for original and converted
+buffers. Each allocation returns its bytes on final release. A pending edit
+or project load holds rate conversions through schedule publication, including
+asynchronous plugin loads. An over-budget edit rolls back and an over-budget
+render fails before writing. Old and new projects can overlap during load.
+The limit excludes the library index, waveform caches and plugin allocations.

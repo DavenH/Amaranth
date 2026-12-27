@@ -8,7 +8,7 @@ namespace Daw {
 class AudioClips final : public InternalNode {
 public:
     explicit AudioClips(const Timeline& timeline);
-    void schedule(Tree track, double tempo, double rate, juce::SpinLock& lock);
+    bool schedule(Tree track, double tempo, double rate, juce::SpinLock& lock);
     void processBlock(juce::AudioBuffer<float>& output, juce::MidiBuffer&) override;
 
 private:
