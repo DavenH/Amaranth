@@ -8,6 +8,7 @@ struct ReverbKernelConfiguration {
     float roomSize { 0.2f };
     float damping { 0.35f };
     float highPass { 0.05f };
+    bool naturalDecay { true };
 };
 
 void buildReverbKernel(

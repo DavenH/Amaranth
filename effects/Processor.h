@@ -20,6 +20,8 @@ struct Control {
 struct Plot {
     Graphics& g;
     Rectangle<float> area;
+    Rectangle<float> bounds;
+    void grid(int columns, int rows, int majorX, int majorY) const;
     Colour accent(float level) const;
     void trace(Path line, float baseline) const;
     void label(String text, float x, float y) const;
@@ -47,7 +49,9 @@ public:
     bool hasEditor() const override { return true; }
 
     virtual int revision() const { return 0; }
-    virtual void draw(const Plot&) = 0;
+    virtual void draw(const Plot&) {}
+    virtual std::unique_ptr<Component> createOverlay() { return {}; }
+    virtual int plotHeight() const { return 186; }
     const String description;
     const int columns;
     const std::vector<Control> controls;
@@ -55,6 +59,8 @@ public:
     std::atomic<float> peak {};
 
 protected:
+    virtual void appendState(ValueTree&) const {}
+    virtual void restoreState(ValueTree&) {}
     virtual void process(AudioBuffer<float>&) = 0;
     float value(int index) const { return parameters[index]->load(); }
 

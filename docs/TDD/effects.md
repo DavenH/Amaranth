@@ -9,9 +9,9 @@ them to JUCE convolution, and preserve the old response during replacement.
 Use three phase-compensated Linkwitz-Riley bands followed by linked sample
 peak limiting. Keep product parameters and plots outside graph and host code.
 
-Use Fold's dark slate surface and compact horizontal tracks with ivory reading
-marks. Sample Burnt Alum for response data. At 680 px width use 20 px margins,
-a dominant response view, aligned columns of 52 px rows and editable values.
+Use Cycle 2 property controls and Burnt Alum for response data. At 680 px
+width use 18 px margins, a dominant response view, aligned columns of 50 px
+rows and editable values.
 Use a 300 px relative drag, Shift for fine movement, arrows and numeric entry
 for values finer than one pixel. Restore state through host parameters.
 
@@ -29,3 +29,34 @@ coordinates and checks host parameter movement, endpoints and keyboard steps.
 See effects/README.md for the build and usage. Cycle retains first-order
 shelves and its original band mapping. The insert opts into second-order
 shelves and centred Q. The delay uses milliseconds and four spin positions.
+
+## Shared controls and editable impulses
+
+Implemented. Move the dependency-free Cycle 2 property rows, slider painters
+and metrics into lib. Keep the mesh lock adapter in Cycle 2. Replace the
+plugin fader implementation with these controls and host attachments. Use
+18 px side insets, a 44 px header and 50 px compact rows. Align three
+maximizer plots with their control columns. Put labels and gain reduction
+inside each plot. Use subdued subdivisions and stronger scale intervals.
+
+Reuse Strata's StreamingStft, WaveformHistory and SpectrumHistory on the
+kernel worker with padded edges. Reuse ControlBend evaluation, path, grip
+and segment gestures for editable amplitude over the same time rectangle.
+Retain host IDs and load pre-curve presets with Cycle decay and linear trim. Store
+added points and bends with the plugin state. Never analyze or allocate on
+the audio callback. Check quiet edits, state restore, both views, graph
+geometry, host processing and existing Cycle and Strata tests.
+
+Log mode replaces Cycle's built-in decay while preserving its room onset and
+frequency-dependent damping. Interpolate the curve in decibels and exponentiate
+the gain buffer before applying it to both channels. Linear mode interpolates
+amplitude. A 0 to −40 dB line reaches 0.1 gain at midpoint in Log and 0.505
+in Linear. ReverbEditorTest covers these values and both images, repeated
+point edits, bends and state recall. The worker can replace a pending impulse
+while playback is stopped. The callback takes the latest one at a block boundary.
+
+On macOS both the old and new Strata projects reopened. The chain rendered
+at both rates without clipping or non-finite output. The wider test filter
+also matched two existing failures confirmed on 4cfc04cf. The offline capture
+test needs the absent spectral-reference.cyclegraph fixture, and the canvas
+automation test cannot find expanded:mesh.panel3D.

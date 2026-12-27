@@ -22,7 +22,8 @@ bool reverbKernelParametersEqual(
         const CycleDsp::ReverbKernelConfiguration& second) {
     return first.roomSize == second.roomSize
             && first.damping == second.damping
-            && first.highPass == second.highPass;
+            && first.highPass == second.highPass
+            && first.naturalDecay == second.naturalDecay;
 }
 
 }

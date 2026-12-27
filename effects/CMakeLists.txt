@@ -23,6 +23,7 @@ function(add_effect target code category)
         PUBLIC juce::juce_recommended_config_flags)
     target_include_directories(${target} PRIVATE "${core}")
     target_sources(${target} PRIVATE Processor.cpp Editor.cpp ${target}.cpp
+        ${core}/UI/Properties/PropertyControls.cpp ${core}/UI/Properties/PropertyControlLookAndFeel.cpp
         ${core}/Binary/Gradients.cpp ${core}/Array/VecOps.cpp ${core}/Array/ScopedAlloc.cpp ${ARGN})
     if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
         target_sources(${target} PRIVATE ${core}/Array/BufferMac.cpp)
@@ -35,14 +36,23 @@ function(add_effect target code category)
 endfunction()
 
 add_effect(Delay AmDl Delay ${core}/Audio/CycleDsp/CycleDelay.cpp)
-add_effect(Reverb AmRv Reverb ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp)
+add_effect(Reverb AmRv Reverb TailEditor.cpp TailEnvelope.cpp
+    ${core}/UI/Properties/PropertySegmentedSelector.cpp ${core}/UI/SignalPreview.cpp
+    ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp
+    ${core}/Midi/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
+    ${core}/UI/SpectrumHistory.cpp)
 add_effect(Maximizer AmMx Dynamics ${core}/Audio/CycleDsp/LinkedCompressor.cpp
     ${core}/UI/CompressorTransfer.cpp)
 add_effect(Equalizer AmEq EQ ${core}/Audio/CycleDsp/EqualizerCore.cpp
     ${core}/Audio/Filters/Biquad.cpp ${core}/Audio/Filters/Butterworth.cpp
     ${core}/Audio/Filters/Cascade.cpp ${core}/Audio/Filters/PoleFilter.cpp)
 
-add_executable(EffectEditorTest EXCLUDE_FROM_ALL tests/EditorTest.cpp)
-target_link_libraries(EffectEditorTest PRIVATE Delay)
-target_include_directories(EffectEditorTest PRIVATE $<TARGET_PROPERTY:Delay,INCLUDE_DIRECTORIES>)
-target_compile_definitions(EffectEditorTest PRIVATE $<TARGET_PROPERTY:Delay,COMPILE_DEFINITIONS>)
+function(add_editor_test name source effect)
+    add_executable(${name} EXCLUDE_FROM_ALL tests/${source}.cpp)
+    target_link_libraries(${name} PRIVATE ${effect})
+    target_include_directories(${name} PRIVATE $<TARGET_PROPERTY:${effect},INCLUDE_DIRECTORIES>)
+    target_compile_definitions(${name} PRIVATE $<TARGET_PROPERTY:${effect},COMPILE_DEFINITIONS>)
+endfunction()
+
+add_editor_test(EffectEditorTest EditorTest Delay)
+add_editor_test(ReverbEditorTest TailTest Reverb)

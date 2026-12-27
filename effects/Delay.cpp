@@ -45,6 +45,7 @@ public:
     void draw(const Plot& plot) override {
         auto& g = plot.g;
         const auto a = plot.area;
+        plot.grid(32, 16, 4, 4);
         const float centre = a.getCentreY();
         const float step = a.getWidth() / 8;
         const float height = a.getHeight() / 2;
@@ -54,8 +55,6 @@ public:
         for (int i = 0; i <= 8; ++i) {
             const float x = a.getX() + step * i;
             const float amplitude = i == 0 ? 1.f : level;
-            g.setColour(Colour(0xff24313e));
-            g.drawVerticalLine((int) x, a.getY(), a.getBottom());
             g.setColour(plot.accent(amplitude));
             const float spin = value(2) * 0.01f;
             const int index = i == 0 ? 0 : (i - 1) % 4;

@@ -135,34 +135,41 @@ public:
 
     void draw(const Plot& plot) override {
         auto& g = plot.g;
+        constexpr const char* names[] = { "Low", "Mid", "High" };
+        const float stride = (plot.bounds.getWidth() + 16) / 3;
         for (int i = 0; i < 3; ++i) {
-            const float x = 50 + i * 220;
-            const float y = plot.area.getBottom();
-            const float width = 140;
-            const float height = plot.area.getHeight() - 10;
-            g.setColour(Colour(0xff34404c));
-            for (int k = 0; k <= 4; ++k) {
-                g.drawVerticalLine((int) (x + k * width / 4), y - height, y);
-                g.drawHorizontalLine((int) (y - k * height / 4), x, x + width);
-            }
-            g.drawLine(x, y, x + width, y - height);
-            {
-                const Amaranth::CompressorTransfer curve {
-                    { x, y - height, width, height }, value(i), value(i + 3), value(i + 6)
-                };
-                Graphics::ScopedSaveState save(g);
-                g.reduceClipRegion(curve.bounds.expanded(1).toNearestInt());
-                plot.trace(curve.response(), y);
-            }
+            const auto cell = plot.bounds.withWidth(stride - 16).translated(i * stride, 0);
+            const auto area = cell.reduced(1).withTrimmedRight(5);
+            const Plot band { g, area, cell };
+            band.grid(20, 20, 4, 4);
+            drawBand(band, i);
+            g.setFont(FontOptions(16.f, Font::bold));
+            g.setColour(Colour(0xffe2e8ef));
+            g.drawText(names[i], cell.reduced(10, 8), Justification::topLeft);
             const float reduction = reductions[i].load() * 0.1f;
-            g.setColour(plot.accent(0.8f));
-            g.fillRect(x + width + 8, y - height, 5.f, height * jmin(1.f, reduction / 30));
-            plot.label(StringArray { "Low", "Mid", "High" }[i], x + 20, y + 17);
-            plot.label(String(0.f - reduction, 1) + " dB", x + 115, y + 17);
+            g.setColour(plot.accent(0.9f));
+            g.setFont(FontOptions(13.f));
+            g.drawText(String(0.f - reduction, 1) + " dB", cell.reduced(10, 8).withTrimmedTop(20),
+                    Justification::topLeft);
+            g.fillRect(cell.withLeft(area.getRight() + 1).withHeight(area.getHeight() * jmin(1.f, reduction / 30)));
         }
     }
 
 private:
+    void drawBand(const Plot& band, int index) const {
+        const Amaranth::CompressorTransfer curve {
+            band.area, value(index), value(index + 3), value(index + 6)
+        };
+        auto& g = band.g;
+        Graphics::ScopedSaveState save(g);
+        g.reduceClipRegion(band.area.toNearestInt());
+        g.setColour(Colour(0xff566272));
+        g.drawLine({ band.area.getBottomLeft(), band.area.getTopRight() });
+        band.trace(curve.response(), band.area.getBottom());
+        g.setColour(band.accent(0.92f));
+        g.fillEllipse(Rectangle<float>(6, 6).withCentre(curve.knee()));
+    }
+
     void split(const AudioBuffer<float>& audio) {
         crossovers[0].setCutoffFrequency(value(12));
         const float upper = jmin(value(13), (float) getSampleRate() * 0.45f);

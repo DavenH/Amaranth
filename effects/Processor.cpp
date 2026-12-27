@@ -45,13 +45,17 @@ void Processor::processBlock(AudioBuffer<float>& audio, MidiBuffer&) {
 }
 
 void Processor::getStateInformation(MemoryBlock& data) {
-    copyXmlToBinary(*state.copyState().createXml(), data);
+    auto tree = state.copyState();
+    appendState(tree);
+    copyXmlToBinary(*tree.createXml(), data);
 }
 
 void Processor::setStateInformation(const void* data, int length) {
     auto xml = getXmlFromBinary(data, length);
     if (xml && xml->hasTagName(state.state.getType())) {
-        state.replaceState(ValueTree::fromXml(*xml));
+        auto tree = ValueTree::fromXml(*xml);
+        restoreState(tree);
+        state.replaceState(tree);
     }
 }
 

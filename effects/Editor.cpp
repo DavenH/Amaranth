@@ -1,14 +1,28 @@
 #include <Binary/Gradients.h>
 
+#include <Midi/CanvasChromePalette.h>
+#include <UI/Properties/PropertyControls.h>
+#include <UI/Properties/CanvasChromeMetrics.h>
+
 #include "Processor.h"
 
 namespace Effects {
 
-static const Colour ink(0xfff6ead9);
-static const Colour muted(0xffb0b6bb);
-static const Colour panel(0xff202d39);
-static const Colour well(0xff111b25);
+using namespace Amaranth::Properties;
+namespace Chrome = Amaranth::CanvasChromePalette;
+
 static const Colour copper(0xffff945e);
+
+void Plot::grid(int columns, int rows, int majorX, int majorY) const {
+    for (int i = 0; i <= columns; ++i) {
+        g.setColour(Colour(i % majorX == 0 ? 0xff2d3641 : 0xff1e252e));
+        g.drawVerticalLine(roundToInt(area.getX() + area.getWidth() * i / columns), area.getY(), area.getBottom());
+    }
+    for (int i = 0; i <= rows; ++i) {
+        g.setColour(Colour(i % majorY == 0 ? 0xff2d3641 : 0xff1e252e));
+        g.drawHorizontalLine(roundToInt(area.getY() + area.getHeight() * i / rows), area.getX(), area.getRight());
+    }
+}
 
 Colour Plot::accent(float level) const {
     static const Image ramp = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
@@ -28,126 +42,95 @@ void Plot::trace(Path line, float baseline) const {
 }
 
 void Plot::label(String text, float x, float y) const {
-    g.setColour(muted);
-    g.setFont(13.f);
+    g.setColour(Chrome::mutedText);
+    g.setFont(FontOptions(12.f));
     g.drawText(text, roundToInt(x) - 48, roundToInt(y) - 9, 96, 18, Justification::centred);
 }
 
-class Tracks final : public LookAndFeel_V4 {
+class Fader final : public PropertySliderRow {
 public:
-    Slider::SliderLayout getSliderLayout(Slider& slider) override {
-        auto bounds = slider.getLocalBounds();
-        auto value = bounds.removeFromTop(23).removeFromRight(72);
-        if (slider.getProperties().contains("unit")) {
-            value.removeFromRight(24);
-        }
-        return { bounds, value };
-    }
-
-    void drawRotarySlider(Graphics& g, int x, int y, int w, int h, float position,
-            float, float, Slider& slider) override {
-        const auto track = Rectangle<float>(x + 5, y + h / 2 - 2, w - 10, 4);
-        const float centre = track.getX() + track.getWidth() * position;
-        g.setColour(Colour(0xff465464));
-        g.fillRect(track);
-        g.setColour(copper);
-        const float anchor = slider.getMinimum() < 0 && slider.getMaximum() > 0
-                ? track.getX() + track.getWidth() * slider.valueToProportionOfLength(0) : track.getX();
-        g.fillRect(jmin(anchor, centre), track.getY(), std::abs(anchor - centre), 4.f);
-        g.setColour(slider.isMouseOverOrDragging() || slider.hasKeyboardFocus(true) ? copper : ink);
-        g.fillRoundedRectangle(centre - 5, track.getCentreY() - 7, 10, 14, 2);
-        g.setColour(well);
-        g.fillRect(centre - 0.5f, track.getCentreY() - 4, 1.f, 8.f);
-    }
-};
-
-class Fader final : public Slider {
-public:
-    Fader(const Control& c, AudioProcessorValueTreeState& state) {
-        setName(c.name);
-        if (c.unit.isNotEmpty()) {
-            getProperties().set("unit", c.unit);
-        }
-        setSliderStyle(RotaryHorizontalDrag);
-        setTextBoxStyle(TextBoxRight, false, 72, 23);
-        setWantsKeyboardFocus(true);
-        setTooltip("Shift-drag for fine control. Double-click resets. Return edits the value.");
-        setColour(textBoxTextColourId, ink);
-        setColour(textBoxOutlineColourId, Colours::transparentBlack);
-        setColour(textBoxHighlightColourId, copper.withAlpha(0.45f));
-        attachment = std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(state, c.id, *this);
-
-    }
-
-    void mouseDown(const MouseEvent& event) override {
-        setMouseDragSensitivity(event.mods.isShiftDown() ? 3000 : 300);
-        Slider::mouseDown(event);
-    }
-
-    bool keyPressed(const KeyPress& key) override {
-        if (key == KeyPress::returnKey) {
-            showTextBox();
+    Fader(Component& owner, const Control& c, AudioProcessorValueTreeState& state) :
+            PropertySliderRow(owner, c.name)
+        ,   attachment(state, c.id, slider) {
+        slider.setName(c.name);
+        slider.setRelativeDragDistance(300);
+        slider.setKeyboardShortcutHandler([this](const KeyPress& key) {
+            if (key != KeyPress::returnKey) {
+                return false;
+            }
+            value.showEditor();
             return true;
-        }
-        return Slider::keyPressed(key);
-    }
-
-    void paint(Graphics& g) override {
-        Slider::paint(g);
-        g.setFont(14.f);
-        g.setColour(hasKeyboardFocus(true) ? copper : muted);
-        g.drawText(getName(), 4, 0, getWidth() - 76, 23, Justification::centredLeft);
-        g.drawText(getProperties()["unit"].toString(), getWidth() - 24, 0, 23, 23, Justification::centredLeft);
+        });
+        setCompactLayout(true);
+        configureValuePresentation([unit = c.unit, step = c.step](double v) {
+            return String(v, step >= 1 ? 0 : step >= 0.1f ? 1 : 2) + unit;
+        }, [unit = c.unit](const String& text) {
+            return parsePropertyNumber(text, unit);
+        }, c.initial, c.step, c.step, "Shift-drag for fine control. Double-click resets. Return edits the value.");
     }
 
 private:
-    std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> attachment;
+    AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
 class Editor final : public AudioProcessorEditor, private Timer {
 public:
     explicit Editor(Processor& owner) :
             AudioProcessorEditor(owner)
-        ,   effect(owner) {
-        setLookAndFeel(&tracks);
+        ,   effect(owner)
+        ,   overlay(effect.createOverlay()) {
+        if (overlay) {
+            addAndMakeVisible(*overlay);
+        }
         for (auto& c : effect.controls) {
-            auto* fader = faders.add(new Fader(c, effect.state));
-            addAndMakeVisible(fader);
-            fader->onValueChange = [this] { repaint(); };
+            auto* fader = faders.add(new Fader(*this, c, effect.state));
+            fader->slider.onValueChange = [this] { repaint(); };
         }
         const int rows = (faders.size() + effect.columns - 1) / effect.columns;
-        setSize(680, 260 + rows * 52);
+        setSize(680, controlsTop() + rows * PropertyControlMetrics::compactRowHeight + 4);
         startTimerHz(24);
     }
 
-    ~Editor() override { setLookAndFeel(nullptr); }
-
     void resized() override {
-        const int stride = 660 / effect.columns;
+        if (overlay) {
+            overlay->setBounds(graph());
+        }
+        const int stride = (graph().getWidth() + 16) / effect.columns;
+        constexpr int height = PropertyControlMetrics::compactRowHeight;
         for (int i = 0; i < faders.size(); ++i) {
-            faders[i]->setBounds(16 + stride * (i % effect.columns), 251 + 52 * (i / effect.columns),
-                    stride - 12, 46);
+            faders[i]->setBounds({ graph().getX() + stride * (i % effect.columns),
+                    controlsTop() + height * (i / effect.columns), stride - 16, height });
         }
     }
 
     void paint(Graphics& g) override {
-        g.fillAll(panel);
-        g.setColour(ink);
-        g.setFont(Font(21.f, Font::bold));
-        g.drawText(effect.getName().fromFirstOccurrenceOf(" ", false, false), 20, 1, 162, 52,
+        g.fillAll(Chrome::surface);
+        g.setColour(Chrome::text);
+        g.setFont(FontOptions(CanvasChromeMetrics::editorTitleFontSize, Font::bold));
+        g.drawText(effect.getName().fromFirstOccurrenceOf(" ", false, false), 18, 0, 136, 44,
                 Justification::centredLeft);
-        g.setColour(muted);
-        g.setFont(14.f);
-        g.drawText(effect.description, 155, 1, 250, 52, Justification::centredLeft);
-        g.setColour(well);
-        g.fillRoundedRectangle(20, 54, 640, 180, 5);
+        g.setColour(Chrome::mutedText);
+        g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
+        g.drawText(effect.description, 145, 0, 250, 44, Justification::centredLeft);
         drawOutput(g);
-        Graphics::ScopedSaveState save(g);
-        g.reduceClipRegion(20, 54, 640, 180);
-        effect.draw({ g, { 60, 70, 560, 130 } });
+        const auto bounds = graph().toFloat();
+        g.setColour(Chrome::canvasBackground);
+        g.fillRoundedRectangle(bounds, CanvasChromeMetrics::controlCornerRadius);
+        if (!overlay) {
+            Graphics::ScopedSaveState save(g);
+            g.reduceClipRegion(graph());
+            effect.draw({ g, bounds.reduced(38, 0).withTrimmedTop(16).withTrimmedBottom(28), bounds });
+        }
     }
 
 private:
+    Rectangle<int> graph() const {
+        constexpr int inset = CanvasChromeMetrics::fullEditorHorizontalInset;
+        return { inset, CanvasChromeMetrics::fullEditorHeaderHeight, getWidth() - 2 * inset, effect.plotHeight() };
+    }
+
+    int controlsTop() const { return graph().getBottom() + 14; }
+
     void timerCallback() override {
         if (revision != effect.revision()) {
             revision = effect.revision();
@@ -161,19 +144,19 @@ private:
     }
 
     void drawOutput(Graphics& g) const {
-        g.setColour(muted);
-        g.drawText("OUT", 400, 1, 36, 52, Justification::centred);
+        g.setColour(Chrome::mutedText);
+        g.drawText("OUT", 400, 0, 36, 44, Justification::centred);
         for (int i = 0; i < 36; ++i) {
             g.setColour(i < (level + 60.f) * 0.6f ? copper : Colour(0xff415261));
-            g.fillRect(445 + i * 4, 23, 3, 8);
+            g.fillRect(445 + i * 4, 18, 3, 8);
         }
-        g.setColour(level > 0 ? copper : ink);
-        g.drawText(level <= -60 ? "-inf dB" : String(level, 1) + " dB", 590, 1, 70, 52,
+        g.setColour(level > 0 ? copper : Chrome::text);
+        g.drawText(level <= -60 ? "-inf dB" : String(level, 1) + " dB", 590, 0, 72, 44,
                 Justification::centredRight);
     }
 
     Processor& effect;
-    Tracks tracks;
+    std::unique_ptr<Component> overlay;
     TooltipWindow tooltips { this, 800 };
     OwnedArray<Fader> faders;
     int revision {};

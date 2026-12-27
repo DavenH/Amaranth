@@ -1,6 +1,6 @@
 #include <Audio/CycleDsp/ReverbKernel.h>
 
-#include "Processor.h"
+#include "TailEditor.h"
 
 namespace Effects {
 
@@ -14,8 +14,8 @@ public:
                 { "damping", "Damping", "%", 0, 100, 30 },
                 { "highPass", "Low cut", "%", 0, 100, 20 },
                 { "early", "Early", "dB", -48, 12, 0 },
-                { "body", "Body", "dB", -48, 18, 0 },
-                { "tail", "Tail", "dB", -48, 24, 0 },
+                { "body", "Body", "dB", -48, 18, -10 },
+                { "tail", "Tail", "dB", -48, 24, -40 },
                 { "mix", "Mix", "%", 0, 100, 30 }
             })
         ,   Thread("Impulse designer") {}
@@ -26,12 +26,16 @@ public:
 
     void prepareToPlay(double hz, int frames) override {
         stopThread(-1);
-        ready = false;
+        reading = 0;
+        writing = 1;
+        published = 2;
         rate = hz;
         dry.setSize(2, frames);
         last = settings();
-        build(last);
-        install();
+        edit = tail.edits.load();
+        build(slots[reading], last);
+        install(slots[reading]);
+        analyzed = false;
         convolution.prepare({ hz, (uint32) frames, 2 });
         reset();
         startThread();
@@ -41,8 +45,9 @@ public:
     void reset() override { convolution.reset(); }
 
     void process(AudioBuffer<float>& audio) override {
-        if (ready.load()) {
-            install();
+        if (published.load() & ready) {
+            reading = published.exchange(reading) & ~ready;
+            install(slots[reading]);
         }
         const int count = audio.getNumSamples();
         for (int c = 0; c < 2; ++c) {
@@ -57,27 +62,26 @@ public:
         }
     }
 
-    void draw(const Plot& plot) override {
-        const auto a = plot.area;
-        const ScopedLock lock(previewLock);
-        const float centre = a.getCentreY();
-        for (int i = 0; i < 560; ++i) {
-            const float amount = peaks[i];
-            plot.g.setColour(plot.accent(amount));
-            const float extent = amount * a.getHeight() * 0.5f;
-            plot.g.drawVerticalLine((int) a.getX() + i, centre - extent, centre + extent);
-        }
-        for (int i = 0; i <= 4; ++i) {
-            const float x = a.getX() + i * a.getWidth() / 4;
-            plot.g.setColour(Colour(0x445a6975));
-            plot.g.drawVerticalLine((int) x, a.getY(), a.getBottom());
-            plot.label(String(duration * i / 4, 2) + " s", x, a.getBottom() + 17);
+    int revision() const override { return tail.revision.load(); }
+    int plotHeight() const override { return 270; }
+
+    std::unique_ptr<Component> createOverlay() override {
+        return createTailEditor(*this, tail);
+    }
+
+private:
+    void appendState(ValueTree& tree) const override {
+        tree.appendChild(tail.snapshot().save(), nullptr);
+    }
+
+    void restoreState(ValueTree& tree) override {
+        const auto saved = tree.getChildWithName("Tail");
+        tail.replace(TailEnvelope::load(saved));
+        if (saved.isValid()) {
+            tree.removeChild(saved, nullptr);
         }
     }
 
-    int revision() const override { return generation.load(); }
-
-private:
     using Settings = std::array<float, 8>;
 
     Settings settings() const {
@@ -86,55 +90,63 @@ private:
 
     void run() override {
         while (!threadShouldExit()) {
-            auto next = settings();
-            if (!ready.load() && next != last) {
-                build(next);
-                last = next;
-                ready.store(true);
+            const auto next = settings();
+            const int revision = tail.edits.load();
+            const bool changed = next != last || revision != edit;
+            const bool show = tail.visible.load();
+            if (changed || (show && !analyzed)) {
+                auto& impulse = slots[writing];
+                build(impulse, next);
+                if (show) {
+                    tail.publish(Amaranth::SignalPreview::render(impulse, rate.load(), 1200, 200));
+                }
+                analyzed = show;
+                if (changed) {
+                    last = next;
+                    edit = revision;
+                    writing = published.exchange(writing | ready) & ~ready;
+                }
             }
-            wait(60);
+            wait(45);
         }
     }
 
-    void build(const Settings& s) {
+    void build(AudioBuffer<float>& impulse, const Settings& s) {
+        auto curve = tail.snapshot();
+        for (auto& point : curve.points) {
+            if (point.anchor >= 0) {
+                point.db = s[5 + point.anchor];
+            }
+        }
         const int frames = 256 * (int) std::ceil(rate.load() * s[0] / 256);
         impulse.setSize(2, frames);
-        CycleDsp::buildReverbKernel({ s[1] / 100, s[3] / 100, s[4] / 100 },
+        CycleDsp::buildReverbKernel({ s[1] / 100, s[3] / 100, s[4] / 100, curve.mode == TailEnvelope::Mode::Cycle },
                 Buffer<float>(impulse.getWritePointer(0), frames),
                 Buffer<float>(impulse.getWritePointer(1), frames), (unsigned) s[2]);
-        const int split = frames / 4;
-        const float early = Decibels::decibelsToGain(s[5]);
-        const float body = Decibels::decibelsToGain(s[6]);
-        const float tail = Decibels::decibelsToGain(s[7]);
-        impulse.applyGainRamp(0, split, early, body);
-        impulse.applyGainRamp(split, frames - split, body, tail);
-        const float peak = jmax(1.e-8f, impulse.getMagnitude(0, frames));
-        const ScopedLock lock(previewLock);
-        for (int i = 0; i < 560; ++i) {
-            const int start = i * frames / 560;
-            peaks[i] = impulse.getMagnitude(start, (i + 1) * frames / 560 - start) / peak;
-        }
-        duration = s[0];
-        ++generation;
+        curve.apply(impulse);
     }
 
-    void install() {
+    void install(AudioBuffer<float>& impulse) {
         using Conv = dsp::Convolution;
         convolution.loadImpulseResponse(std::move(impulse), rate.load(), Conv::Stereo::yes,
                 Conv::Trim::no, Conv::Normalise::yes);
-        ready.store(false);
     }
 
     std::atomic<double> rate { 48000 };
     dsp::Convolution convolution { dsp::Convolution::NonUniform { 512 } };
     AudioBuffer<float> dry;
-    AudioBuffer<float> impulse;
+    TailState tail;
     Settings last {};
-    std::atomic<bool> ready {};
-    CriticalSection previewLock;
-    std::array<float, 560> peaks {};
-    float duration {};
-    std::atomic<int> generation {};
+    int edit {};
+    bool analyzed {};
+
+    // Worker and callback each own a slot. Exchange the third so edits can
+    // replace an unconsumed kernel while the host transport is stopped.
+    static constexpr int ready = 4;
+    AudioBuffer<float> slots[3];
+    int reading {};
+    int writing { 1 };
+    std::atomic<int> published { 2 };
 };
 
 }

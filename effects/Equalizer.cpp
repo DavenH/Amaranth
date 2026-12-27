@@ -50,16 +50,28 @@ public:
         for (int i = 0; i < 5; ++i) {
             configure(preview, i, settings(i));
         }
+        for (int base : { 10, 100, 1000, 10000 }) {
+            for (int tick = 2; tick < 10; ++tick) {
+                const int hz = base * tick;
+                if (hz < 20000) {
+                    const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
+                    g.setColour(Colour(0xff202832));
+                    g.drawVerticalLine(roundToInt(x), a.getY(), a.getBottom());
+                }
+            }
+        }
         for (int hz : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 }) {
             const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
             g.setColour(Colour(0xff24313e));
             g.drawVerticalLine(roundToInt(x), a.getY(), a.getBottom());
             plot.label(hz < 1000 ? String(hz) : String(hz / 1000) + "k", x, a.getBottom() + 17);
         }
-        for (int db : { -18, -9, 0, 9, 18 }) {
+        for (int db = -18; db <= 18; db += 3) {
             const float y = a.getCentreY() - db * a.getHeight() / 36;
-            plot.label(String(db), 40, y);
-            g.setColour(Colour(db == 0 ? 0xff526473 : 0xff24313e));
+            if (db % 6 == 0) {
+                plot.label(String(db), 37, y);
+            }
+            g.setColour(Colour(db == 0 ? 0xff526473 : db % 6 == 0 ? 0xff2d3641 : 0xff1e252e));
             g.drawHorizontalLine(roundToInt(y), a.getX(), a.getRight());
         }
         drawResponse(plot, preview);
