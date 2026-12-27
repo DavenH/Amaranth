@@ -502,6 +502,89 @@ TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow 
     REQUIRE(hover({ 226.f, 168.f }).isEmpty());
 }
 
+static bool editorVisible(const String& name) {
+    auto& desktop = Desktop::getInstance();
+    for (int i = 0; i < desktop.getNumComponents(); ++i) {
+        if (auto* editor = dynamic_cast<EditorWindow*>(desktop.getComponent(i))) {
+            if (editor->isVisible() && editor->getName() == name) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle bypass", "[daw][ui][mix]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    for (String id : { "a", "master" }) {
+        const auto plugin = append(source, id == "a" ? "Delay" : "Double")["plugin"];
+        run(session, object({ { "type", "addEffect" }, { "trackId", id },
+                { "slotId", id + "-fx" }, { "plugin", plugin } }));
+        waitForGraph(session);
+    }
+    Workspace view(session);
+    view.setSize(1280, 872);
+    const auto event = [&](float x, float y) {
+        const Point<float> point(x, y);
+        const auto now = Time::getCurrentTime();
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
+    };
+    auto check = [&](String id, float x, float y, float dotY) {
+        auto slot = effectSlots(find(session.project(), id)).front();
+        const String name = slot["name"];
+        const auto body = event(x, y);
+        const auto dot = event(x, dotY);
+        const int revision = session.revision();
+        view.mouseDown(body);
+        view.mouseUp(body);
+        REQUIRE(editorVisible(name));
+        REQUIRE_FALSE((bool) slot["bypass"]);
+        REQUIRE(session.revision() == revision);
+        run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
+        view.mouseMove(dot);
+        REQUIRE(view.getTooltip() == "Bypass " + name);
+        view.mouseDown(dot);
+        view.mouseDrag(body);
+        view.mouseUp(body);
+        REQUIRE(session.revision() == revision);
+        REQUIRE_FALSE(editorVisible(name));
+        view.mouseDown(dot);
+        view.mouseUp(dot);
+        REQUIRE((bool) slot["bypass"]);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE_FALSE(editorVisible(name));
+        view.mouseMove(dot);
+        REQUIRE(view.getTooltip() == "Enable " + name);
+        view.mouseMove(body);
+        REQUIRE(view.getTooltip() == "Open " + name);
+        view.mouseDown(body);
+        view.mouseUp(body);
+        REQUIRE(editorVisible(name));
+        REQUIRE((bool) slot["bypass"]);
+        REQUIRE(session.revision() == revision + 1);
+        run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
+        view.mouseDown(dot);
+        view.mouseUp(dot);
+        REQUIRE_FALSE((bool) slot["bypass"]);
+        REQUIRE_FALSE(editorVisible(name));
+        run(session, object({ { "type", "undo" } }));
+        REQUIRE((bool) slot["bypass"]);
+        run(session, object({ { "type", "undo" } }));
+        REQUIRE_FALSE((bool) slot["bypass"]);
+    };
+    check("a", 173.f, 168.f, 186.f);
+    for (auto* child : view.getChildren()) {
+        if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
+            button->onClick();
+            break;
+        }
+    }
+    check("master", 201.f, 98.f, 112.f);
+}
+
 TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
     Session session(catalog);
     auto source = track("seed", {});
@@ -531,7 +614,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     const auto revision = session.revision();
     const auto down = event({ 201.f, 300.f });
     view.mouseMove(down);
-    REQUIRE(view.getTooltip() == "Bypass Delay");
+    REQUIRE(view.getTooltip() == "Open Delay");
     view.mouseDown(down);
     REQUIRE(view.getTooltip().isEmpty());
     const auto outside = down.withNewPosition(Point<float> { 268.f, 233.f });
@@ -543,6 +626,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     view.mouseDrag(down);
     view.mouseUp(down);
     REQUIRE(session.revision() == revision);
+    REQUIRE_FALSE(editorVisible("Delay"));
     view.mouseDown(down);
     const auto drop = down.withNewPosition(Point<float> { 268.f, 300.f });
     view.mouseDrag(drop);

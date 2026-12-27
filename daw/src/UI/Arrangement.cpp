@@ -613,7 +613,7 @@ void Workspace::mouseDrag(const MouseEvent& e) {
         scrub(e.x);
         return;
     }
-    if (gesture == Gesture::None) {
+    if (gesture == Gesture::None || gesture == Gesture::Bypass) {
         return;
     }
     if (gesture == Gesture::Effect) {
@@ -636,7 +636,7 @@ void Workspace::mouseDrag(const MouseEvent& e) {
 }
 
 void Workspace::mouseUp(const MouseEvent& e) {
-    if (gesture == Gesture::Effect) {
+    if (gesture == Gesture::Effect || gesture == Gesture::Bypass) {
         finishEffect(e);
         gesture = Gesture::None;
         dragging = {};

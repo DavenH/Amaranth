@@ -9,7 +9,11 @@ for post-master history. Keep the offline graph free of spectrum capture.
 The common transport clock, tempo and revision rules apply to all taps.
 
 Compact and expanded strips share five insert cells, bypass, editor, add and
-remove actions. Expanded headers use half the window with a 620 px minimum.
+remove actions. Click an occupied slot to open the editor, including while
+bypassed. A separate dot below the slot toggles bypass on release. Fill it
+when enabled and outline it when bypassed. Each gesture stays with its
+original target. A dot press cannot reorder inserts or open an editor.
+Expanded headers use half the window with a 620 px minimum.
 A drag previews a destination locally and dispatches one undoable edit on
 release. Existing long chains stay accessible. Gain previews use the existing
 engine path.

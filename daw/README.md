@@ -184,11 +184,13 @@ duplicates the selected notes within the current pattern.
 Each track header on the left holds five effect slots and a horizontal fader.
 Drag the fader to change gain, hold Shift for fine control or double-click
 to reset to 0 dB. Use the + button or an empty slot to add an effect.
-Click an effect to bypass or enable it. Right-click to open its editor or
-remove it. When all five slots are occupied, the + becomes a menu for
-managing the chain. Click the chevrons beside the zoom buttons to widen
-the headers and see effect names. Drag an effect within its row to move it.
-Shift-scroll over the inserts to reach longer chains.
+Click an effect to open its editor. Click the dot beneath it to bypass or
+enable it. A filled dot means enabled and a hollow dot means bypassed.
+Right-click for the editor and removal options. When all five slots are
+occupied, the + becomes a menu for managing the chain. Click the chevrons
+beside the zoom buttons to widen the headers and see effect names. Drag an
+effect within its row to move it. Shift-scroll over the inserts to reach
+longer chains.
 
 Automation headers show the controller value at the playhead. Move the
 playhead to read a different point on the curve. The master stays pinned below the ruler

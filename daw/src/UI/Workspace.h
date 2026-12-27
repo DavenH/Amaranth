@@ -56,7 +56,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Mixer, Roll };
-    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect };
+    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
 
     Theme palette;
     void applyTheme(bool light);
@@ -113,6 +113,7 @@ private:
         Tree track;
         Area bounds;
         std::vector<Tree> slots;
+        bool populated = !slots.empty();
         std::array<float, 2> peaks {};
 
         int firstEmpty(int requested) const {
