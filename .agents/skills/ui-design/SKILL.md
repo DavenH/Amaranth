@@ -202,9 +202,14 @@ scales and their readable separation, not to an unassigned central gulf.
   fractional value. Compare the occupied text width with the field on screen.
   Give excess width to the editable content.
 - Read the rendered copy as a practitioner. Use familiar names and units
-  (e.g. `smp` for sample positions in Strata). Replace slash-separated runs
-  of unrelated facts with spatial grouping. Remove redundant headings,
-  sublabels, identifiers and totals that do not help the current decision.
+  (e.g. `smp` for sample positions in Strata). Never use slashes as visual
+  separators. Use spacing and alignment for related values and breadcrumbs
+  for hierarchy. Preserve literal characters in user content, paths and units.
+  Remove redundant headings, sublabels, identifiers and totals that do not
+  help the current decision.
+- Verify column values against real content. Keep display names distinct from
+  storage paths and avoid repeating a type in both the name and type columns.
+  Check that reported types agree with the reader when extensions can mislead.
 - Inspect real glyphs, including punctuation, note names, signs and units.
   Check the source encoding and font when characters render incorrectly.
 
@@ -264,6 +269,11 @@ scales and their readable separation, not to an unassigned central gulf.
 - Inspect composed colors on every theme, including active icons on colored
   fills, empty slots, popups and dialogs. Choose contrasting ink from the
   theme. Check that automatic contrast adjustments introduce no foreign hues.
+
+For search, use a rounded field and recognizable magnifying glass. Check
+placeholder, caret, selection and typed text at actual size. Measure visible
+ink against the field centre, with the same leading inset and baseline when
+the placeholder gives way to the query. Check the focused outline and corners.
 
 ## Inline Value Editing
 
@@ -332,14 +342,14 @@ Verify selection, caret and button contrast in each theme, including dialogs.
 
 ## Visual Review Loop
 
-For a nontrivial visual change:
-
 Review the entire path from the main view through secondary editors and back.
 For each control, predict its effect from the interface alone, try it, and
 compare the result with the prediction. Correct misleading affordances,
 unnecessary reading and missing feedback before polishing geometry. Verify
 what survives commit, cancellation and undo. Preserve successful surrounding
 UI when the problem is local.
+
+For a nontrivial visual change, follow these steps.
 
 1. Capture the current interface and relevant reference at actual size.
 2. Write a compact geometry and state specification before implementation.
