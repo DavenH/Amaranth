@@ -44,7 +44,7 @@ void Workspace::menu(PopupMenu& items, Point<int> at) {
 }
 
 AlertWindow* Workspace::prompt(const String& title, const String& body) {
-    return new Amaranth::StyledAlertWindow(title, body, this, Palette::areaSelection);
+    return new Amaranth::StyledAlertWindow(title, body, this, palette.areaSelection);
 }
 
 void Workspace::showReport(const String& title, const String& body) {
@@ -143,17 +143,30 @@ PopupMenu Workspace::fileMenu() {
     }
   #endif
     items.addSeparator();
+    PopupMenu themes;
+    for (bool light : { false, true }) {
+        themes.addItem(light ? "Mesa (light)" : "Fold (dark)", true, palette.mesa == light, [this, light] {
+            applyTheme(light);
+            recentFile.getParentDirectory().createDirectory();
+            recentFile.withFileExtension("theme").replaceWithText(light ? "Mesa" : "Fold");
+        });
+    }
+    items.addSubMenu("Appearance", themes);
     items.addItem("Keyboard shortcuts...", [this] { shortcuts(); });
     return items;
 }
 
-void Workspace::pluginMenu(Tree track, bool effect, Point<int> at) {
+void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     PopupMenu items;
     for (const auto& plugin : session.catalog.plugins.getTypes()) {
         if (plugin.isInstrument != effect) {
-            items.addItem(plugin.name + "   /   " + plugin.pluginFormatName, [this, track, plugin, effect] {
-                send(object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
-                        { "plugin", plugin.createIdentifierString() } }));
+            items.addItem(plugin.name + "   /   " + plugin.pluginFormatName, [this, track, plugin, effect, insert] {
+                auto cmd = object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
+                        { "plugin", plugin.createIdentifierString() } });
+                if (insert >= 0) {
+                    cmd.getDynamicObject()->setProperty("insertIndex", insert);
+                }
+                send(cmd);
             });
         }
     }
@@ -239,16 +252,16 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         }), true);
     });
     PopupMenu colours;
-    for (auto tint : Palette::tracks) {
+    for (auto tint : palette.tracks) {
         colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
     }
     items.addSubMenu("Colour", colours);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
             [safe = SafePointer<Workspace>(this), track](int choice) {
-                if (safe && choice >= 1 && choice <= (int) std::size(Palette::tracks)) {
+                if (safe && choice >= 1 && choice <= (int) std::size(safe->palette.tracks)) {
                     safe->send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] },
-                            { "colour", Palette::tracks[choice - 1].toString() } }));
+                            { "colour", safe->palette.tracks[choice - 1].toString() } }));
                 }
             });
 }

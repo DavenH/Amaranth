@@ -10,7 +10,8 @@ bool equal(const PresetMidiNote& a, const PresetMidiNote& b) {
 }
 
 bool equal(const PresetMidiControl& a, const PresetMidiControl& b) {
-    return a.controller == b.controller && a.value == b.value && a.timeSeconds == b.timeSeconds && a.curve == b.curve;
+    return a.controller == b.controller && a.value == b.value && a.timeSeconds == b.timeSeconds
+            && a.curve == b.curve && a.skew == b.skew;
 }
 
 template<class Event>

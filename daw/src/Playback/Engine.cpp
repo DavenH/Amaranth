@@ -93,8 +93,11 @@ void Engine::stereo(Node from, Node to) {
 }
 
 Engine::Node Engine::inserts(Tree track, Node from) {
-    const bool liveTrack = !offline && track.hasType("track");
+    const bool liveTrack = !offline;
     auto level = std::make_unique<Level>(liveTrack ? &clock : nullptr);
+    if (liveTrack && track.hasType("track")) {
+        level->revision.downstream = &levels.at("master")->revision.value;
+    }
     levels[track["id"]] = level.get();
     for (auto slot : track) {
         if (!slot.hasType("instrument") && !slot.hasType("effect")) {
@@ -122,6 +125,8 @@ void Engine::connect(Tree root) {
     auto output = graph.addNode(std::make_unique<IO>(IO::audioOutputNode), {}, Update::none);
     auto sum = graph.addNode(std::make_unique<Level>(), {}, Update::none);
     static_cast<Level*>(sum->getProcessor())->set(Tree("sum"), false);
+    // Link every track to the master revision before registering plugin listeners.
+    stereo(inserts(find(root, "master"), sum), output);
     for (auto track : root) {
         if (!track.hasType("track")) {
             continue;
@@ -139,7 +144,6 @@ void Engine::connect(Tree root) {
         }
         stereo(inserts(track, instrument), sum);
     }
-    stereo(inserts(find(root, "master"), sum), output);
     graph.prepareToPlay(rate, block);
     graph.rebuild();
 }
@@ -182,7 +186,7 @@ uint64 Engine::channelRevision(const String& id) const {
 
 void Engine::programChanged(const String& slot) {
     if (auto it = pluginRevisions.find(slot); it != pluginRevisions.end()) {
-        ++it->second->value;
+        it->second->advance();
     }
 }
 
@@ -244,7 +248,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
         for (const auto& [id, track] : changes->tracks) {
             update(track.node, track.sequence, track.controllersOnly);
             if ((track.sequence || track.mix) && levels.count(id)) {
-                ++levels.at(id)->revision.value;
+                levels.at(id)->revision.advance();
             }
         }
         if (changes->solo) {

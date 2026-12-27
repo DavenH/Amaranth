@@ -24,11 +24,15 @@ Tree newProject();
 Tree find(Tree parent, const juce::String& id);
 double endBeat(Tree project);
 int laneOf(Tree clip);
+inline constexpr int effectSlotCount = 5;
+std::vector<Tree> effectSlots(Tree track);
+void reorderEffects(juce::Span<Tree> slots, int source, int target);
 int controllerDefault(int controller);
 juce::String controllerName(int controller);
 Tree automationClip(int controller, double start, double length);
 void separateControllers(Tree clip, juce::UndoManager* undo);
 Phrase phrase(Tree clip, double tempo);
+juce::var controlEvent(const Amaranth::PresetMidiControl& point, double beat);
 juce::var events(const Phrase& sequence);
 juce::Result validate(Tree project);
 

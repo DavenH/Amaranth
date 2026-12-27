@@ -6,11 +6,26 @@
 #include <set>
 #include <vector>
 
+#include "Midi/CanvasChromePalette.h"
 #include "Midi/Sequence.h"
 #include "Midi/MidiEditHistory.h"
 #include "Midi/MidiPatternMiniMap.h"
 
 namespace Amaranth {
+
+struct MidiEditorPalette {
+    juce::Colour canvasBackground = CanvasChromePalette::canvasBackground;
+    juce::Colour dockSurface = CanvasChromePalette::dockSurface;
+    juce::Colour raisedSurface = CanvasChromePalette::raisedSurface;
+    juce::Colour restingControlSurface = CanvasChromePalette::restingControlSurface;
+    juce::Colour text = CanvasChromePalette::text;
+    juce::Colour mutedText = CanvasChromePalette::mutedText;
+    juce::Colour focus = CanvasChromePalette::focus;
+    juce::Colour patternAutomation = CanvasChromePalette::patternAutomation;
+    juce::Colour navigationAccent = CanvasChromePalette::navigationAccent;
+    juce::Colour grid = juce::Colours::white;
+    std::optional<std::array<juce::Colour, 12>> pitches;
+};
 
 class PresetMidiEditor final :
         public juce::Component
@@ -64,14 +79,16 @@ public:
 
     const std::set<int>& controlSelection() const { return boxedControls; }
     void setLaneVisibility(bool velocity, bool controllersVisible);
+    void setPlaybackPosition(double seconds);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
     std::function<void(const std::set<int>&)> onRemoveControls;
-    std::function<void(size_t, int, double)> onCurveEdit;
+    std::function<void(size_t, int, double, double)> onCurveEdit;
     std::function<const std::vector<PresetMidiControl>&()> recordingPreview;
     void clearEvents();
     void setSnapEnabled(bool enabled);
+    void setPalette(const MidiEditorPalette& colours);
     void setNoteColour(juce::Colour colour);
     void retainView(const PresetMidiEditor& previous);
     void setSaveRequest(std::function<void()> callback);
@@ -86,13 +103,16 @@ private:
 
     const bool fixedClip;
     int visiblePitches;
+    MidiEditorPalette palette;
     juce::Colour noteColour;
+    juce::Colour noteTint(int pitch) const;
+    void paintPitchLabel(juce::Graphics&, int pitch, juce::Rectangle<float> bar) const;
     static constexpr int laneGap = 4;
-    static constexpr int velocityHeight = 48;
     static constexpr int controllerHeight = 76;
     static constexpr int controllerStride = controllerHeight + laneGap;
 
     int lowestPitch() const;
+    int velocityHeight() const;
     void updatePitchRange();
     void zoomAt(const juce::MouseEvent&, double factor, bool vertical);
     void zoomPitch(double factor, float y);
@@ -138,17 +158,19 @@ private:
         size_t region;
         int index;
         double progress;
+        double width;
         double height;
-        double original;
+        double originalBend;
+        double originalSkew;
         juce::Range<double> seconds;
     };
     std::vector<Vertex> controlVertices(const ControlRegion&) const;
     juce::Point<float> controlPosition(const PresetMidiControl&) const;
     std::optional<Segment> segmentAt(juce::Point<float>) const;
     void updateControlBox(juce::Point<float>);
-    void bendSegment(float y);
+    void bendSegment(juce::Point<float> position);
     void finishSegment();
-    double& activeBend();
+    PresetMidiControl& segmentStart();
     void clearControlGesture();
     bool updateControlLayer(juce::Span<const PresetMidiControl> points, juce::Span<const ControlRegion> regions);
     void invalidateControls(juce::Range<double> seconds);

@@ -116,3 +116,32 @@ selection already existed. Times include deletion, UI publication and a full wor
 
 Deleting the middle 8192 previously shifted 4096 survivors for each removal. The new path copies
 each survivor once. Deleting alternating points still redraws nearly the entire curve.
+
+## Two-axis segment edits
+
+Keep the exponential in ControlCurve and apply a monotone rational time map before it.
+Zero skew preserves existing projects. The inverse uses the opposite skew, so drawing
+can sample uniformly in exponential progress and dragging can place the grabbed value
+directly. Limit skew to ±0.8 to keep endpoint time scaling within 9×. Preserve the
+existing hit test, constant work per drag update and single linked edit at release.
+Carry skew through playback, archives, preview paths and touch splices. Pin both ends
+of skewed segments in Simplify since its error proof assumes exponential edges.
+Verify horizontal and diagonal gestures, undo, scheduling and retained subranges.
+
+## Playback cursor
+
+Drive the arrangement, master output and fixed piano roll from one display frame.
+Target 60 updates per second during playback, retaining fractional pixel positions
+and limiting repaint requests to the old and new cursor strips. Centre the tab
+and line on the same coordinate. Keep meter, recording and spectrum work at
+their own rates. Audio remains authoritative for edits and recording. Smooth
+block timing only for display, resetting on seeks, loops, pauses and stalls.
+
+Check partial repaints against a fresh render. Measure visible arrangement
+updates on 4 and 32 tracks with 32 clips each at 120 BPM in a 1392 × 872 window.
+
+In a short standalone Debug run on a 120 Hz display with 32 MIDI clips per
+track and no plug-ins, distinct cursor positions painted per second went from
+22.0 to 59.6 on four tracks and from 22.3 to 58.8 on 32 tracks. Median time
+between updates fell from 41.7 ms to 16.7 ms in both sessions. These figures
+measure arrangement paint calls with a changed position, not GPU presentation.

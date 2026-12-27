@@ -8,7 +8,7 @@ using namespace juce;
 class MainWindow final : public DocumentWindow, private MenuBarModel {
 public:
     explicit MainWindow(Session& session) :
-            DocumentWindow(ProjectInfo::projectName, Palette::canvasBackground, allButtons) {
+            DocumentWindow(ProjectInfo::projectName, fold.canvasBackground, allButtons) {
         setUsingNativeTitleBar(true);
         setWantsKeyboardFocus(false);
         setResizable(true, false);

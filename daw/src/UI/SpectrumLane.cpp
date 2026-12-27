@@ -1,5 +1,6 @@
 #include "UI/SpectrumLane.h"
 #include "UI/Workspace.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace Daw {
 
@@ -45,6 +46,61 @@ RectangleList<int> SpectrumLane::rasterize(double firstBeat, double beatsPerPixe
     return history.update(firstBeat * samplesPerBeat, beatsPerPixel * samplesPerBeat, width);
 }
 
+Workspace::Area Workspace::masterButton() const {
+    return masterLane.isEmpty() ? Area() : Area(81, masterLane.getCentreY() - 10, 23, 21);
+}
+
+void Workspace::toggleSpectrum(Tree track, int index) {
+    const auto id = track["id"].toString();
+    if (spectra.erase(id) == 0) {
+        spectra[id].index = index;
+    }
+    resized();
+    updateSpectra();
+}
+
+void Workspace::paintSpectrumButton(Graphics& g, Area button, bool enabled, Colour tint) {
+    g.setColour(enabled ? palette.areaSelection : button == controlHover ? palette.border : palette.raisedSurface);
+    g.fillRoundedRectangle(button.toFloat(), 3.f);
+    g.setColour(enabled ? palette.text : tint);
+    int x = button.getX() + 5;
+    for (int height : { 6, 12, 9, 4, 7 }) {
+        g.fillRect(x, button.getBottom() - 5 - height, 2, height);
+        x += 3;
+    }
+}
+
+void Workspace::paintMaster(Graphics& g) {
+    auto area = masterLane.withTrimmedLeft(laneStart());
+    auto it = spectra.find("master");
+    const auto controls = masterLane.withWidth(laneStart());
+    if (g.clipRegionIntersects(controls)) {
+        g.setColour(palette.surface.interpolatedWith(palette.master, 0.07f));
+        g.fillRect(controls);
+        paintTexture(g, controls);
+        g.setColour(palette.text);
+        g.fillRect(masterLane.withWidth(4));
+        g.setFont(FontOptions(14.f, Font::bold));
+        g.drawText("Master", controls.withTrimmedLeft(11), Justification::centredLeft);
+        paintSpectrumButton(g, masterButton(), it != spectra.end(), palette.text);
+        if (!strips.empty() && g.clipRegionIntersects(strips.back().bounds)) {
+            paintStrip(g, strips.back());
+        }
+    }
+    Graphics::ScopedSaveState save(g);
+    if (!g.reduceClipRegion(area)) {
+        return;
+    }
+    g.setColour(it == spectra.end() ? palette.insetBackground : Colour(0xff111822));
+    g.fillRect(area);
+    if (it != spectra.end() && it->second.view) {
+        const auto& image = it->second.view->image(firstBeat, span / area.getWidth(), area.getWidth());
+        g.drawImage(image, area.toFloat(), RectanglePlacement::stretchToFit);
+    }
+    g.setColour(it == spectra.end() ? palette.text : Colours::white);
+    Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) area.getY(), (float) area.getBottom(), 0.f);
+}
+
 void Workspace::updateSpectra() {
     if (spectra.empty()) {
         return;
@@ -59,14 +115,16 @@ void Workspace::updateSpectra() {
             lane.view = std::make_shared<SpectrumLane>(engine, id, bpm);
         }
         lane.view->update();
-        const auto area = spectrumBounds(lane.index);
-        if (lane.index < firstRow || !area.intersects(timeline)) {
+        const bool master = id == "master";
+        const auto area = master ? masterLane.withTrimmedLeft(laneStart()) : spectrumBounds(lane.index);
+        if (area.isEmpty() || (!master && (lane.index < firstRow || !area.intersects(timeline)))) {
             lane.view->releaseImage();
             continue;
         }
         const auto dirty = lane.view->rasterize(firstBeat, span / area.getWidth(), area.getWidth());
         for (auto rect : dirty) {
-            repaint(timeline.getIntersection(rect.translated(area.getX(), area.getY())));
+            const auto columns = rect.translated(area.getX(), area.getY());
+            repaint(master ? columns.withHeight(area.getHeight()) : timeline.getIntersection(columns));
         }
     }
 }

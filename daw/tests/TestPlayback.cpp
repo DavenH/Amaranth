@@ -168,10 +168,44 @@ var note(double beat, double duration) {
     return object({ { "beat", beat }, { "duration", duration }, { "pitch", 48 } });
 }
 
+TEST_CASE_METHOD(Fixture, "Effect drops preserve sparse positions, signal order and undo", "[daw][mix]") {
+    const auto lane = track("a", {});
+    const auto first = append(lane, "Delay");
+    const auto second = append(lane, "Filter");
+    const auto third = append(lane, "EQ");
+    UndoManager undo;
+    EditResult changes;
+    auto move = [&](Tree slot, int index) {
+        undo.beginNewTransaction();
+        auto cmd = object({ { "type", "moveEffect" }, { "trackId", "a" },
+                { "slotId", slot["id"] }, { "insertIndex", index } });
+        REQUIRE(edit(project, cmd, undo, catalog, changes).wasOk());
+        REQUIRE(changes.topology);
+    };
+    move(first, 2);
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { second, third, first });
+    move(second, 4);
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { {}, third, first, {}, second });
+    REQUIRE(lane.indexOf(first) < lane.indexOf(second));
+    TemporaryFile saved(".amr");
+    REQUIRE(saveProject(project, saved.getFile(), {}).wasOk());
+    Tree restored;
+    REQUIRE(readProject(saved.getFile(), restored).wasOk());
+    const auto chain = effectSlots(find(restored, "a"));
+    REQUIRE(chain.size() == 5);
+    REQUIRE_FALSE(chain.front().isValid());
+    REQUIRE(chain.back()["id"] == second["id"]);
+    REQUIRE(undo.undo());
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { second, third, first });
+    REQUIRE(undo.undo());
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { first, second, third });
+}
+
 TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
     auto a = track("a", { note(0., 1.) });
     track("b", { note(0., 1.) });
     load();
+    SpectrumLane master(*engine, "master", 120.);
     SpectrumLane first(*engine, "a", 120.);
     SpectrumLane second(*engine, "b", 120.);
     constexpr double pixel = 1024. / 24000.;
@@ -185,6 +219,8 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
         return result;
     };
     process(8192);
+    const int mixed = opacity(master, 0);
+    REQUIRE(mixed > 0);
     {
         ProjectChanges edit(project);
         a.setProperty("pan", 0.25, nullptr);
@@ -193,6 +229,7 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
     const int fresh = opacity(second, 0);
     REQUIRE(fresh > 0);
     const int stale = opacity(first, 0);
+    REQUIRE(opacity(master, 0) < mixed / 2);
     REQUIRE(stale > 0);
     REQUIRE(stale < fresh / 2);
     first.releaseImage();
@@ -318,6 +355,93 @@ static void waitForGraph(Session& session) {
     }
     REQUIRE_FALSE(session.busy());
     REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Header tips follow each name and identical neighbouring slots immediately", "[daw][ui][mix]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    Workspace view(session);
+    TooltipWindow* tip = nullptr;
+    for (auto* child : view.getChildren()) {
+        if (auto* popup = dynamic_cast<TooltipWindow*>(child)) {
+            tip = popup;
+        }
+    }
+    REQUIRE(tip != nullptr);
+    const auto hover = [&](Point<float> point) {
+        const auto now = Time::getCurrentTime();
+        MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, {}, 0.f, 0.f, 0.f, 0.f, 0.f,
+                &view, &view, now, point, now, 0, false);
+        view.mouseMove(event);
+        REQUIRE(tip->isVisible());
+        REQUIRE(tip->getBottom() <= point.y);
+        return view.getTooltip();
+    };
+    REQUIRE(hover({ 20.f, 108.f }) == "Pulse");
+    REQUIRE(hover({ 20.f, 131.f }) == "Step");
+    REQUIRE(hover({ 173.f, 120.f }) == "Add an effect");
+    const auto first = tip->getBounds();
+    REQUIRE(hover({ 184.f, 120.f }) == "Add an effect");
+    REQUIRE(tip->getX() > first.getX());
+    REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
+}
+
+TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 16 } }));
+    run(session, object({ { "type", "addTrack" }, { "trackId", "b" } }));
+    for (String name : { "Delay", "Double" }) {
+        const auto plugin = append(source, name)["plugin"];
+        run(session, object({ { "type", "addEffect" }, { "trackId", "b" },
+                { "slotId", name }, { "plugin", plugin } }));
+        waitForGraph(session);
+    }
+    Workspace view(session);
+    view.setSize(1280, 872);
+    for (auto* child : view.getChildren()) {
+        if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
+            button->onClick();
+            break;
+        }
+    }
+    const auto event = [&](Point<float> point) {
+        const auto now = Time::getCurrentTime();
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
+    };
+    const auto revision = session.revision();
+    const auto down = event({ 201.f, 252.f });
+    view.mouseMove(down);
+    REQUIRE(view.getTooltip() == "Bypass Delay");
+    view.mouseDown(down);
+    REQUIRE(view.getTooltip().isEmpty());
+    const auto outside = down.withNewPosition(Point<float> { 268.f, 185.f });
+    view.mouseDrag(outside);
+    view.mouseUp(outside);
+    REQUIRE(session.revision() == revision);
+    view.mouseDown(down);
+    view.mouseDrag(outside);
+    view.mouseDrag(down);
+    view.mouseUp(down);
+    REQUIRE(session.revision() == revision);
+    view.mouseDown(down);
+    const auto drop = down.withNewPosition(Point<float> { 268.f, 252.f });
+    view.mouseDrag(drop);
+    REQUIRE(session.revision() == revision);
+    view.mouseUp(drop);
+    waitForGraph(session);
+    REQUIRE(session.revision() == revision + 1);
+    const auto lane = find(session.project(), "b");
+    REQUIRE(effectSlots(lane).front()["id"].toString() == "Double");
+    run(session, object({ { "type", "undo" } }));
+    waitForGraph(session);
+    REQUIRE(effectSlots(lane).front()["id"].toString() == "Delay");
 }
 
 TEST_CASE_METHOD(Fixture, "Resaving with a missing instrument preserves its opaque state", "[daw]") {
@@ -491,7 +615,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
     window.mouseDown(click);
     window.mouseUp(click);
-    const Rectangle<int> strip(190, 124, 42, 72);
+    const Rectangle<int> strip(366, 124, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
     auto scroll = [&](float points) {
         MouseWheelDetails wheel {};
@@ -541,7 +665,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     }
     Workspace window(manual);
     window.setSize(1336, 780);
-    const Point<float> start(206, 110);
+    const Point<float> start(382, 110);
     const auto now = Time::getCurrentTime();
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);
@@ -763,17 +887,21 @@ TEST_CASE("Touch reduction bounds vertical CC error even with jitter and an abru
 }
 
 TEST_CASE("Touch preserves trimmed points and the exponential shape outside the punch", "[daw]") {
-    const AutomationTake::Points original { { 7, 12, -1., -3. }, { 7, 103, 2., 2. }, { 7, 0, 5. } };
-    AutomationTake take;
-    take.sample({ 7, 90, 1. });
-    take.sample({ 7, 20, 3. });
-    const auto result = take.splice(original, 4.);
-    REQUIRE(result.size() == 6);
-    REQUIRE(result.front().timeSeconds == -1.);
-    REQUIRE(result.back().timeSeconds == 5.);
-    REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
-    for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
-        REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+    for (bool skewed : { false, true }) {
+        CAPTURE(skewed);
+        const AutomationTake::Points original { { 7, 12, -1., -3., skewed ? 0.7 : 0. },
+                { 7, 103, 2., 2., skewed ? -0.6 : 0. }, { 7, 0, 5. } };
+        AutomationTake take;
+        take.sample({ 7, 90, 1. });
+        take.sample({ 7, 20, 3. });
+        const auto result = take.splice(original, 4.);
+        REQUIRE(result.size() == 6);
+        REQUIRE(result.front().timeSeconds == -1.);
+        REQUIRE(result.back().timeSeconds == 5.);
+        REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
+        for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
+            REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+        }
     }
 }
 

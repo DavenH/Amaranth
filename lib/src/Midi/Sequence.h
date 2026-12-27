@@ -18,6 +18,7 @@ struct PresetMidiControl {
     int value {};
     double timeSeconds {};
     double curve {};
+    double skew {};
 };
 
 struct PresetMidiSequence {

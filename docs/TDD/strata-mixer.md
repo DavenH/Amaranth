@@ -1,0 +1,31 @@
+# Strata arrangement and mixer
+
+Place the mixer controls in each left track header on one continuous surface.
+Centre the fader and five effect slots on the clip row without an extra title.
+Use the right edge of the header for the ruler origin and all beat mapping.
+Use the arrangement's row geometry for clips, spectra, CC readouts and hit testing.
+Reserve a pinned master below it. Reuse SpectrumLane and the live Level clock
+for post-master history. Keep the offline graph free of spectrum capture.
+The common transport clock, tempo and revision rules apply to all taps.
+
+Compact and expanded strips share five insert cells, bypass, editor, add and
+remove actions. Expanded headers use half the window with a 620 px minimum.
+A drag previews a destination locally and dispatches one undoable edit on
+release. Existing long chains stay accessible. Gain previews use the existing
+engine path.
+Controller rows use AutomationLane interpolation at the playhead only.
+Pointer hover cannot change the displayed value.
+
+Use Fold and Mesa in the arrangement and an opt-in shared MIDI editor palette.
+Keep other editor clients unchanged. Preserve readable selection and omit
+labels where notes are too small. Verify both themes, row boundaries, gain,
+effect order and undo, spectrum toggles and the existing DAW test suite.
+
+## Verification
+
+The standalone app rendered the same four-track arrangement with a CC lane
+in Fold and Mesa. DAW tests cover theme persistence, stationary automation
+readouts on hover, gain at minimum width, master and track spectrum toggles,
+post-fader history, sparse insert positions across save and reopen, and drag
+cancellation, reordering and undo below a controller lane.
+The old vertical mixer and its paging controls are removed.

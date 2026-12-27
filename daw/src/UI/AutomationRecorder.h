@@ -3,6 +3,7 @@
 #include "Commands/Session.h"
 #include "Project/AutomationTake.h"
 #include "UI/Icons.h"
+#include "UI/Palette.h"
 
 namespace Daw {
 
@@ -13,6 +14,7 @@ class AutomationRecorder final :
 public:
     explicit AutomationRecorder(Session& owner);
     ~AutomationRecorder() override;
+    void setTheme(const Theme&);
     void bind(Tree target, Phrase sequence);
     void toggleArm();
     void cancel();
@@ -33,6 +35,7 @@ private:
     void updateArm();
 
     Session& session;
+    Theme palette;
     IconButton arm { Icon::Record };
     Tree clip;
     juce::String track;

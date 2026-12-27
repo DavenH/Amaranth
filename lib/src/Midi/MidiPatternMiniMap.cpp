@@ -1,7 +1,6 @@
 #include <algorithm>
 
 #include "Midi/MidiPatternMiniMap.h"
-#include "Midi/CanvasChromePalette.h"
 
 #include "Midi/ControlCurveView.h"
 
@@ -32,7 +31,8 @@ void paintNotes(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        juce::Range<int> pitches, juce::Colour colour) {
+        juce::Range<int> pitches, juce::Colour colour,
+        const std::array<juce::Colour, 12>* pitchesByClass) {
     juce::Graphics::ScopedSaveState save(graphics);
     graphics.reduceClipRegion(bounds.toNearestInt());
     for (const auto& note : sequence.notes) {
@@ -43,7 +43,8 @@ void paintNotes(
         const float y = bounds.getBottom() - bounds.getHeight()
                 * ((float) (note.pitch - pitches.getStart()) + 0.5f)
                 / (float) pitches.getLength();
-        graphics.setColour(colour.withAlpha(
+        const auto tint = pitchesByClass ? (*pitchesByClass)[note.pitch % 12] : colour;
+        graphics.setColour(tint.withAlpha(
                 0.55f + 0.42f * note.velocity / 127.f));
         graphics.fillRoundedRectangle({ x, y - 1.5f, width, 3.f }, 1.5f);
     }
@@ -53,7 +54,7 @@ void paintControls(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        int controller) {
+        int controller, juce::Colour colour) {
     juce::Graphics::ScopedSaveState save(graphics);
     if (sequence.controls.empty() || sequence.durationSeconds <= 0. || bounds.isEmpty()
             || !graphics.reduceClipRegion(bounds.toNearestInt())) {
@@ -75,7 +76,7 @@ void paintControls(
     const auto seconds = [&](int x) {
         return (x - bounds.getX()) * sequence.durationSeconds / bounds.getWidth();
     };
-    graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.84f));
+    graphics.setColour(colour.withAlpha(0.84f));
     ControlCurve::paintStrips(graphics, [&](int from, int to) {
         const auto range = ControlCurve::visibleVertices(points, seconds(from - 2), seconds(to + 2),
                 [](const auto* point) { return point->timeSeconds; });
@@ -90,7 +91,7 @@ void paintControls(
                 path.startNewSubPath(index == 0 ? juce::jmin(bounds.getX(), x) : x, y);
                 path.lineTo(x, y);
             } else {
-                ControlCurve::append(path, { x, y }, points[index - 1]->curve);
+                ControlCurve::append(path, { x, y }, points[index - 1]->curve, points[index - 1]->skew);
             }
             if (index + 1 == points.size() && x < bounds.getRight()) {
                 path.lineTo(bounds.getRight(), y);

@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include "Midi/CanvasChromePalette.h"
 #include "Midi/Sequence.h"
 
 namespace Amaranth::MidiPatternMiniMap {
@@ -12,12 +13,13 @@ void paintNotes(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        juce::Range<int> pitches, juce::Colour colour = juce::Colour(0xff79b8ff));
+        juce::Range<int> pitches, juce::Colour colour = juce::Colour(0xff79b8ff),
+        const std::array<juce::Colour, 12>* pitchesByClass = nullptr);
 void paintControls(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        int controller);
+        int controller, juce::Colour colour = CanvasChromePalette::patternAutomation);
 
 class RecordingTrace {
 public:

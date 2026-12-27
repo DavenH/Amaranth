@@ -6,8 +6,8 @@ using namespace juce;
 using Control = Amaranth::PresetMidiControl;
 using Region = Amaranth::PresetMidiEditor::ControlRegion;
 
-void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
-    const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(left));
+void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
+    const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(laneStart()));
     const auto it = previews.find(clip["id"]);
     if (visible.isEmpty() || bounds.getWidth() <= 2 || it == previews.end()) {
         return;
@@ -19,12 +19,16 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
         preview.automationImage = Image(Image::ARGB, visible.getWidth(), visible.getHeight(), true);
         preview.dirtyArea = preview.automationImage.getBounds();
     }
+    if (preview.automationTint != tint) {
+        preview.automationTint = tint;
+        preview.dirtyArea = preview.automationImage.getBounds();
+    }
     if (!preview.dirtyArea.isEmpty()) {
         preview.automationImage.clear(preview.dirtyArea);
         Graphics layer(preview.automationImage);
         layer.reduceClipRegion(preview.dirtyArea);
         preview.dirtyArea = {};
-        Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip));
+        Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip), tint);
     }
     g.drawImageAt(preview.automationImage, visible.getX(), visible.getY());
     const auto& take = recorder.preview();
@@ -36,7 +40,7 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
     const auto seconds = Range<double>::withStartAndLength(from, visible.getWidth() * perPixel);
     Graphics::ScopedSaveState clipTrace(g);
     g.reduceClipRegion(visible);
-    g.setColour(Palette::border);
+    g.setColour(palette.border);
     g.fillRect(visible.toFloat().withX((float) (bounds.getX() + take.front().timeSeconds / perPixel))
             .withRight((float) (bounds.getX() + take.back().timeSeconds / perPixel)));
     trace.paint(g, take, visible.toFloat(), seconds, false);
@@ -102,12 +106,19 @@ void Workspace::refreshAutomation(bool force) {
         regions.push_back(region);
     }
     roll->setControlRegions(std::move(points), std::move(regions), lane);
+    if (!automation.empty() && editEmptyModulation) {
+        // Keep the lane open after drawing the first point.
+        showAutomation = true;
+        editEmptyModulation = false;
+    }
+    controllers.setToggleState(automation.empty() ? editEmptyModulation : showAutomation, dontSendNotification);
+    roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
 }
 
-void Workspace::bendControl(size_t source, int index, double curve) {
+void Workspace::bendControl(size_t source, int index, double curve, double skew) {
     const auto& lane = automation[source];
     const int event = index < 0 ? lane.precedingIndex : owners[(size_t) index].second;
-    auto patch = object({ { "index", event }, { "curve", curve } });
+    auto patch = object({ { "index", event }, { "curve", curve }, { "skew", skew } });
     send(object({ { "type", "editCCPoints" }, { "clipId", lane.clip["id"] },
             { "edits", Array<var> { patch } }, { "keepSelection", true } }));
     refreshAutomation(true);
@@ -196,11 +207,7 @@ void Workspace::editControl(int index, const Control* point) {
         events = *target->events.getArray();
     }
     if (point) {
-        auto value = object({ { "beat", jmax(0., beat - origin) }, { "controller", point->controller },
-                { "value", point->value } });
-        if (point->curve != 0.) {
-            value.getDynamicObject()->setProperty("curve", point->curve);
-        }
+        auto value = controlEvent(*point, jmax(0., beat - origin));
         events.set(eventIndex < 0 ? events.size() : eventIndex, value);
     } else {
         events.remove(eventIndex);

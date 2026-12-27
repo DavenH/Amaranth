@@ -70,6 +70,7 @@ namespace EventKey {
     const Identifier controller("controller");
     const Identifier value("value");
     const Identifier curve("curve");
+    const Identifier skew("skew");
 }
 
 void separateControllers(Tree clip, UndoManager* undo) {
@@ -115,10 +116,21 @@ Phrase phrase(Tree clip, double tempo) {
             const double beat = (double) point[EventKey::beat] - offset;
             // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
             result.controls.push_back({ point[EventKey::controller], point[EventKey::value],
-                    beat * scale, point[EventKey::curve] });
+                    beat * scale, point[EventKey::curve], point[EventKey::skew] });
         }
     }
     return result;
+}
+
+var controlEvent(const Amaranth::PresetMidiControl& point, double beat) {
+    auto event = object({ { "controller", point.controller }, { "value", point.value }, { "beat", beat } });
+    if (point.curve != 0.) {
+        event.getDynamicObject()->setProperty(EventKey::curve, point.curve);
+    }
+    if (point.skew != 0.) {
+        event.getDynamicObject()->setProperty(EventKey::skew, point.skew);
+    }
+    return event;
 }
 
 var events(const Phrase& sequence) {
@@ -129,12 +141,7 @@ var events(const Phrase& sequence) {
                 { "beat", note.startSeconds * scale }, { "duration", note.durationSeconds * scale } }));
     }
     for (auto& point : sequence.controls) {
-        auto event = object({ { "controller", point.controller }, { "value", point.value },
-                { "beat", point.timeSeconds * scale } });
-        if (point.curve != 0.) {
-            event.getDynamicObject()->setProperty("curve", point.curve);
-        }
-        cc.add(event);
+        cc.add(controlEvent(point, point.timeSeconds * scale));
     }
     return object({ { "notes", notes }, { "cc", cc } });
 }
@@ -165,6 +172,8 @@ static bool validEvents(Tree clip, bool notes) {
             }
         } else if (!number(event[EventKey::controller], 0, 127, true) || !number(event[EventKey::value], 0, 127, true)
                 || !number(event.getProperty(EventKey::curve, 0.), -Amaranth::ControlCurve::limit, Amaranth::ControlCurve::limit)
+                || !number(event.getProperty(EventKey::skew, 0.),
+                        -Amaranth::ControlCurve::skewLimit, Amaranth::ControlCurve::skewLimit)
                 || (controller >= 0 && (int) event[EventKey::controller] != controller)) {
             return false;
         }
@@ -180,6 +189,32 @@ static Result validateHeader(Tree project) {
         return Result::fail("Invalid project, tempo or loop range");
     }
     return Result::ok();
+}
+
+// Child order is signal order. Older sessions have densely packed inserts.
+// Never allocate a sparse array based solely on an imported property.
+std::vector<Tree> effectSlots(Tree track) {
+    std::vector<Tree> result;
+    for (auto child : track) {
+        if (child.hasType("effect")) {
+            const int index = child.getProperty("insertIndex", -1);
+            if (index > (int) result.size() && index < track.getNumChildren() + effectSlotCount) {
+                result.resize((size_t) index);
+            }
+            result.push_back(child);
+        }
+    }
+    return result;
+}
+
+void reorderEffects(Span<Tree> slots, int source, int target) {
+    if (!slots[target].isValid()) {
+        std::swap(slots[source], slots[target]);
+    } else if (source < target) {
+        std::rotate(slots.begin() + source, slots.begin() + source + 1, slots.begin() + target + 1);
+    } else if (source > target) {
+        std::rotate(slots.begin() + target, slots.begin() + source, slots.begin() + source + 1);
+    }
 }
 
 static bool validTrack(Tree track) {

@@ -4,7 +4,9 @@ Strata is Amaranth’s MIDI composition studio. Arrange clips, edit notes in
 the piano roll and record automation for hosted instruments. The app and the
 scripting interface share a project so you can switch between them as you work.
 
-![Happy Arp with linked clips, a piano roll and modulation automation](images/arrangement.png)
+![Strata in Fold with track mixers, modulation and the Strings piano roll](images/arrangement.png)
+
+[View the same arrangement in Mesa](images/arrangement-mesa.png)
 
 ## Build on macOS
 
@@ -47,6 +49,8 @@ listPlugins ID). Poll inspectProject until loading is false and check errors.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
 normalized. For multiple edits send batch with a commands array.
+Use the optional zero-based insertIndex on addEffect or moveEffect to place
+an effect in a specific slot. Empty positions are saved with the project.
 
 The app prompts before discarding edits on New, Open or Quit.
 Scripted commands perform those actions immediately.
@@ -54,7 +58,10 @@ Scripted commands perform those actions immediately.
 ## Working in the app
 
 Run the binary without arguments for a blank arrangement. Click the project
-name for file commands and plugin scans. Drop a VST3 bundle to scan it.
+name for file commands and plugin scans. Under **Appearance**, choose **Fold**
+(dark, the default) or **Mesa** (light). Strata remembers this choice across
+projects. Piano roll colours follow pitch class, and notes show pitch labels
+when there is room. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
 Click the track or instrument name to select the track. Click ↗ beside
 Solo to open the instrument editor, or + in an empty slot to load one.
@@ -83,12 +90,18 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-The mixer sits beside the arrangement. Drag vertically on the stereo meter
-to adjust gain. Hold Shift for fine control or double-click to reset to 0 dB.
-Use + FX to add effects, including panning plugins. Existing projects retain
-their saved pan values. The mixer icon shows up to three channels beside
-the master. Use the arrows or scroll horizontally or vertically to see other
-channels. Shift-scroll to reach more inserts.
+Each track header on the left holds five effect slots and a horizontal fader.
+Drag the fader to change gain, hold Shift for fine control or double-click
+to reset to 0 dB. Use the + button or an empty slot to add an effect.
+Click an effect to bypass or enable it. Right-click to open its editor or
+remove it. When all five slots are occupied, the + becomes a menu for
+managing the chain. Click the chevrons beside the zoom buttons to widen
+the headers and see effect names. Drag an effect within its row to move it.
+Shift-scroll over the inserts to reach longer chains.
+
+Automation headers show the controller value at the playhead. Move the
+playhead to read a different point on the curve. The pinned master row has
+its own inserts, fader and spectrum button for the combined post-fader output.
 
 Click the vertical bars beside a track’s instrument button to show its live
 spectrum below the clips. The display follows post-fader stereo power and
@@ -104,8 +117,10 @@ its history. Spectrum visibility is local to the window.
 
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle
-velocity and controller lanes independently. Selecting an automation clip
-always shows its curve.
+velocity and controller lanes independently. When no automation overlaps
+the selected MIDI clip on its track, the controller lane collapses to give
+velocity and notes more room. Use the controller button to draw the first
+modulation point. Selecting an automation clip always shows its curve.
 
 Click the rising line beside M/S on a track to choose a MIDI
 controller. The new lane uses the selected clip’s range on that track, or
@@ -119,7 +134,9 @@ Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
 remove it. Shift-drag to box select points, then press Delete or Backspace.
 Hover over a sloping segment to highlight it. Drag up or down to bend the
-curve while keeping its endpoints fixed. Click to insert a point.
+curve. Drag left or right to shift the grabbed value earlier or later, or
+drag diagonally to adjust both at once. The endpoints stay fixed. Click to
+insert a point.
 
 Click **Simplify automation** below the eraser to preview a curve with fewer
 points. Shift-drag a box first to limit the edit to selected points. With
@@ -132,6 +149,7 @@ The copper curve previews the fit over the original. **Max error** limits
 how far it can move from the original at any time, including between points.
 The default is about **1.6%** of the controller’s full range. Simplify keeps
 endpoints, turning points and holds of a sixteenth note or longer fixed.
+It also preserves both ends of horizontally skewed segments.
 **Apply** updates linked copies together in one undo step. Use **Make Unique**
 first for a local edit. Cancel or Escape leaves the automation untouched.
 
@@ -223,7 +241,9 @@ Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
 `controller` (0–127, default 1). Optional `cc` points each have a source
 `beat`, matching `controller` and `value`. An optional `curve` from −8 to 8 shapes
 the outgoing segment. Negative values change faster at the start, positive
-values change faster at the end and zero is linear. Use the automation clip ID for
+values change faster at the end. Optional `skew` from −0.8 to 0.8 shifts the
+transition earlier (negative) or later (positive). Both default to zero,
+which gives a linear ramp. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
 
