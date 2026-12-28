@@ -14,26 +14,26 @@ Follow a sound through a graph of connected nodes. Open a waveform or spectrum t
 
 [Buddha](cycle-v2/content/presets/buddha.cyclegraph) holds two notes an octave apart for ten seconds. [Ping 2](cycle-v2/content/presets/ping-2.cyclegraph) plays the much busier *Arrival* sequence. [Icycle 3](cycle-v2/content/presets/icycle-3.cyclegraph) plays an eight-note pad pattern. Each clip uses the preset’s own MIDI pattern.
 
-Select a waveform to open or download the MP3.
+Select a waveform to hear that preset in the [Cycle 2 player](https://davenh.github.io/Amaranth/). If playback doesn’t start automatically, press Play.
 
-| [Buddha · 0:15](docs/media/tour/buddha.mp3?raw=1) | [Ping 2 · 0:20](docs/media/tour/ping-2.mp3?raw=1) | [Icycle 3 · 0:12](docs/media/tour/icycle-3.mp3?raw=1) |
+| [Buddha · 0:15](https://davenh.github.io/Amaranth/#buddha) | [Ping 2 · 0:20](https://davenh.github.io/Amaranth/#ping-2) | [Icycle 3 · 0:12](https://davenh.github.io/Amaranth/#icycle-3) |
 | --- | --- | --- |
-| [![Listen to Buddha](docs/media/tour/buddha.svg)](docs/media/tour/buddha.mp3?raw=1) | [![Listen to Ping 2](docs/media/tour/ping-2.svg)](docs/media/tour/ping-2.mp3?raw=1) | [![Listen to Icycle 3](docs/media/tour/icycle-3.svg)](docs/media/tour/icycle-3.mp3?raw=1) |
+| [![Listen to Buddha](docs/media/tour/buddha.svg)](https://davenh.github.io/Amaranth/#buddha) | [![Listen to Ping 2](docs/media/tour/ping-2.svg)](https://davenh.github.io/Amaranth/#ping-2) | [![Listen to Icycle 3](docs/media/tour/icycle-3.svg)](https://davenh.github.io/Amaranth/#icycle-3) |
 
 <details>
 <summary>9 more presets · leads, voices and plucked sounds</summary>
 
-| [Bright Lead 7 · 0:15](docs/media/tour/bright-lead-7.mp3?raw=1) | [Vibra 2 · 0:16](docs/media/tour/vibra-2.mp3?raw=1) | [PWM Lead · 0:29](docs/media/tour/pwm-lead.mp3?raw=1) |
+| [Bright Lead 7 · 0:15](https://davenh.github.io/Amaranth/#bright-lead-7) | [Vibra 2 · 0:16](https://davenh.github.io/Amaranth/#vibra-2) | [PWM Lead · 0:29](https://davenh.github.io/Amaranth/#pwm-lead) |
 | --- | --- | --- |
-| [![Listen to Bright Lead 7](docs/media/tour/bright-lead-7.svg)](docs/media/tour/bright-lead-7.mp3?raw=1) | [![Listen to Vibra 2](docs/media/tour/vibra-2.svg)](docs/media/tour/vibra-2.mp3?raw=1) | [![Listen to PWM Lead](docs/media/tour/pwm-lead.svg)](docs/media/tour/pwm-lead.mp3?raw=1) |
+| [![Listen to Bright Lead 7](docs/media/tour/bright-lead-7.svg)](https://davenh.github.io/Amaranth/#bright-lead-7) | [![Listen to Vibra 2](docs/media/tour/vibra-2.svg)](https://davenh.github.io/Amaranth/#vibra-2) | [![Listen to PWM Lead](docs/media/tour/pwm-lead.svg)](https://davenh.github.io/Amaranth/#pwm-lead) |
 
-| [Synsax 2 · 0:10](docs/media/tour/synsax-2.mp3?raw=1) | [Talker · 0:06](docs/media/tour/talker.mp3?raw=1) | [Bella · 0:19](docs/media/tour/bella.mp3?raw=1) |
+| [Synsax 2 · 0:10](https://davenh.github.io/Amaranth/#synsax-2) | [Talker · 0:06](https://davenh.github.io/Amaranth/#talker) | [Bella · 0:19](https://davenh.github.io/Amaranth/#bella) |
 | --- | --- | --- |
-| [![Listen to Synsax 2](docs/media/tour/synsax-2.svg)](docs/media/tour/synsax-2.mp3?raw=1) | [![Listen to Talker](docs/media/tour/talker.svg)](docs/media/tour/talker.mp3?raw=1) | [![Listen to Bella](docs/media/tour/bella.svg)](docs/media/tour/bella.mp3?raw=1) |
+| [![Listen to Synsax 2](docs/media/tour/synsax-2.svg)](https://davenh.github.io/Amaranth/#synsax-2) | [![Listen to Talker](docs/media/tour/talker.svg)](https://davenh.github.io/Amaranth/#talker) | [![Listen to Bella](docs/media/tour/bella.svg)](https://davenh.github.io/Amaranth/#bella) |
 
-| [Stengah 2 · 0:14](docs/media/tour/stengah-2.mp3?raw=1) | [Honerism 2 · 0:18](docs/media/tour/honerism-2.mp3?raw=1) | [Tjantie · 0:15](docs/media/tour/tjantie.mp3?raw=1) |
+| [Stengah 2 · 0:14](https://davenh.github.io/Amaranth/#stengah-2) | [Honerism 2 · 0:18](https://davenh.github.io/Amaranth/#honerism-2) | [Tjantie · 0:15](https://davenh.github.io/Amaranth/#tjantie) |
 | --- | --- | --- |
-| [![Listen to Stengah 2](docs/media/tour/stengah-2.svg)](docs/media/tour/stengah-2.mp3?raw=1) | [![Listen to Honerism 2](docs/media/tour/honerism-2.svg)](docs/media/tour/honerism-2.mp3?raw=1) | [![Listen to Tjantie](docs/media/tour/tjantie.svg)](docs/media/tour/tjantie.mp3?raw=1) |
+| [![Listen to Stengah 2](docs/media/tour/stengah-2.svg)](https://davenh.github.io/Amaranth/#stengah-2) | [![Listen to Honerism 2](docs/media/tour/honerism-2.svg)](https://davenh.github.io/Amaranth/#honerism-2) | [![Listen to Tjantie](docs/media/tour/tjantie.svg)](https://davenh.github.io/Amaranth/#tjantie) |
 
 </details>
 
