@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cycle 2 · Amaranth Audio</title>
+  <meta name="description" content="Listen to twelve Cycle 2 synthesizer presets, each playing its own MIDI pattern.">
+  <link rel="stylesheet" href="player.css">
+  <script defer src="player.js"></script>
+</head>
+<body>
+  <header>
+    <a href="https://github.com/DavenH/Amaranth#cycle-2">← Amaranth Audio</a>
+    <h1>Cycle 2</h1>
+    <p>Twelve synth presets, each playing its own MIDI pattern.</p>
+  </header>
+  <section aria-label="Playback">
+    <div class="info">
+      <strong id="title" aria-live="polite">Buddha</strong>
+      <label><input type="checkbox" id="advance" checked> Play next</label>
+    </div>
+    <audio controls preload="metadata" src="clips/buddha.mp3"></audio>
+    <div role="status"></div>
+  </section>
+  <main aria-label="Preset clips">
+    <button type="button" data-preset="buddha">
+      <span>Buddha</span><time>0:15</time>
+      <img src="clips/buddha.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="ping-2">
+      <span>Ping 2</span><time>0:20</time>
+      <img src="clips/ping-2.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="icycle-3">
+      <span>Icycle 3</span><time>0:12</time>
+      <img src="clips/icycle-3.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="bright-lead-7">
+      <span>Bright Lead 7</span><time>0:15</time>
+      <img src="clips/bright-lead-7.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="vibra-2">
+      <span>Vibra 2</span><time>0:16</time>
+      <img src="clips/vibra-2.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="pwm-lead">
+      <span>PWM Lead</span><time>0:29</time>
+      <img src="clips/pwm-lead.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="synsax-2">
+      <span>Synsax 2</span><time>0:10</time>
+      <img src="clips/synsax-2.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="talker">
+      <span>Talker</span><time>0:06</time>
+      <img src="clips/talker.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="bella">
+      <span>Bella</span><time>0:19</time>
+      <img src="clips/bella.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="stengah-2">
+      <span>Stengah 2</span><time>0:14</time>
+      <img src="clips/stengah-2.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="honerism-2">
+      <span>Honerism 2</span><time>0:18</time>
+      <img src="clips/honerism-2.svg" width="514" height="80" alt="">
+    </button>
+    <button type="button" data-preset="tjantie">
+      <span>Tjantie</span><time>0:15</time>
+      <img src="clips/tjantie.svg" width="514" height="80" alt="">
+    </button>
+  </main>
+  <footer><a href="https://github.com/DavenH/Amaranth/tree/master/cycle-v2/content/presets">Browse the factory presets ↗</a></footer>
+</body>
+</html>
