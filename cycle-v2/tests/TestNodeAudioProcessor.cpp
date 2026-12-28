@@ -1534,6 +1534,43 @@ TEST_CASE("Gain processor maps and smooths its persisted level",
     REQUIRE(ramp.back() < CycleDsp::outputGain(1.f));
 }
 
+TEST_CASE("Gain changes follow sample time across host partitions",
+        "[cycle-v2][runtime][gain][partition]") {
+    const auto replay = [](int blockSize) {
+        auto processor = NodeAudioProcessorFactory().create(AudioModuleRole::Gain);
+        std::vector<float> samples;
+        uint64_t revision = 0;
+        for (const auto& [level, duration] : std::vector<std::pair<String, int>> {
+                { "0", 32 }, { "1", 173 }, { "0.4", 4096 }, { "0", 512 } }) {
+            AudioProcessContext context;
+            context.parameters = { { "gain", "Gain", level } };
+            prepareProcessor(*processor, AudioModuleRole::Gain, context, 512, ++revision);
+            for (int offset = 0; offset < duration; offset += blockSize) {
+                context.frameCount = (size_t) std::min(blockSize, duration - offset);
+                context.inputs = { payload(std::vector<float>(context.frameCount, 1.f)) };
+                processor->process(context);
+                const auto& rendered = output(context).block.samples;
+                samples.insert(samples.end(), rendered.begin(), rendered.end());
+            }
+        }
+        return samples;
+    };
+
+    const auto reference = replay(512);
+    const float quiet = CycleDsp::outputGain(0.f);
+    REQUIRE(reference[32] == Catch::Approx(quiet));
+    REQUIRE(reference[160] == Catch::Approx(0.5f * (quiet + CycleDsp::outputGain(1.f))));
+    REQUIRE(reference[4300] == Catch::Approx(CycleDsp::outputGain(0.4f)));
+    for (int blockSize : { 1, 32, 79, 256 }) {
+        CAPTURE(blockSize);
+        const auto split = replay(blockSize);
+        REQUIRE(split.size() == reference.size());
+        const auto mismatch = std::mismatch(split.begin(), split.end(), reference.begin());
+        INFO("First difference at frame " << std::distance(split.begin(), mismatch.first));
+        REQUIRE(mismatch.first == split.end());
+    }
+}
+
 TEST_CASE("Passthrough audio processors expand scalar input safely", "[cycle-v2][runtime]") {
     NodeAudioProcessorFactory factory;
 

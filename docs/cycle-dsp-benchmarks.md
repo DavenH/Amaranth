@@ -51,8 +51,8 @@ changes. Each round reverses execution order between builds. The default is
   magnitude difference, stereo correlation and the error in left minus right.
   Nonfinite input to a comparison yields a missing comparison and a failure.
 - The default absolute sample tolerance is 1e-6. Set `--tolerance 0` for exact
-  comparisons. Gain automation currently depends on block size in both builds.
-  See [audio bug notes](TDD/audio-bugs.md). The failing gate is intentional.
+  comparisons. Gain automation follows a 128-sample half-life from each change.
+  Identical sample-aligned events should cancel across all block sizes.
 
 Add a prepared single-input stereo effect by registering its production role
 and parameter states in `scenarioFor` and adding its CLI choice in `benchmark.py`.

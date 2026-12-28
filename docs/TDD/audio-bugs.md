@@ -50,13 +50,6 @@ The envelope, FFT, payload and harmonic lookup stack showed the same
 within-worker maximum. Cross-build comparisons ranged from bit-identical
 to 3.64e-6. This workload exceeds the 1e-6 threshold on both builds.
 
-### Gain automation depends on block partition
-
-Against 8d3ab36f, `scripts/cycle-bench gain --quick` reports peak absolute differences
-of 0.5722 left and 0.2117 right between 32 and 256 frames at 48 kHz with
-identical parameter changes every 8192 frames. Static gain matches. Check the
-block ramp contract in GainAudioProcessor before changing smoothing behavior.
-
 ## P2: IR imports cap source samples before canonical-rate conversion
 
 Source review on 2026-10-21 confirms that
