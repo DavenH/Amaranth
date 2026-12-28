@@ -23,6 +23,11 @@ All seven Apple stereo inserts and AUNBandEQ passed the effect probe.
 AUPeakLimiter accepted seconds and dB edits, picked up an external gain
 change and retained it through all three views while processing stereo
 blocks. Checked both themes, grouped rows in AUNBandEQ and the last row
-of Cycle VST3's 2,082 parameters. Cells are created on first exposure and
+of a 200-parameter editor. Cells are created on first exposure and
 only visible cells refresh. Image-Line FL Studio AU returned zero parameters
 and opened Native by default. See ui-bugs.md for the stress-test limitation.
+
+Strata omits JUCE's complete trailing VST3 MIDI mapping bank from the grid.
+Keep partial matches and ordinary controls visible. Cycle VST3 reports
+2,082 parameters to the host and shows Bypass and Program in Strata.
+Host indices, MIDI handling, Native and Generic remain unchanged.

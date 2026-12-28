@@ -252,6 +252,36 @@ TEST_CASE("Scaled AU text entry and scrolling work without a native view", "[daw
     REQUIRE(parameter->getValue() == 1.f);
 }
 
+TEST_CASE("Strata hides only the complete JUCE VST3 MIDI bank and leaves host indices intact", "[daw][plugin-editor]") {
+    ScopedJuceInitialiser_GUI gui;
+    struct Mapping final : AudioParameterFloat {
+        explicit Mapping(int i) :
+                AudioParameterFloat(ParameterID("mapping" + String(i), 1),
+                        "MIDI CC " + String(i / 130) + "|" + String(i % 130), 0.f, 1.f, 0.f) {}
+
+        bool isAutomatable() const override { return false; }
+    };
+
+    PluginDescription type;
+    type.pluginFormatName = "VST3";
+    Probe processor(type);
+    processor.addHostedParameter(std::make_unique<AudioParameterFloat>(
+            ParameterID("depth", 1), "MIDI CC 0|0", 0.f, 1.f, 0.f));
+    for (int i = 0; i < 2080; ++i) {
+        processor.addHostedParameter(std::make_unique<Mapping>(i));
+    }
+
+    ParameterEditor editor(processor, fold, {});
+    REQUIRE(findControl<Slider>(editor, "MIDI CC 0|0"));
+    REQUIRE_FALSE(findControl<Slider>(editor, "MIDI CC 0|1"));
+    auto* view = findControl<Viewport>(editor, {});
+    REQUIRE(view);
+    REQUIRE(view->getViewedComponent()->getHeight() <= view->getHeight());
+    REQUIRE(processor.getParameters().size() == 2081);
+    REQUIRE(processor.getParameters().getLast()->getParameterIndex() == 2080);
+    REQUIRE(processor.getParameters().getLast()->getName(64) == "MIDI CC 15|129");
+}
+
 class ProbeFormat final : public AudioPluginFormat {
 public:
     String getName() const override { return "Probe"; }

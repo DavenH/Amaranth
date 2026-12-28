@@ -13,10 +13,31 @@ constexpr int cellWidth = 148;
 constexpr int cellHeight = 124;
 constexpr int rowGap = 10;
 constexpr int maxHeight = 546;
+
+// JUCE's VST3 wrapper appends 128 CCs, channel pressure and pitch bend per
+// channel. Match the entire bank so similarly named plugin controls survive.
+Range<int> juceMidiMappings(AudioPluginInstance& plugin) {
+    constexpr int perChannel = 130;
+    constexpr int bankSize = 16 * perChannel;
+    const auto& parameters = plugin.getParameters();
+    const int first = parameters.size() - bankSize;
+    if (first < 0 || plugin.getPluginDescription().pluginFormatName != "VST3") {
+        return {};
+    }
+    for (int i = 0; i < bankSize; ++i) {
+        auto* parameter = parameters[first + i];
+        const auto name = "MIDI CC " + String(i / perChannel) + "|" + String(i % perChannel);
+        if (parameter->isAutomatable() || parameter->getName(64) != name) {
+            return {};
+        }
+    }
+    return { first, parameters.size() };
+}
 }
 
-ParameterEditor::ParameterEditor(AudioProcessor& owner, const Theme& theme, std::function<void()> edited) :
+ParameterEditor::ParameterEditor(AudioPluginInstance& owner, const Theme& theme, std::function<void()> edited) :
         AudioProcessorEditor(owner)
+    ,   midiMappings(juceMidiMappings(owner))
     ,   onEdit(std::move(edited)) {
     setOpaque(true);
     addAndMakeVisible(viewport);
@@ -54,6 +75,9 @@ void ParameterEditor::addGroup(const AudioProcessorParameterGroup& group, const 
             addGroup(*child, path.isEmpty() || title.isEmpty() ? path + title : path + "  ›  " + title);
             newSection = true;
         } else if (auto* parameter = node->getParameter()) {
+            if (midiMappings.contains(parameter->getParameterIndex())) {
+                continue;
+            }
             if (newSection) {
                 auto heading = std::make_unique<Label>("", path);
                 heading->setFont(FontOptions(14.f).withStyle("Bold"));

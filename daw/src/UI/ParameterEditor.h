@@ -10,7 +10,7 @@ class ParameterEditor final :
         public juce::AudioProcessorEditor
     ,   private juce::Timer {
 public:
-    ParameterEditor(juce::AudioProcessor&, const Theme&, std::function<void()> edited);
+    ParameterEditor(juce::AudioPluginInstance&, const Theme&, std::function<void()> edited);
     ~ParameterEditor() override;
     void setTheme(const Theme&);
     void paint(juce::Graphics&) override;
@@ -41,6 +41,7 @@ private:
     void refreshVisible();
     void timerCallback() override;
 
+    const juce::Range<int> midiMappings;
     const std::function<void()> onEdit;
     Theme palette;
     std::unique_ptr<juce::LookAndFeel> style;
