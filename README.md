@@ -16,7 +16,7 @@ Cycle 2 is a node-based synthesizer with editable waveforms, spectral layers and
 | --- | --- | --- |
 | [![Listen to Buddha](docs/media/tour/buddha.svg)](https://davenh.github.io/Amaranth/#buddha) | [![Listen to Ping 2](docs/media/tour/ping-2.svg)](https://davenh.github.io/Amaranth/#ping-2) | [![Listen to Icycle 3](docs/media/tour/icycle-3.svg)](https://davenh.github.io/Amaranth/#icycle-3) |
 
-[Cycle 2 guide](cycle-v2/README.md) · [Factory patches](cycle-v2/content/presets) · [MIDI library](cycle-v2/content/midi)
+[Cycle 2 guide](cycle-v2/README.md) · [MIDI library](cycle-v2/content/midi)
 
 ## Cycle
 
@@ -24,7 +24,7 @@ Cycle morphs between waveforms and spectra across time, pitch and velocity. It r
 
 ![Astral 3 in Cycle’s waveform, spectrum and envelope editors](docs/media/tour/cycle.png)
 
-[How Cycle synthesis works](cycle/README.md) · [Factory presets](cycle/content/presets)
+[How Cycle synthesis works](cycle/README.md)
 
 ## Strata
 
