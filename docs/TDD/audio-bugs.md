@@ -1,5 +1,19 @@
 # Audio Bug Notes
 
+## P2: Organ presets lost their sound in migration from Cycle 1 to Cycle 2
+
+Reported on 2026-12-28. The migrated organ family sounds different from
+Cycle 1. The affected presets and first divergent stage still need confirmation.
+Start with `cycle/content/presets/Organ4.cyc` and the shipped
+`cycle-v2/content/presets/organ-4.cyclegraph`. Check source identities for
+the archived organ graphs separately. Compare matched pitches, velocities,
+morph controls and note lengths, first dry and then including effect tails.
+
+The [Organ 2 parity investigation](cycle-v1-v2-audio-parity.md) covers a
+specific reference graph and leaves full reverb output diagnostic. It does
+not establish fidelity of the shipped family. Track this separately from
+the Cycle 1 preset loading crash and the Curve endpoint assertions.
+
 ## DSP benchmark findings
 
 See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
