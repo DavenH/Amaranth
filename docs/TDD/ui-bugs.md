@@ -1587,6 +1587,11 @@ samples back from both mix WAVs and low.wav found no non-finite values.
 The 2026-12-24 device-rate regression run logged column 0, row 24 once
 in the debug host fixture. Both mix renders and the low note passed.
 
+The 2026-12-28 Strata parameter grid probe of unmodified Cycle VST3
+logged VisualDsp.cpp:75 during preset load, postEnvCols column 0, row 148,
+MIDI key 60. The probe returned a peak of 0.15758. The separate two-instance
+host test passed its non-finite checks at both rates.
+
 ### DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at
