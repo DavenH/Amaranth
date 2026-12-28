@@ -1639,3 +1639,12 @@ with seed 4065952396. Pressing Up and then Backspace before the pending UI
 update deleted clip B even though the session had selected clip A. The
 shortcut used the clip still bound to the piano roll. It now uses the session
 selection. The fixture exercises both immediate and delayed Backspace.
+
+## Strata • FL Studio AU native editor teardown
+
+On 2026-12-28 a stress probe opened Image-Line FL Studio AU 1.154.40,
+switched to Strata, then created and destroyed the native view within one
+message callback. Both runs crashed on the main thread in MacVclCocoa_x64
+during autorelease pool cleanup. The AU exposed no parameters. Three runs
+with 650 ms between creation and replacement exited normally. Keep native
+view changes on separate UI events in automated lifecycle checks.

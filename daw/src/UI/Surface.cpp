@@ -85,6 +85,7 @@ Colour Theme::inkOn(Colour fill) const {
 
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
+    session.setEditorTheme(light);
     using ColourRole = LookAndFeel_V4::ColourScheme::UIColour;
     style.getCurrentColourScheme().setUIColour(ColourRole::widgetBackground, palette.surface);
     style.getCurrentColourScheme().setUIColour(ColourRole::outline, palette.border);

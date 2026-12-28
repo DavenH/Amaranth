@@ -192,6 +192,18 @@ beside the zoom buttons to widen the headers and see effect names. Drag an
 effect within its row to move it. Shift-scroll over the inserts to reach
 longer chains.
 
+Choose **Native** for the manufacturer's editor, **Strata** for grouped
+parameter controls or **Generic** for JUCE's editor. Apple Audio Units open
+in Strata. Other plugins open in Native when available and Generic otherwise.
+Strata remembers your choice for each plugin on this Mac. Switching views
+keeps the same processor running.
+
+<img src="images/peak-limiter.png" width="464" alt="AUPeakLimiter with Strata controls in Fold">
+
+In Strata, drag a knob vertically, hold Shift before dragging for finer
+control or double-click to reset. Click a numeric value to type it in the
+displayed unit. Return commits the edit and Escape cancels it.
+
 Automation headers show the controller value at the playhead. Move the
 playhead to read a different point on the curve. The master stays pinned below the ruler
 with its own inserts and fader.
