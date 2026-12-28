@@ -251,17 +251,8 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
     }
     graphics.setColour(palette.restingControlSurface);
     graphics.fillRect(palette.pitches ? keyboard.withTrimmedRight(keyUnderlay) : keyboard);
-    auto colours = performanceKeys;
-    if (palette.pitches) {
-        colours.naturalTop = Colour(0xfff5ead5);
-        colours.naturalBottom = Colour(0xffd5cbbb);
-        colours.accidentalTop = palette.canvasBackground.darker(0.7f);
-        colours.accidentalBottom = Colour(0xff201e1d);
-    } else if (fixedClip) {
-        colours.naturalTop = Colour(0xff8898a7);
-        colours.naturalBottom = Colour(0xff52606e);
-    }
-    const auto style = fixedClip ? VectorKeyStyle::PianoRoll : VectorKeyStyle::Performance;
+    const float accidentalLength = keyboard.getWidth() * VectorKeyPainter::accidentalLength(palette.rollKeys);
+
     // Keep accidentals on their pitch rows and divide each C-to-C span into seven naturals.
     for (bool black : { false, true }) {
         for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
@@ -274,18 +265,9 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
             const int natural = (semitone + 1) / 2;
             const float bottom = black ? row.getBottom()
                     : row.getBottom() + semitone * row.getHeight() - natural * width;
-            {
-                Graphics::ScopedSaveState key(graphics);
-                graphics.addTransform(AffineTransform(0.f, 1.f, 0.f, -1.f, 0.f, bottom));
-                paintVectorKey(graphics, { 0.f, 0.f, width, black ? 48.f : keyboard.getWidth() },
-                        colours, black, pitch == auditionPitch, false, style);
-            }
-            if (pitch % 12 == 0) {
-                graphics.setColour(palette.pitches ? Colour(0xff28231d) : palette.text);
-                graphics.setFont(FontOptions(10.f, Font::bold));
-                graphics.drawText(MidiMessage::getMidiNoteName(pitch, true, true, 3),
-                        48, roundToInt(bottom - width * 0.5f) - 6, 26, 12, Justification::centred);
-            }
+            const float length = black ? accidentalLength : keyboard.getWidth();
+            keyPainter.paint(graphics, { 0.f, bottom - width, length, width }, palette.rollKeys, pitch,
+                    { pitch == auditionPitch }, 3, true);
         }
     }
 }

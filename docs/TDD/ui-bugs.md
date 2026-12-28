@@ -1,5 +1,13 @@
 # Cycle V2 UI Bug Notes
 
+## Cycle 1 keyboard automation needs a foreground window
+
+On 2026-12-28 a clean background run of the live keyboard fixture returned
+note -1 and zero peak at normalized position (0.5, 0.85) on the visible
+492 × 82 keyboard. JUCE checks native window containment. Focusing the
+coordinator-owned PID with the launch helper under `exec --foreground`
+before sending the same gesture returned note 71 and audible output.
+
 ## P3: Existing failures in the broad preview test filter
 
 On 2026-12-24, `CycleV2_tests '*preview*,*Spectral layer*'` failed 8 of

@@ -155,7 +155,7 @@ TEST_CASE("Performance keyboard octave changes release its owned notes",
     REQUIRE_FALSE(keyboard.noteBounds(42).isEmpty());
 }
 
-TEST_CASE("Dark keyboard edges do not expose bright background pixels",
+TEST_CASE("Silver accidentals coincide with their hit targets and leave dark seams",
         "[cycle-v2][keyboard][keyboard-pixels]") {
     ScopedJuceInitialiser_GUI gui;
     MidiKeyboardState state;
@@ -163,17 +163,30 @@ TEST_CASE("Dark keyboard edges do not expose bright background pixels",
     PerformanceKeyboard keyboard(state, sink);
     for (const int width : { 210, 220, 359, 360, 361, 527, 528, 529 }) {
         keyboard.setSize(width, 50);
+        std::vector<Rectangle<float>> accidentals;
+        for (int note = keyboard.baseNote(); note <= keyboard.baseNote() + keyboard.visibleSemitones; ++note) {
+            if (MidiMessage::isMidiNoteBlack(note)) {
+                accidentals.push_back(keyboard.noteBounds(note));
+            }
+        }
         for (const float scale : { 1.f, 1.25f, 1.5f, 2.f }) {
             const auto image = keyboard.createComponentSnapshot(keyboard.getLocalBounds(), true, scale);
-            int brightPixels = 0;
-            for (int y = 0; y < roundToInt(8.f * scale); ++y) {
-                for (int x = 0; x < image.getWidth(); ++x) {
+            INFO("width=" << width << " scale=" << scale);
+            int strayPixels = 0;
+            for (int x = 0; x < image.getWidth(); ++x) {
+                const float keyX = (x + 0.5f) / scale;
+                const bool silver = std::any_of(accidentals.begin(), accidentals.end(),
+                        [keyX](auto bounds) { return bounds.contains(keyX, 4.f); });
+                for (int y = 0; y < roundToInt(8.f * scale); ++y) {
                     const auto colour = image.getPixelAt(x, y);
-                    brightPixels += colour.getBrightness() > 0.65f ? 1 : 0;
+                    strayPixels += colour.getBrightness() > (silver ? 0.94f : 0.65f) ? 1 : 0;
                 }
             }
-            INFO("width=" << width << " scale=" << scale);
-            REQUIRE(brightPixels == 0);
+            REQUIRE(strayPixels == 0);
+            for (const auto& bounds : accidentals) {
+                REQUIRE(image.getPixelAt((int) (bounds.getCentreX() * scale), roundToInt(4.f * scale))
+                        .getBrightness() > 0.55f);
+            }
         }
     }
 }

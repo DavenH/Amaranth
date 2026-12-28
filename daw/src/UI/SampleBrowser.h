@@ -26,6 +26,9 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void stop();
+    bool auditioning() const { return cursorSeconds >= 0.; }
+    void updateCursor(double displayTime);
+    std::function<void()> auditionStarted;
     bool withPreview(const juce::File&, std::function<void(AudioAsset::Ptr)> apply);
     std::function<void(const juce::File&, juce::Range<int>)> insert;
     std::function<void()> close;
@@ -73,6 +76,8 @@ private:
     void updateButtons();
     int frameAt(int x) const;
     AudioAsset::Ptr source() const;
+    void setCursorSeconds(double seconds);
+    juce::Rectangle<float> cursorBounds() const;
     void paintPreview(juce::Graphics& g);
     void paintFooter(juce::Graphics& g);
     enum class Shortcuts { Results, Folders, Search };
@@ -95,7 +100,7 @@ private:
     juce::Range<int> region;
     juce::String error;
     int anchor = -1;
-    int lastCursor = -1;
+    double cursorSeconds = -1.;
     bool filtering = false;
     bool playResult = false;
     std::function<void(AudioAsset::Ptr)> pendingInsert;
