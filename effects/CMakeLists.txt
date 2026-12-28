@@ -39,6 +39,7 @@ endfunction()
 juce_add_binary_data(DriveIcons NAMESPACE DriveIcons HEADER_NAME DriveIcons.h SOURCES
     ../cycle-v2/resources/node-icons/waveshaper.svg ../cycle-v2/resources/node-icons/impulseResponse.svg
     icons/gainEnvelope.svg icons/autoGain.svg icons/route.svg icons/loadIR.svg icons/resetIR.svg icons/fitIR.svg)
+add_effect(Chorus AmCh Modulation)
 add_effect(Delay AmDl Delay ${core}/Audio/CycleDsp/CycleDelay.cpp)
 set(view_icons "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/resources/ui-icons")
 juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav icons/ping.svg
@@ -74,6 +75,7 @@ function(add_editor_test name source effect)
     target_compile_definitions(${name} PRIVATE $<TARGET_PROPERTY:${effect},COMPILE_DEFINITIONS>)
 endfunction()
 
+add_editor_test(ChorusEditorTest ChorusTest Chorus)
 add_editor_test(EffectEditorTest EditorTest Delay)
 add_editor_test(ReverbEditorTest TailTest Reverb)
 add_editor_test(MaximizerEditorTest MaximizerTest Maximizer)
@@ -81,7 +83,7 @@ add_editor_test(EqualizerEditorTest EqualizerTest Equalizer)
 add_editor_test(DistortionEditorTest DistortionTest Distortion)
 
 add_custom_target(EffectBenchmarks)
-foreach(effect IN ITEMS Distortion Delay Equalizer Maximizer Reverb)
+foreach(effect IN ITEMS Chorus Distortion Delay Equalizer Maximizer Reverb)
     add_editor_test(${effect}Benchmark EffectBenchmark ${effect})
     add_dependencies(EffectBenchmarks ${effect}Benchmark)
 endforeach()

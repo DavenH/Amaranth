@@ -1,0 +1,147 @@
+#include "../Processor.h"
+
+using namespace juce;
+
+static void render(AudioProcessor& effect, AudioBuffer<float>& audio, int blockSize, double rate) {
+    effect.setRateAndBufferSizeDetails(rate, blockSize);
+    effect.prepareToPlay(rate, blockSize);
+    MidiBuffer midi;
+    effect.processBlock(audio, midi);
+    effect.releaseResources();
+}
+
+static bool checkWidth(AudioProcessor& effect, double rate) {
+    const int count = (int) rate;
+    AudioBuffer<float> input(2, count);
+    Random random(134);
+    for (int i = 0; i < count; ++i) {
+        const float sample = random.nextFloat() - 0.5f;
+        input.setSample(0, i, sample);
+        input.setSample(1, i, sample);
+    }
+    effect.setCurrentProgram(2); // Pure Width
+    auto a = input;
+    auto b = input;
+    render(effect, a, 511, rate);
+    render(effect, b, 64, rate);
+    for (int i = 0; i < count; ++i) {
+        const float mono = (a.getSample(0, i) + a.getSample(1, i)) * 0.5f;
+        if (std::abs(mono - input.getSample(0, i)) > 1.e-6f) {
+            return false;
+        }
+    }
+    for (int c = 0; c < 2; ++c) {
+        a.addFrom(c, 0, b, c, 0, count, -1);
+        b.addFrom(c, 0, input, c, 0, count, -1);
+    }
+    if (a.getMagnitude(0, count) > 1.e-6f || b.getRMSLevel(0, 0, count) < 0.04f) {
+        return false;
+    }
+    effect.setCurrentProgram(0);
+    a = input;
+    render(effect, a, 127, rate);
+    a.addFrom(0, 0, a, 1, 0, count);
+    a.addFrom(0, 0, input, 0, 0, count, -2);
+    return a.getRMSLevel(0, 0, count) > 0.01f;
+}
+
+// A fixed tap repeats the same 1 kHz waveform one second later.
+// Moving taps should audibly detune it, and reset should reproduce it.
+static bool checkMotion(Effects::Processor& effect) {
+    effect.setCurrentProgram(0);
+    effect.state.getParameter("protect")->setValueNotifyingHost(0);
+    effect.setRateAndBufferSizeDetails(48000, 257);
+    effect.prepareToPlay(48000, 257);
+    auto tone = [&] {
+        AudioBuffer<float> audio(2, 72000);
+        for (int i = 0; i < audio.getNumSamples(); ++i) {
+            const float sample = std::sin(MathConstants<float>::twoPi * (i % 48) / 48);
+            audio.setSample(0, i, sample);
+            audio.setSample(1, i, sample);
+        }
+        MidiBuffer midi;
+        effect.processBlock(audio, midi);
+        return audio;
+    };
+    auto difference = [](AudioBuffer<float> audio) {
+        audio.addFrom(0, 6000, audio, 0, 54000, 18000, -1);
+        return audio.getRMSLevel(0, 6000, 18000);
+    };
+    auto moving = tone();
+    effect.reset();
+    auto replay = tone();
+    replay.addFrom(0, 0, moving, 0, 0, moving.getNumSamples(), -1);
+    effect.state.getParameter("depth")->setValueNotifyingHost(0);
+    effect.reset();
+    const auto fixed = tone();
+    effect.releaseResources();
+    return replay.getMagnitude(0, 0, replay.getNumSamples()) < 1.e-6f
+            && difference(moving) > 0.05f && difference(fixed) < 1.e-5f;
+}
+
+static float attackReturn(Effects::Processor& effect, float protect) {
+    effect.state.getParameter("protect")->setValueNotifyingHost(protect);
+    AudioBuffer<float> audio(2, 4800);
+    audio.clear();
+    audio.setSample(0, 0, 1);
+    render(effect, audio, 128, 48000);
+    if (audio.getSample(0, 0) != 1 || audio.getMagnitude(2000, 2800) > 1.e-6f) {
+        return -1;
+    }
+    return audio.getMagnitude(1, 1999);
+}
+
+static bool checkGesture(Effects::Processor& effect, Component& editor) {
+    auto* graph = editor.getComponentAt(320, 150);
+    if (!graph || graph->getX() != editor.getWidth() - graph->getRight()) {
+        return false;
+    }
+    auto* rate = effect.state.getParameter("rate");
+    auto* depth = effect.state.getParameter("depth");
+    const float before = rate->getValue();
+    const float initial = depth->getValue();
+    const Point<float> start(160, 100);
+    auto gesture = [&](Point<float> point, int buttons) {
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(buttons),
+                1, 0, 0, 0, 0, graph, graph, Time(100), start, Time(0), 1, point != start);
+    };
+    const auto end = start.translated(60, -30);
+    graph->mouseDown(gesture(start, ModifierKeys::leftButtonModifier));
+    graph->mouseDrag(gesture(end, ModifierKeys::leftButtonModifier));
+    graph->mouseUp(gesture(end, 0));
+    return std::abs(rate->getValue() - before - 0.2f) < 0.01f
+            && std::abs(depth->getValue() - initial - 0.2f) < 0.01f;
+}
+
+int main(int argc, char** argv) {
+    ScopedJuceInitialiser_GUI init;
+    std::unique_ptr<AudioProcessor> owner(createPluginFilter());
+    auto& effect = static_cast<Effects::Processor&>(*owner);
+    for (double rate : { 44100., 48000., 96000. }) {
+        if (!checkWidth(effect, rate)) {
+            return 1;
+        }
+    }
+    if (!checkMotion(effect)) {
+        return 5;
+    }
+    effect.setCurrentProgram(0);
+    const float open = attackReturn(effect, 0);
+    const float protectedPeak = attackReturn(effect, 1);
+    if (open < 0.05f || protectedPeak < 0 || protectedPeak > open * 0.1f) {
+        return 2;
+    }
+    effect.setCurrentProgram(0);
+    std::unique_ptr<AudioProcessorEditor> editor(effect.createEditor());
+    editor->setVisible(true);
+    if (argc > 1) {
+        FileOutputStream stream { File(argv[1]) };
+        stream.setPosition(0);
+        stream.truncate();
+        const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, 2.f);
+        if (!PNGImageFormat().writeImageToStream(image, stream)) {
+            return 3;
+        }
+    }
+    return checkGesture(effect, *editor) ? 0 : 4;
+}

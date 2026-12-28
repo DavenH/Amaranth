@@ -1,6 +1,6 @@
 # Dedicated VST3 effects
 
-Implemented. Build five independent stereo inserts with JUCE's VST3 client.
+Implemented. Build six independent stereo inserts with JUCE's VST3 client.
 Keep CycleDelay's additive repeats and spin, EqualizerCore's five Butterworth
 bands, ReverbKernel's stereo noise and the Cycle 2 linked peak detector.
 Share the detector in lib and remove the graph-local implementation. Reserve
@@ -24,7 +24,7 @@ implementations or installed global bundles are required.
 The Strata probe checks quarter-second repeats, centred bell gain, repeatable
 noise edits, late energy, linked stereo gain and the driven ceiling. The chain
 test reloads two Cycle SimpleBass notes and renders at 44.1 and 48 kHz.
-It compares the 48 kHz RMS with all five inserts bypassed. Distortion
+It compares the 48 kHz RMS with all six inserts bypassed. Distortion
 and Maximizer retain dry audio across host bypass to preserve latency.
 EffectEditorTest delivers JUCE mouse events to the component at the fader
 coordinates and checks host parameter movement, endpoints and keyboard steps.
@@ -160,7 +160,7 @@ sharpness, the two-endpoint case, state recall and ping playback.
 
 ## Distortion and presets
 
-Implemented. Share the VST program and preset browser code across the five
+Implemented. Share the VST program and preset browser code across the six
 effects. Give each bank an initial setting and six to eight distinct sounds.
 Recall complete APVTS values plus editable models, including imported samples.
 Use a compact previous/name/next and A/B group in the existing 44 px header.
@@ -321,3 +321,19 @@ The Strata chain check verifies 65 frames for Distortion and transitions
 from 54 to 62 to zero for Cycle's AcidStab, Omnius and FilterSquare presets.
 Cycle 2 uses the new filter in its signal graph. Its parallel paths do not
 automatically compensate for the additional waveshaper delay.
+
+## Chorus listening prototype
+
+Preserve the direct stereo input. Compare a side-only return with a smaller
+mid-channel return that also survives mono summing. Cycle's disabled Chorus
+uses an integer feedback delay. CycleDelay schedules discrete echoes. Neither
+supports a continuously moving fractional tap. Use JUCE Lagrange delay reads
+with four independent smooth trajectories and no feedback. Protect attacks
+before the delay and high-pass only the wet signal. Allocate in prepare.
+
+Use the shared insert shell, presets, meter and faders. Let the graph show
+the same four delay trajectories as the processor, with horizontal rate
+and vertical drift gestures. Check mono cancellation, stereo motion,
+transient suppression, reset and block boundaries, then listen in Strata.
+Keep spectral resynthesis out of this prototype. StreamingStft exposes power
+for analysis and discards the phase needed for overlap-add synthesis.

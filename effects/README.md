@@ -1,6 +1,6 @@
 # Amaranth Effects
 
-Five stereo VST3 inserts share Cycle DSP and a compact editor. Drag a track
+Six stereo VST3 inserts share a compact editor. Drag a track
 horizontally or hold Shift before dragging for ten times finer adjustment.
 Arrow keys step a focused control. Return edits its number. Double-click a
 track to restore the default.
@@ -15,6 +15,8 @@ track to restore the default.
   the note length. The interval is capped at four seconds. Until the host
   provides tempo, sync uses 120 BPM. Spin alternates the stereo emphasis
   over four repeats. Leave output headroom.
+- **Chorus** adds four gently detuned voices. Start with Subtle Double
+  for a close blend or Pure Width to preserve the dry mono sum.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
   impulse. Use IR first to change which frequencies drive the distortion.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
@@ -31,13 +33,30 @@ track to restore the default.
 The arrows step through factory programs. Click the name to choose one,
 open a saved preset or save the active sound as an `.amfx` file. An asterisk
 marks edits. Each bank has at most ten entries including Default. Neutral
-sets Delay and Reverb dry, disables both Distortion stages or sets all
+sets Chorus, Delay and Reverb dry, disables both Distortion stages or sets all
 Maximizer ratios to unity with a 0 dB ceiling. Default is flat for Equalizer.
 
 Click B to copy A the first time. Edit B or load a different sound, then
 switch between A and B to compare. Projects remember both sounds and the
 active side. A preset file holds one sound, including the editable curves
 and any imported impulse. Preset files are specific to each plugin.
+
+## Editing Chorus
+
+The graph previews six seconds of delay movement from the start of the
+effect. L1 and L2 read the left input, R1 and R2 the right. Drag horizontally
+for Rate and vertically for Drift. Steeper slopes give larger pitch changes.
+The four centre delays stay between 9.5 and 24.5 ms. There is no feedback.
+
+Wet level adds to the original signal, so leave headroom. Low cut keeps
+bass out of the extra voices. Attack protect turns down the send at the
+start of a note, before its transient reaches the delay lines.
+
+Mono body controls how much of the average of the delayed channels returns
+to both speakers. At zero only the stereo difference remains, so folding
+the result to mono gives the original signal. Raise it for thickness on a
+single speaker. Some comb filtering is possible as the voices reinforce or
+cancel the dry signal. Try A/B in mono as well as stereo.
 
 ## Editing Distortion
 
@@ -132,9 +151,10 @@ Use the repository dependency setup with a full JUCE checkout. From the root:
 
 ```sh
 cmake --preset plugin-debug -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-debug --target AmaranthEffects EffectEditorTest DistortionEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
+cmake --build --preset plugin-debug --target AmaranthEffects ChorusEditorTest EffectEditorTest DistortionEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
 cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
+build/plugin-debug/effects/ChorusEditorTest
 build/plugin-debug/effects/EffectEditorTest
 build/plugin-debug/effects/DistortionEditorTest
 build/plugin-debug/effects/EqualizerEditorTest
@@ -156,7 +176,7 @@ Build the opt-in Release benchmarks and run them sequentially on an idle machine
 ```sh
 cmake --preset plugin-release -DBUILD_EFFECTS=ON
 cmake --build --preset plugin-release --target EffectBenchmarks --parallel 10
-for effect in Distortion Delay Equalizer Maximizer Reverb; do
+for effect in Chorus Distortion Delay Equalizer Maximizer Reverb; do
     "build/plugin-release/effects/${effect}Benchmark"
 done
 ```

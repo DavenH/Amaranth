@@ -13,7 +13,7 @@ from cycle_automation_support.session import Session
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / "build/standalone-debug/daw/AmaranthDaw_artefacts/Debug/Strata.app/Contents/MacOS/Strata"
 BUILD = ROOT / "build/plugin-debug"
-NAMES = ("Equalizer", "Distortion", "Delay", "Reverb", "Maximizer")
+NAMES = ("Equalizer", "Distortion", "Chorus", "Delay", "Reverb", "Maximizer")
 
 
 def bundle(name):
@@ -35,6 +35,9 @@ def responses():
     dry, _ = probe("Distortion", "Wet mix=0")
     assert math.isclose(dry["tone"], math.sqrt(0.5), abs_tol=0.001)
     assert 0 < coloured["tone"] < 0.8 * dry["tone"]
+    left, right = probe("Chorus", "Mono body=0", "Attack protect=0")
+    assert left["early"] > 0 and math.isclose(left["early"], right["early"], rel_tol=1e-5)
+    assert left["late"] == right["late"] == 0
     left, right = probe("Delay", "Feedback=0.6")
     assert left["early"] < 1e-8 and math.isclose(left["tap"], 0.4, abs_tol=1e-5)
     assert math.isclose(right["repeat"], 0.108, abs_tol=1e-5)
@@ -174,7 +177,7 @@ def chain():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chain", action="store_true", help="Also render Cycle through all five inserts")
+    parser.add_argument("--chain", action="store_true", help="Also render Cycle through all six inserts")
     options = parser.parse_args()
     responses()
     if options.chain:

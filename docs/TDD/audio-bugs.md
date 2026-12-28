@@ -1535,6 +1535,11 @@ of the revised project. The reported full dropout remains unconfirmed.
 
 ## Strata effect chain verification on macOS
 
+- With Chorus in the six-insert chain, the same VisualDsp.cpp:75 assertion
+  appeared during `python3 scripts/check_effects.py --chain` (postEnvCols,
+  column 18, row 254, key 60). Both sample rates rendered finite audio.
+  The four Chorus-only renders from an audio track had no assertion.
+
 - The existing Cycle visual NaN assertion also occurred in a debug Strata run
   of `python3 scripts/check_effects.py --chain`. VisualDsp.cpp:75 reported
   `calcSpectrogram input postEnvCols`, column 33, row 178, key 60. Both WAV
