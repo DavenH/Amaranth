@@ -249,3 +249,188 @@ rate now starts at 44.1 kHz instead of changing from 48 kHz on Play. A local
 probe from the Space handler until the first completed block observed 6.8,
 12.5 and 14.8 ms with a 512-frame buffer and the master muted. This excludes
 physical output latency and the roughly 1.1 s to load the plugins on open.
+
+## Proposed audio clip waveforms
+
+Start with gain, source offset, duration and root note. Leave clip loop
+boundaries and fades outside the first slice. Preserve density for small
+edits and settled views. Keep source previews independent of live post-fader
+history. A change to root note metadata should require no waveform work.
+
+### Release feasibility measurements
+
+On an M3 Pro at e27e78d4, link a temporary standalone fixture with the Strata
+Release objects in place of Main. Use 48 kHz resident stereo, two independent
+filtered noise channels with repeating decays, and four warmups. Shuffle cases
+and rotate stage order for 60 trials each. Times below are median / p95 wall
+milliseconds for each stage separately. The 2× viewport is 1024 logical points
+wide with 36 points of waveform per row, or 2048 × 72 physical pixels per row.
+
+- Rebuild each column with WaveformDensity using both channels, including the
+  shared endpoint, then normalize and write a white ARGB mask.
+- For peaks, combine aligned 32-frame min/max summaries from both channels,
+  include the endpoint and write the mask in row order. Check the top and bottom
+  nonempty pixel of every column against density. Interior gaps may be filled.
+- Repaint prepared density masks at native size using JUCE software Graphics
+  over an RGB destination. Each row uses one image unless otherwise specified.
+
+| Rows | Seconds per row | Density rebuild | Peak rebuild | Cached repaint |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.73 | 1.13 / 1.25 | 0.09 / 0.11 | 0.16 / 0.19 |
+| 1 | 10.92 | 2.71 / 2.92 | 0.09 / 0.11 | 0.16 / 0.18 |
+| 1 | 32.77 | 6.91 / 7.41 | 0.15 / 0.18 | 0.16 / 0.18 |
+| 4 | 2.73 | 4.51 / 4.79 | 0.37 / 0.48 | 0.64 / 0.70 |
+| 4 | 5.46 | 6.53 / 7.07 | 0.42 / 0.51 | 0.64 / 0.71 |
+| 4 | 10.92 | 10.77 / 11.68 | 0.37 / 0.46 | 0.64 / 0.71 |
+| 4 | 32.77 | 27.46 / 29.51 | 0.61 / 0.76 | 0.64 / 0.71 |
+| 8 | 2.73 | 8.94 / 9.42 | 0.80 / 1.19 | 1.30 / 1.41 |
+| 8 | 10.92 | 21.47 / 24.44 | 0.77 / 0.88 | 1.31 / 1.45 |
+| 8 | 32.77 | 54.84 / 60.91 | 1.24 / 1.54 | 1.30 / 1.42 |
+
+At fixed total height of 288 physical pixels and 128 frames per column,
+2, 4, 8 and 16 stacked sources cost 5.01, 7.07, 13.36 and 27.75 ms p95
+to rebuild. Cached redraw stayed within 0.71–0.74 ms. Splitting four
+72-pixel rows into 256 images each raised native repaint to 1.49 ms.
+These isolate source traversal and draw calls, excluding clip layout.
+
+For a 128-pixel exposed strip across four 72-pixel rows, 128, 512 and 2048
+frames per column cost 0.39, 1.23 and 4.62 ms p95 to rebuild density.
+Peak masks took at most 0.05 ms for these strips. At 10% horizontal zoom
+with eight prepared images per row, JUCE medium-quality scaling took 0.61,
+2.49 and 5.10 ms p95 for one, four and eight rows over 100 trials.
+
+### Initial interaction policy to validate in the app
+
+Budget 2 ms of foreground waveform work per frame at 60 Hz and 1 ms at
+120 Hz. These are proposed shares of the frame, subject to end-to-end tests.
+Base the decision on visible dirty regions and cache reuse. Ignore offscreen
+placements. Count each uncached overlapping source, even at reduced height.
+
+- Reuse native density tiles on moves and trims. Clip to the dirty rectangle.
+- During zoom, reuse a nearby scale if drawing it fits the budget. Otherwise
+  draw cached peaks or build peak masks for the newly exposed area only.
+- Schedule density outside paint, prioritize selected and visible regions,
+  and cancel obsolete work. For a rough M3 Pro worker estimate in milliseconds,
+  use 0.25 times the total uncached stereo seconds at 48 kHz plus 5 times the
+  uncached physical megapixels. Recalibrate from observed times. Keep jobs
+  small enough to yield quickly when zoom changes. Restore detail as tiles arrive.
+- Check readability separately for very short rows. There is no measured
+  reason to discard prepared density solely because of the number of tracks.
+
+The fixture excludes file reads, decoding, summary construction, allocation of
+images, layout, effects, device playback and display presentation. Retest the
+integrated renderer under playback, including cold loads, contention, zoom
+reversals and high-DPI scrolling, before setting shipping limits.
+
+### Integrated clip rendering
+
+Run `build/tests/daw/tests/AmaranthDaw_tests '[.audio-clip-performance]'`
+for the opt-in fixture. It generates a 20-second stereo WAV by default.
+Set STRATA_BENCH_SAMPLE to an absolute path for a different recording.
+Compare timings only within the same build type and machine.
+
+A standalone Release probe linked with the Strata objects exercised the
+same workload on the M3 Pro using FL Studio's installed FX Long Metal.wav.
+Place 32 copies per track at 24-beat intervals, reuse the same source,
+vary gain across four values and zoom to 96 beats. Warm up 32 frames.
+Draw the 1032 × 260 logical arrangement region at 2× using JUCE software
+graphics. Alternate 120 redraws with horizontal scrolls, then drive 120
+pinch updates. Process 256-frame blocks concurrently at 48 kHz on a paced
+thread. The probe excludes device IO, display presentation, initial decode
+and the source detail panel.
+
+| Tracks | Placements | Audio block p95 | Redraw p95 | Scroll p95 | Zoom p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 128 | 0.016 ms | 3.26 ms | 3.22 ms | 4.14 ms |
+| 32 | 1024 | 0.045 ms | 4.98 ms | 3.54 ms | 3.69 ms |
+
+The 32-track run had a 12.83 ms worst scroll and a 0.20 ms worst block.
+These are whole arrangement timings. A separate control with clip waveform
+painting skipped still took about 2 ms median. For four tracks, caching
+coloured density images reduced median redraw from 3.77 to 2.92 ms.
+The initial policy retains cached detail, draws peaks for uncached tiles
+during zoom, and requests density 90 ms after the last scale change for
+waveforms at least 20 points high. The 256-tile cache leaves overflow at
+peak quality. There is no project-wide track cutoff.
+
+## Sample library scale
+
+On 2026-12-27, a Release probe at 3e63a0e5 on the M3 Pro with 18 GiB
+opened the browser in a 1392 × 872 offscreen workspace during Metal Study
+playback. The first row uses the installed FL Studio Packs folder. Larger
+trees used 500 local WAV filenames per leaf, hard-linked to a short test
+recording per leaf. Filesystem caches were left warm. The smaller synthetic
+runs overlapped fixture creation elsewhere on the same disk.
+
+| Files | First results | Publish turn | Search p95 | Added footprint |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,371 | 0.24 s | 0.4 ms | 0.8 ms | 5 MiB |
+| 10,000 | 0.78 s | 1.4 ms | 2.2 ms | 5 MiB |
+| 50,000 | 3.85 s | 5.9 ms | 9.6 ms | 21 MiB |
+| 100,000 | 7.78 s | 14.7 ms | 24.2 ms | 43 MiB |
+| 250,000 | 17.14 s | 30.1 ms | 55.9 ms | 103 MiB |
+
+Opening the panel took under 0.5 ms. Results appeared together after the
+recursive scan and natural sort. Publish turn measures the event-loop
+iteration that exposed the list. Search measures 40 synchronous search
+callbacks per tree, alternating broad, narrow and missing matches, excluding
+display presentation. Footprint is the process delta 100 ms after results,
+including the initial preview. Folder size mainly affected filtering and
+publication. Median browser snapshot time stayed below 2 ms at 1×.
+
+At baseline, the scanner indexed all matches with no limit, and closing
+the panel retained the library and selected recording. The format cache
+grew with the rows visited.
+
+A separate warm import probe held a decoded preview and its conversion
+while inserting 480 samples into an existing audio track. Stereo 44.1 kHz
+PCM at 48 kHz output took 0.7 ms for one second, 31 ms for one minute and
+312 ms for ten minutes on first insert. The ten-minute preview and inserted
+recording together added 844 MiB. Inserting the same source again took
+under 0.2 ms. The loader rejected 601 seconds.
+
+The paced audio thread ran Engine::process on 128 samples at 48 kHz.
+Across library sizes the slowest measured block took 1.16 ms, within
+the 2.67 ms period. This measures processing time only. It excludes
+device I/O and wakeup delays. See ui-bugs.md for the five-second delay
+during workspace destruction with an unfinished scan.
+
+### Paged browser and preview reuse
+
+The same Release probe now keeps the UI free while a worker filters the
+index. Each new search supersedes any pending one. The first timings below
+were taken with paged scanning and asynchronous search. Search p95 measures
+the input handler. Results p95 includes the wait for publication on the
+browser timer, excluding final display presentation.
+
+| Files | First page | Search p95 | Results p95 | Added footprint after all pages |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,371 | 0.22 s | 0.62 ms | 22 ms | 5 MiB |
+| 10,000 | 0.61 s | 0.72 ms | 18 ms | 5 MiB |
+| 50,000 | 2.91 s | 0.42 ms | 30 ms | 24 MiB |
+| 100,000 | 5.73 s | 0.31 ms | 42 ms | 48 MiB |
+| 250,000 | 5.85 s | 0.36 ms | 69 ms | 131 MiB |
+
+At 250,000 matches, Continue added 100,000 files in 5.62 seconds and the
+last 50,000 in 2.84 seconds. Refresh returned in 0.02 ms. Destruction
+100 ms into a scan took 12–13 ms. A repeat with concurrent compilation
+took 9.19 seconds to the first page, 0.78 ms p95 for input and 122 ms p95
+to results. Its slowest measured audio block took 2.47 ms.
+
+A page bounds matching entries per request. Explicit continuations grow
+the index, and a sparse tree may require walking many unrelated entries.
+Cancellation checks between entries cannot interrupt a stalled filesystem
+call. These local measurements give no upper bound on remote storage.
+
+With a synthetic ten-minute stereo WAV, the browser's Return action inserted
+a 480-sample selection into an existing track in 0.18–0.20 ms. The probe
+verified shared recording identity. The browser and clip added about 425 MiB
+together. The initial decode and conversion still cover the entire source
+on a worker. Direct imports and opening projects can still block the UI.
+
+With recursive folder counts enabled, the 250,000-file run used 132 MiB
+above baseline. Input p95 was 0.36 ms and result p95 was 73 ms. The
+first page took 8.90 seconds with compilation in progress and 5.50 seconds
+on refresh. Folder rows read their totals by index. The worker accumulates
+direct counts and adds each folder's new matches to its ancestors once per
+page. Searching never recomputes the counts.

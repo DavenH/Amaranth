@@ -1,3 +1,4 @@
+#include "Project/AudioAsset.h"
 #include "Project/Project.h"
 
 namespace Daw {
@@ -9,7 +10,7 @@ var describe(Tree node) {
     auto* out = result.getDynamicObject();
     for (int i = 0; i < node.getNumProperties(); ++i) {
         const auto key = node.getPropertyName(i);
-        if (key != Identifier("state")) {
+        if (key != Identifier("state") && key != Identifier("decodedAudio")) {
             out->setProperty(key, node[key]);
         }
     }
@@ -66,7 +67,7 @@ static Tree decode(const var& item, int depth) {
     Tree result(kind);
     for (auto& pair : item.getDynamicObject()->getProperties()) {
         if (pair.name != Identifier("kind") && pair.name != Identifier("children")
-                && pair.name != Identifier("state")) {
+                && pair.name != Identifier("state") && pair.name != Identifier("decodedAudio")) {
             result.setProperty(pair.name, pair.value, nullptr);
         }
     }
@@ -156,6 +157,9 @@ Result readProject(const File& file, Tree& project) {
     }
     if (auto migrated = validate(root); migrated.failed()) {
         return migrated;
+    }
+    if (auto restored = AudioAsset::restore(root); restored.failed()) {
+        return restored;
     }
     project = root;
     return Result::ok();

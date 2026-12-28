@@ -8,7 +8,7 @@ namespace Amaranth {
 class StftInput {
 public:
     void push(const juce::AudioBuffer<float>& audio, juce::int64 start, bool reset = false,
-            juce::uint64 revision = 0) noexcept;
+            juce::uint64 revision = 0, juce::uint64 pass = 0) noexcept;
 
 private:
     friend class StreamingStft;
@@ -16,7 +16,7 @@ private:
     static constexpr int frames = 256;
     struct Packet {
         juce::int64 start;
-        juce::uint64 revision;
+        juce::uint64 revision, pass;
         int count;
         bool reset;
         float samples[2][frames];
@@ -42,6 +42,7 @@ public:
     Buffer<float> centreHop(int channel) {
         return Buffer<float>(history, channel).section((windowSize() - hop) / 2, hop);
     }
+    juce::uint64 pass() const { return currentPass; }
     juce::uint64 revision() const { return currentRevision; }
     int windowSize() const { return window.size(); }
     int hopSize() const { return hop; }
@@ -56,6 +57,7 @@ private:
     bool first = true;
     juce::int64 next = -1;
     juce::uint64 currentRevision = 0;
+    juce::uint64 currentPass = 0;
     Transform fft;
     juce::AudioBuffer<float> history;
     ScopedAlloc<float> window, work, power, right;

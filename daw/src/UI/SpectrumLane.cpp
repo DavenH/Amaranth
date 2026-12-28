@@ -27,11 +27,14 @@ bool SpectrumLane::matches(Engine& engine, double bpm) const {
     return source.lock().get() == &engine && rate == engine.sampleRate() && tempo == bpm;
 }
 
-void SpectrumLane::update() {
+void SpectrumLane::update(OutputClock::Position position) {
     stream.drain(*input, [this](int64 end, Buffer<float> power, bool) {
-        history.write(end, power, stream.revision());
+        history.write(end, power, stream.revision(), stream.pass());
         waveform.write(end, stream);
     });
+    const auto sample = std::llround(position.beat * rate * 60. / tempo);
+    history.present(position.firstPass, position.pass, sample);
+    waveform.present(position.firstPass, position.pass, sample);
     if (auto engine = source.lock()) {
         const auto revision = engine->channelRevision(id);
         history.setCurrentRevision(revision);
@@ -140,7 +143,7 @@ void Workspace::paintMaster(Graphics& g) {
         it->second.view->paint(g, area.withTrimmedBottom(1), firstBeat, span);
     }
     g.setColour(palette.mesa ? palette.text : Colours::white);
-    Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) area.getY(), (float) area.getBottom(), 0.f);
+    Amaranth::PlaybackCursor::paint(g, playheadX(displayPosition.beat), (float) area.getY(), (float) area.getBottom(), 0.f);
 }
 
 void Workspace::updateSignals() {
@@ -156,7 +159,7 @@ void Workspace::updateSignals() {
         if (!lane.view) {
             lane.view = std::make_shared<SpectrumLane>(engine, id, bpm);
         }
-        lane.view->update();
+        lane.view->update(displayPosition);
         const bool master = id == "master";
         lane.view->setView(lane.mode, palette.mesa);
         const auto area = master ? masterLane.withTrimmedLeft(laneStart()) : signalBounds(lane.index);

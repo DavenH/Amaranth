@@ -4,16 +4,17 @@
 
 #include "Commands/Session.h"
 #include "Project/ClipPlacement.h"
+#include "UI/ClipEditor.h"
 #include "UI/AutomationRecorder.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
-#include "UI/Playhead.h"
 #include "UI/Trackpad.h"
 #include "UI/XYRecorder.h"
 #include "Midi/PresetMidiEditor.h"
 
 namespace Daw {
 
+class SampleBrowser;
 class SpectrumLane;
 
 class Workspace final :
@@ -21,6 +22,8 @@ class Workspace final :
     ,   public juce::SettableTooltipClient
     ,   private juce::Timer
     ,   private juce::AsyncUpdater
+    ,   public juce::DragAndDropContainer
+    ,   public juce::DragAndDropTarget
     ,   public juce::FileDragAndDropTarget {
 public:
     explicit Workspace(Session& owner, juce::File recentStore = {});
@@ -43,13 +46,17 @@ public:
     void mouseMagnify(const juce::MouseEvent&, float factor) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    bool isInterestedInDragSource(const SourceDetails&) override;
+    void itemDragMove(const SourceDetails&) override;
+    void itemDragExit(const SourceDetails&) override;
+    void itemDropped(const SourceDetails&) override;
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
 
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Mixer, Roll };
-    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect };
+    enum class Gesture { None, Scrub, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
 
     Theme palette;
     void applyTheme(bool light);
@@ -59,7 +66,7 @@ private:
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void updateTransport();
-    void updatePlayhead(double beat);
+    void updatePlayhead(OutputClock::Position position);
     void displayFrame(double seconds);
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
@@ -67,6 +74,19 @@ private:
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    void repaintRollPreview();
+    struct RollMap {
+        Area bounds;
+        juce::Range<int> pitches;
+        double duration;
+        Area viewport(const Amaranth::PresetMidiEditor& editor) const;
+        double seconds(float pixels) const { return pixels * duration / bounds.getWidth(); }
+        double rows(float pixels) const { return pixels * (double) pitches.getLength() / bounds.getHeight(); }
+    };
+    std::optional<RollMap> rollMapAt(int index, const juce::MouseEvent& event) const;
+    void beginRollPan(RollMap map, const juce::MouseEvent& event);
+    void panRoll(double seconds, int firstPitch);
+    void audioSettings();
     void simplifyAutomation();
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
@@ -81,8 +101,11 @@ private:
     void remember(const juce::File& file);
     void save();
     void newProjectPrompt();
+    bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);
+    bool arrangementNavigation(const juce::KeyPress& key);
+    void seekTimeline(double beat);
     void stepTrack(int direction);
-    void clipboardAction(int key);
+    void clipboardAction(int key, bool editing);
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
     void automate(Tree track, Area button);
@@ -102,6 +125,7 @@ private:
         Tree track;
         Area bounds;
         std::vector<Tree> slots;
+        bool populated = !slots.empty();
         std::array<float, 2> peaks {};
 
         int firstEmpty(int requested) const {
@@ -156,7 +180,12 @@ private:
     int rowAt(int y) const;
     bool snapshot(const juce::File& path);
 
+    void toggleSamples();
+    void audioDrop(const juce::File& file, int x, int y, juce::Range<int> range = {});
+    Area sampleTarget;
+    AudioPreview waveforms;
     Session& session;
+    ClipEditor audioEditor { session, waveforms };
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;
     const juce::File recentFile;
@@ -171,8 +200,8 @@ private:
     juce::String scan;
     juce::StringArray activity;
     juce::uint32 expires = 0;
-    double displayBeat = 0.;
-    Playhead playhead;
+    OutputClock::Position displayPosition;
+    double lastDisplayTime = 0.;
     juce::VBlankAttachment display;
     juce::uint32 lastFrameMs = 0;
     double firstBeat = 0;
@@ -247,6 +276,7 @@ private:
         void refresh(Tree clip, double bpm);
 
         Phrase phrase;
+        std::optional<Amaranth::PresetMidiEditor::ViewState> rollView;
         juce::var events;
         double offset = 0.;
         double length = 0.;
@@ -264,17 +294,25 @@ private:
     XYRecorder pad { session, texture };
     AutomationRecorder recorder { session };
     Amaranth::MidiPatternMiniMap::RecordingTrace trace;
+    RollMap panMap {};
+    double panStart = 0.;
+    int panPitch = 0;
+    std::optional<double> lastPitchHeight;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
     struct Style final : juce::LookAndFeel_V4 {
+        explicit Style(Workspace& workspace) : owner(workspace) {}
+        Workspace& owner;
         Area getTooltipBounds(const juce::String&, juce::Point<int>, Area) override;
         void drawTooltip(juce::Graphics&, const juce::String&, int width, int height) override;
 
         const juce::Font tipFont { juce::FontOptions("Helvetica Neue", 16.f, juce::Font::plain) };
     };
-    Style style;
+    Style style { *this };
     juce::TooltipWindow tooltips { this, 0 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
+    juce::TextButton samples { "Samples" };
+    std::unique_ptr<SampleBrowser> browser;
     IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };

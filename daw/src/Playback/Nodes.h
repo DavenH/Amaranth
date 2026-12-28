@@ -41,6 +41,7 @@ public:
 
     void advance();
     std::atomic<juce::uint64> value { 0 };
+    std::atomic<bool>* latencyChanged = nullptr;
     std::atomic<juce::uint64>* downstream = nullptr;
 };
 
@@ -65,6 +66,7 @@ struct Timeline {
     int frames {};
     bool playing {};
     bool reset {};
+    juce::uint64 outputPass {};
 };
 
 class SequenceNode final : public InternalNode {

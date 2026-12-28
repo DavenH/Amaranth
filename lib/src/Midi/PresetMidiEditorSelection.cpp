@@ -183,8 +183,11 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
         repaint();
         return true;
     }
-    if (key == KeyPress::backspaceKey && (selectedControl >= 0 || !selectedNotes.empty())) {
-        return keyPressed(KeyPress(KeyPress::deleteKey));
+    if (key == KeyPress::backspaceKey) {
+        if (selectedControl >= 0 || !selectedNotes.empty()) {
+            return keyPressed(KeyPress(KeyPress::deleteKey));
+        }
+        return true;
     }
     if (command && code == 'D') {
         if (selectedNotes.empty()) {
@@ -227,12 +230,13 @@ bool PresetMidiEditor::clipShortcut(const juce::KeyPress& key) {
             pitchCentre = first + visiblePitches / 2;
         }
         revealPlaybackCursor(note.startSeconds);
+        viewChanged();
         return true;
     }
     if (vertical) {
         const int first = lowestPitch() + sign;
         pitchCentre = jlimit(0, 128 - visiblePitches, first) + visiblePitches / 2;
-        repaint();
+        viewChanged();
         return true;
     }
     return false;

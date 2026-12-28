@@ -27,7 +27,7 @@ public:
             const auto clip = target.clip;
             String name = controllerName(laneOf(clip));
             if (targets.size() > 1) {
-                name += "  /  Bar " + String(1. + (double) clip["startBeat"] / 4., 2);
+                name += "      Bar " + String(1. + (double) clip["startBeat"] / 4., 2);
             }
             if (clip.hasProperty("patternId")) {
                 name += "  (linked)";

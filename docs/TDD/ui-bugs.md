@@ -1584,6 +1584,11 @@ The temporary peer test can still intermittently lose the callout while the
 fit is pending. In a macOS debug run with seed 2241935636, the Apply safe
 pointer cleared at TestAutomationFit.cpp:140 in the selection section.
 The full suite passed on rerun. No interactive repro confirmed.
+The same temporary peer lost Apply at TestAutomationFit.cpp:181 with seed
+468165814 while a separate Strata launch overlapped the test run. The
+sequential rerun passed. Seed 2466607226 reproduced the selection failure
+at line 181 during a standalone build. The isolated test and full suite
+both passed on rerun.
 
 ### Synthetic macOS touch events
 
@@ -1591,3 +1596,31 @@ A standalone test harness passed mock touches through NSWindow routing
 and raised an AppKit exception on missing native event fields. Consuming
 the simulated event in a second local monitor after the DAW observer
 verified direction, axis lock, lift and teardown. The release app ran cleanly.
+
+### Strata audio settings test harness
+
+A background test waited through JUCE's 200 ms callout dismissal timer and
+then called Slider::setValue on a deleted control (SIGSEGV). Check the
+callout lifetime and exercise controls before background dismissal.
+
+### Strata shutdown waits for an active sample library scan
+
+Release 3e63a0e5, M3 Pro. Point the browser at 100,000 local WAV files,
+open it, wait 100 ms, hide it and destroy the workspace. Hiding took about
+0.03 ms. Destruction took 5,019 and 5,017 ms on two runs, compared with
+20 ms after scanning finished. SampleLibrary owns the pending index past
+worker pool destruction. The loop checks thread exit, while JUCE first
+requests job exit and waits up to five seconds before stopping threads.
+Cancel the pending index before pool teardown and check job cancellation
+during traversal. Sorting also needs a cancellation strategy.
+
+Resolved by cancelling the scan before pool teardown, checking every entry
+and sorting in bounded runs. Repeating the release probe took 12 ms.
+
+### Strata Backspace after a track change
+
+On 2026-12-27 the workspace navigation test failed at TestWorkspace.cpp:502
+with seed 4065952396. Pressing Up and then Backspace before the pending UI
+update deleted clip B even though the session had selected clip A. The
+shortcut used the clip still bound to the piano roll. It now uses the session
+selection. The fixture exercises both immediate and delayed Backspace.

@@ -6,7 +6,7 @@ namespace Amaranth {
 
 using namespace juce;
 
-void StftInput::push(const AudioBuffer<float>& audio, int64 start, bool reset, uint64 revision) noexcept {
+void StftInput::push(const AudioBuffer<float>& audio, int64 start, bool reset, uint64 revision, uint64 pass) noexcept {
     if (audio.getNumChannels() == 0) {
         return;
     }
@@ -19,6 +19,7 @@ void StftInput::push(const AudioBuffer<float>& audio, int64 start, bool reset, u
         auto& packet = packets[write.startIndex1];
         packet.start = start + offset;
         packet.revision = revision;
+        packet.pass = pass;
         packet.count = jmin(frames, audio.getNumSamples() - offset);
         packet.reset = discontinuity || (reset && offset == 0);
         discontinuity = false;
@@ -59,7 +60,8 @@ void StreamingStft::drain(StftInput& input, const Sink& sink) {
 }
 
 void StreamingStft::consume(const StftInput::Packet& packet, const Sink& sink) {
-    if (packet.reset || next != packet.start || currentRevision != packet.revision) {
+    if (packet.reset || next != packet.start || currentRevision != packet.revision || currentPass != packet.pass) {
+        currentPass = packet.pass;
         currentRevision = packet.revision;
         first = true;
         filled = padding;

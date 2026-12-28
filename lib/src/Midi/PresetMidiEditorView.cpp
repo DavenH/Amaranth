@@ -174,7 +174,15 @@ float PresetMidiEditor::xForTime(double time) const {
 }
 
 Range<int> PresetMidiEditor::overviewPitches() const {
-    return MidiPatternMiniMap::pitchRange(sequence, 48, 12);
+    if (!fixedClip) {
+        return MidiPatternMiniMap::pitchRange(sequence, 48, 12);
+    }
+    // Keep the notes stationary as the viewport shrinks, even for a single pitch.
+    const int span = pitchSpan(defaultRowHeight);
+    const int centre = (notePitches.getStart() + notePitches.getEnd()) / 2;
+    const int first = jlimit(0, 128 - span, centre - span / 2);
+    const auto home = Range<int>::withStartAndLength(first, span);
+    return home.getUnionWith(notePitches).getUnionWith(visiblePitchRange());
 }
 
 void PresetMidiEditor::paint(Graphics& graphics) {
@@ -230,15 +238,19 @@ void PresetMidiEditor::paintMiniMap(Graphics& graphics) const {
     MidiPatternMiniMap::paintNotes(graphics, sequence, map.reduced(0.f, 4.f), pitches);
 }
 
+static constexpr float pitchStripeInset = 5.f;
+static constexpr float keyUnderlay = 3.f;
+
 void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
     const auto grid = noteGrid();
     Graphics::ScopedSaveState keys(graphics);
-    const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - 2.f, grid.getHeight());
+    const float inset = palette.pitches ? pitchStripeInset : 2.f;
+    const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - inset, grid.getHeight());
     if (!graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer())) {
         return;
     }
     graphics.setColour(palette.restingControlSurface);
-    graphics.fillRect(keyboard);
+    graphics.fillRect(palette.pitches ? keyboard.withTrimmedRight(keyUnderlay) : keyboard);
     auto colours = performanceKeys;
     if (palette.pitches) {
         colours.naturalTop = Colour(0xfff5ead5);
@@ -249,27 +261,30 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
         colours.naturalTop = Colour(0xff8898a7);
         colours.naturalBottom = Colour(0xff52606e);
     }
-    // Rotate the performance keyboard keys to line up with semitone rows.
+    const auto style = fixedClip ? VectorKeyStyle::PianoRoll : VectorKeyStyle::Performance;
+    // Keep accidentals on their pitch rows and divide each C-to-C span into seven naturals.
     for (bool black : { false, true }) {
         for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
             if (MidiMessage::isMidiNoteBlack(pitch) != black) {
                 continue;
             }
             const auto row = pitchRow(pitch);
-            const float half = row.getHeight() * 0.5f;
-            const float top = row.getY() - (!black && MidiMessage::isMidiNoteBlack(pitch + 1) ? half : 0.f);
-            const float bottom = row.getBottom() + (!black && pitch > 0 && MidiMessage::isMidiNoteBlack(pitch - 1) ? half : 0.f);
+            const float width = black ? row.getHeight() : row.getHeight() * 12.f / 7.f;
+            const int semitone = pitch % 12;
+            const int natural = (semitone + 1) / 2;
+            const float bottom = black ? row.getBottom()
+                    : row.getBottom() + semitone * row.getHeight() - natural * width;
             {
                 Graphics::ScopedSaveState key(graphics);
                 graphics.addTransform(AffineTransform(0.f, 1.f, 0.f, -1.f, 0.f, bottom));
-                paintVectorKey(graphics, { 0.f, 0.f, bottom - top, black ? 48.f : keyboard.getWidth() },
-                        colours, black, pitch == auditionPitch, false);
+                paintVectorKey(graphics, { 0.f, 0.f, width, black ? 48.f : keyboard.getWidth() },
+                        colours, black, pitch == auditionPitch, false, style);
             }
             if (pitch % 12 == 0) {
                 graphics.setColour(palette.pitches ? Colour(0xff28231d) : palette.text);
                 graphics.setFont(FontOptions(10.f, Font::bold));
                 graphics.drawText(MidiMessage::getMidiNoteName(pitch, true, true, 3),
-                        48, roundToInt((top + bottom) * 0.5f) - 6, 26, 12, Justification::centred);
+                        48, roundToInt(bottom - width * 0.5f) - 6, 26, 12, Justification::centred);
             }
         }
     }
@@ -277,7 +292,6 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
 
 void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
     const auto grid = noteGrid();
-    paintKeyboard(graphics);
     graphics.setColour(palette.raisedSurface);
     graphics.fillRect(grid);
     for (int row = 0; row < visiblePitches; ++row) {
@@ -289,7 +303,8 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
             const auto base = black ? palette.canvasBackground : palette.raisedSurface;
             const auto tint = noteTint(pitch);
             graphics.setColour(tint);
-            graphics.fillRect(area.withX(grid.getX() - 5.f).withWidth(4.f));
+            // Continue the pitch stripe behind the rounded tips of the keys.
+            graphics.fillRect(area.withX(grid.getX() - pitchStripeInset - keyUnderlay).withRight(grid.getX() - 1.f));
             const float amount = pitch % 12 == 0 ? 0.22f : pitch % 12 == 7 ? 0.17f : 0.085f;
             graphics.setColour(base.interpolatedWith(tint, amount));
         } else {
@@ -300,6 +315,7 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
         graphics.setColour(palette.grid.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
+    paintKeyboard(graphics);
     for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
         const float x = xForTime(step * gridStep());
         graphics.setColour(palette.grid.withAlpha(

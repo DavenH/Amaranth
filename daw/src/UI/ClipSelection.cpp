@@ -63,6 +63,13 @@ double Workspace::snapDrag(const MouseEvent& e) const {
     const bool trimLeft = gesture == Gesture::Left;
     double low = trimLeft ? jmax(0., start - (double) dragging["offset"]) : start + shortest;
     double high = trimLeft ? end - shortest : 1000000.;
+    if (isAudioClip(dragging)) {
+        if (!trimLeft) {
+            const auto available = (int) dragging["sourceFrames"] - (int) dragging["offsetFrames"];
+            high = start + available / framesPerBeat(dragging, session.project()["tempo"]);
+        }
+        return jlimit(low, jmax(low, high), target);
+    }
     for (auto clip : dragging.getParent()) {
         if (clip != dragging && clip.hasType("clip") && laneOf(clip) == laneOf(dragging)) {
             const double beat = clip["startBeat"];

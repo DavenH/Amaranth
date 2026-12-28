@@ -115,6 +115,16 @@ TEST_CASE("Waveform coverage follows individual pixels inside a hop and after an
     }
     REQUIRE(history.image().getPixelAt(2, 10) == edge);
     audio.clear();
+    input->push(audio, 288, true, 0, 1);
+    stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
+    history.present(1, 1, 352);
+    history.update(256., 16., 16);
+    REQUIRE(history.image().getPixelAt(2, 10).isTransparent());
+    REQUIRE(history.image().getPixelAt(12, 30).isOpaque());
+    history.present(2, 2, 1024);
+    history.releaseImage();
+    history.update(256., 16., 16);
+    REQUIRE(history.image().getPixelAt(12, 30).isOpaque());
     write(128);
     history.update(256., 16., 16);
     REQUIRE(history.image().getPixelAt(2, 10).isTransparent());

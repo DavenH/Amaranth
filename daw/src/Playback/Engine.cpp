@@ -1,3 +1,4 @@
+#include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
 
 namespace Daw {
@@ -98,7 +99,10 @@ Engine::Node Engine::inserts(Tree track, Node from) {
     if (liveTrack && track.hasType("track")) {
         level->revision.downstream = &levels.at("master")->revision.value;
     }
+    level->revision.latencyChanged = &latencyChanged;
     levels[track["id"]] = level.get();
+    Chain chain;
+    chain.input = from;
     for (auto slot : track) {
         if (!slot.hasType("instrument") && !slot.hasType("effect")) {
             continue;
@@ -110,14 +114,55 @@ Engine::Node Engine::inserts(Tree track, Node from) {
                 pluginRevisions[id] = &level->revision;
             }
             if (slot.hasType("effect")) {
-                stereo(from, node);
-                from = node;
+                chain.effects.push_back(node);
             }
         }
     }
-    auto output = graph.addNode(std::move(level), {}, Update::none);
-    stereo(from, output);
-    return output;
+    chain.output = graph.addNode(std::move(level), {}, Update::none);
+    route(chain);
+    chains.push_back(std::move(chain));
+    return chains.back().output;
+}
+
+void Engine::route(Chain& chain) {
+    auto from = chain.input;
+    for (auto& node : chain.effects) {
+        if (monitoring && node->getProcessor()->getLatencySamples() > 0) {
+            ++skipped;
+            continue;
+        }
+        stereo(from, node);
+        from = node;
+    }
+    stereo(from, chain.output);
+}
+
+void Engine::setLowLatency(bool enabled) {
+    if (!offline && monitoring != enabled) {
+        monitoring = enabled;
+        latencyChanged = true;
+        refreshLatency();
+    }
+}
+
+void Engine::refreshLatency() {
+    if (!latencyChanged.exchange(false)) {
+        return;
+    }
+    // JUCE still compensates bypassed nodes. Rewire only the stereo insert
+    // paths so instruments, open editors and saved plugin states survive.
+    skipped = 0;
+    for (auto& chain : chains) {
+        for (auto& node : chain.effects) {
+            graph.disconnectNode(node->nodeID, Update::none);
+        }
+        for (int ch = 0; ch < 2; ++ch) {
+            graph.removeConnection({ { chain.input->nodeID, ch }, { chain.output->nodeID, ch } }, Update::none);
+        }
+        route(chain);
+    }
+    graph.rebuild();
+    graphDelay = latency();
 }
 
 void Engine::connect(Tree root) {
@@ -129,6 +174,17 @@ void Engine::connect(Tree root) {
     stereo(inserts(find(root, "master"), sum), output);
     for (auto track : root) {
         if (!track.hasType("track")) {
+            continue;
+        }
+        if ((bool) track["audio"]) {
+            auto source = std::make_unique<AudioClips>(clock);
+            audioSources[track["id"]] = source.get();
+            stereo(inserts(track, graph.addNode(std::move(source), {}, Update::none)), sum);
+            for (auto clip : track) {
+                if (isAudioClip(clip) && !AudioAsset::from(clip)) {
+                    errors.addIfNotAlreadyThere("Missing or changed audio " + clip["audioPath"].toString());
+                }
+            }
             continue;
         }
         auto instrument = slots[track.getChildWithName("instrument")["id"]];
@@ -146,6 +202,7 @@ void Engine::connect(Tree root) {
     }
     graph.prepareToPlay(rate, block);
     graph.rebuild();
+    graphDelay = latency();
 }
 
 AudioPluginInstance* Engine::plugin(const String& id) const {
@@ -210,6 +267,8 @@ void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
     rate = sampleRate;
     block = blockSize;
     graph.prepareToPlay(rate, block);
+    latencyChanged = true;
+    refreshLatency();
     refresh(root);
     seek(position.load(), playing.load());
 }
@@ -231,6 +290,11 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
         for (auto slot : track) {
             if (slot.hasType("effect") && slots.count(slot["id"]) && slots.at(slot["id"])) {
                 slots.at(slot["id"])->setBypassed(slot["bypass"]);
+            }
+        }
+        if (reschedule && audioSources.count(id)) {
+            if (!audioSources.at(id)->schedule(track, tempo, rate, lock)) {
+                errors.addIfNotAlreadyThere(AudioAsset::memoryError);
             }
         }
         if (reschedule && sources.count(id)) {
@@ -276,7 +340,7 @@ int64 Engine::samples(double beats) const {
 
 void Engine::seek(double beat, bool start) {
     const SpinLock::ScopedLockType guard(lock);
-    ++transportPass;
+    outputClock.reset(++transportPass);
     clock.sample = samples(beat);
     clock.playing = start;
     clock.reset = true;
@@ -308,7 +372,7 @@ void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count) {
     }
 }
 
-void Engine::process(AudioBuffer<float>& buffer) {
+void Engine::process(AudioBuffer<float>& buffer, double presentationTime) {
     buffer.clear();
     const SpinLock::ScopedTryLockType guard(lock);
     if (!guard.isLocked()) {
@@ -323,6 +387,12 @@ void Engine::process(AudioBuffer<float>& buffer) {
                 clock.reset = true;
             }
             count = (int) jmin<int64>(count, loopEnd - clock.sample);
+        }
+        clock.outputPass = 0;
+        if (clock.playing && presentationTime > 0.) {
+            clock.outputPass = transportPass.load();
+            outputClock.publish(presentationTime + (offset + graphDelay.load()) / rate,
+                    clock.sample * bpm / (rate * 60.), count / rate, bpm, clock.outputPass);
         }
         processSegment(buffer, offset, count);
         offset += count;
