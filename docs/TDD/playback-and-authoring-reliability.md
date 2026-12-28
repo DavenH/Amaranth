@@ -1,6 +1,6 @@
 # Playback and authoring reliability
 
-In progress. Keep unresolved observations in the [audio](audio-bugs.md) and
+Completed the prioritized pass on 2026-12-28. Keep unresolved observations in the [audio](audio-bugs.md) and
 [UI](ui-bugs.md) logs. Git history retains completed investigations.
 
 1. Exercise incremental insert creation, save, reload and wet/bypassed PCM
@@ -62,3 +62,61 @@ Linux startup report still needs platform verification.
 
 The [Acoustic2 replay](cycle-1-dsp-replay.md#preset-mix-replay) isolates
 two reverb defects. Keep the remaining headroom observation open.
+
+## Cycle 2 audio and editing
+
+GainAudioProcessor now evaluates the existing 128-sample half-life from the
+most recent change, using one prepared vector for both channels. The extra
+sample carries the precise value into the next block or retarget. Traversal
+grids still reflect the target. The gain benchmark with two runs found zero
+partition error across all 120 cases and no reported allocations, frees,
+locks or waits. The automated retarget test changes gain after 173 frames.
+[M08](cycle-v2-preset-modelling-feature-queue.md#m08--gain-factoring-changes-release-shape-below-the-sustain-floor)
+uses the compatibility option. Discovery describes the floor and downstream
+gain placement. Playback stays unchanged.
+
+The Guide editor resolves all attachment targets before adding a resource.
+Rejected commands leave graph revision, document state and notifications
+unchanged. Success is undoable in one step. The canvas now merges inline pan
+segments only when both endpoints are visible. The curve host installs its
+input callbacks when the component is created and releases them on teardown.
+
+First insertion already worked. The hosted test now dispatches through the
+inner input component and checks all corners and the selected parameter at
+phases 0.20, 0.65 and 0.84. Collision checks compare points at the same time
+pole. Audio and editor fixtures request populated 3D meshes where needed,
+leaving production defaults empty. Scratch tests use 64 frames at the normal
+44.1 kHz rate. At 64 Hz the oscillator region failed before comparison.
+Returning a Guide gesture to baseline preserves redo and makes no new edit.
+
+## Verification
+
+On macOS the focused selections passed 89 Cycle 2 cases, five Cycle 1
+cases and 39 shared-library cases. All 16 audio fixture inventory and
+comparison script tests passed. The standalone automation capabilities
+translation unit compiled separately. No full Cycle 2 app launch was used
+to verify discovery.
+
+Broader Catch2 selections on the same workspace still have failures. Use
+`build/tests/cycle-v2/CycleV2_tests '<filter>' --order decl -r compact`.
+
+| Filter | Passed | Open evidence |
+| --- | ---: | --- |
+| `[trimesh],[unison],[oscillator-region],[spectral-frame],[realtime],[realtime-safety]` | 262/270 | Six layout or colour checks, selected curve value, phase velocity Spy |
+| `[spectral][transfer],[spectral][parity],[probe],[preset]` | 148/156 | Two output probes, two browser checks, editor centring, three Spy contrast checks |
+
+The second selection also logged three SignalBuffer.h:123 assertions.
+A separate 17-case historical regression check with seed 1509597871
+passed 15 cases. The two failed heatmaps are recorded in the UI list.
+These selections overlap. Full randomized suite isolation remains unverified.
+
+## Responsibility review
+
+The architecture audit reported 28 size triggers. NodeCanvasScene grew
+by 12 lines to 822. Keeping visibility next to the route resolver ensures
+edge suppression and construction agree during a single scene build.
+CurvePanelInfrastructure owns the component and callback lifetime. The large
+Cycle 1 automation adapter delegates loading to FileManager. VisualDsp's
+existing column copy operation shrank. The shared envelope policy exposes
+its existing threshold. No graph copies, serialization or device changes
+were added to gestures or processing.

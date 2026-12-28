@@ -3,6 +3,7 @@
 
 #include "NodeGraphTestAccess.h"
 
+#include "TrimeshAuthoringTestSupport.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphCommandDispatcher.h"
 #include "Graph/GraphDocument.h"
@@ -645,7 +646,8 @@ TEST_CASE("Graph JSON excludes application utility layout",
 
 TEST_CASE("A Trimesh vertex edit has a localized canonical JSON diff", "[cycle-v2][graph]") {
     GraphSerializer serializer;
-    NodeGraph graph = NodeGraph::createDemoGraph();
+    NodeGraph graph;
+    graph.addNode(TestSupport::populatedTrimesh("waveMesh"));
     const String before = serializer.toJsonString(graph);
     const auto current = std::dynamic_pointer_cast<const TrimeshNodeModelState>(
             graph.findNode("waveMesh")->model);
@@ -653,6 +655,7 @@ TEST_CASE("A Trimesh vertex edit has a localized canonical JSON diff", "[cycle-v
 
     Mesh edited;
     edited.deepCopy(&current->mesh());
+    REQUIRE_FALSE(edited.getVerts().empty());
     edited.getVerts().front()->values[Vertex::Amp] += 0.01f;
     REQUIRE(graph.replaceNodeModel(
             "waveMesh",
@@ -681,6 +684,7 @@ TEST_CASE("Graph JSON rounds floats and compacts shallow objects", "[cycle-v2][g
 
     Mesh edited;
     edited.deepCopy(&current->mesh());
+    REQUIRE(edited.getVerts().size() >= 2);
     edited.getVerts().front()->values[Vertex::Amp] = 1.149999976158142f;
     constexpr float preciseAmplitude = 0.123456789f;
     edited.getVerts()[1]->values[Vertex::Amp] = preciseAmplitude;

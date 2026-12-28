@@ -14,6 +14,7 @@
 #include "Nodes/Envelope/EnvelopePurpose.h"
 #include "Nodes/Curve/Model/CurveNodeModels.h"
 #include "Nodes/Trimesh/Editor/TrimeshGuideAttachmentTarget.h"
+#include "TrimeshAuthoringTestSupport.h"
 #include "UI/ModulationCableBundle.h"
 #include "UI/NodeCanvasAuthoring.h"
 #include "UI/NodeInputQuickCreate.h"
@@ -233,8 +234,9 @@ TEST_CASE("Trimesh quick creation connects Scratch and Mod Triple in one undo",
         "[cycle-v2][canvas][trimesh][quick-create]") {
     for (const bool modulation : { false, true }) {
         NodeGraph graph;
-        graph.addNode(GraphNodeFactory().createNode(
-                NodeKind::TrilinearMesh, "mesh", { 600.f, 300.f }));
+        auto target = TestSupport::populatedTrimesh("mesh");
+        target.bounds.setPosition(600.f, 300.f);
+        graph.addNode(std::move(target));
         graph.addNode(GraphNodeFactory().createNode(
                 NodeKind::Unison, "blocker", { 200.f, 300.f }));
         GraphDocument document(std::move(graph));
@@ -401,7 +403,9 @@ TEST_CASE("Node canvas authors a first spectral Trimesh Spy with a live preview"
 
 TEST_CASE("Deleting a scratch cable refreshes an observed spectral Trimesh",
         "[cycle-v2][canvas][authoring][probe][spectral][trimesh][scratch]") {
-    GraphDocument document(NodeGraph::createDemoGraph());
+    auto graph = NodeGraph::createDemoGraph();
+    TestSupport::populateDemoTrimesh(graph, "magMesh");
+    GraphDocument document(std::move(graph));
     GraphCommandDispatcher commands(document);
     GraphPresentationModel presentation;
     NullEditorCommands editorCommands;

@@ -1,6 +1,6 @@
 # Audio Bug Notes
 
-## P2: Organ presets lost their sound in migration from Cycle 1 to Cycle 2
+## P2: Organ presets sound different after migration from Cycle 1 to Cycle 2
 
 Reported on 2026-12-28. The migrated organ family sounds different from
 Cycle 1. The affected presets and first divergent stage still need confirmation.
@@ -8,6 +8,12 @@ Start with `cycle/content/presets/Organ4.cyc` and the shipped
 `cycle-v2/content/presets/organ-4.cyclegraph`. Check source identities for
 the archived organ graphs separately. Compare matched pitches, velocities,
 morph controls and note lengths, first dry and then including effect tails.
+
+For Guide comparisons use the frozen `tests/fixtures/presets/organ.cyclegraph`
+from `bb9574c1` under Cycle 2. It has five Guides including guide5 on the
+Red field of magnitudeLayer1 cube 3. The archived `old/organ.cyclegraph`
+has three Guides and lacks that assignment. Verify each graph's source
+before attributing audible differences to the migration.
 
 The [Organ 2 parity investigation](cycle-v1-v2-audio-parity.md) covers a
 specific reference graph and leaves full reverb output diagnostic. It does
@@ -27,14 +33,6 @@ surrounding callbacks also ran long. A separate candidate-only replay of
 16,056 changing chords peaked at 498 µs wall time and 488 µs thread time
 with 37 deadline misses. The extreme outlier remains unexplained. Check
 live scheduling and thread time before drawing a polyphony conclusion.
-
-### Unison regression fixtures
-
-The [spectral-frame], [oscillator-region], [realtime] and [realtime-safety]
-filters still find silence in chained Wave Unison, Time Pan and the mixed
-voice terminal through Global Input. All three use an empty WaveSource.
-`Voice Context scratch matches direct attachments across spectral branches`
-passes but logs two assertions at GraphAudioExecutor.cpp:1236 in isolation.
 
 ### Small cross-process graph replay differences
 
@@ -221,20 +219,6 @@ application continues and the audio capture succeeds, but the assertion is
 unrelated to the stale global mesh crash and remains open for a separate
 visual DSP investigation. Repro artifact: `/tmp/cycle-agent-preset-switch-audio.stderr`.
 
-## Open: five broad realtime test failures reproduce with original grid warmup
-
-During the 2026-10-08 preset-load optimization, the broad
-`[cycle-v2][audio-device][realtime]` filter failed in five cases: mixed voice
-terminal peak, legacy volume-envelope clock, Astral preset load, audio
-telemetry waveform segments, and global Delay tail. An isolated mixed-terminal
-run also failed. Rebuilding the test binary with the original realtime
-`prewarmTraversalGrid = true` behavior reproduced the same five failures; the
-new preparation policy assertion then failed as expected. The two focused
-Output-gain tests and the Trimesh diagnostic-grid parity test pass with the
-optimized policy. Logs: `/tmp/cycle-realtime-tests.log` and
-`/tmp/cycle-realtime-baseline-full.log`. Status: open; these failures predate
-the warmup removal and should be diagnosed separately.
-
 ## Open phase velocity Spy failures
 
 On 2026-12-13, `CycleV2_tests '[phase-velocity][spy]'` failed identically on
@@ -249,16 +233,6 @@ Update 2026-12-25. Restoring the deleted graph as a test fixture fixes the
 inverse FFT case. The same Bright Lead discrepancy persists with the graph
 from the phase velocity implementation at `91615f4c`.
 
-## Open: broad Cycle V2 spectral test filter has unrelated fixture failures
-
-During the 2026-10-06 phase-velocity work, the broad
-`[cycle-v2][runtime][oscillator-region][spectral-frame]` filter failed in 15
-of 25 cases. Several fail at `TestSpectralAudioRegression.cpp:45` because a
-named preset file is absent; `TestChainedOscillatorRegionRuntime.cpp:754`
-also reports failed fixed-frame rasterization. The new focused velocity
-runtime test passes. Status: open; identify current preset fixtures and
-recheck the broader spectral baseline separately.
-
 ## Open: repeated in-process Brass graph renders can differ with one seed
 
 During the 2026-09-17 Envelope guide parity audit, an experimental focused
@@ -269,61 +243,13 @@ separate-process app captures with that seed were byte-identical. The
 experimental assertion was removed. Current status: open.
 Check retained processor/global state before adding a same-process parity gate.
 
-## Open: Full Cycle V2 suite retains broad preset and spectral failures
+## Open: Full Cycle 2 preset and spectral baseline
 
-The 2026-09-15 `ctest --test-dir build/tests -j10 --output-on-failure`
-run completed 1,065 tests with 1,025 passing and 40 failing. The failures are
-outside the preview mod-wheel UI slice and include missing factory-fixture
-loads, the existing African Horn canonical graph mismatch, Stengah/Astral/
-Organ 2 spectral expectations, and several prepared-oscillator parity cases.
-The new mod-wheel test and all six neighboring performance-keyboard/layout
-tests pass in the same CTest discovery. Full output is in
-`build/tests/Testing/Temporary/LastTest.log`.
-
-On 2026-10-05, a broader `[browser],[sequence],[realtime],[favorites]` run
-passed 61 of 68 tests. Seven existing realtime/executor tests failed in
-telemetry, global delay, spectral output, or factory preset load assertions;
-the same telemetry test fails alone. Several factory preset files are currently
-deleted or edited in the workspace. The focused preview Stop tests and 34
-browser/sequence/favorites cases pass. Log:
-`/private/tmp/cycle-v2-focused-tests.txt`. Current status: open.
-
-Current status: open; reconcile the active preset/audio work independently of
-the presentation-only keyboard control.
-
-## Open: spectral reference amplitude assertions no longer match output scaling
-
-The full test suite on `cycle2/fix-audio-parity-2` fails the existing
-`Spectral reference content remains harmonic after realtime reconstruction`
-and `Exact-period spectral reconstruction repeats one stable cyclogram row`
-checks. Their structural and cyclogram comparisons remain accurate, but the
-fixed-frame fundamental is `0.00359–0.00542` and the exact-period fundamental
-is `0.00717`, below the older absolute `0.1`/`0.22` thresholds. This is
-unrelated to document declick: neither test graph contains the new declick
-parameter or volume-envelope path. Reconcile the assertions with the current
-Output gain/headroom contract without weakening their harmonic-ratio checks.
-
-Current status: open; reproduced independently after the declick-focused tests
-passed.
-
-## P1: Spectral Voice Context Japan Drum is not bit-exact across host blocks
-
-Status: open, discovered 2026-09-09 during factory preset no-op cleanup.
-
-Promoting `japan-drum.cyclegraph` from an empty waveform mesh/FFT seed to direct
-spectral Voice Context preserves the intended signal topology but exposes a
-small host-block dependency in the prepared oscillator path. The existing
-partition matrix fails for all four MIDI notes at 4096 samples; the maximum
-left-channel differences are approximately `1.1e-8` to `3.0e-8`, while frame
-counts and the shorter 1024-sample cases remain exact. A focused rerun produces
-the same four failures. This contradicts the earlier byte-identical matrix
-claim above and must be resolved at the existing prepared spectral oscillator
-timing/rasterization boundary rather than by weakening the exact test.
-
-Artifacts:
-
-- `/private/tmp/cycle-v2-preset-cleanup-full-tests.log`
-- `/private/tmp/cycle-v2-preset-cleanup-partition-rerun.log`
+The September 2026 full CTest run had 40 failures in 1,065 cases, including
+the African Horn canonical graph mismatch and Organ 2 spectral expectations.
+Recheck the full suite after the move to frozen audio inputs. The narrower
+[replay and authoring checks](playback-and-authoring-reliability.md#verification)
+cover selected runtime paths.
 
 ## Open: Cycle V2 tests cannot create IR fixtures in the default temp directory
 
@@ -360,41 +286,6 @@ Context:
 Current status: open; identify the preceding test or shared rasterizer state
 that leaves `curveRes` uninitialized before restoring the full library gate.
 
-## Open: Stengah phase-pan swap parity no longer matches the bundled preset
-
-Context:
-
-- The full `CycleV2_tests` run on 2026-08-04 failed
-  `TestChainedOscillatorRegionRuntime.cpp:276` in `Stengah phase layer pans
-  survive spectral materialization`.
-- Swapping the two authored phase-layer pans produced an L2 channel mismatch of
-  `1.810257196` rather than the required value below `1.0e-5`. After restoring
-  pitch-log Trimesh sampling on 2026-08-09, the mismatch remains open but is
-  reduced to `0.612827003`.
-- The failure reproduces in isolation and is outside the spectral traversal
-  column normalization changed for probe previews.
-
-Current status: open; reconcile the bundled Stengah phase-layer state and
-spectral materialization parity before restoring this full-suite gate.
-
-## Open: Stengah preview omits the authored phase-layer probe
-
-Context:
-
-- The full Cycle V2 suite and a focused rerun on 2026-09-07 fail
-  `Stengah scratch topology changes every authored source-layer traversal` at
-  `TestGraphAudioExecutor.cpp:1800` because preview results do not contain
-  authored probe `probe7`.
-- The preceding runtime comparisons pass: scratch changes each expected
-  traversal, and the two phase layers retain their opposite stereo channels.
-- The migration work does not modify the protected bundled Stengah graph or
-  probe-preview construction. Full-suite log:
-  `/private/tmp/cycle-v2-full-tests.log`.
-
-Current status: open; trace why `GraphPreviewExecutor` omits this connected
-phase probe after successful audio execution before changing the preset or
-preview expectations.
-
 ## Open: Cycle V1/V2 exact parity differs beyond live spectral refresh
 
 Compare equivalent session controls, converted graphs and random seeds
@@ -407,15 +298,6 @@ The Filter Saw MIDI 48/frame 32 reconstructed-frame residual reached
 `2.6e-7`. Pitch-clocked Hermite resampling accounts for most of the remaining
 `5.6e-5` output residual. Evidence in
 `/tmp/cycle-filter-saw-final-harmonic/comparison.json`.
-
-Recheck 2026-09-15: the grouped `[oscillator-region]` run again fails
-`Prepared spectral reconstruction retains the final active harmonic` because
-the captured final magnitude is zero. The same run also contains missing
-preset-fixture failures and the known split-block tolerance failure. The Spy
-traversal fix does not alter `SpectralOscillatorFrameRenderer`, and its focused
-PWM Lead regression passes; treat this as an open baseline audit rather than
-changing the established harmonic contract. Command:
-`build/tests/cycle-v2/CycleV2_tests "[oscillator-region]"`.
 
 ## Open: Guitar 3 G effects diverge after an equivalent voice output
 
@@ -458,77 +340,6 @@ Current status: material waveshaper and IR gaps addressed. Their smaller
 numerical residuals remain open. EQ and delay add no material discrepancy, but
 Cycle 1's intermittent full-effect repeatability still blocks fixture admission.
 
-## P2: Grouped Waveshaper tests can lose the traversal grid
-
-Context:
-
-- A grouped `[waveshaper]` Cycle V2 run on 2026-09-12 failed
-  `Stengah Waveshaper post gain changes stereo traversal and downstream audio`
-  because `lowShape.traversalGrid.isValid()` was false (Catch seed
-  `1509597871`).
-- The Waveshaper editor layout regression passes in isolation and does not
-  touch graph-audio traversal state.
-
-Current status: open; reproduce the grouped ordering independently of the UI
-layout work and isolate the missing preview traversal grid.
-
-## P2: Astral realtime fixture still references the pre-migration preset path
-
-Context:
-
-- A fresh `standalone-debug` build on 2026-09-15 passed the focused prepared
-  realtime suite (9 cases, 118 assertions), but the broader
-  `[cycle-v2][audio-device][realtime]` run failed one of 16 cases at
-  `TestRealtimeGraphRenderer.cpp:66` because `loaded.succeeded()` was false.
-- `renderAstralRealtimeNote()` loads
-  `cycle-v2/content/presets/astral.cyclegraph`, while the tracked legacy file is
-  now `cycle-v2/content/presets/old/astral.cyclegraph` and the current variants
-  have distinct names.
-- The failure occurs during fixture loading before realtime rendering.
-
-Current status: open; choose the intended Astral parity fixture and update the
-test path without weakening its audio assertions.
-
-## P2: Offline spectral parity fixtures have stale expectations and paths
-
-On 2026-12-14, running `[spectral-frame],[spectral][transfer],[spectral][parity]`
-on `c06c0e27` and the stereo frame optimization produced the same 12 failing
-cases and assertions. They include absent presets, the Stengah pan edit, the
-time-raster secondary value, a zero final harmonic, and the default Trimesh
-returning no fixed frame or audible Unison output. The split-block comparison
-passes before the nonzero-output assertion fails.
-
-Context:
-
-- On 2026-09-15, `Offline spectral capture records equivalent harmonic
-  boundaries` produced a time-raster secondary value of `0.225972116` instead
-  of the asserted `0.7148094`. The failure reproduces with block-time spectral
-  transfer resolution restored, so it is independent of prepared transfer
-  binding. The older value is also discussed in the open same-clock spectral
-  residual investigation above.
-- `Offline guide seed controls spectral oscillator noise deterministically`
-  fails while loading `content/presets/sitar.cyclegraph`; that file now lives
-  at `content/presets/old/sitar.cyclegraph`, alongside distinct current Sitar
-  variants.
-
-Current status: open; reconcile the time-raster assertion with the current
-frontier contract and choose the intended Sitar fixture before updating its
-path.
-
-Update 2026-09-15: a broad randomized runtime batch (seed `1479899913`) also
-failed `Spectral frame refresh count is independent of Unison order` for the
-64-sample partition: maximum difference `0.023058094` exceeded the existing
-`0.02` tolerance. Focused realtime executor and prepared-context tests pass;
-retain this as an open oscillator-region partition/parity issue.
-
-On 2026-10-25, `[reference],[spectral]` again reports the same secondary value
-`0.225972116` versus `0.7148094`, absent spectral-reference/Sitar presets and the
-pitch-independent spectral-control fixture load failure. The run has twelve
-failing cases including the existing mesh-preview fixtures; the fourteen focused
-reference cases and direct signal display mapping checks pass. Evidence:
-`.context/reference-spectrum-tests.log`. No audio/runtime preset files are changed
-by the reference analysis work.
-
 ## P2: Shared-library spectral capture tests cannot write temporary artifacts
 
 Context:
@@ -545,143 +356,11 @@ Current status: open; inspect the temporary-file paths and returned recorder
 error under the standalone-debug test environment. The focused shared-DSP
 fixed-time compositor suite passes 91 assertions.
 
-## P2: Offline Voice Context octave test references a missing preset
+## Playback cursor fixture follow-up
 
-Context: On 2026-09-16, `CycleV2_tests '[voice-context]'` passed 32 cases and
-failed `Compiled Voice Context octave reaches the oscillator region` at
-`TestOfflineGraphAudioRenderer.cpp:28` (`REQUIRE(loaded.succeeded())`). Its
-`spectralReferencePlan()` loads `content/presets/spectral-reference.cyclegraph`,
-which is absent from this checkout. The focused Voice Context editor test
-passes 61 assertions.
-
-Current status: open; restore the reference fixture or update that test to use
-the intended maintained preset.
-
-The 2026-10-11 Voice Context regression run also found that `Guitar 3 G uses
-implicit Voice Context Envelope modulation` stops at
-`TestGraphAudioExecutor.cpp:1176` because
-`content/presets/guitar-3-g.cyclegraph` is absent. This is another missing
-audio-test fixture; current status: open.
-
-## P2: Broad Cycle V2 test run reaches a failed oscillator region render
-
-During the 2026-09-17 master merge, the full `CycleV2_tests` binary emitted
-`JUCE Assertion failure in GraphAudioExecutor.cpp:1069` (`jassert(rendered)`)
-immediately before `Scratch Envelope drives every attached Trimesh from one
-prepared trajectory` failed with `blockDifference == 0`. The complete log is
-`/tmp/cycle-merge-tests.log`; an independent editor UI repair CTest run also
-emitted the assertion (`/tmp/cycle-v2-ui-ctest.log`). The merge run had 38
-failing cases, including the previously documented stale fixture paths and
-offline spectral assertion.
-The focused fixed-time, keyboard, and preview-mod-wheel suites pass. Current
-status: open; isolate the region failure and distinguish it from the unrelated
-fixture failures before changing audio behavior or test expectations.
-The 2026-09-18 `CycleV2_tests '[trimesh]'` run reproduced the scratch-envelope
-failure and also found zero traversal difference for `magnitudeLayer1` in the
-Stengah scratch-topology case. Log: `/tmp/cycle-v2-trimesh-tests.txt`.
-
-Update 2026-09-18: the workspace visual-hierarchy verification run completed
-with 787 of 826 cases passing and 39 failures in the same preset-fixture and
-audio/spectral groups. Its focused UI suite passed 117 assertions in nine
-cases. The preset working tree was already modified and was left untouched.
-
-Update 2026-09-20: the Curves-shelf verification run completed with 807 of 847
-cases passing and 40 failures in the same documented missing/modified preset,
-offline spectral, and prepared-runtime groups. The focused Guide dock and
-inline-browser suites passed 123 assertions in eight cases. No DSP or preset
-production path was changed, and the existing preset working-tree edits were
-left untouched.
-
-Update 2026-09-20: the scalar-surface material verification run completed with
-1,130 of 1,172 cases passing. After rebuilding the one changed profile test,
-the surface-material and Trimesh profile suites pass; the remaining failures
-are in the same documented missing/modified preset, offline spectral, and
-prepared-runtime groups. No audio or preset production behavior changed.
-
-## P3: Broad preset-tag suite includes seven legacy parity failures
-
-On 2026-09-20, the broad Cycle V2 Catch2 filter `[cycle-v2][preset]` passed 20
-of 27 cases and exposed seven failures outside the preset-browser work: missing
-archived preset fixtures, two preset deserialization failures, a Stengah phase
-pan edit rejection, a one-sample frontier mismatch, and an unchanged magnitude
-layer where the test expected a difference. Log:
-`/private/tmp/cycle-v2-preset-broad-tests.log`.
-
-Current status: open; the exact presentation, preview, async-browser, and probe
-suites pass and none of these broad-suite cases were changed.
-
-Update 2026-10-01: `[cycle-v2][preset]` passed 31 of 39 cases after adding MIDI
-preview phrase tests. Eight failures remain in the same missing archived preset,
-deserialization, spectral frontier, pan edit, and traversal/probe parity areas;
-the detailed run is `/tmp/cycle-v2-all-preset-tests.txt`. A JSON comparison
-against `HEAD` confirmed that the 249 edited factory files changed only their
-new presentation sequence (plus the presentation wrapper for `empty`), leaving
-all node, edge, and DSP content intact. Status: open.
-
-## P2: Stengah probe test expects absent probe identifiers
-
-Context: On 2026-09-20, the broad `[cycle-v2][probe]` run failed
-`Stengah probes reflect an asynchronous Waveshaper curve edit at the correct
-taps` because `findProbePreview(..., "probe2")` found no result. The focused
-test reproduces the failure, and the current
-`cycle-v2/content/presets/stengah.cyclegraph` contains no `probe2` identifier.
-The indexed presentation-facts query, presentation, and ordinary probe tests
-pass; no probe behavior or preset was changed in that refactor.
-
-Current status: open; reconcile the test's `probe2`/`probe5` expectations with
-the maintained Stengah preset before changing runtime behavior.
-
-## P2: Broad Spy filter exposes preview and missing-preset expectations
-
-On 2026-10-09, `CycleV2_tests '[cycle-v2][probe]' -r compact` passed 43 of
-46 cases. `TestGraphRuntime.cpp:461` captured identical zero Spy values at
-different preview Mod Wheel settings, and `TestGraphRuntime.cpp:501` expected
-`probe` in `honerism-3.cyclegraph` but found none. The scratch-cable preview
-failure at `TestNodeCanvasAuthoring.cpp:232` is already tracked in
-`docs/TDD/ui-bugs.md`. Log: `/tmp/spy-broad-tests.log`. Focused Spy card
-capture, display-domain persistence, and output visibility tests pass.
-Status: open; reconcile these fixture and preview expectations independently
-of Spy card presentation.
-
-
-## Open: legacy scratch ControlSignal and strict pitch-guide comparison fixtures
-
-During mesh dimensionality verification on 2026-10-20, the case
-`Scratch Envelope drives every attached Trimesh from one prepared trajectory`
-still reports `blockDifference == 0` with explicitly restored 3D Trimeshes and
-2D authored scratch geometry. Its mesh operands resolve through ControlSignal;
-`TrimeshMorphResolver::domainFor` accepts TimeSignal/spectral domains only
-(the same boundary exists in HEAD). Inspect the older fixture's materialization
-boundary separately; do not treat this result as native audio acceptance.
-The preset case `Pitch Envelope Guide phase is distinct per Unison lane and
-stable per note seed` also reports a strict `first == legacyValues` mismatch.
-This run has not established whether that failure predates this change.
-Evidence: `.context/dimensions-tests.log`, `.context/dimensions-regression.log`.
-Focused guided migration through sustain/release and reduced interpolation
-parity pass independently in TestMeshDimensionality.cpp.
-
-## Playback cursor verification: existing runtime fixture failures
-
-2026-10-24: the broad cursor/envelope/probe/realtime filter passed 169/185 cases.
-One sustain-only traversal expectation needed updating for the new release
-contract. The other 15 failures all reproduced after linking the original HEAD
-DSP/preview implementations listed in `ui-bugs.md` against the same test harness.
-Runtime failures include empty demo-mesh signal/telemetry expectations, Icycle's
-hard-coded pitch frontier, attached/unattached scratch differences, and missing
-Astral, Guitar 3 G, and pitch-independent preset fixtures. No incidental app
-crash was observed. Exact cases and assertions: `.context/baseline/cases.json`
-and `.context/baseline/results.xml`. The focused cursor, envelope lifecycle,
-Guide-noise and realtime allocation/lock contracts pass separately.
-
-2026-11-07 mainline merge verification: the broader 137-case MIDI/cursor/realtime
-selection passes 130 cases. Its seven failures are the same telemetry-segment,
-Astral load, missing pitch-independent preset, mixed-terminal peak, legacy
-volume-clock, global Delay tail and shared spectral Unison signal fixtures.
-Relinking the exact unmodified origin/master RealtimeGraphRenderer against the
-same harness reproduces all seven at the same assertions; the merged renderer
-was then restored and rebuilt. Logs: `.context/merge-mainline/tests.log` and
-`.context/merge-mainline/baseline-tests.log`. These failures predate the cursor
-clock reconciliation and do not justify changing synthesis during this merge.
+The 2026-10-24 run reported a hard-coded Icycle pitch frontier and a missing
+pitch-independent preset. Check against the frozen inputs before changing
+audio behavior. Historical cases are in `.context/baseline/cases.json`.
 
 ## Open: empty Guide fixtures emit SignalBuffer assertions in passing tests
 

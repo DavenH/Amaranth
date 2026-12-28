@@ -33,35 +33,17 @@ These cases do not start MIDI transport and their graph/port production paths
 are unchanged by the timestamp fix. Evidence: .context/initial-mod-tests.log.
 Focused transport, pattern scheduling, seek and MIDI-control checks pass.
 
-## P3: Broader editor tests fail in existing Trimesh Guide/vertex fixtures
-
-The 2026-11-04 MIDI authoring broad check (`[editor],[editor-audition],[keyboard]`)
-fails in TestNodeEditorHost.cpp:4128, 4157 and 4316: the vertex edit cannot begin,
-Guide gain assignment fails, and the Guide attachment menu cannot open. These
-fail before MIDI interaction and exercise unchanged Trimesh/Guide ownership.
-Evidence: `.context/midi-focused-tests.log`. The focused MIDI authoring and
-source-isolated audio reset checks are separate from these fixtures.
-
 ## P3: Selected-capture test assumes an older Baroque Flute probe source
 
-The broader 2026-11-01 Spy refresh check reaches
-TestDefaultOutputProbe.cpp:180, which expects `volumeMultiply`; the current
-Baroque Flute probe targets `globalInput`. Full and selected data equality and
-selected-node count pass before this hard-coded name assertion. This case uses
-the user's currently modified factory preset. GraphAudioExecutor and the selected
-capture/extraction path are unchanged by the refresh fixes. Evidence:
-`.context/spy-refresh-broad-initial-tests.log` (initial broad run).
+On 2026-12-28 TestDefaultOutputProbe.cpp:190 expected volumeMultiply and
+received output. Line 228 expected zero executions of output and counted
+one. Check the selected capture contract against the current factory graph.
 
-## P3: Broad automation unit filter assumes a non-Static canvas mesh
+## P3: Browser tag expectations disagree with the factory library
 
-On 2026-10-22, folder-only automation relocation verification reached "Canvas
-automation inspection is semantic and side effect free" and failed its
-`expanded:mesh.panel3D` lookup at TestNodeEditorHost.cpp:1709. The unchanged
-fixture uses the factory's Static mesh while expecting a 3D host. The same
-aggregate run later crashed while constructing another test's Guide resource;
-test-order interference is not yet isolated. The moved production files were
-verified identical apart from include paths. Evidence:
-`.context/automation-folder-tests-including-canvas.log`.
+The 2026-12-28 [preset] run returned no results for Distorted plus Bass
+in TestInlinePresetBrowser.cpp:364. TestPresetBrowserPage.cpp:282 counted
+eight saxophone entries where the fixture expects seven.
 
 ## P3: Native verification intermittently fails exact-PID foreground activation
 
@@ -113,50 +95,6 @@ recipe 21; no Spy layout code changed. App-side capture:
 `scripts/fixtures/cycle-v2-agent-raw-surface.json`, `.context/icy-hot-raw-report.json`.
 Status: open; detail/sidebar overlay visibility needs coordinated ownership.
 
-## P2: Empty Trimesh test fixture dereferences its first vertex
-
-The 2026-10-23 interaction follow-up seeds the selected-vertex and displayed-slice
-fixtures explicitly: those checks require populated 3D geometry, while factory
-nodes start Static/empty. The new shared cube test initially queried an unbound
-Trimesh widget's render statistics during its Envelope case; LLDB identifies
-`TrimeshWidget::panelRenderStatsForAutomation`, not editor binding, as the null
-mesh access. Query statistics only for the active Trimesh resource. Evidence:
-`.context/trimesh-interaction-regression/cube-crash-lldb.log`. This was a test
-setup error, not a reproduced application failure.
-
-On 2026-10-20, the focused `[trimesh],[envelope],[modulation]` run stopped at
-`TestNodeEditorHost.cpp:4803`: the mesh-edit fixture calls `getVerts().front()`
-on the factory's empty Trimesh model. `TrimeshNodeModelCodec::createDefault()`
-already creates an empty mesh in the preceding commit. Tests that need authored
-geometry must install an explicit mesh fixture before dereferencing vertices.
-Artifact: `.context/dimensions-tests.log`.
-
-The 2026-10-20 property-layout follow-up broad filter
-`[nodes][trimesh],[editor][envelope],[mesh-dimensions],[property-controls]`
-again crashed in `Trimesh node model preserves live mesh pointers for equivalent
-publications` at its empty `getVerts().front()`. Earlier failures in the same
-run were the obsolete lower-right-cube layout contract and a bridge fixture
-expecting three columns from an empty model. The focused 45-case dimensionality,
-property, guide and keyboard selection passes. Artifact:
-`.context/morph-properties-tests-broad.log`. Status: existing fixture debt;
-the broader run does not establish full-suite success.
-
-## P2: Full CTest run has broad pre-existing Cycle V2 failures
-
-On 2026-10-18, `ctest --test-dir build/tests -V` passed 1,267 of 1,353 tests
-while contextual-keyboard work was under verification. The 86 unrelated
-failures span previously recorded preset-fixture, Trimesh model/guide, graph
-audio, and spectral-reference issues. Four cases ended in `SIGSEGV`, including
-`A Trimesh vertex edit has a localized canonical JSON diff` and
-`Trimesh node model preserves live mesh pointers for equivalent publications`.
-The canonical-JSON case reproduces in isolation at
-`TestGraphSerializer.cpp:652` (exit 139).
-The four new `[keyboard]` cases pass within the focused 26-case keyboard suite
-(454 assertions), and the 45-command UI fixture passes. Artifact:
-`build/tests/Testing/Temporary/LastTest.log`; failed-case index:
-`build/tests/Testing/Temporary/LastTestsFailed.log`. Status: open and unrelated;
-continue tracking the existing broad-suite baseline separately.
-
 ## P3: Broad automation suites contain stale fixture expectations
 
 On 2026-10-18, the coordinated Cycle 2 smoke suite passed 10 of 13 fixtures.
@@ -181,15 +119,6 @@ and preset files were unchanged by the `origin/master` merge into
 `cycle2/cable-management`. CTest reproduces the Stengah failure. Artifact:
 `/tmp/merge-preset-tests.log`. Status: open; reconcile these test contracts
 with the current factory preset set.
-
-## P2: Direct full Cycle V2 test binary reports failures from repository root
-
-On 2026-10-09, running `build/tests/cycle-v2/CycleV2_tests` directly from the
-repository root during cable-routing verification reported 26 failures in 222
-cases, including missing graph fixtures and a SIGSEGV at
-`TestNodeEditorHost.cpp:4540`. The focused cable scene and cache filters passed.
-Artifact: `/private/tmp/cycle-v2-cable-routing-suite.log`. Status: open;
-reproduce through CTest before treating these as product regressions.
 
 ## P2: Linux headless Cycle V2 automation logs JUCE font assertions
 
@@ -238,58 +167,6 @@ vertex addition. A normal scripted-pointer video fixture completed just before
 this attempt. Status: open; isolate native click timing and automation-runner
 progress before treating this recording as vertex-interaction evidence.
 
-## P2: Trimesh native curve drag and broader test filter fail during editor investigation
-
-On 2026-10-07, `scripts/test_cycle_v2_native_edit_smoke.py trimesh` stopped at
-`scripts/test_cycle_v2_native_edit_smoke.py:1722`: the curve drag did not change
-the mesh before the script reached its vertex-add step. The isolated
-`Trimesh selection remains empty or explicit while morph position changes`
-test also failed at `TestTrimeshNodeDsp.cpp:1470` (`model.selectVertex(selected)`
-returned false). The broader `[cycle-v2][nodes][trimesh]` filter reported nine
-failures and ended with SIGSEGV during the linked-vertex interaction test.
-The later focused `trimesh-curve-drag` sequence passed after the smoke waited
-for mesh content as well as revision. The broader Trimesh test-filter failures
-remain open; capture an isolated baseline and distinguish fixture assumptions
-from product regressions before changing mature interaction code.
-
-## P2: Scratch cable deletion test keeps an unchanged zero spectral Spy preview
-
-On 2026-10-07, `Deleting a scratch cable refreshes an observed spectral
-Trimesh` failed at `TestNodeCanvasAuthoring.cpp:231`: the Spy preview values
-were zero before and after removing the attachment. The untouched
-`build/standalone-debug/cycle-v2/CycleV2_tests` binary fails at the same
-assertion, so this predates the cable cascade repair. Logs:
-`/tmp/cycle-v2-scratch-preview-baseline.log` and
-`/tmp/cycle-v2-scratch-preview-test.log`. Status: open; investigate the
-preview fixture and actual scratch effect separately.
-
-## P2: Existing Trimesh editor tests fail in isolation
-
-During the 2026-10-06 phase-velocity work, isolated reruns of `Clicking an
-open Trimesh Guide selector dismisses its popup` failed at
-`TestNodeEditorHost.cpp:3638` (`showTrimeshGuideAttachmentMenu` returned false),
-and `Trimesh drag keeps movement local and publishes one commit snapshot`
-crashed with SIGSEGV at `TestNodeEditorHost.cpp:4171`, before the gesture.
-Neither test uses the new phase mode. Status: open; reproduce and diagnose
-their fixture setup separately.
-
-## P3: Trimesh primary morph test has no selected vertex parameters
-
-During the 2026-10-06 master merge, the focused
-`Trimesh primary morph commits refresh graph presentation` test failed at
-`TestNodeEditorHost.cpp:3497`: selected vertex index 2 returned zero parameters
-where the test expects six. The isolated rerun had the same result; log:
-`/private/tmp/cycle-v2-merge-trimesh-test.log`. Status: open; the failure
-occurs before the morph gesture begins.
-
-## P3: Astral realtime test references an absent factory fixture
-
-On 2026-10-05, the broader realtime test filter failed at
-`TestRealtimeGraphRenderer.cpp:67` because
-`cycle-v2/content/presets/astral.cyclegraph` is absent. This is unrelated to
-the MIDI scheduler change; the focused timestamp and cancellation tests pass.
-Status: open; restore the fixture or update the test to a current preset.
-
 ## P2: Canvas navigation slows at high zoom
 
 Reported 2026-10-02: when zoomed in a lot, navigating the Cycle V2 canvas
@@ -308,15 +185,6 @@ fixture passed all 20 commands without assertions. Logs:
 `/private/tmp/salvage-unison-release.log` (complete logs have `.raw` suffixes).
 Status: open; the source of the File assertion has not been diagnosed.
 
-## P2: Broader Trimesh tests retain a stale control-region expectation
-
-The 2026-09-18 `CycleV2_tests '[trimesh]'` run passed the mapped pitch tests but
-failed the control-region count (`28` versus `22`). The compact versus expanded
-column equality (`96` versus `450`) was also stale after expanded pixel-width
-sampling; its test now checks shared source data at their respective resolutions.
-The control-region expectation remains open; log:
-`/tmp/cycle-v2-trimesh-tests.txt`.
-
 ## Open: Linux automation startup logs a JUCE absolute path assertion
 
 The Acidic ASan fixture completed successfully but also logged
@@ -327,10 +195,6 @@ produce a crash. Repro artifact: `/tmp/cycle-acidic-agent.log`.
 
 Current status: open; identify the startup caller that passes the relative path
 and use the existing context-aware JUCE path construction.
-
-## P1: Empty trimesh vertex problem
-
-Adding vertices to an empty trimesh node adds them at phase=0 regardless of where is clicked
 
 ## P2: Spy tiles remain muted compared with node previews
 
@@ -415,47 +279,12 @@ Current status: open as broader native-fixture stability work; investigate the
 delete targeting and graph-state polling independently of Trimesh drag pointer
 lifetime.
 
-## P2: Full Cycle V2 suite retains cross-test graph and Trimesh failures
+## P2: Full Cycle 2 suite still needs a randomized isolation check
 
-Context:
-
-- A full randomized `CycleV2_tests` run on 2026-09-12 completed the focused UI
-  polish regressions, but reported 16 unrelated failures before a `SIGSEGV` in
-  `Clicking an open Trimesh Guide selector dismisses its popup`.
-- Other failures included graph compiler/validator connection expectations and
-  an unavailable Impulse Response test stream. None of the failing paths
-  overlap the segmented controls, Reverb preview profile, Envelope glyph, or
-  Output meter presentation changed by the UI polish batch.
-- The focused UI tests and native-size automation fixtures pass independently.
-
-Current status: open; reproduce with the recorded Catch randomness seed
-`3643743595` and isolate leaked shared Trimesh/graph fixture state before
-changing the individual expectations.
-
-Update 2026-09-12: another full run with seed `1137522538` reported 61
-order-dependent failures and ended in `Signal probe detail resolves the
-attached Voice Context key value` with `SIGSEGV`. Focused tests for Reverb,
-node group movement, Trimesh selection/link highlighting, and cable hit routing
-all pass independently; this remains an open suite-isolation defect.
-
-Update 2026-09-12: the UI batch verification run with seed `4133085212`
-reported three graph-fixture expectation failures, then the existing
-`SingletonRepo.h:54` assertion and `SIGSEGV` in `Trimesh Panel3D reads
-node-backed columns through lib data retriever`. The focused marquee and live
-Reverb regressions pass independently; this remains the same open randomized
-suite-isolation defect.
-
-Update 2026-09-12: the focused `[cycle-v2][nodes][trimesh]` group reached a
-`SingletonRepo.h:54` assertion and `SIGSEGV` in `Trimesh Panel3D reads
-node-backed columns through lib data retriever` (seed `1390489111`). The same
-case also fails in isolation before exercising the morph-selection correction.
-The new morph-selection, disabled-control, and pointer-interaction cases pass
-independently; this remains open as shared test setup/lifetime work.
-
-Update 2026-09-27: seed `3643743595` completed without a crash, with 39 failed
-test cases and 41 failed assertions. Most failures now reference archived
-factory presets or stale fixture topology; current focused causal and shipped
-canonical-graph groups pass. Log: `/tmp/cycle-v2-seed-3643743595.log`.
+Earlier full runs reported order-dependent crashes, including Signal probe
+detail with seed 1137522538, graph connection failures and an unavailable
+IR stream. Recheck the full suite with seeds 1137522538 and 3643743595.
+The 2026-12-28 focused runs cover individual cases and tag selections.
 
 ## P3: Parallel macOS automation launches contend for CoreMIDI
 
@@ -490,38 +319,6 @@ Current status: open; inspect rasterizer snapshot/intercept ownership while
 replacing a loaded mesh. This is separate from the repaired Visual DSP
 render-only primary-axis selection.
 
-## P3: Archived preset tests still target moved fixtures
-
-Context:
-
-- On 2026-09-17, a full Cycle V2 CTest run passed 1040/1076 tests and failed
-  36, predominantly tests still naming root preset files or old Baroque and
-  Stengah fixture contents after legacy presets were archived. Examples:
-  `Prepared oscillator preset matrix...` cannot load its preset. This is
-  distinct from the editor UI repairs, whose focused tests pass.
-
-Current status: open; reconcile test paths and semantic expectations against
-the canonical preset set rather than weakening the assertions.
-
-- On 2026-09-18, `cycle-v2-agent-spy-detail.json` opened the probe detail on
-  archived `old/stengah.cyclegraph`, but its `probeDetailRows` assertion
-  expected 129 and observed 256. The capture-path extraction's focused tests
-  passed. Report: `/private/tmp/causal-probe-extract-native.json`. Keep the
-  fixture assertion until the intended archived graph and resolution contract
-  are reconciled.
-## P3: Primary-morph editor test still assumes a populated new Trimesh
-
-Context:
-
-- On 2026-09-30, the focused `Trimesh primary morph commits refresh graph
-  presentation` case failed before its gesture assertions because it selects
-  vertex 2 from a newly created Trimesh, whose correct default is now empty.
-- The live primary- and non-primary-morph gesture cases pass independently.
-
-Current status: open fixture maintenance; explicitly author the mesh topology
-needed by the selection-preservation assertions rather than restoring implicit
-content to newly added Trimesh nodes.
-
 ## P3: With-spies Trimesh morph fixture expects a value absent after load
 
 On 2026-09-18, `cycle-v2-agent-trimesh-morph-selection.json` failed its undo
@@ -533,26 +330,6 @@ source `with-spies.cyclegraph` contains `yellow: 0.317`. Diagnostic reports:
 
 Current status: open; inspect graph load or parameter normalization. The
 fixture's undo value should not be changed until that discrepancy is resolved.
-
-## P3: Trimesh expanded control-region count test expects an old layout
-
-On 2026-09-18, the broad Trimesh node test filter passed 64 of 65 cases; one
-assertion in `TestTrimeshNodeDsp.cpp` expected 22 control regions and observed
-28. The focused vertex delta and guide-gain gesture tests passed. Log:
-`/private/tmp/causal-trimesh-delta-tests.log`.
-
-Current status: open; reconcile the control layout contract and its assertion.
-
-## P3: Hosted Trimesh point-drag test retains two selected vertices
-
-On 2026-09-22, the broad `[nodes][trimesh]` test filter failed in
-`Hosted Trimesh point drag defers mesh replacement across publications`: the
-post-gesture selection assertion expected one selected vertex and observed
-two. This occurred while verifying the scalar-surface material; that change
-does not touch Trimesh selection or graph publication. The focused surface
-renderer test passed in the same build.
-
-Current status: open; inspect selection reset across the hosted drag sequence.
 
 ## P3: Cycle 1 FileManager assertion during a mismatched automation launch
 
@@ -570,7 +347,6 @@ default preset name `ooh-aah` did not resolve before the fixture opened
 error. Log: `/private/tmp/cycle-scalar-v1-logs.txt`.
 It also recurred during the 2026-09-29 Icy-hot program automation; both View menu
 switches and GL validation passed afterward. Log: `/tmp/cycle-icy-hot.log`.
-
 
 ## P3: Organ graph load emits legacy Curve endpoint assertions
 
@@ -600,15 +376,13 @@ capturing the sidebar tag cloud; a LaunchServices run through
 commands. The direct invocation's stdout was not saved. Current status:
 open as a direct-launch harness issue; the product UI capture and tests pass.
 
-## P2: Broad Cycle V2 Trimesh test selection fails in model and guide tests
+## P2: Trimesh selected curve value and layout regressions
 
-On 2026-10-08, `CycleV2_tests '[cycle-v2][nodes][trimesh]' --reporter compact`
-reported a selected-vertex value mismatch at `TestTrimeshNodeDsp.cpp:1984`
-(`0.32` versus `0.88`), zero guide attachment targets at line 2069, then a
-`SIGSEGV` in the live-mesh-pointer test at line 2007. The four focused panel
-viewport, host, cursor, and box-selection tests passed individually. Current
-status: open; the broad failures occur in model/guide paths outside the
-frequency viewport change.
+On 2026-12-28, the [trimesh] selection still reports 0.32 for the selected
+vertex curve after the explicit lookup returned 0.88. TestTrimeshNodeDsp.cpp
+also reports two surface colour mismatches and four grid, cube or vertex
+control bounds mismatches. Check the current design against these expectations.
+See [reproduction filters](playback-and-authoring-reliability.md#verification).
 
 ## P3: Unipolar magnitude heatmap edge-pixel assertion
 
@@ -668,16 +442,6 @@ zero validation issues. Repro artifacts are
 `/private/tmp/cycle-v2-astral3-fixed-report.json` and
 `/private/tmp/cycle-v2-astral3-fixed-log.txt`. Current status: open; investigate
 MIDI device initialization separately from preset loading.
-
-## P3: Trimesh pointer-ownership test cannot resolve its centre vertex
-
-On 2026-10-18, the focused `CycleV2_tests` case "Trimesh controls own expanded
-pointer interaction" failed reproducibly at `TestTrimeshNodeDsp.cpp:3353`:
-`findVertexSelectionAt` returned false for the centre of the expanded wave
-panel. The preceding control-routing assertions pass, and the contextual morph
-keyboard suite plus the app fixture pass. Current status: open and incidental
-to the keyboard-focus work; stabilize the test mesh/panel selection fixture or
-correct the hit-test expectation.
 
 ## P3: Background Cycle V2 comparison GL assertion can precede first render
 
@@ -740,38 +504,17 @@ actual native clicks and captures the native cursor for visual review rather
 than gating on that stale cached classification. Other cursor smokes retain
 their existing checks; the inspector's cached-source limitation remains open.
 
-## Playback cursor verification: existing UI fixture failures
+## P3: Envelope modulation bundle fixture
 
-2026-10-24: the `[probe],[envelope],[realtime],[playback-cursor]` audit also
-reproduced the existing zero spectral Spy after scratch-cable deletion. The
-comparison morph-capture fixture, canvas Spy editor-centering fixture, and
-Envelope modulation-bundle connection fixture also failed. A comparison binary
-linked the original HEAD versions of EnvelopeSignalProcessor,
-EnvelopePitchPreview, ModulationSource, TrimeshNodeAudioProcessor, and
-OscillatorRegionTraversalRenderer against the same test harness: all these
-failures reproduced. Evidence: `.context/regression-tests.log` and
-`.context/baseline/results.xml`; reproducible case names are in
-`.context/baseline/cases.json`. The dedicated playback-cursor fixture and cost
-contracts are tracked in `cycle-v2-playback-cursors-and-release-previews.md`.
-
-The 2026-10-25 complete-tail follow-up made the playback fixture wait for the
-first audition's release tail to retire before changing Envelope dimensionality.
-Without that wait, deferred audio-plan publication can adopt after the next
-note-on and clear that new voice, making cursor-count assertions race the edit.
-The sequential 27-command fixture now passes; no cursor or audio-clock workaround
-was added. Evidence: `.context/full-tail-ui-report.json`.
+The 2026-10-24 playback cursor run failed to connect a modulation bundle
+in the Envelope fixture. See `.context/baseline/cases.json`. Check alongside
+the other modulation bundle failures.
 
 ## Existing spectral preview fixture mismatches confirmed during Spy lane work
 
-2026-10-25: a 27-case spectral/detail/timing selection passes 24 cases. Existing
-`Magnitude mesh heatmaps consume the full unipolar colour scale` and
-`Phase mesh heatmaps convert bipolar values exactly once` fail four exact-color
-assertions. `Compact and expanded Trimesh views sample the same spectral source`
-fails `compact.columns < expanded.columns` with 1 < 1 on its empty mesh. All
-five assertions reproduce in the prior `.context/baseline/CycleV2_baseline_tests`
-binary. Evidence: `.context/spy-harmonics-tests.log`,
-`.context/spy-harmonics-baseline.log`, `.context/spy-harmonics-baseline-compact.log`.
-The new solid-lane, DC exclusion, contrast and actual-app annotation checks pass.
+On 2026-12-28 the magnitude and phase heatmap tests still disagree with
+the expected pixel colours in TestNodePreviewProcessor.cpp at lines 419
+and 484. Four assertions failed across the two cases.
 
 ## Cursor continuity verification: window video recorder failure
 
@@ -783,7 +526,6 @@ Evidence: `.context/cycle-automation/cycle-v2/bc957235467c/run.json` and
 the recorder failure remains outside the cursor fix. Temporal verification uses
 per-callback regression tests and repeated actual-app state samples.
 
-
 ## Trimesh component snapshots omit the OpenGL surface
 
 2026-10-27: an isolated keyboard-cursor fixture's in-app canvas screenshots
@@ -794,7 +536,6 @@ Evidence: `.context/trimesh-keyboard-diamonds-red.png` versus
 `.context/trimesh-keyboard-diamonds-native.png`, plus
 `.context/trimesh-keyboard-diamonds-spectrum-native.png`. State assertions pass;
 use native capture for Trimesh visual verification. No app assertion or crash.
-
 
 ## P3: Expanded Trimesh top pane crowds out its surface at 1000x700
 
@@ -821,18 +562,6 @@ thumb dragging passes. Resolved 2026-10-27: pointer modifiers accept the boolean
 waveform fixture verifies amplitude wheel zoom through this encoding. Production
 zoom semantics remain unchanged.
 
-## Spy waveform verification: existing fixture failures reproduced
-
-2026-10-27: the broader `[probe],[waveform],[canvas][performance][cache]` run
-reproduced the three failures already recorded under “Playback cursor
-verification: existing UI fixture failures”: unchanged comparison morph capture
-(`TestSignalProbe.cpp:403`), zero spectral Spy after scratch-cable deletion
-(`TestNodeCanvasAuthoring.cpp:422`), and canvas Spy editor centring
-(`TestNodeCanvasArchitecture.cpp:177`). Evidence:
-`.context/spy-waveform-focused-tests.log`. The new waveform and release/cache
-cases pass in `.context/spy-waveform-verified-tests.log`.
-
-
 ## Surface appearance verification: inactive native popup menus
 
 2026-10-28: the first 26- and 56-command menu runs passed, but repeated isolated
@@ -845,20 +574,6 @@ fixture selects through the same dialog handler used by popup callbacks, and
 checks routed dismissal, saved state, screenshots and unchanged rendering work.
 Native menu focus verification remains session-dependent.
 
-
-## Spy reuse verification: existing broader-test failures
-
-2026-11-02: the broader Spy/presentation selection reproduces the previously
-recorded comparison morph-capture failure (`TestSignalProbe.cpp:405`), scratch
-spectral-cable deletion failure (`TestNodeCanvasAuthoring.cpp:422`) and Spy editor
-centring assertion (`TestNodeCanvasArchitecture.cpp:177`). Evidence:
-`.context/spy-reuse-broad-final.log` (111/114 cases pass). The initial fourth
-failure was an outdated 44 px detail
-plot offset, predating the 32 px mode-selector header; that assertion now checks
-76 px. The focused 58-case waveform/presentation selection passes. The same
-three incidental empty-Guide `SignalBuffer.h:123` assertions recur in the broader
-selection; their existing investigation remains in `audio-bugs.md`.
-
 ## P3: Old canvas hover fixture addresses a removed node
 
 2026-11-02: `cycle-v2-agent-hover-help.json` cannot resolve
@@ -868,7 +583,6 @@ pointer timer remained active. Evidence: `.context/console-canvas-hover-report.j
 Current focused status/editor cases and real-pointer control-hover checks pass.
 Repair the fixture's graph targets and establish one authoritative pointer source
 before relying on its exact synthetic repaint counts.
-
 
 ## Intermittent isolated Spy export dispatch rejection
 
@@ -883,7 +597,6 @@ was found. Completed PNGs/audio and the failed-frame manifest are retained in
 continues through the same API. Cause not established; retry in an isolated
 release instance before attributing this to render data or performance.
 
-
 Release retry result: isolated run `67e7bd389d04` completed the full 150-frame
 Bright Lead 7 sequence, including the previously failed frame 83, in about
 50 seconds. Its run record confirms the standalone-release bundle. Matching
@@ -892,30 +605,7 @@ durations pass in `.context/bright-lead-7-release-1080p/verification.json`.
 The original dispatch failure remains intermittent and unexplained; no transport
 code was changed based on this single occurrence.
 
-
-## Open: pre-existing empty demo-model graph fixtures fail and one serializer test crashes
-
-During the usability-polish run, `Compiled Output gain changes the graph audio
-payload` produced only zeros and `Trimesh guide gain gesture publishes prepared
-gain and undoes as one edit` could not attach its Guide. Both reproduce on the
-untouched b87afb37 baseline in `.context/polish-baseline-failures.log`.
-`A Trimesh vertex edit has a localized canonical JSON diff` independently
-reproduces SIGSEGV on that baseline (`.context/polish-baseline-crash.log`).
-Several broader graph fixtures also reference missing/changed factory presets.
-These fixtures need current populated domain data; new output regressions use
-populated factory or mesh-owner fixtures. No production fallback is justified.
-
-
-### Existing scratch-cable Spy test fixture has empty source data
-
-2026-11-11: `Deleting a scratch cable refreshes an observed spectral Trimesh`
-fails at TestNodeCanvasAuthoring.cpp:422 because attached/detached captures both
-contain only zeroes. Independently reproduced on b87afb37 with its separate
-baseline executable; evidence: .context/gain-spy-baseline-debt.log. Encountered
-while checking Gain-to-Spy amplitude; no production workaround added.
-
-
-### Existing editor-centering assertion in dock fixture
+## Existing editor-centering assertion in dock fixture
 
 2026-11-14: `Canvas spies leave the full canvas available` fails the expanded
 editor center equality in TestNodeCanvasArchitecture.cpp:179. Independently
@@ -923,7 +613,7 @@ reproduced on b87afb37 at the same assertion (line 178 there); evidence is
 .context/curve-sidebar-baseline.log. Found during sidebar alignment checks;
 no editor-placement workaround added.
 
-### Existing time-Spy contrast fixtures disagree with current material defaults
+## Existing time-Spy contrast fixtures disagree with current material defaults
 
 2026-11-14: `Signal spy heatmaps reveal low-amplitude time signals`, `Signal spy
 heatmaps normalize time-signal contrast across gain`, and `Signal spy heatmaps
@@ -933,7 +623,6 @@ and reproduced all three failures before the Spy display-gain change. Evidence:
 .context/spy-clarity/exact-baseline-tests.log. Explicit-style display-gain and
 spectral mapping coverage is verified separately; no unrelated material-default
 change was added.
-
 
 ## P3: Saved PWM Lead reproduction has an unterminated voice path
 
