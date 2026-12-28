@@ -739,18 +739,6 @@ of the revised project. The reported full dropout remains unconfirmed.
 
 ## Strata effect chain verification on macOS
 
-- With Chorus in the six-insert chain, the same VisualDsp.cpp:75 assertion
-  appeared during `python3 scripts/check_effects.py --chain` (postEnvCols,
-  column 18, row 254, key 60). Both sample rates rendered finite audio.
-  The four Chorus-only renders from an audio track had no assertion.
-  The six-voice Dense Ensemble chain reproduced it at column 274, row 254,
-  key 60, and again with pitch spread at column 2, row 300, key 60.
-  Both sample rates still rendered finite audio.
-
-- The existing Cycle visual NaN assertion also occurred in a debug Strata run
-  of `python3 scripts/check_effects.py --chain`. VisualDsp.cpp:75 reported
-  `calcSpectrogram input postEnvCols`, column 33, row 178, key 60. Both WAV
-  renders had zero non-finite samples.
 - On 2026-12-28 adding the five inserts one at a time after loading Cycle
   and then saving, reopening and rendering sometimes gave only the noise
   floor. This occurred with OohAah (peak 8.6e-18) and SimpleBass (3.0e-18).
@@ -760,9 +748,7 @@ of the revised project. The reported full dropout remains unconfirmed.
   The cause remains unknown. The hosted check now creates the routing in
   one batch and requires RMS above 1e-5 both wet and bypassed. Three fresh
   sessions produced identical readings at both rates. Opening the saved
-  demo directly in eight fresh hosts also gave consistent output. The
-  VisualDsp.cpp:75 assertion occurred on both successful and silent runs
-  and once with Cycle alone (column 9, row 105, key 60).
+  demo directly in eight fresh hosts also gave consistent output.
 
 ### Cycle 1 Acoustic2 chord headroom
 

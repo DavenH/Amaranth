@@ -1000,30 +1000,6 @@ to be referenced. Content and PatternLibrary are unchanged by the MIDI editing
 fix. Evidence: `.context/midi-tests.log`. The focused editor/history/browser
 run passes 873 assertions in 36 cases.
 
-## Hosted Cycle visual analysis
-
-One debug run of the DAW host test logged VisualDsp.cpp:75 during
-post-preset updates for two Cycle VST3s. Spectrogram input postEnvCols had a
-NaN at column 10, row 254. Both WAV reports had zero non-finite samples.
-Earlier PluginWindow focus and OpenGLContext.cpp:1154 close assertions stopped
-after detaching panels before editor teardown.
-
-The two-Cycle program restore fixture also logged VisualDsp.cpp:75 twice
-on 2026-12-22 with SimpleBass and Plucked. Both program identities and
-the audio reports passed. A subsequent headless run logged the same check
-at column 336, row 0. Both WAVs had zero non-finite samples. The visible
-debug and release Low Orbit sessions reopened and played without this assertion.
-
-The Happy Arp program-switch checks also hit this spectrogram assertion
-twice. The two-instance host fixture logged it at column 0, row 24.
-The isolated low note and both mix exports had zero non-finite samples.
-
-The independent automation host test logged the same assertion twice
-on 2026-12-22, including postEnvCols column 104, row 0. Reading the float
-samples back from both mix WAVs and low.wav found no non-finite values.
-The 2026-12-24 device-rate regression run logged column 0, row 24 once
-in the debug host fixture. Both mix renders and the low note passed.
-
 ## DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at
