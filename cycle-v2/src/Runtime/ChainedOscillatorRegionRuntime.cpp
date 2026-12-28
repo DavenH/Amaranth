@@ -18,7 +18,7 @@ bool ChainedOscillatorRegionRuntime::prepare(
             || maximumCycleSamplesToUse <= 0
             || sampleRateToUse <= 0.0
             || layoutToUse.order < 1
-            || layoutToUse.order > CycleDsp::maximumUnisonOrder) {
+            || layoutToUse.order > CycleDsp::maximumUnisonVoices) {
         return false;
     }
 
@@ -26,6 +26,7 @@ bool ChainedOscillatorRegionRuntime::prepare(
     maximumCycleSamples = maximumCycleSamplesToUse;
     sampleRate = sampleRateToUse;
     layout = layoutToUse;
+    lanes = std::vector<LaneState>((size_t) layout.order);
     const int laneBufferSize = (int) maximumFrameCountToUse + maximumCycleSamples + 1;
     laneBufferMemory.resize(
             layout.order * 2 * laneBufferSize);
@@ -42,8 +43,7 @@ bool ChainedOscillatorRegionRuntime::prepare(
 }
 
 void ChainedOscillatorRegionRuntime::reset() {
-    for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
-        auto& lane = lanes[(size_t) laneIndex];
+    for (auto& lane : lanes) {
         lane.clock = {};
         for (auto& buffer : lane.buffers) {
             buffer.reset();

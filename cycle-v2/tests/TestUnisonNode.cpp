@@ -4,6 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "AudioPresetFixture.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphEditor.h"
 #include "Graph/GraphNodeStateEditor.h"
@@ -281,8 +282,7 @@ TEST_CASE("Pitch Envelope Guide phase randomizes each compiled Unison preview la
         "[cycle-v2][unison][preview][envelope][guide]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
     NodeGraph graph = GraphSerializer().fromJsonString(
-            File(String(CYCLE_V2_SOURCE_DIR))
-                    .getChildFile("content/presets/african-horn.cyclegraph")
+            audioPresetFile("african-horn")
                     .loadFileAsString());
     const TrimeshCubeComponentGuideTarget target { 1, GuideCurveField::Time };
     if (graph.guideAssignmentForTarget("pitchEnvelope1", target) == nullptr) {

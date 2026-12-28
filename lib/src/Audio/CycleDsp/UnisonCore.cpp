@@ -19,10 +19,6 @@ constexpr double kJitters[maximumUnisonOrder - 1][maximumUnisonOrder] {
         { -0.068,  0.054, -0.086,  0.212,  0.126, -0.014,  0.023, -0.063, -0.128, 0.163 }
 };
 
-int constrainedOrder(int order) {
-    return std::clamp(order, 1, maximumUnisonOrder);
-}
-
 }
 
 double UnisonPhaseTrajectory::phaseAt(double seconds) const {
@@ -48,7 +44,7 @@ UnisonVoiceLayout UnisonCore::makeGroupLayout(
     if (!configuration.enabled) {
         return layout;
     }
-    layout.order = constrainedOrder(configuration.order);
+    layout.order = std::clamp(configuration.order, 1, maximumUnisonOrder);
     if (layout.order == 1) {
         return layout;
     }
@@ -89,7 +85,7 @@ UnisonVoiceLayout UnisonCore::makeIndividualLayout(
     if (!configuration.enabled) {
         return layout;
     }
-    layout.order = constrainedOrder(configuration.order);
+    layout.order = std::clamp(configuration.order, 1, maximumUnisonVoices);
     for (int index = 0; index < layout.order; ++index) {
         UnisonVoice& voice = layout.voices[(size_t) index];
         voice.detunePosition = std::clamp(

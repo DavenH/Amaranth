@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "AudioPresetFixture.h"
 #include "Nodes/Trimesh/Dsp/TrimeshPhaseAccumulator.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphSerializer.h"
@@ -71,9 +72,7 @@ TEST_CASE("Trimesh phase velocity is independent of frame cadence",
 TEST_CASE("Prepared Trimesh phase velocity reaches the spectral graph and resets",
         "[cycle-v2][trimesh][phase-velocity][runtime]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/bright-lead-6-c.cyclegraph");
-    REQUIRE(preset.existsAsFile());
+    const File preset = audioPresetFile("bright-lead-6-c");
     const GraphLoadResult loaded = GraphSerializer().loadJsonString(
             preset.loadFileAsString());
     REQUIRE(loaded.succeeded());
@@ -219,8 +218,7 @@ TEST_CASE("Prepared Trimesh phase velocity reaches the spectral graph and resets
 TEST_CASE("A Phase Velocity Spy shows accumulated phase across traversal time",
         "[cycle-v2][trimesh][phase-velocity][spy]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/bright-lead-6-c.cyclegraph");
+    const File preset = audioPresetFile("bright-lead-6-c");
     const auto loaded = GraphSerializer().loadJsonString(preset.loadFileAsString());
     REQUIRE(loaded.succeeded());
 
@@ -305,8 +303,7 @@ TEST_CASE("A Phase Velocity Spy shows accumulated phase across traversal time",
 TEST_CASE("Phase velocity remains visible after inverse FFT in both Spy sizes",
         "[cycle-v2][trimesh][phase-velocity][spy]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/phase-velocity-test.cyclegraph");
+    const File preset = audioPresetFile("phase-velocity-test");
     const auto loaded = GraphSerializer().loadJsonString(preset.loadFileAsString());
     REQUIRE(loaded.succeeded());
 

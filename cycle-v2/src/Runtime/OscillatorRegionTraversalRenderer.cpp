@@ -31,7 +31,7 @@ bool OscillatorRegionTraversalRenderer::render(
     if (!grid.isValid()
             || grid.metadata.valueDomain != PortDomain::TimeSignal
             || layout.order < 1
-            || layout.order > CycleDsp::maximumUnisonOrder
+            || layout.order > CycleDsp::maximumUnisonVoices
             || workspace.size() < (int) (3 * grid.rows)) {
         return false;
     }
@@ -47,9 +47,9 @@ bool OscillatorRegionTraversalRenderer::render(
     Buffer<float> source = workspace.place((int) grid.rows);
     Buffer<float> shifted = workspace.place((int) grid.rows);
     Buffer<float> interpolated = workspace.place((int) grid.rows);
-    std::array<double, CycleDsp::maximumUnisonOrder> cumulativePhases {};
-    std::array<float, CycleDsp::maximumUnisonOrder> phases {};
-    std::array<float, CycleDsp::maximumUnisonOrder> gains {};
+    std::array<double, CycleDsp::maximumUnisonVoices> cumulativePhases {};
+    std::array<float, CycleDsp::maximumUnisonVoices> phases {};
+    std::array<float, CycleDsp::maximumUnisonVoices> gains {};
     const float level = CycleDsp::UnisonCore::voiceLevelScale(layout.order);
     for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
         gains[(size_t) laneIndex] = Arithmetic::getRelativePan(

@@ -11,6 +11,7 @@
 #include <Curve/Rasterization/EnvelopeMaterialization.h>
 #include <Curve/Rasterization/EnvelopePlaybackEngine.h>
 
+#include "AudioPresetFixture.h"
 #include "Graph/GraphSerializer.h"
 #include "Graph/NodeParameterMap.h"
 #include "Nodes/Envelope/EnvelopeSignalProcessor.h"
@@ -22,9 +23,7 @@ namespace {
 
 GraphLoadResult expressiveSaxophone() {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/expressive-saxophone.cyclegraph");
-    REQUIRE(preset.existsAsFile());
+    const File preset = audioPresetFile("expressive-saxophone");
     auto loaded = GraphSerializer().loadJsonString(preset.loadFileAsString());
     REQUIRE(loaded.succeeded());
     return loaded;

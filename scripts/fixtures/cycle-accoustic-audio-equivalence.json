@@ -2,12 +2,11 @@
     "schema": "cycle-v1-v2-audio-equivalence.v1",
     "status": "diagnostic",
     "v1": {
-        "factoryPreset": "accoustic",
-        "sourceDocument": "cycle/content/presets/accoustic.cyc",
+        "sourceDocument": "cycle-v2/tests/fixtures/presets/accoustic.cyc",
         "sha256": "376f31927170cca9e3679cb5305f9de0147ae32d8e90e094ba510c630a02e846"
     },
     "v2": {
-        "graph": "cycle-v2/content/presets/old/accoustic.cyclegraph",
+        "graph": "cycle-v2/tests/fixtures/presets/accoustic.cyclegraph",
         "sha256": "96b2e966abd50fb22fa8cc1f1771c95c6c9138c98ca0933b1f21a71fbb92f338",
         "renderOverrides": {
             "voiceDurationSeconds": 1.3467711210250854

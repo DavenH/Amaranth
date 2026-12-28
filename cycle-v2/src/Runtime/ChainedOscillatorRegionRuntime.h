@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <vector>
 
 namespace CycleV2 {
 
@@ -75,7 +76,7 @@ private:
     int maximumCycleSamples {};
     double sampleRate { 44100.0 };
     CycleDsp::UnisonVoiceLayout layout;
-    std::array<LaneState, CycleDsp::maximumUnisonOrder> lanes;
+    std::vector<LaneState> lanes;
     ScopedAlloc<float> laneBufferMemory;
     ScopedAlloc<float> scratchMemory;
 };

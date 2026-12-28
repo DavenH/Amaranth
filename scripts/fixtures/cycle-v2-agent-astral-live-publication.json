@@ -2,7 +2,7 @@
   "commands": [
     {
       "command": "openGraph",
-      "path": "../../cycle-v2/content/presets/old/astral.cyclegraph"
+      "path": "../../cycle-v2/tests/fixtures/presets/astral.cyclegraph"
     },
     {
       "command": "pointer",

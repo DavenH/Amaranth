@@ -1,6 +1,6 @@
 {
   "commands": [
-    { "command": "openGraph", "path": "../../cycle-v2/content/presets/baroque-flute.cyclegraph" },
+    { "command": "openGraph", "path": "../../cycle-v2/tests/fixtures/presets/baroque-flute.cyclegraph" },
     { "command": "selectReference", "referenceId": "factory:sax-growl" },
     { "command": "openReferencePitchEditor", "referenceId": "factory:sax-growl", "waitForIdle": true, "idleDelayMs": 300 },
     { "command": "key", "key": "space" },

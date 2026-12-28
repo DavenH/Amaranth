@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cstddef>
+#include <vector>
 
 namespace CycleV2 {
 
@@ -97,7 +98,7 @@ private:
     CycleDsp::FixedTimeFrameClock fixedTimeClock;
     CycleDsp::FixedTimeCyclicFrameCompositor compositor;
     CycleDsp::UnisonVoiceLayout layout;
-    std::array<LaneState, CycleDsp::maximumUnisonOrder> lanes;
+    std::vector<LaneState> lanes;
     std::array<Buffer<float>, 2> currentFrames;
     std::array<Buffer<float>, 2> previousFrames;
     Buffer<float> fadeIn;
