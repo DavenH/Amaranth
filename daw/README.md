@@ -115,8 +115,10 @@ a continuation keeps the completed pages. **Refresh** starts over.
 Below the last track, click **+ Plugin** for an empty instrument track or
 **+ Steps** for a percussion track with an empty one-bar pattern.
 Press **L** to loop the selected clip and **Space** to play. Select a clip
-in the arrangement to edit its pattern. Use the outlined **+** for another
+in the arrangement to edit its pattern. Use the **+** after the last clip for another
 bar, **Duplicate** for a linked repeat and **Make Unique** before writing a fill.
+
+![Steps in Mesa with linked drum patterns, lane waveforms and hi-hat velocities](images/steps-mesa.png)
 
 - Click a lane name to audition it. Mute and solo apply to that kit piece
   across the track. The Studio kit plays without a plugin. Loading an
