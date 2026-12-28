@@ -51,7 +51,7 @@ set(curve_sources
     ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp)
 add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
-    ${core}/Algo/AutoModeller.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
+    ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
 target_link_libraries(Distortion PRIVATE DriveIcons)
 add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
     ${curve_sources}

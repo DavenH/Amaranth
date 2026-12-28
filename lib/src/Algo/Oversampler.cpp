@@ -3,236 +3,162 @@
 #ifdef USE_ACCELERATE
 #define VIMAGE_H
 #include <Accelerate/Accelerate.h>
+#endif
 
 namespace {
-constexpr int kOversamplerPartitionSize = 1024;
-}
-#endif
 
-Oversampler::Oversampler(int kernelSize) :
-        oversampleFactor (1)
+constexpr int phaseCapacity = 1024;
+
+// Keep just the nonzero phase of the symmetric half-band FIR. The other
+// phase is one delayed sample. Zero-pad symmetrically for integer latency
+// at the original rate, then normalise interpolation to unity DC gain.
+ScopedAlloc<float> designPhase(float width, int alignment) {
+    auto fir = juce::dsp::FilterDesign<double>::designFIRLowpassHalfBandEquirippleMethod(width, -96);
+    const int count = (int) fir->getFilterOrder() / 2 + 1;
+    const int length = (count + alignment - 1) / alignment * alignment;
+    ScopedAlloc<float> phase(length);
+    phase.zero();
+    for (int i = 0; i < count; ++i) {
+        phase[i + (length - count) / 2] = (float) fir->getRawCoefficients()[2 * i];
+    }
+    phase.div(phase.sum());
+    return phase;
+}
+
+}
+
+Oversampler::Oversampler() {
+    // At 2x protect the audio band. Higher stages have a wider transition
+    // between it and the nearest image. The 54, 16 and 12 tap phases give
+    // 54 + 8 + 3 = 65 base-rate samples at 8x, matching the insert latency.
+    static const std::array<ScopedAlloc<float>, 4> phases {
+        designPhase(0.058f, 1), designPhase(0.22f, 2), designPhase(0.30f, 4), designPhase(0.35f, 8)
+    };
+    int longest = 0;
+    for (size_t i = 0; i < stages.size(); ++i) {
+        stages[i].prepare(phases[i]);
+        longest = juce::jmax(longest, phases[i].size());
+    }
+    scratchA.resize(phaseCapacity + longest);
+    scratchB.resize(phaseCapacity + longest);
+}
+
+void Oversampler::Stage::prepare(Buffer<float> kernel) {
+    taps = kernel;
+    upHistory.resize(taps.size() - 1);
+    oddHistory.resize(taps.size());
+    evenHistory.resize(taps.size() / 2);
   #ifdef USE_IPP
-    ,   filterDownState  (nullptr)
-    ,   filterUpState    (nullptr)
+    int stateBytes, workBytes;
+    ippsFIRSRGetSize(taps.size(), ipp32f, &stateBytes, &workBytes);
+    spec.resize(stateBytes);
+    work.resize(workBytes);
+    ippsFIRSRInit_32f(taps.get(), taps.size(), ippAlgDirect, reinterpret_cast<IppsFIRSpec_32f*>(spec.get()));
   #endif
-    ,   oversampBuf      (nullptr)
-    ,   phase            (0) {
-    setKernelSize(2 * kernelSize);
+    reset();
 }
 
-Oversampler::~Oversampler() {
-  #ifdef USE_IPP
-    filterUpState = nullptr;
-    filterDownState = nullptr;
+void Oversampler::Stage::reset() {
+    upHistory.zero();
+    oddHistory.zero();
+    evenHistory.zero();
+}
+
+void Oversampler::Stage::filter(const float* input, float* output, int count) {
+  #ifdef USE_ACCELERATE
+    vDSP_conv(input, 1, taps.get(), 1, output, 1, count, taps.size());
+  #elif defined(USE_IPP)
+    ippsFIRSR_32f(input + taps.size() - 1, output, count,
+            reinterpret_cast<IppsFIRSpec_32f*>(spec.get()), input, nullptr, work.get());
   #endif
 }
 
-void Oversampler::startOversamplingBlock(Buffer<float>& buffer) {
-    if (oversampleFactor > 1) {
-        int destSize = oversampleFactor * buffer.size();
-
-        phase = 0;
-        audioBuf = buffer;
-
-        jassert(memoryBuf.size() >= oversampleFactor * buffer.size());
-
-        buffer.mul(oversampleFactor * 0.97f);
-        phase = memoryBuf
-            .withSize(oversampleFactor * buffer.size())
-            .upsampleFrom(buffer, oversampleFactor, phase);
-
-        int partitionPos = 0;
-
-        while (partitionPos < destSize) {
-            int stepSize = jmin(destSize - partitionPos, 1024);
-
-            Buffer partition(memoryBuf + partitionPos, stepSize);
-
-          #ifdef USE_IPP
-            ippsFIRSR_32f(partition, partition, stepSize, filterUpState, firUpDly, firUpDly, workBuffUp);
-          #else
-            filterAccelerate(partition, firUpDly, accelInputUp, accelOutputUp);
-          #endif
-            partition.add(1e-11f);
-
-            partitionPos += stepSize;
-        }
-
-        buffer = memoryBuf.withSize(destSize); // Buffer<Float32>(memoryBuf, destSize);
-        oversampBuf = &buffer;
-    } else {
-        oversampBuf = nullptr;
-    }
+void Oversampler::Stage::up(const float* input, float* output, int count, float* a, float* b) {
+    const int history = upHistory.size();
+    VecOps::copy(upHistory.get(), a, history);
+    VecOps::copy(input, a + history, count);
+    filter(a, b, count);
+    VecOps::interleave<float>({ a + history - evenHistory.size(), count }, { b, count }, { output, count * 2 });
+    VecOps::copy(a + count, upHistory.get(), history);
 }
 
-void Oversampler::stopOversamplingBlock() {
-    if (oversampleFactor > 1 && oversampBuf != nullptr && !oversampBuf->empty() && !audioBuf.empty()) {
-        jassert(!oversampBuf->empty() && !audioBuf.empty());
-
-        sampleDown(*oversampBuf, audioBuf);
-
-        // so clients can continue processing with the buffer they passed to start()
-        *oversampBuf = audioBuf;
-    }
-}
-
-void Oversampler::sampleDown(Buffer<float> src, Buffer<float> dest, bool wrapTail) {
-    if (oversampleFactor == 1) {
-        src.copyTo(dest);
-        return;
-    }
-
-    int partitionPos = 0;
-    int destPos      = 0;
-
-    while(partitionPos < src.size()) {
-        int srcStep  = jmin(src.size() - partitionPos, 1024);
-        int destStep = srcStep / oversampleFactor;
-        int destSize = destStep;
-
-        Buffer partition(src + partitionPos, srcStep);
-        Buffer destPart(dest + destPos, destStep);
-
-      #ifdef USE_IPP
-        jassert(filterDownState);
-        ippsFIRSR_32f(partition, partition, srcStep, filterDownState, firDownDly, firDownDly, workBuffDown);
-      #else
-        filterAccelerate(partition, firDownDly, accelInputDown, accelOutputDown);
-      #endif
-        phase = destPart.downsampleFrom(partition, oversampleFactor, phase);
-
-        partitionPos += srcStep;
-        destPos      += destStep;
-
-        jassert(destSize == destStep);
-    }
-
-    if (wrapTail) {
-        int destSize = 0;
-        Buffer<float> temp = memoryBuf.withSize(firDownDly.size());
-        Buffer<float> tail = memoryBuf.section(firDownDly.size(), firDownDly.size());
-
-        tail.zero();
-
-      #ifdef USE_IPP
-        ippsFIRSR_32f(tail, tail, tail.size(), filterDownState, firDownDly, firDownDly, workBuffDown);
-      #else
-        filterAccelerate(tail, firDownDly, accelInputDown, accelOutputDown);
-      #endif
-        phase = temp.downsampleFrom(tail, oversampleFactor, phase, &destSize);
-
-        int samplesToWrap = jmin(destSize, dest.size());
-        dest.withSize(samplesToWrap).add(temp.withSize(samplesToWrap));
-    }
-}
-
-void Oversampler::setOversampleFactor(int factor) {
-    oversampleFactor = factor;
-
-    updateTaps();
-}
-
-void Oversampler::setKernelSize(int size) {
-    firTaps     .resize(size);
-    firUpDly    .resize(size);
-    firDownDly  .resize(size);
-
-    firDownDly.zero();
-    firUpDly.zero();
-
-#ifdef USE_ACCELERATE
-    const int scratchSize = kOversamplerPartitionSize + size - 1;
-    accelInputUp.resize(scratchSize);
-    accelInputDown.resize(scratchSize);
-    accelOutputUp.resize(kOversamplerPartitionSize);
-    accelOutputDown.resize(kOversamplerPartitionSize);
-#endif
-
-    int buffSize, specSize;
-
-#ifdef USE_IPP
-    ippsFIRSRGetSize(firTaps.size(), ipp32f, &specSize, &buffSize);
-
-    stateUpBuf.resize(specSize);
-    stateDownBuf.resize(specSize);
-    workBuffUp.resize(buffSize);
-    workBuffDown.resize(buffSize);
-
-    filterUpState = reinterpret_cast<IppsFIRSpec_32f*>(stateUpBuf.get());
-    filterDownState = reinterpret_cast<IppsFIRSpec_32f*>(stateDownBuf.get());
-
-    ippsFIRSRInit_32f(firTaps, firTaps.size(), ippAlgAuto, filterUpState);
-    ippsFIRSRInit_32f(firTaps, firTaps.size(), ippAlgAuto, filterDownState);
-#endif
-
-    updateTaps();
-}
-
-Buffer<float> Oversampler::getTail() {
-    return firDownDly;
-}
-
-int Oversampler::getLatencySamples() {
-    return oversampleFactor > 1 ? firTaps.size() / oversampleFactor : 0;
+void Oversampler::Stage::down(const float* input, float* output, int count, float* a, float* b) {
+    const int delay = evenHistory.size();
+    const int history = oddHistory.size();
+    VecOps::copy(evenHistory.get(), a, delay);
+    VecOps::copy(oddHistory.get(), b, history);
+  #ifdef USE_ACCELERATE
+    DSPSplitComplex phases { a + delay, b + history };
+    vDSP_ctoz(reinterpret_cast<const DSPComplex*>(input), 2, &phases, 1, count);
+  #elif defined(USE_IPP)
+    ippsCplxToReal_32fc(reinterpret_cast<const Ipp32fc*>(input), a + delay, b + history, count);
+  #endif
+    // Odd samples occur one high-rate tick after even samples. Starting
+    // the FIR one pair back centres both phases on the same input time.
+    filter(b, output, count);
+    Buffer<float>(output, count).add({ a, count }).mul(0.5f);
+    VecOps::copy(a + count, evenHistory.get(), delay);
+    VecOps::copy(b + count, oddHistory.get(), history);
 }
 
 void Oversampler::resetDelayLine() {
-    firDownDly.zero();
-    firUpDly.zero();
+    for (auto& stage : stages) {
+        stage.reset();
+    }
 }
 
-void Oversampler::updateTaps() {
-    if(oversampleFactor == 1) {
+void Oversampler::setOversampleFactor(int requested) {
+    if (requested == factor) {
         return;
     }
-
-    double relativeFreq = 0.5 / (double) oversampleFactor;
-
-  #ifdef USE_IPP
-    int buffSize;
-    ippsFIRGenGetBufferSize(firTaps.size(), &buffSize);
-    ScopedAlloc<Int8u> buffer(buffSize);
-
-    ScopedAlloc<Float64> tempTaps(firTaps.size());
-    ippsFIRGenLowpass_64f(relativeFreq, tempTaps, firTaps.size(), ippWinBlackman, ippTrue, buffer);
-    VecOps::convert(tempTaps, firTaps);
-
-    ippsFIRSRInit_32f(firTaps, firTaps.size(), ippAlgAuto, filterUpState);
-    ippsFIRSRInit_32f(firTaps, firTaps.size(), ippAlgAuto, filterDownState);
-  #else
-    ScopedAlloc<Float32> windowMem(firTaps.size());
-    VecOps::sinc(firTaps, windowMem, (float) relativeFreq);
-#endif
+    if (requested < 1 || requested > (1 << stages.size()) || !juce::isPowerOfTwo(requested)) {
+        jassertfalse;
+        return;
+    }
+    factor = requested;
+    depth = 0;
+    latency = 0;
+    while ((1 << depth) < factor) {
+        // An L-tap phase delays each direction by L/2 lower-rate samples.
+        latency += stages[depth].taps.size() >> depth;
+        ++depth;
+    }
+    resetDelayLine();
 }
 
-#ifdef USE_ACCELERATE
-void Oversampler::filterAccelerate(
-        Buffer<float> samples,
-        Buffer<float> delay,
-        Buffer<float> inputScratch,
-        Buffer<float> outputScratch) {
-    const int historySize = firTaps.size() - 1;
-    Buffer<float> input = inputScratch.withSize(historySize + samples.size());
-    Buffer<float> output = outputScratch.withSize(samples.size());
-
-    delay.withSize(historySize).copyTo(input);
-    samples.copyTo(input + historySize);
-    vDSP_conv(
-            input,
-            1,
-            firTaps,
-            1,
-            output,
-            1,
-            (vDSP_Length) output.size(),
-            (vDSP_Length) firTaps.size());
-    input.offset(samples.size()).withSize(historySize).copyTo(delay);
-    output.copyTo(samples);
+void Oversampler::startOversamplingBlock(Buffer<float>& buffer) {
+    if (factor == 1 || buffer.empty()) {
+        return;
+    }
+    if (buffer.size() > memoryBuf.size() / factor) {
+        jassertfalse;
+        return;
+    }
+    audioBuf = buffer;
+    oversampBuf = &buffer;
+    const int chunk = 2 * phaseCapacity / factor;
+    for (int pos = 0; pos < audioBuf.size(); pos += chunk) {
+        const int count = juce::jmin(chunk, audioBuf.size() - pos);
+        auto* dest = memoryBuf.get() + pos * factor;
+        for (int i = 0; i < depth; ++i) {
+            stages[i].up(i == 0 ? audioBuf.get() + pos : dest, dest, count << i, scratchA, scratchB);
+        }
+    }
+    buffer = memoryBuf.withSize(audioBuf.size() * factor);
 }
-#endif
 
-Buffer<float> Oversampler::getMemoryBuffer(int size) {
-    jassert(size <= memoryBuf.size());
-
-    return memoryBuf.withSize(size);
+void Oversampler::stopOversamplingBlock() {
+    if (!oversampBuf) {
+        return;
+    }
+    const int chunk = 2 * phaseCapacity / factor;
+    for (int pos = 0; pos < audioBuf.size(); pos += chunk) {
+        const int count = juce::jmin(chunk, audioBuf.size() - pos);
+        auto* src = memoryBuf.get() + pos * factor;
+        for (int i = depth - 1; i >= 0; --i) {
+            stages[i].down(src, i == 0 ? audioBuf.get() + pos : src, count << i, scratchA, scratchB);
+        }
+    }
+    *oversampBuf = audioBuf;
+    oversampBuf = nullptr;
 }

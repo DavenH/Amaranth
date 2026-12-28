@@ -5,7 +5,7 @@
 #include <Array/ScopedAlloc.h>
 #include <Array/StereoBuffer.h>
 #include <Algo/Resampler.h>
-#include <Algo/Oversampler.h>
+#include <Algo/FirDecimator.h>
 #include <App/SingletonAccessor.h>
 #include <Obj/Ref.h>
 
@@ -159,7 +159,7 @@ protected:
     NoteState noteState;
 
     vector<float> scratchTimes;
-    OwnedArray<Oversampler> oversamplers;
+    OwnedArray<FirDecimator> oversamplers;
 
     StereoBuffer oversampleAccumBuf;
     ScopedAlloc<Float32> emergencyBuffer;

@@ -150,7 +150,7 @@ void DistortionModel::impulse(Impulse& result, int length, float cut, std::vecto
     } else {
         CurveRenderer renderer;
         const auto sampler = renderer.render(body, false);
-        Oversampler down(8);
+        FirDecimator down(8);
         ScopedAlloc<float> scratch(length * 2);
         down.setOversampleFactor(2);
         down.setMemoryBuffer(scratch);

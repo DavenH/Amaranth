@@ -250,3 +250,65 @@ the largest absolute stereo sample difference was 1.2e-7. A one-second
 profile at 1 ms intervals put 679 of 806 processBlock samples in JUCE's
 8× upsampling and downsampling. Preserve filter quality. These measurements
 do not establish live callback deadlines or display frame rates.
+
+## Shared half-band oversampling
+
+Use the shared Oversampler start/stop block contract for Cycle, Cycle 2 and Distortion.
+One instance owns one channel. Cascade 2× FIR stages for 2/4/8/16×, bypass
+at unity, and reserve history and scratch before processing. Factor changes
+must clear stale history without allocating. Derive integer host latency from
+the stage delays and align bypass and dry signals. Remove Distortion's local
+JUCE oversampler and the zero-stuffed full-rate round trip.
+
+Keep the oscillator and IR sampleDown path separate as FirDecimator. These
+sources already supply high-rate samples. Preserve the existing one-way
+kernel, phase, wrap and tail conventions, including the IR golden samples.
+
+Use JUCE's half-band designer off the audio thread. Split a delayed phase
+from the dense FIR phase. Check impulse timing, partition invariance, factor
+changes, channel isolation, passband and folded harmonics. Compare Release
+at 48 kHz with the existing 8× JUCE insert, then verify hosted processing.
+
+### Measured tradeoffs
+
+On Apple M3 Pro in Release, the first phase uses 54 taps and subsequent
+phases use 16, 12 and 16 taps after alignment. At 8× that is three
+interpolations and three decimations per channel. Each direction evaluates
+54 + 2 × 16 + 4 × 12 = 134 dense coefficients per input frame. The
+previous Cycle 32-tap full-rate FIR evaluated 8 × 32 = 256 per direction.
+The delayed phase uses copies and the decimator combines both phases.
+
+Median µs for an isolated stereo round trip, 256 frames at 48 kHz.
+Five runs per implementation, 2,048 timed blocks after warmup.
+
+| Factor | Cycle before | JUCE maximum quality FIR | Shared | Shared latency (frames) |
+| --- | ---: | ---: | ---: | ---: |
+| 2× | 2.25 | 17.79 | 1.33 | 54 |
+| 4× | 3.71 | 34.75 | 2.46 | 62 |
+| 8× | 6.83 | 61.54 | 4.17 | 65 |
+| 16× | 13.04 | 105.79 | 8.25 | 67 |
+
+Cycle's internal waveshaper delay estimate was 16, 8 or 4 frames at 2×,
+4× or 8×. Parallel graph paths can therefore have different alignment.
+Unity remains zero delay. Distortion keeps its 65-frame latency. For a
+9 or 10 kHz sine through a cubic at 48 kHz, 8× folded third harmonics
+measured −112 and −96 dBc, compared with −99 and −94 dBc for JUCE.
+The new passband and unity interpolation gain change existing sounds.
+
+With Tube Preamp, five alternating runs of DistortionBenchmark against
+ff86e621 gave these active stereo processBlock times in µs.
+
+| Frames | Previous median | Shared median | Previous p95 | Shared p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 64 | 20.79 | 5.96 | 24.63 | 6.38 |
+| 256 | 77.54 | 17.42 | 92.13 | 19.17 |
+| 512 | 153.29 | 35.17 | 181.08 | 39.88 |
+
+Peak absolute differences against JUCE on the deterministic render were
+0.0071 left and 0.0031 right across the three block sizes. Both renders
+were finite. Timings measure processor throughput on Accelerate. The IPP
+implementation still needs validation on its target platform.
+
+A separate one-way decimation replay checked two kernel sizes, four
+factors, seven block sizes up to 1,337 and both wrap modes against ff86e621.
+All 112 outputs and delay histories matched exactly on Accelerate.
