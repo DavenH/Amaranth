@@ -252,14 +252,13 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
     graphics.setColour(palette.restingControlSurface);
     graphics.fillRect(palette.pitches ? keyboard.withTrimmedRight(keyUnderlay) : keyboard);
     auto colours = performanceKeys;
+    if (fixedClip || palette.pitches) {
+        colours.naturalTop = palette.naturalKeyTop;
+        colours.naturalBottom = palette.naturalKeyBottom;
+    }
     if (palette.pitches) {
-        colours.naturalTop = Colour(0xfff5ead5);
-        colours.naturalBottom = Colour(0xffd5cbbb);
         colours.accidentalTop = palette.canvasBackground.darker(0.7f);
         colours.accidentalBottom = Colour(0xff201e1d);
-    } else if (fixedClip) {
-        colours.naturalTop = Colour(0xff8898a7);
-        colours.naturalBottom = Colour(0xff52606e);
     }
     const auto style = fixedClip ? VectorKeyStyle::PianoRoll : VectorKeyStyle::Performance;
     // Keep accidentals on their pitch rows and divide each C-to-C span into seven naturals.

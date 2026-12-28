@@ -21,6 +21,8 @@ struct MidiEditorPalette {
     juce::Colour text = CanvasChromePalette::text;
     juce::Colour mutedText = CanvasChromePalette::mutedText;
     juce::Colour focus = CanvasChromePalette::focus;
+    juce::Colour naturalKeyTop { 0xff8898a7 };
+    juce::Colour naturalKeyBottom { 0xff52606e };
     juce::Colour bendGrip { 0xff68cfca };
     juce::Colour patternAutomation = CanvasChromePalette::patternAutomation;
     juce::Colour navigationAccent = CanvasChromePalette::navigationAccent;
