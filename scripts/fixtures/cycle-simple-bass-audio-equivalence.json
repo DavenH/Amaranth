@@ -2,12 +2,11 @@
     "schema": "cycle-v1-v2-audio-equivalence.v1",
     "status": "diagnostic",
     "v1": {
-        "factoryPreset": "simple-bass",
-        "sourceDocument": "cycle/content/presets/simple-bass.cyc",
+        "sourceDocument": "cycle-v2/tests/fixtures/presets/simple-bass.cyc",
         "sha256": "16d50cc0ff91b6bd0a69c74d42b48313d02021a5b6dedd023a33367dd3cd5f3a"
     },
     "v2": {
-        "graph": "cycle-v2/content/presets/old/simple-bass.cyclegraph",
+        "graph": "cycle-v2/tests/fixtures/presets/simple-bass.cyclegraph",
         "sha256": "2673f3595da2fd7812ece87b1ebe334a94a2172f01b13c24fc3146dfb306a698",
         "renderOverrides": {
             "voiceDurationSeconds": 0.2436033934354782

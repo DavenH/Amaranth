@@ -13,6 +13,7 @@
 #include <Util/Arithmetic.h>
 #include <Util/LogRegionMapping.h>
 
+#include "AudioPresetFixture.h"
 #include "NodeGraphTestAccess.h"
 
 #include "Graph/GraphCompiler.h"
@@ -37,22 +38,6 @@ struct FoldConsistency {
     float meanNormalizedError {};
 };
 
-NodeGraph loadPresetGraph(const String& name) {
-#if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile(name + ".cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    return loaded.graph;
-#else
-    return {};
-#endif
-}
-
 GraphExecutionPlan compilePresetGraph(const NodeGraph& graph) {
     const auto compiled = GraphCompiler().compile(graph);
     REQUIRE(compiled.succeeded());
@@ -63,7 +48,7 @@ GraphExecutionPlan compilePresetGraph(const NodeGraph& graph) {
 }
 
 GraphExecutionPlan loadPresetPlan(const String& name) {
-    return compilePresetGraph(loadPresetGraph(name));
+    return compilePresetGraph(loadAudioPreset(name));
 }
 
 GraphExecutionPlan loadSpectralReferencePlan() {
@@ -396,7 +381,7 @@ TEST_CASE("Prepared spectral reconstruction retains the final active harmonic",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][parity]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
     constexpr int midiNote = 48;
-    NodeGraph graph = loadPresetGraph("filter-saw");
+    NodeGraph graph = loadAudioPreset("filter-saw");
     Node* magnitude = NodeGraphTestAccess::findNodeForEditing(graph, "magnitudeLayer1");
     REQUIRE(magnitude != nullptr);
     auto polarity = std::find_if(

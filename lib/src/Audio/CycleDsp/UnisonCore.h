@@ -6,7 +6,8 @@
 
 namespace CycleDsp {
 
-constexpr int maximumUnisonOrder = 10;
+constexpr int maximumUnisonOrder = 10; // Group knob and jitter table
+constexpr int maximumUnisonVoices = 36; // Largest individual factory layout
 constexpr float maximumUnisonDetuneCents = 70.f;
 
 struct UnisonGroupConfiguration {
@@ -21,16 +22,15 @@ struct UnisonGroupConfiguration {
 struct UnisonIndividualConfiguration {
     int order { 1 };
     float detuneWidthCents { maximumUnisonDetuneCents * 0.5f };
-    std::array<float, maximumUnisonOrder> detunePositions {
-            0.5f, 0.5f, 0.5f, 0.5f, 0.5f,
-            0.5f, 0.5f, 0.5f, 0.5f, 0.5f
-    };
-    std::array<float, maximumUnisonOrder> pans {
-            0.5f, 0.5f, 0.5f, 0.5f, 0.5f,
-            0.5f, 0.5f, 0.5f, 0.5f, 0.5f
-    };
-    std::array<float, maximumUnisonOrder> phaseCycles {};
+    std::array<float, maximumUnisonVoices> detunePositions;
+    std::array<float, maximumUnisonVoices> pans;
+    std::array<float, maximumUnisonVoices> phaseCycles {};
     bool enabled { true };
+
+    UnisonIndividualConfiguration() {
+        detunePositions.fill(0.5f);
+        pans.fill(0.5f);
+    }
 };
 
 struct UnisonVoice {
@@ -42,7 +42,7 @@ struct UnisonVoice {
 
 struct UnisonVoiceLayout {
     int order { 1 };
-    std::array<UnisonVoice, maximumUnisonOrder> voices {};
+    std::array<UnisonVoice, maximumUnisonVoices> voices {};
 
     const UnisonVoice& operator[](int index) const { return voices[(size_t) index]; }
 };

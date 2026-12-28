@@ -59,9 +59,10 @@ def has_preview_source(preset):
     except (OSError, json.JSONDecodeError):
         return False
     nodes = document.get("nodes", [])
-    infrastructure = {"output", "globalInput", "voiceOutput"}
+    outputs = {"output", "globalOutput"}
+    infrastructure = outputs | {"globalInput", "voiceOutput", "gain"}
     return (
-        any(node.get("kind") == "output" for node in nodes)
+        any(node.get("kind") in outputs for node in nodes)
         and any(node.get("kind") not in infrastructure for node in nodes)
     )
 

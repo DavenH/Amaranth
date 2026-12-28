@@ -10,6 +10,7 @@
 #include <Curve/Mesh/VertCube.h>
 #include <Curve/Rasterization/Sampling/WaveformSampler.h>
 
+#include "AudioPresetFixture.h"
 #include "Graph/GraphSerializer.h"
 #include "Nodes/Curve/Model/CurveNodeModels.h"
 #include "Nodes/Envelope/EnvelopeSignalProcessor.h"
@@ -150,8 +151,7 @@ std::vector<std::array<float, 3>> renderPitchLanes(
 TEST_CASE("Pitch Envelope Guide phase is distinct per Unison lane and stable per note seed",
         "[cycle-v2][envelope][guide][unison][runtime]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/brass-section.cyclegraph");
+    const File preset = audioPresetFile("brass-section");
     const GraphLoadResult loaded = GraphSerializer().loadJsonString(
             preset.loadFileAsString());
     REQUIRE(loaded.succeeded());

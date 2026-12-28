@@ -274,7 +274,7 @@ class PortCycleV1PresetTest(unittest.TestCase):
         converted = port_cycle_v1_preset.convert(source)
         nodes = {entry["id"]: entry for entry in converted["nodes"]}
 
-        self.assertEqual(converted["formatVersion"], 9)
+        self.assertEqual(converted["formatVersion"], 10)
         self.assertEqual(nodes["volumeEnvelope1"]["parameters"]["dimensionCount"], 2)
         self.assertEqual(nodes["morph"]["parameters"]["envelopeYellowSource"], "unmapped")
         self.assertNotIn("legacyEnvelopeMorph", nodes)
@@ -401,9 +401,10 @@ class PortCycleV1PresetTest(unittest.TestCase):
         self.assertEqual(
             nodes["globalInput"]["position"]["y"],
             nodes["delay"]["position"]["y"])
-        self.assertLess(
-            nodes["globalInput"]["position"]["x"],
-            nodes["delay"]["position"]["x"])
+        path = ("globalInput", "output", "delay", "globalOutput")
+        for left, right in zip(path, path[1:]):
+            self.assertLess(nodes[left]["position"]["x"], nodes[right]["position"]["x"])
+            self.assertEqual(nodes[left]["position"]["y"], nodes[right]["position"]["y"])
 
     def test_shared_scratch_fanout_stays_left_of_spread_consumers(self):
         source = convertible_source()
@@ -488,7 +489,7 @@ class PortCycleV1PresetTest(unittest.TestCase):
         converted = port_cycle_v1_preset.convert(source)
         nodes = {node["id"]: node for node in converted["nodes"]}
         attachment_ids = (
-            "morph", "pitchEnvelope1", "unison", "scratchEnvelope1")
+            "morph", "unison", "pitchEnvelope1", "scratchEnvelope1")
 
         self.assert_compact_nodes_do_not_overlap(converted)
         self.assertEqual(
@@ -1177,6 +1178,23 @@ class PortCycleV1PresetTest(unittest.TestCase):
             {"detune": 0.7, "pan": 0.0, "phase": 0.8},
         ])
 
+    def test_large_individual_unison_preserves_all_voices_with_group_order_bounded(self):
+        source = convertible_source()
+        voices = [{"fine": i / 100, "pan": i % 2, "phase": i / 50} for i in range(36)]
+        source["preset"]["effects"]["Unison"].update({
+            "enabled": True,
+            "groupMode": False,
+            "voices": voices,
+        })
+
+        converted = port_cycle_v1_preset.convert(source)
+        unison = next(node for node in converted["nodes"] if node["id"] == "unison")
+        self.assertEqual(unison["parameters"]["order"], 10)
+        self.assertEqual(unison["model"]["voices"], [
+            {"detune": voice["fine"], "pan": voice["pan"], "phase": voice["phase"]}
+            for voice in voices
+        ])
+
     def test_individual_unison_reports_voice_counts_beyond_cycle_two_capacity(self):
         source = convertible_source()
         source["preset"]["effects"]["Unison"].update({
@@ -1191,7 +1209,7 @@ class PortCycleV1PresetTest(unittest.TestCase):
         issues = port_cycle_v1_preset.validate_conversion(source)
 
         self.assertIn(
-            "individual-mode Unison has 11 voices; Cycle V2 supports 10",
+            "individual-mode Unison has 37 voices; Cycle V2 supports 36",
             issues,
         )
 

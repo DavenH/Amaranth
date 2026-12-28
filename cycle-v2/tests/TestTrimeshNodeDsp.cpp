@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "AudioPresetFixture.h"
 #include "Nodes/Guide/GuideGraphEditor.h"
 #include "Graph/GraphEditor.h"
 #include "Graph/GraphNodeStateEditor.h"
@@ -63,8 +64,7 @@ using namespace CycleV2;
 TEST_CASE("Snarky blue guides agree across Trimesh view axes at an interior morph",
         "[cycle-v2][nodes][trimesh][guide][axis]") {
     ScopedJuceInitialiser_GUI juce;
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets/snarky.cyclegraph");
+    const File preset = audioPresetFile("snarky");
     const auto loaded = GraphSerializer().readJSON(JSON::parse(preset.loadFileAsString()));
     REQUIRE(loaded.succeeded());
     const Node* node = loaded.graph.findNode("timeLayer1");
