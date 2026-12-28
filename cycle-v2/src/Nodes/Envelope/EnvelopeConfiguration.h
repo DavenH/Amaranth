@@ -9,10 +9,13 @@
 
 namespace CycleV2 {
 
+class PreparedKeyEnvelopes;
+
 struct EnvelopeConfiguration final : public INodeDspConfiguration {
     AudioModuleRole role() const override { return AudioModuleRole::Envelope; }
 
     std::shared_ptr<EnvelopeMesh> mesh;
+    std::shared_ptr<const PreparedKeyEnvelopes> keyEnvelopes;
     std::shared_ptr<GuideCurveSnapshotProvider> guideCurveProvider;
     std::shared_ptr<EnvRasterizer> rasterizer;
     Rasterization::RealtimeEnvelopePlan realtimePlan;

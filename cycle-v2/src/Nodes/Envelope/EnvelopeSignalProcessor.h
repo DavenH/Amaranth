@@ -10,6 +10,7 @@
 #include "Nodes/Envelope/CycleEnvelopePlaybackSource.h"
 #include "Nodes/Envelope/EnvelopeConfiguration.h"
 #include "Nodes/Envelope/EnvelopeMeshState.h"
+#include "Nodes/Envelope/PreparedKeyEnvelopes.h"
 #include "Runtime/AudioProcessContextUtils.h"
 #include "Runtime/NodeDspConfiguration.h"
 
@@ -76,6 +77,7 @@ private:
     int attackSamplePosition {};
     int releaseSamplePosition {};
     float level { 1.f };
+    const PreparedKeyEnvelopes::Entry* preparedKey {};
     MorphPosition preparedMorph;
     uint64_t preparedGeneration {};
     uint64_t adoptedRevision {};

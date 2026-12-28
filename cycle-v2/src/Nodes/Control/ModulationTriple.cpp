@@ -1,8 +1,38 @@
 #include "Nodes/Control/ModulationTriple.h"
 
+#include "Graph/GraphCompiler.h"
 #include "Runtime/AudioProcessContextUtils.h"
 
 namespace CycleV2 {
+
+const ModulationSourceConfiguration* modulationSourceFor(
+        const GraphExecutionPlan& plan,
+        const GraphStepInput& input) {
+    if (isPositiveAndBelow(input.sourceBufferIndex, (int) plan.buffers.size())) {
+        const auto& buffer = plan.buffers[(size_t) input.sourceBufferIndex];
+        const int slot = (int) buffer.defaultModulationSlot - 1;
+        const auto triple = std::dynamic_pointer_cast<
+                const ModulationTripleConfiguration>(buffer.defaultModulation);
+        if (triple != nullptr && isPositiveAndBelow(slot, (int) triple->sources.size())) {
+            return &triple->source((size_t) slot, buffer.envelopeModulationProfile);
+        }
+    }
+    if (!isPositiveAndBelow(input.sourceStepIndex, (int) plan.steps.size())) {
+        return nullptr;
+    }
+    const auto& sourceStep = plan.steps[(size_t) input.sourceStepIndex];
+    const auto direct = std::dynamic_pointer_cast<
+            const ModulationSourceConfiguration>(sourceStep.configuration.value);
+    if (direct != nullptr) {
+        return direct.get();
+    }
+    const auto triple = std::dynamic_pointer_cast<
+            const ModulationTripleConfiguration>(sourceStep.configuration.value);
+    return triple != nullptr
+            && isPositiveAndBelow(input.sourceOutputIndex, (int) triple->sources.size())
+            ? &triple->sources[(size_t) input.sourceOutputIndex]
+            : nullptr;
+}
 
 namespace {
 

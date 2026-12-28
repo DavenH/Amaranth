@@ -267,7 +267,12 @@ namespace Rasterization {
                 size_t curveCapacity,
                 int waveformCapacity) {
             reserveGeometry(interceptCapacity, curveCapacity);
-            output.waveformMemory.ensureSize(waveformCapacity * 5);
+            if (output.waveformMemory.ensureSize(waveformCapacity * 5)) {
+                // Touch the ordinary waveform during preparation. The full
+                // reservation also covers much larger component guides.
+                const int ordinaryCapacity = (int) curveCapacity * (Curve::resolution / 2);
+                output.waveformMemory.withSize(5 * jmin(ordinaryCapacity, waveformCapacity)).zero();
+            }
             output.fixedWaveformCapacity = true;
         }
 
