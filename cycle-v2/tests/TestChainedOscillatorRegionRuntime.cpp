@@ -18,6 +18,7 @@
 #include "Graph/GraphNodeFactory.h"
 #include "Graph/GraphSerializer.h"
 #include "Nodes/Trimesh/Model/TrimeshMeshFactory.h"
+#include "Nodes/Trimesh/Model/TrimeshMeshState.h"
 #include "Nodes/Trimesh/Dsp/TrimeshOscillatorCycleRenderer.h"
 
 #include <algorithm>
@@ -514,6 +515,35 @@ bool presetHasEvolvingSpectralRaster(const String& presetName) {
     return false;
 }
 
+NodeGraph spectralRoundTripGraph() {
+    GraphNodeFactory factory;
+    NodeGraph graph;
+    graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
+    auto source = factory.createNode(NodeKind::TrilinearMesh, "mesh", {});
+    source.model = TrimeshNodeModelState::takeOwnership(
+            TrimeshMeshFactory::createDefaultMesh("SpectralRoundTrip"), 1);
+    graph.addNode(std::move(source));
+    graph.addNode(factory.createNode(NodeKind::Fft, "fft", {}));
+    graph.addNode(factory.createNode(NodeKind::Ifft, "ifft", {}));
+    REQUIRE(GraphEditor().connect(
+            graph,
+            { "voice", "context", false },
+            { "mesh", "context", true }).succeeded());
+    REQUIRE(GraphEditor().connect(
+            graph,
+            { "mesh", "out", false },
+            { "fft", "time", true }).succeeded());
+    REQUIRE(GraphEditor().connect(
+            graph,
+            { "fft", "mag", false },
+            { "ifft", "mag", true }).succeeded());
+    REQUIRE(GraphEditor().connect(
+            graph,
+            { "fft", "phase", false },
+            { "ifft", "phase", true }).succeeded());
+    return graph;
+}
+
 }
 
 TEST_CASE("The last individual Unison voice reaches its own channel at full capacity",
@@ -655,28 +685,7 @@ TEST_CASE("Trimesh oscillator lanes consume the mature chained VoiceRasterizer",
 
 TEST_CASE("Spectral oscillator recipes preserve a fixed Trimesh frame through FFT",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][trimesh]") {
-    GraphNodeFactory factory;
-    NodeGraph graph;
-    graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
-    graph.addNode(factory.createNode(NodeKind::TrilinearMesh, "mesh", {}));
-    graph.addNode(factory.createNode(NodeKind::Fft, "fft", {}));
-    graph.addNode(factory.createNode(NodeKind::Ifft, "ifft", {}));
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "voice", "context", false },
-            { "mesh", "context", true }).succeeded());
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "mesh", "out", false },
-            { "fft", "time", true }).succeeded());
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "fft", "mag", false },
-            { "ifft", "mag", true }).succeeded());
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "fft", "phase", false },
-            { "ifft", "phase", true }).succeeded());
+    const auto graph = spectralRoundTripGraph();
     const auto compiled = GraphCompiler().compile(graph);
     REQUIRE(compiled.succeeded());
     REQUIRE(compiled.plan.oscillatorRegions.size() == 1);
@@ -749,7 +758,10 @@ TEST_CASE("Spectral oscillator recipes preserve a fixed Trimesh frame through FF
     REQUIRE(configuration != nullptr);
     Rasterization::VoiceCycleState expectedState;
     Rasterization::VoiceRasterizer expectedRasterizer;
+    expectedRasterizer.setDimensionality(
+            configuration->dimensionCount, configuration->staticSlice.get(), MorphDimensions::Plane::YellowRed);
     expectedRasterizer.setCalcDepthDimensions(false);
+    expectedRasterizer.setPrepareIntegrals(false);
     expectedRasterizer.setScalingMode(Rasterization::PointScalingMode::Bipolar);
     expectedRasterizer.prepare(
             Rasterization::VoiceRasterizerPreparation::forMesh(
@@ -766,6 +778,7 @@ TEST_CASE("Spectral oscillator recipes preserve a fixed Trimesh frame through FF
             },
             Buffer<float>(expected.data(), frameSize)));
     Buffer<float> expectedBuffer(expected.data(), frameSize);
+    expectedBuffer.mul(configuration->gain);
     expectedBuffer.add(-expectedBuffer.mean());
     REQUIRE(Buffer<float>(left.data(), frameSize).normDiffL2({
                     expected.data(),
@@ -833,28 +846,7 @@ TEST_CASE("Stengah phase layer pans survive spectral materialization",
 
 TEST_CASE("Spectral oscillator runtime reconstructs one shared frame across Unison lanes",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][unison][split-block]") {
-    GraphNodeFactory factory;
-    NodeGraph graph;
-    graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
-    graph.addNode(factory.createNode(NodeKind::TrilinearMesh, "mesh", {}));
-    graph.addNode(factory.createNode(NodeKind::Fft, "fft", {}));
-    graph.addNode(factory.createNode(NodeKind::Ifft, "ifft", {}));
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "voice", "context", false },
-            { "mesh", "context", true }).succeeded());
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "mesh", "out", false },
-            { "fft", "time", true }).succeeded());
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "fft", "mag", false },
-            { "ifft", "mag", true }).succeeded());
-    REQUIRE(GraphEditor().connect(
-            graph,
-            { "fft", "phase", false },
-            { "ifft", "phase", true }).succeeded());
+    const auto graph = spectralRoundTripGraph();
     const auto compiled = GraphCompiler().compile(graph);
     REQUIRE(compiled.succeeded());
     const auto& region = compiled.plan.oscillatorRegions.front();

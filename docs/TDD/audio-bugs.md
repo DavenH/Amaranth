@@ -30,6 +30,18 @@ matches direct attachments across spectral branches` also logged two
 `jassert(rendered)` failures at `GraphAudioExecutor.cpp:1231` despite passing
 its comparisons. This case constructs its own graph.
 
+Update 2026-12-28. The FFT round trip and spectral Unison tests now share
+a populated Trimesh. The round-trip reference uses the compiled slice,
+point sampling and configured gain. The legacy volume clock and realtime
+telemetry checks now use the same audible demo as the gain and legato
+checks. All four retain their original audio assertions.
+
+The broader `[spectral-frame],[oscillator-region],[realtime],[realtime-safety]`
+run still finds silence in chained Wave Unison, Time Pan and the mixed voice
+terminal through Global Input. All three create WaveSource, whose DSP
+configuration uses the empty default mesh. The scratch comparison above
+still logs two assertions at GraphAudioExecutor.cpp:1236 when run alone.
+
 ### Prepared IR FFT locks
 
 The Acoustic 2 fixture at 48 kHz reached pthread_mutex_lock eight times in
