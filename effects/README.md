@@ -43,6 +43,8 @@ and any imported impulse. Preset files are specific to each plugin.
 
 ## Editing Chorus
 
+![Chorus with six voices per side and the Dense Ensemble preset](images/chorus.png)
+
 Voices per side counts only the delayed copies. The default is four per
 side. Try two for the original sound, six for Dense Ensemble or eight for
 Velvet Swell. The levels fade between counts over 40 ms. Each doubling
@@ -81,6 +83,8 @@ single speaker. Some comb filtering is possible as the voices reinforce or
 cancel the dry signal. Try A/B in mono as well as stereo.
 
 ## Editing Distortion
+
+![Guitar Cabinet waveshaper and impulse response in Strata](images/distortion.png)
 
 - The S curve and impulse icons toggle the two stages. An amber underline
   means active. Swap their order with the arrows between them. The gauge
