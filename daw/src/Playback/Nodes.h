@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Midi/PatternPlaybackSchedule.h"
-#include "Project/Project.h"
+#include "Project/AutomationLane.h"
 
 namespace Amaranth {
 class StftInput;
@@ -52,10 +52,24 @@ public:
     ChannelRevision revision;
     void set(Tree track, bool silenced);
     void setMix(float gainDb, float pan);
+    void scheduleMix(Tree track, juce::SpinLock& lock);
+    void monitorMix(int controller, int value, int second, int otherValue);
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     std::atomic<float> peak[2] {};
 
 private:
+    struct Mix {
+        AutomationLane volume, pan;
+    };
+    struct Touch {
+        int volume = -1;
+        int pan = -1;
+    };
+    static_assert(std::atomic<Touch>::is_always_lock_free);
+    void applyMix(juce::AudioBuffer<float>& buffer, Touch live) const;
+
+    Mix mix;
+    std::atomic<Touch> touch { Touch {} };
     const Timeline* clock;
     bool muted = false;
     std::atomic<float> scale[2] {};
@@ -67,6 +81,7 @@ struct Timeline {
     bool playing {};
     bool reset {};
     juce::uint64 outputPass {};
+    int pitchOffset = 0;
 };
 
 class SequenceNode final : public InternalNode {
@@ -119,6 +134,7 @@ public:
     void replace(Schedule& prepared, bool controllersOnly);
     void monitor(int controller, int value, int second = -1, int otherValue = -1);
 
+    std::atomic<bool> followsPitch { true };
     std::atomic<int> audition { -1 };
 
 private:
@@ -129,7 +145,8 @@ private:
     using Pair = std::array<Touch, 2>;
     static_assert(std::atomic<Pair>::is_always_lock_free);
 
-    void chase(juce::MidiBuffer& midi, bool restart, const Pair& live);
+    void emit(juce::MidiBuffer& midi, juce::MidiMessage message, int offset) const;
+    void chase(juce::MidiBuffer& midi, bool restart, const Pair& live, int offset);
     Schedule schedule;
     bool changed = true;
     bool resetNotes = true;
@@ -139,6 +156,7 @@ private:
     const int channel;
     size_t next = 0;
     int preview = -1;
+    int semitones = 0;
 };
 
 }

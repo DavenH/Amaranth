@@ -32,17 +32,19 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
-- `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
+- `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Track volume, pan and CC curves, XY audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
+- `daw/src/UI/Ruler.cpp` — Arrangement time scale, scrubbing, grid snapping and loop range gestures.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp` — Arrangement, automation, roll split and live channel waveforms and spectra.
-- `daw/src/UI/Mixer.cpp`, `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Track headers, shared fader thumbs, insert slots, playhead CC values and Fold and Mesa themes.
+- `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp` — Channel layout, signal controls, peak meters, gain, insert gestures and playhead CC values.
+- `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
-- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, MIDI chase, WAV export, timing and VST3 tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, global MIDI transposition, note chase, WAV export, timing and VST3 tests.
 
 ## Stereo Effects
 

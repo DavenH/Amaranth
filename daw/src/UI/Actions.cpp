@@ -23,19 +23,56 @@ void Workspace::simple(const String& op) {
     send(object({ { "type", op } }));
 }
 
+void Workspace::configurePitch() {
+    addAndMakeVisible(pitchSlider);
+    pitchSlider.setName("Global pitch");
+    pitchSlider.setSliderStyle(Slider::LinearHorizontal);
+    pitchSlider.setTooltip("Transpose");
+    pitchSlider.textFromValueFunction = [](double value) {
+        return String("Pitch ") + (value > 0 ? "+" : "") + String((int) value);
+    };
+    pitchSlider.setRange(-pitchOffsetLimit, pitchOffsetLimit, 1.);
+    pitchSlider.setTextBoxStyle(Slider::TextBoxLeft, true, 64, 24);
+    pitchSlider.setDoubleClickReturnValue(true, 0.);
+    pitchSlider.setScrollWheelEnabled(false);
+    pitchSlider.setMouseClickGrabsKeyboardFocus(false);
+    pitchSlider.onValueChange = [this] {
+        if (pitchSlider.getThumbBeingDragged() >= 0) {
+            session.audio().previewPitch((int) pitchSlider.getValue());
+        } else {
+            commitPitch();
+        }
+    };
+    pitchSlider.onDragEnd = [this] { commitPitch(); };
+}
+
+void Workspace::commitPitch() {
+    const int value = (int) pitchSlider.getValue();
+    const int saved = session.project().getProperty("pitchOffset", 0);
+    if (value != saved && !send(object({ { "type", "setPitchOffset" }, { "pitchOffset", value } })).isObject()) {
+        session.audio().previewPitch(saved);
+        pitchSlider.setValue(saved, dontSendNotification);
+    }
+}
+
 void Workspace::togglePlay() {
     simple(session.playRequested() ? "stop" : "play");
 }
 
 void Workspace::toggleLoop() {
     auto root = session.project();
-    const bool enabled = !(bool) root["loop"];
-    const double start = boundClip.isValid() ? (double) boundClip["startBeat"] : 0;
-    const double end = boundClip.isValid() ? start + (double) boundClip["lengthBeats"] : jmax(4., endBeat(root));
-    send(object({ { "type", "setLoop" }, { "enabled", enabled }, { "startBeat", start }, { "endBeat", end } }));
-    if (enabled) {
-        send(object({ { "type", "seek" }, { "beat", start } }));
+    if ((bool) root["loop"]) {
+        send(object({ { "type", "setLoop" }, { "enabled", false } }));
+        return;
     }
+    loopClip(locate(root, session.selection()));
+}
+
+void Workspace::loopClip(Tree clip) {
+    const double start = clip["startBeat"];
+    const double end = clip.isValid() ? start + (double) clip["lengthBeats"] : jmax(4., endBeat(session.project()));
+    send(object({ { "type", "setLoop" }, { "enabled", true }, { "startBeat", start }, { "endBeat", jmax(start + 0.0625, end) } }));
+    seekTimeline(start);
 }
 
 void Workspace::menu(PopupMenu& items, Point<int> at) {
@@ -62,19 +99,54 @@ void Workspace::confirmDiscard(std::function<void()> proceed) {
         return;
     }
     const auto revision = session.revision();
-    auto* dialog = prompt("Discard changes?", "Unsaved changes to " + project.getButtonText() + " will be lost.");
+    auto* dialog = prompt("Save changes?", "Save changes to " + session.project()["name"].toString() + " before continuing?");
+    dialog->addButton("Save", 1, KeyPress(KeyPress::returnKey));
+    dialog->addButton("Discard", 2);
     dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
-    dialog->addButton("Discard", 1);
     dialog->enterModalState(true, ModalCallbackFunction::create(
-            [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int ok) {
-        if (safe && ok == 1 && safe->session.revision() == revision) {
+            [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int choice) {
+        if (!safe || safe->session.revision() != revision) {
+            return;
+        }
+        if (choice == 1) {
+            safe->save(proceed);
+        } else if (choice == 2) {
             proceed();
         }
     }), true);
 }
 
+void Workspace::confirmClear() {
+    if (!roll) {
+        return;
+    }
+    const auto revision = session.revision();
+    const auto title = laneOf(boundClip) < 0 ? "Clear notes?" : "Clear automation?";
+    String messageText = "Clear events throughout " + boundClip["name"].toString() + "?";
+    if (boundClip.hasProperty("patternId")) {
+        messageText += " This also affects linked copies.";
+    }
+    auto* dialog = prompt(title, messageText);
+    dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+    dialog->addButton("Clear", 1);
+    dialog->enterModalState(true, ModalCallbackFunction::create(
+            [safe = SafePointer<Workspace>(this), clip = boundClip, revision](int choice) {
+        if (safe && choice == 1 && safe->roll && safe->boundClip == clip
+                && safe->session.selection() == clip["id"].toString() && safe->session.revision() == revision) {
+            safe->roll->clearEvents();
+        }
+    }), true);
+}
+
+void Workspace::updateProjectTitle() {
+    showingDirty = session.dirty();
+    const auto name = session.project()["name"].toString();
+    project.setButtonText(showingDirty ? String::fromUTF8("●  ") + name : name);
+}
+
 void Workspace::remember(const File& file) {
     activeFile = file;
+    updateProjectTitle();
     if (file != File()) {
         recent.addFile(file);
         recentFile.getParentDirectory().createDirectory();
@@ -86,11 +158,20 @@ void Workspace::newProjectPrompt() {
     confirmDiscard([this] { simple("newProject"); });
 }
 
-void Workspace::save() {
+void Workspace::save(std::function<void()> afterSave) {
     if (activeFile == File()) {
-        choose("saveProject");
-    } else if (send(object({ { "type", "saveProject" }, { "path", activeFile.getFullPathName() } })).isString()) {
+        choose("saveProject", std::move(afterSave));
+    } else {
+        saveTo(activeFile, afterSave);
+    }
+}
+
+void Workspace::saveTo(const File& file, const std::function<void()>& afterSave) {
+    if (send(object({ { "type", "saveProject" }, { "path", file.getFullPathName() } })).isString()) {
         notice("Project saved");
+        if (afterSave) {
+            afterSave();
+        }
     }
 }
 
@@ -190,7 +271,7 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
 PopupMenu Workspace::automationMenu(Tree track, double start, double length) {
     return controllerMenu([this, track, start, length](int controller) {
         insertClip(track, controller, start, length);
-    });
+    }, -1, -1, track["audio"]);
 }
 
 static const std::map<int, String> commonControllers {
@@ -199,6 +280,9 @@ static const std::map<int, String> commonControllers {
 };
 
 String controllerLabel(int controller, bool compact) {
+    if (isMixLane(controller)) {
+        return controllerName(controller);
+    }
     const String number = "CC " + String(controller);
     const auto it = commonControllers.find(controller);
     if (it != commonControllers.end()) {
@@ -213,13 +297,20 @@ String controllerLabel(int controller, bool compact) {
     return number;
 }
 
-PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disabled) {
+PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disabled, bool mixOnly) {
     PopupMenu lanes;
     auto addLane = [&](PopupMenu& parent, int controller, const String& label) {
         parent.addItem(label, controller != disabled, controller == current, [choose, controller] {
             choose(controller);
         });
     };
+    for (int lane : { trackVolume, trackPan }) {
+        addLane(lanes, lane, controllerName(lane));
+    }
+    if (mixOnly) {
+        return lanes;
+    }
+    lanes.addSeparator();
     for (const auto& entry : commonControllers) {
         addLane(lanes, entry.first, controllerLabel(entry.first));
     }
@@ -285,25 +376,33 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
     } else {
         items.addItem("Steps", true, (bool) track["steps"], [this, track] { toggleSteps(track); });
         items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
-        items.addSubMenu("Automation clip", automationMenu(track, session.audibleBeat(), 16.));
     }
+    items.addSubMenu("Automation clip", automationMenu(track, session.audibleBeat(), 16.));
     items.addItem("Rename...", [this, track] {
         auto* dialog = prompt("Track name", {});
         dialog->addTextEditor("name", track["name"]);
         dialog->addButton("Rename", 1, KeyPress(KeyPress::returnKey));
         dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+        dialog->setBounds(dialog->getBounds().withSizeKeepingCentre(272, dialog->getHeight()));
         dialog->enterModalState(true, ModalCallbackFunction::create([safe = SafePointer<Workspace>(this), dialog, track](int ok) {
             if (safe && ok) {
                 safe->send(object({ { "type", "renameTrack" }, { "trackId", track["id"] },
                         { "name", dialog->getTextEditorContents("name") } }));
             }
         }), true);
+        dialog->getTextEditor("name")->grabKeyboardFocus();
     });
     PopupMenu colours;
     for (auto tint : palette.tracks) {
         colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
     }
     items.addSubMenu("Colour", colours);
+    items.addSeparator();
+    items.addItem("Delete Track", [this, track] {
+        if (track.getParent() == session.project()) {
+            send(object({ { "type", "deleteTrack" }, { "trackId", track["id"] } }));
+        }
+    });
     items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
@@ -329,6 +428,7 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     PopupMenu items;
     const auto id = clip["id"];
     items.addItem("Duplicate", [this, id] { duplicateClip(id); });
+    items.addItem("Loop clip", [this, clip] { loopClip(clip); });
     if (isAudioClip(clip)) {
         items.addItem("Edit sample", [this, clip] {
             if (samples.getToggleState()) {
@@ -345,6 +445,9 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
         });
     }
     if (!isAudioClip(clip) && laneOf(clip) < 0) {
+        items.addItem("Trim to last note", [this, clip] { trimToLastNote(clip); });
+    }
+    if (laneOf(clip) < 0) {
         items.addSubMenu("Automation clip", automationMenu(clip.getParent(), clip["startBeat"], clip["lengthBeats"]));
     }
     const double split = isAudioClip(clip) ? beatAt(at.x) : std::round(beatAt(at.x) * 4) / 4;
@@ -379,17 +482,20 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
     }
 }
 
-void Workspace::choose(const String& op) {
+void Workspace::choose(const String& op, std::function<void()> afterSave) {
     const bool saving = op == "saveProject" || op == "renderAudio";
     const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : projectExtension;
     const String filter = op == "createAudioClip" ? AudioAsset::extensions
             : op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
-    const auto base = File::getSpecialLocation(File::userDocumentsDirectory);
+    const bool projectFile = op == "openProject" || op == "saveProject";
+    const auto base = projectFile && activeFile != File() && activeFile.getParentDirectory().isDirectory()
+            ? activeFile.getParentDirectory() : File::getSpecialLocation(File::userDocumentsDirectory);
     chooser = std::make_unique<FileChooser>(saving ? "Save" : "Open",
-            saving ? base.getChildFile(project.getButtonText() + extension) : base, filter);
+            saving ? base.getChildFile(session.project()["name"].toString() + extension) : base, filter);
     const int flags = saving ? FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting
             : FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles;
-    chooser->launchAsync(flags, [safe = SafePointer<Workspace>(this), op, extension, saving](const FileChooser& dialog) {
+    chooser->launchAsync(flags, [safe = SafePointer<Workspace>(this), op, extension, saving,
+            revision = session.revision(), afterSave = std::move(afterSave)](const FileChooser& dialog) {
         if (!safe || dialog.getResult() == File()) {
             return;
         }
@@ -398,14 +504,20 @@ void Workspace::choose(const String& op) {
             safe->filesDropped({ file.getFullPathName() }, 0, 0);
             return;
         }
-        auto cmd = op == "renderAudio" ? safe->options : object({ { "type", op } });
+        if (op == "saveProject") {
+            if (safe->session.revision() == revision) {
+                safe->saveTo(file.withFileExtension(extension), afterSave);
+            } else {
+                safe->notice("Project changed. Please save again.");
+            }
+            return;
+        }
+        auto cmd = safe->options;
         cmd.getDynamicObject()->setProperty("path", file.withFileExtension(extension).getFullPathName());
         auto result = safe->send(cmd);
-        if (op == "renderAudio" && result.isObject()) {
+        if (result.isObject()) {
             safe->job = result["jobId"].toString();
             safe->render.setButtonText("Cancel");
-        } else if (result.isString()) {
-            safe->notice("Project saved");
         }
     });
 }

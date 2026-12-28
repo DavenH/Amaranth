@@ -116,7 +116,8 @@ Below the last track, click **+ Plugin** for an empty instrument track or
 **+ Steps** for a percussion track with an empty one-bar pattern.
 Press **L** to loop the selected clip and **Space** to play. Select a clip
 in the arrangement to edit its pattern. Use the **+** after the last clip for another
-bar, **Duplicate** for a linked repeat and **Make Unique** before writing a fill.
+bar. Right-click the clip for **Duplicate** (Command-D) or **Make Unique**
+(Command-U). Longer patterns show page arrows and the current bar in Steps.
 
 ![Steps in Mesa with linked drum patterns, lane waveforms and hi-hat velocities](images/steps-mesa.png)
 
@@ -160,7 +161,7 @@ absolute `path` and optional `offsetFrames` and `durationFrames`. Use
 Drop a WAV, AIFF, Ogg Vorbis or FLAC file onto the arrangement or choose
 **Import audio** in the project menu to insert at the playhead. Dropping on
 an occupied MIDI track creates a new track. Drop on an audio track to layer clips through its shared
-inserts and fader. Overlapping recordings play together on separate rows.
+inserts and gain knob. Overlapping recordings play together on separate rows.
 
 Select a clip to edit it below the arrangement. If the sample browser is open,
 press B to close it or right-click the clip and choose **Edit sample**.
@@ -198,12 +199,30 @@ name for file commands and plugin scans. Under **Appearance**, choose **Fold**
 (dark, the default) or **Mesa** (light). Strata remembers this choice across
 projects. Piano roll colours follow pitch class, and notes show pitch labels
 when there is room. Drop a VST3 bundle to scan it.
-Right-click a track to load an instrument, rename it or change its colour.
-Click the track or instrument name to select the track. Click ↗ beside
-Solo to open the instrument editor, or + in an empty slot to load one.
-Drag the ruler to scrub. Click the outlined + after the last clip in a
+Click a track name to select it. Click the instrument name to open its
+editor or **+ Plugin** to load one. Right-click the track name to rename
+it, change its colour or choose **Delete Track**. Command-Z restores the
+track, clips, automation and plugins in one step. The master stays pinned.
+Scripts can use `deleteTrack` with a `trackId`.
+Drag the bar numbers to scrub. Drag the strip below them in either direction
+to set a loop, or Shift-drag anywhere on the ruler. Drag either handle to
+resize the loop. Hold Option for fine timing or press Escape to cancel.
+Right-click a clip and choose **Loop clip** to replace the current loop.
+Press **L** to switch looping off or loop the selected clip.
+
+Drag **Pitch** in the top bar to transpose MIDI instruments by up to 12
+semitones in either direction. Double-click to reset. The offset applies to
+audition, playback and exports, leaving the original notes, Steps tracks,
+Studio Kit and audio clips unchanged. Notes outside the MIDI range are silent.
+The project stores the offset. Scripts can use `setPitchOffset` with an
+integer `pitchOffset` from −12 to +12.
+
+Click the outlined + after the last clip in a
 MIDI or automation lane to append four bars. Double-click elsewhere in an
-empty part of a lane to create a clip there. Drag clips to move or trim.
+empty part of a lane to create a clip there. Drag clip edges to trim or drag the title to move.
+After deleting notes, right-click a MIDI clip and choose **Trim to last note**
+or press Command-J. This shortens only that placement. Linked copies,
+automation and the loop range keep their lengths.
 Clips snap to bars at normal zoom
 and to beats, eighths and sixteenths as you zoom in. Hold Option to bypass
 snapping. Drag empty space or Command-drag over clips to select across lanes.
@@ -226,16 +245,19 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-Each track header on the left holds five effect slots and a horizontal fader.
-Drag the fader to change gain, hold Shift for fine control or double-click
-to reset to 0 dB. Use the + button or an empty slot to add an effect.
-Click an effect to open its editor. Click the dot beneath it to bypass or
-enable it. A filled dot means enabled and a hollow dot means bypassed.
-Right-click for the editor and removal options. When all five slots are
-occupied, the + becomes a menu for managing the chain. Click the chevrons
-beside the zoom buttons to widen the headers and see effect names. Drag an
-effect within its row to move it. Shift-scroll over the inserts to reach
-longer chains.
+The thin meter along the top of each channel shows the louder stereo peak.
+Drag the gain knob vertically, hold Shift for fine control or double-click
+to reset to 0 dB. Click the instrument name to open its editor. The two
+connected dots beside the signal button open the automation menu.
+
+<img src="images/track-headers.png" width="408" alt="Compact track headers with gain knobs, named effects and MIDI controller lanes in Fold">
+
+Click **+ FX** to add an effect. Click its name to open the editor or its
+power icon to bypass or enable it. Right-click for the editor and removal
+options. Drag an effect within its row to move it. Empty destinations appear
+during the drag. When all five visible slots are occupied, the **…** button
+opens the chain menu. Use the chevrons beside the zoom buttons to widen
+the headers. Shift-scroll over the inserts to reach longer chains.
 
 Choose **Native** for the manufacturer's editor, **Strata** for grouped
 parameter controls or **Generic** for JUCE's editor. Apple Audio Units open
@@ -251,12 +273,13 @@ displayed unit. Return commits the edit and Escape cancels it.
 
 Automation headers show the controller value at the playhead. Move the
 playhead to read a different point on the curve. The master stays pinned below the ruler
-with its own inserts and fader.
+with its own inserts and gain knob.
 
-Use the three-part control in each channel header to turn the display off,
-show waveform density or show the spectrum. Master starts on waveform.
+Click the signal icon beside the gain knob to cycle through Off, waveform
+density and spectrum. Shift-click to cycle backwards. To return to waveform
+from spectrum without clearing the history, Shift-click. Master starts on waveform.
 Tracks start with the display off and show the signal below their clips
-when enabled. The arrow beside an instrument name opens its editor.
+when enabled.
 
 Both views follow the post-fader stereo output. Switch between them even
 while stopped. Every enabled lane keeps recording during
@@ -276,8 +299,15 @@ the selected MIDI clip on its track, the controller lane collapses to give
 velocity and notes more room. Use the controller button to draw the first
 modulation point. Selecting an automation clip always shows its curve.
 
-Click the rising line beside M/S on a track to choose a MIDI
-controller. The new lane uses the selected clip’s range on that track, or
+Click the rising line beside the signal icon to choose **Track Volume** or **Track Pan**.
+Strata applies these after the inserts on audio and instrument tracks, including
+during export. Volume scales the channel gain from silence (0) to its full setting (127).
+Pan balances the stereo signal from left (0) through centre (64) to right (127).
+Both hold their last value between clips. On instrument tracks you can also
+send MIDI controllers such as CC 7 and CC 10 directly to the instrument.
+Those depend on the instrument's controller mappings.
+
+The new lane uses the selected clip’s range on that track, or
 starts at the playhead if no clip on that track is selected.
 You can also right-click a track or MIDI clip and choose **Automation clip → Modulation**
 or another MIDI controller. Each controller gets a compact lane beneath the
@@ -409,7 +439,7 @@ Linked clips returned by `inspectClip` have a common `patternId`. Send
 `makeClipUnique` with `clipId` to detach. No pattern assignment is needed.
 
 Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
-`controller` (0–127, default 1). Optional `cc` points each have a source
+`controller` (MIDI 0–127, default 1, Track Volume 128, Track Pan 129). Optional `cc` points each have a source
 `beat`, matching `controller` and `value`. An optional `bend` object sets the outgoing
 rational quadratic control point with `x`, `y` and `sharpness`, each from 0 to 1.
 For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.

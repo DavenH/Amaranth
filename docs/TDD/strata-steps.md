@@ -18,6 +18,10 @@ Verify switching clips and views, linked edits and detachment, undo, paging,
 trim offsets, velocity and paint gestures, scheduling, audio and archive
 recovery. Inspect Fold and Mesa at dock size including the inactive pad grain.
 
+Keep Duplicate and Make Unique in the arrangement clip menu and keyboard
+shortcuts. Reserve the Steps header for the view switch, clip name and timing.
+Only show page controls and a bar count for patterns longer than one bar.
+
 ## Timing and samples
 
 Apply Humanize after swing during schedule preparation. Index a deterministic

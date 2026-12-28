@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "UI/Workspace.h"
 #include "UI/ParameterEditor.h"
@@ -33,9 +34,10 @@ public:
             for (int i = 0; i < block.getNumSamples(); ++i) {
                 while (it != midi.end() && (*it).samplePosition == i) {
                     auto event = (*it).getMessage();
-                    if (event.isAllNotesOff()) {
+                    if (event.isAllNotesOff() && !ignoreAllNotesOff) {
                         held = 0;
                     } else if (event.isNoteOn()) {
+                        lastNote = event.getNoteNumber();
                         ++starts;
                         ++held;
                     } else if (event.isNoteOff() && held > 0) {
@@ -68,6 +70,8 @@ public:
         }
     }
 
+    bool ignoreAllNotesOff = false;
+    int lastNote = -1;
     int starts = 0;
 
     void fillInPluginDescription(PluginDescription& desc) const override { desc = description; }
@@ -91,8 +95,10 @@ public:
     void setCurrentProgram(int) override {}
     const String getProgramName(int) override { return {}; }
     void changeProgramName(int, const String&) override {}
-    void getStateInformation(MemoryBlock&) override {}
-    void setStateInformation(const void*, int) override {}
+    void getStateInformation(MemoryBlock& state) override { state = preset; }
+    void setStateInformation(const void* data, int size) override { preset = MemoryBlock(data, (size_t) size); }
+
+    MemoryBlock preset;
 
 private:
     const PluginDescription description;
@@ -512,6 +518,29 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
     REQUIRE(opacity(second, 0) == fresh);
 }
 
+TEST_CASE_METHOD(Fixture, "Touching and overlapping notes retrigger at each distinct onset", "[daw][retrigger]") {
+    auto second = note(5.75, .5);
+    second.getDynamicObject()->setProperty("velocity", 73);
+    auto lane = track("a", { note(5., .75), second, note(6.125, .5) });
+    lane.getChildWithName("clip").setProperty("lengthBeats", 8., nullptr);
+    SequenceNode::ClipCache cache;
+    for (double rate : { 44100., 48000. }) {
+        const auto events = SequenceNode::prepare(lane, 140., rate, &cache);
+        REQUIRE(events.size() == 6);
+        REQUIRE(events[0].message.isNoteOn());
+        REQUIRE(events[2].message.getVelocity() == 73);
+        for (int i : { 1, 3 }) {
+            const auto onset = std::llround((i == 1 ? 5.75 : 6.125) * rate * 60 / 140);
+            REQUIRE(events[i].at == onset);
+            REQUIRE(events[i].message.isNoteOff());
+            REQUIRE(events[i + 1].at == onset);
+            REQUIRE(events[i + 1].message.isNoteOn());
+        }
+        REQUIRE(events.back().at == std::llround(6.625 * rate * 60 / 140));
+        REQUIRE(events.back().message.isNoteOff());
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sample offsets", "[daw]") {
     track("a", { note(0.25, 0.5), note(0.5, 0.5) });
     load(44100, 127);
@@ -611,6 +640,50 @@ TEST_CASE_METHOD(Fixture, "Monitoring removes insert compensation only from live
     REQUIRE(process(128).getMagnitude(0, 14) == 0.f);
 }
 
+TEST_CASE_METHOD(Fixture, "Track automation mixes a CC-blind instrument live and offline", "[daw][mix]") {
+    auto lane = track("a", { note(0, 4.) });
+    auto add = [&](int target, int first, int last) {
+        auto clip = automationClip(target, 1., 1.);
+        clip.setProperty("cc", Array<var> { controlEvent({ target, first, 0. }, 0.),
+                controlEvent({ target, last, 0. }, 1.) }, nullptr);
+        lane.appendChild(clip, nullptr);
+    };
+    add(trackVolume, 0, 127);
+    add(trackPan, 64, 127);
+    add(7, 32, 32);
+    bool sentVolumeCC = false;
+    for (auto& event : SequenceNode::prepare(lane, 120., 48000.)) {
+        if (event.message.isController()) {
+            REQUIRE(event.message.getControllerNumber() == 7);
+            sentVolumeCC = true;
+        }
+    }
+    REQUIRE(sentVolumeCC);
+    for (bool offline : { false, true }) {
+        load(48000, 128, offline);
+        REQUIRE(process(64).getSample(0, 0) == 1.f);
+        engine->seek(1. - 23. / 24000., true);
+        const auto entry = process(64);
+        REQUIRE(entry.getSample(1, 22) == 1.f);
+        REQUIRE(entry.getSample(1, 23) == 0.f);
+        engine->seek(1.5, true);
+        const auto middle = process(63);
+        REQUIRE(approximatelyEqual(middle.getSample(1, 0), 0.5f));
+        REQUIRE(approximatelyEqual(middle.getSample(0, 0), 0.25f));
+        REQUIRE(middle.getSample(1, 62) > middle.getSample(1, 0));
+        engine->seek(3., true);
+        const auto held = process(64);
+        REQUIRE(held.getSample(0, 0) == 0.f);
+        REQUIRE(held.getSample(1, 0) == 1.f);
+        engine->monitor("a", trackPan, 0, trackVolume, 64);
+        const auto touched = process(64);
+        REQUIRE(touched.getSample(0, 0) == 64.f / 127.f);
+        REQUIRE(touched.getSample(1, 0) == 0.f);
+        engine->monitor("a", trackPan, -1);
+        REQUIRE(process(64).getSample(1, 0) == 1.f);
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the final mix", "[daw]") {
     auto a = track("a", { note(0, 1.) });
     append(a, "Add");
@@ -651,7 +724,86 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
-TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow neighbouring insert slots", "[daw][ui][mix]") {
+TEST_CASE_METHOD(Fixture, "Deleting a track restores its position, clips and live plugin states on undo", "[daw][mix]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    for (auto id : { "lead", "bass" }) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", id } }));
+    }
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "lead" }, { "slotId", "synth" },
+            { "plugin", source.getChildWithName("instrument")["plugin"] } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "addEffect" }, { "trackId", "lead" }, { "slotId", "fx" },
+            { "plugin", append(source, "Double")["plugin"] } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "lead" }, { "clipId", "notes" },
+            { "startBeat", 0. }, { "lengthBeats", 4. }, { "notes", Array<var> { note(0., 1.) } } }));
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "lead" }, { "clipId", "mod" },
+            { "controller", 1 }, { "startBeat", 0. }, { "lengthBeats", 4. } }));
+    auto state = [&](String id) -> MemoryBlock& {
+        auto* processor = dynamic_cast<Probe*>(session.audio().plugin(id));
+        REQUIRE(processor);
+        return processor->preset;
+    };
+    state("synth") = MemoryBlock("lead", 4);
+    state("fx") = MemoryBlock("wet", 3);
+    const auto root = session.project();
+    const auto revision = session.revision();
+    for (auto id : { "master", "unknown" }) {
+        REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "deleteTrack" }, { "trackId", id } }))["ok"]);
+    }
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.selection() == "mod");
+    run(session, object({ { "type", "deleteTrack" }, { "trackId", "lead" } }));
+    waitForGraph(session);
+    REQUIRE(session.revision() == revision + 1);
+    REQUIRE(session.selection().isEmpty());
+    REQUIRE(root.getNumChildren() == 2);
+    REQUIRE(root.getChild(1)["id"].toString() == "bass");
+    REQUIRE_FALSE(session.audio().plugin("synth"));
+    REQUIRE_FALSE(session.audio().plugin("fx"));
+
+    run(session, object({ { "type", "undo" } }));
+    waitForGraph(session);
+    const auto restored = root.getChild(1);
+    REQUIRE(restored["id"].toString() == "lead");
+    REQUIRE(find(restored, "notes")["notes"].size() == 1);
+    REQUIRE((int) find(restored, "mod")["controller"] == 1);
+    REQUIRE(state("synth") == MemoryBlock("lead", 4));
+    REQUIRE(state("fx") == MemoryBlock("wet", 3));
+    run(session, object({ { "type", "redo" } }));
+    waitForGraph(session);
+    REQUIRE_FALSE(find(root, "lead").isValid());
+    REQUIRE_FALSE(session.audio().plugin("synth"));
+}
+
+TEST_CASE_METHOD(Fixture, "The header meter follows either side of a hard-panned track", "[daw][ui][mix]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 0. },
+            { "lengthBeats", 4. }, { "notes", Array<var> { note(0., 2.) } } }));
+    const double pan = GENERATE(-1., 1.);
+    run(session, object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", pan } }));
+    Workspace view(session);
+    view.setSize(980, 660);
+    const auto meter = [&] { return view.createComponentSnapshot({ 0, 134, 335, 5 }); };
+    const auto quiet = meter();
+    session.audio().seek(0., true);
+    AudioBuffer<float> block(2, 256);
+    for (int i = 0; i < 20; ++i) {
+        session.audio().process(block);
+    }
+    MessageManager::getInstance()->runDispatchLoopUntil(65);
+    const auto playing = meter();
+    REQUIRE(playing.getPixelAt(180, 0) != quiet.getPixelAt(180, 0));
+    REQUIRE(playing.getPixelAt(180, 0) == playing.getPixelAt(1, 4));
+    REQUIRE(playing.getPixelAt(180, 3) == quiet.getPixelAt(180, 3));
+}
+
+TEST_CASE_METHOD(Fixture, "Header tips follow instrument and effect targets but skip names and gain knobs", "[daw][ui][mix]") {
     Session session(catalog);
     const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
     run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
@@ -676,19 +828,17 @@ TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow 
         }
         return view.getTooltip();
     };
-    REQUIRE(hover({ 20.f, 156.f }).isEmpty());
-    REQUIRE(hover({ 42.f, 179.f }).isEmpty());
-    REQUIRE(hover({ 20.f, 179.f }) == "Open Step");
-    REQUIRE(hover({ 173.f, 168.f }) == "Add an effect");
+    REQUIRE(hover({ 45.f, 167.f }).isEmpty());
+    REQUIRE(hover({ 105.f, 167.f }) == "Open Step");
     const auto first = tip->getBounds();
-    REQUIRE(hover({ 184.f, 168.f }) == "Add an effect");
-    REQUIRE(tip->getX() > first.getX());
+    REQUIRE(hover({ 55.f, 195.f }) == "Add an effect");
+    REQUIRE(tip->getY() > first.getY());
     REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
-    REQUIRE(hover({ 302.f, 168.f }).isEmpty());
-    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
-    REQUIRE(hover({ 302.f, 98.f }).isEmpty());
-    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
-    REQUIRE(hover({ 226.f, 168.f }).isEmpty());
+    REQUIRE(hover({ 307.f, 168.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    REQUIRE(hover({ 307.f, 98.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    REQUIRE(hover({ 214.f, 180.f }).isEmpty());
 }
 
 static bool editorVisible(const String& name) {
@@ -703,7 +853,7 @@ static bool editorVisible(const String& name) {
     return false;
 }
 
-TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle bypass", "[daw][ui][mix]") {
+TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their power buttons toggle bypass", "[daw][ui][mix]") {
     Session session(catalog);
     auto source = track("seed", {});
     run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
@@ -721,11 +871,11 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
     };
-    auto check = [&](String id, float x, float y, float dotY) {
+    auto check = [&](String id, float y) {
         auto slot = effectSlots(find(session.project(), id)).front();
         const String name = slot["name"];
-        const auto body = event(x, y);
-        const auto dot = event(x, dotY);
+        const auto body = event(84.f, y);
+        const auto power = event(49.f, y);
         const int revision = session.revision();
         view.mouseDown(body);
         view.mouseUp(body);
@@ -733,19 +883,19 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         REQUIRE_FALSE((bool) slot["bypass"]);
         REQUIRE(session.revision() == revision);
         run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
-        view.mouseMove(dot);
+        view.mouseMove(power);
         REQUIRE(view.getTooltip() == "Bypass " + name);
-        view.mouseDown(dot);
+        view.mouseDown(power);
         view.mouseDrag(body);
         view.mouseUp(body);
         REQUIRE(session.revision() == revision);
         REQUIRE_FALSE(editorVisible(name));
-        view.mouseDown(dot);
-        view.mouseUp(dot);
+        view.mouseDown(power);
+        view.mouseUp(power);
         REQUIRE((bool) slot["bypass"]);
         REQUIRE(session.revision() == revision + 1);
         REQUIRE_FALSE(editorVisible(name));
-        view.mouseMove(dot);
+        view.mouseMove(power);
         REQUIRE(view.getTooltip() == "Enable " + name);
         view.mouseMove(body);
         REQUIRE(view.getTooltip() == "Open " + name);
@@ -755,8 +905,8 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         REQUIRE((bool) slot["bypass"]);
         REQUIRE(session.revision() == revision + 1);
         run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
-        view.mouseDown(dot);
-        view.mouseUp(dot);
+        view.mouseDown(power);
+        view.mouseUp(power);
         REQUIRE_FALSE((bool) slot["bypass"]);
         REQUIRE_FALSE(editorVisible(name));
         run(session, object({ { "type", "undo" } }));
@@ -764,14 +914,14 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         run(session, object({ { "type", "undo" } }));
         REQUIRE_FALSE((bool) slot["bypass"]);
     };
-    check("a", 173.f, 168.f, 186.f);
+    check("a", 195.f);
     for (auto* child : view.getChildren()) {
         if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
             button->onClick();
             break;
         }
     }
-    check("master", 201.f, 98.f, 112.f);
+    check("master", 117.f);
 }
 
 TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
@@ -801,7 +951,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
     };
     const auto revision = session.revision();
-    const auto down = event({ 201.f, 300.f });
+    const auto down = event({ 85.f, 315.f });
     view.mouseMove(down);
     REQUIRE(view.getTooltip() == "Open Delay");
     view.mouseDown(down);
@@ -817,7 +967,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     REQUIRE(session.revision() == revision);
     REQUIRE_FALSE(editorVisible("Delay"));
     view.mouseDown(down);
-    const auto drop = down.withNewPosition(Point<float> { 268.f, 300.f });
+    const auto drop = down.withNewPosition(Point<float> { 135.f, 315.f });
     view.mouseDrag(drop);
     REQUIRE(session.revision() == revision);
     view.mouseUp(drop);
@@ -881,6 +1031,103 @@ TEST_CASE_METHOD(Fixture, "Batches roll back on overlap and undo partial edits t
     REQUIRE(snapshot() == original);
     run(session, object({ { "type", "redo" } }));
     REQUIRE((double) locate(session.project(), "b")["offset"] == 2.);
+}
+
+TEST_CASE_METHOD(Fixture, "Global pitch follows held and auditioned notes without remapping Steps", "[daw][pitch]") {
+    auto melody = track("keys", { note(0., 2.) });
+    auto drums = track("drums", { note(0., 2.) });
+    drums.setProperty("steps", true, nullptr);
+    project.setProperty("pitchOffset", 7, nullptr);
+    for (bool offline : { false, true }) {
+        load(48000, 128, offline);
+        auto* keys = dynamic_cast<Probe*>(engine->plugin(melody.getChildWithName("instrument")["id"]));
+        auto* kit = dynamic_cast<Probe*>(engine->plugin(drums.getChildWithName("instrument")["id"]));
+        REQUIRE(keys);
+        REQUIRE(kit);
+        REQUIRE(process(64).getSample(0, 0) == 2.f);
+        REQUIRE(keys->lastNote == 55);
+        REQUIRE(kit->lastNote == 48);
+        keys->ignoreAllNotesOff = true;
+        engine->previewPitch(-5);
+        REQUIRE(process(64).getSample(0, 0) == 2.f);
+        REQUIRE(keys->lastNote == 43);
+        REQUIRE(kit->starts == 1);
+        keys->ignoreAllNotesOff = false;
+        engine->seek(2. - 32. / 24000., true);
+        const auto release = process(64);
+        REQUIRE(release.getSample(0, 31) == 2.f);
+        REQUIRE(release.getSample(0, 32) == 0.f);
+        engine->seek(0., false);
+        engine->audition("keys", 2);
+        REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
+        engine->audition("keys", 60);
+        REQUIRE(process(64).getSample(0, 0) == 1.f);
+        REQUIRE(keys->lastNote == 55);
+        engine->audition("keys", -1);
+        REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
+    }
+}
+
+TEST_CASE_METHOD(Fixture, "Pitch slider previews a drag and saves a single undoable offset", "[daw][ui][pitch]") {
+    Session session(catalog);
+    TemporaryFile recent(".txt"), file(".amr");
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "synth" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    Workspace window(session, recent.getFile());
+    window.setSize(980, 660);
+    auto* slider = findControl<Slider>(window, "Global pitch");
+    REQUIRE(slider);
+    REQUIRE(slider->getY() < 44);
+    for (auto* child : window.getChildren()) {
+        if (child != slider && child->isVisible()) {
+            REQUIRE_FALSE(slider->getBounds().intersects(child->getBounds()));
+        }
+    }
+    auto& live = session.audio();
+    auto* synth = dynamic_cast<Probe*>(live.plugin("synth"));
+    REQUIRE(synth);
+    live.seek(0., true);
+    AudioBuffer<float> audio(2, 64);
+    live.process(audio);
+    const auto revision = session.revision();
+    const auto channel = live.channelRevision("a");
+    const auto master = live.channelRevision("master");
+    const auto now = Time::getCurrentTime();
+    Point<float> origin(slider->getPositionOfValue(0.), 14.f);
+    MouseEvent down(Desktop::getInstance().getMainMouseSource(), origin, ModifierKeys::leftButtonModifier,
+            1.f, 0.f, 0.f, 0.f, 0.f, slider, slider, now, origin, now, 1, false);
+    slider->mouseDown(down);
+    for (int value : { 3, 7 }) {
+        slider->mouseDrag(down.withNewPosition(Point<float>(slider->getPositionOfValue(value), 14.f)));
+        live.process(audio);
+        REQUIRE(synth->lastNote == 48 + value);
+        REQUIRE(session.revision() == revision);
+    }
+    slider->mouseUp(down);
+    REQUIRE(session.revision() == revision + 1);
+    REQUIRE(live.channelRevision("a") > channel);
+    REQUIRE(live.channelRevision("master") > master);
+    REQUIRE((int) session.project()["pitchOffset"] == 7);
+    REQUIRE((int) locate(session.project(), "riff")["notes"][0]["pitch"] == 48);
+    run(session, object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    Tree saved;
+    REQUIRE(readProject(file.getFile(), saved).wasOk());
+    REQUIRE((int) saved["pitchOffset"] == 7);
+    run(session, object({ { "type", "undo" } }));
+    live.process(audio);
+    REQUIRE(synth->lastNote == 48);
+    run(session, object({ { "type", "redo" } }));
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    REQUIRE(slider->getValue() == 7.);
+    slider->mouseDoubleClick(down);
+    REQUIRE((int) session.project()["pitchOffset"] == 0);
+    for (double invalid : { 0.5, 13., -13. }) {
+        REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setPitchOffset" }, { "pitchOffset", invalid } }))["ok"]);
+    }
 }
 
 TEST_CASE_METHOD(Fixture, "Editing and history leave unrelated sustained voices alone", "[daw]") {
@@ -1024,15 +1271,21 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
     Workspace window(session);
     window.setSize(1392, 640);
-    const Point<float> button(146.f, 158.f);
+    const Point<float> button(265.f, 149.f);
     const auto now = Time::getCurrentTime();
     MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
-    window.mouseDown(click);
-    window.mouseUp(click);
-    const Rectangle<int> strip(366, 172, 42, 72);
+    auto select = [&](float y, bool reverse = false) {
+        const Point<float> at(265.f, y);
+        const auto mods = click.mods.withFlags(reverse ? ModifierKeys::shiftModifier : 0);
+        MouseEvent event(click.source, at, mods, 1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, at, now, 1, false);
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    select(149.f, true);
+    const Rectangle<int> strip(342, 184, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
-    const auto master = [&] { return window.createComponentSnapshot({ 366, 74, 42, 47 }); };
+    const auto master = [&] { return window.createComponentSnapshot({ 342, 74, 42, 59 }); };
     const auto silent = master();
     auto scroll = [&](float points) {
         MouseWheelDetails wheel {};
@@ -1042,7 +1295,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
         MessageManager::getInstance()->runDispatchLoopUntil(60);
     };
     scroll(-48.f);
-    window.mouseMove(click.withNewPosition(Point<float>(21.f, 158.f)));
+    window.mouseMove(click.withNewPosition(Point<float>(141.f, 149.f)));
     REQUIRE(window.getTooltip() == "Add instrument");
 
     // The note starts after more audio than the queue can hold without a consumer.
@@ -1068,14 +1321,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     REQUIRE_FALSE(changed(5));
     REQUIRE(changed(16));
 
-    auto select = [&](float x, float y) {
-        const auto event = click.withNewPosition(Point<float>(x, y));
-        window.mouseDown(event);
-        window.mouseUp(event);
-    };
-    select(122.f, 158.f);
+    select(149.f, true);
     const auto trace = window.createComponentSnapshot(strip);
-    select(146.f, 158.f);
+    select(149.f);
     const auto bands = window.createComponentSnapshot(strip);
     bool distinct = false;
     bool visible = false;
@@ -1088,9 +1336,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     REQUIRE(distinct);
 
     const auto waveform = master();
-    select(146.f, 98.f);
+    select(93.f);
     const auto spectrum = master();
-    select(122.f, 98.f);
+    select(93.f, true);
     const auto restored = master();
     bool heard = false;
     bool different = false;
@@ -1101,9 +1349,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     }
     REQUIRE(heard);
     REQUIRE(different);
-    select(98.f, 98.f);
-    select(98.f, 158.f);
-    select(146.f, 158.f);
+    select(93.f, true);
+    select(149.f);
+    select(149.f, true);
     const auto cleared = window.createComponentSnapshot(strip);
     const auto off = master();
     for (int y = 0; y < off.getHeight(); ++y) {
@@ -1125,7 +1373,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     }
     Workspace window(manual);
     window.setSize(1336, 780);
-    const Point<float> start(382, 158);
+    const Point<float> start(358, 170);
     const auto now = Time::getCurrentTime();
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);

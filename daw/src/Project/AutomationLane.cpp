@@ -20,28 +20,33 @@ void AutomationLane::bind(Tree track, int controller) {
     std::sort(clips.begin(), clips.end(), [](const auto& a, const auto& b) {
         return a.seconds.getStart() < b.seconds.getStart();
     });
-    int held = controllerDefault(cc);
+    double held = controllerDefault(cc);
     for (auto& region : clips) {
         AutomationTake::sort(region.points);
         if (!region.points.empty()) {
-            held = AutomationTake::valueAt(region.points, region.seconds.getLength());
+            held = AutomationTake::interpolatedValueAt(region.points, region.seconds.getLength());
         }
         region.held = held;
     }
 }
 
 int AutomationLane::valueAt(double seconds) const {
+    return roundToInt(read(seconds).value);
+}
+
+AutomationLane::Reading AutomationLane::read(double seconds) const {
     auto it = std::upper_bound(clips.begin(), clips.end(), seconds, [](double time, const Region& r) {
         return time < r.seconds.getStart();
     });
+    const double next = it == clips.end() ? std::numeric_limits<double>::infinity() : it->seconds.getStart();
     if (it == clips.begin()) {
-        return controllerDefault(cc);
+        return { (double) controllerDefault(cc), next };
     }
     const auto& region = *std::prev(it);
     if (region.points.empty() || seconds >= region.seconds.getEnd()) {
-        return region.held;
+        return { region.held, next };
     }
-    return AutomationTake::valueAt(region.points, seconds - region.seconds.getStart());
+    return { AutomationTake::interpolatedValueAt(region.points, seconds - region.seconds.getStart()), next };
 }
 
 void AutomationLane::appendEdits(Array<var>& commands, const AutomationTake& take) const {

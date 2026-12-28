@@ -86,9 +86,6 @@ void StepEditor::resized() {
     header = area.removeFromTop(getHeight() < 340 ? 30 : 36);
     auto tools = header.reduced(8, 3);
     roll = tools.removeFromLeft(80);
-    tools.removeFromLeft(getWidth() < 1040 ? 108 : 174);
-    copy = tools.removeFromLeft(80);
-    unique = tools.removeFromLeft(100);
     const int width = jlimit(56, 110, (tools.getWidth() - 449) / 2);
     reroll = tools.removeFromRight(46);
     tools.removeFromRight(55);
@@ -184,10 +181,6 @@ void StepEditor::mouseDown(const MouseEvent& e) {
     const int col = column(e.x);
     if (roll.contains(p)) {
         send(object({ { "type", "setSteps" }, { "trackId", track["id"] }, { "steps", false } }));
-    } else if (copy.contains(p)) {
-        duplicate();
-    } else if (unique.contains(p) && clip.hasProperty("patternId")) {
-        send(object({ { "type", "makeClipUnique" }, { "clipId", clip["id"] } }));
     } else if (reroll.contains(p) && humanize > 0) {
         send(object({ { "type", "setHumanize" }, { "clipId", clip["id"] },
                 { "timingSeed", Random::getSystemRandom().nextInt(2147483647) } }));
@@ -195,7 +188,7 @@ void StepEditor::mouseDown(const MouseEvent& e) {
         drag = slider.expanded(4, 0).contains(p) ? Drag::Swing : Drag::Humanize;
         initial = drag == Drag::Swing ? swing : humanize;
         adjustTiming(e);
-    } else if (previous.contains(p) || next.contains(p)) {
+    } else if (pages > 1 && (previous.contains(p) || next.contains(p))) {
         loadPage(page + (previous.contains(p) ? -1 : 1));
     } else if (ruler.contains(p) && available(col)) {
         send(object({ { "type", "seek" }, { "beat", (double) clip["startBeat"] + page * 4 + col * .25 } }));
@@ -323,20 +316,20 @@ void StepEditor::mouseUp(const MouseEvent&) {
     repaint();
 }
 
-String StepEditor::getTooltip() {
+StepEditor::HoverTip StepEditor::hoverTip() const {
     if (slider.contains(hover)) {
-        return "Straight timing at 50%";
+        return { slider, "Straight timing at 50%" };
     }
     if (variation.contains(hover)) {
-        return "Timing spread per hit";
+        return { variation, "Timing spread per hit" };
     }
     if (reroll.contains(hover)) {
-        return "Reroll linked pattern timing";
+        return { reroll, "Reroll linked pattern timing" };
     }
     if (studio) {
         for (int row = 0; row < Kit::size; ++row) {
             if (waveform(row).contains(hover)) {
-                return "Choose lane sample";
+                return { waveform(row), "Choose lane sample" };
             }
         }
     }

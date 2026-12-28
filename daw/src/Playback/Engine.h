@@ -25,12 +25,14 @@ public:
     void refresh(Tree root, const ProjectChanges* changes = nullptr);
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
+    void captureTrack(Tree track);
     void seek(double beat, bool start);
     void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
     void setLowLatency(bool enabled);
     void refreshLatency();
     bool lowLatency() const { return monitoring; }
     int skippedEffects() const { return skipped; }
+    void previewPitch(int semitones) { pitchOffset.store(semitones); }
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
@@ -71,6 +73,7 @@ private:
     int block;
     const bool offline;
     Timeline clock;
+    std::atomic<int> pitchOffset { 0 };
     juce::SpinLock lock;
     double bpm = 120;
     juce::int64 loopStart = 0;

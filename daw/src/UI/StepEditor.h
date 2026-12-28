@@ -12,11 +12,17 @@ class StepEditor final :
     ,   public juce::TooltipClient
     ,   private juce::Timer {
 public:
+    struct HoverTip {
+        juce::Rectangle<int> bounds;
+        juce::String text;
+    };
+
     StepEditor(const Theme& theme, const juce::Image& grain, AudioPreview& preview);
 
     void bind(Tree selected);
     void setPosition(double beat, bool playing);
-    juce::String getTooltip() override;
+    HoverTip hoverTip() const;
+    juce::String getTooltip() override { return hoverTip().text; }
     void resized() override;
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -28,7 +34,6 @@ public:
     static void paintPreview(juce::Graphics&, const Theme&, const Phrase&, juce::Rectangle<int>);
 
     std::function<void(juce::var)> send;
-    std::function<void()> duplicate;
     std::function<void(int)> chooseSample;
 
 private:
@@ -79,8 +84,6 @@ private:
     Area ruler;
     Area header;
     Area roll;
-    Area copy;
-    Area unique;
     Area previous;
     Area next;
     Area slider;

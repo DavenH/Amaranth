@@ -57,7 +57,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Mixer, Roll };
-    enum class Gesture { None, Scrub, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
+    enum class Gesture { None, Scrub, Loop, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
 
     Theme palette;
     void applyTheme(bool light);
@@ -73,8 +73,11 @@ private:
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
     void simple(const juce::String& op);
+    void configurePitch();
+    void commitPitch();
     void togglePlay();
     void toggleLoop();
+    void loopClip(Tree clip);
     void bindRoll(Tree clip);
     void createStepsTrack();
     void revealLastTrack();
@@ -100,11 +103,15 @@ private:
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
-    void choose(const juce::String& operation);
+    void choose(const juce::String& operation, std::function<void()> afterSave = {});
     void menu(juce::PopupMenu& items, juce::Point<int> at);
     void zoomTimeline(double factor, double anchor);
     void remember(const juce::File& file);
-    void save();
+    void save(std::function<void()> afterSave = {});
+    void saveTo(const juce::File& file, const std::function<void()>& afterSave);
+    void confirmClear();
+    void updateProjectTitle();
+    bool showingDirty = false;
     void newProjectPrompt();
     bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);
     bool arrangementNavigation(const juce::KeyPress& key);
@@ -114,7 +121,7 @@ private:
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
     void automate(Tree track, Area button);
-    Area mixerControlAt(juce::Point<int> point, juce::String& hint, juce::MouseCursor& cursor) const;
+    Area mixerControlAt(juce::Point<int> point, bool reverse, juce::String& hint, juce::MouseCursor& cursor) const;
     void insertClip(Tree track, int controller, double start, double length);
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at, int insert = -1);
@@ -130,8 +137,8 @@ private:
         Tree track;
         Area bounds;
         std::vector<Tree> slots;
-        bool populated = !slots.empty();
-        std::array<float, 2> peaks {};
+        std::vector<int> labelWidths;
+        float peak = 0.f;
 
         int firstEmpty(int requested) const {
             const int first = offset(requested);
@@ -152,7 +159,6 @@ private:
     void paintStrip(juce::Graphics&, const MixRow&);
     void paintController(juce::Graphics&, int index);
     void paintMaster(juce::Graphics&);
-    SignalSelector masterSelector() const;
     SignalMode signalMode(const juce::String& id) const;
     void selectSignal(int index, SignalMode mode);
     void finishEffect(const juce::MouseEvent&);
@@ -161,6 +167,15 @@ private:
     bool mixerDown(const juce::MouseEvent&);
     void dragGain(const juce::MouseEvent&);
     void trackDown(int index, Area row, const juce::MouseEvent&);
+    void trimToLastNote(Tree clip);
+    void paintRuler(juce::Graphics& g);
+    Area loopStrip() const;
+    std::optional<double> oppositeLoopEdge(int x) const;
+    double gridStep() const;
+    double snapBeat(double beat, bool free) const;
+    void rulerDown(const juce::MouseEvent&);
+    void dragLoop(const juce::MouseEvent&);
+    void commitLoop();
     void scrub(int x);
     void finishDrag();
     void updateMarquee(const juce::MouseEvent&);
@@ -220,6 +235,8 @@ private:
     double span = 96;
     double dragValue = 0;
     double original = 0;
+    double loopAnchor = 0;
+    juce::Range<double> loopPreview;
     double boundTempo = 0;
     double boundLength = 0;
     double boundOffset = 0;
@@ -342,12 +359,19 @@ private:
             expand { Icon::Mixer }, focus { Icon::Expand },
             zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
             rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
+    struct PitchSlider final : juce::Slider {
+        explicit PitchSlider(const Theme& theme) : palette(theme) {}
+        void paint(juce::Graphics&) override;
+        const Theme& palette;
+    };
+    PitchSlider pitchSlider { palette };
     juce::TextEditor tempo { "Tempo" };
     juce::String displayedTempo;
     static constexpr int header = 44;
-    static constexpr int trackInfoWidth = 164;
+    static constexpr int clockWidth = 262;
     static constexpr int ruler = 30;
-    static constexpr int compactHeaderWidth = 360;
+    static constexpr int compactHeaderWidth = 336;
+    static constexpr int masterHeight = 60;
     static constexpr int minExpandedWidth = 620;
     static constexpr double defaultSplit = 0.41;
     static constexpr int splitHeight = 8;

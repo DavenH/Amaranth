@@ -669,7 +669,7 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
         graphics.setColour(palette.dockSurface);
         graphics.drawEllipse(x - 2.5f, y - 2.5f, 5.f, 5.f, 0.75f);
     }
-    paintLaneLabel(graphics, grid, controller == 1 ? "MOD" : "CC " + String(controller));
+    paintLaneLabel(graphics, grid, controlLabel ? controlLabel(controller) : controller == 1 ? "MOD" : "CC " + String(controller));
 }
 
 void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {

@@ -1,5 +1,6 @@
 #include "UI/ParameterControl.h"
 
+#include "UI/Icons.h"
 #include "UI/Palette.h"
 
 namespace Daw {
@@ -13,27 +14,9 @@ public:
     void paint(Graphics& g) override {
         const auto centre = getLocalBounds().toFloat().getCentre().translated(0.f, 2.f);
         const auto radius = jmin(26.f, 0.5f * jmin(getWidth(), getHeight()) - 3.f);
-        const auto arc = getRotaryParameters();
-        const auto angle = jmap((float) valueToProportionOfLength(getValue()), arc.startAngleRadians, arc.endAngleRadians);
-        const auto outline = findColour(rotarySliderOutlineColourId);
-        const auto accent = findColour(rotarySliderFillColourId);
-        const auto ink = findColour(thumbColourId);
-        const auto ring = [&](float end, Colour colour) {
-            Path path;
-            path.addCentredArc(centre.x, centre.y, radius, radius, 0.f, arc.startAngleRadians, end, true);
-            g.setColour(colour);
-            g.strokePath(path, PathStrokeType(3.f, PathStrokeType::curved, PathStrokeType::rounded));
-        };
-        ring(arc.endAngleRadians, outline);
-        ring(angle, accent);
-        const auto face = Rectangle<float>(2.f * radius, 2.f * radius).withCentre(centre).reduced(4.5f);
-        g.setColour(findColour(backgroundColourId));
-        g.fillEllipse(face);
-        g.setColour(hasKeyboardFocus(false) || isMouseOverOrDragging() ? accent : outline);
-        g.drawEllipse(face, 1.f);
-        g.setColour(ink);
-        g.drawLine({ centre.getPointOnCircumference(radius * 0.28f, angle),
-                centre.getPointOnCircumference(radius - 8.f, angle) }, 2.5f);
+        paintRotary(g, centre, radius, (float) valueToProportionOfLength(getValue()), getRotaryParameters(),
+                findColour(rotarySliderOutlineColourId), findColour(rotarySliderFillColourId),
+                findColour(thumbColourId), findColour(backgroundColourId), hasKeyboardFocus(false) || isMouseOverOrDragging());
     }
 
     void mouseDown(const MouseEvent& e) override {

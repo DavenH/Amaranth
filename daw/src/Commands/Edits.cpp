@@ -317,6 +317,10 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         root.setProperty("name", cmd["name"], &undo);
         return Result::ok();
     }
+    if (op == "setPitchOffset") {
+        root.setProperty("pitchOffset", cmd["pitchOffset"], &undo);
+        return Result::ok();
+    }
     if (op == "setTempo") {
         root.setProperty("tempo", cmd["tempo"], &undo);
         const double tempo = cmd["tempo"];
@@ -362,6 +366,14 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     if (!track.isValid()) {
         return Result::fail("Unknown command or track");
     }
+    if (op == "deleteTrack") {
+        if (!track.hasType("track")) {
+            return Result::fail("Cannot delete the master");
+        }
+        root.removeChild(track, &undo);
+        changes.topology = true;
+        return Result::ok();
+    }
     if (op == "setKitSample") {
         return assignSample(track, cmd, undo);
     }
@@ -394,7 +406,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         changes.id = identity(cmd, "clipId");
         const bool automation = op == "createAutomationClip";
         const auto controller = cmd.getProperty("controller", 1);
-        if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, 128) || cmd.hasProperty("notes")))
+        if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, trackPan + 1) || cmd.hasProperty("notes")))
                 || (cmd.hasProperty("cc") && !cmd["cc"].isArray())) {
             return Result::fail("Invalid automation clip");
         }

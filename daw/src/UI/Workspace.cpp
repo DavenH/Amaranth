@@ -28,7 +28,6 @@ Workspace::Workspace(Session& owner, File recentStore) :
     addChildComponent(steps);
     steps.send = [this](var command) { send(command); };
     steps.chooseSample = [this](int row) { chooseKitSample(row); };
-    steps.duplicate = [this] { duplicateClip(boundId); };
     addPlugin.setTooltip("Add plugin track\t" + KeyPress('T', ModifierKeys::commandModifier, 0).getTextDescriptionWithIcons());
     addPlugin.onClick = [this] {
         auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));
@@ -63,11 +62,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
         }
     };
     simplify.onClick = [this] { simplifyAutomation(); };
-    clear.onClick = [this] {
-        if (roll) {
-            roll->clearEvents();
-        }
-    };
+    clear.onClick = [this] { confirmClear(); };
     recent.setMaxNumberOfItems(10);
     recent.restoreFromString(recentFile.loadFileAsString());
     session.fileChanged = [this](const File& file) { remember(file); };
@@ -130,6 +125,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
             roll->grabKeyboardFocus();
         }
     };
+    configurePitch();
     addAndMakeVisible(tempo);
     tempo.setFont(FontOptions(15.f));
     tempo.setJustification(Justification::centredRight);
@@ -329,7 +325,11 @@ void Workspace::handleAsyncUpdate() {
     if (roll) {
         roll->setSnapEnabled(snap.getToggleState());
     }
-    project.setButtonText(root["name"].toString());
+    updateProjectTitle();
+    if (pitchSlider.getThumbBeingDragged() < 0) {
+        pitchSlider.setValue(root.getProperty("pitchOffset", 0), dontSendNotification);
+    }
+    pitchSlider.setEnabled(!session.busy());
     const String value(bpm, bpm == (int) bpm ? 0 : 1);
     if (displayedTempo != value) {
         displayedTempo = value;
@@ -403,6 +403,7 @@ void Workspace::bindRoll(Tree clip) {
             std::vector<int> { 1 }, seek, cursor, true);
     roll->setPalette(palette);
     roll->setOpaque(true);
+    roll->controlLabel = [](int lane) { return controllerLabel(lane, true); };
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, const Amaranth::ControlBend& bend) {
@@ -527,19 +528,24 @@ void Workspace::resized() {
     render.setBounds(top.removeFromRight(78));
     agent.setBounds(top.removeFromRight(112).reduced(3, 0));
     auto centre = top.withSizeKeepingCentre(390, 28);
+    constexpr int pitchStart = 4 * 34 - 2 + 10 + clockWidth + 8;
+    constexpr int minimumPitchWidth = 148;
+    centre.setX(jmin(centre.getX(), top.getRight() - pitchStart - minimumPitchWidth));
+    const int pitchLeft = centre.getX() + pitchStart;
     for (auto* control : { &home, &play, &stop, &loop }) {
         control->setBounds(centre.removeFromLeft(34).reduced(2, 0));
     }
     centre.removeFromLeft(146);
     tempo.setBounds(centre.removeFromLeft(52));
+    pitchSlider.setBounds(pitchLeft, top.getY(), jmin(190, top.getRight() - pitchLeft), top.getHeight());
     const bool singleKit = rows.size() == 1 && (bool) rows.front().track["steps"] && splitRatio == defaultSplit;
     const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
     const int headerWidth = mode == Mode::Mixer ? jmax(minExpandedWidth, getWidth() / 2) : compactHeaderWidth;
-    mixer = timeline.withWidth(headerWidth).withTrimmedLeft(trackInfoWidth);
-    masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
+    mixer = timeline.withWidth(headerWidth);
+    masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : masterHeight);
     layoutTimeline();
     samples.setBounds(106, header + 2, 75, ruler - 4);
     zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);
@@ -587,14 +593,20 @@ void Workspace::resized() {
         stepMode.setBounds(tools.removeFromTop(size));
         tools.removeFromTop(2);
     }
-    for (auto* button : { &rollIn, &rollOut, &snap, &clear }) {
+    for (auto* button : { &snap, &clear }) {
         button->setVisible(!browsing && !showPad && roll != nullptr);
         button->setBounds(tools.removeFromTop(size));
-        tools.removeFromTop(button == &rollOut ? 6 : 2);
+        tools.removeFromTop(2);
     }
     simplify.setVisible(!browsing && !showPad && roll && !automation.empty()
             && (laneOf(boundClip) >= 0 || controllers.getToggleState()));
     simplify.setBounds(tools.removeFromTop(size));
+    for (auto* button : { &rollOut, &rollIn }) {
+        button->setVisible(!browsing && !showPad && roll != nullptr);
+        button->setBounds(tools.removeFromBottom(size));
+        tools.removeFromBottom(2);
+    }
+    tools.removeFromBottom(4);
     for (auto* button : { &controllers, &velocity }) {
         button->setVisible(!browsing && !showPad && roll != nullptr && laneOf(boundClip) < 0);
         button->setBounds(tools.removeFromBottom(size));
@@ -614,7 +626,7 @@ void Workspace::paint(Graphics& g) {
         const int steps = (int) (displayPosition.beat * 4);
         const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
         g.setColour(palette.insetBackground);
-        g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
+        g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, (float) clockWidth, 32.f, 4.f);
         g.setColour(palette.text);
         g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
         g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);
@@ -653,7 +665,7 @@ void Workspace::paint(Graphics& g) {
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);
         g.fillRect(laneStart() - 1, masterLane.getY(), 1, timeline.getBottom() - masterLane.getY());
-        g.fillRect(0, masterLane.getBottom() - 1, getWidth(), 1);
+        g.fillRect(laneStart(), masterLane.getBottom() - 1, getWidth() - laneStart(), 1);
         for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
             const int bottom = trackBounds(i).getBottom();
             if (bottom >= timeline.getBottom()) {
@@ -662,7 +674,7 @@ void Workspace::paint(Graphics& g) {
             const bool withinTrack = i + 1 < (int) rows.size() && rows[i + 1].track == rows[i].track;
             const float thickness = withinTrack ? 0.5f : 1.f;
             g.setColour(withinTrack ? palette.border.withAlpha(0.6f) : palette.border);
-            const float start = withinTrack ? 10.f : 0.f;
+            const float start = withinTrack ? 40.f : i + 1 < (int) rows.size() ? (float) laneStart() : 0.f;
             g.fillRect(start, bottom - thickness, getWidth() - start, thickness);
         }
     }
@@ -700,6 +712,9 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    if (showingDirty != session.dirty()) {
+        updateProjectTitle();
+    }
     session.audio().refreshLatency();
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));
