@@ -63,18 +63,6 @@ test-order interference is not yet isolated. The moved production files were
 verified identical apart from include paths. Evidence:
 `.context/automation-folder-tests-including-canvas.log`.
 
-## P2: Trimesh cursor unit test expects callbacks before render initialization
-
-On 2026-10-22, the full suite reported the cursor assertion in "Trimesh panel
-hosts use component cursors and delegated repaint". A narrow run also failed:
-the 2D cursor request updates the inner input host, while the test inspects the
-ZoomPanel wrapper. CurvePanelHost installs the delegated callbacks through its
-render host context; component creation alone does not install them. The test
-and these owners are unchanged from origin/master. Current status: baseline
-initialization contract unresolved; no production change in live authoring.
-Evidence: `.context/live-authoring-cursor-repro.log`,
-`.context/live-authoring-full-tests.log`.
-
 ## P3: Native verification intermittently fails exact-PID foreground activation
 
 On 2026-10-20, the first vertex-slider native review stopped before dispatching
