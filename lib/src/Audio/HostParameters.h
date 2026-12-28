@@ -26,11 +26,9 @@ public:
     HostParameters();
     ~HostParameters() override;
 
-    juce::AudioProcessorParameter& bind(
-            juce::AudioProcessorParameterGroup& group, const juce::String& id,
-            const juce::String& name, float initial, juce::Slider& slider,
-            Apply audio, Apply presentation = {}, float scale = 100.f,
-            const juce::String& unit = "%", std::function<bool()> active = {});
+    juce::AudioProcessorParameter& bind(HostParameter& parameter, juce::Slider& slider,
+            Apply audio = {}, Apply presentation = {}, std::function<bool()> active = {},
+            std::function<float()> inactiveValue = {});
     void restore();
     void applyBlock();
     void refresh();

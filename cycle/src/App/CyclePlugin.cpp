@@ -5,6 +5,7 @@
 #include <App/SingletonRepo.h>
 #include <App/DocumentLibrary.h>
 #include <Audio/AudioHub.h>
+#include <Audio/CycleHostControls.h>
 
 #include "App/FileManager.h"
 #include "App/Initializer.h"
@@ -21,75 +22,55 @@
 
 namespace {
 
-using Group = juce::AudioProcessorParameterGroup;
-
 void registerControls(PluginProcessor& processor, SingletonRepo* repo) {
     auto& controls = processor.hostParameters();
     auto& synth = getObj(SynthAudioSource);
     auto& matrix = getObj(ModMatrixPanel);
     auto& morph = getObj(MorphPanel);
-    auto axes = std::make_unique<Group>("morph", "Morph", " / ");
-    morph.bindBlue(controls.bind(*axes, "morph.blue", "Morph Blue (Mod Wheel)", 0.f,
-            *morph.getMorphSlider(), [&matrix, &synth](float value) {
+    const Amaranth::CycleHostControls targets(processor);
+    morph.bindBlue(controls.bind(*targets.blue, *morph.getMorphSlider(),
+            [&matrix, &synth](float value) {
                 synth.setLastBlueLevel(value);
                 matrix.route(value, ModMatrixPanel::ModWheel);
-            }, [&morph](float value) {
-                morph.updateModPosition(Vertex::Blue, value);
-            }));
-    processor.addParameterGroup(std::move(axes));
+            }, [&morph](float value) { morph.updateModPosition(Vertex::Blue, value); }));
 
-    auto modulation = std::make_unique<Group>("mod", "Modulation", " / ");
     auto& utilities = matrix.getParamGroup();
-    for (int i = 0; i < utilities.getNumParams(); ++i) {
-        const auto number = String(i + 1).paddedLeft('0', 2);
-        utilities.bindHostParameter(i, controls.bind(*modulation, "mod.utility" + number,
-                "Modulation Utility " + number, 0.f, *utilities.getKnob<Slider>(i),
+    jassert(utilities.getNumParams() == (int) targets.utilities.size());
+    for (int i = 0; i < (int) targets.utilities.size(); ++i) {
+        utilities.bindHostParameter(i, controls.bind(*targets.utilities[(size_t) i], *utilities.getKnob<Slider>(i),
                 [&matrix, i](float value) { matrix.route(value, ModMatrixPanel::Utility + i); },
                 [&utilities, i](float value) { utilities.displayHostValue(i, value); }));
     }
-    processor.addParameterGroup(std::move(modulation));
 
-    auto voices = std::make_unique<Group>("unison", "Unison", " / ");
     auto& unison = synth.getUnison();
     auto& knobs = getObj(UnisonUI).getParamGroup();
-    const auto bindVoice = [&](int index, String id, String name, float initial) {
-        const bool detune = index == Unison::Width;
-        knobs.bindHostParameter(index, controls.bind(*voices, "unison." + id, "Unison " + name,
-                initial, *knobs.getKnob<Slider>(index),
+    const auto bindVoice = [&](int index, Amaranth::HostParameter& target) {
+        knobs.bindHostParameter(index, controls.bind(target, *knobs.getKnob<Slider>(index),
                 [&unison, index](float value) { unison.applyContinuous(index, value, true); },
                 [&unison, &knobs, index](float value) {
                     knobs.displayHostValue(index, value);
                     unison.applyContinuous(index, value, false);
-                }, detune ? (float) getConstant(MaxDetune) : 100.f, detune ? "cents" : "%",
-                [&unison, index] { return index != Unison::Phase || unison.isGroupMode(); }));
+                }, [&unison, index] { return index != Unison::Phase || unison.isGroupMode(); },
+                [&unison] { return unison.getGraphicParams().phaseScale; }));
     };
-    bindVoice(Unison::Width, "detune", "Detune", 0.5f);
-    bindVoice(Unison::PanSpread, "spread", "Pan Spread", 1.f);
-    bindVoice(Unison::Phase, "phase", "Group Phase", 0.5f);
-    bindVoice(Unison::Jitter, "jitter", "Jitter", 0.5f);
-    processor.addParameterGroup(std::move(voices));
+    bindVoice(Unison::Width, *targets.width);
+    bindVoice(Unison::PanSpread, *targets.pan);
+    bindVoice(Unison::Phase, *targets.phase);
+    bindVoice(Unison::Jitter, *targets.jitter);
+    knobs.setHostControlActive(Unison::Phase, unison.isGroupMode());
 
-    auto effects = std::make_unique<Group>("effects", "Effects", " / ");
-    const auto bindEffect = [&](Group& group, ParameterGroup& ui, Effect& effect,
-                                int index, String id, String name, float initial) {
-        ui.bindHostParameter(index, controls.bind(group, id, name, initial,
-                *ui.getKnob<Slider>(index),
+    const auto bindEffect = [&](ParameterGroup& ui, Effect& effect, int index, Amaranth::HostParameter& target) {
+        ui.bindHostParameter(index, controls.bind(target, *ui.getKnob<Slider>(index),
                 [&effect, index](float value) { effect.paramChanged(index, value, true); },
                 [&ui, index](float value) { ui.displayHostValue(index, value); }));
     };
-    auto delay = std::make_unique<Group>("delay", "Delay", " / ");
     auto& delayUI = getObj(DelayUI).getParamGroup();
-    bindEffect(*delay, delayUI, synth.getDelay(), CycDelay::Wet, "delay.wet", "Delay Wet", 0.5f);
-    bindEffect(*delay, delayUI, synth.getDelay(), CycDelay::Feedback, "delay.feedback", "Delay Feedback", 0.5f);
-    bindEffect(*delay, delayUI, synth.getDelay(), CycDelay::Spin, "delay.spin", "Delay Spin", 0.5f);
-    effects->addChild(std::move(delay));
-
-    auto reverb = std::make_unique<Group>("reverb", "Reverb", " / ");
+    bindEffect(delayUI, synth.getDelay(), CycDelay::Wet, *targets.delayWet);
+    bindEffect(delayUI, synth.getDelay(), CycDelay::Feedback, *targets.feedback);
+    bindEffect(delayUI, synth.getDelay(), CycDelay::Spin, *targets.spin);
     auto& reverbUI = getObj(ReverbUI).getParamGroup();
-    bindEffect(*reverb, reverbUI, synth.getReverb(), ReverbEffect::Wet, "reverb.wet", "Reverb Wet", 0.4f);
-    bindEffect(*reverb, reverbUI, synth.getReverb(), ReverbEffect::Width, "reverb.width", "Reverb Width", 1.f);
-    effects->addChild(std::move(reverb));
-    processor.addParameterGroup(std::move(effects));
+    bindEffect(reverbUI, synth.getReverb(), ReverbEffect::Wet, *targets.reverbWet);
+    bindEffect(reverbUI, synth.getReverb(), ReverbEffect::Width, *targets.reverbWidth);
 }
 
 }

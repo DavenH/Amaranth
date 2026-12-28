@@ -1,4 +1,4 @@
-#include <Audio/HostParameters.h>
+#include <Audio/CycleHostControls.h>
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
@@ -16,7 +16,7 @@ struct HostEvents final : juce::AudioProcessorParameter::Listener {
 TEST_CASE("Host controls separate render, user gesture and silent display updates", "[HostParameters]") {
     juce::ScopedJuceInitialiser_GUI gui;
     juce::AudioProcessorGraph processor;
-    auto group = std::make_unique<juce::AudioProcessorParameterGroup>("unison", "Unison", "/");
+    Amaranth::CycleHostControls targets(processor);
     juce::Slider slider;
     slider.setRange(0., 1.);
     slider.setValue(0.25, juce::dontSendNotification);
@@ -24,12 +24,11 @@ TEST_CASE("Host controls separate render, user gesture and silent display update
     int changes = 0;
     HostEvents host;
     Amaranth::HostParameters controls;
-    auto& parameter = controls.bind(*group, "unison.detune", "Unison Detune", 0.5f, slider,
+    auto& parameter = controls.bind(*targets.width, slider,
             [&](float value) {
                 rendered = value;
                 ++changes;
-            }, {}, 70.f, "cents");
-    processor.addParameterGroup(std::move(group));
+            });
     parameter.addListener(&host);
     controls.restore();
     controls.applyBlock();
@@ -71,4 +70,25 @@ TEST_CASE("Host controls separate render, user gesture and silent display update
     REQUIRE(rendered == 0.625f);
     REQUIRE(host.values.size() == 3);
     parameter.removeListener(&host);
+}
+
+TEST_CASE("A shared knob recalls the group value without overwriting the selected voice", "[HostParameters]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::AudioProcessorGraph processor;
+    Amaranth::CycleHostControls targets(processor);
+    juce::Slider slider;
+    slider.setRange(0., 1.);
+    slider.setValue(0.25, juce::dontSendNotification);
+    bool groupMode = false;
+    Amaranth::HostParameters controls;
+    auto& parameter = controls.bind(*targets.phase, slider,
+            {}, {}, [&] { return groupMode; }, [] { return 0.75f; });
+    controls.restore();
+    REQUIRE(parameter.getValue() == 0.75f);
+    parameter.setValue(0.375f);
+    controls.refresh();
+    REQUIRE(slider.getValue() == 0.25);
+    groupMode = true;
+    controls.refresh();
+    REQUIRE(slider.getValue() == 0.375);
 }

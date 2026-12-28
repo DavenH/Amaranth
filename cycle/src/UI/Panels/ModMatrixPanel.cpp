@@ -333,11 +333,6 @@ void ModMatrixPanel::addDestination(int id, bool update) {
 	mappings.add(Mapping(dfltModMapping, id, BlueDim));
     if (update) {
         publishRoutes();
-    }
-
-
-
-    if (update) {
         modMatrix.getListbox().updateContent();
 		repaint();
 	}

@@ -26,6 +26,7 @@
 #include "../../Widgets/MorphSlider.h"
 #include "../../Widgets/MidiKeyboard.h"
 #include "../../../App/CycleTour.h"
+#include "../../../Audio/SynthAudioSource.h"
 #include "../../VisualDsp.h"
 
 namespace {
@@ -295,6 +296,7 @@ void MorphPanel::updateModPosition(int dim, float value) {
     }
 
     if (dim == Vertex::Blue && !blueParameter) {
+        const ScopedLock lock(getObj(SynthAudioSource).getLock());
         getObj(ModMatrixPanel).route(value, ModMatrixPanel::ModWheel);
     }
 }

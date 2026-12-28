@@ -19,12 +19,13 @@ void HostParameter::restore(float value) {
 
 struct HostParameters::Binding final : private juce::Slider::Listener {
     Binding(HostParameter& target, juce::Slider& control, Apply applyAudio, Apply display,
-            std::function<bool()> predicate) :
+            std::function<bool()> predicate, std::function<float()> fallback) :
             parameter(target)
         ,   slider(control)
         ,   audio(std::move(applyAudio))
         ,   presentation(std::move(display))
-        ,   active(std::move(predicate)) {
+        ,   active(std::move(predicate))
+        ,   inactiveValue(std::move(fallback)) {
         slider.addListener(this);
     }
 
@@ -82,6 +83,7 @@ struct HostParameters::Binding final : private juce::Slider::Listener {
     Apply audio;
     Apply presentation;
     std::function<bool()> active;
+    std::function<float()> inactiveValue;
     float displayed { -1.f };
     bool dragging {};
 };
@@ -92,16 +94,13 @@ HostParameters::~HostParameters() {
     stopTimer();
 }
 
-juce::AudioProcessorParameter& HostParameters::bind(
-        juce::AudioProcessorParameterGroup& group, const juce::String& id,
-        const juce::String& name, float initial, juce::Slider& slider,
-        Apply audio, Apply presentation, float scale, const juce::String& unit,
-        std::function<bool()> active) {
-    auto parameter = std::make_unique<HostParameter>(id, name, initial, scale, unit);
-    auto& target = *parameter;
-    group.addChild(std::move(parameter));
+juce::AudioProcessorParameter& HostParameters::bind(HostParameter& target, juce::Slider& slider,
+        Apply audio, Apply presentation, std::function<bool()> active, std::function<float()> inactiveValue) {
     bindings.push_back(std::make_unique<Binding>(target, slider, std::move(audio),
-            std::move(presentation), std::move(active)));
+            std::move(presentation), std::move(active), std::move(inactiveValue)));
+    if (!isTimerRunning()) {
+        startTimerHz(30);
+    }
     return target;
 }
 
@@ -110,17 +109,17 @@ void HostParameters::restore() {
         if (binding->enabled()) {
             binding->displayed = (float) binding->slider.getValue();
             binding->parameter.restore(binding->displayed);
+        } else if (binding->inactiveValue) {
+            binding->displayed = -1.f;
+            binding->parameter.restore(binding->inactiveValue());
         }
-    }
-    if (!bindings.empty() && !isTimerRunning()) {
-        startTimerHz(30);
     }
 }
 
 void HostParameters::applyBlock() {
     for (auto& binding : bindings) {
         auto& target = binding->parameter;
-        if (target.consumeChange()) {
+        if (binding->audio && target.consumeChange()) {
             binding->audio(target.get());
         }
     }
