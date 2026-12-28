@@ -1,0 +1,140 @@
+#include "Hosting/EditorWindow.h"
+
+#include "UI/ParameterEditor.h"
+
+namespace Daw {
+
+using namespace juce;
+
+class EditorWindow::Selector final : public Component {
+public:
+    Selector(EditorWindow& window, bool light) :
+            palette(light) {
+        for (auto& button : buttons) {
+            addAndMakeVisible(button);
+            button.setRadioGroupId(1);
+            button.onClick = [&window, &button] {
+                if (!button.getToggleState()) {
+                    window.showEditor(button.getButtonText());
+                }
+            };
+        }
+        buttons[0].setEnabled(window.processor.hasEditor());
+    }
+
+    void select(const String& mode) {
+        for (auto& button : buttons) {
+            button.setToggleState(button.getButtonText() == mode, dontSendNotification);
+        }
+    }
+
+    void resized() override {
+        const auto width = jmin(72, getWidth() / 3);
+        auto row = getLocalBounds().withSizeKeepingCentre(width * 3, getHeight());
+        for (auto& button : buttons) {
+            button.setBounds(row.removeFromLeft(width));
+        }
+    }
+
+    void paint(Graphics& g) override {
+        g.fillAll(palette.insetBackground);
+    }
+
+    Theme palette;
+
+private:
+    struct Tab final : TextButton {
+        using TextButton::TextButton;
+
+        void paintButton(Graphics& g, bool hover, bool down) override {
+            const auto& theme = static_cast<Selector*>(getParentComponent())->palette;
+            const bool active = getToggleState();
+            if (active || hover || down || hasKeyboardFocus(false)) {
+                g.fillAll(active ? theme.surface : theme.rulerSurface);
+            }
+            g.setColour((active ? theme.text : theme.mutedText).withMultipliedAlpha(isEnabled() ? 1.f : 0.55f));
+            g.setFont(FontOptions(14.f));
+            g.drawText(getButtonText(), getLocalBounds(), Justification::centred);
+            if (active) {
+                g.setColour(theme.copper);
+                g.fillRect(getLocalBounds().removeFromBottom(2));
+            }
+        }
+    };
+
+    Tab buttons[3] { Tab("Native"), Tab("Strata"), Tab("Generic") };
+};
+
+static void loadModes(PropertySet& modes, const File& store) {
+    if (store != File()) {
+        if (auto xml = parseXML(store)) {
+            modes.restoreFromXml(*xml);
+        }
+    }
+}
+
+EditorWindow::EditorWindow(AudioPluginInstance& instance, File preferences, bool light,
+        std::function<void()> edited) :
+        DocumentWindow(instance.getName(), fold.surface, closeButton)
+    ,   processor(instance)
+    ,   store(std::move(preferences))
+    ,   identity(instance.getPluginDescription().createIdentifierString())
+    ,   onEdit(std::move(edited)) {
+    setUsingNativeTitleBar(true);
+    selector = new Selector(*this, light);
+    setMenuBarComponent(selector);
+    const auto type = processor.getPluginDescription();
+    const bool apple = type.pluginFormatName == "AudioUnit" && type.fileOrIdentifier.endsWith(",appl");
+    PropertySet modes;
+    loadModes(modes, store);
+    showEditor(modes.getValue(identity, apple ? "Strata" : "Native"));
+    centreWithSize(getWidth(), getHeight());
+    setVisible(true);
+}
+
+EditorWindow::~EditorWindow() {
+    releaseEditor();
+}
+
+void EditorWindow::releaseEditor() {
+    if (auto* active = processor.getActiveEditor(); active && active == getContentComponent()) {
+        processor.editorBeingDeleted(active);
+    }
+    clearContentComponent();
+}
+
+void EditorWindow::showEditor(String mode) {
+    const bool remember = getContentComponent() && store != File();
+    releaseEditor();
+    AudioProcessorEditor* editor = nullptr;
+    if (mode == "Strata") {
+        editor = new ParameterEditor(processor, selector->palette, onEdit);
+    } else if (mode == "Native" && processor.hasEditor()) {
+        editor = processor.createEditorIfNeeded();
+    }
+    if (!editor) {
+        mode = "Generic";
+        editor = new GenericAudioProcessorEditor(processor);
+    }
+    selector->select(mode);
+    setResizable(editor->isResizable(), false);
+    setResizeLimits(mode == "Strata" ? 220 : 1, mode == "Strata" ? 108 : 1, 32768, 32768);
+    setContentOwned(editor, true);
+    if (remember) {
+        PropertySet modes;
+        loadModes(modes, store);
+        modes.setValue(identity, mode);
+        store.getParentDirectory().createDirectory();
+        modes.createXml("Editors")->writeTo(store);
+    }
+}
+
+void EditorWindow::setTheme(bool light) {
+    selector->palette = Theme(light);
+    selector->repaint();
+    if (auto* editor = dynamic_cast<ParameterEditor*>(getContentComponent())) {
+        editor->setTheme(selector->palette);
+    }
+}
+
+}

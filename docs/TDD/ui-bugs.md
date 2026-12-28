@@ -1,5 +1,20 @@
 # Cycle V2 UI Bug Notes
 
+## Resolved. Triple cable test required three active morph axes
+
+On 2026-12-28, `Matching triple routes coalesce into one canvas cable`
+failed at TestModulationSource.cpp:579. It asked a default zero-dimensional
+Trimesh to accept three modulation routes. Explicitly enabling all three
+axes restores the fixture and its existing connection and display assertions.
+
+## Cycle 1 keyboard automation needs a foreground window
+
+On 2026-12-28 a clean background run of the live keyboard fixture returned
+note -1 and zero peak at normalized position (0.5, 0.85) on the visible
+492 × 82 keyboard. JUCE checks native window containment. Focusing the
+coordinator-owned PID with the launch helper under `exec --foreground`
+before sending the same gesture returned note 71 and audible output.
+
 ## P3: Existing failures in the broad preview test filter
 
 On 2026-12-24, `CycleV2_tests '*preview*,*Spectral layer*'` failed 8 of
@@ -1630,3 +1645,12 @@ selection. The fixture exercises both immediate and delayed Backspace.
 Resolved while testing Distortion. Constructing the icon title with
   an 8× narrow string triggered juce_String.cpp:327. The accessible title
   now uses ASCII and the debug editor test runs cleanly.
+
+## Strata • FL Studio AU native editor teardown
+
+On 2026-12-28 a stress probe opened Image-Line FL Studio AU 1.154.40,
+switched to Strata, then created and destroyed the native view within one
+message callback. Both runs crashed on the main thread in MacVclCocoa_x64
+during autorelease pool cleanup. The AU exposed no parameters. Three runs
+with 650 ms between creation and replacement exited normally. Keep native
+view changes on separate UI events in automated lifecycle checks.

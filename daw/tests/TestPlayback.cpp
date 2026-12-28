@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/Workspace.h"
+#include "UI/ParameterEditor.h"
 #include "UI/SpectrumLane.h"
 
 namespace {
@@ -76,8 +77,15 @@ public:
     double getTailLengthSeconds() const override { return 0; }
     bool acceptsMidi() const override { return description.isInstrument; }
     bool producesMidi() const override { return false; }
-    AudioProcessorEditor* createEditor() override { return nullptr; }
-    bool hasEditor() const override { return false; }
+    AudioProcessorEditor* createEditor() override {
+        if (!hasEditor()) {
+            return nullptr;
+        }
+        auto* editor = new GenericAudioProcessorEditor(*this);
+        editor->setSize(320, 200);
+        return editor;
+    }
+    bool hasEditor() const override { return description.name == "Editor probe"; }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
@@ -92,6 +100,187 @@ private:
     int cursor = 0;
     float delay[2][7] {};
 };
+
+struct GestureLog final : AudioProcessorParameter::Listener {
+    void parameterValueChanged(int, float value) override { values.push_back(value); }
+    void parameterGestureChanged(int, bool start) override { edges.push_back(start); }
+
+    std::vector<float> values;
+    std::vector<bool> edges;
+};
+
+template<class T>
+T* findControl(Component& owner, const String& name) {
+    for (auto* child : owner.getChildren()) {
+        if (auto* match = dynamic_cast<T*>(child); match && child->getName() == name) {
+            return match;
+        }
+        if (auto* nested = findControl<T>(*child, name)) {
+            return nested;
+        }
+    }
+    return nullptr;
+}
+
+TEST_CASE("Hosted views preserve normalized edits and remember explicit choices per plugin", "[daw][plugin-editor]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile store(".xml");
+    PluginDescription type;
+    type.name = "Editor probe";
+    type.pluginFormatName = "AudioUnit";
+    type.fileOrIdentifier = "AudioUnit:Effects/aufx,test,appl";
+    Probe processor(type);
+    auto gain = std::make_unique<AudioParameterFloat>(ParameterID("gain", 1), "Gain",
+            NormalisableRange<float>(-60.f, 12.f), -24.f);
+    auto* parameter = gain.get();
+    processor.addHostedParameterGroup(std::make_unique<AudioProcessorParameterGroup>("main", "Main", " ",
+            std::move(gain), std::make_unique<AudioParameterBool>(ParameterID("sync", 1), "Sync", false),
+            std::make_unique<AudioParameterChoice>(ParameterID("mode", 1), "Mode", StringArray { "A", "B", "C" }, 0)));
+
+    GestureLog log;
+    parameter->addListener(&log);
+    {
+        bool edited = false;
+        EditorWindow window(processor, store.getFile(), false, [&] { edited = true; });
+        auto* editor = dynamic_cast<ParameterEditor*>(window.getContentComponent());
+        REQUIRE(editor);
+        auto* knob = findControl<Slider>(*editor, "Gain");
+        auto* field = findControl<TextEditor>(*editor, "Gain");
+        auto* choice = findControl<ComboBox>(*editor, "Mode");
+        auto* toggle = findControl<TextButton>(*editor, "Sync");
+        REQUIRE(knob);
+        REQUIRE(field);
+        REQUIRE(choice);
+        REQUIRE(toggle);
+        REQUIRE(knob->getBounds().getCentreX() == field->getBounds().getCentreX());
+        const auto now = Time::getCurrentTime();
+        const Point<float> origin(40, 30);
+        MouseEvent down(Desktop::getInstance().getMainMouseSource(), origin, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, knob, knob, now, origin, now, 1, false);
+        REQUIRE_FALSE(edited);
+        knob->mouseDown(down);
+        knob->mouseDrag(down.withNewPosition(origin.translated(0, -30)));
+        knob->mouseDrag(down.withNewPosition(origin.translated(0, -60)));
+        knob->mouseUp(down);
+        REQUIRE(log.edges == std::vector<bool> { true, false });
+        REQUIRE(edited);
+        REQUIRE(log.values.size() == 2);
+        REQUIRE(approximatelyEqual(log.values.back(), 0.7f));
+        MouseEvent shift(down.source, origin, ModifierKeys::leftButtonModifier | ModifierKeys::shiftModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, knob, knob, now, origin, now, 1, false);
+        knob->mouseDown(shift);
+        knob->mouseDrag(shift.withNewPosition(origin.translated(0, -60)));
+        knob->mouseUp(shift);
+        REQUIRE(approximatelyEqual(log.values.back(), 0.72f));
+        knob->mouseDoubleClick(down);
+        REQUIRE(approximatelyEqual(parameter->get(), -24.f));
+
+        field->setText("-6", false);
+        field->onFocusLost();
+        REQUIRE(approximatelyEqual(parameter->get(), -6.f));
+        field->setText("invalid", false);
+        field->onFocusLost();
+        REQUIRE(approximatelyEqual(parameter->get(), -6.f));
+        choice->setSelectedItemIndex(1, sendNotificationSync);
+        toggle->setToggleState(true, sendNotificationSync);
+        REQUIRE(processor.getParameters()[1]->getValue() == 1.f);
+        REQUIRE(processor.getParameters()[2]->getValue() == 0.5f);
+        edited = false;
+        parameter->setValueNotifyingHost(0.25f);
+        editor->resized();
+        REQUIRE(knob->getValue() == 0.25);
+        REQUIRE_FALSE(edited);
+        window.setTheme(true);
+        knob->mouseDown(down);
+        findControl<TextButton>(window, "Native")->onClick();
+        REQUIRE(log.edges.back() == false);
+        REQUIRE(processor.getActiveEditor() == window.getContentComponent());
+        findControl<TextButton>(window, "Generic")->onClick();
+        REQUIRE(processor.getActiveEditor() == nullptr);
+        REQUIRE(dynamic_cast<GenericAudioProcessorEditor*>(window.getContentComponent()));
+        REQUIRE(parameter->get() == -42.f);
+    }
+    parameter->removeListener(&log);
+    {
+        EditorWindow reopened(processor, store.getFile());
+        REQUIRE(dynamic_cast<GenericAudioProcessorEditor*>(reopened.getContentComponent()));
+        findControl<TextButton>(reopened, "Strata")->onClick();
+        REQUIRE(findControl<Slider>(reopened, "Gain")->getValue() == 0.25);
+    }
+    type.fileOrIdentifier = "AudioUnit:Effects/aufx,test,abcd";
+    Probe other(type);
+    EditorWindow thirdParty(other, store.getFile());
+    REQUIRE(other.getActiveEditor() != nullptr);
+}
+
+TEST_CASE("Scaled AU text entry and scrolling work without a native view", "[daw][plugin-editor]") {
+    ScopedJuceInitialiser_GUI gui;
+    struct Seconds final : AudioParameterFloat {
+        explicit Seconds(int index) :
+                AudioParameterFloat(ParameterID("time" + String(index), 1), "Time " + String(index),
+                        NormalisableRange<float>(0.001f, 0.031f), 0.002f) {}
+
+        // Mirror JUCE AU's raw-number fallback on a scaled display range.
+        float getValueForText(const String& text) const override { return text.getFloatValue(); }
+        String getText(float value, int) const override { return String(convertFrom0to1(value), 5); }
+    };
+
+    PluginDescription type;
+    type.name = "Headless";
+    Probe processor(type);
+    for (int i = 0; i < 200; ++i) {
+        processor.addHostedParameter(std::make_unique<Seconds>(i));
+    }
+    EditorWindow window(processor);
+    REQUIRE(dynamic_cast<GenericAudioProcessorEditor*>(window.getContentComponent()));
+    findControl<TextButton>(window, "Strata")->onClick();
+    window.setSize(240, 240);
+    auto* view = findControl<Viewport>(*window.getContentComponent(), {});
+    REQUIRE(view);
+    view->setViewPosition(0, view->getViewedComponent()->getHeight());
+    auto* field = findControl<TextEditor>(*view, "Time 199");
+    REQUIRE(field);
+    REQUIRE(view->getLocalArea(field, field->getLocalBounds()).getBottom() < view->getHeight());
+    auto* parameter = processor.getParameters().getLast();
+    for (const auto value : { 0.f, 0.5f, 1.f }) {
+        field->setText(parameter->getText(value, 64), false);
+        field->onFocusLost();
+        REQUIRE(approximatelyEqual(parameter->getValue(), value, absoluteTolerance(0.00001f)));
+    }
+    field->setText("1.5", false);
+    field->onFocusLost();
+    REQUIRE(parameter->getValue() == 1.f);
+}
+
+TEST_CASE("Strata hides only the complete JUCE VST3 MIDI bank and leaves host indices intact", "[daw][plugin-editor]") {
+    ScopedJuceInitialiser_GUI gui;
+    struct Mapping final : AudioParameterFloat {
+        explicit Mapping(int i) :
+                AudioParameterFloat(ParameterID("mapping" + String(i), 1),
+                        "MIDI CC " + String(i / 130) + "|" + String(i % 130), 0.f, 1.f, 0.f) {}
+
+        bool isAutomatable() const override { return false; }
+    };
+
+    PluginDescription type;
+    type.pluginFormatName = "VST3";
+    Probe processor(type);
+    processor.addHostedParameter(std::make_unique<AudioParameterFloat>(
+            ParameterID("depth", 1), "MIDI CC 0|0", 0.f, 1.f, 0.f));
+    for (int i = 0; i < 2080; ++i) {
+        processor.addHostedParameter(std::make_unique<Mapping>(i));
+    }
+
+    ParameterEditor editor(processor, fold, {});
+    REQUIRE(findControl<Slider>(editor, "MIDI CC 0|0"));
+    REQUIRE_FALSE(findControl<Slider>(editor, "MIDI CC 0|1"));
+    auto* view = findControl<Viewport>(editor, {});
+    REQUIRE(view);
+    REQUIRE(view->getViewedComponent()->getHeight() <= view->getHeight());
+    REQUIRE(processor.getParameters().size() == 2081);
+    REQUIRE(processor.getParameters().getLast()->getParameterIndex() == 2080);
+    REQUIRE(processor.getParameters().getLast()->getName(64) == "MIDI CC 15|129");
+}
 
 class ProbeFormat final : public AudioPluginFormat {
 public:

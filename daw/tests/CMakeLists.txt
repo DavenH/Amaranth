@@ -14,6 +14,9 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/OutputClock.cpp
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
+    ../src/Hosting/EditorWindow.cpp
+    ../src/UI/ParameterEditor.cpp
+    ../src/UI/ParameterControl.cpp
     ../src/Project/AutomationTake.cpp
     ../src/Project/AutomationFit.cpp
     ../src/Project/AutomationLane.cpp

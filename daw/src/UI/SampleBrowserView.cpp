@@ -236,6 +236,30 @@ void SampleBrowser::paintFooter(Graphics& g) {
     g.drawText(parts.joinIntoString(String::fromUTF8("  ›  ")), footer, Justification::centredLeft);
 }
 
+Rectangle<float> SampleBrowser::cursorBounds() const {
+    const auto asset = source();
+    if (!auditioning() || !asset || waveform.isEmpty()) {
+        return {};
+    }
+    const double fraction = cursorSeconds * asset->rate / asset->samples->getNumSamples();
+    const auto area = waveform.toFloat();
+    const float x = area.getX() + (float) (fraction * area.getWidth());
+    return area.withWidth(2.f).withX(jmin(x, area.getRight() - 2.f));
+}
+
+void SampleBrowser::setCursorSeconds(double seconds) {
+    const auto previous = cursorBounds();
+    if (auditioning() != (seconds >= 0.)) {
+        listen.show(seconds < 0. ? Icon::Play : Icon::Stop);
+    }
+    cursorSeconds = seconds;
+    const auto current = cursorBounds();
+    if (previous != current) {
+        repaint(previous.getSmallestIntegerContainer());
+        repaint(current.getSmallestIntegerContainer());
+    }
+}
+
 void SampleBrowser::paintPreview(Graphics& g) {
     if (!g.clipRegionIntersects(inspector)) {
         return;
@@ -278,8 +302,8 @@ void SampleBrowser::paintPreview(Graphics& g) {
     if (!region.isEmpty()) {
         g.drawRect(range);
     }
-    if (lastCursor >= 0) {
-        g.fillRect(x(roundToInt(lastCursor * asset->rate / decoded->rate)), waveform.getY(), 2, waveform.getHeight());
+    if (auditioning()) {
+        g.fillRect(cursorBounds());
     }
 }
 

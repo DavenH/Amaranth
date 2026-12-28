@@ -952,6 +952,7 @@ void CycleBasedVoice::updateValue(int outputId, int dim, float value) {
             envRast.updateValue(dim, value);
 
             if (props.dynamic) {
+                renderRast.noteInputs.invalidate();
                 envRast.renderWaveformOnly(envRast.getCurrentMesh());
                 envRast.validateState();
 

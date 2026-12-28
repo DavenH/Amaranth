@@ -21,6 +21,10 @@ Settings::~Settings() {
 
 void Settings::init() {
     initialiseSettings();
+    if (inMemoryOnly) {
+        propsElem = std::make_unique<XmlElement>("Properties");
+        return;
+    }
 
     String appDir(File::getSpecialLocation(File::userApplicationDataDirectory).getFullPathName());
     const String path = appDir + propertiesPath + "/settings.json";

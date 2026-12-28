@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Nodes/Envelope/PreparedKeyEnvelopes.h"
+
 namespace CycleV2 {
 
 using namespace juce;
@@ -38,6 +40,9 @@ RealtimeGraphRenderer::RealtimeGraphRenderer() {
     midiControls.prepare(maximumEventsPerChannel);
     for (auto& voice : voices) {
         voice.context.events.reserve(RealtimeMidiEventQueue::capacity * 2);
+        // Commit the first event page before a chord activates every voice.
+        voice.context.events.resize(1);
+        voice.context.events.clear();
         voice.context.noteRetargets.reserve(RealtimeMidiEventQueue::capacity * 2);
         midiControls.prepareVoice(voice.context);
     }
@@ -54,6 +59,7 @@ RealtimeGraphRenderer::prepareGraph(
     prepared->spec = spec;
     // Realtime execution never captures traversal grids.
     prepared->spec.prewarmTraversalGrid = false;
+    PreparedKeyEnvelopes::prepare(prepared->plan);
     if (!prepared->plan.oscillatorRegions.empty()) {
         const auto& nodeId = prepared->plan.oscillatorRegions.front().voiceContextNodeId;
         const auto found = std::find_if(

@@ -67,6 +67,7 @@ private:
     void timerCallback() override;
     void updateTransport();
     void updatePlayhead(OutputClock::Position position);
+    void startDisplay();
     void displayFrame(double seconds);
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);

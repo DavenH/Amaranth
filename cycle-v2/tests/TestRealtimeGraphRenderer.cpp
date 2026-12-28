@@ -36,16 +36,21 @@ using namespace juce;
 
 namespace {
 
-NodeGraph legatoGraph(bool volumeEnvelope = false) {
+NodeGraph audibleDemoGraph() {
     NodeGraph graph = NodeGraph::createDemoGraph();
-    auto mesh = TrimeshMeshFactory::createDefaultMesh("LegatoWaveform");
     const auto* source = graph.findNode("waveMesh");
     REQUIRE(source != nullptr);
     REQUIRE(source->model != nullptr);
+    const auto revision = source->model->revision();
     REQUIRE(GraphNodeStateEditor().replaceNodeModel(
-            graph, "waveMesh", source->model->revision(),
-            TrimeshNodeModelState::copyOf(*mesh, source->model->revision() + 1)).succeeded());
-    mesh->destroy();
+            graph, source->id, revision,
+            TrimeshNodeModelState::takeOwnership(
+                    TrimeshMeshFactory::createDefaultMesh("DemoWaveform"), revision + 1)).succeeded());
+    return graph;
+}
+
+NodeGraph legatoGraph(bool volumeEnvelope = false) {
+    NodeGraph graph = audibleDemoGraph();
     if (!volumeEnvelope) {
         graph.removeNode("env");
         graph.removeNode("multiply");
@@ -105,14 +110,7 @@ const GainNodeConfiguration& gainConfiguration(const GraphExecutionPlan& plan) {
 
 std::vector<float> renderOutputGain(float gainUnitValue, float& compiledGain,
         bool explicitUnity = false) {
-    NodeGraph graph = NodeGraph::createDemoGraph();
-    const auto* source = graph.findNode("waveMesh");
-    REQUIRE(source != nullptr);
-    auto mesh = TrimeshMeshFactory::createDefaultMesh("OutputGainWaveform");
-    REQUIRE(GraphNodeStateEditor().replaceNodeModel(
-            graph, source->id, source->model->revision(),
-            TrimeshNodeModelState::copyOf(*mesh, source->model->revision() + 1)).succeeded());
-    mesh->destroy();
+    NodeGraph graph = audibleDemoGraph();
     REQUIRE(GraphNodeStateEditor().setNodeParameter(
             graph,
             "out",
@@ -309,7 +307,7 @@ double lagCorrelation(const std::vector<float>& samples, size_t lag) {
 TEST_CASE("Realtime audio telemetry does not change rendered output",
         "[cycle-v2][audio-device][realtime][performance]") {
     const auto render = [](bool instrumented) {
-        const auto compiled = GraphCompiler().compile(NodeGraph::createDemoGraph());
+        const auto compiled = GraphCompiler().compile(audibleDemoGraph());
         REQUIRE(compiled.succeeded());
         AudioExecutionSpec spec;
         spec.maximumFrameCount = 256;
@@ -593,7 +591,7 @@ TEST_CASE("Realtime renderer supplies the mixed voice terminal through Global In
 TEST_CASE("Realtime graph renderer supplies the legacy volume-envelope clock",
         "[cycle-v2][audio-device][realtime][envelope][internal-rate][parity]") {
     const auto render = [](double volumeEnvelopeSampleRate) {
-        const auto compiled = GraphCompiler().compile(NodeGraph::createDemoGraph());
+        const auto compiled = GraphCompiler().compile(audibleDemoGraph());
         REQUIRE(compiled.succeeded());
 
         AudioExecutionSpec spec;

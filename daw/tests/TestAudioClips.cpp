@@ -189,6 +189,79 @@ struct SamplePack {
     ~SamplePack() { root.deleteRecursively(); }
 };
 
+TEST_CASE_METHOD(AudioFixture, "Browser cursor tracks audible frames and repaints only its strips", "[daw][browser][ui]") {
+    write(1, 44100);
+    SamplePack pack;
+    pack.populate(source.getFile());
+    SampleBrowser browser(session, pack.settings);
+    browser.setSize(1392, 400);
+    browser.setVisible(true);
+    AudioAsset::Ptr asset;
+    for (int i = 0; i < 200 && !asset; ++i) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+        browser.withPreview(pack.root.getChildFile("Bed.wav"), [&](AudioAsset::Ptr audio) { asset = audio; });
+    }
+    REQUIRE(asset);
+
+    struct Damage final : CachedComponentImage {
+        void paint(Graphics&) override {}
+        void releaseResources() override {}
+        bool invalidateAll() override {
+            full = true;
+            return false;
+        }
+        bool invalidate(const Rectangle<int>& area) override {
+            regions.add(area);
+            return false;
+        }
+        bool full = false;
+        RectangleList<int> regions;
+    };
+    auto* damage = new Damage();
+    browser.setCachedComponentImage(damage);
+    auto& cue = session.audition;
+    cue.start(asset->atRate(48000.), 48000., { 12000, 14400 });
+    AudioBuffer<float> output(2, 2400);
+    output.clear();
+    cue.mix(output, 48000., 10.);
+    REQUIRE(cue.position() == -1);
+    REQUIRE(cue.audibleSeconds(9.9) == 0.25);
+    browser.updateCursor(10.);
+    REQUIRE(browser.auditioning());
+    Image image(Image::RGB, browser.getWidth(), browser.getHeight(), true);
+    Graphics graphics(image);
+    browser.paint(graphics);
+
+    for (int frame = 1; frame <= 2; ++frame) {
+        damage->regions.clear();
+        damage->full = false;
+        const double now = 10. + frame / 60.;
+        browser.updateCursor(now);
+        REQUIRE_FALSE(damage->full);
+        REQUIRE(damage->regions.getNumRectangles() == 2);
+        for (auto strip : damage->regions) {
+            REQUIRE(strip.getWidth() <= 3);
+        }
+        const auto strips = damage->regions.getBounds();
+        const int y = strips.getY() + 5;
+        const int oldX = strips.getX() + 1;
+        const int newX = strips.getRight() - 2;
+        REQUIRE(image.getPixelAt(oldX, y) == fold.copper);
+        Graphics partial(image);
+        partial.reduceClipRegion(damage->regions);
+        browser.paint(partial);
+        REQUIRE(image.getPixelAt(oldX, y) == fold.insetBackground);
+        REQUIRE(image.getPixelAt(newX, y) == fold.copper);
+        REQUIRE(std::abs(cue.audibleSeconds(now) - (0.25 + frame / 60.)) < 1.e-9);
+    }
+    browser.updateCursor(10.05);
+    REQUIRE_FALSE(browser.auditioning());
+    cue.start(asset->atRate(48000.), 48000., { 0, 48000 });
+    REQUIRE(cue.audibleSeconds(11.) == 0.);
+    browser.stop();
+    REQUIRE(cue.audibleSeconds(11.) == -1.);
+}
+
 static void waitForIndex(SampleLibrary& library) {
     for (int i = 0; i < 200 && !library.publish(); ++i) {
         Thread::sleep(5);

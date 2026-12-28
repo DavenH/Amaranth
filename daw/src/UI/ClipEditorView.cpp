@@ -7,7 +7,7 @@ namespace Daw {
 using namespace juce;
 
 static String pitchName(int note) {
-    return MidiMessage::getMidiNoteName(note, true, true, 4);
+    return MidiMessage::getMidiNoteName(note, true, true, 3);
 }
 
 ClipEditor::Keys::Keys(ClipEditor& parent) :
@@ -17,8 +17,7 @@ ClipEditor::Keys::Keys(ClipEditor& parent) :
     setWantsKeyboardFocus(true);
     setAvailableRange(0, 127);
     setScrollButtonsVisible(false);
-    setBlackNoteLengthProportion(0.61f);
-    setBlackNoteWidthProportion(0.66f);
+    setBlackNoteWidthProportion(Amaranth::VectorKeyPainter::accidentalWidth);
     setMouseCursor(MouseCursor::PointingHandCursor);
 }
 
@@ -54,33 +53,15 @@ void ClipEditor::Keys::drawKeyboardBackground(Graphics& g, Rectangle<float> area
 }
 
 void ClipEditor::Keys::drawWhiteKey(int note, Graphics& g, Rectangle<float> area) {
-    drawKey(note, g, area, false);
+    drawKey(note, g, area);
 }
 
 void ClipEditor::Keys::drawBlackKey(int note, Graphics& g, Rectangle<float> area) {
-    drawKey(note, g, area, true);
+    drawKey(note, g, area);
 }
 
-void ClipEditor::Keys::drawKey(int note, Graphics& g, Rectangle<float> area, bool black) {
-    const auto& p = editor.palette;
-    const bool active = note == editor.root;
-    const auto ivory = p.mesa ? Colour(0xfffff4dd) : Colour(0xffcfdae0);
-    const auto dark = p.mesa ? Colour(0xff40352e) : Colour(0xff17212c);
-    const Amaranth::VectorKeyPalette colours { ivory.darker(0.12f), ivory, dark.brighter(0.14f), dark,
-            p.copper.brighter(0.24f), p.copper, p.periwinkle, p.periwinkle };
-    Amaranth::paintVectorKey(g, area, colours, black, active, note == hover);
-    if (active) {
-        g.setColour(p.inkOn(p.copper));
-        g.fillEllipse(area.getCentreX() - 2.f, area.getBottom() - 10.f, 4.f, 4.f);
-    } else if (note % 12 == 0 && note != 0) {
-        g.setColour(dark);
-        if (area.getWidth() < 13.f) {
-            g.fillEllipse(area.getCentreX() - 1.5f, area.getBottom() - 9.f, 3.f, 3.f);
-        } else {
-            g.setFont(FontOptions(10.f, Font::bold));
-            g.drawText(pitchName(note), area.removeFromBottom(17.f), Justification::centred);
-        }
-    }
+void ClipEditor::Keys::drawKey(int note, Graphics& g, Rectangle<float> area) {
+    painter.paint(g, area, editor.palette.rollKeys, note, { false, note == hover, note == editor.root });
 }
 
 void ClipEditor::Gain::paint(Graphics& g) {

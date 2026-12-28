@@ -407,6 +407,7 @@ void Workspace::toggleSamples() {
     if (!browser) {
         browser = std::make_unique<SampleBrowser>(session, recentFile.withFileExtension("samples"));
         browser->setTheme(palette);
+        browser->auditionStarted = [this] { startDisplay(); };
         browser->close = [this] { toggleSamples(); };
         browser->insert = [this](const File& file, Range<int> range) { audioDrop(file, 0, 0, range); };
         addChildComponent(*browser);
@@ -655,14 +656,19 @@ void Workspace::updateTransport() {
     auto& audio = session.audio();
     const bool playing = audio.playing;
     play.show(session.playRequested() ? Icon::Pause : Icon::Play);
-    if (playing && display.isEmpty()) {
-        display = VBlankAttachment(this, [this](double seconds) { displayFrame(seconds); });
-    } else if (!playing && !display.isEmpty()) {
+    const bool auditioning = browser && browser->auditioning();
+    if (playing || auditioning) {
+        startDisplay();
+    } else if (!display.isEmpty()) {
         display = {};
         lastDisplayTime = 0.;
     }
     // Keep detached editors and displays without frame callbacks up to date.
-    if (!playing || Time::getMillisecondCounter() - lastFrameMs > 80) {
+    const bool missingFrames = Time::getMillisecondCounter() - lastFrameMs > 80;
+    if (auditioning && missingFrames) {
+        browser->updateCursor(session.displayTime());
+    }
+    if (!playing || missingFrames) {
         updatePlayhead(session.audiblePosition());
     }
     if (!recorder.preview().empty()) {
@@ -674,17 +680,24 @@ void Workspace::updateTransport() {
     updateMixer();
 }
 
-void Workspace::displayFrame(double seconds) {
-    auto& audio = session.audio();
-    if (!audio.playing) {
-        return;
+void Workspace::startDisplay() {
+    if (display.isEmpty()) {
+        display = VBlankAttachment(this, [this](double seconds) { displayFrame(seconds); });
     }
+}
+
+void Workspace::displayFrame(double seconds) {
     if (seconds > lastDisplayTime && seconds - lastDisplayTime < 1. / 96.) {
         return;
     }
     lastDisplayTime = seconds;
     lastFrameMs = Time::getMillisecondCounter();
-    updatePlayhead(session.audiblePosition(seconds));
+    if (session.audio().playing) {
+        updatePlayhead(session.audiblePosition(seconds));
+    }
+    if (browser && browser->auditioning()) {
+        browser->updateCursor(session.displayTime(seconds));
+    }
 }
 
 void Workspace::updatePlayhead(OutputClock::Position position) {

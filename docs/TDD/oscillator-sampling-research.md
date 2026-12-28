@@ -1,7 +1,9 @@
 # Cycle oscillator sampling and spectral frames
 
-Research only, deferred from the effects work. Measured on Apple M3 Pro
-in Release at `fe83f1c6`. No production settings or signal paths changed.
+These experiments leave production settings and signal paths unchanged.
+Measurements used a Release build on an Apple M3 Pro with the oscillator
+and decimator code from the [shared oversampler change](https://github.com/DavenH/Amaranth/pull/242).
+The proposed FFT and curve experiments remain separate from the effects work.
 
 ## What the sampling choice changes
 
@@ -126,7 +128,7 @@ of its sound.
 ## What happens to the tail?
 
 The FFT itself has no streaming filter tail. For a time-derived spectral
-frame, SynthFilterVoice::calcCycle resets [FirDecimator](../../lib/src/Algo/FirDecimator.cpp)
+frame, SynthFilterVoice::calcCycle resets [FirDecimator](https://github.com/DavenH/Amaranth/blob/feb5afe287f95903f6f78f51881d3095a0bd333a/lib/src/Algo/FirDecimator.cpp)
 per channel, filters one cycle and calls sampleDown with wrapTail enabled.
 A zero-input flush adds the resulting samples back at the beginning of
 that same frame. The next frame starts fresh. The implementation adds at
@@ -172,8 +174,9 @@ converts only the retained bins. The two larger transforms agreed within
 Three runs with rotating order, three warmup batches and nine timed
 batches of 1,024 frames per variant. Report the median of run medians.
 Short frames varied most. No mesh updates, allocation, inverse transforms
-or host scheduling were timed. Whole-synth performance remains unmeasured. The baseline still computes every FIR output before
-decimating. Compare with direct decimation before choosing a design.
+or host scheduling were timed. Whole-synth performance remains unmeasured.
+The baseline still computes every FIR output before decimating.
+Compare with direct decimation before choosing a design.
 
 ## Streaming decimation control
 

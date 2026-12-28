@@ -2,6 +2,8 @@
 
 #include <Curve/Rasterization/Rasterizer/EnvRasterizer.h>
 
+#include "VoiceEnvelopeInputs.h"
+
 class EnvRenderContext
 {
 public:
@@ -18,6 +20,7 @@ public:
     float scratchTime;
 
     EnvRasterizer rast;
+    VoiceEnvelopeInputs noteInputs;
 };
 
 struct EnvRastGroup

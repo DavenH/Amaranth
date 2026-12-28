@@ -1,27 +1,19 @@
-#include <UI/GrainWash.h>
-
 #include "UI/PerformanceKeyboard.h"
-
-#include "UI/CanvasChromePalette.h"
 
 namespace CycleV2 {
 
 PerformanceKeyboard::PerformanceKeyboard(
         MidiKeyboardState& state,
         MidiEventSink& sink) :
-        AmaranthMidiKeyboard(state, MidiKeyboardComponent::horizontalKeyboard)
+        AmaranthMidiKeyboard(state, MidiKeyboardComponent::horizontalKeyboard,
+                Amaranth::VectorKeyPalette::Silver)
     ,   keyboardState(state)
     ,   eventSink(sink)
     ,   stateListener(*this) {
-    keyTexture = Amaranth::makeGrainWash();
     setName("PerformanceKeyboard");
     setWantsKeyboardFocus(false);
     setMouseClickGrabsKeyboardFocus(false);
     setScrollButtonsVisible(false);
-    setUseVectorKeys(true);
-    // The JUCE backing remains visible through antialiased key edges and corners.
-    setColour(MidiKeyboardComponent::whiteNoteColourId, CanvasChromePalette::restingControlSurface);
-    setVectorKeyPalette(Amaranth::performanceKeys);
     setMidiChannel(1);
     setVelocity(1.f, true);
     setAvailableRange(rangeStart, rangeStart + visibleSemitones);
@@ -123,54 +115,6 @@ void PerformanceKeyboard::resized() {
     }
     setKeyWidth((float) getWidth() / (float) whiteKeyCount);
     AmaranthMidiKeyboard::resized();
-}
-
-void PerformanceKeyboard::drawWhiteNote(
-        int midiNoteNumber,
-        Graphics& graphics,
-        Rectangle<float> area,
-        bool isDown,
-        bool isOver,
-        Colour lineColour,
-        Colour textColour) {
-    AmaranthMidiKeyboard::drawWhiteNote(
-            midiNoteNumber,
-            graphics,
-            area,
-            isDown,
-            isOver,
-            lineColour,
-            textColour);
-
-    paintKeyTexture(graphics, area, midiNoteNumber, false);
-    const String label = noteLabel(midiNoteNumber);
-    if (label.isEmpty()) {
-        return;
-    }
-    const float labelHeight = jlimit(10.f, 14.f, area.getHeight() * 0.2f);
-    const Rectangle<float> labelBounds = area
-            .removeFromBottom(labelHeight + 3.f)
-            .reduced(2.f, 0.f);
-    graphics.setColour(Colours::white.withAlpha(isDown ? 0.92f : 0.72f));
-    graphics.setFont(FontOptions(labelHeight * 0.72f, Font::plain));
-    graphics.drawText(label, labelBounds, Justification::centred, false);
-}
-
-void PerformanceKeyboard::drawBlackNote(int note, Graphics& graphics, Rectangle<float> area,
-        bool down, bool over, Colour fill) {
-    AmaranthMidiKeyboard::drawBlackNote(note, graphics, area, down, over, fill);
-    paintKeyTexture(graphics, area, note, true);
-}
-
-void PerformanceKeyboard::paintKeyTexture(Graphics& graphics, Rectangle<float> area, int note, bool black) {
-    Graphics::ScopedSaveState save(graphics);
-    const auto interior = area.reduced(1.5f);
-    graphics.reduceClipRegion(interior.toNearestInt());
-    graphics.setOpacity(black ? 0.35f : 0.7f);
-    const int width = jlimit(1, 128, roundToInt(area.getWidth()));
-    const int offset = (note * 97) % (keyTexture.getWidth() - width);
-    graphics.drawImage(keyTexture, interior.getX(), interior.getY(), interior.getWidth(), interior.getHeight(),
-            offset, 0, width, keyTexture.getHeight());
 }
 
 bool PerformanceKeyboard::mouseDownOnKey(

@@ -71,6 +71,7 @@ void ClipEditor::bind(Tree target, const Theme& theme, Colour colour) {
     }
     if (changed || palette.mesa != theme.mesa) {
         palette = theme;
+        keys.setBlackNoteLengthProportion(Amaranth::VectorKeyPainter::accidentalLength(palette.rollKeys));
         listen.setColour(TextButton::buttonColourId, palette.rulerSurface);
         listen.setColour(TextButton::textColourOffId, palette.copper);
         for (auto* field : { &start, &end, &level }) {
