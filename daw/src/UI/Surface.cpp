@@ -106,6 +106,20 @@ Colour Theme::inkOn(Colour fill) const {
     return darkInk == mesa ? text : surface;
 }
 
+void Workspace::PitchSlider::paint(Graphics& g) {
+    const auto y = getHeight() * 0.5f;
+    const auto zero = getPositionOfValue(0.);
+    const auto x = getPositionOfValue(getValue());
+    g.setColour(palette.border);
+    g.fillRect(getPositionOfValue(getMinimum()), y - 1.5f,
+            getPositionOfValue(getMaximum()) - getPositionOfValue(getMinimum()), 3.f);
+    g.setColour(palette.strongBorder);
+    g.fillRect(zero - 0.5f, y - 6.f, 1.f, 12.f);
+    g.setColour(palette.copper);
+    g.fillRect(jmin(x, zero), y - 1.5f, std::abs(x - zero), 3.f);
+    paintFaderThumb(g, { x, y }, FaderAxis::Horizontal, palette, isMouseOverOrDragging() ? palette.copper : palette.text);
+}
+
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
     session.setEditorTheme(light);
@@ -122,6 +136,9 @@ void Workspace::applyTheme(bool light) {
     style.setColour(PopupMenu::headerTextColourId, palette.copper);
     style.setColour(PopupMenu::highlightedBackgroundColourId, palette.areaSelection);
     style.setColour(PopupMenu::highlightedTextColourId, palette.text);
+    pitchSlider.setColour(Slider::textBoxTextColourId, palette.text);
+    pitchSlider.setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
+    pitchSlider.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
     tempo.setColour(TextEditor::textColourId, palette.text);
     tempo.setColour(TextEditor::backgroundColourId, palette.insetBackground);
     tempo.setColour(TextEditor::focusedOutlineColourId, palette.copper);

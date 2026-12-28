@@ -23,6 +23,38 @@ void Workspace::simple(const String& op) {
     send(object({ { "type", op } }));
 }
 
+void Workspace::configurePitch() {
+    addAndMakeVisible(pitchSlider);
+    pitchSlider.setName("Global pitch");
+    pitchSlider.setSliderStyle(Slider::LinearHorizontal);
+    pitchSlider.setRange(-pitchOffsetLimit, pitchOffsetLimit, 1.);
+    pitchSlider.setTextBoxStyle(Slider::TextBoxLeft, true, 64, 24);
+    pitchSlider.textFromValueFunction = [](double value) {
+        return String("Pitch ") + (value > 0 ? "+" : "") + String((int) value);
+    };
+    pitchSlider.setDoubleClickReturnValue(true, 0.);
+    pitchSlider.setScrollWheelEnabled(false);
+    pitchSlider.setMouseClickGrabsKeyboardFocus(false);
+    pitchSlider.setTooltip("Transpose melodic MIDI in semitones\tDouble-click to reset");
+    pitchSlider.onValueChange = [this] {
+        if (pitchSlider.getThumbBeingDragged() >= 0) {
+            session.audio().previewPitch((int) pitchSlider.getValue());
+        } else {
+            commitPitch();
+        }
+    };
+    pitchSlider.onDragEnd = [this] { commitPitch(); };
+}
+
+void Workspace::commitPitch() {
+    const int value = (int) pitchSlider.getValue();
+    const int saved = session.project().getProperty("pitchOffset", 0);
+    if (value != saved && !send(object({ { "type", "setPitchOffset" }, { "pitchOffset", value } })).isObject()) {
+        session.audio().previewPitch(saved);
+        pitchSlider.setValue(saved, dontSendNotification);
+    }
+}
+
 void Workspace::togglePlay() {
     simple(session.playRequested() ? "stop" : "play");
 }

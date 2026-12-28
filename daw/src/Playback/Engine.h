@@ -31,6 +31,7 @@ public:
     void refreshLatency();
     bool lowLatency() const { return monitoring; }
     int skippedEffects() const { return skipped; }
+    void previewPitch(int semitones) { pitchOffset.store(semitones); }
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
@@ -71,6 +72,7 @@ private:
     int block;
     const bool offline;
     Timeline clock;
+    std::atomic<int> pitchOffset { 0 };
     juce::SpinLock lock;
     double bpm = 120;
     juce::int64 loopStart = 0;

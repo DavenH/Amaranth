@@ -67,3 +67,19 @@ clip boundary, seeks and touch release. Audio tests cover save, undo and
 reload. Mix-only changes refresh Level without rebuilding note schedules
 or decoded audio. Arrangement and Workspace retain their existing geometry
 and routing responsibilities. The new prompt workflow lives in Actions.
+
+## Global pitch
+
+Keep the signed semitone offset on the project, defaulting to zero. The
+header previews whole semitones through Engine and commits one undoable
+setPitchOffset per drag. Apply the offset at SequenceNode output for
+melodic notes, including chase and audition. Preserve clip data, CC values,
+kit mappings and audio clips. Reuse the same clock and note path for export.
+Check sustained notes, seeks, MIDI limits, undo, save and the smallest window.
+
+Verified a two-step live drag and one undo at 980 px, double-click reset,
+archive recall, held notes on a controller-blind instrument, Steps exclusion,
+audition and offline playback. Only committed pitch changes invalidate
+melodic channel and master history. Initial graph loading preserves the
+existing waveform revision. Workspace routes the header control, Surface
+paints the shared fader thumb and Actions commits the project edit.

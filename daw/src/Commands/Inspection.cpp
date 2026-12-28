@@ -13,7 +13,7 @@ var Session::inspect(const var& command) {
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
-                "setNotes editNotes setCCLane editCCPoints inspectCCLane setTempo setLoop play stop seek audition "
+                "setNotes editNotes setCCLane editCCPoints inspectCCLane setPitchOffset setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
     }
     if (op == "listPlugins") {

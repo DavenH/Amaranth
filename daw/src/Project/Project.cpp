@@ -17,7 +17,7 @@ var object(std::initializer_list<std::pair<Identifier, var>> fields) {
 }
 
 Tree newProject() {
-    Tree root("project", { { "name", "Untitled" }, { "tempo", 120.0 }, { "version", 1 },
+    Tree root("project", { { "name", "Untitled" }, { "tempo", 120.0 }, { "pitchOffset", 0 }, { "version", 1 },
             { "loop", false }, { "loopStart", 0.0 }, { "loopEnd", 16.0 } });
     root.appendChild(Tree("master", { { "id", "master" }, { "name", "Master" } }), nullptr);
     return root;
@@ -208,6 +208,9 @@ static bool validEvents(Tree clip, bool notes) {
 }
 
 static Result validateHeader(Tree project) {
+    if (!number(project.getProperty("pitchOffset", 0), -pitchOffsetLimit, pitchOffsetLimit, true)) {
+        return Result::fail("Invalid semitone offset");
+    }
     if (!project.hasType("project") || (int) project["version"] != 1
             || !number(project["tempo"], 20, 300) || !find(project, "master").hasType("master")
             || !number(project["loopStart"], 0, 1000000) || !number(project["loopEnd"], 0, 1000000)
@@ -389,6 +392,7 @@ void ProjectChanges::valueTreeChildRemoved(Tree& parent, Tree& child, int) {
 void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key) {
     if (node == project) {
         tempo |= key == Identifier("tempo");
+        pitch |= key == Identifier("pitchOffset");
     } else if (node.hasType("clip")) {
         if (key == Identifier("patternId")) {
             return;

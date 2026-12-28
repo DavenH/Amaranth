@@ -73,6 +73,8 @@ private:
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
     void simple(const juce::String& op);
+    void configurePitch();
+    void commitPitch();
     void togglePlay();
     void toggleLoop();
     void loopClip(Tree clip);
@@ -358,9 +360,16 @@ private:
             expand { Icon::Mixer }, focus { Icon::Expand },
             zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
             rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
+    struct PitchSlider final : juce::Slider {
+        explicit PitchSlider(const Theme& theme) : palette(theme) {}
+        void paint(juce::Graphics&) override;
+        const Theme& palette;
+    };
+    PitchSlider pitchSlider { palette };
     juce::TextEditor tempo { "Tempo" };
     juce::String displayedTempo;
     static constexpr int header = 44;
+    static constexpr int clockWidth = 262;
     static constexpr int trackInfoWidth = 164;
     static constexpr int ruler = 30;
     static constexpr int compactHeaderWidth = 360;

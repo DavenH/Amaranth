@@ -43,7 +43,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
-- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, MIDI chase, WAV export, timing and VST3 tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, global MIDI transposition, note chase, WAV export, timing and VST3 tests.
 
 ## Stereo Effects
 

@@ -33,9 +33,10 @@ public:
             for (int i = 0; i < block.getNumSamples(); ++i) {
                 while (it != midi.end() && (*it).samplePosition == i) {
                     auto event = (*it).getMessage();
-                    if (event.isAllNotesOff()) {
+                    if (event.isAllNotesOff() && !ignoreAllNotesOff) {
                         held = 0;
                     } else if (event.isNoteOn()) {
+                        lastNote = event.getNoteNumber();
                         ++starts;
                         ++held;
                     } else if (event.isNoteOff() && held > 0) {
@@ -68,6 +69,8 @@ public:
         }
     }
 
+    bool ignoreAllNotesOff = false;
+    int lastNote = -1;
     int starts = 0;
 
     void fillInPluginDescription(PluginDescription& desc) const override { desc = description; }
@@ -948,6 +951,103 @@ TEST_CASE_METHOD(Fixture, "Batches roll back on overlap and undo partial edits t
     REQUIRE(snapshot() == original);
     run(session, object({ { "type", "redo" } }));
     REQUIRE((double) locate(session.project(), "b")["offset"] == 2.);
+}
+
+TEST_CASE_METHOD(Fixture, "Global pitch follows held and auditioned notes without remapping Steps", "[daw][pitch]") {
+    auto melody = track("keys", { note(0., 2.) });
+    auto drums = track("drums", { note(0., 2.) });
+    drums.setProperty("steps", true, nullptr);
+    project.setProperty("pitchOffset", 7, nullptr);
+    for (bool offline : { false, true }) {
+        load(48000, 128, offline);
+        auto* keys = dynamic_cast<Probe*>(engine->plugin(melody.getChildWithName("instrument")["id"]));
+        auto* kit = dynamic_cast<Probe*>(engine->plugin(drums.getChildWithName("instrument")["id"]));
+        REQUIRE(keys);
+        REQUIRE(kit);
+        REQUIRE(process(64).getSample(0, 0) == 2.f);
+        REQUIRE(keys->lastNote == 55);
+        REQUIRE(kit->lastNote == 48);
+        keys->ignoreAllNotesOff = true;
+        engine->previewPitch(-5);
+        REQUIRE(process(64).getSample(0, 0) == 2.f);
+        REQUIRE(keys->lastNote == 43);
+        REQUIRE(kit->starts == 1);
+        keys->ignoreAllNotesOff = false;
+        engine->seek(2. - 32. / 24000., true);
+        const auto release = process(64);
+        REQUIRE(release.getSample(0, 31) == 2.f);
+        REQUIRE(release.getSample(0, 32) == 0.f);
+        engine->seek(0., false);
+        engine->audition("keys", 2);
+        REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
+        engine->audition("keys", 60);
+        REQUIRE(process(64).getSample(0, 0) == 1.f);
+        REQUIRE(keys->lastNote == 55);
+        engine->audition("keys", -1);
+        REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
+    }
+}
+
+TEST_CASE_METHOD(Fixture, "Pitch slider previews a drag and saves a single undoable offset", "[daw][ui][pitch]") {
+    Session session(catalog);
+    TemporaryFile recent(".txt"), file(".amr");
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "synth" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    Workspace window(session, recent.getFile());
+    window.setSize(980, 660);
+    auto* slider = findControl<Slider>(window, "Global pitch");
+    REQUIRE(slider);
+    REQUIRE(slider->getY() < 44);
+    for (auto* child : window.getChildren()) {
+        if (child != slider && child->isVisible()) {
+            REQUIRE_FALSE(slider->getBounds().intersects(child->getBounds()));
+        }
+    }
+    auto& live = session.audio();
+    auto* synth = dynamic_cast<Probe*>(live.plugin("synth"));
+    REQUIRE(synth);
+    live.seek(0., true);
+    AudioBuffer<float> audio(2, 64);
+    live.process(audio);
+    const auto revision = session.revision();
+    const auto channel = live.channelRevision("a");
+    const auto master = live.channelRevision("master");
+    const auto now = Time::getCurrentTime();
+    Point<float> origin(slider->getPositionOfValue(0.), 14.f);
+    MouseEvent down(Desktop::getInstance().getMainMouseSource(), origin, ModifierKeys::leftButtonModifier,
+            1.f, 0.f, 0.f, 0.f, 0.f, slider, slider, now, origin, now, 1, false);
+    slider->mouseDown(down);
+    for (int value : { 3, 7 }) {
+        slider->mouseDrag(down.withNewPosition(Point<float>(slider->getPositionOfValue(value), 14.f)));
+        live.process(audio);
+        REQUIRE(synth->lastNote == 48 + value);
+        REQUIRE(session.revision() == revision);
+    }
+    slider->mouseUp(down);
+    REQUIRE(session.revision() == revision + 1);
+    REQUIRE(live.channelRevision("a") > channel);
+    REQUIRE(live.channelRevision("master") > master);
+    REQUIRE((int) session.project()["pitchOffset"] == 7);
+    REQUIRE((int) locate(session.project(), "riff")["notes"][0]["pitch"] == 48);
+    run(session, object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    Tree saved;
+    REQUIRE(readProject(file.getFile(), saved).wasOk());
+    REQUIRE((int) saved["pitchOffset"] == 7);
+    run(session, object({ { "type", "undo" } }));
+    live.process(audio);
+    REQUIRE(synth->lastNote == 48);
+    run(session, object({ { "type", "redo" } }));
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    REQUIRE(slider->getValue() == 7.);
+    slider->mouseDoubleClick(down);
+    REQUIRE((int) session.project()["pitchOffset"] == 0);
+    for (double invalid : { 0.5, 13., -13. }) {
+        REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setPitchOffset" }, { "pitchOffset", invalid } }))["ok"]);
+    }
 }
 
 TEST_CASE_METHOD(Fixture, "Editing and history leave unrelated sustained voices alone", "[daw]") {

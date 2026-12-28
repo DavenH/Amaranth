@@ -126,6 +126,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
             roll->grabKeyboardFocus();
         }
     };
+    configurePitch();
     addAndMakeVisible(tempo);
     tempo.setFont(FontOptions(15.f));
     tempo.setJustification(Justification::centredRight);
@@ -326,6 +327,10 @@ void Workspace::handleAsyncUpdate() {
         roll->setSnapEnabled(snap.getToggleState());
     }
     updateProjectTitle();
+    if (pitchSlider.getThumbBeingDragged() < 0) {
+        pitchSlider.setValue(root.getProperty("pitchOffset", 0), dontSendNotification);
+    }
+    pitchSlider.setEnabled(!session.busy());
     const String value(bpm, bpm == (int) bpm ? 0 : 1);
     if (displayedTempo != value) {
         displayedTempo = value;
@@ -524,11 +529,16 @@ void Workspace::resized() {
     render.setBounds(top.removeFromRight(78));
     agent.setBounds(top.removeFromRight(112).reduced(3, 0));
     auto centre = top.withSizeKeepingCentre(390, 28);
+    constexpr int pitchStart = 4 * 34 - 2 + 10 + clockWidth + 8;
+    constexpr int minimumPitchWidth = 148;
+    centre.setX(jmin(centre.getX(), top.getRight() - pitchStart - minimumPitchWidth));
+    const int pitchLeft = centre.getX() + pitchStart;
     for (auto* control : { &home, &play, &stop, &loop }) {
         control->setBounds(centre.removeFromLeft(34).reduced(2, 0));
     }
     centre.removeFromLeft(146);
     tempo.setBounds(centre.removeFromLeft(52));
+    pitchSlider.setBounds(pitchLeft, top.getY(), jmin(190, top.getRight() - pitchLeft), top.getHeight());
     const bool singleKit = rows.size() == 1 && (bool) rows.front().track["steps"] && splitRatio == defaultSplit;
     const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
@@ -617,7 +627,7 @@ void Workspace::paint(Graphics& g) {
         const int steps = (int) (displayPosition.beat * 4);
         const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
         g.setColour(palette.insetBackground);
-        g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
+        g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, (float) clockWidth, 32.f, 4.f);
         g.setColour(palette.text);
         g.setFont(FontOptions(Font::getDefaultMonospacedFontName(), 17.f, Font::bold));
         g.drawText(time, loop.getRight() + 14, 0, 130, header, Justification::centred);

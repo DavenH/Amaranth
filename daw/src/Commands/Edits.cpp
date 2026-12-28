@@ -317,6 +317,10 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         root.setProperty("name", cmd["name"], &undo);
         return Result::ok();
     }
+    if (op == "setPitchOffset") {
+        root.setProperty("pitchOffset", cmd["pitchOffset"], &undo);
+        return Result::ok();
+    }
     if (op == "setTempo") {
         root.setProperty("tempo", cmd["tempo"], &undo);
         const double tempo = cmd["tempo"];

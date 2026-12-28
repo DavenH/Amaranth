@@ -207,6 +207,13 @@ resize the loop. Hold Option for fine timing or press Escape to cancel.
 Right-click a clip and choose **Loop clip** to replace the current loop.
 Press **L** to switch looping off or loop the selected clip.
 
+Drag **Pitch** in the top bar to transpose MIDI instruments by up to 12
+semitones in either direction. Double-click to reset. The offset applies to
+audition, playback and exports, leaving the original notes, Steps tracks,
+Studio Kit and audio clips unchanged. Notes outside the MIDI range are silent.
+The project stores the offset. Scripts can use `setPitchOffset` with an
+integer `pitchOffset` from −12 to +12.
+
 Click the outlined + after the last clip in a
 MIDI or automation lane to append four bars. Double-click elsewhere in an
 empty part of a lane to create a clip there. Drag clip edges to trim or drag the title to move.

@@ -29,6 +29,7 @@ inline constexpr int trackVolume = 128;
 inline constexpr int trackPan = 129;
 inline bool isMixLane(int lane) { return lane == trackVolume || lane == trackPan; }
 
+inline constexpr int pitchOffsetLimit = 12;
 inline constexpr int effectSlotCount = 5;
 std::vector<Tree> effectSlots(Tree track);
 void reorderEffects(juce::Span<Tree> slots, int source, int target);
@@ -62,6 +63,7 @@ public:
 
     std::map<juce::String, Track> tracks;
     bool tempo = false;
+    bool pitch = false;
     bool solo = false;
 
 private:

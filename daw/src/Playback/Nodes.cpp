@@ -317,13 +317,34 @@ void SequenceNode::monitor(int controller, int value, int second, int otherValue
     touch.store(nextTouch);
 }
 
-void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live) {
+void SequenceNode::emit(MidiBuffer& midi, MidiMessage message, int offset) const {
+    if (message.isNoteOnOrOff()) {
+        const int pitch = message.getNoteNumber() + semitones;
+        if (!isPositiveAndBelow(pitch, 128)) {
+            return;
+        }
+        message.setNoteNumber(pitch);
+    }
+    midi.addEvent(message, offset);
+}
+
+void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live, int offset) {
+    next = 0;
+    const auto state = schedule.before(clock.sample, next);
+    if (offset != semitones) {
+        // VST3 instruments may have no mapping for All Notes Off.
+        for (int i = 0; i < 128; ++i) {
+            if (i == preview || (clock.playing && state.notes[i] > 0)) {
+                emit(midi, MidiMessage::noteOff(channel, i), 0);
+            }
+        }
+        semitones = offset;
+    }
     if (restart) {
         midi.addEvent(MidiMessage::controllerEvent(channel, 64, 0), 0);
         midi.addEvent(MidiMessage::allNotesOff(channel), 0);
+        preview = -1;
     }
-    next = 0;
-    const auto state = schedule.before(clock.sample, next);
     for (const auto& previous : lastTouch) {
         if (previous.cc >= 0 && previous.cc != live[0].cc && previous.cc != live[1].cc) {
             const int saved = state.controls[previous.cc];
@@ -344,7 +365,7 @@ void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live) {
     if (restart) {
         for (int i = 0; i < 128; ++i) {
             if (state.notes[i] > 0) {
-                midi.addEvent(MidiMessage::noteOn(channel, i, state.notes[i]), 0);
+                emit(midi, MidiMessage::noteOn(channel, i, state.notes[i]), 0);
             }
         }
     }
@@ -354,13 +375,15 @@ void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     midi.clear();
     const auto live = touch.load();
     const bool released = lastTouch[0].cc >= 0 && (live[0].cc != lastTouch[0].cc || live[1].cc != lastTouch[1].cc);
-    if (clock.reset || changed || released) {
-        chase(midi, clock.reset || resetNotes, live);
+    const int offset = followsPitch.load() ? clock.pitchOffset : 0;
+    const bool restart = clock.reset || resetNotes || offset != semitones;
+    if (restart || changed || released) {
+        chase(midi, restart, live, offset);
         changed = resetNotes = false;
     }
     for (size_t i = 0; i < live.size(); ++i) {
         const auto axis = live[i];
-        if (axis.cc >= 0 && (clock.reset || axis.cc != lastTouch[i].cc || axis.value != lastTouch[i].value)) {
+        if (axis.cc >= 0 && (restart || axis.cc != lastTouch[i].cc || axis.value != lastTouch[i].value)) {
             midi.addEvent(MidiMessage::controllerEvent(channel, axis.cc, axis.value), 0);
         }
     }
@@ -368,10 +391,10 @@ void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     const int key = audition.load();
     if (preview != key) {
         if (preview >= 0) {
-            midi.addEvent(MidiMessage::noteOff(channel, preview), 0);
+            emit(midi, MidiMessage::noteOff(channel, preview), 0);
         }
         if (key >= 0) {
-            midi.addEvent(MidiMessage::noteOn(channel, key, (uint8) 96), 0);
+            emit(midi, MidiMessage::noteOn(channel, key, (uint8) 96), 0);
         }
         preview = key;
     }
@@ -380,7 +403,7 @@ void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
         const auto& event = events[next++];
         if (!event.message.isController() || (event.message.getControllerNumber() != live[0].cc
                 && event.message.getControllerNumber() != live[1].cc)) {
-            midi.addEvent(event.message, (int) (event.at - clock.sample));
+            emit(midi, event.message, (int) (event.at - clock.sample));
         }
     }
 }

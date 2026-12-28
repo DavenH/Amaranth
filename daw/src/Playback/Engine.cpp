@@ -291,6 +291,16 @@ void Engine::monitor(const String& track, int controller, int value, int second,
 
 void Engine::refresh(Tree root, const ProjectChanges* changes) {
     const double tempo = root["tempo"];
+    if (!changes || changes->pitch) {
+        previewPitch(root.getProperty("pitchOffset", 0));
+    }
+    if (changes && changes->pitch) {
+        for (const auto& [id, source] : sources) {
+            if (source->followsPitch.load()) {
+                levels.at(id)->revision.advance();
+            }
+        }
+    }
     const bool solo = root.getChildWithProperty("solo", true).isValid();
     auto update = [&](const ProjectChanges::Track& change) {
         const auto track = change.node;
@@ -315,8 +325,15 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
                 errors.addIfNotAlreadyThere(AudioAsset::memoryError);
             }
         }
-        if (change.sequence && sources.count(id)) {
-            auto& source = *sources.at(id);
+        if (auto it = sources.find(id); it != sources.end()) {
+            auto& source = *it->second;
+            const bool melodic = !kits.count(id) && !(bool) track["steps"];
+            if (source.followsPitch.exchange(melodic) != melodic && changes && pitchOffset.load() != 0) {
+                levels.at(id)->revision.advance();
+            }
+            if (!change.sequence) {
+                return;
+            }
             SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate, offline ? nullptr : &source.clips));
             const SpinLock::ScopedLockType guard(lock);
             source.replace(prepared, change.controllersOnly);
@@ -387,6 +404,7 @@ Optional<AudioPlayHead::PositionInfo> Engine::getPosition() const {
 void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count) {
     AudioBuffer<float> segment(buffer.getArrayOfWritePointers(), 2, offset, count);
     clock.frames = count;
+    clock.pitchOffset = pitchOffset.load();
     midi.clear();
     graph.processBlock(segment, midi);
     clock.reset = false;

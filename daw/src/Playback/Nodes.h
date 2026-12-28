@@ -81,6 +81,7 @@ struct Timeline {
     bool playing {};
     bool reset {};
     juce::uint64 outputPass {};
+    int pitchOffset = 0;
 };
 
 class SequenceNode final : public InternalNode {
@@ -133,6 +134,7 @@ public:
     void replace(Schedule& prepared, bool controllersOnly);
     void monitor(int controller, int value, int second = -1, int otherValue = -1);
 
+    std::atomic<bool> followsPitch { true };
     std::atomic<int> audition { -1 };
 
 private:
@@ -143,7 +145,8 @@ private:
     using Pair = std::array<Touch, 2>;
     static_assert(std::atomic<Pair>::is_always_lock_free);
 
-    void chase(juce::MidiBuffer& midi, bool restart, const Pair& live);
+    void emit(juce::MidiBuffer& midi, juce::MidiMessage message, int offset) const;
+    void chase(juce::MidiBuffer& midi, bool restart, const Pair& live, int offset);
     Schedule schedule;
     bool changed = true;
     bool resetNotes = true;
@@ -153,6 +156,7 @@ private:
     const int channel;
     size_t next = 0;
     int preview = -1;
+    int semitones = 0;
 };
 
 }
