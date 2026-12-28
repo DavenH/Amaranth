@@ -178,15 +178,44 @@ and persistence through hosted save, reload and render.
 
 The shaper uses the positive half of Cycle's mirrored table. Bias and
 asymmetric drive precede lookup. A DC blocker follows downsampling.
-The modelled impulse is 128 samples at 48 kHz. File imports use up to
-16,384 mono samples at the source rate. A sample envelope replaces the
-raw contour for imports. Use the same Cycle prefilter for both. Reverb
+The initial drawn impulse is 128 samples at 48 kHz. File imports use up to
+16,384 mono samples at the source rate. An editable dB envelope applies to both kinds of impulse. Use the same Cycle prefilter for both. Reverb
 and Distortion exchange completed kernels through PreparedSlots.
 
 DistortionEditorTest exercises all ten programs, compares routing orders,
 checks the neutral signal at reported latency and verifies the editable
-curves, A/B recall and a portable preset with embedded audio. The eight
-named distortion sounds produced 0.129–0.150 RMS for a 0.145 RMS multitone.
+curves, A/B recall and a portable preset with embedded audio. Use a 0.145 RMS multitone to check the eight named distortion sounds.
 This is a reference-level comparison. Loudness depends on the source.
 Strata restored Tube Preamp on A and Guitar Cabinet on B. All ten programs
 rendered audible audio from the test ping through the full insert chain.
+
+### Impulse and toolbar revision
+
+Use Cycle's eight impulse lengths for both sources. The frequency response
+and highlighted filtered waveform must represent the same kernel as audio.
+Keep the original knots editable over the full impulse interval. Importing respects the selected length. Shorter settings trim the
+working copy, leaving all embedded samples available for later extension.
+
+Keep the 1020 px window and split the plots equally. Use two 46 px rows
+below, with pre-gain above offset and balance under the waveshaper, length
+and high-pass under the impulse and wet mix above output on the far right.
+Keep the shared 300 px drag and 10x fine adjustment. Length has seven
+intervals, around 43 px each, and supports sample entry and arrows.
+
+Use 30 × 28 toolbar targets around a 22 px canvas with 4 px horizontal and
+3 px vertical margins. Use the 48-unit Cycle 2 symbols for the S curve and
+decaying impulse. Show processing order spatially around opposing arrows.
+Use a level gauge with a spark for automatic trim, a folder for import and
+a return arrow for reset. Keep ink within about 4–44 units, with a warm
+active underline. Use mirrored 6 × 10 chevrons centered on adjoining
+26 × 24 targets. Keep the preset name flat and A/B as a two-way selector.
+
+Cycle's AutoModeller fits just the active sample window on explicit request.
+Bound candidate points before nonlinear fitting. Separate the legacy
+interactor adapter so the plugin links the same engine without Cycle UI.
+Save both source audio and edits. Raw playback bypasses curve rasterization.
+Apply the shared log envelope after normalizing the filtered IR to keep
+gain edits absolute. Reverb and Distortion share GainEditor for insertion,
+anchor drag, segment bend and sharpness. Reuse the EQ's logarithmic grid
+in the response plot. Verify the first-N boundary, midpoint attenuation,
+filter display, marker and arrow geometry, gestures and state recall.

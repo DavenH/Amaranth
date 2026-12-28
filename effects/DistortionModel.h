@@ -3,6 +3,7 @@
 #include <Audio/WaveshaperTransfer.h>
 
 #include "Processor.h"
+#include "TailEnvelope.h"
 
 namespace Effects {
 
@@ -21,6 +22,7 @@ using Contour = std::vector<Knot>;
 struct Impulse {
     AudioBuffer<float> audio;
     double rate {};
+    float displayPeak {};
 };
 
 struct DistortionModel {
@@ -29,18 +31,25 @@ struct DistortionModel {
             { 0.32f, -0.04f }, { 0.62f, 0.012f }, { 1, 0 } };
     std::shared_ptr<const Impulse> imported;
 
-    int length() const;
+    TailEnvelope gain = TailEnvelope::flat();
+    bool modelled {};
+    bool direct() const { return imported && !modelled; }
+    static StringArray lengths();
+    static int samples(int index);
+    bool fit(int length);
     bool importFile(const File& file);
     ValueTree save() const;
     static DistortionModel load(const ValueTree& state);
     void bodyPreview(Buffer<float> samples) const;
     void transfer(WaveshaperTransfer& table) const;
-    void impulse(Impulse& result, float cut, std::vector<float>* responseDb = nullptr) const;
+    void impulse(Impulse& result, int length, float cut, std::vector<float>* responseDb = nullptr) const;
 };
 
 struct DistortionState {
     DistortionModel snapshot() const;
     void replace(DistortionModel model);
+    TailEnvelope gain() const;
+    void replaceGain(TailEnvelope gain);
 
     mutable CriticalSection lock;
     DistortionModel model;

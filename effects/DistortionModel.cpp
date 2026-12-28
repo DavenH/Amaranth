@@ -1,3 +1,4 @@
+#include <Algo/AutoModeller.h>
 #include <Audio/CycleDsp/IrModel.h>
 #include <Curve/Rasterization/Rasterizer/PointListWaveformRasterizer.h>
 
@@ -15,10 +16,14 @@ struct CurveTable {
     ~CurveTable() { Curve::deleteTable(); }
 };
 
+void prepareCurveTable() {
+    static const CurveTable table;
+}
+
 class CurveRenderer {
 public:
     Rasterization::SamplerView render(const Contour& points, bool shaper) {
-        static const CurveTable table;
+        prepareCurveTable();
         using namespace Rasterization;
         RasterizationRequest request;
         request.cyclic = false;
@@ -84,41 +89,102 @@ void DistortionModel::transfer(WaveshaperTransfer& table) const {
     table.rasterizeFrom(renderer.render(shape, true), padding);
 }
 
-int DistortionModel::length() const {
-    return imported ? imported->audio.getNumSamples() : CycleDsp::irImpulseLength(0);
+int DistortionModel::samples(int index) {
+    return CycleDsp::irImpulseLength(index / 7.);
 }
 
-void DistortionModel::impulse(Impulse& result, float cut, std::vector<float>* responseDb) const {
-    const int length = this->length();
+StringArray DistortionModel::lengths() {
+    StringArray names;
+    for (int index = 0; index < 8; ++index) {
+        names.add(String(samples(index)) + " smp");
+    }
+    return names;
+}
+
+bool DistortionModel::fit(int length) {
+    if (!imported) {
+        return false;
+    }
+    ScopedAlloc<float> input(length);
+    input.zero();
+    const int count = jmin(length, imported->audio.getNumSamples());
+    FloatVectorOperations::copy(input.get(), imported->audio.getReadPointer(0), count);
+    const float peak = imported->audio.getMagnitude(0, count);
+    if (peak < 1.e-7f) {
+        return false;
+    }
+    input.mul(0.7f / peak);
+    prepareCurveTable();
+    AutoModeller modeller;
+    const float start = CycleDsp::irDomainPadding;
+    const auto points = modeller.modelToIntercepts(input, false, start, 0.1f, 64);
+    if (points.size() < 2) {
+        return false;
+    }
+    Contour result;
+    for (const auto& point : points) {
+        const float x = (point.x - start) / (1.f - start);
+        if ((result.empty() || x >= result.back().x + 0.001f) && x <= 0.999f) {
+            result.push_back({ x, jlimit(-1.f, 1.f, point.y), point.shp });
+        }
+    }
+    result.front().x = 0;
+    if (result.back().x < 0.999f && result.size() < 64) {
+        result.push_back({ 1, input[length - 1] });
+    } else {
+        result.back().x = 1;
+    }
+    body = std::move(result);
+    modelled = true;
+    return true;
+}
+
+void DistortionModel::impulse(Impulse& result, int length, float cut, std::vector<float>* responseDb) const {
     const int size = nextPowerOfTwo(jmax(length, 2048));
     result.rate = imported ? imported->rate : 48000;
-    CurveRenderer renderer;
-    const auto sampler = renderer.render(body, false);
     ScopedAlloc<float> raw(size), levels(size / 2);
     raw.zero();
-    if (imported) {
-        const double delta = (1. - CycleDsp::irDomainPadding) / jmax(1, length - 1);
-        sampler.sampleWithInterval(raw.withSize(length), delta, (double) CycleDsp::irDomainPadding);
-        FloatVectorOperations::multiply(raw.get(), imported->audio.getReadPointer(0), length);
+    if (direct()) {
+        const int count = jmin(length, imported->audio.getNumSamples());
+        FloatVectorOperations::copy(raw.get(), imported->audio.getReadPointer(0), count);
     } else {
+        CurveRenderer renderer;
+        const auto sampler = renderer.render(body, false);
         Oversampler down(8);
         ScopedAlloc<float> scratch(length * 2);
         down.setOversampleFactor(2);
         down.setMemoryBuffer(scratch);
         CycleDsp::rasterizeIrImpulse(sampler, raw.withSize(length), down, CycleDsp::irDomainPadding);
     }
-    result.audio.setSize(1, size);
+    result.audio.setSize(1, length);
     Transform fft;
     fft.allocate(size, Transform::DivFwdByN, true);
     CycleDsp::buildIrPrefilterLevels(levels, CycleDsp::irPrefilterValueForFrequency(cut, result.rate));
-    Buffer<float> filtered(result.audio, 0);
+    ScopedAlloc<float> filtered(size);
     CycleDsp::applyIrFrequencyPrefilter(raw, filtered, levels, cut > 0, fft);
+    if (size > length) {
+        // The filter has finer bin spacing than a short IR. Measure the
+        // actual, trimmed kernel before deriving gain and the response.
+        filtered.section(length, size - length).zero();
+        if (cut > 0) {
+            auto window = filtered.withSize(length);
+            window.add(-window.mean());
+        }
+        fft.setRemovesOffset(false);
+        fft.forward(filtered);
+    }
     // Reference the strongest bin so switching models cannot introduce a large resonant boost.
     const float peak = jmax(1.e-6f, fft.getMagnitudes().max() * size, std::abs(filtered.sum()));
-    filtered.mul(1.f / peak);
+    result.audio.copyFrom(0, 0, filtered.get(), length, 1.f / peak);
+    result.displayPeak = result.audio.getMagnitude(0, length);
+    gain.apply(result.audio);
     if (responseDb) {
+        filtered.zero();
+        FloatVectorOperations::copy(filtered.get(), result.audio.getReadPointer(0), length);
+        fft.setRemovesOffset(false);
+        fft.forward(filtered);
         auto magnitudes = fft.getMagnitudes();
-        magnitudes.mul(size / peak).threshLT(Decibels::decibelsToGain(-48.f)).ln().mul(20.f / std::log(10.f));
+        magnitudes.mul((float) size).threshLT(Decibels::decibelsToGain(-48.f)).ln().mul(20.f / std::log(10.f));
         responseDb->assign(magnitudes.get(), magnitudes.get() + magnitudes.size());
     }
 }
@@ -139,16 +205,19 @@ bool DistortionModel::importFile(const File& file) {
     }
     ir->audio.applyGain(1.f / ir->audio.getMagnitude(0, frames));
     imported = ir;
-    body = { { 0, 1 }, { 0.5f, 1 }, { 1, 1 } };
+    modelled = false;
+    gain = TailEnvelope::flat();
     return true;
 }
 
 ValueTree DistortionModel::save() const {
     ValueTree tree("Distortion");
+    tree.appendChild(gain.save(), nullptr);
     tree.appendChild(saveContour("Shape", shape), nullptr);
     tree.appendChild(saveContour("Body", body), nullptr);
     if (imported) {
         MemoryBlock data(imported->audio.getReadPointer(0), imported->audio.getNumSamples() * sizeof(float));
+        tree.setProperty("modelled", modelled, nullptr);
         tree.setProperty("samples", data.toBase64Encoding(), nullptr);
         tree.setProperty("rate", imported->rate, nullptr);
     }
@@ -157,6 +226,8 @@ ValueTree DistortionModel::save() const {
 
 DistortionModel DistortionModel::load(const ValueTree& tree) {
     DistortionModel model;
+    model.gain = TailEnvelope::load(tree.getChildWithName("Tail"), TailEnvelope::flat());
+    model.gain.mode = TailEnvelope::Mode::Log;
     if (!loadContour(tree.getChildWithName("Shape"), model.shape, 0) || model.shape.front().y != 0
             || !loadContour(tree.getChildWithName("Body"), model.body, -1)) {
         return {};
@@ -177,8 +248,20 @@ DistortionModel DistortionModel::load(const ValueTree& tree) {
             return {};
         }
         model.imported = ir;
+        model.modelled = tree["modelled"];
     }
     return model;
+}
+
+TailEnvelope DistortionState::gain() const {
+    const ScopedLock guard(lock);
+    return model.gain;
+}
+
+void DistortionState::replaceGain(TailEnvelope gain) {
+    const ScopedLock guard(lock);
+    model.gain = std::move(gain);
+    ++edits;
 }
 
 DistortionModel DistortionState::snapshot() const {

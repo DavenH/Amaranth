@@ -41,20 +41,30 @@ and any imported impulse. Preset files are specific to each plugin.
 
 ## Editing Distortion
 
-- Shaper and Impulse each switch their stage on or off. With both active,
-  the signal passes through the shaper first unless IR first is selected.
-  Auto gain trims the shaped signal against a −12 dB reference. Output
-  adjusts the final blend. The dry signal accounts for oversampling latency.
-- The left plot edits the positive transfer curve. Cycle mirrors it for
-  negative input. Drive scales the input, Bias moves the operating point
-  and Asymmetry changes the relative drive of the two polarities.
+- The S curve and impulse icons toggle the two stages. An amber underline
+  means active. Swap their order with the arrows between them. The gauge
+  enables automatic gain compensation at a −12 dB reference level.
+- Pre-gain drives the waveshaper. Input offset shifts the signal along the
+  curve. Positive half-cycle balance drives the positive half harder and
+  the negative half less. Negative settings reverse that relationship.
+  Wet mix blends the latency-aligned input with the full processed chain.
+  Output gain applies to the blend.
 - Click to add a point and drag to move it. Shift gives fine movement.
   Scroll over a point or Option-drag vertically to change sharpness.
   Right-click to delete an interior point.
-- Draw a short impulse on the right. The lower plot shows its magnitude
-  after the IR low cut. Load IR or drop an audio file to use up to 16,384
-  frames mixed to mono. The contour then controls the sample envelope.
-  Reset IR returns to the drawn model.
+- Impulse length selects 128 to 16,384 samples in powers of two. Drawn
+  impulses use 48 kHz. The folder opens a file and drag and drop works too.
+  The plugin embeds up to 16,384 mono samples at the file rate. Length
+  selects the first N samples and pads a shorter recording with silence.
+- The three-point curve icon models that interval with Cycle's fitter.
+  Edit the fitted curve or choose a different length and fit again. Changing
+  length alone stretches the existing model. The reset arrow restores the
+  original sample first, then the default drawn impulse on a second click.
+- The falling curve opens the gain overlay. Drag its endpoints, add points
+  or bend a segment as in Reverb. Straight segments apply exponential gain.
+  This stage follows high-pass filtering and starts flat at 0 dB. The cyan
+  trace shows the processed impulse relative to its peak before gain.
+  The lower plot shows the resulting frequency response on a log scale.
 - Strata's low-latency monitoring skips inserts with reported latency.
   Turn it off to hear Distortion and Maximizer during live playback.
 

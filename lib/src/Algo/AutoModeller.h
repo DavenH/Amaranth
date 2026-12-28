@@ -14,7 +14,8 @@ public:
             const Buffer<float>& buffer,
             bool cyclic,
             float leftSamplingOffset,
-            float reduction);
+            float reduction,
+            int limit = 0);
 
     void modelToInteractor(
         const Buffer<float> &buffer,
@@ -91,7 +92,7 @@ private:
 
     void amplifyCloseVerts();
     void fit();
-    void preparePoints();
+    void preparePoints(int limit = 0);
     void removeUselessPoints();
 
     float performFitness(int curveIdx, const Intercept& icpt, int sampleStart,

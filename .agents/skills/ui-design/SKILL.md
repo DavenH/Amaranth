@@ -245,6 +245,11 @@ scales and their readable separation, not to an unassigned central gulf.
   selection, value, or availability itself. Reserve local secondary text for
   information the user cannot otherwise infer; route transient progress,
   errors, and guidance through the established status or help surface.
+- Design icons for toolbar actions. Check existing product SVGs first.
+  Avoid rows of outlined, rounded text buttons. Reserve text for names,
+  quantities and choices that need words. Give icons accessible names,
+  clear state cues and brief contextual feedback. Keep paired actions
+  together and centre their visible ink in each half of the shared control.
 - Size action buttons from their label and control-size family, not from the
   width of the container. Full-width or oversized buttons imply dialog-level
   importance; compact inspector actions should share a row when their labels

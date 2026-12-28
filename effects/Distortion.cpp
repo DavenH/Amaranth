@@ -4,15 +4,18 @@
 namespace Effects {
 
 class Distortion final : public Processor, private Thread {
+    enum Parameter { PreGain, Length, Wet, Offset, Balance, HighPass, Output, Shape, IR, First, Auto };
+
 public:
     Distortion() :
-            Processor(3, {
-                { "drive", "Drive", "dB", 0, 36, 7 },
-                { "bias", "Bias", "%", -50, 50, 0 },
-                { "symmetry", "Asymmetry", "%", -90, 90, 0 },
-                { "cut", "IR low cut", "Hz", 0, 2000, 0, 1, 0.45f },
-                { "mix", "Mix", "%", 0, 100, 80 },
-                { "output", "Output", "dB", -36, 12, 0 },
+            Processor(4, {
+                { "drive", "Pre-gain", "dB", 0, 36, 7, 0.1f, 1, false, {}, 2 },
+                { "length", "Impulse length", "smp", 0, 7, 0, 1, 1, false, DistortionModel::lengths() },
+                { "mix", "Wet mix", "%", 0, 100, 80 },
+                { "bias", "Input offset", "%", -50, 50, 0 },
+                { "symmetry", "Half-cycle balance", "%", -90, 90, 0 },
+                { "cut", "IR high-pass", "Hz", 0, 2000, 0, 1, 0.45f },
+                { "output", "Output gain", "dB", -36, 12, 0 },
                 { "shape", "Shaper", "", 0, 1, 1, 1, 1, true },
                 { "ir", "Impulse", "", 0, 1, 1, 1, 1, true },
                 { "first", "IR first", "", 0, 1, 0, 1, 1, true },
@@ -52,8 +55,9 @@ public:
         edit = revision();
         previous = curves.snapshot();
         previous.transfer(tables.current());
-        cut = value(3);
-        previous.impulse(impulses.current(), cut);
+        cut = value(HighPass);
+        length = DistortionModel::samples((int) value(Length));
+        previous.impulse(impulses.current(), length, cut);
         install();
         convolution.prepare(spec);
         reset();
@@ -68,7 +72,7 @@ public:
         oversampling.reset();
         bypass.reset();
         dc.reset();
-        dry.setWetMixProportion(value(4) * 0.01f);
+        dry.setWetMixProportion(value(Wet) * 0.01f);
         dry.reset();
     }
 
@@ -111,15 +115,19 @@ private:
     void run() override {
         while (!threadShouldExit()) {
             const int next = revision();
-            const float frequency = value(3);
-            if (next != edit || frequency != cut) {
+            const float frequency = value(HighPass);
+            const int samples = DistortionModel::samples((int) value(Length));
+            const bool filterChanged = samples != length || frequency != cut;
+            if (next != edit || filterChanged) {
                 auto model = curves.snapshot();
                 if (model.shape != previous.shape) {
                     model.transfer(tables.next());
                     tables.publish();
                 }
-                if (frequency != cut || model.body != previous.body || model.imported != previous.imported) {
-                    model.impulse(impulses.next(), frequency);
+                if (filterChanged || model.body != previous.body || model.imported != previous.imported
+                        || model.modelled != previous.modelled || model.gain.points != previous.gain.points) {
+                    model.impulse(impulses.next(), samples, frequency);
+                    length = samples;
                     impulses.publish();
                 }
                 previous = std::move(model);
@@ -139,19 +147,19 @@ private:
 
     void shape(dsp::AudioBlock<float>& block) {
         dsp::ProcessContextReplacing<float> context(block);
-        if (value(6) == 0) {
+        if (value(Shape) == 0) {
             bypass.process(context);
             return;
         }
-        const float drive = Decibels::decibelsToGain(value(0));
-        const float bias = value(1) * 0.01f;
-        const float asymmetry = value(2) * 0.01f;
+        const float drive = Decibels::decibelsToGain(value(PreGain));
+        const float bias = value(Offset) * 0.01f;
+        const float asymmetry = value(Balance) * 0.01f;
         const auto& table = tables.current();
         const float centre = table.lookup(0.5f + 0.5f * bias);
         // Match the two polarities at a -12 dB reference level, limiting makeup on folded curves.
         const float positive = table.lookup(0.5f + 0.5f * bias + 0.125f * drive * (1 + asymmetry)) - centre;
         const float negative = table.lookup(0.5f + 0.5f * bias - 0.125f * drive * (1 - asymmetry)) - centre;
-        const float gain = value(9) ? 0.5f / jmax(0.5f, std::abs(positive) + std::abs(negative)) : 1.f;
+        const float gain = value(Auto) ? 0.5f / jmax(0.5f, std::abs(positive) + std::abs(negative)) : 1.f;
         auto high = oversampling.processSamplesUp(block);
         for (int ch = 0; ch < 2; ++ch) {
             Buffer<float> samples(high.getChannelPointer(ch), (int) high.getNumSamples());
@@ -174,20 +182,20 @@ private:
             install();
         }
         dsp::AudioBlock<float> block(audio);
-        dry.setWetMixProportion(value(4) * 0.01f);
+        dry.setWetMixProportion(value(Wet) * 0.01f);
         dry.pushDrySamples(block);
-        const bool first = value(8) != 0;
+        const bool first = value(First) != 0;
         if (!first) {
             shape(block);
         }
-        if (value(7)) {
+        if (value(IR)) {
             convolution.process(dsp::ProcessContextReplacing<float>(block));
         }
         if (first) {
             shape(block);
         }
         dry.mixWetSamples(block);
-        audio.applyGain(Decibels::decibelsToGain(value(5)));
+        audio.applyGain(Decibels::decibelsToGain(value(Output)));
     }
 
     DistortionState curves;
@@ -195,6 +203,7 @@ private:
     PreparedSlots<Impulse> impulses;
     DistortionModel previous;
     int edit {};
+    int length {};
     float cut {};
     dsp::Convolution convolution;
     dsp::Oversampling<float> oversampling { 2, 3, dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true };

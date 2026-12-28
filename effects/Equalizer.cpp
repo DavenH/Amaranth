@@ -184,22 +184,7 @@ public:
         for (int i = 0; i < 5; ++i) {
             configure(preview, i, settings(i));
         }
-        for (int base : { 10, 100, 1000, 10000 }) {
-            for (int tick = 2; tick < 10; ++tick) {
-                const int hz = base * tick;
-                if (hz < 20000 && tick != 2 && tick != 5) {
-                    const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
-                    g.setColour(Plot::gridColour(false));
-                    g.drawVerticalLine(roundToInt(x), a.getY(), a.getBottom());
-                }
-            }
-        }
-        for (int hz : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 }) {
-            const float x = a.getX() + a.getWidth() * std::log10(hz / 20.f) / 3;
-            g.setColour(Plot::gridColour(true));
-            g.drawVerticalLine(roundToInt(x), a.getY(), a.getBottom());
-            plot.tick(hz < 1000 ? String(hz) : String(hz / 1000) + "k", x);
-        }
+        plot.frequencyGrid(20000);
         for (int db = -18; db <= 18; db += 3) {
             const float y = a.getCentreY() - db * a.getHeight() / 36;
             if (db % 6 == 0) {

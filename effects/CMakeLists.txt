@@ -36,9 +36,12 @@ function(add_effect target code category)
     add_dependencies(AmaranthEffects ${target}_VST3)
 endfunction()
 
+juce_add_binary_data(DriveIcons NAMESPACE DriveIcons HEADER_NAME DriveIcons.h SOURCES
+    ../cycle-v2/resources/node-icons/waveshaper.svg ../cycle-v2/resources/node-icons/impulseResponse.svg
+    icons/gainEnvelope.svg icons/autoGain.svg icons/route.svg icons/loadIR.svg icons/resetIR.svg icons/fitIR.svg)
 add_effect(Delay AmDl Delay ${core}/Audio/CycleDsp/CycleDelay.cpp)
 set(view_icons "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/resources/ui-icons")
-juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav
+juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav icons/ping.svg
     ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)
 set(curve_sources
     ${core}/Inter/CurveReshapeStrategy.cpp
@@ -46,9 +49,10 @@ set(curve_sources
     ${core}/Curve/Mesh/Vertex.cpp ${core}/Curve/Mesh/MorphDimensions.cpp
     ${core}/Curve/Mesh/EnvelopeMesh.cpp ${core}/Audio/SmoothedParameter.cpp
     ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp)
-add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp
+add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
-    ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
+    ${core}/Algo/AutoModeller.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
+target_link_libraries(Distortion PRIVATE DriveIcons)
 add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp

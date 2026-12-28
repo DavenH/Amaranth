@@ -82,7 +82,7 @@ static bool checkEditor(Processor& effect, Component& editor) {
         return false;
     }
     for (int scale : { 1, 2 }) {
-        auto image = graph->createComponentSnapshot({ 120, 213, 16, 16 }, true, (float) scale);
+        auto image = graph->createComponentSnapshot({ 135, 213, 16, 16 }, true, (float) scale);
         int pixels = 0;
         for (int x = 0; x < image.getWidth(); ++x) {
             auto pixel = image.getPixelAt(x, 8 * scale);
@@ -92,10 +92,10 @@ static bool checkEditor(Processor& effect, Component& editor) {
             return false;
         }
     }
-    drag(*graph, { 128, 227 }, { 164, 192 });
-    drag(*graph, { 465, 8 }, { 465, 42 });
-    drag(*graph, { 503, 135 }, { 524, 156 });
-    drag(*graph, { 524, 156 }, { 524, 136 }, ModifierKeys::altModifier);
+    drag(*graph, { 143, 227 }, { 179, 192 });
+    drag(*graph, { 524, 8 }, { 524, 42 });
+    drag(*graph, { 558, 135 }, { 579, 156 });
+    drag(*graph, { 579, 156 }, { 579, 136 }, ModifierKeys::altModifier);
     auto edited = stored(effect);
     if (edited.shape[1].x < 0.34f || edited.shape[1].y < 0.46f
             || edited.body.front().y > 0.75f || edited.body[2].sharpness < 0.79f || edited.body[2].y > -0.38f || !effect.presetTitle().endsWith("*")) {
@@ -132,11 +132,54 @@ static bool checkEditor(Processor& effect, Component& editor) {
             && effect.getCurrentProgram() == effect.getNumPrograms() - 1;
 }
 
-static bool checkImport(Processor& effect, Component& editor) {
+static Image capture(Component& editor, File folder, String name, float scale = 1.f) {
+    auto image = editor.createComponentSnapshot(editor.getLocalBounds(), true, scale);
+    if (folder.isDirectory()) {
+        const auto path = folder.getChildFile(name + ".png");
+        auto stream = path.createOutputStream();
+        stream->setPosition(0);
+        stream->truncate();
+        PNGImageFormat().writeImageToStream(image, *stream);
+    }
+    return image;
+}
+
+static bool checkImport(Processor& effect, Component& editor, File folder) {
     const auto file = File::getCurrentWorkingDirectory().getChildFile("effects/Ping.wav");
     auto& drop = dynamic_cast<FileDragAndDropTarget&>(*editor.findChildWithID("contours"));
     effect.setCurrentProgram(2);
     drop.filesDropped({ file.getFullPathName() }, 0, 0);
+    auto* length = effect.state.getParameter("length");
+    length->setValueNotifyingHost(2.f / 7);
+    capture(editor, folder, "Sample");
+    auto* gain = editor.findChildWithID("contours")->findChildWithID("irGain");
+    if (!gain || editor.getComponentAt(970, 52) != gain) {
+        return false;
+    }
+    drag(*gain, { 460, 8 }, { 460, 216 });
+    capture(editor, folder, "Decay");
+    const auto decayed = stored(effect);
+    if (decayed.gain.points.size() != 2 || decayed.gain.points.back().db != -48) {
+        return false;
+    }
+    drag(*gain, { 246, 112 }, { 270, 75 });
+    if (stored(effect).gain.points.front().bend.straight()) {
+        return false;
+    }
+    drag(*gain, { 158, 177 }, { 172, 180 });
+    if (stored(effect).gain.points.size() != 3) {
+        return false;
+    }
+    auto* fit = dynamic_cast<Button*>(editor.findChildWithID("fitIR"));
+    if (!fit || !fit->isEnabled() || !stored(effect).direct()) {
+        return false;
+    }
+    fit->onClick();
+    const auto fitted = stored(effect);
+    if (!fitted.modelled || fitted.body.size() < 3 || fitted.body.size() > 64) {
+        return false;
+    }
+    capture(editor, folder, "Modelled");
     const auto original = render(effect, 48000);
     TemporaryFile temporary(".amfx");
     const auto path = temporary.getFile();
@@ -146,15 +189,95 @@ static bool checkImport(Processor& effect, Component& editor) {
     effect.setCurrentProgram(0);
     const bool loaded = effect.loadPreset(path);
     const auto model = stored(effect);
-    if (!loaded || !model.imported || model.imported->audio.getNumSamples() != 5760) {
+    if (!loaded || !model.modelled || model.body != fitted.body || model.gain.points != fitted.gain.points
+            || length->getValue() != 2.f / 7
+            || !model.imported || model.imported->audio.getNumSamples() != 5760) {
         return false;
     }
     auto copy = render(effect, 48000);
     copy.addFrom(0, 0, original, 0, 0, 16384, -1);
-    return copy.getMagnitude(0, 0, 16384) < 0.0001f;
+    if (copy.getMagnitude(0, 0, 16384) >= 0.0001f) {
+        return false;
+    }
+    auto* reset = dynamic_cast<Button*>(editor.findChildWithID("resetIR"));
+    reset->onClick();
+    return stored(effect).direct() && stored(effect).gain.points == fitted.gain.points;
 }
 
-int main() {
+static bool checkWindow() {
+    DistortionModel model;
+    auto source = std::make_shared<Impulse>();
+    source->rate = 48000;
+    source->audio.setSize(1, 1024);
+    source->audio.clear();
+    source->audio.setSample(0, 256, 1);
+    model.imported = source;
+    Impulse kernel;
+    model.impulse(kernel, 128, 0);
+    if (kernel.audio.getMagnitude(0, 128) != 0 || model.fit(128) || !model.fit(512)) {
+        return false;
+    }
+    model.modelled = false;
+    FloatVectorOperations::fill(source->audio.getWritePointer(0), 1.f, 1024);
+    model.gain.points.back().db = -48;
+    model.impulse(kernel, 512, 0);
+    const auto* data = kernel.audio.getReadPointer(0);
+    if (data[0] <= 0 || std::abs(data[256] / data[0] - Decibels::decibelsToGain(-24.f)) > 0.0001f) {
+        return false;
+    }
+    model.imported.reset();
+    for (int i = 0; i <= 7; ++i) {
+        model.impulse(kernel, DistortionModel::samples(i), 320);
+        const int n = 128 << i;
+        if (kernel.audio.getNumSamples() != n || !(kernel.audio.getMagnitude(0, n) > 1.e-6f)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool checkToolbar(Processor& effect, Component& editor, File folder) {
+    effect.setCurrentProgram(5);
+    const auto initial = capture(editor, folder, "Cabinet");
+    capture(editor, folder, "Actions", 2.f);
+    for (auto id : { "editGain", "shape", "first", "ir", "auto", "loadIR", "fitIR", "resetIR" }) {
+        const auto* action = editor.findChildWithID(id);
+        if (!action || action->getWidth() != 30 || action->getHeight() != 28
+                || editor.getComponentAt(action->getBounds().getCentre()) != action) {
+            return false;
+        }
+        int lit = 0;
+        for (int x = action->getX(); x < action->getRight(); ++x) {
+            for (int y = 11; y < 33; ++y) {
+                lit += initial.getPixelAt(x, y).getBlue() > 70;
+            }
+        }
+        if (lit < 8) {
+            std::cerr << id << " missing artwork" << std::endl;
+            return false;
+        }
+    }
+    for (int scale : { 1, 2 }) {
+        auto pair = editor.createComponentSnapshot({ 609, 10, 52, 24 }, true, (float) scale);
+        for (int half : { 0, 1 }) {
+            Rectangle<int> ink;
+            for (int x = 0; x < 26 * scale; ++x) {
+                for (int y = 0; y < 24 * scale; ++y) {
+                    if (pair.getPixelAt(x + 26 * scale * half, y).getGreen() > 116) {
+                        ink = ink.getUnion({ x, y, 1, 1 });
+                    }
+                }
+            }
+            if (ink.isEmpty() || ink.toFloat().getCentre() != Point<float>(13 * scale, 12 * scale)) {
+                std::cerr << "Preset arrow bounds " << ink.toString() << std::endl;
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI init;
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     auto& effect = dynamic_cast<Processor&>(*processor);
@@ -163,10 +286,17 @@ int main() {
     }
     std::unique_ptr<AudioProcessorEditor> editor(effect.createEditor());
     editor->setVisible(true);
+    const auto folder = argc > 1 ? File(argv[1]) : File();
+    if (!checkWindow()) {
+        return 5;
+    }
+    if (!checkToolbar(effect, *editor, folder)) {
+        return 4;
+    }
     if (!checkEditor(effect, *editor)) {
         return 2;
     }
-    if (!checkImport(effect, *editor)) {
+    if (!checkImport(effect, *editor, folder)) {
         return 3;
     }
     std::cout << "Distortion programs, routing, latency, curve editing, A/B and embedded IR passed" << std::endl;

@@ -43,6 +43,25 @@ void Plot::grid(int columns, int rows, int majorX, int majorY) const {
     }
 }
 
+void Plot::frequencyGrid(float upperHz) const {
+    const float scale = area.getWidth() / std::log(upperHz / 20.f);
+    for (int base : { 10, 100, 1000, 10000 }) {
+        for (int multiple = 1; multiple < 10; ++multiple) {
+            const int hz = base * multiple;
+            if (hz < 20 || hz > upperHz) {
+                continue;
+            }
+            const bool major = multiple == 1 || multiple == 2 || multiple == 5;
+            const int x = roundToInt(area.getX() + std::log(hz / 20.f) * scale);
+            g.setColour(gridColour(major));
+            g.drawVerticalLine(x, area.getY(), area.getBottom());
+            if (major) {
+                tick(hz < 1000 ? String(hz) : String(hz / 1000) + "k", x);
+            }
+        }
+    }
+}
+
 Colour Plot::accent(float level) const {
     static const Image ramp = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
     return ramp.getPixelAt(roundToInt((ramp.getWidth() - 1) * jmap(jlimit(0.f, 1.f, level), 0.65f, 0.95f)), 0);
@@ -108,6 +127,7 @@ class Fader final : public PropertySliderRow {
 public:
     Fader(Component& owner, const Control& c, AudioProcessorValueTreeState& state) :
             PropertySliderRow(owner, c.name)
+        ,   span(c.span)
         ,   attachment(state, c.id, slider) {
         slider.setName(c.name);
         slider.setRelativeDragDistance(300);
@@ -120,6 +140,20 @@ public:
         });
         setCompactLayout(true, 10);
         slider.setIndicatorHeight(12.f);
+        if (!c.choices.isEmpty()) {
+            configureValuePresentation([choices = c.choices](double v) {
+                return choices[roundToInt(v)];
+            }, [choices = c.choices, unit = c.unit](const String& text) -> std::optional<double> {
+                const auto number = parsePropertyNumber(text, unit);
+                for (int index = 0; index < choices.size(); ++index) {
+                    if (number && *number == choices[index].getDoubleValue()) {
+                        return index;
+                    }
+                }
+                return {};
+            }, c.initial, 1, 1, {});
+            return;
+        }
         configureValuePresentation([unit = c.unit, step = c.step](double v) {
             return String(v, step >= 1 ? 0 : step >= 0.1f ? 1 : 2) + unit;
         }, [unit = c.unit](const String& text) {
@@ -127,16 +161,73 @@ public:
         }, c.initial, c.step, c.step, {});
     }
 
+    const int span;
+
 private:
     AudioProcessorValueTreeState::SliderAttachment attachment;
+};
+
+class PresetStep final : public Button {
+public:
+    explicit PresetStep(bool forward) :
+            Button(forward ? "Next preset" : "Previous preset")
+        ,   direction(forward ? 1.f : -1.f) {
+        setTitle(getName());
+        setComponentID(getName());
+        setMouseCursor(MouseCursor::PointingHandCursor);
+    }
+
+    void paintButton(Graphics& g, bool hover, bool down) override {
+        const auto centre = getLocalBounds().toFloat().getCentre();
+        const float x = centre.x;
+        const float y = centre.y;
+        if (hover || down || hasKeyboardFocus(false)) {
+            g.setColour(Chrome::text.withAlpha(down ? 0.18f : 0.09f));
+            g.fillRoundedRectangle(-getX(), 0, getWidth() * 2, getHeight(), 12);
+        }
+        Path arrow;
+        arrow.startNewSubPath(x - direction * 3, y - 5);
+        arrow.lineTo(x + direction * 3, y);
+        arrow.lineTo(x - direction * 3, y + 5);
+        g.setColour(hover ? copper : Chrome::text);
+        g.strokePath(arrow, PathStrokeType(1.6f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+
+private:
+    const float direction;
+};
+
+class PresetName final : public TextButton {
+public:
+    void paintButton(Graphics& g, bool hover, bool down) override {
+        g.setColour(hover || down || hasKeyboardFocus(false) ? copper : Chrome::text);
+        g.setFont(FontOptions(12.f));
+        g.drawFittedText(getButtonText(), getLocalBounds().reduced(6, 0).withTrimmedRight(12),
+                Justification::centredLeft, 1);
+        g.fillPath(triangle());
+    }
+
+private:
+    Path triangle() const {
+        Path path;
+        const float x = getWidth() - 10.f;
+        path.addTriangle(x - 4, 10, x + 4, 10, x, 15);
+        return path;
+    }
 };
 
 class PresetBar final : public Component {
 public:
     explicit PresetBar(Processor& processor) : effect(processor) {
-        setup(previous, String::charToString(0x2039), "Previous preset", 0, 24);
-        setup(name, effect.presetTitle(), "Preset menu", 26, 142);
-        setup(next, String::charToString(0x203a), "Next preset", 170, 24);
+        addAndMakeVisible(previous);
+        addAndMakeVisible(next);
+        addAndMakeVisible(name);
+        previous.setBounds(0, 0, 26, 24);
+        next.setBounds(26, 0, 26, 24);
+        name.setBounds(56, 0, 140, 24);
+        name.setTitle("Preset menu");
+        name.setComponentID("Preset menu");
+        name.setMouseCursor(MouseCursor::PointingHandCursor);
         addAndMakeVisible(side);
         side.setBounds(201, 0, 46, 24);
         refresh();
@@ -159,15 +250,14 @@ public:
         }
     }
 
-private:
-    void setup(TextButton& button, String text, String title, int x, int width) {
-        addAndMakeVisible(button);
-        stylePropertyButton(button, text);
-        button.setTitle(title);
-        button.setComponentID(title);
-        button.setBounds(x, 0, width, 24);
+    void paint(Graphics& g) override {
+        g.setColour(Chrome::mutedText.withAlpha(0.2f));
+        g.fillRoundedRectangle(0.f, 0.f, 52.f, 24.f, 12.f);
+        g.setColour(Chrome::mutedText.withAlpha(0.45f));
+        g.drawLine(26.f, 4.f, 26.f, 20.f);
     }
 
+private:
     void step(int delta) {
         const int count = effect.getNumPrograms();
         effect.setCurrentProgram((effect.getCurrentProgram() + count + delta) % count);
@@ -216,9 +306,9 @@ private:
     }
 
     Processor& effect;
-    TextButton previous;
-    TextButton name;
-    TextButton next;
+    PresetStep previous { false };
+    PresetStep next { true };
+    PresetName name;
     PropertySegmentedSelector side {{
         { "A", "A", "compareA", "Compare A" },
         { "B", "B", "compareB", "Compare B" }
@@ -237,14 +327,16 @@ public:
         if (overlay) {
             addAndMakeVisible(*overlay);
         }
+        int cells = 0;
         for (auto& c : effect.controls) {
             if (c.plotOnly) {
                 continue;
             }
             auto* fader = faders.add(new Fader(*this, c, effect.state));
+            cells += fader->span;
             fader->slider.onValueChange = [this] { repaint(); };
         }
-        const int rows = (faders.size() + effect.columns - 1) / effect.columns;
+        const int rows = (cells + effect.columns - 1) / effect.columns;
         setSize(effect.editorWidth(), controlsTop() + rows * rowStride + 4);
         startTimerHz(24);
     }
@@ -255,9 +347,11 @@ public:
             overlay->setBounds(graph());
         }
         const int stride = (graph().getWidth() + 16) / effect.columns;
-        for (int i = 0; i < faders.size(); ++i) {
-            faders[i]->setBounds({ graph().getX() + stride * (i % effect.columns),
-                    controlsTop() + rowStride * (i / effect.columns), stride - 16, rowStride });
+        int cell = 0;
+        for (auto* fader : faders) {
+            fader->setBounds({ graph().getX() + stride * (cell % effect.columns),
+                    controlsTop() + rowStride * (cell / effect.columns), stride * fader->span - 16, rowStride });
+            cell += fader->span;
         }
     }
 
@@ -271,10 +365,10 @@ public:
         drawOutput(g);
         const auto bounds = graph().toFloat();
         g.setColour(Chrome::canvasBackground);
-        g.fillRoundedRectangle(bounds, CanvasChromeMetrics::controlCornerRadius);
+        g.fillRect(bounds);
         static const Image paper = Amaranth::makeGrainWash();
         g.setTiledImageFill(paper, 0, 0, 0.22f);
-        g.fillRoundedRectangle(bounds, CanvasChromeMetrics::controlCornerRadius);
+        g.fillRect(bounds);
         {
             Graphics::ScopedSaveState save(g);
             g.reduceClipRegion(graph());

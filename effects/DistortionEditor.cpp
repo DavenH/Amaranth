@@ -1,15 +1,18 @@
 #include <Inter/CurveReshapeStrategy.h>
 #include <Midi/CanvasChromePalette.h>
-#include <UI/Properties/PropertyControls.h>
+#include <DriveIcons.h>
+
+#include "ActionIcon.h"
 
 #include "DistortionModel.h"
+#include "GainEditor.h"
 
 namespace Effects {
 
 namespace {
 
 namespace Chrome = Amaranth::CanvasChromePalette;
-using Amaranth::Properties::stylePropertyButton;
+const Colour filteredInk(0xff86c5cd);
 
 struct Axes {
     Rectangle<float> area;
@@ -38,36 +41,95 @@ struct Axes {
     }
 };
 
+class ImpulseGain final : public GainEditor {
+public:
+    ImpulseGain(Processor& owner, DistortionState& state) :
+            GainEditor(owner)
+        ,   curves(state) {
+        setComponentID("irGain");
+    }
+
+    void paint(Graphics& g) override {
+        auto current = shape();
+        drawGain(g, current, scale(current));
+    }
+
+    float milliseconds {};
+
+private:
+    TailEnvelope shape() const override { return curves.gain(); }
+    void replace(TailEnvelope next) override { curves.replaceGain(std::move(next)); }
+    Rectangle<float> plotArea() const override { return Plot::axes(getLocalBounds().toFloat(), 32); }
+    String gainTitle() const override { return "Impulse gain (dB)"; }
+    String timeLabel(double time) const override { return String(time * milliseconds, 2) + " ms"; }
+
+    DistortionState& curves;
+};
+
 class DistortionEditor final : public Component, public FileDragAndDropTarget {
 public:
     DistortionEditor(Processor& owner, DistortionState& state, Component& editor) :
             effect(owner)
-        ,   curves(state) {
+        ,   curves(state)
+        ,   gain(owner, state) {
         setComponentID("contours");
-        const auto button = [&](TextButton& control, String title, int x, int width, String id = {}) {
+        addChildComponent(gain);
+        editor.addAndMakeVisible(hint);
+        hint.setBounds(266, 8, 196, 28);
+        hint.setFont(FontOptions(12.f));
+        hint.setColour(Label::textColourId, Chrome::text);
+        const auto button = [&](ActionIcon& control, int x, String id, bool toggle) {
             editor.addAndMakeVisible(control);
-            stylePropertyButton(control, title);
-            control.setBounds(x, 10, width, 24);
-            if (id.isNotEmpty()) {
+            control.setBounds(x, 8, 30, 28);
+            control.setComponentID(id);
+            if (toggle) {
                 control.setClickingTogglesState(true);
-                control.setColour(TextButton::buttonOnColourId, Colour(0xff30455b));
-                control.setComponentID(id);
                 attachments.add(new ButtonParameterAttachment(*effect.state.getParameter(id), control));
             }
+            control.onStateChange = [this, &control] {
+                placeStages();
+                hint.setText(control.isMouseOver() || control.hasKeyboardFocus(false)
+                        ? control.getTitle() : String(), dontSendNotification);
+            };
         };
-        button(shape, "Shaper 8x", 119, 77, "shape");
-        button(body, "Impulse", 200, 67, "ir");
-        button(order, "IR first", 271, 62, "first");
-        button(level, "Auto gain", 337, 76, "auto");
-        button(open, "Load IR...", 430, 76);
-        button(reset, "Reset IR", 510, 73);
+        button(shape, 116, "shape", true);
+        button(order, 150, "first", true);
+        button(body, 184, "ir", true);
+        button(level, 230, "auto", true);
+        button(envelope, 462, "editGain", false);
+        envelope.setClickingTogglesState(true);
+        envelope.onClick = [this] { showGain(envelope.getToggleState()); };
+        button(open, 500, "loadIR", false);
+        button(fit, 534, "fitIR", false);
+        button(reset, 568, "resetIR", false);
+        placeStages();
         open.onClick = [this] { chooseFile(); };
+        fit.onClick = [this] {
+            auto model = curves.snapshot();
+            if (model.fit(length())) {
+                showGain(false);
+                commit(std::move(model));
+            } else {
+                hint.setText("No signal in this interval", dontSendNotification);
+            }
+        };
         reset.onClick = [this] {
             auto model = curves.snapshot();
-            model.imported.reset();
-            model.body = DistortionModel().body;
+            if (model.modelled) {
+                model.modelled = false;
+                showGain(true);
+            } else {
+                showGain(false);
+                model.gain = TailEnvelope::flat();
+                model.imported.reset();
+                model.body = DistortionModel().body;
+            }
             commit(std::move(model));
         };
+    }
+
+    void resized() override {
+        gain.setBounds(roundToInt(divider()), 0, getWidth() - roundToInt(divider()), 232);
     }
 
     bool isInterestedInFileDrag(const StringArray& files) override { return files.size() == 1; }
@@ -82,10 +144,20 @@ public:
         const auto model = curves.snapshot();
         updatePreview(model);
         drawCurve(g, model.shape, true, transfer);
-        if (model.imported) {
-            drawSample(g, model.imported->audio);
+        if (gain.isVisible() || model.direct()) {
+            const auto a = axes(false).area;
+            Plot graph { g, a, a };
+            graph.grid(48, 20, 12, 5);
+            for (int i = 0; i <= 4; ++i) {
+                graph.tick(timeTick(i), a.getX() + i * a.getWidth() / 4);
+            }
+            drawSamples(g, ir.audio, filteredInk);
+        } else {
+            if (model.imported) {
+                drawSamples(g, model.imported->audio, Chrome::mutedText.withAlpha(0.54f));
+            }
+            drawCurve(g, model.body, false, impulse);
         }
-        drawCurve(g, model.body, false, impulse);
         drawResponse(g);
     }
 
@@ -93,6 +165,10 @@ public:
         const bool left = isLeft(e.position);
         const auto axis = axes(left);
         const auto model = curves.snapshot();
+        if (!left && model.direct()) {
+            setMouseCursor(MouseCursor::NormalCursor);
+            return;
+        }
         const int index = axis.hit(left ? model.shape : model.body, e.position);
         setMouseCursor(index >= 0 ? MouseCursor::DraggingHandCursor
                 : axis.area.contains(e.position) ? MouseCursor::CrosshairCursor : MouseCursor::NormalCursor);
@@ -105,6 +181,9 @@ public:
             return;
         }
         auto model = curves.snapshot();
+        if (!leftEdit && model.direct()) {
+            return;
+        }
         auto& points = leftEdit ? model.shape : model.body;
         int index = axis.hit(points, e.position);
         if (e.mods.isPopupMenu()) {
@@ -133,6 +212,9 @@ public:
 
     void mouseDrag(const MouseEvent& e) override {
         auto model = curves.snapshot();
+        if (!leftEdit && model.direct()) {
+            return;
+        }
         auto& points = leftEdit ? model.shape : model.body;
         if (!isPositiveAndBelow(active, (int) points.size())) {
             return;
@@ -165,6 +247,9 @@ public:
         }
         auto model = curves.snapshot();
         const bool left = isLeft(e.position);
+        if (!left && model.direct()) {
+            return;
+        }
         auto& points = left ? model.shape : model.body;
         const int index = axes(left).hit(points, e.position);
         if (index >= 0) {
@@ -175,7 +260,27 @@ public:
     }
 
 private:
-    float divider() const { return getWidth() * 0.44f; }
+    void showGain(bool show) {
+        envelope.setToggleState(show, dontSendNotification);
+        gain.setVisible(show);
+        repaint();
+    }
+
+    String timeTick(int tick) const {
+        return String(duration * tick / 4, duration < 100 ? 2 : 1) + " ms";
+    }
+
+    void placeStages() {
+        const bool first = order.getToggleState();
+        shape.setTopLeftPosition(first ? 184 : 116, 8);
+        body.setTopLeftPosition(first ? 116 : 184, 8);
+    }
+
+    int length() const {
+        return DistortionModel::samples((int) effect.state.getRawParameterValue("length")->load());
+    }
+
+    float divider() const { return getWidth() * 0.5f; }
     bool isLeft(Point<float> p) const { return p.x < divider(); }
 
     Axes axes(bool left) const {
@@ -205,9 +310,20 @@ private:
             }
             cachedShape = model.shape;
         }
-        if (model.body == cachedBody && imported == model.imported && cut == cachedCut) {
+        const int samples = length();
+        if (model.body == cachedBody && imported == model.imported && cut == cachedCut
+                && cachedLength == samples && model.modelled == modelled && model.gain.points == cachedGain.points) {
             return;
         }
+        if (model.direct() && (model.imported != imported || modelled)) {
+            showGain(true);
+        }
+        fit.setTitle("Model first " + String(samples) + " samples");
+        cachedGain = model.gain;
+        cachedLength = samples;
+        modelled = model.modelled;
+        fit.setEnabled(model.imported != nullptr);
+        reset.setTitle(modelled ? "Restore original sample" : "Reset impulse");
         cachedCut = cut;
         cachedBody = model.body;
         imported = model.imported;
@@ -223,10 +339,14 @@ private:
         for (int i = 1; i <= 512; ++i) {
             impulse.lineTo(b.point({ i / 512.f, samples[i] }));
         }
-        Impulse ir;
         std::vector<float> decibels;
-        model.impulse(ir, cut, &decibels);
-        duration = 1000.f * model.length() / ir.rate;
+        model.impulse(ir, cachedLength, cut, &decibels);
+        duration = 1000.f * cachedLength / ir.rate;
+        gain.milliseconds = duration;
+        const float peak = ir.displayPeak;
+        if (peak > 1.e-7f) {
+            ir.audio.applyGain(1.f / peak);
+        }
         updateResponse(decibels, ir.rate);
     }
 
@@ -238,8 +358,9 @@ private:
         double hz = 20;
         for (int i = 0; i <= 512; ++i) {
             const int count = (int) decibels.size();
-            const int bin = jlimit(0, count - 1, roundToInt(hz * 2 * count / rate) - 1);
-            const float db = decibels[bin];
+            const float position = jlimit(0.f, (float) count - 1, (float) (hz * 2 * count / rate) - 1);
+            const int bin = (int) position;
+            const float db = jmap(position - bin, decibels[bin], decibels[jmin(bin + 1, count - 1)]);
             const Point<float> point(s.getX() + i * s.getWidth() / 512, s.getY() - db * s.getHeight() / 48);
             if (i == 0) {
                 response.startNewSubPath(point);
@@ -260,14 +381,25 @@ private:
             g.drawLine(a.getX(), a.getBottom(), a.getRight(), a.getY());
         }
         graph.trace(path, left ? a.getBottom() : a.getCentreY());
-        for (int i = 0; i <= 4; ++i) {
+        const bool showFiltered = !left && (cachedCut > 0 || !cachedGain.unity());
+        if (showFiltered) {
+            drawSamples(g, ir.audio, filteredInk);
+        }
+        for (int i = 0; i <= 4; i += left ? 2 : 1) {
             const float unit = i * 0.25f;
             const float x = a.getX() + a.getWidth() * unit;
-            graph.tick(left ? String(unit, 2) : String(unit * duration, 2) + " ms", x);
+            const String label = i == 2 ? "0.5" : String(i / 4);
+            graph.tick(left ? label : timeTick(i), x);
             const float y = a.getBottom() - a.getHeight() * unit - (i == 0 ? 3.f : 0.f);
-            graph.label(String(jmap(unit, axis.minimum, 1.f), left ? 2 : 1), a.getX() - 17, y);
+            graph.label(left ? label : String(jmap(unit, axis.minimum, 1.f), 1), a.getX() - 17, y);
         }
-        String text = left ? "Transfer" : imported ? "Impulse envelope" : "Impulse";
+        String text = left ? "Waveshaper" : modelled ? "Modelled impulse" : "Impulse";
+        if (showFiltered) {
+            g.setColour(filteredInk);
+            g.setFont(FontOptions(11.f));
+            g.drawText(cachedCut > 0 ? "After high-pass" : "After gain", a.toNearestInt().reduced(8, 5).withTrimmedTop(16).removeFromTop(14),
+                    Justification::centredRight);
+        }
         for (int i = 0; i < (int) points.size(); ++i) {
             const bool hot = left == leftEdit && active == i;
             const auto& p = points[i];
@@ -282,14 +414,29 @@ private:
                 left ? Justification::centredLeft : Justification::centredRight);
     }
 
-    void drawSample(Graphics& g, const AudioBuffer<float>& audio) const {
+    void drawSamples(Graphics& g, const AudioBuffer<float>& audio, Colour colour) const {
         const auto b = axes(false);
         const int width = (int) b.area.getWidth();
-        g.setColour(Chrome::mutedText.withAlpha(0.6f));
+        const int count = jmin(cachedLength, audio.getNumSamples());
+        g.setColour(colour);
+        if (cachedLength <= 4 * width) {
+            Path line;
+            line.startNewSubPath(b.point({ 0, audio.getSample(0, 0) }));
+            for (int i = 1; i < count; ++i) {
+                line.lineTo(b.point({ i / (cachedLength - 1.f), audio.getSample(0, i) }));
+            }
+            g.strokePath(line, PathStrokeType(1.35f));
+            return;
+        }
         for (int x = 0; x < width; ++x) {
-            const int start = x * audio.getNumSamples() / width;
-            const int end = (x + 1) * audio.getNumSamples() / width;
-            const auto range = audio.findMinMax(0, start, jmax(1, end - start));
+            const int start = x * cachedLength / width;
+            if (start >= count) {
+                break;
+            }
+            const int end = jmin(count, (x + 1) * cachedLength / width);
+            // Include the preceding endpoint to join steep changes across pixels.
+            const int from = jmax(0, start - 1);
+            const auto range = audio.findMinMax(0, from, end - from);
             g.drawVerticalLine(roundToInt(x + b.area.getX()), b.point({ 0, range.getEnd() }).y,
                     b.point({ 0, range.getStart() }).y + 1);
         }
@@ -298,12 +445,10 @@ private:
     void drawResponse(Graphics& g) const {
         const auto s = spectrum();
         Plot graph { g, s, getLocalBounds().toFloat() };
-        graph.grid(48, 12, 8, 3);
-        for (int hz : { 20, 100, 500, 2000, 10000, 20000 }) {
-            if (hz <= upperHz) {
-                const float x = std::log(hz / 20.f) / std::log(upperHz / 20);
-                graph.tick(hz >= 1000 ? String(hz / 1000) + "k" : String(hz), s.getX() + s.getWidth() * x);
-            }
+        graph.frequencyGrid(upperHz);
+        for (int row = 0; row <= 12; ++row) {
+            g.setColour(Plot::gridColour(row % 3 == 0));
+            g.drawHorizontalLine(roundToInt(s.getY() + row * s.getHeight() / 12), s.getX(), s.getRight());
         }
         for (int db : { 0, -24, -48 }) {
             graph.label(String(db), s.getX() - 17, s.getY() - s.getHeight() * db / 48);
@@ -343,12 +488,17 @@ private:
 
     Processor& effect;
     DistortionState& curves;
-    TextButton shape;
-    TextButton body;
-    TextButton order;
-    TextButton level;
-    TextButton open;
-    TextButton reset;
+    ImpulseGain gain;
+    TailEnvelope cachedGain;
+    Label hint;
+    ActionIcon envelope { "Edit impulse gain", DriveIcons::gainEnvelope_svg };
+    ActionIcon shape { "Waveshaper at 8x", DriveIcons::waveshaper_svg };
+    ActionIcon order { "Swap processing order", DriveIcons::route_svg };
+    ActionIcon body { "Impulse modeller", DriveIcons::impulseResponse_svg };
+    ActionIcon level { "Automatic gain compensation", DriveIcons::autoGain_svg };
+    ActionIcon open { "Load impulse", DriveIcons::loadIR_svg };
+    ActionIcon fit { "Model first N samples", DriveIcons::fitIR_svg };
+    ActionIcon reset { "Reset impulse", DriveIcons::resetIR_svg };
     OwnedArray<ButtonParameterAttachment> attachments;
     std::unique_ptr<FileChooser> chooser;
     bool leftEdit {};
@@ -358,6 +508,9 @@ private:
     Contour cachedShape;
     Contour cachedBody;
     std::shared_ptr<const Impulse> imported;
+    Impulse ir;
+    int cachedLength {};
+    bool modelled {};
     float cachedCut = -1;
     float duration {};
     float upperHz {};

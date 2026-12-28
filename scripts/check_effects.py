@@ -32,7 +32,7 @@ def probe(name, *values):
 
 def responses():
     coloured, _ = probe("Distortion")
-    dry, _ = probe("Distortion", "Mix=0")
+    dry, _ = probe("Distortion", "Wet mix=0")
     assert math.isclose(dry["tone"], math.sqrt(0.5), abs_tol=0.001)
     assert 0 < coloured["tone"] < 0.8 * dry["tone"]
     left, right = probe("Delay", "Feedback=0.6")

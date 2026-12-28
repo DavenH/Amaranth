@@ -17,6 +17,7 @@ struct Control {
     float skew = 1.f;
     bool plotOnly {};
     StringArray choices;
+    int span = 1;
 };
 
 struct Plot {
@@ -26,6 +27,7 @@ struct Plot {
     static Rectangle<float> axes(Rectangle<float> bounds, float sideInset);
     static void intercept(Graphics& g, Point<float> centre, Colour colour, float diameter = 3.f);
     static Colour gridColour(bool major);
+    void frequencyGrid(float upperHz) const;
     void grid(int columns, int rows, int majorX, int majorY) const;
     Colour accent(float level) const;
     void trace(Path line, float baseline, int textureOffset = 0) const;
