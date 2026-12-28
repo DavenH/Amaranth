@@ -4,6 +4,7 @@
 
 #include "../Layout/IDynamicSizeComponent.h"
 #include "../MiscGraphics.h"
+#include "../Presentation/JustifiedTextPresentation.h"
 #include "../../Obj/Ref.h"
 #include "../../Util/Util.h"
 
@@ -19,9 +20,8 @@ public:
     }
 
     void paint(Graphics& g) override {
-        int x = 0;
-        int y = 5;
-        MiscGraphics::drawShadowedText(g, text, x, y, *miscGfx->getSilkscreen());
+        const auto baseline = JustifiedTextPresentation::leftBaseline(getLocalBounds());
+        MiscGraphics::drawShadowedText(g, text, baseline.x, baseline.y, *miscGfx->getSilkscreen());
     }
 
     [[nodiscard]] int getExpandedSize() const override {

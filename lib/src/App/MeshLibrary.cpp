@@ -1,14 +1,35 @@
-#include "MeshLibrary.h"
+#include <stdexcept>
 
+#include "JuceHeader.h"
 #include <Definitions.h>
 
+#include "MeshLibrary.h"
 #include "Doc/PresetJson.h"
+#include "Doc/MeshLayerCodec.h"
 #include "EditWatcher.h"
 #include "SingletonRepo.h"
 #include "../Curve/Mesh/Mesh.h"
 #include "../Curve/Mesh/EnvelopeMesh.h"
 #include "../Util/CommonEnums.h"
 #include "../UI/IConsole.h"
+
+namespace {
+    uint64_t selectedSlotStamp(const MeshLibrary::LayerGroup& group) {
+        return isPositiveAndBelow(group.current, group.size())
+                ? group.layers[static_cast<std::size_t>(group.current)].mutationStamp : 0;
+    }
+}
+
+MeshLibrary::ClipboardMesh::ClipboardMesh() :
+        type    (CommonEnums::Null)
+    ,   mesh    (std::make_unique<Mesh>())
+    ,   envMesh (std::make_unique<EnvelopeMesh>(String())) {
+}
+
+MeshLibrary::ClipboardMesh::~ClipboardMesh() {
+    mesh->destroy();
+    envMesh->destroy();
+}
 
 MeshLibrary::MeshLibrary(SingletonRepo* repo) :
         SingletonAccessor(repo, "MeshLibrary")
@@ -18,11 +39,34 @@ MeshLibrary::MeshLibrary(SingletonRepo* repo) :
 }
 
 MeshLibrary::~MeshLibrary() {
+    masterReference.clear();
     destroy();
 }
 
-void MeshLibrary::notifyEffectiveMeshChanged(int groupId, Mesh* mesh) {
-    listeners.call(&Listener::effectiveMeshChanged, groupId, mesh);
+MeshLibrary::ListenerSubscription::ListenerSubscription(MeshLibrary& library, Listener& listener) :
+        library  (&library)
+    ,   listener (&listener) {
+}
+
+MeshLibrary::ListenerSubscription::~ListenerSubscription() {
+    if (auto* owner = library.get()) {
+        owner->listeners.remove(listener);
+    }
+}
+
+std::unique_ptr<MeshLibrary::ListenerSubscription> MeshLibrary::subscribe(Listener& listener) {
+    jassert(!listeners.contains(&listener));
+    auto subscription = std::unique_ptr<ListenerSubscription>(new ListenerSubscription(*this, listener));
+    listeners.add(&listener);
+    return subscription;
+}
+
+void MeshLibrary::notifyEffectiveMeshChanged(int groupId, Mesh* mesh, ChangeCause cause) {
+    listeners.call([&](Listener& listener) { listener.effectiveMeshChanged(groupId, mesh, cause); });
+}
+
+void MeshLibrary::notifyLayerChanged(int group, int index, ChangeCause cause, int sourceGroup) {
+    listeners.call([&](Listener& listener) { listener.layerChanged(group, index, cause, sourceGroup); });
 }
 
 void MeshLibrary::destroyLayer(Layer& layer, bool notifyEditWatcher) {
@@ -53,6 +97,7 @@ void MeshLibrary::destroyLayer(Layer& layer, bool notifyEditWatcher) {
 
 void MeshLibrary::destroy() {
     ScopedLock sl(arrayLock);
+    ++loadGeneration;
 
     for (auto& layerGroup : layerGroups) {
         for (auto& layer : layerGroup.layers) {
@@ -76,18 +121,71 @@ void MeshLibrary::setGroupBindings(const GroupBindings& bindings) {
     groupBindings = bindings;
 }
 
+void MeshLibrary::stampSlots(LayerGroup& group, int first, int end) {
+    for (int index = first; index < end; ++index) {
+        group.layers[index].mutationStamp = ++slotMutationClock;
+    }
+}
+
 void MeshLibrary::moveLayer(int groupId, int fromIndex, int toIndex) {
-    if (!isPositiveAndBelow(groupId, (int) layerGroups.size()) || fromIndex == toIndex) {
-        return;
+    {
+        ScopedLock lock(arrayLock);
+        if (!swapLayersLocked(groupId, fromIndex, toIndex)) {
+            return;
+        }
     }
 
-    LayerGroup& group = layerGroups[groupId];
-    std::swap(group.layers[fromIndex], group.layers[toIndex]);
+    notifyLayerChanged(groupId, toIndex, ChangeCause::Content);
+}
 
-    listeners.call(&Listener::layerChanged, groupId, toIndex);
-    // todo does that work?
-    // if not, can try
-    // iter_swap(group.layers.begin() + currentIndex, group.layers.begin() + currentIndex + movement);
+bool MeshLibrary::swapLayersLocked(int groupId, int fromIndex, int toIndex) {
+    if (!isPositiveAndBelow(groupId, (int) layerGroups.size()) || fromIndex == toIndex) {
+        return false;
+    }
+    LayerGroup& group = layerGroups[groupId];
+    if (!MeshLayerCodec::canMutateLayers(group) || !isPositiveAndBelow(fromIndex, group.size())
+            || !isPositiveAndBelow(toIndex, group.size())) {
+        return false;
+    }
+    std::swap(group.layers[fromIndex], group.layers[toIndex]);
+    stampSlots(group, fromIndex, fromIndex + 1);
+    stampSlots(group, toIndex, toIndex + 1);
+    return true;
+}
+
+MeshLibrary::LayerTarget MeshLibrary::moveDestination(const LayerTarget& source, bool up) const {
+    ScopedLock lock(arrayLock);
+    if (!matchesLayerTarget(source, true) || !MeshLayerCodec::canMutateLayers(layerGroups[source.group])) {
+        return {};
+    }
+    const int next = source.layer + (up ? 1 : -1);
+    return isPositiveAndBelow(next, layerGroups[source.group].size()) ? layerTargetLocked(source.group, next) : source;
+}
+
+MeshLibrary::LayerMoveResult MeshLibrary::moveCurrentLayer(const LayerTarget& source, bool up) {
+    const auto destination = moveDestination(source, up);
+    if (destination.group < 0) {
+        return {};
+    }
+    if (destination.layer == source.layer) {
+        return { LayerMoveResult::Status::Boundary, source };
+    }
+    if (!setCurrentIndex(source, destination)) {
+        return {};
+    }
+
+    LayerTarget current;
+    {
+        ScopedLock lock(arrayLock);
+        if (!matchesLayerTarget(source, false) || !matchesLayerTarget(destination, true)
+                || !swapLayersLocked(source.group, source.layer, destination.layer)) {
+            return {};
+        }
+        layerGroups[source.group].selected.clear();
+        current = layerTargetLocked(source.group, destination.layer);
+    }
+    notifyLayerChanged(source.group, destination.layer, ChangeCause::Reorder);
+    return { LayerMoveResult::Status::Moved, current };
 }
 
 MeshLibrary::LayerGroup& MeshLibrary::getLayerGroup(int group) {
@@ -98,84 +196,267 @@ MeshLibrary::LayerGroup& MeshLibrary::getLayerGroup(int group) {
     return layerGroups[group];
 }
 
-void MeshLibrary::addLayer(int groupId) {
-    LayerGroup& group = getLayerGroup(groupId);
-    Mesh* effectiveMesh = nullptr;
+bool MeshLibrary::addLayer(int groupId) {
+    return addLayer(groupId, nullptr, {}).accepted;
+}
 
-    ScopedLock sl(arrayLock);
-    group.layers.push_back(instantiateLayer(nullptr, group.meshType));
-    effectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
+MeshLibrary::LayerMutation MeshLibrary::addLayer(const LayerTarget& context, const LayerPrepared& prepared) {
+    return addLayer(context.group, &context, prepared);
+}
 
-    int index = group.layers.size() - 1;
-    listeners.call(&Listener::layerAdded, groupId, index);
-    notifyEffectiveMeshChanged(groupId, effectiveMesh);
+bool MeshLibrary::isLayerMutationCurrent(const LayerMutation& mutation) const {
+    const ScopedLock lock(arrayLock);
+    return mutation.accepted && matchesLayerTarget(mutation.affected, false);
+}
+
+MeshLibrary::LayerMutation MeshLibrary::addLayer(int groupId, const LayerTarget* context, const LayerPrepared& prepared) {
+    LayerMutation result;
+    int index;
+    ChangeCause cause;
+    {
+        ScopedLock lock(arrayLock);
+        LayerGroup& group = getLayerGroup(groupId);
+        if (!isPositiveAndBelow(groupId, getNumGroups()) || !MeshLayerCodec::canMutateLayers(group)
+                || (context != nullptr && !matchesLayerTarget(*context, true))) {
+            return {};
+        }
+        const auto previousSlot = selectedSlotStamp(group);
+        const int previousIndex = group.current;
+        group.layers.push_back(instantiateLayer(nullptr, group.meshType));
+        stampSlots(group, group.size() - 1, group.size());
+        cause = previousIndex != group.current || previousSlot != selectedSlotStamp(group)
+                ? ChangeCause::Selection : ChangeCause::EmptyAppend;
+        index = group.layers.size() - 1;
+        result = { true, false, layerTargetLocked(groupId, index), layerTargetLocked(groupId, group.current) };
+    }
+    if (prepared) {
+        prepared(result);
+    }
+    if (!isLayerMutationCurrent(result)) {
+        return result;
+    }
+    if (context != nullptr) {
+        cause = ChangeCause::PreparedMembership;
+    }
+    listeners.call([&](Listener& listener) { listener.layerAdded(groupId, index, cause); });
+    Mesh* effectiveMesh;
+    {
+        const ScopedLock lock(arrayLock);
+        if (!isLayerMutationCurrent(result) || (context != nullptr && !matchesLayerTarget(result.current, true))) {
+            return result;
+        }
+        const auto& group = layerGroups[groupId];
+        effectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
+    }
+    notifyEffectiveMeshChanged(groupId, effectiveMesh, cause);
+    return result;
 }
 
 void MeshLibrary::setCurrentMesh(int groupId, Mesh* mesh) {
+    replaceCurrentMesh(groupId, mesh, nullptr);
+}
+
+MeshLibrary::MeshReplacement MeshLibrary::replaceCurrentMesh(const LayerTarget& target, Mesh* mesh) {
+    return replaceCurrentMesh(target.group, mesh, &target);
+}
+
+MeshLibrary::MeshReplacement MeshLibrary::replaceCurrentMesh(
+        const LayerTarget& target, Mesh* mesh, const ReplacementPrepared& prepared) {
+    return replaceCurrentMesh(target.group, mesh, &target, prepared);
+}
+
+MeshLibrary::MeshReplacement MeshLibrary::replaceCurrentMesh(
+        int groupId, Mesh* mesh, const LayerTarget* target, const ReplacementPrepared& prepared) {
     Mesh* oldEffectiveMesh = nullptr;
     Mesh* newEffectiveMesh = nullptr;
+    MeshReplacement result;
 
     {
         ScopedLock sl(arrayLock);
 
         LayerGroup& group = getLayerGroup(groupId);
+        if (!canMutateLayers(groupId) || !isPositiveAndBelow(group.current, group.size())
+                || (target != nullptr && !matchesLayerTarget(*target, true))) {
+            return {};
+        }
         oldEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
-        getCurrentLayer(groupId).mesh = mesh;
+        auto& layer = group.layers[group.current];
+        result.retired = layer.mesh != mesh ? layer.mesh : nullptr;
+        layer.mesh = mesh;
+        if (target != nullptr) {
+            group.previewMesh = nullptr;
+        }
+        // Quarantine describes the imported encoding, not an explicit typed replacement.
+        layer.availability = Availability::Available;
+        layer.safeForGuidePreparation = mesh != nullptr;
+        layer.rejectedJSON = juce::var();
+        stampSlots(group, group.current, group.current + 1);
         newEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
+        result.accepted = true;
+        result.currentTarget = layerTargetLocked(groupId, group.current);
     }
 
-    if (oldEffectiveMesh != newEffectiveMesh) {
-        notifyEffectiveMeshChanged(groupId, newEffectiveMesh);
+    if (prepared) {
+        prepared(result);
     }
+    if (oldEffectiveMesh != newEffectiveMesh) {
+        ChangeCause cause = target != nullptr ? ChangeCause::Replacement : ChangeCause::Content;
+        if (prepared) {
+            const ScopedLock model(arrayLock);
+            if (!matchesLayerTarget(result.currentTarget, true)) {
+                return result;
+            }
+            const auto& group = layerGroups[groupId];
+            newEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
+            cause = ChangeCause::PreparedContent;
+        }
+        notifyEffectiveMeshChanged(groupId, newEffectiveMesh, cause);
+    }
+    return result;
+}
+
+MeshLibrary::LayerTarget MeshLibrary::stampCurrentMesh(const LayerTarget& target) {
+    const ScopedLock model(arrayLock);
+    if (!matchesLayerTarget(target, true) || !canMutateLayers(target.group)) {
+        return {};
+    }
+    auto& group = layerGroups[target.group];
+    stampSlots(group, target.layer, target.layer + 1);
+    return layerTargetLocked(target.group, target.layer);
+}
+
+bool MeshLibrary::publishCurrentMeshContent(const LayerTarget& target, ChangeCause cause) {
+    Mesh* mesh = nullptr;
+    {
+        const ScopedLock model(arrayLock);
+        if (!matchesLayerTarget(target, true)) {
+            return false;
+        }
+        const auto& group = layerGroups[target.group];
+        mesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
+    }
+    notifyEffectiveMeshChanged(target.group, mesh, cause);
+    return true;
 }
 
 void MeshLibrary::beginPreviewMesh(int groupId, Mesh* mesh) {
+    changePreviewMesh(groupId, mesh, nullptr, nullptr, false);
+}
+
+void MeshLibrary::endPreviewMesh(int groupId) {
+    changePreviewMesh(groupId, nullptr, nullptr, nullptr, true);
+}
+
+bool MeshLibrary::beginPreviewMesh(const LayerTarget& target, Mesh* borrowedMesh) {
+    return changePreviewMesh(target.group, borrowedMesh, &target, nullptr, false);
+}
+
+bool MeshLibrary::endPreviewMesh(const LayerTarget& target, Mesh* expectedPreview) {
+    return changePreviewMesh(target.group, nullptr, &target, expectedPreview, true);
+}
+
+bool MeshLibrary::changePreviewMesh(int groupId, Mesh* mesh, const LayerTarget* target, Mesh* expected, bool ending) {
     Mesh* oldEffectiveMesh = nullptr;
     Mesh* newEffectiveMesh = nullptr;
 
     {
         ScopedLock sl(arrayLock);
 
+        if (!isPositiveAndBelow(groupId, getNumGroups())) {
+            return false;
+        }
         LayerGroup& group = getLayerGroup(groupId);
+        if (target != nullptr && (ending
+                ? target->generation != loadGeneration || group.previewMesh != expected
+                : !matchesLayerTarget(*target, true))) {
+            return false;
+        }
         oldEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
         group.previewMesh = mesh;
         newEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
     }
 
     if (oldEffectiveMesh != newEffectiveMesh) {
-        notifyEffectiveMeshChanged(groupId, newEffectiveMesh);
+        notifyEffectiveMeshChanged(groupId, newEffectiveMesh, ChangeCause::Preview);
     }
-}
-
-void MeshLibrary::endPreviewMesh(int groupId) {
-    Mesh* oldEffectiveMesh = nullptr;
-    Mesh* newEffectiveMesh = nullptr;
-
-    {
-        ScopedLock sl(arrayLock);
-
-        LayerGroup& group = getLayerGroup(groupId);
-        oldEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
-        group.previewMesh = nullptr;
-        newEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
-    }
-
-    if (oldEffectiveMesh != newEffectiveMesh) {
-        notifyEffectiveMeshChanged(groupId, newEffectiveMesh);
-    }
+    return true;
 }
 
 void MeshLibrary::setCurrentIndex(int groupId, int layerIndex) {
+    setCurrentIndex(groupId, layerIndex, nullptr, nullptr, false);
+}
+
+MeshLibrary::LayerTarget MeshLibrary::layerTargetLocked(int group, int index) const {
+    if (!isPositiveAndBelow(group, getNumGroups()) || !isPositiveAndBelow(index, layerGroups[group].size())) {
+        return {};
+    }
+    return { loadGeneration, layerGroups[group].layers[static_cast<std::size_t>(index)].mutationStamp, group, index };
+}
+
+MeshLibrary::LayerTarget MeshLibrary::currentLayerTarget(int group) const {
+    const ScopedLock lock(arrayLock);
+    return isPositiveAndBelow(group, getNumGroups()) ? layerTargetLocked(group, layerGroups[group].current) : LayerTarget {};
+}
+
+bool MeshLibrary::matchesLayerTarget(const LayerTarget& target, bool current) const {
+    const auto actual = layerTargetLocked(target.group, target.layer);
+    return target.group >= 0 && actual.group == target.group && actual.generation == target.generation
+            && actual.slot == target.slot && (!current || layerGroups[target.group].current == target.layer);
+}
+
+bool MeshLibrary::isLayerTarget(const LayerTarget& target) const {
+    const ScopedLock lock(arrayLock);
+    return matchesLayerTarget(target, false);
+}
+
+bool MeshLibrary::isCurrentLayerTarget(const LayerTarget& target) const {
+    const ScopedLock lock(arrayLock);
+    return matchesLayerTarget(target, true);
+}
+
+bool MeshLibrary::isCurrentEditableMesh(const LayerTarget& target, const Mesh* expected) const {
+    if (expected == nullptr) {
+        return false;
+    }
+    const ScopedLock lock(arrayLock);
+    if (!matchesLayerTarget(target, true)) {
+        return false;
+    }
+    const auto& group = layerGroups[static_cast<std::size_t>(target.group)];
+    return group.layers[static_cast<std::size_t>(target.layer)].mesh == expected
+            && (group.previewMesh == nullptr || group.previewMesh == expected);
+}
+
+MeshLibrary::LayerTarget MeshLibrary::layerTarget(const LayerTarget& context, int index) const {
+    const ScopedLock lock(arrayLock);
+    return matchesLayerTarget(context, true) ? layerTargetLocked(context.group, index) : LayerTarget {};
+}
+
+bool MeshLibrary::setCurrentIndex(const LayerTarget& context, const LayerTarget& destination, bool clearSelected) {
+    return setCurrentIndex(destination.group, destination.layer, &context, &destination, clearSelected);
+}
+
+bool MeshLibrary::setCurrentIndex(int groupId, int layerIndex, const LayerTarget* context,
+                                 const LayerTarget* destination, bool clearSelected) {
     Mesh* oldEffectiveMesh = nullptr;
     Mesh* newEffectiveMesh = nullptr;
 
     {
         ScopedLock sl(arrayLock);
 
-        LayerGroup& group = getLayerGroup(groupId);
-
-        if (!isPositiveAndBelow(layerIndex, (int) group.layers.size()) || group.current == layerIndex) {
-            return;
+        if (!isPositiveAndBelow(groupId, getNumGroups())) {
+            return false;
+        }
+        LayerGroup& group = layerGroups[groupId];
+        if (!isPositiveAndBelow(layerIndex, group.size()) || (context == nullptr && group.current == layerIndex)) {
+            return false;
+        }
+        if (context != nullptr && (context->group != groupId || !matchesLayerTarget(*context, true)
+                || destination == nullptr || !matchesLayerTarget(*destination, false))) {
+            return false;
+        }
+        if (clearSelected) {
+            group.selected.clear();
         }
 
         oldEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
@@ -183,11 +464,12 @@ void MeshLibrary::setCurrentIndex(int groupId, int layerIndex) {
         newEffectiveMesh = group.previewMesh != nullptr ? group.previewMesh : group.getCurrentMesh();
     }
 
-    listeners.call(&Listener::layerChanged, groupId, layerIndex);
+    notifyLayerChanged(groupId, layerIndex, ChangeCause::Selection);
 
     if (oldEffectiveMesh != newEffectiveMesh) {
-        notifyEffectiveMeshChanged(groupId, newEffectiveMesh);
+        notifyEffectiveMeshChanged(groupId, newEffectiveMesh, ChangeCause::Selection);
     }
+    return true;
 }
 
 MeshLibrary::Layer& MeshLibrary::getCurrentLayer(int groupId) {
@@ -206,31 +488,45 @@ Mesh* MeshLibrary::getEffectiveMesh(int groupId) {
 }
 
 void MeshLibrary::copyToClipboard(Mesh* mesh, int type) {
+    const ScopedLock model(arrayLock);
+    if (mesh == nullptr) {
+        return;
+    }
     EnvelopeMesh* envMesh;
     if ((envMesh = dynamic_cast<EnvelopeMesh*>(mesh)) != nullptr) {
         clipboardMesh.envMesh->deepCopy(envMesh);
+        clipboardMesh.source = clipboardMesh.envMesh.get();
     } else {
         clipboardMesh.mesh->deepCopy(mesh);
+        clipboardMesh.source = clipboardMesh.mesh.get();
     }
 
     clipboardMesh.type = type;
+    ++clipboardMesh.revision;
 }
 
 bool MeshLibrary::canPasteTo(int type) const {
+    const ScopedLock model(arrayLock);
     return type == clipboardMesh.type;
 }
 
-void MeshLibrary::pasteFromClipboardTo(Mesh* mesh, int type) {
-    Mesh* sourceClipboardMesh = (type == TypeEnvelope) ? (Mesh*) clipboardMesh.envMesh.get()
-                                                       : clipboardMesh.mesh.get();
+MeshLibrary::ClipboardState MeshLibrary::clipboardState(int type) const {
+    const ScopedLock model(arrayLock);
+    const Mesh* source = clipboardMesh.source;
+    const auto status = source == nullptr || source->getNumVerts() == 0 ? ClipboardState::Status::Empty
+            : canPasteTo(type) ? ClipboardState::Status::Ready : ClipboardState::Status::Incompatible;
+    return { status, clipboardMesh.revision };
+}
 
-    if (sourceClipboardMesh->getNumVerts() == 0) {
+void MeshLibrary::pasteFromClipboardTo(Mesh* mesh, int type) {
+    const ScopedLock model(arrayLock);
+    const auto status = clipboardState(type).status;
+    if (status == ClipboardState::Status::Empty) {
         showConsoleMsg("Clipboard's mesh is empty.");
         return;
     }
-
-    if (canPasteTo(type)) {
-        mesh->deepCopy(sourceClipboardMesh);
+    if (status == ClipboardState::Status::Ready) {
+        mesh->deepCopy(clipboardMesh.source);
 
         // anything to change about guide curves here?
     } else {
@@ -238,23 +534,93 @@ void MeshLibrary::pasteFromClipboardTo(Mesh* mesh, int type) {
     }
 }
 
+bool MeshLibrary::canMutateLayers(int groupId) const {
+    const ScopedLock lock(arrayLock);
+    return isPositiveAndBelow(groupId, static_cast<int>(layerGroups.size()))
+            && MeshLayerCodec::canMutateLayers(layerGroups[groupId]);
+}
+
+bool MeshLibrary::isScratchChannelActive(int channel) const {
+    const ScopedLock lock(arrayLock);
+    if (!isPositiveAndBelow(groupBindings.scratch, getNumGroups())) {
+        return false;
+    }
+    const auto& group = layerGroups[static_cast<std::size_t>(groupBindings.scratch)];
+    if (!isPositiveAndBelow(channel, group.size())) {
+        return false;
+    }
+    const auto* properties = group.layers[static_cast<std::size_t>(channel)].props;
+    return properties != nullptr && properties->active;
+}
+
+Vertex* MeshLibrary::resolveVertexTarget(const LayerTarget& target, int index, const Vertex* expected) const {
+    const ScopedLock lock(arrayLock);
+    if (!isLayerTarget(target)) {
+        return nullptr;
+    }
+    auto* mesh = layerGroups[static_cast<std::size_t>(target.group)].layers[static_cast<std::size_t>(target.layer)].mesh;
+    if (mesh == nullptr || !isPositiveAndBelow(index, mesh->getNumVerts())) {
+        return nullptr;
+    }
+    auto* vertex = mesh->getVerts()[static_cast<std::size_t>(index)];
+    return vertex == expected ? vertex : nullptr;
+}
+
 bool MeshLibrary::removeLayerKeepingOne(int groupId, int layer) {
-    ScopedLock sl(arrayLock);
+    return removeLayerKeepingOne(groupId, layer, nullptr, {}).resetLast;
+}
 
-    LayerGroup& group = getLayerGroup(groupId);
+MeshLibrary::LayerMutation MeshLibrary::removeLayerKeepingOne(const LayerTarget& context, const LayerPrepared& prepared) {
+    return removeLayerKeepingOne(context.group, context.layer, &context, prepared);
+}
 
-    if (isPositiveAndBelow(layer, (int) group.layers.size())) {
-        destroyLayer(group.layers[layer]);
+MeshLibrary::LayerMutation MeshLibrary::removeLayerKeepingOne(
+        int groupId, int layer, const LayerTarget* context, const LayerPrepared& prepared) {
+    LayerMutation result;
+    ChangeCause cause { ChangeCause::Content };
+    {
+        ScopedLock lock(arrayLock);
+        LayerGroup& group = getLayerGroup(groupId);
+        if (!canMutateLayers(groupId) || !isPositiveAndBelow(layer, group.size())
+                || (context != nullptr && !matchesLayerTarget(*context, true))) {
+            return {};
+        }
+        if (group.layers.size() == 1) {
+            auto replacement = instantiateLayer(nullptr, group.meshType);
+            destroyLayer(group.layers.front());
+            group.layers.front() = replacement;
+            stampSlots(group, 0, 1);
+            result.resetLast = true;
+        } else {
+            const auto previousSlot = selectedSlotStamp(group);
+            const int previousIndex = group.current;
+            destroyLayer(group.layers[layer]);
+            group.layers.erase(group.layers.begin() + layer);
+            group.current = jmin(group.current, group.size() - 1);
+            stampSlots(group, layer, group.size());
+            cause = previousIndex != group.current || previousSlot != selectedSlotStamp(group)
+                    ? ChangeCause::Selection : ChangeCause::Content;
+        }
+        result.accepted = true;
+        result.current = layerTargetLocked(groupId, group.current);
+        result.affected = result.current;
     }
-
-    if (group.layers.size() == 1) {
-        group.layers.front() = instantiateLayer(nullptr, group.meshType);
-        return true;
+    if (prepared) {
+        prepared(result);
     }
-
-    group.layers.erase(group.layers.begin() + layer);
-
-    return false;
+    if (!isLayerMutationCurrent(result)) {
+        return result;
+    }
+    if (context != nullptr) {
+        cause = ChangeCause::PreparedMembership;
+    }
+    if (!result.resetLast) {
+        listeners.call([&](Listener& listener) { listener.layerRemoved(groupId, layer, cause); });
+    }
+    if (context != nullptr && isLayerMutationCurrent(result) && isCurrentLayerTarget(result.current)) {
+        notifyLayerChanged(groupId, layer, cause);
+    }
+    return result;
 }
 
 MeshLibrary::Layer MeshLibrary::instantiateLayer(XmlElement* layerElem, int meshType) {
@@ -293,30 +659,24 @@ MeshLibrary::Layer MeshLibrary::instantiateLayer(XmlElement* layerElem, int mesh
 }
 
 void MeshLibrary::writeXML(XmlElement* element) const {
-    auto* repoElem = new XmlElement("MeshLibrary");
+    auto repoElem = std::make_unique<XmlElement>("MeshLibrary");
 
     ScopedLock sl(arrayLock);
 
     for (const auto& layerGroup : layerGroups) {
-        auto* groupElem = new XmlElement("Group");
+        if (layerGroup.availability == Availability::Quarantined) {
+            throw std::runtime_error("Cannot export quarantined JSON mesh group as XML");
+        }
+        auto* groupElem = repoElem->createNewChildElement("Group");
         groupElem->setAttribute("mesh-type", layerGroup.meshType);
 
-        for (auto layer : layerGroup.layers) {
-            auto* layerElem = new XmlElement("Layer");
-
-            layer.mesh->writeXML(layerElem);
-
-            if (layer.props != nullptr) {
-                layer.props->writeXML(layerElem);
-            }
-
-            groupElem->addChildElement(layerElem);
+        for (const auto& layer : layerGroup.layers) {
+            auto* layerElem = groupElem->createNewChildElement("Layer");
+            MeshLayerCodec::writeXML(layer, *layerElem);
         }
-
-        repoElem->addChildElement(groupElem);
     }
 
-    element->addChildElement(repoElem);
+    element->addChildElement(repoElem.release());
 }
 
 bool MeshLibrary::readXML(const XmlElement* element) {
@@ -345,8 +705,11 @@ bool MeshLibrary::readXML(const XmlElement* element) {
         }
 
         for (int i = 0; i < (int) layerGroups.size(); ++i) {
+            stampSlots(layerGroups[i], 0, layerGroups[i].size());
             effectiveMeshes.emplace_back(layerGroups[i].getCurrentMesh());
         }
+        rebuildLayerDependencies(groupBindings.scratch);
+        rebuildLayerDependencies(groupBindings.guideCurve);
     }
 
     for (int i = 0; i < (int) layerGroups.size(); ++i) {
@@ -364,25 +727,7 @@ var MeshLibrary::writeJSON() const {
     ScopedLock sl(arrayLock);
 
     for (const auto& layerGroup : layerGroups) {
-        auto group = PresetJson::object();
-        Array<var> layers;
-
-        group->setProperty("meshType", layerGroup.meshType);
-
-        for (const auto& layer : layerGroup.layers) {
-            auto layerJson = PresetJson::object();
-
-            layerJson->setProperty("mesh", layer.mesh->writeJSON());
-
-            if (layer.props != nullptr) {
-                layerJson->setProperty("properties", layer.props->writeJSON());
-            }
-
-            layers.add(PresetJson::toVar(layerJson));
-        }
-
-        group->setProperty("layers", var(layers));
-        groups.add(PresetJson::toVar(group));
+        groups.add(MeshLayerCodec::writeGroupJSON(layerGroup));
     }
 
     json->setProperty("groups", var(groups));
@@ -404,36 +749,17 @@ bool MeshLibrary::readJSON(const var& object) {
         destroy();
         layerGroups.clear();
 
-        for (const auto& groupValue : *groups) {
-            LayerGroup group(PresetJson::intProperty(groupValue, "meshType", TypeMesh));
-            const Array<var>* layers = PresetJson::getArray(PresetJson::property(groupValue, "layers"));
-
-            if (layers == nullptr) {
-                continue;
-            }
-
-            for (const auto& layerValue : *layers) {
-                Layer layer = instantiateLayer(nullptr, group.meshType);
-                var meshValue = PresetJson::property(layerValue, "mesh");
-                var propsValue = PresetJson::property(layerValue, "properties");
-
-                if (layer.mesh != nullptr) {
-                    (void) layer.mesh->readJSON(meshValue);
-                }
-
-                if (layer.props != nullptr && !propsValue.isVoid()) {
-                    (void) layer.props->readJSON(propsValue);
-                }
-
-                group.layers.push_back(layer);
-            }
-
-            layerGroups.push_back(group);
+        for (int index = 0; index < groups->size(); ++index) {
+            layerGroups.push_back(MeshLayerCodec::readGroupJSON(
+                    *this, groups->getReference(index), index == groupBindings.guideCurve));
         }
 
         for (int i = 0; i < (int) layerGroups.size(); ++i) {
+            stampSlots(layerGroups[i], 0, layerGroups[i].size());
             effectiveMeshes.emplace_back(layerGroups[i].getCurrentMesh());
         }
+        rebuildLayerDependencies(groupBindings.scratch);
+        rebuildLayerDependencies(groupBindings.guideCurve);
     }
 
     for (int i = 0; i < (int) layerGroups.size(); ++i) {
@@ -607,21 +933,41 @@ bool MeshLibrary::EnvProps::readJSON(const var& object) {
     return true;
 }
 
-bool MeshLibrary::hasAnyValidLayers(int groupId) {
-    LayerGroup& group = getLayerGroup(groupId);
+bool MeshLibrary::Layer::hasActiveCrossSection() const {
+    return props->active && mesh->hasEnoughCubesForCrossSection();
+}
 
-    bool haveAnyValidTimeLayers = false;
-
-    for (int i = 0; i < group.size(); ++i) {
-        Layer layer = getLayer(groupId, i);
-
-        if (layer.props->active && layer.mesh->hasEnoughCubesForCrossSection()) {
-            haveAnyValidTimeLayers = true;
+bool MeshLibrary::hasAnyValidLayers(int groupId, int* layerVisits) {
+    const ScopedLock lock(arrayLock);
+    const auto& group = getLayerGroup(groupId);
+    int visited = 0;
+    bool found = false;
+    for (const auto& layer : group.layers) {
+        ++visited;
+        if (layer.hasActiveCrossSection()) {
+            found = true;
             break;
         }
     }
+    if (layerVisits != nullptr) {
+        *layerVisits = visited;
+    }
+    return found;
+}
 
-    return haveAnyValidTimeLayers;
+int MeshLibrary::countActiveLayers(int groupId, int* layerVisits) {
+    const ScopedLock lock(arrayLock);
+    const auto& group = getLayerGroup(groupId);
+    int count = 0;
+    for (const auto& layer : group.layers) {
+        if (layer.hasActiveCrossSection()) {
+            ++count;
+        }
+    }
+    if (layerVisits != nullptr) {
+        *layerVisits = group.size();
+    }
+    return count;
 }
 
 MeshLibrary::EnvProps* MeshLibrary::getEnvProps(int group, int index) {
@@ -636,41 +982,67 @@ EnvelopeMesh* MeshLibrary::getCurrentEnvMesh(int group) {
     return dynamic_cast<EnvelopeMesh*>(getCurrentMesh(group));
 }
 
+int MeshLibrary::guideReferenceAfterRemoval(int channel, int removedIndex) {
+    if (removedIndex < 0) {
+        return channel;
+    }
+    if (channel == removedIndex) {
+        return -1;
+    }
+    return channel > removedIndex ? channel - 1 : channel;
+}
+
 bool MeshLibrary::layerRemoved(int layerGroup, int index) {
+    const ScopedLock lock(arrayLock);
     bool changed = false;
 
-    if (layerGroup == groupBindings.guideCurve) {
-        for (int i = 0; i < getNumGroups(); ++i) {
-            LayerGroup& group = layerGroups[i];
-
-            for (int j = 0; j < group.size(); ++j) {
-                Layer& layer = group.layers[j];
-
-                for(auto& cube : layer.mesh->getCubes()) {
+    if (layerGroup == groupBindings.guideCurve && index >= 0
+            && isPositiveAndBelow(layerGroup, getNumGroups())
+            && !layerGroups[layerGroup].layers.empty()
+            && MeshLayerCodec::canMutateLayers(layerGroups[layerGroup])) {
+        for (auto& group : layerGroups) {
+            for (auto& layer : group.layers) {
+                for (auto* cube : layer.mesh->getCubes()) {
                     for (int k = Vertex::Time; k <= Vertex::Curve; ++k) {
                         char& chan = cube->guideCurveAt(k);
 
-                        if (chan > index) {
-                            --chan;
-                            changed = true;
-                        } else if (chan == index) {
-                            chan = -1;
-                            changed = true;
-                        }
+                        const int after = guideReferenceAfterRemoval(chan, index);
+                        changed = changed || after != chan;
+                        chan = static_cast<char>(after);
                     }
                 }
+                changed = MeshLayerCodec::remapRejectedGuideReferences(layer, group.meshType, index) || changed;
             }
         }
     }
-
-    listeners.call(&Listener::layerRemoved, layerGroup, index);
 
     return changed;
 }
 
 bool MeshLibrary::layerChanged(int layerGroup, int index) {
+    return layerChanged(layerGroup, index, ChangeCause::Content, -1);
+}
+
+bool MeshLibrary::layerChanged(int layerGroup, int index, ChangeCause cause, int sourceGroup) {
+    rebuildLayerDependencies(layerGroup);
+    notifyLayerChanged(layerGroup, index, cause, sourceGroup);
+    return false;
+}
+
+void MeshLibrary::scratchRoutingChanged(int sourceGroup, int channel) {
+    layerChanged(groupBindings.scratch, channel, ChangeCause::ScratchRoute, sourceGroup);
+}
+
+void MeshLibrary::rebuildLayerDependencies(int layerGroup) {
+    const ScopedLock lock(arrayLock);
+    if (!isPositiveAndBelow(layerGroup, getNumGroups())) {
+        return;
+    }
     LayerGroup& srcGroup = layerGroups[layerGroup];
 
+    if (layerGroup == groupBindings.scratch || layerGroup == groupBindings.guideCurve) {
+        ++dependencyRebuilds;
+    }
     if (layerGroup == groupBindings.scratch) {
         srcGroup.sources.clear();
 
@@ -721,16 +1093,22 @@ bool MeshLibrary::layerChanged(int layerGroup, int index) {
             }
         }
     }
-
-    listeners.call(&Listener::layerChanged, layerGroup, index);
-
-    return false;
 }
 
 Array<int> MeshLibrary::getMeshTypesAffectedByCurrent(int layerGroup) {
-    LayerGroup& group = layerGroups[layerGroup];
+    const ScopedLock lock(arrayLock);
+    return isPositiveAndBelow(layerGroup, getNumGroups())
+            ? getMeshTypesAffectedByLayer(layerGroup, layerGroups[layerGroup].current) : Array<int>();
+}
 
-    return group.sources[group.current];
+Array<int> MeshLibrary::getMeshTypesAffectedByLayer(int layerGroup, int index) const {
+    const ScopedLock lock(arrayLock);
+    if (!isPositiveAndBelow(layerGroup, getNumGroups())) {
+        return {};
+    }
+    const auto& sources = layerGroups[layerGroup].sources;
+    const auto found = sources.find(index);
+    return found != sources.end() ? found->second : Array<int>();
 }
 
 void MeshLibrary::updateSmoothedParameters(int voiceIndex, int numSamples44k) const {

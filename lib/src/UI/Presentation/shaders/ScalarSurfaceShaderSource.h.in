@@ -1,0 +1,9 @@
+#pragma once
+
+namespace ScalarSurfaceShader {
+
+inline constexpr const char* body = R"scalar_body(
+@SCALAR_SURFACE_FRAGMENT_BODY@
+)scalar_body";
+
+}

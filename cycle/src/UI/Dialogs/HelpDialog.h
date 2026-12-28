@@ -1,74 +1,57 @@
 #pragma once
 
+#include "JuceHeader.h"
+
 #include <App/AppConstants.h>
 #include <App/SingletonAccessor.h>
 #include <App/SingletonRepo.h>
+#include <Definitions.h>
 #include <UI/MiscGraphics.h>
-#include "JuceHeader.h"
+#include <UI/Presentation/AboutPresentation.h>
 
 #include "../../Binary/CycleImages.h"
 #include "../CycleGraphicsUtils.h"
 #include "../../Util/CycleEnums.h"
-#include "../CycleDefs.h"
 
 class HelpDialog :
-		public juce::Component
-	, 	public Button::Listener
-	, 	public SingletonAccessor
-{
+        public juce::Component
+    ,   public Button::Listener
+    ,   public SingletonAccessor {
 public:
-	explicit HelpDialog(SingletonRepo* repo) :
-			SingletonAccessor(repo, "HelpDialog")
-		,	closeButton	("Close")
-	{
-		closeButton.addListener(this);
-		addAndMakeVisible(&closeButton);
+    explicit HelpDialog(SingletonRepo* repo) :
+            SingletonAccessor (repo, "HelpDialog")
+        ,   closeButton       (AboutPresentation::closeLabel) {
+        closeButton.addListener(this);
+        addAndMakeVisible(&closeButton);
 
-		logo = PNGImageFormat::loadFrom(CycleImages::cyclelogo_png, CycleImages::cyclelogo_pngSize);
-	}
+        logo = PNGImageFormat::loadFrom(CycleImages::cyclelogo_png, CycleImages::cyclelogo_pngSize);
+    }
 
-	void paint(Graphics& g) override {
-		getObj(CycleGraphicsUtils).fillBlackground(this, g);
+    void paint(Graphics& g) override {
+        getObj(CycleGraphicsUtils).fillBlackground(this, g);
 
-		Font font(FontOptions(16));
-		g.setFont(font);
+        const auto frame = AboutPresentation::frame(getWidth(), getHeight());
+        g.setFont(FontOptions(AboutPresentation::textHeight));
+        g.setColour(AboutPresentation::textInk());
+        g.drawImageWithin(logo, frame.logo.getX(), frame.logo.getY(), frame.logo.getWidth(), frame.logo.getHeight(),
+                RectanglePlacement::centred | RectanglePlacement::doNotResize, false);
+        getObj(MiscGraphics).drawCentredText(g, frame.version,
+                AboutPresentation::versionLine(getConstant(BuildNumber)), Justification::centred);
+        getObj(MiscGraphics).drawCentredText(g, frame.attribution,
+                AboutPresentation::attribution, Justification::centred);
+    }
 
-		g.setColour(Colour::greyLevel(0.75f));
-		Rectangle<int> r = getLocalBounds();
-		r.reduce(50, 20);
+    void resized() override {
+        closeButton.setBounds(AboutPresentation::frame(getWidth(), getHeight()).close);
+    }
 
-		Rectangle<int> r2 = r.removeFromTop(120);
+    void buttonClicked(Button* button) override {
+        removeFromDesktop();
+        setVisible(false);
 
-		g.drawImageWithin(logo, r2.getX(), r2.getY(), r2.getWidth(), r2.getHeight(),
-		                  RectanglePlacement::centred | RectanglePlacement::doNotResize, false);
+        delete this;
+    }
 
-		r.reduce(20, 0);
-
-		String name("Cycle");
-		String version(ProjectInfo::versionString);
-		String line(name + " v" + version + " build " + String(getConstant(BuildNumber)));
-		getObj(MiscGraphics).drawCentredText(g, r.removeFromTop(25), line, Justification::centred);
-
-		r.removeFromTop(20);
-		getObj(MiscGraphics).drawCentredText(g, r.removeFromTop(25), "by Amaranth Audio, 2024", Justification::centred);
-	}
-
-	void resized() override {
-		Rectangle<int> r = getLocalBounds();
-
-		Rectangle<int> bottom = r.removeFromBottom(60);
-		bottom.reduce(bottom.getWidth() / 2 - 60, 12);
-
-		closeButton.setBounds(bottom);
-	}
-
-	void buttonClicked(Button* button) override {
-		removeFromDesktop();
-		setVisible(false);
-
-		delete this;
-	}
-
-	Image logo;
-	TextButton closeButton;
+    Image logo;
+    TextButton closeButton;
 };

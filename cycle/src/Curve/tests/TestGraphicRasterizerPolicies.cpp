@@ -26,7 +26,6 @@ TEST_CASE("Graphic render-only paths follow the current morph axis", "[cycle][ra
     repo.instantiate();
     GraphicRasterizer rasterizer(
             &repo,
-            nullptr,
             "TestGraphicRasterizer",
             LayerGroups::GroupPhase,
             true,

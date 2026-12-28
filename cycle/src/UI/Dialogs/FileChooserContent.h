@@ -1,6 +1,7 @@
 #pragma once
 
 #include "JuceHeader.h"
+#include "../Presentation/PresetFileChooserPresentation.h"
 
 using namespace juce;
 
@@ -20,4 +21,5 @@ public:
 private:
     String instructions;
     TextLayout text;
+    PresetFileChooserPresentation::Frame frame;
 };

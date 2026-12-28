@@ -1,5 +1,7 @@
 #include <App/SingletonRepo.h>
 #include <UI/MiscGraphics.h>
+#include <UI/Presentation/HSliderPresentation.h>
+#include <UI/Presentation/HSliderInput.h>
 #include <Util/Arithmetic.h>
 #include <Util/StringFunction.h>
 #include <UI/IConsole.h>
@@ -14,15 +16,29 @@
 
 #include "../CycleGraphicsUtils.h"
 #include "../Panels/Console.h"
+
+namespace {
+
+HSliderPresentation::Input presentationInput(HSlider& slider, bool horizontal) {
+    HSliderPresentation::Input input;
+    input.width = slider.getWidth();
+    input.height = slider.getHeight();
+    input.horizontal = horizontal;
+    input.value = slider.getValue();
+    input.maximum = slider.getMaximum();
+
+    return input;
+}
+
+}
+
 HSlider::HSlider(SingletonRepo* repo, const String& name, String  message, bool horizontal) :
         Slider			(name)
     ,	SingletonAccessor(repo, name)
     ,	name			(name)
     ,	message			(std::move(message))
     ,	hztl			(horizontal)
-    ,	currentValue	(0.f)
     ,	usesRightClick	(false)
-    ,	drawsValue		(false)
     ,	valueUpdater	(*this) {
     setMouseCursor(hztl ? MouseCursor::LeftRightResizeCursor : MouseCursor::UpDownResizeCursor);
     setTextBoxStyle(NoTextBox, true, 0, 0);
@@ -46,94 +62,68 @@ void HSlider::setName(const String& name) {
 }
 
 void HSlider::paintSecond(Graphics& g) {
-    int width = getWidth();
-    int height = getHeight();
-    int maxSize = hztl ? width : height;
-
-    int start = getSliderPosition();
-    NumberUtils::constrain<int>(start, 0, maxSize - 1);
+    const Font& font = *getObj(MiscGraphics).getSilkscreen();
+    auto input = presentationInput(*this, hztl);
+    input.colour = colour;
+    input.labelWidth = hztl ? int(Util::getStringWidth(font, name)) : 0;
+    input.feedbackVisible = drawsValue;
+    input.feedbackValue = currentValue;
+    const auto pass = HSliderPresentation::secondPass(input);
 
     ColourGradient gradient;
-    gradient.addColour(0.0f, 	colour.withAlpha(0.85f));
-    gradient.addColour(0.25f, 	colour.withAlpha(0.48f));
-    gradient.addColour(0.75f, 	colour.withAlpha(0.48f));
-    gradient.addColour(1.0f, 	colour.withAlpha(0.85f));
-
+    for (const auto& stop : pass.fill.stops) {
+        gradient.addColour(stop.position, stop.colour);
+    }
     gradient.isRadial = false;
-    gradient.point1 = Point<float>(0.f, 0.f);
-    gradient.point2 = Point<float>(hztl ? 0.f : getWidth(), hztl ? getHeight() : 0);
-
+    gradient.point1 = pass.fill.gradientStart;
+    gradient.point2 = pass.fill.gradientEnd;
     g.setGradientFill(gradient);
-    g.setOpacity(0.5f);
+    g.setOpacity(pass.fill.opacity);
+    g.fillRect(pass.fill.bounds);
 
-    Rectangle<int> fillR(getLocalBounds().reduced(2, 2));
-
-    g.fillRect(hztl ?
-            fillR.removeFromLeft(start) :
-            fillR.removeFromBottom(getHeight() - start));
-
-    Font* silkscreen = getObj(MiscGraphics).getSilkscreen();
-
-    g.setFont(*silkscreen);
+    g.setFont(font);
     g.setOpacity(1.f);
-    g.setColour(Colour::greyLevel(hztl ? 0.6f : 0.65f));
-
-    if(hztl) {
-        int width = Util::getStringWidth(*silkscreen, name);
-        g.drawSingleLineText(name, getWidth() - width - 4, getHeight() / 2 + 3);
-    } else {
-        AffineTransform transform(AffineTransform::rotation(MathConstants<float>::halfPi)
-                                      .translated(getWidth() / 2 - 2, 5));
-        Graphics::ScopedSaveState sss(g);
-
-        g.addTransform(transform);
+    g.setColour(pass.text.ink);
+    {
+        Graphics::ScopedSaveState saved(g);
+        g.addTransform(AffineTransform::rotation(pass.text.rotationRadians)
+                .translated(pass.text.baseline.x, pass.text.baseline.y));
         g.drawSingleLineText(name, 0, 0, Justification::left);
     }
 
-    g.setColour(Colours::black);
-    Rectangle<int> r(0, 0, getWidth() - 1, getHeight() - 1);
-    getObj(MiscGraphics).drawCorneredRectangle(g, r);
+    g.setColour(pass.border.ink);
+    Path border;
+    border.addRectangle(pass.border.bounds);
+    g.strokePath(border, PathStrokeType(pass.border.thickness),
+                 AffineTransform::translation(pass.border.translation.x, pass.border.translation.y));
 
-
-    if(drawsValue) {
-        g.setColour(currentValue > 1.f ? Colour(0.95f, 0.75f, 0.35f, 1.0f) : Colours::grey);
-
-        float drawnValue = jlimit(0.f, 1.f, currentValue);
-
-        if (hztl) {
-            float left = width * drawnValue + 0.5f;
-
-            g.fillRect(left, 2.f, 2.f, float(height) - 4.f);
-        } else {
-            float top = (height - 1) * drawnValue + 1.5f;
-
-            g.fillRect(2.f, height + 1 - top, float(width) - 4.f, 2.f);
-        }
+    if (pass.feedback.visible) {
+        g.setColour(pass.feedback.ink);
+        g.fillRect(pass.feedback.bounds);
     }
 }
 
 void HSlider::paintFirst(Graphics& g) {
-    if (isEnabled()) {
-        getObj(CycleGraphicsUtils).fillBlackground(this, g);
+    auto input = presentationInput(*this, hztl);
+    input.enabled = isEnabled();
+    const auto pass = HSliderPresentation::firstPass(input);
+    if (!pass.visible) {
+        return;
+    }
 
-        if (hztl) {
-            for (int i = 0; i < getHeight() / 2 + 1; ++i) {
-                g.setColour(Colours::black);
-                g.drawHorizontalLine(i * 2, 0, getWidth());
-            }
+    getObj(CycleGraphicsUtils).fillBlackground(this, g);
+    g.setColour(pass.scanlines.ink);
+    for (int i = 0; i < pass.scanlines.count; ++i) {
+        if (pass.scanlines.horizontal) {
+            g.drawHorizontalLine(i * pass.scanlines.spacing, 0, pass.scanlines.length);
         } else {
-            for (int i = 0; i < getWidth() / 2 + 1; ++i) {
-                g.setColour(Colours::black);
-                g.drawVerticalLine(i * 2, 0, getHeight());
-            }
+            g.drawVerticalLine(i * pass.scanlines.spacing, 0, pass.scanlines.length);
         }
     }
 }
 
 int HSlider::getSliderPosition() {
-    return hztl ?
-            int(getWidth() * (getValue() / getMaximum())) :
-            int(getHeight() * (1 - getValue() / getMaximum()));
+    return HSliderPresentation::sliderPosition(presentationInput(*this, hztl));
 }
 
 
@@ -161,17 +151,41 @@ void HSlider::mouseMove(const MouseEvent& e) {
 
 
 void HSlider::mouseDown(const MouseEvent& e) {
-    if (!e.mods.isRightButtonDown())
+    if (!e.mods.isRightButtonDown()) {
         Slider::mouseDown(e);
+    }
 }
 
 
 void HSlider::mouseDrag(const MouseEvent& e) {
-    if (!e.mods.isRightButtonDown())
+    if (!e.mods.isRightButtonDown()) {
         Slider::mouseDrag(e);
+    }
 
     String valueText = consoleString.toString(getValue());
     getObj(Console).write(valueText + " - " + message, IConsole::DefaultPriority);
+}
+
+void HSlider::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
+    if (!isEnabled() || !isScrollWheelEnabled()
+            || (getSliderStyle() != LinearHorizontal && getSliderStyle() != LinearVertical)) {
+        Slider::mouseWheelMove(e, wheel);
+        return;
+    }
+    if (e.eventTime == lastMouseWheelTime) {
+        return;
+    }
+    lastMouseWheelTime = e.eventTime;
+    const auto range = getNormalisableRange();
+    if (range.end <= range.start || e.mods.isAnyMouseButtonDown()) {
+        return;
+    }
+    hideTextBox(false);
+    const auto next = HSliderInput::wheelValue(getValue(), range, wheel.deltaX, wheel.deltaY, wheel.isReversed);
+    if (next != getValue()) {
+        ScopedDragNotification drag(*this);
+        setValue(snapValue(next, notDragging), sendNotificationSync);
+    }
 }
 
 
@@ -187,9 +201,7 @@ void HSlider::setStringFunction(const StringFunction& toString, const String& po
 
 
 void HSlider::setCurrentValue(float value) {
-    currentValue = value;
-    drawsValue = true;
-
+    SliderFeedbackState::publish(value);
     valueUpdater.triggerAsyncUpdate();
 }
 
@@ -197,12 +209,12 @@ void HSlider::setCurrentValue(float value) {
 void HSlider::repaintAndResetTimer() {
     repaint();
     stopTimer();
-    startTimer(2000);
+    startTimer(SliderFeedbackState::holdMilliseconds);
 }
 
 
 void HSlider::timerCallback() {
-    drawsValue = false;
+    SliderFeedbackState::expire();
     repaint();
 }
 

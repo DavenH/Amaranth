@@ -6,10 +6,9 @@
 #include "../../Obj/Ref.h"
 #include "JuceHeader.h"
 #include "../../App/SingletonAccessor.h"
+#include "../Presentation/CalloutPresentation.h"
 
 using std::vector;
-
-#define menuDelayMillis 400
 
 class PulloutComponent;
 class SingletonRepo;
@@ -40,6 +39,7 @@ public:
     void setBackgroundOpacity(float opacity) { backgroundOpacity = opacity; }
 
 private:
+    void layoutButtons();
     bool horz;
     float backgroundOpacity;
     Ref<PulloutComponent> pullout;
@@ -57,6 +57,7 @@ class PulloutComponent :
 
     Ref<MiscGraphics> miscGraphics;
     bool horz;
+    CalloutPresentation::Interaction interaction;
 
     JUCE_LEAK_DETECTOR(PulloutComponent)
 
@@ -70,6 +71,7 @@ public:
     void removeBoxFromDesktop();
     void removedFromDesktop();
     void resized() override;
+    void applyInteraction(CalloutPresentation::Event event);
     void setBackgroundOpacity(float opacity) { popup.setBackgroundOpacity(opacity); }
     [[nodiscard]] bool isPopupVisible() const { return popup.isVisible(); }
     [[nodiscard]] bool isHorizontal() const { return horz; }

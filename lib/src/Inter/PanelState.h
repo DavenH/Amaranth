@@ -1,6 +1,9 @@
 #pragma once
 
 #include <vector>
+
+#include "AxeToolInteraction.h"
+#include "PencilInteraction.h"
 #include "../Curve/Mesh/Vertex.h"
 #include "../Curve/Mesh/Vertex2.h"
 
@@ -140,8 +143,8 @@ public:
         currentVertex = nullptr;
         currentCube = nullptr;
 
-        realValues[PencilSmooth] = 0.2f;
-        realValues[PencilRadius] = 0.04f;
+        realValues[PencilSmooth] = PencilInteraction::defaultSmoothing;
+        realValues[PencilRadius] = AxeToolInteraction::defaultRadius;
 
         PanelState::reset();
     }

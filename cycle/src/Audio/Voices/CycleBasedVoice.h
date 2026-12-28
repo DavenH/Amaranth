@@ -17,11 +17,8 @@ using std::vector;
 
 class SynthesizerVoice;
 class SynthAudioSource;
-class Waveform3D;
-class Spectrum3D;
+class OscillatorLayerState;
 class Unison;
-class ModMatrixPanel;
-class Envelope2D;
 
 class CycleBasedVoice :	public SingletonAccessor
 {
@@ -148,10 +145,8 @@ protected:
 
     Ref<Unison> 			unison;
     Ref<SynthesizerVoice> 	parent;
-    Ref<ModMatrixPanel>		modMatrix;
-    Ref<Waveform3D> 		waveform3D;
-    Ref<Spectrum3D> 		spectrum3D;
-    Ref<Envelope2D>			envelope2D;
+
+    Ref<OscillatorLayerState> oscillatorLayers;
     Ref<SynthAudioSource> 	audioSource;
 
     Random random;

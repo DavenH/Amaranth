@@ -1,4 +1,5 @@
 #include "TwoStateButton.h"
+#include "../Presentation/TwoStateButtonPresentation.h"
 #include "../MiscGraphics.h"
 #include "../../Definitions.h"
 #include "../../App/SingletonRepo.h"
@@ -19,12 +20,13 @@ TwoStateButton::~TwoStateButton() {
 }
 
 void TwoStateButton::paintButton(Graphics& g, bool mouseOver, bool buttonDown) {
-    Image& image = state == First ? neut : second;
-
-    int x = (getWidth() - image.getWidth()) >> 1;
-    int y = (getHeight() - image.getHeight()) >> 1;
-
-    g.drawImage(image, x, y, image.getWidth(), image.getHeight(), 0, 0, neut.getWidth(), neut.getHeight());
+    const auto pass = TwoStateButtonPresentation::calculate({ getWidth(), getHeight(),
+            { neut.getWidth(), neut.getHeight() }, { second.getWidth(), second.getHeight() }, state });
+    const auto& image = pass.image == TwoStateButtonPresentation::ImageRole::First ? neut : second;
+    const auto& destination = pass.destination;
+    const auto& source = pass.source;
+    g.drawImage(image, destination.getX(), destination.getY(), destination.getWidth(), destination.getHeight(),
+                source.getX(), source.getY(), source.getWidth(), source.getHeight());
 }
 
 void TwoStateButton::setState(int state) {

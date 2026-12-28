@@ -1,34 +1,14 @@
-#include <UI/MiscGraphics.h>
-#include <Util/Arithmetic.h>
 
 #include "RatingSlider.h"
 #include "../Dialogs/PresetPage.h"
+#include "../Presentation/PresetBrowserJucePainter.h"
 
 RatingSlider::RatingSlider(float rating, int row, PresetPage* page) : rating(rating), row(row), page(page) {
     setRepaintsOnMouseActivity(true);
 }
 
 void RatingSlider::paint(Graphics& g) {
-    int yOffset = 1;
-	int height = getHeight() - 2 * yOffset;
-	int width = getWidth();
-
-	g.setColour(Colours::black.withAlpha(0.4f));
-
-	for(int i = 0; i < height / 2; ++i) {
-	    g.drawHorizontalLine(i * 2 + 1, 0, width);
-	}
-
-	int start = width * (rating / 10.0);
-	NumberUtils::constrain<int>(start, 0, width - 1);
-
-	g.setColour(Colour(255, 190, 0).withAlpha(0.3f));
-
-	for(int i = 0; i < height / 2; ++i) {
-	    g.drawHorizontalLine(i * 2 + 1, 0, start - 1);
-	}
-
-//	g.fillRect(0, yOffset, start - 1, height);
+    PresetBrowserJucePainter::rating(g, PresetBrowserPresentation::rating(getWidth(), getHeight(), rating));
 }
 
 void RatingSlider::resized() {

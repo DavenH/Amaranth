@@ -20,6 +20,7 @@
 #include "Nodes/Curve/Editor/CurveEditorWidget.h"
 #include "Nodes/Curve/Model/CurveNodeModels.h"
 #include "Nodes/Curve/Panel/CurvePanelInfrastructure.h"
+#include "Nodes/Curve/Panel/ConcreteCurvePanels.h"
 #include "Nodes/Envelope/EnvelopePurpose.h"
 #include "Nodes/Envelope/EnvelopeMeshState.h"
 #include "Nodes/Envelope/Editor/EnvelopeAxisScaleSelector.h"
@@ -59,6 +60,8 @@
 #include "UI/NodePreviewResources.h"
 #include "UI/ReferenceWaveformPreview.h"
 
+#include <App/EditWatcher.h>
+#include <App/SingletonRepo.h>
 #include <Audio/CycleDsp/CycleDelay.h>
 #include <Audio/CycleDsp/EffectParameterMapping.h>
 #include <Audio/CycleDsp/EffectParameterMapping.h>
@@ -67,6 +70,9 @@
 #include <Curve/Mesh/VertCube.h>
 #include <Curve/Mesh/Vertex.h>
 #include <Curve/Rasterization/Rasterizer/EnvelopeMorphSurfaceRasterizer.h>
+#include <Inter/Interactor.h>
+#include <UI/Panels/Panel.h>
+#include <UI/Panels/PanelInputHostComponent.h>
 
 using namespace CycleV2;
 using namespace juce;
@@ -5298,6 +5304,166 @@ TEST_CASE("Envelope enable button commits one undoable edit",
     REQUIRE(document.undo());
     REQUIRE(parameterValueForNode(*document.graph().findNode("env"), "enabled") == "1");
     REQUIRE_FALSE(document.canUndo());
+}
+
+namespace {
+
+struct CurveMembershipInputAccess : PanelInputHostComponent {
+    static auto source() { return &CurveMembershipInputAccess::panelInteractor; }
+};
+
+struct HostedCurveMembership {
+    explicit HostedCurveMembership(NodeKind kind) :
+            node   (GraphNodeFactory().createNode(kind, "borrowed-curve", {}))
+        ,   widget (kind)
+        ,   editor (createCurveNodeEditor(kind, widget)) {
+        editor->setDelegate(&delegate);
+        editor->setBounds(0, 0, 700, 450);
+        editor->setNode(node);
+        host = widget.prepareExpandedPanelComponent(node, { 0.f, 0.f, 500.f, 300.f });
+        REQUIRE(host != nullptr);
+        host->setBounds(0, 0, 500, 300);
+        host->addToDesktop(ComponentPeer::windowIsTemporary);
+        host->setVisible(true);
+        auto* input = dynamic_cast<PanelInputHostComponent*>(host);
+        REQUIRE(input != nullptr);
+        source = (input->*CurveMembershipInputAccess::source())();
+        REQUIRE(source != nullptr);
+        REQUIRE(source->getMesh() != nullptr);
+    }
+
+    void selectPoint() {
+        const auto snapshot = source->rasterizerSnapshot();
+        const auto& intercepts = snapshot.intercepts();
+        const auto found = std::find_if(intercepts.begin(), intercepts.end(), [](const auto& point) {
+            return point.x >= 0.05f && point.x < 0.95f;
+        });
+        REQUIRE(found != intercepts.end());
+        const Point<float> position(source->panel->sx(found->x), source->panel->sy(found->y));
+        host->mouseMove(curvePanelMouseEvent(*host, position, {}, position, false));
+        host->mouseDown(curvePanelMouseEvent(*host, position, ModifierKeys::leftButtonModifier, position, false));
+        host->mouseUp(curvePanelMouseEvent(*host, position, {}, position, false));
+        REQUIRE_FALSE(source->getSelected().empty());
+    }
+
+    std::vector<ResponsiveUndoableAction*> actions() const {
+        Array<const UndoableAction*> recorded;
+        watcher().getUndoManager().getActionsInCurrentTransaction(recorded);
+        std::vector<ResponsiveUndoableAction*> result;
+        for (const auto* item : recorded) {
+            auto* action = dynamic_cast<ResponsiveUndoableAction*>(const_cast<UndoableAction*>(item));
+            REQUIRE(action != nullptr);
+            result.push_back(action);
+        }
+        return result;
+    }
+
+    EditWatcher& watcher() const { return source->getSingletonRepo()->get<EditWatcher>("EditWatcher"); }
+
+    Node node;
+    CurveEditorWidget widget;
+    RecordingCurveDelegate delegate;
+    std::unique_ptr<CurveExpandedEditorComponent> editor;
+    Component* host {};
+    Interactor* source {};
+};
+
+void drainCurveMembership(const std::vector<ResponsiveUndoableAction*>& actions) {
+    for (auto* action : actions) {
+        action->handleUpdateNowIfNeeded();
+    }
+}
+
+NodeModelStatePtr changedCurveSuccessor(const CurveNodeModelState& current) {
+    if (current.flatCurve() != nullptr) {
+        FlatCurveModel next;
+        next.copyFrom(*current.flatCurve());
+        REQUIRE_FALSE(next.getVertices().empty());
+        const auto point = next.getVertices().front();
+        REQUIRE(next.moveVertex(point.id, { point.x, 0.83f }).succeeded());
+        return CurveNodeModelState::copyOf(next, current.revision() + 1);
+    }
+    REQUIRE(current.envelope() != nullptr);
+    EnvelopeNodeModel next;
+    next.copyFrom(*current.envelope());
+    REQUIRE_FALSE(next.getMesh().getVerts().empty());
+    next.getMesh().getVerts().front()->values[Vertex::Amp] = 0.83f;
+    REQUIRE(next.synchronizeFromMesh(nullptr));
+    return CurveNodeModelState::copyOf(next, current.envelopeRed(), current.envelopeBlue(), current.revision() + 1);
+}
+
+}
+
+TEST_CASE("Borrowed curve controllers delete and replay through their original source owners",
+          "[cycle-v2][node-editor-host][borrowed-curve-membership]") {
+    ScopedJuceInitialiser_GUI juce;
+    CurveTableScope tables;
+    NodeKind kind = NodeKind::Waveshaper;
+    SECTION("Flat curve") {}
+    SECTION("Envelope") { kind = NodeKind::Envelope; }
+    HostedCurveMembership fixture(kind);
+    auto& mesh = *fixture.source->getMesh();
+    const auto target = fixture.source->captureMeshMembershipTarget();
+    fixture.selectPoint();
+    if (auto* flat = dynamic_cast<FlatCurvePanelContract*>(fixture.source)) {
+        flat->restoreFlatSelection(fixture.source->getSelected().front());
+    } else {
+        auto* envelope = dynamic_cast<EnvelopeCurvePanelContract*>(fixture.source);
+        REQUIRE(envelope != nullptr);
+        envelope->restoreEnvelopeSelection(envelope->selectedEnvelopeCubeForModel());
+    }
+    REQUIRE(target.resolve() == &mesh);
+    const auto beforePoints = mesh.getVerts();
+    const auto beforeCubes = mesh.getCubes();
+    const auto publications = fixture.delegate.publications.size();
+    REQUIRE(fixture.host->keyPressed(KeyPress(KeyPress::deleteKey)));
+    REQUIRE(mesh.getVerts().size() < beforePoints.size());
+    REQUIRE(fixture.delegate.publications.size() > publications);
+    const auto afterPoints = mesh.getVerts();
+    const auto afterCubes = mesh.getCubes();
+    auto actions = fixture.actions();
+    REQUIRE(actions.size() == (kind == NodeKind::Envelope ? 2 : 1));
+    drainCurveMembership(actions);
+    REQUIRE(fixture.watcher().getUndoManager().undo());
+    drainCurveMembership(actions);
+    REQUIRE(mesh.getVerts() == beforePoints);
+    REQUIRE(mesh.getCubes() == beforeCubes);
+    REQUIRE(fixture.watcher().getUndoManager().redo());
+    drainCurveMembership(actions);
+    REQUIRE(mesh.getVerts() == afterPoints);
+    REQUIRE(mesh.getCubes() == afterCubes);
+    REQUIRE(target.resolve() == &mesh);
+}
+
+TEST_CASE("Borrowed curve rebind retires pending history before successor preparation",
+          "[cycle-v2][node-editor-host][borrowed-curve-membership][lifetime]") {
+    ScopedJuceInitialiser_GUI juce;
+    CurveTableScope tables;
+    NodeKind kind = NodeKind::Waveshaper;
+    SECTION("Flat curve") {}
+    SECTION("Envelope") { kind = NodeKind::Envelope; }
+    HostedCurveMembership fixture(kind);
+    auto& mesh = *fixture.source->getMesh();
+    const auto target = fixture.source->captureMeshMembershipTarget();
+    fixture.selectPoint();
+    REQUIRE(fixture.host->keyPressed(KeyPress(KeyPress::deleteKey)));
+    auto actions = fixture.actions();
+    REQUIRE(actions.size() == (kind == NodeKind::Envelope ? 2 : 1));
+    const auto publication = std::dynamic_pointer_cast<const CurveNodeModelState>(fixture.widget.modelPublication());
+    REQUIRE(publication != nullptr);
+    fixture.node.model = changedCurveSuccessor(*publication);
+    fixture.widget.restoreFromNode(fixture.node);
+    REQUIRE(fixture.source->getMesh() == &mesh);
+    REQUIRE(target.resolve() == nullptr);
+    REQUIRE_FALSE(target.current());
+    const auto successorPoints = mesh.getVerts();
+    const auto successorCubes = mesh.getCubes();
+    drainCurveMembership(actions);
+    REQUIRE(fixture.watcher().getUndoManager().undo());
+    drainCurveMembership(actions);
+    REQUIRE(mesh.getVerts() == successorPoints);
+    REQUIRE(mesh.getCubes() == successorCubes);
+    REQUIRE(mesh.getVerts().front()->values[Vertex::Amp] == 0.83f);
 }
 
 TEST_CASE("Trimesh keeps inactive properties disabled and its Component selector available",

@@ -41,6 +41,7 @@ public:
     }
 
     void setMesh(Mesh* mesh);
+    const Mesh* getMesh() const { return mesh; }
 
     void setDims(const Dimensions& dims) { this->dims = dims; }
     void setScalingMode(int type) { scalingType = type; }

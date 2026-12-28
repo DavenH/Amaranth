@@ -1,6 +1,17 @@
 #include <algorithm>
 #include <iterator>
+#include <memory>
+#include <utility>
 #include "Interactor3D.h"
+#include "Mesh2DSelection.h"
+#include "MeshConnectedSelection.h"
+#include "MeshSurfaceSelection.h"
+#include "CubeMembershipActions.h"
+#include "../Curve/Mesh/MeshSurfaceCut.h"
+#include "../Curve/Mesh/MeshSurfaceConnection.h"
+#include "SurfaceAxeOperation.h"
+#include "SurfaceExtrusion.h"
+#include "../Curve/Mesh/MeshVertexCoalescing.h"
 #include "../App/EditWatcher.h"
 #include "../App/Settings.h"
 #include "../Curve/Mesh/EnvelopeMesh.h"
@@ -27,118 +38,34 @@ Interactor3D::Interactor3D(
 }
 
 bool Interactor3D::locateClosestElement() {
-//  progressMark
     ScopedLock sl(vertexLock);
-
-    float minDist = 1e7f;
-    float dist = 0;
-
-    int oldIcpt     = state.currentIcpt;
-    int oldFreeVert = state.currentFreeVert;
-
-    if (interceptPairs.empty() && depthVerts.empty()) {
-        state.currentIcpt     = -1;
-        state.currentFreeVert = -1;
-        return false;
+    const auto admission = meshElementAdmission();
+    MeshSelectionGeometry::Viewport viewport {};
+    if (!interceptPairs.empty() || !depthVerts.empty()) {
+        viewport = { panel->getViewportBounds(), panel->getZoomPanel()->rect,
+                     display->getWidth(), display->getHeight() };
     }
-
-    int closestDepthVertIdx = -1;
-    int closestIcptIdx  = -1;
-    float x             = state.currentMouse.x;
-    float y             = state.currentMouse.y;
-    bool depthIsClosest = true;
-
-    float invWidth  = 1 / float(display->getWidth());
-    float invHeight = 1 / float(display->getHeight());
-    float sxPos     = panel->sx(x);
-    float syPos     = panel->sy(y);
-
-    int idx     = 0;
-    for (auto& depthVert : depthVerts) {
-        float diffX = (panel->sx(depthVert.x) - sxPos) * invWidth;
-        float diffY = (panel->sy(depthVert.y) - syPos) * invHeight;
-
-        dist        = diffX * diffX + diffY * diffY;
-
-        if (dist < minDist) {
-            minDist = dist;
-            closestDepthVertIdx = idx;
-        }
-        ++idx;
-    }
-
-    idx = 0;
-    for (auto & interceptPair : interceptPairs) {
-        float diffX = (panel->sx(interceptPair.x) - sxPos) * invWidth;
-        float diffY = (panel->sy(interceptPair.y) - syPos) * invHeight;
-        dist        = diffX * diffX + diffY * diffY;
-
-        if (dist < minDist) {
-            depthIsClosest = false;
-            minDist        = dist;
-            closestIcptIdx = idx;
-        }
-        ++idx;
-    }
-
-    bool changed = false;
-
-    if (depthIsClosest) {
-        state.currentCube       = nullptr;
-        state.currentVertex     = depthVerts[closestDepthVertIdx].vert;
-        state.currentFreeVert   = closestDepthVertIdx;
-        state.currentIcpt       = -1;
-
-        changed = oldFreeVert != state.currentFreeVert;
-    } else {
-        SimpleIcpt& icpt = interceptPairs[closestIcptIdx];
-        Vertex2 mousePos = state.currentMouse;
-
-        if(icpt.isWrapped)
-            mousePos.y += 1.f;
-
-        state.currentCube       = icpt.parent;
-        state.currentIcpt       = closestIcptIdx;
-        state.currentFreeVert   = -1;
-        state.currentVertex     = findLinesClosestVertex(state.currentCube, mousePos);
-
-        changed = oldIcpt != state.currentIcpt;
-    }
-
-    flag(SimpleRepaint) |= changed;
-
-    return changed;
+    const auto result = MeshSurfaceSelection::locate(
+            { interceptPairs, depthVerts, dims, viewport, admission }, state.currentMouse,
+            { state.currentVertex, state.currentCube, state.currentIcpt, state.currentFreeVert },
+            [this] { return getModPosition(); });
+    state.currentVertex = result.current.vertex;
+    state.currentCube = result.current.cube;
+    state.currentIcpt = result.current.interceptIndex;
+    state.currentFreeVert = result.current.freeIndex;
+    flag(SimpleRepaint) |= result.repaint;
+    return result.changed;
 }
 
 void Interactor3D::doExtraMouseDown(const MouseEvent& e) {
     vector<Vertex*>& selected = getSelected();
 
-    if(getSetting(Tool) == Tools::Axe)
+    if (getSetting(Tool) == Tools::Axe) {
         doAxe(e);
-
-    else if (actionIs(SelectingConnected)) {
+    } else if (actionIs(SelectingConnected)) {
         ScopedLock sl(vertexLock);
 
-        selected.clear();
-
-        Vertex* v = state.currentVertex;
-
-        if (v != nullptr) {
-            set<Vertex*> seen;
-            seen.insert(v);
-            selected.push_back(v);
-            exitBacktrackEarly = false;
-            loopBacktrack(selected, seen, v, 0);
-
-            if (selected.size() < 3) {
-                selected.clear();
-                selected.push_back(v);
-
-                set<Vertex*> alreadySeen;
-                selectConnectedVerts(alreadySeen, v);
-            }
-        }
-
+        MeshConnectedSelection::selectPrimary(selected, state.currentVertex, dims.x);
         updateSelectionFrames();
     }
 }
@@ -364,134 +291,54 @@ void Interactor3D::mergeVerticesOneOwner(
 
 
 bool Interactor3D::connectVertices(Vertex* a, Vertex* b) {
-    ScopedLock sl(vertexLock);
-
-    // if both are unconnected, we don't need to worry about joining up the hyperverts
-
-    int currentAxis     = getSetting(CurrentMorphAxis);
-    MorphPosition pos   = positioner->getOffsetPosition(true);
-    Mesh* mesh          = getMesh();
-
-    vector<Vertex*> beforeVerts = mesh->getVerts();
-    vector<VertCube*> beforeCubes = mesh->getCubes();
-
-    vector<Vertex*> vertsToDeleteOnFailure;
-    vector<Vertex*> vertsToRemoveOnSuccess;
-
-    VertCube* addedCube = nullptr;
-
-    if (a->unattached() && b->unattached()) {
-        addedCube = new VertCube(mesh);
-        addedCube->initVerts(pos);
-
-        Vertex* poleVerts[] = { a, b };
-
-        for(int p = 0; p < 2; ++p) {
-            VertCube::Face face = addedCube->getFace(dims.x, p > 0);
-
-            for (int i = 0; i < face.size(); ++i) {
-                face[i]->values[dims.x] = poleVerts[p]->values[dims.x];
-                face[i]->values[dims.y] = poleVerts[p]->values[dims.y];
-            }
-        }
-
-        for(auto lineVert : addedCube->lineVerts)
-            vertsToDeleteOnFailure.push_back(lineVert);
-
-        vertsToRemoveOnSuccess.push_back(a);
-        vertsToRemoveOnSuccess.push_back(b);
+    const ScopedLock lock(vertexLock);
+    auto* mesh = getMesh();
+    if (mesh == nullptr || suspendUndo) {
+        clearSelectedAndCurrent();
+        return false;
     }
-
-    // one is unconnected, one already connected
-    else if (a->unattached() || b->unattached()) {
-        Vertex* freeVert      = a->unattached() ? a : b;
-        Vertex* connectedVert = a->unattached() ? b : a;
-        VertCube* cube        = nullptr;
-
-        for(auto owner : connectedVert->owners) {
-            int index = owner->indexOf(connectedVert);
-
-            if(index != CommonEnums::Null) {
-                cube = owner;
-            }
-        }
-
-        jassert(cube != nullptr);
-        if(cube == nullptr) {
-            return false;
-        }
-
-        // set verts of the exisint cube's inner face to the new cube's inner face
-        VertCube::Face cnxdFace = cube->getFace(currentAxis, connectedVert);
-
-        bool polarity  = cube->poleOf(currentAxis, connectedVert);
-        bool otherPole = ! polarity;
-
-        addedCube = new VertCube();
-        addedCube->setFace(cnxdFace, currentAxis, otherPole);
-
-        // create new verts for the opposing face of the new cube
-        Vertex diffValues = *freeVert - *connectedVert;
-        VertCube::Face newFace(dims.x);
-
-        for(int i = 0; i < cnxdFace.size(); ++i) {
-            auto* vert = new Vertex(*cnxdFace[i] + diffValues);
-
-            mesh->addVertex(vert);
-            vertsToDeleteOnFailure.push_back(vert);
-            newFace.set(i, vert);
-        }
-
-        addedCube->setFace(newFace, currentAxis, polarity);
-        vertsToRemoveOnSuccess.push_back(freeVert);
-    } else {
-        VertCube* ownsA = a->owners.getFirst();
-        VertCube* ownsB = b->owners.getFirst();
-
-        VertCube::Face faceA = ownsA->getFace(currentAxis, a);
-        VertCube::Face faceB = ownsB->getFace(currentAxis, b);
-
-        bool polarityA = ownsA->poleOf(getSetting(CurrentMorphAxis), a);
-        bool otherPole = ! polarityA;
-
-        addedCube = new VertCube();
-        addedCube->setFace(faceA, currentAxis, otherPole);
-        addedCube->setFace(faceB, currentAxis, polarityA);
+    const auto target = captureMeshMembershipTarget();
+    if (!target.resolve || target.resolve() != mesh || !target.current || !target.current()) {
+        return false;
     }
-
-    bool succeeded = false;
-
-    for (int i = 0; i < VertCube::numVerts; ++i) {
-        addedCube->getVertex(i)->addOwner(addedCube);
-    }
-
-    if (!suspendUndo) {
-        succeeded = commitCubeAdditionIfValid(addedCube, beforeCubes, beforeVerts);
-    }
-
-    if (succeeded) {
-        for (auto& vertsToRemoveOnSucces : vertsToRemoveOnSuccess) {
-            mesh->removeVert(vertsToRemoveOnSucces);
+    const MeshBeforeDetaching detaching = [this, mesh](const auto& cubes, const auto& vertices) {
+        retireMeshElements(*mesh, cubes, vertices);
+    };
+    MeshSurfaceConnection::Outcome outcome { MeshSurfaceConnection::Outcome::Rejected };
+    auto connection = MeshSurfaceConnection::apply(*mesh, a, b,
+            { dims, getSetting(CurrentMorphAxis), positioner->getOffsetPosition(true), getMorphPosition(),
+              shouldValidateCollisions() }, collisionDetector, detaching, nullptr, &outcome);
+    if (!connection) {
+        if (outcome == MeshSurfaceConnection::Outcome::Collision) {
+            showImportant("Could not add line due to collision");
         }
-
+        clearSelectedAndCurrent();
+        return false;
+    }
+    auto delta = std::make_shared<MeshSurfaceConnection>(std::move(*connection));
+    const bool accepted = CubeMembershipActions::adopt(*this, delta);
+    if (!target.resolve || target.resolve() != mesh) {
+        return false;
+    }
+    if (!accepted && delta->isApplied(*mesh)) {
+        const bool restored = delta->undo(*mesh, detaching);
+        jassert(restored);
+    }
+    if (!target.current || !target.current()) {
+        return false;
+    }
+    if (accepted) {
         flag(DidMeshChange) = true;
-    } else {
-        for (auto& it : vertsToDeleteOnFailure) {
-            mesh->removeVert(it);
-        }
     }
-
-    // don't want dangling pointers to deleted verts
     clearSelectedAndCurrent();
-
-    return succeeded;
+    return accepted;
 }
 
 bool Interactor3D::connectSelected() {
     bool succeeded = false;
     vector<Vertex*>& selected = getSelected();
 
-    if (selected.size() == 2) {
+    if (MeshSurfaceConnection::acceptsSelection(selected.size())) {
         succeeded = connectVertices(selected[0], selected[1]);
 
         if (succeeded) {
@@ -554,184 +401,101 @@ void Interactor3D::copyVertices() {
 }
 
 void Interactor3D::extrudeVertices() {
-    ScopedLock sl(vertexLock);
-
-    UndoableMeshProcess extrudeProcess(this, "Extrude");
-
-    vector<Vertex*>& selected = getSelected();
-
-    // connectVertices() will clear selected
-    vector<Vertex*> selectedCopy = selected;
-
-    if(selectedCopy.empty()) {
+    const ScopedLock lock(vertexLock);
+    auto* mesh = getMesh();
+    if (mesh == nullptr || suspendUndo) {
         return;
     }
-
-    vector<Vertex*> toSelect;
-
-    // offset to make the duplicated vert just a little bit closer
-    // to the mouse cursor so that it is selected over it's dupe on right-click drag
-
-    for (auto vert : selectedCopy) {
-        Vertex2 offset = (state.currentMouse - Vertex2(vert->values[dims.x], vert->values[dims.y])) * 0.02f;
-        auto* fv = new Vertex(*vert);
-
-        fv->values[dims.x] = vert->values[dims.x] + offset.x;
-        fv->values[dims.y] = vert->values[dims.y] + offset.y;
-
-        bool succeeded = connectVertices(vert, fv);
-
-        if(succeeded) {
-            toSelect.push_back(fv);
+    const auto target = captureMeshMembershipTarget();
+    if (!target.resolve || target.resolve() != mesh || !target.current || !target.current()) {
+        return;
+    }
+    if (!SurfaceExtrusion::acceptsSelection(getSelected().size())) {
+        return;
+    }
+    const MeshBeforeDetaching detaching = [this, mesh](const auto& cubes, const auto& vertices) {
+        retireMeshElements(*mesh, cubes, vertices);
+    };
+    SurfaceExtrusion::Counts work;
+    auto extrusion = SurfaceExtrusion::apply(*mesh, getSelected(), {
+            { dims, getSetting(CurrentMorphAxis), positioner->getOffsetPosition(true), getMorphPosition(),
+              shouldValidateCollisions() },
+            state.currentMouse, getModPosition(),
+            { panel->getViewportBounds(), panel->getZoomPanel()->rect, display->getWidth(), display->getHeight() }
+        }, collisionDetector, detaching, &work);
+    if (work.collisions != 0) {
+        showImportant("Could not add line due to collision");
+    }
+    bool accepted {};
+    if (extrusion) {
+        auto delta = std::make_shared<SurfaceExtrusion>(std::move(*extrusion));
+        clearSelectedAndCurrent({}, false);
+        getSelected() = delta->selected();
+        accepted = CubeMembershipActions::adopt(*this, delta);
+        if (!target.resolve || target.resolve() != mesh) {
+            return;
+        }
+        if (!accepted && delta->isApplied(*mesh)) {
+            const bool restored = delta->undo(*mesh, detaching);
+            jassert(restored);
         }
     }
-
-    selected.clear();
-    selected = toSelect;
-
+    if (!target.current || !target.current()) {
+        return;
+    }
+    if (!accepted) {
+        clearSelectedAndCurrent();
+    }
     updateSelectionFrames();
     resizeFinalBoxSelection(true);
-
-    flag(DidMeshChange) = true;
+    flag(DidMeshChange) = accepted;
 }
 
 // todo account for all dimensions
 void Interactor3D::sliceLines(const Vertex2& start, const Vertex2& end) {
     ScopedLock sl(vertexLock);
-
-    vector<VertCube*> toAdd, toRemove, newCubes;
-    vector<Vertex*> newVerts;
-
-    Mesh* mesh = getMesh();
-    EditWatcher* editWatcher = &getObj(EditWatcher);
-    MorphPosition pos = getOffsetPosition(true);
-
-    for (auto* cube : mesh->getCubes()) {
-        if(! cube->intersectsMorphRect(dims.x, reduceData, pos)) {
-            continue;
-        }
-
-        Rasterization::TrilinearMeshSlicer().slice(*cube, dims.x, reduceData, pos);
-
-        SurfaceLine line(&reduceData.v0, &reduceData.v1, dims.x);
-        Vertex2 point = line.getCrossPoint(start, end, dims.x, dims.y);
-
-        if(point == Vertex2(-1, -1))
-            continue;
-
-        float xMax = reduceData.v0.values[dims.x];
-        float xMin = reduceData.v1.values[dims.x];
-        float prog = (point.x - xMin) / (xMax - xMin);
-
-        NumberUtils::constrain(prog, 0.f, 1.f);
-
-        editWatcher->addAction(new VertexOwnershipAction(cube, false, cube->toArray()), false);
-        cube->orphanVerts();
-
-        VertCube::Face newFace(dims.x);
-        VertCube::Face lowFace  = cube->getFace(dims.x, VertCube::LowPole);
-        VertCube::Face highFace = cube->getFace(dims.x, VertCube::HighPole);
-
-        for (int i = 0; i < VertCube::numVerts / 2; ++i) {
-            auto* vert = new Vertex(*lowFace[i] * (1 - prog) + *highFace[i] * prog);
-
-            newFace.set(i, vert);
-            mesh->addVertex(vert);
-            newVerts.push_back(vert);
-        }
-
-        auto* lowCube  = new VertCube();
-        auto* highCube = new VertCube();
-
-        newCubes.push_back(lowCube);
-        newCubes.push_back(highCube);
-
-        transferLineProperties(cube, lowCube, highCube);
-
-        lowCube->setFace(lowFace, dims.x, VertCube::LowPole);
-        lowCube->setFace(newFace, dims.x, VertCube::HighPole);
-
-        highCube->setFace(newFace, dims.x, VertCube::LowPole);
-        highCube->setFace(highFace, dims.x, VertCube::HighPole);
-
-        // do not add or delete lines from mesh immediately or this will invalidate iterators
-        toAdd.push_back(lowCube);
-        toAdd.push_back(highCube);
-        toRemove.push_back(cube);
+    auto* mesh = getMesh();
+    if (mesh == nullptr) {
+        return;
     }
-
-    removeDuplicateVerts(newVerts, newCubes, true);
-
-    vector<Vertex*>& selected = getSelected();
-    selected.clear();
-
-    for (auto& it : toAdd) {
-        mesh->addCube(it);
-        selected.push_back(it->findClosestVertex(pos));
+    const auto target = captureMeshMembershipTarget();
+    if (!target.resolve || target.resolve() != mesh || !target.current || !target.current()) {
+        return;
     }
-
-    // don't delete line from memory yet because undo might reclaim it
-    for (auto& it : toRemove) {
-        mesh->removeCube(it);
+    const auto detaching = [this, mesh](const auto& cubes, const auto& vertices) {
+        retireMeshElements(*mesh, cubes, vertices);
+    };
+    auto operation = SurfaceAxeOperation::apply(*mesh, dims, getOffsetPosition(true), { start, end }, detaching,
+            [this](const VertCube& from, VertCube& low, VertCube& high) {
+                transferLineProperties(&from, &low, &high);
+            });
+    if (!operation) {
+        return;
     }
-
-    for (auto& it : mesh->getCubes()) {
-        it->validate();
+    auto delta = std::make_shared<SurfaceAxeOperation>(std::move(*operation));
+    getSelected() = delta->selected();
+    if (!CubeMembershipActions::adopt(*this, delta)
+            || !target.resolve || target.resolve() != mesh || !target.current || !target.current()) {
+        return;
     }
-
-    updateSelectionFrames();
-
-    flag(DidMeshChange) = true;
+    // A positive cut retains the live outer frames prepared on mouse-down.
+    updateSelectionFrames(delta->hasCut() ? MovingFrames::Retain : MovingFrames::Rebuild);
+    if (target.resolve && target.resolve() == mesh && target.current && target.current()) {
+        flag(DidMeshChange) = true;
+    }
 }
 
 void Interactor3D::removeDuplicateVerts(
         vector<Vertex*>& affectedVerts,
         vector<VertCube*>& affectedCubes,
         bool deleteDupes) {
-    vector<Vertex*> duplicates;
-    vector<Vertex*> originals;
-
-    EditWatcher* editWatcher = &getObj(EditWatcher);
-    Mesh* mesh = getMesh();
-
-    for(auto v1 : affectedVerts) {
-        for(auto v2 : affectedVerts) {
-            if (v1 == v2) {
-                continue;
-            }
-
-            if (*v1 == *v2) {
-                if (std::find(duplicates.begin(), duplicates.end(), v1) == duplicates.end()) {
-                    originals.push_back(v1);
-                    duplicates.push_back(v2);
-                }
-            }
-        }
-    }
-
-    for (auto& affectedCube : affectedCubes) {
-        for (int i = 0; i < (int) duplicates.size(); ++i) {
-            int index = affectedCube->indexOf(duplicates[i]);
-
-            if (index != CommonEnums::Null) {
-                VertCube* cube = affectedCube;
-                cube->setVertex(originals[i], index);
-                editWatcher->addAction(new VertexOwnershipAction(cube, true, Array<Vertex*>(&originals[i], 1)), false);
-            }
-        }
-    }
-
-    if (deleteDupes) {
-        for (auto& duplicate : duplicates) {
-            mesh->removeVert(duplicate);
-            delete duplicate;
-        }
-    }
-
-    mesh->validate();
-    mesh->removeFreeVerts();
+    auto& watcher = getObj(EditWatcher);
+    MeshVertexCoalescing::removeDuplicates(*getMesh(), affectedVerts, affectedCubes, deleteDupes,
+            { [&watcher](VertCube& cube, Vertex& vertex) {
+                Vertex* point = &vertex;
+                watcher.addAction(new VertexOwnershipAction(&cube, true, Array<Vertex*>(&point, 1)), false);
+            }, {} });
 }
-
 
 void Interactor3D::glueCubes() {
     UndoableMeshProcess process(this, "Glue Cubes");
@@ -879,22 +643,16 @@ bool Interactor3D::doCreateVertex() {
 
 void Interactor3D::doAxe(const MouseEvent& e) {
     ScopedLock sl(vertexLock);
-
-    Vertex2 start   = state.currentMouse + Vertex2(0, realValue(PencilRadius));
-    Vertex2 end     = state.currentMouse - Vertex2(0, realValue(PencilRadius));
-
-    if(! getMesh()) {
+    if (getMesh() == nullptr) {
         return;
     }
-
-    {
-        UndoableMeshProcess axeProcess(this, "Axe");
-
-        sliceLines(start, end);
+    const auto target = captureMeshMembershipTarget();
+    const auto segment = MeshSurfaceCut::verticalSegment(state.currentMouse, realValue(PencilRadius));
+    sliceLines(segment.start, segment.end);
+    if (!target.current || !target.current()) {
+        return;
     }
-
     state.actionState = PanelState::DraggingVertex;
-
     flag(DidMeshChange) = true;
 }
 
@@ -949,35 +707,9 @@ void Interactor3D::updateInterceptsWithMesh(Mesh* mesh) {
         return;
     }
 
-    for (auto& lit : mesh->getCubes()) {
-        Rasterization::TrilinearMeshSlicer().slice(*lit, dims.x, reduceData, pos);
-
-        if(! reduceData.lineOverlaps) {
-            continue;
-        }
-
-        float ax = reduceData.v0.values[dims.x];
-        float ay = reduceData.v0.values[dims.y];
-        float bx = reduceData.v1.values[dims.x];
-        float by = reduceData.v1.values[dims.y];
-
-        if (wrapsVerts) {
-            if ((ay > 1) != (by > 1)) {
-                interceptPairs.emplace_back(ax, ay - 1, lit, false, true);
-                interceptPairs.emplace_back(bx, by - 1, lit, true, true);
-            } else if (ay > 1 && by > 1) {
-                // phase validation should have reset this
-                ay -= 1.f;
-                by -= 1.f;
-            }
-        } else {
-            NumberUtils::constrain(ay, vertexLimits[dims.y]);
-            NumberUtils::constrain(by, vertexLimits[dims.y]);
-        }
-
-        interceptPairs.emplace_back(ax, ay, lit, false);
-        interceptPairs.emplace_back(bx, by, lit, true);
-    }
+    MeshSurfaceSelection::appendPairs(interceptPairs, mesh->getCubes(),
+            { dims, pos, wrapsVerts, vertexLimits[dims.y] }, reduceData);
+    meshAuxiliaryPrepared(mesh);
 }
 
 void Interactor3D::sliceLines() {

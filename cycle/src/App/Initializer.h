@@ -8,6 +8,7 @@
 class SingletonRepo;
 class FXRasterizer;
 class Panel;
+class CycleEngineBootstrap;
 
 class Initializer : public SingletonAccessor
 {
@@ -41,7 +42,7 @@ private:
     String commandLine;
     String dllName;
 
-    std::unique_ptr<SingletonRepo> singletonRepo;
+    std::unique_ptr<CycleEngineBootstrap> engine;
     Array<Panel*> lockingPanels;
 
     static Atomic<int> numInstances;

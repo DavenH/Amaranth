@@ -1,113 +1,61 @@
+#include <memory>
+#include <optional>
+#include <unordered_set>
+#include <utility>
+
 #include "Interactor2D.h"
 #include "CurveReshapeStrategy.h"
+#include "MeshSelectionGeometry.h"
+#include "Mesh2DSelection.h"
+#include "PointListInteraction.h"
+#include "PencilInteraction.h"
+#include "HiddenPencilEdit.h"
+#include "HiddenPencilCreate.h"
+#include "CubeMembershipActions.h"
 #include "../Algo/AutoModeller.h"
-#include "../Algo/Resampling.h"
 #include "../App/Settings.h"
 #include "../App/SingletonRepo.h"
 #include "../Array/BufferXY.h"
 #include "../Curve/Mesh/VertCube.h"
-#include "../Inter/UndoableMeshProcess.h"
+#include "../Curve/Mesh/MeshCubeRemovalPlan.h"
+#include "PointListMutationAction.h"
 #include "../Thread/LockTracer.h"
 #include "../UI/Panels/Panel.h"
-#include "../Util/NumberUtils.h"
-#include "../Util/ScopedBooleanSwitcher.h"
 #include "../Definitions.h"
 
-#include <limits>
 
 Interactor2D::Interactor2D(SingletonRepo* repo, const String& name, const Dimensions& d) :
         Interactor(repo, name, d)
     ,   SingletonAccessor(repo, name) {
 }
 
+Interactor2D::~Interactor2D() = default;
+
 bool Interactor2D::locateClosestElement() {
     if (!hasRasterizer()) {
         return Interactor::locateClosestElement();
     }
-
-    auto snapshot = rasterizerSnapshot();
-
+    const auto snapshot = rasterizerSnapshot();
     if (snapshot.intercepts().empty() && depthVerts.empty()) {
         return Interactor::locateClosestElement();
     }
-
-    const vector<Intercept>& icpts = snapshot.intercepts();
-
-    float dist = 1e7f;
-    float x = state.currentMouse.x;
-
-    int oldIcptIdx = state.currentIcpt;
-    int oldFreeIdx = state.currentFreeVert;
-    Vertex* oldVertex = state.currentVertex;
-    VertCube* oldCube = state.currentCube;
-
-    int icptIdx = curveIndexForClosestIntercept(icpts, x, 0);
-    int freeIdx = -1;
-
-    if (icptIdx >= 0) {
-        dist = fabsf(icpts[(size_t) icptIdx].x - x);
-    }
-
-    int i = 0;
-    for(auto& vert : depthVerts) {
-        if (fabsf(vert.x - x) < dist) {
-            dist = fabsf(vert.x - x);
-            freeIdx = i;
-        }
-        ++i;
-    }
-
-    ScopedLock sl(vertexLock);
-
-    state.currentCube = nullptr;
-
-    if(freeIdx != -1) {
-        state.currentVertex     = depthVerts[freeIdx].vert;
-        state.currentFreeVert   = freeIdx;
-        state.currentIcpt       = -1;
-    } else if (icptIdx != -1) {
-        state.currentCube       = icpts[icptIdx].cube;
-
-        if(state.currentCube == nullptr && icptIdx > 0) {
-            state.currentCube = icpts[icptIdx - 1].cube;
-        }
-
-        state.currentFreeVert   = -1;
-        state.currentIcpt       = icptIdx;
-
-        if(state.currentCube == nullptr) {
-            Mesh* mesh = getMesh();
-
-            for(auto& vert : mesh->getVerts()) {
-                if (fabsf(vert->values[dims.x] - icpts[state.currentIcpt].x) < 0.0001f) {
-                    // when does this ever happen???
-                    state.currentVertex = vert;
-                    break;
-                }
-            }
-        }
-    }
-
-    if (icptIdx != -1) {
-        getStateValue(CurrentCurve) = curveIndexForClosestIntercept(
-                icpts,
-                x,
-                getRasterizerPaddingSize());
-    }
-
-    // call virtual function that subclasses can use if wanted
-    setExtraElements(x);
-
-    bool changed = oldVertex != state.currentVertex
-                || oldCube != state.currentCube
-                || icptIdx != oldIcptIdx
-                || freeIdx != oldFreeIdx;
-
-    if(changed) {
+    const auto morph = selectionMorphPosition();
+    const Mesh2DSelection::Current previous {
+        state.currentVertex, state.currentCube, state.currentIcpt, state.currentFreeVert, getStateValue(CurrentCurve)
+    };
+    const ScopedLock lock(vertexLock);
+    const auto result = Mesh2DSelection::locate({ getMesh()->getVerts(), snapshot.intercepts(), depthVerts, dims, morph,
+            { panel->getViewportBounds(), panel->getZoomPanel()->rect, display->getWidth(), display->getHeight() },
+            getRasterizerPaddingSize(), meshElementAdmission(snapshot) }, state.currentMouse, previous);
+    state.currentVertex = result.current.vertex;
+    state.currentCube = result.current.cube;
+    state.currentIcpt = result.current.interceptIndex;
+    state.currentFreeVert = result.current.freeIndex;
+    getStateValue(CurrentCurve) = result.current.curveIndex;
+    if (result.changed) {
         flag(SimpleRepaint) = true;
     }
-
-    return changed;
+    return result.changed;
 }
 
 void Interactor2D::doExtraMouseMove(const MouseEvent& e) {
@@ -116,113 +64,30 @@ void Interactor2D::doExtraMouseMove(const MouseEvent& e) {
 }
 
 void Interactor2D::doExtraMouseMoveAt(Point<int> localPos) {
-    ScopedLock sl(vertexLock);
-
-    const float distThresPX = getCurveProximityThreshold();
-
-    auto snapshot = rasterizerSnapshot();
-
-    Buffer<Float32> waveX = snapshot.waveX();
-    Buffer<Float32> waveY = snapshot.waveY();
-    bool inSelection     = finalSelection.contains(localPos);
-
-    mouseFlag(WithinReshapeThresh) = false;
-
-    if(inSelection || waveX.empty() || waveY.empty()) {
+    ScopedLock lock(vertexLock);
+    const auto snapshot = rasterizerSnapshot();
+    const auto hit = MeshSelectionGeometry::curveProximity(
+            snapshot.waveX(), snapshot.waveY(), state.currentMouse,
+            { panel->getViewportBounds(), panel->getZoomPanel()->rect, panel->getWidth(), panel->getHeight() },
+            finalSelection.contains(localPos), getCurveProximityThreshold());
+    mouseFlag(WithinReshapeThresh) = hit.within();
+    if (!hit.inspected) {
         return;
     }
-
-    Vertex2 scaledMouse(panel->sx(state.currentMouse.x), panel->sy(state.currentMouse.y));
-
-    int startIndex  = 0;
-    int endIndex    = 0;
-    float lowBound  = jlimit(waveX.front(), waveX.back(), panel->invertScaleX(scaledMouse.x - 3 * distThresPX));
-    float highBound = jlimit(waveX.front(), waveX.back(), panel->invertScaleX(scaledMouse.x + 3 * distThresPX));
-
-    startIndex      = Arithmetic::binarySearch(lowBound, waveX);
-    endIndex        = Arithmetic::binarySearch(highBound, waveX);
-
-    if(endIndex - startIndex < 10) {
-        startIndex  = jmax(0, startIndex - 5);
-        endIndex    = jmin(waveX.size() - 1, endIndex + 5);
-    }
-
-    int size = endIndex - startIndex;
-    ScopedAlloc<Float32> scaleMem(2 * size);
-
-    BufferXY xy;
-    xy.x = scaleMem.place(size);
-    xy.y = scaleMem.place(size);
-
-    waveX.offset(startIndex).copyTo(xy.x);
-    waveY.offset(startIndex).copyTo(xy.y);
-
-    panel->applyScaleX(xy.x);
-    panel->applyScaleY(xy.y);
-
-    float distToCurve;
-
-    const Vertex2& c(scaledMouse);
-
-    for (int i = 0; i < size - 1; ++i) {
-        Vertex2 a(xy[i]);
-        Vertex2 b(xy[i + 1]);
-
-        float diff = a.dist2(b);
-        if(diff == 0) {
-            distToCurve = b.dist2(c);
-        } else {
-            float t = (c - a).dot(b - a) / diff;
-            if(t < 0)
-                distToCurve = c.dist2(a);
-            else if(t > 1)
-                distToCurve = c.dist2(b);
-            else {
-                Vertex2 vec = a + (b - a) * t;
-
-                distToCurve = c.dist2(vec);
-            }
-        }
-
-        distToCurve = sqrtf(distToCurve);
-
-        if(distToCurve < distThresPX) {
-            mouseFlag(WithinReshapeThresh) = true;
-            if (state.currentCube != nullptr || state.currentIcpt >= 0) {
-                getStateValue(CurrentCurve) = curveIndexForWaveIndex(
-                        snapshot.curves(),
-                        startIndex + i);
-            } else if (state.currentVertex != nullptr) {
-                getStateValue(CurrentCurve) = curveIndexForClosestIntercept(
-                        snapshot.intercepts(),
-                        state.currentVertex->values[dims.x],
-                        snapshot.paddingSize());
-            }
-            break;
+    if (hit.within()) {
+        if (state.currentCube != nullptr || state.currentIcpt >= 0) {
+            getStateValue(CurrentCurve) = curveIndexForWaveIndex(snapshot.curves(), hit.waveSegment);
+        } else if (state.currentVertex != nullptr) {
+            getStateValue(CurrentCurve) = curveIndexForClosestIntercept(
+                    snapshot.intercepts(), state.currentVertex->values[dims.x], snapshot.paddingSize());
         }
     }
-
     flag(SimpleRepaint) = true;
-
-//  progressMark
 }
 
 int Interactor2D::curveIndexForClosestIntercept(
-        const vector<Intercept>& intercepts,
-        float x,
-        int paddingSize) const {
-    int closestIndex = -1;
-    float closestDistance = std::numeric_limits<float>::max();
-
-    for (int index = 0; index < (int) intercepts.size(); ++index) {
-        const float distance = fabsf(intercepts[(size_t) index].x - x);
-        if (distance < closestDistance) {
-            closestDistance = distance;
-            closestIndex = index;
-        }
-    }
-
-    return closestIndex < 0 ? -1 : closestIndex + paddingSize;
+        const vector<Intercept>& intercepts, float x, int paddingSize) const {
+    return MeshSelectionGeometry::closestInterceptIndex(intercepts, x, paddingSize);
 }
 
 int Interactor2D::curveIndexForWaveIndex(const vector<Curve>& curves, int waveIndex) const {
@@ -246,128 +111,137 @@ void Interactor2D::doExtraMouseDrag(const MouseEvent& e) {
     }
 }
 
-// needed to resolve case when an objectively closer vertex to the mouse belongs to
-// another line, yet the mouse is closer yet to the line's intercept in the 2D panel.
-// intuitively the intercept's closest vertex along its parent line should be selected
-void Interactor2D::setExtraElements(float /*x*/) {
-    ScopedLock sl(vertexLock);
-
-    if (state.currentCube) {
-        state.currentVertex = findLinesClosestVertex(state.currentCube, state.currentMouse);
-        jassert(state.currentVertex->owners.contains(state.currentCube));
-    }
-}
-
 void Interactor2D::commitPath(const MouseEvent& e) {
     MorphPosition morphPos = getModPosition();
 
     if (actionIs(PaintingCreate)) {
-        vector<Intercept> reducedPath = getObj(AutoModeller).modelToPath(pencilPath, 1.f, false);
+        if (!pencilModeller) {
+            pencilModeller = std::make_unique<AutoModeller>();
+        }
+        vector<Intercept> reducedPath = pencilModeller->modelToPath(pencilPath, 1.f, false);
 
         if(reducedPath.size() < 2) {
             return;
         }
 
-        UndoableMeshProcess commitPathProcess(this, "Pencil Draw");
-        ScopedBooleanSwitcher sbs(suspendUndo);
-
-        removeLinesInRange(Range(reducedPath.front().x, reducedPath.back().x), morphPos);
-
-        float startTime = getYellow();
-
-        for (auto& it : reducedPath) {
-            addNewCube(startTime, it.x, it.y, it.shp);
+        if (dims.numHidden() == 0) {
+            auto* mesh = getMesh();
+            if (mesh == nullptr) {
+                return;
+            }
+            std::vector<std::unique_ptr<Vertex>> replacements;
+            replacements.reserve(reducedPath.size());
+            for (const auto& point : reducedPath) {
+                auto vertex = std::make_unique<Vertex>(point.x, point.y);
+                vertex->values[Vertex::Curve] = point.shp;
+                replacements.push_back(std::move(vertex));
+            }
+            auto mutation = PointListMutation::prepareReplaceRange(*mesh,
+                    reducedPath.front().x, reducedPath.back().x, std::move(replacements));
+            if (mutation) {
+                auto* last = mutation->inserted().empty() ? nullptr : mutation->inserted().back().vertex;
+                if (PointListMutationAction::apply(*this, std::move(*mutation))) {
+                    state.currentVertex = last;
+                    flag(DidMeshChange) = true;
+                }
+            }
+            return;
         }
 
-        flag(DidMeshChange) = true;
+        if (commitSpecializedPencilCreate(reducedPath, morphPos)) {
+            return;
+        }
+        commitHiddenPencilCreate(reducedPath, morphPos);
     } else if (actionIs(PaintingEdit)) {
         auto snapshot = rasterizerSnapshot();
         const vector<Intercept>& icpts = snapshot.intercepts();
 
-        float diff;
-
         if(pencilPath.size() < 2) {
             return;
-        }
-
-        Vertex pos;
-        pos[Vertex::Time]   = morphPos.time;
-        pos[Vertex::Red]    = morphPos.red;
-        pos[Vertex::Blue]   = morphPos.blue;
-        pos[Vertex::Amp]    = -1;
-        pos[Vertex::Phase]  = -1;
-
-        // just use the last two
-        int end = pencilPath.size() - 1;
-        Vertex2 a(pencilPath[end - 1]);
-        Vertex2 b(pencilPath[end]);
-
-        if(a.x > b.x) {
-            std::swap(a, b);
         }
 
         bool haveChanged = false;
         bool useLines = shouldDoDimensionCheck();
 
         if (useLines) {
-            for (const auto & icpt : icpts) {
-                if(! NumberUtils::within(icpt.x, a.x, b.x)) {
-                    continue;
-                }
-
-                float curveY = Resampling::lerp(a.x, a.y, b.x, b.y, icpt.x);
-                diff = curveY - icpt.y;
-
-                VertCube* cube = icpt.cube;
-
-                if (cube != nullptr) {
-                    Vertex* vNear = findLinesClosestVertex(cube, state.currentMouse, pos);
-                    Array<Vertex*> innerMovingVerts = getVerticesToMove(cube, vNear);
-
-                    for(auto* vert : innerMovingVerts) {
-                        vert->values[dims.y] += diff;
-
-                        NumberUtils::constrain(vert->values[dims.y], vertexLimits[dims.y]);
-                    }
-
-                    haveChanged = true;
-                } else {
-                    cout << "don't know which cube to use for pencil edit" << "\n";
-                }
-            }
+            const auto edit = PencilInteraction::hiddenEdit({ icpts, dims, pencilPath, morphPos,
+                    state.currentMouse,
+                    { panel->getViewportBounds(), panel->getZoomPanel()->rect,
+                            display->getWidth(), display->getHeight() },
+                    vertexLimits[dims.y], [this](VertCube* cube, Vertex* vertex) {
+                        return getVerticesToMove(cube, vertex);
+                    } });
+            haveChanged = edit.valid && adoptCoordinateWrites(edit.packet) && edit.touched;
         } else if (Mesh* mesh = getMesh()) {
-            if(pencilPath.size() < 2) {
+            const auto edits = PencilInteraction::editProposals(mesh->getVerts(), dims, pencilPath);
+            VertexValueBatch packet;
+            packet.writes.reserve(edits.size());
+            for (const auto& edit : edits) {
+                packet.writes.push_back({ edit.vertex, edit.delta });
+            }
+            if (!packet.apply() || !adoptCoordinateWrites(packet)) {
                 return;
             }
-
-            // only use the last line segment of path each update
-            int size  = (int) pencilPath.size();
-            Vertex2 c = pencilPath[size - 2];
-            Vertex2 d = pencilPath[size - 1];
-
-            if(c.x > d.x) {
-                std::swap(c, d);
-            }
-
-            if(c.x == d.x) {
-                return;
-            }
-
-            for(auto& vert : mesh->getVerts()) {
-                Vertex2 icpt(vert->values[dims.x], vert->values[dims.y]);
-
-                if (NumberUtils::within(icpt.x, c.x, d.x)) {
-                    float curveY = Resampling::lerp(c.x, c.y, d.x, d.y, icpt.x);
-                    NumberUtils::constrain(curveY, 0.f, 1.f);
-
-                    vert->values[dims.y] = curveY;
-                    haveChanged = true;
-                }
-            }
+            haveChanged = !edits.empty();
         }
 
         flag(DidMeshChange) |= haveChanged;
     }
+}
+
+bool Interactor2D::commitHiddenPencilCreate(const std::vector<Intercept>& fitted, const MorphPosition& morph) {
+    auto* mesh = getMesh();
+    const auto target = captureMeshMembershipTarget();
+    const auto current = [&target, mesh] {
+        return mesh != nullptr && target.resolve && target.resolve() == mesh && target.current && target.current();
+    };
+    if (!current()) {
+        return false;
+    }
+    const auto snapshot = rasterizerSnapshot();
+    const HiddenPencilCreate::Context context {
+        fitted, snapshot.intercepts(), morph, getCube(), dims, snapshot.wrapsVertices()
+    };
+    std::optional<HiddenPencilCreate> command;
+    {
+        const ScopedLock lock(vertexLock);
+        command = HiddenPencilCreate::prepare(*mesh, context);
+    }
+    if (!command) {
+        return false;
+    }
+    std::vector<VertCube*> removed;
+    if (command->removed()) {
+        for (const auto& entry : command->removed()->cubes()) {
+            removed.push_back(entry.cube);
+        }
+    }
+    listeners.call(&InteractorListener::cubesRemoved, removed);
+    if (!current()) {
+        return false;
+    }
+    const MeshBeforeDetaching detaching = [this, mesh](const auto& cubes, const auto& vertices) {
+        retireMeshElements(*mesh, cubes, vertices);
+    };
+    std::optional<MeshCubeReplacement> replacement;
+    {
+        const ScopedLock lock(vertexLock);
+        replacement = command->apply(*mesh, context,
+                [this](VertCube& cube) { adjustAddedLine(&cube); }, detaching);
+    }
+    if (!replacement) {
+        return false;
+    }
+    auto delta = std::make_shared<MeshCubeReplacement>(std::move(*replacement));
+    const bool accepted = CubeMembershipActions::adopt(*this, delta);
+    if (!target.resolve || target.resolve() != mesh) {
+        return false;
+    }
+    if (!accepted || !current()) {
+        return false;
+    }
+    flag(DidMeshChange) = true;
+    return true;
 }
 
 void Interactor2D::doReshapeCurve(const MouseEvent&) {
@@ -377,35 +251,22 @@ void Interactor2D::doReshapeCurve(const MouseEvent&) {
         return;
     }
 
-    const int curveIndex = state.currentIcpt >= 0
-            ? state.currentIcpt + snapshot.paddingSize()
-            : curveIndexForClosestIntercept(
-                    snapshot.intercepts(),
-                    state.currentVertex->values[dims.x],
-                    snapshot.paddingSize());
-    if (curveIndex < 0 || curveIndex >= (int) snapshot.curves().size()) {
+    const auto frame = CurveReshapeStrategy::frame(snapshot.curves(), snapshot.intercepts(),
+            state.currentIcpt, snapshot.paddingSize(), state.currentVertex->values[dims.x],
+            state.currentVertex->values[dims.y]);
+    if (!frame) {
         return;
     }
 
     flag(LoweredRes) = true;
 
-    const vector<Curve>& curves = snapshot.curves();
-    const Curve& curve = curves[(size_t) curveIndex];
-    const float controlY = state.currentIcpt >= 0
-            && state.currentIcpt < (int) snapshot.intercepts().size()
-            ? snapshot.intercepts()[(size_t) state.currentIcpt].y
-            : state.currentVertex->values[dims.y];
-
     {
         ScopedLock sl(vertexLock);
 
         vector<Vertex*>& selected = getSelected();
-        selected.clear();
-
-        if (state.currentVertex != nullptr) {
-            selected.push_back(state.currentVertex);
-            updateSelectionFrames();
-        }
+        PointListInteraction::applySelection(selected,
+                { PointListInteraction::SelectionDisposition::Replace, state.currentVertex });
+        updateSelectionFrames();
     }
 
     resetFinalSelection();
@@ -416,48 +277,41 @@ void Interactor2D::doReshapeCurve(const MouseEvent&) {
             state.start.y,
             state.lastMouse.y,
             state.currentMouse.y,
-            controlY,
+            frame->controlY,
             panel->getZoomPanel()->rect.h,
             dragScale,
-            curve.tp.scaleY);
-    bool changed = false;
-
-    for (auto* vert : movingVerts) {
-        float& weight = vert->values[Vertex::Curve];
-        const float previous = weight;
-        weight = CurveReshapeStrategy::applySharpnessDelta(weight, delta);
-        changed |= weight != previous;
-    }
+            frame->scaleY);
+    const auto edits = CurveReshapeStrategy::applyDelta(movingVerts, delta);
 
     listeners.call(&InteractorListener::selectionChanged, getMesh(), state.selectedFrame);
 
-    flag(DidMeshChange) |= changed;
+    flag(DidMeshChange) |= edits && !edits->writes.empty();
 }
 
 void Interactor2D::removeLinesInRange(Range<float> phsRange, const MorphPosition& pos) {
     Mesh* mesh = getMesh();
-    vector<Vertex*> vertsToDelete;
 
     // remove interfering lines
     if (dims.numHidden() > 0) {
-        bool overlapsAll;
-
+        const auto plan = MeshCubeRemovalPlan::range(*mesh, phsRange, pos, dims.x, reduceData);
         vector<VertCube*> linesToDelete;
-
-        for(auto& cube : mesh->getCubes()) {
-            cube->getFinalIntercept(reduceData, pos);
-
-            if(reduceData.pointOverlaps && phsRange.contains(reduceData.v.values[dims.x]))
-                linesToDelete.push_back(cube);
+        if (plan) {
+            for (const auto& entry : plan->cubes) {
+                linesToDelete.push_back(entry.cube);
+            }
         }
-
         listeners.call(&InteractorListener::cubesRemoved, linesToDelete);
-
-        for(auto& cube : linesToDelete) {
-            if (mesh->removeCube(cube)) {
-                for (auto vert : cube->lineVerts) {
-                    if(vert->getNumOwners() == 1) {
-                        mesh->removeVert(vert);
+        if (plan) {
+            std::unordered_set<Vertex*> removedPoints;
+            for (const auto& entry : plan->vertices) {
+                removedPoints.insert(entry.vertex);
+            }
+            for (const auto& entry : plan->cubes) {
+                if (mesh->removeCube(entry.cube)) {
+                    for (auto* point : entry.corners) {
+                        if (removedPoints.count(point) != 0) {
+                            mesh->removeVert(point);
+                        }
                     }
                 }
             }
@@ -524,61 +378,9 @@ Range<float> Interactor2D::getVertexPhaseLimits(Vertex* vert) {
     return Interactor::getVertexPhaseLimits(vert);
 }
 
-Range<float> Interactor2D::adjacentVertexPhaseLimits(Vertex* vert) {
-    auto snapshot = rasterizerSnapshot();
-
-    if (vert != nullptr && !snapshot.intercepts().empty()) {
-        float maximum = panel->getZoomPanel()->rect.xMaximum;
-
-        const vector<Intercept>& icpts = snapshot.intercepts();
-        Range<float> limits = vertexLimits[dims.x];
-
-        for (int i = 0; i < (int) icpts.size(); ++i) {
-            const Intercept& icpt = icpts[i];
-
-            if (NumberUtils::within(icpt.x, 0.f, maximum) && vert->isOwnedBy(icpt.cube)) {
-                if (i < icpts.size() - 1) {
-                    int j = i + 1;
-
-                    while (j + 1 < icpts.size()) {
-                        if (icpts[j].cube != nullptr) {
-                            break;
-                        }
-
-                        ++j;
-                    }
-
-                    limits.setEnd(icpts[j].x - 0.0005f);
-                }
-
-                if (i > 0) {
-                    int j = i - 1;
-                    while (j - 1 > 0) {
-                        if (icpts[j].cube != nullptr) {
-                            break;
-                        }
-
-                        --j;
-                    }
-                    limits.setStart(icpts[j].x + 0.0005f);
-                }
-
-                return limits;
-            }
-
-            if (vert->getNumOwners() == 0 && fabsf(icpt.x - vert->values[dims.x]) < 0.0001f) {
-                if (i < icpts.size() - 1) {
-                    limits.setEnd(icpts[i + 1].x - 0.0005f);
-                }
-
-                if (i > 0) {
-                    limits.setStart(icpts[i - 1].x + 0.0005f);
-                }
-
-                return limits;
-            }
-        }
-    }
-
-    return Interactor::getVertexPhaseLimits(vert);
+Range<float> Interactor2D::adjacentVertexPhaseLimits(Vertex* vertex) {
+    const auto snapshot = rasterizerSnapshot();
+    return MeshSelectionGeometry::adjacentPhaseLimits(
+            vertex, snapshot.intercepts(), dims.x, panel->getZoomPanel()->rect.xMaximum,
+            Interactor::getVertexPhaseLimits(vertex));
 }

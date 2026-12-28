@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cmath>
+
+#include "JuceHeader.h"
+
 #include "SimpleIcpt.h"
 
 class Vertex2 {
@@ -36,8 +39,8 @@ public:
     }
 
     void constrainToUnit() {
-        x = jlimit(0.f, 1.f, x);
-        y = jlimit(0.f, 1.f, y);
+        x = juce::jlimit(0.f, 1.f, x);
+        y = juce::jlimit(0.f, 1.f, y);
     }
 
     void normalize() {
@@ -86,7 +89,7 @@ public:
     }
 
     bool isSmallerThan(float thresh) const {
-        return jmax(fabsf(x), fabsf(y)) < thresh;
+        return juce::jmax(fabsf(x), fabsf(y)) < thresh;
     }
 
     float angleTo(const Vertex2& other) const {

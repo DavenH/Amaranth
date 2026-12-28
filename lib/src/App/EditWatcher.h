@@ -19,7 +19,9 @@ public:
     /* ----------------------------------------------------------------------------- */
 
     explicit EditWatcher(SingletonRepo* repo);
-    ~EditWatcher() override = default;
+    ~EditWatcher() override;
+
+    void attachDocument(Document& owner);
 
     void mouseDrag(const MouseEvent& e);
     void mouseDown(const MouseEvent& e);
@@ -49,6 +51,7 @@ private:
 
     bool editedWithoutUndo;
 
+    juce::WeakReference<Document> document;
     UndoManager undoManager;
     ListenerList<Client> clients;
 };

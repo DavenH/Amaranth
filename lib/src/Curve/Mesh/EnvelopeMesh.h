@@ -13,6 +13,7 @@ public:
     float getPositionOfCubeAt(VertCube* line, MorphPosition pos);
     void setSustainToRightmost();
     void setSustainToLast();
+    static void spanFullTime(VertCube& cube);
     void destroy() override;
 
     void writeXML(XmlElement* element) const override;

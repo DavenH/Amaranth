@@ -1,135 +1,118 @@
-#include <UI/IConsole.h>
 #include <App/EditWatcher.h>
-#include <App/Doc/PresetJson.h>
 #include <App/MeshLibrary.h>
 #include <App/SingletonRepo.h>
 #include <Audio/PluginProcessor.h>
+#include <UI/IConsole.h>
 #include <UI/MiscGraphics.h>
+#include <UI/Panels/CurvePanelDrawing.h>
 #include <UI/Panels/CommonGfx.h>
 #include <UI/Widgets/Knob.h>
 
 #include "WaveshaperUI.h"
 
-#include <UI/Panels/CurvePanelDrawing.h>
 #include "../CycleDefs.h"
 #include "../Dialogs/PresetPage.h"
 #include "../Panels/Console.h"
+#include "../Presentation/WaveshaperPresentation.h"
 #include "../Widgets/Controls/MeshSelector.h"
+#include "../Widgets/Controls/WaveshaperMeshSelectionClient.h"
 #include "../Widgets/Controls/Spacers.h"
 #include "../../App/CycleTour.h"
+#include "../../App/WaveshaperGraphicSource.h"
 #include "../../Audio/SynthAudioSource.h"
-#include "../../UI/VertexPanels/GuideCurvePanel.h"
 
-const int WaveshaperUI::oversampFactors[5] = { 1, 1, 2, 4, 8 };
-
-namespace {
-    String describeEffectMesh(Mesh* mesh) {
-        if (mesh == nullptr) {
-            return "mesh=null";
-        }
-
-        return "mesh=" + String::toHexString((pointer_sized_int) mesh)
-            + " verts=" + String(mesh->getNumVerts())
-            + " cubes=" + String(mesh->getNumCubes());
-    }
-
-    int oversampleSelectedIdForFactor(int factor) {
-        switch (factor) {
-            case 2:  return 2;
-            case 4:  return 3;
-            case 8:  return 4;
-            default: return 1;
-        }
-    }
-}
+const int WaveshaperUI::oversampFactors[5] {
+    WaveshaperPresentation::oversampFactors[0],
+    WaveshaperPresentation::oversampFactors[1],
+    WaveshaperPresentation::oversampFactors[2],
+    WaveshaperPresentation::oversampFactors[3],
+    WaveshaperPresentation::oversampFactors[4]
+};
 
 WaveshaperUI::WaveshaperUI(SingletonRepo* repo) :
-        EffectPanel		(repo, "WaveshaperUI", true)
-    ,	SingletonAccessor(repo, "WaveshaperUI")
-    ,	Worker			(repo, "WaveshaperUI")
-    ,	title			(repo, "WAVESHAPER")
-    ,	enabledButton	(5, 5, this, repo, "Enable effect")
-    ,	controls		(this, repo, true)
-    ,	isEnabled		(false)
-{
+        EffectPanel     (repo, "WaveshaperUI", true, &repo->get<Waveshaper>("Waveshaper").rasterizer())
+    ,   SingletonAccessor(repo, "WaveshaperUI")
+    ,   Worker          (repo, "WaveshaperUI")
+    ,   title           (repo, "WAVESHAPER")
+    ,   controls        (this, repo, true)
+    ,   enabledButton   (5, 5, this, repo, "Enable effect")
+    ,   waveshaper      (&repo->get<Waveshaper>("Waveshaper")) {
+}
+
+WaveshaperUI::~WaveshaperUI() {
+    masterReference.clear();
+    retirePreview();
 }
 
 void WaveshaperUI::init() {
     EffectPanel::init();
-    getObj(MeshLibrary).addListener(this);
+    meshSubscription.reset();
+    meshSubscription = getObj(MeshLibrary).subscribe(*this);
 
-    updateSource			= UpdateSources::SourceWaveshaper;
-    layerType 				= LayerGroups::GroupWaveshaper;
-    curveIsBipolar 			= false;
-    vertsAreWaveApplicable 	= true;
-    nameCornerPos			= juce::Point<float>(-25, 25);
+    updateSource = UpdateSources::SourceWaveshaper;
+    layerType = LayerGroups::GroupWaveshaper;
 
-    float pad = getRealConstant(WaveshaperPadding);
+    const auto style = WaveshaperPresentation::style(getRealConstant(WaveshaperPadding));
+    curveIsBipolar = style.bipolar;
+    colorA = style.colourA;
+    colorB = style.colourB;
+    vertsAreWaveApplicable = true;
+    nameCornerPos = style.nameCorner;
 
-    bgPaddingRight 	= pad;
-    bgPaddingLeft 	= pad;
-    bgPaddingTop 	= pad;
-    bgPaddingBttm 	= pad;
+    bgPaddingRight = style.grid.paddingRight;
+    bgPaddingLeft = style.grid.paddingLeft;
+    bgPaddingTop = style.grid.paddingTop;
+    bgPaddingBttm = style.grid.paddingBottom;
 
-    zoomPanel->rect.x = 0.5f * pad;
-    zoomPanel->rect.w = 1.0f - pad;
-    zoomPanel->rect.y = 0.5f * pad;
-    zoomPanel->rect.h = 1.0f - pad;
+    zoomPanel->rect.x = style.initialZoom.x;
+    zoomPanel->rect.w = style.initialZoom.w;
+    zoomPanel->rect.y = style.initialZoom.y;
+    zoomPanel->rect.h = style.initialZoom.h;
 
-    oversampLabel.setText		("AA factor", dontSendNotification);
-    oversampLabel.setEditable	(false, false);
-    oversampLabel.setColour		(Label::textColourId, Colour::greyLevel(0.65f));
-    oversampLabel.setFont		(*getObj(MiscGraphics).getSilkscreen());
+    oversampLabel.setText(style.oversampleCaption, dontSendNotification);
+    oversampLabel.setEditable(false, false);
+    oversampLabel.setColour(Label::textColourId, style.oversampleLabelInk);
+    oversampLabel.setFont(*getObj(MiscGraphics).getSilkscreen());
     oversampLabel.setBorderSize(BorderSize<int>());
 
-    oversampleBox.addItem("1", 1);
-    oversampleBox.addItem("2", 2);
-    oversampleBox.addItem("4", 3);
-    oversampleBox.addItem("8", 4);
+    for (int selectedId = 1; selectedId < numElementsInArray(oversampFactors); ++selectedId) {
+        oversampleBox.addItem(String(oversampFactors[selectedId]), selectedId);
+    }
     oversampleBox.addListener(this);
     oversampleBox.setSelectedId(1, dontSendNotification);
 
-    String names[] = { "Pre", "Post" };
-    Knob* preampKnob, *postampKnob;
+    for (int index = 0; index < Waveshaper::numWaveshaperParams; ++index) {
+        const auto spec = WaveshaperPresentation::knob(index, controls.getWidth());
+        auto* knob = new Knob(repo, index, spec.hint, WaveshaperState::resetValue(index));
+        knob->setStringFunctions(spec.display, spec.console);
+        paramGroup->addSlider(knob);
 
-    paramGroup->addSlider(preampKnob = new Knob(repo, Waveshaper::Preamp, "Preamp", 0.5f));
-    paramGroup->addSlider(postampKnob = new Knob(repo, Waveshaper::Postamp, "Postamp", 0.5f));
-
-    using namespace Ops;
-    StringFunction decibel30 = StringFunction(0).mul(2.f).sub(1.f).mul(30.f);
-    StringFunction decibel45 = StringFunction(0).mul(2.f).sub(1.f).mul(45.f);
-
-    preampKnob->setStringFunctions(decibel45,  decibel45.withPostString(" dB"));
-    postampKnob->setStringFunctions(decibel30, decibel30.withPostString(" dB"));
-
-    int i = 0;
-    for(auto& label : labels) {
-        label.setText		(names[i], dontSendNotification);
-        label.setEditable	(false, false);
-        label.setFont		(*getObj(MiscGraphics).getSilkscreen());
-        label.setColour		(Label::textColourId, Colour::greyLevel(0.55f));
+        auto& label = labels[index];
+        label.setText(spec.caption, dontSendNotification);
+        label.setEditable(false, false);
+        label.setFont(*getObj(MiscGraphics).getSilkscreen());
+        label.setColour(Label::textColourId, style.labelInk);
         label.setMinimumHorizontalScale(1.f);
         label.setBorderSize(BorderSize<int>());
-        ++i;
     }
 
     paramGroup->listenToKnobs();
-    createNameImage("Waveshaper", false, true);
+    createNameImage(style.title, false, true);
 
-    waveshaper = &getObj(SynthAudioSource).getWaveshaper();
-    waveshaper->setRasterizer(&localRasterizer);
+    paramGroup->setValueSource(waveshaper->parameters());
+    refreshParameterDisplays();
 
-    setMeshAndUpdate(getObj(MeshLibrary).getEffectiveMesh(layerType));
+    selectionClient = std::make_unique<WaveshaperMeshSelectionClient>(*this, *repo);
+    selector = std::make_unique<MeshSelector<Mesh>>(repo, selectionClient.get(), "waveshaper", "mesh", false, true, true);
 
-    selector = std::make_unique<MeshSelector<Mesh>>(repo, this, "waveshaper", "mesh", false, true, true);
-
-    controls.addDynamicSizeComponent(new ClearSpacer(8, false));
+    const auto slots = WaveshaperPresentation::stripSlots();
+    controls.addDynamicSizeComponent(new ClearSpacer(slots[WaveshaperPresentation::LeadingSpace].expandedSize, false));
     controls.addButton(&enabledButton);
-    controls.addDynamicSizeComponent(new ClearSpacer(10));
-    controls.addDynamicSizeComponent((paramGroup->getKnob<Knob>(Waveshaper::Preamp)), false);
-    controls.addDynamicSizeComponent(new ClearSpacer(4));
-    controls.addDynamicSizeComponent((paramGroup->getKnob<Knob>(Waveshaper::Postamp)), false);
-    controls.addDynamicSizeComponent(new ClearSpacer(80, false));
+    controls.addDynamicSizeComponent(new ClearSpacer(slots[WaveshaperPresentation::EnableSpace].expandedSize));
+    controls.addDynamicSizeComponent(paramGroup->getKnob<Knob>(Waveshaper::Preamp), false);
+    controls.addDynamicSizeComponent(new ClearSpacer(slots[WaveshaperPresentation::KnobSpace].expandedSize));
+    controls.addDynamicSizeComponent(paramGroup->getKnob<Knob>(Waveshaper::Postamp), false);
+    controls.addDynamicSizeComponent(new ClearSpacer(slots[WaveshaperPresentation::AntiAliasSpace].expandedSize, false));
     controls.addDynamicSizeComponent(selector.get(), false);
 
     for (int i = 0; i < (int) paramGroup->getNumParams(); ++i) {
@@ -140,6 +123,15 @@ void WaveshaperUI::init() {
     controls.addAndMakeVisible(selector.get());
     controls.addAndMakeVisible(&oversampLabel);
     controls.addAndMakeVisible(&oversampleBox);
+    documentSubscription.reset();
+    documentSubscription = getObj(CycleEffectsDocument).subscribe(*this);
+}
+
+void WaveshaperUI::effectRestored(const Effect* effect, CycleEffectsDocument::Format, bool) {
+    if (effect == waveshaper.get()) {
+        retirePreview();
+        refreshParameterDisplays();
+    }
 }
 
 void WaveshaperUI::preDraw() {
@@ -158,43 +150,26 @@ void WaveshaperUI::postCurveDraw() {
 }
 
 void WaveshaperUI::setMeshAndUpdate(Mesh* mesh) {
-    DBG("WaveshaperUI::setMeshAndUpdate " + describeEffectMesh(mesh));
-    if (mesh == nullptr) {
-        localRasterizer.cleanUp();
-        localRasterizer.setMesh(nullptr);
-        waveshaper->clearTable();
-        repaint();
-        return;
-    }
-
-    localRasterizer.cleanUp();
-    localRasterizer.setMesh(mesh);
-
-    if (mesh->getNumVerts() > 0) {
-        localRasterizer.performUpdate(Update);
-        waveshaper->rasterizeTable();
-    } else {
-        waveshaper->clearTable();
-    }
-
+    waveshaper->setMeshAndUpdate(mesh);
     repaint();
 }
 
-void WaveshaperUI::setCurrentMesh(Mesh* mesh) {
-    getObj(EditWatcher).setHaveEditedWithoutUndo(true);
-    getObj(MeshLibrary).setCurrentMesh(layerType, mesh);
-
-    clearSelectedAndCurrent();
-    postUpdateMessage();
-}
-
 void WaveshaperUI::previewMesh(Mesh* mesh) {
-    getObj(MeshLibrary).beginPreviewMesh(layerType, mesh);
+    selectionClient->previewMesh(mesh);
 }
 
 void WaveshaperUI::previewMeshEnded(Mesh* oldMesh) {
-    ignoreUnused(oldMesh);
-    getObj(MeshLibrary).endPreviewMesh(layerType);
+    selectionClient->previewMeshEnded(oldMesh);
+}
+
+void WaveshaperUI::retirePreview() {
+    if (selectionClient != nullptr) {
+        selectionClient->retirePreview();
+    }
+}
+
+bool WaveshaperUI::canPasteMesh(const MeshLibrary& library) const {
+    return selectionClient != nullptr && selectionClient->canPasteMesh(library);
 }
 
 void WaveshaperUI::effectiveMeshChanged(int layerGroup, Mesh* mesh) {
@@ -202,8 +177,8 @@ void WaveshaperUI::effectiveMeshChanged(int layerGroup, Mesh* mesh) {
         return;
     }
 
-    ScopedLock sl(panel->getRenderLock());
-    setMeshAndUpdate(mesh);
+    ignoreUnused(mesh);
+    repaint();
 }
 
 void WaveshaperUI::enterClientLock() {
@@ -217,13 +192,7 @@ void WaveshaperUI::exitClientLock() {
 }
 
 String WaveshaperUI::getKnobName(int index) const {
-    switch (index) {
-        case Waveshaper::Postamp: return "Post";
-        case Waveshaper::Preamp: return "Pre";
-        default: break;
-    }
-
-    return String();
+    return WaveshaperPresentation::knob(index, controls.getWidth()).caption;
 }
 
 void WaveshaperUI::doGlobalUIUpdate(bool force) {
@@ -239,127 +208,93 @@ void WaveshaperUI::restoreDetail() {
 }
 
 bool WaveshaperUI::updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) {
-    return waveshaper->doParamChange(knobIndex, knobValue, doFurtherUpdate);
+    return waveshaper->paramChanged(knobIndex, knobValue, doFurtherUpdate);
 }
 
 void WaveshaperUI::updateDspSync() {
-    localRasterizer.performUpdate(Update);
-
-    if (isEffectEnabled()) {
-        waveshaper->rasterizeTable();
-    }
+    waveshaper->updateDspSync();
 }
 
-Mesh* WaveshaperUI::getCurrentMesh() {
-    return Interactor::getMesh();
+VertexTransformReplay WaveshaperUI::captureTransformReplay() {
+    WaveshaperGraphicSource source(*repo);
+    juce::WeakReference<WaveshaperUI> alive(this);
+    auto& library = getObj(MeshLibrary);
+    const auto target = library.currentLayerTarget(LayerGroups::GroupWaveshaper);
+    const auto* expected = library.getCurrentMesh(LayerGroups::GroupWaveshaper);
+    return {
+        [source, alive, target, expected] {
+            return alive != nullptr && source.isPreparedBinding(target, expected);
+        },
+        [source, alive, target, expected]() mutable {
+            if (alive != nullptr) {
+                source.prepareBoundEdit(target, expected);
+            }
+        }
+    };
 }
 
 void WaveshaperUI::writeXML(XmlElement* registryElem) const {
-    auto* waveshaperElem = new XmlElement(panelName);
-
-    paramGroup->writeKnobXML(waveshaperElem);
-
-    waveshaperElem->setAttribute("enabled", isEffectEnabled());
-    waveshaperElem->setAttribute("oversampleFactor", waveshaper->getOversampleFactor());
-
-    registryElem->addChildElement(waveshaperElem);
+    waveshaper->parameters().writeXML(registryElem);
 }
 
 bool WaveshaperUI::readXML(const XmlElement* registryElem) {
-    ScopedLock sl(renderLock);
-
-    XmlElement* waveshaperElem = registryElem->getChildByName(panelName);
-
-    if (waveshaperElem == nullptr) {
-        return false;
-    }
-
-    isEnabled = waveshaperElem->getBoolAttribute("enabled", false);
-    int factor = waveshaperElem->getIntAttribute("oversampleFactor", 1);
-
-    enabledButton.setHighlit(isEnabled);
-    waveshaper->setPendingOversampleFactor(factor);
-    oversampleBox.setSelectedId(oversampleSelectedIdForFactor(factor), dontSendNotification);
-
-    paramGroup->readKnobXML(waveshaperElem);
-
-    return true;
+    const bool result = waveshaper->parameters().readXML(registryElem);
+    effectRestored(waveshaper.get(), CycleEffectsDocument::Format::XML, result);
+    return result;
 }
 
 var WaveshaperUI::writeJSON() const {
-    auto json = PresetJson::object();
-
-    json->setProperty("enabled", isEffectEnabled());
-    json->setProperty("oversampleFactor", waveshaper->getOversampleFactor());
-    json->setProperty("knobs", paramGroup->writeKnobJSON());
-
-    return PresetJson::toVar(json);
+    return waveshaper->parameters().writeJSON();
 }
 
 bool WaveshaperUI::readJSON(const var& object) {
-    ScopedLock sl(renderLock);
+    const bool result = waveshaper->parameters().readJSON(object);
+    effectRestored(waveshaper.get(), CycleEffectsDocument::Format::JSON, result);
+    return result;
+}
 
-    if (PresetJson::getObject(object) == nullptr) {
-        return false;
+void WaveshaperUI::refreshParameterDisplays() {
+    const auto values = waveshaper->parameters().snapshot();
+    for (int index = 0; index < Waveshaper::numWaveshaperParams; ++index) {
+        paramGroup->setKnobDisplayValue(index, values.parameterValue(index));
     }
-
-    isEnabled = PresetJson::boolProperty(object, "enabled", false);
-    enabledButton.setHighlit(isEnabled);
-    int factor = PresetJson::intProperty(object, "oversampleFactor", 1);
-    waveshaper->setPendingOversampleFactor(factor);
-    oversampleBox.setSelectedId(oversampleSelectedIdForFactor(factor), dontSendNotification);
-
-    return paramGroup->readKnobJSON(PresetJson::property(object, "knobs"));
+    enabledButton.setHighlit(values.enabled);
+    oversampleBox.setSelectedId(WaveshaperPresentation::oversampleSelectedIdForFactor(values.oversampleFactor),
+                               dontSendNotification);
 }
 
 void WaveshaperUI::panelResized() {
     Panel::panelResized();
     controls.resized();
 
-    Rectangle<int> bounds = controls.getLocalBounds().reduced(0, 3);
-    Rectangle<int> compBounds = comp->getLocalBounds();
-
-    for (int i = 0; i < numElementsInArray(labels); ++i) {
-        Knob* knob = paramGroup->getKnob<Knob>(i);
-        knob->setTopLeftPosition(knob->getX(), 1);
-
-        const Rectangle<int>& b = knob->getBounds();
-        int width = roundToInt(Util::getStringWidth(labels[i].getFont(), labels[i].getText(false)));
-
-        labels[i].setBounds(b.getX() + (b.getWidth() - width) / 2, b.getBottom(), width, 6);
+    WaveshaperPresentation::KnobWidths labelWidths;
+    for (int index = 0; index < numElementsInArray(labels); ++index) {
+        const auto& label = labels[index];
+        labelWidths[index] = roundToInt(Util::getStringWidth(label.getFont(), label.getText(false)));
     }
 
-    int numParams = paramGroup->getNumParams();
-    bounds.removeFromLeft(paramGroup->getKnob<Knob>(numParams - 1)->getRight());
-    bounds.removeFromLeft(15);
-
-    Rectangle<int> oversampBounds = bounds.removeFromLeft(70);
-    oversampLabel.setBounds(oversampBounds.removeFromBottom(8));
-    oversampBounds.removeFromBottom(1);
-    oversampleBox.setBounds(oversampBounds.removeFromLeft(45));
+    const auto frame = WaveshaperPresentation::frame(controls.getWidth(), controls.getHeight(),
+                                                    controls.presentationFrame(), labelWidths);
+    for (int index = 0; index < numElementsInArray(labels); ++index) {
+        paramGroup->getKnob<Knob>(index)->setBounds(frame.knobs[index]);
+        labels[index].setBounds(frame.labels[index]);
+    }
+    oversampLabel.setBounds(frame.oversampleLabel);
+    oversampleBox.setBounds(frame.oversampleBox);
     oversampleBox.setWantsKeyboardFocus(false);
-
-    bounds.removeFromRight(6);
 }
 
 void WaveshaperUI::showCoordinates() {
-    float invSize = 1.f / float(1.f - 2.f * getRealConstant(WaveshaperPadding));
-    float xformX = (state.currentMouse.x - getRealConstant(WaveshaperPadding)) * invSize;
-    float xformY = (state.currentMouse.y - getRealConstant(WaveshaperPadding)) * invSize;
-
-    String message = String(xformX, 2) + ", " + String(xformY, 2);
-    getObj(Console).write(message, IConsole::DefaultPriority);
+    getObj(Console).write(WaveshaperPresentation::pointerCoordinates(
+            state.currentMouse.x, state.currentMouse.y, getRealConstant(WaveshaperPadding)), IConsole::DefaultPriority);
 }
 
 void WaveshaperUI::buttonClicked(Button* button) {
     progressMark
 
     if (button == &enabledButton) {
-        isEnabled ^= true;
-        enabledButton.setHighlit(isEnabled);
-
-        if (isEnabled)
-            waveshaper->rasterizeTable();
+        waveshaper->setEnabled(!isEffectEnabled(), true);
+        enabledButton.setHighlit(isEffectEnabled());
 
         forceNextUIUpdate = true;
         triggerRefreshUpdate();
@@ -375,9 +310,8 @@ void WaveshaperUI::doLocalUIUpdate() {
 }
 
 void WaveshaperUI::setEffectEnabled(bool enabled) {
-    if (Util::assignAndWereDifferent(isEnabled, enabled)) {
-        isEnabled = enabled;
-        enabledButton.setHighlit(isEnabled);
+    if (waveshaper->setEnabled(enabled)) {
+        enabledButton.setHighlit(isEffectEnabled());
 
         triggerRefreshUpdate();
     }
@@ -390,7 +324,7 @@ CriticalSection& WaveshaperUI::getClientLock() {
 void WaveshaperUI::comboBoxChanged(ComboBox* box) {
     if (box == &oversampleBox) {
         int id = box->getSelectedId();
-        waveshaper->setPendingOversampleFactor(oversampFactors[id]);
+        waveshaper->setPendingOversampleFactor(WaveshaperPresentation::oversampleFactorForSelectedId(id));
         getObj(EditWatcher).setHaveEditedWithoutUndo(true);
 
       #if PLUGIN_MODE
@@ -399,13 +333,6 @@ void WaveshaperUI::comboBoxChanged(ComboBox* box) {
 
         triggerRefreshUpdate();
     }
-}
-
-void WaveshaperUI::doubleMesh() {
-    float padding = getRealConstant(WaveshaperPadding);
-
-    getCurrentMesh()->twin(padding, padding);
-    postUpdateMessage();
 }
 
 juce::Component* WaveshaperUI::getComponent(int which) {

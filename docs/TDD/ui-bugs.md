@@ -1,5 +1,410 @@
 # Cycle V2 UI Bug Notes
 
+## Open: original IR imported Create continues dragging an older endpoint (2026-11-12)
+
+Real C1 right Create with IR disabled and an active loaded WAV appends and selects
+new point12, but its trailing down locate retains old endpoint8 from the authored
+raw before queued source preparation. The first movement adds8 to selection and
+both movement updates change8 alone;12 stays fixed. The enabled authored route
+correctly moves12. Qt's actual-window route has the same storage/selection result.
+This is an original source/interaction quirk, not an established Qt regression.
+
+Status: preserved during parity migration; no controller/source correction is
+claimed. A dedicated C1 case uses the actual load-only prefix (no chooser preview)
+and exact native viewport/pointer recipe. First/repeat match both literal files
+byte for byte, including current, four frame packs, coordinates and source phases.
+Evidence: `build/qt-ir-points-integrated/create-continuation-original/findings.json`.
+The IR GUI test follows these frozen facts and separately reselects the appended
+point before exercising focused Erase.
+
+## Resolved: two native model tests retained obsolete publication assumptions (2026-11-12)
+
+The earlier full run failed two assertions also reproduced by its preserved
+pre-inspector-fix binary. One required the graphical morph provider to be the
+durable document object; the stable production adapter intentionally forwards
+authored coordinates and supplies graphical Scratch. The other required every
+Spectrum morph to expose an invalid intermediate point notification, although
+completed cohorts may publish atomically. Neither failure established bad paint
+or a second document. Original receipts remain unchanged under
+`build/qt-ir-points-integrated/baseline-incidents/`.
+
+Tests now verify the real provider's stable identity and coordinate forwarding,
+and exercise an explicit public preparation gap while genuine Red work is queued.
+The gap denies borrowed input, retains owning paint/emphasis without preparation,
+then accepts the real successor and binding retirement. Production is unchanged.
+Focused checks pass2/102; all established model cases run pass625/6,551,765, with
+50 optional reference skips. The new unimplemented surface-Erase case is excluded
+and preserved separately as an intentional feature RED. Evidence:
+`build/native-model-contract-maintenance/{focused,all-established}-receipt.json`.
+
+## Resolved: legacy WavePitch typed-property and layer binding mismatch
+
+The shared EnvelopeEditorState no longer treats ordinary WavePitch Properties as
+EnvProps; both frontends keep its real FX binding. Inapplicable envelope enable/config
+commands are rejected. Source-only legacy binding APIs retain their explicit contracts.
+Regression: `[envelope-controls][wave-pitch]`; no original runtime crash was claimed.
+
+## Open, non-blocking: inherited Envelope control undo gaps
+
+Envelope enable/options and Scratch membership retain their original no-undo policy.
+Qt marks accepted persisted edits dirty without clearing unrelated scalar history;
+group/layer navigation stays clean. Vertex/loop editing, mesh chooser, retractable
+selectors and selector drag/reorder remain migration work, not fake controls.
+Evidence: `build/qt-envelope-controls-integrated/manifest.json`.
+
+## Mitigated: Qt 6.5.3 preset-list reset cancels stale offscreen incubation
+
+Rapid search resets intermittently emitted `DelegateModel::cancel: index out range
+39 10` (also `39 3`). A debugger stack and Qt 6.5.3 source confirm that ListView's
+reset cleanup cancels an outstanding offscreen incubation using its old index
+against the new, shorter delegate model; this path is independent of recycling.
+The browser sets `cacheBuffer: 0`, retaining visible-row virtualization and pooling
+without asynchronous offscreen requests. Catalog/selection policy is unchanged;
+the regression keeps warnings fatal. Evidence: `build/qt-preset-delegate-baseline-1.log`,
+`build/qt-preset-delegate-stack-4.log` and `build/qt-preset-delegate-fixed-{1..10}.log`.
+Upstream toolkit code is unchanged; this is a scoped composition workaround.
+
+## Open, non-blocking: legacy Preset Browser capture assertion
+
+Opening Presets by its native toolbar button emitted `JUCE Assertion failure in
+VisualDsp.cpp:75`; the original modal still rendered at 800×600. No fix attempted
+in the presentation extraction. Evidence: `build/preset-browser-presentation/legacy.log`
+and `legacy-capture.json` (same directory).
+The previously observed NaN guard also fired during the rebuilt Classic SimpleBass
+reference launch (`VisualDsp.cpp:32`, formerly `:75`); native launches were clean.
+Evidence: `build/qt-spectrum2d-integrated/original-simplebass.log`. No DSP fix was
+attempted; comparison uses the earlier clean GL-inclusive capture.
+Classic Cello also initially retains playback progress 0 despite restored model Time
+≈0.0827586, and an authored snapshot differing from its own fresh update. Native uses
+the accepted model value; no initial Cello pixel-parity claim is made. Subsequent
+0.4/0.9 updates match bit-for-bit, including guided seeds. Evidence:
+`build/spectrum2d-final-app-seed-proof-20261031/comparison.json`.
+
+## Open, non-blocking: native workspace outer-edge compositing
+
+The original outline recipe and all 400 visible grip pixels match focused oracles,
+but the GL-inclusive top-border capture at root `(50,1)` is black versus native RGB
+`(10,10,10)`. Root-background/edge compositing remains unisolated; do not claim full
+pixel parity. Evidence: `build/qt-frontend-workspace-20261029/workspace-evidence-manifest.json`.
+
+## Open, non-blocking: inherited IR display/modeling gaps
+
+IR Length's original hover formatter squares its exponent rather than displaying
+the DSP's power-of-two length; retained for parity, while axis ticks use the real
+commanded length. Import/unload and scalar edits are native; Model Audio Impulse,
+mesh chooser/markers/editing remain unmounted rather than fake. Evidence:
+`build/qt-frontend-ir-20261028/`.
+
+## Open, non-blocking: inherited Waveshaper display and editor gaps
+
+Post displays ±30 dB while the unchanged DSP uses ±45 dB. Precision-zero formatters
+truncate, including nominal Pre/Post 9/6 dB appearing as 8/5 at normalized 0.6.
+Native gain/enable/AA and source navigation work; mesh chooser/markers/editing remain
+unmigrated, not dummy controls. Legacy reference state-check shutdown timed out and
+GL polling was incomplete; evidence: `build/qt-frontend-waveshaper-20261028/`.
+
+## Resolved: native effect curves missed post-load mesh migration
+
+The transfer curve differed by 28px because native restoration kept version-1 mesh
+coordinates. Reusing existing migration/preparation phases before load publication
+restores frozen legacy vertices and all 192 samples; no renderer/DSP approximation.
+Evidence: `build/waveshaper-rootcause-20261028/` and the Waveshaper load/reload regression.
+
+## Open, non-blocking: inherited matrix routing/menu quirks
+
+Routing/source/destination edits have no undo; Qt preserves unrelated scalar history.
+Original menus retain ModWheel/CC1 duplication, unfiltered utility entries and envelope
+fallthrough/caption quirks. The paired legacy Cello capture still asserts
+`VisualDsp.cpp:75`; do not repair DSP as a prerequisite to this frontend region.
+Evidence: `build/qt-frontend-modulation-20261028/original-matrix.log`.
+
+## Open, non-blocking: original Console quirks and native shortcut gaps
+
+Console priorities remain smaller-wins: default 0 can suppress “important” 2 and
+“critical” 3; a negative-priority reset updates metadata/usage but rejects its final
+blank write. Preserve these inherited policies until deliberately redesigned.
+Native morph global PgUp/PgDn shortcuts and keyboard middle-button playback are
+not yet migrated; Console hints advertise only implemented inputs. Evidence:
+`build/qt-frontend-console-20261028/` (2026-10-28).
+
+## Open, non-blocking: inherited source-viewport presentation edge cases
+
+The extracted original grid retains CommonGfx's right X-domain fill endpoint from
+`yLimits.getEnd()`; bipolar curve crossing interpolation still assumes distinct
+adjacent X coordinates. Coincident-X crossings can yield non-finite positions.
+These are pre-existing presentation policies, not native waveform/DSP regressions;
+ordinary source-view recovery does not depend on changing them. Found during the
+Qt viewport extraction; evidence: `build/qt-frontend-waveform-20261028/`.
+
+## Open, non-blocking: native keyboard sample retuning and inherited input quirks
+
+Qt keyboard audition selection works; the native host does not yet execute
+`SampleUtils::updateMidiNoteNumber` for loaded samples. Right-click reports this
+explicitly. Native audio remains inactive; neither gap blocks the visible strip.
+Original right-drag note playback, lagged hover feedback and source-index mismatch
+are retained as parity, not endorsed as desired behavior. Mouse sequences are
+covered; multitouch repair remains open. Evidence: `build/qt-frontend-keyboard-20261027/`.
+
+The frozen original-handler trace used a headless peer and logged
+`Invalid MIT-MAGIC-COOKIE-1 key` plus `juce_XWindowSystem_linux.cpp:1739/1727/1630`
+assertions (`baseline-peer-run.log`). That infrastructure caveat remains recorded;
+normal final Qt/legacy runs do not depend on the peer or certify that baseline's OS routing.
+
+## Open, non-blocking: native Unison undo is not yet migrated
+
+Original slider-bound Unison undo can retarget after selection, mode changes or
+voice removal. The Qt row uses real owner commands but does not enqueue Unison undo
+or clear other history; dirty tracking is conservative. Resolve scalar/structural
+history semantics later, not as a prerequisite to rendering working controls.
+User explicitly confirmed this migration priority on 2026-10-27.
+
+## Open: legacy MorphSlider paint fixture lacks the shared morph owner
+
+Running the broad `[cycle][morph][presentation]` filter reaches
+`TestHSliderPresentation.cpp:302` and asserts in `SingletonRepo.h:55`, then faults:
+its lightweight paint fixture constructs MorphPanel without CycleMorphDocument.
+The real native and legacy application owners build; update that fixture's domain
+composition rather than adding a production fallback/hidden panel. Evidence:
+`build/qt-frontend-morph-20261027/original-presentation-verified.log`.
+Still reproduced by the broad HSlider tag: `build/qt-frontend-modulation-20261028/legacy-verified.log`.
+Exclude that broken fixture from focused caller checks; do not add production fallbacks.
+
+## Resolved: native master parameter gestures now share session undo
+
+Master and Delay scalar gestures now interleave with authored amplitude in one
+session history, without widget pointers or a second stack. Routed two-update/
+commit/undo/redo and model/tempo/cancellation checks pass. Evidence:
+`build/qt-frontend-delay-20261027/manifest.json` (2026-10-27).
+
+## Open: native Qt control velocity-mode drag parity (2026-10-27)
+
+The original sliders and knobs support JUCE Ctrl/Alt/Command velocity-mode
+movement. Native sliders preserve ordinary inset travel, continuous pointer values,
+right-depth gestures and precision keys; native knobs preserve ordinary 250-pixel
+relative travel. Neither reproduces that modifier-drag mode. Keep this as a frontend interaction follow-up;
+do not copy the SDK's private state machine or block visible composition on a
+broader framework port.
+
+## Resolved: native morph captions and live routing feedback
+
+The native matrix now supplies the original shared source captions and transient
+red/blue indicators. Same-value deliveries rearm the shared 2s feedback lifetime;
+expiry does not mutate authored positions. Evidence: `build/qt-frontend-modulation-20261028/`.
+
+## Open: sample-to-mesh growth ignores a refused library add
+
+The guide mutation caller audit found `Multisample::ensureSampleHasMeshLayer()`
+can keep attempting growth when `MeshLibrary::addLayer()` refuses a malformed
+non-guide group. This malformed-input path is deferred; native admission rejects
+those groups. Add refusal must terminate growth without fabricating a sample
+layer. Found 2026-10-27 while closing introduced guide-mutation regressions.
+
+## Resolved: introduced Qt-session guide mutation regressions (2026-10-27)
+
+The shared-loading cut initially failed to propagate refused guide adds, invalidated
+unrelated prepared tables, and retained rejected persistence after a valid mesh
+replacement. Library-owned per-slot stamps, explicit replacement metadata reset,
+and propagated add refusal now address those three sequences. Focused tests use
+the actual panel button/selector, saved reload, unaffected peer tables and scoped
+borrow/rebind exclusion. Independent source re-review found no remaining blocker.
+
+Initial evidence remains at `build/resume-20261026/*-initial.log`. The native-load
+assertion wrongly treated absent morph fields as zero; it now checks the real model
+fallback. The decoded move test now checks consumability rather than assuming JUCE
+var move-assignment empties its source. Focused native, codec and guide/envelope
+checks pass in `build/qt-frontend-morph-20261027/verification-results.json`.
+Unrelated sample-growth refusal and frontend gaps remain separately open above;
+this does not certify every backend path.
+
+## Fixed: Cycle v1 oscillator persistence reads stale queued display values
+
+On 2026-10-25, preparation for normalized oscillator document ownership reproduced
+an existing command/display race: queue Volume `0.23` through ParameterGroup;
+DSP and the command cache immediately receive it while the visible slider is
+still `0.5`. Both oscillator JSON and XML save `0.5` before display delivery.
+A subsequent sparse JSON `knobs:[{}]` also falls back to the visible `0.5` and
+reapplies that old gain. The focused characterization in
+`TestOscillatorTargets.cpp` verifies the physical gain, cache, display, both save
+formats, sparse restore and queued flush. All three oscillator-target cases pass
+without runtime assertions (`build/oscillator-queue-characterization.log`).
+
+Status: fixed on 2026-10-25 by CycleOscillatorDocument, following the user's
+explicit model-value authority decision. JSON/XML read/save and sparse fallback
+use owner values while views can remain queued. Raw-command sparse fallbacks,
+peer-view notifications and no-controller sample-length supersession have complete
+sequence coverage. Canonical owner/projection suites pass 13 / 17,206 and
+20 / 38,524; ordinary frozen audio/state remains exact. Evidence under
+`build/oscillator-document-implementation/review-fixes/`. No hidden display-
+acknowledgement contract or legacy stale-save guarantee is retained.
+
+## Open: production-bootstrap proof aborts or hangs during X11/GL context creation
+
+On 2026-10-25, the preparation proof constructed the actual MainAppWindow and
+Initializer, captured production bootstrap, supplied genuine CC1 and announced the
+host rate/block. Showing the window then hung or aborted before any preset load
+or activation drain. At both 44.1/48 kHz, first runs exceeded a 60-second bound and
+repeats aborted with `xcb_io.c:641: _XReply` / assertion
+`!xcb_xlib_threads_sequence_lost`. Stacks include NVIDIA GLX,
+`glXCreateNewContext`, JUCE render-thread initialization and main-thread XSync.
+
+Artifacts: `build/preset-preparation-owner-cut-20261025/readiness.json` and
+`model-blocked-final/provenance.json`; representative stack/log under
+`model-blocked-final/model-44100-repeat/launch.log`. Four uncommanded bootstrap
+snapshots match exactly, but no load/audio completion is claimed. Status: proof-host Xlib omission fixed and verified. The JUCE application factory
+is not installed by Catch; this SDK calls XInitThreads only for standalone identity.
+The proof now calls it before any GUI/XOpenDisplay and retains the library through
+teardown. Eight fresh 44.1/48 kHz captures prove initialization order, show the real
+GL window and no longer abort/time out. They then stop during first dispatch at
+`VisualDsp.cpp:74`, `calcSpectrogram input postEnvCols` NaN assertion, before the
+real queued openFile callback. Full preparation/audio proof remains blocked by
+that separately known production assertion. New evidence:
+`build/preset-preparation-xlib-cut-20261025/readiness.json` and
+`model-startup-order/model-44100-first/launch.log`. No GL disabling, assertion
+suppression, debugger continuation or substitute application was used.
+
+A separate synchronous-command proof now calls the actual FileManager API before
+first dispatch after normal window setup. All eight model/audio fresh/repeat runs
+complete real loads/activations and teardown without assertions or NaNs; this
+isolates that API's protocol and does **not** repair or revalidate the naturally
+scheduled startup. Evidence: `build/preset-preparation-command-cut-20261025/`.
+
+## Open: preparation command captures intermittently report NaN surface grids
+
+On 2026-10-25, two final synchronous command-profile runs after the preparation
+extraction logged `Panel3D::drawSurface grid contains NaN` for Spectrum3D and
+Waveform3D. The messages were absent from the initial frozen command-before runs.
+All compared model/work/phase/audio records remain exact and there are no JUCE
+assertions in those runs, but that is not NaN-clean UI evidence. Source changes
+preserve the original domain ordering and no render algorithm was changed;
+attribution to extraction versus existing render/load timing is unresolved.
+
+Artifacts: `build/preset-preparation-extraction-20261025/diagnostics.json` and
+its final model/audio launch logs. A bounded replay of the sealed before binary subsequently reproduces grid NaNs
+in **4/8** runs; the final extracted profile also reports them in **4/8**, including
+one Spectrum3D col=0/row=6/493×169 variant not seen in that old replay. This proves
+old-path occurrence, not timing causality or equivalence of every diagnostic.
+Evidence: `build/preset-preparation-proof-review-20261025/diagnostics-final.json`.
+Do not overwrite matrices, suppress messages or certify whole-window rendering
+from the semantic comparison. Status: open investigation, separate from the
+deterministic scheduled-startup NaN.
+
+## Open: shared Panel tests report Linux message teardown assertions
+
+On 2026-10-24, viewport extraction's broader shared test filter passed its
+assertions but logged `JUCE Assertion failure in juce_Messaging_linux.cpp:175`
+and X11 teardown leak messages. Existing `[panel]` tests reproduce when isolated;
+the dedicated new `[viewport-geometry]` suite is assertion-clean (11 cases /
+983,378 assertions). Artifacts: `build/viewport-geometry-proof/shared-final.log`
+and `build/viewport-geometry-proof/panel-isolation.log`. Status: open; inspect
+GUI/event-loop lifetime in the shared test fixtures. Attribution to the new
+numeric extraction is not established, and no unrelated teardown logic was
+changed to suppress it.
+
+## Open: hosted V2 Trimesh collision fixture does not select its initial point
+
+On 2026-10-23, N6 scalar-extraction regression checking found
+`Hosted Trimesh 2D point drag stops before the next line` failing at
+`TestTrimeshNodeDsp.cpp:2689`: expected `selected.size() == 1`, observed 0.
+The rasterizer has at least four intercepts, but routed mouse move/down selects
+none; the test never reaches its drag/scalar edit. Reproduces in isolation with
+`DISPLAY=:1` from the V2 build directory as well as the broader collision run.
+Logs: `build/n6-v2-final.log`, `build/n6-v2-selection-isolation.log`. The seven
+focused scalar/gesture/curve-average tests pass. Status: open; attribution to
+N6 or to a pre-existing display/input issue is not established. No unrelated
+hosted selection code was changed to make the scalar milestone pass.
+
+## Open: Cycle 1 selection resize assumes a prepared GL grab texture
+
+On 2026-10-23, a callback regression fixture without a GL peer crashed on a
+successful slider retry in `Interactor::resizeFinalBoxSelection`, dereferencing
+`grabTex->rect` while the canvas had not initialized its textures. The stack is
+in `build/vertex-property-invalid-gdb.log`. The nonfinite rejection and exact
+prefix rollback assertions had already passed; the crash occurred in the
+subsequent valid selection refresh. Domain callback tests now detach/restore the
+absent-display canvas through its existing binding boundary; three cases / 790
+assertions pass (`build/vertex-property-fixed.log`). Status: open pre-display
+lifecycle assumption; no GL texture or interaction behavior was changed by N6.
+
+## Fixed: graphic envelope morph sweeps render stale current coordinates
+
+On 2026-10-22, user clarification separated audio target assignment from graphic
+rendering. `VisualDsp::rasterizeEnv` assigned targets during Red/Blue sweeps and
+rendered without resolving current coordinates; successive graphic targets could
+therefore show the old section. Graphics now explicitly call `updateToTarget`
+at their preparation boundary, write each sweep coordinate with `setValueDirect`,
+and restore the saved parameter afterward. Shared `EnvRasterizer::updateValue`
+and all audio smoothing/playback semantics remain unchanged.
+
+`TestGraphicEnvelopeMorph.cpp` uses real scratch/volume presets, explicit-position
+oracles, two successive targets, both sweep axes, both restoration modes and an
+independent audio instance. The two graphic cases fail before the fix and pass
+after; logs `build/graphic-envelope-before-tests.log` and
+`build/graphic-envelope-tests.log`. Earlier immediate-audio-effect tests were
+corrected to explicit consumer advancement rather than changing production to
+satisfy an invalid endpoint assumption. The broader 31 legacy / 81 shared /
+18 native-domain cases and Qt interaction CTest pass. Status: fixed.
+
+## Open: legacy OpenGL layer lookup crashes during direct preset replacement
+
+On 2026-10-22, a live envelope capture attempt exited with SIGSEGV before writing
+its report or screenshots. The fixture opens `31BMI.cyc` after startup and then
+would show scratch envelopes/move Blue. GDB reproduces on the OpenGL Renderer
+thread in `Waveform3D::getLayerScratchChannel` at
+`getCurrentProperties()->scratchChan`, called by Waveform2D/Panel2D painting.
+Layer properties were null during document replacement. Artifacts:
+`build/graphic-envelope-capture.json`, filtered
+`build/graphic-envelope-capture.log`, and stack
+`build/graphic-envelope-capture-crash.log`. The earlier startup VisualDsp NaN
+assertion also appears. Status: open; inspect document-replacement/render
+synchronization. Attribution to the current graphic-target fix is not
+established; no unrelated lifecycle code was changed and this is not successful
+visual-validation evidence.
+
+## P1: Cycle v1 selected final-index layer removal leaves selection out of bounds
+
+On 2026-10-22, N4 modulation UI sequence tests reproduced SIGSEGV in
+`Spectrum3D::setIconHighlightImplicit` at `props->active` after removing layer 1
+from a two-layer magnitude group. GDB: `build/modulation-layer-crash.log`;
+fixture: `Magnitude and phase UI layer removal updates routing facts without
+renumbering IDs`. `MeshLibrary::removeLayerKeepingOne` erased the slot without
+constraining `group.current`, despite callers expecting a valid selection.
+Addressed at the mutation boundary by constraining selection to the retained
+range before removal listeners run. Focused reruns pass magnitude, phase, time
+and scratch UI deletion at indices 0/1 plus sole-layer replacement; a separate
+listener test verifies post-erase size/selection and the original removed index.
+Status: fixed.
+
+## Open: legacy Linux matrix automation startup/shutdown findings during N4
+
+On 2026-10-22, `cycle-agent-modmatrix-menu.json` completed all eight commands,
+but its process exceeded 60 seconds and was killed by the tool timeout. The
+matrix dialog/capture subsequently completed all three commands and exited 0,
+but logged `JUCE Assertion failure in SingletonRepo.h:54` once, alongside the
+already recorded startup `VisualDsp.cpp:72` NaN assertion. Filtered logs:
+`build/modulation-menu.log`, `build/modulation-dialog.log`; full logs use `.raw`.
+The conditional GDB rerun exited normally without reproducing the missing
+singleton assertion (`build/modulation-dialog-missing-singleton.log`), so its
+caller and relationship to N4 are not established. Matrix screenshot:
+`build/modulation-matrix.png`. Status: open; do not claim assertion-clean legacy
+launch/shutdown from semantic reports or exit 0 alone. The native Qt capture
+exits cleanly and is not this legacy-runtime path.
+
+## P1: Experimental Qt/JUCE VST3 teardown assertion and intermittent crash
+
+On 2026-10-21, the isolated `experiments/qt-hosting` Linux/X11 experiment
+passed native SDK AudioPluginHost input/WM close/shutdown, but repeated real
+VST3 lifecycle loading remained unreliable. Earlier debugger evidence traces
+`JUCE Assertion failure in juce_AsyncUpdater.cpp:67` through VST3 ScopedRunLoop,
+GUI initializer shutdown, Desktop and MouseInputSource destruction; JUCE's
+fallback message-thread identity changes after editor detachment are implicated.
+Stack: `/tmp/qt-hosting-assert-gdb-1.log`. The final stress gate passed run 1,
+then run 2 exited with SIGSEGV (-11) despite a native `passed` report. Artifacts:
+`build/experiments/lifecycle-final/result.json` and `run-2/host.log`. Five
+subsequent debugger runs exited normally, so the new crash has no captured
+stack and must not be equated with the assertion. An earlier SIGFPE is also
+not proved resolved. Status: open, blocking reliable plugin hosting; production
+Cycle code and SDK sources are unchanged. See `qt-quick-plugin-hosting.md`.
+
 ## P3: Existing failures in the broad preview test filter
 
 On 2026-12-24, `CycleV2_tests '*preview*,*Spectral layer*'` failed 8 of
@@ -481,8 +886,27 @@ On 2026-10-11, the focused Reverb kernel automation completed its semantic
 commands on Ubuntu under `DISPLAY=:1`, but repeatedly logged
 `JUCE Assertion failure in juce_Font.cpp:123`, `juce_Font.cpp:211`, and
 `juce_SimpleShapedText.cpp:471` while rendering the UI. Artifact:
-`/tmp/cycle-v2-reverb-kernel-logs.txt.raw`. Status: open and unrelated to the
-Reverb kernel calculation fix; inspect Linux font discovery/fallback separately.
+`/tmp/cycle-v2-reverb-kernel-logs.txt.raw`.
+
+Addressed on 2026-10-18: a desktop launch reproduced 462 assertions each at
+`juce_Font.cpp:123` and `:211`, plus 32 at `juce_SimpleShapedText.cpp:471`.
+GDB traced the first null typeface to `Panel::createGuideCurveTags` requesting
+`Verdana` from `TrimeshPanelEnvironment`; that family is not installed on
+Ubuntu. The environment now uses the existing shared UI platform choice:
+Verdana on Windows, Helvetica on macOS, Ubuntu on Linux. JUCE font discovery
+and rendering remain unchanged. The focused `Shared panel fonts shape visible
+guide and scale labels` CTest passes, and a rebuilt 15-second desktop launch
+logs no JUCE assertions. Artifacts: `/tmp/cycle-v2-font-before.log`,
+`/tmp/cycle-v2-font-gdb.log`, and `/tmp/cycle-v2-font-after.log`. Status: fixed.
+
+Validation build caveat: this checkout's GCC 9 build fails in the unrelated
+`GraphSerializer.cpp:441` floating-point `std::to_chars` call. A per-file
+GCC 11 workaround produced a mixed-STL startup crash in `GraphSerializer::readJSON`
+(`/tmp/cycle-v2-font-startup-crash.log`); discard that intermediate result.
+Reconfiguring the local `build/standalone-debug` cache for GCC/G++ 11 and
+rebuilding consistently resolves the crash. No tracked compiler configuration
+or serializer source changed. Final validation: the app remained alive for
+15 seconds with zero JUCE assertions; screenshot `/tmp/cycle-v2-font-after.png`.
 
 ## P2: Full native Trimesh smoke misses an amplitude rail click
 
@@ -1110,6 +1534,1336 @@ On 2026-10-12, running the isolated zero-octave paint test produced JUCE
 after the assertion itself passed. The test now uses
 `ScopedJuceInitialiser_GUI`; rerunning the compact-editor test group passed
 without shutdown assertions. Current status: addressed.
+
+## Open: C1 spectral layer edits omit dirty marking (2026-10-31)
+
+Source inspection during the Qt source-controls slice: `Spectrum3D::buttonClicked`
+changes spectral enablement/mode and refreshes graphics/voices without the
+`EditWatcher::setHaveEditedWithoutUndo(true)` used by Time-layer enablement.
+No separate original-runtime repro was run. Classic remains open; native semantic
+commands mark these persisted changes modified, retain the original no-undo policy,
+and preserve unrelated history. This does not block frontend migration.
+
+## Open: parallel cold tests can race on temporary homes (2026-10-31)
+
+`ColdBootstrapProof::PrivateHome` reserves a directory with non-atomic
+`getNonexistentChildFile("cycle-cold-bootstrap")` then creates/deletes it.
+Concurrent native-model/core/shared test processes can choose the same path;
+the source-controls broad model run failed `directory.createDirectory().wasOk()`
+at `ColdBootstrapTestHome.h:21`. Free disk/inodes were sufficient. Evidence:
+`build/source-layer-controls-all-model-temp-collision.log`. Verification isolates
+that process with its own `TMPDIR`; the shared fixture's atomic reservation remains
+open. No product source-control failure was observed.
+
+### Open: intermittent scalar-surface resize capture mismatch
+
+During source Pan/Range verification on Ubuntu/Qt 6.5.3, the unchanged scalar
+rendering resize fixture reported maximum channel error 252 at (210,89), in
+`build/source-parameters-all-rendering-first.log`. No scalar production files were
+changed. The isolated case subsequently passed 58 assertions, and the serial full
+rendering suite passed 94 cases (nine optional skips), 421180 assertions, with its
+strict two-step threshold unchanged. Logs: `build/source-parameters-scalar-resize-isolated.log`
+and `build/source-parameters-all-rendering-tests.log`; rerun images are under
+`build/qt-source-parameters-integrated/scalar-resize` and `scalar-full`.
+
+Status: unreproduced, not fixed. The capture helper waits for any queued frameSwapped
+rather than identifying the requested resize frame; a stale swap/size is a diagnostic
+lead, not an established cause. Preserve requested/window/capture dimensions and DPR
+on another occurrence before changing the renderer or its parity threshold.
+
+### Open: intermittent Preset Browser search availability in full Quick run
+
+The first full source-control regression run passed 191/192 phases; browser navigation
+(Return data row) failed with `Unavailable control: presetSearch` at
+`cycle-qt/tests/tst_preset_browser.qml:37`. Details:
+`build/qt-source-parameters-integrated/all-quick-first-detail.log`. The unchanged
+browser fixture subsequently passed all nine phases in isolation
+(`build/source-parameters-browser-isolated.log`). No browser production files changed.
+Status: unreproduced; preserve window visibility, field enabled state, geometry and
+preset-open activity on recurrence. The serial full rerun passed all 192 phases in
+188.94 seconds (`build/source-parameters-all-quick-tests.log`) with the availability
+assertion unchanged. Its root cause remains unresolved.
+
+### Addressed: event-system lifetime in the mixed Curve overlap proof
+
+Migrating `TestColdBootstrapOverlap.cpp` from the removed session renderer to real
+shared graphic sources exposed `JUCE Assertion failure in juce_Timer.cpp:376` and
+`:99` in `build/source-parameters-original-focused-tests-first.log`: the proof opened
+presets before an event-system lease and could retire its legacy harness while native
+owners still lived. Each case now holds the normal application JUCE event lease through
+all owner teardown orders. Curve-table and exact numeric restoration assertions remain.
+The final eight focused C1 cases pass 6752 assertions with no Timer assertion;
+`build/source-parameters-original-focused-tests.log`. No production timer change.
+
+### Addressed: source removal can retain a deleted authored binding
+
+C1 source removal used the reset-last boolean as its only forced selector refresh.
+Removing a selected nonfinal row can keep the current integer unchanged while deleting
+its mesh, so SelectorPanel::refresh(false) skipped the original layerChanged rebind.
+SourceLayerMembership now checks the authoritative selected-slot identity and forces
+the original C1 callback when that binding changes. It clears affected authored selected
+vertices before destruction, with the short model gate released before publication.
+
+### Addressed: native amplitude history retained removed vertex pointers
+
+Completed amplitude actions retained raw Vertex pointers across source erase/reset or
+replacement. Their isApplied/live/replay access now resolves a captured durable slot,
+vertex index and expected pointer before dereferencing. Rejected old actions preserve
+unrelated scalar history. The new retired-target fixtures pass 154 assertions in two
+cases, including real erase/reset/replacement and mixed Delay history.
+
+### Open: intermittent native post-envelope NaN during bulk model regression
+
+The combined source-membership/amplitude run passes 22 cases/31395 assertions but logs
+`VisualDsp.cpp:32`, `calcSpectrogram input postEnvCols` NaN at column 5, row 460/512,
+key 60, x=.161290 (`build/source-membership-focused-model-tests.log:1522`). The same
+guard predates this slice in `build/source-parameters-all-model-tests.log:14688` and
+`build/layer-selector-all-model-tests.log:1652`. Exact case/trigger remains unproven.
+New normal membership models (3/28850 assertions), GUI (9 phases), and retired-target
+fixtures (2/154) are clean in isolation. Existing unavailable-amplitude (1/135) is also
+clean alone, so the tentative empty-Time signature does not establish attribution.
+See `build/source-membership-isolated-{normal,retired}-tests.log` and
+`build/source-membership-existing-empty-amplitude.log`. Status: unresolved intermittent
+bulk NaN; no root-cause, fix or assertion-clean bulk claim. No DSP algorithm changed.
+
+### Addressed: spectral reorder omitted persisted dirty notification
+
+The original Spectrum3D mover dispatched SourceSpectrum3D even at boundaries but did
+not mark a completed layer swap dirty. Both frontends now mark only Moved dirty; a
+Boundary stays clean and retains the original explicit canonical refresh. The owning
+completed-move result survives a later same-document selection redirect, while load
+generation prevents dirtying a replacement document. A C1 callback regression verifies
+cache-before-Selection order and one final client callback; no extra pre-swap raw update.
+Evidence: `build/source-order-c1-callback-tests.log` and routed source-control proof.
+
+The source-order bulk model run passes 287 cases/240907 assertions but still logs two
+occurrences of the previously recorded intermittent post-envelope NaN. New focused
+model/storage/original/C1/UI paths are clean. See `build/source-order-all-model-tests.log`;
+this is further evidence for the existing open issue, not a new root-cause attribution.
+
+## Open: full waveform pixels still include editing and coverage gaps
+
+The new waterfall uses exact original numeric traces and original ordering/opacity, but
+the unmasked production Epiano2 waveform crop is 88.37% within two channel steps and
+90.14% within four (mean max-channel error 2.41). C1-only authored editing overlays and
+remaining background/line-coverage differences are visible; their separate contribution
+is not isolated. Do not describe the whole panel as 95–98% pixel matched. Continue the
+authored interaction/overlay and final visual work; no original numeric contract or
+image threshold was weakened. Evidence: `build/qt-waterfall-integrated/manifest.json`,
+`waterfall-comparison.png`, `comparison-metrics.json`.
+
+## Addressed: source chooser clipboard allocation and save destination
+
+During the original source chooser extraction, MeshLibrary's two clipboard unique_ptr
+buffers were found never allocated before Copy/Paste dereferenced them. SaveItem also
+moved its meshFolder argument before deriving savePath from the moved-from argument,
+which could put a source mesh outside its intended waveform/spectrum catalog. Both
+normal command paths are corrected: initialize the existing typed
+clipboard owner with destroy+delete cleanup and reuse its readiness; derive the Save
+folder before any move and share the original naming/writer helper. Focused real-resource
+Copy→mutate→Paste and Save→catalog reload proofs pass in the six shared source cases/721 assertions and six routed native phases. Evidence: `build/mesh-chooser-final-shared-tests.log` and `build/mesh-chooser-final-quick-tests.log`. These
+are bounded prerequisites for the named chooser commands, not a file-recovery project.
+
+## Addressed: Double deleted vertices still referenced by copied cubes
+
+Mesh::twin discarded copied endpoints outside its transform window and transferred
+their cubes with dangling pointers. Normal Square resources contain cyclic phase values
+beyond one, and padded effect/guide meshes also expose this path. The shared owner now
+transfers the complete copied vertex vector with its cubes. Existing window predicates
+and phase formulas remain unchanged; this does not redefine global cyclic doubling.
+Two focused real-resource cases pass 3603 assertions, including owned topology, metadata,
+nonzero padding, one-copy complexity and exact interior raster values. Evidence:
+`build/mesh-twin-tests.log`; regression `[twin]`.
+
+
+### Preset Save failure/continuation and layout restoration (addressed)
+
+The original writer deleted the destination before writing and returned no checked
+result, while callers adopted metadata and cleared dirty/undo unconditionally. The
+shared Document writer now stages in the destination directory, checks header/body/gzip
+tail/output status, and replaces/adopts only after success. File contexts reject stale
+forms and synchronous document replacement during serialization. Full Save completes
+active native edits before reading the accepted model. Failures/cancel retain dirty
+state/history and never continue a pending Open/Close. C1 Quit Yes previously coerced
+the modal result to bool without saving; it now actually saves or cancels. Normalized
+Save-as destinations receive exact-target overwrite approval. The original New Folder
+Cancel returned Ok's result; it now returns zero and performs no filesystem action.
+
+MainPanel's restored ratios previously updated cached fields without applying them to
+the live PanelPairs. Both hosts now consume the same nine-ratio document section and
+project one restoration. The direct XML reader's CV_SurfEnvDragger versus writer's
+CV_EnvSpectDragger mismatch is preserved; normal legacy migration reads the writer key.
+Proof: build/qt-preset-save-integrated/manifest.json and preset-save-final-* logs.
+
+### Native Save browser invalid-directory fallback (open parity detail)
+
+Valid typed paths, list navigation, Up and New Folder work. For invalid typed directory
+input, the native browser reports the unavailable directory and keeps the current one.
+The SDK's private FileBrowserComponent::updateSelectedPath walks to the nearest existing
+parent. A shared extraction/adapter is needed to reproduce this edge; no copied QML
+traversal or hidden JUCE component was introduced.
+
+
+### Guide level controls omitted dirty notification (addressed)
+
+Original GuideCurvePanel sliders changed durable GuideCurveRuntime levels without an
+undo entry or dirty notification. Both hosts retain the original no-undo behavior and
+now mark accepted changed levels untracked dirty. Original pointer realtime/deferred
+Single-table phases, key-versus-wheel transport, no-inverse cancellation and square/
+sqrt mapping remain. Target-pinned input rejects selection/load retirement, and queued
+graphics retain the changed channel if selection changes before preparation.
+Evidence: build/qt-guide-curve-integrated/ and build/guide-focused-* logs.
+
+### Existing VisualDsp guard in broad native model verification (open)
+
+The 307-case broad native model run passes but emits VisualDsp.cpp:32 twice, including
+the known calcSpectrogram input postEnvCols NaN at column0/row148/key52. Focused Guide,
+shared graphics, routed UI and document proofs are clean. Context/log:
+build/guide-all-model-tests.log. This extends existing diagnostic evidence; no unrelated
+DSP hardening was made a prerequisite to the visible Guide panel.
+
+## Guide membership publication and queued refresh ordering (2026-11-01)
+
+Addressed in the Qt Guide membership slice. C1 storage originally published a new
+empty slot before Guide initialization, and an erase before reference/table repair.
+The shared target-pinned factory/erase path now completes original domain work
+before raw observers. Accepted changes retire held scalar input without an inverse
+or final Single fill, and mark untracked dirty in both hosts. Selection listeners
+run after C1 render/guide gates are released while audio exclusion is retained.
+
+The first integrated regression exposed a suppressed source waveform refresh when
+a removal changed the surviving selection. Source removals now retain their original
+content refresh. Pending Guide channel identities use the existing removal-reference
+rule, with ordered owning completion facts captured before raw callback delivery;
+nested removals must not reverse these transformations or overwrite successor binding
+intent. Saved MutedTrumpet and callback fixtures guard these cases. Evidence and final
+verification: `build/qt-guide-membership-integrated/manifest.json`.
+
+An incidental broad NoLegacyPresentation run passed ten checks and failed the old
+CycleMorphDocument_tests entry because its executable is absent, with `Pass an nm
+executable and an existing native-runtime binary`. This is an open local build-artifact
+condition, not a failing symbol-boundary result. Log:
+`build/guide-membership-final-boundaries.log`. The rebuilt CycleQt and native document
+boundaries are independently checked in the slice's final verification.
+
+## Guide chooser preview, popup and shutdown lifetime (2026-11-01)
+
+Found during the Guide chooser slice. Qt mesh submenus each installed a modal
+blocker, preventing pointer traversal from an open category to its sibling. The
+shared menu now uses the root blocker only; the Guide routed flow traverses real
+basic/vibrato and noisiness/wriggle categories. The original target-rectangle popup
+intent also needs a Qt above/below anchor at bottom-edge buttons; fixed-point
+below placement had clamped the entire Guide menu against the window bottom.
+
+The first C1 teardown run emitted `JUCE Assertion failure in juce_WeakReference.h:182`
+and then aborted while destroying GuideCurvePanel/MeshSelector. A new cleanup path
+created a weak reference after clearing its master, and inactive Guide-session
+cleanup touched borrowed audio state during repository destruction. Cleanup now
+returns before creating guards for an empty token, retires active previews at the
+existing UI-resource/engine-quiesce boundary, and avoids borrowed services for an
+empty lease. Active preview destruction retains original audio exclusion. Initial
+repro/backtraces: `build/guide-mesh-chooser-first-c1-tests.log`,
+`build/guide-mesh-chooser-c1-teardown-gdb.log`,
+`build/guide-mesh-chooser-c1-mutex-gdb.log`. Final seven focused C1 cases/294 assertions pass, with no weak-master crash. The longer actual open/hover/quit trace exits0 but emits493 VisualDsp.cpp:32 guards and one juce_LookAndFeel.cpp:80 teardown diagnostic; these remain open separate diagnostics. The first scripted capture quit timed out; adding the existing transient-UI dismissal/idle phase allowed the repeated trace to exit normally.
+
+Guide Paste adopts the established source-command correction: empty/incompatible
+clipboard content is disabled/rejected before stamping, dirtying or preparing an
+unchanged slot. The original generic Guide client enabled Paste unconditionally;
+this is an explicit bounded behavior correction shared by C1 and Qt. Original
+Copy/Save remain clean, and accepted Paste/Double/replacement retain their original
+Guide Single/local/global preparation distinctions.
+
+
+## Addressed: Guide pencil fitter ownership, range mutation and vertical Create
+
+The Guide pencil slice replaces Interactor2D::commitPath's stale unregistered
+AutoModeller lookup with explicit ownership, and replaces its invalidating point
+range erase with checked ordered membership. Both hosts reuse the numeric fitter;
+the three live modelToInteractor callers remain in a C1-only translation unit.
+
+A real vertical (same-X) Create reproduced Rasterizer2D.h:93/94 assertions then
+SIGSEGV (`build/guide-pencil-original-create-first.log`). The shared fitter now
+rejects exactly its original zero endpoint span before allocation, path mutation
+or RNG use. Defined nonzero/reverse fitting and original pre-sort sampling offsets
+remain unchanged. Strict seeded valid→rejected→valid tests verify path/RNG
+continuity. Original and native Create/Edit, history, save/reopen and capture-loss
+proofs pass; evidence: `build/qt-guide-pencil-integrated/manifest.json`.
+
+Open residual issue: the old removeLinesInRange helper still erases during range-for
+iteration in the unrelated live IR modelToInteractor adapter. That caller is outside
+the Guide correction; replace it at the shared ordered-membership boundary in the
+IR workflow rather than reproducing its undefined iteration.
+
+
+## Open: minimum-width restored workspace clips the general controls
+
+With Cello restored, resizing the real Qt window to its declared minimum880×1016
+produces general-controls bounds `[773,33,-1,89]` from the shared layout. The TOOL
+callout `[10,34,24,24]` and scene trigger `[783,67,24,24]` lie outside that clipped
+negative-width parent, so hover/click cannot reach them. Status: open; root cause
+and a C1 runtime comparison at this width are not established. Keep repair in the
+layout slice rather than clamping toolbar geometry in its adapter. Evidence:
+`build/guide-pencil-collapsed-tool-diagnostic.log` and
+`build/qt-guide-pencil-integrated/guide-tool-minimum-width-main.png`.
+
+## Open: rendering proof retains a retired temporary Qt pipeline-cache path
+
+The focused Time/Guide/Envelope rendering run passes 23 cases/7370 assertions but
+Qt repeatedly reports `Could not create pipeline cache lock file` under
+`/tmp/cycle-cold-bootstrap9/.cache/CycleNativeControlRendering_tests/`. The cold
+fixture has already retired that temporary environment while Qt retains the cache
+path. Status: open test-fixture resource-lifetime diagnostic; actual CycleQt launch
+and routed Time workflows are clean. Repro: `build/time-points-rendering-final.log`.
+No warning suppression or unrelated cache refactor was added to this frontend slice.
+
+## C1 VisualDsp processor detail flags never receive their inherited listener
+
+Open, observed 2026-11-01 while recording real Time point drags.
+VisualDspUpdater::GraphicProcessor inherits DynamicDetailUpdateable but does not
+register that listener; all four actual stage flags remain false across graph
+ReduceDetail/RestoreDetail events. The raw GraphicRasterizer registers its listener.
+The assertion-free original trace `[original-time-drag]` records these five flags
+in `build/time-drag-original-before.log` and the frozen version-2 artifacts under
+`build/qt-time-point-drag-integrated/`. Qt retains the actual existing stage flags;
+repairing intended reduction behavior is outside this frontend slice.
+
+## C1 horizontal Curve reshape leaves raw detail reduced after release
+
+Open, observed 2026-11-01 in the original Time Curve reshape fixture.
+A valid near-curve gesture with two horizontal movements changes no Curve value,
+but the first movement dispatches ReduceDetail. With no changed value there is no
+raw Update, canonical Update or RestoreDetail at release; the raw detail flag stays
+true. The assertion-free original `[original-time-reshape]` trace records this in
+`build/time-reshape-original-baseline.log` and frozen `reshape-horizontal-noop-*`
+payloads under `build/qt-time-curve-reshape-integrated/`. Native Time keeps this
+original no-op behavior; source retirement restores its owned detail state.
+The same original trace confirms Curve writes add no undo row and do not mark the
+document dirty. Native accepted Curve writes retain the existing Guide no-undo
+dirty-state correction so persisted edits remain saveable.
+
+## C1 Guide vertex scalar inspector leaves the provider Single table stale
+
+Open, observed 2026-11-01 in the assertion-free original scalar inspector trace.
+After two Guide y-value changes, realtime off refreshes raw FX at release only;
+realtime on refreshes it per value and at release. Raw FX then matches an
+independent current-mesh oracle, but provider Single/fill/bake counts never change
+and the runtime table remains stale even after release. Source authored counters
+also stay unchanged because the updater invokes the FX role directly. Evidence:
+`build/vertex-scalars-original-baseline.log`, `[original-vertex-scalars]`, and frozen
+payloads/package at `build/qt-vertex-scalars-integrated/original-baseline.json`.
+The scalar frontend slice records this C1 backend deficiency without repairing it.
+
+## C1 guide assignment skips its first mutation and omits component Curve undo
+
+Open in C1, observed 2026-11-01. VertexPropertiesPanel records
+GuideCurveAssignment without applying it. NamedUndoableAction's initial perform
+assumes the data was already written, so the first choice only records history
+and refresh; redo performs the first mapping write. Component assignment can then
+set all eight low-Curve corners to maximum sharpness, but undo restores mappings
+only. Frozen real Cello traces: `build/qt-vertex-guides-integrated/original-baseline.json`
+(3 cases / 5,211 assertions). Shared extraction preserves those C1 adapter semantics.
+Native choices explicitly apply the shared packet before history adoption and
+retain the packet's actual Curve writes for a complete inverse; no Mesh snapshot.
+
+## C1 AsyncUIUpdater retains its refresh request after dispatch
+
+Open in C1, observed 2026-11-01 in the same original guide-gain trace.
+handleAsyncUpdate resets reductionLevel and forceNextUIUpdate but leaves doRefresh
+true. After a drained release, a later Reduce-only down consequently performs an
+extra raw/canonical Update at realtime off and on. Pre-update hooks prove graph
+work; captured authored waves separately cover direct postUpdateMessage preparation.
+Native inspector owners consume pending refresh intents once, preserving current
+event detail/value/end semantics without carrying this history-dependent latch.
+C1's updater is unchanged. Evidence: `build/vertex-guides-original-certified.log`
+and `build/qt-vertex-guides-integrated/original-baseline.json`.
+
+## Cycle v1 Time Escape retains reduced graphic detail after an empty-frame move
+
+Open; recorded during Qt Time selection parity. In the actual Cello C1 fixture,
+start a group handle, accept a movement, press Escape, move again and release.
+Escape clears logical selection/frames/corners and DidMeshChange while retaining
+the accepted coordinate/history writes. The subsequent empty-frame movement clears
+LoweredRes, so release does not request RestoreDetail. The raw Time rasterizer
+remains `isDetailReduced()==true`; the four canonical stage flags remain false.
+Native retains this characterized behavior rather than inventing Guide's inverse
+cancel. No audio assertion or crash occurred. Repro: `[original-time-group]`,
+`escape-{move1,clear,move2,exit,release}` capsules under
+`build/qt-time-selection-integrated/c1-before`;
+`build/time-selection-original-baseline.log`.
+
+## Qt Guide held-delete preparation count: intermittent suite failure
+
+Open, not reproduced in the focused run or immediate complete rerun. During the
+Time/Guide coordinate-feedback verification, the Guide interaction suite reported
+`singleTables == 24`, expected `21`, at `tst_guide_points.qml:564` after two held
+point moves and Delete. The preceding +12 checkpoint and final vertex/history
+checks passed. A C1 test build was running concurrently. The unchanged focused
+case then passed, followed by all 15 Guide phases passing. Keep the strict +16
+preparation expectation. Logs: `build/authoring-feedback-guide-routed-final.log`
+(failure), `build/authoring-feedback-guide-create-focused.log`, and
+`build/authoring-feedback-guide-routed-confirm.log` (passes).
+
+### Cycle v1 Time hidden deletion retains absent resources and pending transform
+
+Addressed for normal shared insertion/deletion in this slice; reproduced in the
+frozen original baseline at `e7d9ed00`: real canvas A/Delete/Backspace
+characterization passes defined selection/topology/render assertions, but normal
+delete/undo/redo and delete-all recovery leave nine VertCube allocations at
+teardown (`juce_LeakedObjectDetector.h:104`). The old pointer-vector history does
+not own absent removed resources. A separate two-move/held Delete/old-release
+probe asserts `VertexTransformUndo.cpp:44` in both realtime settings and leaves
+its transform pending. Evidence: `build/time-delete-original-baseline.log`,
+`build/time-delete-original-repeat.log`, `build/time-delete-original-held.log`;
+frozen sources/capsules: `build/qt-time-delete-integrated/original-baseline.json`.
+The verified Time keyboard slice replaces removal ownership, finishes C1/native
+coordinate history before deletion, and fences borrowed snapshots and retired
+source callbacks. Normal and held source runs now exit without assertions/leaks.
+Other legacy hidden mutation paths remain outside this slice; see
+`cycle-v1-time-point-deletion.md` for the exact scoped proof and remaining paths.
+
+### Cycle v1 fitted Time Pencil leaves absent cubes in legacy pointer history
+
+Open in C1; reproduced from `cc5c3056` during original Create characterization.
+Seeded forward strokes in both realtime modes and a reverse stroke pass their
+numeric, ordering, two-role history and repeated undo/redo assertions; all37
+payloads repeat byte-for-byte. Teardown reports15 leaked VertCube instances and
+`JUCE Assertion failure in juce_LeakedObjectDetector.h:104`. The original
+UndoableMeshProcess captures pointer vectors without owning absent cubes.
+Logs: `build/time-pencil-create-original-baseline.log` and
+`build/time-pencil-create-original-repeat.log`; frozen source/executable/capsules:
+`build/qt-time-pencil-create-integrated/original-provenance.json`.
+Native fitted creation's owning replacement is in progress. Rewriting C1's
+custom insertion/history lifetimes is separate backend work; this existing leak
+does not block sharing numeric recipes or completing the visible Qt workflow.
+
+The isolated real single-cube run also confirms an invalid empty-vector front
+read at `MeshCubeConstruction.cpp:179`: select an appended empty Time layer,
+create one cube, then Pencil-replace a range containing it. The old prepared
+view has one intercept after the sole live cube is removed. The run returns0
+with25 test assertions but emits that JUCE assertion and leaks one old cube;
+two numeric payloads repeat exactly. Logs:
+`build/time-pencil-create-original-single-fixed.log` and
+`build/time-pencil-create-original-single-repeat.log`. The bounded shared
+constructor correction is addressed: both original numeric payloads still match
+using the same retained 2D prepared cube and normal live-first precedence, and
+the invalid-front assertion is gone. The legacy ownership leak stays open.
+
+### Native Time membership conflict discarded unrelated undo history
+
+Addressed in the fitted Pencil slice. A real restored Time cube at Phase1.25
+survives the fitted range and normalizes to0.25. A later actual no-undo vertex
+slider edit to0.375 invalidates that inverse. The composite correctly rolls back
+its attempted undo, but returning false to JUCE discarded the older Delay undo
+entry. The focused regression failed at `fixture.canUndo()` after proving
+unchanged geometry/order and raw/canonical preparation counts. Evidence:
+`build/time-pencil-create-conflict-before.log`.
+The native membership host now follows the existing Guide-assignment policy:
+consume only an unchanged, conflicting row, leaving data and unsaved scalar
+state intact. Undo/redo stay quiet and older Delay undo works. The regression
+passes56 assertions (`build/time-pencil-create-conflict-after.log`); no generic
+history manager or global undo policy was rewritten.
+
+### Native Guide tool key cancelled a successor middle drag
+
+Addressed in the Time tool-key slice. During a 5→4 publication, a synchronous
+listener could begin a new Guide middle drag. The old key handler compared only
+binding and edit model/token; both old/new middle input had null/zero edit facts,
+so it cancelled the successor. Cleanup now checks the existing middle serial.
+The focused Qt regression fails at the retained-capture assertion on the old
+binary (`build/time-tool-keys-guide-before.log`) and passes with movement/visible
+zoom, release and unchanged history afterward
+(`build/time-tool-keys-guide-final.log`). No navigation algorithm changed.
+
+## Open C1: Envelope marker command cannot find a selected shared vertex's first owner
+
+During original Envelope capture with restored Cello Volume, the normal cached
+selection path selected vertex64 with owners[0,8] and current/intercept cube8.
+Loop's original candidate scan examines only owners[0]; cube0 is outside this
+prepared slice, so `jassert(cube != nullptr)` fires at EnvelopeInter2D.cpp:459
+and the command returns without changing marker membership. A second real
+selected vertex88 has owners[6,20] and current cube20. This is an original
+first-owner/selected-owner mismatch, not a Qt rendering or picker approximation.
+Status: open; preserve the mature candidate rule during extraction and reject
+unavailable native command targets before mutation. No production correction is
+claimed. Repro: `build/envelope-selection-original-controls.log` and the retained
+`build/qt-envelope-selection-integrated/c1-before/markers-rt0-*.bin` capsules.
+The six group/RT selection traces and the separate valid Red0.9 marker context
+now pass, including saved unseen-Sustain preservation. The complete56valid capsules
+repeat byte-exactly. Direct calcIntercepts/performUpdate calls bypass Update hooks.
+
+## Open existing Envelope membership continuation under raw-listener reentry
+
+EnvelopeEditorState::addLayer/removeLayer invoke synchronous MeshLibrary storage
+notifications, then continue through owner/current-group reads. A raw library
+listener that deletes the projection owning that editor or changes its group can
+therefore invalidate or retarget the continuation. Native Session batching defers
+Session listeners, not raw library listeners. Normal internal Qt observers queue
+their view work; this is an existing reentry limit, not a reproduced normal-path
+regression in the Envelope selection slice. A future correction should pin the
+repository/group/accepted slot across the storage boundary and avoid owner reads
+after a destroying callback. Status: open; no correction claimed.
+
+## Qt Quick test capture can use the wrong nested-item rectangle
+
+Observed 2026-11-02 while verifying Envelope colored hover width. Direct
+`grabImage(wave)` captured a691×157 top-left main-window rectangle instead of the
+Envelope at scene(67,849), so width1/2 appeared identical. The new routed check is
+fixed by a top-level invisible crop mapped into window.contentItem, a fresh
+frameSwapped wait, and a curve/grid region excluding sibling overlays and labels.
+It passes with exact image restoration and unchanged source/build/upload counts.
+Existing direct nested-item grabs should be reviewed at their workflow closure;
+no blanket claim is made that older checks measured their intended region.
+Diagnostics: build/envelope-outline-qt-hover-diagnostic.log,
+build/qt-envelope-outline-integrated/qt-diagnostic, and
+build/envelope-outline-qt-envelope_points-mapped.log. The production C++ capture
+helper and independent GL image comparisons already map/capture correctly.
+
+## Waterfall proof can grab before native resize acknowledgment
+
+Resolved test-capture ordering issue, observed 2026-11-02 in a combined19-case
+rendering run at TestWaveformProcessedRendering.cpp:588. A328×248 readback retains
+the old208×144 viewport at bottom-left; the reload capture then uses the full
+size. All numeric/owning-source assertions pass. Isolated waterfall passes170
+assertions and the processed group passes5/554. No paint regression is established.
+Qt6.5.3's normal render path recreates the swapchain after native resize, whereas
+WM_Grab does not perform that check. The test now synchronizes and waits for the exact native content extent after
+the explicit resize, before its existing fresh-frame/grab. The full19-case run
+passes14,208 assertions; reload equality is retained. Keep equality
+and coverage gates unchanged. Evidence: build/envelope-outline-rendering-regressions-probe.log
+and build/qt-envelope-outline-integrated/rendering-regression-probe.
+
+## Open: original Envelope snapped phase pressure can fail its restored collision check
+
+The real Cello Envelope drag with links off, snapping and the oversized second
+Alt/Shift movement reproduces `MeshVertexMovement.cpp:205`:
+`jassert(!context.checkCollisions || validate(context, result))`. Both original C1
+and native shared-core runs emit the same assertion in both realtime modes, after
+failed refinement restores lastValid phase. All captured values/results still
+match exactly; ordinary routed Qt dragging does not hit it. Repro logs:
+`build/envelope-drag-original-v2-repeat.log` and
+`build/envelope-drag-native-first.log`; recipes/data:
+`build/qt-envelope-drag-integrated/c1-v2/drag-cello-snap-axes-limits-rt*-links0-*`.
+Additional programmatic native first-corner lifecycle routes emit this assertion
+with collisions enabled; that extra trigger has not been independently replayed
+in C1. Those accepted scalar/inverse checks pass.
+Status: open collision/topology behavior; no numeric algorithm was
+changed or parity tolerance weakened by the frontend slice.
+
+## Original Envelope RT0 selection-up clears the authored curve until preparation
+
+Observed during native group verification, 2026-11-03. RT0 marquee physical up
+clears both prepared waveform arrays while retaining nine intercepts; morph,
+edit or undo preparation restores drawable samples. Independently present in
+sealed C1 captures under build/qt-envelope-selection-transform-integrated/c1-first/:
+`group-marquee-rt0-{before,release-sync,release-ui}.bin` (384 -> 0 X/Y samples).
+The geometry-only calcIntercepts path clears derived waveform output without
+baking it. Status: original behavior documented and retained for parity.
+The focused `[paint-eligibility]` model case verifies empty owning/rendered
+products and their restoration after real source preparation. Visual inverse
+checks compare the same prepared state before and after the gesture.
+
+## Open: original Envelope topology undo does not restore a deleted marker
+
+Original membership characterization on 2026-11-03 confirms that selected Loop
+or Sustain cube deletion prunes that marker assignment during CubePreparation.
+Undo restores exact cube/vertex identities and all six scalar values, but the
+removed Loop or Sustain assignment stays absent. Ordinary-point deletion retains
+unaffected markers. Evidence: build/envelope-membership-original-v3-first.log and
+build/qt-envelope-membership-integrated/c1-before/,
+`membership-delete-simple-bass-{loop-rt0,sustain-rt1}-undo-*`.
+Status: original limitation retained for frontend parity. The shared structural
+inverse has no marker-set inverse. Native safely retires detached marker pointers
+even for hidden captured targets; this does not invent membership restoration.
+The strict original/native and hidden marked-insertion replay cases pass.
+
+## Open: original Envelope fitted Pencil fixture reports retired cube leaks
+
+On 2026-11-03, the original Envelope Pencil suite passed 2 cases / 6,282 assertions,
+then teardown reported `Leaked objects detected: 7 instance(s) of class VertCube`
+and `JUCE Assertion failure in juce_LeakedObjectDetector.h:104`. Log:
+build/envelope-pencil-original-first.log; source recipes/capsules:
+build/qt-envelope-pencil-integrated/c1-before/. The suite exercises real range
+replacement, queued preparation and undo/redo under legacy pointer-vector history;
+the exact allocation cause is not established. Status: open original lifetime
+finding, separate from numeric parity. The native path reuses existing owning
+MeshCubeReplacement; no general C1 history repair is a Pencil prerequisite.
+
+## Fixed: preset loading overruns Unison graphical scratch for valid Single voices
+
+The 2026-11-03 user abort while browsing Nordic 1 -> OctaveLead was reproduced
+under GDB in `UnisonPhaseColumnRenderer::render`, ending in `__stack_chk_fail`.
+OctaveLead restores twelve valid Single-mode voices; its graphical renderer used
+two fixed ten-entry arrays, the separate Group layout maximum. The existing
+mixer and cumulative phase storage already support the effective voice count.
+The local fix sized scratch before the column loop. The branch now uses the
+same voice-count bounds via the existing render allocation from PR #228.
+The phase order and mixer are shared across both frontends.
+
+The real preset regression passes 1 / 11,584, including an observable contribution
+from voice twelve, owning finite products, stage counts and no domain/Guide copies.
+Existing shared Unison contracts pass 10 / 96. The actual Qt browser/opener/GPU
+sequence under GDB passes 3 checks with eight loads, idle/held/released notes,
+finite device callbacks and normal process exit. Evidence and preset/source hashes:
+`build/qt-preset-load-crash-integrated/manifest.json`.
+
+Original logs: `build/cycle-qt-user-play-20261103.log` and
+`build/cycle-qt-preset-load-crash-gdb.log`. Apport rejected the first core because
+the executable changed after launch; that explained the missing report, not the
+overwrite. An earlier debugger-backed user rerun closed normally without reproducing
+it. The separate normal JUCE amplitude guards remain in audio-bugs.md.
+
+## C1 playback direct restart overlaps main and release timers (2026-11-03)
+
+Status: fixed in the shared playback-transport slice. The original PlaybackPanel
+can retain ReleaseTimerId after stopPlayback(), then startPlayback() registers
+MainTimerId before its immediate callback. Direct restart from End repeatedly
+emits `JUCE Assertion failure in PlaybackPanel.cpp:496` (both timers running).
+The ordinary toolbar toggle stops the release timer first; direct callers lack
+that lifecycle step. Actual note/playing observations still pass. Reproduced by
+`[original-playback]`, build/playback-original-first.log and
+build/playback-original-repeat.log; clock-dependent numeric captures are
+qualified separately in build/qt-playback-integrated/manifest.json. Shared
+CycleTransport now retires Release before registering Main for every direct
+start. The retained pre-fix timer flag is an explicit oracle exception; all other
+stable original bytes remain strict. Original, elapsed, retirement and quiet
+control checks pass 5 cases / 8,996 assertions (build/playback-core-final.log).
+
+## Qt Time full-suite segfault after Curve reshape (2026-11-03)
+
+Status: investigating; no cause assigned. During Spectrum regression verification,
+the full `tst_time_points.qml` process exited with SIGSEGV (-11) after reporting
+PASS for `test_originalCurveReshapeAndHoverFeedback(near-realtime-off)`, with no
+Qt fatal message or test total. Log: build/spectrum-selection-qt-time_points-regression.log.
+The isolated four-row Curve route under GDB passes 6 checks and exits normally
+(build/spectrum-selection-time-reshape-gdb.log). A full GDB run reproduces deferred QQmlContextData::emitDestruction → invalidate
+→ QtQuickTemplates2 destructor (build/spectrum-selection-time-full-gdb.log). A
+further full run passes all 36 checks and exits normally
+(build/spectrum-selection-time-context-gdb.log); the filename-dialog plus Curve
+route also passes 7. No underlying cause or fix is established. The previously
+verified shared-input baseline passed the full fixture.
+Guide 20 and Envelope 15 regressions pass. Do not relabel this as a passing full
+Time result or attribute it to Spectrum without a stack/reproduction.
+
+## Open: intermittent Envelope full-fixture interaction checks (2026-11-03)
+
+Playback regression first reported Waveform outlineWidth 1 instead of 2 after
+near-hover/frame flush (tst_envelope_points.qml:903; build/playback-qt-regression-envelope_points.log).
+The isolated check passes 3/3; a diagnostic full repeat passes 15/15 with
+owner/canvas/wave all 2 and unchanged hit/preparation counts. A further clean
+full repeat instead fails the group-select press admission at line 401
+(build/playback-envelope-clean-repeat.log); its hover check passes. No crash,
+production cause or correction is established. Retain both failures rather than
+claiming uniformly stable full-suite acceptance. The focused Playback workflows
+pass at both display scales; do not assign these intermittent failures to the
+passive Envelope cursor without a reproducer.
+
+## Addressed: native surface shutdown callback reached a retired owner (2026-11-04)
+
+During the authored-surface integration, a focused Spectrum selection followed by
+normal application teardown crashed in SurfaceAuthoring::refreshSelection. GDB
+shows SpectrumPointSelection destruction retiring its scalar context through
+VertexInspector, whose session callback still captured the session directly after
+SurfaceAuthoring had been destroyed. Logs:
+build/surface-authoring-native-view-gdb.log and
+build/surface-authoring-native-view-gdb-second.log. This is a new integration
+failure, distinct from the older deferred QQmlContextData/QtQuickTemplates crash.
+The inspector callbacks now use the existing session identity fence, retired at
+the start of session destruction. The focused selection/destruction regression
+passes with retained owning surface data; actual Main workflow exits normally.
+Final acceptance receipts: build/qt-surface-authoring-integrated/manifest.json.
+
+### Native scalar net-zero completion retains untracked dirty state — open
+
+During the 3D group-selection scalar-collider warmup, three real Curve edits
+(0.23, 0.67, original) restore all coordinates exactly, but native remains dirty
+where C1 is clean. VertexPropertiesEditor::apply marks every accepted scalar
+write through SessionHistory::markModified; scalar edits use the established
+no-undo contract. Evidence: build/surface-group-first-native-model.log at
+`group-magnitude-time-handle4-scalar-warm-warm-ui`. Keep this existing scalar
+policy separate from the new coordinate-handle inverse; do not clear unrelated
+history as a test setup workaround.
+
+### Qt QuickTest failure-formatting crash during group fixture diagnostics — open
+
+A minimum-layout group test failure with a long counter message crashes in
+Qt 6.5.3 QuickTestResult::compare → QTestResult::compare → libc free (invalid
+ASCII-like pointer). This was the test executable, not an observed CycleQt app
+crash. Stack: build/surface-group-view-minimum-diagnostic-gdb.log, thread 1.
+The underlying failed work assertion traces to pending resize debounce; keep
+strict per-counter assertions and avoid giant QVariantMap failure messages while
+investigating that SDK formatter separately.
+
+### 3D collider aliases survived preset reload before a group drag — addressed
+
+A real 3D point drag warmed CollisionDetector::selectedLines. Preset reload
+retired frames and scalar admission but kept that collider in SurfacePointSelection;
+a later group handle dereferenced cubes from the freed preset. Combined GUI run:
+build/surface-connected-group-view-regressions.log (exit 139); production stack
+build/surface-connected-group-view-gdb.log, thread 1 at line 3505,
+CollisionDetector::updateSelectedVerts → MeshSelectionTransform::apply.
+
+The focused Time/Magnitude reload regression fails both expired-cache assertions
+before the fix: build/surface-collision-cache-red.log, 1 case /112 assertions,
+2 failures. The fix reuses TimePointEditor's per-binding collision ownership:
+allocate on target/mesh rebound, reset during full retirement, guard unbound
+detachment, and preserve warmed state for same-binding edits/navigation.
+The complete reload/two-update group/release/undo regression passes 1 /290
+assertions in build/surface-collision-cache-green.log. Related native checks pass
+42 /4,273,939 and the formerly crashing combined GUI matrix passes 22 at each
+DPR, zero failures/skips. Receipt: build/qt-surface-connected-integrated/manifest.json.
+
+
+## Open C1 reference diagnostic: opposite Spectrum current can belong to a previous domain
+
+Observed while capturing original Cello Spectrum Curve gestures after Phase
+setup: SpectrumInter3D's nonnull cached current vertex is absent from its current
+Phase mesh. The new recorder's strict membership assertion failed before the
+first Curve press; the same run passed all seven preserved Spectrum hover,
+authored, selection/Guide and point-drag cases. Repro:
+build/spectrum-curve-reshape-original-first.log; exact caller/phase is in
+build/spectrum-curve-reshape-first-gdb.log (`phase-command-rt0-links0-before`,
+new fixture evidence line204). Mode/pair update code does not clear this cache;
+a normal live-UI reproduction is not claimed from this fixture observation.
+
+Status: open original-cache ownership diagnostic. The new reference sidecar
+records Null/CurrentMesh/ForeignCache without dereferencing foreign aliases;
+main current/target/frame membership remains strict. Native domain retirement
+already rejects old-source borrows. No pointer-clearing setup, original behavior
+change or reproduction of unadmitted aliases was added to enable Curve editing.
+
+
+## Addressed Qt application menus: detached popups and mixed row styles
+
+User captures showed menus floating below the compact bar and inconsistent text
+and row spacing. Qt Basic title delegates retained 40-pixel hit heights inside
+a 28-pixel region; File/View/Audio used Basic rows while Transport used the
+original shared row components. The focused actual-Main regression failed both
+normal/minimum title bounds before the fix (build/application-menu-geometry-red.log).
+Explicit bar-height delegates and existing original popup components correct the
+anchors and unify rows. DPR1/2 pass 5 Qt phases each; File Save As, Transport, View
+waterfall and Audio Modulation routes remain working. Status: addressed; evidence
+in build/qt-application-menu-geometry/manifest.json and cycle-v1-native-menus.md.
+
+### Open: concurrent native fixtures can collide in a temporary preferences home
+
+During Spectrum Pencil verification, two simultaneous CycleNativeViewModel_tests
+processes produced a failure at ColdBootstrapTestHome.h:22:
+`directory.getChildFile("config").createDirectory().wasOk()` was false. The
+fixture chooses a non-existing `cycle-cold-bootstrap` path and then creates it;
+that choice and creation are not atomic across processes. One fixture can delete
+another process's chosen home. This is test isolation, not an observed app failure.
+Log: build/spectrum-pencil-prior-spectrum-first.log. Serialize fixtures sharing
+this helper (including GUI fixtures) for current verification. Atomic unique
+home creation remains open; no frontend production workaround is added.
+
+### Open: intermittent extra movement during native Pencil GUI automation
+
+One serialized DPR2 Spectrum Pencil run changed held geometry during a publication
+drain; a later run also advanced the path-copy counter beyond the two explicit
+fixture movements. Only input movement calls MeshPencil::update; source preparation
+and paint do not. The event's origin remains unconfirmed. Rejected log:
+build/spectrum-pencil-view-dpr2-rejected-opaque-mesh-diff.log. The focused fixture
+now checks exact per-field geometry and one path append per explicit movement,
+with no additional append during publication or capture. Fresh DPR1/2 gates must
+pass those checks. Keep this automation finding open rather than infer a repaint
+mutation or weaken numeric equality; no production workaround is added.
+
+### Open C1 reference: fitted Spectrum Create retains removed owner aliases at physical up
+
+Fresh seeded Cello Magnitude/Phase Create characterization fails the unchanged
+authored trace writer's live-storage owner check at OriginalSpectrumTrace.h:459.
+GDB confirms a live vertex still lists a removed cube immediately after physical
+up; this is distinct from the older opposite-current diagnostic. Mesh::validate
+rebuilds owners, but the fixture must observe actual action drainage rather than
+manually validate or clear pointers. The rejected run also reports 37 leaked
+VertCube objects at teardown, in the existing original vector-history category.
+Logs: build/spectrum-pencil-create-rejected-release-alias.log and
+build/spectrum-pencil-create-release-alias-gdb.log. Still open; no original or
+native production change has been made to hide it.
+
+The next capture confirms that action drainage repairs owner links, while Phase
+and repeated-X first undo can still retain a main currentVertex outside restored
+storage (Trace.h:498; build/spectrum-pencil-create-replay-alias-gdb.log). Bare
+undo/redo facts remain sidecar observations; a separate real hover repairs cached
+current for full paint capture, with unchanged geometry and raw identity asserted.
+The seeded reverse Phase route also reaches the existing fitter's 1,024-point cap;
+this costly original behavior is characterized, not sorted or replaced by a new
+fitting algorithm during the frontend migration.
+
+
+## Cycle v1 File New fails to locate bundled Empty on Linux (2026-11-04)
+
+Status: addressed and verified in the current File New/Revert implementation. Original registered New asks for `Empty` while the bundled
+asset is `empty.cyc`; configured exact lookup fails and reaches
+`JUCE Assertion failure FileManager.cpp:178`, retaining the prior document.
+The frozen original run/47-file receipt is in
+`build/qt-file-new-revert-integrated/c1-source-before/receipt.json`; log:
+`build/file-new-revert-original-c1-first.log`. Shared CyclePresetFileCommands now
+preserves every original exact directory match before the reserved Empty fallback;
+both C1 FileManager and native New delegate there. No general case folding or
+factory-path copy is introduced.
+
+
+## Native engine-session identity assertion predates graphic positioner composition (2026-11-04)
+
+Status: open stale test assertion, not a new File New/Revert runtime failure.
+The wider File regression run reaches TestEnginePresetSession.cpp:152,
+`&repo.getMorphPosition() == &engine.morphDocument()`, and fails. The graphic
+fixture invokes initialiseGraphicServices, which deliberately installs the
+engine-owned CycleGraphicPositioner documented in
+`cycle-v1-spectrum-point-drag.md#native-graphic-positioner-defect-exposed-by-the-gate`.
+Cold engines still install the document; graphical engines delegate authored
+coordinates plus VisualDsp Scratch through that adapter. File changes do not
+touch this composition. Retain this failing evidence at
+`build/file-new-revert-model-related.log` (38 passed, 1 failed, 1 optional reference
+skip); update the obsolete assertion through the intended observable provider
+contract separately. The focused File/Open/Save/browser/ViewModel/Transport suite
+is run independently with its sealed Transport reference enabled.
+
+
+## Real Transport audible fixture reaches natural end during Stop check (2026-11-04)
+
+Status: open incidental timing/UI regression observation; not attributed to the
+File menu change. With CYCLE_QT_VERIFY_LIVE_AUDIO=1,
+`tst_transport_menu.qml:309` sees playing=false and progress=1 rather than the
+expected stopped progress=0 after a Play/capture/advance/Stop popup sequence.
+Actual device output succeeds: 4,410 frames/channel at 44.1 kHz, finite peak .336
+and RMS .092. The default non-audio Transport UI cases pass. Log:
+`build/file-new-revert-transport-live-final.log` (4 passed, 1 failed, no skips).
+No playback/timer/audio producer changed in this File slice. Keep the exact
+failure for the matched morph/repaint performance and Transport follow-up; do not
+weaken the clock assertion or claim this audible regression suite passed.
+
+
+## C1 global Edit keyboard focus has no normal pointer wiring (2026-11-04)
+
+Status: addressed by forwarding VertexPropertiesPanel::focusGained to the existing
+KeyboardInputHandler setter. The frozen ordinary-click runtime demonstrated that
+Guide focus reached the inspector while the keyboard retained WaveformInter3D;
+Erase removed a Time cube instead of a Guide point. Preserve that faulty baseline
+in build/qt-focused-erase-integrated/c1-first. The two corrected ordinary workflows
+now have explicit v2 receipts and real inverse/replay. Three assigned/held v1
+controls remain byte-exact, as do the prior three Edit receipts. No deletion or
+eligibility algorithm changed. See focused Erase TDD and manifest for exact evidence.
+
+
+## Surface GUI resize check precedes width settlement (2026-11-05)
+
+Status: fixture addressed. The older surface authoring GUI test waited250ms after
+resize without native acknowledgment or width-debounce drainage, then observed
+owner.valid=false at line173 in the waveform-time case (18passed/1failed).
+No resize/hover/wheel path invokes the new Inspector finishInput. Use the existing
+content-size acknowledgment and flushGraphicWidthPublications before retaining
+owner.valid and exact selection assertions. All19 cases then pass. Original failed
+log and fixture remain in build/qt-focused-erase-integrated; final log is
+build/focused-erase-regression-surface-final.log. Production settlement is unchanged.
+
+
+## Native colour-menu fixture Main teardown (2026-11-05)
+
+Status: exact Qt cause remains open; fixture capture simplified. Inline-Main tests
+intermittently exited139 in QQmlContextData::emitDestruction during deferred Main
+destruction. Acknowledged Close and direct Main creation initially pass five repeats,
+but the later hover regression reproduces it after both private Save/reopen rows.
+Current GDB proves this==nullptr at emitDestruction, through invalidate and the
+QQmlElement<QQuickApplicationWindow> destructor. No product/model frame is present;
+this does not establish the callback or exact Qt defect that cleared the context.
+
+Color now reuses the standard grabToImage test helper for actual scalar-item pixel
+hashes, removing its extra temporary crop object/context. Style, cost, history and
+stale-choice assertions remain. First crop-free run8/0 passes; repeat proof is in
+build/qt-vertex-hover-integrated/final-regressions.json. Failed source, debugger and
+Qt source boundary receipts are preserved in that package. Old evidence is in
+build/qt-time-surface-colours-integrated. No SDK or product lifecycle experiment is
+retained; repeated fixture passes alone do not establish a universal teardown fix.
+
+
+## Full Cycle global-preferences writer emits unnamed runtime globals (2026-11-05)
+
+Status: open, reproduced in the original app fixture. CycleEngineConfiguration
+inserts Cycle-only runtime IDs through Settings::getGlobalSetting; default entries
+have empty Setting.key. Settings::saveGlobalSettings writes those empty names,
+triggering juce_Identifier.cpp:61 / juce_XmlElement.cpp:78 assertions and producing
+invalid XML. Fresh read leaves the correctly registered hover preference at0 after
+saving3. This is not a hover-toggle or Qt projection defect. Evidence:
+build/vertex-hover-preferences-diagnostic.log and
+build/qt-vertex-hover-integrated/failed-original. The visible hover slice keeps
+runtime/preset-replacement behavior; its registered-field codec control is not a
+claim of successful full-host preferences saving. No fix in this slice.
+
+
+## Open: inactive Cycle v1 processing-stage cache is not a current sample product (2026-11-05)
+
+After disabling all Time/Magnitude sources, a real Red-to-Time primary switch and
+View stage 0-to-1 command can expose 314 retained post-envelope columns although
+pre-envelope columns are empty. The first selected sample varies across identical
+source/executable runs (-1.5851527e-21 versus -0.001083341776393); the same value
+appears through getTimeArray. No assertion or crash is claimed.
+
+calcTimeDomain clears preEnvCols for no active Time source. Envelope processing
+resizes/rebinds postEnv storage before returning on empty preEnvCols; it preserves
+that cache for possible spectral destination use. Column count alone does not
+certify initialized current samples. Keep inactive cache samples out of the parity
+oracle; retain exact active-stage samples and current raw/Envelope facts. Native
+GraphicProductsSource already publishes Empty for this canonical-content state.
+Backend cache cleanup is outside the menu slice. Evidence and rejected source,
+receipts, binary hash and exact two-field diff:
+`build/qt-processing-stage-integrated/preflight-inactive-canonical-samples`.
+
+
+## Native full Time fixture intermittently exits during repeated Main teardown (2026-11-05)
+
+Status: open; no captured native stack yet. During the behavior-preserving Time
+source/view ownership extraction, two direct Debug runs of unchanged
+`tst_time_points.qml` exited139 after 25 passing rows, last reported
+`test_timeFiveHandlesKeepSeparateTwoMoveHistoryAndRetireHeldLoad`. There was no
+assertion or failed QML row. The same complete Debug file under parent GDB passes
+36/0, and a subsequent direct Debug run with libSegFault preloaded passes36/0
+without a signal. The preceding Release build also passes36/0; different build
+optimization means that result alone does not establish causality.
+
+Logs: `build/qt-time-editor-ownership-integrated/qt-time-points.log`,
+`qt-time-points-final.log`, `qt-time-full-gdb.log`,
+`qt-time-native-segv.log`, and `qt-time-release-baseline.log`. The previously
+recorded colour-menu QQmlContextData teardown failure is a lead, not a diagnosis
+of these exits. Time domain objects persist across Main windows; no product
+lifetime fix or universal Qt teardown fix is claimed by this extraction.
+
+
+## Envelope prepared callback can destroy a borrowed audio lock (2026-11-05)
+
+Status: addressed by narrowing EnvelopeTopology::complete's audio lock to cache
+index/source preparation, releasing it before geometry/context publication. An
+existing selected-erase test destroys its session inside the prepared observer.
+The old guard then unlocked the freed SynthAudioSource CriticalSection, corrupting
+the allocator; the later Oversampler allocation only detected the damage. GDB
+records destruction followed by unlock of the same address. That excessive scope
+also exists in a4bd87b3; no claim that the new staged geometry introduced it.
+
+The existing test now requires another thread to tryEnter/exit the audio mutex
+before destroying the session. This deterministic check fails on the old scope
+and passes after the fix (58 assertions). Same-seed related union passes126 cases
+with12 optional skips and78,792 assertions. Proof and before/after stacks:
+`build/qt-decoration-cohort-integrated/heap-diagnosis/verified-receipt.json`. The
+separately recorded MeshVertexMovement.cpp:205 collision assertion is unchanged.
+
+
+## Qt compact information-bar hints overlap (2026-11-12)
+
+Status: addressed. ConsoleItem reserves a six-logical-pixel gap before the actual
+cached right-hint glyph ink; the left message elides at full font width. The
+880×540 overlap is removed and normal-size console pixels remain identical at
+both DPR1/2. Strings, model state, right-hint fitting and C1 rendering are unchanged.
+The focused pixel test fails on old paint; final six native cases/673 assertions
+and eight actual-window checks pass. Proof:
+`build/qt-compact-info-integrated/final-verification.json`.
+
+Evidence: `build/qt-surface-erase-integrated/focused-menu/final-post-regression/`
+`dpr1/focused-erase-surface-own-minimum-main.png` (880×540), with the corresponding
+DPR2 capture under `dpr2/`. Normal comparison:
+`native-dpr1/final-post-regression/erase-waveform-held-delete-normal-erased-main.png`
+under the same slice evidence root.
+
+
+## Existing diagnostics during the Create regression — 2026-11-12
+
+Status: OPEN, previously recorded diagnostic families; no Create-path failure.
+The complete native model run passes 641 cases / 10,970,398 assertions with 50
+optional reference skips, but logs two `VisualDsp.cpp:32` NaN guards and two
+`MeshVertexMovement.cpp:205` collision-refinement assertions. The same diagnostic
+sites occur in the pre-Create full-model log; this slice changes neither owner.
+The first current NaN is `calcSpectrogram input postEnvCols`, column0, row38/64,
+MIDI94. Exact originating broad-suite cases have not been isolated by this note.
+
+Current log: `build/qt-surface-create-integrated/model-complete/run.log`
+(lines1658,15087,38390–38391). Earlier log:
+`build/qt-surface-erase-integrated/model-complete-final/run.log`. Existing NaN
+and Alt/Shift collision entries above retain their own context and qualifications.
+The seven focused Create cases and both DPR Create/Erase actual-window runs emit
+none of these assertions and exit normally. Keep these broader findings separate
+from the verified frontend slice.
+
+
+## Original Envelope3D interaction cache and rejected drag — 2026-11-13
+
+Status: visibility wiring addressed; collision rollback remains OPEN.
+Before the fix, the real Cello Volume/Red/RT-off public lifecycle produced no
+cached authoring pairs, movement or Undo action across hover/down/two moves/up/
+Undo/Redo.
+MainPanel::envelopeVisibilityChanged was empty. Its delegation to the existing
+CycleUpdater Time/3D dependency switch now prepares 48 pairs through the normal
+lifecycle; the public Red→Time→Blue regression passes11 assertions. Exact baseline
+column metadata/sample bytes and owner morph remain unchanged. Actual Release GL
+captures are clean. The envelope TDD retains complete verification and limits.
+
+A separately fresh, explicitly labelled EnvelopeInter3D::performUpdate(Update)
+populates 48 pairs, but both tested moves are rejected without changing the mesh
+and emit `JUCE Assertion failure in MeshVertexMovement.cpp:205` from the original
+collision-rollback validation. Process exit0 and complete checkpoints are
+observation success, not working-editing certification. This is the previously
+recorded collision diagnostic site, now isolated in this particular original
+E3 sequence; do not disable collision detection or alter mesh data to bypass it.
+
+Evidence: `build/qt-envelope-surface-integrated/e3-input-candidate/normal-first/`
+(6,135 assertions,15 phases) and `explicit-first/` (7,919 assertions,17 phases),
+including logs, complete JSON and unchanged source/runnable windows. Neither
+trace is a timing benchmark or proof that every E3 editing route is unsupported.
+
+A second public interior-point gesture has the same rejected outcome. Actual
+Debug C1 additionally SIGSEGVs in JUCE LinuxComponentPeer::repaintOpenGLContexts
+(juce_Windowing_linux.cpp:358) after switching Red. The same-profile control with
+the original empty callback reproduces that exact site: `build/e3-wired-gdb/` and
+`build/e3-baseline-gdb/`. A failed Debug capture also reports the existing startup
+VisualDsp.cpp:32 NaN guard (postEnvCols col280,row165/512,MIDI60). These issues are
+OPEN and separate from the clean Release capture at `build/e3-wired-release/`.
+No SDK or DSP change is included.
+
+### Open: intermittent Qt DPR2 dialog resize capture retains old rows
+
+During the Cycle v1 native Quality integration, one 521→400 logical-pixel resize
+produced duplicated rows in QQuickWindow::grabWindow at DPR2. Evidence:
+`build/qt-settings-integrated/native-dpr2/final-border/quality-settings-short-main.png`.
+The top 242 physical rows equal old normal rows 242..483 exactly; the paired crop
+contains the same artifact. The later `native-dpr2/final` run is clean at all sizes.
+No warning/assertion/crash occurred. A physical X11 capture of this particular
+artifact is absent; retained GPU readback and visible repaint causes remain
+unresolved. Keep it open in the morph/repaint investigation; do not infer a
+Quality domain/layout defect or erase the failed image from acceptance history.
+
+### Guide-tag navigation publication-read assertion — open
+
+The unchanged actual `tst_curve_guide_tags.qml` navigation normal/minimum rows
+fail their strict scalar counter snapshot with exactly one extra publicationPulls
+read; scalar preparations/values and canonical work stay unchanged. The same
+Debug profile reproduces both failures after restoring the original tag paint
+behavior, so this is independent of the empty-tag update guard. Original-paint
+control: `build/performance-sync-attribution/empty-curve-tags-integration/`
+`navigation-baseline/{gui.log,receipt.json}`; guarded full run: `tags-main-regression`.
+The assertion remains intact. WaveformSurfaceModel::install counts even a
+same-columns authored completion before its preparation early return; an inspector/
+selection-authored notice is a compatible source route, but the exact triggering
+notice is not established. No numeric preparation or visible tag loss was observed.
+Keep this bounded regression separate from empty-layer pixel/work-count acceptance.
+
+### Surface minimum priming-click assertion — open, intermittent
+
+The first captured native surface-authoring regression with completed-round
+adoption failed at tst_surface_authoring.qml:263: Magnitude/Time minimum initial
+click selected 0 vertices, expected 1, before either held movement. Evidence:
+`build/performance-sync-attribution/surface-overlay-completion-integration/`
+`surface-window-regression/{gui.log,receipt.json}` (18 passed, one failed).
+The unchanged focused row passes, and the complete unchanged fixture without PNG
+capture passes all 19 checks. No warning/crash occurred; cause and attribution
+remain unestablished. Preserve the failed run and keep the assertion intact.
+
+### MutedTrumpet processed 2D output differs between frontends — open
+
+Actual Release standalone stock-profiler captures show similar authored curves
+and 3D surfaces, but markedly different processed Waveform2D amplitudes and
+Spectrum2D bars/tail before and after a physical Blue drag. Same preset bytes and
+1920×1016 clients; C1 inspection establishes Time/PostFX/641 columns. Shipping Qt
+numeric recipe/device state was not inspected in that cohort, so cause and exact
+numeric equivalence remain unestablished. Evidence:
+`build/performance-sync-attribution/stock-muted-01/{c1,qt}/{plan,drag}/`
+`{before,after}.png`, context/launch JSON and `comparison.json`. Investigate after
+the current measured GUI scalar-preparation scheduling correction; do not alter
+shared DSP from screenshots or treat this cohort as exact numeric parity.
+
+### Scalar fractional zoom at DPR2 exceeds strict original-pixel bound — open
+
+Expanded scalar RHI coverage on NVIDIA 535/OpenGL finds four fractional-zoom
+styles exceeding the unchanged two-channel-step C1 bound (maximum 5–6). All
+differences above two steps lie on physical row 369, ending at the native quad
+triangle boundary; default-size DPR2 images and saved RGBA programs pass. Both
+basic/threaded runs reproduce it. A native alternate-diagonal control preserves
+the same failures and was reverted. Cause and pre-offload attribution remain
+unestablished; no shader/math approximation or threshold relaxation was applied.
+Evidence: `build/performance-sync-attribution/scalar-render-preparation-integration/`
+`rhi-{basic,threaded}-dpr2`, `dpr2-source-diagnosis` and `dpr2-diagonal-control`.
+The separate clipping assertion used logical points against physical image
+coordinates; converting those test points by actual DPR fixes that oracle and
+passes in Release. Keep the fractional comparison intact for follow-up while
+continuing the independently verified GUI/render scheduling correction.
+
+### Original Phase rasterizer crashes on input after repeated preset replacement — open
+
+The new original transport characterization reaches two ordinary FileManager
+MutedTrumpet loads and observes correct retained transport progress (0, then
+0.37, independently of restored Time 0.80100894). A subsequent Red-axis acceptance
+segfaults in the existing original harness. GDB shows `VertCube::getFace` with an
+invalid cube pointer, through `TrilinearMeshSlicer`, the Phase GraphicRasterizer,
+`GraphicPlaybackPreparation::update(Domain::Phase)` and
+`PlaybackPanel::doPostCallback`. A stale graphical mesh borrow after replacement
+is suspected; full-app attribution/root cause is not established. No DSP,
+topology or rasterizer repair is included in the native display-selector work.
+Evidence: `build/performance-sync-attribution/transport-display-selection-integration/`
+`original-first/{process.log,receipt.json}` (33 passed assertions before fatal
+SIGSEGV), and `original-crash-debug` (parent-owned GDB stack). Preserve this failed
+sequence. Characterize quiet load retention and fresh, correctly composed pointer
+policy separately; do not force/rebind a cached phase mesh to certify that sequence.
+### Spectrum hover regression entered the playback bar — test observation corrected
+
+During the transport display-selection slice, the unchanged
+`tst_spectrum2d.qml::test_originalHarmonicHoverReadoutMagnitudePhaseAndLeaveStayQuiet`
+fails at line 384: after moving outside, the console shows `Set playback position
+(left), Set view depth (right)` instead of retaining the last harmonic readout.
+The full current Debug window run has eight passes and this one failure; an
+isolated run reproduces it. The preceding Release binary reproduces the same
+hint replacement with the unchanged HEAD QML (its binary SHA matches the prior
+scalar-preparation Release receipt). This establishes an earlier reproduction,
+not an exact Debug source A/B. Actual Main captures show that window `(2, 2)`
+belongs to the live playback bar, whose hover entry correctly publishes this
+hint. The test now exits through the noninteractive console and asserts that
+target lies outside the Spectrum plot. The strict last-readout and pixel checks
+remain. The complete Spectrum window suite now passes nine reported checks,
+without diagnostics or skips; no production hover behavior changed. Evidence:
+`build/performance-sync-attribution/transport-display-selection-integration/`
+`spectrum-{gui,hover-isolated,hover-prior-release,gui-correct-exit}`, with binary
+provenance beside the prior-Release receipt. No test expectation was relaxed.
+### C1 automation empty connection raises SIGPIPE — observed, outside frontend scope
+
+A debugger setup probe connected to the owned reference app's agent socket to
+read peer credentials and closed without sending a JSON command. The server's
+reply hit `SIGPIPE` in `__libc_write`; continuing with normal signal delivery
+terminated that owned process. This was a malformed tool-side connection, not a
+preset or normal pointer crash. The retry used only the existing valid Session
+client, completed the held-source observation and exited normally. Preserve the
+failure in `build/performance-sync-attribution/c1-release-held-shape/gdb.log` and
+`setup.json`; protocol hardening is not a prerequisite to the Qt frontend work.
+
+### Scalar fractional zoom at DPR 2 exceeds original-pixel tolerance — open, pre-existing
+
+The scalar upload-ownership verification finds four saved-style fractional-zoom
+comparisons above the existing two-channel-step limit at DPR 2: styles 0, 1 and 3
+reach six steps, and style 4 reaches five. Both basic and threaded render loops
+reproduce them. The other nine scalar cases, including ownership and lifecycle,
+pass. An artifact-only control restores the exact HEAD texture-upload member
+with the same current compilation/link context; it reproduces the same four
+failures. All 28 saved-style native images are pixel-identical between the
+retained-image upload and that prior byte-copy path. No tolerance was changed.
+This establishes a pre-existing original/native fractional-DPR discrepancy;
+its cause remains open and no coordinate or shader change is included in the
+storage-ownership correction. Evidence:
+`build/performance-sync-attribution/scalar-payload-retain-integration/`
+`{rhi-basic-dpr2,rhi-threaded-dpr2,byte-copy-basic-dpr2}/process.log`,
+`upload-control/receipt.json` and `byte-copy-control-pixel-comparison.json`.
+
+### Surface group reload checks passive context too early — addressed in test
+
+The current reload collider test originally failed `REQUIRE(rebound != nullptr)`
+for Wave and magnitude Spectrum after normal Cello reload. A valid retained 3D
+overlay does not promise a passive inspector context. Both actual 2D companions
+exist; a quiet witness shows current matching storage/mesh/targets, both checked
+index callbacks, empty selections/frames and fully settled products before the
+first new input. The earlier completion-order hypothesis was source-supported,
+but the precise earlier queue transition was not traced.
+
+Every normal press captures checked frames/context before dispatch. The existing
+first selection press succeeds and produces a current-generation context with a
+collider distinct from the retired warm one and an empty borrow set. The test now
+requires those safety facts at that actual capture point, validates any passive
+nonnull context too, and rejects the retired warm context. It retains the exact
+three existing selections, two changed group updates, one commit and mesh Undo;
+no setup event or shipping change is added. The case passes all 298 assertions;
+the complete related selection passes 32 cases/3,280,774 assertions without skips.
+
+The temporary 104-line diagnostic is removed from source and retained as an
+artifact. Earlier strict failures, a historical passing executable and two
+private-access diagnostic compile failures remain recorded. Evidence:
+`build/qt-surface-reload-context-integration/verification.json`. Initial reports
+remain under the Envelope coordinate integration evidence referenced there.
+## Fixed — restored Envelope 3D rail remained masked after Undo
+
+The actual C1 SimpleBass Volume/Red non-marker Delete/Undo probe restored all
+32 vertices, four cubes and eight intercepts, but its completed Undo frame painted
+only six rail strokes. The stale retirement mask rejected restored cube2. Native
+shared projection correctly produced eight, exposing the original defect.
+
+Interactor now owns one constant-time retirement-mask predicate shared by record
+replacement and admission. After auxiliary preparation, a raw snapshot with empty
+intercepts, curves and color points has no remaining topology borrows. Such an
+empty snapshot releases the mask even when its publication identity is unchanged.
+Auxiliary-pending and old nonempty snapshots retain their existing protection.
+
+The direct original regression first failed only restored-cube admission, then
+passed after the fix. The original Volume Erase, held old nonempty Time snapshot
+and existing surface Erase regressions pass 178,692 assertions in four cases.
+The new original capture explicitly supersedes only this bug's visual behavior;
+the earlier independent reference remains immutable. Native full acceptance is
+recorded separately with the frontend slice's final verification.
+
+Evidence: `build/qt-envelope-scratch-coordinate-integration/volume-erase-restored-admission-red`,
+`volume-erase-restored-admission-green` and `volume-erase-corrected-reference.json`.
+The initial mismatch and independent analysis remain under `volume-erase-full-proof-first`,
+`volume-erase-paint-diagnostic` and the Envelope surface topology audit directory.
+
+
+## Open — original Envelope 3D Create retains the old rail for held movement
+
+The actual SimpleBass Volume/Red public right Create at (256,96) adds cube4 and
+eight corners at Phase0.384106, but Down return retains old cube2 / vertex16.
+Two held updates move that old rail from Phase0.3205374 to0.3271599 and0.3337824;
+the inserted cube does not move. Two public Undo/Redo transactions restore exact
+baseline/released membership and values. This is an original behavior observed
+before native Create admission. Initial adoption sets the new current, then the
+outer mouseDown locates against retained pre-insert pairs and restores old cube2.
+The first drag adds that current to selection. Preserve this original ordering;
+no select-new repair or collision change is part of the parity slice.
+
+Evidence: `build/qt-envelope-scratch-coordinate-integration/volume-create-original-first`,
+3,953 assertions in one actual original case with a 19-phase owning capsule.
+`workingCreateGestureObserved=false` records the missing new-cube movement,
+while insertion and old-rail updates are explicitly accepted and observable.
+
+
+## Open — inherited minimum Unison Single layout and original resize capture limitations
+
+The actual original Unison component at 210×49 gives each Single knob only 6×7
+pixels, with overlapping value/caption ink. Native Main reproduces those bounds
+at 880×540; original standalone Main at its supported 960×650 minimum has the same
+210×49 row. Normal 332×72 Single has 34×34 knobs. This is inherited geometry, not a
+native font regression. Preserve the original layout during parity work; a usable
+minimum Single composition requires a separately scoped responsive layout change.
+
+Original normal OS captures are valid. At the supported minimum, an overlapping
+GL/grid surface covers the row in whole-window/OS captures, despite positive
+component bounds and no logged assertion. The separately captured actual CPU
+Unison component proves its own paint/geometry only; it does not establish clean
+whole-window GL composition. An earlier below-supported-minimum resize to 880×540
+lost the IPC response; its cause is unestablished and it is not an accepted crash
+or minimum-paint proof.
+
+Evidence: `build/us-c1-supported-dpr1/receipt.json` (four states, twelve images,
+stable named inputs), `build/us-c1-visible-retry-dpr1` and its saved parent console
+`build/qt-text-final-audit/c1-visible-retry-console.log`. Native fresh/long values,
+Voice 10 focus and keyboard checks pass at both scales under
+`build/us-qt-before-keyboard-dpr1` and `build/us-qt-before-keyboard-dpr2`.
+
+A separate artifact-only selector attempt observed indices9→7 after one physical
+decrement click, failing `tst_unison.qml:122`. Its cause is still open; ten voices
+had already been added successfully. Keyboard9→8→9 and the unchanged full routed
+suite pass. Preserve `build/us-qt-before-voices-dpr1/gui.log`; do not infer a
+seven-voice limit or describe keyboard success as a pointer fix.
+
+
+## Fixed — Envelope group movement used a retired collider after preset reload
+
+The actual Main Envelope/Guide/Delay Save As/reopen sequence exposed a later group
+handle crash. GDB reproduced SIGSEGV in `CollisionDetector::updateSelectedVerts:91`,
+through `MeshSelectionTransform::apply` and `EnvelopeEditSource::captureSelection`.
+The Envelope source retained one point-drag collider across document replacement,
+so its cached cube pointers outlived the mesh. Retirement now installs a fresh Key
+collider before its final scalar-retirement callback, following the existing
+surface-owner lifetime. Checked old contexts remain rejected. No collision math,
+movement, mesh copy or preparation algorithm changes.
+
+The focused actual window sequence first crashed, then passed at DPR1/2 and in
+Release, including two subsequent group moves and exact Undo/Redo. The model
+regression first failed the collider-identity boundary (95/96 assertions), then
+passed all139 assertions with fresh empty ownership. The wider model run passes
+22 cases/900,393 assertions, with seven occurrences at the already recorded
+MeshVertexMovement.cpp:205 rollback-assertion site; it is not diagnostic-clean.
+
+Evidence: `build/cross-region-group-red`, `cross-region-group-green-dpr1`,
+`cross-region-group-green-dpr2`, `cross-region-release-green`, and the model RED/
+GREEN receipts below `build/`. `build/cross-region-envelope-gdb/process.log`
+pins the stack; its wrapper exit0 after the signal and absent test Totals are
+explicitly not accepted as a pass. Final proof is collected under
+`build/qt-preset-cross-region-closure/verification.json`.
+
+## Open — existing Envelope middle-capture checks fail in the wider window suite
+
+The pristine be162582 fixture reports14 passes/3 failures; the collider-fixed
+fixture completes without crashing and reports15 passes/the same3 failures.
+The unchanged middle tests fail `input.pressed && !owner.pressed` (one also checks
+`owner.pressedToken === 0`), at current tst_envelope_points.qml:1174,1234,1315.
+The logs do not identify which operand failed. Their cause remains open; these
+runs are not labeled full-suite GREEN. Exact old/current function hashes and
+predicates are in `build/qt-preset-cross-region-closure/baseline-middle-qualification`
+and its separate `after-fix` addendum. No capture, focus or model fix is inferred
+from that comparison.
+
+
+## Open — legacy MorphSlider paint fixture lacks the morph document owner
+
+A broad C1 `[cycle][morph][presentation]` run stops in
+`TestHSliderPresentation.cpp:302` with `JUCE Assertion failure in SingletonRepo.h:56`
+then SIGSEGV. Its PaintHarness registers constants, graphics and assets, then
+constructs MorphPanel without CycleMorphDocument, which that unchanged constructor
+now requires. This is a source-backed fixture dependency finding, not a new native
+shortcut or paint defect. No fixture reconstruction or test removal is included
+in the shortcut slice. Evidence: `build/morph-policy-original-presentation-regression`.
+
+The explicitly selected four Morph frontend geometry cases and actual C1 command
+registration pass 722 assertions in five cases under
+`build/morph-policy-original-five-regression`. That narrower result does not
+establish a passing broad presentation suite. The rendering-fixture issue remains
+open for the authorized redundant-test/fixture maintenance scope.
+
+
+Disposition — authorized rendering-test pruning: the obsolete instrument-bound
+Morph paint case is retired after moving its independent frozen overlay oracle
+and all 36 semantic states into the retained native rendering case. Exact numeric
+geometry/eye/ink checks and existing cross-toolkit pixel qualifications pass;
+the old same-C1-backend exact bitmap calibration is explicitly retired. The two
+unchanged C1 base-slider cases pass 86,521 assertions and nine native rendering
+cases pass 104,635 assertions without diagnostics. No shipping dependency or
+rendering behavior was changed to satisfy the broken fixture. Evidence:
+`build/qt-rendering-test-prune/verification.json`.
+
+
+## Open: native Transport-menu keyboard highlight after capture (2026-11-18)
+
+The separate Release Transport regression reports physical Down leaving popup
+currentIndex at0 instead of2 after the menu capture. Result:3pass/1fail/1live-audio
+opt-in skip; log `build/nav-release-transport/gui.log` and sealed receipt beside it.
+The previous endpoint run passed this case. Current navigation adds no Down
+binding; the failure's cause remains unproven. Main or popup activity after capture
+is a bounded follow-up, not an established diagnosis. No product fix, assertion
+relaxation or broad rerun is introduced for the navigation slice. Repeated GUI
+verification was stopped at the user's request for targeted tests.
+
+## Original Waveform3D Axe drops split-face point storage (2026-11-18)
+
+Status: membership and initial-selection defects addressed in the original path;
+native Axe extraction remains open. The real Cello /
+Time / primary-Time key6 + left-down path changes 5 cubes to 6 while retaining
+only 40 stored vertices; child corners reference absent IDs40–43 and owners still
+name removed parents. The new original-only witness stops at reciprocal/storage
+membership before dragging: 661/662 assertions pass, with sixteen
+`JUCE Assertion failure in VertCube.cpp:382` messages and one legacy VertCube leak.
+Evidence: `build/axe-original-window-atoms/receipt.json` and
+`build/qt-axe-next-design/original-run-window-atoms/wave-primary0-rt1-active-cello-axe.cut.json`.
+
+Cause: `Interactor3D::sliceLines` ran duplicate cleanup/`Mesh::validate` against the
+old cube vector before appending children/removing parents. The candidate moves
+those existing vector edits before cleanup; geometry/Glue/history grouping stay
+unchanged. Qt Axe remains unexposed until a valid original prefix and shared
+ownership extraction are verified. See `cycle-v1-native-axe.md`.
+
+The same witness after ordering correction passes valid positive membership, then
+fails first movement because the initial queued UpdateCubeVectorAction clears the
+new selection (IDs0/40 become empty). Evidence:
+`build/axe-original-order-fix/receipt.json` (1583/1584 assertions pass). Axe's new
+opt-in initial-phase retention keeps that selection; Undo/Redo still clear it via
+existing haveUndone state. The unchanged full witness is the next gate.
+
+The unchanged full witness now passes 6,453 assertions, including two changed held
+moves and exact ordered transform/cut Undo/Redo, with stable inputs and exit0:
+`build/axe-original-retained-selection/receipt.json`. A single legacy VertCube
+leak assertion remains at teardown (raw cut history retains a removed cube). It is
+not a clean diagnostic run; checked owning cut/history extraction remains required
+before native Axe acceptance.
+
+## Forced Envelope capture teardown diagnostics (2026-11-20)
+
+The isolated four-case source capture exceeded its120-second wrapper limit while
+rewriting a21MB Envelope evidence capsule. The wrapper then stopped the nested
+X server; the terminated original test process reported leaked JUCE statics and
+juce_Singleton.h:62 during forced teardown. This is not a normal app teardown
+result or evidence of a new Axe leak. Artifacts: build/axe-focused-original-display/receipt.json
+and build/axe-focused-original/process.log. The run is incomplete, not passing.
+The separate normal NoHit/registration run passes without diagnostics.
 
 ## P3: Trimesh pointer-ownership test cannot resolve its centre vertex
 

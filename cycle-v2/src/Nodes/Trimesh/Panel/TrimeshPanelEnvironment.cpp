@@ -7,6 +7,7 @@
 #include <Curve/Mesh/PathRepo.h>
 #include <Curve/Mesh/Vertex.h>
 #include <Design/Updating/Updater.h>
+#include <Definitions.h>
 #include <UI/MiscGraphics.h>
 #include <Util/LogRegions.h>
 
@@ -24,7 +25,7 @@ TrimeshPanelEnvironment::TrimeshPanelEnvironment() :
     repo.add(new LogRegions(&repo));
 
     auto& constants = repo.get<AppConstants>("AppConstants");
-    constants.setConstant(Constants::FontFace, String("Verdana"));
+    constants.setConstant(Constants::FontFace, String(platformSplit("Verdana", "Helvetica", "Ubuntu")));
     constants.setConstant(Constants::MinLineLength, 0.001);
     constants.setConstant(Constants::LogFreqTensionScale, 0.5);
 

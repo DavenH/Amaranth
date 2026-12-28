@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../src/Curve/Curve.h"
+#include "../src/Curve/GuideCurveResources.h"
 #include "../src/Curve/Mesh/Mesh.h"
 #include "Support/LegacyMeshRasterizer.h"
 #include "../src/Curve/Rasterization/Policies/Curves/CurvePolicies.h"
@@ -175,6 +176,47 @@ TEST_CASE("Waveform bake path keeps MeshRasterizer wave snapshots deterministic"
     RasterizerCompare::requireSnapshotNear(
             RasterizerCompare::capture(second),
             RasterizerCompare::capture(first));
+}
+
+TEST_CASE("Empty component guides retain their table at a bounded minimum resolution",
+          "[rasterization][waveform][guide][empty][regression]") {
+    CurveTableScope curveTableScope;
+    auto mesh = createWaveformBakeMesh();
+    for (auto* cube : mesh->getCubes()) {
+        cube->getCompGuideCurve() = 0;
+        cube->guideCurveGainAt(Vertex::Time) = 0.75f;
+    }
+    Mesh emptyGuide;
+    GuideCurveResources resources;
+    resources.prepareTable(0, &emptyGuide, GuideCurveResources::Preparation::Bulk);
+    REQUIRE(resources.getTableDensity(0) == 0);
+    REQUIRE(resources.getTable(0).min() == -0.5f);
+    REQUIRE(resources.getTable(0).max() == -0.5f);
+
+    Rasterization::TrilinearMeshRasterizer rasterizer;
+    rasterizer.setGuideCurveProvider(&resources);
+    for (const bool lowResolution : { false, true }) {
+        for (const float time : { 0.2f, 0.8f }) {
+            Rasterization::RasterizationRequest request;
+            request.dims = Dimensions(Vertex::Phase, Vertex::Amp, Vertex::Time, Vertex::Red, Vertex::Blue);
+            request.morph = MorphPosition(time, 0.5f, 0.5f);
+            request.lowResCurves = lowResolution;
+            const auto& result = rasterizer.renderWaveform({ *mesh, request, 0.f });
+            REQUIRE(result.sampleable);
+            REQUIRE(result.curves.size() > 1);
+            constexpr int minimumResolution = GuideCurveProvider::tableSize
+                    / PreparedGuideCurveTable::maximumResolutionRatio;
+            for (size_t index = 0; index + 1 < result.curves.size(); ++index) {
+                REQUIRE(result.curves[index].curveRes == minimumResolution);
+            }
+            REQUIRE(result.waveform.waveX.size() == (result.curves.size() - 1) * minimumResolution);
+            REQUIRE(result.waveform.waveX.min() < 0.f);
+            REQUIRE(result.waveform.waveX.max() > 1.f);
+            REQUIRE(std::isfinite(result.waveform.waveY.min()));
+            REQUIRE(std::isfinite(result.waveform.waveY.max()));
+        }
+    }
+    REQUIRE(resources.preparationCount() == 1);
 }
 
 TEST_CASE("Point-only waveform preparation preserves samples and omits integral work",

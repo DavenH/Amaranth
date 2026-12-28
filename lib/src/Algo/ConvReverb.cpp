@@ -48,6 +48,8 @@ void ConvReverb::init(int headSize, int tailSize, const Buffer<float>& kernel) {
         tailBlockSize /= 2;
     }
 
+    // Head chunks must stop at every neck-convolver boundary.
+    headBlockSize = jmin(headBlockSize, tailBlockSize / 2);
     memory.ensureSize(6 * tailBlockSize);
 
     ///

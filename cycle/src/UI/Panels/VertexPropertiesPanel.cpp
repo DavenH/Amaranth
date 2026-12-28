@@ -1,13 +1,14 @@
 #include <algorithm>
+
 #include <App/EditWatcher.h>
 #include <App/MeshLibrary.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
-#include <Curve/Mesh/CollisionDetector.h>
+
 #include <Inter/Interactor.h>
 #include <Inter/Interactor3D.h>
 #include <Inter/UndoableActions.h>
-#include <iterator>
+
 #include <UI/IConsole.h>
 #include <UI/MiscGraphics.h>
 #include <UI/Panels/Panel.h>
@@ -24,12 +25,15 @@
 
 #include "../../App/CycleTour.h"
 #include "../../App/Dialogs.h"
+#include "../../App/KeyboardInputHandler.h"
 #include "../../Inter/EnvelopeInter2D.h"
 #include "../../Inter/WaveformInter3D.h"
 #include "../../UI/Effects/IrModellerUI.h"
 #include "../../UI/Effects/WaveshaperUI.h"
 
 using std::set;
+
+namespace Presentation = VertexPropertiesPresentation;
 
 VertexPropertiesPanel::VertexPropertiesPanel(SingletonRepo* repo) : 
 		SingletonAccessor(repo, "VertexPropertiesPanel")
@@ -51,139 +55,66 @@ VertexPropertiesPanel::~VertexPropertiesPanel() {
 }
 
 void VertexPropertiesPanel::init() {
-	properties.emplace_back(this, "time", 	"Time", 				Vertex::Time);
-	properties.emplace_back(this, "phase", 	"Phase", 				Vertex::Phase);
-	properties.emplace_back(this, "amp", 	"Amplitude", 			Vertex::Amp);
-	properties.emplace_back(this, "red", 	"Red-range value", 		Vertex::Red);
-	properties.emplace_back(this, "blue", 	"Blue-range Value", 	Vertex::Blue);
-	properties.emplace_back(this, "curve", 	"Curve Sharpness", 		Vertex::Curve);
-	ampVsPhaseProperties = std::make_unique<VertexProperties>(this, String(), String(), Vertex::Time);
+    for (int dimension = 0; dimension < Vertex::numElements; ++dimension) {
+        const auto& row = Presentation::row(dimension);
+        properties.emplace_back(this, row.initialName, row.help, dimension);
+    }
+    ampVsPhaseProperties = std::make_unique<VertexProperties>(this, String(), String(), Vertex::Time);
 
-	gainProperties.push_back(ampVsPhaseProperties.get());
+    gainProperties.push_back(ampVsPhaseProperties.get());
 
-	for(int i = 1; i < (int) properties.size(); ++i)
-		gainProperties.push_back(&properties[i]);
+    for (int i = 1; i < (int) properties.size(); ++i) {
+        gainProperties.push_back(&properties[i]);
+    }
 
-	allProperties.push_back(ampVsPhaseProperties.get());
+    allProperties.push_back(ampVsPhaseProperties.get());
 
-	for(auto& prop : properties) {
-		allProperties.push_back(&prop);
-	}
+    for (auto& prop : properties) {
+        allProperties.push_back(&prop);
+    }
 
-	goldfish = getObj(MiscGraphics).getVerdana12();
-	silkscreen = getObj(MiscGraphics).getSilkscreen();
+    goldfish = getObj(MiscGraphics).getVerdana12();
+    silkscreen = getObj(MiscGraphics).getSilkscreen();
 
-	addAndMakeVisible(&sliderArea);
-	addAndMakeVisible(&boxArea);
-	addAndMakeVisible(&gainArea);
+    addAndMakeVisible(&sliderArea);
+    addAndMakeVisible(&boxArea);
+    addAndMakeVisible(&gainArea);
 }
 
 void VertexPropertiesPanel::paint(Graphics& g) {
-	g.fillAll(Colour::greyLevel(0.16));
-
-	Slider& timeSlider 	= *properties[Vertex::Time].slider;
-	Slider& curveSlider	= *properties[Vertex::Curve].slider;
-
-	String titleText	= "vertex params";
-	Font& font 			= *getObj(MiscGraphics).getSilkscreen();
-	int titleTextX		= timeSlider.getBounds().getCentreX() - Util::getStringWidth(font, titleText) / 2;
-	getObj(MiscGraphics).drawShadowedText(g, titleText, 	titleTextX, timeSlider.getY() - 5, font);
-
-	Knob& gainKnob		    = *properties[Vertex::Red].gain;
-	ComboBox& guideCurveBox = *properties[Vertex::Red].guideCurveChanBox;
-
-	Rectangle<float> titleBounds(title.getBounds().expanded(30, 30).translated(0, 20).toFloat());
-
-	g.setColour(Colour::greyLevel(0.55f));
-	g.setFont(font);
-
-	int avpWidth = Util::getStringWidth(font, ampVsPhaseStr);
-
-	g.drawSingleLineText(ampVsPhaseStr,
-	                     curveSlider.getX() + (curveSlider.getWidth() - avpWidth - 5),
-	                     curveSlider.getY() + curveSlider.getHeight() * 3 / 2 + 5);
-
-	bool isSmall 		    = (guideCurveBox.getWidth() < 20);
-	String gainText 	    = isSmall ? "gn" : "gain";
-	String guideCurveTextA  = isSmall ? "GUIDE" : "GUIDE";
-	String guideCurveTextB  = isSmall ? "CV" : "CURVE";
-
-	int guideTextX 		    = timeSlider.getRight() + 1 + (guideCurveBox.getWidth() - Util::getStringWidth(font, guideCurveTextA)) / 2;
-	int gainTextX 		    = guideCurveBox.getRight() + 1 + (gainKnob.getWidth() - Util::getStringWidth(font, gainText)) / 2;
-
-	float alpha = 0.65f;
-	getObj(MiscGraphics).drawShadowedText(g, guideCurveTextA, guideTextX + 14, timeSlider.getY() - 7, font, alpha);
-	getObj(MiscGraphics).drawShadowedText(g, guideCurveTextB, guideTextX, timeSlider.getY() + 4, 	font, alpha);
-	getObj(MiscGraphics).drawShadowedText(g, gainText, 	gainTextX, 	timeSlider.getY() + 4, 	font, alpha);
-
-	Rectangle tSlider(properties[Vertex::Time].slider->getBounds());
-
-	g.setColour(Colours::black);
-	g.drawRect(ampVsPhaseProperties->guideCurveChanBox->getBounds()
-	           .withX(tSlider.getX()).withWidth(tSlider.getWidth()));
+    g.fillAll(Presentation::background());
+    const auto& font = *getObj(MiscGraphics).getSilkscreen();
+    const auto labels = Presentation::labels(presentationLayout, ampVsPhaseStr,
+            [&](const String& text) { return Util::getStringWidth(font, text); });
+    for (const auto* text : { &labels.title, &labels.component, &labels.guideTop, &labels.guideBottom, &labels.gain }) {
+        if (text->shadow) {
+            getObj(MiscGraphics).drawShadowedText(g, text->value, text->baseline.x, text->baseline.y, font, text->brightness);
+        } else {
+            g.setFont(font);
+            g.setColour(text->ink);
+            g.drawSingleLineText(text->value, text->baseline.x, text->baseline.y);
+        }
+    }
+    g.setColour(Colours::black);
+    g.drawRect(presentationLayout.componentOutline);
 }
 
 void VertexPropertiesPanel::resized() {
-	int knobWidth = (getHeight() - 32) / 7;
-	int rightSize = knobWidth * 2 + 4;
-
-	vector<VertexProperties*> displayOrder;
-	displayOrder.push_back(&properties[Vertex::Time] );
-	displayOrder.push_back(&properties[Vertex::Red]	 );
-	displayOrder.push_back(&properties[Vertex::Blue] );
-	displayOrder.push_back(&properties[Vertex::Phase]);
-	displayOrder.push_back(&properties[Vertex::Amp]	 );
-	displayOrder.push_back(&properties[Vertex::Curve]);
-
-	Rectangle<int> bounds = getLocalBounds().reduced(0, 4);
-	bounds.removeFromLeft(4);
-	bounds.removeFromTop(5);
-
-	bounds.removeFromTop(10);
-	Rectangle<int> labelBounds = bounds.removeFromRight(rightSize);
-
-	bounds.removeFromRight(4);
-
-	for (auto props : displayOrder) {
-		props->slider->setBounds(bounds.removeFromTop(knobWidth));
-
-		Rectangle<int> guideCurveBounds = labelBounds.removeFromTop(knobWidth);
-
-		if(props->id != Vertex::Time) {
-			props->guideCurveChanBox->setBounds(guideCurveBounds.removeFromLeft(jmax(24, knobWidth)));
-
-			guideCurveBounds.removeFromLeft(2);
-
-			int size = jmin(guideCurveBounds.getWidth(), guideCurveBounds.getHeight());
-			props->gain->setBounds(Rectangle(guideCurveBounds.getX(), guideCurveBounds.getY(), size, size));
-		}
-
-		bounds.removeFromTop(2);
-		labelBounds.removeFromTop(2);
-	}
-
-	bounds.removeFromTop(knobWidth + 2);
-
-	sliderArea.toBack();
-	sliderArea.setBounds(Rectangle(properties[Vertex::Time].slider->getPosition(),
-	                                    properties[Vertex::Curve].slider->getBounds().getBottomRight()));
-
-	Rectangle<int> guideCurveBounds = labelBounds.removeFromTop(knobWidth);
-	ampVsPhaseProperties->guideCurveChanBox->setBounds(guideCurveBounds.removeFromLeft(jmax(24, knobWidth)));
-
-	guideCurveBounds.removeFromLeft(2);
-	int size = jmin(guideCurveBounds.getWidth(), guideCurveBounds.getHeight());
-	ampVsPhaseProperties->gain->setBounds(Rectangle(guideCurveBounds.getX(), guideCurveBounds.getY(), size, size));
-
-	gainArea.toBack();
-	gainArea.setBounds(Rectangle(properties[Vertex::Red].gain->getPosition(),
-	                                  ampVsPhaseProperties->gain->getBounds().getBottomRight()));
-
-	boxArea.toBack();
-	boxArea.setBounds(Rectangle(properties[Vertex::Red].guideCurveChanBox->getPosition(),
-	                                 ampVsPhaseProperties->guideCurveChanBox->getBounds().getBottomRight()));
-
-	labelBounds.removeFromTop(2);
+    presentationLayout = Presentation::layout(getWidth(), getHeight());
+    for (int dimension = 0; dimension < Vertex::numElements; ++dimension) {
+        properties[static_cast<std::size_t>(dimension)].slider->setBounds(
+                presentationLayout.scalarRects[static_cast<std::size_t>(dimension)]);
+        auto* props = dimension == Vertex::Time ? ampVsPhaseProperties.get()
+                : &properties[static_cast<std::size_t>(dimension)];
+        props->guideCurveChanBox->setBounds(presentationLayout.guideRects[static_cast<std::size_t>(dimension)]);
+        props->gain->setBounds(presentationLayout.gainRects[static_cast<std::size_t>(dimension)]);
+    }
+    sliderArea.toBack();
+    sliderArea.setBounds(presentationLayout.sliderArea);
+    gainArea.toBack();
+    gainArea.setBounds(presentationLayout.gainArea);
+    boxArea.toBack();
+    boxArea.setBounds(presentationLayout.guideArea);
 }
 
 void VertexPropertiesPanel::mouseEnter(const MouseEvent& e) {
@@ -195,91 +126,67 @@ void VertexPropertiesPanel::mouseUp(const MouseEvent& e) {
 }
 
 void VertexPropertiesPanel::sliderValueChanged(Slider* slider) {
-	if(! currentInteractor) {
-		return;
-	}
+    if (currentInteractor == nullptr) {
+        return;
+    }
 
-	Interactor::VertexProps& itrProps = currentInteractor->vertexProps;
+    const auto property = std::find_if(properties.begin(), properties.end(), [slider](const VertexProperties& props) {
+        return props.slider == slider;
+    });
+    if (property == properties.end()) {
+        return;
+    }
 
-	for(int i = 0; i < numSliders; ++i) {
-		if (slider == properties[i].slider) {
-			if (!itrProps.sliderApplicable[i]) {
-				showConsoleMsg("Dimension not applicable in this context");
-				return;
-			}
-		}
-	}
+    const auto prepare = currentInteractor->captureScalarPreparation();
+    const int dimension = property->id;
+    const auto& itrProps = currentInteractor->vertexProps;
+    const VertexPropertyEditing::Context context {
+        currentInteractor->getSelectedMovingVerts(),
+        itrProps.sliderApplicable[dimension] ? currentInteractor->getMesh() : nullptr,
+        currentInteractor->getCollisionDetector(),
+        currentInteractor->vertexLimits[dimension],
+        itrProps.sliderApplicable[dimension]
+    };
+    const auto result = scalarEditing.setValue(dimension, slider->getValue(), context);
+    if (result.status == VertexPropertyEditing::Status::NotApplicable) {
+        showConsoleMsg("Dimension not applicable in this context");
+        return;
+    }
+    if (result.status == VertexPropertyEditing::Status::InvalidValue) {
+        slider->setValue(result.controlValue, dontSendNotification);
+        showConsoleMsg("Could not apply invalid vertex value");
+        return;
+    }
 
-	VertexProperties* props = nullptr;
+    auto effects = VertexPropertyEditing::phaseEffects(VertexPropertyEditing::Phase::Value, false, result.status);
+    if (result.accepted()) {
+        currentInteractor->resizeFinalBoxSelection(true);
+        if (result.refreshSelectedCube) {
+            set<VertCube*> lines;
+            const auto& selected = currentInteractor->getSelected();
+            if (!selected.empty()) {
+                if (auto* line = currentInteractor->getClosestLine(selected.front())) {
+                    lines.insert(line);
+                }
+            }
+            refreshCube(lines);
+        }
+        effects = VertexPropertyEditing::phaseEffects(
+                VertexPropertyEditing::Phase::Value, getSetting(UpdateGfxRealtime) != 0, result.status);
+        if (effects.refresh) {
+            currentInteractor->triggerRefreshUpdate();
+        }
+    } else {
+        slider->setValue(result.controlValue, dontSendNotification);
+        showConsoleMsg("Could not move without overlapping lines");
+    }
 
-	for (auto& prop : properties) {
-		if (prop.slider == slider) {
-			props = &prop;
-			break;
-		}
-	}
-
-	int id = props->id;
-
-	const vector<VertexFrame>& movableVerts = currentInteractor->getSelectedMovingVerts();
-
-	ScopedAlloc<Float32> diffs(movableVerts.size());
-
-	jassert(movableVerts.size() < 10000);
-
-	for(int i = 0; i < movableVerts.size(); ++i) {
-		const VertexFrame& frame = movableVerts[i];
-
-		float& value = frame.vert->values[id];
-		float oldVal = value;
-
-		value += (slider->getValue() - props->previousValue);
-		NumberUtils::constrain<float>(value, currentInteractor->vertexLimits[id]);
-
-		diffs[i] = value - oldVal;
-	}
-
-	currentInteractor->getCollisionDetector().setCurrentSelection(currentInteractor->getMesh(), movableVerts);
-
-	if(currentInteractor->getCollisionDetector().validate()) {
-		props->previousValue = slider->getValue();
-
-		currentInteractor->resizeFinalBoxSelection(true);
-
-		if (slider == properties[Vertex::Time].slider ||
-		    slider == properties[Vertex::Red].slider ||
-		    slider == properties[Vertex::Blue].slider) {
-			set<VertCube*> lines;
-
-			vector<Vertex*>& selected = currentInteractor->getSelected();
-			for (auto it = selected.begin(); it != selected.end(); ++it) {
-				Vertex* vert = *it;
-
-				if (it == selected.begin()) {
-					VertCube* line = currentInteractor->getClosestLine(vert);
-					if(line != nullptr)
-						lines.insert(line);
-				}
-			}
-
-			refreshCube(lines);
-		}
-
-		if(getSetting(UpdateGfxRealtime)) {
-			currentInteractor->triggerRefreshUpdate();
-		}
-	} else {
-		for (int i = 0; i < movableVerts.size(); ++i) {
-			movableVerts[i].vert->values[id] -= diffs[i];
-		}
-
-		props->setValueToCurrent(false);
-		showConsoleMsg("Could not move without overlapping lines");
-	}
-
-	if (itrProps.isEnvelope) {
-		getObj(EnvelopeInter2D).syncEnvPointsImplicit();
-	}
+    if (effects.completeValue && itrProps.isEnvelope) {
+        getObj(EnvelopeInter2D).syncEnvPointsImplicit();
+    }
+    if (effects.prepare && prepare) {
+        prepare();
+    }
 }
 
 void VertexPropertiesPanel::setSelectedAndCaller(Interactor* interactor)
@@ -291,7 +198,8 @@ void VertexPropertiesPanel::setSelectedAndCaller(Interactor* interactor)
 }
 
 void VertexPropertiesPanel::focusGained(Interactor* interactor) {
-	setSelectedAndCaller(interactor);
+    setSelectedAndCaller(interactor);
+    getObj(KeyboardInputHandler).setFocusedInteractor(interactor, true);
 }
 
 void VertexPropertiesPanel::selectionChanged(Mesh*, const vector<VertexFrame>&) {
@@ -311,186 +219,116 @@ void VertexPropertiesPanel::updateComboBoxes() {
 
 	boxes.push_back(ampVsPhaseProperties->guideCurveChanBox);
 
+    const auto choices = Presentation::guideChoices(numGuideCurveLayers);
 	for (auto box : boxes) {
 		box->clear(dontSendNotification);
-		box->addItem(" ", NullGuideCurveId);
-
-		for (int j = 0; j < numGuideCurveLayers; ++j) {
-			box->addItem(String(j + 1), j + 2);
-		}
+        for (const auto& choice : choices) {
+            box->addItem(choice.label, choice.id);
+        }
 	}
 
 	refreshValueBoxesFromSelected();
 }
 
-void VertexPropertiesPanel::updateSliderValues(bool ignoreChangeMessage)
-{
-	if(! currentInteractor) {
-		return;
-	}
+void VertexPropertiesPanel::updateSliderValues(bool ignoreChangeMessage) {
+    if (currentInteractor == nullptr) {
+        return;
+    }
 
-	vector<Vertex*>& selected = currentInteractor->getSelected();
+    const auto& selected = currentInteractor->getSelected();
+    VertexPropertyEditing::Applicability applicable;
+    std::copy_n(currentInteractor->vertexProps.sliderApplicable, Vertex::numElements, applicable.begin());
+    const auto summary = scalarEditing.summarize(
+            selected, applicable, !selected.empty() && currentInteractor->rasterizerWrapsVertices());
+    const auto notification = ignoreChangeMessage ? dontSendNotification : sendNotificationAsync;
 
-	if (selected.empty()) {
-		for (int i = 0; i < numSliders; ++i) {
-			VertexProperties& props = properties[i];
+    if (summary.empty) {
+        for (int dimension = 0; dimension < numSliders; ++dimension) {
+            auto& props = properties[dimension];
+            props.slider->setValue(summary.values[dimension], notification);
+            if (props.guideCurveChanBox != nullptr) {
+                props.guideCurveChanBox->setSelectedId(NullGuideCurveId, dontSendNotification);
+            }
+            if (props.gain != nullptr) {
+                props.gain->setValue(0.5, notification);
+            }
+            if (dimension == Vertex::Amp) {
+                ampVsPhaseProperties->guideCurveChanBox->setSelectedId(NullGuideCurveId, dontSendNotification);
+                ampVsPhaseProperties->gain->setValue(0.5, notification);
+            }
+        }
+        getObj(MorphPanel).setSelectedCube(nullptr, nullptr, CommonEnums::Null, false);
+        return;
+    }
 
-			props.slider->setValue(0., ignoreChangeMessage ? dontSendNotification : sendNotificationAsync);
+    refreshValueBoxesFromSelected();
+    set<VertCube*> lines;
+    if (auto* line = currentInteractor->getClosestLine(summary.firstVertex)) {
+        lines.insert(line);
+    }
+    refreshCube(lines);
 
-			if (props.guideCurveChanBox != nullptr) {
-				props.guideCurveChanBox->setSelectedId(NullGuideCurveId, dontSendNotification);
-			}
+    std::optional<VertexGuideEditing::Gains> closestGains;
+    if (!lines.empty()) {
+        closestGains = VertexGuideEditing::gains(**lines.begin());
+    }
+    const auto guideSummary = guideEditing.summarize(selected, closestGains, currentInteractor->dims.numHidden() > 0);
 
-			if (props.gain) {
-				props.gain->setValue(0.5, ignoreChangeMessage ? dontSendNotification : sendNotificationAsync);
-			}
+    for (auto* props : allProperties) {
+        if (props->slider != nullptr) {
+            props->slider->setValue(summary.values[props->id], notification);
+        }
+        if (props->gain != nullptr) {
+            props->gain->setValue(guideSummary.gains[props->id], notification);
+        }
+    }
 
-			if (i == Vertex::Amp) {
-				ampVsPhaseProperties->guideCurveChanBox->setSelectedId(NullGuideCurveId, dontSendNotification);
-				ampVsPhaseProperties->gain->setValue(
-					0.5, ignoreChangeMessage ? dontSendNotification : sendNotificationAsync);
-			}
-		}
-
-		getObj(MorphPanel).setSelectedCube(nullptr, nullptr, CommonEnums::Null, false);
-		return;
-	}
-
-	refreshValueBoxesFromSelected();
-
-	float invSlctSize = 1 / float(selected.size());
-
-	for(auto& props : properties) {
-		props.previousValue = 0;
-	}
-
-	for(auto& props : gainProperties) {
-		props->previousGain = 0;
-	}
-
-    bool wrapsPhase = currentInteractor->rasterizerWrapsVertices();
-
-	set<VertCube*> lines;
-
-	bool isFirst = true;
-	for(auto& vert : selected) {
-		if (isFirst) {
-			isFirst = false;
-			VertCube* line = currentInteractor->getClosestLine(vert);
-			if(line != nullptr) {
-				lines.insert(line);
-			}
-		}
-
-		// set previous values?
-		for (int i = 0; i < (int) properties.size(); ++i) {
-			int idx = i;
-
-			if (idx == Vertex::Phase && wrapsPhase) {
-				float x = vert->values[idx];
-				if (x > 1) {
-					x -= 1;
-				}
-
-				properties[idx].previousValue += x * invSlctSize;
-			}
-			else
-			{
-				properties[idx].previousValue += vert->values[idx] * invSlctSize;
-			}
-		}
-	}
-
-	refreshCube(lines);
-
-	float invLinesSize = 1 / float(lines.size());
-
-	for(auto& cube : lines) {
-		for(auto& props : gainProperties) {
-			props->previousGain += cube->guideCurveGainAt(props->id) * invLinesSize;
-		}
-	}
-
-	for(auto& props : allProperties) {
-		props->setValueToCurrent(! ignoreChangeMessage);
-		props->setGainValueToCurrent(! ignoreChangeMessage);
-	}
-
-	properties[CurveSldr].slider->name = "curve";
-
-	if (lines.size() == 1) {
-		if (ampVsPhaseProperties->guideCurveChanBox->getSelectedId() != NullGuideCurveId) {
-			properties[CurveSldr].slider->name = "Dfrm gain";
-		}
-	}
+    const bool guideGain = VertexPropertySpec::curveUsesGuideGain(lines.size(),
+            ampVsPhaseProperties->guideCurveChanBox->getSelectedId() == NullGuideCurveId);
+    properties[CurveSldr].slider->name = Presentation::curveCaption(guideGain);
 }
 
-void VertexPropertiesPanel::refreshCube(set<VertCube*>& lines)
-{
-	vector<Vertex*> selected = currentInteractor->getSelected();
+void VertexPropertiesPanel::refreshCube(set<VertCube*>& lines) {
+    const auto feedback = VertexPropertyEditing::selectedCube(currentInteractor->getSelected(), lines);
+    int scratchChannel = CommonEnums::Null;
+    if (feedback.cube != nullptr) {
+        auto* interactor3D = dynamic_cast<Interactor3D*>(currentInteractor);
+        if (interactor3D == nullptr) {
+            interactor3D = dynamic_cast<Interactor3D*>(currentInteractor->getOppositeInteractor());
+        }
+        if (interactor3D != nullptr) {
+            auto* panel3D = dynamic_cast<Panel3D*>(interactor3D->panel.get());
+            scratchChannel = panel3D->getLayerScratchChannel();
+        }
+    }
 
-	int scratchChannel = CommonEnums::Null;
-	if(lines.size() == 1 && selected.size() == 1) {
-		auto* itr3 = dynamic_cast<Interactor3D*>(currentInteractor);
-
-		if (itr3 == nullptr) {
-			Interactor* opposite = currentInteractor->getOppositeInteractor();
-			itr3 = dynamic_cast<Interactor3D*>(opposite);
-		}
-
-		if (itr3 != nullptr) {
-			auto* panel3 = dynamic_cast<Panel3D*>(itr3->panel.get());
-			scratchChannel = panel3->getLayerScratchChannel();
-		}
-
-		Interactor::VertexProps& itrProps = currentInteractor->vertexProps;
-
-		Vertex* selectedVert = *selected.begin();
-		VertCube* selectedLine = *lines.begin();
-
-		getObj(MorphPanel).setSelectedCube(selectedVert, selectedLine,
-		                                    scratchChannel, itrProps.isEnvelope);
-	} else {
-		getObj(MorphPanel).setSelectedCube(nullptr, nullptr, scratchChannel, false);
-	}
+    getObj(MorphPanel).setSelectedCube(feedback.vertex, feedback.cube, scratchChannel,
+                                     feedback.cube != nullptr && currentInteractor->vertexProps.isEnvelope);
 }
 
 void VertexPropertiesPanel::sliderDragEnded(Slider* slider) {
-	if (!currentInteractor) {
-		return;
-	}
-
-	/*
-	if(slider == properties[Vertex::Time].slider ||
-			slider == properties[Vertex::Key].slider ||
-			slider == properties[Vertex::Mod].slider)
-	{
-		set<VertCube*> lines;
-
-		vector<Vertex*>& selected = currentInteractor->getSelected();
-		for(vector<Vertex*>::iterator it = selected.begin(); it != selected.end(); ++it)
-		{
-			Vertex* vert = *it;
-
-			if(vert->ownerA != nullptr)
-				lines.insert(vert->ownerA);
-		}
-
-		refreshCube(lines);
-	}
-	 */
-
-	currentInteractor->triggerRestoreUpdate();
+    if (currentInteractor == nullptr) {
+        return;
+    }
+    const auto prepare = currentInteractor->captureScalarPreparation();
+    const auto effects = VertexPropertyEditing::phaseEffects(VertexPropertyEditing::Phase::End, false);
+    if (effects.restoreDetail) {
+        currentInteractor->triggerRestoreUpdate();
+    }
+    if (effects.prepare && prepare) {
+        prepare();
+    }
 }
 
 void VertexPropertiesPanel::sliderDragStarted(Slider* slider) {
-	if (!currentInteractor) {
-		return;
-	}
-
-	if (getSetting(UpdateGfxRealtime)) {
-		currentInteractor->triggerReduceUpdate();
-	}
+    if (currentInteractor == nullptr) {
+        return;
+    }
+    const auto effects = VertexPropertyEditing::phaseEffects(
+            VertexPropertyEditing::Phase::Down, getSetting(UpdateGfxRealtime) != 0);
+    if (effects.reduceDetail) {
+        currentInteractor->triggerReduceUpdate();
+    }
 }
 
 void VertexPropertiesPanel::drawJustifiedText(Graphics& g, String text, Component* component, int y) {
@@ -574,26 +412,17 @@ void VertexPropertiesPanel::comboBoxChanged(ComboBox* box) {
 		return;
 	}
 
-	int id = box->getSelectedId();
-	int guideIndex = -1;
-
-	if (id == NullGuideCurveId) {
-		// leave as is
-	} else {
-		guideIndex = id - NullGuideCurveId - 1;
-	}
+    const int guideIndex = Presentation::guideChannel(box->getSelectedId());
 
 	info("set guide dim to " << dim << "\n");
 
 	vector<VertCube*> affectedLines;
 	vector<int> previousMappings;
 
-	for(auto& vert : selected) {
-		for(auto& cube : vert->owners) {
-			affectedLines.push_back(cube);
-			previousMappings.push_back(cube->guideCurveAt(dim));
-		}
-	}
+    for (const auto& mapping : VertexGuideEditing::captureMappings(selected, dim)) {
+        affectedLines.push_back(mapping.cube);
+        previousMappings.push_back(mapping.channel);
+    }
 
 	getObj(EditWatcher).addAction(
 			new GuideCurveAssignment(
@@ -605,53 +434,30 @@ void VertexPropertiesPanel::comboBoxChanged(ComboBox* box) {
 	triggerAsyncUpdate();
 }
 
-void VertexPropertiesPanel::gainChanged(Slider* slider, int changeType)
-{
-	if(! currentInteractor)
-		return;
-
-	VertexProperties* props = nullptr;
-	for(auto& gProps : gainProperties) {
-		if(gProps->gain == slider) {
-			props = gProps;
-			break;
-		}
-	}
-
-	if(props == nullptr) {
-		return;
-	}
-
-	int id = props->id;
-	bool guideCurveEnabled = currentInteractor->vertexProps.guideCurveApplicable[id];
-	guideCurveEnabled &= props->guideCurveChanBox->getSelectedId() != NullGuideCurveId;
-
-	if(guideCurveEnabled) {
-		if (changeType == ValueChanged) {
-			vector<Vertex*>& selected = currentInteractor->getSelected();
-
-			for(auto& vert : selected) {
-				VertCube* cube = vert->owners.getFirst();
-
-				if (cube != nullptr) {
-					float& unitValue = cube->guideCurveGainAt(id);
-					unitValue = jlimit<float>(0.f, 1.f, unitValue + (slider->getValue() - props->previousGain));
-				}
-			}
-		}
-	}
-
-	props->previousGain = slider->getValue();
-
-	if(guideCurveEnabled) {
-		switch (changeType) {
-			case ValueChanged: 	currentInteractor->postUpdateMessage(); 	break;
-			case DragStarted:	currentInteractor->triggerReduceUpdate();	break;
-			case DragEnded: 	currentInteractor->triggerRestoreUpdate(); 	break;
-			default:
-				break;
-		}
-	}
+void VertexPropertiesPanel::gainChanged(Slider* slider, int changeType) {
+    if (currentInteractor == nullptr) {
+        return;
+    }
+    const auto property = std::find_if(gainProperties.begin(), gainProperties.end(),
+            [slider](const auto* props) { return props->gain == slider; });
+    if (property == gainProperties.end()) {
+        return;
+    }
+    const auto* props = *property;
+    const auto phase = changeType == ValueChanged ? VertexGuideEditing::Phase::Value
+            : changeType == DragStarted ? VertexGuideEditing::Phase::Down : VertexGuideEditing::Phase::End;
+    const auto owners = changeType == ValueChanged ? VertexGuideEditing::firstOwners(currentInteractor->getSelected())
+            : std::vector<VertCube*>();
+    const auto result = guideEditing.gainEvent(phase, props->id, slider->getValue(),
+            { owners, currentInteractor->vertexProps.guideCurveApplicable[props->id],
+              props->guideCurveChanBox->getSelectedId() == NullGuideCurveId });
+    if (result.effects.updateRaw) {
+        currentInteractor->postUpdateMessage();
+    } else if (result.effects.reduceDetail) {
+        currentInteractor->triggerReduceUpdate();
+    } else if (result.effects.restoreDetail) {
+        currentInteractor->triggerRestoreUpdate();
+    }
 }
 
 juce::Component* VertexPropertiesPanel::getComponent(int which) {
@@ -686,50 +492,16 @@ juce::Component* VertexPropertiesPanel::getComponent(int which) {
 }
 
 void VertexPropertiesPanel::refreshValueBoxesFromSelected() {
-	if(currentInteractor != nullptr && currentInteractor->dims.numHidden() > 0) {
-		vector<Vertex*>& selected = currentInteractor->getSelected();
-
-		bool common[numSliders];
-		int guideLayerIdx[numSliders];
-
-		for (int i = 0; i < numSliders; ++i) {
-			common[i] = true;
-			guideLayerIdx[i] = -1;
-		}
-
-		for(int vertIdx = 0; vertIdx < (int) selected.size(); ++vertIdx) {
-			Vertex* vert = selected[vertIdx];
-			VertCube* a = vert->owners.getFirst();
-
-			if(a == nullptr) {
-				continue;
-			}
-
-			for (int j = 0; j < numSliders; ++j) {
-				if(vertIdx == 0) {
-					guideLayerIdx[j] = a->guideCurveAt(j);
-				} else {
-					common[j] &= (guideLayerIdx[j] == a->guideCurveAt(j));
-				}
-			}
-		}
-
-		String dash(L"\u2013");
-
-		for (int i = 0; i < numSliders; ++i) {
-			common[i] &= guideLayerIdx[i] >= 0;
-
-			VertexProperties* props = nullptr;
-			if (i == 0) {
-				props = ampVsPhaseProperties.get();
-			} else {
-				props = &properties[i];
-			}
-
-			props->guideCurveChanBox->setSelectedId(guideLayerIdx[i] < 0 ? NullGuideCurveId : guideLayerIdx[i] + 1 + NullGuideCurveId,
-			                                  dontSendNotification);
-		}
-	}
+    if (currentInteractor == nullptr || currentInteractor->dims.numHidden() == 0) {
+        return;
+    }
+    const auto facts = VertexPropertySpec::inspectSelection(currentInteractor->getSelected(), true, 0);
+    for (int dimension = 0; dimension < Vertex::numElements; ++dimension) {
+        auto* props = dimension == Vertex::Time ? ampVsPhaseProperties.get()
+                : &properties[static_cast<std::size_t>(dimension)];
+        const int channel = facts.guideChannels[static_cast<std::size_t>(dimension)];
+        props->guideCurveChanBox->setSelectedId(Presentation::guideId(channel), dontSendNotification);
+    }
 }
 
 VertexPropertiesPanel::VertexProperties::~VertexProperties() {
@@ -740,18 +512,15 @@ VertexPropertiesPanel::VertexProperties::~VertexProperties() {
 }
 
 VertexPropertiesPanel::VertexProperties::VertexProperties(
-		VertexPropertiesPanel* panel
-	,	const String& name
-	,	const String& text
-	,	int id) :
-			previousValue(0)
-		,	previousGain(0.5)
-		,	id			(id)
-		,	gain		(nullptr)
-		,	slider		(nullptr)
-		,	messager	(nullptr)
-		,	guideCurveChanBox	(nullptr)
-{
+        VertexPropertiesPanel* panel,
+        const String& name,
+        const String& text,
+        int id) :
+        id                (id)
+    ,   slider            (nullptr)
+    ,   guideCurveChanBox (nullptr)
+    ,   gain              (nullptr)
+    ,   messager          (nullptr) {
 	StringArray names;
 
 	names.add("Time");
@@ -772,7 +541,8 @@ VertexPropertiesPanel::VertexProperties::VertexProperties(
 		panel->addAndMakeVisible(slider = new HSlider(repo, name, text, true));
 
 		slider->addListener(panel);
-		slider->setRange(0, 1);
+		const auto& row = Presentation::row(id);
+		slider->setRange(row.minimum, row.maximum);
 	}
 
 	if (name != "time") {
@@ -783,26 +553,20 @@ VertexPropertiesPanel::VertexProperties::VertexProperties(
 		guideCurveChanBox->setMouseClickGrabsKeyboardFocus(false);
 		guideCurveChanBox->setTextWhenNothingSelected(" ");
 		guideCurveChanBox->setColour(ComboBox::outlineColourId, Colours::black);
-		guideCurveChanBox->getProperties().set("indexedCombo", true);
-		guideCurveChanBox->getProperties().set("compactIndexedCombo", true);
-
-		int srcId, destId;
-		panel->getSourceDestDimensionIds(id, srcId, destId);
-
-		messager = new MouseOverMessager(repo, "Set guide curve for " + names[srcId] + " versus " + names[destId], guideCurveChanBox);
+        const auto& spec = Presentation::guideControl();
+        guideCurveChanBox->getProperties().set("indexedCombo", spec.indexed);
+        guideCurveChanBox->getProperties().set("compactIndexedCombo", spec.compact);
+        messager = new MouseOverMessager(repo, Presentation::guideHelp(id, names), guideCurveChanBox);
 
 		panel->addAndMakeVisible(gain = new Knob(panel->repo));
 
-		using namespace Ops;
-		StringFunction decibel30 = StringFunction(1).mul(2.f).sub(1.f).mul(30.f);
-
-		gain->setRange(0, 1);
+        gain->setRange(spec.minimum, spec.maximum);
+        gain->setDefaultValue(static_cast<float>(spec.reset));
 		gain->addListener(&panel->gainListener);
-        gain->setHint("Guide curve gain");
-		gain->setColour(Colour::greyLevel(0.4f));
-		gain->setStringFunctions(decibel30, decibel30.withPostString(" dB"));
-		gain->setDrawValueText(false);
-
+        gain->setHint(spec.help);
+        gain->setColour(spec.colour);
+        gain->setStringFunctions(Presentation::gainFormat(), Presentation::gainFormat(true));
+        gain->setDrawValueText(spec.drawValueText);
 		if (id == Vertex::Red || id == Vertex::Blue) {
 //			guideCurveChanBox->setEnabled(false);
 //			gain->setEnabled(false);
@@ -810,24 +574,9 @@ VertexPropertiesPanel::VertexProperties::VertexProperties(
 	}
 }
 
-void VertexPropertiesPanel::VertexProperties::setValueToCurrent(bool sendChangeMessage) {
-	if (slider != nullptr) {
-		slider->setValue(previousValue, sendChangeMessage ? sendNotificationAsync : dontSendNotification);
-	}
-}
-
-void VertexPropertiesPanel::VertexProperties::setGainValueToCurrent(bool sendChangeMessage) {
-	if (gain != nullptr) {
-		gain->setValue(previousGain, sendChangeMessage ? sendNotificationAsync : dontSendNotification);
-	}
-}
-
 VertexPropertiesPanel::VertexProperties& VertexPropertiesPanel::VertexProperties::operator=(
 		const VertexProperties& copy)
 {
-	previousGain 	= copy.previousGain;
-	previousValue 	= copy.previousValue;
-
 	slider 			= copy.slider;
 	guideCurveChanBox 	= copy.guideCurveChanBox;
 	gain 			= copy.gain;
@@ -857,14 +606,10 @@ void VertexPropertiesPanel::updateSliderProperties() {
 		}
 
 		int id = props.id;
-		int srcId, destId;
-
-		getSourceDestDimensionIds(id, srcId, destId);
-
 		if (props.messager != nullptr) {
 			props.messager->message =
 					itrProps.guideCurveApplicable[i]
-						? "Set guide curve for " + names[srcId] + " versus " + names[destId]
+						? Presentation::guideHelp(id, names)
 						: String();
 		}
 
@@ -888,12 +633,11 @@ void VertexPropertiesPanel::updateSliderProperties() {
 		ampVsPhaseProperties->guideCurveChanBox->setSelectedId(NullGuideCurveId, dontSendNotification);
 		ampVsPhaseProperties->gain->setValue(0.5, dontSendNotification);
 		ampVsPhaseProperties->messager->message = {};
-		ampVsPhaseStr = "--";
 	} else {
 		ampVsPhaseProperties->messager->message = "Set guide curve for component curve";
 		// names[Vertex::Amp] + " versus " + names[Vertex::Phase];
-		ampVsPhaseStr = "component curve"; // "(" + names[Vertex::Amp] + " versus " + names[Vertex::Phase] + ")";
 	}
+	ampVsPhaseStr = Presentation::componentCaption(itrProps.ampVsPhaseApplicable);
 
 	ampVsPhaseProperties->guideCurveChanBox->setEnabled(itrProps.ampVsPhaseApplicable);
 	ampVsPhaseProperties->gain->setEnabled(itrProps.ampVsPhaseApplicable);
@@ -905,18 +649,4 @@ void VertexPropertiesPanel::handleAsyncUpdate() {
 
 void VertexPropertiesPanel::triggerSliderChange(int dim, float value) {
 	properties[dim].slider->setValue(value);
-}
-
-void VertexPropertiesPanel::getSourceDestDimensionIds(int id, int& srcId, int& destId) {
-	// avp
-	if (id == Vertex::Time) {
-		destId = Vertex::Phase;
-		srcId = Vertex::Amp;
-	} else if (id == Vertex::Red || id == Vertex::Blue) {
-		srcId = Vertex::Phase;
-		destId = id;
-	} else {
-		destId = Vertex::Time;
-		srcId = id;
-	}
 }

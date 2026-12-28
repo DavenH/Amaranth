@@ -1,18 +1,21 @@
 #pragma once
 
+#include <utility>
+#include <vector>
+
 #include <App/SingletonAccessor.h>
-#include <App/AppConstants.h>
 #include <App/SingletonRepo.h>
 #include <Definitions.h>
 #include <UI/Layout/IDynamicSizeComponent.h>
 #include <UI/MiscGraphics.h>
 #include <Util/Util.h>
 
-#include <utility>
-
 #include "HoverSelector.h"
 #include "../../Panels/Console.h"
 #include "../../../App/Directories.h"
+#include "../../../App/MeshPresetCatalog.h"
+#include "../../../App/MeshPresetSaveFile.h"
+#include "../../Presentation/MeshSelectorPresentation.h"
 #include "../../../UI/Widgets/Controls/MeshSelectionClient.h"
 
 using namespace juce;
@@ -28,14 +31,16 @@ class SaveItem :
     ,	public Timer
     , 	public SingletonAccessor {
 public:
-    SaveItem(SingletonRepo* repo, String meshFolder, String extension, MeshSelector<MeshType>* selector) :
-            SingletonAccessor(repo, "SaveItem")
-        ,	meshFolder	(std::move(meshFolder))
-        ,	extension	(std::move(extension))
-        ,	selector	(selector)
-        ,	saveButton	("Save")
-        ,	nameEditor	("Save editor")
-        ,	folderEditor("Folder editor") {
+    SaveItem(SingletonRepo* repo, String meshFolder, String extension, MeshSelector<MeshType>* selector,
+             typename MeshSelectionClient<MeshType>::SaveAction saveAction = {}) :
+            SingletonAccessor (repo, "SaveItem")
+        ,   saveButton        ("Save")
+        ,   nameEditor        ("Save editor")
+        ,   folderEditor      ("Folder editor")
+        ,   selector          (selector)
+        ,   savePath          (getObj(Directories).getUserMeshDir() + meshFolder + File::getSeparatorChar())
+        ,   extension         (std::move(extension))
+        ,   saveAction        (std::move(saveAction)) {
         saveButton.addListener(this);
 
         addAndMakeVisible(&saveButton);
@@ -58,7 +63,6 @@ public:
         folderEditor.setEditable(true);
         folderEditor.setInterceptsMouseClicks(true, false);
 
-        savePath = getObj(Directories).getUserMeshDir() + meshFolder + File::getSeparatorChar();
     }
 
     void paint(Graphics& g) override {
@@ -75,90 +79,62 @@ public:
     }
 
     void resized() override {
-        Rectangle r(getLocalBounds());
-        r.reduce(2, 8);
-        Rectangle<int> r2 = r.removeFromRight(50);
-
-        r2.removeFromTop(8);
-        saveButton.setBounds(r2);
-        r.removeFromRight(4);
-
-        r2 = r.removeFromRight(r.getWidth() / 2);
-        nameBounds = r2.removeFromTop(8);
-        r2.removeFromTop(2);
-        nameEditor.setBounds(r2);
-
-        r.removeFromRight(4);
-        folderBounds = r.removeFromTop(8);
-        r.removeFromTop(2);
-        folderEditor.setBounds(r);
+        const auto frame = MeshSelectorPresentation::saveFrame(getWidth(), getHeight());
+        saveButton.setBounds(frame.saveButton);
+        nameBounds = frame.nameLabel;
+        nameEditor.setBounds(frame.nameEditor);
+        folderBounds = frame.folderLabel;
+        folderEditor.setBounds(frame.folderEditor);
     }
 
     void buttonClicked(Button* button) override {
         jassert(button == &saveButton);
 
-        if(! nameEditor.getText().containsNonWhitespaceChars()) {
-            showImportant("Please enter a name");
+        const auto location = MeshPresetSaveFile::locate(savePath, folderEditor.getText(), nameEditor.getText(), extension);
+        if (!location.hasName) {
+            showImportant(MeshPresetSaveFile::errorMessage(MeshPresetSaveFile::Result::EmptyName));
             return;
         }
-
-        String folderPath = savePath + getCurrentFolder();
-        File folderFile(folderPath);
-
-        if(! folderFile.exists()) {
-            if (folderFile.createDirectory().failed()) {
-                showCritical("Problem creating directory");
+        if (saveAction) {
+            SafePointer<SaveItem<MeshType>> safeThis(this);
+            const auto action = saveAction;
+            const auto result = action(folderEditor.getText(), nameEditor.getText());
+            if (safeThis == nullptr) {
                 return;
             }
-        }
-
-        const String& filename(folderPath + getCurrentFilename());
-        if(! Util::saveXml(File(filename), selector->getCurrentClientMesh(), "MeshPreset")) {
-            showCritical("Problem saving mesh");
+            if (!result) {
+                showCritical(result.error);
+                return;
+            }
+        } else {
+            const auto result = MeshPresetSaveFile::save(location, *selector->getCurrentClientMesh());
+            if (result != MeshPresetSaveFile::Result::Saved) {
+                showCritical(MeshPresetSaveFile::errorMessage(result));
+                if (result == MeshPresetSaveFile::Result::DirectoryFailed) {
+                    return;
+                }
+            }
         }
 
         Util::removeModalParent<CallOutBox>(this);
     }
 
-    String getCurrentFilename() {
-        String editorText = nameEditor.getText();
-
-        if(! editorText.endsWith(String(".") + extension))
-            editorText += String(".") + extension;
-
-        return editorText;
-    }
-
-    String getCurrentFolder() {
-        const String& folderText = folderEditor.getText();
-
-        String folder = folderText.isNotEmpty() ?
-                (folderText.endsWithChar(File::getSeparatorChar()) ?
-                    folderText :
-                    folderText + File::getSeparatorChar()) : String();
-
-        return folder;
-    }
-
     void labelTextChanged(Label* editor) override {
-        const String& currentFolder = getCurrentFolder();
-
+        const auto location = MeshPresetSaveFile::locate(savePath, folderEditor.getText(), nameEditor.getText(), extension);
         stopTimer();
         getObj(Console).write({}, IConsole::DefaultPriority);
 
         overwriteMessage = {};
 
         if (editor == &folderEditor) {
-            if (!File(savePath + currentFolder).exists()) {
+            if (!location.directory.exists()) {
                 startTimer(300);
-                overwriteMessage = "Will create directory " + currentFolder;
+                overwriteMessage = "Will create directory " + location.folder;
             }
         } else if (editor == &nameEditor) {
-            const String& currentFile = getCurrentFilename();
-
-            if (File(savePath + currentFolder + currentFile).existsAsFile()) {
+            if (location.file.existsAsFile()) {
                 startTimer(300);
-                overwriteMessage = "Will overwrite " + currentFolder + currentFile;
+                overwriteMessage = "Will overwrite " + location.folder + location.filename;
             }
         }
     }
@@ -175,14 +151,14 @@ private:
     TextButton saveButton;
     Label nameEditor;
     Label folderEditor;
-    Label folderLabel, nameLabel;
-    Rectangle<int> folderBounds, nameBounds;
+    Rectangle<int> folderBounds;
+    Rectangle<int> nameBounds;
     Ref<MeshSelector<MeshType> > selector;
 
     String overwriteMessage;
     String savePath;
-    String meshFolder;
     String extension;
+    typename MeshSelectionClient<MeshType>::SaveAction saveAction;
 };
 
 template<class MeshType>
@@ -235,162 +211,57 @@ public:
                  bool saveAtTop,
                  bool updateMeshVersions = false,
                  bool meshDoubleApplic = true) :
-            HoverSelector	(repo, 4, 0, horz)
-        ,	itemCount		(1)
-        ,	ignoreMouseExit	(false)
-        ,	meshDoubleApplic(meshDoubleApplic)
-        ,	oldMesh			(nullptr)
-        ,	client			(client)
-        ,	meshFolder		(std::move(meshFolder))
-        ,	fileExtension	(std::move(fileExtension))
-        ,	saveAtTop		(saveAtTop)
-        ,	updateMeshVersion(updateMeshVersions) {
+            HoverSelector     (repo, 4, 0, horz)
+        ,   ignoreMouseExit   (false)
+        ,   saveAtTop         (saveAtTop)
+        ,   updateMeshVersion (updateMeshVersions)
+        ,   meshDoubleApplic  (meshDoubleApplic)
+        ,   meshFolder        (std::move(meshFolder))
+        ,   fileExtension     (std::move(fileExtension))
+        ,   client            (client)
+        ,   oldMesh           (nullptr)
+        ,   catalog           (this->fileExtension, updateMeshVersions) {
         jassert(client != nullptr);
     }
 
     void populateMenu() override {
-        itemCount = 1;
-        oldMesh 	= nullptr;
-
-        String parentPath 		= getObj(Directories).getMeshDir() 	+ meshFolder + File::getSeparatorChar();
-        String parentUserPath 	= getObj(Directories).getUserMeshDir() + meshFolder + File::getSeparatorChar();
-        String repoMeshPath    = getObj(Directories).getRepoMeshDir();
-        String parentRepoPath  = repoMeshPath.isNotEmpty() ?
-                repoMeshPath + meshFolder + File::getSeparatorChar() :
-                String();
-
-        File parentFile 		= File(parentPath);
-        File parentUserFile 	= File(parentUserPath);
-        File parentRepoFile    = File(parentRepoPath);
-
-        Array<File> categories;
-        parentRepoFile.findChildFiles(categories, File::findDirectories, false, "*");
-        parentFile.findChildFiles(categories, File::findDirectories, false, "*");
-        parentUserFile.findChildFiles(categories, File::findDirectories, false, "*");
-
-        StringArray uniqueCategs;
-        for(auto&& categorie : categories) {
-            uniqueCategs.addIfNotAlreadyThere(categorie.getFileName());
+        SafePointer<MeshSelector<MeshType>> safeThis(this);
+        oldMesh = nullptr;
+        destroyMeshes();
+        if (safeThis == nullptr) {
+            return;
         }
-
-        uniqueCategs.sort(true);
-
+        callbacks.clear();
+        catalog.open(meshPresetCatalogRoots(getObj(Directories), meshFolder), fileExtension, updateMeshVersion);
         menu.clear();
-        if(saveAtTop) {
+        if (saveAtTop) {
             addNonSelectionItems(menu, saveAtTop);
         }
-
-        destroyMeshes();
-        callbacks.clear();
-
-        addFilesInDirectory(parentRepoFile, menu);
-        addFilesInDirectory(parentFile, menu);
-        addFilesInDirectory(parentUserFile, menu);
-
-        for (const auto& category : uniqueCategs) {
-            File repoCateg(parentRepoPath + category);
-            File categ(parentPath + category);
-            File userCateg(parentUserPath + category);
-
-            PopupMenu subMenu;
-            bool containsAny = addFilesInDirectory(userCateg, subMenu);
-
-            if(containsAny) {
-                subMenu.addSeparator();
-            }
-
-            containsAny |= addFilesInDirectory(categ, subMenu);
-
-            if(containsAny) {
-                subMenu.addSeparator();
-            }
-
-            containsAny |= addFilesInDirectory(repoCateg, subMenu);
-
-            if(containsAny) {
-                menu.addSubMenu(category, subMenu, true, Image(), false);
-            }
-        }
-
-        if(! saveAtTop) {
+        appendCatalogItems(menu, catalog.items());
+        if (!saveAtTop) {
             addNonSelectionItems(menu, saveAtTop);
         }
     }
 
-    void addNonSelectionItems(PopupMenu& menu, bool atTop)
-    {
-        if(! atTop) {
+    void addNonSelectionItems(PopupMenu& menu, bool atTop) {
+        if (!atTop) {
             menu.addSeparator();
         }
 
-        menu.addItem(MeshSave, "Save as...");
-
-//		bool canCopyMesh = getObj(LayerManager).canPasteTo(client->getLayerType());
-
-        menu.addItem(MeshCopy, 	"Copy",  true, false, Image());
-        menu.addItem(MeshPaste, "Paste", true, false, Image());
-
-        if(meshDoubleApplic) {
-            menu.addItem(MeshDouble, "Double", true, false, Image());
+        const bool paste = client->canPasteMesh(getObj(MeshLibrary));
+        for (const auto& command : MeshSelectorPresentation::commands(meshDoubleApplic, paste)) {
+            menu.addItem(command.id, command.label, command.enabled, false, Image());
         }
 
-        if(atTop) {
+        if (atTop) {
             menu.addSeparator();
         }
     }
 
     bool addFilesInDirectory(const File& child, PopupMenu& subMenu) {
-        if (!child.exists()) {
-            return false;
-        }
-
-        Array<File> results;
-        child.findChildFiles(results, File::findFiles, false, String("*.") + fileExtension);
-
-        if(results.size() == 0) {
-            return false;
-        }
-
-        for (int i = 0; i < results.size(); ++i) {
-            File& file 					= results.getReference(i);
-            std::unique_ptr<InputStream> stream = file.createInputStream();
-
-            jassert(file.existsAsFile() && stream != nullptr);
-
-            GZIPDecompressorInputStream gzipStream(stream.get(), false);
-            XmlDocument xmlDoc(gzipStream.readEntireStreamAsString());
-            std::unique_ptr<XmlElement> meshElem = xmlDoc.getDocumentElement();
-
-            if (meshElem == nullptr) {
-                info("bad mesh\n");
-
-                jassertfalse;
-                continue;
-            }
-
-            auto* mesh = new MeshType(file.getFileNameWithoutExtension() + "Mesh");
-
-            mesh->readXML(meshElem.get());
-
-            if(updateMeshVersion) {
-                mesh->updateToVersion(Constants::MeshFormatVersion);
-            }
-
-            for(auto& cube : mesh->getCubes()) {
-                cube->resetProperties();
-            }
-
-            meshes.add(mesh);
-
-            auto* callback = new SelectorCallback(itemCount, file.getFullPathName(), this);
-            callbacks.add(callback);
-
-            subMenu.addCustomItem(itemCount, *callback, 200, 30, true, nullptr, file.getFileNameWithoutExtension());
-
-            ++itemCount;
-        }
-
-        return true;
+        auto directory = catalog.appendDirectory(child);
+        appendCatalogItems(subMenu, directory.items);
+        return directory.filesFound;
     }
 
     ~MeshSelector() override {
@@ -398,22 +269,25 @@ public:
     }
 
     void destroyMeshes() {
-        for (int i = 0; i < (int) meshes.size(); ++i) {
-            if (meshes[i]) {
-                meshes[i]->destroy();
-                delete meshes[i];
-
-                meshes.set(i, nullptr);
-            }
+        SafePointer<MeshSelector<MeshType>> safeThis(this);
+        client->retirePreview();
+        if (safeThis != nullptr) {
+            catalog.clear();
         }
-
-        meshes.clear();
     }
 
     void itemWasSelected(int itemId) override {
         switch (itemId) {
             case MeshSave: {
-                auto saveItem = std::make_unique<SaveItem<MeshType>>(repo, meshFolder, fileExtension, this);
+                auto saveAction = client->captureSaveAction();
+                if (saveAction) {
+                    SafePointer<MeshSelector<MeshType>> safeThis(this);
+                    saveAction = [safeThis, action = std::move(saveAction)](const String& folder, const String& name) {
+                        return safeThis != nullptr ? action(folder, name)
+                                : MeshPresetSaveFile::Outcome { false, "The selected mesh is no longer available.", {} };
+                    };
+                }
+                auto saveItem = std::make_unique<SaveItem<MeshType>>(repo, meshFolder, fileExtension, this, std::move(saveAction));
                 saveItem->setFolder(client->getDefaultFolder());
                 saveItem->setSize(180, 50);
 
@@ -427,25 +301,17 @@ public:
                 break;
             }
             case MeshCopy: {
-                getObj(MeshLibrary).copyToClipboard(client->getCurrentMesh(), client->getLayerType());
-                break;
+                client->copyMesh(getObj(MeshLibrary));
+                return;
             }
             case MeshPaste: {
-                client->enterClientLock();
-
-                MeshType* mesh = client->getCurrentMesh();
-                getObj(MeshLibrary).pasteFromClipboardTo(mesh, client->getLayerType());
-
-                client->setCurrentMesh(mesh);
-                client->exitClientLock();
-
-                break;
+                client->pasteMesh(getObj(MeshLibrary));
+                return;
             }
 
             case MeshDouble: {
-                client->enterClientLock();
-                client->doubleMesh();
-                client->exitClientLock();
+                client->doubleMeshAndEndPreview(oldMesh);
+                return;
             }
 
             case Cancel: {
@@ -455,39 +321,27 @@ public:
             default: {
                 jassert(itemId > 0);
 
-                if(itemId <= 0) {
+                if (itemId <= 0) {
                     return;
                 }
 
-                const String& filename = callbacks[itemId - 1]->getFilename();
-
-                File file(filename);
-                std::unique_ptr<InputStream> stream = file.createInputStream();
-                GZIPDecompressorInputStream gzipStream(stream.release(), true);
-
-                XmlDocument xmlDoc(gzipStream.readEntireStreamAsString());
-                std::unique_ptr<XmlElement> meshElem = xmlDoc.getDocumentElement();
-
-                auto* mesh = new MeshType(file.getFileNameWithoutExtension() + "Mesh");
-
-                mesh->readXML(meshElem.get());
-
-                if(updateMeshVersion) {
-                    mesh->updateToVersion(Constants::MeshFormatVersion);
+                auto mesh = catalog.readSelection(itemId);
+                if (mesh == nullptr) {
+                    return;
                 }
-
-                for(auto& cube : mesh->getCubes()) {
-                    cube->resetProperties();
+                SafePointer<MeshSelector<MeshType>> safeThis(this);
+                auto selectionClient = client;
+                const bool clientRetiresMesh = client->retiresReplacedMesh();
+                selectionClient->selectMesh(mesh.release());
+                if (safeThis == nullptr) {
+                    return;
                 }
-
-                client->enterClientLock();
-                client->setCurrentMesh(mesh);
-                client->exitClientLock();
 
                 if (oldMesh != nullptr) {
-                    oldMesh->destroy();
-
-                    delete oldMesh;
+                    if (!clientRetiresMesh) {
+                        oldMesh->destroy();
+                        delete oldMesh;
+                    }
                     oldMesh = nullptr;
                 }
 
@@ -501,10 +355,15 @@ public:
     }
 
     void prepareForPopup() override {
+        SafePointer<MeshSelector<MeshType>> safeThis(this);
         populateMenu();
-
+        if (safeThis == nullptr) {
+            return;
+        }
         client->prepareForPopup();
-
+        if (safeThis == nullptr) {
+            return;
+        }
         setOriginalMesh(client->getCurrentMesh());
 
         jassert(oldMesh != nullptr);
@@ -520,14 +379,15 @@ public:
         ignoreMouseExit = false;
         stopTimer(RevertTimer);
 
-        MeshType* mesh = meshes[itemIndex - 1];
-
-        client->previewMesh(mesh);
+        if (auto* mesh = catalog.preview(itemIndex)) {
+            client->previewMesh(mesh);
+        }
     }
 
     void mouseLeftItem(int itemIndex) override {
-        if (!ignoreMouseExit)
+        if (!ignoreMouseExit) {
             startTimer(RevertTimer, 50);
+        }
     }
 
     void timerCallback(int id) override {
@@ -551,7 +411,29 @@ public:
         return Rectangle<int>(juce::Component::getX(), juce::Component::getY(), 25, 25);
     }
 private:
-    int itemCount;
+    void appendCatalogItems(PopupMenu& destination, const std::vector<MeshPresetCatalogItem>& items) {
+        for (const auto& item : items) {
+            switch (item.kind) {
+                case MeshPresetCatalogItem::Kind::Entry: {
+                    const auto* entry = catalog.find(item.id);
+                    auto* callback = new SelectorCallback(item.id, entry->file.getFullPathName(), this);
+                    callbacks.add(callback);
+                    destination.addCustomItem(item.id, *callback, 200, 30, true, nullptr, item.label);
+                    break;
+                }
+                case MeshPresetCatalogItem::Kind::Separator:
+                    destination.addSeparator();
+                    break;
+                case MeshPresetCatalogItem::Kind::Category: {
+                    PopupMenu category;
+                    appendCatalogItems(category, item.children);
+                    destination.addSubMenu(item.label, category, true, Image(), false);
+                    break;
+                }
+            }
+        }
+    }
+
     bool ignoreMouseExit;
     bool saveAtTop;
     bool updateMeshVersion;
@@ -562,8 +444,8 @@ private:
     OwnedArray<SelectorCallback> callbacks;
 
     Ref<MeshSelectionClient<MeshType>> client;
-    Array<MeshType*> meshes;
     MeshType* oldMesh;
+    MeshPresetCatalog<MeshType> catalog;
 
     JUCE_LEAK_DETECTOR(MeshSelector)
 };

@@ -14,7 +14,8 @@ class TrimeshInteractor2D : public Interactor2D {
 public:
     TrimeshInteractor2D(SingletonRepo* repo, const String& name, const Dimensions& dimensions);
 
-    void setMesh(Mesh* meshToEdit) { mesh = meshToEdit; }
+    void setMesh(Mesh* meshToEdit);
+    MeshMembershipTarget captureMeshMembershipTarget() override;
     Mesh* getMesh() override { return mesh; }
     bool doesMeshChangeWarrantGlobalUpdate() override { return false; }
     bool doCreateVertex() override;
@@ -25,7 +26,6 @@ public:
     bool usesShiftLeftBoxSelection() const override { return true; }
     Range<float> getVertexPhaseLimits(Vertex* vertex) override;
     void doExtraMouseMoveAt(Point<int> localPosition) override;
-    void setExtraElements(float x) override;
     bool isCurrentVertexHit(Point<int> mousePosition) override;
     void mouseDown(const MouseEvent& event) override;
     void mouseDrag(const MouseEvent& event) override;

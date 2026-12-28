@@ -17,6 +17,7 @@
 
 
 PluginProcessor::~PluginProcessor() {
+    suspendProcessing(true);
     repo->setPluginProcessor(nullptr);
 }
 

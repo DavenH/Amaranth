@@ -3,6 +3,8 @@
 #include "JuceHeader.h"
 #include <Array/VecOps.h>
 
+#include "MeshOperationDiagnostics.h"
+
 class VertCube;
 
 using namespace juce;
@@ -61,6 +63,11 @@ public:
     Vertex& operator=(const Vertex& other) {
         VecOps::copy(other.values, values, numElements);
         owners = other.owners;
+      #if AMARANTH_ENABLE_MESH_DIAGNOSTICS
+        if (this != &other) {
+            MeshOperationDiagnostics::recordVertexCopy(other.owners.size());
+        }
+      #endif
 
         return *this;
     }
@@ -68,6 +75,9 @@ public:
     Vertex(const Vertex& copy) {
         VecOps::copy(copy.values, values, numElements);
         owners = copy.owners;
+      #if AMARANTH_ENABLE_MESH_DIAGNOSTICS
+        MeshOperationDiagnostics::recordVertexCopy(copy.owners.size());
+      #endif
     }
 
     Vertex operator*(const float factor) {

@@ -1,5 +1,8 @@
 #pragma once
+
+#include <App/MeshLibrary.h>
 #include <Obj/Ref.h>
+
 #include "SelectorPanel.h"
 
 class SingletonRepo;
@@ -12,13 +15,13 @@ public:
 
     ~LayerSelectorPanel() override = default;
 
-    void moveCurrentLayer(bool up);
+    MeshLibrary::LayerMoveResult moveCurrentLayer(bool up);
 
     int getSize() override;
     int getCurrentIndexExternal() override;
     void selectionChanged() override;
     void rowClicked(int row) override;
-    float getWheelStepThreshold() const override { return 0.42f; }
+    float getWheelStepThreshold() const override { return SelectorInput::layerWheelThreshold; }
 
 protected:
     Ref<LayerSelectionClient> client;

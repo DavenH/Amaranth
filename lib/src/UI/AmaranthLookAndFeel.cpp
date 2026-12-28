@@ -6,6 +6,14 @@
 #include <Util/Util.h>
 
 #include "MiscGraphics.h"
+#include "Presentation/ComboBoxPresentation.h"
+#include "Presentation/TickBoxPresentation.h"
+#include "Presentation/CornerResizePresentation.h"
+#include "Presentation/FileBrowserPresentation.h"
+#include "Presentation/PopupMenuPresentation.h"
+#include "Presentation/ScrollbarPresentation.h"
+#include "Presentation/TableHeaderPresentation.h"
+#include "Presentation/TextEditorPresentation.h"
 #include "../App/Settings.h"
 #include "../App/SingletonRepo.h"
 #include "../UI/IConsole.h"
@@ -22,8 +30,9 @@ AmaranthLookAndFeel::AmaranthLookAndFeel(
     Colour textColour(Colour::greyLevel(0.7f));
     Colour darkGrey(Colour::greyLevel(0.13f));
 
-    setColour(CaretComponent::caretColourId, textColour);
-    setColour(FileChooserDialogBox::titleTextColourId, textColour);
+    const auto editor = TextEditorPresentation::defaultColours();
+    setColour(CaretComponent::caretColourId, editor.caret);
+    setColour(FileChooserDialogBox::titleTextColourId, FileBrowserPresentation::headerInk());
     setColour(MidiKeyboardComponent::whiteNoteColourId, Colours::black);
     setColour(ResizableWindow::backgroundColourId, Colours::black);
     setColour(DocumentWindow::textColourId, Colour::greyLevel(0.65f));
@@ -36,7 +45,7 @@ AmaranthLookAndFeel::AmaranthLookAndFeel(
 
     setColour(Label::textColourId, textColour);
 
-    setColour(PopupMenu::backgroundColourId, Colours::transparentBlack);
+    setColour(PopupMenu::backgroundColourId, Colours::black);
     setColour(PopupMenu::textColourId, textColour);
     setColour(PopupMenu::headerTextColourId, Colours::grey);
     setColour(PopupMenu::highlightedBackgroundColourId, Colours::black.withAlpha(0.7f));
@@ -45,11 +54,13 @@ AmaranthLookAndFeel::AmaranthLookAndFeel(
     setColour(AlertWindow::textColourId, textColour);
     setColour(AlertWindow::outlineColourId, Colour::greyLevel(0.3));
 
-    setColour(TextEditor::focusedOutlineColourId, Colours::orange);
-    setColour(TextEditor::textColourId, textColour);
-    setColour(TextEditor::highlightColourId, Colours::grey);
-    setColour(TextEditor::outlineColourId, Colour(130, 150, 180));
-    setColour(TextEditor::backgroundColourId, darkGrey);
+    setColour(TextEditor::focusedOutlineColourId, editor.focusedOutline);
+    setColour(TextEditor::textColourId, editor.text);
+    setColour(TextEditor::highlightColourId, editor.selection);
+    setColour(TextEditor::highlightedTextColourId, editor.selectedText);
+    setColour(TextEditor::outlineColourId, editor.outline);
+    setColour(TextEditor::backgroundColourId, editor.background);
+    setColour(TextEditor::shadowColourId, editor.shadow);
     setColour(TextButton::buttonColourId, Colours::grey);
 
     setColour(ListBox::textColourId, textColour);
@@ -106,53 +117,8 @@ void AmaranthLookAndFeel::drawScrollbar(
         bool isScrollbarVertical,
         int thumbStartPosition,
         int thumbSize, bool /*isMouseOver*/, bool /*isMouseDown*/) {
-    g.fillAll(Colours::black);
-//  g.setColour(Colour::greyLevel(0.07f));
-
-    Path slotPath, thumbPath;
-
-    float x = xi;
-    float y = yi;
-
-    const float slotIndent = 0.f; // jmin(width, height) > 15 ? 1.0f : 0.0f;
-    const float slotIndentx2 = slotIndent * 2.0f;
-    const float thumbIndent = slotIndent; // + 1.0f;
-    float thumbIndentx2 = thumbIndent;
-
-    if (width > 8 && width < height)
-        thumbIndentx2 = thumbIndent + 1;
-
-    float gx1 = 0.0f, gy1 = 0.0f, gx2 = 0.0f, gy2 = 0.0f;
-
-    if (isScrollbarVertical) {
-        slotPath.addRectangle(x + slotIndent, y + slotIndent,
-                              width - slotIndentx2, height - slotIndentx2);
-
-        if (thumbSize > 0) {
-            thumbPath.addRectangle(x + thumbIndent + 0.5f, thumbStartPosition + thumbIndent - 0.5f,
-                                   width - thumbIndentx2, thumbSize - thumbIndentx2 + 1.f);
-        }
-
-        gx1 = (float) x;
-        gx2 = x + width;
-    } else {
-        slotPath.addRectangle(x + slotIndent, y + slotIndent, width - slotIndentx2, height - slotIndentx2);
-
-        if (thumbSize > 0)
-            thumbPath.addRectangle(thumbStartPosition + thumbIndent - 0.5f, y + thumbIndent + 0.5f,
-                                   thumbSize - thumbIndentx2 + 1.f, height - thumbIndentx2);
-        gy1 = (float) y;
-        gy2 = y + height;
-    }
-
-    g.setColour(Colour::greyLevel(0.09f));
-    g.fillPath(slotPath);
-
-    g.setColour(Colour::greyLevel(0.23f));
-    g.fillPath(thumbPath);
-
-    g.setColour(Colours::black);
-    g.strokePath(thumbPath, PathStrokeType(1.f));
+    ScrollbarPresentation::draw(g, ScrollbarPresentation::frame(
+            { xi, yi, width, height }, isScrollbarVertical, thumbStartPosition, thumbSize));
 }
 
 void AmaranthLookAndFeel::drawScrollbarButton(
@@ -205,68 +171,10 @@ void AmaranthLookAndFeel::drawFileBrowserRow(
         const String& fileTimeDescription,
         const bool isDirectory, const bool isItemSelected, const int itemIndex,
         DirectoryContentsDisplayComponent&) {
-    ColourGradient gradient;
-    gradient.isRadial = false;
-    gradient.point1 = Point<float>(0, 0);
-    gradient.point2 = Point<float>(0, height);
-
-    bool isOdd = itemIndex & 1;
-    float selectedLevel = 0.3f;
-    float oddLevel = isDirectory ? 0.25f : 0.15f;
-    float evenLevel = isDirectory ? 0.2f : 0.12f;
-    float middleDiff = isItemSelected ? -0.03f : isOdd ? 0.01f : -0.01f;
-
-    float brightness = isItemSelected ? selectedLevel : isOdd ? oddLevel : evenLevel;
-    float saturation = isDirectory ? 0.5f : 0.f;
-    float hue = 0.1f;
-
-    gradient.addColour(0.0f, Colour::fromHSV(hue, saturation, brightness, 1.f));
-    gradient.addColour(0.5f, Colour::fromHSV(hue, saturation, brightness + middleDiff, 1.f));
-    gradient.addColour(1.0f, Colour::fromHSV(hue, saturation, brightness, 1.f));
-
-    g.setGradientFill(gradient);
-    g.fillAll();
-
-    const int x = 15;
-    g.setColour(Colour::greyLevel(0.65f));
-    g.setFont(height * 0.7f);
-
-    if (width > 450 && !isDirectory) {
-        const int sizeX = roundToInt(width * 0.7f);
-        const int dateX = roundToInt(width * 0.8f);
-
-        MiscGraphics::drawCentredText(g, Rectangle<int>(x, 0, sizeX - x, height), filename,
-                                      Justification::centredLeft);
-//      g.drawFittedText(filename, x, 0, sizeX - x, height, Justification::centredLeft, 1);
-        if (getSingletonRepo() != nullptr) {
-            g.setFont(*getObj(MiscGraphics).getSilkscreen());
-        } else {
-            g.setFont(Font(FontOptions(10)));
-        }
-        g.setColour(Colours::grey);
-
-        if (!isDirectory) {
-            g.drawFittedText(
-                    fileSizeDescription,
-                    sizeX,
-                    0,
-                    dateX - sizeX - 8,
-                    height,
-                    Justification::centredRight,
-                    1);
-
-            g.drawFittedText(
-                    fileTimeDescription,
-                    dateX,
-                    0,
-                    width - 8 - dateX,
-                    height,
-                    Justification::centredRight,
-                    1);
-        }
-    } else {
-        g.drawFittedText(filename, x, 0, width - x, height, Justification::centredLeft, 1);
-    }
+    const auto frame = FileBrowserPresentation::row(width, height, isDirectory, isItemSelected, itemIndex);
+    const auto detailFont = frame.columns && getSingletonRepo() != nullptr
+            ? *getObj(MiscGraphics).getSilkscreen() : Font(FontOptions(10));
+    FileBrowserPresentation::paintRow(g, frame, filename, fileSizeDescription, fileTimeDescription, detailFont);
 }
 
 void AmaranthLookAndFeel::drawButtonBackground(Graphics& g,
@@ -487,12 +395,9 @@ void AmaranthLookAndFeel::positionDocumentWindowButtons(DocumentWindow&,
 Button* AmaranthLookAndFeel::createFileBrowserGoUpButton() {
     auto* goUpButton = new DrawableButton("up", DrawableButton::ImageOnButtonBackground);
 
-    Path arrowPath;
-    arrowPath.addArrow(Line<float>(50.0f, 100.0f, 50.0f, 0.0f), 40.0f, 100.0f, 50.0f);
-
     DrawablePath arrowImage;
-    arrowImage.setFill(Colour::greyLevel(0.64f));
-    arrowImage.setPath(arrowPath);
+    arrowImage.setFill(FileBrowserPresentation::goUpArrowInk());
+    arrowImage.setPath(FileBrowserPresentation::goUpArrow());
 
     goUpButton->setImages(&arrowImage);
 
@@ -516,20 +421,11 @@ void AmaranthLookAndFeel::fillResizableWindowBackground(Graphics& g, int w, int 
 
 
 void AmaranthLookAndFeel::drawTextEditorOutline(Graphics& g, int width, int height, TextEditor& textEditor) {
-    if (textEditor.isEnabled()) {
-
-        const bool focused = textEditor.hasKeyboardFocus(true) && !textEditor.isReadOnly();
-        g.setColour(textEditor.findColour(focused ?
-            TextEditor::focusedOutlineColourId :
-            TextEditor::outlineColourId));
-        g.drawRect(0, 0, width, height);
-        g.setOpacity(1.0f);
-
-        Colour shadowColour(textEditor.findColour(TextEditor::shadowColourId).withMultipliedAlpha(
-            focused ? 0.75f : 1.f));
-
-        drawBevelA(g, width, height, 3, shadowColour);
-    }
+    TextEditorPresentation::paintOutline(g, TextEditorPresentation::outline(width, height,
+            textEditor.isEnabled(), textEditor.hasKeyboardFocus(true), textEditor.isReadOnly(),
+            textEditor.findColour(TextEditor::outlineColourId),
+            textEditor.findColour(TextEditor::focusedOutlineColourId),
+            textEditor.findColour(TextEditor::shadowColourId)));
 }
 
 void AmaranthLookAndFeel::drawLevelMeter(Graphics& g, int width, int height, float level) {
@@ -570,58 +466,22 @@ Font AmaranthLookAndFeel::getMenuBarFont(MenuBarComponent& menuBar, int itemInde
 }
 
 void AmaranthLookAndFeel::drawPopupMenuBackground(Graphics& g, int width, int height) {
-    float alpha = getSetting(LastPopupClickedTransp) ? 0.5f : 1.f;
-
-    const Colour background(Colour::greyLevel(0.1f).withAlpha(alpha));
-    g.fillAll(background);
-
-    g.setColour(Colour::greyLevel(0.06f).withAlpha(alpha));
-    for (int i = 0; i < height; i += 2) {
-        g.drawHorizontalLine(i, 0, width);
-    }
-
-    bool horz = getSetting(LastPopupClickedHorz) == 1;
-
-    int w = horz ? width : 0;
-    int h = horz ? 0 : height;
-
-    g.setGradientFill(ColourGradient(Colours::darkgrey, w, h, Colour::greyLevel(0.08f), 0, 0, false));
-    g.drawRect(0, 0, width, height);
+    PopupMenuPresentation::paintBackground(g, PopupMenuPresentation::background(width, height,
+            getSetting(LastPopupClickedHorz) == 1));
 }
 
 void AmaranthLookAndFeel::drawTableHeaderBackground(Graphics& g, TableHeaderComponent& header) {
-    g.fillAll(Colour::greyLevel(0.08));
+    g.fillAll(TableHeaderPresentation::background());
 }
 
 void AmaranthLookAndFeel::drawTableHeaderColumn(Graphics& g, TableHeaderComponent&, const String& columnName,
                                                 int /*columnId*/,
                                                 int width, int height, bool isMouseOver, bool isMouseDown,
                                                 int columnFlags) {
-    float level = isMouseDown ? 0.3f : isMouseOver ? 0.4f : 0.25f;
-    g.setColour(Colour::fromHSV(0.6f, 0.4f, level, 1.f));
-    g.fillRect(0, 0, width - 1, height - 1);
-
-    int rightOfText = width - 4;
-
-    if ((columnFlags & (TableHeaderComponent::sortedForwards | TableHeaderComponent::sortedBackwards)) != 0) {
-        const float top = height * ((columnFlags & TableHeaderComponent::sortedForwards) != 0 ? 0.4f : (1.0f - 0.4f));
-        const float bottom = height - top;
-        const float w = height * 0.5f;
-        const float x = rightOfText - (w * 1.25f);
-
-        Path sortArrow;
-        sortArrow.addTriangle(x, bottom, x + w * 0.5f, top, x + w, bottom);
-
-        g.setColour(Colour::greyLevel(0.64f));
-        g.fillPath(sortArrow);
-    }
-
-    g.setColour(Colour::greyLevel(0.64f));
-    g.setFont(height * 0.5f + 1);
-
-    const int textX = 4;
-
-    MiscGraphics::drawShadowedText(g, columnName, textX, 3 * height / 4 - 2, g.getCurrentFont(), 0.65f);
+    const bool sorted = (columnFlags & (TableHeaderComponent::sortedForwards | TableHeaderComponent::sortedBackwards)) != 0;
+    const bool ascending = (columnFlags & TableHeaderComponent::sortedForwards) != 0;
+    TableHeaderPresentation::paintColumn(g, TableHeaderPresentation::column(columnName, width, height,
+            isMouseOver, isMouseDown, sorted, ascending));
 }
 
 void AmaranthLookAndFeel::drawPopupMenuItem(Graphics& g,
@@ -631,87 +491,12 @@ void AmaranthLookAndFeel::drawPopupMenuItem(Graphics& g,
                                             const String& text, const String& shortcutKeyText,
                                             const Drawable* image,
                                             const Colour* textColourToUse) {
-    if (isSeparator) {
-        Rectangle r(area.reduced(5, 0));
-        r.removeFromTop(r.getHeight() / 2 - 1);
-
-        g.setColour(Colour(0x33000000));
-        g.fillRect(r.removeFromTop(1));
-
-        g.setColour(Colour(0x66ffffff));
-        g.fillRect(r.removeFromTop(1));
-    } else {
-        Colour textColour(findColour(PopupMenu::textColourId));
-
-        if (textColourToUse != nullptr) {
-            textColour = *textColourToUse;
-        }
-
-        Rectangle r(area.reduced(1, 1));
-
-        if (isHighlighted) {
-            g.setColour(findColour(PopupMenu::highlightedBackgroundColourId));
-            g.fillRect(r);
-
-            g.setColour(findColour(PopupMenu::highlightedTextColourId));
-        } else {
-            g.setColour(textColour);
-        }
-
-        if (!isActive) {
-            g.setOpacity(0.3f);
-        }
-
-        Font font(getPopupMenuFont());
-
-        const float maxFontHeight = area.getHeight() / 1.3f;
-
-        if (font.getHeight() > maxFontHeight)
-            font.setHeight(maxFontHeight);
-
-        g.setFont(font);
-
-//      Rectangle<float> iconArea (r.removeFromLeft ((r.getHeight() * 5) / 4).reduced (3).toFloat());
-        Rectangle<float> iconArea(1, (r.getHeight() - 24) / 2, 24, 24);
-        r.removeFromLeft(r.getHeight() * 5 / 4);
-
-        if (image != nullptr) {
-            image->drawWithin(g, iconArea, RectanglePlacement::centred | RectanglePlacement::doNotResize, 1.0f);
-        } else if (isTicked) {
-            iconArea = iconArea.reduced(2, 5);
-            const Path tick(getTickShape(jmin(iconArea.getWidth(), iconArea.getHeight())));
-
-            g.fillPath(tick, AffineTransform());
-//                  tick.getTransformToScaleToFit(iconArea.getX(), iconArea.getY(), iconArea.getWidth(), iconArea.getHeight(), true));
-        }
-
-        if (hasSubMenu) {
-            const float arrowH = 0.6f * getPopupMenuFont().getAscent();
-
-            const float x = (float) r.removeFromRight((int) arrowH).getX();
-            const float halfH = (float) r.getCentreY();
-
-            Path p;
-            p.addTriangle(x, halfH - arrowH * 0.5f,
-                          x, halfH + arrowH * 0.5f,
-                          x + arrowH * 0.6f, halfH);
-
-            g.fillPath(p);
-        }
-
-        r.removeFromRight(3);
-        MiscGraphics::drawCentredText(g, r, text, Justification::centredLeft);
-
-        if (shortcutKeyText.isNotEmpty()) {
-            Font f2(font);
-            f2.setHeight(f2.getHeight() * 0.75f);
-            f2.setHorizontalScale(0.95f);
-
-            g.setFont(f2);
-            MiscGraphics::drawCentredText(g, r, shortcutKeyText, Justification::centredRight);
-        }
-
-    }
+    const auto textInk = textColourToUse != nullptr ? *textColourToUse : findColour(PopupMenu::textColourId);
+    const auto frame = PopupMenuPresentation::row(area, isSeparator, isActive, isHighlighted,
+            isTicked, hasSubMenu, image != nullptr, getPopupMenuFont(), textInk,
+            findColour(PopupMenu::highlightedBackgroundColourId), findColour(PopupMenu::highlightedTextColourId));
+    const auto tick = frame.ticked ? getTickShape(frame.tickSize) : Path {};
+    PopupMenuPresentation::paintRow(g, frame, text, shortcutKeyText, image, tick);
 }
 
 //==============================================================================
@@ -720,60 +505,19 @@ void AmaranthLookAndFeel::drawComboBox(Graphics& g, int width, int height,
                                        int buttonX, int buttonY,
                                        int buttonW, int buttonH,
                                        ComboBox& box) {
-    g.fillAll(box.findColour(ComboBox::backgroundColourId));
-
-    const float outlineThickness = box.isEnabled() ? (isButtonDown ? 1.2f : 0.5f) : 0.3f;
-
-    g.setColour(Colour::greyLevel(0.5f));
-
-    Path arrow;
-    const bool iconOnly = box.getProperties().contains("iconOnlyCombo");
-    const bool indexedCombo = box.getProperties().contains("indexedCombo");
-    const bool compact = iconOnly || width <= 32;
-    const float arrowWidth = compact ? 5.f : 7.f;
-    const float arrowHeight = compact ? 3.f : 4.f;
-    const float centreX = indexedCombo ? width - 6.f : (compact ? width * 0.5f : width - 8.f);
-    const float centreY = height * 0.5f + 1.f;
-
-    if (indexedCombo) {
-        arrow.addTriangle(centreX - arrowHeight * 0.5f, centreY - arrowWidth * 0.5f,
-                          centreX - arrowHeight * 0.5f, centreY + arrowWidth * 0.5f,
-                          centreX + arrowHeight * 0.5f, centreY);
-    } else {
-        arrow.addTriangle(centreX - arrowWidth * 0.5f, centreY - arrowHeight * 0.5f,
-                          centreX + arrowWidth * 0.5f, centreY - arrowHeight * 0.5f,
-                          centreX, centreY + arrowHeight * 0.5f);
-    }
-
-    g.setOpacity(0.75f);
-    g.fillPath(arrow);
-    g.setOpacity(1.f);
-    g.setColour(box.findColour(ComboBox::outlineColourId));
-    MiscGraphics::drawCorneredRectangle(g, Rectangle<int>(0, 0, width - 1, height - 1));
+    juce::ignoreUnused(isButtonDown, buttonX, buttonY, buttonW, buttonH);
+    const ComboBoxPresentation::Spec spec { box.getProperties().contains("indexedCombo"),
+        box.getProperties().contains("compactIndexedCombo"), box.getProperties().contains("iconOnlyCombo") };
+    ComboBoxPresentation::paint(g, ComboBoxPresentation::frame(width, height, spec),
+            box.findColour(ComboBox::backgroundColourId), box.findColour(ComboBox::outlineColourId));
 }
 
 void AmaranthLookAndFeel::positionComboBoxText(ComboBox& box, Label& label) {
-    if (box.getProperties().contains("indexedCombo")) {
-        int arrowReserve = box.getProperties().contains("compactIndexedCombo") ? 7 : 10;
-        label.setBounds(1, 1, box.getWidth() - arrowReserve, box.getHeight() - 2);
-    } else if (box.getProperties().contains("iconOnlyCombo") || box.getWidth() <= 32) {
-        label.setBounds(0, 2, 0, box.getHeight() - 2);
-    } else if (box.getWidth() < 80) {
-        label.setBounds(1, 1,
-                        box.getWidth() - 14,
-                        box.getHeight() - 2);
-    } else {
-        label.setBounds(1, 1,
-                        box.getWidth() + 3 - box.getHeight(),
-                        box.getHeight() - 2);
-
-    }
-
+    const ComboBoxPresentation::Spec spec { box.getProperties().contains("indexedCombo"),
+        box.getProperties().contains("compactIndexedCombo"), box.getProperties().contains("iconOnlyCombo") };
+    label.setBounds(ComboBoxPresentation::frame(box.getWidth(), box.getHeight(), spec).textBounds);
     Font font = getComboBoxFont(box);
-    if (box.getProperties().contains("compactIndexedCombo")) {
-        font.setHeight(jmin(12.f, font.getHeight()));
-    }
-
+    font.setHeight(ComboBoxPresentation::textFontHeight(ComboBoxPresentation::defaultFontHeight(box.getHeight()), spec));
     label.setFont(font);
 }
 
@@ -887,45 +631,20 @@ void AmaranthLookAndFeel::drawCornerResizer(Graphics& g,
                                             int w, int h,
                                             bool /*isMouseOver*/,
                                             bool /*isMouseDragging*/) {
-    const float lineThickness = jmin(w, h) * 0.075f;
-
-    for (float i = 0.0f; i < 1.0f; i += 0.3f) {
-        g.setColour(Colours::lightgrey);
-
-        g.drawLine(w * i,
-                   h + 1.0f,
-                   w + 1.0f,
-                   h * i,
-                   lineThickness);
-
-        g.setColour(Colours::darkgrey);
-
-        g.drawLine(w * i + lineThickness,
-                   h + 1.0f,
-                   w + 1.0f,
-                   h * i + lineThickness,
-                   lineThickness);
-    }
+    CornerResizePresentation::paint(g, CornerResizePresentation::frame(w, h));
 }
 
 void AmaranthLookAndFeel::drawTickBox(Graphics& g, Component& component,
                                       float x, float y, float w, float h,
                                       bool ticked, bool isEnabled,
                                       bool isMouseOverButton, bool isButtonDown) {
-    const float boxSize = 2 * int((w) * 0.5f) - 5;
-    Rectangle<int> boxRect(x - 1, y, boxSize, boxSize);
-    Rectangle<float> floatRect = boxRect.toFloat().translated(-0.5, 2.5f);
-
-    g.setColour(Colour::greyLevel(0.64f));
-    g.drawRoundedRectangle(floatRect, 2.f, 1.f);
-
+    juce::ignoreUnused(component, isEnabled, isMouseOverButton, isButtonDown);
+    const auto frame = TickBoxPresentation::frame({ x, y, w, h });
+    g.setColour(frame.ink);
+    g.drawRoundedRectangle(frame.outline, frame.radius, frame.thickness);
     if (ticked) {
-        g.fillRect(floatRect.getSmallestIntegerContainer().reduced(2, 2));
+        g.fillRect(frame.fill);
     }
-}
-
-void AmaranthLookAndFeel::drawBevelA(Graphics& g, int width, int height, int border, const Colour& shadowColour) {
-    drawBevel(g, 0, 0, width, height, border, shadowColour, shadowColour, false, true);
 }
 
 void AmaranthLookAndFeel::drawCallOutBoxBackground(CallOutBox& box, Graphics& g,
@@ -934,11 +653,7 @@ void AmaranthLookAndFeel::drawCallOutBoxBackground(CallOutBox& box, Graphics& g,
 }
 
 void AmaranthLookAndFeel::drawCallOutBoxBackground(Graphics& g, const Path& path) {
-    g.setColour(Colour::greyLevel(0.13f).withAlpha(0.8f));
-    g.fillPath(path);
-
-    g.setColour(Colours::grey.withAlpha(0.8f));
-    g.strokePath(path, PathStrokeType(1.0f));
+    PopupMenuPresentation::paintCallout(g, PopupMenuPresentation::callout(path));
 }
 
 void AmaranthLookAndFeel::layoutFileBrowserComponent(FileBrowserComponent& browserComp,
@@ -947,8 +662,18 @@ void AmaranthLookAndFeel::layoutFileBrowserComponent(FileBrowserComponent& brows
                                                      ComboBox* currentPathBox,
                                                      TextEditor* filenameBox,
                                                      Button* goUpButton) {
-    LookAndFeel_V2::layoutFileBrowserComponent(browserComp, fileListComponent, previewComp, currentPathBox, filenameBox,
-                                               goUpButton);
+    auto* list = dynamic_cast<Component*>(fileListComponent);
+    const auto frame = FileBrowserPresentation::frame(browserComp.getWidth(), browserComp.getHeight(),
+            list != nullptr, previewComp != nullptr);
+    if (previewComp != nullptr) {
+        previewComp->setBounds(frame.preview);
+    }
+    currentPathBox->setBounds(frame.path);
+    goUpButton->setBounds(frame.up);
+    if (list != nullptr) {
+        list->setBounds(frame.list);
+    }
+    filenameBox->setBounds(frame.filename);
 }
 
 int AmaranthLookAndFeel::getMenuBarItemWidth(MenuBarComponent& menuBar, int itemIndex, const String& itemText) {
@@ -957,11 +682,5 @@ int AmaranthLookAndFeel::getMenuBarItemWidth(MenuBarComponent& menuBar, int item
 }
 
 Path AmaranthLookAndFeel::getTickShape(float height) {
-    float half = height * 0.5f;
-    float width = half * 0.3f;
-
-    Path path;
-    path.addEllipse(height, height * 0.7, width * 2, width * 2);
-
-    return path;
+    return PopupMenuPresentation::tickShape(height);
 }

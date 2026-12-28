@@ -71,15 +71,19 @@ namespace Rasterization {
 
                 if (hasComponentGuide(cube, context.guideCurveProvider)) {
                     int numVerts = context.guideCurveProvider->getTableDensity(cube->getCompGuideCurve());
-                    int desiredRes = thisRes * (int) ((context.lowResCurves ? 2 : 8) * sqrtf(numVerts) + 0.49f);
-                    float scaleRatio = tableSize / float(desiredRes);
+                    // A constant empty guide still applies, at the minimum supported resolution.
+                    int truncRatio = PreparedGuideCurveTable::maximumResolutionRatio;
+                    if (numVerts > 0) {
+                        int desiredRes = thisRes * (int) ((context.lowResCurves ? 2 : 8) * sqrtf(numVerts) + 0.49f);
+                        float scaleRatio = tableSize / float(desiredRes);
 
-                    if (curves.size() == 6) {
-                        scaleRatio /= 2.f;
+                        if (curves.size() == 6) {
+                            scaleRatio /= 2.f;
+                        }
+
+                        truncRatio = jlimit(
+                                1, PreparedGuideCurveTable::maximumResolutionRatio, int(scaleRatio + 0.5f));
                     }
-
-                    int truncRatio = jlimit(
-                            1, PreparedGuideCurveTable::maximumResolutionRatio, int(scaleRatio + 0.5f));
                     thisCurve.curveRes = tableSize / truncRatio;
                 } else {
                     thisCurve.curveRes = jmin(thisRes, nextRes);

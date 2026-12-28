@@ -31,7 +31,6 @@ void HoverSelector::mouseEnter(const MouseEvent& e) {
 
 void HoverSelector::mouseDown(const MouseEvent& e) {
     getSetting(LastPopupClickedHorz) = horizontal;
-    getSetting(LastPopupClickedTransp) = true;
 
     showPopup();
 }
@@ -133,7 +132,11 @@ void HoverSelector::showPopup() {
 
         jassert(screenArea.getWidth() > 0);
 
+        const SafePointer safeThis(this);
         prepareForPopup();
+        if (safeThis == nullptr) {
+            return;
+        }
 
         auto options = PopupMenu::Options()
             .withTargetScreenArea(screenArea)
@@ -142,7 +145,6 @@ void HoverSelector::showPopup() {
             .withMinimumWidth(getWidth())
             .withStandardItemHeight(24);
 
-        SafePointer safeThis(this);
         menu.showMenuAsync(options, [safeThis](int returnValue) {
             if (safeThis == nullptr) {
                 return;

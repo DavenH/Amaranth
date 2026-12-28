@@ -8,11 +8,13 @@
 #include <App/AutomationInspectable.h>
 #include <App/Doc/Document.h>
 #include <App/Doc/PresetJson.h>
+#include <App/EditWatcher.h>
 #include <App/MeshLibrary.h>
 #include <App/Settings.h>
 #include <Array/ScopedAlloc.h>
 #include <Audio/AudioHub.h>
 #include <Audio/CycleDsp/SpectralStageCapture.h>
+#include <Audio/ModulationService.h>
 #include <Audio/SynthAudioSource.h>
 #include <Curve/Mesh/Mesh.h>
 #include <Curve/Mesh/Vertex.h>
@@ -555,33 +557,6 @@ namespace {
         return PresetJson::toVar(json);
     }
 
-    PopupMenu envelopeConfigMenuForProps(int groupId, const MeshLibrary::EnvProps& props) {
-        PopupMenu menu;
-
-        if (groupId != LayerGroups::GroupVolume) {
-            menu.addItem(EnvelopeInter2D::CfgDynamic, "Dynamic while live", true, props.dynamic);
-        } else {
-            menu.addItem(EnvelopeInter2D::CfgLogarithmic, "Logarithmic", true, props.logarithmic);
-        }
-
-        if (groupId == LayerGroups::GroupScratch) {
-            menu.addItem(EnvelopeInter2D::CfgGlobal, "Globally triggered", true, props.global);
-        }
-
-        menu.addItem(EnvelopeInter2D::CfgSyncTempo, "Sync to host tempo", true, props.tempoSync);
-
-        PopupMenu scaleMenu;
-        scaleMenu.addItem(EnvelopeInter2D::CfgScale1_16x, "1/16x", true, props.scale == -16);
-        scaleMenu.addItem(EnvelopeInter2D::CfgScale1_4x,  "1/4x",  true, props.scale == -4);
-        scaleMenu.addItem(EnvelopeInter2D::CfgScale1_2x,  "1/2x",  true, props.scale == -2);
-        scaleMenu.addItem(EnvelopeInter2D::CfgScale1x,    "1x",    true, props.scale == 1);
-        scaleMenu.addItem(EnvelopeInter2D::CfgScale2x,    "2x",    true, props.scale == 2);
-        scaleMenu.addItem(EnvelopeInter2D::CfgScale4x,    "4x",    true, props.scale == 4);
-        scaleMenu.addItem(EnvelopeInter2D::CfgScale16x,   "16x",   true, props.scale == 16);
-
-        menu.addSubMenu("Duration scale", scaleMenu, true);
-        return menu;
-    }
 
     PopupMenu selectorMenuForPanel(SelectorPanel& selector) {
         PopupMenu menu;
@@ -1005,10 +980,12 @@ namespace {
             { "morphPanel",     "MorphPanel" },
             { "mainPanel",      "MainPanel" },
             { "effects",        "EffectGuiRegistry" },
-            { "modMatrix",      "ModMatrixPanel" },
+            { "modMatrix",      "ModulationService" },
+            { "ModMatrixPanel", "ModulationService" },
             { "envelopes",      "Envelope2D" },
             { "envelopeProps",  "Envelope2D" },
-            { "guideCurves",    "GuideCurvePanel" },
+            { "guideCurves",    "GuideCurveRuntime" },
+            { "GuideCurvePanel", "GuideCurveRuntime" },
             { "oscControls",    "OscControlPanel" },
             { "settings",       "Settings" },
         };
@@ -2883,7 +2860,7 @@ bool CycleAutomation::openPreset(const var& command, String& message, var& data)
         return false;
     }
 
-    bool opened = getObj(Document).open(path);
+    const bool opened = getObj(FileManager).openPreset(file);
 
     auto json = PresetJson::object();
     json->setProperty("path", path);
@@ -3116,9 +3093,9 @@ bool CycleAutomation::listModMatrixMenu(const var& command, String& message, var
     json->setProperty("menu", kind);
     json->setProperty("itemCount", items.size());
     json->setProperty("items", var(items));
-    json->setProperty("inputCount", panel.inputs.size());
-    json->setProperty("outputCount", panel.outputs.size());
-    json->setProperty("mappingCount", panel.mappings.size());
+    json->setProperty("inputCount", panel.getInputs().size());
+    json->setProperty("outputCount", panel.getOutputs().size());
+    json->setProperty("mappingCount", panel.getMappings().size());
     data = PresetJson::toVar(json);
 
     message = "Listed " + String(items.size()) + " modulation matrix " + kind + " menu items";
@@ -3187,9 +3164,9 @@ bool CycleAutomation::invokeModMatrixMenu(const var& command, String& message, v
     drainMessageLoopIfRequested(command);
 
     json->setProperty("waitedForIdle", waitedForIdle);
-    json->setProperty("inputCount", panel.inputs.size());
-    json->setProperty("outputCount", panel.outputs.size());
-    json->setProperty("mappingCount", panel.mappings.size());
+    json->setProperty("inputCount", panel.getInputs().size());
+    json->setProperty("outputCount", panel.getOutputs().size());
+    json->setProperty("mappingCount", panel.getMappings().size());
     data = PresetJson::toVar(json);
 
     message = "Mod matrix " + kind + " menu item invoked: " + item.text;
@@ -3197,13 +3174,12 @@ bool CycleAutomation::invokeModMatrixMenu(const var& command, String& message, v
 }
 
 bool CycleAutomation::listModMatrixDimensionMenu(const var& command, String& message, var& data) {
-    auto& panel = getObj(ModMatrixPanel);
+    auto& service = getObj(ModulationService);
     int inputId = int(PresetJson::property(command, "inputId"));
     int outputId = int(PresetJson::property(command, "outputId"));
-    int mappingIndex = panel.indexOfMapping(inputId, outputId);
-    int oldDim = mappingIndex < 0 ? ModMatrixPanel::NullDim : panel.mappings.getReference(mappingIndex).dim;
-    bool active = oldDim != ModMatrixPanel::YellowDim;
-    active &= !(inputId == ModMatrixPanel::VoiceTime && outputId >= ModMatrixPanel::VolEnvId);
+    int mappingIndex = service.indexOfMapping(inputId, outputId);
+    int oldDim = service.dimensionFor(inputId, outputId);
+    bool active = service.canEditCell(inputId, outputId);
 
     Array<var> items;
     appendModMatrixDimensionItems(items, inputId, outputId, oldDim, active);
@@ -3224,13 +3200,12 @@ bool CycleAutomation::listModMatrixDimensionMenu(const var& command, String& mes
 
 bool CycleAutomation::invokeModMatrixDimensionMenu(const var& command, String& message, var& data) {
     auto& panel = getObj(ModMatrixPanel);
+    auto& service = getObj(ModulationService);
     int inputId = int(PresetJson::property(command, "inputId"));
     int outputId = int(PresetJson::property(command, "outputId"));
     int newDim = modMatrixDimensionForCommand(command);
-    int mappingIndex = panel.indexOfMapping(inputId, outputId);
-    int oldDim = mappingIndex < 0 ? ModMatrixPanel::NullDim : panel.mappings.getReference(mappingIndex).dim;
-    bool active = oldDim != ModMatrixPanel::YellowDim;
-    active &= !(inputId == ModMatrixPanel::VoiceTime && outputId >= ModMatrixPanel::VolEnvId);
+    int oldDim = service.dimensionFor(inputId, outputId);
+    bool active = service.canEditCell(inputId, outputId);
 
     if (!active && !getBool(command, "allowInactive")) {
         message = "Mod matrix dimension menu is inactive for this cell";
@@ -3242,16 +3217,17 @@ bool CycleAutomation::invokeModMatrixDimensionMenu(const var& command, String& m
         return false;
     }
 
-    if (oldDim != newDim) {
-        panel.mappingChanged(mappingIndex, inputId, outputId, oldDim, newDim);
+    if (service.setMapping(inputId, outputId, newDim)) {
+        getObj(EditWatcher).setHaveEditedWithoutUndo(true);
     }
+    panel.refreshPresentation();
 
     auto json = PresetJson::object();
     json->setProperty("inputId", inputId);
     json->setProperty("outputId", outputId);
     json->setProperty("oldDimension", oldDim);
     json->setProperty("newDimension", newDim);
-    json->setProperty("mappingCount", panel.mappings.size());
+    json->setProperty("mappingCount", panel.getMappings().size());
     data = PresetJson::toVar(json);
 
     message = "Mod matrix dimension menu item invoked";
@@ -3268,7 +3244,7 @@ bool CycleAutomation::listEnvelopeConfigMenu(const var& command, String& message
         return false;
     }
 
-    PopupMenu menu = envelopeConfigMenuForProps(groupId, *props);
+    PopupMenu menu = getObj(EnvelopeInter2D).configurationMenu(groupId);
     Array<var> items;
     appendMenuItems(items, menu, "EnvelopeConfig", 0, {});
 
@@ -3297,7 +3273,7 @@ bool CycleAutomation::invokeEnvelopeConfigMenu(const var& command, String& messa
         return false;
     }
 
-    PopupMenu menu = envelopeConfigMenuForProps(groupId, *props);
+    PopupMenu menu = interactor.configurationMenu(groupId);
     PopupMenu::Item item;
     StringArray path = commandMenuPath(command);
     var itemIdVar = PresetJson::property(command, "itemId");

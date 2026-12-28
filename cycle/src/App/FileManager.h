@@ -2,6 +2,7 @@
 
 #include "JuceHeader.h"
 #include <App/SingletonAccessor.h>
+#include "CyclePresetFileCommands.h"
 #include "Dialogs.h"
 
 class PitchedSample;
@@ -12,12 +13,12 @@ public:
 	explicit FileManager(SingletonRepo* repo);
 	void unloadWav(bool);
 	void loadPendingItem();
-	void saveCurrentPreset();
+	CyclePresetFileCommands::Result saveCurrentPreset();
 	bool openCurrentPreset(InputStream* state = nullptr);
 	void openDefaultPreset();
 	File findFactoryPresetFile(const String& presetName) const;
 	void openFactoryPreset(const String& presetName);
-	void openPreset(const File& file);
+	bool openPreset(const File& file);
 	void doPostPresetLoad();
 	void revertCurrentPreset();
 	bool canSaveOverCurrentPreset();
@@ -31,14 +32,15 @@ public:
 	//void launchHelp();
 	//void launchTutorials();
 
-	void setCurrentPresetName(const String& str) { currentPresetName = str;			 }
-	const String& getCurrentPresetName()		 { return currentPresetName; 		 }
+	void setCurrentPresetName(const String& str) { pendingPresetPath = str; }
+	const String& getCurrentPresetName() const;
 	void setOpenDefaultPreset(bool should) 		 { shouldOpenDefaultPreset = should; }
 
 	static void revertCallback(int returnId, SingletonRepo* repo);
 private:
 	bool shouldOpenDefaultPreset;
 
-	String currentPresetName;
+    String restoredProgramPath;
+	String pendingPresetPath;
 	String defaultPresetName;
 };

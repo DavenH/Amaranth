@@ -213,6 +213,7 @@ void EnvRasterizer::renderWaveformOnly(Mesh* mesh, float oscPhase) {
 }
 
 void EnvRasterizer::renderEnvelope(Mesh* mesh, float oscPhase, bool buildWaveform) {
+    const GuideCurveProvider::ScopedAccess access(guideCurveProvider);
     EnvelopeMesh* envelopeMesh = dynamic_cast<EnvelopeMesh*>(mesh);
     jassert(mesh == nullptr || envelopeMesh != nullptr);
 

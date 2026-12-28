@@ -18,7 +18,7 @@ void E3Rasterizer::init() {
 }
 
 int E3Rasterizer::getIncrement() {
-    return getObj(EnvelopeInter3D).isDetailReduced() ? 6 : 1;
+    return EnvelopeSurfaceGraphicSource::increment(getObj(EnvelopeInter3D).isDetailReduced());
 }
 
 void E3Rasterizer::performUpdate(UpdateType updateType) {
@@ -26,28 +26,10 @@ void E3Rasterizer::performUpdate(UpdateType updateType) {
         return;
     }
 
-    int increment = getIncrement();
-    int numPixels = getObj(Waveform3D).getWindowWidthPixels();
-    int gridSize = numPixels / increment;
-
-    if (numPixels <= 0) {
-        ScopedLock sl(arrayLock);
-        columnArray.clear();
-        columns.clear();
-
-        return;
-    }
-
-    int res = getConstant(EnvResolution);
-
-    ResizeParams params(gridSize, &columnArray, &columns, nullptr, nullptr, nullptr, nullptr, nullptr);
-    params.setExtraParams(res, -1, -1, true);
-
-    ScopedLock sl(arrayLock);
-    Mesh* currentMesh = getObj(MeshLibrary).getCurrentMesh(getObj(EnvelopeInter2D).layerType);
-    setMesh(currentMesh);
-    getObj(VisualDsp).resizeArrays(params);
-    int dependentAxis = getSetting(CurrentMorphAxis);
-    setPrimaryViewDimension(dependentAxis);
-    renderSurface(currentMesh, columns, res, dependentAxis, getMorphPosition());
+    const int width = getObj(Waveform3D).getWindowWidthPixels();
+    const ScopedLock lock(arrayLock);
+    auto* mesh = width > 0 ? getObj(MeshLibrary).getCurrentMesh(getObj(EnvelopeInter2D).layerType) : nullptr;
+    EnvelopeSurfaceGraphicSource::prepareGrid(getObj(VisualDsp), *this, grid, mesh,
+            width, getConstant(EnvResolution), getObj(EnvelopeInter3D).isDetailReduced(),
+            getSetting(CurrentMorphAxis), getMorphPosition());
 }

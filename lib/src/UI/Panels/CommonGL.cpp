@@ -6,6 +6,7 @@
 #include "OpenGLBase.h"
 #include "Panel.h"
 #include "ScopedGL.h"
+#include "../Presentation/PointOverlayPresentation.h"
 #include "Texture.h"
 #include "../../Inter/Interactor.h"
 #include "../../Curve/Mesh/Vertex2.h"
@@ -101,12 +102,10 @@ void CommonGL::drawPoints(float pointSize, BufferXY& xy, Buffer<float> c, bool s
 }
 
 float CommonGL::displayDensityScale() const {
-    constexpr float referenceRetinaScale = 2.f;
-    constexpr float minimumRasterScale = 0.65f;
     const float scaleFactor = panel != nullptr
             ? panel->createRenderContext().scaleFactor
-            : referenceRetinaScale;
-    return jlimit(minimumRasterScale, 1.f, scaleFactor / referenceRetinaScale);
+            : 2.f;
+    return PointOverlayPresentation::densityScale(scaleFactor);
 }
 
 void CommonGL::drawLine(float x1, float y1, float x2, float y2, bool scale) {

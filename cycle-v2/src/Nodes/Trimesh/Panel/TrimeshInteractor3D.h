@@ -14,7 +14,8 @@ class TrimeshInteractor3D : public Interactor3D {
 public:
     TrimeshInteractor3D(SingletonRepo* repo, const String& name);
 
-    void setMesh(Mesh* meshToEdit) { mesh = meshToEdit; }
+    void setMesh(Mesh* meshToEdit);
+    MeshMembershipTarget captureMeshMembershipTarget() override;
     Mesh* getMesh() override { return mesh; }
     bool doesMeshChangeWarrantGlobalUpdate() override { return false; }
     bool usesShiftLeftBoxSelection() const override { return true; }

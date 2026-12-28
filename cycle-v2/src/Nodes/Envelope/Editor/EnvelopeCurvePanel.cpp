@@ -115,6 +115,14 @@ public:
         vertexLimits[Vertex::Phase] = Range<float>(0.f, 1.5f);
     }
 
+    ~EnvelopeCurvePanel() override {
+        invalidateMeshMembershipTarget();
+    }
+
+    MeshMembershipTarget captureMeshMembershipTarget() override {
+        return captureCurrentMeshMembershipTarget();
+    }
+
     void init() override {
         Panel2D::init();
         Interactor2D::init();
@@ -133,12 +141,8 @@ public:
     }
 
     void clearInteractionState() override {
-        pendingSelection = nullptr;
-        state.currentVertex = nullptr;
-        state.currentCube = nullptr;
-        state.selectedFrame.clear();
-        getSelected().clear();
-        resetFinalSelection();
+        invalidateMeshMembershipTarget();
+        clearSelectionState();
     }
 
     VertCube* selectedEnvelopeCubeForModel() override {
@@ -166,7 +170,7 @@ public:
         refreshRasterizer();
     }
     void restoreEnvelopeSelection(VertCube* cube) override {
-        clearInteractionState();
+        clearSelectionState();
         if (cube == nullptr) {
             return;
         }
@@ -295,24 +299,8 @@ public:
         doCreateVertex();
     }
 
-    bool locateClosestElement() override {
-        return Interactor2D::locateClosestElement();
-    }
     float getCurveProximityThreshold() const override {
         return 5.f;
-    }
-
-    void setExtraElements(float x) override {
-        ScopedLock lock(vertexLock);
-
-        if (state.currentCube != nullptr) {
-            state.currentVertex = findLinesClosestVertex(
-                    state.currentCube,
-                    state.currentMouse,
-                    envelopeMorphPosition());
-            jassert(state.currentVertex == nullptr
-                    || state.currentVertex->owners.contains(state.currentCube));
-        }
     }
 
     bool addNewCube(float startTime, float x, float y, float curve) override {
@@ -374,6 +362,7 @@ public:
             validateEnvelopeMarkers();
         }
 
+        meshAuxiliaryPrepared(&mesh);
         updateZoomBounds(false);
     }
 
@@ -676,7 +665,21 @@ public:
         Panel2D::repaint();
     }
 
+private:
+    void clearSelectionState() {
+        pendingSelection = nullptr;
+        state.currentVertex = nullptr;
+        state.currentCube = nullptr;
+        state.selectedFrame.clear();
+        getSelected().clear();
+        resetFinalSelection();
+    }
+
 protected:
+    MorphPosition selectionMorphPosition() override {
+        return envelopeMorphPosition();
+    }
+
     MorphPosition envelopeMorphPosition() const {
         MorphPosition position;
         position.time.setValueDirect(controlC);

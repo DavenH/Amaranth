@@ -5,6 +5,11 @@
 
 class SingletonRepo;
 
+namespace IconButtonPresentation {
+    enum class EffectKind;
+    struct Effect;
+}
+
 namespace AppImages {
     enum {
         iconsImg,
@@ -62,11 +67,10 @@ public:
     const MouseCursor& getCursor(int cursor) const;
 
     void addPulloutIcon(Image& image, bool horz = true);
-    void applyMouseoverHighlight(Graphics& g, Image copy, bool mouseOver, bool buttonDown, bool pending);
+    void applyIconButtonEffect(Graphics& g, Image image, const IconButtonPresentation::Effect& effect);
 
     static void drawCorneredRectangle(Graphics& g, const Rectangle<int>& r, int cornerSize = 0);
-    void drawHighlight(Graphics& g, Component* c, int shiftX = 0, int shiftY = 0);
-    void drawHighlight(Graphics& g, const Rectangle<float>& r);
+
     void drawJustifiedText(Graphics& g, const String& text, Component& topLeft, Component& botRight, bool above, Component* parent = 0);
     void drawJustifiedText(Graphics& g, const String& text, const Rectangle<int>& rect, bool above = true, Component* parent = 0);
     void drawPowerSymbol(Graphics& g, Rectangle<int> bounds) const;
@@ -99,6 +103,7 @@ public:
 
 protected:
     void ensureIconsLoaded();
+    GlowEffect& iconButtonGlow(IconButtonPresentation::EffectKind kind);
 
     Font* silkscreen{};
     Font* verdana12{};

@@ -8,18 +8,19 @@
 #include "Texture.h"
 #include "CursorHelper.h"
 #include "../MiscGraphics.h"
+#include "../Presentation/ViewportPresentation.h"
+#include "../Presentation/SelectionOverlayPresentation.h"
+#include "../Presentation/PencilPathPresentation.h"
 #include "../../App/Settings.h"
 #include "../../App/SingletonRepo.h"
 #include "../../Binary/Images.h"
 #include "../../Curve/Curve.h"
 #include "../../Curve/GuideCurveProvider.h"
 #include "../../Curve/Mesh/Intercept.h"
-#include "../../Curve/Mesh/PathRepo.h"
-#include "../../Curve/Rasterization/Policies/Mesh/GuideCurvePolicy.h"
 #include "../../Obj/Color.h"
-#include "../../Obj/ColorPoint.h"
 #include "../../Obj/CurveLine.h"
 #include "../../Inter/Interactor.h"
+#include "../../Inter/Mesh2DSelection.h"
 #include "../../Util/MicroTimer.h"
 #include "../../Util/Util.h"
 
@@ -42,9 +43,9 @@ Panel::Panel(SingletonRepo* repo, const String& name, bool isTransparent) :
     ,   speedApplicable         (true)
 
     ,   numCornersOverlapped    (0)
-    ,   vertPadding             (3)
-    ,   paddingLeft             (3)
-    ,   paddingRight            (3)
+    ,   vertPadding             (ViewportPresentation::defaultPanelPadding)
+    ,   paddingLeft             (ViewportPresentation::defaultPanelPadding)
+    ,   paddingRight            (ViewportPresentation::defaultPanelPadding)
     ,   maxWidth                (0)
     ,   lastFrameTime           (0)
 
@@ -65,8 +66,7 @@ Panel::Panel(SingletonRepo* repo, const String& name, bool isTransparent) :
     ,   xBuffer                 (512)
     ,   yBuffer                 (512)
     ,   cBuffer                 (512)
-    ,   stripRamp               (linestripRes)
-    ,   bgLinesMemory           (2 * maxMajorSize + 2 * maxMinorSize)
+    ,   bgLinesMemory           (2 * maxMajorSize + 2 * maxMinorSize + 1)
 
     ,   interactor              (nullptr)
 
@@ -80,18 +80,15 @@ Panel::Panel(SingletonRepo* repo, const String& name, bool isTransparent) :
     ,   panelName               (name)
     ,   currentNameId           (NameTexture)
     ,   nameCornerPos           (-8, 5) {
-    pointColours[Vertex::Time]  = Color(0.6f,   0.55f,  0.f,    0.9f);
-    pointColours[Vertex::Red]   = Color(0.6f,   0.1f,   0.1f,   0.9f);
-    pointColours[Vertex::Blue]  = Color(0.15f,  0.35f,  0.75f,  1.f);
-    pointColours[Vertex::Phase] = Color(0.9f,   0.9f,   0.9f,   1.f);
-
     panelId        = panelCount++;
     grabImage      = PNGImageFormat::loadFrom(Images::grabtex_png, Images::grabtex_pngSize);
 
     vertMajorLines = bgLinesMemory.place(maxMajorSize);
     horzMajorLines = bgLinesMemory.place(maxMajorSize);
-    vertMinorLines = bgLinesMemory.place(maxMinorSize);
     horzMinorLines = bgLinesMemory.place(maxMinorSize);
+
+    // Put the extra inclusive endpoint last: avoid overlap without shifting SIMD ramp alignment.
+    vertMinorLines = bgLinesMemory.place(maxMinorSize + 1);
 }
 
 namespace {
@@ -265,8 +262,8 @@ void Panel::render() {
     }
 
     const bool drawEditingOverlays = !hasExplicitHostContext || hostContext.editingOverlaysVisible;
-    const bool drawVerts = drawEditingOverlays
-            && (!getSetting(ViewVertsOnlyOnHover) || mouseFlag(MouseOver));
+    const bool drawVerts = drawEditingOverlays && PointOverlayPresentation::visible(
+            getSetting(ViewVertsOnlyOnHover), mouseFlag(MouseOver));
 
     if (shouldDrawPanelPass("pre-draw")) {
         preDraw();
@@ -357,14 +354,7 @@ void Panel::render(const PanelHostContext& context) {
 }
 
 void Panel::constrainZoom() {
-    ZoomRect& rect = zoomPanel->rect;
-    // zoomPanel->validateRect("Panel::constrainZoom-before", false);
-    NumberUtils::constrain<float>(rect.w, 0.001f, rect.xMaximum - rect.xMinimum);
-    NumberUtils::constrain<float>(rect.h, 0.005f, rect.yMaximum - rect.yMinimum);
-    NumberUtils::constrain<float>(rect.x, rect.xMinimum, rect.xMaximum - rect.w);
-    NumberUtils::constrain<float>(rect.y, rect.yMinimum, rect.yMaximum - rect.h);
-
-    // zoomPanel->validateRect("Panel::constrainZoom-after");
+    ViewportGeometry::constrainZoom(zoomPanel->rect);
 }
 
 void Panel::paintBackgroundGrid(juce::Graphics& graphics, float minorLevel, float majorLevel) const {
@@ -429,89 +419,13 @@ void Panel::updateNameTexturePos() {
 void Panel::updateBackground(bool onlyVerticalBackground) {
     ScopedLock sl(renderLock);
 
-    int w = getWidth();
-    int h = getHeight();
-
-    int minorLineOrder = 64;
-    int majorLineOrder = 8;
-
-    ZoomRect& rect = zoomPanel->rect;
-
-    float zoomLeft  = rect.x - bgPaddingLeft;
-    float zoomRight = rect.x + rect.w - bgPaddingRight; //xMaximum;
-
-    Vertex2 fineInc, crsInc;
-    float xScale = rect.xMaximum - bgPaddingLeft - bgPaddingRight;
-    float yScale = rect.yMaximum - bgPaddingTop - bgPaddingBttm;
-
-    if (backgroundTimeRelevant) {
-        float timeInc   = 1.f / NumberUtils::nextPower2(roundToInt(16 / rect.w));
-        crsInc.x        = 4 * timeInc;
-        fineInc.x       = timeInc;
-    } else {
-        fineInc.x       = xScale / float(minorLineOrder);
-        crsInc.x        = xScale / float(majorLineOrder);
-    }
-
-    // fine
-    {
-        int startIdx    = jmax(0, (int) ceilf(zoomLeft / fineInc.x));
-        int endIdx      = ceilf(zoomRight / fineInc.x);
-        float offset    = bgPaddingLeft + startIdx * fineInc.x;
-        int maxSize     = jmin(int(maxMinorSize), (int) ceilf(xScale / fineInc.x));
-        int numLines    = jmax(0, jmin(maxSize, endIdx - startIdx) + 1);
-        // DBG(String::formatted("Panel::%s num vert minor lines=%d", name.toUTF8(), numLines));
-
-        vertMinorLines.resize(numLines);
-        if (numLines > 0) {
-            vertMinorLines.ramp(offset, fineInc.x);
-        }
-    }
-
-    // coarse
-    {
-        int startIdx    = jmax(0, (int) ceilf(zoomLeft / crsInc.x));
-        int endIdx      = ceilf(zoomRight / crsInc.x);
-        float offset    = bgPaddingLeft + startIdx * crsInc.x;
-        int maxSize     = jmin(int(maxMajorSize), (int) ceilf(xScale / crsInc.x));
-        int numLines    = jmax(0, jmin(maxSize, endIdx - startIdx));
-
-        vertMajorLines.resize(numLines);
-        if (numLines > 0) {
-            vertMajorLines.ramp(offset, crsInc.x);
-        }
-    }
-
-    float ratio = float(w * 0.8) / float(jmax(1, h));
-    int reductRatio = jmax(1, roundToInt(ratio));
-
-    if (!onlyVerticalBackground) {
-        {
-            int numLines = int(minorLineOrder / reductRatio);
-            numLines     = jlimit(2, (int)maxMinorSize, NumberUtils::nextPower2(numLines));
-            fineInc.y    = yScale / numLines;
-
-            horzMinorLines.resize(numLines);
-            if (numLines > 0) {
-                horzMinorLines.ramp(bgPaddingBttm + fineInc.y, fineInc.y);
-            }
-        }
-
-        {
-            int numLines = int(majorLineOrder / reductRatio);
-            numLines     = jlimit(2, (int)maxMajorSize, NumberUtils::nextPower2(numLines));
-            crsInc.y     = yScale / numLines;
-
-            horzMajorLines.resize(numLines - 1);
-            if (numLines > 1) {
-                horzMajorLines.ramp(bgPaddingBttm + crsInc.y, crsInc.y);
-            }
-        }
-    } else {
-        // nb: not nullify; want to keep pointer
-        horzMinorLines.resize(0);
-        horzMajorLines.resize(0);
-    }
+    const ViewportGeometry::GridSpec spec {
+        bgPaddingLeft, bgPaddingRight, bgPaddingTop, bgPaddingBttm, backgroundTimeRelevant
+    };
+    ViewportGeometry::updateGrid(
+            getViewportBounds(), zoomPanel->rect, spec,
+            { vertMajorLines, vertMinorLines, horzMajorLines, horzMinorLines },
+            onlyVerticalBackground);
 
     pendingScaleUpdate = true;
     dirtyState.mark(PanelDirtyState::Flag::StaticVisual);
@@ -523,23 +437,15 @@ void Panel::applyScale(BufferXY& buff) {
 }
 
 void Panel::applyScaleX(Buffer<Float32> array) {
-    float sumX = -zoomPanel->rect.x;
-    float multX = (getWidth() - paddingLeft - paddingRight) / zoomPanel->rect.w;
-
-    array.add(sumX).mul(multX).add(paddingLeft);
+    ViewportGeometry::scaleX(array, getViewportBounds(), zoomPanel->rect);
 }
 
 void Panel::applyScaleY(Buffer<Float32> array) {
-    float multY = (getHeight() - 2 * vertPadding) / zoomPanel->rect.h;
-    float sumY = 1 - zoomPanel->rect.y;
-
-    array.mul(-1).add(sumY).mul(multY).add(vertPadding);
+    ViewportGeometry::scaleY(array, getViewportBounds(), zoomPanel->rect);
 }
 
 void Panel::applyNoZoomScaleX(Buffer<Float32> array) {
-    float multX = (getWidth() - (paddingLeft + paddingRight));
-
-    array.mul(multX).add(paddingLeft);
+    ViewportGeometry::scaleXNoZoom(array, getViewportBounds());
 }
 
 void Panel::drawViewableVerts() {
@@ -547,82 +453,30 @@ void Panel::drawViewableVerts() {
         return;
     }
 
-    int size = 0;
-
-    // verts within our view cube
     {
         ScopedLock sl(interactor->getLock());
-        const vector<DepthVert>& verts = interactor->depthVerts;
-
-        size = verts.size();
-        prepareAndCopy(verts);
+        PointOverlayPresentation::copyViewable(pointPositions, interactor->depthVerts);
     }
-
-    applyScale(xy);
-
-    PanelRenderer* renderer = getRenderer(this);
-    jassert(renderer != nullptr);
-    renderer->setCurrentColour(0, 0, 0);
-    renderer->drawPoints(vertexBlackRadius, xy, false);
-    renderer->setCurrentColour(1, 1, 1);
-    renderer->drawPoints(vertexWhiteRadius, xy, false);
+    auto points = pointPositions.buffers();
+    drawOutlinedPoints(points);
 }
 
 void Panel::highlightSelectedVerts() {
-    int size = 0;
     {
         ScopedLock sl(interactor->getLock());
-
-        vector<Vertex*>& selected = interactor->getSelected();
-        const vector<VertexFrame>& moving = interactor->getSelectedMovingVerts();
-
-        if (selected.empty() && moving.empty()) {
-            return;
-        }
-
-        const bool wrapsVerts = interactor->rasterizerWrapsVertices();
-
-        const int selectedCount = moving.empty() ? (int) selected.size() : (int) moving.size();
-        for (int i = 0; i < selectedCount; ++i) {
-            const Vertex& vertex = moving.empty()
-                    ? *selected[(size_t) i]
-                    : *moving[(size_t) i].vert;
-            size += shouldDrawSelectedVertex(vertex) ? 1 : 0;
-        }
-        if (size == 0) {
-            return;
-        }
-        prepareBuffers(size);
-
-        int visibleIndex = 0;
-        for (int i = 0; i < selectedCount; ++i) {
-            Vertex& vert = moving.empty()
-                    ? *selected[(size_t) i]
-                    : *moving[(size_t) i].vert;
-            if (!shouldDrawSelectedVertex(vert)) {
-                continue;
-            }
-            float vals[] = {vert.values[interactor->dims.x], vert.values[interactor->dims.y]};
-            int dimArr[] = {interactor->dims.x, interactor->dims.y};
-
-            if (wrapsVerts) {
-                for (int j = 0; j < numElementsInArray(vals); ++j) {
-                    if (vals[j] > 1 && dimArr[j] == Vertex::Phase) {
-                        vals[j] -= 1;
-                    }
-                }
-            }
-
-            xBuffer[visibleIndex] = vals[0];
-            yBuffer[visibleIndex] = vals[1];
-            ++visibleIndex;
-        }
+        PointOverlayPresentation::copySelected(
+                pointPositions, interactor->getSelected(), interactor->getSelectedMovingVerts(),
+                interactor->dims, interactor->rasterizerWrapsVertices(),
+                [this](const Vertex& vertex) { return shouldDrawSelectedVertex(vertex); });
     }
-
+    if (pointPositions.empty()) {
+        return;
+    }
+    auto points = pointPositions.buffers();
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
-    renderer->setCurrentColour(0.8f, 0.0f, 0.55f);
-    renderer->drawPoints(vertexSelectedRadius, xy, true);
+    renderer->setCurrentColour(PointOverlayPresentation::Style().selected);
+    renderer->drawPoints(vertexSelectedRadius, points, true);
 }
 
 void Panel::handlePendingUpdates() {
@@ -674,58 +528,29 @@ void Panel::drawInterceptsAndHighlightClosest() {
     auto snapshot = interactor->rasterizerSnapshot();
     const vector<Intercept>& intercepts = snapshot.intercepts();
 
-    int size = 0;
-    if(intercepts.empty() && interactor->depthVerts.empty()) {
+    if (intercepts.empty() && interactor->depthVerts.empty()) {
         return;
     }
 
     // it's a bigger circle, so do it first
-    highlightCurrentIntercept(); {
-        size = intercepts.size();
-
-        //  && getSetting(DrawWave) == false
-        if (interactor->dims.numHidden() > 0) {
-            prepareBuffers(size);
-
-            int numGood = 0;
-            for (auto& icpt: intercepts) {
-                if (icpt.cube != nullptr) {
-                    xBuffer[numGood] = icpt.x;
-                    yBuffer[numGood] = icpt.y;
-
-                    ++numGood;
-                }
-            }
-
-            size = numGood;
-        } else {
-            prepareAndCopy<Intercept>(intercepts);
-        }
-    }
-
-    drawScaledInterceptPoints(size);
+    highlightCurrentIntercept();
+    PointOverlayPresentation::copyIntercepts(pointPositions, intercepts, interactor->dims.numHidden() > 0);
+    auto points = pointPositions.buffers();
+    drawOutlinedPoints(points);
 }
 
 void Panel::updateVertexSizes() {
-    vertexWhiteRadius     = 2.f;
-    vertexSelectedRadius  = 3.f;
-    vertexBlackRadius     = 5.f;
-    vertexHighlightRadius = 7.f;
+    const auto sizes = PointOverlayPresentation::sizes(getSetting(PointSizeScale), interceptPointScale);
+    vertexWhiteRadius = sizes.white;
+    vertexSelectedRadius = sizes.selected;
+    vertexBlackRadius = sizes.black;
+    vertexHighlightRadius = sizes.highlight;
+}
 
-    int scaleSize = getSetting(PointSizeScale);
-    while (scaleSize >= ScaleSizes::ScaleMed) {
-        vertexWhiteRadius       += 2.f;
-        vertexSelectedRadius    += 2.f;
-        vertexBlackRadius       += 3.f;
-        vertexHighlightRadius   += 4.f;
-
-        scaleSize /= 2;
-    }
-
-    vertexWhiteRadius *= interceptPointScale;
-    vertexSelectedRadius *= interceptPointScale;
-    vertexBlackRadius *= interceptPointScale;
-    vertexHighlightRadius *= interceptPointScale;
+void Panel::vertexSizeChanged() {
+    updateVertexSizes();
+    triggerPendingScaleUpdate();
+    triggerPendingDeformUpdate();
 }
 
 void Panel::setInterceptPointScale(float scale) {
@@ -734,19 +559,22 @@ void Panel::setInterceptPointScale(float scale) {
 }
 
 void Panel::drawScaledInterceptPoints(int size) {
-    applyScale(xy);
+    drawOutlinedPoints(xy);
+}
 
+void Panel::drawOutlinedPoints(BufferXY& points) {
+    applyScale(points);
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
-    renderer->setCurrentColour(0, 0, 0, 1);
-    renderer->drawPoints(vertexBlackRadius, xy, false);
-    renderer->setCurrentColour(1, 1, 1, 1);
-    renderer->drawPoints(vertexWhiteRadius, xy, false);
+    const PointOverlayPresentation::Style style;
+    renderer->setCurrentColour(style.black);
+    renderer->drawPoints(vertexBlackRadius, points, false);
+    renderer->setCurrentColour(style.white);
+    renderer->drawPoints(vertexWhiteRadius, points, false);
 }
 
 void Panel::drawPencilPath() {
     Vertex2 last;
-    int size = 0;
 
     {
         ScopedLock sl(interactor->getLock());
@@ -757,48 +585,32 @@ void Panel::drawPencilPath() {
         }
 
         last = interactor->pencilPath.back();
-        size = path.size();
         prepareAndCopy(path);
     }
 
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
-    renderer->setCurrentColour(0.5f, 0.6f, 1.f);
-    renderer->drawLine(last.x, last.y, interactor->state.currentMouse.x, interactor->state.currentMouse.y, true);
+    const auto tail = PencilPathPresentation::tail(last, interactor->state.currentMouse);
+    renderer->setCurrentColour(tail.colour);
+    renderer->drawLine(tail.x1, tail.y1, tail.x2, tail.y2, true);
     renderer->enableSmoothing();
-    renderer->setCurrentColour(1.0f, 0.71f, 0.1f);
+    renderer->setCurrentColour(PencilPathPresentation::Style().body);
     renderer->drawLineStrip(xy, true);
 }
 
 void Panel::drawOutline() {
-    auto right = (float) getWidth();
-    auto low = (float) getHeight();
-
-    float y1 = synz(0);
-    float y2 = synz(1);
-    float x1 = sxnz(0);
-    float x2 = sxnz(1);
-
+    const auto recipe = ViewportPresentation::outline(getViewportBounds());
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
-    renderer->setCurrentColour(0.1f, 0.1f, 0.1f);
-    if (vertPadding != 0) {
-        renderer->fillRect(0, 0, right, y2, false);
-        renderer->fillRect(0, y1, right, low, false);
+    renderer->setCurrentColour(recipe.maskColour);
+    for (const auto& mask : recipe.masks) {
+        renderer->fillRect(mask.x1, mask.y1, mask.x2, mask.y2, false);
     }
-
-    if (paddingLeft != 0) {
-        renderer->fillRect(0, y1, x1, y2, false);
-    }
-
-    if (paddingRight != 0) {
-        renderer->fillRect(x2, y1, right, y2, false);
-    }
-
-    if (paddingRight + paddingLeft + vertPadding > 0) {
+    if (recipe.border) {
+        const auto& border = *recipe.border;
         renderer->disableSmoothing();
-        renderer->setCurrentColour(0.2f, 0.2f, 0.2f);
-        renderer->drawRect(x1, y1, x2, y2, true);
+        renderer->setCurrentColour(border.colour);
+        renderer->drawRect(border.x1, border.y1, border.x2, border.y2, true);
         renderer->enableSmoothing();
     }
 }
@@ -813,22 +625,16 @@ void Panel::drawSelectionRectangle() {
     if (interactor == nullptr) {
         return;
     }
-
-    Rectangle<float> selection = interactor->selection.toFloat();
-
-    float lx = selection.getX();
-    float rx = selection.getRight();
-    float ty = selection.getY();
-    float by = selection.getBottom();
-
+    const auto recipe = SelectionOverlayPresentation::marquee(interactor->selection.toFloat());
+    const auto& fill = recipe.fill;
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
-    renderer->setCurrentColour(1.0f, 0.7f, 0.15f, 0.23f);
-    renderer->fillRect(lx, ty, rx, by, false);
+    renderer->setCurrentColour(fill.colour);
+    renderer->fillRect(fill.x1, fill.y1, fill.x2, fill.y2, false);
     renderer->disableSmoothing();
-    renderer->setCurrentLineWidth(1.f);
-    renderer->setCurrentColour(1.0f, 0.7f, 0.15f, 0.45f);
-    renderer->drawRect(lx, ty, rx, by, false);
+    renderer->setCurrentLineWidth(recipe.lineWidth);
+    renderer->setCurrentColour(recipe.outline);
+    renderer->drawRect(fill.x1, fill.y1, fill.x2, fill.y2, false);
     renderer->enableSmoothing();
 }
 
@@ -864,10 +670,7 @@ bool Panel::paintSharedCanvasDebugOverlay(juce::Graphics& g, const juce::Rectang
 }
 
 void Panel::applyNoZoomScaleY(Buffer<float> array) {
-    float multY = (getHeight() - 2.f * (float) vertPadding);
-    float sumY = 1.f;
-
-    array.mul(-1.f).add(sumY).mul(multY).add(vertPadding);
+    ViewportGeometry::scaleYNoZoom(array, getViewportBounds());
 }
 
 void Panel::bakeTexturesNextRepaint() {
@@ -933,245 +736,14 @@ void Panel::setCursor() {
     setPanelMouseCursor(CursorHelper::getCursor(repo, interactor));
 }
 
-bool Panel::createLinePath(const Vertex2& first, const Vertex2& second, VertCube* cube, int pointDim, bool haveSpeed) {
-    if (cube == nullptr || ! (guideCurveApplicable || speedApplicable)) {
-        return false;
-    }
-
-    int ampChan       = cube->guideCurveAt(Vertex::Amp);
-
-    bool isTime = pointDim == Vertex::Time;
-
-    int phaseDim            = getLinePathPhaseGuideDimension(pointDim);
-    int phaseSrcDim         = isTime ? Vertex::Time : phaseDim;
-    int phaseChan           = getLinePathPhaseGuideChannel(*cube, pointDim);
-    bool adjustSpeed        = haveSpeed && speedApplicable && isTime;
-    bool adjustPhase        = phaseSrcDim == pointDim && phaseChan >= 0;
-    bool adjustAmp          = ampChan >= 0 && (isTime || pointDim == Vertex::Amp);
-    bool anyDfrmAdjustments = (adjustPhase || adjustAmp) && guideCurveApplicable;
-    const Dimensions& dims  = interactor->dims;
-
-    if(! anyDfrmAdjustments && !hasHiddenMorphGuide(*cube, pointDim)
-            && (! adjustSpeed || dims.x == Vertex::Phase)) {
-        return false;
-    }
-
-    prepareBuffers(linestripRes, linestripRes);
-
-    float redOffset  = 0;
-    float blueOffset = 0;
-    int scratchChan  = getLayerScratchChannel();
-    float invSize    = 1 / float(linestripRes - 0.5);
-    float phaseGain  = cube->guideCurveAbsGain(phaseDim);
-    float ampGain    = cube->guideCurveAbsGain(Vertex::Amp);
-
-    bool exHasPhase = adjustPhase && dims.x == Vertex::Phase;
-    bool whyHasAmp  = adjustAmp && dims.y == Vertex::Amp;
-
-    std::unique_ptr<ScopedLock> sl;
-
-    bool lockedPathRepo = adjustSpeed;
-
-    if(lockedPathRepo) {
-        getObj(PathRepo).getLock().enter();
-    }
-
-    const PathRepo::ScratchContext& scratchContext = getObj(PathRepo).getScratchContext(scratchChan);
-
-    Buffer<float> redTable, blueTable, phaseTable, ampTable;
-    Buffer<float> speedEnv  = scratchContext.panelBuffer;
-    Buffer<float> ramp      = cBuffer.withSize(linestripRes);
-
-    phaseTable = getLineGuideTable(phaseChan);
-    ampTable = getLineGuideTable(ampChan);
-
-    if ((adjustPhase && phaseTable.empty()) || (adjustAmp && ampTable.empty())) {
-        if (lockedPathRepo) {
-            getObj(PathRepo).getLock().exit();
-        }
-        return false;
-    }
-
-    if(speedEnv.empty()) {
-        if (lockedPathRepo) {
-            getObj(PathRepo).getLock().exit();
-        }
-        adjustSpeed = false;
-        lockedPathRepo = false;
-    }
-
-    float xSlope = (second.x - first.x) * invSize;
-    float ySlope = (second.y - first.y) * invSize;
-
-    int idx;
-
-    // i.e. is 3d
-    if (dims.x != Vertex::Phase) {
-        xy.x.ramp(first.x, xSlope);
-
-        if (adjustSpeed) {
-            int     speedEnvIdx;
-            float   scaleX      = second.x - first.x;
-            float   offsetIdx   = first.x * float(speedEnv.size() - 1);
-            float   indexScale  = scaleX * float(speedEnv.size() - 1) * invSize;
-            float   speed;
-
-            if (adjustPhase) {
-                for (int i = 0; i < linestripRes; ++i) {
-                    speedEnvIdx = jlimit(0, speedEnv.size() - 1, int(offsetIdx + indexScale * i)); // todo Lerp it
-                    speed       = speedEnv[speedEnvIdx];
-                    ramp[i]     = speed;
-                    idx         = int((phaseTable.size() - 1) * speed);
-                    xy.y[i]     = phaseGain * phaseTable[idx];
-                }
-
-                xy.y.addProduct(ramp, second.y - first.y).add(first.y + redOffset + blueOffset);
-            } else {
-                if (scaleX < 0.99f) {
-                    for(int i = 0; i < linestripRes; ++i) {
-                        speedEnvIdx = jlimit(0, speedEnv.size() - 1, int(offsetIdx + indexScale * i)); // todo Lerp it
-                        xy.y[i] = speedEnv[speedEnvIdx];
-                    }
-                } else {
-                    speedEnv.copyTo(xy.y);
-                }
-
-                xy.y.mul(second.y - first.y).add(first.y + redOffset + blueOffset);
-            }
-        } else {
-            if (adjustPhase) {
-                xy.y.downsampleFrom(phaseTable);
-                xy.y.mul(phaseGain);
-            } else {
-                xy.y.zero();
-            }
-
-            xy.y.add(ramp.ramp(first.y + redOffset + blueOffset, ySlope));
-        }
-    } else {
-        xy.zero();
-
-        bool linTransX = true, linTransY = true;
-
-        if (adjustSpeed) {
-            float speed;
-
-            if (exHasPhase || whyHasAmp) {
-                for (int i = 0; i < speedEnv.size(); ++i) {
-                    speed = speedEnv[i];
-                    idx = int((GuideCurveProvider::tableSize - 1) * speed);
-
-                    if(exHasPhase) {
-                        xy.x[i] = phaseGain * phaseTable[idx] + speed * (second.x - first.x);
-                    }
-
-                    if(whyHasAmp) {
-                        xy.y[i] = ampGain * ampTable[idx] + speed * (second.y - first.y);
-                    }
-                }
-            }
-
-            linTransX = false; // ! exHasPhase;
-            linTransY = false; // ! whyHasAmp;
-
-            if(exHasPhase)
-                xy.x.add(first.x + redOffset + blueOffset);
-            else {
-                VecOps::mul(speedEnv, second.x - first.x, xy.x);
-                xy.x.add(first.x + redOffset + blueOffset);
-            }
-
-            if(whyHasAmp)
-                xy.y.add(first.y);
-            else {
-                speedEnv.copyTo(xy.y);
-                xy.y.mul(second.y - first.y).add(first.y);
-            }
-        } else {
-            if (exHasPhase) {
-                xy.x.downsampleFrom(phaseTable);
-                xy.x.mul(phaseGain);
-
-                if(redOffset + blueOffset != 0.f)
-                    xy.x.add(redOffset + blueOffset);
-            }
-
-            if(whyHasAmp) {
-                xy.y.downsampleFrom(ampTable);
-                xy.y.mul(ampGain);
-            }
-        }
-
-        if (linTransX) {
-            xy.x.add(ramp.ramp(first.x, xSlope));
-        }
-
-        if(linTransY) {
-            xy.y.add(ramp.ramp(first.y, ySlope));
-        }
-    }
-
-    addHiddenMorphGuideOffsets(*cube, pointDim, first.x, second.x);
-
-    if (lockedPathRepo) {
-        getObj(PathRepo).getLock().exit();
-    }
-
-    return true;
-}
-
-bool Panel::hasHiddenMorphGuide(const VertCube& cube, int pointDim) {
-    if (!guideCurveApplicable || interactor->dims.x == Vertex::Phase
-            || interactor->dims.y != Vertex::Phase) {
-        return false;
-    }
-
-    for (int dimension : { Vertex::Red, Vertex::Blue }) {
-        if (dimension != pointDim
-                && Rasterization::GuideCurvePolicy::hasMorphAxisGuide(cube, dimension)
-                && !getLineGuideTable(cube.guideCurveAt(dimension)).empty()) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void Panel::addHiddenMorphGuideOffsets(
-        const VertCube& cube,
-        int pointDim,
-        float start,
-        float end) {
-    if (!hasHiddenMorphGuide(cube, pointDim)) {
-        return;
-    }
-
-    MorphPosition morph = interactor->getMorphPosition();
-    const float step = (end - start) / (float) (linestripRes - 1);
-    for (int dimension : { Vertex::Red, Vertex::Blue }) {
-        if (dimension == pointDim
-                || !Rasterization::GuideCurvePolicy::hasMorphAxisGuide(cube, dimension)) {
-            continue;
-        }
-
-        const Buffer<float> table = getLineGuideTable(cube.guideCurveAt(dimension));
-        if (table.empty()) {
-            continue;
-        }
-
-        const auto sampleGuide = [table](int, float progress) {
-            const int tableIndex = jlimit(0, table.size() - 1,
-                    (int) (progress * (float) (table.size() - 1)));
-            return table[tableIndex];
-        };
-        for (int index = 0; index < linestripRes; ++index) {
-            morph[pointDim].setValueDirect(start + step * (float) index);
-            xy.y[index] += Rasterization::GuideCurvePolicy::morphAxisOffset(
-                    cube,
-                    morph,
-                    dimension,
-                    sampleGuide);
-        }
-    }
+LinePathPreparation::Context Panel::linePathContext() {
+    LinePathPreparation::Context context;
+    context.xDimension = interactor->dims.x;
+    context.yDimension = interactor->dims.y;
+    context.guideApplicable = guideCurveApplicable;
+    context.speedApplicable = speedApplicable;
+    context.morph = interactor->getMorphPosition();
+    return context;
 }
 
 Buffer<Float32> Panel::getLineGuideTable(int channel) {
@@ -1179,24 +751,6 @@ Buffer<Float32> Panel::getLineGuideTable(int channel) {
         return provider->getTable(channel);
     }
     return {};
-}
-
-int Panel::getLinePathPhaseGuideChannel(const VertCube& cube, int pointDim) {
-    switch (pointDim) {
-        case Vertex::Time: return cube.guideCurveAt(Vertex::Phase);
-        case Vertex::Phase: return cube.guideCurveAt(Vertex::Phase);
-        case Vertex::Red:  return cube.guideCurveAt(Vertex::Red);
-        default:           return cube.guideCurveAt(Vertex::Blue);
-    }
-}
-
-int Panel::getLinePathPhaseGuideDimension(int pointDim) {
-    switch (pointDim) {
-        case Vertex::Time: return Vertex::Phase;
-        case Vertex::Phase: return Vertex::Phase;
-        case Vertex::Red:  return Vertex::Red;
-        default:           return Vertex::Blue;
-    }
 }
 
 void Panel::componentChanged() {
@@ -1289,35 +843,49 @@ void Panel::triggerZoom(bool in) {
          zoomPanel->zoomOut(false, getWidth() / 2, getHeight() / 2);
 }
 
+ViewportGeometry::Bounds Panel::getViewportBounds() const {
+    return { getWidth(), getHeight(), paddingLeft, paddingRight, vertPadding };
+}
+
 float Panel::sx(const float x) const {
-    return (x - zoomPanel->rect.x) / (zoomPanel->rect.w) *
-           (getWidth() - (paddingLeft + paddingRight)) + paddingLeft;
+    return ViewportGeometry::scaleX(x, getViewportBounds(), zoomPanel->rect);
 }
 
 float Panel::sxnz(const float x) const {
-    return x * (getWidth() - (paddingLeft + paddingRight)) + paddingLeft;
+    return ViewportGeometry::scaleXNoZoom(x, getViewportBounds());
 }
 
 float Panel::invertScaleX(const int x) const {
-    return (x - paddingLeft) / (float(getWidth() - (paddingLeft + paddingRight))) *
-           zoomPanel->rect.w + zoomPanel->rect.x;
+    return ViewportGeometry::invertX(x, getViewportBounds(), zoomPanel->rect);
 }
 
-float Panel::invertScaleXNoZoom(const int x) const { return x / (float(getWidth())); }
+float Panel::invertScaleXNoZoom(const int x) const {
+    return ViewportGeometry::invertXNoZoom(x, getViewportBounds());
+}
 
 float Panel::sy(const float y) const {
-    return (1 - zoomPanel->rect.y - y) / (zoomPanel->rect.h) * (getHeight() - 2 * vertPadding) + vertPadding;
+    return ViewportGeometry::scaleY(y, getViewportBounds(), zoomPanel->rect);
 }
 
-float Panel::synz(const float y) const { return (1 - y) * (getHeight() - 2 * vertPadding) + vertPadding; }
+float Panel::synz(const float y) const {
+    return ViewportGeometry::scaleYNoZoom(y, getViewportBounds());
+}
 
 float Panel::invertScaleY(const int y) const {
-    return 1 - zoomPanel->rect.y + zoomPanel->rect.h * (y - vertPadding) / (2 * vertPadding - getHeight());
+    return ViewportGeometry::invertY(y, getViewportBounds(), zoomPanel->rect);
 }
 
-float Panel::invertScaleYNoZoom(const int y) const { return (getHeight() - y) / float(getHeight()); }
-float Panel::invScaleXNoDisp(const int x) const { return x / (float(getWidth())) * zoomPanel->rect.w; }
-float Panel::invScaleYNoDisp(const int y) const { return (-y) / (float(getHeight())) * zoomPanel->rect.h; }
+float Panel::invertScaleYNoZoom(const int y) const {
+    return ViewportGeometry::invertYNoZoom(y, getViewportBounds());
+}
+
+float Panel::invScaleXNoDisp(const int x) const {
+    return ViewportGeometry::invertDeltaX(x, getViewportBounds(), zoomPanel->rect);
+}
+
+float Panel::invScaleYNoDisp(const int y) const {
+    return ViewportGeometry::invertDeltaY(y, getViewportBounds(), zoomPanel->rect);
+}
 
 void Panel::doZoomExtra(bool commandDown) {
     interactor->doZoomExtra(commandDown);

@@ -2,6 +2,7 @@
 
 #include <App/SingletonAccessor.h>
 #include <UI/Layout/IDynamicSizeComponent.h>
+#include <UI/Presentation/SelectorInput.h>
 #include "JuceHeader.h"
 
 class SelectorPanel :
@@ -43,13 +44,12 @@ public:
     virtual int getCurrentIndexExternal() = 0;
     virtual void selectionChanged() = 0;
     virtual void rowClicked(int row) {}
-    virtual float getWheelStepThreshold() const { return 0.2f; }
+    virtual float getWheelStepThreshold() const { return SelectorInput::defaultWheelThreshold; }
 
     int currentIndex;
 
 protected:
-    int indexDragged;
-    float wheelDeltaAccum;
+    SelectorInput::State inputState;
 
     Rectangle<int> prevRect;
     Rectangle<int> nextRect;
@@ -59,6 +59,8 @@ protected:
     PopupMenu menu;
 
 private:
+    void publishPreview();
+
     GlowEffect blueGlow;
     GlowEffect redGlow;
     DropShadowEffect shadow;

@@ -55,6 +55,14 @@ Before changing a TDD to `Implemented`, report:
 Unexpectedly large adapters or duplicated behavior require design review. Do
 not normalize them as implementation detail.
 
+## Keep Active Plans Focused
+
+State the product goal and next deliverable first. Maintain one current checkpoint;
+replace stale status instead of appending a chronological report after every slice.
+Keep detailed logs/manifests in linked evidence, with historical proof archived
+outside the default resume-reading path. Evidence supports the plan; accumulating
+backend checkpoints must not redefine or obscure the user's deliverable.
+
 ## Status Rules
 
 - `Proposed`: design is not yet being implemented.

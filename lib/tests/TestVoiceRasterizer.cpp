@@ -1,3 +1,6 @@
+#include <cstdlib>
+#include <new>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -7,18 +10,16 @@
 #include <Curve/Rasterization/Rasterizer/VoiceRasterizer.h>
 #include <Audio/CycleDsp/OscillatorLaneRasterizer.h>
 
-#include <atomic>
-#include <cstdlib>
-#include <new>
+#include "Support/AllocationTracking.h"
 
-namespace {
-    thread_local bool countVoiceRenderAllocations = false;
-    std::atomic<size_t> voiceRenderAllocationCount {};
+namespace TestSupport {
+    thread_local bool countAllocations = false;
+    std::atomic<std::size_t> allocationCount {};
 }
 
 void* operator new(std::size_t size) {
-    if (countVoiceRenderAllocations) {
-        ++voiceRenderAllocationCount;
+    if (TestSupport::countAllocations) {
+        ++TestSupport::allocationCount;
     }
     if (void* memory = std::malloc(size)) {
         return memory;
@@ -37,6 +38,7 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 namespace {
     using Catch::Approx;
+    using TestSupport::ScopedAllocationCount;
 
     struct CurveTableScope {
         CurveTableScope() {
@@ -46,20 +48,6 @@ namespace {
         ~CurveTableScope() {
             Curve::deleteTable();
         }
-    };
-
-    class ScopedVoiceRenderAllocationCount {
-    public:
-        ScopedVoiceRenderAllocationCount() {
-            voiceRenderAllocationCount = 0;
-            countVoiceRenderAllocations = true;
-        }
-
-        ~ScopedVoiceRenderAllocationCount() {
-            countVoiceRenderAllocations = false;
-        }
-
-        size_t count() const { return voiceRenderAllocationCount.load(); }
     };
 
     void setCubeAsVoicePoint(
@@ -164,7 +152,7 @@ TEST_CASE("Oscillator lane facade primes and samples the mature chained rasteriz
 
     size_t allocationCount = 0;
     {
-        ScopedVoiceRenderAllocationCount allocations;
+        ScopedAllocationCount allocations;
         CycleDsp::OscillatorLaneRasterizer::render(
                 rasterizer,
                 request,
@@ -229,14 +217,16 @@ TEST_CASE("Oscillator lane facade preserves the mature fixed-frame transition",
     REQUIRE(actual == expected);
 
     size_t allocationCount = 0;
+    bool rendered = false;
     {
-        ScopedVoiceRenderAllocationCount allocations;
-        REQUIRE(CycleDsp::OscillatorLaneRasterizer::renderFixedFrame(
+        ScopedAllocationCount allocations;
+        rendered = CycleDsp::OscillatorLaneRasterizer::renderFixedFrame(
                 actualRasterizer,
                 request,
-                Buffer<float>(actual.data(), frameSize)));
+                Buffer<float>(actual.data(), frameSize));
         allocationCount = allocations.count();
     }
+    REQUIRE(rendered);
     REQUIRE(allocationCount == 0);
 
     mesh.destroy();
@@ -362,7 +352,7 @@ TEST_CASE("Prepared voice rendering performs no heap allocation", "[rasterizatio
 
     size_t allocationCount = 0;
     {
-        ScopedVoiceRenderAllocationCount allocations;
+        ScopedAllocationCount allocations;
         rasterizer.renderOrdinary(&mesh, 0.30f);
         rasterizer.renderChained(0.40f);
         rasterizer.renderChained(0.50f);

@@ -1,43 +1,55 @@
+#include <App/CycleLayerGroups.h>
+#include <App/CycleMorphDocument.h>
 #include <App/MeshLibrary.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
-#include <Inter/Interactor.h>
-#include <UI/Panels/Morphing/MorphPanel.h>
-#include <UI/VisualDsp.h>
+#include <Curve/Rasterization/Policies/Graphic/GraphicPolicies.h>
 #include <Definitions.h>
+#include <UI/VisualDsp.h>
 
 #include "GraphicRasterizer.h"
 
 GraphicRasterizer::GraphicRasterizer(
         SingletonRepo* repo,
-        Interactor* interactor,
         const String& name,
         int layerGroup,
         bool cyclic,
         float margin) :
         SingletonAccessor(repo, name)
     ,   Rasterization::GraphicRasterizer(cyclic, margin)
-    ,   layerGroup(layerGroup)
-    ,   interactor(interactor) {
+    ,   layerGroup(layerGroup) {
     addListener(this);
 }
 
 void GraphicRasterizer::pullModPositionAndAdjust() {
+    setMorphPosition(Cycle::Rasterization::GraphicMorphPositionPolicy().resolve(captureMorphContext()));
+}
+
+Cycle::Rasterization::GraphicMorphPositionPolicy::Context GraphicRasterizer::captureMorphContext() {
     Cycle::Rasterization::GraphicMorphPositionPolicy::Context context;
-    context.panelMorph = getObj(MorphPanel).getMorphPosition();
+    context.panelMorph = getObj(CycleMorphDocument).getMorphPosition();
     context.layerGroup = layerGroup;
     context.currentMorphAxis = getSetting(CurrentMorphAxis);
 
     MeshLibrary::Properties* props = getObj(MeshLibrary).getCurrentProps(layerGroup);
 
     if (props == nullptr || props->scratchChan == CommonEnums::Null) {
-        setMorphPosition(Cycle::Rasterization::GraphicMorphPositionPolicy().resolve(context));
-        return;
+        return context;
     }
 
     context.scratchChannel = props->scratchChan;
-    context.scratchPosition = getObj(VisualDsp).getScratchPosition(props->scratchChan);
-    setMorphPosition(Cycle::Rasterization::GraphicMorphPositionPolicy().resolve(context));
+    refreshScratchPosition(context);
+    return context;
+}
+
+void GraphicRasterizer::refreshScratchPosition(Cycle::Rasterization::GraphicMorphPositionPolicy::Context& context) {
+    if (context.scratchChannel == CommonEnums::Null) {
+        return;
+    }
+    const bool morphAxis = context.currentMorphAxis == Vertex::Time
+            || context.currentMorphAxis == Vertex::Red || context.currentMorphAxis == Vertex::Blue;
+    const float position = morphAxis ? context.panelMorph[context.currentMorphAxis].getTargetValue() : 0.f;
+    context.scratchPosition = getObj(VisualDsp).getScratchPosition(context.scratchChannel, position);
 }
 
 void GraphicRasterizer::updateGeometry() {

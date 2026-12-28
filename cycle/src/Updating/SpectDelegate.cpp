@@ -5,6 +5,7 @@
 #include <App/SingletonRepo.h>
 
 #include "SpectDelegate.h"
+#include "../App/SpectrumGraphicSource.h"
 #include "../Curve/Rasterization/Rasterizer/GraphicRasterizer.h"
 #include "../Util/CycleEnums.h"
 
@@ -14,22 +15,12 @@ SpectDelegate::SpectDelegate(SingletonRepo* repo) :
 }
 
 void SpectDelegate::performUpdate(UpdateType updateType) {
-    bool isMagnitudesMode = getSetting(MagnitudeDrawMode) == 1;
-
     switch (updateType) {
         case Repaint: break;
         case ReduceDetail:
         case RestoreDetail: {
-            bool isPostFFT = getSetting(ViewStage) >= ViewStages::PostSpectrum;
-
-            if(isMagnitudesMode || isPostFFT) {
-                getObj(SpectRasterizer).performUpdate(updateType);
-            }
-
-            if((! isMagnitudesMode || isPostFFT)) {
-                getObj(PhaseRasterizer).performUpdate(updateType);
-            }
-
+            SpectrumGraphicSource source(*repo);
+            source.setParameterDetail(source.currentGroup(), updateType == ReduceDetail);
             break;
         }
 

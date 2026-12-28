@@ -2,14 +2,14 @@
 
 #include "Synthesizer.h"
 #include "../Audio/SynthAudioSource.h"
-#include "../UI/Panels/ModMatrixPanel.h"
+#include "ModulationService.h"
 
 void Synthesizer::handleController(int midiChannel,
                                    int controllerNumber,
                                    int controllerValue) {
     if (controllerNumber < VolumeParam) {
         float unsaturatedValue = controllerValue / float(127);
-        getObj(ModMatrixPanel).route(unsaturatedValue, ModMatrixPanel::MidiController + controllerNumber);
+        getObj(ModulationService).route(unsaturatedValue, CycleDsp::ModulationIds::MidiController + controllerNumber);
 
         if (controllerNumber == ModWheel) {
             getObj(SynthAudioSource).setLastBlueLevel(unsaturatedValue);

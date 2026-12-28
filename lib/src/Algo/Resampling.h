@@ -88,7 +88,11 @@ public:
 
     static float lerp(float a, float b, float pos);
     static float lerp(float x1, float y1, float x2, float y2, float pos);
+    // Same arithmetic order and absolute 0/1 endpoint policy as the scalar overload.
+    static void lerp(float x1, float y1, float x2, float y2,
+            const Buffer<float>& positions, Buffer<float> result);
     static float lerpC(Buffer<float> buff, float unitPos);
+    static float lerpC(Buffer<const float> buff, float unitPos);
     static float lerp(const Vertex2& a, const Vertex2& b, float pos) {  return lerp(a.x, a.y, b.x, b.y, pos); }
 
     static float interpValueQuadratic(float y1, float y2, float y3);

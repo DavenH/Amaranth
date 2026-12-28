@@ -1,16 +1,17 @@
 #pragma once
 
 #include <App/SingletonAccessor.h>
-#include <App/Doc/Savable.h>
 #include <Obj/Ref.h>
-
 #include <UI/Panels/Panel2D.h>
+
+#include "../../App/CycleMeshDocument.h"
 #include "../TourGuide.h"
 
 class Waveform3D;
 class E3Rasterizer;
 class EnvelopeInter3D;
 class EnvelopeInter2D;
+class EnvelopeMeshSelectionClient;
 class OscControlPanel;
 class PulloutComponent;
 class RetractableCallout;
@@ -21,7 +22,7 @@ template<class EnvelopeMesh> class MeshSelector;
 
 class Envelope2D:
         public Panel2D
-    ,   public Savable
+    ,   public CycleMeshDocument::Listener
     ,	public TourGuide {
 friend class EnvelopeInter3D;
 
@@ -61,11 +62,6 @@ public:
     void drawCurvesAndSurfaces() override;
     void setListenersForEditWatcher(EditWatcher* watcher);
 
-	/* callbacks */
-	bool readXML(const XmlElement* element) override;
-    void writeXML(XmlElement* element) const override;
-    var writeJSON() const override;
-    bool readJSON(const var& object) override;
 
     Component* getComponent(int which) override;
     Component* getControlsComponent() { return &controls; }
@@ -91,6 +87,9 @@ public:
     enum { nullEnvIndex = -1 };
 
 private:
+    void envelopesRestored() override;
+
+    std::unique_ptr<CycleMeshDocument::Subscription> documentSubscription;
     ScrollListener scrollListener;
 
     Ref<EnvelopeInter2D> e2Interactor;
@@ -98,6 +97,7 @@ private:
 
     Controls controls;
 
+    std::unique_ptr<EnvelopeMeshSelectionClient> selectionClient;
     std::unique_ptr<MeshSelector<EnvelopeMesh> > meshSelector;
     std::unique_ptr<RetractableCallout> envSelectCO;
     std::unique_ptr<PulloutComponent> envSelectPO;
@@ -107,4 +107,6 @@ private:
 
     friend class ScrollListener;
     friend class EnvelopeInter2D;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(Envelope2D)
 };

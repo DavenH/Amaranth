@@ -1,14 +1,18 @@
 #pragma once
 
+#include <memory>
+
 #include "Interactor.h"
 #include "../Obj/MorphPosition.h"
 
 class Panel2D;
+class AutoModeller;
 
 class Interactor2D:
     public Interactor {
 public:
     Interactor2D(SingletonRepo* repo, const String& name, const Dimensions& d);
+    ~Interactor2D() override;
 
     void doExtraMouseMove(const MouseEvent& e) override;
     void doExtraMouseMoveAt(Point<int> localPos) override;
@@ -24,13 +28,17 @@ public:
     void doExtraMouseDrag(const MouseEvent& e) override;
     void doReshapeCurve(const MouseEvent& e) override;
     void mouseDoubleClick (const MouseEvent& e) override;
-    virtual void setExtraElements(float x);
     virtual float getCurveProximityThreshold() const { return 7.f; }
 
 protected:
+    virtual MorphPosition selectionMorphPosition() { return getModPosition(); }
+    virtual bool commitSpecializedPencilCreate(const std::vector<Intercept>&, const MorphPosition&) { return false; }
     Range<float> adjacentVertexPhaseLimits(Vertex* vert);
 
 private:
+    bool commitHiddenPencilCreate(const std::vector<Intercept>& fitted, const MorphPosition& morph);
+    std::unique_ptr<AutoModeller> pencilModeller;
+
     int curveIndexForClosestIntercept(
             const std::vector<Intercept>& intercepts,
             float x,

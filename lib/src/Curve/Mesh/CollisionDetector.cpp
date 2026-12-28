@@ -124,6 +124,12 @@ void CollisionDetector::setCurrentSelection(Mesh* mesh, VertCube* lineCube) {
     update(mesh);
 }
 
+void CollisionDetector::retireCube(VertCube* cube) {
+    if (selectedLines.find(cube) != selectedLines.end()) {
+        selectedLines.clear();
+    }
+}
+
 void CollisionDetector::setCurrentSelection(Mesh* mesh, const vector<Vertex*>& verts) {
     selectedLines.clear();
 

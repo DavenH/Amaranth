@@ -9,6 +9,23 @@ EditWatcher::EditWatcher(SingletonRepo* repo) :
     ,   editedWithoutUndo(false) {
 }
 
+EditWatcher::~EditWatcher() {
+    if (auto* owner = document.get()) {
+        owner->removeListener(this);
+    }
+}
+
+void EditWatcher::attachDocument(Document& owner) {
+    if (document.get() == &owner) {
+        return;
+    }
+    if (auto* previous = document.get()) {
+        previous->removeListener(this);
+    }
+    document = &owner;
+    owner.addListener(this);
+}
+
 void EditWatcher::update(bool justUpdateTitle) {
     String currPreset = getObj(Document).getDetails().getName();
     // String currPreset   = getStrConstant(DocumentName);

@@ -320,6 +320,10 @@ public:
         initialiseDefaultModel();
     }
 
+    ~FlatPanelController() override {
+        panel->clearInteractionState();
+    }
+
     void syncFromNode(const Node& node) override {
         bindNode(node, false);
     }
@@ -586,6 +590,10 @@ public:
         panel = createEnvelopeCurvePanel(
                 &environment.services().getRepo(), environment.services(), adapter.mesh());
         initialiseHost();
+    }
+
+    ~EnvelopePanelController() override {
+        panel->clearInteractionState();
     }
 
     void setPlaybackCursors(const PlaybackCursorFrame& frame) override {

@@ -3,6 +3,9 @@
 #include <Obj/Ref.h>
 #include <UI/Panels/Panel2D.h>
 
+#include "../Presentation/WaveformProcessedPresentation.h"
+#include "../Presentation/WaveformWaterfallPresentation.h"
+
 class SingletonRepo;
 class PlaybackPanel;
 
@@ -18,18 +21,20 @@ public:
     void drawBackground(bool fillBackground) override;
     void drawCurvesAndSurfaces() override;
     void drawMouseHint();
-    void fillCurveFromGrid();
     void init() override;
     void postCurveDraw() override;
     void preDraw() override;
 
     void doZoomExtra(bool commandDown) override;
-    int initXYArrays(Buffer<float> one, Buffer<float> two, float portion);
 
 private:
     Ref<PlaybackPanel> position;
-    ScopedAlloc<Float32> downsampleBuf;
+    WaveformProcessedPresentation::Builder processedBuilder;
+    WaveformWaterfallPresentation::Builder waterfallBuilder;
+    WaveformProcessedPresentation::Frame processedFrame;
 
+    void prepareProcessedFrame();
+    void fillCurveFromGrid();
     void drawHistory();
     void drawIfftCycle();
 };

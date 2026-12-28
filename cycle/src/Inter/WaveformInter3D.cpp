@@ -24,7 +24,7 @@ WaveformInter3D::WaveformInter3D(SingletonRepo* repo) :
 
     vertexLimits[Vertex::Phase].setEnd(1.9999f);
 
-    vertexProps.ampVsPhaseApplicable = true;
+    vertexProps = VertexPropertySpec::componentMesh();
     vertsAreWaveApplicable = true;
 }
 
@@ -136,25 +136,12 @@ Interactor* WaveformInter3D::getOppositeInteractor() {
     return &getObj(WaveformInter2D);
 }
 
-void WaveformInter3D::enterClientLock(bool audioThreadApplicable) {
-    if (audioThreadApplicable) {
-        getObj(SynthAudioSource).getLock().enter();
-    }
-
+void WaveformInter3D::enterChooserRenderLock() {
     panel->getRenderLock().enter();
 }
 
-void WaveformInter3D::meshSelectionFinished() {
-    getObj(SynthAudioSource).enablementChanged();
-}
-
-void WaveformInter3D::exitClientLock(bool audioThreadApplicable) {
+void WaveformInter3D::exitChooserRenderLock() {
     panel->getRenderLock().exit();
-
-    if (audioThreadApplicable) {
-        getObj(SynthAudioSource).prepareVoiceRasterizersAtSafeBoundary();
-        getObj(SynthAudioSource).getLock().exit();
-    }
 }
 
 String WaveformInter3D::getYString(float yVal, int yIndex, const Column& col, float fundFreq) {

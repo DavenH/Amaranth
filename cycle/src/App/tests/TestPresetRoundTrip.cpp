@@ -11,150 +11,27 @@
 #include <App/MeshLibrary.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
-#include <Design/Updating/Updater.h>
-#include <Curve/Curve.h>
 #include <Curve/Mesh/Vertex.h>
 #include <JuceHeader.h>
 
-#include "../Initializer.h"
+#include "Support/CycleTestHarness.h"
 #include "../FileManager.h"
 #include <Inter/Interactor.h>
 #include "../../Audio/Effects/Unison.h"
+#include "../../Audio/GuideCurveRuntime.h"
 #include "../../Curve/Rasterization/Rasterizer/GraphicRasterizer.h"
 #include "../../Util/CycleEnums.h"
-#include "../../UI/Effects/EffectGuiRegistry.h"
-#include "../../UI/Effects/IrModellerUI.h"
-#include "../../UI/Effects/WaveshaperUI.h"
-#include "../../UI/Panels/MainPanel.h"
+#include "../CycleEffectsDocument.h"
 #include "../../UI/Panels/ModMatrixPanel.h"
 #include "../../UI/Panels/OscControlPanel.h"
-#include "../../UI/Panels/Morphing/MorphPanel.h"
-#include "../../UI/VertexPanels/Envelope2D.h"
 #include "../../UI/VertexPanels/GuideCurvePanel.h"
 
 using namespace juce;
 using Catch::Approx;
+using CycleTestSupport::CycleTestHarness;
+using CycleTestSupport::ScopedPresetLoadSuppression;
 
 namespace {
-    void seedDefaultMeshLibrary(SingletonRepo& repo) {
-        auto& meshLib = repo.get<MeshLibrary>("MeshLibrary");
-
-        meshLib.addGroup(MeshLibrary::TypeEnvelope);
-        meshLib.addGroup(MeshLibrary::TypeEnvelope);
-        meshLib.addGroup(MeshLibrary::TypeEnvelope);
-        meshLib.addGroup(MeshLibrary::TypeMesh);
-        meshLib.addGroup(MeshLibrary::TypeMesh);
-        meshLib.addGroup(MeshLibrary::TypeMesh);
-        meshLib.addGroup(MeshLibrary::TypeMesh);
-        meshLib.addGroup(MeshLibrary::TypeEnvelope);
-        meshLib.addGroup(MeshLibrary::TypeMesh);
-        meshLib.addGroup(MeshLibrary::TypeMesh);
-        meshLib.addGroup(MeshLibrary::TypeMesh);
-
-        meshLib.addLayer(LayerGroups::GroupVolume);
-        meshLib.addLayer(LayerGroups::GroupPitch);
-        meshLib.addLayer(LayerGroups::GroupScratch);
-        meshLib.addLayer(LayerGroups::GroupGuideCurve);
-        meshLib.addLayer(LayerGroups::GroupTime);
-        meshLib.addLayer(LayerGroups::GroupSpect);
-        meshLib.addLayer(LayerGroups::GroupPhase);
-        meshLib.addLayer(LayerGroups::GroupWavePitch);
-        meshLib.addLayer(LayerGroups::GroupWaveshaper);
-        meshLib.addLayer(LayerGroups::GroupIrModeller);
-
-        Mesh* waveshaperMesh = meshLib.getCurrentMesh(LayerGroups::GroupWaveshaper);
-        Mesh* irModellerMesh = meshLib.getCurrentMesh(LayerGroups::GroupIrModeller);
-
-        repo.get<WaveshaperUI>("WaveshaperUI").getEffectRasterizer()->setMesh(waveshaperMesh);
-        repo.get<IrModellerUI>("IrModellerUI").getEffectRasterizer()->setMesh(irModellerMesh);
-        repo.get<IrModeller>("IrModeller").setMesh(irModellerMesh);
-    }
-
-    class ScopedPresetLoadSuppression {
-    public:
-        explicit ScopedPresetLoadSuppression(SingletonRepo& repo) :
-                updater                     (repo.get<Updater>("Updater"))
-            ,   ignoringEditMessages        (repo.get<Settings>("Settings").getGlobalSetting(AppSettings::IgnoringEditMessages), true)
-            ,   ignoringMessages            (repo.get<Settings>("Settings").getGlobalSetting(AppSettings::IgnoringMessages), true) {
-            updater.clearPendingUpdates();
-        }
-
-        ~ScopedPresetLoadSuppression() {
-            updater.clearPendingUpdates();
-        }
-
-    private:
-        Updater& updater;
-        ScopedValueSetter<int> ignoringEditMessages;
-        ScopedValueSetter<int> ignoringMessages;
-    };
-
-    class CycleTestHarness {
-    public:
-        CycleTestHarness() {
-            if (juceInitRefCount++ == 0) {
-                juceInitialiser = std::make_unique<ScopedJuceInitialiser_GUI>();
-            }
-
-            if (refCount++ == 0) {
-                Curve::calcTable();
-            }
-
-            initializer = std::make_unique<Initializer>();
-            repo = initializer->getSingletonRepo();
-
-            repo->setSuppressAudioDeviceInit(true);
-            repo->setSuppressSavableAutoRegistration(true);
-            repo->setSuppressInitializerInit(true);
-            repo->instantiate();
-            initializer->setConstants();
-            initializer->setDefaultSettings();
-            initializer->instantiate();
-            repo->setMorphPositioner(&repo->get<MorphPanel>("MorphPanel"));
-            seedDefaultMeshLibrary(*repo);
-            repo->init();
-            initializer->doPostInitWiring();
-
-            auto& document = repo->get<Document>("Document");
-            document.registerSavable(&repo->get<MeshLibrary>("MeshLibrary"));
-            document.registerSavable(&repo->get<OscControlPanel>("OscControlPanel"));
-            document.registerSavable(&repo->get<Settings>("Settings"));
-            document.registerSavable(&repo->get<MainPanel>("MainPanel"));
-            document.registerSavable(&repo->get<ModMatrixPanel>("ModMatrixPanel"));
-            document.registerSavable(&repo->get<GuideCurvePanel>("GuideCurvePanel"));
-            document.registerSavable(&repo->get<MorphPanel>("MorphPanel"));
-            document.registerSavable(&repo->get<Envelope2D>("Envelope2D"));
-        }
-
-        ~CycleTestHarness() {
-            if (initializer != nullptr) {
-                initializer->freeUIResources();
-            }
-
-            initializer = nullptr;
-
-            if (--refCount == 0) {
-                Curve::deleteTable();
-            }
-
-            if (--juceInitRefCount == 0) {
-                juceInitialiser = nullptr;
-            }
-        }
-
-        SingletonRepo& getRepo() const {
-            return *repo;
-        }
-
-    private:
-        inline static int refCount = 0;
-        inline static int juceInitRefCount = 0;
-        inline static std::unique_ptr<ScopedJuceInitialiser_GUI> juceInitialiser;
-
-        std::unique_ptr<Initializer> initializer;
-        SingletonRepo* repo{};
-    };
-
     bool isLegacyXmlPreset(const File& presetFile) {
         std::unique_ptr<InputStream> stream(presetFile.createInputStream());
         DocumentDetails details;
@@ -186,7 +63,7 @@ namespace {
         REQUIRE(detailsObject != nullptr);
 
         detailsObject->setProperty("modifiedMillis", 0);
-        presetObject->removeProperty("modMatrix");
+
 
         return JSON::toString(parsed, true);
       #else
@@ -356,7 +233,7 @@ TEST_CASE("Post-load lifecycle reset preserves individual Unison voices",
     CycleTestHarness harness;
     auto& repo = harness.getRepo();
     auto& document = repo.get<Document>("Document");
-    auto& effects = repo.get<EffectGuiRegistry>("EffectGuiRegistry");
+    auto& effects = repo.get<CycleEffectsDocument>("CycleEffectsDocument");
     auto& unison = repo.get<Unison>("Unison");
     File presetFile(String(CYCLE_SOURCE_DIR) + "/content/presets/Blinding.cyc");
 
@@ -384,6 +261,7 @@ TEST_CASE("Cello Visual DSP phase rendering follows its red axis and guide curve
     auto& document = repo.get<Document>("Document");
     auto& meshLibrary = repo.get<MeshLibrary>("MeshLibrary");
     auto& guidePanel = repo.get<GuideCurvePanel>("GuideCurvePanel");
+    auto& guideRuntime = repo.get<GuideCurveRuntime>("GuideCurveRuntime");
     auto& rasterizer = repo.get<PhaseRasterizer>("PhaseRasterizer");
     auto& settings = repo.get<Settings>("Settings");
     File presetFile(String(CYCLE_SOURCE_DIR) + "/content/presets/Cello.cyc");
@@ -444,7 +322,7 @@ TEST_CASE("Cello Visual DSP phase rendering follows its red axis and guide curve
     }
 
     REQUIRE(guideChangedSurface);
-    rasterizer.setGuideCurveProvider(&guidePanel);
+    rasterizer.setGuideCurveProvider(&guideRuntime);
 }
 
 TEST_CASE("Legacy pierce preset restores modulation matrix wiring", "[cycle][preset][mod-matrix]") {
@@ -461,10 +339,11 @@ TEST_CASE("Legacy pierce preset restores modulation matrix wiring", "[cycle][pre
         REQUIRE(document.open(presetFile.getFullPathName()));
     }
 
-    REQUIRE_FALSE(modMatrix.mappings.isEmpty());
-    REQUIRE(hasMapping(modMatrix.mappings, ModMatrixPanel::VoiceTime, ModMatrixPanel::TimeSurfId, ModMatrixPanel::YellowDim));
-    REQUIRE(hasMapping(modMatrix.mappings, ModMatrixPanel::KeyScale, ModMatrixPanel::TimeSurfId, ModMatrixPanel::RedDim));
-    REQUIRE(hasMapping(modMatrix.mappings, ModMatrixPanel::ModWheel, ModMatrixPanel::TimeSurfId, ModMatrixPanel::BlueDim));
+    const auto& mappings = modMatrix.getMappings();
+    REQUIRE_FALSE(mappings.isEmpty());
+    REQUIRE(hasMapping(mappings, ModMatrixPanel::VoiceTime, ModMatrixPanel::TimeSurfId, ModMatrixPanel::YellowDim));
+    REQUIRE(hasMapping(mappings, ModMatrixPanel::KeyScale, ModMatrixPanel::TimeSurfId, ModMatrixPanel::RedDim));
+    REQUIRE(hasMapping(mappings, ModMatrixPanel::ModWheel, ModMatrixPanel::TimeSurfId, ModMatrixPanel::BlueDim));
 }
 
 TEST_CASE("Modulation matrix JSON preserves Utility values", "[cycle][preset][mod-matrix]") {
@@ -490,7 +369,7 @@ TEST_CASE("Modulation matrix JSON preserves Utility values", "[cycle][preset][mo
 
 TEST_CASE("Guide curve noise contribution is bipolar", "[cycle][guide-curves]") {
     CycleTestHarness harness;
-    auto& guidePanel = harness.getRepo().get<GuideCurvePanel>("GuideCurvePanel");
+    auto& guideRuntime = harness.getRepo().get<GuideCurveRuntime>("GuideCurveRuntime");
 
     auto root = PresetJson::object();
     Array<var> guides;
@@ -502,11 +381,12 @@ TEST_CASE("Guide curve noise contribution is bipolar", "[cycle][guide-curves]") 
     guides.add(PresetJson::toVar(guide));
     root->setProperty("guides", var(guides));
 
-    REQUIRE(guidePanel.readJSON(PresetJson::toVar(root)));
+    REQUIRE(guideRuntime.readJSON(PresetJson::toVar(root)));
 
+    const GuideCurveProvider::ScopedAccess access(&guideRuntime);
     constexpr float progress = 0.25f;
-    const int tableIndex = int(progress * (GuideCurvePanel::tableSize - 1));
-    Buffer<Float32> table = guidePanel.getTable(0);
+    const int tableIndex = int(progress * (GuideCurveProvider::tableSize - 1));
+    Buffer<Float32> table = guideRuntime.getTable(0);
     REQUIRE_FALSE(table.empty());
     REQUIRE(isPositiveAndBelow(tableIndex, table.size()));
 
@@ -518,7 +398,7 @@ TEST_CASE("Guide curve noise contribution is bipolar", "[cycle][guide-curves]") 
         GuideCurveProvider::NoiseContext context;
         context.noiseSeed = seed;
 
-        float delta = guidePanel.getTableValue(0, progress, context) - baseValue;
+        float delta = guideRuntime.getTableValue(0, progress, context) - baseValue;
         minimumDelta = jmin(minimumDelta, delta);
         maximumDelta = jmax(maximumDelta, delta);
     }

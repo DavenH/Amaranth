@@ -11,6 +11,16 @@ EnvelopeMesh::EnvelopeMesh(const String& name) :
         Mesh(name) {
 }
 
+void EnvelopeMesh::spanFullTime(VertCube& cube) {
+    VertCube::Face lowFace = cube.getFace(Vertex::Time, VertCube::LowPole);
+    VertCube::Face highFace = cube.getFace(Vertex::Time, VertCube::HighPole);
+
+    for (int index = 0; index < 4; ++index) {
+        lowFace[index]->values[Vertex::Time] = 0.f;
+        highFace[index]->values[Vertex::Time] = 1.f;
+    }
+}
+
 float EnvelopeMesh::getPositionOfCubeAt(VertCube* line, MorphPosition pos) {
     if(line == nullptr) {
         return -1.f;

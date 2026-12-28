@@ -1,54 +1,34 @@
 #include <App/EditWatcher.h>
-#include <App/Doc/PresetJson.h>
 #include <App/SingletonRepo.h>
-#include <Obj/Ref.h>
+#include <Design/Updating/Updater.h>
 #include <UI/Widgets/Knob.h>
-#include <Util/ScopedBooleanSwitcher.h>
 #include <Util/Util.h>
 
 #include "UnisonUI.h"
 
-#include <climits>
-#include <Design/Updating/Updater.h>
-
 #include "../../App/CycleTour.h"
 #include "../../Audio/Effects/Unison.h"
-#include "../../Audio/SynthAudioSource.h"
-#include "../../Audio/Effects/AudioEffect.h"
 #include "../../Util/CycleEnums.h"
 #include "../CycleDefs.h"
+#include "../Presentation/UnisonPresentation.h"
 
 UnisonUI::UnisonUI(SingletonRepo* repo, Effect* effect) :
-        GuilessEffect("UnisonUI", "Unison", Unison::numParams, repo, effect,
-                      EffectTypes::TypeUnison, UpdateSources::SourceUnison)
-    ,	voiceSelector	 (repo, this)
-    ,	addRemover		 (this, repo, "Unison voice")
-{
-    Knob* orderKnob 	= new Knob(repo, Unison::Order,	"Unison Order", 0.0f);
-    Knob* fineKnob 		= new Knob(repo, Unison::Fine, 	"Fine Tune", 	0.5f);
-    Knob* detuneKnob 	= new Knob(repo, Unison::Width, "Detune Width", 0.5f);
-
-    int maxOrder  = getConstant(MaxUnisonOrder);
-    int maxDetune = getConstant(MaxDetune);
-
-    using namespace Ops;
-    StringFunction ordString(StringFunction(0).mul(maxOrder).add(1).min(maxOrder));
-    StringFunction fineString(StringFunction(1).mul(2.f).sub(1.f));
-    StringFunction detString(StringFunction(1).mul(maxDetune));
-
-    detuneKnob->setStringFunctions(detString, detString.withPostString(" cents"));
-    orderKnob->setStringFunctions(ordString, ordString.withPostString(" voice(s)"));
-    fineKnob->setStringFunctions(fineString, fineString.clone().withPrecision(2));
-
-    paramGroup->addSlider(detuneKnob);
-    paramGroup->addSlider(new Knob(repo, Unison::PanSpread, "Pan Spread", 1.0f));
-    paramGroup->addSlider(new Knob(repo, Unison::Phase, "Phase", 0.5f));
-    paramGroup->addSlider(orderKnob);
-    paramGroup->addSlider(new Knob(repo, Unison::Jitter, "Detune/Phase Jitter", 0.5f));
-    paramGroup->addSlider(new Knob(repo, Unison::Pan, "Voice Pan", 0.5f));
-    paramGroup->addSlider(fineKnob);
-
-    minTitleSize = 115;
+        GuilessEffect       ("UnisonUI", "Unison", Unison::numParams, repo, effect,
+                             EffectTypes::TypeUnison, UpdateSources::SourceUnison)
+    ,   unison              (dynamic_cast<Unison*>(effect))
+    ,   editorState         (*unison)
+    ,   selectedVoiceValues (*this)
+    ,   voiceSelector       (repo, this)
+    ,   addRemover          (this, repo, "Unison voice") {
+    const int maxOrder = getConstant(MaxUnisonOrder);
+    const int maxDetune = getConstant(MaxDetune);
+    for (int index = 0; index < Unison::numParams; ++index) {
+        const auto spec = UnisonPresentation::knob(index, getWidth(), maxOrder, maxDetune);
+        auto* control = new Knob(repo, index, spec.hint, Unison::resetValue(index));
+        control->setStringFunctions(spec.display, spec.console);
+        paramGroup->addSlider(control);
+    }
+    minTitleSize = UnisonPresentation::minTitleSize;
 
     modeBox.addItem("Group", Group);
     modeBox.addItem("Single", Single);
@@ -56,54 +36,54 @@ UnisonUI::UnisonUI(SingletonRepo* repo, Effect* effect) :
     modeBox.setColour(ComboBox::outlineColourId, Colours::black);
     modeBox.addListener(this);
     modeBox.setWantsKeyboardFocus(false);
-
     addAndMakeVisible(&modeBox);
     addAndMakeVisible(&voiceSelector);
     addAndMakeVisible(&addRemover);
-
     voiceSelector.setVisible(false);
     addRemover.setVisible(false);
     voiceSelector.setItemName("Unison voice");
 }
 
 void UnisonUI::init() {
-    GuilessEffect::init();
-
-    unison = dynamic_cast<Unison*>(effect.get());
     jassert(unison != nullptr);
+    GuilessEffect::init();
+    paramGroup->setValueSource(selectedVoiceValues);
+    refreshParameterDisplays();
+    documentSubscription.reset();
+    documentSubscription = getObj(CycleEffectsDocument).subscribe(*this);
+}
+
+void UnisonUI::effectRestored(
+        const Effect* effect, CycleEffectsDocument::Format format, bool accepted) {
+    if (effect == unison && (format == CycleEffectsDocument::Format::XML || accepted)) {
+        refreshParameterDisplays();
+    }
 }
 
 String UnisonUI::getKnobName(int index) const {
-    bool little 	= getWidth() < 300;
-    bool superSmall = getWidth() < 250;
-
-    switch(index) {
-        case Unison::Width: 	return superSmall ? "wth"	:  little ? 	"wdth" 	: "Width";
-        case Unison::Order: 	return little ? 	"ord" 	: "Order";
-        case Unison::PanSpread: return superSmall ? "pn" 	: "Pan";
-        case Unison::Phase: 	return little ? 	"phs" 	: "Phase";
-        case Unison::Jitter: 	return superSmall ? "jtr" 	: little ? "jttr" : "Jitter";
-        case Unison::Fine: 		return superSmall ? "dtn%"	: little ? 	"dtn %" : "dtune %";
-        case Unison::Pan: 		return "pan";
-        default: throw std::out_of_range("UnisonUI::getKnobName");
-    }
+    return UnisonPresentation::knob(index, getWidth(), getConstant(MaxUnisonOrder), getConstant(MaxDetune)).caption;
 }
 
-void UnisonUI::effectEnablementChanged(bool sendUIUpdate, bool sendDspUpdate) {
-    if (sendDspUpdate) {
-        unison->changeAllOrdersImplicit();
-    }
+bool UnisonUI::isEffectEnabled() const {
+    return unison->isEnabled();
+}
 
-    if (sendUIUpdate) {
+void UnisonUI::setEffectEnabled(bool value, bool sendUIUpdate, bool sendDspUpdate) {
+    if (unison->setEnabled(value, sendDspUpdate) && sendUIUpdate) {
         GuilessEffect::effectEnablementChanged(sendUIUpdate, sendDspUpdate);
     }
+    enableButton.setHighlit(isEffectEnabled());
+}
+
+bool UnisonUI::updateDsp(int index, double value, bool doFurtherUpdate) {
+    return editorState.setParameter(index, value, doFurtherUpdate);
 }
 
 void UnisonUI::reconcileLoadedState(bool sendUIUpdate) {
-    unison->setGroupMode(isGroupMode());
-    unison->syncParamsFromUI();
-
-    if (sendUIUpdate && enabled) {
+    editorState.reconcile();
+    unison->reconcileLoadedState();
+    refreshParameterDisplays();
+    if (sendUIUpdate && isEffectEnabled()) {
         paramGroup->forceNextUIUpdate = true;
         paramGroup->triggerRefreshUpdate();
     }
@@ -117,52 +97,51 @@ void UnisonUI::comboBoxChanged(ComboBox* box) {
 }
 
 void UnisonUI::modeChanged(bool updateAudio, bool graphicUpdate) {
-    int id = modeBox.getSelectedId();
-
-    bool falseIfGroupMode = id != Group;
-    bool trueIfGroupMode = id == Group;
-
-    unison->setGroupMode(trueIfGroupMode);
-
-    addRemover.setVisible(falseIfGroupMode);
-    voiceSelector.setVisible(falseIfGroupMode);
-
-    paramGroup->getKnob<Slider>(Unison::Order)->setVisible(trueIfGroupMode);
-    paramGroup->getKnob<Slider>(Unison::Jitter)->setVisible(trueIfGroupMode);
-    paramGroup->getKnob<Slider>(Unison::PanSpread)->setVisible(trueIfGroupMode);
-    paramGroup->getKnob<Knob>  (Unison::Width)->setColour(trueIfGroupMode ? Colour::greyLevel(0.65f) : Colour(0.11f, 0.5f, 0.95f, 1.f));
-    paramGroup->getKnob<Slider>(Unison::Pan)->setVisible(falseIfGroupMode);
-    paramGroup->getKnob<Slider>(Unison::Fine)->setVisible(falseIfGroupMode);
-
-    Unison::ParamGroup& group = unison->getGraphicParams();
-    Unison::UnivoiceData& data = group.voices[voiceSelector.currentIndex];
-
-    // phase knob is reused
-    paramGroup->getKnob<Slider>(Unison::Phase)->setValue(trueIfGroupMode ? group.phaseScale : data.phase, dontSendNotification);
-
-    if(updateAudio) {
-        unison->modeChanged();
+    if (updateAudio) {
+        editorState.setMode(modeBox.getSelectedId() == Group);
     }
-
-    if(graphicUpdate) {
+    refreshParameterDisplays();
+    if (graphicUpdate) {
         doUpdate(SourceUnison);
     }
+}
 
+void UnisonUI::refreshModeDisplay() {
+    const bool group = isGroupMode();
+    addRemover.setVisible(!group);
+    voiceSelector.setVisible(!group);
+    const auto applicable = getApplicableKnobs();
+    for (int index = 0; index < Unison::numParams; ++index) {
+        paramGroup->getKnob<Slider>(index)->setVisible(applicable.contains(index));
+    }
+    paramGroup->getKnob<Knob>(Unison::Width)->setColour(UnisonPresentation::widthColour(group));
     resized();
     repaint();
 }
 
-void UnisonUI::orderChangedTo(int order) {
-    if (isGroupMode()) {
-        double value = order / double(getConstant(MaxUnisonOrder) + 0.5f);
-        paramGroup->getKnob<Slider>(Unison::Order)->setValue(value, dontSendNotification);
-    } else {
-        voiceSelector.numVoices = order;
-        voiceSelector.currentIndex = jmin(voiceSelector.numVoices - 1,
-                                          voiceSelector.currentIndex);
+int UnisonUI::getCurrentIndex() {
+    editorState.reconcile();
+    voiceSelector.currentIndex = editorState.selectedVoice();
+    return voiceSelector.currentIndex;
+}
 
-        voiceSelector.repaint();
+int UnisonUI::SelectedVoiceValues::parameterCount() const {
+    return Unison::numParams;
+}
+
+double UnisonUI::SelectedVoiceValues::parameterValue(int index) const {
+    panel.getCurrentIndex();
+    return panel.editorState.parameterValue(index);
+}
+
+void UnisonUI::refreshParameterDisplays() {
+    getCurrentIndex();
+    modeBox.setSelectedId(isGroupMode() ? Group : Single, dontSendNotification);
+    for (int index = 0; index < Unison::numParams; ++index) {
+        paramGroup->setKnobDisplayValue(index, selectedVoiceValues.parameterValue(index));
     }
+    enableButton.setHighlit(isEffectEnabled());
+    refreshModeDisplay();
 }
 
 void UnisonUI::buttonClicked(Button* button) {
@@ -170,119 +149,64 @@ void UnisonUI::buttonClicked(Button* button) {
         GuilessEffect::buttonClicked(button);
         return;
     }
-
-    bool changed = true;
-
+    bool changed = false;
     if (button == &addRemover.add) {
-        if (unison->addVoice(Unison::UnivoiceData(0.5f, 0.5f, 0.f))) {
-            ++voiceSelector.numVoices;
-            voiceSelector.currentIndex = voiceSelector.numVoices - 1;
-        }
+        changed = editorState.addVoice();
     } else if (button == &addRemover.remove) {
-        if (voiceSelector.numVoices > 1) {
-            if (unison->removeVoice(voiceSelector.currentIndex)) {
-                --voiceSelector.numVoices;
-
-                voiceSelector.currentIndex = jmin(voiceSelector.numVoices - 1,
-                                                  voiceSelector.currentIndex);
-            }
-        } else {
-            changed = false;
-        }
+        changed = editorState.removeVoice();
     }
-
     if (changed) {
-        voiceSelector.selectionChanged();
-
-        if (enabled) {
+        getCurrentIndex();
+        refreshSelectedVoiceDisplays();
+        if (isEffectEnabled()) {
             paramGroup->triggerRefreshUpdate();
         }
     }
-
     getObj(EditWatcher).setHaveEditedWithoutUndo(true);
-
     voiceSelector.repaint();
 }
 
 void UnisonUI::setExtraTitleElements(Rectangle<int>& right) {
-    modeBox.setBounds(right.removeFromBottom(24).removeFromRight(jmin(68, right.getWidth())));
+    modeBox.setBounds(UnisonPresentation::modeBounds(right));
 }
 
 void UnisonUI::setExtraRightElements(Rectangle<int>& r) {
-    r.reduce(0, jmax(0, r.getHeight() - 36) / 2);
-
+    const auto layout = UnisonPresentation::extraRight(r, isGroupMode());
+    r = layout.remaining;
     if (!isGroupMode()) {
-        r.removeFromRight(11);
-        addRemover.setBounds(r.removeFromRight(24));
-
-        r.removeFromRight(7);
-        voiceSelector.setBounds(r.removeFromRight(24));
-
-        r.removeFromRight(r.getWidth() < 150 ? -3 : -6);
+        addRemover.setBounds(layout.addRemove);
+        voiceSelector.setBounds(layout.selector);
     }
 }
 
 int UnisonUI::VoiceSelector::getSize() {
-    return numVoices;
+    panel->editorState.reconcile();
+    return panel->editorState.voiceCount();
 }
 
 int UnisonUI::VoiceSelector::getCurrentIndexExternal() {
-    return currentIndex;
+    return panel->getCurrentIndex();
 }
 
 void UnisonUI::VoiceSelector::selectionChanged() {
-    Unison::ParamGroup& group = panel->unison->getGraphicParams();
-    Unison::UnivoiceData& data = group.voices[currentIndex];
+    if (!panel->editorState.selectVoice(currentIndex)) {
+        panel->editorState.projectSelection();
+    }
+    currentIndex = panel->editorState.selectedVoice();
+    panel->refreshSelectedVoiceDisplays();
+}
 
-    auto* panKnob = panel->paramGroup->getKnob<Slider>(Unison::Pan);
-    auto* phaseKnob = panel->paramGroup->getKnob<Slider>(Unison::Phase);
-    auto* fineKnob = panel->paramGroup->getKnob<Slider>(Unison::Fine);
-
-    panKnob->setValue(data.pan, dontSendNotification);
-    phaseKnob->setValue(data.phase, dontSendNotification);
-    fineKnob->setValue(data.finePct, dontSendNotification);
+void UnisonUI::refreshSelectedVoiceDisplays() {
+    for (int index : { Unison::Pan, Unison::Phase, Unison::Fine }) {
+        paramGroup->setKnobDisplayValue(index, selectedVoiceValues.parameterValue(index));
+    }
 }
 
 void UnisonUI::VoiceSelector::rowClicked(int row) {
+    // SelectorPanel preassigns its public event index for wheel/menu events.
     if (Util::assignAndWereDifferent(currentIndex, row)) {
         selectionChanged();
     }
-}
-
-void UnisonUI::writeXML(XmlElement* registryElem) const {
-    auto* effectElem = new XmlElement(getEffectName());
-    auto* knobsElem = new XmlElement("Knobs");
-
-    for(int knobIdx = 0; knobIdx <= Unison::Jitter; ++knobIdx) {
-        auto* knob = new XmlElement("Knob");
-
-        knob->setAttribute("value", paramGroup->getKnob<Slider>(knobIdx)->getValue());
-        knob->setAttribute("number", knobIdx);
-
-        knobsElem->addChildElement(knob);
-    }
-
-    effectElem->addChildElement(knobsElem);
-
-    auto* voiceDataElem = new XmlElement("VoiceData");
-    const Unison::ParamGroup& group = unison->getGraphicParams();
-
-    for(auto data : group.voices)
-    {
-        auto* dataElem = new XmlElement("data");
-
-        dataElem->setAttribute("fine", 	data.finePct);
-        dataElem->setAttribute("pan", 	data.pan);
-        dataElem->setAttribute("phase", data.phase);
-
-        voiceDataElem->addChildElement(dataElem);
-    }
-
-    effectElem->addChildElement(voiceDataElem);
-    effectElem->setAttribute("mode", isGroupMode());
-    effectElem->setAttribute("enabled", enabled);
-
-    registryElem->addChildElement(effectElem);
 }
 
 void UnisonUI::updateSelection() {
@@ -290,194 +214,60 @@ void UnisonUI::updateSelection() {
 }
 
 bool UnisonUI::isGroupMode() const {
-    return modeBox.getSelectedId() == Group;
+    return editorState.groupMode();
 }
 
-bool UnisonUI::readXML(const XmlElement* element) {
-    XmlElement* effectElem = element->getChildByName(getEffectName());
+void UnisonUI::writeXML(XmlElement* registry) const {
+    unison->writeXML(registry);
+}
 
-    if(effectElem != nullptr) {
-        bool oldWasGroup = modeBox.getSelectedId() == Group;
-        bool isGroup 	 = effectElem->getBoolAttribute("mode", true);
-
-        unison->resetParameters();
-
-        setEffectEnabled(effectElem->getBoolAttribute("enabled"), false, true);
-
-        // so that group knobs get set
-        modeBox.setSelectedId(Group, dontSendNotification);
-        unison->setGroupMode(true);
-        paramGroup->readKnobXML(effectElem);
-
-        modeBox.setSelectedId(isGroup ? Group : Single, dontSendNotification);
-        unison->setGroupMode(isGroup);
-
-        XmlElement* voiceDataElem = effectElem->getChildByName("VoiceData");
-        if(voiceDataElem != nullptr) {
-            int count = 0;
-
-            int limit = INT_MAX;
-
-            vector<Unison::UnivoiceData> data;
-            for(auto dataElem : voiceDataElem->getChildWithTagNameIterator("data")) {
-                if(count++ >= limit)
-                    break;
-
-                float finePct = dataElem->getDoubleAttribute("fine",	0.5);
-                float pan 	  = dataElem->getDoubleAttribute("pan", 	0.5);
-                float phase   = dataElem->getDoubleAttribute("phase", 	0.5);
-
-                data.emplace_back(pan, finePct, phase);
-            }
-
-            if (!data.empty() && !isGroup) {
-                unison->setVoices(data);
-            }
-        } else {
-            // previous presets may have enlarged the voices array
-            if (isGroup) {
-                unison->trimVoicesToOrder();
-            } else {
-                unison->setVoiceData(0, 0.5, 0.5, 0.5);
-            }
-        }
-
-        voiceSelector.currentIndex = 0;
-
-        if (!isGroup) {
-            voiceSelector.selectionChanged();
-        }
-
-        if (oldWasGroup != isGroup) {
-            modeChanged(false, false);
-        }
-
-        reconcileLoadedState(true);
-        repaint();
-    } else if (isGroupMode()) {
-        ScopedBooleanSwitcher sbs(paramGroup->updatingAllSliders);
-
-        for (int i = 0; i <= Unison::Jitter; ++i)
-            paramGroup->setKnobValue(i, 0.5, false);
-
-        reconcileLoadedState(false);
-    }
-
-    return true;
+bool UnisonUI::readXML(const XmlElement* registry) {
+    const bool accepted = unison->readXML(registry);
+    effectRestored(unison, CycleEffectsDocument::Format::XML, accepted);
+    return accepted;
 }
 
 var UnisonUI::writeJSON() const {
-    auto json = PresetJson::object();
-    Array<var> voices;
-    const Unison::ParamGroup& group = unison->getGraphicParams();
-
-    json->setProperty("enabled", enabled);
-    json->setProperty("groupMode", isGroupMode());
-    json->setProperty("knobs", paramGroup->writeKnobJSON());
-
-    for (auto data : group.voices) {
-        auto voice = PresetJson::object();
-        voice->setProperty("fine",  data.finePct);
-        voice->setProperty("pan",   data.pan);
-        voice->setProperty("phase", data.phase);
-        voices.add(PresetJson::toVar(voice));
-    }
-
-    json->setProperty("voices", var(voices));
-
-    return PresetJson::toVar(json);
+    return unison->writeJSON();
 }
 
 bool UnisonUI::readJSON(const var& object) {
-    const Array<var>* voices = PresetJson::getArray(PresetJson::property(object, "voices"));
-
-    if (PresetJson::getObject(object) == nullptr) {
-        return false;
-    }
-
-    bool oldWasGroup = modeBox.getSelectedId() == Group;
-    bool isGroup = PresetJson::boolProperty(object, "groupMode", true);
-
-    unison->resetParameters();
-    setEffectEnabled(PresetJson::boolProperty(object, "enabled", false), false, true);
-
-    modeBox.setSelectedId(Group, dontSendNotification);
-    unison->setGroupMode(true);
-    (void) paramGroup->readKnobJSON(PresetJson::property(object, "knobs"));
-    modeBox.setSelectedId(isGroup ? Group : Single, dontSendNotification);
-    unison->setGroupMode(isGroup);
-
-    if (voices != nullptr) {
-        vector<Unison::UnivoiceData> data;
-
-        for (const auto& voiceValue : *voices) {
-            float finePct = PresetJson::doubleProperty(voiceValue, "fine",  0.5);
-            float pan     = PresetJson::doubleProperty(voiceValue, "pan",   0.5);
-            float phase   = PresetJson::doubleProperty(voiceValue, "phase", 0.5);
-            data.emplace_back(pan, finePct, phase);
-        }
-
-        if (!data.empty() && !isGroup) {
-            unison->setVoices(data);
-        }
-    }
-
-    voiceSelector.currentIndex = 0;
-
-    if (!isGroup) {
-        voiceSelector.selectionChanged();
-    }
-
-    if (oldWasGroup != isGroup) {
-        modeChanged(false, false);
-    }
-
-    reconcileLoadedState(true);
-    repaint();
-    return true;
+    const bool accepted = unison->readJSON(object);
+    effectRestored(unison, CycleEffectsDocument::Format::JSON, accepted);
+    return accepted;
 }
 
-Array<Rectangle<int> > UnisonUI::getOutlinableRects() {
-    Array<Rectangle<int> > a;
-
+Array<Rectangle<int>> UnisonUI::getOutlinableRects() {
+    Array<Rectangle<int>> rectangles;
     if (!isGroupMode()) {
-        a.add(voiceSelector.getBounds());
-        a.add(addRemover.getBounds());
+        rectangles.add(voiceSelector.getBounds());
+        rectangles.add(addRemover.getBounds());
     }
-
-    return a;
+    return rectangles;
 }
 
 Array<int> UnisonUI::getApplicableKnobs() {
-    Array<int> k;
-    if (isGroupMode()) {
-        int idx[] = { Unison::Width, Unison::PanSpread, Unison::Phase, Unison::Order, Unison::Jitter };
-
-        k = Array<int>(idx, numElementsInArray(idx));
-    } else {
-        int idx[] = { Unison::Width, Unison::Fine, Unison::Pan, Unison::Phase };
-        k = Array<int>(idx, numElementsInArray(idx));
+    Array<int> parameters;
+    for (int index : UnisonPresentation::parameterIds(isGroupMode())) {
+        parameters.add(index);
     }
-
-    return k;
+    return parameters;
 }
 
 juce::Component* UnisonUI::getComponent(int which) {
-    if (which <= Unison::Fine)
+    if (which <= Unison::Fine) {
         return paramGroup->getKnob<Slider>(which);
-
-    switch (which) {
-        case CycleTour::TargUniVoiceSlct: return &voiceSelector;
-        case CycleTour::TargUniMode:      return &modeBox;
-        case CycleTour::TargUniAddRemove: return &addRemover;
-        case CycleTour::TargLayerAddButton: return &addRemover.add;
-        case CycleTour::TargLayerRemoveButton: return &addRemover.remove;
-        default: break;
     }
-
-    return nullptr;
+    switch (which) {
+        case CycleTour::TargUniVoiceSlct:     return &voiceSelector;
+        case CycleTour::TargUniMode:          return &modeBox;
+        case CycleTour::TargUniAddRemove:     return &addRemover;
+        case CycleTour::TargLayerAddButton:   return &addRemover.add;
+        case CycleTour::TargLayerRemoveButton: return &addRemover.remove;
+        default: return nullptr;
+    }
 }
 
-void UnisonUI::triggerModeChanged(bool isGroup) {
-    modeBox.setSelectedId(isGroup ? Group : Single);
+void UnisonUI::triggerModeChanged(bool group) {
+    modeBox.setSelectedId(group ? Group : Single);
 }

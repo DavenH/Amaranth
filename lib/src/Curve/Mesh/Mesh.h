@@ -18,6 +18,7 @@ public:
     void print(bool printCubes = true, bool printVerts = true);
     void validate();
     void removeFreeVerts();
+    vector<Vertex*> freeVertices() const;
     void updateToVersion(double newVersion);
     void twin(float padLeft, float padRight);
 

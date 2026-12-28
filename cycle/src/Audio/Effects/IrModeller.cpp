@@ -1,41 +1,32 @@
+#include <App/AppConstants.h>
+#include <App/SingletonRepo.h>
 #include <Array/Buffer.h>
 #include <Audio/CycleDsp/IrModel.h>
-#include <Util/StatusChecker.h>
 #include <Util/Util.h>
+
 #include "IrModeller.h"
-
-#include <Design/Updating/Updater.h>
-
-#include "../../Audio/SynthAudioSource.h"
-#include "../../UI/Effects/IrModellerUI.h"
-#include "../../UI/VisualDsp.h"
-#include "../../UI/VertexPanels/EffectPanel.h"
-#include "../../UI/Panels/MainPanel.h"
 #include "../../Util/CycleEnums.h"
 
-
-IrModeller::IrModeller(SingletonRepo *repo) :
-        Effect(repo, "IrModeller")
-    ,   postamp(1.f)
-    ,   accumWritePos(512)
-    ,   convReadPos(512)
-    ,   convBufferSize(512)
-    ,   output(2)
-    ,   enabled(false)
-    ,   waveLoaded(false)
-    ,   usingWavFile(false)
-    ,   unloadWavAction(unloadWav)
-    ,   convSizeAction(convSize)
-    ,   impulseSizeAction(impulseSize)
-    ,   blockSizeAction(blockSize)
-    ,   prefiltAction(prefilterChg)
-    ,   rasterizeAction(rasterize)
-    ,   audioThdRasterizer(repo, "ImpulseRasterizerAudioThd")
-    ,   oversampler(repo, 8) {
+IrModeller::IrModeller(SingletonRepo* repo) :
+        Effect             (repo, "IrModeller")
+    ,   postamp            (1.f)
+    ,   output             (2)
+    ,   oversampleMemory   (2 * calcLength(1.0))
+    ,   oversampler        (8)
+    ,   audioThdRasterizer (repo, "ImpulseRasterizerAudioThd")
+    ,   graphicRasterizer  (*this, repo)
+    ,   parameterState     (*this, fallbackAudioLock)
+    ,   unloadWavAction    (unloadWav)
+    ,   convSizeAction     (convSize)
+    ,   impulseSizeAction  (impulseSize)
+    ,   blockSizeAction    (blockSize)
+    ,   prefiltAction      (prefilterChg)
+    ,   rasterizeAction    (rasterize) {
     setConvBufferSize(convBufferSize);
     audioThdRasterizer.setScalingMode(FXRasterizer::Bipolar);
 
     prefilt.setSmoothingActivity(false);
+    oversampler.setMemoryBuffer(oversampleMemory);
     oversampler.setOversampleFactor(2);
 
     pendingActions.add(&blockSizeAction);
@@ -44,41 +35,227 @@ IrModeller::IrModeller(SingletonRepo *repo) :
     pendingActions.add(&unloadWavAction);
     pendingActions.add(&prefiltAction);
     pendingActions.add(&rasterizeAction);
-
-    audio.convolvers.push_back(&convolvers[0]);
-    audio.convolvers.push_back(&convolvers[1]);
-    graphic.convolvers.push_back(&graphicConv);
 }
 
 IrModeller::~IrModeller() {
+    meshSubscription.reset();
     cleanUp();
-
     wavImpulse.clear();
 }
 
+void IrModeller::init() {
+    padding = static_cast<float>(repo->get<AppConstants>("AppConstants")
+            .getRealAppConstant(Constants::IrModellerPadding));
+    bindMeshLibrary(repo->get<MeshLibrary>("MeshLibrary"));
+}
+
+IrModeller::ResourceAccess::ResourceAccess(const IrModeller& owner) :
+        audio     (*owner.audioLock)
+    ,   resources (owner.resourceMutex) {
+}
+
+IrModeller::ResourceRasterizer::ResourceRasterizer(IrModeller& owner, SingletonRepo* repo) :
+        FXRasterizer (repo, "IrModellerUIRasterizer")
+    ,   owner        (owner) {
+}
+
+void IrModeller::ResourceRasterizer::performUpdate(UpdateType type) {
+    const ResourceAccess access(owner);
+    owner.refreshLibraryBinding();
+    FXRasterizer::performUpdate(type);
+}
+
+void IrModeller::ResourceRasterizer::updateGeometry() {
+    const ResourceAccess access(owner);
+    owner.refreshLibraryBinding();
+    FXRasterizer::updateGeometry();
+}
+
+void IrModeller::ResourceRasterizer::updateWaveform() {
+    const ResourceAccess access(owner);
+    owner.refreshLibraryBinding();
+    FXRasterizer::updateWaveform();
+}
+
+void IrModeller::ResourceRasterizer::reset() {
+    const ResourceAccess access(owner);
+    owner.refreshLibraryBinding();
+    FXRasterizer::reset();
+}
+
+void IrModeller::bindAudioLock(juce::CriticalSection& lock) {
+    audioLock = &lock;
+    parameterState.bindCommandLock(lock);
+}
+
+void IrModeller::bindMeshLibrary(MeshLibrary& library) {
+    const ResourceAccess access(*this);
+    meshSubscription.reset();
+    meshLibrary = &library;
+    libraryBound = true;
+    meshSubscription = library.subscribe(*this);
+    setMeshAndUpdate(library.getEffectiveMesh(LayerGroups::GroupIrModeller));
+}
+
+void IrModeller::refreshLibraryBinding() {
+    if (libraryBound && meshLibrary == nullptr) {
+        bindMeshLocked(nullptr);
+        libraryBound = false;
+    }
+}
+
+void IrModeller::bindMeshLocked(Mesh* mesh) {
+    graphicRasterizer.setMesh(mesh);
+    audioThdRasterizer.setMesh(mesh);
+}
+
+void IrModeller::bindMesh(Mesh* mesh) {
+    const ResourceAccess access(*this);
+    bindMeshLocked(mesh);
+}
+
+bool IrModeller::usesMesh(const Mesh* expected) const {
+    const juce::ScopedLock resource(resourceMutex);
+    return graphicRasterizer.getMesh() == expected && audioThdRasterizer.getMesh() == expected;
+}
+
+void IrModeller::setMeshAndUpdate(Mesh* mesh) {
+    const ResourceAccess access(*this);
+    graphicRasterizer.cleanUp();
+    bindMeshLocked(mesh);
+    if (mesh != nullptr) {
+        setPendingAction(rasterize);
+    }
+}
+
+void IrModeller::effectiveMeshChanged(int group, Mesh* mesh) {
+    if (group == LayerGroups::GroupIrModeller) {
+        setMeshAndUpdate(mesh);
+    }
+}
+
+void IrModeller::effectiveMeshChanged(int group, Mesh* mesh, MeshLibrary::ChangeCause cause) {
+    if (group == LayerGroups::GroupIrModeller && cause == MeshLibrary::ChangeCause::PreparedContent
+            && usesMesh(mesh)) {
+        return;
+    }
+    effectiveMeshChanged(group, mesh);
+}
+
+void IrModeller::updateDspSync() {
+    const ResourceAccess access(*this);
+    refreshLibraryBinding();
+    if (auto* library = meshLibrary.get()) {
+        setMesh(library->getEffectiveMesh(LayerGroups::GroupIrModeller));
+    }
+    setPendingAction(rasterize);
+}
+
+Rasterization::SnapshotView IrModeller::renderProduct() const {
+    const juce::ScopedLock resource(resourceMutex);
+    return graphicRasterizer.snapshotView();
+}
+
+std::shared_ptr<const IrModellerGraphicProduct> IrModeller::graphicProduct() const {
+    return std::atomic_load(&publishedGraphic);
+}
+
+std::shared_ptr<const IrModellerWaveProduct> IrModeller::waveProduct() const {
+    return std::atomic_load(&publishedWave);
+}
+
+void IrModeller::publishGraphicProduct() {
+    std::shared_ptr<const IrModellerGraphicProduct> product =
+            std::make_shared<IrModellerGraphicProduct>(graphic.impulse, graphic.fft.getMagnitudes());
+    std::atomic_store(&publishedGraphic, std::move(product));
+}
+
+void IrModeller::publishWaveProduct() {
+    std::shared_ptr<const IrModellerWaveProduct> product =
+            std::make_shared<IrModellerWaveProduct>(wavImpulse.audio.left);
+    std::atomic_store(&publishedWave, std::move(product));
+}
+
+int IrModeller::loadWaveSource(const juce::String& path) {
+    const ResourceAccess access(*this);
+    const int result = wavImpulse.load(path);
+    if (result >= 0) {
+        parameterState.setWavePath(path);
+    }
+    return result;
+}
+
+int IrModeller::loadWaveFile(const juce::String& path) {
+    const ResourceAccess access(*this);
+    const int result = loadWaveSource(path);
+    if (result >= 0) {
+        doPostWaveLoad();
+    }
+    return result;
+}
+
+int IrModeller::restoreWaveFile(const juce::String& path) {
+    const ResourceAccess access(*this);
+    const int result = wavImpulse.load(path);
+    if (result >= 0) {
+        doPostWaveLoad();
+    }
+    return result;
+}
+
+bool IrModeller::setParameter(int index, double value, bool doFurtherUpdate) {
+    return parameterState.setParameter(index, value, doFurtherUpdate).dspSignificant;
+}
+
+bool IrModeller::setEnabled(bool value, bool refreshImpulse) {
+    const ResourceAccess access(*this);
+    const bool changed = parameterState.setEnabled(value);
+    if (value && refreshImpulse) {
+        setPendingAction(rasterize);
+    }
+    return changed;
+}
+
+bool IrModeller::willBeEnabled() const {
+    return parameterState.desiredEnabled();
+}
+
+bool IrModeller::isEnabled() const {
+    return enabled.load(std::memory_order_relaxed);
+}
+
+bool IrModeller::isWavLoaded() const {
+    return parameterState.isWaveLoaded();
+}
+
+int IrModeller::commandedImpulseLength() const {
+    return calcLength(parameterState.commandValue(Length));
+}
+
 void IrModeller::doPostWaveLoad() {
+    const ResourceAccess access(*this);
     trimWave();
-
-    int greaterPow2 = Arithmetic::getNextPow2((float) wavImpulse.size());
-    ui->getParamGroup().setKnobValue(Length, calcKnobValue(greaterPow2), false);
-
+    const int greaterPow2 = Arithmetic::getNextPow2((float) wavImpulse.size());
+    parameterState.setParameter(Length, calcKnobValue(greaterPow2));
     usingWavFile = true;
-    waveLoaded = true;
-
-    rasterizeAction.trigger();
+    publishWaveProduct();
+    parameterState.setWaveLoaded(true);
+    setPendingAction(rasterize);
 }
 
 void IrModeller::doPostDeconvolve(int size) {
+    const ResourceAccess access(*this);
     usingWavFile = false;
 
     rasterizeAction.trigger();
 }
 
 void IrModeller::trimWave() {
+    const ResourceAccess access(*this);
     bool silent {};
     const int newSize = CycleDsp::irTrimmedSampleCount(wavImpulse.audio.left, &silent);
     if (silent) {
-        showImportant("Wave file is silent");
+        juce::Logger::writeToLog("Wave file is silent");
     }
     if (newSize < wavImpulse.audio.size()) {
         wavImpulse.audio.left.resize(newSize);
@@ -87,15 +264,19 @@ void IrModeller::trimWave() {
 }
 
 void IrModeller::rasterizeImpulseDirect() {
+    const ResourceAccess access(*this);
+    refreshLibraryBinding();
     rasterizeImpulse(audio.rawImpulse, audioThdRasterizer, true);
     filterImpulse(audio);
 
-    for (auto & conv : convolvers) {
+    for (auto& conv : convolvers) {
         conv.init(conv.getBlockSize(), audio.impulse);
     }
 }
 
 void IrModeller::rasterizeGraphicImpulse() {
+    const ResourceAccess access(*this);
+    refreshLibraryBinding();
     Buffer<float> impulse = graphic.rawImpulse;
 
     if (impulse.empty()) {
@@ -113,8 +294,8 @@ void IrModeller::rasterizeGraphicImpulse() {
             impulse.offset(maxSamples).zero();
         }
     } else {
-        FXRasterizer* waveform = ui->getLocalRasterizer();
-        if (waveform == nullptr || !waveform->canRasterizeWaveform()) {
+        FXRasterizer* waveform = &graphicRasterizer;
+        if (!waveform->canRasterizeWaveform()) {
             return;
         }
 
@@ -126,6 +307,7 @@ void IrModeller::rasterizeGraphicImpulse() {
     if (graphicConv.getBlockSize() > 0) {
         graphicConv.init(graphicConv.getBlockSize(), graphic.impulse);
     }
+    publishGraphicProduct();
 }
 
 void IrModeller::filterImpulse(ConvState& chan) {
@@ -154,8 +336,6 @@ void IrModeller::rasterizeImpulse(
         return;
     }
 
-    Float32 sum = 0;
-
     if (!usingWavFile) {
         if (!waveform.canRasterizeWaveform()) {
             return;
@@ -166,8 +346,8 @@ void IrModeller::rasterizeImpulse(
             waveform.publishCurrentResult();
         }
 
-        double delta = (1.f - getRealConstant(IrModellerPadding)) / double(impulse.size() - 1);
-        double phase = getRealConstant(IrModellerPadding);
+        double delta = (1.f - padding) / double(impulse.size() - 1);
+        double phase = padding;
 
         if (isAudioThread) {
             CycleDsp::rasterizeIrImpulse(waveform.sampler(), impulse, oversampler, phase);
@@ -179,7 +359,6 @@ void IrModeller::rasterizeImpulse(
             impulse.mul(2.f).add(-1.f);
         }
 
-//		sum = impulse.sum();
     } else {
         Buffer<float> wavBuff = wavImpulse.audio.left;
         int maxSamples = jmin(wavBuff.size(), impulse.size());
@@ -196,7 +375,7 @@ void IrModeller::audioThreadUpdate() {
     checkForPendingUpdates();
 }
 
-void IrModeller::processBuffer(AudioSampleBuffer &buffer) {
+void IrModeller::processBuffer(AudioSampleBuffer& buffer) {
     if (audio.impulse.empty()) {
         return;
     }
@@ -220,11 +399,22 @@ void IrModeller::processBuffer(AudioSampleBuffer &buffer) {
 void IrModeller::initGraphicVars() {
 }
 
-void IrModeller::checkForPendingUpdates() {
-    bool oldEnabled = enabled;
-    enabled = ui->isEffectEnabled();
+void IrModeller::prepareInactiveResourceUpdates() {
+    const ResourceAccess access(*this);
+    const bool hasQueuedHostBlock = bufferSizeAction.isPending() && bufferSizeAction.getValue() > 1;
+    if (!hasQueuedHostBlock && (convolvers[0].getBlockSize() <= 0 || convolvers[1].getBlockSize() <= 0)) {
+        bufferSizeChanged(convBufferSize);
+    }
+    checkForPendingUpdates();
+}
 
-    if (oldEnabled != enabled) {
+void IrModeller::checkForPendingUpdates() {
+    const ResourceAccess access(*this);
+    refreshLibraryBinding();
+    const bool desired = parameterState.desiredEnabled();
+    const bool oldEnabled = enabled.exchange(desired, std::memory_order_relaxed);
+
+    if (oldEnabled != desired) {
         resetIndices();
     }
 
@@ -242,7 +432,7 @@ void IrModeller::checkForPendingUpdates() {
     }
 
     for (int i = 0; i < pendingActions.size(); ++i) {
-        PendingAction *action = pendingActions.getReference(i);
+        PendingAction* action = pendingActions.getReference(i);
 
         if (action->isPending()) {
             switch (action->getId()) {
@@ -280,7 +470,8 @@ void IrModeller::checkForPendingUpdates() {
     }
 }
 
-void IrModeller::processVertexBuffer(Buffer <Float32> inputBuffer) {
+void IrModeller::processVertexBuffer(Buffer<Float32> inputBuffer) {
+    const ResourceAccess access(*this);
     if (!graphic.impulse.empty()) {
         jassert(graphicConv.getBlockSize() > 0);
         graphicConv.process(inputBuffer, inputBuffer);
@@ -292,9 +483,10 @@ void IrModeller::processVertexBuffer(Buffer <Float32> inputBuffer) {
 void IrModeller::cleanUp() {
 }
 
-void IrModeller::setImpulseLength(ConvState &state, int length) {
-    if (length == 0)
+void IrModeller::setImpulseLength(ConvState& state, int length) {
+    if (length == 0) {
         return;
+    }
 
     bool sizeChanged = length != state.impulse.size();
 
@@ -307,6 +499,9 @@ void IrModeller::setImpulseLength(ConvState &state, int length) {
         state.levels = state.memory.place(length / 2);
 
         state.fft.allocate(length, Transform::DivFwdByN, true);
+        if (&state == &graphic) {
+            std::atomic_store(&publishedGraphic, std::shared_ptr<const IrModellerGraphicProduct>());
+        }
 
         calcPrefiltLevels(state.levels);
     }
@@ -323,6 +518,7 @@ void IrModeller::setAudioImpulseLength(int length) {
 }
 
 void IrModeller::setGraphicImpulseLength(int length) {
+    const ResourceAccess access(*this);
     setImpulseLength(graphic, length);
 }
 
@@ -330,6 +526,7 @@ void IrModeller::clearGraphicOverlaps() {
 }
 
 void IrModeller::setPendingAction(PendingUpdate type, int value) {
+    const ResourceAccess access(*this);
     switch (type) {
         case impulseSize:
             setGraphicImpulseLength(value);
@@ -346,7 +543,7 @@ void IrModeller::setPendingAction(PendingUpdate type, int value) {
 
         case unloadWav:
             usingWavFile = false;
-            setGraphicImpulseLength(calcLength(ui->getParamGroup().getKnobValue(Length)));
+            setGraphicImpulseLength(calcLength(parameterState.commandValue(Length)));
             rasterizeGraphicImpulse();
             unloadWavAction.trigger();
             break;
@@ -363,37 +560,13 @@ void IrModeller::setPendingAction(PendingUpdate type, int value) {
     }
 }
 
-void IrModeller::setMesh(Mesh *mesh) {
+void IrModeller::setMesh(Mesh* mesh) {
+    const ResourceAccess access(*this);
     audioThdRasterizer.setMesh(mesh);
 }
 
-void IrModeller::setUI(IrModellerUI *comp) {
-    ui = comp;
-
-	setMesh(ui->getCurrentMesh());
-//	setPendingRasterize();
-}
-
 void IrModeller::setConvBufferSize(int newConvBufSize) {
-	if(! Util::assignAndWereDifferent(convBufferSize, newConvBufSize)) {
-		return;
-	}
-
-	// for(int i = 0; i < numElementsInArray(convStates); ++i)
-	// 	updateConvState(convStates[i], convBufferSize);
-
-//	if(audioBlockSize > 0)
-//	{
-//		for(int i = 0; i < 2; ++i)
-//		{
-//			accumBufs[i].resize(2 * convBufferSize + audioBlockSize);
-//			accumBufs[i].zero();
-//		}
-//
-//		resetIndices();
-//	}
-
-//	onlyPlug(getObj(PluginProcessor).updateLatency());
+    convBufferSize = newConvBufSize;
 }
 
 void IrModeller::setAudioBlockSize(int size) {
@@ -403,67 +576,62 @@ void IrModeller::setAudioBlockSize(int size) {
         output.left = outputMem.place(size);
         output.right = outputMem.place(size);
 
-        for (auto & convolver : convolvers) {
+        for (auto& convolver : convolvers) {
             convolver.init(size, audio.impulse);
         }
 
-        /*
-        if(convBufferSize > 0)
-        {
-            for(int i = 0; i < 2; ++i)
-            {
-                accumBufs[i].resize(2 * convBufferSize + audioBlockSize);
-                accumBufs[i].zero();
-            }
-
-            resetIndices();
-        }
-        */
     }
 }
 
 void IrModeller::resetIndices() {
-    /*
-    accumWritePos = convBufferSize;
-    convReadPos = convBufferSize;
-    */
 }
 
 void IrModeller::unloadWave() {
     wavImpulse.clear();
 
     usingWavFile = false;
-    waveLoaded = false;
+    parameterState.setWaveLoaded(false);
+    std::atomic_store(&publishedWave, std::shared_ptr<const IrModellerWaveProduct>());
 
-    setAudioImpulseLength(calcLength(ui->getParamGroup().getKnobValue(Length)));
+    setAudioImpulseLength(calcLength(parameterState.commandValue(Length)));
     rasterizeImpulse(audio.rawImpulse, audioThdRasterizer, true);
     filterImpulse(audio);
 }
 
 void IrModeller::updateGraphicConvState(int graphicRes, bool force) {
+    const ResourceAccess access(*this);
     if (graphicRes < 0) {
         return;
     }
 
     if (Util::assignAndWereDifferent(graphic.blockSize, graphicRes) || force) {
         graphicConv.init(graphicRes, graphic.impulse);
-
-        	// updateConvState(graphicConvState, graphicRes);
     }
 }
 
-bool IrModeller::willBeEnabled() const {
-    return ui->isEffectEnabled();
+bool IrModeller::doParamChange(int param, double value, bool doFurtherUpdate) {
+    return setParameter(param, value, doFurtherUpdate);
 }
 
-bool IrModeller::doParamChange(int param, double value, bool doFurtherUpdate) {
+bool IrModeller::applyParameter(int index, double value, bool doFurtherUpdate) {
+    const ResourceAccess access(*this);
+    const bool changed = applyDspParameter(index, value) && doFurtherUpdate;
+    if (changed) {
+        setPendingAction(rasterize);
+    }
+    return changed;
+}
+
+bool IrModeller::applyDspParameter(int param, double value) {
     switch (param) {
         case Length: {
             int oldLength = audio.impulse.size();
             int length = calcLength(value);
 
-            if (oldLength == length)
+            // Preserve the mature applied-length comparison and pending-update cadence.
+            if (oldLength == length) {
                 return false;
+            }
 
             setPendingAction(impulseSize, length);
 
@@ -471,10 +639,10 @@ bool IrModeller::doParamChange(int param, double value, bool doFurtherUpdate) {
         }
 
         case Postamp:
-            return postamp.setTargetValue(calcPostamp(value));
+            return postamp.setTargetValue(static_cast<float>(calcPostamp(value)));
 
         case Highpass: {
-            bool changed = prefilt.setTargetValue(value);
+            bool changed = prefilt.setTargetValue(static_cast<float>(value));
 
             if (changed) {
                 setPendingAction(prefilterChg);
@@ -498,11 +666,13 @@ void IrModeller::updateParametersToTarget() {
 }
 
 void IrModeller::audioFileModelled() {
+    const ResourceAccess access(*this);
     usingWavFile = false;
-    waveLoaded = true;
+    publishWaveProduct();
+    parameterState.setWaveLoaded(true);
     rasterizeAction.trigger();
 }
 
-void IrModeller::calcPrefiltLevels(Buffer<float> buff) {
-    CycleDsp::buildIrPrefilterLevels(buff, prefilt.getTargetValue());
+void IrModeller::calcPrefiltLevels(Buffer<float> buffer) {
+    CycleDsp::buildIrPrefilterLevels(buffer, prefilt.getTargetValue());
 }

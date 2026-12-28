@@ -28,6 +28,7 @@
 #include "Nodes/Trimesh/Panel/TrimeshPanel3D.h"
 #include "Nodes/Trimesh/Panel/TrimeshPanelDataSource.h"
 #include "Nodes/Trimesh/Panel/TrimeshPanelEnvironment.h"
+#include "Nodes/Trimesh/Panel/TrimeshInteractor2D.h"
 #include "Nodes/Trimesh/Panel/TrimeshInteractor3D.h"
 #include "Nodes/Trimesh/Rendering/TrimeshGuideRailRenderService.h"
 #include "Nodes/Trimesh/Rendering/TrimeshGridRenderService.h"
@@ -39,11 +40,13 @@
 #include "UI/Editors/PropertyControlLookAndFeel.h"
 #include "UI/Editors/PropertyControls.h"
 
+#include <App/EditWatcher.h>
 #include <App/SingletonRepo.h>
 #include <Audio/CycleDsp/OscillatorLaneRasterizer.h>
 #include <Audio/CycleDsp/SpectralLayerCore.h>
 #include <Curve/Mesh/CollisionDetector.h>
 #include <Curve/Mesh/Intercept.h>
+#include <Curve/Mesh/VertexValueEdit.h>
 #include <Curve/Curve.h>
 #include <Curve/Rasterization/Rasterizer/TrilinearMeshRasterizer.h>
 #include <Curve/Rasterization/GuideCurveOffsetSeeds.h>
@@ -308,6 +311,10 @@ TEST_CASE("First Trimesh point is created at the requested phase",
     bridge.getInteractor2D().mouseUp(up);
 
     const Mesh& mesh = bridge.getModel().getMeshForPanel();
+    const auto target = bridge.getInteractor2D().captureMeshMembershipTarget();
+    REQUIRE(target.resolve() == &mesh);
+    REQUIRE(target.current());
+    REQUIRE(target.effective());
     REQUIRE(mesh.getNumCubes() == 1);
     REQUIRE(mesh.getNumVerts() == VertCube::numVerts);
     for (const Vertex* vertex : mesh.getVerts()) {
@@ -403,6 +410,58 @@ TEST_CASE("Trimesh vertex edit deltas apply and invert across matching meshes",
     };
 
     REQUIRE(verify(0) == verify(128));
+}
+
+TEST_CASE("Trimesh scalar deltas match shared vertex edits and explicitly reject nonfinite values",
+        "[cycle-v2][nodes][trimesh][gesture][delta][shared-core]") {
+    auto mesh = TrimeshMeshFactory::createDefaultMesh("shared-scalar-parity");
+    Vertex& vertex = *mesh->getVerts().front();
+    const char* fields[] { "time", "phase", "amp", "red", "blue", "curve" };
+    InteractionComplexityDiagnostics::reset();
+
+    for (int dimension = 0; dimension < Vertex::numElements; ++dimension) {
+        const String parameterId = String("vertex.") + fields[dimension];
+        const float original = vertex.values[dimension];
+        for (float requested : { -0.2f, original, 0.73f, 1.2f }) {
+            const auto scalar = VertexValueEdit::prepareAbsolute(
+                    vertex, dimension, requested, { 0.f, 1.f });
+            const auto delta = TrimeshVertexEditCore::prepareVertexValue(
+                    *mesh, 0, parameterId, requested);
+            REQUIRE(scalar.has_value());
+            REQUIRE(delta.has_value());
+            REQUIRE(delta->changed() == scalar->changed());
+            REQUIRE(TrimeshVertexEditCore::canApply(*mesh, *delta));
+            REQUIRE(TrimeshVertexEditCore::apply(*mesh, *delta));
+            REQUIRE(vertex.values[dimension] == scalar->after);
+            REQUIRE(TrimeshVertexEditCore::apply(*mesh, delta->inverse()));
+            REQUIRE(vertex.values[dimension] == original);
+        }
+    }
+
+    const float original = vertex.values[Vertex::Amp];
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float infinity = std::numeric_limits<float>::infinity();
+    // The former inline jlimit propagated NaN and clamped infinities.
+    REQUIRE(std::isnan(jlimit(0.f, 1.f, nan)));
+    for (float requested : { nan, infinity, -infinity }) {
+        REQUIRE_FALSE(TrimeshVertexEditCore::prepareVertexValue(
+                *mesh, 0, "vertex.amp", requested).has_value());
+        TrimeshVertexEditDelta forged;
+        forged.vertexIndex = 0;
+        forged.valueIndex = Vertex::Amp;
+        forged.changes.push_back({ -1, original, requested });
+        REQUIRE_FALSE(TrimeshVertexEditCore::canApply(*mesh, forged));
+        REQUIRE_FALSE(TrimeshVertexEditCore::apply(*mesh, forged));
+        REQUIRE(vertex.values[Vertex::Amp] == original);
+    }
+
+    const auto counts = InteractionComplexityDiagnostics::counts();
+    REQUIRE(counts.graphCopies == 0);
+    REQUIRE(counts.meshCopies == 0);
+    REQUIRE(counts.modelSerializations == 0);
+    REQUIRE(counts.nodeLinearScans == 0);
+    REQUIRE(counts.meshEditOwnerVisits == 0);
+    mesh->destroy();
 }
 
 TEST_CASE("Trimesh Curve control edits the displayed cube average",
@@ -3857,4 +3916,162 @@ TEST_CASE("Compact bipolar spectral surface updates when its shader changes",
     }
     REQUIRE(appearanceChanged);
     REQUIRE(configuredData.surface == originalData.surface);
+}
+
+namespace {
+
+std::vector<ResponsiveUndoableAction*> membershipActions(Interactor& source) {
+    auto& watcher = source.getSingletonRepo()->get<EditWatcher>("EditWatcher");
+    Array<const UndoableAction*> recorded;
+    watcher.getUndoManager().getActionsInCurrentTransaction(recorded);
+    std::vector<ResponsiveUndoableAction*> result;
+    for (const auto* item : recorded) {
+        auto* action = dynamic_cast<ResponsiveUndoableAction*>(const_cast<UndoableAction*>(item));
+        REQUIRE(action != nullptr);
+        result.push_back(action);
+    }
+    return result;
+}
+
+void drainMembership(const std::vector<ResponsiveUndoableAction*>& actions) {
+    for (auto* action : actions) {
+        action->handleUpdateNowIfNeeded();
+    }
+}
+
+}
+
+TEST_CASE("Hosted Trimesh Delete uses its real borrowed mesh in both original interactors",
+          "[cycle-v2][trimesh][interaction][membership-target]") {
+    ScopedJuceInitialiser_GUI juce;
+    bool surface3D = false;
+    SECTION("Two dimensional authoring") {}
+    SECTION("Three dimensional authoring") { surface3D = true; }
+    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    auto original = TrimeshMeshFactory::createDefaultMesh("membership-host");
+    node.model = TrimeshNodeModelState::copyOf(*original, 2);
+    original->destroy();
+    TrimeshPanelBridge bridge;
+    bridge.syncFromNode(node, 320, 96);
+    auto* viewport = surface3D ? bridge.getPanel3DHostComponent() : bridge.getPanel2DHostComponent();
+    viewport->setBounds(0, 0, 640, 280);
+    viewport->addToDesktop(ComponentPeer::windowIsTemporary);
+    viewport->setVisible(true);
+    bridge.syncFromNode(node, 320, 96);
+    Interactor& source = surface3D ? static_cast<Interactor&>(bridge.getInteractor3D())
+                                   : static_cast<Interactor&>(bridge.getInteractor2D());
+    Panel& panel = surface3D ? static_cast<Panel&>(bridge.getPanel3D())
+                            : static_cast<Panel&>(bridge.getPanel2D());
+    auto* canvas = panel.getComponent();
+    REQUIRE(canvas != nullptr);
+    Vertex2 world;
+    if (surface3D) {
+        const auto& pairs = bridge.getInteractor3D().getInterceptPairs();
+        REQUIRE_FALSE(pairs.empty());
+        world = { pairs.front().x, pairs.front().y };
+    } else {
+        const auto snapshot = source.rasterizerSnapshot();
+        const auto& intercepts = snapshot.intercepts();
+        const auto found = std::find_if(intercepts.begin(), intercepts.end(), [](const auto& intercept) {
+            return intercept.cube != nullptr && intercept.x >= 0.f && intercept.x <= 1.f;
+        });
+        REQUIRE(found != intercepts.end());
+        world = { found->x, found->y };
+    }
+    const Point<float> position(panel.sx(world.x), panel.sy(world.y));
+    canvas->mouseMove(panelMouseEvent(*canvas, position, {}, position, false));
+    canvas->mouseDown(panelMouseEvent(*canvas, position, ModifierKeys::leftButtonModifier, position, false));
+    canvas->mouseUp(panelMouseEvent(*canvas, position, {}, position, false));
+    REQUIRE_FALSE(source.getSelected().empty());
+    auto& mesh = bridge.getModel().getMeshForPanel();
+    const auto beforePoints = mesh.getVerts();
+    const auto beforeCubes = mesh.getCubes();
+    const auto target = source.captureMeshMembershipTarget();
+    REQUIRE(target.resolve() == &mesh);
+    REQUIRE(target.current());
+    REQUIRE(canvas->keyPressed(KeyPress(KeyPress::deleteKey)));
+    REQUIRE(mesh.getNumCubes() < int(beforeCubes.size()));
+    REQUIRE(mesh.getNumVerts() < int(beforePoints.size()));
+    const auto removedPoints = mesh.getVerts();
+    const auto removedCubes = mesh.getCubes();
+    auto actions = membershipActions(source);
+    REQUIRE(actions.size() == 2);
+    drainMembership(actions);
+    auto& watcher = source.getSingletonRepo()->get<EditWatcher>("EditWatcher");
+    REQUIRE(watcher.getUndoManager().undo());
+    drainMembership(actions);
+    REQUIRE(mesh.getVerts() == beforePoints);
+    REQUIRE(mesh.getCubes() == beforeCubes);
+    REQUIRE(watcher.getUndoManager().redo());
+    drainMembership(actions);
+    REQUIRE(mesh.getVerts() == removedPoints);
+    REQUIRE(mesh.getCubes() == removedCubes);
+    REQUIRE(target.resolve() == &mesh);
+}
+
+TEST_CASE("Borrowed Trimesh membership rejects same-address replacement and expired source actions",
+          "[cycle-v2][trimesh][interaction][membership-target][lifetime]") {
+    ScopedJuceInitialiser_GUI juce;
+    SECTION("Queued actions cannot attach old objects to same-address successor contents") {
+        Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+        auto original = TrimeshMeshFactory::createDefaultMesh("membership-epoch");
+        node.model = TrimeshNodeModelState::copyOf(*original, 2);
+        original->destroy();
+        TrimeshPanelBridge bridge;
+        bridge.syncFromNode(node, 320, 96);
+        auto* viewport = bridge.getPanel2DHostComponent();
+        viewport->setBounds(0, 0, 640, 280);
+        auto& source = static_cast<TrimeshInteractor2D&>(bridge.getInteractor2D());
+        auto& mesh = bridge.getModel().getMeshForPanel();
+        const auto target = source.captureMeshMembershipTarget();
+        source.getSelected().push_back(mesh.getVerts().front());
+        source.deleteSelected();
+        auto actions = membershipActions(source);
+        REQUIRE(actions.size() == 2);
+        REQUIRE(target.resolve() == &mesh);
+        auto changed = std::make_unique<Mesh>();
+        changed->deepCopy(&mesh);
+        changed->getVerts().front()->values[Vertex::Amp] = 0.83f;
+        node.model = TrimeshNodeModelState::copyOf(*changed, 3);
+        changed->destroy();
+        bridge.syncFromNode(node, 320, 96);
+        REQUIRE(&bridge.getModel().getMeshForPanel() == &mesh);
+        REQUIRE(target.resolve() == nullptr);
+        REQUIRE_FALSE(target.current());
+        const auto successorPoints = mesh.getVerts();
+        const auto successorCubes = mesh.getCubes();
+        drainMembership(actions);
+        auto& watcher = source.getSingletonRepo()->get<EditWatcher>("EditWatcher");
+        REQUIRE(watcher.getUndoManager().undo());
+        drainMembership(actions);
+        REQUIRE(mesh.getVerts() == successorPoints);
+        REQUIRE(mesh.getCubes() == successorCubes);
+        REQUIRE(mesh.getVerts().front()->values[Vertex::Amp] == 0.83f);
+    }
+    SECTION("Queued roles outlive their real interactor without touching expired source state") {
+        TrimeshPanelEnvironment environment;
+        auto mesh = TrimeshMeshFactory::createDefaultMesh("membership-retirement");
+        auto source = std::make_unique<TrimeshInteractor2D>(&environment.getRepo(), "retired-member-source",
+                Dimensions(Vertex::Phase, Vertex::Amp, Vertex::Time, Vertex::Red, Vertex::Blue));
+        source->init();
+        source->setMesh(mesh.get());
+        const auto target = source->captureMeshMembershipTarget();
+        source->getSelected().push_back(mesh->getVerts().front());
+        source->deleteSelected();
+        auto actions = membershipActions(*source);
+        REQUIRE(actions.size() == 2);
+        const auto points = mesh->getVerts();
+        const auto cubes = mesh->getCubes();
+        source.reset();
+        REQUIRE(target.resolve() == nullptr);
+        REQUIRE_FALSE(target.current());
+        REQUIRE_FALSE(target.effective());
+        drainMembership(actions);
+        auto& watcher = environment.getRepo().get<EditWatcher>("EditWatcher");
+        REQUIRE(watcher.getUndoManager().undo());
+        drainMembership(actions);
+        REQUIRE(mesh->getVerts() == points);
+        REQUIRE(mesh->getCubes() == cubes);
+        mesh->destroy();
+    }
 }

@@ -42,15 +42,7 @@ public:
 
     void setText(const String& text) {
         searchString = text;
-        String token;
-        StringArray list;
-
-        if (text.contains(" "))
-            list.addTokens(searchString, " ", String());
-        else
-            list.add(text);
-
-        filterableList->filterList(list);
+        filterableList->filterList(FilteredCollection<T>::searchTokens(text));
 
         repaint();
     }

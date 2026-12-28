@@ -663,6 +663,11 @@ fixture under its own run directory.
 
 ## Practical Rules
 
+- Default to selected model/core cases. Reserve broad suites and repeated
+  profile/display-scale matrices for an affected integration milestone.
+- For Linux Qt input/scene checks, use the hidden nested X11 display below. It
+  keeps its host window unmapped and cannot take over the desktop pointer.
+  Software GL makes it unsuitable for hardware rendering or latency claims.
 - Use the wrapper scripts; do not launch `Cycle.app/Contents/MacOS/Cycle`
   directly for GUI automation on macOS.
 - Keep fixtures focused and reproducible; avoid full smokes during tight bug
@@ -673,3 +678,25 @@ fixture under its own run directory.
 - Use `inspectTree` and target bounds when pointer coordinates are needed.
 - Preserve failing fixtures as regression coverage when they are small and
   stable.
+
+The opt-in knob check reuses one real Main window and existing edit owners.
+Its helper is excluded from normal test discovery; the driver enables only that
+named case in an output-directory copy. From the repository root, use fresh
+output directories:
+
+```sh
+python3 scripts/run_cycle_qt_isolated.py --out build/control-drag-display -- \
+  python3 scripts/test_cycle_qt_control_drag.py \
+  --binary build/standalone-debug/cycle-qt/CycleNativeView_tests \
+  --source cycle-qt/tests/tst_vertex_guides.qml --out build/control-drag-case
+```
+
+This requires the installed `Xephyr`, `xwininfo`, X11 and XTest libraries. It does
+not start the original app or a test matrix. Read `process.log` and
+`driver-receipt.json` in the case directory; the display directory records server
+cleanup and the unmapped host-window state. Invoke hardware-specific checks on
+the actual desktop only when that behavior needs proof.
+
+For the one horizontal/vertical linear-control workload, use the same command
+with `--helper linear` and fresh output directories. The default helper remains
+the knob case; neither helper participates in normal test discovery.

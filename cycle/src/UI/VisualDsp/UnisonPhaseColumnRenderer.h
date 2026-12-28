@@ -1,17 +1,19 @@
 #pragma once
 
+#include <vector>
+
 #include <App/AppConstants.h>
 #include <App/MeshLibrary.h>
 #include <Array/Buffer.h>
 #include <Array/Column.h>
 #include <Array/ScopedAlloc.h>
 #include <Audio/CycleDsp/UnisonColumnMixer.h>
+#include <Curve/GuideCurveProvider.h>
 #include <Curve/Rasterization/Rasterizer/EnvRasterizer.h>
 #include <Util/Arithmetic.h>
 #include <Util/NumberUtils.h>
 
 #include "../../Audio/Effects/Unison.h"
-#include "../../UI/VertexPanels/GuideCurvePanel.h"
 #include "../../Util/CycleEnums.h"
 
 namespace Cycle::Rasterization {
@@ -74,7 +76,7 @@ namespace Cycle::Rasterization {
             // Do this second to preserve guide curve contexts.
             pitch.updateOffsetSeeds(
                     1,
-                    GuideCurvePanel::tableSize,
+                    GuideCurveProvider::tableSize,
                     ::Rasterization::GuideCurveSeed::visualization(0x554e4953u));
             pitch.ensureParamSize(unisonOrder);
             pitch.setCalcDepthDimensions(false);

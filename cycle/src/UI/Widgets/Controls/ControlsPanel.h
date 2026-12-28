@@ -5,6 +5,7 @@
 #include <map>
 #include <App/SingletonAccessor.h>
 #include <Obj/Ref.h>
+#include <UI/Presentation/ControlsStripPresentation.h>
 #include "JuceHeader.h"
 
 using std::set;
@@ -39,6 +40,8 @@ public:
 			juce::Component** buttonArray, int numButtons, bool horz = false);
 
 	void resized() override;
+    const ControlsStripPresentation::Frame& presentationFrame() const { return stripFrame; }
+
 	void addBand(IDynamicSizeComponent* end);
 	void addDividedBand(IDynamicSizeComponent* start, IDynamicSizeComponent* end);
 	void addDynamicSizeComponent(IDynamicSizeComponent* component, bool manage = true);
@@ -51,6 +54,8 @@ public:
 protected:
 	bool isHorz;
 	bool fillBackground;
+
+    ControlsStripPresentation::Frame stripFrame;
 
 	Array<ImageContainer> images;
 	Array<IDynamicSizeComponent*> expandableComponents;

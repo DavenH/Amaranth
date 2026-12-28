@@ -1,0 +1,66 @@
+{
+  "apiVersion": 1,
+  "sdkHead": "51d11a2be6d5c97ccf12b4e5e827006e19f0555a",
+  "sdkTag": "8.0.4",
+  "patch": "control-drag-core.patch",
+  "patchSha256": "f4ffa4dc337f18d27ecb09402ed4f5eaa146788ae03ad4a6347be5246f01fd65",
+  "reason": "Share original Slider drag/state/mode/linear-position/rotary-restoration and MouseInputSource unbounded edge/offset/disable-restoration behavior. Original hosts delegate; Qt translates events, effects and lifetime. No generated repository amalgamation changes.",
+  "files": {
+    "modules/juce_gui_basics/detail/juce_MouseInputSourceImpl.h": {
+      "beforeSha256": "d84eee3b3e28a8aa65004507bb9754409d18d864225ff4832fe03eca3a17bebb",
+      "afterSha256": "7c842742f3cb12804f102d9ac290f7b8b0a1ba65dbb72929f02cdf418ffa2ca6",
+      "beforeLines": 597,
+      "afterLines": 594,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_gui_basics/juce_gui_basics.cpp": {
+      "beforeSha256": "3ca7d9f4c8a555582646152bccaef31db0e543ae2ed455863c8f515a330d64b4",
+      "afterSha256": "7e9c9e370f3b077763cd92aacf1a1de7201b90edc382ad2e7656781da7dc948d",
+      "beforeLines": 389,
+      "afterLines": 390,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_gui_basics/juce_gui_basics.h": {
+      "beforeSha256": "bf0f6ebf917df5449cae243d27901d53805ca381747d0fb6360b6798adc5bffe",
+      "afterSha256": "1dcd2d8cb2a63d5c7838d29fe6c967bd7d3e76a1157bba489ada8efa92f02b29",
+      "beforeLines": 403,
+      "afterLines": 404,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_gui_basics/mouse/juce_MouseInputSource.cpp": {
+      "beforeSha256": "ed534d1a3c1c50580245b7e3c6bb460e5033b101a68a924b8200fd3efc92470c",
+      "afterSha256": "9a4a3c78971ac2aaecfc440f2deb90b54b7f7290093c60d009d9f820e96b998f",
+      "beforeLines": 114,
+      "afterLines": 136,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_gui_basics/mouse/juce_MouseInputSource.h": {
+      "beforeSha256": "644791118e111ce5619816caf0e439dd038f55af0e661df2a40a29f78eebe083",
+      "afterSha256": "45626ba67fba2437573cbefff3ab50f4c34d7c94472e6e1e508fec7942c02148",
+      "beforeLines": 315,
+      "afterLines": 349,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_gui_basics/widgets/juce_Slider.cpp": {
+      "beforeSha256": "631757759d73765eb34e07a1a388814636fcebe5d01309b55c96b956a5055ad4",
+      "afterSha256": "106e6de349970a305dc80e52a5e2ff05cd00d949f7a3ba51e2fcc93caa7b1666",
+      "beforeLines": 1839,
+      "afterLines": 1772,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_gui_basics/widgets/juce_SliderDragState.cpp": {
+      "beforeSha256": null,
+      "afterSha256": "7d378df20db73d2a2b0a7c08fb76341be1725567ad2ca6ed4af6b3b073cf9250",
+      "beforeLines": 0,
+      "afterLines": 133,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_gui_basics/widgets/juce_SliderDragState.h": {
+      "beforeSha256": null,
+      "afterSha256": "a146b6b8529426f750940156e900a3be3ea150523d9653ac0ff1ee9e9afde660",
+      "beforeLines": 0,
+      "afterLines": 92,
+      "lineEnding": "CRLF"
+    }
+  }
+}

@@ -3,20 +3,18 @@
 #include <Util/Util.h>
 
 #include "Delay.h"
-#include "../../UI/Effects/GuilessEffect.h"
-#include "../../UI/Effects/DelayUI.h"
 
 CycDelay::CycDelay(SingletonRepo* repo) :
-        Effect		(repo, "Delay")
-    ,	delayTime	(0.5f)
-    ,	feedback	(0.5f)
-    ,	spinAmount	(1.f)
-    ,	wetLevel	(0.9f)
-    ,	sampleRate	(44100)
-    ,	spinIters	(1)
-    ,	pendingSpinIters(1)
-    ,	pendingWetBufferUpdate(false)
-{
+        Effect                  (repo, "Delay")
+    ,   pendingWetBufferUpdate  (false)
+    ,   spinIters               (1)
+    ,   pendingSpinIters        (1)
+    ,   delayTime               (0.5f)
+    ,   feedback                (0.5f)
+    ,   spinAmount              (1.f)
+    ,   sampleRate              (44100)
+    ,   wetLevel                (0.9f)
+    ,   parameterState          (*this, "DelayUI", { 0.5f, 0.5f, 0.2f, 0.5f, 0.5f }) {
     recalculateWetBuffers();
 }
 
@@ -40,7 +38,7 @@ int CycDelay::calcSpinIters(double value) {
 }
 
 bool CycDelay::isEnabled() const {
-    return ui->isEffectEnabled();
+    return parameterState.isEnabled();
 }
 
 void CycDelay::setWetLevel(double value) {
@@ -54,8 +52,7 @@ double CycDelay::calcDelayTime(double unitValue) {
   #if PLUGIN_MODE
     AudioPlayHead::CurrentPositionInfo info = getObj(PluginProcessor).getCurrentPosition();
 
-    if(info.bpm > 0.0 && info.timeSigNumerator > 0)
-    {
+    if (info.bpm > 0.0 && info.timeSigNumerator > 0) {
         bpm = info.bpm;
         beatsPerMeasure = info.timeSigNumerator;
     }
@@ -65,6 +62,10 @@ double CycDelay::calcDelayTime(double unitValue) {
 }
 
 bool CycDelay::doParamChange(int param, double value, bool doFurtherUpdate) {
+    return parameterState.setParameter(param, value, doFurtherUpdate).dspSignificant;
+}
+
+bool CycDelay::applyParameter(int param, double value, bool doFurtherUpdate) {
     bool changed = false;
 
     switch (param) {
@@ -72,12 +73,15 @@ bool CycDelay::doParamChange(int param, double value, bool doFurtherUpdate) {
         case Feedback: 	changed = setFeedback(value);					break;
         case SpinIters:	changed = setSpinIters(value); 					break;
         case Spin:		changed = setSpinAmount(value); 				break;
-        case Wet:		changed = doFurtherUpdate; setWetLevel(value);	break;
+        case Wet:
+            changed = doFurtherUpdate;
+            setWetLevel(value);
+            break;
         default:
             throw std::out_of_range("CycDelay::doParamChange");
     }
 
-    if(doFurtherUpdate && changed) {
+    if (doFurtherUpdate && changed) {
         pendingWetBufferUpdate = true;
     }
 
@@ -118,10 +122,6 @@ bool CycDelay::setSpinIters(double value) {
 //
 //	pendingWetBufferUpdate = true;
 //}
-
-void CycDelay::setUI(GuilessEffect* comp) {
-    ui = comp;
-}
 
 void CycDelay::recalculateWetBuffers(bool print) {
     spinIters = pendingSpinIters;

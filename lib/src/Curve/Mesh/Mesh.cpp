@@ -4,6 +4,7 @@
 #include "Vertex.h"
 #include "VertCube.h"
 #include "Mesh.h"
+#include "MeshOperationDiagnostics.h"
 
 #include <App/AppConstants.h>
 
@@ -119,6 +120,9 @@ void Mesh::print(bool printLines, bool printVerts) {
 
 
 void Mesh::writeXML(XmlElement* parentElem) const {
+  #if AMARANTH_ENABLE_MESH_DIAGNOSTICS
+    MeshOperationDiagnostics::recordXmlWrite();
+  #endif
     auto* meshElem = new XmlElement("Mesh");
     parentElem->addChildElement(meshElem);
 
@@ -294,6 +298,9 @@ bool Mesh::readXML(const XmlElement* repoElem) {
 }
 
 var Mesh::writeJSON() const {
+  #if AMARANTH_ENABLE_MESH_DIAGNOSTICS
+    MeshOperationDiagnostics::recordJsonWrite();
+  #endif
     auto json = PresetJson::object();
     Array<var> vertexArray, cubeArray;
 
@@ -485,17 +492,19 @@ void Mesh::validate() {
     }
 }
 
-void Mesh::removeFreeVerts() {
-    vector<Vertex*> vertsToDelete;
-
-    for(auto* vert : verts) {
-        if (vert->owners.size() == 0) {
-            vertsToDelete.push_back(vert);
+vector<Vertex*> Mesh::freeVertices() const {
+    vector<Vertex*> result;
+    for (auto* vertex : verts) {
+        if (vertex->owners.isEmpty()) {
+            result.push_back(vertex);
         }
     }
+    return result;
+}
 
-    for(auto* vert : vertsToDelete) {
-        removeVert(vert);
+void Mesh::removeFreeVerts() {
+    for (auto* vertex : freeVertices()) {
+        removeVert(vertex);
     }
 }
 
@@ -512,6 +521,9 @@ void Mesh::updateToVersion(double newVersion) {
 }
 
 void Mesh::deepCopy(const Mesh* mesh) {
+  #if AMARANTH_ENABLE_MESH_DIAGNOSTICS
+    MeshOperationDiagnostics::recordDeepMeshCopy();
+  #endif
     destroy();
 
     std::unique_ptr<XmlElement> elem(new XmlElement("TopElement"));
@@ -561,8 +573,6 @@ void Mesh::twin(float padLeft, float padRight) {
     std::unique_ptr<Mesh> meshCopy(new Mesh());
     meshCopy->deepCopy(this);
 
-    vector<Vertex*> toDelete;
-
     for(auto* vert : verts) {
         float& phase = vert->values[Vertex::Phase];
 
@@ -576,20 +586,15 @@ void Mesh::twin(float padLeft, float padRight) {
     for(auto* vert : meshCopy->getVerts()) {
         float& phase = vert->values[Vertex::Phase];
 
-        if (phase < padLeft || phase >= 1.f - padRight) {
-            toDelete.push_back(vert);
-            continue;
+        if (!(phase < padLeft || phase >= 1.f - padRight)) {
+            phase = (phase - padLeft) * 0.5 + padLeft + scale;
         }
-
-        phase = (phase - padLeft) * 0.5 + padLeft + scale;
-
+        // Copied cubes still own out-of-window endpoints. Transfer them with
+        // their unchanged phase instead of deleting attached vertices.
         verts.push_back(vert);
     }
 
-    for(auto*& vert : toDelete) {
-        delete vert;
-        vert = nullptr;
-    }
-
     cubes.insert(cubes.end(), meshCopy->cubes.begin(), meshCopy->cubes.end());
+    meshCopy->verts.clear();
+    meshCopy->cubes.clear();
 }

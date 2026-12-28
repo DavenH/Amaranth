@@ -1,3 +1,5 @@
+#include <array>
+
 #include <App/MeshLibrary.h>
 #include <App/SingletonRepo.h>
 #include <Audio/Multisample.h>
@@ -6,11 +8,14 @@
 
 #include "CycleUpdater.h"
 #include "EnvelopeDelegate.h"
+#include "GraphicRefreshPlan.h"
 #include "MorphUpdate.h"
 #include "ScratchUpdate.h"
 #include "SpectDelegate.h"
+#include "VisualDspUpdater.h"
 
 #include "../App/Initializer.h"
+#include "../Audio/Effects/WaveShaper.h"
 #include "../Curve/Rasterization/Rasterizer/E3Rasterizer.h"
 #include "../Curve/Rasterization/Rasterizer/GraphicRasterizer.h"
 #include "../Inter/EnvelopeInter2D.h"
@@ -24,7 +29,6 @@
 #include "../UI/Effects/WaveshaperUI.h"
 #include "../UI/Panels/DerivativePanel.h"
 #include "../UI/VertexPanels/GuideCurvePanel.h"
-#include "../UI/VisualDsp.h"
 #include "../Util/CycleEnums.h"
 
 CycleUpdater::CycleUpdater(SingletonRepo* repo) :
@@ -85,12 +89,12 @@ void CycleUpdater::createUpdateGraph() {
     getObj(TimeRasterizer).setUpdateName("trst");
     getObj(GuideCurvePanel).getEffectRasterizer()->setUpdateName("grst");
     getObj(IrModellerUI).getEffectRasterizer()->setUpdateName("irst");
-    getObj(WaveshaperUI).getEffectRasterizer()->setUpdateName("wrst");
+    getObj(Waveshaper).rasterizerUpdates().setUpdateName("wrst");
 
-    getObj(VisualDsp).getEnvProcessor()->setUpdateName("vden");
-    getObj(VisualDsp).getTimeProcessor()->setUpdateName("vdtm");
-    getObj(VisualDsp).getFFTProcessor()->setUpdateName("vdft");
-    getObj(VisualDsp).getFXProcessor()->setUpdateName("vdfx");
+    getObj(VisualDspUpdater).getEnvProcessor()->setUpdateName("vden");
+    getObj(VisualDspUpdater).getTimeProcessor()->setUpdateName("vdtm");
+    getObj(VisualDspUpdater).getFFTProcessor()->setUpdateName("vdft");
+    getObj(VisualDspUpdater).getFXProcessor()->setUpdateName("vdfx");
 
     envelopeDelegate->setUpdateName("edlg");
     spectDelegate->setUpdateName("sdlg");
@@ -112,12 +116,12 @@ void CycleUpdater::createUpdateGraph() {
     time2Rast       = createNode(&getObj(TimeRasterizer));
     guideCurveRast  = createNode(getObj(GuideCurvePanel).getEffectRasterizer());
     irModelRast     = createNode(getObj(IrModellerUI).getEffectRasterizer());
-    wshpRast        = createNode(getObj(WaveshaperUI).getEffectRasterizer());
+    wshpRast        = createNode(&getObj(Waveshaper).rasterizerUpdates());
 
-    envProc         = createNode(getObj(VisualDsp).getEnvProcessor());
-    timeProc        = createNode(getObj(VisualDsp).getTimeProcessor());
-    spectProc       = createNode(getObj(VisualDsp).getFFTProcessor());
-    effectsProc     = createNode(getObj(VisualDsp).getFXProcessor());
+    envProc         = createNode(getObj(VisualDspUpdater).getEnvProcessor());
+    timeProc        = createNode(getObj(VisualDspUpdater).getTimeProcessor());
+    spectProc       = createNode(getObj(VisualDspUpdater).getFFTProcessor());
+    effectsProc     = createNode(getObj(VisualDspUpdater).getFXProcessor());
 
     univNode        = createNode();
     allButFX        = createNode();
@@ -314,8 +318,9 @@ void CycleUpdater::viewStageChanged(bool force) {
 
     moveTimeUIs(viewStage, lastViewStage);
 
-    if (force || (viewStage >= ViewStages::PostEnvelopes) != (lastViewStage >= ViewStages::PostEnvelopes)) {
-        if (viewStage >= ViewStages::PostEnvelopes) {
+    if (force || GraphicRefreshPlan::envelopeStageEnabled(viewStage)
+            != GraphicRefreshPlan::envelopeStageEnabled(lastViewStage)) {
+        if (GraphicRefreshPlan::envelopeStageEnabled(viewStage)) {
             // due to osc controls
             updater->getGraph().addHeadNode(envProc);
             setTimeFreqParents();
@@ -376,34 +381,9 @@ void CycleUpdater::refreshConnections(Node* destNode, const Array<int>& meshType
     envDlg		->doesntUpdateAfter(destNode);
     scratchRast	->doesntUpdateAfter(destNode);
 
-    if(getSetting(ViewStage) < ViewStages::PostEnvelopes) {
-        return;
-    }
-
-    using namespace LayerGroups;
-
-    for (int meshType : meshTypes) {
-        switch (meshType) {
-            case GroupTime:
-                time2Rast->updatesAfter(destNode);
-                break;
-
-            case GroupSpect:
-            case GroupPhase:
-                spectDlg->updatesAfter(destNode);
-                break;
-
-            case GroupVolume:
-            case GroupPitch:
-            case GroupWavePitch:
-            case GroupScratch:
-                envDlg->updatesAfter(destNode);
-
-                if(meshType == GroupScratch) {
-                    scratchRast->updatesAfter(destNode);
-                }
-                break;
-            default: break;
-        }
+    const GraphicRefreshPlan plan(meshTypes, getSetting(ViewStage));
+    const std::array<Node*, 4> targets { time2Rast, spectDlg, envDlg, scratchRast };
+    for (auto target : plan) {
+        targets[static_cast<std::size_t>(target)]->updatesAfter(destNode);
     }
 }

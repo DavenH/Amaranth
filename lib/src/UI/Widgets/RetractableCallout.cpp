@@ -1,5 +1,6 @@
 #include "RetractableCallout.h"
 #include "../MiscGraphics.h"
+#include "../Presentation/CalloutPresentation.h"
 
 RetractableCallout::RetractableCallout(
     const vector<Component*>& _icons,
@@ -19,9 +20,12 @@ void RetractableCallout::paintOverChildren(Graphics& g) {
 }
 
 void RetractableCallout::resized() {
-    int threshSize = getExpandedSize();
-
-    if ((horz ? getWidth() : getHeight()) < threshSize || alwaysCollapsed) {
+    std::vector<Rectangle<int>> previous;
+    for (const auto* icon : icons) {
+        previous.push_back(icon->getBounds());
+    }
+    const auto frame = CalloutPresentation::frame(getWidth(), getHeight(), horz, alwaysCollapsed, previous);
+    if (frame.retracted) {
         for (auto& icon : icons) {
             removeChildComponent(icon);
         }
@@ -30,24 +34,20 @@ void RetractableCallout::resized() {
             addAndMakeVisible(pullout);
         }
 
-        pullout->setBounds(0, 0, horz ? 24 : icons.size() * 25, horz ? icons.size() * 25 : 24);
-
+        pullout->setBounds(frame.pullout);
     } else {
-        int count = 0;
-        int cumeSize = 0;
-
-        if (isParentOf(pullout))
+        if (isParentOf(pullout)) {
             removeChildComponent(pullout);
+        }
 
         for (auto& icon : icons) {
             removeChildComponent(icon);
         }
 
-        for (auto& icon : icons) {
+        for (std::size_t index = 0; index < icons.size(); ++index) {
+            auto* icon = icons[index];
             addAndMakeVisible(icon);
-
-            cumeSize = count++ * 24;
-            icon->setBounds(horz ? cumeSize : 0, horz ? 0 : cumeSize, 24, 24);
+            icon->setBounds(frame.icons[index]);
         }
     }
 }
@@ -57,19 +57,15 @@ void RetractableCallout::moved() {
 }
 
 int RetractableCallout::getExpandedSize() const {
-    if (isAlwaysCollapsed()) {
-        return getCollapsedSize();
-    }
-
-    return icons.size() * 25 + 1;
+    return CalloutPresentation::expandedSize(int(icons.size()), isAlwaysCollapsed());
 }
 
 int RetractableCallout::getCollapsedSize() const {
-    return 25;
+    return CalloutPresentation::collapsedSize();
 }
 
 bool RetractableCallout::isCollapsed() {
-    return horz ? getWidth() < getExpandedSize() : getHeight() < getExpandedSize();
+    return CalloutPresentation::isCollapsed(getWidth(), getHeight(), int(icons.size()), horz, alwaysCollapsed);
 }
 
 void RetractableCallout::setAlwaysCollapsed(bool shouldBe) {

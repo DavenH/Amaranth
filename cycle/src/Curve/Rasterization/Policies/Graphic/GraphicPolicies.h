@@ -1,5 +1,6 @@
 #pragma once
 
+#include <App/CycleLayerGroups.h>
 #include <App/MeshLibrary.h>
 #include <Curve/Mesh/Vertex.h>
 #include <Curve/Rasterization/ScratchPositionPolicy.h>

@@ -1,14 +1,16 @@
 #pragma once
 
 #include <vector>
+
+#include <Obj/Deletable.h>
+
 #include "../IConsole.h"
+#include "../Presentation/TabbedSelectorPresentation.h"
 #include "../../App/SingletonAccessor.h"
-#include "Obj/Deletable.h"
 
 using std::vector;
 
 class Bounded;
-class InsetLabel;
 
 class TabbedSelector :
         public juce::Component
@@ -33,7 +35,6 @@ public:
     class Listener {
     public:
         virtual ~Listener() = default;
-
         virtual void tabSelected(TabbedSelector* selector, Bounded* callbackComponent) = 0;
     };
 
@@ -41,24 +42,19 @@ public:
 
 private:
     void updateTabUnderMouse(const MouseEvent& e);
+    TabbedSelectorPresentation::Geometry presentationGeometry() const;
 
     class Tab {
     public:
-        String name, shortcutKey;
+        String name;
+        String shortcutKey;
         Bounded* callbackComponent;
-        InsetLabel* label;
     };
-
-    static const int radius = 5;
-    static const int vertSpace = 5;
 
     int hoveredTab;
     int selectedTab;
-    int tabWidth;
     int tabHeight;
 
-    GlowEffect glow;
-    OwnedArray<InsetLabel> labels;
     Array<Listener*> listeners;
     vector<Tab> tabs;
 

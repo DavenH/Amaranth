@@ -20,19 +20,7 @@ void BoxComp::setPulloutComponent(PulloutComponent* pullout) {
 }
 
 void BoxComp::paint(Graphics& g) {
-    g.fillAll(Colours::black.withAlpha(backgroundOpacity));
-
-    if (horz) {
-        g.setGradientFill(ColourGradient(Colours::darkgrey, getWidth(), 0, Colour::greyLevel(0.12f), 0, 0, false));
-        g.drawVerticalLine(getWidth() - 1, 0, getHeight());
-        g.drawHorizontalLine(getHeight() - 1, 0, getWidth());
-        g.drawHorizontalLine(0, 0, getWidth());
-    } else {
-        g.setGradientFill(ColourGradient(Colours::darkgrey, 0, getHeight(), Colour::greyLevel(0.12f), 0, 0, false));
-        g.drawHorizontalLine(getHeight() - 1, 0, getWidth());
-        g.drawVerticalLine(getWidth() - 1, 0, getHeight());
-        g.drawVerticalLine(0, 0, getHeight());
-    }
+    CalloutPresentation::paintPopup(g, CalloutPresentation::popupStyle(getWidth(), getHeight(), horz, backgroundOpacity));
 }
 
 void BoxComp::setHorizontal(bool isHorizontal) {
@@ -55,36 +43,30 @@ void BoxComp::mouseExit(const MouseEvent& e) {
 
 void BoxComp::enterDlg() {
     setMouseCursor(MouseCursor::PointingHandCursor);
-    stopTimer();
+    pullout->applyInteraction(CalloutPresentation::Event::PopupEntered);
 }
 
 void BoxComp::exitDlg() {
-    startTimer(menuDelayMillis);
+    pullout->applyInteraction(CalloutPresentation::Event::PopupExited);
 }
 
 void BoxComp::addAll(vector<Component*>& _buttons) {
     this->buttons = _buttons;
-    int left = -24;
-    int right = -24;
-
     for (auto & button : buttons) {
         addAndMakeVisible(button);
         button->addMouseListener(this, true);
-        button->setBounds(horz ? left += 25 : 1, horz ? 0 : right += 25, 24, 24);
     }
+    layoutButtons();
 }
 
 void BoxComp::visibilityChanged() {
-    int left = -24;
-    int right = -24;
-
     if (isVisible()) {
         for (auto& button : buttons) {
-            if (!isParentOf(button))
+            if (!isParentOf(button)) {
                 addAndMakeVisible(button);
-
-            button->setBounds(horz ? left += 25 : 1, horz ? 0 : right += 25, 24, 24);
+            }
         }
+        layoutButtons();
     } else {
         for (auto& button : buttons) {
             if (isParentOf(button))
@@ -93,9 +75,15 @@ void BoxComp::visibilityChanged() {
     }
 }
 
+void BoxComp::layoutButtons() {
+    const auto frame = CalloutPresentation::popup(int(buttons.size()), horz);
+    for (std::size_t index = 0; index < buttons.size(); ++index) {
+        buttons[index]->setBounds(frame.icons[index]);
+    }
+}
+
 void BoxComp::timerCallback() {
-    pullout->removeBoxFromDesktop();
-    pullout->removedFromDesktop();
+    pullout->applyInteraction(CalloutPresentation::Event::HideTimeout);
 }
 
 PulloutComponent::PulloutComponent(
@@ -114,30 +102,26 @@ PulloutComponent::PulloutComponent(
     popup.addAll(buttons);
     popup.setAlwaysOnTop(true);
 
-    horz ? popup.setSize(buttons.size() * 26, 26) : popup.setSize(26, buttons.size() * 26);
+    const auto bounds = CalloutPresentation::popup(int(buttons.size()), horz);
+    popup.setSize(bounds.size.x, bounds.size.y);
 }
 
 void PulloutComponent::paint(Graphics& g) {
     g.setOpacity(1.f);
     g.drawImageAt(img, 0, 0);
 
-    Image pullout = miscGraphics->getIcon(7, horz ? 6 : 7);
+    const auto cell = CalloutPresentation::pulloutCell(horz);
+    Image pullout = miscGraphics->getIcon(cell.x, cell.y);
 
     g.drawImageAt(pullout, 0, 0);
 }
 
 void PulloutComponent::mouseEnter(const MouseEvent& e) {
-    int screenX = getScreenX();
-    int screenY = getScreenY();
-
-    popup.setTopLeftPosition(horz ? 26 + screenX : 2 + screenX, horz ? 2 + screenY : 26 + screenY);
-    popup.addToDesktop(ComponentPeer::windowIsTemporary);
-    popup.setVisible(true);
-    popup.stopTimer();
+    applyInteraction(CalloutPresentation::Event::TriggerEntered);
 }
 
 void PulloutComponent::mouseExit(const MouseEvent& e) {
-    popup.startTimer(menuDelayMillis);
+    applyInteraction(CalloutPresentation::Event::TriggerExited);
 }
 
 Image& PulloutComponent::getImage() {
@@ -148,17 +132,34 @@ void PulloutComponent::removedFromDesktop() {
 }
 
 void PulloutComponent::resized() {
-    int screenX = getScreenX();
-    int screenY = getScreenY();
-
-    popup.setTopLeftPosition(horz ? 26 + screenX : 2 + screenX,
-                             horz ? 2 + screenY : 26 + screenY);
+    const auto frame = CalloutPresentation::popup(int(popup.buttons.size()), horz);
+    popup.setTopLeftPosition(getScreenPosition() + frame.offset);
 }
 
 void PulloutComponent::moved() {
 }
 
 void PulloutComponent::removeBoxFromDesktop() {
-    popup.setVisible(false);
-    popup.removeFromDesktop();
+    applyInteraction(CalloutPresentation::Event::Closed);
+}
+
+void PulloutComponent::applyInteraction(CalloutPresentation::Event event) {
+    interaction = CalloutPresentation::update(interaction, event);
+    if (event == CalloutPresentation::Event::TriggerEntered) {
+        const auto frame = CalloutPresentation::popup(int(popup.buttons.size()), horz);
+        popup.setTopLeftPosition(getScreenPosition() + frame.offset);
+        popup.addToDesktop(ComponentPeer::windowIsTemporary);
+        popup.setVisible(true);
+    } else if (!interaction.visible) {
+        popup.setVisible(false);
+        popup.removeFromDesktop();
+    }
+    if (interaction.hidePending) {
+        popup.startTimer(CalloutPresentation::hideDelayMs);
+    } else {
+        popup.stopTimer();
+    }
+    if (event == CalloutPresentation::Event::HideTimeout) {
+        removedFromDesktop();
+    }
 }

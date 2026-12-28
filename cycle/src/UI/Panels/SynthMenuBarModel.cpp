@@ -1,12 +1,23 @@
+#include <App/CycleAudioOptions.h>
 #include <App/EditWatcher.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
+#include <App/VertexDisplayOptions.h>
+#include <App/WaveformViewState.h>
 #include <Definitions.h>
 #include <Design/Updating/Updater.h>
 #include <Inter/Interactor.h>
 #include <Inter/Interactor3D.h>
 #include <UI/IConsole.h>
 #include <UI/Panels/TimeSurfaceStyles.h>
+#include <UI/Presentation/AboutPresentation.h>
+#include <UI/Presentation/AudioMenuPresentation.h>
+#include <UI/Presentation/DetailReductionPresentation.h>
+#include <UI/Presentation/EditMenuPresentation.h>
+#include <UI/Presentation/FileMenuPresentation.h>
+#include <UI/Presentation/ProcessingStagePresentation.h>
+#include <UI/Presentation/TransportMenuPresentation.h>
+#include <UI/Presentation/VertexDisplayPresentation.h>
 #include <UI/MiscGraphics.h>
 #include <Util/Util.h>
 #include <Util/CommonEnums.h>
@@ -35,6 +46,59 @@
 #include "../../UI/VisualDsp.h"
 #include "../../Util/CycleEnums.h"
 
+static_assert(SynthMenuBarModel::About == AboutPresentation::menuId);
+
+static_assert(SynthMenuBarModel::NewFile == FileMenuPresentation::menuIds[0]
+        && SynthMenuBarModel::OpenFile == FileMenuPresentation::menuIds[1]
+        && SynthMenuBarModel::SaveFile == FileMenuPresentation::menuIds[2]
+        && SynthMenuBarModel::SaveAsFile == FileMenuPresentation::menuIds[3]
+        && SynthMenuBarModel::RevertToSaved == FileMenuPresentation::menuIds[4]
+        && SynthMenuBarModel::LoadSample == FileMenuPresentation::menuIds[5]
+        && SynthMenuBarModel::LoadMultiSample == FileMenuPresentation::menuIds[6]
+        && SynthMenuBarModel::UnloadSample == FileMenuPresentation::menuIds[7]
+        && SynthMenuBarModel::ExitProgram == FileMenuPresentation::menuIds[8]);
+static_assert(SynthMenuBarModel::SettingsDialog == EditMenuPresentation::settingsMenuId);
+static_assert(SynthMenuBarModel::ViewStageA == ProcessingStagePresentation::entries[0].menuId
+        && SynthMenuBarModel::ViewStageB == ProcessingStagePresentation::entries[1].menuId
+        && SynthMenuBarModel::ViewStageC == ProcessingStagePresentation::entries[2].menuId
+        && SynthMenuBarModel::ViewStageD == ProcessingStagePresentation::entries[3].menuId);
+static_assert(SynthMenuBarModel::Reduction1x == DetailReductionPresentation::entries[0].menuId
+        && SynthMenuBarModel::Reduction3x == DetailReductionPresentation::entries[1].menuId
+        && SynthMenuBarModel::Reduction5x == DetailReductionPresentation::entries[2].menuId);
+static_assert(SynthMenuBarModel::ModMatrix == static_cast<int>(AudioMenuPresentation::Action::ModulationMatrix)
+        && SynthMenuBarModel::Declick == static_cast<int>(AudioMenuPresentation::Action::Declick)
+        && SynthMenuBarModel::BendRange2 == static_cast<int>(AudioMenuPresentation::Action::BendRange2)
+        && SynthMenuBarModel::BendRange6 == static_cast<int>(AudioMenuPresentation::Action::BendRange6)
+        && SynthMenuBarModel::BendRange12 == static_cast<int>(AudioMenuPresentation::Action::BendRange12));
+
+namespace {
+
+PopupMenu makeAudioMenu(SingletonRepo& repo) {
+    const auto facts = CycleAudioOptions(repo).facts();
+    PopupMenu bend;
+    for (const auto action : AudioMenuPresentation::ranges()) {
+        const auto& descriptor = AudioMenuPresentation::command(action);
+        bend.addItem(static_cast<int>(action), descriptor.label, true,
+                     AudioMenuPresentation::checked(action, facts));
+    }
+    PopupMenu result;
+    for (const auto action : AudioMenuPresentation::rows()) {
+        if (!action) {
+            result.addSeparator();
+        } else if (*action == AudioMenuPresentation::Action::PitchBendRange) {
+            result.addSubMenu(AudioMenuPresentation::command(*action).label, bend, true, Image(), false);
+        } else {
+            const auto& descriptor = AudioMenuPresentation::command(*action);
+            result.addItem(static_cast<int>(*action), descriptor.label, true,
+                           AudioMenuPresentation::checked(*action, facts));
+        }
+    }
+    return result;
+}
+
+}
+
+
 SynthMenuBarModel::SynthMenuBarModel(SingletonRepo* repo) : SingletonAccessor(repo, "SynthMenuBarModel") {
 }
 
@@ -42,12 +106,12 @@ SynthMenuBarModel::SynthMenuBarModel(SingletonRepo* repo) : SingletonAccessor(re
 StringArray SynthMenuBarModel::getMenuBarNames() {
 	StringArray array;
 
-	array.add("File");
-	array.add("Edit");
-    array.add("Transport");
+    array.add(FileMenuPresentation::title);
+    array.add(EditMenuPresentation::title);
+    array.add(TransportMenuPresentation::title);
 	array.add("View");
-	array.add("Audio");
-	array.add("Help");
+    array.add(AudioMenuPresentation::title);
+	array.add(AboutPresentation::menuTitle);
 
 	return array;
 }
@@ -65,117 +129,104 @@ PopupMenu SynthMenuBarModel::getMenuForIndex(int topLevelMenuIndex, const String
     auto* commandManager = &getObj(KeyboardInputHandler).getCommandManager();
 
 	if (topLevelMenuIndex == FileMenu) {
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandNewFile);
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandOpenFile);
-
-		menu.addSeparator();
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandSaveFile);
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandSaveAsFile);
-
-		menu.addSeparator();
-		menu.addItem(RevertToSaved, "Revert to saved");
-
-		menu.addSeparator();
-		menu.addItem(LoadSample, 	"Load reference sample...");
-		menu.addItem(LoadMultiSample,"Load multisample...");
-		menu.addItem(UnloadSample, 	"Unload sample");
-
-		menu.addSeparator();
-	  #if ! PLUGIN_MODE
-		menu.addItem(ExitProgram, 	"Exit", 			true, 		false);
-	  #endif
+        for (const auto action : FileMenuPresentation::rows()) {
+            if (!action) {
+                menu.addSeparator();
+                continue;
+            }
+          #if PLUGIN_MODE
+            if (*action == FileMenuPresentation::Action::Exit) {
+                continue;
+            }
+          #endif
+            const auto& command = FileMenuPresentation::command(*action);
+            if (command.commandId != 0) {
+                menu.addCommandItem(commandManager, command.commandId);
+            } else {
+                menu.addItem(command.menuId, command.label);
+            }
+        }
 	} else if (topLevelMenuIndex == EditMenu) {
-		UndoManager& undoManager = editWatcher->getUndoManager();
-
-		bool canUndo = undoManager.canUndo();
-		bool canRedo = undoManager.canRedo();
-
-		const String& undoString = "Undo" + (canUndo ? " (" + undoManager.getUndoDescription() + ")" : String());
-		const String& redoString = "Redo" + (canRedo ? " (" + undoManager.getRedoDescription() + ")" : String());
-
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandUndo, undoString);
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandRedo, redoString);
-		menu.addSeparator();
-
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandEraseSelected);
-		menu.addCommandItem(commandManager, KeyboardInputHandler::CommandExtrudeSelected);
-		menu.addSeparator();
-
-		menu.addItem(SettingsDialog, "Settings...");
+        auto& undoManager = editWatcher->getUndoManager();
+        for (const auto action : EditMenuPresentation::rows()) {
+            if (!action) {
+                menu.addSeparator();
+                continue;
+            }
+            const auto& command = EditMenuPresentation::command(*action);
+            if (*action == EditMenuPresentation::Action::Undo || *action == EditMenuPresentation::Action::Redo) {
+                const bool undo = *action == EditMenuPresentation::Action::Undo;
+                const bool available = undo ? undoManager.canUndo() : undoManager.canRedo();
+                const auto description = available
+                        ? (undo ? undoManager.getUndoDescription() : undoManager.getRedoDescription()) : String();
+                const auto label = EditMenuPresentation::historyLabel(*action, available, description.toStdString());
+                menu.addCommandItem(commandManager, command.commandId, String(label));
+            } else if (command.commandId != 0) {
+                menu.addCommandItem(commandManager, command.commandId);
+            } else {
+                menu.addItem(command.menuId, command.label);
+            }
+        }
 	} else if (topLevelMenuIndex == TransportMenu) {
-        menu.addCommandItem(commandManager, KeyboardInputHandler::CommandTogglePlayback);
-        menu.addSeparator();
-        menu.addCommandItem(commandManager, KeyboardInputHandler::CommandTransportToStart);
-        menu.addCommandItem(commandManager, KeyboardInputHandler::CommandTransportToEnd);
-        menu.addSeparator();
-        menu.addCommandItem(commandManager, KeyboardInputHandler::CommandPreviousPreset);
-        menu.addCommandItem(commandManager, KeyboardInputHandler::CommandNextPreset);
-        menu.addCommandItem(commandManager, KeyboardInputHandler::CommandShowPresetBrowser);
+        for (const auto action : TransportMenuPresentation::rows()) {
+            if (action) {
+                menu.addCommandItem(commandManager, KeyboardInputHandler::transportCommand(*action));
+            } else {
+                menu.addSeparator();
+            }
+        }
 	} else if (topLevelMenuIndex == ViewMenu) {
-		menu.addItem(WaveformWaterfall, "Waveform waterfall", 		true, getSetting(Waterfall) == 1);
-		menu.addItem(DrawScales, 		"Draw scales and tags", 	true, getSetting(DrawScales) == 1);
-		menu.addItem(VertsOnHover, 		"Draw verts only on hover",	true, getSetting(ViewVertsOnlyOnHover) == 1);
+		menu.addItem(WaveformWaterfall, "Waveform waterfall", 		true, WaveformViewState(*repo).waterfallEnabled());
+        menu.addItem(DrawScales, VertexDisplayPresentation::scalesLabel, true, VertexDisplayOptions(*repo).scalesChecked());
+        menu.addItem(VertsOnHover, VertexDisplayPresentation::label, true, VertexDisplayOptions(*repo).checked());
 
 		menu.addSeparator();
 
         {
             const ScalarSurfaceTimeStyle style = ScalarSurfaceMaterial::timeSurfaceStyle();
             auto surfaceMenu = TimeSurfaceStyles::menu(style, TimeSurfaceFirst);
-            menu.addSubMenu("Time Surface Colour", surfaceMenu, true);
+            menu.addSubMenu(TimeSurfaceStyles::title, surfaceMenu, true);
         }
 
-		{
-			int viewStage = getSetting(ViewStage);
-			PopupMenu waveformMenu;
-			waveformMenu.addItem(ViewStageA, "1. Just wireframe", getSetting(DrawWave) == 0, viewStage == ViewStages::PreProcessing);
-			waveformMenu.addItem(ViewStageB, "2. After envelopes", 			true, viewStage == ViewStages::PostEnvelopes);
-			waveformMenu.addItem(ViewStageC, "3. After spectral filtering", true, viewStage == ViewStages::PostSpectrum);
-			waveformMenu.addItem(ViewStageD, "4. After effects", 			true, viewStage == ViewStages::PostFX);
-			menu.addSubMenu("Displayed Processing Stage", waveformMenu, true);
-		}
+        {
+            const WaveformViewState view(*repo);
+            const int stage = view.processingStage();
+            const int drawWave = view.rawDrawWave();
+            PopupMenu waveformMenu;
+            for (const auto& entry : ProcessingStagePresentation::entries) {
+                waveformMenu.addItem(entry.menuId, entry.label,
+                                    ProcessingStagePresentation::enabled(entry.stage, drawWave), stage == entry.stage);
+            }
+            menu.addSubMenu(ProcessingStagePresentation::title, waveformMenu, true);
+        }
 
 
 		{
 			PopupMenu sizeMenu;
-			sizeMenu.addItem(PointSize1x, "1x", true, getSetting(PointSizeScale) == ScaleSizes::ScaleSmall);
-			sizeMenu.addItem(PointSize2x, "2x", true, getSetting(PointSizeScale) == ScaleSizes::ScaleMed);
-			sizeMenu.addItem(PointSize4x, "4x", true, getSetting(PointSizeScale) == ScaleSizes::ScaleLarge);
+            const int scale = VertexDisplayOptions(*repo).rawPointSize();
+            for (const auto& entry : VertexDisplayPresentation::pointSizeEntries) {
+                sizeMenu.addItem(entry.menuId, entry.label, true, scale == entry.scale);
+            }
 
-			menu.addSubMenu("Vertex Point Size", sizeMenu);
+            menu.addSubMenu(VertexDisplayPresentation::pointSizeTitle, sizeMenu);
 		}
 
-		{
-			int factor = getSetting(ReductionFactor);
-
-			PopupMenu reductMenu;
-			reductMenu.addItem(Reduction1x, "1x", true, factor == 1);
-			reductMenu.addItem(Reduction3x, "3x", true, factor == 3);
-			reductMenu.addItem(Reduction5x, "5x", true, factor == 5);
-
-			menu.addSubMenu("Detail Reduction", reductMenu);
-		}
+        {
+            const int factor = WaveformViewState(*repo).detailReductionFactor();
+            PopupMenu reductionMenu;
+            for (const auto& entry : DetailReductionPresentation::entries) {
+                reductionMenu.addItem(entry.menuId, entry.label, true, factor == entry.factor);
+            }
+            menu.addSubMenu(DetailReductionPresentation::title, reductionMenu);
+        }
 
 		PopupMenu sampleMenu;
 
 		sampleMenu.addItem(InterpWaveCycles, 	"Interpolate", true, getSetting(InterpWaveCycles) == 1);
 		sampleMenu.addItem(WrapWaveCycles, 		"Wrap cycles", true, getSetting(WrapWaveCycles) == 1);
 		menu.addSubMenu("Sample Display", sampleMenu, true);
-	} else if (topLevelMenuIndex == AudioMenu) {
-		menu.addItem(Declick, "Declick", true, getDocSetting(Declick) == 1);
-
-//		menu.addItem(DynamicEnvs, "Dynamic Envelopes", true, getDocSetting(DynamicEnvelopes) == 1);
-		int bendRange = getDocSetting(PitchBendRange);
-		menu.addSeparator();
-
-		PopupMenu bendMenu;
-		bendMenu.addItem(BendRange2, "+- 2",  true, bendRange == 2);
-		bendMenu.addItem(BendRange6, "+- 6",  true, bendRange == 6);
-		bendMenu.addItem(BendRange12,"+- 12", true, bendRange == 12);
-
-		menu.addSubMenu("Pitch Bend Range", bendMenu, true, Image(), false);
-
-		menu.addItem(ModMatrix, "Modulation Matrix...");
-
+    } else if (topLevelMenuIndex == AudioMenu) {
+        menu = makeAudioMenu(*repo);
 	} else if(topLevelMenuIndex == HelpMenu) {
 		menu.addSeparator();
 
@@ -194,7 +245,7 @@ PopupMenu SynthMenuBarModel::getMenuForIndex(int topLevelMenuIndex, const String
 
 		menu.addItem(Help, 				"Online Help");
 		//menu.addItem(Cheatsheet, 		"Cheatsheet");
-		menu.addItem(About, 			"About");
+		menu.addItem(About, AboutPresentation::menuLabel);
 	}
 
 	return menu;
@@ -273,30 +324,21 @@ void SynthMenuBarModel::menuItemSelected(int item, int topLevelMenuIndex) {
 		}
 	} else if (topLevelMenuIndex == ViewMenu) {
 		if (item == VertsOnHover) {
-			getSetting(ViewVertsOnlyOnHover) ^= true;
+            VertexDisplayOptions(*repo).toggleHoverOnly();
 			getObj(Updater).update(UpdateSources::SourceAll, Repaint);
-		} else if (item >= ViewStageA && item <= ViewStageD) {
-			int newViewStage = ViewStages::PreProcessing;
-
-			if (item == ViewStageA) newViewStage = ViewStages::PreProcessing;
-			else if (item == ViewStageB) newViewStage = ViewStages::PostEnvelopes;
-			else if (item == ViewStageC) newViewStage = ViewStages::PostSpectrum;
-			else if (item == ViewStageD) newViewStage = ViewStages::PostFX;
-
-			if (Util::assignAndWereDifferent(getSetting(ViewStage), newViewStage)) {
-				info("view stage set to " << String((int) getSetting(ViewStage)) << "\n");
-
-				// XXX
-				//				getObj(Updater).viewStageChanged();
-				doUpdate(SourceMorph);
-			}
+        } else if (const auto* stage = ProcessingStagePresentation::forMenuId(item)) {
+            WaveformViewState view(*repo);
+            if (view.selectProcessingStage(stage->stage).changed) {
+                info("view stage set to " << String(view.processingStage()) << "\n");
+                doUpdate(SourceMorph);
+            }
 		} else if (item == WaveformWaterfall) {
-			getSetting(Waterfall) ^= true;
+			WaveformViewState view(*repo);
+			view.setWaterfall(!view.waterfallEnabled());
 			getObj(Waveform2D).repaint();
 		} else if (item == DrawScales) {
-			getSetting(DrawScales) ^= true;
-        } else if (const auto* entry = TimeSurfaceStyles::find(item - TimeSurfaceFirst)) {
-            getObj(Settings).getDocumentSetting(DocSettings::TimeSurfaceStyle) = (int) entry->style;
+            VertexDisplayOptions(*repo).toggleScales();
+        } else if (WaveformViewState(*repo).selectTimeSurfaceStyle(item - TimeSurfaceFirst)) {
             editedSomething = true;
             getObj(Waveform3D).updateTimeSurfaceStyle();
             getObj(Updater).update(UpdateSources::SourceWaveform3D, Repaint);
@@ -310,35 +352,15 @@ void SynthMenuBarModel::menuItemSelected(int item, int topLevelMenuIndex) {
 		}
 		*/
 
-		else if (item >= PointSize1x && item <= PointSize4x) {
-			int& size = getSetting(PointSizeScale);
-			int newSize = ScaleSizes::ScaleSmall;
-
-			switch (item) {
-				case PointSize1x: newSize = ScaleSizes::ScaleSmall; break;
-				case PointSize2x: newSize = ScaleSizes::ScaleMed;   break;
-				case PointSize4x: newSize = ScaleSizes::ScaleLarge; break;
-				default: break;
-			}
-
-			if (Util::assignAndWereDifferent(size, newSize)) {
+		else if (const auto* entry = VertexDisplayPresentation::pointSizeForMenuId(item)) {
+            if (VertexDisplayOptions(*repo).selectPointSize(entry->scale).changed) {
 				repo->resizeVertices();
 				getObj(Updater).update(UpdateSources::SourceAll, Repaint);
 			}
-		} else if (item >= Reduction1x && item <= Reduction5x) {
-			int& factor = getSetting(ReductionFactor);
-			int newFactor = 5;
-			switch (item) {
-				case Reduction1x: newFactor = 1; break;
-				case Reduction3x: newFactor = 3; break;
-				case Reduction5x: newFactor = 5; break;
-				default: break;
-			}
-
-			// XXX
-			if(Util::assignAndWereDifferent(factor, newFactor)) {
-				getObj(Updater).update(UpdateSources::SourceMorph, RestoreDetail);
-			}
+        } else if (const auto* entry = DetailReductionPresentation::forMenuId(item)) {
+            if (WaveformViewState(*repo).selectDetailReduction(entry->factor).changed) {
+                getObj(Updater).update(UpdateSources::SourceMorph, RestoreDetail);
+            }
 		} else if (item == InterpWaveCycles || item == WrapWaveCycles) {
 			if (item == InterpWaveCycles)
 				getSetting(InterpWaveCycles) ^= true;
@@ -348,28 +370,19 @@ void SynthMenuBarModel::menuItemSelected(int item, int topLevelMenuIndex) {
 			if (getSetting(DrawWave))
 				doUpdate(SourceMorph);
 		}
-	} else if (topLevelMenuIndex == AudioMenu) {
-		if (item == ModMatrix) {
-			getObj(Dialogs).showModMatrix();
-		} else if (item == Declick) {
-			getDocSetting(Declick) ^= true;
-			editedSomething = true;
-		} else if (item >= BendRange2 && item <= BendRange12) {
-			int range = 2;
-			switch (item) {
-				case BendRange2: range = 2;   break;
-				case BendRange6: range = 6;   break;
-				case BendRange12: range = 12; break;
-				default: break;
-			}
-
-			if (Util::assignAndWereDifferent(getDocSetting(PitchBendRange), range)) {
-				editedSomething = true;
-			}
-		} else if (item == DynamicEnvs) {
-			getDocSetting(DynamicEnvelopes) ^= true;
-			editedSomething = true;
-		}
+    } else if (topLevelMenuIndex == AudioMenu) {
+        CycleAudioOptions options(*repo);
+        if (item == ModMatrix) {
+            getObj(Dialogs).showModMatrix();
+        } else if (item == Declick) {
+            editedSomething = options.toggleDeclick();
+        } else if (const auto* descriptor = AudioMenuPresentation::commandForMenuId(item);
+                descriptor != nullptr && descriptor->bendRange != 0) {
+            editedSomething = options.setPitchBendRange(descriptor->bendRange);
+        } else if (item == DynamicEnvs) {
+            getDocSetting(DynamicEnvelopes) ^= true;
+            editedSomething = true;
+        }
 	} else if (topLevelMenuIndex == HelpMenu) {
 		if (item == About) {
 			getObj(Dialogs).showAboutDialog();

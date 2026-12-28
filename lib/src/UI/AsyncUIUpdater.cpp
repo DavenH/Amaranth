@@ -3,9 +3,7 @@
 using namespace juce;
 
 AsyncUIUpdater::AsyncUIUpdater() :
-        doRefresh(false)
-    ,   forceNextUIUpdate(false)
-    ,   reductionLevel(0) {
+        forceNextUIUpdate(false) {
 }
 
 void AsyncUIUpdater::doGlobalUIUpdate(bool force) {}
@@ -15,37 +13,33 @@ void AsyncUIUpdater::reduceDetail() {}
 void AsyncUIUpdater::restoreDetail() {}
 
 void AsyncUIUpdater::triggerReduceUpdate() {
-    jassert(reductionLevel == 0);
-    --reductionLevel;
+    jassert(intent.level() == 0);
+    intent.reduce();
 
     triggerAsyncUpdate();
 }
 
 void AsyncUIUpdater::triggerRestoreUpdate() {
-//  jassert(reductionLevel < 0);
-
-    ++reductionLevel;
-    doRefresh = true;
+    intent.restore();
 
     triggerAsyncUpdate();
 }
 
 void AsyncUIUpdater::triggerRefreshUpdate() {
-    doRefresh = true;
+    intent.refresh();
 
     triggerAsyncUpdate();
 }
 
 void AsyncUIUpdater::handleAsyncUpdate() {
-    if (reductionLevel < 0) {
+    if (intent.level() < 0) {
         reduceDetail();
-    } else if (reductionLevel > 0) {
+    } else if (intent.level() > 0) {
         restoreDetail();
     }
 
-    reductionLevel = 0;
-
-    if (doRefresh) {
+    intent.clearDetail();
+    if (intent.refreshPending()) {
         doGlobalUIUpdate(forceNextUIUpdate);
     }
 
@@ -53,5 +47,5 @@ void AsyncUIUpdater::handleAsyncUpdate() {
 }
 
 bool AsyncUIUpdater::isDetailReduced() const {
-    return reductionLevel > 0;
+    return intent.restorationPending();
 }

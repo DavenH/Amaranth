@@ -1,11 +1,20 @@
-#include "Knob.h"
-
+#include <UI/Presentation/KnobPresentation.h>
 #include <Util/Util.h>
+
+#include "Knob.h"
 
 #include "../IConsole.h"
 #include "../MiscGraphics.h"
 #include "../../App/SingletonRepo.h"
 #include "../../Definitions.h"
+
+namespace {
+
+ColourGradient gradientFor(const KnobPresentation::RadialGradient& spec) {
+    return { spec.inner, spec.centre.x, spec.centre.y, spec.outer, spec.edge.x, spec.edge.y, true };
+}
+
+}
 
 Knob::Knob(SingletonRepo* repo) :
         Slider(String())
@@ -45,6 +54,7 @@ Knob::Knob(SingletonRepo* repo, float defaultValue) :
 
 void Knob::setDefaults() {
     setSliderStyle(RotaryVerticalDrag);
+    setMouseDragSensitivity(KnobPresentation::dragSensitivity);
     setTextBoxStyle(NoTextBox, true, 0, 0);
 
     theta           = 1.2f;
@@ -69,63 +79,28 @@ void Knob::setStringFunctions(const StringFunction& toString,
 }
 
 void Knob::paint(Graphics& g) {
-    float x         = getWidth() / 2.f;
-    float y         = getHeight() / 2.f;
-    float size      = (float) jmin(getWidth(), getHeight());
-    float bigRad    = size * (r1 + r2) / 2.f;
-    float smallRad  = size * r1 / 2.f;
-    float pi = MathConstants<float>::pi;
-
-    bool isSmall    = size < 28;
-    bool isVSmall   = false;
-
-    ColourGradient darkGrade(Colour::greyLevel(isVSmall ? 0.25f : 0.17f), x, y + 5, colour, -5, -5, true);
-    ColourGradient lightGrade(Colour::greyLevel(isVSmall ? 0.95f : 0.8f), x, y, Colour::greyLevel(isVSmall ? 0.6f : 0.3f), 0, 0, true);
-
-    float startX    = x + bigRad * sin(pi + theta / 2);
-    float startY    = y - bigRad * cos(pi + theta / 2);
-    float valueAngle= pi + theta / 2 + getValue() * (2 * pi - theta);
-    float angle     = (1 - getValue()) * (2 * pi - theta) + theta / 2;
-
-    Path light;
-    light.startNewSubPath(x + smallRad * sinf(angle), y + smallRad * cosf(angle));
-    light.lineTo         (x + bigRad * sinf(angle), y + bigRad * cosf(angle));
-    light.addCentredArc  (x, y, bigRad, bigRad, 0, valueAngle, 3 * pi - theta / 2);
-
-    angle           = theta / 2;
-    float innerX    = x + smallRad * sinf(angle);
-    float innerY    = y + smallRad * cosf(angle);
-
-    light.lineTo        (innerX, innerY);
-    light.addCentredArc (x, y, smallRad, smallRad, 0, 3 * pi - theta / 2, valueAngle);
-    light.closeSubPath  ();
-
-    Path band;
-    band.startNewSubPath(startX, startY);
-    band.addCentredArc  (x, y, bigRad, bigRad, 0, pi + theta / 2, 3 * pi - theta / 2);
-    band.lineTo         (innerX, innerY);
-    band.addCentredArc  (x, y, smallRad, smallRad, 0, 3 * pi - theta / 2, pi + theta / 2);
-    band.lineTo         (startX, startY);
-    band.closeSubPath   ();
-
-    glow.setGlowProperties(isVSmall ? 1.f : isSmall ? 2.f : 3.f, Colours::black.withAlpha(isVSmall ? 0.5f : 0.3f));
+    KnobPresentation::Input input;
+    input.width = getWidth();
+    input.height = getHeight();
+    input.value = getValue();
+    input.gapAngle = theta;
+    input.radii = { r1, r2 };
+    input.colour = colour;
+    const auto pass = KnobPresentation::calculate(input);
+    glow.setGlowProperties(pass.glow.radius, pass.glow.colour);
 
     Image positive(Image::ARGB, getWidth(), getHeight(), true);
     Graphics temp(positive);
-
-    temp.setGradientFill(darkGrade);
-    temp.fillPath(band);
-
+    temp.setGradientFill(gradientFor(pass.darkGradient));
+    temp.fillPath(pass.band);
     glow.applyEffect(positive, temp, 1.f, 1.f);
 
     g.drawImageAt(positive, 0, 0);
-    g.setGradientFill(lightGrade);
-    g.fillPath(light);
+    g.setGradientFill(gradientFor(pass.lightGradient));
+    g.fillPath(pass.light);
     g.setOpacity(1.0f);
-
-    g.setColour(Colour::greyLevel(0.0f));
-    g.drawLine(x + smallRad * sinf(angle), y + smallRad * cosf(angle),
-               x + bigRad * sinf(angle),    y + bigRad * cosf(angle));
+    g.setColour(pass.divider.ink);
+    g.fillPath(pass.divider.shape);
 
     if (drawValueText) {
         String text = getDisplayText();
@@ -140,8 +115,9 @@ void Knob::paint(Graphics& g) {
         g.setFont(*font);
 
         int width = Util::getStringWidth(*font, text);
-        g.setColour(Colour::greyLevel(0.6f));
-        g.drawSingleLineText(text, (getWidth() - width) / 2, getHeight() / 2 + 3);
+        const auto textSpec = KnobPresentation::textForBounds(getWidth(), getHeight(), width);
+        g.setColour(textSpec.ink);
+        g.drawSingleLineText(text, textSpec.baseline.x, textSpec.baseline.y);
     }
 }
 
@@ -189,8 +165,7 @@ void Knob::setStringFunction(const StringFunction& toBoth) {
 }
 
 void Knob::resized() {
-    auto size = (float) jmin(getWidth(), getHeight());
-
-    r1 = 0.57f;
-    r2 = jmax(4.f / size, 0.22f);
+    const auto radii = KnobPresentation::resizedFactors(getWidth(), getHeight());
+    r1 = radii.inner;
+    r2 = radii.band;
 }

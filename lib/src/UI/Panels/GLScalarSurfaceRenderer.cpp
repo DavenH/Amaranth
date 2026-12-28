@@ -1,12 +1,15 @@
-#include <Binary/Gradients.h>
 #include <array>
 #include <cstdlib>
+#include <string>
 #include <utility>
 #include <vector>
+
+#include "ScalarSurfaceShaderSource.h"
 
 #include "GLScalarSurfaceRenderer.h"
 #include "GLScalarSurfaceUniforms.h"
 #include "ScalarSurfaceProgram.h"
+#include "../Presentation/ScalarSurfacePresentation.h"
 
 namespace gl = juce::gl;
 
@@ -22,7 +25,7 @@ void main() {
 }
 )glsl";
 
-constexpr const char* fragmentShaderSource = R"glsl(
+const std::string fragmentShaderSource = std::string(R"glsl(
 #version 120
 uniform sampler2D scalarTexture;
 uniform sampler2D scalarPaletteTexture;
@@ -75,240 +78,9 @@ uniform int specularPower;
 
 varying vec2 surfaceTextureCoordinate;
 
-vec4 heightScalesAt(vec2 coordinate) {
-    return texture2D(scalarTexture, coordinate);
-}
-
-vec3 paletteColour(float value) {
-    if (paletteKind == 1) {
-        float paletteX = (floor(value * 511.0 + 0.5) + 0.5) / 512.0;
-        return texture2D(scalarPaletteTexture, vec2(paletteX, 0.25)).rgb;
-    }
-
-    if (paletteKind == 3) {
-        float paletteX = (floor(value * 511.0 + 0.5) + 0.5) / 512.0;
-        return texture2D(scalarPaletteTexture, vec2(paletteX, 0.75)).rgb;
-    }
-
-    if (paletteKind == 4) {
-        return vec3(value);
-    }
-    if (paletteKind == 0) {
-        if (value < signedPalettePositions[1]) {
-            return mix(signedPalette[0], signedPalette[1],
-                    smoothstep(signedPalettePositions[0], signedPalettePositions[1], value));
-        }
-        if (value < signedPalettePositions[2]) {
-            return mix(signedPalette[1], signedPalette[2],
-                    smoothstep(signedPalettePositions[1], signedPalettePositions[2], value));
-        }
-        if (value < signedPalettePositions[3]) {
-            return mix(signedPalette[2], signedPalette[3],
-                    smoothstep(signedPalettePositions[2], signedPalettePositions[3], value));
-        }
-        if (value < signedPalettePositions[4]) {
-            return mix(signedPalette[3], signedPalette[4],
-                    smoothstep(signedPalettePositions[3], signedPalettePositions[4], value));
-        }
-        if (value < signedPalettePositions[5]) {
-            return mix(signedPalette[4], signedPalette[5],
-                    smoothstep(signedPalettePositions[4], signedPalettePositions[5], value));
-        }
-        if (value < signedPalettePositions[6]) {
-            return mix(signedPalette[5], signedPalette[6],
-                    smoothstep(signedPalettePositions[5], signedPalettePositions[6], value));
-        }
-        if (value < signedPalettePositions[7]) {
-            return mix(signedPalette[6], signedPalette[7],
-                    smoothstep(signedPalettePositions[6], signedPalettePositions[7], value));
-        }
-        return mix(signedPalette[7], signedPalette[8],
-                smoothstep(signedPalettePositions[7], signedPalettePositions[8], value));
-    }
-
-    float magnitude = value < 0.5 ? 1.0 - 2.0 * value : 2.0 * value - 1.0;
-    float amount = magnitude * (2.0 - magnitude);
-    return value < 0.5
-            ? mix(neutralAnchor, negativeAnchor, amount)
-            : mix(neutralAnchor, positiveAnchor, amount);
-}
-
-vec3 srgbToLinear(vec3 colour) {
-    vec3 low = colour / 12.92;
-    vec3 high = pow((colour + 0.055) / 1.055, vec3(2.4));
-    return mix(low, high, step(vec3(0.04045), colour));
-}
-
-vec3 linearToSrgb(vec3 colour) {
-    colour = clamp(colour, 0.0, 1.0);
-    vec3 low = 12.92 * colour;
-    vec3 high = 1.055 * pow(colour, vec3(1.0 / 2.4)) - 0.055;
-    return mix(low, high, step(vec3(0.0031308), colour));
-}
-
-vec3 pearlColour(float value) {
-    float magnitude = smoothstep(0.0, 1.0, abs(value - 0.5) * 2.0);
-    vec3 semantic = value < 0.5 ? negativePearlTint : positivePearlTint;
-    return mix(neutralPearlTint, semantic, magnitude);
-}
-
-vec3 directionalDetailColourLinear(vec2 gradient) {
-    const float sine60 = 0.8660254;
-    vec3 projection = vec3(
-            gradient.x,
-            0.5 * gradient.x + sine60 * gradient.y,
-            -0.5 * gradient.x + sine60 * gradient.y);
-    vec3 weights = projection * projection;
-    weights *= weights;
-    float totalWeight = max(1.e-20, weights.x + weights.y + weights.z);
-    return (
-            srgbToLinear(directionalDetailColours[0]) * weights.x
-            + srgbToLinear(directionalDetailColours[1]) * weights.y
-            + srgbToLinear(directionalDetailColours[2]) * weights.z)
-            / totalWeight;
-}
-
-float saturatingDetailResponse(float value, float knee) {
-    float positiveValue = max(0.0, value);
-    return positiveValue / max(0.000001, positiveValue + knee);
-}
-
+)glsl") + ScalarSurfaceShader::body + R"glsl(
 void main() {
-    vec2 coordinate = surfaceTextureCoordinate;
-    vec4 centreScales = heightScalesAt(coordinate);
-    if (reliefKind >= 4) {
-        gl_FragColor = centreScales;
-        return;
-    }
-    float centre = centreScales.r;
-    vec3 base = floor(paletteColour(centre) * 255.0 + 0.5) / 255.0;
-    float opacityValue = opacityPower == 2 ? centre * centre : centre;
-    float surfaceOpacity = opacityValueScale > 0.0
-            ? min(opacity, opacityValueScale * opacityValue)
-            : opacity;
-
-    if (reliefKind == 2) {
-        gl_FragColor = vec4(base, surfaceOpacity);
-        return;
-    }
-
-    float leftCoordinate = coordinate.y < textureStep.y
-            ? coordinate.y : coordinate.y - textureStep.y;
-    float rightCoordinate = coordinate.y > 1.0 - textureStep.y
-            ? coordinate.y : coordinate.y + textureStep.y;
-    float lowerCoordinate = coordinate.x < textureStep.x
-            ? coordinate.x : coordinate.x - textureStep.x;
-    float upperCoordinate = coordinate.x > 1.0 - textureStep.x
-            ? coordinate.x : coordinate.x + textureStep.x;
-    vec4 left = heightScalesAt(vec2(coordinate.x, leftCoordinate));
-    vec4 right = heightScalesAt(vec2(coordinate.x, rightCoordinate));
-    vec4 lower = heightScalesAt(vec2(lowerCoordinate, coordinate.y));
-    vec4 upper = heightScalesAt(vec2(upperCoordinate, coordinate.y));
-    float xDistance = (rightCoordinate - leftCoordinate)
-            * textureToDomainScale.y * surfaceAspectRatio;
-    float yDistance = (upperCoordinate - lowerCoordinate)
-            * textureToDomainScale.x;
-    vec4 gradientX = (right - left) / xDistance;
-    vec4 gradientY = (upper - lower) / yDistance;
-    vec3 light = normalize(lightDirection);
-
-    if (reliefKind == 0 || reliefKind == 3) {
-        vec2 detailGradient = vec2(
-                gradientX.r - gradientX.g,
-                gradientY.r - gradientY.g);
-        if (reliefKind == 3) {
-            detailGradient = vec2(gradientX.g - gradientX.b, gradientY.g - gradientY.b);
-        }
-        float boundaryX = smoothstep(
-                detailBoundaryStart.x,
-                detailBoundaryEnd.x,
-                min(coordinate.x, 1.0 - coordinate.x));
-        float boundaryY = smoothstep(
-                detailBoundaryStart.y,
-                detailBoundaryEnd.y,
-                min(coordinate.y, 1.0 - coordinate.y));
-        float boundaryFade = min(boundaryX, boundaryY);
-        if (reliefKind == 3) {
-            float projected = -shadedSlopeScale * boundaryFade * dot(detailGradient, light.xy);
-            float response = projected / (1.0 + abs(projected));
-            float facing = max(0.0, response);
-            float illumination = 1.0
-                    + shadedHighlightStrength * facing * facing * facing
-                    + shadedShadowStrength * min(0.0, response);
-            vec3 colour = srgbToLinear(base);
-            float peak = max(0.000001, max(colour.r, max(colour.g, colour.b)));
-            colour *= min(illumination, 1.0 / peak);
-            float detail = saturatingDetailResponse(abs(centreScales.g - centreScales.b), detailEnergyKnee);
-            float semantic = smoothstep(0.0, 1.0, abs(centre - 0.5) * 2.0);
-            vec3 tint = srgbToLinear(centre < 0.5 ? negativeEdgeTint : positiveEdgeTint);
-            colour = mix(colour, tint, edgeTintStrength * facing * detail * semantic);
-            gl_FragColor = vec4(linearToSrgb(colour), surfaceOpacity);
-            return;
-        }
-        vec3 detailNormal = normalize(vec3(-detailGradient * detailReliefScale, 1.0));
-        float emboss = clamp(
-                (dot(detailNormal, light) - light.z) / max(embossLimit, 0.000001),
-                -1.0,
-                1.0) * boundaryFade;
-        vec3 colour = srgbToLinear(base) * (1.0 + embossStrength * emboss);
-        float gradientEnergy = dot(detailGradient, detailGradient);
-        float gradientResponse = saturatingDetailResponse(
-                gradientEnergy,
-                detailGradientKnee * detailGradientKnee);
-        float detailResponse = saturatingDetailResponse(
-                abs(centreScales.r - centreScales.g),
-                detailEnergyKnee);
-        float semanticMagnitude = smoothstep(
-                neutralAccentWidth,
-                1.0,
-                abs(2.0 * centre - 1.0));
-        bool directionalDetail = detailColourKind == 1;
-        if (directionalDetail) {
-            semanticMagnitude = 1.0;
-        }
-        float slopeWeight = directionalDetail
-                ? gradientResponse
-                : 0.35 + 0.65 * gradientResponse;
-        float edgeAmount = detailResponse * slopeWeight * semanticMagnitude
-                * edgeTintStrength * boundaryFade;
-        vec3 edgeTintLinear = directionalDetail
-                ? directionalDetailColourLinear(detailGradient)
-                : srgbToLinear(centre < 0.5 ? negativeEdgeTint : positiveEdgeTint);
-        colour = mix(colour, edgeTintLinear, edgeAmount);
-        gl_FragColor = vec4(linearToSrgb(colour), surfaceOpacity);
-        return;
-    }
-
-    vec3 halfVector = normalize(light + vec3(0.0, 0.0, 1.0));
-    vec3 normal0 = normalize(vec3(-vec2(gradientX.r, gradientY.r) * reliefScale, 1.0));
-    vec3 normal1 = normalize(vec3(-vec2(gradientX.g, gradientY.g) * reliefScale, 1.0));
-    vec3 normal2 = normalize(vec3(-vec2(gradientX.b, gradientY.b) * reliefScale, 1.0));
-    vec3 normal3 = normalize(vec3(-vec2(gradientX.a, gradientY.a) * reliefScale, 1.0));
-    vec4 diffuse = max(vec4(
-            dot(normal0, light),
-            dot(normal1, light),
-            dot(normal2, light),
-            dot(normal3, light)), 0.0);
-    float hillshade = dot(diffuse, hillshadeWeights);
-    float specular = pow(max(dot(normal2, halfVector), 0.0), float(specularPower));
-    vec3 cavity = max(
-            centreScales.gba - centreScales.rrr - obscuranceBiases,
-            vec3(0.0));
-    float obscurance = clamp(obscuranceScale * dot(cavity, hillshadeWeights.gba), 0.0, 1.0);
-    float exposure = clamp(exposureScale
-            * max(centreScales.r - centreScales.b - exposureBias, 0.0), 0.0, 1.0);
-    vec3 colour = srgbToLinear(base);
-    float illumination = max(0.16,
-            ambientStrength + diffuseStrength * hillshade
-                    - obscuranceStrength * obscurance
-                    + exposureStrength * exposure);
-    colour *= illumination;
-    vec3 highlight = mix(srgbToLinear(base), srgbToLinear(pearlColour(centre)),
-            pearlTintStrength);
-    float highlightAmount = specularStrength * specular
-            + exposureStrength * pearlTintStrength * exposure;
-    colour = mix(colour, highlight, clamp(highlightAmount, 0.0, 1.0));
-    gl_FragColor = vec4(linearToSrgb(colour), surfaceOpacity);
+    gl_FragColor = scalarSurfaceColour(surfaceTextureCoordinate);
 }
 )glsl";
 
@@ -519,24 +291,19 @@ bool GLScalarSurfaceRenderer::draw(const ScalarSurfaceRenderData& data) {
         gl::glTexEnvi(gl::GL_TEXTURE_ENV, gl::GL_TEXTURE_ENV_MODE, gl::GL_REPLACE);
     }
 
-    const auto bounds = data.bounds;
     gl::glBegin(gl::GL_QUADS);
     const int spans = data.columnPositions != nullptr ? data.columns - 1 : 1;
     for (int index = 0; index < spans; ++index) {
-        const float left = data.columnPositions != nullptr
-                ? data.columnPositions[index] : bounds.getX();
-        const float right = data.columnPositions != nullptr
-                ? data.columnPositions[index + 1] : bounds.getRight();
-        const float start = (float) index / (float) spans;
-        const float end = (float) (index + 1) / (float) spans;
-        gl::glTexCoord2f(1.f, start);
-        gl::glVertex2f(left, bounds.getY());
-        gl::glTexCoord2f(1.f, end);
-        gl::glVertex2f(right, bounds.getY());
-        gl::glTexCoord2f(0.f, end);
-        gl::glVertex2f(right, bounds.getBottom());
-        gl::glTexCoord2f(0.f, start);
-        gl::glVertex2f(left, bounds.getBottom());
+        auto bounds = data.bounds;
+        if (data.columnPositions != nullptr) {
+            bounds = juce::Rectangle<float>::leftTopRightBottom(data.columnPositions[index], bounds.getY(),
+                    data.columnPositions[index + 1], bounds.getBottom());
+        }
+        const auto vertices = ScalarSurfacePresentation::quad(bounds, (float) index / spans, (float) (index + 1) / spans);
+        for (const auto& vertex : vertices) {
+            gl::glTexCoord2f(vertex.u, vertex.v);
+            gl::glVertex2f(vertex.x, vertex.y);
+        }
     }
     gl::glEnd();
 
@@ -582,7 +349,7 @@ bool GLScalarSurfaceRenderer::compileProgram() {
 
     compileAttempted = true;
     const unsigned int vertexShader = compileShader(gl::GL_VERTEX_SHADER, vertexShaderSource);
-    const unsigned int fragmentShader = compileShader(gl::GL_FRAGMENT_SHADER, fragmentShaderSource);
+    const unsigned int fragmentShader = compileShader(gl::GL_FRAGMENT_SHADER, fragmentShaderSource.c_str());
     if (vertexShader == 0 || fragmentShader == 0) {
         if (vertexShader != 0) {
             gl::glDeleteShader(vertexShader);
@@ -617,30 +384,9 @@ bool GLScalarSurfaceRenderer::ensureScalarPaletteTexture() {
         return true;
     }
 
-    const juce::Image magnitudeGradient = juce::PNGImageFormat::loadFrom(
-            Gradients::burntalum_png,
-            Gradients::burntalum_pngSize);
-    const juce::Image blueGradient = juce::PNGImageFormat::loadFrom(
-            Gradients::blue_png,
-            Gradients::blue_pngSize);
-    if (!magnitudeGradient.isValid()
-            || !blueGradient.isValid()
-            || magnitudeGradient.getWidth() != blueGradient.getWidth()) {
+    const auto& pixels = ScalarSurfacePresentation::palettePixels();
+    if (pixels.rgba.empty()) {
         return false;
-    }
-
-    std::vector<juce::uint8> pixels((size_t) magnitudeGradient.getWidth() * 2 * 4);
-    for (int row = 0; row < 2; ++row) {
-        const juce::Image& gradient = row == 0 ? magnitudeGradient : blueGradient;
-        for (int x = 0; x < gradient.getWidth(); ++x) {
-            const juce::Colour colour = gradient.getPixelAt(x, 0);
-            const size_t offset = ((size_t) row * (size_t) gradient.getWidth()
-                    + (size_t) x) * 4;
-            pixels[offset] = colour.getRed();
-            pixels[offset + 1] = colour.getGreen();
-            pixels[offset + 2] = colour.getBlue();
-            pixels[offset + 3] = 255;
-        }
     }
 
     gl::glGenTextures(1, &scalarPaletteTexture);
@@ -656,12 +402,12 @@ bool GLScalarSurfaceRenderer::ensureScalarPaletteTexture() {
             gl::GL_TEXTURE_2D,
             0,
             gl::GL_RGBA,
-            magnitudeGradient.getWidth(),
-            2,
+            pixels.width,
+            pixels.height,
             0,
             gl::GL_RGBA,
             gl::GL_UNSIGNED_BYTE,
-            pixels.data());
+            pixels.rgba.data());
     const bool succeeded = gl::glGetError() == gl::GL_NO_ERROR;
     gl::glActiveTexture(gl::GL_TEXTURE0);
     if (!succeeded) {
@@ -873,9 +619,10 @@ void GLScalarSurfaceRenderer::setMaterialUniforms(const ScalarSurfaceRenderData&
     const ScalarSurfaceMaterial& material = data.material;
     gl::glUniform1i(gl::glGetUniformLocation(program, "scalarTexture"), 0);
     gl::glUniform1i(gl::glGetUniformLocation(program, "scalarPaletteTexture"), 1);
+    const auto sampling = ScalarSurfacePresentation::sampling(data.columns, data.rows, material, data.bounds);
     ScalarSurfaceUniforms::setPalette(program, material);
-    ScalarSurfaceUniforms::setSampling(program, data, material);
-    ScalarSurfaceUniforms::setLighting(program, data, material);
+    ScalarSurfaceUniforms::setSampling(program, sampling);
+    ScalarSurfaceUniforms::setLighting(program, material, sampling.surfaceAspectRatio);
     ScalarSurfaceUniforms::setFloat(program, "opacity", material.opacity);
     ScalarSurfaceUniforms::setFloat(program, "opacityValueScale", material.opacityValueScale);
     gl::glUniform1i(

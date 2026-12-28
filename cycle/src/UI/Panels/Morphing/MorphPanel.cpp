@@ -1,8 +1,11 @@
+#include <utility>
+
 #include <App/AppConstants.h>
 #include <App/Doc/PresetJson.h>
-#include <App/EditWatcher.h>
+
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
+#include <Audio/ModulationService.h>
 #include <Audio/Multisample.h>
 #include <Curve/Mesh/VertCube.h>
 #include <Definitions.h>
@@ -14,11 +17,12 @@
 
 #include "CubeDisplay.h"
 #include "MorphPanel.h"
+#include "../../Presentation/MorphPanelPresentation.h"
+#include "../../Presentation/MorphSliderUpdatePolicy.h"
 
 #include "../CycleDefs.h"
 #include "../GeneralControls.h"
 #include "../MainPanel.h"
-#include "../ModMatrixPanel.h"
 #include "../PlaybackPanel.h"
 #include "../VertexPropertiesPanel.h"
 #include "../../CycleGraphicsUtils.h"
@@ -28,15 +32,73 @@
 #include "../../../App/CycleTour.h"
 #include "../../VisualDsp.h"
 
-namespace {
-    var writeDimensionState(float time, float red, float blue) {
-        auto json = PresetJson::object();
-        json->setProperty("time", time);
-        json->setProperty("red", red);
-        json->setProperty("blue", blue);
-        return PresetJson::toVar(json);
+// Publication is independent of the initiating view's lifetime and always outside Slider's setter.
+class MorphPanel::ControlPublication final : public CycleMorphDocument::PublicationScheduler {
+public:
+    explicit ControlPublication(MorphPanel& panel) : origin(&panel) {
     }
-}
+
+    void post(CycleMorphDocument::Publication publication) override {
+        juce::MessageManager::callAsync([origin = origin, publication = std::move(publication)] {
+            if (origin != nullptr) {
+                origin->updateCube();
+            }
+            publication.deliver();
+        });
+    }
+
+private:
+    juce::Component::SafePointer<MorphPanel> origin;
+};
+
+// A projection-local value source accepts intent synchronously even when Slider listeners are queued.
+// Display-only float roundtrips never become authored values or sparse-restore fallbacks.
+class MorphPanel::ControlValue final : public juce::Value::ValueSource {
+public:
+    ControlValue(CycleMorphDocument& owner, CycleMorphDocument::Subscription& origin, int index) :
+            owner  (&owner)
+        ,   origin (&origin)
+        ,   index  (index)
+        ,   value  (index == 3 ? owner.pan() : owner.commandValue(dimension()))
+        ,   projectedGeneration (owner.snapshot().generation) {
+    }
+
+    juce::var getValue() const override { return value; }
+
+    void setValue(const juce::var& next) override {
+        value = double(next);
+        if (auto* document = owner.get()) {
+            document->acceptControlValue(dimension(), value, origin);
+            projectedGeneration = document->snapshot().generation;
+        }
+        sendChangeMessage(false);
+    }
+
+    bool precedes(std::uint64_t generation) const { return projectedGeneration < generation; }
+
+    void display(double next, std::uint64_t generation) {
+        value = next;
+        projectedGeneration = generation;
+        sendChangeMessage(true);
+    }
+
+    void detach() {
+        owner = nullptr;
+        origin = nullptr;
+    }
+
+private:
+    int dimension() const {
+        constexpr int dimensions[] { Vertex::Time, Vertex::Red, Vertex::Blue };
+        return index == 3 ? CycleMorphDocument::panDimension : dimensions[index];
+    }
+
+    juce::WeakReference<CycleMorphDocument> owner;
+    CycleMorphDocument::Subscription* origin;
+    int index;
+    double value;
+    std::uint64_t projectedGeneration;
+};
 
 MorphPanel::MorphPanel(SingletonRepo* repo) :
         SingletonAccessor(repo, "MorphPanel")
@@ -49,18 +111,40 @@ MorphPanel::MorphPanel(SingletonRepo* repo) :
     ,	rangeYllw(	1, 1, this, repo, "Use slider's position & depth for time-span of new vertex cubes")
     ,	rangeRed(	0, 1, this, repo, "Use slider's position & depth for red-range span of new vertex cubes")
     ,	rangeBlue(	2, 1, this, repo, "Use slider's position & depth for blue-range span of new vertex cubes")
-    ,	yllwSlider(	repo, "TIME", "Time range view position", true)
-    ,	redSlider(	repo, "Red",  "Red range view position", true)
-    ,	blueSlider(	repo, "Blue","Blue range view position", true)
-    ,	panSlider(	repo, "PAN",  "Pan view position (0 = left, 1 = right)", true)
-    ,	ignoreNextEditMessage(false) {
+    ,	yllwSlider(	repo, "TIME", MorphPanelPresentation::message(0), true)
+    ,	redSlider(	repo, "Red", MorphPanelPresentation::message(1), true)
+    ,	blueSlider(	repo, "Blue", MorphPanelPresentation::message(2), true)
+    ,	panSlider(	repo, "PAN", MorphPanelPresentation::message(3), true) {
+    morphDocument = &getObj(CycleMorphDocument);
+}
+
+MorphPanel::~MorphPanel() {
+    stopTimer();
+    for (auto* slider : { &yllwSlider, &redSlider, &blueSlider }) {
+        slider->removeListener(this);
+    }
+    panSlider.removeListener(this);
+    for (auto& value : controlValues) {
+        if (value != nullptr) {
+            value->detach();
+        }
+    }
+    subscription.reset();
+}
+
+void MorphPanel::timerCallback() {
+    const auto feedback = getObj(ModulationService).feedback();
+    if (feedback.red.generation != redFeedbackGeneration) {
+        redFeedbackGeneration = feedback.red.generation;
+        redDimUpdated(feedback.red.value);
+    }
+    if (feedback.blue.generation != blueFeedbackGeneration) {
+        blueFeedbackGeneration = feedback.blue.generation;
+        blueDimUpdated(feedback.blue.value);
+    }
 }
 
 void MorphPanel::init() {
-//	mappingBox.setSelectedId(ModMappingId, true);
-
-    midiRange = Range<int>(Constants::LowestMidiNote, Constants::HighestMidiNote);
-
     yllwSlider.dim = Vertex::Time;
     redSlider.dim  = Vertex::Red;
     blueSlider.dim = Vertex::Blue;
@@ -83,23 +167,20 @@ void MorphPanel::init() {
         addAndMakeVisible(slider);
     }
 
-    StringFunction simpleRounder = StringFunction(2);
+    HSlider* formattedSliders[] { &yllwSlider, &redSlider, &blueSlider, &panSlider };
+    for (int index = 0; index < 4; ++index) {
+        formattedSliders[index]->setStringFunction(MorphPanelPresentation::valueFormat(index));
+    }
 
-    blueSlider.setStringFunction(simpleRounder);
-    redSlider.setStringFunction(simpleRounder);
-    yllwSlider.setStringFunction(simpleRounder);
-
-    redSlider.setValue(Arithmetic::getUnitValueForGraphicNote(60, midiRange), dontSendNotification);
-    panSlider.setValue(0.5f, dontSendNotification);
+    publications = std::make_unique<ControlPublication>(*this);
+    subscription = morphDocument->subscribe(*this, publications.get());
+    Slider* controls[] { &yllwSlider, &redSlider, &blueSlider, &panSlider };
+    for (int index = 0; index < 4; ++index) {
+        controlValues[static_cast<size_t>(index)] = new ControlValue(*morphDocument, *subscription, index);
+        juce::Value value(controlValues[static_cast<size_t>(index)].get());
+        controls[index]->getValueObject().referTo(value);
+    }
     panSlider.setColour(Colour::greyLevel(0.8f));
-
-    viewDepth[Vertex::Time] = 1.f;
-    viewDepth[Vertex::Red] 	= 1.f;
-    viewDepth[Vertex::Blue] = 1.f;
-
-    insertDepth[Vertex::Time] = 1.f;
-    insertDepth[Vertex::Red] = 1.f;
-    insertDepth[Vertex::Blue] = 1.f;
 
     addAndMakeVisible(&slidersArea);
 
@@ -118,138 +199,77 @@ void MorphPanel::init() {
     setWantsKeyboardFocus(false);
 
     updateHighlights();
+    startTimerHz(60);
 }
 
 void MorphPanel::setDepth(int dim, float depth) {
-    viewDepth[dim] = depth;
-    insertDepth[dim] = depth;
+    morphDocument->setDepth(dim, depth, inputOrigin());
+    repaintDepths();
 }
 
 void MorphPanel::paint(Graphics& g) {
     getObj(CycleGraphicsUtils).fillBlackground(this, g);
 
-    g.setFont(*getObj(MiscGraphics).getVerdana12());
-    g.setColour(Colour::greyLevel(0.6f));
+    const auto layout = MorphPanelPresentation::layout(getWidth(), getHeight());
+    const auto& backdrop = layout.backdrop;
+    g.setGradientFill(ColourGradient(backdrop.inner, backdrop.centre, backdrop.outer, backdrop.edge, true));
+    g.fillRect(backdrop.bounds);
 
-    Rectangle gradBounds(getLocalBounds().removeFromRight(140).removeFromTop(120));
+    const String positionStr("morph Position");
+    const auto& silkscreen = *getObj(MiscGraphics).getSilkscreen();
+    const auto position = layout.positionTitle.baseline(Util::getStringWidth(silkscreen, positionStr));
+    getObj(MiscGraphics).drawShadowedText(g, positionStr, position.x, position.y, silkscreen);
 
-    {
-        g.setGradientFill(ColourGradient(Colour::greyLevel(0.05f),
-                          gradBounds.getRight() - 10, gradBounds.getY(),
-                          Colour::greyLevel(0.05f).withAlpha(0.f),
-                          gradBounds.getX(), gradBounds.getY(), true));
-
-        g.fillRect(gradBounds);
+    for (const auto& rule : layout.rules) {
+        g.setColour(rule.fill);
+        g.fillRect(rule.bounds);
+        g.setColour(rule.outline);
+        g.drawRect(rule.bounds);
     }
 
-    String positionStr("morph Position");
-
-    Font* silkscreen = getObj(MiscGraphics).getSilkscreen();
-    int positionX 	 = (yllwSlider.getWidth() - Util::getStringWidth(*silkscreen, positionStr)) / 2;
-
-    g.setColour(Colour::greyLevel(0.55f));
-    g.setFont(*silkscreen);
-
-    getObj(MiscGraphics).drawShadowedText(g, positionStr, positionX, yllwSlider.getY() - 5, *silkscreen);
-
-    Rectangle<int> rects[] = {
-            Rectangle(redSlider.getRight()  + 2, redSlider.getY(),  4, redSlider.getHeight()),
-            Rectangle(yllwSlider.getRight() + 2, yllwSlider.getY(), 4, yllwSlider.getHeight()),
-            Rectangle(blueSlider.getRight()  + 2, blueSlider.getY(),  4, blueSlider.getHeight())
-    };
-
-    Colour colours[] = {
-            Colour(0.95f, 0.7f, 0.4f, 0.7f),
-            Colour(0.11f, 0.7f, 0.45f, 0.7f),
-            Colour(0.65f, 0.7f, 0.65f, 0.7f)
-    };
-
-    for (int i = 0; i < numElementsInArray(rects); ++i) {
-        g.setColour(colours[i]);
-        g.fillRect(rects[i]);
-        g.setColour(colours[i].brighter(0.05f));
-        g.drawRect(rects[i]);
-    }
-
-    getObj(MiscGraphics).drawJustifiedText(g, "x axis", 	primeYllw, 	primeBlue, 	true, dimCO.get());
-    getObj(MiscGraphics).drawJustifiedText(g, "link", 		linkYllw,   linkBlue, 	true, linkCO.get());
-    getObj(MiscGraphics).drawJustifiedText(g, "cube range", rangeYllw, 	rangeBlue, 	true, rangeCO.get());
-}
-
-float MorphPanel::getValue(int index) {
-    switch (index) {
-        case Vertex::Time: 	return (float) yllwSlider.getValue();
-        case Vertex::Red: 	return (float) redSlider.getValue();
-        case Vertex::Blue: 	return (float) blueSlider.getValue();
-
-        default: return 0;
+    const String titles[] { "x axis", "cube range", "link" };
+    for (int i : { 0, 2, 1 }) {
+        const auto baseline = layout.calloutTitles[i].baseline(roundToInt(Util::getStringWidth(silkscreen, titles[i])));
+        getObj(MiscGraphics).drawShadowedText(g, titles[i], baseline.x, baseline.y, silkscreen);
     }
 }
+
+float MorphPanel::getValue(int index) { return morphDocument->getValue(index); }
+float MorphPanel::getYellow() { return morphDocument->getYellow(); }
+float MorphPanel::getRed() { return morphDocument->getRed(); }
+float MorphPanel::getBlue() { return morphDocument->getBlue(); }
 
 MorphPosition MorphPanel::getMorphPosition() {
-    return {
-        (float) yllwSlider.getValue(),
-        (float) redSlider.getValue(),
-        (float) blueSlider.getValue()
-    };
+    return morphDocument->getMorphPosition();
 }
 
 MorphPosition MorphPanel::getOffsetPosition(bool includingDepths) {
-    MorphPosition m;
-
-    m.time = getSetting(UseYellowDepth) ? yllwSlider.getValue() : 0.f;
-    m.red  = getSetting(UseRedDepth)    ? redSlider.getValue()  : 0.f;
-    m.blue = getSetting(UseBlueDepth)   ? blueSlider.getValue() : 0.f;
-
-    if (includingDepths) {
-        m.timeDepth = getSetting(UseYellowDepth) ? viewDepth[Vertex::Time] : 1.f;
-        m.redDepth  = getSetting(UseRedDepth)    ? viewDepth[Vertex::Red]  : 1.f;
-        m.blueDepth = getSetting(UseBlueDepth)   ? viewDepth[Vertex::Blue] : 1.f;
-    }
-
-    return m;
+    return morphDocument->getOffsetPosition(includingDepths);
 }
 
 void MorphPanel::resized() {
-    Rectangle<int> bounds = getBounds().withPosition(0, 0);
-    bounds.reduce(5, 5);
-
-    Rectangle<int> sliderBounds = bounds;
-    Rectangle<int> iconBounds = sliderBounds.removeFromBottom(45);
-
-    cubeBounds = sliderBounds.removeFromRight(130).expanded(10, 10);
-    cubeBounds.removeFromLeft(15);
+    const auto layout = MorphPanelPresentation::layout(getWidth(), getHeight());
+    cubeBounds = layout.cube;
     cubeDisplay->setBounds(cubeBounds);
-    sliderBounds.removeFromTop(13);
 
-    Slider* sliders[] 	= { &yllwSlider, &redSlider, &blueSlider, &panSlider };
-
-    int numSliders = numElementsInArray(sliders);
-    int sliderHeight = int((sliderBounds.getHeight() - (numSliders - 1) * 3) / float(numSliders));
-
-    for (int i = 0; i < numSliders; ++i) {
-        Rectangle sb(sliderBounds.removeFromTop(sliderHeight));
-        sb.removeFromRight(8);
-
-        sliders[i]->setBounds(sb);
-        sliderBounds.removeFromTop(3);
+    Slider* sliders[] { &yllwSlider, &redSlider, &blueSlider, &panSlider };
+    for (int i = 0; i < 4; ++i) {
+        sliders[i]->setBounds(layout.sliders[i]);
     }
-
-    iconBounds.removeFromLeft(3);
-    iconBounds.removeFromTop(20);
-
-    dimCO->setBounds(iconBounds.removeFromLeft(dimCO->getExpandedSize()));
-    linkCO->setBounds(iconBounds.removeFromRight(linkCO->getExpandedSize()));
-    iconBounds.reduce((iconBounds.getWidth() - rangeCO->getExpandedSize()) / 2, 0);
-    rangeCO->setBounds(iconBounds);
-
-    slidersArea.setBounds(Rectangle(yllwSlider.getPosition(), blueSlider.getBounds().getBottomRight()));
+    dimCO->setBounds(layout.callouts[0]);
+    rangeCO->setBounds(layout.callouts[1]);
+    linkCO->setBounds(layout.callouts[2]);
+    slidersArea.setBounds(layout.slidersArea);
     slidersArea.toBack();
 }
 
 void MorphPanel::sliderValueChanged(Slider* slider) {
+    if (morphDocument == nullptr) {
+        return;
+    }
     if (slider == &panSlider) {
-        if(getSetting(ViewStage) >= ViewStages::PostEnvelopes) {
+        if (CycleMorphDocument::requiresGraphicGridRefresh(CycleMorphDocument::panDimension,
+                getSetting(CurrentMorphAxis), getSetting(ViewStage))) {
             triggerRefreshUpdate();
         }
 
@@ -259,11 +279,24 @@ void MorphPanel::sliderValueChanged(Slider* slider) {
     auto* mslider = dynamic_cast<MorphSlider*>(slider);
 
     if(mslider != nullptr) {
-        updateModPosition(mslider->dim, slider->getValue());
+        applyLivePosition(mslider->dim, morphDocument->getValue(mslider->dim), true);
     }
 }
 
 void MorphPanel::updateModPosition(int dim, float value) {
+    applyLivePosition(dim, value, false);
+}
+
+void MorphPanel::applyLivePosition(int dim, float value, bool fromControl) {
+    std::optional<CycleMorphDocument::Snapshot> completed;
+    if (fromControl) {
+        completed = morphDocument->completeControlValue(dim, inputOrigin());
+        if (!completed) {
+            return;
+        }
+        value = float(completed->value(dim));
+    }
+
     if (dim == Vertex::Red) {
         DBG("MorphPanel::updateModPosition red=" + String(value));
     }
@@ -274,10 +307,15 @@ void MorphPanel::updateModPosition(int dim, float value) {
 
     cubeDisplay->triggerAsyncUpdate();
 
-    // just in case this event didn't come from the sliders
-    setValue(dim, value);
+    if (fromControl) {
+        // Preserve the old displayed float roundtrip without overwriting accepted double intent.
+        const int index = dim == Vertex::Time ? 0 : dim == Vertex::Red ? 1 : 2;
+        controlValues.at(static_cast<size_t>(index))->display(value, completed->generation);
+    } else {
+        setValue(dim, value);
+    }
 
-    if (dim != getSetting(CurrentMorphAxis)) {
+    if (CycleMorphDocument::requiresGraphicGridRefresh(dim, getSetting(CurrentMorphAxis), getSetting(ViewStage))) {
         if (!getSetting(DrawWave)) {
             triggerRefreshUpdate();
         } else {
@@ -294,36 +332,28 @@ void MorphPanel::updateModPosition(int dim, float value) {
         getObj(PlaybackPanel).setProgress(value, false);
     }
 
-    if (dim == Vertex::Blue) {
-        getObj(ModMatrixPanel).route(value, ModMatrixPanel::MidiController + 1);
+    morphDocument->deliverLivePosition(dim, value);
+}
+
+bool MorphPanel::requestsDragDetailChange(Slider* slider) {
+    const bool pan = slider == &panSlider;
+    const auto* morph = dynamic_cast<MorphSlider*>(slider);
+    if (!pan && morph == nullptr) {
+        return false;
     }
+    return MorphSliderUpdatePolicy::requestsDetailChange(getSetting(DrawWave) != 0, pan,
+            morph != nullptr && morph->dim == getSetting(CurrentMorphAxis));
 }
 
 void MorphPanel::sliderDragEnded(Slider* slider) {
-    if (getSetting(DrawWave)) {
-        return;
-    }
-
-    auto* mslider = dynamic_cast<MorphSlider*>(slider);
-
-    if (mslider || slider == &panSlider) {
-        if (slider == &panSlider || mslider->dim != getSetting(CurrentMorphAxis)) {
-            triggerRestoreUpdate();
-        }
+    if (requestsDragDetailChange(slider)) {
+        triggerRestoreUpdate();
     }
 }
 
 void MorphPanel::sliderDragStarted(Slider* slider) {
-    if (getSetting(DrawWave)) {
-        return;
-    }
-
-    auto* mslider = dynamic_cast<MorphSlider*>(slider);
-
-    if (mslider || slider == &panSlider) {
-        if (slider == &panSlider || mslider->dim != getSetting(CurrentMorphAxis)) {
-            triggerReduceUpdate();
-        }
+    if (requestsDragDetailChange(slider)) {
+        triggerReduceUpdate();
     }
 }
 
@@ -343,7 +373,7 @@ void MorphPanel::updateCurrentSliderNoCallback(float value) {
 
 void MorphPanel::showMessage(float value, MorphSlider* slider) {
     if (slider == &redSlider) {
-        int midiKey = Arithmetic::getNoteForValue(value, midiRange);
+        int midiKey = Arithmetic::getNoteForValue(value, Range<int>(Constants::LowestMidiNote, Constants::HighestMidiNote));
         String keyStr = MidiMessage::getMidiNoteName(midiKey, true, true, 3);
 
         showConsoleMsg(keyStr);
@@ -365,12 +395,12 @@ void MorphPanel::doGlobalUIUpdate(bool force) {
 }
 
 int MorphPanel::getCurrentMidiKey() const {
-    return Arithmetic::getGraphicNoteForValue(redSlider.getValue(), midiRange);
+    return morphDocument->getCurrentMidiKey();
 }
 
 void MorphPanel::setKeyValueForNote(int midiNote) {
     DBG("MorphPanel::setKeyValueForNote midiNote=" + String(midiNote));
-    redSlider.setValue(Arithmetic::getUnitValueForGraphicNote(midiNote, midiRange), dontSendNotification);
+    morphDocument->setKeyValueForNote(midiNote);
 }
 
 void MorphPanel::buttonClicked(Button* button) {
@@ -381,20 +411,20 @@ void MorphPanel::buttonClicked(Button* button) {
                                               button == &primeRed ? Vertex::Red : Vertex::Blue, false);
         doUpdate(SourceMorph);
     } else if (button == &linkYllw) {
-        getSetting(LinkYellow) ^= true;
+        morphDocument->toggleLinked(Vertex::Time, inputOrigin());
         changedLinking = true;
     } else if (button == &linkRed) {
-        getSetting(LinkRed) ^= true;
+        morphDocument->toggleLinked(Vertex::Red, inputOrigin());
         changedLinking = true;
     } else if (button == &linkBlue) {
-        getSetting(LinkBlue) ^= true;
+        morphDocument->toggleLinked(Vertex::Blue, inputOrigin());
         changedLinking = true;
     } else if (button == &rangeYllw) {
-        getSetting(UseYellowDepth) ^= true;
+        morphDocument->toggleRangeEnabled(Vertex::Time, inputOrigin());
     } else if (button == &rangeRed) {
-        getSetting(UseRedDepth) ^= true;
+        morphDocument->toggleRangeEnabled(Vertex::Red, inputOrigin());
     } else if (button == &rangeBlue) {
-        getSetting(UseBlueDepth) ^= true;
+        morphDocument->toggleRangeEnabled(Vertex::Blue, inputOrigin());
     }
 
     if (changedLinking) {
@@ -429,55 +459,26 @@ void MorphPanel::updateHighlights() {
 }
 
 
-/*
-void MorphPanel::comboBoxChanged(ComboBox* box)
-{
-    int id = box->getSelectedId();
 
-    if(box == &mappingBox)
-    {
-        if(currentModMapping != id)
-        {
-            currentModMapping = id;
-            if(id == NullMappingId)
-            {
-                MorphSlider.setName("unset");
-            }
-            else
-            {
-                MorphSlider.setName(box->getText());
-            }
-
-            if(ignoreNextEditMessage)
-                ignoreNextEditMessage = false;
-            else
-                getObj(EditWatcher).setHaveEditedWithoutUndo(true);
-        }
-    }
-}
-*/
 
 float MorphPanel::getPrimaryViewDepth() {
-    return viewDepth[getSetting(CurrentMorphAxis)];
+    return morphDocument->getPrimaryViewDepth();
 }
 
 float MorphPanel::getDepth(int dim) {
-    return viewDepth[dim];
+    return morphDocument->getDepth(dim);
 }
 
 void MorphPanel::setViewDepth(int dim, float depth) {
-    viewDepth[dim] = depth;
+    morphDocument->setViewDepth(dim, depth, inputOrigin());
+    repaintDepths();
 }
 
 void MorphPanel::setValue(int dim, float value) {
-    switch (dim) {
-        case Vertex::Time:	yllwSlider.setValue(value, dontSendNotification); 	break;
-        case Vertex::Red:
-            DBG("MorphPanel::setValue red=" + String(value));
-            redSlider.setValue(value, dontSendNotification);
-            break;
-        case Vertex::Blue: 	blueSlider.setValue(value, dontSendNotification);	break;
-        default: break;
+    if (morphDocument->setValue(dim, value, inputOrigin())) {
+        const int index = dim == Vertex::Time ? 0 : dim == Vertex::Red ? 1 : 2;
+        controlValues.at(static_cast<size_t>(index))->display(
+                morphDocument->commandValue(dim), morphDocument->snapshot().generation);
     }
 }
 
@@ -511,100 +512,15 @@ void MorphPanel::triggerClick(int button) {
 }
 
 bool MorphPanel::readXML(const XmlElement* element) {
-    XmlElement* morphElem = element->getChildByName("MorphPanel");
-
-    if (morphElem == nullptr) {
-        morphElem = element->getChildByName("ModMapping");
-    }
-
-    if (morphElem == nullptr) {
-        return false;
-    }
-
-    setValue(Vertex::Time, morphElem->getDoubleAttribute("time", getValue(Vertex::Time)));
-    setValue(Vertex::Red, morphElem->getDoubleAttribute("red", getValue(Vertex::Red)));
-    setValue(Vertex::Blue, morphElem->getDoubleAttribute("blue", getValue(Vertex::Blue)));
-    panSlider.setValue(morphElem->getDoubleAttribute("pan", panSlider.getValue()), dontSendNotification);
-
-    viewDepth[Vertex::Time] = morphElem->getDoubleAttribute("timeViewDepth", viewDepth[Vertex::Time]);
-    viewDepth[Vertex::Red] = morphElem->getDoubleAttribute("redViewDepth", viewDepth[Vertex::Red]);
-    viewDepth[Vertex::Blue] = morphElem->getDoubleAttribute("blueViewDepth", viewDepth[Vertex::Blue]);
-
-    insertDepth[Vertex::Time] = morphElem->getDoubleAttribute("timeInsertDepth", insertDepth[Vertex::Time]);
-    insertDepth[Vertex::Red] = morphElem->getDoubleAttribute("redInsertDepth", insertDepth[Vertex::Red]);
-    insertDepth[Vertex::Blue] = morphElem->getDoubleAttribute("blueInsertDepth", insertDepth[Vertex::Blue]);
-
-    if (morphElem->hasAttribute("currentMorphAxis")) {
-        getSetting(CurrentMorphAxis) = morphElem->getIntAttribute("currentMorphAxis", getSetting(CurrentMorphAxis));
-    }
-
-    if (morphElem->hasAttribute("linkYellow")) {
-        getSetting(LinkYellow) = morphElem->getBoolAttribute("linkYellow", getSetting(LinkYellow));
-        getSetting(LinkRed) = morphElem->getBoolAttribute("linkRed", getSetting(LinkRed));
-        getSetting(LinkBlue) = morphElem->getBoolAttribute("linkBlue", getSetting(LinkBlue));
-        getSetting(UseYellowDepth) = morphElem->getBoolAttribute("useYellowDepth", getSetting(UseYellowDepth));
-        getSetting(UseRedDepth) = morphElem->getBoolAttribute("useRedDepth", getSetting(UseRedDepth));
-        getSetting(UseBlueDepth) = morphElem->getBoolAttribute("useBlueDepth", getSetting(UseBlueDepth));
-    }
-
-    if (morphElem->getTagName() == "ModMapping") {
-        ignoreNextEditMessage = true;
-    }
-
-    updateHighlights();
-    updateCube();
-    return true;
+    return morphDocument->readXML(element);
 }
 
 void MorphPanel::writeXML(XmlElement* element) const {
-    auto* morphElem = new XmlElement("MorphPanel");
-
-    morphElem->setAttribute("time", yllwSlider.getValue());
-    morphElem->setAttribute("red", redSlider.getValue());
-    morphElem->setAttribute("blue", blueSlider.getValue());
-    morphElem->setAttribute("pan", panSlider.getValue());
-
-    morphElem->setAttribute("timeViewDepth", viewDepth[Vertex::Time]);
-    morphElem->setAttribute("redViewDepth", viewDepth[Vertex::Red]);
-    morphElem->setAttribute("blueViewDepth", viewDepth[Vertex::Blue]);
-
-    morphElem->setAttribute("timeInsertDepth", insertDepth[Vertex::Time]);
-    morphElem->setAttribute("redInsertDepth", insertDepth[Vertex::Red]);
-    morphElem->setAttribute("blueInsertDepth", insertDepth[Vertex::Blue]);
-
-    morphElem->setAttribute("currentMorphAxis", getSettingValue(CurrentMorphAxis));
-    morphElem->setAttribute("linkYellow", getSettingValue(LinkYellow));
-    morphElem->setAttribute("linkRed", getSettingValue(LinkRed));
-    morphElem->setAttribute("linkBlue", getSettingValue(LinkBlue));
-    morphElem->setAttribute("useYellowDepth", getSettingValue(UseYellowDepth));
-    morphElem->setAttribute("useRedDepth", getSettingValue(UseRedDepth));
-    morphElem->setAttribute("useBlueDepth", getSettingValue(UseBlueDepth));
-
-    element->addChildElement(morphElem);
+    morphDocument->writeXML(element);
 }
 
 var MorphPanel::writeJSON() const {
-    auto json = PresetJson::object();
-    auto links = PresetJson::object();
-    auto ranges = PresetJson::object();
-
-    json->setProperty("position", writeDimensionState(yllwSlider.getValue(), redSlider.getValue(), blueSlider.getValue()));
-    json->setProperty("pan", panSlider.getValue());
-    json->setProperty("viewDepth", writeDimensionState(viewDepth[Vertex::Time], viewDepth[Vertex::Red], viewDepth[Vertex::Blue]));
-    json->setProperty("insertDepth", writeDimensionState(insertDepth[Vertex::Time], insertDepth[Vertex::Red], insertDepth[Vertex::Blue]));
-    json->setProperty("primaryAxis", getSettingValue(CurrentMorphAxis));
-
-    links->setProperty("time", bool(getSettingValue(LinkYellow)));
-    links->setProperty("red", bool(getSettingValue(LinkRed)));
-    links->setProperty("blue", bool(getSettingValue(LinkBlue)));
-    json->setProperty("linking", PresetJson::toVar(links));
-
-    ranges->setProperty("time", bool(getSettingValue(UseYellowDepth)));
-    ranges->setProperty("red", bool(getSettingValue(UseRedDepth)));
-    ranges->setProperty("blue", bool(getSettingValue(UseBlueDepth)));
-    json->setProperty("rangeEnabled", PresetJson::toVar(ranges));
-
-    return PresetJson::toVar(json);
+    return morphDocument->writeJSON();
 }
 
 var MorphPanel::exportAutomationState() const {
@@ -625,9 +541,10 @@ var MorphPanel::exportAutomationState() const {
     json->setProperty("primaryAxis", getSettingValue(CurrentMorphAxis));
     json->setProperty("currentMidiKey", getCurrentMidiKey());
 
-    viewDepthJson->setProperty("time", viewDepth[Vertex::Time]);
-    viewDepthJson->setProperty("red", viewDepth[Vertex::Red]);
-    viewDepthJson->setProperty("blue", viewDepth[Vertex::Blue]);
+    const auto state = morphDocument->snapshot();
+    viewDepthJson->setProperty("time", state.viewDepth[0]);
+    viewDepthJson->setProperty("red", state.viewDepth[1]);
+    viewDepthJson->setProperty("blue", state.viewDepth[2]);
     json->setProperty("viewDepth", PresetJson::toVar(viewDepthJson));
 
     links->setProperty("time", bool(getSettingValue(LinkYellow)));
@@ -644,50 +561,37 @@ var MorphPanel::exportAutomationState() const {
 }
 
 bool MorphPanel::readJSON(const var& object) {
-    if (PresetJson::getObject(object) == nullptr) {
-        return false;
-    }
-
-    var position = PresetJson::property(object, "position");
-    var viewDepthJson = PresetJson::property(object, "viewDepth");
-    var insertDepthJson = PresetJson::property(object, "insertDepth");
-    var links = PresetJson::property(object, "linking");
-    var ranges = PresetJson::property(object, "rangeEnabled");
-
-    setValue(Vertex::Time, PresetJson::doubleProperty(position, "time", getValue(Vertex::Time)));
-    setValue(Vertex::Red, PresetJson::doubleProperty(position, "red", getValue(Vertex::Red)));
-    setValue(Vertex::Blue, PresetJson::doubleProperty(position, "blue", getValue(Vertex::Blue)));
-    panSlider.setValue(PresetJson::doubleProperty(object, "pan", panSlider.getValue()), dontSendNotification);
-
-    viewDepth[Vertex::Time] = PresetJson::doubleProperty(viewDepthJson, "time", viewDepth[Vertex::Time]);
-    viewDepth[Vertex::Red] = PresetJson::doubleProperty(viewDepthJson, "red", viewDepth[Vertex::Red]);
-    viewDepth[Vertex::Blue] = PresetJson::doubleProperty(viewDepthJson, "blue", viewDepth[Vertex::Blue]);
-
-    insertDepth[Vertex::Time] = PresetJson::doubleProperty(insertDepthJson, "time", insertDepth[Vertex::Time]);
-    insertDepth[Vertex::Red] = PresetJson::doubleProperty(insertDepthJson, "red", insertDepth[Vertex::Red]);
-    insertDepth[Vertex::Blue] = PresetJson::doubleProperty(insertDepthJson, "blue", insertDepth[Vertex::Blue]);
-
-    getSetting(CurrentMorphAxis) = PresetJson::intProperty(object, "primaryAxis", getSetting(CurrentMorphAxis));
-    getSetting(LinkYellow) = PresetJson::boolProperty(links, "time", getSetting(LinkYellow));
-    getSetting(LinkRed) = PresetJson::boolProperty(links, "red", getSetting(LinkRed));
-    getSetting(LinkBlue) = PresetJson::boolProperty(links, "blue", getSetting(LinkBlue));
-    getSetting(UseYellowDepth) = PresetJson::boolProperty(ranges, "time", getSetting(UseYellowDepth));
-    getSetting(UseRedDepth) = PresetJson::boolProperty(ranges, "red", getSetting(UseRedDepth));
-    getSetting(UseBlueDepth) = PresetJson::boolProperty(ranges, "blue", getSetting(UseBlueDepth));
-
-    if (!PresetJson::property(object, "modMappingId").isVoid()) {
-        ignoreNextEditMessage = true;
-    }
-
-    updateHighlights();
-    updateCube();
-    return true;
+    return morphDocument->readJSON(object);
 }
 
-//bool MorphPanel::isCurrentModMappingVelocity()
-//{
-//	return currentModMapping == VelocityMappingId || currentModMapping == InvVelocityMappingId;
-//}
+void MorphPanel::morphChanged(const CycleMorphDocument::Change& change) {
+    for (int index = 0; index < 4; ++index) {
+        auto& control = controlValues[static_cast<size_t>(index)];
+        if ((change.touched & (1u << index)) != 0 && control->precedes(change.snapshot.generation)) {
+            const double value = change.snapshot.values[static_cast<size_t>(index)];
+            control->display(change.fromRestore && index < 3 ? double(float(value)) : value,
+                    change.snapshot.generation);
+        }
+    }
+    if ((change.touched & CycleMorphDocument::Policy) != 0) {
+        updateHighlights();
+        cubeDisplay->linkingChanged();
+    }
+    if ((change.touched & CycleMorphDocument::Depths) != 0) {
+        repaintDepths();
+    }
+    if (change.fromRestore || (change.touched & (CycleMorphDocument::Time | CycleMorphDocument::Red
+            | CycleMorphDocument::Blue)) != 0) {
+        updateCube();
+    }
+}
+
+
+void MorphPanel::repaintDepths() {
+    yllwSlider.repaint();
+    redSlider.repaint();
+    blueSlider.repaint();
+}
 
 void MorphPanel::redDimUpdated(float value) {
     redSlider.setCurrentValue(value);
@@ -744,18 +648,11 @@ Component* MorphPanel::getComponent(int which) {
 }
 
 int MorphPanel::getPrimaryDimension() {
-    return getSetting(CurrentMorphAxis);
+    return morphDocument->getPrimaryDimension();
 }
 
 bool MorphPanel::usesLineDepthFor(int dim) {
-    switch (dim) {
-        case Vertex::Time:  return getSetting(UseYellowDepth) == 1;
-        case Vertex::Red:   return getSetting(UseRedDepth) == 1;
-        case Vertex::Blue:  return getSetting(UseBlueDepth) == 1;
-        default: break;
-    }
-
-    return false;
+    return morphDocument->usesLineDepthFor(dim);
 }
 
 float MorphPanel::getDistortedTime(int chan) {

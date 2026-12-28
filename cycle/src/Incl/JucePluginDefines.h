@@ -1,6 +1,11 @@
 #pragma once
 
+#include "CycleVersionCode.h"
+
+// Custom standalone revision consumers include the full header explicitly.
+#if !(JUCE_STANDALONE_APPLICATION && JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP) || JucePlugin_Enable_ARA
 #include "CycleVersion.h"
+#endif
 
 #define JucePlugin_Name                   "Cycle"
 #define JucePlugin_Desc                   "Spectral Synthesizer"

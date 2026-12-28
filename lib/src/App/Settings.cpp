@@ -35,9 +35,12 @@ void Settings::init() {
 
     // TODO need to decouple this with a listener
     if (!repo->shouldSuppressAudioDeviceInit()) {
-        XmlElement* midiSettings = settingsFileElem ? settingsFileElem->getChildByName("DEVICESETUP") : nullptr;
-        getObj(AudioHub).initialiseAudioDevice(midiSettings);
+        getObj(AudioHub).ensureConfiguredOutput(getMidiSettingsElement());
     }
+}
+
+XmlElement* Settings::getMidiSettingsElement() {
+    return settingsFileElem != nullptr ? settingsFileElem->getChildByName("DEVICESETUP") : nullptr;
 }
 
 void Settings::initialiseSettings() {
@@ -61,6 +64,7 @@ void Settings::initialiseSettings() {
     addSetting(GuideSpyDockExpanded,  true);
     addSetting(GuideSpyDockHeight,     190);
     addSetting(SelectWithRight,         false);
+    addSetting(SnapMode,                false);
     addSetting(Tool,                    Tools::Selector);
     addSetting(UpdateGfxRealtime,       true);
     addSetting(ViewVertsOnlyOnHover,    false);
@@ -166,7 +170,7 @@ bool Settings::readJSON(const var& object) {
     return PresetJson::getObject(object) != nullptr;
 }
 
-String Settings::getProperty(const String& key, const String& defaultStr) {
+String Settings::getProperty(const String& key, const String& defaultStr) const {
     jassert(propsElem != nullptr);
 
     return propsElem == nullptr ? defaultStr : propsElem->getStringAttribute(key, defaultStr);

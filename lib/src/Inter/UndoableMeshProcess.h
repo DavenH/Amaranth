@@ -9,11 +9,12 @@
 class UndoableMeshProcess {
 public:
     UndoableMeshProcess(Interactor* itr, const String& name) :
-            interactor(itr)
-        ,   mesh(itr->getMesh()) {
+            interactor (itr)
+        ,   mesh       (itr->getMesh()) {
         Mesh* mesh = itr->getMesh();
-        if(mesh == nullptr)
+        if (mesh == nullptr) {
             return;
+        }
 
         // these need to be copies because the vectors
         // will change, so no using references
@@ -41,9 +42,10 @@ public:
         getObj(EditWatcher).addAction(
                 new UpdateVertexVectorAction(interactor, &mesh->getVerts(), beforeVerts, afterVerts, doUpdateWithVertexAction), false);
 
-        if(haveLines)
+        if (haveLines) {
             getObj(EditWatcher).addAction(
                     new UpdateCubeVectorAction(interactor, &mesh->getCubes(), beforeCubes, afterLines), false);
+        }
     }
 
 private:

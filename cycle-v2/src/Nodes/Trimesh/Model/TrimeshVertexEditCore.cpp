@@ -5,6 +5,7 @@
 #include <Curve/Mesh/Mesh.h>
 #include <Curve/Mesh/MorphDimensions.h>
 #include <Curve/Mesh/Vertex.h>
+#include <Curve/Mesh/VertexValueEdit.h>
 #include <Curve/Mesh/VertCube.h>
 
 #include <cmath>
@@ -60,7 +61,9 @@ float averageGuideGain(const Vertex& vertex, int valueIndex) {
 TrimeshVertexEditDelta TrimeshVertexEditDelta::inverse() const {
     TrimeshVertexEditDelta result = *this;
     for (auto& change : result.changes) {
-        std::swap(change.before, change.after);
+        const auto inverse = VertexValueDelta { valueIndex, change.before, change.after }.inverse();
+        change.before = inverse.before;
+        change.after = inverse.after;
     }
     return result;
 }
@@ -85,13 +88,18 @@ std::optional<TrimeshVertexEditDelta> TrimeshVertexEditCore::prepareVertexValue(
         return std::nullopt;
     }
 
+    const auto scalar = VertexValueEdit::prepareAbsolute(
+            *vertex, element, value, { 0.f, 1.f });
+    if (!scalar.has_value()) {
+        return std::nullopt;
+    }
+
     TrimeshVertexEditDelta delta;
     delta.vertexIndex = vertexIndex;
     delta.valueIndex = element;
-    delta.replicatedPoles = ~MorphDimensions::trimesh(dimensionCount).cornerMask() & 7;
-    const float target = jlimit(0.f, 1.f, value);
-    if (vertex->values[element] != target) {
-        delta.changes.push_back({ -1, vertex->values[element], target });
+    delta.replicatedPoles = ~dimensions.cornerMask() & 7;
+    if (scalar->changed()) {
+        delta.changes.push_back({ -1, scalar->before, scalar->after });
     }
     return delta;
 }
@@ -186,16 +194,22 @@ bool TrimeshVertexEditCore::apply(
         return false;
     }
     Vertex* vertex = vertexAt(mesh, delta.vertexIndex);
-    for (const auto& change : delta.changes) {
-        if (delta.target == TrimeshVertexEditTarget::VertexValue) {
-            forLogicalCorner(*vertex, delta.replicatedPoles, [&](Vertex& logical) {
-                logical.values[delta.valueIndex] = change.after;
-            });
-        } else {
-            InteractionComplexityDiagnostics::recordMeshEditOwnerVisit();
-            vertex->owners[change.ownerOrdinal]
-                    ->guideCurveGainAt(delta.valueIndex) = change.after;
+    if (delta.target == TrimeshVertexEditTarget::VertexValue) {
+        if (delta.changes.empty()) {
+            return true;
         }
+        const auto& change = delta.changes.front();
+        const VertexValueDelta value { delta.valueIndex, change.before, change.after };
+        forLogicalCorner(*vertex, delta.replicatedPoles, [&](Vertex& logical) {
+            VertexValueEdit::apply(logical, value);
+        });
+        return true;
+    }
+
+    for (const auto& change : delta.changes) {
+        InteractionComplexityDiagnostics::recordMeshEditOwnerVisit();
+        vertex->owners[change.ownerOrdinal]
+                ->guideCurveGainAt(delta.valueIndex) = change.after;
     }
     return true;
 }
@@ -223,9 +237,16 @@ bool TrimeshVertexEditCore::canApply(
     if (vertex == nullptr || !isPositiveAndBelow(delta.valueIndex, Vertex::numElements)) {
         return false;
     }
-    if (delta.target == TrimeshVertexEditTarget::VertexValue
-            && delta.changes.size() > 1) {
-        return false;
+    if (delta.target == TrimeshVertexEditTarget::VertexValue) {
+        if (delta.changes.empty()) {
+            return true;
+        }
+        if (delta.changes.size() > 1) {
+            return false;
+        }
+        const auto& change = delta.changes.front();
+        return change.ownerOrdinal == -1 && VertexValueEdit::canApply(
+                *vertex, { delta.valueIndex, change.before, change.after });
     }
 
     if (delta.target == TrimeshVertexEditTarget::VertexValue && delta.changed()) {
@@ -239,13 +260,6 @@ bool TrimeshVertexEditCore::canApply(
     }
     int previousOrdinal = -1;
     for (const auto& change : delta.changes) {
-        if (delta.target == TrimeshVertexEditTarget::VertexValue) {
-            if (change.ownerOrdinal != -1
-                    || vertex->values[delta.valueIndex] != change.before) {
-                return false;
-            }
-            continue;
-        }
         if (!isPositiveAndBelow(change.ownerOrdinal, vertex->owners.size())) {
             return false;
         }
@@ -299,11 +313,23 @@ std::optional<TrimeshVertexEditDelta> TrimeshVertexEditCore::compose(
         }
         const auto& previous = accumulated.changes[accumulatedIndex++];
         const auto& next = movement.changes[movementIndex++];
-        if (previous.after != next.before) {
-            return std::nullopt;
-        }
-        if (previous.before != next.after) {
-            result.changes.push_back({ previous.ownerOrdinal, previous.before, next.after });
+        if (accumulated.target == TrimeshVertexEditTarget::VertexValue) {
+            const auto scalar = VertexValueEdit::compose(
+                    { accumulated.valueIndex, previous.before, previous.after },
+                    { movement.valueIndex, next.before, next.after });
+            if (!scalar.has_value()) {
+                return std::nullopt;
+            }
+            if (scalar->changed()) {
+                result.changes.push_back({ -1, scalar->before, scalar->after });
+            }
+        } else {
+            if (previous.after != next.before) {
+                return std::nullopt;
+            }
+            if (previous.before != next.after) {
+                result.changes.push_back({ previous.ownerOrdinal, previous.before, next.after });
+            }
         }
     }
     return result;

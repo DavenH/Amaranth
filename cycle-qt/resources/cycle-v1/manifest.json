@@ -1,0 +1,341 @@
+{
+  "schema_version": 1,
+  "generator": "scripts/extract_cycle_v1_ui_assets.py",
+  "byte_contract": "Exact generated array prefix of declared *_pngSize bytes; no PNG transcoding",
+  "assets": [
+    {
+      "file": "bannertitle.png",
+      "source": "cycle/src/Binary/CycleImages.cpp",
+      "header": "cycle/src/Binary/CycleImages.h",
+      "symbol": "CycleImages::bannertitle_png",
+      "array": "temp1",
+      "declared_size": 10239,
+      "array_padding_bytes": 2,
+      "sha256": "bae30ced4e4a98136c4f80468739ab0724cd01178a6c33f3b8e814a1bc699b69",
+      "width": 371,
+      "height": 69,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "blackground.png",
+      "source": "cycle/src/Binary/CycleImages.cpp",
+      "header": "cycle/src/Binary/CycleImages.h",
+      "symbol": "CycleImages::blackground_png",
+      "array": "temp3",
+      "declared_size": 7674,
+      "array_padding_bytes": 2,
+      "sha256": "914fb0bf7570a7bcc6c1e01ff682ad32c1fe3e19800a217bd8b7499083a3d0a8",
+      "width": 256,
+      "height": 256,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "blue.png",
+      "source": "lib/src/Binary/Gradients.cpp",
+      "header": "lib/src/Binary/Gradients.h",
+      "symbol": "Gradients::blue_png",
+      "array": "temp_gradient_1",
+      "declared_size": 491,
+      "array_padding_bytes": 2,
+      "sha256": "807a3d0fa6f50764a4a1c8724111a56b57b74e0fff60a63646775244a788c38b",
+      "width": 512,
+      "height": 1,
+      "bit_depth": 8,
+      "colour_type": 2
+    },
+    {
+      "file": "burntalum.png",
+      "source": "lib/src/Binary/Gradients.cpp",
+      "header": "lib/src/Binary/Gradients.h",
+      "symbol": "Gradients::burntalum_png",
+      "array": "temp_gradient_2",
+      "declared_size": 427,
+      "array_padding_bytes": 2,
+      "sha256": "ff0dfdda48a0cc42db0af8accc3eee05ba85a7c7e1b004049d216de2e52aac05",
+      "width": 512,
+      "height": 1,
+      "bit_depth": 8,
+      "colour_type": 2
+    },
+    {
+      "file": "cycleicon.png",
+      "source": "cycle/src/Binary/CycleImages.cpp",
+      "header": "cycle/src/Binary/CycleImages.h",
+      "symbol": "CycleImages::cycleicon_png",
+      "array": "temp7",
+      "declared_size": 3986,
+      "array_padding_bytes": 2,
+      "sha256": "943aa1359c608ef29dc2b0043c170a06012f12f40880a80a8a1e06431996b693",
+      "width": 72,
+      "height": 72,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "cyclelogo.png",
+      "source": "cycle/src/Binary/CycleImages.cpp",
+      "header": "cycle/src/Binary/CycleImages.h",
+      "symbol": "CycleImages::cyclelogo_png",
+      "array": "temp8",
+      "declared_size": 12911,
+      "array_padding_bytes": 2,
+      "sha256": "486a807c48e86a9e84c4c3398ca356dbe6d52537bd090ab2e81158d9c7a6e56d",
+      "width": 160,
+      "height": 65,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "folder.png",
+      "source": "lib/src/Binary/Images.cpp",
+      "header": "lib/src/Binary/Images.h",
+      "symbol": "Images::folder_png",
+      "array": "temp10",
+      "declared_size": 3252,
+      "array_padding_bytes": 2,
+      "sha256": "333c240e024ea8b6ddf2d9c9b055df7c622bcd2e3b53bfa2f93f15ab45713c62",
+      "width": 30,
+      "height": 20,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "grabtex.png",
+      "source": "lib/src/Binary/Images.cpp",
+      "header": "lib/src/Binary/Images.h",
+      "symbol": "Images::grabtex_png",
+      "array": "temp11",
+      "declared_size": 343,
+      "array_padding_bytes": 2,
+      "sha256": "8de45ab9f357d44a0ffa7869005ce6e3df97714c56f7c0d76dec41e353d5363a",
+      "width": 32,
+      "height": 32,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "icons.png",
+      "source": "lib/src/Binary/Images.cpp",
+      "header": "lib/src/Binary/Images.h",
+      "symbol": "Images::icons_png",
+      "array": "temp12",
+      "declared_size": 21215,
+      "array_padding_bytes": 2,
+      "sha256": "f972689537c4680550fd4f54dd97c08f1eb675a61591670a5f2897b97e795ef2",
+      "width": 288,
+      "height": 216,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "keys2.png",
+      "source": "lib/src/Binary/Images.cpp",
+      "header": "lib/src/Binary/Images.h",
+      "symbol": "Images::keys2_png",
+      "array": "temp13",
+      "declared_size": 4109,
+      "array_padding_bytes": 2,
+      "sha256": "edc5f7d8c44b12d480e4f836fa7c529d09cb1547917d0c8d6dac47732eea3cb3",
+      "width": 60,
+      "height": 84,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "mag.png",
+      "source": "lib/src/Binary/Images.cpp",
+      "header": "lib/src/Binary/Images.h",
+      "symbol": "Images::mag_png",
+      "array": "temp14",
+      "declared_size": 638,
+      "array_padding_bytes": 2,
+      "sha256": "04b79da61d842983420cb5fb8fc50cee0cb1b75adc51d3a7501d29c916686453",
+      "width": 24,
+      "height": 24,
+      "bit_depth": 8,
+      "colour_type": 6
+    },
+    {
+      "file": "magenta.png",
+      "source": "lib/src/Binary/Gradients.cpp",
+      "header": "lib/src/Binary/Gradients.h",
+      "symbol": "Gradients::magenta_png",
+      "array": "temp_gradient_3",
+      "declared_size": 394,
+      "array_padding_bytes": 2,
+      "sha256": "39c00e1757d3bff84158e33966045fce2962a5d84da54695b967341fd3232b84",
+      "width": 512,
+      "height": 1,
+      "bit_depth": 8,
+      "colour_type": 2
+    },
+    {
+      "file": "mouseparts2.png",
+      "source": "cycle/src/Binary/CycleImages.cpp",
+      "header": "cycle/src/Binary/CycleImages.h",
+      "symbol": "CycleImages::mouseparts2_png",
+      "array": "temp16",
+      "declared_size": 2528,
+      "array_padding_bytes": 2,
+      "sha256": "14e741aab0e2306a19b29153a1a84ff0d4b16047524fe8da566578d9aeeea91d",
+      "width": 68,
+      "height": 29,
+      "bit_depth": 8,
+      "colour_type": 6
+    }
+  ],
+  "icon_atlas": {
+    "file": "icons.png",
+    "cell_width": 24,
+    "cell_height": 24,
+    "columns": 12,
+    "rows": 9,
+    "source": "lib/src/UI/MiscGraphics.cpp",
+    "symbol": "MiscGraphics::getIcon",
+    "cursor_source_symbol": "MiscGraphics::createCursor",
+    "cursors": [
+      {
+        "id": "PencilCursor",
+        "cell": [
+          1,
+          2
+        ],
+        "rect": [
+          24,
+          48,
+          24,
+          24
+        ],
+        "hotspot": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "PencilEditCursor",
+        "cell": [
+          2,
+          2
+        ],
+        "rect": [
+          48,
+          48,
+          24,
+          24
+        ],
+        "hotspot": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "CrossCursor",
+        "cell": [
+          0,
+          2
+        ],
+        "rect": [
+          0,
+          48,
+          24,
+          24
+        ],
+        "hotspot": [
+          11,
+          11
+        ]
+      },
+      {
+        "id": "CrossAddCursor",
+        "cell": [
+          5,
+          6
+        ],
+        "rect": [
+          120,
+          144,
+          24,
+          24
+        ],
+        "hotspot": [
+          11,
+          11
+        ]
+      },
+      {
+        "id": "CrossSubCursor",
+        "cell": [
+          4,
+          6
+        ],
+        "rect": [
+          96,
+          144,
+          24,
+          24
+        ],
+        "hotspot": [
+          11,
+          11
+        ]
+      },
+      {
+        "id": "NotApplicableCursor",
+        "cell": [
+          8,
+          7
+        ],
+        "rect": [
+          192,
+          168,
+          24,
+          24
+        ],
+        "hotspot": [
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "fonts": {
+    "scope": "MiscGraphics shared roles only; not a global UI font policy",
+    "family_source": "cycle/src/App/Initializer.cpp",
+    "family_source_symbol": "Initializer::setConstants",
+    "platform_macro_source": "lib/src/Definitions.h",
+    "families": {
+      "windows": "Verdana",
+      "macos": "Helvetica",
+      "linux": "Ubuntu"
+    },
+    "role_source": "lib/src/UI/MiscGraphics.cpp",
+    "role_source_symbol": "MiscGraphics::init",
+    "roles": [
+      {
+        "id": "silkscreen",
+        "family_constant": "FontFace",
+        "style": "plain",
+        "constructor_height": 9.0,
+        "juce_height": 7.4
+      },
+      {
+        "id": "verdana12",
+        "family_constant": "FontFace",
+        "style": "plain",
+        "constructor_height": 12.0,
+        "juce_height": 12.0
+      },
+      {
+        "id": "verdana16",
+        "family_constant": "FontFace",
+        "style": "plain",
+        "constructor_height": 16.0,
+        "juce_height": 16.0
+      }
+    ],
+    "height_units": "JUCE Font height; not a Qt pixelSize or pointSize conversion",
+    "embedded_silkscreen_loaded_by_init": false
+  }
+}

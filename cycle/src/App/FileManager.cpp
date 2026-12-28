@@ -1,3 +1,5 @@
+#include <utility>
+
 #include <Algo/Pitch/PitchTracker.h>
 #include <App/AppConstants.h>
 #include <App/Doc/Document.h>
@@ -13,12 +15,14 @@
 #include <Curve/Mesh/Mesh.h>
 #include <Design/Updating/Updater.h>
 #include <UI/Panels/Panel2D.h>
+#include <UI/Presentation/FileMenuPresentation.h>
 #include <Util/ScopedFunction.h>
 
 #include "CycleTour.h"
 #include "Directories.h"
 #include "Dialogs.h"
-#include "MeshDefaults.h"
+#include "CyclePresetPreparation.h"
+#include "CycleAudioPlayback.h"
 #include "FileManager.h"
 
 #include "../App/Initializer.h"
@@ -27,19 +31,20 @@
 #include "../Audio/WavAudioSource.h"
 #include "../Audio/SampleUtils.h"
 #include "../Audio/SynthAudioSource.h"
+
 #include "../CycleDefs.h"
 #include "../Inter/EnvelopeInter2D.h"
 #include "../UI/Dialogs/PresetPage.h"
-#include "../UI/Effects/IrModellerUI.h"
+
 #include "../UI/Effects/UnisonUI.h"
-#include "../UI/Effects/WaveshaperUI.h"
+
 #include "../UI/Panels/GeneralControls.h"
 #include "../UI/Panels/MainPanel.h"
 #include "../UI/Panels/Morphing/MorphPanel.h"
 #include "../UI/Panels/PlaybackPanel.h"
 #include "../UI/Panels/VertexPropertiesPanel.h"
 #include "../UI/Widgets/MidiKeyboard.h"
-#include "../UI/VertexPanels/GuideCurvePanel.h"
+
 #include "../UI/VertexPanels/Envelope2D.h"
 #include "../UI/VertexPanels/Envelope3D.h"
 #include "../UI/VertexPanels/Spectrum3D.h"
@@ -144,22 +149,7 @@ bool FileManager::saveWavePitchEnvelope(PitchedSample* sample) {
 }
 
 File FileManager::findFactoryPresetFile(const String& presetName) const {
-    String filename = presetName + "." + getStrConstant(DocumentExt);
-    StringArray searchDirs = getObj(Directories).getPresetSearchDirs();
-    // DBG("FileManager::findFactoryPresetFile preset=\"" + presetName + "\" filename=\"" + filename + "\"");
-
-    for (auto& dir : searchDirs) {
-        File file(dir + filename);
-        // DBG("  checking " + file.getFullPathName() + " exists=" + String(file.existsAsFile() ? "true" : "false"));
-
-        if (file.existsAsFile()) {
-            // DBG("  found preset at " + file.getFullPathName());
-            return file;
-        }
-    }
-
-    DBG("  no preset found for \"" + presetName + "\"");
-    return {};
+    return getObj(CyclePresetFileCommands).findFactoryPresetFile(presetName);
 }
 
 void FileManager::openFactoryPreset(const String &presetName) {
@@ -176,26 +166,42 @@ void FileManager::openFactoryPreset(const String &presetName) {
     openPreset(file);
 }
 
-void FileManager::openPreset(const File &file) {
-    currentPresetName = file.getFullPathName();
-    DBG("FileManager::openPreset currentPresetName=\"" + currentPresetName + "\"");
+bool FileManager::openPreset(const File& file) {
+    pendingPresetPath = file.getFullPathName();
+    DBG("FileManager::openPreset currentPresetName=\"" + pendingPresetPath + "\"");
 
-    info("Opening preset: " << currentPresetName << "\n");
-    openCurrentPreset();
+    info("Opening preset: " << pendingPresetPath << "\n");
+    return openCurrentPreset();
 }
 
-void FileManager::saveCurrentPreset() {
-    if (canSaveOverCurrentPreset()) {
-        getObj(Document).save(currentPresetName);
+CyclePresetFileCommands::Result FileManager::saveCurrentPreset() {
+    auto& files = getObj(CyclePresetFileCommands);
+    const auto result = files.saveCurrent(files.capture());
+    if (result) {
         getObj(EditWatcher).reset();
-    } else {
+    } else if (result.status == CyclePresetFileCommands::Result::Status::NeedsSaveAs) {
         getObj(Dialogs).showPresetSaveAsDialog();
+    } else {
+        showCritical(result.error);
     }
+    return result;
+}
+
+const String& FileManager::getCurrentPresetName() const {
+    const auto& path = getObj(Document).currentFile().getFullPathName();
+  #if PLUGIN_MODE
+    if (path.isEmpty()) {
+        return restoredProgramPath;
+    }
+  #endif
+    return path;
 }
 
 bool FileManager::openCurrentPreset(InputStream* state) {
     progressMark
-    DBG("FileManager::openCurrentPreset currentPresetName=\"" + currentPresetName + "\"");
+    const String filename = pendingPresetPath.isNotEmpty()
+            ? std::exchange(pendingPresetPath, String()) : getCurrentPresetName();
+    DBG("FileManager::openCurrentPreset currentPresetName=\"" + filename + "\"");
 
     getSetting(IgnoringMessages) = true;
     getSetting(IgnoringEditMessages) = true;
@@ -205,10 +211,12 @@ bool FileManager::openCurrentPreset(InputStream* state) {
         getObj(SampleUtils).waveOverlayChanged(false);
     }
 
+  #if PLUGIN_MODE
     getObj(SynthAudioSource).allNotesOff();
-
-    formatSplit(getObj(AudioHub).suspendAudio(),
-                getObj(PluginProcessor).suspendProcessing(true));
+    getObj(PluginProcessor).suspendProcessing(true);
+  #else
+    getObj(CycleAudioPlayback).requestPresetLoad(CycleAudioPlayback::Intent::SelectSynth);
+  #endif
 
     unloadWav(false);
 
@@ -220,71 +228,50 @@ bool FileManager::openCurrentPreset(InputStream* state) {
 
     DBG("FileManager::openCurrentPreset calling Document::open");
     auto& document = getObj(Document);
-    const bool loaded = state ? document.open(state) : document.open(currentPresetName);
+    const bool opened = state ? document.open(state) : document.open(filename);
   #if PLUGIN_MODE
-    if (loaded) {
-        const auto path = getObj(DocumentLibrary).syncProgram(document.getDetails());
-        if (state) {
-            currentPresetName = path;
-        }
+    if (opened) {
+        const auto programPath = getObj(DocumentLibrary).syncProgram(document.getDetails());
+        restoredProgramPath = state ? programPath : String();
     }
   #endif
     DBG("FileManager::openCurrentPreset Document::open returned");
     getObj(EnvelopeInter2D).rebindRasterizersToCurrentMeshes();
     doPostPresetLoad();
     DBG("FileManager::openCurrentPreset finish post-preset updates");
-    return loaded;
+    return opened;
 }
 
 bool FileManager::canSaveOverCurrentPreset() {
-    DocumentDetails deets = getObj(Document).getDetails();
-    String presetAlias = getObj(Settings).getProperty("AuthorAlias", "Anonymous");
-
-    bool showSaveDialog = false;
-
-    // a backdoor condition to help with saving factory presets
-    showSaveDialog	|= currentPresetName.endsWithIgnoreCase("empty." + getStrConstant(DocumentExt));
-
-    return currentPresetName.isNotEmpty() && !showSaveDialog;
+    return getObj(CyclePresetFileCommands).canSaveOverCurrent();
 }
 
 void FileManager::doPostPresetLoad() {
     progressMark
 
-    auto& source = getObj(SynthAudioSource);
-    auto& meshLibrary = getObj(MeshLibrary);
-
-    for (int group : { LayerGroups::GroupGuideCurve, LayerGroups::GroupWaveshaper, LayerGroups::GroupIrModeller }) {
-        auto& layerGroup = meshLibrary.getLayerGroup(group);
-
-        for (auto& layer : layerGroup.layers) {
-            MeshDefaults::migrateLegacyPaddingIfNeeded(repo, group, layer.mesh);
-        }
+    CyclePresetPreparation preparation(*repo);
+  #if PLUGIN_MODE
+    preparation.migrateEffectMeshPadding();
+    preparation.prepareVoices();
+  #else
+    auto& playback = getObj(CycleAudioPlayback);
+    const auto ticket = playback.currentLoad();
+    if (!playback.beginPostLoad(ticket)) {
+        return;
     }
-
-    source.setEnvelopeMeshes(true);
-    source.enablementChanged();
-    source.controlFreqChanged();
-    source.setPendingGlobalChange();
-    source.setPendingModRoute();
-    source.updateTempoScale();
-    source.prepNewVoice();
+  #endif
 
     getObj(VertexPropertiesPanel).updateComboBoxes();
     getObj(Spectrum3D)		.validateScratchChannels();
     getObj(Waveform3D)		.validateScratchChannels();
-    getObj(GuideCurvePanel)	.rasterizeAllTables();
 
-    if (Mesh* irMesh = meshLibrary.getCurrentMesh(LayerGroups::GroupIrModeller)) {
-        getObj(IrModellerUI).setMeshAndUpdate(irMesh, false);
+  #if PLUGIN_MODE
+    preparation.prepareEffectMeshes();
+  #else
+    if (!playback.prepareEffects(ticket)) {
+        return;
     }
-
-    if (Mesh* waveshaperMesh = meshLibrary.getCurrentMesh(LayerGroups::GroupWaveshaper)) {
-        getObj(WaveshaperUI).setMeshAndUpdate(waveshaperMesh);
-    }
-
-    getObj(IrModellerUI)	.updateDspSync();
-    getObj(WaveshaperUI)	.updateDspSync();
+  #endif
     getObj(Waveform3D)		.updateBackground(false);
     getObj(Spectrum3D)		.updateBackground(false);
     getObj(Envelope3D)		.updateBackground(false);
@@ -293,18 +280,13 @@ void FileManager::doPostPresetLoad() {
     getObj(PresetPage)		.updatePresetIndex();
     getObj(MorphPanel)		.setSelectedCube(nullptr, nullptr, -1, false);
 
-    if (getSetting(WaveLoaded)) {
-        auto& multisample = getObj(Multisample);
-
-        for (int i = 0; i < multisample.size(); ++i) {
-            if (PitchedSample* sample = multisample.getSampleAt(i)) {
-                auto& pitchRast = getObj(EnvWavePitchRast);
-                sample->createPeriodsFromEnv(meshLibrary, &pitchRast);
-            }
-        }
-
-        multisample.performUpdate(Update);
+  #if PLUGIN_MODE
+    preparation.prepareSamplePitchPeriods();
+  #else
+    if (!playback.prepareSamples(ticket)) {
+        return;
     }
+  #endif
 
   #if PLUGIN_MODE
     getObj(PluginProcessor).suspendProcessing(false);
@@ -315,8 +297,7 @@ void FileManager::doPostPresetLoad() {
     getObj(EnvelopeInter2D)	.switchedEnvelope(LayerGroups::GroupVolume, false, true);
     getObj(EnvelopeInter2D)	.enablementsChanged();
     getObj(EnvelopeInter2D)	.waveOverlayChanged();
-    getObj(MeshLibrary)		.layerChanged(LayerGroups::GroupScratch, -1);
-    getObj(MeshLibrary)		.layerChanged(LayerGroups::GroupGuideCurve, -1);
+    preparation.rebuildLayerDependencies();
     getObj(GeneralControls)	.updateHighlights();
     getObj(GeneralControls)	.repaint();
 
@@ -326,8 +307,9 @@ void FileManager::doPostPresetLoad() {
     getObj(Initializer).resetAll(true);
 
   #if !PLUGIN_MODE
-    getObj(AudioSourceRepo).setAudioProcessor(AudioSourceRepo::SynthSource);
-    getObj(AudioHub).resumeAudio();
+    if (!playback.resumePrepared(ticket)) {
+        return;
+    }
   #endif
 
     getObj(Waveform3D).reconcileLoadedState();
@@ -460,12 +442,12 @@ void FileManager::doPostWaveLoad(Dialogs::OpenWaveInvoker invoker) {
 void FileManager::revertCurrentPreset() {
     if (getObj(EditWatcher).getHaveEdited()) {
         if (getObj(FileManager).getCurrentPresetName().isNotEmpty()) {
-            auto* window = new AlertWindow("Revert Current Preset",
-                                           "Please confirm you'd like to revert",
+            auto* window = new AlertWindow(FileMenuPresentation::revertTitle,
+                                           FileMenuPresentation::revertMessage,
                                            AlertWindow::QuestionIcon, &getObj(MainPanel));
             window->setAlwaysOnTop(true);
-            window->addButton("Cancel", Dialogs::DialogCancel, KeyPress(KeyPress::escapeKey));
-            window->addButton("Revert", Dialogs::DialogSave);
+            window->addButton(FileMenuPresentation::cancelLabel, Dialogs::DialogCancel, KeyPress(KeyPress::escapeKey));
+            window->addButton(FileMenuPresentation::revertLabel, Dialogs::DialogSave);
 
             window->enterModalState(true, ModalCallbackFunction::create(revertCallback, repo.get()), true);
         }

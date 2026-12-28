@@ -1,7 +1,7 @@
 #include <algorithm>
 
 #include <App/Doc/Document.h>
-#include <App/Doc/PresetJson.h>
+#include <App/Doc/PresetCatalog.h>
 #include <App/AppConstants.h>
 #include <App/EditWatcher.h>
 #include <App/Settings.h>
@@ -20,41 +20,11 @@
 #include "../Panels/GeneralControls.h"
 #include "../Panels/Console.h"
 #include "../Panels/MainPanel.h"
+#include "../Presentation/PresetBrowserJucePainter.h"
 #include "../../App/Dialogs.h"
 #include "../../App/Directories.h"
 #include "../../App/FileManager.h"
 #include "../../Util/CycleEnums.h"
-
-namespace {
-    bool readPresetDetails(const File& file,
-                           DocumentDetails& details,
-                           int magicValue) {
-        std::unique_ptr<InputStream> stream(file.createInputStream());
-
-        if (stream == nullptr) {
-            return false;
-        }
-
-        if (Document::readHeader(stream.get(), details, magicValue)) {
-            return true;
-        }
-
-        stream->setPosition(0);
-
-        GZIPDecompressorInputStream decompStream(stream.get(), false);
-        String presetDocString(decompStream.readEntireStreamAsString().trimStart());
-
-        if (!presetDocString.startsWithChar('{')) {
-            return false;
-        }
-
-        var jsonRoot = JSON::parse(presetDocString);
-        var preset = PresetJson::property(jsonRoot, "preset");
-        var detailsJson = PresetJson::property(preset, "details");
-
-        return details.readJSON(detailsJson);
-    }
-}
 
 
 PresetPage::PresetPage(SingletonRepo* repo) : 
@@ -74,7 +44,6 @@ PresetPage::PresetPage(SingletonRepo* repo) :
     ,	downloadPresetThread(repo)
 
     ,	pendingPresetIndex	(-1)
-    ,	currPresetFiltIndex	(-1)
     ,	spinAnimating		(false)
     ,	pendingSettings		(false)
     ,	spinAngle			(0.f)
@@ -84,30 +53,25 @@ PresetPage::PresetPage(SingletonRepo* repo) :
 }
 
 void PresetPage::init() {
-tableListBox = std::make_unique<TableListBox>("Presets", this);
+    tableListBox = std::make_unique<TableListBox>("Presets", this);
 
     setListBox(tableListBox.get());
-    tableListBox->setRowHeight(21);
+    tableListBox->setRowHeight(PresetBrowserPresentation::rowHeight);
+    tableListBox->setHeaderHeight(PresetBrowserPresentation::headerHeight);
 
     auto& mg = getObj(MiscGraphics);
     progressImage = mg.getIcon(8, 6);
 
     TableHeaderComponent& header = tableListBox->getHeader();
 
-    int invisibleFlag = TableHeaderComponent::defaultFlags & ~TableHeaderComponent::visible;
-
-    header.addColumn("Preset Name", DocumentDetails::Name, 	 	230, 100, 300);
-    header.addColumn("Author", 		DocumentDetails::Author, 	210, 100, 300);
-    header.addColumn("Pack", 		DocumentDetails::Pack, 	 	100, 80,  250);
-    header.addColumn("Revision", 	DocumentDetails::Revision, 	90,  45,  100,  invisibleFlag);
-    header.addColumn("Date", 		DocumentDetails::Date, 	 	140, 80,  135);
-    header.addColumn("Modified", 	DocumentDetails::Modified, 	140, 80,  135, 	invisibleFlag);
-    header.addColumn("Tag", 		DocumentDetails::Tag, 		100, 80,  200);
-    header.addColumn("Ver.", 		DocumentDetails::Version, 	40,  35,  50, 	invisibleFlag);
-    header.addColumn("Size", 		DocumentDetails::Size, 	 	80,  60,  100, 	invisibleFlag);
-    header.addColumn("Rating", 		DocumentDetails::Rating, 	125, 100, 200);
-    header.addColumn("Shr", 		DocumentDetails::UploadCol, 30,  30,  30, 	TableHeaderComponent::notResizableOrSortable);
-    header.addColumn("Rmv", 		DocumentDetails::DismissCol,30,  30,  30, 	TableHeaderComponent::notResizableOrSortable);
+    for (const auto& column : PresetBrowserPresentation::columns()) {
+        int flags = column.resizableAndSortable ? TableHeaderComponent::defaultFlags
+                                                : TableHeaderComponent::notResizableOrSortable;
+        if (!column.visible) {
+            flags &= ~TableHeaderComponent::visible;
+        }
+        header.addColumn(column.title, column.id, column.width, column.minimumWidth, column.maximumWidth, flags);
+    }
 
     header.setStretchToFitActive(true);
 
@@ -234,15 +198,9 @@ void PresetPage::addFilesToDefaultArray(const String& path, const String& patter
 }
 
 void PresetPage::addFilesToArray(Array<DocumentDetails, CriticalSection>& list,
-                                 const String& path, const String& extension) {
+                                const String& path, const String& extension) {
     if (path.isEmpty() || extension.isEmpty()) {
         return;
-    }
-
-    bool isWave = false;
-
-    if (String("wav.flac.mp3.aiff.ogg").containsIgnoreCase(extension)) {
-        isWave = true;
     }
 
     File dir(path);
@@ -251,47 +209,40 @@ void PresetPage::addFilesToArray(Array<DocumentDetails, CriticalSection>& list,
         return;
     }
 
-    Array<File> allResults;
-    dir.findChildFiles(allResults, File::findFiles, false, "*." + extension, File::FollowSymlinks::no);
+    if (extension == getStrConstant(DocumentExt)) {
+        auto scan = PresetCatalog::scan({ path }, extension, getConstant(DocMagicCode));
+        PresetCatalogPreferences preferences;
+        preferences.dismissed = dismissedSet;
 
-    for(auto& file : allResults) {
-        DocumentDetails details;
+        HashMap<int, float>::Iterator rating(ratingsMap);
 
-        details.setName(file.getFileNameWithoutExtension());
-        details.setRevision(-1);
-
-        int64 millis = file.getCreationTime().toMilliseconds();
-        details.setDateMillis(millis);
-
-        if (extension == getStrConstant(DocumentExt)) {
-            if (readPresetDetails(file, details, getConstant(DocMagicCode))) {
-                int code = details.getKey().hashCode();
-
-                if (dismissedSet.find(code) != dismissedSet.end()) {
-                    continue;
-                }
-
-                if (ratingsMap.contains(code)) {
-                    details.setRating(ratingsMap[code]);
-                }
-            } else {
-                continue;
-            }
-        } else if (isWave) {
-            details.setIsWave(true);
+        while (rating.next()) {
+            preferences.ratings.emplace(rating.getKey(), rating.getValue());
         }
 
-        details.setFilename(file.getFullPathName());
-        details.setSizeBytes((int) file.getSize());
+        for (auto& details : scan.rows) {
+            if (preferences.apply(details)) {
+                list.add(details);
+            }
+        }
+    } else {
+        const bool isWave = String("wav.flac.mp3.aiff.ogg").containsIgnoreCase(extension);
+        Array<File> allResults;
+        dir.findChildFiles(allResults, File::findFiles, false, "*." + extension, File::FollowSymlinks::no);
 
-        list.add(details);
+        for (const auto& file : allResults) {
+            DocumentDetails details;
+            details.setName(file.getFileNameWithoutExtension());
+            details.setRevision(-1);
+            details.setDateMillis(file.getCreationTime().toMilliseconds());
+            details.setIsWave(isWave);
+            details.setFilename(file.getFullPathName());
+            details.setSizeBytes(static_cast<int>(file.getSize()));
+            list.add(details);
+        }
     }
 
     resetList();
-
-    if (getNumRows() > 0) {
-        currPresetFiltIndex = 0;
-    }
 }
 
 int PresetPage::getNumRows() {
@@ -303,141 +254,24 @@ void PresetPage::setWavDirectory(const String& dir) {
 }
 
 void PresetPage::paintRowBackground(Graphics& g, int rowNumber, int width, int height, bool rowIsSelected) {
-    const DocumentDetails& details = getFilteredItems().getReference(rowNumber);
-
-    ColourGradient gradient;
-
-    gradient.isRadial = false;
-    gradient.point1 = Point<float>(0, 0);
-    gradient.point2 = Point<float>(0, height);
-
-    bool isNew 	= false;
-    int code = details.getKey().hashCode();
-
-    if(newlyDownloaded.contains(code)) {
-        isNew = true;
-    }
-
-    bool isOdd 			= rowNumber & 1;
-    float selectedLevel = 0.4f;
-    float oddLevel 		= 0.18f;
-    float evenLevel 	= 0.16f;
-    float middleDiff 	= rowIsSelected ? -0.02f : isOdd ? 0.01f : -0.01f;
-    float brightness 	= rowIsSelected ? selectedLevel : isOdd ? oddLevel : evenLevel;
-    float saturation 	= isNew ? 0.6f : details.isRemote() ? 0.3f : details.isWave() ? 0.2f : 0.f;
-    float hue 			= isNew ? 0.0 : 0.6f;
-
-    if(Time::currentTimeMillis() - details.getDateMillis() < 2 * 86400 * 1000)
-        saturation += 0.2f;
-
-    gradient.addColour(0.0f, Colour::fromHSV(hue, saturation, brightness, 1.f));
-    gradient.addColour(0.5f, Colour::fromHSV(hue, saturation, brightness + middleDiff, 1.f));
-    gradient.addColour(1.0f, Colour::fromHSV(hue, saturation, brightness, 1.f));
-
-    g.setGradientFill(gradient);
-    g.fillAll();
+    const auto& details = getFilteredItems().getReference(rowNumber);
+    const auto background = PresetBrowserPresentation::rowBackground(rowNumber, height, rowIsSelected, details,
+            newlyDownloaded.contains(details.getKey().hashCode()), Time::currentTimeMillis());
+    PresetBrowserJucePainter::rowBackground(g, background);
 }
 
 void PresetPage::paintCell(Graphics& g, int rowNumber, int columnId, int width, int height, bool rowIsSelected) {
-    const DocumentDetails& details = getFilteredItems().getReference(rowNumber);
-
-    g.setColour(Colour::greyLevel(0.64f));
-
-    const StringArray& tags = details.getTags();
-
-    String text = columnId == DocumentDetails::Name ? details.getName() :
-                  columnId == DocumentDetails::Pack ? details.getPack() :
-                  columnId == DocumentDetails::Tag ? (tags.size() == 0 ? String() : tags[0]) : details.getAuthor();
-
-    switch(columnId) {
-        case DocumentDetails::Name:
-        case DocumentDetails::Pack:
-        case DocumentDetails::Author:
-        case DocumentDetails::Tag:
-        {
-            if(columnId == DocumentDetails::Author && details.isWave()) {
-                break;
-            }
-
-            g.setFont(14);
-
-            getObj(MiscGraphics).drawShadowedText(g, text, 5, 15, FontOptions(14), 0.65f);
-            break;
-        }
-
-        case DocumentDetails::Size: {
-            float bytes = details.getSizeBytes() / 1024.f;
-            String multStr;
-            int precision = 2;
-
-            if (bytes > 1024.f) {
-                bytes /= 1024.f;
-                multStr = "MB";
-            } else {
-                multStr = "KB";
-
-                if (bytes > 10.f) {
-                    precision = 1;
-                }
-            }
-
-            g.setFont(12);
-            g.drawText(String(bytes, precision), 5, 0, width - 35, height, Justification::centredRight, true);
-            g.setColour(Colour::greyLevel(0.6f));
-            g.drawText(multStr, 5, 0, width - 15, height, Justification::centredRight, true);
-
-            break;
-        }
-
-        case DocumentDetails::Rating: {
-            break;
-        }
-
-        case DocumentDetails::Revision: {
-            int revision = details.getRevision();
-
-            g.setFont(12);
-            if(revision >= 0) {
-                g.drawText(String(details.getRevision()), 10, 0, width, height, Justification::centredLeft, true);
-            }
-
-            break;
-        }
-
-        case DocumentDetails::Date:
-        case DocumentDetails::Modified: {
-            g.setFont(10);
-
-            Time time(columnId == DocumentDetails::Date ? details.getDateMillis() : details.getModifMillis());
-            getObj(MiscGraphics).drawShadowedText(g, time.formatted(L"%d \u00b7 %m \u00b7 %y"), 5, 13, Font(FontOptions(10)), 0.65f);
-
-            break;
-        }
-
-        case DocumentDetails::Version: {
-            g.setFont(12);
-            g.drawText(String(details.getProductVersion(), 1), 5, 0, width, height, Justification::centredLeft, true);
-        }
-
-        case DocumentDetails::UploadCol: {
-            break;
-        }
-
-        default: break;
-    }
-
-    g.setColour(Colour::greyLevel(0.f).withAlpha(0.25f));
-    g.drawVerticalLine(width - 1, 0.f, height);
+    const auto& details = getFilteredItems().getReference(rowNumber);
+    PresetBrowserJucePainter::cell(g, PresetBrowserPresentation::cell(details, columnId, width, height));
 }
 
 void PresetPage::cellClicked(int rowNumber, int columnId, const MouseEvent& e) {
-    currPresetFiltIndex = rowNumber;
-
+    selectItem(rowNumber);
     updateTags(rowNumber);
 }
 
 void PresetPage::cellDoubleClicked(int rowNumber, int columnId, const MouseEvent& e) {
-    if (columnId == 6) {
+    if (!PresetCatalog::activatesColumn(columnId)) {
         return;
     }
 
@@ -460,7 +294,7 @@ void PresetPage::loadItem(int itemIndex, bool ignoreSave) {
 
     const DocumentDetails& details = getFilteredItems().getReference(itemIndex);
 
-    currPresetFiltIndex = itemIndex;
+    selectItem(itemIndex);
 
     loadItem(details);
 }
@@ -508,24 +342,25 @@ void PresetPage::sortOrderChanged(int newSortColumnId, bool isForwards) {
     setSortDirection(isForwards);
     search->refresh();
 
-    currPresetFiltIndex = 0;
-    updateTags(currPresetFiltIndex);
+    updateTags(getSelectedIndex());
     tableListBox->updateContent();
 }
 
 int PresetPage::getColumnAutoSizeWidth(int columnId) {
-    return 150;
+    return PresetBrowserPresentation::autoSizeWidth;
 }
 
 void PresetPage::returnKeyPressed(int lastRowSelected) {
-    if (currPresetFiltIndex >= 0 && currPresetFiltIndex < getNumRows()) {
-        loadItem(currPresetFiltIndex);
+    if (getSelectedIndex() >= 0 && getSelectedIndex() < getNumRows()) {
+        loadItem(getSelectedIndex());
         cleanup();
     }
 }
 
 void PresetPage::paint(Graphics& g) {
-    g.fillAll(Colour::greyLevel(0.14f));
+    const auto frame = PresetBrowserPresentation::frame(getWidth(), getHeight(), navCO->getExpandedSize(),
+                                                       selectCO->getExpandedSize(), wave.isHighlit());
+    PresetBrowserJucePainter::frame(g, frame, *getObj(MiscGraphics).getSilkscreen());
 
     if (spinAnimating) {
         Point<int> r = selectCO->getPosition();
@@ -535,79 +370,33 @@ void PresetPage::paint(Graphics& g) {
         g.setColour(Colours::white.withAlpha(0.8f));
         g.drawImageTransformed(progressImage, transform, true);
     }
-
-    g.setColour(Colour::greyLevel(0.65f));
-
-    getObj(MiscGraphics).drawJustifiedText(g, "VIEW", 	wave, 			netIcon, 		true, selectCO);
-    getObj(MiscGraphics).drawJustifiedText(g, "NAV", 	prevIcon, 		nextIcon, 		true, navCO);
-    getObj(MiscGraphics).drawJustifiedText(g, "TAGS", 	Rectangle(0, 0, tagsField.getWidth(), 0), true, &tagsField);
 }
 
 void PresetPage::resized() {
-    Rectangle<int> bounds 	 = getLocalBounds().reduced(4, 8);
-    Rectangle<int> topBounds = bounds.removeFromTop(40).reduced(0, 5);
-
-    topBounds.removeFromLeft(15);
-    navCO->setBounds(topBounds.removeFromLeft(navCO->getExpandedSize()).translated(0, 3));
-
-    topBounds.removeFromLeft(15);
-    selectCO->setBounds(topBounds.removeFromLeft(selectCO->getExpandedSize()).translated(0, 3));
-
-    float tagPortion 	= 0.3f, searchPortion = 0.35f;
-    float spacePortion 	= 0.5f - searchPortion * 0.5f - tagPortion;
-
-    tagsField.setBounds(topBounds.removeFromRight(getWidth() * tagPortion));
-
-    topBounds.removeFromRight(getWidth() * spacePortion);
-    search->setBounds(topBounds.removeFromRight(getWidth() * searchPortion));
+    const auto frame = PresetBrowserPresentation::frame(getWidth(), getHeight(), navCO->getExpandedSize(),
+                                                       selectCO->getExpandedSize(), wave.isHighlit());
+    navCO->setBounds(frame.navigation);
+    selectCO->setBounds(frame.view);
+    tagsField.setBounds(frame.tags);
+    search->setBounds(frame.search);
 
     if (wave.isHighlit()) {
-        Rectangle<int> r = bounds.removeFromTop(32);
-        wavControls.setBounds(r);
-
-        r = r.withPosition(0, 0).reduced(3, 4);
-        wavFolderButton->setBounds(r.removeFromRight(24));
-        r.removeFromRight(3);
-
-        upButton->setBounds(r.removeFromRight(30));
-        r.removeFromRight(10);
-
-        subfolderBox.setBounds(r.removeFromRight(jmin(220, int(getWidth() * 0.2))));
-        r.removeFromLeft(1);
-        subfolderLabel.setBounds(r.removeFromRight(85));
-
-        wavLabel.setBounds(r.removeFromLeft(40));
-        r.removeFromLeft(5);
-        wavDirectory.setBounds(r);
+        wavControls.setBounds(frame.waveControls);
+        wavFolderButton->setBounds(frame.waveFolder);
+        upButton->setBounds(frame.waveUp);
+        subfolderBox.setBounds(frame.subfolder);
+        subfolderLabel.setBounds(frame.subfolderLabel);
+        wavLabel.setBounds(frame.directoryLabel);
+        wavDirectory.setBounds(frame.directory);
     }
 
-    tableListBox->setBounds(bounds);
-
-    int scrollbarWidth = tableListBox->getViewport()->isVerticalScrollBarShown() ? 20 : 0;
-    tableListBox->getHeader().resizeAllColumnsToFit(bounds.getWidth() - scrollbarWidth);
+    tableListBox->setBounds(frame.table);
+    const int scrollbarWidth = tableListBox->getViewport()->isVerticalScrollBarShown() ? 20 : 0;
+    tableListBox->getHeader().resizeAllColumnsToFit(frame.table.getWidth() - scrollbarWidth);
 }
 
 bool PresetPage::containsString(DocumentDetails& details, const String& str) {
-    if(details.getName().containsIgnoreCase(str)) {
-        return true;
-    }
-
-    if(details.getAuthor().containsIgnoreCase(str)) {
-        return true;
-    }
-
-    if(details.getPack().containsIgnoreCase(str)) {
-        return true;
-    }
-
-    const StringArray& tags = details.getTags();
-    for(const auto& tag : tags) {
-        if (tag.containsIgnoreCase(str)) {
-            return true;
-        }
-    }
-
-    return false;
+    return PresetCatalog::containsString(details, str);
 }
 
 void PresetPage::updateTags(int index) {
@@ -627,21 +416,14 @@ void PresetPage::updateTags(int index) {
 
 void PresetPage::doChangeUpdate() {
     repaint();
-
-    int size = getFilteredItems().size();
-
-    if (size > 0) {
-        currPresetFiltIndex = jmin(currPresetFiltIndex, size - 1);
-        updateTags(currPresetFiltIndex);
-    } else {
-        currPresetFiltIndex = -1;
-    }
+    selectItem(jmin(getSelectedIndex(), getFilteredItems().size() - 1));
+    updateTags(getSelectedIndex());
 }
 
 void PresetPage::selectedRowsChanged(int lastRowSelected) {
     updateTags(lastRowSelected);
 
-    currPresetFiltIndex = lastRowSelected;
+    selectItem(lastRowSelected);
 }
 
 Component* PresetPage::refreshComponentForCell(int rowNumber, int columnId, bool isRowSelected,
@@ -814,7 +596,6 @@ void PresetPage::addItems(const Array<DocumentDetails, CriticalSection>& deets) 
 
     resetList();
 
-    currPresetFiltIndex = getFilteredItems().size() > 0 ? 0 : -1;
     listBox->selectRow(0, false, true);
 }
 
@@ -823,16 +604,14 @@ void PresetPage::addItem(const DocumentDetails& details) {
 
     resetList();
 
-    currPresetFiltIndex = getFilteredItems().indexOf(details);
-
-    if (currPresetFiltIndex < 0) {
+    if (!selectItem(getFilteredItems().indexOf(details))) {
         jassertfalse;
-        currPresetFiltIndex = 0;
+        selectItem(0);
     }
 }
 
 int PresetPage::getIndexOfSelected() const {
-    return currPresetFiltIndex;
+    return getSelectedIndex();
 }
 
 String PresetPage::getProgramName(int index) const {
@@ -850,10 +629,11 @@ void PresetPage::labelTextChanged(Label* label) {
         Array<DocumentDetails, CriticalSection>& detailsList = getFilteredItemsMutable();
         const String& currentlyLoadedPreset = getObj(FileManager).getCurrentPresetName();
 
-        if (!isPositiveAndBelow(currPresetFiltIndex, detailsList.size()))
+        if (!isPositiveAndBelow(getSelectedIndex(), detailsList.size())) {
             return;
+        }
 
-        DocumentDetails& details = detailsList.getReference(currPresetFiltIndex);
+        DocumentDetails& details = detailsList.getReference(getSelectedIndex());
 
         int globalDeetsIndex = allItems.indexOf(details);
 
@@ -906,8 +686,8 @@ void PresetPage::updateCurrentPreset(const String& name) {
     int i = 0;
     for(auto& details : detailsList) {
         if (!details.isWave() && details.getName().equalsIgnoreCase(name)) {
-            currPresetFiltIndex = i;
-            listBox->selectRow(currPresetFiltIndex);
+            selectItem(i);
+            listBox->selectRow(getSelectedIndex());
             break;
         }
         ++i;
@@ -1031,8 +811,8 @@ String PresetPage::downloadPreset(DocumentDetails& deets)
 }
 
 void PresetPage::triggerLoadItem() {
-    if (currPresetFiltIndex >= 0) {
-        loadItem(currPresetFiltIndex);
+    if (getSelectedIndex() >= 0) {
+        loadItem(getSelectedIndex());
         cleanup();
     }
 }
@@ -1045,12 +825,12 @@ void PresetPage::clearSearch() {
 void PresetPage::updatePresetIndex() {
     DocumentDetails& deets = getObj(Document).getDetails();
 
-    currPresetFiltIndex = getFilteredItems().indexOf(deets);
+    selectItem(getFilteredItems().indexOf(deets));
 }
 
 void PresetPage::componentVisibilityChanged() {
-    if (currPresetFiltIndex >= 0) {
-        listBox->scrollToEnsureRowIsOnscreen(currPresetFiltIndex);
+    if (getSelectedIndex() >= 0) {
+        listBox->scrollToEnsureRowIsOnscreen(getSelectedIndex());
     }
 }
 
@@ -1122,24 +902,14 @@ void PresetPage::buttonClicked(Button* button) {
     }
 
     else if(button == &nextIcon || button == &prevIcon) {
-        int oldIndex = currPresetFiltIndex;
-        int numRows = getNumRows();
+        const int oldIndex = getSelectedIndex();
+        const int nextIndex = adjacentItem(button == &nextIcon ? 1 : -1);
 
-        if (numRows > 0) {
-            if (button == &nextIcon) {
-                ++currPresetFiltIndex;
-            } else if (button == &prevIcon) {
-                --currPresetFiltIndex;
-            }
+        if (nextIndex >= 0 && oldIndex != nextIndex) {
+            info("Attempting to load preset index : " << nextIndex << "\n");
 
-            currPresetFiltIndex = (numRows + currPresetFiltIndex) % numRows;
-
-            if (oldIndex != currPresetFiltIndex) {
-                info("Attempting to load preset index : " << currPresetFiltIndex << "\n");
-
-                tableListBox->selectRow(currPresetFiltIndex);
-                loadItem(currPresetFiltIndex);
-            }
+            tableListBox->selectRow(nextIndex);
+            loadItem(nextIndex);
         }
     } else if (button == upButton.get()) {
         wavDirectory.setText(File(wavDirectory.getText()).getParentDirectory().getFullPathName(),
@@ -1332,7 +1102,7 @@ bool PresetPage::keyPressed(const KeyPress& key) {
     }
 
     if (code == KeyPress::returnKey) {
-        returnKeyPressed(currPresetFiltIndex);
+        returnKeyPressed(getSelectedIndex());
     } else if (code == KeyPress::escapeKey) {
         cleanup();
     }
@@ -1366,24 +1136,13 @@ void PresetPage::triggerAsyncLoad(int index) {
 #include <Util/Util.h>
 
 File PresetPage::getPresetSettingsFile() {
-    String appDataDir = File::getSpecialLocation(File::userApplicationDataDirectory).getFullPathName();
-
-    // TODO use Directories?
-  #ifdef JUCE_WINDOWS
-    String settingsPath = appDataDir + "/Amaranth Audio/" +ProjectInfo::projectName +"/presets.xml";
-  #else
-    String settingsPath = appDataDir + "/Preferences/com.amaranthaudio." + ProjectInfo::projectName + ".presets.xml";
-  #endif
-
-    return {settingsPath};
+    return CyclePresetBrowserSettings::preferencesFile();
 }
 
 void PresetPage::readPresetSettings() {
-    File settingsFile = getPresetSettingsFile();
-    XmlDocument presetDoc(settingsFile);
-    std::unique_ptr<XmlElement> elem = presetDoc.getDocumentElement(false);
+    const auto preferences = CyclePresetBrowserSettings::readPreferences(getPresetSettingsFile());
 
-    if (!settingsFile.existsAsFile()) {
+    if (!preferences.fileExists) {
         for (int i = 0; i < allItems.size(); ++i) {
             DocumentDetails& deets = allItems.getReference(i);
             int code = deets.getKey().hashCode();
@@ -1396,38 +1155,12 @@ void PresetPage::readPresetSettings() {
         pendingSettings = true;
     }
 
-    if (elem != nullptr) {
-        if (XmlElement* ratingsElem = elem->getChildByName("Ratings")) {
-            for(auto ratingElem : ratingsElem->getChildWithTagNameIterator("Rating")) {
-                int code = ratingElem->getIntAttribute("code", 0);
-                float value = ratingElem->getDoubleAttribute("value", 0);
-
-                if (code != 0) {
-                    ratingsMap.set(code, value);
-                }
-            }
-        }
-
-        if (XmlElement* dismissed = elem->getChildByName("Dismissed")) {
-            for(auto dissedElem : dismissed->getChildWithTagNameIterator("Dismissal")) {
-                int code = dissedElem->getIntAttribute("code", 0);
-
-                if (code != 0) {
-                    dismissedSet.insert(code);
-                }
-            }
-        }
-
-        if (XmlElement* downloaded = elem->getChildByName("DownloadedPresets")) {
-            for(auto dldElem : downloaded->getChildWithTagNameIterator("Download")) {
-                int code = dldElem->getIntAttribute("code", 0);
-
-                if (code != 0) {
-                    downloadedSet.insert(code);
-                }
-            }
-        }
+    for (const auto& rating : preferences.catalog.ratings) {
+        ratingsMap.set(rating.first, rating.second);
     }
+
+    dismissedSet.insert(preferences.catalog.dismissed.begin(), preferences.catalog.dismissed.end());
+    downloadedSet.insert(preferences.downloaded.begin(), preferences.downloaded.end());
 }
 
 void PresetPage::writePresetSettings() {

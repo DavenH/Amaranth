@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "Audio/CycleDsp/InternalRateBlockAdapter.h"
 
 namespace CycleDsp {
@@ -8,6 +10,11 @@ void InternalRateBlockAdapter::prepare(double outputSampleRate) {
     outputToInternalRatio = internalSampleRate / juce::jmax(1.0, outputSampleRate);
     outputSamplesProcessed = 0;
     carriedMidi.clearQuick();
+}
+
+int InternalRateBlockAdapter::maximumBlockSize(int outputSamples) const {
+    jassert(outputSamples >= 0);
+    return static_cast<int>(std::ceil(outputToInternalRatio * juce::jmax(0, outputSamples)));
 }
 
 int InternalRateBlockAdapter::convertBlockSize(int outputSamples) {

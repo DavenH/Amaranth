@@ -5,6 +5,8 @@
 
 #include "../../UI/ColorGradient.h"
 #include "../../Array/Column.h"
+#include "../Presentation/ColumnSurfacePresentation.h"
+#include "../Presentation/SurfaceOverlayPresentation.h"
 
 using std::vector;
 
@@ -60,8 +62,6 @@ public:
     void drawDepthLinesAndVerts() override;
     void drawInterceptLines() override;
     void drawInterceptsAndHighlightClosest() override;
-    void drawLinSurface(const vector<Column>& grid);
-    void drawLogSurface(const vector<Column>& grid);
     virtual void drawSurface();
     void freeResources();
     void highlightCurrentIntercept() override;
@@ -73,7 +73,8 @@ public:
     void drawCurvesAndSurfaces() override;
     void setContextHelper(ContextHelper* helper)    { contextHelper = helper; }
 
-    void setUseVertices(bool doso)              { useVertices = doso; }
+    // All current hosts submit vertex strips; the unused float-texture path is retired.
+    void setUseVertices(bool use);
     ContextHelper* getContextHelper() const     { return contextHelper; }
     OpenGLPanel3D* getOpenglPanel() const       { return openGL.get(); }
     bool usesCachedSurface() const override     { return true; }
@@ -94,52 +95,29 @@ public:
     void postVertsDraw() override;
 
 protected:
-    struct RenderParams {
-        bool adjustColumns;
-        bool reduced;
-
-        int texHeight;
-        int currKey, lastKey;
-        int downsampSize;
-        int sizeX, sizeY, lastSizeY, colSourceSizeY;
-        int stride;
-
-        Buffer<float> ramp;
-    };
-
-    void adjustLogColumnAndScale(int key, bool firstColumn);
-    void doColourLookup32f      (Buffer<float> grd, Buffer<float> colors);
-    void doColourLookup8u       (Buffer<Int8u> grd, Buffer<Int8u> colors);
-    void doSteppedColourLookup8u(const Buffer<Int8u>& grd, Buffer<Int8u>& colors);
-    void doColumnDraw           (Buffer<Int8u> grd8u, Buffer<float> grd32f, int i);
-    void downsampleColumn       (const Buffer<float>& column);
-    void dumpGridPngOnce        (const vector<Column>& grid);
-    void dumpSurfaceColumnPngOnce(int column);
-    void logGridNaNsOnce        (const vector<Column>& grid);
-    void resampleColours        (Buffer<float> srcColors, Buffer<float> dstColors);
-    void setVertices            (int column, Buffer<float> verts) const;
-    void setSteppedVertices     (int column, Buffer<float>& vertices) const;
-    void resizeArrays           ();
-    void setColumnColourIndices ();
+    SurfaceOverlayPresentation::Prepared prepareSurfaceLines(
+            const vector<SimpleIcpt>& pairs, const std::function<bool(VertCube*)>& cubeAdmitted = {});
+    void dumpGridPngOnce(const vector<Column>& grid);
+    void dumpSurfaceColumnPngOnce(int column, const ColumnSurfacePresentation::Strip& strip);
+    void logGridNaNsOnce(const vector<Column>& grid);
+    void submitSurface();
+    ScopedAlloc<float> scalarColumnPositions;
     bool drawScalarSurface(const vector<Column>& grid);
 
     /* ----------------------------------------------------------------------------- */
 
-    static const int bytesPerFloat   = sizeof(float);
-    static const int maxHorzLines    = 512;
-    static const int vertsPerQuad    = 2;
-    static const int coordsPerVert   = 2;
     static const int gridDumpFrameCount = 4;
-    static const int gradientWidth   = 512;
 
-    bool useVertices, haveLogarithmicY, haveHorzZoom;
+    bool haveLogarithmicY;
+    bool haveHorzZoom;
     bool hasLoggedGridNaN = false;
     bool hasDumpedGridPng = false;
     bool hasDumpedSurfaceColumnPng = false;
     int gridDumpDraws = 0;
     int gridDumpZeroCount = 0;
     int updateSource;
-    float volumeScale, volumeTrans;
+    float volumeScale;
+    float volumeTrans;
 
     DataRetriever* dataRetriever;
     Ref<Interactor3D> interactor3D;
@@ -148,12 +126,9 @@ protected:
     std::unique_ptr<BoundWrapper> wrapper;
 
     ColorGradient gradient;
-    RenderParams draw;
-
-    ScopedAlloc<Int16s> clrIndicesA, clrIndicesB;
-    ScopedAlloc<Float32> downsampAcc, downsampBuf, scaledX, scaledY;
-    ScopedAlloc<Float32> fColours, fDestColours, vertices;
-    ScopedAlloc<Int8u>  colours, texColours;
+    SurfaceOverlayPresentation::Builder overlayBuilder;
+    ColumnSurfacePresentation::Builder surfaceBuilder;
+    ColumnSurfacePresentation::Product surface;
 
     /* ----------------------------------------------------------------------------- */
 

@@ -7,6 +7,7 @@
 #include <UI/Widgets/RetractableCallout.h>
 #include <UI/Layout/DynamicSizeContainer.h>
 #include <UI/MouseOverMessager.h>
+#include <UI/Presentation/PanelControlsPresentation.h>
 
 #include "LayerAddRemover.h"
 #include "LayerSelectorPanel.h"
@@ -40,6 +41,7 @@ public:
     void setScratchSelector(int channel);
 
     void resized() override;
+    PanelControlsPresentation::Frame presentationFrame() const;
     void initialise();
 
     void populateScratchSelector();
@@ -54,7 +56,7 @@ public:
 
     void resetSelector() const;
     void refreshSelector(bool update = false) const;
-    void moveLayer(bool up) const;
+    MeshLibrary::LayerMoveResult moveLayer(bool up) const;
     void handleAsyncUpdate() override;
 
     bool haveEnablement, drawLabel, haveDomains;
@@ -85,4 +87,7 @@ public:
     std::unique_ptr<LayerSelectorPanel>	layerSelector;
     std::unique_ptr<DynamicSizeContainer> enableContainer;
     std::unique_ptr<DynamicSizeContainer> scratchContainer;
+
+private:
+    void applyFrame(const PanelControlsPresentation::Frame& frame);
 };

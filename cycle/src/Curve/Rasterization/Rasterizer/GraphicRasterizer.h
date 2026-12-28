@@ -5,8 +5,6 @@
 #include <Curve/Rasterization/Rasterizer/GraphicMeshRasterizer.h>
 #include <Updating/DynamicDetailUpdater.h>
 
-class Interactor;
-
 class GraphicRasterizer :
         public DynamicDetailUpdateable
     ,   public virtual SingletonAccessor
@@ -14,13 +12,15 @@ class GraphicRasterizer :
 public:
     GraphicRasterizer(
             SingletonRepo* repo,
-            Interactor* interactor,
             const String& name,
             int layerGroup,
             bool cyclic,
             float margin);
 
+    const Mesh* boundMesh() const { return mesh; }
     void pullModPositionAndAdjust();
+    Cycle::Rasterization::GraphicMorphPositionPolicy::Context captureMorphContext();
+    void refreshScratchPosition(Cycle::Rasterization::GraphicMorphPositionPolicy::Context& context);
 
     void updateGeometry() override;
     void updateGeometry(Mesh* mesh, float oscPhase = 0.f);
@@ -32,13 +32,10 @@ public:
     void renderWaveformOnly(Mesh* mesh, float oscPhase = 0.f);
     void reset() override { cleanUp(); }
 
-    Interactor* getInteractor() const { return interactor; }
-
 private:
     void prepareRequestForRender();
 
     int layerGroup;
-    Interactor* interactor;
 };
 
 using TimeRasterizer = GraphicRasterizer;

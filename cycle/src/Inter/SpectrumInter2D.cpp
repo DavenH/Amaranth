@@ -1,13 +1,10 @@
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
-#include <Audio/Multisample.h>
-#include <Audio/PitchedSample.h>
-#include <cmath>
-#include <Util/Arithmetic.h>
 #include <Util/LogRegions.h>
 
 #include "SpectrumInter2D.h"
-#include "../Audio/SynthAudioSource.h"
+#include "SpectrumPointerInteraction.h"
+#include "../App/SpectrumGraphicSource.h"
 #include "../Inter/SpectrumInter3D.h"
 #include "../UI/Panels/Console.h"
 #include "../UI/Panels/PlaybackPanel.h"
@@ -29,10 +26,7 @@ void SpectrumInter2D::init() {
     layerType = LayerGroups::GroupSpect;
     closestHarmonic = -1;
     scratchesTime = true;
-    auto* rasterizer = &getObj(SpectRasterizer);
-    rasterizer->setDims(dims);
-    getObj(PhaseRasterizer).setDims(dims);
-    setRasterizer(rasterizer);
+    setRasterizer(SpectrumGraphicSource(*repo).configure());
 
     float freqMargin = getRealConstant(FreqMargin);
 
@@ -47,7 +41,7 @@ void SpectrumInter2D::init() {
 bool SpectrumInter2D::locateClosestElement() {
     bool changedElement = Interactor2D::locateClosestElement();
 
-    int oldHarmonic = closestHarmonic;
+    const int oldHarmonic = closestHarmonic;
     ScopedLock sl(vertexLock);
 
     const vector <Column> &columns = getObj(VisualDsp).getFreqColumns();
@@ -56,13 +50,11 @@ bool SpectrumInter2D::locateClosestElement() {
         return changedElement;
     }
 
-    int index = (columns.size() - 1) * getObj(PlaybackPanel).getProgress();
-
-    Buffer <Float32> ramp = getObj(LogRegions).getRegion(columns[index].midiKey);
-
-    float freqTens = ramp.size() * getRealConstant(LogFreqTensionScale);
-    float invScale = Arithmetic::invLogMapping(freqTens, state.currentMouse.x, true);
-    closestHarmonic = jlimit(0, ramp.size() - 1, int(invScale * ramp.size()));
+    const int index = SpectrumGraphicSource::displayedColumnIndex(
+            getObj(PlaybackPanel).getProgress(), columns.size());
+    const auto ramp = getObj(LogRegions).getRegion(columns[index].midiKey);
+    closestHarmonic = SpectrumPointerInteraction::closestHarmonic(
+            state.currentMouse.x, ramp.size(), getRealConstant(LogFreqTensionScale));
 
     jassert(closestHarmonic >= 0 && closestHarmonic < ramp.size());
 
@@ -74,9 +66,7 @@ bool SpectrumInter2D::locateClosestElement() {
 }
 
 void SpectrumInter2D::doExtraMouseUp() {
-    if (getMesh()->getNumCubes() < 6) {
-        getObj(SynthAudioSource).enablementChanged();
-    }
+    SpectrumGraphicSource(*repo).completeSelectionRelease(*getMesh());
 }
 
 void SpectrumInter2D::showCoordinates() {
@@ -87,39 +77,22 @@ void SpectrumInter2D::showCoordinates() {
         return;
     }
 
-    const int currHarmonic = closestHarmonic;
-
-    if (currHarmonic >= columns.front().size() || currHarmonic < 0) {
-        Interactor::showCoordinates();
-        return;
-    }
-
-    int index = (columns.size() - 1) * getObj(PlaybackPanel).getProgress();
-    const Column& col = columns[index];
-
-    bool isMagnitudeMode = getSetting(MagnitudeDrawMode) == 1;
-
-    String yString;
-    if (isMagnitudeMode) {
-        float absAmp =
-                2 * Arithmetic::invLogMapping((float) getConstant(AmpTensionScale) * MathConstants<float>::twoPi, col[currHarmonic]);
-        yString = Util::getDecibelString(absAmp);
+    const int index = SpectrumGraphicSource::displayedColumnIndex(
+            getObj(PlaybackPanel).getProgress(), columns.size());
+    const auto& column = columns[index];
+    const auto message = SpectrumPointerInteraction::coordinates(
+            { { column.get(), column.size() }, columns.front().size(), column.midiKey,
+              closestHarmonic, getSetting(MagnitudeDrawMode) == 1, spectrum3D->getScaleFactor(),
+              float(getConstant(AmpTensionScale)) });
+    if (message) {
+        showConsoleMsg(*message);
     } else {
-        float phaseScale = powf(2, spectrum3D->getScaleFactor()) * sqrtf(currHarmonic + 1);
-        yString = String((col[currHarmonic] - 0.5f) * phaseScale, 2) + String(L"\u03c0");
+        Interactor::showCoordinates();
     }
-
-    int displayKey = col.midiKey - 12;
-    float fundFreq = MidiMessage::getMidiNoteInHertz(displayKey);
-
-    String message =
-            "#" + String(currHarmonic + 1) + " (" + String(int(fundFreq * (currHarmonic + 1))) + "Hz), " + yString;
-
-    showConsoleMsg(message);
 }
 
 bool SpectrumInter2D::isCurrentMeshActive() {
-    return getObj(SpectrumInter3D).isCurrentMeshActive();
+    return SpectrumGraphicSource(*repo).isCurrentActive();
 }
 
 Interactor* SpectrumInter2D::getOppositeInteractor() {

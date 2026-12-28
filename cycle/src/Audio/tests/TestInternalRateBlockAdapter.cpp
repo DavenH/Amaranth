@@ -92,3 +92,55 @@ TEST_CASE("Internal-rate block timing is available without MIDI translation",
     REQUIRE(adapter.convertBlockSize(127) == 117);
     REQUIRE(adapter.convertBlockSize(127) == 116);
 }
+
+TEST_CASE("Internal-rate capacity queries preserve elapsed conversion and MIDI timing",
+          "[cycle][audio][internal-rate][internal-rate-capacity]") {
+    struct Configuration {
+        double rate;
+        int hostBlock;
+        int bound;
+        double ratio;
+    };
+    const Configuration configurations[] {
+        { 8000.0, 512, 2823, 5.5125 }, { 44100.0, 127, 127, 1.0 },
+        { 48000.0, 127, 117, 0.91875 }
+    };
+    InternalRateBlockAdapter queried;
+    InternalRateBlockAdapter uninterrupted;
+    for (const auto& configuration : configurations) {
+        CAPTURE(configuration.rate, configuration.hostBlock);
+        queried.prepare(configuration.rate);
+        uninterrupted.prepare(configuration.rate);
+        const auto& capacity = queried;
+        REQUIRE(capacity.internalSamplesPerOutputSample() == Catch::Approx(configuration.ratio));
+        REQUIRE(capacity.maximumBlockSize(0) == 0);
+        int convertedSamples {};
+        int midiEvents {};
+        const int outputSamples = int(configuration.rate);
+        for (int offset = 0; offset < outputSamples; offset += configuration.hostBlock) {
+            const int count = juce::jmin(configuration.hostBlock, outputSamples - offset);
+            REQUIRE(capacity.maximumBlockSize(configuration.hostBlock) == configuration.bound);
+            REQUIRE(capacity.maximumBlockSize(configuration.hostBlock) == configuration.bound);
+            juce::MidiBuffer input;
+            juce::MidiBuffer actual;
+            juce::MidiBuffer expected;
+            if (offset == 0) {
+                input.addEvent(juce::MidiMessage::noteOn(1, 60, 0.75f), count / 2);
+            }
+            const int size = queried.convertBlock(count, input, actual);
+            REQUIRE(size == uninterrupted.convertBlock(count, input, expected));
+            REQUIRE(size >= 0);
+            REQUIRE(size <= capacity.maximumBlockSize(count));
+            REQUIRE(actual.getNumEvents() == expected.getNumEvents());
+            for (const auto event : actual) {
+                REQUIRE(event.getMessage().isNoteOn());
+                REQUIRE(event.getMessage().getNoteNumber() == 60);
+                REQUIRE(event.samplePosition == queried.convertSampleOffset(count / 2));
+                ++midiEvents;
+            }
+            convertedSamples += size;
+        }
+        REQUIRE(convertedSamples == 44100);
+        REQUIRE(midiEvents == 1);
+    }
+}

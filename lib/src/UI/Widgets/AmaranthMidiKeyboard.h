@@ -36,16 +36,7 @@ protected:
     Range<float> getKeyPosition(int midiNoteNumber, float keyWidth) const override;
 
 private:
-    enum {
-        pxGreyBlack     = 0,
-        pxGreyWhite     = 8,
-        pxBlueBlack     = 20,
-        pxBlueWhite     = 28,
-        pxOrangeBlack   = 40,
-        pxOrangeWhite   = 48,
-    };
 
-    void drawKeyImage(Graphics& g, Rectangle<float> area, int sourceY) const;
     void drawVectorKey(Graphics& g, Rectangle<float> area, bool blackKey,
         bool isDown, bool isOver, bool isHighlighted) const;
 

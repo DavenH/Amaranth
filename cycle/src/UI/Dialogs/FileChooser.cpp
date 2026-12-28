@@ -1,3 +1,5 @@
+#include <App/FileBrowserCommands.h>
+
 #include "FileChooser.h"
 
 FileChooserDialog::FileChooserDialog(const String& name,
@@ -9,18 +11,16 @@ FileChooserDialog::FileChooserDialog(const String& name,
     : ResizableWindow(name, backgroundColour, true),
       browserComponent(std::move(chooserComponent)),
       warnAboutOverwritingExistingFiles(warnAboutOverwritingExistingFiles_) {
-    const Colour panelColour = Colour::greyLevel(0.13f);
-    const Colour textColour = Colour::greyLevel(0.72f);
-
-    setColour(FileChooserDialog::titleTextColourId, Colour::greyLevel(0.78f));
-    browserComponent->setColour(FileBrowserComponent::currentPathBoxBackgroundColourId, panelColour);
-    browserComponent->setColour(FileBrowserComponent::currentPathBoxTextColourId, textColour);
-    browserComponent->setColour(FileBrowserComponent::currentPathBoxArrowColourId, Colour::greyLevel(0.56f));
-    browserComponent->setColour(FileBrowserComponent::filenameBoxBackgroundColourId, panelColour);
-    browserComponent->setColour(FileBrowserComponent::filenameBoxTextColourId, textColour);
-    browserComponent->setColour(DirectoryContentsDisplayComponent::highlightColourId, Colour::greyLevel(0.22f));
-    browserComponent->setColour(DirectoryContentsDisplayComponent::textColourId, textColour);
-    browserComponent->setColour(DirectoryContentsDisplayComponent::highlightedTextColourId, Colour::greyLevel(0.86f));
+    const auto style = PresetFileChooserPresentation::style();
+    setColour(FileChooserDialog::titleTextColourId, style.title);
+    browserComponent->setColour(FileBrowserComponent::currentPathBoxBackgroundColourId, style.editorBackground);
+    browserComponent->setColour(FileBrowserComponent::currentPathBoxTextColourId, style.text);
+    browserComponent->setColour(FileBrowserComponent::currentPathBoxArrowColourId, style.pathArrow);
+    browserComponent->setColour(FileBrowserComponent::filenameBoxBackgroundColourId, style.editorBackground);
+    browserComponent->setColour(FileBrowserComponent::filenameBoxTextColourId, style.text);
+    browserComponent->setColour(DirectoryContentsDisplayComponent::highlightColourId, style.listHighlight);
+    browserComponent->setColour(DirectoryContentsDisplayComponent::textColourId, style.text);
+    browserComponent->setColour(DirectoryContentsDisplayComponent::highlightedTextColourId, style.listHighlightedText);
 
     content = new ContentComponent(name, instructions, *browserComponent);
 
@@ -205,22 +205,18 @@ void FileChooserDialog::createNewFolder() {
         alertWindow->addTextEditor("name", String(), String(), false);
 
         alertWindow->addButton("Ok", 1, KeyPress(KeyPress::returnKey));
-        alertWindow->addButton("Cancel", 1, KeyPress(KeyPress::escapeKey));
+        alertWindow->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
         alertWindow->enterModalState(true, callback, true);
     }
 }
 
 void FileChooserDialog::createNewFolderConfirmed(const String& nameFromDialog) {
-    const String name(File::createLegalFileName(nameFromDialog));
-
-    if (!name.isEmpty()) {
-        const File parent(content->chooserComponent.getRoot());
-
-        if (!parent.getChildFile(name).createDirectory()) {
-            AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-                                             "New Folder", "Couldn't create the folder!");
-        }
-
+    const auto result = FileBrowserCommands::createFolder(content->chooserComponent.getRoot(), nameFromDialog);
+    if (result.status == FileBrowserCommands::NewFolder::Status::Failed) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
+                                         "New Folder", "Couldn't create the folder!");
+    }
+    if (result.status != FileBrowserCommands::NewFolder::Status::EmptyName) {
         content->chooserComponent.refresh();
     }
 }

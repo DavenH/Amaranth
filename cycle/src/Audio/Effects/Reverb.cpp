@@ -6,27 +6,24 @@
 
 #include "Reverb.h"
 
-#include "../../UI/Effects/GuilessEffect.h"
-#include "../../UI/Effects/ReverbUI.h"
-
 ReverbEffect::ReverbEffect(SingletonRepo* repo) :
-        Effect			(repo, "ReverbEffect")
-    ,	phaseNoise		(0.1f)
-    ,	magnNoise		(0.1f)
-    ,	outBuffer		(2)
-    ,	kernel			(2)
-    ,	wetLevel		(0.5f)
-    ,	roomSize		(0.2f)
-    ,	highpass		(0.05f)
-    ,	perBlockDecay	(0.004f)
-    ,	rolloffFactor	(0.5f)
-    ,	feedbackFactor	(0.09f)
-    ,	blockSizeAction	(blockSize)
-    ,	kernelSizeAction(kernelSize)
-    ,	kernelFilterAction(filterAction)
-    ,	timeSinceLastFilterAction(0)
-    ,	timeSinceLastResizeAction(0)
-{
+        Effect                      (repo, "ReverbEffect")
+    ,   roomSize                    (0.2f)
+    ,   wetLevel                    (0.5f)
+    ,   highpass                    (0.05f)
+    ,   perBlockDecay               (0.004f)
+    ,   rolloffFactor               (0.5f)
+    ,   feedbackFactor              (0.09f)
+    ,   kernel                      (2)
+    ,   outBuffer                   (2)
+    ,   blockSizeAction             (blockSize)
+    ,   kernelSizeAction            (kernelSize)
+    ,   kernelFilterAction          (filterAction)
+    ,   timeSinceLastFilterAction   (0)
+    ,   timeSinceLastResizeAction   (0)
+    ,   phaseNoise                  (0.1f)
+    ,   magnNoise                   (0.1f)
+    ,   parameterState              (*this, "ReverbUI", { 0.5f, 0.2f, 1.0f, 0.05f, 0.4f }) {
     seed = Time::currentTimeMillis();
 
     memory.resize(256);
@@ -39,7 +36,7 @@ String numfill(int number) {
     return String(number) + (number < 1000 ? "\t\t" : "\t");
 }
 
-void ReverbEffect::processBuffer(AudioSampleBuffer &buffer) {
+void ReverbEffect::processBuffer(AudioSampleBuffer& buffer) {
     StereoBuffer input(buffer);
 
     if (outBuffer.left.empty()) {
@@ -51,35 +48,39 @@ void ReverbEffect::processBuffer(AudioSampleBuffer &buffer) {
     //		dout << "samp\tcume\tf.re\tf.wr\tp.re\tp.wr\t\n";
     //	}
 
-    int numSamples = buffer.getNumSamples();
+    const int numSamples = buffer.getNumSamples();
+    StereoBuffer output(buffer.getNumChannels());
 
-    ConvReverb *convolvers[] = {&leftConv, &rightConv};
+    ConvReverb* convolvers[] = { &leftConv, &rightConv };
 
     for (int i = 0; i < buffer.getNumChannels(); ++i) {
-        Buffer<float> out = outBuffer[i].withSize(numSamples);
-        convolvers[i]->process(input[i], out);
+        output[i] = outBuffer[i].withSize(numSamples);
+        convolvers[i]->process(input[i], output[i]);
     }
 
     if (buffer.getNumChannels() == 1) {
-        input.left.mul(1 - 0.25 * wetLevel).addProduct(outBuffer.left, wetLevel);
+        input.left.mul(static_cast<float>(1 - 0.25 * wetLevel)).addProduct(output.left, wetLevel);
     } else {
         Buffer<float> merge = mergeBuffer.withSize(numSamples);
         float level = 1 - 0.24f * wetLevel;
 
-        VecOps::mul(outBuffer.left, wetLevel * jmax(0.5f, width), merge);
-        merge.addProduct(outBuffer.right, wetLevel * jmin(0.5f, 1.f - width));
+        VecOps::mul(output.left, wetLevel * jmax(0.5f, width), merge);
+        merge.addProduct(output.right, wetLevel * jmin(0.5f, 1.f - width));
 
         input.left.mul(level).add(merge);
 
-        VecOps::mul(outBuffer.right, wetLevel * jmax(0.5f, width), merge);
-        merge.addProduct(outBuffer.left, wetLevel * jmin(0.5f, 1.f - width));
+        VecOps::mul(output.right, wetLevel * jmax(0.5f, width), merge);
+        merge.addProduct(output.left, wetLevel * jmin(0.5f, 1.f - width));
 
         input.right.mul(level).add(merge);
     }
 }
 
-bool ReverbEffect::doParamChange(int index, double value, bool doFutherUpdate)
-{
+bool ReverbEffect::doParamChange(int index, double value, bool doFurtherUpdate) {
+    return parameterState.setParameter(index, value, doFurtherUpdate).dspSignificant;
+}
+
+bool ReverbEffect::applyParameter(int index, double value, bool doFurtherUpdate) {
     juce::Reverb::Parameters parameters = model.getParameters();
 
     switch (index) {
@@ -123,7 +124,14 @@ bool ReverbEffect::doParamChange(int index, double value, bool doFutherUpdate)
 }
 
 bool ReverbEffect::isEnabled() const {
-    return ui->isEffectEnabled();
+    return parameterState.isEnabled();
+}
+
+void ReverbEffect::overrideRestoredParameter(int index, double& value, double productVersion) {
+    // Before 1.5 this slot stored the unrelated dry parameter.
+    if (index == Highpass && productVersion < 1.5) {
+        value = 0.05;
+    }
 }
 
 void ReverbEffect::setPendingAction(int action, int value) {

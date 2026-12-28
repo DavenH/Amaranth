@@ -4,18 +4,14 @@
 
 #include "JuceHeader.h"
 
-#include "ScalarSurfaceMaterial.h"
+#include "../Presentation/ScalarSurfacePresentation.h"
 
 namespace ScalarSurfaceUniforms {
 
 namespace gl = juce::gl;
 
-inline void setColour(unsigned int program, const char* name, juce::Colour colour) {
-    gl::glUniform3f(
-            gl::glGetUniformLocation(program, name),
-            colour.getFloatRed(),
-            colour.getFloatGreen(),
-            colour.getFloatBlue());
+inline void setColour(unsigned int program, const char* name, const std::array<float, 3>& colour) {
+    gl::glUniform3fv(gl::glGetUniformLocation(program, name), 1, colour.data());
 }
 
 inline void setFloat(unsigned int program, const char* name, float value) {
@@ -23,80 +19,43 @@ inline void setFloat(unsigned int program, const char* name, float value) {
 }
 
 inline void setPalette(unsigned int program, const ScalarSurfaceMaterial& material) {
-    setColour(program, "negativeAnchor", material.negativeAnchor);
-    setColour(program, "neutralAnchor", material.neutralAnchor);
-    setColour(program, "positiveAnchor", material.positiveAnchor);
-    setColour(program, "negativePearlTint", material.negativePearlTint);
-    setColour(program, "neutralPearlTint", material.neutralPearlTint);
-    setColour(program, "positivePearlTint", material.positivePearlTint);
-    setColour(program, "negativeEdgeTint", material.negativeEdgeTint);
-    setColour(program, "positiveEdgeTint", material.positiveEdgeTint);
-
-    std::array<float, 9> directionalDetailColours;
-    for (int index = 0; index < (int) material.directionalDetailColours.size(); ++index) {
-        const juce::Colour colour = material.directionalDetailColours[(size_t) index];
-        directionalDetailColours[(size_t) index * 3] = colour.getFloatRed();
-        directionalDetailColours[(size_t) index * 3 + 1] = colour.getFloatGreen();
-        directionalDetailColours[(size_t) index * 3 + 2] = colour.getFloatBlue();
-    }
+    const auto colours = ScalarSurfacePresentation::colourUniforms(material);
+    setColour(program, "negativeAnchor", colours.negativeAnchor);
+    setColour(program, "neutralAnchor", colours.neutralAnchor);
+    setColour(program, "positiveAnchor", colours.positiveAnchor);
+    setColour(program, "negativePearlTint", colours.negativePearlTint);
+    setColour(program, "neutralPearlTint", colours.neutralPearlTint);
+    setColour(program, "positivePearlTint", colours.positivePearlTint);
+    setColour(program, "negativeEdgeTint", colours.negativeEdgeTint);
+    setColour(program, "positiveEdgeTint", colours.positiveEdgeTint);
     gl::glUniform3fv(
             gl::glGetUniformLocation(program, "directionalDetailColours[0]"),
             (int) material.directionalDetailColours.size(),
-            directionalDetailColours.data());
-
-    std::array<float, ScalarSurfaceMaterial::signedPaletteStopCount * 3> palette;
-    for (int index = 0; index < ScalarSurfaceMaterial::signedPaletteStopCount; ++index) {
-        const juce::Colour colour = material.signedPaletteStops[(size_t) index];
-        palette[(size_t) index * 3] = colour.getFloatRed();
-        palette[(size_t) index * 3 + 1] = colour.getFloatGreen();
-        palette[(size_t) index * 3 + 2] = colour.getFloatBlue();
-    }
+            colours.directionalDetailColours.data());
     gl::glUniform3fv(
             gl::glGetUniformLocation(program, "signedPalette[0]"),
             ScalarSurfaceMaterial::signedPaletteStopCount,
-            palette.data());
+            colours.signedPalette.data());
     gl::glUniform1fv(
             gl::glGetUniformLocation(program, "signedPalettePositions[0]"),
             ScalarSurfaceMaterial::signedPaletteStopCount,
-            material.signedPalettePositions.data());
+            colours.signedPalettePositions.data());
 }
 
-inline void setSampling(
-        unsigned int program,
-        const ScalarSurfaceRenderData& data,
-        const ScalarSurfaceMaterial& material) {
-    gl::glUniform2f(
-            gl::glGetUniformLocation(program, "textureStep"),
-            1.f / (float) data.rows,
-            1.f / (float) data.columns);
-    gl::glUniform2f(
-            gl::glGetUniformLocation(program, "textureToDomainScale"),
-            (float) data.rows / (float) juce::jmax(1, data.rows - 1),
-            (float) data.columns / (float) juce::jmax(1, data.columns - 1));
-    const int rowRadius = material.detailBlurRadius(data.rows);
-    const int columnRadius = material.detailBlurRadius(data.columns);
-    gl::glUniform2f(
-            gl::glGetUniformLocation(program, "detailBoundaryStart"),
-            ((float) rowRadius + 0.5f) / (float) data.rows,
-            ((float) columnRadius + 0.5f) / (float) data.columns);
-    gl::glUniform2f(
-            gl::glGetUniformLocation(program, "detailBoundaryEnd"),
-            ((float) rowRadius + 2.5f) / (float) data.rows,
-            ((float) columnRadius + 2.5f) / (float) data.columns);
+inline void setSampling(unsigned int program, const ScalarSurfacePresentation::Sampling& sampling) {
+    gl::glUniform2fv(gl::glGetUniformLocation(program, "textureStep"), 1, sampling.textureStep.data());
+    gl::glUniform2fv(gl::glGetUniformLocation(program, "textureToDomainScale"), 1, sampling.textureToDomainScale.data());
+    gl::glUniform2fv(gl::glGetUniformLocation(program, "detailBoundaryStart"), 1, sampling.detailBoundaryStart.data());
+    gl::glUniform2fv(gl::glGetUniformLocation(program, "detailBoundaryEnd"), 1, sampling.detailBoundaryEnd.data());
 }
 
-inline void setLighting(
-        unsigned int program,
-        const ScalarSurfaceRenderData& data,
-        const ScalarSurfaceMaterial& material) {
+inline void setLighting(unsigned int program, const ScalarSurfaceMaterial& material, float aspect) {
     gl::glUniform3f(
             gl::glGetUniformLocation(program, "lightDirection"),
             material.lightX,
             material.lightY,
             material.lightZ);
-    const float aspect = !data.bounds.isEmpty()
-            ? data.bounds.getWidth() / data.bounds.getHeight()
-            : (float) juce::jmax(1, data.columns - 1) / (float) juce::jmax(1, data.rows - 1);
+
     setFloat(program, "surfaceAspectRatio", aspect);
     setFloat(program, "reliefScale", material.reliefScale);
     setFloat(program, "ambientStrength", material.ambientStrength);

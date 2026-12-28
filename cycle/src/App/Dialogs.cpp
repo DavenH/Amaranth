@@ -1,3 +1,5 @@
+#include <array>
+
 #include <UI/IConsole.h>
 
 #if PLUGIN_MODE && defined(JUCE_WINDOWS)
@@ -11,15 +13,22 @@
 #include <App/SingletonRepo.h>
 #include <Audio/AudioHub.h>
 #include <UI/Widgets/IconButton.h>
+#include <UI/Presentation/AboutPresentation.h>
+#include <UI/Presentation/FileMenuPresentation.h>
+#include <UI/Presentation/SettingsPresentation.h>
+#include <UI/Presentation/VisualSettingsPresentation.h>
 #include <Util/Util.h>
 #include <App/Doc/Document.h>
 #include <App/Doc/DocumentDetails.h>
 
+#include "CycleAudioDeviceOptions.h"
+#include "CycleVisualOptions.h"
 #include "Dialogs.h"
 #include "Directories.h"
 #include "FileManager.h"
 
-#include "../Audio/SynthAudioSource.h"
+#include "../Audio/Effects/IrModeller.h"
+
 #include "../UI/Dialogs/FileChooser.h"
 #include "../UI/Dialogs/PresetPage.h"
 #include "../UI/Dialogs/HelpDialog.h"
@@ -60,27 +69,31 @@ class CycleSettingsComponent :
     ,   public SingletonAccessor {
 public:
     explicit CycleSettingsComponent(SingletonRepo* repo) :
-            SingletonAccessor(repo, "CycleSettingsComponent")
-        ,   tabs(TabbedButtonBar::TabsAtTop) {
+            SingletonAccessor (repo, "CycleSettingsComponent")
+        ,   visualOptions     (*repo)
+        ,   tabs              (TabbedButtonBar::TabsAtTop) {
         setOpaque(true);
         addAndMakeVisible(tabs);
 
       #if ! PLUGIN_MODE
-        auto* audioSettingsComp = new AudioDeviceSelectorComponent(
-                *(getObj(AudioHub).getAudioDeviceManager()), 0, 0, 2, 2, true, false, true, false);
+        const auto audioFacts = CycleAudioDeviceOptions::standaloneSelectorFacts();
+        auto* audioSettingsComp = new AudioDeviceSelectorComponent(*(getObj(AudioHub).getAudioDeviceManager()),
+                audioFacts.minInputs, audioFacts.maxInputs, audioFacts.minOutputs, audioFacts.maxOutputs,
+                audioFacts.midiInputs, audioFacts.midiOutput, audioFacts.stereoPairs, audioFacts.hideAdvanced);
         tabs.addTab("Audio", Colour::greyLevel(0.08f), audioSettingsComp, true);
       #endif
 
+        const auto visualFacts = visualOptions.facts();
         visualPanel = new Component();
-        addSectionLabel(visualEditingLabel, "Editing", visualPanel);
-        addSettingButton(snapButton, "Snap to grid", getSetting(SnapMode) == 1);
-        addSettingButton(collisionButton, "Prevent line collisions", getSetting(CollisionDetection) == 1);
-        addSettingButton(realtimeUpdateButton, "Update graphics during drags", getSetting(UpdateGfxRealtime) == 1);
-        addSectionLabel(visualInputLabel, "Input and dialogs", visualPanel);
-        addSettingButton(selectWithRightButton, "Select with right click", getSetting(SelectWithRight) == 1);
-        addSettingButton(nativeDialogsButton, "Use native file dialogs", getSetting(NativeDialogs) == 1);
+        addSectionLabel(visualEditingLabel, VisualSettingsPresentation::editingTitle, visualPanel);
+        addSettingButton(snapButton, VisualSettingsPresentation::labels[0], visualFacts.snapMode == 1);
+        addSettingButton(collisionButton, VisualSettingsPresentation::labels[1], visualFacts.collisionDetection == 1);
+        addSettingButton(realtimeUpdateButton, VisualSettingsPresentation::labels[2], visualFacts.updateGfxRealtime == 1);
+        addSectionLabel(visualInputLabel, VisualSettingsPresentation::inputTitle, visualPanel);
+        addSettingButton(selectWithRightButton, VisualSettingsPresentation::labels[3], visualFacts.selectWithRight == 1);
+        addSettingButton(nativeDialogsButton, VisualSettingsPresentation::labels[4], visualFacts.nativeDialogs == 1);
         visualPanel->setSize(560, 280);
-        tabs.addTab("Visual", Colour::greyLevel(0.08f), visualPanel, true);
+        tabs.addTab(VisualSettingsPresentation::tabLabel, Colour::greyLevel(0.08f), visualPanel, true);
 
         pitchPanel = new Component();
         pitchAlgoLabel.setText("Tracking algorithm", dontSendNotification);
@@ -104,7 +117,7 @@ public:
         getObj(QualityDialog).updateSelections();
         tabs.addTab("Quality", Colour::greyLevel(0.08f), &getObj(QualityDialog), false);
 
-        setSize(620, 500);
+        setSize(SettingsPresentation::declaredWidth, SettingsPresentation::declaredHeight);
     }
 
     void resized() override {
@@ -128,15 +141,15 @@ public:
 
     void buttonClicked(Button* button) override {
         if (button == &snapButton) {
-            getSetting(SnapMode) = snapButton.getToggleState();
+            visualOptions.setSnapToGrid(snapButton.getToggleState());
         } else if (button == &collisionButton) {
-            getSetting(CollisionDetection) = collisionButton.getToggleState();
+            visualOptions.setPreventLineCollisions(collisionButton.getToggleState());
         } else if (button == &realtimeUpdateButton) {
-            getSetting(UpdateGfxRealtime) = realtimeUpdateButton.getToggleState();
+            visualOptions.setUpdateGraphicsDuringDrags(realtimeUpdateButton.getToggleState());
         } else if (button == &selectWithRightButton) {
-            getSetting(SelectWithRight) = selectWithRightButton.getToggleState();
+            visualOptions.setSelectWithRightClick(selectWithRightButton.getToggleState());
         } else if (button == &nativeDialogsButton) {
-            getSetting(NativeDialogs) = nativeDialogsButton.getToggleState();
+            visualOptions.setNativeFileDialogs(nativeDialogsButton.getToggleState());
         }
     }
 
@@ -194,23 +207,13 @@ private:
             return;
         }
 
-        Rectangle<int> r = visualPanel->getLocalBounds().reduced(24, 20);
-
-        visualEditingLabel.setBounds(r.removeFromTop(22));
-        r.removeFromTop(8);
-
-        for (auto* button : { &snapButton, &collisionButton, &realtimeUpdateButton }) {
-            button->setBounds(r.removeFromTop(32));
-            r.removeFromTop(6);
-        }
-
-        r.removeFromTop(14);
-        visualInputLabel.setBounds(r.removeFromTop(22));
-        r.removeFromTop(8);
-
-        for (auto* button : { &selectWithRightButton, &nativeDialogsButton }) {
-            button->setBounds(r.removeFromTop(32));
-            r.removeFromTop(6);
+        const auto frame = VisualSettingsPresentation::layout(visualPanel->getLocalBounds());
+        visualEditingLabel.setBounds(frame.editing);
+        visualInputLabel.setBounds(frame.input);
+        const std::array<ToggleButton*, 5> buttons { &snapButton, &collisionButton, &realtimeUpdateButton,
+                &selectWithRightButton, &nativeDialogsButton };
+        for (std::size_t index = 0; index < buttons.size(); ++index) {
+            buttons[index]->setBounds(frame.controls[index]);
         }
     }
 
@@ -229,6 +232,7 @@ private:
         pitchTipLabel.setBounds(r.removeFromTop(44));
     }
 
+    CycleVisualOptions visualOptions;
     TabbedComponent tabs;
     Component* visualPanel = nullptr;
     Component* pitchPanel = nullptr;
@@ -254,95 +258,77 @@ void Dialogs::init() {
     getSizeFromSetting(getSetting(WindowSize), width, height);
 }
 
-void Dialogs::showPresetSaveAsDialog() {
+void Dialogs::showPresetSaveAsDialog(std::function<void(bool)> completion) {
     String presetStr("*.");
     String ext = getStrConstant(DocumentExt);
 
     presetStr += ext;
 
-    DocumentDetails deets = getObj(Document).getDetails();
-    String originalAuthor = deets.getAuthor();
-    String presetAlias = getObj(Settings).getProperty("AuthorAlias", "Anonymous");
-
-    if (presetAlias != "Daven") {
-        if (originalAuthor.isEmpty() || originalAuthor.equalsIgnoreCase("Anonymous"))
-            deets.setAuthor(presetAlias);
-
-        else if (!originalAuthor.containsIgnoreCase(presetAlias))
-            deets.setAuthor(originalAuthor + ", " + presetAlias);
-
-        if (deets.getPack().equalsIgnoreCase("Factory")) {
-            deets.setPack("none");
-        }
+    const auto defaults = getObj(CyclePresetFileCommands).saveAsDefaults();
+    PostModalAction continuation = DoNothing;
+    if (!pendingModalActions.empty()) {
+        continuation = pendingModalActions.top();
+        pendingModalActions.pop();
     }
 
     String presetsStr("Presets");
     fileFilter = std::make_unique<WildcardFileFilter>(presetStr, String(), presetsStr);
-    String filename = getObj(Directories).getUserPresetDir() + deets.getName();
-    File absfile = File::getCurrentWorkingDirectory().getChildFile(filename);
-
     auto browser = std::make_unique<FileBrowserComponent>(
             FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles
                 | FileBrowserComponent::warnAboutOverwriting,
-            absfile, fileFilter.get(), nullptr);
+            defaults.initialFile, fileFilter.get(), nullptr);
 
     auto* dialogBox = new FileChooserDialog("Save Preset", String(), std::move(browser),
-                                            true, Colour::greyLevel(0.08f), deets);
+                                            true, Colour::greyLevel(0.08f), defaults.details);
 
-    dialogBox->showAsync([this, dialogBox, deets, ext](bool ok) mutable {
+    dialogBox->showAsync([this, dialogBox, defaults, continuation, completion = std::move(completion)](bool ok) mutable {
         if (!ok) {
-            handleNextPendingModalAction();
+            if (completion) {
+                completion(false);
+            }
             return;
         }
-
-        File currentFile = dialogBox->getSelectedFile();
-        String filename = currentFile.getFullPathName();
-
-        bool existsBefore = currentFile.existsAsFile();
-
-        if (!filename.endsWith(ext)) {
-            filename += String(".") + ext;
+        CyclePresetFileCommands::Request request {
+            dialogBox->getSelectedFile(), dialogBox->getAuthorBoxContent(),
+            dialogBox->getPackBoxContent(), dialogBox->getTagsBoxContent(), {} };
+        if (request.selectedFile.existsAsFile()) {
+            request.overwriteApproved = request.selectedFile;
         }
-
-        String author = dialogBox->getAuthorBoxContent();
-
-        if (author.isEmpty()) {
-            author = String("Anonymous");
-        }
-
-        if (filename.length() > 4) {
-            deets.setRevision(0);
-            deets.setName(currentFile.getFileNameWithoutExtension());
-            deets.setAuthor(author);
-            deets.setPack(dialogBox->getPackBoxContent());
-
-            getObj(FileManager).setCurrentPresetName(filename);
-
-            const String& tagsString = dialogBox->getTagsBoxContent()
-                .removeCharacters("\t. ")
-                .toLowerCase();
-
-            StringArray strings;
-            strings.addTokens(tagsString, ",", {});
-            strings.trim();
-
-            deets.setTags(strings);
-            deets.setDateMillis(Time::currentTimeMillis());
-            deets.setFilename(filename);
-
-            getObj(Document).getDetails() = deets;
-            getObj(Document).save(filename);
-
-            if (!existsBefore) {
-                getObj(PresetPage).addItem(deets);
-            }
-
-            watcher->reset();
-            watcher->update();
-        }
-
-        handleNextPendingModalAction();
+        completePresetSaveAs(defaults, std::move(request), continuation, std::move(completion));
     });
+}
+
+void Dialogs::completePresetSaveAs(CyclePresetFileCommands::SaveAsDefaults defaults,
+        CyclePresetFileCommands::Request request, PostModalAction continuation, std::function<void(bool)> completion) {
+    const auto result = getObj(CyclePresetFileCommands).saveAs(defaults, request);
+    if (result.status == CyclePresetFileCommands::Result::Status::NeedsOverwrite) {
+        request.overwriteApproved = result.file;
+        AlertWindow::showOkCancelBox(AlertWindow::WarningIcon, "Overwrite Preset",
+                "A preset named \"" + result.file.getFileName() + "\" already exists. Overwrite it?",
+                "Overwrite", "Cancel", mainPanel,
+                ModalCallbackFunction::create([this, defaults = std::move(defaults), request = std::move(request),
+                        continuation, completion = std::move(completion)](int accepted) mutable {
+                    if (accepted != 0) {
+                        completePresetSaveAs(std::move(defaults), std::move(request), continuation, std::move(completion));
+                    } else if (completion) {
+                        completion(false);
+                    }
+                }));
+        return;
+    }
+    if (result) {
+        if (result.newFile) {
+            getObj(PresetPage).addItem(getObj(Document).getDetails());
+        }
+        watcher->reset();
+        watcher->update();
+        performPostModalAction(continuation);
+    } else {
+        showCritical(result.error);
+    }
+    if (completion) {
+        completion(static_cast<bool>(result));
+    }
 }
 
 void Dialogs::showDeviceErrorApplicably() {
@@ -360,10 +346,16 @@ void Dialogs::showDeviceErrorApplicably() {
     }
 }
 
-void Dialogs::showOpenWaveDialog(PitchedSample* dstWav, const String &subDir,
+void Dialogs::showOpenWaveDialog(PitchedSample*, const String& subDir,
                                  int actionContext, PostModalAction postAction,
                                  bool forDirectory) {
-    WaveOpenData data(this, dstWav, actionContext, postAction);
+    showOpenWaveDialog(WaveSourceLoader {}, subDir, actionContext, postAction, forDirectory);
+}
+
+void Dialogs::showOpenWaveDialog(WaveSourceLoader loadSource, const String& subDir,
+                                 int actionContext, PostModalAction postAction,
+                                 bool forDirectory) {
+    WaveOpenData data(this, std::move(loadSource), actionContext, postAction);
     String filter("*.wav;*.aiff;*.aif;*.ogg;*.flac;*.mp3");
 
     String lastWaveDirectory = getObj(Directories).getLastWaveDirectory();
@@ -372,7 +364,7 @@ void Dialogs::showOpenWaveDialog(PitchedSample* dstWav, const String &subDir,
         lastWaveDirectory = getObj(PresetPage).getWavDirectory();
     }
 
-    const bool useNativeChooser = (getSetting(NativeDialogs) == 1 || forDirectory);
+    const bool useNativeChooser = CycleVisualOptions(*repo).useNativeChooser(forDirectory);
     nativeFileChooser = std::make_unique<FileChooser>("Open Audio File", lastWaveDirectory, filter, useNativeChooser);
 
     int openFlags = FileBrowserComponent::openMode;
@@ -404,7 +396,7 @@ void Dialogs::showOpenPresetDialog() {
         }
     }
 
-    const bool useNativeChooser = getSetting(NativeDialogs) == 1;
+    const bool useNativeChooser = CycleVisualOptions(*repo).useNativeChooser(false);
     nativeFileChooser = std::make_unique<FileChooser>("Open " + getStrConstant(ProductName) + " Preset",
                                         lastPresetDirectory, "*." + getStrConstant(DocumentExt), useNativeChooser);
 
@@ -431,7 +423,7 @@ void Dialogs::showSettingsDialog() {
     Component::SafePointer<Component> focusTarget(mainPanel.get());
 
     DialogWindow::LaunchOptions options;
-    options.dialogTitle = "Settings";
+    options.dialogTitle = SettingsPresentation::title;
     options.content.setOwned(settingsComp);
     options.componentToCentreAround = mainPanel;
     options.dialogBackgroundColour = Colour::greyLevel(0.08f);
@@ -489,7 +481,7 @@ void Dialogs::launchHelp() {
 void Dialogs::showAboutDialog() {
     auto* help = new HelpDialog(repo);
 
-    help->setSize(350, 300);
+    help->setSize(AboutPresentation::width, AboutPresentation::height);
     help->addToDesktop(ComponentPeer::windowIsTemporary);
     help->setAlwaysOnTop(true);
 
@@ -501,7 +493,7 @@ void Dialogs::showAboutDialog() {
 }
 
 String Dialogs::getPresetSaveAction() {
-    return getObj(FileManager).canSaveOverCurrentPreset() ? "Save" : "Save As...";
+    return FileMenuPresentation::saveAction(getObj(FileManager).canSaveOverCurrentPreset());
 }
 
 void Dialogs::promptForSaveModally(const std::function<void(bool)>& completionCallback) {
@@ -518,27 +510,37 @@ void Dialogs::promptForSaveModally(const std::function<void(bool)>& completionCa
 
     AlertWindow::showYesNoCancelBox(
         AlertWindow::QuestionIcon,
-        "Save Current Preset",
-        "Do you want to save your work?",
-        saveAction, "Don't Save", "Cancel",
+        FileMenuPresentation::saveTitle,
+        FileMenuPresentation::saveMessage,
+        saveAction, FileMenuPresentation::dontSaveLabel, FileMenuPresentation::cancelLabel,
         mainPanel,
-        ModalCallbackFunction::create(completionCallback));
+        ModalCallbackFunction::create([this, completionCallback](int choice) {
+            if (choice == DialogSave) {
+                if (getObj(FileManager).canSaveOverCurrentPreset()) {
+                    completionCallback(static_cast<bool>(getObj(FileManager).saveCurrentPreset()));
+                } else {
+                    showPresetSaveAsDialog(completionCallback);
+                }
+            } else {
+                completionCallback(choice == DialogDontSave);
+            }
+        }));
 }
 
 void Dialogs::promptForSaveApplicably(PostModalAction action) {
     pendingModalActions.push(action);
 
     if (watcher->getHaveEdited()) {
-        auto* window = new AlertWindow("Save Current Preset",
-                                       "Do you want to save your work?",
+        auto* window = new AlertWindow(FileMenuPresentation::saveTitle,
+                                       FileMenuPresentation::saveMessage,
                                        AlertWindow::QuestionIcon, mainPanel);
         window->setAlwaysOnTop(true);
 
         String saveAction(getPresetSaveAction());
 
         window->addButton(saveAction, DialogSave);
-        window->addButton("Don't Save", DialogDontSave);
-        window->addButton("Cancel", DialogCancel, KeyPress(KeyPress::escapeKey));
+        window->addButton(FileMenuPresentation::dontSaveLabel, DialogDontSave);
+        window->addButton(FileMenuPresentation::cancelLabel, DialogCancel, KeyPress(KeyPress::escapeKey));
 
         window->enterModalState(true, ModalCallbackFunction::create(saveCallback, repo.get()), true);
     } else {
@@ -614,28 +616,23 @@ void Dialogs::getSizeFromSetting(int sizeEnum, int &width, int &height) {
 }
 
 void Dialogs::saveCallback(int returnId, SingletonRepo* repo) {
-    bool operationCanceled = false;
-
-    switch (returnId) {
-        case DialogCancel:
-            operationCanceled = true;
-            break;
-
-        case DialogSave:
-            if (getObj(FileManager).canSaveOverCurrentPreset())
-                getObj(FileManager).saveCurrentPreset();
-            else
-                getObj(Dialogs).addPendingAction(ShowSavePresetDialog);
-
-            break;
-
-        case DialogDontSave:
-        default:
-            break;
-    }
-
-    if (!operationCanceled) {
-        getObj(Dialogs).handleNextPendingModalAction();
+    auto& dialogs = getObj(Dialogs);
+    if (returnId == DialogSave) {
+        const auto result = getObj(FileManager).saveCurrentPreset();
+        if (result.status == CyclePresetFileCommands::Result::Status::NeedsSaveAs) {
+            return;
+        }
+        if (result) {
+            dialogs.handleNextPendingModalAction();
+        } else if (!dialogs.pendingModalActions.empty()) {
+            dialogs.pendingModalActions.pop();
+        }
+    } else if (returnId == DialogCancel) {
+        if (!dialogs.pendingModalActions.empty()) {
+            dialogs.pendingModalActions.pop();
+        }
+    } else {
+        dialogs.handleNextPendingModalAction();
     }
 }
 
@@ -652,11 +649,16 @@ struct AsyncSaveasDialog : public CallbackMessage {
 };
 
 void Dialogs::handleNextPendingModalAction() {
-    if (pendingModalActions.empty())
+    if (pendingModalActions.empty()) {
         return;
+    }
 
     PostModalAction action = pendingModalActions.top();
     pendingModalActions.pop();
+    performPostModalAction(action);
+}
+
+void Dialogs::performPostModalAction(PostModalAction action) {
     switch (action) {
         case LoadPresetItem:
             getObj(PresetPage).loadPendingItem();
@@ -710,11 +712,10 @@ void Dialogs::openWaveCallback(int returnId, WaveOpenData data) {
             getObj(FileManager).openWave(currentFile, DialogSource);
         } else if (data.actionContext == DialogActions::LoadImpulse) {
 
-            bool succeeded = data.wrapper->load(filename) >= 0;
+            // Legacy tour data has no loader; it shares the same engine command as the IR buttons.
+            const int result = data.loadSource ? data.loadSource(filename) : getObj(IrModeller).loadWaveSource(filename);
 
-            if (succeeded) {
-                getObj(IrModellerUI).setWaveImpulsePath(filename);
-
+            if (result >= 0) {
                 if (data.postAction == LoadIRWave) {
                     getObj(IrModellerUI).loadWaveFile();
                 } else if (data.postAction == ModelIRWave) {
@@ -763,8 +764,7 @@ bool Dialogs::handleSaveAction(int menuResult) {
             return false;
 
         case DialogSave:
-            getObj(FileManager).saveCurrentPreset();
-            return true;
+            return static_cast<bool>(getObj(FileManager).saveCurrentPreset());
 
         case DialogDontSave:
             return true;

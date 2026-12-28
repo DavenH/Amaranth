@@ -81,7 +81,11 @@ public:
     AudioDeviceManager* getAudioDeviceManager();
 
     void releaseResources() override;
-    void initialiseAudioDevice(XmlElement*);
+    String initialiseAudioDevice(XmlElement*, bool startCallbacks = true);
+    String ensureConfiguredOutput(XmlElement* settings, bool startCallbacks = true);
+    bool hasOutputDevice() const;
+    bool isOutputRunning() const { return callbacksAttached && hasOutputDevice(); }
+    void discardPendingKeyboardEvents();
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate) override;
     void processBlock(AudioSampleBuffer& buffer, MidiBuffer& midiMessages) override;
 
@@ -102,6 +106,7 @@ public:
 protected:
     AudioDeviceManager& ensureAudioDeviceManager();
 
+    bool callbacksAttached {};
     int sampleRate, bufferSize;
 
     String               deviceError;

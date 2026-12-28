@@ -93,6 +93,14 @@ public:
         vertexLimits[Vertex::Phase] = Range<float>(0.f, 1.f);
     }
 
+    ~FlatCurvePanelBase() override {
+        invalidateMeshMembershipTarget();
+    }
+
+    MeshMembershipTarget captureMeshMembershipTarget() override {
+        return captureCurrentMeshMembershipTarget();
+    }
+
     Panel& hostedPanel() override {
         return *this;
     }
@@ -107,11 +115,8 @@ public:
         updateZoomBounds(true);
     }
     void clearInteractionState() override {
-        state.currentVertex = nullptr;
-        state.currentCube = nullptr;
-        state.selectedFrame.clear();
-        getSelected().clear();
-        resetFinalSelection();
+        invalidateMeshMembershipTarget();
+        clearSelectionState();
     }
     Vertex* selectedFlatVertexForModel() override {
         if (state.currentVertex != nullptr) {
@@ -121,7 +126,7 @@ public:
         return selected.empty() ? nullptr : selected.front();
     }
     void restoreFlatSelection(Vertex* vertex) override {
-        clearInteractionState();
+        clearSelectionState();
         if (vertex == nullptr) {
             return;
         }
@@ -180,10 +185,6 @@ public:
                 state.currentVertex->values[Vertex::Phase],
                 state.currentVertex->values[Vertex::Amp]));
     }
-    void setExtraElements(float x) override {
-        Interactor2D::setExtraElements(x);
-    }
-
     float getCurveProximityThreshold() const override {
         return 5.f;
     }
@@ -209,6 +210,7 @@ public:
     void refreshRasterizer() override {
         rasterizer.updateGeometry();
         rasterizer.updateWaveform();
+        meshAuxiliaryPrepared(&mesh);
         updateZoomBounds(false);
     }
     void performUpdate(UpdateType updateType) override {
@@ -338,6 +340,14 @@ protected:
     }
 
 private:
+    void clearSelectionState() {
+        state.currentVertex = nullptr;
+        state.currentCube = nullptr;
+        state.selectedFrame.clear();
+        getSelected().clear();
+        resetFinalSelection();
+    }
+
     void initialiseInteraction() {
         Interactor2D::init();
         interactionInitialised = true;

@@ -121,22 +121,10 @@ Interactor* SpectrumInter3D::getOppositeInteractor() {
     return &getObj(SpectrumInter2D);
 }
 
-void SpectrumInter3D::enterClientLock(bool audioThreadApplicable) {
-    if (audioThreadApplicable) {
-        getObj(SynthAudioSource).getLock().enter();
-    }
-
+void SpectrumInter3D::enterChooserRenderLock() {
     panel->getRenderLock().enter();
 }
 
-void SpectrumInter3D::meshSelectionFinished() {
-    getObj(SynthAudioSource).enablementChanged();
-}
-
-void SpectrumInter3D::exitClientLock(bool audioThreadApplicable) {
+void SpectrumInter3D::exitChooserRenderLock() {
     panel->getRenderLock().exit();
-
-    if (audioThreadApplicable) {
-        getObj(SynthAudioSource).getLock().exit();
-    }
 }

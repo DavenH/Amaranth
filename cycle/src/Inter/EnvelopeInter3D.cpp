@@ -25,12 +25,12 @@ void EnvelopeInter3D::init() {
     vertexProps.dimensionNames.set(Vertex::Time, {});
 }
 
-void EnvelopeInter3D::transferLineProperties(VertCube* from, VertCube* to1, VertCube* to2) {
-    getObj(EnvelopeInter2D).transferLineProperties(from, to1, to2);
-}
-
 Mesh* EnvelopeInter3D::getMesh() {
     return getObj(EnvelopeInter2D).getMesh();
+}
+
+MeshMembershipTarget EnvelopeInter3D::captureMeshMembershipTarget() {
+    return Interactor::captureMeshMembershipTarget(getObj(EnvelopeInter2D).layerType);
 }
 
 void EnvelopeInter3D::updateRastDims() {

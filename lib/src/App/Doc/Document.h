@@ -1,15 +1,39 @@
 #pragma once
 
+#include <cstdint>
+#include <memory>
 #include <vector>
+
 #include "DocumentDetails.h"
 #include "PresetMigrator.h"
+#include "PresetFileReader.h"
 #include "../SingletonAccessor.h"
 #include "../IValidator.h"
 #include "JuceHeader.h"
 
 class Document : public SingletonAccessor {
 public:
-    static const int headerSizeBytes = 1024;
+    static const int headerSizeBytes = PresetFileReader::headerSizeBytes;
+
+    struct FileContext {
+        std::uint64_t identity {};
+        File file;
+    };
+
+    struct SaveResult {
+        enum class Status { Prepared, Saved, Rejected, CreateFailed, WriteFailed, ReplaceFailed, Stale };
+        Status status { Status::Rejected };
+        String error;
+        File file;
+        explicit operator bool() const { return status == Status::Saved; }
+    };
+
+    struct StagedSave {
+        SaveResult result;
+        std::unique_ptr<TemporaryFile> temporary;
+        DocumentDetails details;
+        FileContext context;
+    };
 
     class Listener {
     public:
@@ -25,48 +49,35 @@ public:
 
     bool open(const String& filename);
     bool open(InputStream* stream);
+    // Consumes normalized input after caller-owned domain admission, not a rollback boundary.
+    bool applyDecoded(PresetFileReader::DecodedPreset&& decoded);
     bool saveHeaderValidated(DocumentDetails& updatedDetails);
 
     void save(const String& filename);
     void save(OutputStream* outStream);
+    StagedSave stageSave(const File& file, const DocumentDetails& proposedDetails);
+    SaveResult commitSave(StagedSave&& staged);
+    SaveResult saveToFile(const File& file, const DocumentDetails& proposedDetails);
+    const File& currentFile() const { return acceptedFile; }
+    FileContext captureFileContext() const { return { fileIdentity, acceptedFile }; }
+    bool isCurrentFileContext(const FileContext& context) const;
 
   #ifdef JUCE_DEBUG
     String getPresetString();
   #endif
 
     void addListener(Listener* listener)        { listeners.add(listener);      }
-    void registerSavable(Savable* toSave)       { savableItems.add(toSave);     }
+    void removeListener(Listener* listener)     { listeners.remove(listener);   }
+    void registerSavable(Savable* toSave);
+    // Replace a registration source without moving its ordered slot or export identity.
+    void bindSection(Savable& slot, Savable& source, const Identifier& key, const String& exportName);
+    void unbindSection(Savable& slot);
     void setValidator(IValidator* validator)    { this->validator = validator;  }
     var exportSavableJSON(const String& savableName) const;
     var exportPresetJSON();
 
     static bool readHeader(InputStream* stream, DocumentDetails& deets, int magicValue) {
-        if (stream == nullptr)
-            return false;
-
-        int code = stream->readInt();
-
-        if (code == magicValue) {
-            int deetsSize = stream->readInt();
-            jassert(deetsSize > 0 && deetsSize <= headerSizeBytes - 8);
-
-            String detailsString(stream->readString());
-            XmlDocument deetsDoc(detailsString);
-            std::unique_ptr deetsElem(deetsDoc.getDocumentElement());
-
-            jassert(deetsDoc.getLastParseError().isEmpty());
-            jassert(deetsElem != nullptr);
-
-            if(deetsElem == nullptr)
-                return false;
-
-            stream->setPosition(headerSizeBytes);
-
-            deets.readXML(deetsElem.get());
-            return true;
-        }
-
-        return false;
+        return PresetFileReader::readHeader(stream, deets, magicValue);
     }
 
     static bool saveHeader(OutputStream* stream,
@@ -74,6 +85,9 @@ public:
                            int magicValue,
                            bool preserveRevision = false,
                            bool preserveDate = false) {
+        if (stream == nullptr) {
+            return false;
+        }
         const String& filename = updatedDetails.getFilename();
 
         File file(filename);
@@ -84,9 +98,11 @@ public:
             }
 
             std::unique_ptr<InputStream> in(file.createInputStream());
-
+            if (in == nullptr) {
+                return false;
+            }
             int firstByte = in->readInt();
-            if(firstByte != magicValue) {
+            if (firstByte != magicValue) {
                 return false;
             }
         }
@@ -99,20 +115,13 @@ public:
 
         String detailsString = detailsElem->toString();
         int deetsSize = detailsString.getNumBytesAsUTF8() + 1;
-
-        bool didSet = stream->setPosition(0);
-        jassert(didSet);
-
-        stream->writeInt(magicValue);
-        stream->writeInt(deetsSize);
-        stream->writeString(detailsString);
-
-        int remainder = jmax(0, headerSizeBytes - 8 - deetsSize);
-
-        stream->writeRepeatedByte(0, remainder);
-        jassert(stream->getPosition() == headerSizeBytes);
-
-        return true;
+        if (deetsSize > headerSizeBytes - 8 || !stream->setPosition(0)
+                || !stream->writeInt(magicValue) || !stream->writeInt(deetsSize)
+                || !stream->writeString(detailsString)) {
+            return false;
+        }
+        return stream->writeRepeatedByte(0, headerSizeBytes - 8 - deetsSize)
+                && stream->getPosition() == headerSizeBytes;
     }
 
     DocumentDetails& getDetails()       { return details; }
@@ -121,17 +130,34 @@ public:
     double getVersionValue()            { return details.getProductVersion(); }
 
 protected:
+    struct Section {
+        Savable* slot;
+        Savable* source;
+        Identifier key;
+        String exportName;
+    };
+
     static Identifier getJsonSectionKey(Savable* savableItem);
-    static var createJsonRoot(DocumentDetails& details, const Array<Savable*>& savableItems);
+    static Section defaultSection(Savable* source);
+    static var createJsonRoot(DocumentDetails& details, const Array<Section>& sections);
     static var readPresetJSON(InputStream* stream, DocumentDetails& details, int magicValue);
+    void applyReaderDetails(DocumentDetails& readerDetails);
     bool applyJsonRoot(const var& root);
+    bool applyInput(const var& root, DocumentDetails& readerDetails, const File& sourceFile);
+    bool open(InputStream* stream, const File& sourceFile);
+    bool writeChecked(OutputStream& stream, DocumentDetails& proposedDetails);
     bool validate();
 
     DocumentDetails details;
     ListenerList<Listener> listeners;
 
     IValidator* validator;
-    Array<Savable*> savableItems;
+    Array<Section> savableItems;
+    Array<Section> sectionBindings;
+    File acceptedFile;
+    std::uint64_t fileIdentity { 1 };
+    int loadingDepth {};
 
+    JUCE_DECLARE_WEAK_REFERENCEABLE(Document)
     JUCE_LEAK_DETECTOR(Document);
 };

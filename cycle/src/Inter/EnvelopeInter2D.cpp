@@ -1,6 +1,7 @@
 #include <Algo/AutoModeller.h>
 #include <Algo/Pitch/PitchTracker.h>
 #include <App/EditWatcher.h>
+#include <App/EnvelopeMeshCommands.h>
 #include <App/MeshLibrary.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
@@ -12,14 +13,21 @@
 #include <Curve/Mesh/EnvelopeMesh.h>
 #include <Curve/Rasterization/Rasterizer/EnvRasterizer.h>
 #include <Curve/Mesh/Intercept.h>
+#include <Curve/Mesh/VertexValueBatch.h>
+#include <Inter/EnvelopeMarkerEditing.h>
+#include <Inter/EnvelopePointConstraints.h>
+#include <Inter/UndoableMeshProcess.h>
 #include <UI/Panels/ZoomPanel.h>
+#include <UI/Presentation/UndoHistoryPresentation.h>
 #include <UI/Widgets/IconButton.h>
+#include <Util/ScopedBooleanSwitcher.h>
 
 #include "EnvelopeInter2D.h"
+#include "EnvelopePointerInteraction.h"
 #include "../App/CycleTour.h"
 #include "../App/FileManager.h"
 #include "../App/Initializer.h"
-#include "../App/MeshDefaults.h"
+
 #include "../Audio/SynthAudioSource.h"
 #include "../Inter/WaveformInter3D.h"
 #include "../CycleDefs.h"
@@ -31,6 +39,7 @@
 #include "../UI/VertexPanels/Spectrum3D.h"
 #include "../UI/VertexPanels/Waveform2D.h"
 #include "../UI/VertexPanels/Waveform3D.h"
+#include "../UI/Presentation/EnvelopeControlsPresentation.h"
 
 namespace {
 MeshLibrary::EnvProps* getRequiredEnvProps(SingletonRepo* repo, int envEnum, const char* context) {
@@ -49,11 +58,19 @@ EnvelopeInter2D::EnvelopeInter2D(SingletonRepo* repo) :
 		Interactor2D		(repo, "EnvelopeInter2D", Dimensions(Vertex::Phase, Vertex::Amp, Vertex::Red, Vertex::Blue))
 	,	SingletonAccessor	(repo, "EnvelopeInter2D")
 	,	LayerSelectionClient(repo)
+    ,   graphicSource(*repo)
+    ,   envelopeEditor(*repo)
 
 	,	layerSelector(repo, this)
 	,	addRemover(			  this, repo, "Scratch Channel")
-	,	loopIcon(		4, 3, this, repo, "Toggle selected vertex as loop start", String(), "Toggle vertex as loop start (select one, at least 2 behind sustain)")
-	,	sustainIcon(	5, 3, this, repo, "Toggle selected vertex as sustain", 	 String(), "Toggle vertex as sustain (select exactly one)")
+    ,   loopIcon            (EnvelopeControlsPresentation::action(EnvelopeControlsPresentation::Action::Loop).iconCell.x,
+                             EnvelopeControlsPresentation::action(EnvelopeControlsPresentation::Action::Loop).iconCell.y,
+                             this, repo, "Toggle selected vertex as loop start", String(),
+                             EnvelopeControlsPresentation::action(EnvelopeControlsPresentation::Action::Loop).hint)
+    ,   sustainIcon         (EnvelopeControlsPresentation::action(EnvelopeControlsPresentation::Action::Sustain).iconCell.x,
+                             EnvelopeControlsPresentation::action(EnvelopeControlsPresentation::Action::Sustain).iconCell.y,
+                             this, repo, "Toggle selected vertex as sustain", String(),
+                             EnvelopeControlsPresentation::action(EnvelopeControlsPresentation::Action::Sustain).hint)
 	,	enableButton(	5, 5, this, repo, "Enable envelope")
 
 	,	contractIcon(   6, 0, this, repo, "Contract to range")
@@ -79,15 +96,12 @@ EnvelopeInter2D::EnvelopeInter2D(SingletonRepo* repo) :
 	scratchIcon	 .setMouseScrollApplicable(true);
 	wavePitchIcon.setMouseScrollApplicable(true);
 
-	vertexProps.ampVsPhaseApplicable = false;
-	vertexProps.sliderApplicable[Vertex::Time] = false;
-	enableButton.setHighlit(false);
+    vertexProps = VertexPropertySpec::envelope();
+    enableButton.setHighlit(false);
+}
 
-	vertexProps.ampVsPhaseApplicable = true;
-
-	vertexProps.dimensionNames.set(Vertex::Phase, "Time");
-	vertexProps.dimensionNames.set(Vertex::Time, String());
-	vertexProps.isEnvelope = true;
+EnvelopeInter2D::~EnvelopeInter2D() {
+    masterReference.clear();
 }
 
 void EnvelopeInter2D::init() {
@@ -104,28 +118,10 @@ void EnvelopeInter2D::init() {
 
     vertexLimits[Vertex::Phase].setEnd(MathConstants<float>::sqrt2); //envPanel->zoom.wLimit;
 
-    // Startup reaches here before Envelope2D has finished wiring its panel UI,
-    // so only seed the current rasterizer/mesh state. The full switchedEnvelope
-    // path also drives zoom/repaint and selector widgets, which is too early.
-    layerType = getSetting(CurrentEnvGroup);
-    if (layerType == LayerGroups::GroupWavePitch) {
-        auto* rast = &getObj(EnvWavePitchRast);
-        rast->setDims(dims);
-        setRasterizer(rast);
-    } else {
-        auto* rast = getRast(layerType);
-        rast->setDims(dims);
-        setRasterizer(rast);
-    }
-
-    // TODO re-evaluate post mesh listener cleanup
-    // if (layerType == LayerGroups::GroupWavePitch) {
-    //     if (PitchedSample* current = getObj(Multisample).getCurrentSample()) {
-    //         rasterizer->setMesh(current->mesh.get());
-    //     }
-    // } else if (EnvRasterizer* envRast = getEnvRasterizer()) {
-    //     envRast->setMesh(getObj(MeshLibrary).getCurrentEnvMesh(layerType));
-    // }
+    // Startup precedes panel wiring. Configure only; mesh binding and the
+    // switchedEnvelope UI work remain at their existing lifecycle boundaries.
+    layerType = graphicSource.currentGroup();
+    setRasterizer(graphicSource.configureCurrent());
 }
 
 void EnvelopeInter2D::doExtraMouseUp() {
@@ -150,109 +146,28 @@ void EnvelopeInter2D::doExtraMouseUp() {
         return;
     }
 
-    bool isSingleVertex = selected.size() == 1;
-    bool selectedVertIsLoop = false;
-    bool selectedVertIsSustain = false;
-    bool isLoopApplicable = false;
-
-    // make sure the indices are current
+    // RT-off retains its original local intercept/index preparation.
     if (!getSetting(UpdateGfxRealtime)) {
         rast->calcIntercepts();
         rast->evaluateLoopSustainIndices();
     }
-
-    if (isSingleVertex) {
-        Vertex* vert = selected.front();
-        auto snapshot = rasterizerSnapshot();
-        const vector<Intercept>& icpts = snapshot.intercepts();
-
-        if (!icpts.empty()) {
-            int icptIndex = -1;
-            int sustIdx, loopIdx;
-            rast->getIndices(loopIdx, sustIdx);
-
-            for (int i = 0; i < (int) icpts.size(); ++i) {
-                if (vert->isOwnedBy(icpts[i].cube))
-                    icptIndex = i;
-            }
-
-            if (icptIndex >= 0 && icptIndex <= sustIdx - EnvRasterizer::loopMinSizeIcpts)
-                isLoopApplicable = true;
-
-            if (sustIdx >= 0 && loopIdx >= 0 && icptIndex >= 0 && sustIdx - loopIdx < EnvRasterizer::loopMinSizeIcpts) {
-                envMesh->loopCubes.erase(icpts[icptIndex].cube);
-                rast->evaluateLoopSustainIndices();
-
-                envPanel->repaint();
-                loopIdx = -1;
-            }
-
-            selectedVertIsLoop = icptIndex == loopIdx && icptIndex >= 0;
-            selectedVertIsSustain = icptIndex == sustIdx && icptIndex >= 0;
-        }
+    const auto snapshot = rasterizerSnapshot();
+    Rasterization::EnvelopeMarkerResult effective;
+    rast->getIndices(effective.loopIndex, effective.sustainIndex);
+    const auto markers = EnvelopeMarkerEditing::inspectAndRepairSelection(
+            *envMesh, snapshot.intercepts(), selected, effective, EnvRasterizer::loopMinSizeIcpts);
+    if (markers.reevaluateRequested) {
+        rast->evaluateLoopSustainIndices();
+        envPanel->repaint();
     }
-
-    loopIcon.setApplicable(isLoopApplicable);
-    loopIcon.setHighlit(selectedVertIsLoop);
-    sustainIcon.setHighlit(selectedVertIsSustain);
+    loopIcon.setApplicable(markers.loopApplicable);
+    loopIcon.setHighlit(markers.loopSelected);
+    sustainIcon.setHighlit(markers.sustainSelected);
 
     if (getSetting(CurrentEnvGroup) == LayerGroups::GroupWavePitch && getSetting(WaveLoaded)) {
         if (PitchedSample* sample = getObj(Multisample).getCurrentSample()) {
             getObj(FileManager).saveWavePitchEnvelope(sample);
         }
-    }
-}
-
-void EnvelopeInter2D::setCurrentMesh(EnvelopeMesh* mesh) {
-    if (mesh == nullptr) {
-        return;
-    }
-
-    bool enabled = enableButton.isHighlit();
-    if (EnvRasterizer* envRast = getEnvRasterizer()) {
-        resetState();
-
-        MeshLibrary::Layer &layer = getObj(MeshLibrary).getCurrentLayer(layerType);
-        layer.mesh = mesh;
-
-        getObj(EditWatcher).setHaveEditedWithoutUndo(true);
-        envRast->setMesh(mesh);
-
-        clearSelectedAndCurrent();
-        updateHighlights();
-
-        // do not lock the synth audio source CS.
-        // It's already locked by the mesh selector calling this function
-        getObj(SynthAudioSource).setEnvelopeMeshes(true);
-
-        if (isCurrentMeshActive()) {
-            triggerRefreshUpdate();
-        } else {
-            updateDspSync();
-            performUpdate(Update);
-        }
-    }
-}
-
-void EnvelopeInter2D::previewMesh(EnvelopeMesh* mesh) {
-    ScopedLock sl(panel->getRenderLock());
-
-    if (EnvRasterizer* envRast = getEnvRasterizer()) {
-        envRast->setMesh(mesh);
-        envRast->performUpdate(Update);
-
-        performUpdate(Update);
-    }
-}
-
-void EnvelopeInter2D::previewMeshEnded(EnvelopeMesh* originalMesh) {
-    ScopedLock sl(panel->getRenderLock());
-
-    if (EnvRasterizer* envRast = getEnvRasterizer()) {
-        envRast->setMesh(originalMesh);
-        envRast->performUpdate(Update);
-
-        performUpdate(Update);
     }
 }
 
@@ -267,134 +182,50 @@ EnvelopeMesh* EnvelopeInter2D::getCurrentMesh() {
 }
 
 void EnvelopeInter2D::showCoordinates() {
-    int envEnum = getSetting(CurrentEnvGroup);
-    MeshLibrary::EnvProps* props = getObj(MeshLibrary).getCurrentEnvProps(envEnum);
-
+    const int group = getSetting(CurrentEnvGroup);
+    const auto* props = getObj(MeshLibrary).getCurrentEnvProps(group);
     if (props == nullptr) {
         DBG("ShowCoordinates: Env props are null");
         return;
     }
-    int beats = 4;
-    float length = getObj(OscControlPanel).getLengthInSeconds();
-    float tempoScale = getObj(SynthAudioSource).getTempoScale();
-
+    EnvelopePointerInteraction::Readout input;
+    input.group = group;
+    input.worldX = state.currentMouse.x;
+    input.tempoSync = props->tempoSync;
+    input.effectiveScale = props->getEffectiveScale();
+    input.voiceLengthSeconds = getObj(SynthAudioSource).getVoiceLengthSeconds();
   #if PLUGIN_MODE
-    AudioPlayHead::CurrentPositionInfo info = getObj(PluginProcessor).getCurrentPosition();
-    beats = info.timeSigNumerator;
+    input.beats = getObj(PluginProcessor).getCurrentPosition().timeSigNumerator;
   #endif
-
-    if (props->tempoSync) {
-        length = beats * props->getEffectiveScale();
+    if (group == LayerGroups::GroupPitch) {
+        input.midiKey = getObj(MorphPanel).getCurrentMidiKey();
     }
-
-    float time = length * state.currentMouse.x;
-    bool sampleable = isRasterizerSampleableAt(state.currentMouse.x);
-    float envY = sampleable ? sampleRasterizerAt(state.currentMouse.x) : 0;
-
-    String yString;
-
-    switch (envEnum) {
-        case LayerGroups::GroupVolume:
-            yString = Util::getDecibelString(envY);
-            break;
-
-        case LayerGroups::GroupPitch: {
-            if (envY == 0 || envY == 1) {
-                yString = "undefined";
-            } else {
-                double envSemis = NumberUtils::unitPitchToSemis(envY);
-                int currentKey = getObj(MorphPanel).getCurrentMidiKey();
-                double fineTune = NumberUtils::noteToFrequency(currentKey, envSemis * 100);
-
-                yString =
-                        (envSemis > 0 ? "+" : "") + String(envSemis, 2) + " semitones (" + String(fineTune, 3) + "Hz)";
-            }
-
-            break;
+    if (group == LayerGroups::GroupWavePitch) {
+        if (const auto* sample = getObj(Multisample).getCurrentSample()) {
+            input.sampleFundamental = sample->fundNote;
         }
-
-        case LayerGroups::GroupWavePitch: {
-            if (envY == 0 || envY == 1) {
-                yString = "undefined";
-            } else {
-                if (PitchedSample* sample = getObj(Multisample).getCurrentSample()) {
-                    double envSemis = NumberUtils::unitPitchToSemis(envY);
-                    float key = sample->fundNote;
-                    float value = NumberUtils::noteToFrequency(key, envSemis * 100);
-                    float period = getObj(AudioHub).getSampleRate() / value;
-
-                    yString = String(value, 3) + "Hz, " + String(period, 1) + " smp";
-                }
-            }
-
-            break;
-        }
-
-        case LayerGroups::GroupScratch: {
-            yString = String(envY * length, 4) + "s";
-
-            break;
-        }
-
-        default:
-            break;
+        input.sampleRate = getObj(AudioHub).getSampleRate();
     }
-
-    String xString = props->tempoSync ? String(time, 2) + " beats, " : String(time, 4) + "s, ";
-    String message = xString + yString;
-
-    if (state.currentMouse.x > 1) {
-        message += " (release region)";
-    }
-
-    showConsoleMsg(message);
+    const auto sampler = rasterizer != nullptr ? rasterizer->sampler() : Rasterization::SamplerView {};
+    showConsoleMsg(EnvelopePointerInteraction::coordinates(sampler, input));
 }
 
-// movingStart, as opposed to moving the sustain vertex which also wants synchronization
-bool EnvelopeInter2D::synchronizeEnvPoints(Vertex* vertex, bool vertexIsLoopVert) {
-    bool didAnything = false;
-
-    if (EnvRasterizer* rast = getEnvRasterizer()) {
-        auto snapshot = rast->snapshotView();
-        const vector <Intercept> &icpts = snapshot.intercepts();
-
-        int loopIdx, sustIdx;
-        rast->getIndices(loopIdx, sustIdx);
-
-        VertCube* sustainCube = sustIdx >= 0 ? icpts[sustIdx].cube : nullptr;
-        VertCube* loopCube = loopIdx >= 0 ? icpts[loopIdx].cube : nullptr;
-
-        int numLoopPoints = sustIdx - loopIdx;
-
-        if (sustainCube != nullptr && loopCube != nullptr) {
-            VertCube* toMove = vertexIsLoopVert ? sustainCube : loopCube;
-            VertCube* toCopyFrom = vertexIsLoopVert ? loopCube : sustainCube;
-
-            for (int i = 0; i < VertCube::numVerts; ++i) {
-                toMove->getVertex(i)->values[Vertex::Amp] = toCopyFrom->getVertex(i)->values[Vertex::Amp];
-
-                // if a component guide curve is set, the sharpness is treated as its gain
-                // plus, guide curves aren't smooth so disconts don't matter
-                if (toMove->getCompGuideCurve() < 0) {
-                    toMove->getVertex(i)->setMaxSharpness();
-                }
-
-                if (toCopyFrom->getCompGuideCurve() < 0) {
-                    toCopyFrom->getVertex(i)->setMaxSharpness();
-                }
-            }
-
-            didAnything = true;
-        } else if (sustainCube != nullptr && sustainCube->guideCurveAt(Vertex::Time) < 0) {
-            for (int i = 0; i < VertCube::numVerts; ++i) {
-                sustainCube->getVertex(i)->setMaxSharpness();
-            }
+bool EnvelopeInter2D::synchronizeEnvPoints(bool vertexIsLoopVert) {
+    if (auto* rast = getEnvRasterizer()) {
+        const auto snapshot = rast->snapshotView();
+        Rasterization::EnvelopeMarkerResult effective;
+        rast->getIndices(effective.loopIndex, effective.sustainIndex);
+        VertexValueBatch applied;
+        const auto result = EnvelopeMarkerEditing::synchronize(
+                snapshot.intercepts(), effective, vertexIsLoopVert,
+                vertexTransformUndoer.isPending() ? &applied : nullptr);
+        if (!applied.writes.empty() && !adoptCoordinateWrites(applied)) {
+            return false;
         }
+        return result.legacyChanged;
     }
-
-    return didAnything;
+    return false;
 }
-
 
 void EnvelopeInter2D::buttonClicked(Button* button) {
     progressMark
@@ -415,213 +246,57 @@ void EnvelopeInter2D::buttonClicked(Button* button) {
             envPanel->getZoomPanel()->panelZoomChanged(false);
             envPanel->repaint();
         }
-    } else if (button == &addRemover.add || button == &addRemover.remove) {
-        jassert(layerType == LayerGroups::GroupScratch);
-
-        bool forceUpdate = false;
-        bool globalUpdate = false;
-
+    } else if (button == &addRemover.add || button == &addRemover.remove || button == &enableButton) {
+        EnvelopeEditorState::Result result;
         {
-            ScopedLock lock(getObj(SynthAudioSource).getLock());
-
-            if (button == &addRemover.add) {
-                getObj(MeshLibrary).addLayer(layerType);
-                MeshLibrary::LayerGroup& group = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupScratch);
-                MeshDefaults::initialiseIfNeeded(repo, LayerGroups::GroupScratch, group.layers.back().mesh);
-            } else if (button == &addRemover.remove) {
-                MeshLibrary::LayerGroup &group = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupScratch);
-                bool isLast = group.size() == 1;
-
-                // also adjusts current layer
-                getObj(MeshLibrary).removeLayerKeepingOne(LayerGroups::GroupScratch, group.current);
-
-//				int layerIdx = getSetting(CurrentScratchLayer);
-//				envPanel->removeScratchProps(layerIdx);
-
-                if (!isLast) {
-                    getObj(ModMatrixPanel).layerRemoved(LayerGroups::GroupScratch, group.current);
-                }
-
-                forceUpdate = true;
-                globalUpdate |= group.current == 0;
+            const ScopedLock command(getObj(SynthAudioSource).getLock());
+            if (button == &enableButton) {
+                result = envelopeEditor.toggleEnabled();
+            } else if (button == &addRemover.add) {
+                result = envelopeEditor.addLayer();
+            } else {
+                result = envelopeEditor.removeLayer();
             }
-
-            getObj(SynthAudioSource).setEnvelopeMeshes(false);
-
-            globalUpdate |= getObj(Spectrum3D).validateScratchChannels();
-            globalUpdate |= getObj(Waveform3D).validateScratchChannels();
         }
-
-        layerSelector.refresh(forceUpdate);
-        getObj(MeshLibrary).layerChanged(LayerGroups::GroupScratch, -1);
-
-        globalUpdate ? doUpdate(SourceMorph) : doUpdate(SourceScratch);
+        finishEnvelopeCommand(result);
     } else if (button == &configIcon) {
-        int envEnum = getSetting(CurrentEnvGroup);
-
-        MeshLibrary::EnvProps* props = getObj(MeshLibrary).getCurrentEnvProps(envEnum);
-
-        bool isPlugin = true; //formatSplit(false, true);
-
-        PopupMenu menu;
-
-        if (envEnum != LayerGroups::GroupVolume) {
-            menu.addItem(CfgDynamic, "Dynamic while live", true, props->dynamic);
-        } else {
-            menu.addItem(CfgLogarithmic, "Logarithmic", true, props->logarithmic);
-        }
-
-        if (envEnum == LayerGroups::GroupScratch) {
-            menu.addItem(CfgGlobal, "Globally triggered", envEnum == LayerGroups::GroupScratch, props->global);
-        }
-
-        if (isPlugin) {
-            menu.addItem(CfgSyncTempo, "Sync to host tempo", isPlugin, props->tempoSync);
-        }
-
-        PopupMenu scaleMenu;
-        scaleMenu.addItem(CfgScale1_16x, "1/16x", true, props->scale == -16);
-        scaleMenu.addItem(CfgScale1_4x, "1/4x", true, props->scale == -4);
-        scaleMenu.addItem(CfgScale1_2x, "1/2x", true, props->scale == -2);
-        scaleMenu.addItem(CfgScale1x, "1x", true, props->scale == 1);
-        scaleMenu.addItem(CfgScale2x, "2x", true, props->scale == 2);
-        scaleMenu.addItem(CfgScale4x, "4x", true, props->scale == 4);
-        scaleMenu.addItem(CfgScale16x, "16x", true, props->scale == 16);
-
-        menu.addSubMenu("Duration scale", scaleMenu, true);
-
-        auto options = PopupMenu::Options()
-            .withTargetScreenArea(configIcon.getScreenBounds())
-            .withItemThatMustBeVisible(0)
-            .withMinimumNumColumns(1)
-            .withMinimumWidth(100)
-            .withStandardItemHeight(22);
-
-        menu.showMenuAsync(options, [this, props](int result) {
-            chooseConfigScale(result, props);
-        });
-    } else if (button == &enableButton) {
-        if (getEnvRasterizer()) {
-            int envEnum = getSetting(CurrentEnvGroup);
-            MeshLibrary::EnvProps* envProps = getObj(MeshLibrary).getCurrentEnvProps(envEnum);
-
-            bool isNowEnabled = !envProps->active;
-
-            enableButton.setHighlit(isNowEnabled);
-            envProps->active = isNowEnabled;
-
-            switch (envEnum) {
-                case LayerGroups::GroupVolume:
-                    volumeIcon.setPowered(isNowEnabled);
-                    break;
-                case LayerGroups::GroupPitch:
-                    pitchIcon.setPowered(isNowEnabled);
-                    break;
-                case LayerGroups::GroupScratch: {
-                    int scratchChan = getObj(MeshLibrary).getCurrentIndex(LayerGroups::GroupScratch);
-                    scratchIcon.setPowered(isNowEnabled);
-
-                    MeshLibrary::Properties* currTimeProps = getObj(MeshLibrary).getCurrentProps(
-                            LayerGroups::GroupTime);
-                    MeshLibrary::Properties* currFreqProps = getObj(MeshLibrary).getCurrentProps(
-                            LayerGroups::GroupSpect);
-
-                    if (currTimeProps != nullptr && currTimeProps->scratchChan == scratchChan) {
-                        getObj(Waveform3D).setSpeedApplicable(isNowEnabled);
-                    }
-
-                    if (currFreqProps != nullptr && currFreqProps->scratchChan == scratchChan) {
-                        getObj(Spectrum3D).setSpeedApplicable(isNowEnabled);
-                    }
-
-                    break;
-                }
-                default:
-                    break;
-            }
-
-            // don't use 'postupdatemessage' because it checks if mesh is active
-            // so won't remove the effect of the envelope when disabled
-
-            triggerRefreshUpdate();
-        }
+        showConfigurationMenu();
     } else if (button == &loopIcon || button == &sustainIcon) {
         toggleEnvelopePoint(button);
     }
 }
 
 void EnvelopeInter2D::toggleEnvelopePoint(Button* button) {
-    bool isLoop = button == &loopIcon;
-
-    vector < Vertex * > &selected = getSelected();
-
-    if (selected.size() != 1) {
-        showConsoleMsg("Select a single vertex");
-    } else {
-        EnvelopeMesh* currentMesh = getCurrentMesh();
-
-        if (currentMesh == nullptr) {
+    using Marker = EnvelopeMarkerEditing::Marker;
+    using Rejection = EnvelopeMarkerEditing::Rejection;
+    const auto marker = button == &loopIcon ? Marker::Loop : Marker::Sustain;
+    const auto snapshot = rasterizerSnapshot();
+    const auto result = EnvelopeMarkerEditing::toggleMembership(
+            getCurrentMesh(), snapshot.intercepts(), getSelected(), marker, getSetting(DrawWave));
+    switch (result.rejection) {
+        case Rejection::SingleSelection:
+            showConsoleMsg("Select a single vertex");
+            return;
+        case Rejection::WaveDraw:
+            showConsoleMsg("Cannot set loop in wave draw mode");
+            return;
+        case Rejection::MissingMesh:
+        case Rejection::MissingCube:
             jassertfalse;
             return;
-        }
-
-        bool onlyShallowUpdate = true;
-
-        if (getSetting(DrawWave)) {
-            showConsoleMsg("Cannot set loop in wave draw mode");
-        } else {
-            IconButton &bttn = isLoop ? loopIcon : sustainIcon;
-            Vertex* vert = selected.front();
-            VertCube* cube = nullptr;
-
-            auto snapshot = rasterizerSnapshot();
-            const vector<Intercept>& icpts = snapshot.intercepts();
-            for (const auto& icpt : icpts) {
-                for (int j = 0; j < vert->getNumOwners(); ++j) {
-                    VertCube* vertCube = vert->owners[j];
-
-                    if (icpt.cube == vertCube && vertCube != nullptr) {
-                        cube = vertCube;
-                    }
-                    break;
-                }
-            }
-
-            jassert(cube != nullptr);
-
-            if (cube == nullptr) {
-                return;
-            }
-
-            set < VertCube * > &envLines = isLoop ? currentMesh->loopCubes : currentMesh->sustainCubes;
-
-            bool wasAlreadySet = envLines.find(cube) != envLines.end();
-            bool didAnything = false;
-
-            removeCurrentEnvLine(isLoop);
-
-            if (!wasAlreadySet) {
-                envLines.insert(cube);
-            }
-
-            getEnvRasterizer()->evaluateLoopSustainIndices();
-            didAnything |= synchronizeEnvPoints(vert, true);
-
-            bool isNowSet = envLines.find(cube) != envLines.end();
-            didAnything |= isNowSet != wasAlreadySet;
-
-            onlyShallowUpdate = !didAnything;
-            bttn.setHighlit(isNowSet);
-
-            if (onlyShallowUpdate) {
-                performUpdate(Update);
-            } else {
-                getObj(EditWatcher).setHaveEditedWithoutUndo(true);
-                flag(DidMeshChange) = true;
-
-                refresh();
-            }
-        }
+        case Rejection::None:
+            break;
+    }
+    getEnvRasterizer()->evaluateLoopSustainIndices();
+    const bool synchronized = synchronizeEnvPoints(true);
+    auto& icon = marker == Marker::Loop ? loopIcon : sustainIcon;
+    icon.setHighlit(result.buttonSelected);
+    if (!result.legacyChanged && !synchronized) {
+        performUpdate(Update);
+    } else {
+        getObj(EditWatcher).setHaveEditedWithoutUndo(true);
+        flag(DidMeshChange) = true;
+        refresh();
     }
 }
 
@@ -630,40 +305,19 @@ void EnvelopeInter2D::switchedEnvelope(int envEnum, bool performUpdate, bool for
 
     int oldEnvEnum = getSetting(CurrentEnvGroup);
 
-    if (!force && envEnum == oldEnvEnum) {
+    if (!envelopeEditor.selectGroup(envEnum, force)) {
         return;
     }
-
-    getSetting(CurrentEnvGroup) = envEnum;
     bool changedToOrFromVol = (envEnum == LayerGroups::GroupVolume) != (oldEnvEnum == LayerGroups::GroupVolume);
 
-    MeshLibrary::EnvProps &props = *getObj(MeshLibrary).getCurrentEnvProps(envEnum);
-
-    envPanel->backgroundTempoSynced = props.tempoSync;
+    envPanel->backgroundTempoSynced = envelopeEditor.tempoSynced();
 
     updateHighlights();
 
-    EnvRasterizer* rast = getRast(envEnum);
-    if (envEnum == LayerGroups::GroupWavePitch) {
-        auto* wavePitchRast = &getObj(EnvWavePitchRast);
-        wavePitchRast->setDims(dims);
-        setRasterizer(wavePitchRast);
-    } else {
-        rast->setDims(dims);
-        setRasterizer(rast);
-    }
+    setRasterizer(graphicSource.bindCurrent());
 
     if (getSetting(CurrentMorphAxis) == Vertex::Time && changedToOrFromVol) {
         envPanel->updateBackground(false);
-    }
-
-    if (envEnum == LayerGroups::GroupWavePitch) {
-        if (Mesh* mesh = getObj(MeshLibrary).getEffectiveMesh(LayerGroups::GroupWavePitch)) {
-            getObj(EnvWavePitchRast).setMesh(mesh);
-        }
-    } else if (EnvRasterizer* envRast = getEnvRasterizer()) {
-        // this got changed from specifically Pitch env, not the current one
-        envRast->setMesh(getObj(MeshLibrary).getCurrentEnvMesh(envEnum));
     }
 
     enableButton.setHighlit(isCurrentMeshActive());
@@ -679,7 +333,9 @@ void EnvelopeInter2D::switchedEnvelope(int envEnum, bool performUpdate, bool for
     state.reset();
     clearSelectedAndCurrent();
 
-    configIcon.setPowered(props.dynamic || props.global || props.scale != 1 || props.tempoSync);
+    configIcon.setPowered(envelopeEditor.configurationActive());
+    configIcon.setApplicable(envelopeEditor.configurable());
+    enableButton.setApplicable(envelopeEditor.enableAvailable());
 
     layerType = envEnum;
     envPanel->curveIsBipolar = envEnum == LayerGroups::GroupPitch || envEnum == LayerGroups::GroupWavePitch;
@@ -689,13 +345,7 @@ void EnvelopeInter2D::switchedEnvelope(int envEnum, bool performUpdate, bool for
 }
 
 void EnvelopeInter2D::adjustAddedLine(VertCube* addedLine) {
-    VertCube::Face lowFace = addedLine->getFace(Vertex::Time, VertCube::LowPole);
-    VertCube::Face highFace = addedLine->getFace(Vertex::Time, VertCube::HighPole);
-
-    for (int i = 0; i < 4; ++i) {
-        lowFace[i]->values[Vertex::Time] = 0.f;
-        highFace[i]->values[Vertex::Time] = 1.f;
-    }
+    EnvelopeMesh::spanFullTime(*addedLine);
 }
 
 void EnvelopeInter2D::doSustainReleaseChange(bool isSustain) {
@@ -729,16 +379,11 @@ int EnvelopeInter2D::getUpdateSource() {
 }
 
 Mesh* EnvelopeInter2D::getMesh() {
-    if (auto* envRast = getEnvRasterizer()) {
-        return envRast->getCurrentMesh();
+    auto* mesh = graphicSource.authoredMesh(&backupMesh);
+    if (mesh == &backupMesh) {
+        jassertfalse;
     }
-
-    if (Mesh* mesh = getObj(MeshLibrary).getEffectiveMesh(LayerGroups::GroupWavePitch)) {
-        return mesh;
-    }
-
-    jassertfalse;
-    return &backupMesh;
+    return mesh;
 }
 
 void EnvelopeInter2D::setEnabledHighlight(bool highlit) {
@@ -758,32 +403,12 @@ void EnvelopeInter2D::updateHighlights() {
     jassert(!(wavePitchIcon.isHighlit() && !wavePitchIcon.isApplicable()));
 }
 
-void EnvelopeInter2D::enterClientLock() {
-    getObj(SynthAudioSource).getLock().enter();
-    panel->getRenderLock().enter();
-}
-
-void EnvelopeInter2D::exitClientLock() {
-    panel->getRenderLock().exit();
-    getObj(SynthAudioSource).getLock().exit();
-}
-
 bool EnvelopeInter2D::doesMeshChangeWarrantGlobalUpdate() {
     return Interactor::doesMeshChangeWarrantGlobalUpdate();
 }
 
 bool EnvelopeInter2D::isCurrentMeshActive() {
-    int envType = getSetting(CurrentEnvGroup);
-    if (envType != LayerGroups::GroupWavePitch) {
-        MeshLibrary::Properties* props = getObj(MeshLibrary).getCurrentEnvProps(envType);
-        if (props == nullptr) {
-            DBG("Env props are null");
-            return false;
-        }
-        return props->active;
-    }
-
-    return getObj(Multisample).getCurrentSample() != nullptr;
+    return graphicSource.isCurrentActive();
 }
 
 void EnvelopeInter2D::validateMesh() {
@@ -796,26 +421,7 @@ void EnvelopeInter2D::validateMesh() {
         return;
     }
 
-    set<VertCube*> meshCubes;
-    for (VertCube* cube : envMesh->getCubes()) {
-        meshCubes.insert(cube);
-    }
-
-    bool changed = false;
-
-    auto removeMissingCubes = [&meshCubes, &changed](set<VertCube*>& markers) {
-        for (auto iter = markers.begin(); iter != markers.end();) {
-            if (meshCubes.find(*iter) == meshCubes.end()) {
-                iter = markers.erase(iter);
-                changed = true;
-            } else {
-                ++iter;
-            }
-        }
-    };
-
-    removeMissingCubes(envMesh->loopCubes);
-    removeMissingCubes(envMesh->sustainCubes);
+    bool changed = EnvelopeMarkerEditing::pruneMissingCubes(*envMesh);
 
     envRast->calcIntercepts();
     envRast->evaluateLoopSustainIndices();
@@ -823,19 +429,9 @@ void EnvelopeInter2D::validateMesh() {
     int loopIdx, sustIdx;
     envRast->getIndices(loopIdx, sustIdx);
 
-    if (sustIdx >= 0) {
-        auto snapshot = envRast->snapshotView();
-        const vector<Intercept>& icpts = snapshot.intercepts();
-        for (int i = 0; i < (int) icpts.size(); ++i) {
-            VertCube* cube = icpts[i].cube;
-            if (cube != nullptr
-                && envMesh->loopCubes.find(cube) != envMesh->loopCubes.end()
-                && i > sustIdx - EnvRasterizer::loopMinSizeIcpts) {
-                envMesh->loopCubes.erase(cube);
-                changed = true;
-            }
-        }
-    }
+    const auto snapshot = envRast->snapshotView();
+    changed |= EnvelopeMarkerEditing::pruneLateLoopCubes(*envMesh, snapshot.intercepts(),
+            sustIdx, EnvRasterizer::loopMinSizeIcpts);
 
     if (changed) {
         envRast->evaluateLoopSustainIndices();
@@ -844,55 +440,21 @@ void EnvelopeInter2D::validateMesh() {
 }
 
 String EnvelopeInter2D::getDefaultFolder() {
-    int mesh = getSetting(CurrentEnvGroup);
-    switch (mesh) {
-        case LayerGroups::GroupVolume:  return "volume";
-        case LayerGroups::GroupPitch:   return "pitch";
-        case LayerGroups::GroupScratch: return "scratch";
-        default:
-            break;
-    }
-
-    return {};
+    return EnvelopeMeshCommands::defaultFolder(getSetting(CurrentEnvGroup));
 }
 
 Range<float> EnvelopeInter2D::getVertexPhaseLimits(Vertex* vert) {
-    // we want to disallow moving verts that are NOT after the sustain line
-    // (i.e. they are not part of the release curve) beyond the boundary of 1
-
-    Range<float> range = vertexLimits[Vertex::Phase];
-    Range<float> minRange = Interactor2D::getVertexPhaseLimits(vert);
-
-    if (EnvRasterizer* envRast = getEnvRasterizer()) {
-        auto snapshot = envRast->snapshotView();
-        const vector <Intercept>& icpts = snapshot.intercepts();
-
-        if (icpts.empty() || vert == nullptr) {
-            return Interactor2D::getVertexPhaseLimits(vert);
-        }
-
-        int icptIndex = -1;
-        int sustIdx, loopIdx;
-        envRast->getIndices(loopIdx, sustIdx);
-
-        for (int i = 0; i < (int) icpts.size(); ++i) {
-            if (vert->isOwnedBy(icpts[i].cube)) {
-                icptIndex = i;
-            }
-        }
-
-        if (icptIndex >= 0) {
-            if (icptIndex == sustIdx) {
-                range.setEnd(1.f);
-            }
-
-            if (icptIndex == loopIdx && sustIdx > 0) {
-                range.setEnd(icpts[sustIdx].x - 0.001f);
-            }
-        }
+    const auto inherited = Interactor2D::getVertexPhaseLimits(vert);
+    auto* rasterizer = getEnvRasterizer();
+    if (rasterizer == nullptr) {
+        return vertexLimits[Vertex::Phase].getIntersectionWith(inherited);
     }
-
-    return range.getIntersectionWith(minRange);
+    int loop;
+    int sustain;
+    rasterizer->getIndices(loop, sustain);
+    const auto snapshot = rasterizer->snapshotView();
+    return EnvelopePointConstraints::phaseLimits(vert, snapshot.intercepts(), { loop, sustain },
+            vertexLimits[Vertex::Phase], inherited);
 }
 
 void EnvelopeInter2D::waveOverlayChanged() {
@@ -925,127 +487,35 @@ void EnvelopeInter2D::updatePhaseLimit(float limit) {
 }
 
 EnvRasterizer* EnvelopeInter2D::getEnvRasterizer() {
-    switch (getSetting(CurrentEnvGroup)) {
-        case LayerGroups::GroupVolume:    return &getObj(EnvVolumeRast).get();
-        case LayerGroups::GroupPitch:     return &getObj(EnvPitchRast).get();
-        case LayerGroups::GroupScratch:   return &getObj(EnvScratchRast).get();
-        default:
-            break;
-    }
-
-    return nullptr;
-}
-
-void EnvelopeInter2D::transferLineProperties(VertCube* from, VertCube* to1, VertCube* to2) {
-    Interactor::transferLineProperties(from, to1, to2);
-
-    if (EnvelopeMesh* envMesh = getCurrentMesh()) {
-        set < VertCube * > &loopLines = envMesh->loopCubes;
-        set < VertCube * > &sustLines = envMesh->sustainCubes;
-
-        bool wasLoopLine = (loopLines.find(from) != loopLines.end());
-        bool wasSustLine = (sustLines.find(from) != sustLines.end());
-
-        if (wasLoopLine) {
-            loopLines.erase(from);
-            loopLines.insert(to1);
-            loopLines.insert(to2);
-        }
-
-        if (wasSustLine) {
-            sustLines.erase(from);
-            sustLines.insert(to1);
-            sustLines.insert(to2);
-        }
-    }
-}
-
-void EnvelopeInter2D::removeCurrentEnvLine(bool isLoop) {
-    auto snapshot = rasterizerSnapshot();
-    const vector<Intercept>& icpts = snapshot.intercepts();
-    EnvelopeMesh* envMesh = getCurrentMesh();
-
-    if (envMesh == nullptr) {
-        return;
-    }
-
-    set<VertCube*>& loopLines = envMesh->loopCubes;
-    set<VertCube*>& sustLines = envMesh->sustainCubes;
-
-    for (const auto& icpt : icpts) {
-        VertCube* cube = icpt.cube;
-
-        if (isLoop && loopLines.find(cube) != loopLines.end()) {
-            loopLines.erase(cube);
-        }
-
-        if (!isLoop && sustLines.find(cube) != sustLines.end()) {
-            sustLines.erase(cube);
-        }
-    }
+    return getRast(graphicSource.currentGroup());
 }
 
 void EnvelopeInter2D::syncEnvPointsImplicit() {
-    EnvRasterizer* envRast = getEnvRasterizer();
-
-    if (envRast == nullptr) {
-        return;
-    }
-
-    const EnvelopeMesh* envMesh = envRast->getEnvMesh();
-
-    if (envMesh != nullptr) {
-        bool areMovingSustainLine = false, areMovingLoopLine = false;
-        vector < Vertex * > &selected = getSelected();
-        Vertex* vertToSyncFrom = state.currentVertex;
-
-        const set<VertCube*> &loopLines = envMesh->loopCubes;
-        const set<VertCube*> &sustLines = envMesh->sustainCubes;
-
-        if (!selected.empty()) {
-            for (auto vert : selected) {
-                for (int j = 0; j < vert->getNumOwners(); ++j) {
-                    VertCube* vertCube = vert->owners[j];
-
-                    if (vertCube != nullptr && loopLines.find(vertCube) != loopLines.end()) {
-                        areMovingLoopLine = true;
-                        vertToSyncFrom = vert;
-                    }
-                    break;
-                }
-
-                for (int j = 0; j < vert->getNumOwners(); ++j) {
-                    VertCube* vertCube = vert->owners[j];
-
-                    if (vertCube != nullptr && sustLines.find(vertCube) != sustLines.end()) {
-                        areMovingSustainLine = true;
-                        vertToSyncFrom = vert;
-                    }
-                    break;
-                }
+    if (auto* rasterizer = getEnvRasterizer()) {
+        if (const auto* mesh = rasterizer->getEnvMesh()) {
+            const auto direction = EnvelopeMarkerEditing::implicitDirection(
+                    *mesh, getSelected(), state.currentVertex, state.currentCube);
+            jassert(!direction.movingLoop || !direction.movingSustain);
+            if (direction.synchronize) {
+                synchronizeEnvPoints(direction.movingLoop);
             }
-        } else if (state.currentCube != nullptr) {
-            areMovingLoopLine = (loopLines.find(state.currentCube) != loopLines.end());
-            areMovingSustainLine = (sustLines.find(state.currentCube) != sustLines.end());
-        }
-
-        jassert(!areMovingLoopLine || !areMovingSustainLine);
-
-        if (vertToSyncFrom != nullptr && areMovingSustainLine || areMovingLoopLine) {
-            synchronizeEnvPoints(vertToSyncFrom, areMovingLoopLine);
         }
     }
+}
+
+void EnvelopeInter2D::selectLayer(int index) {
+    envelopeEditor.selectLayer(index);
 }
 
 void EnvelopeInter2D::layerChanged() {
     state.reset();
     clearSelectedAndCurrent();
 
-    int envEnum = getSetting(CurrentEnvGroup);
-    if (envEnum == LayerGroups::GroupWavePitch) {
-        getObj(EnvWavePitchRast).setMesh(getObj(MeshLibrary).getCurrentEnvMesh(envEnum));
+    // WavePitch owns an ordinary FX mesh, not an EnvelopeMesh.
+    if (envelopeEditor.currentGroup() == LayerGroups::GroupWavePitch) {
+        graphicSource.bindCurrent();
     } else {
-        getRast(envEnum)->setMesh(getObj(MeshLibrary).getCurrentEnvMesh(envEnum));
+        graphicSource.rebindCurrentLayerMesh();
     }
     getObj(VertexPropertiesPanel).updateSliderValues(true);
 
@@ -1059,66 +529,105 @@ int EnvelopeInter2D::getLayerType() {
     return getSetting(CurrentEnvGroup);
 }
 
-void EnvelopeInter2D::chooseConfigScale(int result, MeshLibrary::EnvProps* props) {
-    if (result == 0) {
+PopupMenu EnvelopeInter2D::configurationMenu(int group) const {
+    PopupMenu menu;
+    for (const auto& entry : envelopeEditor.configurationItems(group)) {
+        if (entry.children.empty()) {
+            menu.addItem(entry.id, entry.title, true, entry.checked);
+        } else {
+            PopupMenu submenu;
+            for (const auto& child : entry.children) {
+                submenu.addItem(child.id, child.title, true, child.checked);
+            }
+            menu.addSubMenu(entry.title, submenu);
+        }
+    }
+    return menu;
+}
+
+void EnvelopeInter2D::showConfigurationMenu() {
+    const auto target = envelopeEditor.target();
+    auto menu = configurationMenu(target.group);
+    if (menu.getNumItems() == 0) {
         return;
     }
-
-    bool editChange = false;
-
-    if (result >= CfgScale1_16x && result <= CfgScale16x) {
-        int newScale = -1;
-
-        switch (result) {
-            case CfgScale1_16x: newScale = -16; break;
-            case CfgScale1_4x:  newScale = -4;  break;
-            case CfgScale1_2x:  newScale = -2;  break;
-            case CfgScale1x:    newScale = 1;   break;
-            case CfgScale2x:    newScale = 2;   break;
-            case CfgScale4x:    newScale = 4;   break;
-            case CfgScale16x:   newScale = 16;  break;
-            default:
-                break;
+    const auto options = PopupMenu::Options()
+            .withTargetScreenArea(configIcon.getScreenBounds())
+            .withItemThatMustBeVisible(0)
+            .withMinimumNumColumns(1)
+            .withMinimumWidth(100)
+            .withStandardItemHeight(22);
+    menu.showMenuAsync(options, [this, target](int id) {
+        EnvelopeEditorState::Result result;
+        {
+            const ScopedLock command(getObj(SynthAudioSource).getLock());
+            result = envelopeEditor.chooseConfiguration(target, id);
         }
+        finishEnvelopeCommand(result);
+    });
+}
 
-        if (Util::assignAndWereDifferent(props->scale, newScale)) {
-            editChange = true;
-            doGlobalUIUpdate(true);
-        }
-    } else {
-        switch (result) {
-            case CfgDynamic:
-                props->dynamic = !props->dynamic;
-                break;
-
-            case CfgSyncTempo:
-                props->tempoSync = !props->tempoSync;
-                envPanel->backgroundTempoSynced = props->tempoSync;
-
-                break;
-
-            case CfgGlobal: {
-                props->global = !props->global;
-                getObj(SynthAudioSource).setPendingGlobalChange();
-                break;
-            }
-
-            case CfgLogarithmic:
-                props->logarithmic = !props->logarithmic;
-                envPanel->updateBackground(true);
-                triggerRefreshUpdate();
-                break;
-
-            default:
-                break;
-        }
-
-        editChange = true;
-        configIcon.setPowered(props->isOperating());
+void EnvelopeInter2D::chooseConfigScale(int id, MeshLibrary::EnvProps* props) {
+    if (props != getObj(MeshLibrary).getCurrentEnvProps(envelopeEditor.currentGroup())) {
+        return;
     }
-    if (editChange) {
+    EnvelopeEditorState::Result result;
+    {
+        const ScopedLock command(getObj(SynthAudioSource).getLock());
+        result = envelopeEditor.chooseConfiguration(envelopeEditor.target(), id);
+    }
+    finishEnvelopeCommand(result);
+}
+
+void EnvelopeInter2D::finishEnvelopeCommand(const EnvelopeEditorState::Result& result) {
+    if (!result) {
+        return;
+    }
+    using Edit = EnvelopeEditorState;
+    envPanel->backgroundTempoSynced = envelopeEditor.tempoSynced();
+    enableButton.setHighlit(envelopeEditor.enabled());
+    configIcon.setPowered(envelopeEditor.configurationActive());
+    if (result.persisted) {
         getObj(EditWatcher).setHaveEditedWithoutUndo(true);
     }
+    if ((result.changes & Edit::Structure) != 0) {
+        finishScratchMembership(result.globalRefresh);
+    } else if ((result.changes & Edit::Grid) != 0) {
+        envPanel->updateBackground(true);
+        triggerRefreshUpdate();
+    } else if (result.globalRefresh) {
+        doGlobalUIUpdate(true);
+    } else if ((result.changes & Edit::Enablement) != 0) {
+        finishEnvelopeEnablement();
+    }
+}
+
+void EnvelopeInter2D::finishScratchMembership(bool globalRefresh) {
+    getObj(Spectrum3D).getPanelControls()->populateScratchSelector();
+    getObj(Spectrum3D).updateScratchComboBox();
+    getObj(Waveform3D).getPanelControls()->populateScratchSelector();
+    getObj(Waveform3D).updateScratchComboBox();
+    layerSelector.refresh(true);
+    globalRefresh ? doUpdate(SourceMorph) : doUpdate(SourceScratch);
+}
+
+void EnvelopeInter2D::finishEnvelopeEnablement() {
+    const bool active = envelopeEditor.enabled();
+    if (layerType == LayerGroups::GroupVolume) {
+        volumeIcon.setPowered(active);
+    } else if (layerType == LayerGroups::GroupPitch) {
+        pitchIcon.setPowered(active);
+    } else if (layerType == LayerGroups::GroupScratch) {
+        scratchIcon.setPowered(active);
+    }
+    if (envelopeEditor.scratchAffectsCurrent(LayerGroups::GroupTime)) {
+        getObj(Waveform3D).setSpeedApplicable(active);
+    }
+    if (envelopeEditor.scratchAffectsCurrent(LayerGroups::GroupSpect)) {
+        getObj(Spectrum3D).setSpeedApplicable(active);
+    }
+    // Disabling must bypass the active-mesh gate so its previous effect is removed.
+    triggerRefreshUpdate();
 }
 
 void EnvelopeInter2D::delegateUpdate(bool shouldDoUpdate) {
@@ -1145,37 +654,10 @@ void EnvelopeInter2D::reset() {
 }
 
 void EnvelopeInter2D::enablementsChanged() {
-    auto& meshLib = getObj(MeshLibrary);
-
-    bool anyScratchActive = false;
-    bool anyVolumeActive = false;
-    bool anyPitchActive = false;
-
-    MeshLibrary::LayerGroup& scratchGroup = meshLib.getLayerGroup(LayerGroups::GroupScratch);
-    MeshLibrary::LayerGroup& volumeGroup = meshLib.getLayerGroup(LayerGroups::GroupVolume);
-    MeshLibrary::LayerGroup& pitchGroup = meshLib.getLayerGroup(LayerGroups::GroupPitch);
-
-    for (int i = 0; i < (int) scratchGroup.layers.size(); ++i) {
-        anyScratchActive |= scratchGroup.layers[i].props->active;
-    }
-
-    for (int i = 0; i < (int) volumeGroup.layers.size(); ++i) {
-        anyVolumeActive |= volumeGroup.layers[i].props->active;
-    }
-
-    for (int i = 0; i < (int) pitchGroup.layers.size(); ++i) {
-        anyPitchActive |= pitchGroup.layers[i].props->active;
-    }
-
-    scratchIcon.setPowered(anyScratchActive);
-    volumeIcon.setPowered(anyVolumeActive);
-    pitchIcon.setPowered(anyPitchActive);
-
-    MeshLibrary::EnvProps* props = meshLib.getCurrentEnvProps(getSetting(CurrentEnvGroup));
-
-    if (props != nullptr) {
-        configIcon.setPowered(props->dynamic || props->global || props->scale != 1 || props->tempoSync);
-    }
+    scratchIcon.setPowered(envelopeEditor.anyActive(LayerGroups::GroupScratch));
+    volumeIcon.setPowered(envelopeEditor.anyActive(LayerGroups::GroupVolume));
+    pitchIcon.setPowered(envelopeEditor.anyActive(LayerGroups::GroupPitch));
+    configIcon.setPowered(envelopeEditor.configurationActive());
 }
 
 
@@ -1192,27 +674,11 @@ void EnvelopeInter2D::triggerButton(int id) {
 }
 
 EnvRasterizer* EnvelopeInter2D::getRast(int envEnum) {
-    switch (envEnum) {
-        case LayerGroups::GroupVolume:    return &getObj(EnvVolumeRast).get();
-        case LayerGroups::GroupPitch:     return &getObj(EnvPitchRast).get();
-        case LayerGroups::GroupScratch:   return &getObj(EnvScratchRast).get();
-        default:
-            break;
-    }
-
-    return nullptr;
+    return graphicSource.envelopeRasterizer(envEnum);
 }
 
 void EnvelopeInter2D::rebindRasterizersToCurrentMeshes() {
-    auto& meshLibrary = getObj(MeshLibrary);
-
-    for (int groupId : { LayerGroups::GroupVolume,
-                         LayerGroups::GroupPitch,
-                         LayerGroups::GroupScratch }) {
-        EnvRasterizer* rast = getRast(groupId);
-        jassert(rast != nullptr);
-        rast->setMesh(meshLibrary.getCurrentEnvMesh(groupId));
-    }
+    graphicSource.rebindCurrentMeshes();
 }
 
 bool EnvelopeInter2D::shouldDoDimensionCheck() {
@@ -1233,46 +699,30 @@ bool EnvelopeInter2D::addNewCube(float startTime, float x, float y, float curve)
     return true;
 }
 
-vector<VertCube*> EnvelopeInter2D::getLinesToSlideOnSingleSelect() {
-    vector <VertCube*> cubes;
-    auto snapshot = rasterizerSnapshot();
-    const vector<Intercept>& icpts = snapshot.intercepts();
-
-    if (EnvRasterizer* envRast = getEnvRasterizer()) {
-        if (!icpts.empty()) {
-            int icptIndex = -1;
-            int sustIdx, loopIdx;
-            envRast->getIndices(loopIdx, sustIdx);
-
-            if (sustIdx < 0 && loopIdx < 0) {
-                return cubes;
-            }
-
-            VertCube* lastCube = nullptr;
-            bool startMoving = false;
-
-            if (state.currentCube != nullptr) {
-                bool releaseIsRightmost = icpts[sustIdx].x >= 1.f;
-
-                for (int i = 0; i < (int) icpts.size(); ++i) {
-                    const Intercept& icpt = icpts[i];
-
-                    if (startMoving && icpt.cube != nullptr && icpt.cube != lastCube) {
-                        cubes.push_back(icpt.cube);
-                        lastCube = icpt.cube;
-                    }
-
-                    if (icpt.cube == state.currentCube) {
-                        if (i == sustIdx || i == loopIdx) {
-                            startMoving = true;
-                        } else {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+bool EnvelopeInter2D::commitSpecializedPencilCreate(
+        const std::vector<Intercept>& fitted, const MorphPosition& morph) {
+    if (getSetting(CurrentEnvGroup) != LayerGroups::GroupWavePitch) {
+        return false;
     }
+    UndoableMeshProcess process(this, UndoHistoryPresentation::pencilDraw);
+    const ScopedBooleanSwitcher suspended(suspendUndo);
+    removeLinesInRange(Range(fitted.front().x, fitted.back().x), morph);
+    const float startTime = getYellow();
+    for (const auto& point : fitted) {
+        addNewCube(startTime, point.x, point.y, point.shp);
+    }
+    flag(DidMeshChange) = true;
+    return true;
+}
 
-    return cubes;
+vector<VertCube*> EnvelopeInter2D::getLinesToSlideOnSingleSelect() {
+    auto* rasterizer = getEnvRasterizer();
+    if (rasterizer == nullptr) {
+        return {};
+    }
+    int loop;
+    int sustain;
+    rasterizer->getIndices(loop, sustain);
+    const auto snapshot = rasterizerSnapshot();
+    return EnvelopePointConstraints::slidingLines(state.currentCube, snapshot.intercepts(), { loop, sustain });
 }

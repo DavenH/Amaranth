@@ -1,9 +1,10 @@
 #pragma once
 
+#include <functional>
+
 #include <App/MeshLibrary.h>
 #include <App/Doc/Savable.h>
 #include <Obj/Ref.h>
-#include <UI/ColorGradient.h>
 #include <UI/ParameterGroup.h>
 #include <UI/Widgets/IconButton.h>
 #include <UI/Widgets/InsetLabel.h>
@@ -15,9 +16,10 @@
 #include "../Widgets/Controls/PanelControls.h"
 #include "../VertexPanels/EffectPanel.h"
 #include "../../Audio/Effects/IrModeller.h"
-#include "../../UI/Widgets/Controls/MeshSelectionClient.h"
+#include "../../App/CycleEffectsDocument.h"
 
 template<class Mesh> class MeshSelector;
+class IrModellerMeshSelectionClient;
 class PulloutComponent;
 class RetractableCallout;
 class IrModeller;
@@ -32,21 +34,20 @@ class IrModellerUI:
     ,	public Button::Listener
     ,	public EffectPanel
     ,	public ParameterGroup::Worker
-    ,	public MeshSelectionClient<Mesh>
     ,   public MeshLibrary::Listener
-{
+    ,   private CycleEffectsDocument::Listener {
 public:
     explicit IrModellerUI(SingletonRepo* repo);
+    ~IrModellerUI() override;
 
     void init() override;
     void initControls();
 
     /* Accessors */
     String getKnobName(int index) const;
-    bool isEffectEnabled() const override { return isEnabled; }
-    bool isCurrentMeshActive() override	 { return isEnabled; }
-    int getLayerType() override { return layerType; }
-    void setEffectEnabled(bool is);
+    bool isEffectEnabled() const override { return irModeller->willBeEnabled(); }
+    bool isCurrentMeshActive() override { return isEffectEnabled(); }
+    void setEffectEnabled(bool value);
 
     /* UI */
     void preDraw() override;
@@ -58,35 +59,36 @@ public:
     void reduceDetail() override;
     void restoreDetail() override;
     void updateDspSync() override;
+    VertexTransformReplay captureTransformReplay() override;
+    std::function<void()> captureScalarPreparation() override;
     bool updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) override;
     bool shouldTriggerGlobalUpdate(Slider* slider) override;
     bool paramTriggersAggregateUpdate(int knobIndex);
 
     /* Events */
     void buttonClicked(Button* button) override;
-    void setWaveImpulsePath(const String& filename) { waveImpulsePath = filename; }
+    void setWaveImpulsePath(const String& filename);
+    void refreshParameterDisplays();
     void modelLoadedWave();
     void loadWaveFile();
     void deconvolve();
 
     /* Persistence */
-    void writeXML(XmlElement* element) const override;
-    bool readXML(const XmlElement* element) override;
+    void writeXML(XmlElement* registryElem) const override;
+    bool readXML(const XmlElement* registryElem) override;
     var writeJSON() const override;
     bool readJSON(const var& object) override;
 
     /* Mesh selection */
-    Mesh* getCurrentMesh() override;
-    void setCurrentMesh(Mesh* mesh) override;
-    void previewMesh(Mesh* mesh) override;
-    void previewMeshEnded(Mesh* oldMesh) override;
-    void effectiveMeshChanged(int layerGroup, Mesh* mesh) override;
-    void setMeshAndUpdate(Mesh* mesh, bool repaint = true);
-    void setMeshAndUpdateNoRepaint(Mesh* mesh);
-    FXRasterizer* getLocalRasterizer() { return &localRasterizer; }
-    void exitClientLock() override;
-    void enterClientLock() override;
-    void doubleMesh() override;
+    void previewMesh(Mesh* mesh);
+    void previewMeshEnded(Mesh* oldMesh);
+    void retirePreview();
+    bool canPasteMesh(const MeshLibrary& library) const;
+    void effectiveMeshChanged(int groupId, Mesh* mesh) override;
+    void setMeshAndUpdate(Mesh* mesh, bool doRepaint = true);
+
+    void exitClientLock();
+    void enterClientLock();
     void doZoomAction(int action);
 
     void createScales() override;
@@ -96,13 +98,14 @@ public:
     Component* getComponent(int which) override;
 
 private:
-    bool isEnabled;
-
+    void effectRestored(const Effect* effect, CycleEffectsDocument::Format format, bool accepted) override;
     Ref<IrModeller> irModeller;
+    std::unique_ptr<MeshLibrary::ListenerSubscription> meshSubscription;
+    std::unique_ptr<CycleEffectsDocument::Subscription> documentSubscription;
+    std::unique_ptr<IrModellerMeshSelectionClient> selectionClient;
     std::unique_ptr<MeshSelector<Mesh>> selector;
 
-    String waveImpulsePath;
-    ColorGradient gradient;
+    int displayedImpulseLength {};
 
     IconButton openWave;
     IconButton removeWave;
@@ -122,7 +125,8 @@ private:
     Ref<HSlider> gainSlider;
     Ref<HSlider> hpSlider;
 
-    ClearSpacer spacer8, spacer2;
+    ClearSpacer spacer8;
+    ClearSpacer spacer2;
 
     std::unique_ptr<PulloutComponent> wavePO;
     std::unique_ptr<PulloutComponent> zoomPO;
@@ -136,5 +140,5 @@ private:
     TitleBacking titleBacking;
 
     friend class ConvTest;
-
+    JUCE_DECLARE_WEAK_REFERENCEABLE(IrModellerUI)
 };

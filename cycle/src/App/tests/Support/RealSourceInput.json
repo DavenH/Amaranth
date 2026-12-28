@@ -1,0 +1,26 @@
+{
+  "preset": "Epiano2.cyc",
+  "seedSalt": 0,
+  "initialModWheel": 32,
+  "gain": 0.702618598937988,
+  "length": 2.718281745910645,
+  "octave": 0.0,
+  "configuration": {
+    "integers": [[4, -1059136595], [16, 12], [25, 10], [14, 70], [24, 4096], [22, 8192], [19, 500], [21, 128], [27, 32], [10, 50], [29, 127]],
+    "reals": [[13, 0.125], [28, 0.0625], [20, 0.5], [23, 0.05], [26, 0.05], [6, 0.001], [11, 0.5]],
+    "settings": {
+      "ControlFreq": 6,
+      "Declick": 1,
+      "DynamicEnvelopes": 1,
+      "OversampleFactorRend": 1,
+      "OversampleFactorRltm": 1,
+      "ParameterSmoothing": 1,
+      "PitchBendRange": 2,
+      "ResamplingAlgoRend": 3,
+      "ResamplingAlgoRltm": 1,
+      "SubsampleRend": 1,
+      "SubsampleRltm": 0,
+      "TimeSurfaceStyle": 2
+    }
+  }
+}

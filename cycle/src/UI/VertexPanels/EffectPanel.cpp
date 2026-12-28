@@ -4,12 +4,13 @@
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
 #include <App/Doc/Document.h>
-#include <App/EditWatcher.h>
 #include <App/MeshLibrary.h>
 #include <Curve/Rasterization/Rasterizer/FXRasterizer.h>
+#include <Inter/PointListMutationAction.h>
 #include <Util/Arithmetic.h>
 #include <Thread/LockTracer.h>
 
+#include "../Presentation/CurveViewportPresentation.h"
 #include "../../Audio/Effects/IrModeller.h"
 
 namespace {
@@ -28,12 +29,14 @@ namespace {
     }
 }
 
-EffectPanel::EffectPanel(SingletonRepo* repo, const String& name, bool haveVertZoom) :
-        Panel2D			 (repo, name, true, haveVertZoom)
-    ,	Interactor2D	 (repo, name, Dimensions(Vertex::Phase, Vertex::Amp))
-    ,	SingletonAccessor(repo, name)
-    ,	localRasterizer	 (repo, name + "Rasterizer")
-{
+EffectPanel::EffectPanel(SingletonRepo* repo, const String& name, bool haveVertZoom,
+                         FXRasterizer* suppliedRasterizer) :
+        Panel2D           (repo, name, true, haveVertZoom)
+    ,   Interactor2D      (repo, name, Dimensions(Vertex::Phase, Vertex::Amp))
+    ,   SingletonAccessor (repo, name)
+    ,   ownedRasterizer   (suppliedRasterizer == nullptr
+                            ? std::make_unique<FXRasterizer>(repo, name + "Rasterizer") : nullptr)
+    ,   localRasterizer   (suppliedRasterizer != nullptr ? *suppliedRasterizer : *ownedRasterizer) {
     vertPadding  = 0;
     paddingLeft  = 0;
     paddingRight = 0;
@@ -42,27 +45,16 @@ EffectPanel::EffectPanel(SingletonRepo* repo, const String& name, bool haveVertZ
     speedApplicable        = false;
     guideCurveApplicable       = false;
 
-    colorA = Color(0.8f, 0.8, 0.9f);
-    colorB = Color(0.8f, 0.8, 0.9f);
+    colorA = EffectCurvePresentation::colour();
+    colorB = EffectCurvePresentation::colour();
 
-    localRasterizer.setDims(dims);
+    if (ownedRasterizer != nullptr) {
+        localRasterizer.setDims(dims);
+    }
     setRasterizer(&localRasterizer);
     interactor = this;
 
-    vertexProps.sliderApplicable[Vertex::Time] 	= false;
-    vertexProps.sliderApplicable[Vertex::Red] 	= false;
-    vertexProps.sliderApplicable[Vertex::Blue] 	= false;
-    vertexProps.ampVsPhaseApplicable 			= false;
-
-    for(auto& flag : vertexProps.guideCurveApplicable) {
-        flag = false;
-    }
-
-    vertexProps.dimensionNames.set(Vertex::Time,  {});
-    vertexProps.dimensionNames.set(Vertex::Red,   {});
-    vertexProps.dimensionNames.set(Vertex::Blue,  {});
-    vertexProps.dimensionNames.set(Vertex::Phase, "x");
-    vertexProps.dimensionNames.set(Vertex::Amp,   "y");
+    vertexProps = VertexPropertySpec::pointList();
 }
 
 bool EffectPanel::doCreateVertex() {
@@ -98,29 +90,25 @@ bool EffectPanel::addNewCube(float startTime, float x, float y, float curve) {
     ScopedLock sl(vertexLock);
     ignoreUnused(startTime);
 
-    vector<Vertex*>& verts = getMesh()->getVerts();
-    vector<Vertex*> beforeVerts;
-
-    if(! suspendUndo) {
-        beforeVerts = verts;
+    auto* mesh = getMesh();
+    if (mesh == nullptr) {
+        return false;
     }
-
-    auto* vertex = new Vertex(x, y);
+    auto vertex = std::make_unique<Vertex>(x, y);
     vertex->values[Vertex::Curve] = curve;
-    state.currentVertex = vertex;
-
-    verts.push_back(vertex);
+    auto* inserted = vertex.get();
+    auto mutation = PointListMutation::prepareAppend(*mesh, std::move(vertex));
+    if (!mutation || !(suspendUndo ? mutation->redo(*mesh)
+                                  : PointListMutationAction::apply(*this, std::move(*mutation)))) {
+        return false;
+    }
+    state.currentVertex = inserted;
 
     DBG(getName() + "::addNewVertex"
         + " mesh=" + String::toHexString((pointer_sized_int) getMesh())
-        + " count=" + String((int) verts.size())
+        + " count=" + String(mesh->getNumVerts())
         + " click=(" + String(x, 4) + "," + String(y, 4) + ") "
-        + describeEffectVertex(vertex));
-
-    if(!suspendUndo) {
-        vector<Vertex*>& afterVerts = verts;
-        getObj(EditWatcher).addAction(new UpdateVertexVectorAction(this, &verts, beforeVerts, afterVerts, true));
-    }
+        + describeEffectVertex(inserted));
 
     return true;
 }

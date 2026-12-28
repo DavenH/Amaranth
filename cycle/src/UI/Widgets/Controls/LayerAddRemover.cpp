@@ -1,5 +1,6 @@
 #include "LayerAddRemover.h"
 #include <UI/MiscGraphics.h>
+#include <UI/Presentation/PanelControlsPresentation.h>
 
 LayerAddRemover::LayerAddRemover(Button::Listener* listener, SingletonRepo* repo, const String& layerString) :
         ConstantSizeComponent(36)
@@ -16,8 +17,9 @@ LayerAddRemover::LayerAddRemover(Button::Listener* listener, SingletonRepo* repo
 }
 
 void LayerAddRemover::resized() {
-    add.setBounds(0, 0, getWidth(), getHeight() / 2);
-    remove.setBounds(0, getHeight() / 2, getWidth(), getHeight() / 2);
+    const auto frame = PanelControlsPresentation::verticalButtonPair(getLocalBounds());
+    add.setBounds(frame.first);
+    remove.setBounds(frame.second);
 }
 
 void LayerAddRemover::setLayerString(const String& layerString) {

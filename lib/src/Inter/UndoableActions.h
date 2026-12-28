@@ -1,7 +1,12 @@
 #pragma once
 
 #include <vector>
+
+#include "VertexTransformReplay.h"
+#include "VertexGuideEditing.h"
+#include "MeshMembershipTarget.h"
 #include "../App/SingletonAccessor.h"
+#include "../Curve/Mesh/VertexCoordinateChange.h"
 #include "../Curve/Mesh/Mesh.h"
 #include "JuceHeader.h"
 #include "../Curve/Mesh/Vertex.h"
@@ -55,41 +60,39 @@ protected:
 
 /* ----------------------------------------------------------------------------- */
 
-class TransformVertexAction : public ResponsiveUndoableAction {
-public:
-    TransformVertexAction(
-            SingletonRepo* repo
-        ,   int updateCode
-        ,   Vertex* vertex
-        ,   Vertex before
-        ,   Vertex after);
-
-    void performDelegate() override;
-    void undoDelegate() override;
-
-private:
-    Vertex* vertex;
-    Vertex before, after;
-};
-
-/* ----------------------------------------------------------------------------- */
-
 class TransformVerticesAction : public ResponsiveUndoableAction {
 public:
+    struct Point {
+        std::size_t ordinal {};
+        Vertex* expected {};
+    };
+
     TransformVerticesAction(
             SingletonRepo* repo
         ,   int updateCode
-        ,   vector<Vertex*>* vertices
-        ,   const vector<Vertex>& original
-        ,   const vector<Vertex>& future);
+        ,   Mesh* mesh
+        ,   MeshMembershipTarget target
+        ,   std::vector<Point> points
+        ,   VertexCoordinateChange change
+        ,   VertexTransformReplay replay = {});
 
+    bool perform() override;
+    bool undo() override;
     void performDelegate() override;
     void undoDelegate() override;
 
 private:
-    vector<Vertex*>* vertices;
-    vector<Vertex> before;
-    vector<Vertex> after;
+    bool admitted() const;
+    bool write(VertexValueBatch::Direction direction);
+    bool replayChange(VertexValueBatch::Direction direction);
+
+    Mesh* mesh;
+    MeshMembershipTarget target;
+    std::vector<Point> points;
+    VertexCoordinateChange change;
+    VertexTransformReplay replay;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(TransformVerticesAction)
 };
 
 /* ----------------------------------------------------------------------------- */
@@ -178,10 +181,8 @@ public:
 
 private:
     int currentMapping, channel;
-    // Interactor* itr;
     Mesh* mesh;
-    vector<VertCube*> affectedLines;
-    vector<int> previousMappings;
+    vector<VertexGuideEditing::Mapping> mappings;
 };
 
 /* ----------------------------------------------------------------------------- */

@@ -1,0 +1,19 @@
+{
+  "commands": [
+    {
+      "command": "waitForIdle",
+      "delayMs": 1200
+    },
+    {
+      "command": "snapshotState"
+    },
+    {
+      "command": "inspectTree",
+      "area": "AreaMain",
+      "maxDepth": 12,
+      "maxNodes": 3000,
+      "includeInvisible": true
+    }
+  ],
+  "quit": false
+}

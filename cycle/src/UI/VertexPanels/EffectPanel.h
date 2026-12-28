@@ -1,4 +1,7 @@
 #pragma once
+
+#include <memory>
+
 #include <Curve/Rasterization/Rasterizer/FXRasterizer.h>
 #include <UI/Panels/OpenGLPanel.h>
 #include <UI/Panels/Panel2D.h>
@@ -9,7 +12,8 @@ class EffectPanel :
     ,	public Interactor2D
 {
 public:
-    EffectPanel(SingletonRepo* repo, const String& name, bool haveVertZoom);
+    EffectPanel(SingletonRepo* repo, const String& name, bool haveVertZoom,
+                FXRasterizer* suppliedRasterizer = nullptr);
     ~EffectPanel() override = default;
 
     void init() override;
@@ -25,7 +29,8 @@ public:
     virtual bool isEffectEnabled() const = 0;
 
 protected:
-    FXRasterizer localRasterizer;
+    std::unique_ptr<FXRasterizer> ownedRasterizer;
+    FXRasterizer& localRasterizer;
 
 private:
 };

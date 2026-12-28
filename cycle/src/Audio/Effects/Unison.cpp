@@ -1,19 +1,15 @@
-#include <Obj/Ref.h>
-#include <Audio/CycleDsp/UnisonCore.h>
+#include <cmath>
+#include <utility>
 
-#include "JuceHeader.h"
 #include "Unison.h"
-#include "../../Audio/SynthAudioSource.h"
-#include "../../UI/Effects/UnisonUI.h"
-#include "../../Util/CycleEnums.h"
 
-Unison::Unison(SingletonRepo* repo) : Effect(repo, "Unison")
-                                      , removeVoiceAction(RemoveVoice)
-                                      , addVoiceAction(AddVoice)
-                                      , changeOrderAction(ChangeOrder)
-                                      , updateAllAction(UpdateAll)
-                                      , setVoicesAction(SetVoices)
-                                      , groupMode(true) {
+Unison::Unison(SingletonRepo* repo) :
+        Effect              (repo, "Unison")
+    ,   updateAllAction     (UpdateAll)
+    ,   changeOrderAction   (ChangeOrder)
+    ,   removeVoiceAction   (RemoveVoice)
+    ,   addVoiceAction      (AddVoice)
+    ,   setVoicesAction     (SetVoices) {
     actions.add(&removeVoiceAction);
     actions.add(&addVoiceAction);
     actions.add(&changeOrderAction);
@@ -22,18 +18,11 @@ Unison::Unison(SingletonRepo* repo) : Effect(repo, "Unison")
 
     ParamGroup* groups[] = { &audioParams, &graphicParams };
 
-    for (auto & j : groups) {
-        ParamGroup& group = *j;
-
-        group.voices.emplace_back();
-        group.groupModeOrder = 1;
+    for (auto* group : groups) {
+        group->voices.emplace_back();
     }
 
-}
-
-void Unison::setUI(UnisonUI* comp) {
-    ui = comp;
-
+    prepareSnapshotStorage();
     for (int i = 0; i < 2; ++i) {
         bool isAudioThread = i == 0;
 
@@ -43,7 +32,23 @@ void Unison::setUI(UnisonUI* comp) {
     }
 }
 
-// dummy function, not to be used
+Unison::CommandLock::CommandLock(const Unison& unison) :
+        audioLock (unison.sourceLock != nullptr ? *unison.sourceLock : unison.standaloneLock)
+    ,   stateLock (unison.stateMutex) {
+}
+
+void Unison::bindOrderChanged(std::function<void()> callback, juce::CriticalSection& audioLock) {
+    sourceLock = &audioLock;
+    orderChanged = std::move(callback);
+}
+
+void Unison::notifyOrderChanged() {
+    if (orderChanged) {
+        orderChanged();
+    }
+}
+
+// Unison is consumed by oscillator voices, not as a post-processing buffer effect.
 void Unison::processBuffer(AudioSampleBuffer& buffer) {
 }
 
@@ -69,11 +74,19 @@ void Unison::updateTunings(bool isAudio, bool force) {
         configuration.jitter = group.jitterScale;
         const auto layout = CycleDsp::UnisonCore::makeGroupLayout(configuration);
         for (int i = 0; i < layout.order; ++i) {
+            if (!isAudio) {
+                preserveSnapshotVoice((size_t) i);
+            }
+            ++work.layoutVoiceVisits;
             group.voices[i].finePct = layout[i].detunePosition;
             group.voices[i].fine = layout[i].detuneCents;
         }
     } else {
         for (int i = 0; i < order; ++i) {
+            if (!isAudio) {
+                preserveSnapshotVoice((size_t) i);
+            }
+            ++work.layoutVoiceVisits;
             group.voices[i].fine = CycleDsp::UnisonCore::detuneCentsFromPosition(
                     group.voices[i].finePct,
                     group.width);
@@ -93,6 +106,10 @@ void Unison::updatePanning(bool isAudio, bool force) {
         configuration.panSpread = group.panScale;
         const auto layout = CycleDsp::UnisonCore::makeGroupLayout(configuration);
         for (int i = 0; i < layout.order; ++i) {
+            if (!isAudio) {
+                preserveSnapshotVoice((size_t) i);
+            }
+            ++work.layoutVoiceVisits;
             group.voices[i].pan = layout[i].pan;
         }
     }
@@ -111,6 +128,10 @@ void Unison::updatePhases(bool isAudio, bool force) {
         configuration.jitter = group.jitterScale;
         const auto layout = CycleDsp::UnisonCore::makeGroupLayout(configuration);
         for (int i = 0; i < layout.order; ++i) {
+            if (!isAudio) {
+                preserveSnapshotVoice((size_t) i);
+            }
+            ++work.layoutVoiceVisits;
             group.voices[i].phase = layout[i].phaseCycles;
         }
     }
@@ -121,7 +142,19 @@ int Unison::calcOrder(double value) {
 }
 
 bool Unison::isEnabled() const {
-    return ui->isEffectEnabled();
+    return enabled.load(std::memory_order_relaxed);
+}
+
+bool Unison::setEnabled(bool value, bool updateOrders) {
+    const CommandLock lock(*this);
+    if (enabled.exchange(value, std::memory_order_relaxed) == value) {
+        return false;
+    }
+    ++stateRevision;
+    if (updateOrders) {
+        changeAllOrdersImplicit();
+    }
+    return true;
 }
 
 bool Unison::isGroupMode() const {
@@ -186,6 +219,7 @@ bool Unison::isPhased() {
 }
 
 void Unison::audioThreadUpdate() {
+    const CommandLock lock(*this);
     for (auto action: actions) {
         if (!action->isPending()) {
             continue;
@@ -240,6 +274,28 @@ void Unison::audioThreadUpdate() {
 }
 
 bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
+    // Individual voice commands must identify their voice explicitly.
+    return setParameter(index, value, -1, doFurtherUpdate);
+}
+
+bool Unison::setParameter(int index, double value, int voiceIndex, bool doFurtherUpdate) {
+    if (!isPositiveAndBelow(index, numParams) || !std::isfinite(value)) {
+        return false;
+    }
+    const CommandLock lock(*this);
+    if (!isGroupMode() && (!isPositiveAndBelow(voiceIndex, voiceCount()) ||
+                          !isPositiveAndBelow(voiceIndex, (int) audioParams.voices.size()))) {
+        return false;
+    }
+    parameterValues[(size_t) index] = jlimit(0.0, 1.0, value);
+    if (index == Order) {
+        orderCommand = value;
+    }
+    ++stateRevision;
+    return applyParameter(index, value, voiceIndex, doFurtherUpdate);
+}
+
+bool Unison::applyParameter(int index, double value, int voiceIndex, bool doFurtherUpdate) {
     if (isGroupMode()) {
         if (index == Order) {
             changeOrderFromValue(false, value);
@@ -253,7 +309,7 @@ bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
 
             switch (index) {
                 case Width: {
-                    double detune = value * getConstant(MaxDetune);
+                    double detune = value * CycleDsp::maximumUnisonDetuneCents;
 
                     group.width = detune;
                     updateTunings(i == 0);
@@ -281,7 +337,7 @@ bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
             }
         }
     } else {
-        int uniIndex = ui->getCurrentIndex();
+        const int uniIndex = voiceIndex;
 
         ParamGroup* groups[] = { &audioParams, &graphicParams };
 
@@ -294,7 +350,7 @@ bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
 
             switch (index) {
                 case Width: {
-                    float detune = value * getConstant(MaxDetune);
+                    float detune = value * CycleDsp::maximumUnisonDetuneCents;
 
                     group.width = detune;
                     updateTunings(i == 0);
@@ -302,6 +358,10 @@ bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
                 }
 
                 case Fine: {
+                    if (i == 1) {
+                        preserveSnapshotVoice((size_t) uniIndex);
+                    }
+                    ++work.indexedVoiceUpdates;
                     data.finePct = value;
                     data.fine = CycleDsp::UnisonCore::detuneCentsFromPosition(
                             value,
@@ -310,11 +370,19 @@ bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
                 }
 
                 case Phase: {
+                    if (i == 1) {
+                        preserveSnapshotVoice((size_t) uniIndex);
+                    }
+                    ++work.indexedVoiceUpdates;
                     data.phase = value;
                     break;
                 }
 
                 case Pan: {
+                    if (i == 1) {
+                        preserveSnapshotVoice((size_t) uniIndex);
+                    }
+                    ++work.indexedVoiceUpdates;
                     data.pan = value;
                     break;
                 }
@@ -333,64 +401,45 @@ void Unison::changeAllOrdersImplicit() {
     changeOrderTo(false, -1);
 }
 
-double Unison::getUIKnobValue(int param) {
-    if (ui == nullptr) {
-        return 0.5;
-    }
-
-    if (auto* slider = ui->getParamGroup().getKnob<Slider>(param)) {
-        return slider->getValue();
-    }
-
-    return ui->getParamGroup().getKnobValue(param);
-}
-
-void Unison::syncParamsFromUI() {
+void Unison::reconcileLoadedState() {
+    const CommandLock lock(*this);
+    ++stateRevision;
     if (isGroupMode()) {
         ParamGroup* groups[] = { &audioParams, &graphicParams };
 
         for (int i = 0; i < 2; ++i) {
             ParamGroup& group = *groups[i];
-            group.width       = getUIKnobValue(Width) * getConstant(MaxDetune);
-            group.panScale    = getUIKnobValue(PanSpread);
-            group.phaseScale  = getUIKnobValue(Phase);
-            group.jitterScale = getUIKnobValue(Jitter);
+            group.width       = parameterValues[Width] * CycleDsp::maximumUnisonDetuneCents;
+            group.panScale    = parameterValues[PanSpread];
+            group.phaseScale  = parameterValues[Phase];
+            group.jitterScale = parameterValues[Jitter];
         }
 
-        int newOrder = isEnabled() ? calcOrder(getUIKnobValue(Order)) : 1;
+        int newOrder = isEnabled() ? calcOrder(parameterValues[Order]) : 1;
         changeOrderTo(true, newOrder);
         changeOrderTo(false, newOrder);
         updateAll(false, true);
         return;
     }
 
-    int uniIndex = ui->getCurrentIndex();
-
-    if (!isPositiveAndBelow(uniIndex, (int) graphicParams.voices.size())) {
-        return;
-    }
-
+    // Legacy loads reconcile the first restored voice before the deferred list copy.
+    // A presenter's current projection must never retarget that reconciliation.
+    preserveSnapshotVoice(0);
+    const auto restored = graphicParams.voices.front();
     ParamGroup* groups[] = { &audioParams, &graphicParams };
     for (auto* group : groups) {
-        group->width = getUIKnobValue(Width) * getConstant(MaxDetune);
-
-        while (!isPositiveAndBelow(uniIndex, (int) group->voices.size())) {
-            group->voices.emplace_back();
-        }
-
-        UnivoiceData& data = group->voices[uniIndex];
-        data.finePct = getUIKnobValue(Fine);
-        data.fine    = CycleDsp::UnisonCore::detuneCentsFromPosition(
-                data.finePct,
-                group->width);
-        data.pan     = getUIKnobValue(Pan);
-        data.phase   = getUIKnobValue(Phase);
+        group->width = parameterValues[Width] * CycleDsp::maximumUnisonDetuneCents;
+        auto& data = group->voices.front();
+        data.finePct = jlimit(0.f, 1.f, restored.finePct);
+        data.fine = CycleDsp::UnisonCore::detuneCentsFromPosition(data.finePct, group->width);
+        data.pan = jlimit(0.f, 1.f, restored.pan);
+        data.phase = jlimit(0.f, 1.f, restored.phase);
     }
 }
 
 bool Unison::changeOrderFromValue(bool isAudio, double orderValue) {
     if (orderValue < 0) {
-        orderValue = getUIKnobValue(Order);
+        orderValue = parameterValues[Order];
     }
 
     int newOrder = isEnabled() ? calcOrder(orderValue) : 1;
@@ -399,8 +448,9 @@ bool Unison::changeOrderFromValue(bool isAudio, double orderValue) {
 }
 
 bool Unison::changeOrderTo(bool isAudio, int newOrder) {
+    const CommandLock lock(*this);
     if (newOrder < 0) {
-        double orderValue = getUIKnobValue(Order);
+        double orderValue = parameterValues[Order];
         newOrder = isEnabled() ? calcOrder(orderValue) : 1;
     }
     ParamGroup& group = isAudio ? audioParams : graphicParams;
@@ -413,17 +463,29 @@ bool Unison::changeOrderTo(bool isAudio, int newOrder) {
 
         // audio voice values will be updated at note start
         updateAll(false);
-        getObj(SynthAudioSource).unisonOrderChanged();
+        notifyOrderChanged();
     }
 
     return oldOrder != newOrder;
 }
 
 void Unison::setGroupMode(bool isGroupMode) {
+    const CommandLock lock(*this);
     groupMode = isGroupMode;
+    ++stateRevision;
+}
+
+void Unison::setMode(bool group, int projectedVoice) {
+    const CommandLock lock(*this);
+    setGroupMode(group);
+    projectModePhase(projectedVoice);
+    modeChanged(projectedVoice);
 }
 
 void Unison::updateAll(bool isAudio, bool force) {
+    if (!isAudio) {
+        ++stateRevision;
+    }
     increaseVoicesToGroupOrder(isAudio);
     updateTunings(isAudio, force);
     updatePanning(isAudio, force);
@@ -436,10 +498,14 @@ void Unison::increaseVoicesToGroupOrder(bool isAudio) {
     while ((int) group.voices.size() < group.groupModeOrder) {
         group.voices.emplace_back();
     }
+    if (!isAudio) {
+        prepareSnapshotStorage();
+    }
 }
 
 void Unison::setVoiceData(int unisonIdx, float fine, float pan, float phase) {
-    //	dout << "Setting unison voice data: " << unisonIdx << ", " << fine << ", " << pan << ", " << phase << "\n";
+    const CommandLock lock(*this);
+    ++stateRevision;
 
     ParamGroup* groups[] = { &audioParams, &graphicParams };
 
@@ -450,6 +516,10 @@ void Unison::setVoiceData(int unisonIdx, float fine, float pan, float phase) {
             group.voices.emplace_back();
         }
 
+        if (&group == &graphicParams) {
+            prepareSnapshotStorage();
+            preserveSnapshotVoice((size_t) unisonIdx);
+        }
         UnivoiceData& data = group.voices[unisonIdx];
         data = UnivoiceData(pan, fine, phase);
         data.fine = CycleDsp::UnisonCore::detuneCentsFromPosition(
@@ -463,23 +533,27 @@ void Unison::setVoiceData(int unisonIdx, float fine, float pan, float phase) {
 }
 
 bool Unison::removeVoice(int unisonIdx) {
-    if (removeVoiceAction.isPending()) {
+    const CommandLock lock(*this);
+    if (removeVoiceAction.isPending() || voiceCount() <= 1 ||
+        !isPositiveAndBelow(unisonIdx, voiceCount())) {
         return false;
     }
 
-    if (unisonIdx < graphicParams.voices.size())
-        graphicParams.voices.erase(graphicParams.voices.begin() + unisonIdx);
-
+    preserveSnapshotRange((size_t) unisonIdx, graphicParams.voices.size());
+    graphicParams.voices.erase(graphicParams.voices.begin() + unisonIdx);
+    ++stateRevision;
     removeVoiceAction.setValueAndTrigger(unisonIdx);
-    getObj(SynthAudioSource).unisonOrderChanged();
+    notifyOrderChanged();
 
     return true;
 }
 
 bool Unison::addVoice(const UnivoiceData& data, bool async) {
+    const CommandLock lock(*this);
     if (async) {
-        if (addVoiceAction.isPending())
+        if (addVoiceAction.isPending()) {
             return false;
+        }
 
         graphicParams.voices.push_back(data);
         addVoiceAction.setValueAndTrigger(data);
@@ -487,13 +561,15 @@ bool Unison::addVoice(const UnivoiceData& data, bool async) {
         graphicParams.voices.push_back(data);
         audioParams.voices.push_back(data);
     }
+    prepareSnapshotStorage();
 
-    getObj(SynthAudioSource).unisonOrderChanged();
+    ++stateRevision;
+    notifyOrderChanged();
 
     return true;
 }
 
-void Unison::modeChanged() {
+void Unison::modeChanged(int projectedVoice) {
     int numVoices = 1;
 
     if (!isEnabled()) {
@@ -503,31 +579,41 @@ void Unison::modeChanged() {
     numVoices = isGroupMode()
                     ? jmin<int>(maxUnisonOrder, (int) graphicParams.voices.size())
                     : jmax<int>((int) graphicParams.voices.size(),
-                                calcOrder(ui->getParamGroup().getKnobValue(Unison::Order)));
+                                calcOrder(orderCommand));
 
     changeOrderTo(true, numVoices);
     changeOrderTo(false, numVoices);
 
-    ui->orderChangedTo(numVoices);
-
-    if (!isGroupMode()) {
+    if (isGroupMode()) {
+        parameterValues[Order] = numVoices / double(maxUnisonOrder + 0.5f);
+    } else {
         updateAll(false, true);
-        ui->updateSelection();
+        projectVoiceParameters(projectedVoice);
     }
+    ++stateRevision;
 }
 
-void Unison::setVoices(vector<UnivoiceData>& data) {
-    jassert(! isGroupMode());
+void Unison::setVoices(const std::vector<UnivoiceData>& data) {
+    const CommandLock lock(*this);
+    jassert(!isGroupMode());
+    if (data.empty()) {
+        return;
+    }
 
+    preserveSnapshotRange(0, graphicParams.voices.size());
     graphicParams.voices = data;
+    prepareSnapshotStorage();
     updateTunings(false);
 
     setVoicesAction.setValueAndTrigger(data);
-    ui->orderChangedTo(data.size());
-    getObj(SynthAudioSource).unisonOrderChanged();
+    ++stateRevision;
+    notifyOrderChanged();
 }
 
 void Unison::resetParameters() {
+    const CommandLock lock(*this);
+    preserveSnapshotRange(0, graphicParams.voices.size());
+    ++stateRevision;
     ParamGroup* groups[] = { &audioParams, &graphicParams };
 
     for (auto& i : groups) {
@@ -539,17 +625,23 @@ void Unison::resetParameters() {
         group.jitterScale = 0;
         group.panScale = 0;
         group.phaseScale = 0;
-        group.width = getConstant(MaxDetune) * 0.5f;
+        group.width = CycleDsp::maximumUnisonDetuneCents * 0.5f;
     }
 }
 
 void Unison::trimVoicesToOrder() {
+    const CommandLock lock(*this);
+    ++stateRevision;
     ParamGroup* groups[] = { &audioParams, &graphicParams };
 
     for (auto& i : groups) {
         ParamGroup& group = *i;
 
-        while ((int) group.voices.size() > group.groupModeOrder)
+        while ((int) group.voices.size() > group.groupModeOrder) {
+            if (&group == &graphicParams) {
+                preserveSnapshotVoice(group.voices.size() - 1);
+            }
             group.voices.pop_back();
+        }
     }
 }

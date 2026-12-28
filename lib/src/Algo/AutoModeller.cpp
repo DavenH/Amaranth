@@ -1,20 +1,21 @@
-#include <fstream>
+#include <algorithm>
+
 #include "AutoModeller.h"
 #include "Resampling.h"
 #include "../Curve/Curve.h"
 #include "../Curve/Rasterization/Rasterizer/Rasterizer2D.h"
-#include "../Design/Updating/Updater.h"
-#include "../Inter/Interactor2D.h"
-#include "../UI/Panels/Panel.h"
 #include "PeakCounter.h"
 
-AutoModeller::AutoModeller() :
-        rasterizer          (points, false)
-    ,   random              (Time::currentTimeMillis())
+AutoModeller::AutoModeller() : AutoModeller(Time::currentTimeMillis()) {
+}
+
+AutoModeller::AutoModeller(std::int64_t seed) :
+        useInflections      (false)
     ,   leftSamplingOffset  (0.f)
     ,   rightSamplingOffset (1.f)
     ,   reductionLevel      (0.3f)
-    ,   useInflections      (false) {
+    ,   random              (seed)
+    ,   rasterizer          (points, false) {
 }
 
 void AutoModeller::amplifyCloseVerts() {
@@ -106,8 +107,15 @@ void AutoModeller::preparePoints() {
 }
 
 vector<Intercept> AutoModeller::modelToPath(vector<Vertex2>& path, float reduction, bool useInflections) {
-    if(path.size() < 2)
+    if (path.size() < 2) {
         return {};
+    }
+    const float span = path.back().x - path.front().x;
+    // A zero sampling interval cannot form the rasterizer's ordered ranges.
+    // Reject it before mutating the path or consuming fitter state.
+    if (span == 0.f) {
+        return {};
+    }
 
     srcSamples.resize(1024);
     rastMem.ensureSize(1024);
@@ -119,7 +127,6 @@ vector<Intercept> AutoModeller::modelToPath(vector<Vertex2>& path, float reducti
     reductionLevel      = reduction;
     leftSamplingOffset  = path.front().x;
     rightSamplingOffset = path.back().x;
-    float span          = rightSamplingOffset - leftSamplingOffset;
 
     std::sort(path.begin(), path.end());
 
@@ -132,38 +139,6 @@ vector<Intercept> AutoModeller::modelToPath(vector<Vertex2>& path, float reducti
     preparePoints();
 
     return points;
-}
-
-void AutoModeller::modelToInteractor(
-        const Buffer<float> &buffer,
-        Interactor2D *interactor,
-        bool isCyclic,
-        float leftOffset,
-        float reduction) {
-    if (buffer.empty()) {
-        return;
-    }
-    const vector<Intercept> modelledPoints = modelToIntercepts(
-            buffer,
-            isCyclic,
-            leftOffset,
-            reduction);
-    float startTime = interactor->getYellow();
-
-    if (interactor->getMesh()) {
-        interactor->setSuspendUndo(true);
-        interactor->removeLinesInRange(Range(0.f, 1.f), interactor->getOffsetPosition(true));
-
-        float y;
-        for (const auto& point : modelledPoints) {
-            y = point.y * 0.5f + 0.5f;
-            NumberUtils::constrain<float>(y, 0.f, 1.f);
-
-            interactor->addNewCube(startTime, point.x, y, point.shp);
-        }
-
-        interactor->setSuspendUndo(false);
-    }
 }
 
 vector<Intercept> AutoModeller::modelToIntercepts(

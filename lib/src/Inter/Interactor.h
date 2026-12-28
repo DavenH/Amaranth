@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <vector>
 #include <set>
@@ -6,7 +7,9 @@
 #include "MorphPositioner.h"
 #include "PanelState.h"
 #include "VertexTransformUndo.h"
+#include "VertexPropertySpec.h"
 #include "InteractorListener.h"
+#include "MeshMembershipTarget.h"
 #include "../App/MeshLibrary.h"
 #include "../App/SingletonAccessor.h"
 #include "../Curve/Mesh/CollisionDetector.h"
@@ -29,8 +32,17 @@ class Panel;
 class PanelPointerEvent;
 class GuideCurveProvider;
 class Mesh;
+class MeshCubeInsertion;
 struct RasterizerData;
 class Vertex;
+
+namespace Mesh2DSelection {
+    struct Admission;
+}
+
+namespace MeshInteractionRefresh {
+    struct Hooks;
+}
 
 namespace Rasterization {
     class Rasterizer;
@@ -47,54 +59,30 @@ class Interactor :
     ,   public virtual SingletonAccessor {
 public:
 
-    class VertexProps {
-    public:
-        VertexProps() :
-                ampVsPhaseApplicable(false)
-            ,   isEnvelope(false) {
-            dimensionNames.add("Time");
-            dimensionNames.add("Phase");
-            dimensionNames.add("Amp");
-            dimensionNames.add("Red");
-            dimensionNames.add("Blue");
-            dimensionNames.add("Curve");
-
-            for(int i = 0; i < numElementsInArray(sliderApplicable); ++i) {
-                sliderApplicable[i] = true;
-            }
-
-            for(int i = 0; i < numElementsInArray(guideCurveApplicable); ++i) {
-                guideCurveApplicable[i] = true;
-            }
-        }
-
-        StringArray dimensionNames;
-
-        bool sliderApplicable[Vertex::numElements]{};
-        bool guideCurveApplicable[Vertex::numElements]{};
-        bool ampVsPhaseApplicable;
-        bool isEnvelope;
-    };
+    using VertexProps = VertexPropertySpec;
+    enum class MovingFrames { Rebuild, Retain };
 
     /* ----------------------------------------------------------------------------- */
 
     Interactor(SingletonRepo* repo, const String& name, const Dimensions& d);
     ~Interactor() override;
     void init() override;
+    virtual MeshMembershipTarget captureMeshMembershipTarget();
+    void invalidateMeshMembershipTarget();
 
     virtual bool addNewCube(float startTime, float phase, float amp, float shape);
-    void addNewCubeForMultipleIntercepts(VertCube* addedLine, float startTime, float phase, float amp);
-    void addNewCubeForOneIntercept(VertCube* addedLine, float startTime, float phase, float amp, const MorphPosition& box);
     void addToArray(const Array<Vertex*>& src, vector<VertexFrame>& dst);
     void addListener(InteractorListener* listener) { listeners.add(listener); }
     void removeListener(InteractorListener* listener) { listeners.remove(listener); }
     void associateTo(Panel* panel, bool registerMouseListener = true);
-    void clearSelectedAndCurrent();
+    // A gated caller may release its toolkit lock before listeners. Point-list
+    // history may defer notification until its quiet mutation is recorded.
+    // This hook must not publish events or retire the interactor itself.
+    void clearSelectedAndCurrent(const std::function<void()>& beforeNotify = {}, bool notify = true);
     void clearSelectedAndRepaint();
     void deselectAll(bool forceDeselect = false);
     void doGlobalUIUpdate(bool force) override;
     void eraseSelected();
-    void initVertsWithDepthDims(VertCube* line, const vector<int>& depthDims, float x, float y, const MorphPosition& box);
     void postUpdateMessage();
     void reduceDetail() override;
     void restoreDetail() override;
@@ -113,17 +101,17 @@ public:
     void updateCurrentMouseFromPointerEvent(const PanelPointerEvent& event);
     void setRasterizer(Rasterization::Rasterizer* rasterizer);
     void snapToGrid(Vertex2& toSnap);
-    void translateVerts(vector<VertexFrame>& verts, const Vertex2& diff);
-    void updateSelectionFrames();
+    void updateSelectionFrames(MovingFrames moving = MovingFrames::Rebuild);
     void validateLinePhases();
+    // No pending gesture means an original no-undo write. A rejected active
+    // packet is already restored; callers must not inverse it again.
+    bool adoptCoordinateWrites(const VertexValueBatch& packet) { return vertexTransformUndoer.adoptApplied(packet); }
 
     void doMouseUpPencil(const MouseEvent& e);
     void doBoxSelect    (const MouseEvent& e);
 
     bool addNewCube(float startTime, float phase, float amp, float curveShape, const MorphPosition& cube);
-    bool commitCubeAdditionIfValid(VertCube*& addedLine,
-        const vector<VertCube*>& beforeLines,
-        const vector<Vertex*>& beforeVerts);
+    bool commitCubeAdditionIfValid(std::shared_ptr<MeshCubeInsertion> insertion);
 
     virtual Array<Vertex*> getVerticesToMove(VertCube* cube, Vertex* startVertex);
     VertCube*           getClosestLine(Vertex* vert);
@@ -142,6 +130,9 @@ public:
     bool                isRasterizerSampleableAt(float x) const;
     float               sampleRasterizerAt(double angle) const;
     Rasterization::SnapshotView rasterizerSnapshot() const;
+    Mesh2DSelection::Admission meshElementAdmission();
+    Mesh2DSelection::Admission meshElementAdmission(const Rasterization::SnapshotView& snapshot);
+    void retireMeshElements(Mesh& mesh, const vector<VertCube*>& cubes, const vector<Vertex*>& vertices);
     MorphPosition       getOffsetPosition(bool withDepths)    { return positioner->getOffsetPosition(withDepths); }
     MorphPosition       getMorphPosition()                    { return positioner->getMorphPosition(); }
 
@@ -156,6 +147,9 @@ public:
     void performUpdate(UpdateType updateType) override;
     virtual void updateDepthVerts();
     virtual void updateDspSync();
+    virtual VertexTransformReplay captureTransformReplay() { return {}; }
+    // Capture before scalar writes; invoke after toolkit work finishes.
+    virtual std::function<void()> captureScalarPreparation() { return {}; }
     virtual bool doesMeshChangeWarrantGlobalUpdate();
     virtual bool shouldDoDimensionCheck();
     bool shouldValidateCollisions() const;
@@ -234,10 +228,16 @@ public:
     Range<float> vertexLimits[Vertex::numElements];
 
 protected:
+    MeshInteractionRefresh::Hooks interactionRefreshHooks();
+    MeshMembershipTarget captureCurrentMeshMembershipTarget();
+    MeshMembershipTarget captureMeshMembershipTarget(int storageGroup);
+    struct MeshMembershipLifetime;
+    std::shared_ptr<MeshMembershipLifetime> meshMembershipLifetime;
+    struct RetiredMeshElements;
+    std::shared_ptr<RetiredMeshElements> retiredMeshElements;
+    void retireLocalMeshElements(Mesh& mesh, const vector<VertCube*>& cubes, const vector<Vertex*>& vertices);
+    void meshAuxiliaryPrepared(Mesh* mesh);
 
-    void loopBacktrack          (vector<Vertex*>& loop, set<Vertex*>& alreadySeen, Vertex* current, int level);
-    void updateLastValid        (vector<VertexFrame>& verts) const;
-    void selectConnectedVerts   (set<Vertex*>& alreadySeen, Vertex* current);
     void addSelectedVertexOrToggle(Vertex* v);
 
     bool isDuplicateVertex(Vertex* v);
@@ -255,7 +255,6 @@ protected:
     /* ----------------------------------------------------------------------------- */
 
     bool ignoresTime, scratchesTime;
-    bool exitBacktrackEarly;
     bool wasPollingMouseOver;
 
     int updateSource;

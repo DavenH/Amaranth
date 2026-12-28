@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include <App/MeshLibrary.h>
 #include <App/Doc/Savable.h>
 #include <App/SingletonAccessor.h>
@@ -12,32 +14,33 @@
 #include "../Widgets/Controls/ControlsPanel.h"
 #include "../Widgets/Controls/TitleBackingCont.h"
 #include "../VertexPanels/EffectPanel.h"
-#include "../Widgets/Controls/MeshSelectionClient.h"
 #include "../../Audio/Effects/WaveShaper.h"
+#include "../../App/CycleEffectsDocument.h"
 #include "../../Util/CycleEnums.h"
 
 template<class Mesh> class MeshSelector;
+class WaveshaperMeshSelectionClient;
 
 class WaveshaperUI :
         public EffectPanel
-    ,	public MeshSelectionClient<Mesh>
     ,	public Button::Listener
     ,	public ComboBox::Listener
     ,	public ParameterGroup::Worker
     ,	public Savable
     ,	public TourGuide
     ,   public MeshLibrary::Listener
-{
+    ,   private CycleEffectsDocument::Listener {
 public:
     explicit WaveshaperUI(SingletonRepo* repo);
+    ~WaveshaperUI() override;
 
     void init() override;
 
     /* Accessors */
     String getKnobName(int index) const;
     void setEffectEnabled(bool enabled);
-    bool isEffectEnabled() const override { return isEnabled; }
-    bool isCurrentMeshActive() override { return isEnabled; }
+    bool isEffectEnabled() const override { return waveshaper->isEnabled(); }
+    bool isCurrentMeshActive() override { return isEffectEnabled(); }
     ControlsPanel* getControlsPanel() 	{ return &controls; }
 
     /* UI */
@@ -51,40 +54,39 @@ public:
     void restoreDetail() override;
     bool updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) override;
     void updateDspSync() override;
+    VertexTransformReplay captureTransformReplay() override;
     void doLocalUIUpdate() override;
     bool shouldTriggerGlobalUpdate(Slider* slider) override;
 
     /* Events */
     void buttonClicked(Button* button) override;
     void comboBoxChanged(ComboBox* box) override;
-    void exitClientLock() override;
-    void enterClientLock() override;
+    void exitClientLock();
+    void enterClientLock();
 
     /* Persistence */
     void writeXML(XmlElement* element) const override;
     bool readXML(const XmlElement* element) override;
     var writeJSON() const override;
     bool readJSON(const var& object) override;
+    void refreshParameterDisplays();
 
     /* Mesh selection */
     void setMeshAndUpdate	(Mesh* mesh);
-    void setCurrentMesh		(Mesh* mesh) override;
-    void previewMesh		(Mesh* mesh) override;
-    void previewMeshEnded	(Mesh* oldMesh) override;
+    void previewMesh		(Mesh* mesh);
+    void previewMeshEnded	(Mesh* oldMesh);
+    void retirePreview();
+    bool canPasteMesh(const MeshLibrary& library) const;
     void effectiveMeshChanged(int layerGroup, Mesh* mesh) override;
-    void doubleMesh() override;
 
-    Mesh* getCurrentMesh() override;
     Component* getComponent(int which) override;
     CriticalSection& getClientLock();
 
     int getUpdateSource() override { return UpdateSources::SourceWaveshaper; }
-    int getLayerType() override { return layerType; }
 
 private:
+    void effectRestored(const Effect* effect, CycleEffectsDocument::Format format, bool accepted) override;
     static const int oversampFactors[5];
-
-    bool isEnabled;
 
     InsetLabel 		title;
     ControlsPanel 	controls;
@@ -93,11 +95,15 @@ private:
     ComboBox 		oversampleBox;
 
     Ref<Waveshaper> waveshaper;
+    std::unique_ptr<WaveshaperMeshSelectionClient> selectionClient;
     std::unique_ptr<MeshSelector<Mesh> > selector;
 
     Label nameLabel;
     Label nameLabelA;
     Label oversampLabel;
     Label labels[Waveshaper::numWaveshaperParams];
+    std::unique_ptr<MeshLibrary::ListenerSubscription> meshSubscription;
+    std::unique_ptr<CycleEffectsDocument::Subscription> documentSubscription;
 
+    JUCE_DECLARE_WEAK_REFERENCEABLE(WaveshaperUI)
 };

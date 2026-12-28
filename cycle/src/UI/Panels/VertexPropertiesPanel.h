@@ -3,8 +3,11 @@
 #include <App/SingletonAccessor.h>
 #include <Obj/Ref.h>
 #include <Inter/InteractorListener.h>
+#include <Inter/VertexPropertyEditing.h>
+#include <Inter/VertexGuideEditing.h>
 #include <UI/MouseOverMessager.h>
 #include <UI/Widgets/InsetLabel.h>
+#include <UI/Presentation/VertexPropertiesPresentation.h>
 #include "JuceHeader.h"
 #include <set>
 #include <vector>
@@ -43,7 +46,6 @@ public:
     void drawSidewaysTextAndLines(Graphics& g, String text, Component* top, Component* bottom);
     void focusGained(Interactor* interactor) override;
     void gainChanged(Slider* slider, int changeType);
-    void getSourceDestDimensionIds(int id, int& srcId, int& destId);
     void handleAsyncUpdate() override;
     void init() override;
     void mouseEnter(const MouseEvent& e) override;
@@ -66,6 +68,8 @@ public:
 private:
     void refreshValueBoxesFromSelected();
     Interactor* currentInteractor;
+    VertexPropertyEditing scalarEditing;
+    VertexGuideEditing guideEditing;
 
     Ref<Font> goldfish;
     Ref<Font> silkscreen;
@@ -74,7 +78,7 @@ private:
     Label titleLabelA;
 
     enum SliderOrder { TimeSldr, KeySldr, ModSldr, PhaseSldr, AmpSldr, CurveSldr, numSliders };
-    enum GuideIds { NullGuideCurveId = 1, /* NewDfrmId */ };
+    enum GuideIds { NullGuideCurveId = VertexPropertiesPresentation::nullGuideId };
     enum { ValueChanged, DragEnded, DragStarted };
 
 
@@ -96,14 +100,10 @@ private:
         VertexProperties(VertexPropertiesPanel* panel, const String& name, const String& text, int id);
 
         virtual ~VertexProperties();
-        void setValueToCurrent(bool sendChangeMessage);
-        void setGainValueToCurrent(bool sendChangeMessage);
         VertexProperties& operator=(const VertexProperties& copy);
         VertexProperties(const VertexProperties& copy);
 
         int id;
-        float previousValue;
-        float previousGain;
 
         HSlider* 			slider;
         ComboBox* 			guideCurveChanBox;
@@ -116,6 +116,7 @@ private:
     String ampVsPhaseStr;
 
     Component sliderArea, boxArea, gainArea;
+    VertexPropertiesPresentation::Layout presentationLayout;
 
     vector<VertexProperties> properties;
     vector<VertexProperties*> allProperties;

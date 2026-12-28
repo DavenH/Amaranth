@@ -1,6 +1,7 @@
 #include <App/MeshLibrary.h>
 #include <App/AutomationInspectable.h>
 #include <App/SingletonRepo.h>
+#include <App/Directories.h>
 #include <Curve/Mesh/VertCube.h>
 #include <Design/Updating/Updater.h>
 #include <Inter/Interactor.h>
@@ -13,6 +14,7 @@
 
 #include "Dialogs.h"
 #include "CycleTour.h"
+#include "CycleMorphDocument.h"
 #include "FileManager.h"
 
 #include "../Audio/Effects/IrModeller.h"
@@ -841,10 +843,19 @@ void CycleTour::performAction(Action& action) {
         }
 
         case SetUseRange:
-            switch(action.id) {
-                case IdYellow: getSetting(UseYellowDepth) = action.data1 > 0; break;
-                case IdRed:    getSetting(UseRedDepth)    = action.data1 > 0; break;
-                case IdBlue:   getSetting(UseBlueDepth)   = action.data1 > 0; break;
+            switch (action.id) {
+                case IdYellow:
+                    getObj(CycleMorphDocument).setRangeEnabled(
+                            Vertex::Time, action.data1 > 0, getObj(MorphPanel).inputOrigin());
+                    break;
+                case IdRed:
+                    getObj(CycleMorphDocument).setRangeEnabled(
+                            Vertex::Red, action.data1 > 0, getObj(MorphPanel).inputOrigin());
+                    break;
+                case IdBlue:
+                    getObj(CycleMorphDocument).setRangeEnabled(
+                            Vertex::Blue, action.data1 > 0, getObj(MorphPanel).inputOrigin());
+                    break;
                 default: break;
             }
             break;

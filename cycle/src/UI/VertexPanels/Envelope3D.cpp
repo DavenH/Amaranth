@@ -1,20 +1,16 @@
-#include <Binary/Gradients.h>
-
-#include "Envelope3D.h"
-
 #include <Util/CycleEnums.h>
 
+#include "Envelope3D.h"
 #include "Envelope2D.h"
 #include "../../Inter/EnvelopeInter3D.h"
 #include "../../Curve/Rasterization/Rasterizer/E3Rasterizer.h"
+#include "../Presentation/EnvelopeSurfacePresentation.h"
 
 Envelope3D::Envelope3D(SingletonRepo* repo) :
         Panel3D(repo, "Envelope3D", this, UpdateSources::SourceEnvelope3D, false, true)
-    ,	SingletonAccessor(repo, "Envelope3D")
-{
-    Image blue = PNGImageFormat::loadFrom(Gradients::blue_png, Gradients::blue_pngSize);
-    gradient.read(blue);
-    createNameImage("Envelopes 3D");
+    ,   SingletonAccessor(repo, "Envelope3D") {
+    EnvelopeSurfacePresentation::readPalette(gradient);
+    createNameImage(EnvelopeSurfacePresentation::title());
 }
 
 void Envelope3D::buttonClicked(Button* button) {

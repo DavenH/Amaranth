@@ -5,6 +5,8 @@
 #include <Audio/CycleDsp/OscillatorLaneRasterizer.h>
 #include <Util/Arithmetic.h>
 
+#include <Curve/GuideCurveProvider.h>
+
 #include "SynthesizerVoice.h"
 #include "SynthUnisonVoice.h"
 
@@ -12,8 +14,7 @@
 #include "../../Audio/SynthAudioSource.h"
 #include "../../Curve/CycleState.h"
 #include "../../Curve/EnvRenderContext.h"
-#include "../../UI/VertexPanels/GuideCurvePanel.h"
-#include "../../UI/VertexPanels/Waveform3D.h"
+#include "../OscillatorLayerState.h"
 
 SynthUnisonVoice::SynthUnisonVoice(SynthesizerVoice* parent, SingletonRepo* repo) :
     CycleBasedVoice(parent, repo) {
@@ -21,18 +22,7 @@ SynthUnisonVoice::SynthUnisonVoice(SynthesizerVoice* parent, SingletonRepo* repo
 }
 
 void SynthUnisonVoice::testMeshConditions() {
-    bool haveAnyValidTimeLayers = false;
-    auto& timeLayers = getTimeLayerGroup();
-    for (int i = 0; i < timeLayers.size(); ++i) {
-        MeshLibrary::Layer& layer = timeLayers.layers[i];
-
-        if (layer.props->active && layer.mesh->hasEnoughCubesForCrossSection()) {
-            haveAnyValidTimeLayers = true;
-            break;
-        }
-    }
-
-    if (!haveAnyValidTimeLayers) {
+    if (!getObj(OscillatorLayerState).hasTimeLayer()) {
         parent->stop(false);
     }
 }
@@ -64,7 +54,7 @@ void SynthUnisonVoice::initialiseNoteExtra(const int midiNoteNumber, const float
                     getScratchTime(layer.props->scratchChan, group.cumePos));
 
             if (cycleCompositeAlgo == Interpolate) {
-                timeRasterizer.setNoiseSeed(random.nextInt(GuideCurvePanel::tableSize));
+                timeRasterizer.setNoiseSeed(random.nextInt(GuideCurveProvider::tableSize));
                 timeRasterizer.setInterceptPadding(group.angleDelta);
                 timeRasterizer.setState(&state);
                 timeRasterizer.setMorphPosition(pos);
@@ -77,7 +67,7 @@ void SynthUnisonVoice::initialiseNoteExtra(const int midiNoteNumber, const float
                         pos,
                         oscPhase,
                         group.angleDelta,
-                        random.nextInt(GuideCurvePanel::tableSize)
+                        random.nextInt(GuideCurveProvider::tableSize)
                 });
             }
         }
@@ -129,7 +119,7 @@ void SynthUnisonVoice::calcCycle(VoiceParameterGroup& group) {
             state.advancement = 0.f;
 
             timeRasterizer.setMorphPosition(pos);
-            timeRasterizer.setNoiseSeed(random.nextInt(GuideCurvePanel::tableSize));
+            timeRasterizer.setNoiseSeed(random.nextInt(GuideCurveProvider::tableSize));
             timeRasterizer.setInterceptPadding((float) delta);
             timeRasterizer.setState(&state);
             timeRasterizer.renderOrdinary(layer.mesh, totalPhase);
@@ -153,7 +143,7 @@ void SynthUnisonVoice::calcCycle(VoiceParameterGroup& group) {
                     pos,
                     totalPhase,
                     delta,
-                    random.nextInt(GuideCurvePanel::tableSize)
+                    random.nextInt(GuideCurveProvider::tableSize)
             }, rastBuf);
         }
 

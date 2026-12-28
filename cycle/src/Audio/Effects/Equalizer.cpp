@@ -2,20 +2,34 @@
 #include <Algo/FFT.h>
 #include <App/AppConstants.h>
 #include <App/SingletonRepo.h>
-#include "Equalizer.h"
-
+#include <Definitions.h>
 #include <Util/StatusChecker.h>
 
-#include "../../UI/Effects/GuilessEffect.h"
+#include "Equalizer.h"
 
-Equalizer::Equalizer(SingletonRepo *repo) : Effect(repo, "Equalizer")
-                                            , samplerate(44100)
-                                            , filterOrder(1)
-                                            , core(numEqChannels) {
-    double freqs[numPartitions] = {60, 250, 1200, 4000, 8000};
+namespace {
+    constexpr double initialFrequencies[] { 60, 250, 1200, 4000, 8000 };
+
+    std::vector<double> initialParameterValues() {
+        std::vector<double> values(Equalizer::numPartitions, 0.5);
+        for (double frequency : initialFrequencies) {
+            values.push_back(CycleDsp::equalizerFrequencyUnitValue(static_cast<float>(frequency)));
+        }
+        return values;
+    }
+}
+
+// Legacy frequency knobs reset to their clamped constructor value, not their startup centre frequency.
+Equalizer::Equalizer(SingletonRepo* repo) :
+        Effect          (repo, "Equalizer")
+    ,   samplerate      (44100)
+    ,   filterOrder     (1)
+    ,   core            (numEqChannels)
+    ,   parameterState  (*this, "EqualizerUI", initialParameterValues(),
+                         { 0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0 }) {
 
     for (int i = 0; i < numPartitions; ++i) {
-        partitions[i].centreFreq.setValueDirect(freqs[i]);
+        partitions[i].centreFreq.setValueDirect(initialFrequencies[i]);
     }
 
     overflowBuffer.resize(16);
@@ -25,6 +39,13 @@ Equalizer::Equalizer(SingletonRepo *repo) : Effect(repo, "Equalizer")
 
 Equalizer::~Equalizer() {
     overflowBuffer.clear();
+}
+
+void Equalizer::init() {
+    // This startup publication previously belonged to EqualizerUI::init, not preset settling.
+    for (int index = 0; index < parameterState.parameterCount(); ++index) {
+        parameterState.setParameter(index, parameterState.parameterValue(index));
+    }
 }
 
 void Equalizer::processBuffer(AudioSampleBuffer &buffer) {
@@ -49,8 +70,10 @@ void Equalizer::setSampleRate(double samplerate) {
 }
 
 bool Equalizer::doParamChange(int index, double value, bool doFurtherUpdate) {
-    //	progressMark
+    return parameterState.setParameter(index, value, doFurtherUpdate).dspSignificant;
+}
 
+bool Equalizer::applyParameter(int index, double value, bool doFurtherUpdate) {
     int partIdx = index % Band1Freq;
     bool didChange = false;
 
@@ -101,7 +124,11 @@ void Equalizer::clearGraphicBuffer() {
 }
 
 bool Equalizer::isEnabled() const {
-    return ui->isEffectEnabled();
+    return parameterState.isEnabled();
+}
+
+void Equalizer::finishedRestoringEffect() {
+    updateParametersToTarget();
 }
 
 double Equalizer::calcFreq(double value, double logTension) {

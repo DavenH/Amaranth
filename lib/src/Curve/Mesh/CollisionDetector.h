@@ -26,6 +26,8 @@ public:
     void setCurrentSelection(Mesh* mesh, const Array<Vertex*>& vertex);
     void setCurrentSelection(Mesh* mesh, const vector<Vertex*>& vertex);
     void setCurrentSelection(Mesh* mesh, const vector<VertexFrame>& frames);
+    // Retire cached aliases without disturbing a selection of other cubes.
+    void retireCube(VertCube* cube);
     void selectionChanged(Mesh* mesh, const vector<VertexFrame>& frames) override;
 
     void update(Mesh* mesh);

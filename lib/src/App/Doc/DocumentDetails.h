@@ -71,6 +71,7 @@ public:
     void writeXML(XmlElement* element) const override;
     var writeJSON() const override;
     bool readJSON(const var& object) override;
+    bool lessThan(const DocumentDetails& details, DocumentColumn column) const;
     bool operator<(const DocumentDetails& details) const;
     bool operator==(const DocumentDetails& deets) const;
     DocumentDetails& operator=(const DocumentDetails& other);

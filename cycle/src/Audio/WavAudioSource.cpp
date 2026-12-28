@@ -4,9 +4,9 @@
 #include <Util/Arithmetic.h>
 
 #include "WavAudioSource.h"
-#include "../Audio/AudioSourceRepo.h"
-#include "../Audio/SynthAudioSource.h"
-#include "../UI/Panels/Morphing/MorphPanel.h"
+#include "AudioSourceRepo.h"
+#include "SynthAudioSource.h"
+#include "ModulationService.h"
 #include <Definitions.h>
 #include <App/AppConstants.h>
 #include <App/SingletonRepo.h>
@@ -46,8 +46,8 @@ void WavAudioSource::SampleVoice::startNote(int midiNoteNumber,
     double ratio	= srcSize / dstSize;
 
     Range<int> midiRange(Constants::LowestMidiNote, Constants::HighestMidiNote);
-    getObj(MorphPanel).redDimUpdated(Arithmetic::getUnitValueForNote(midiNoteNumber, midiRange));
-    getObj(MorphPanel).blueDimUpdated(1 - velo);
+    getObj(ModulationService).publishRedFeedback(Arithmetic::getUnitValueForNote(midiNoteNumber, midiRange));
+    getObj(ModulationService).publishBlueFeedback(1 - velo);
 
     stateMem.ensureSize(nextPower * 2);
     resMem.ensureSize(source->blockSize * 2);

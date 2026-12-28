@@ -2,6 +2,7 @@
 
 #include <App/SingletonAccessor.h>
 #include <App/SingletonRepo.h>
+#include <App/EnvelopeSurfaceGraphicSource.h>
 #include <Array/Column.h>
 #include <Array/ScopedAlloc.h>
 #include <Curve/Rasterization/Rasterizer/EnvelopeMorphSurfaceRasterizer.h>
@@ -20,15 +21,14 @@ public:
     void performUpdate(UpdateType updateType) override;
     void reset() override { cleanUp(); }
 
-    vector<Column>& getColumns() { return columns; }
-    Buffer<float> getArray() { return columnArray; }
+    vector<Column>& getColumns() { return grid.columns; }
+    Buffer<float> getArray() { return grid.values; }
 
     CriticalSection& getArrayLock() { return arrayLock; }
 
     enum { E3LockId = 0x17b1eed5 };
 private:
-    vector<Column> columns;
-    ScopedAlloc<Float32> columnArray;
+    EnvelopeSurfaceGraphicSource::Grid grid;
 
     CriticalSection arrayLock;
 };

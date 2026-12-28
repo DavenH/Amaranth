@@ -1,13 +1,15 @@
 #pragma once
 
+#include <cstdint>
+
 #include <App/AutomationInspectable.h>
-#include <App/Doc/Savable.h>
 #include <App/SingletonAccessor.h>
 #include <Inter/MorphPositioner.h>
 #include <Obj/MorphPosition.h>
 #include <UI/AsyncUIUpdater.h>
 #include <UI/Widgets/IconButton.h>
 
+#include "../../../App/CycleMorphDocument.h"
 #include "../../TourGuide.h"
 #include "../../Widgets/HSlider.h"
 #include "../../Widgets/MorphSlider.h"
@@ -22,13 +24,15 @@ class MorphPanel :
     ,	public Slider::Listener
     ,	public Button::Listener
     ,	public AsyncUIUpdater
-    ,	public Savable
     ,	public TourGuide
     ,	public SingletonAccessor
     ,	public MorphPositioner
-    ,	public AutomationInspectable {
+    ,   public AutomationInspectable
+    ,   private juce::Timer
+    ,   private CycleMorphDocument::Listener {
 public:
     explicit MorphPanel(SingletonRepo* repo);
+    ~MorphPanel() override;
     void init() override;
 
     /* UI */
@@ -62,6 +66,8 @@ public:
     void 	setKeyValueForNote(int midiNote);
     void 	setViewDepth(int dim, float depth);
     void 	setValue(int dim, float value);
+    // Pass only during the immediate command call; queued work retains a weak subscription identity.
+    CycleMorphDocument::Subscription* inputOrigin() const { return subscription.get(); }
 
     bool 	usesLineDepthFor(int dim) override;
 
@@ -73,9 +79,9 @@ public:
     float 	getDepth(int dim) override;
     float 	getDistortedTime(int chan) override;
 
-    float 	getYellow() override { return yllwSlider.getValue(); }
-    float 	getRed() override 	 { return redSlider.getValue();  }
-    float 	getBlue() override 	 { return blueSlider.getValue(); }
+    float getYellow() override;
+    float getRed() override;
+    float getBlue() override;
 
     Slider* getPanSlider() 		{ return &panSlider;  }
     Slider* getMorphSlider()	{ return &blueSlider; }
@@ -88,16 +94,29 @@ public:
     MorphPosition getOffsetPosition(bool includeDepths) override;
 
     /* Persistence */
-    void writeXML(XmlElement* element) const override;
-    bool readXML(const XmlElement* element) override;
-    var writeJSON() const override;
-    bool readJSON(const var& object) override;
+    void writeXML(XmlElement* element) const;
+    bool readXML(const XmlElement* element);
+    var writeJSON() const;
+    bool readJSON(const var& object);
 
     /* Automation */
     var exportAutomationState() const override;
 
 private:
-    bool ignoreNextEditMessage;
+    class ControlValue;
+    class ControlPublication;
+    void timerCallback() override;
+    void morphChanged(const CycleMorphDocument::Change& change) override;
+    void applyLivePosition(int dimension, float value, bool fromControl);
+    bool requestsDragDetailChange(Slider* slider);
+    void repaintDepths();
+
+    juce::WeakReference<CycleMorphDocument> morphDocument;
+    std::unique_ptr<ControlPublication> publications;
+    std::unique_ptr<CycleMorphDocument::Subscription> subscription;
+    std::array<juce::ReferenceCountedObjectPtr<ControlValue>, 4> controlValues;
+    std::uint32_t redFeedbackGeneration {};
+    std::uint32_t blueFeedbackGeneration {};
 
     HSlider 	panSlider;
     MorphSlider yllwSlider;
@@ -130,8 +149,5 @@ private:
     std::unique_ptr<RetractableCallout> linkCO;
 
     Rectangle<int> cubeBounds;
-    Range<int> midiRange;
 
-    float viewDepth[5];
-    float insertDepth[5];
 };

@@ -103,6 +103,7 @@ const RenderResult& VoiceRasterizer::renderOrdinary(Mesh* mesh, float phase, Wav
 }
 
 const RenderResult& VoiceRasterizer::renderChained(float oscPhase, WaveformBakeWork* work) {
+    const GuideCurveProvider::ScopedAccess access(getGuideCurveProvider());
     activeOutput = ActiveOutput::Chained;
 
     if (mesh == nullptr || mesh->getNumCubes() == 0 || state == nullptr) {

@@ -1,6 +1,7 @@
 #include "JuceHeader.h"
 #include <iterator>
 #include <algorithm>
+#include <vector>
 #include <Definitions.h>
 #include <App/SingletonRepo.h>
 #include <UI/Layout/IDynamicSizeComponent.h>
@@ -221,93 +222,31 @@ void ControlsPanel::addRetractableCallout(std::unique_ptr<RetractableCallout>& c
     expandableComponents.add(callout.get());
 }
 
-#define CTRLS_DEBUG 0
-
 void ControlsPanel::resized() {
-    isHorz = getWidth() > getHeight();
+    std::vector<ControlsStripPresentation::Slot> slots;
+    slots.reserve(expandableComponents.size());
+    for (auto* component : expandableComponents) {
+        const bool visible = component->isVisibleDlg();
+        slots.push_back(visible
+                ? ControlsStripPresentation::Slot { component->getExpandedSize(), component->getCollapsedSize(),
+                                                     component->getMinorSize(), true, component->isAlwaysCollapsed() }
+                : ControlsStripPresentation::Slot { 0, 0, 0, false });
+    }
 
-    int pos 				= 0;
-    int expandedSize 		= 0;
-    int minorSize 			= 0;
-    int maxPotentialNewPos 	= 0;
-    int maxSizeRemaining 	= 0;
-    int excess 				= 0;
-
+    stripFrame = ControlsStripPresentation::frame(getWidth(), getHeight(), slots.data(), slots.size());
+    isHorz = stripFrame.horizontal;
     spacers.clear();
 
-  #if CTRLS_DEBUG
-    dout << "resizing " << getName() << "\n";
-    dout << "controls size: " << getBounds() << "\n";
-  #endif
-
-    for (int i = 0; i < expandableComponents.size(); ++i) {
-        IDynamicSizeComponent* dsc = expandableComponents[i];
-
-        if(! dsc->isVisibleDlg()) {
+    for (int index = 0; index < expandableComponents.size(); ++index) {
+        const auto& placement = stripFrame.slots[index];
+        if (!placement.visible) {
             continue;
         }
 
-        expandedSize 	= dsc->getExpandedSize();
-        minorSize 		= dsc->getMinorSize();
-        excess 			= ((isHorz ? getHeight() : getWidth()) - minorSize) / 2;
-
-      #if CTRLS_DEBUG
-        dout << "expanded sizes: ";
-        for(int j = i + 1; j < expandableComponents.size(); ++j)
-            dout << expandableComponents[j]->getExpandedSize() + 1 << " ";
-        dout << "\n";
-      #endif
-
-        maxSizeRemaining = 0;
-
-        for (int j = i + 1; j < expandableComponents.size(); ++j) {
-            IDynamicSizeComponent* dsc2 = expandableComponents[j];
-
-            if(! dsc2->isVisibleDlg()) {
-                continue;
-            }
-
-            maxSizeRemaining += (dsc2->getExpandedSize() + 1);
-        }
-
-        maxPotentialNewPos = pos + expandedSize + maxSizeRemaining;
-
-      #if CTRLS_DEBUG
-        dout << "component " << i << ":" << "\n";
-        dout << "expanded size: " << expandedSize << "\n";
-        dout << "max new pos: " << maxPotentialNewPos << "\n";
-      #endif
-
-        bool shouldAddExpandedSize = maxPotentialNewPos < (isHorz ? getWidth() : getHeight())
-                && !dsc->isAlwaysCollapsed();
-
-        dsc->setCurrentlyCollapsed(!shouldAddExpandedSize);
-
-        if (shouldAddExpandedSize) {
-            if (isHorz) {
-                dsc->setBoundsDelegate(pos, excess, expandedSize + 1, minorSize);
-            } else {
-                dsc->setBoundsDelegate(excess, pos, minorSize, expandedSize + 1);
-            }
-
-            pos += expandedSize;
-        } else {
-            int collapsedSize = dsc->getCollapsedSize();
-
-            if(isHorz) {
-                dsc->setBoundsDelegate(pos, excess, collapsedSize + 1, minorSize);
-            } else {
-                dsc->setBoundsDelegate(excess, pos, minorSize, collapsedSize + 1);
-            }
-
-            pos += collapsedSize;
-        }
-
-      #if CTRLS_DEBUG
-        dout << (shouldAddExpandedSize ? "adding expanded size" : "added collapsed size") << "\n";
-        dout << "bounds: " << dsc->getBoundsInParentDelegate() << "\n";
-        dout << "pos: " << pos << "\n";
-      #endif
+        auto* component = expandableComponents[index];
+        const auto bounds = placement.bounds;
+        component->setCurrentlyCollapsed(placement.collapsed);
+        component->setBoundsDelegate(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight());
     }
 }
 

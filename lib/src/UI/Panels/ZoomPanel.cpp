@@ -4,15 +4,14 @@
 #include <Definitions.h>
 
 #include "../IConsole.h"
+#include "../Presentation/ViewportPresentation.h"
 #include "../../App/SingletonRepo.h"
 #include "../../Inter/Interactor.h"
 
 
-float ZoomPanel::zoomRatio = 1.259921f; // 2^0.25
+float ZoomPanel::zoomRatio = ViewportGeometry::defaultZoomRatio;
 
 namespace {
-
-constexpr float zoomRectTolerance = 1.0e-5f;
 
 void logZoomRect(ZoomPanel* panel, const char* source, const char* level) {
     auto& rect = panel->getZoomRect();
@@ -27,14 +26,7 @@ void logZoomRect(ZoomPanel* panel, const char* source, const char* level) {
 }
 
 bool ZoomPanel::validateRect(const char* source, bool assertOnFailure) const {
-    bool valid = rect.xMinimum <= rect.xMaximum + zoomRectTolerance &&
-                 rect.yMinimum <= rect.yMaximum + zoomRectTolerance &&
-                 rect.w >= -zoomRectTolerance &&
-                 rect.h >= -zoomRectTolerance &&
-                 rect.x >= rect.xMinimum - zoomRectTolerance &&
-                 rect.y >= rect.yMinimum - zoomRectTolerance &&
-                 rect.x + rect.w <= rect.xMaximum + zoomRectTolerance &&
-                 rect.y + rect.h <= rect.yMaximum + zoomRectTolerance;
+    const bool valid = ViewportGeometry::isValidZoom(rect);
 
     if (!valid) {
         logZoomRect(const_cast<ZoomPanel*>(this), source, "invalid");
@@ -100,18 +92,17 @@ void ZoomPanel::setBounds(int x, int y, int width, int height) {
 }
 
 void ZoomPanel::resized() {
-    const int width = getWidth();
-    const int height = getHeight();
-    int panelWidth  = width  - (context.haveVert && scrollbarsVisible ? scrollbarWidth : 0);
-    int panelHeight = height - (context.haveHorz && scrollbarsVisible ? scrollbarWidth : 0);
-    context.bounded->setBounds(0, 0, panelWidth, panelHeight);
+    const auto layout = ViewportPresentation::layout(
+            getWidth(), getHeight(),
+            context.haveHorz && scrollbarsVisible, context.haveVert && scrollbarsVisible, scrollbarWidth);
+    context.bounded->setBounds(layout.plot);
 
-    if(context.haveHorz) {
-        horz.setBounds(0, height - scrollbarWidth, panelWidth, scrollbarWidth);
+    if (context.haveHorz) {
+        horz.setBounds(layout.horizontal);
     }
 
-    if(context.haveVert) {
-        vert.setBounds(width - scrollbarWidth, 0, scrollbarWidth, height);
+    if (context.haveVert) {
+        vert.setBounds(layout.vertical);
     }
 }
 
@@ -167,7 +158,7 @@ void ZoomPanel::panHorizontal(float wheelDelta) {
         return;
     }
 
-    horz.setCurrentRangeStart(rect.x - rect.w * wheelDelta, sendNotificationSync);
+    horz.setCurrentRangeStart(ViewportGeometry::horizontalPanStart(rect, wheelDelta), sendNotificationSync);
 }
 
 int ZoomPanel::getX()       { return Component::getX();         }
@@ -219,103 +210,33 @@ void ZoomPanel::panelComponentChanged(Component* newComponent, Component* oldCom
     addAndMakeVisible(newComponent);
 }
 
+ViewportGeometry::ZoomAnchors ZoomPanel::getZoomAnchors() const {
+    return { tendZoomToBottom, tendZoomToCentre, tendZoomToLeft, tendZoomToRight, tendZoomToTop };
+}
+
 void ZoomPanel::zoomIn(bool cmdDown, int mouseX, int mouseY, float ratio) {
     validateRect("zoomIn-entry");
-    float oldZoom;
-
-    if (cmdDown) {
-        oldZoom         = rect.h;
-        float y         = 1 - context.panel->invertScaleY(mouseY);
-        float noZoomY   = 1 - context.panel->invertScaleYNoZoom(mouseY);
-        bool usualZoom  = true;
-
-        rect.h /= ratio;
-
-        if (noZoomY < 0.125f && tendZoomToTop) {
-            y = 1 - context.panel->invertScaleY(0.);
-        } else if (noZoomY > 0.875f && tendZoomToBottom) {
-            rect.y = (1 - 1 / ratio) * oldZoom + rect.y;
-            usualZoom = false;
-        } else if (noZoomY > 0.4f && noZoomY < 0.6f && tendZoomToCentre) {
-            y = 0.5f;
-        }
-
-        if(usualZoom) {
-            rect.y = y + (rect.y - y) / ratio;
-        }
-    } else {
-        oldZoom = rect.w;
-        float x = context.panel->invertScaleX(mouseX);
-        float noZoomX = context.panel->invertScaleXNoZoom(mouseX);
-
-        rect.w /= ratio;
-
-        if (noZoomX < 0.125f && tendZoomToLeft) {
-            x = context.panel->invertScaleX(0.f);
-            rect.x = x + (rect.x - x) / ratio;
-        } else if (noZoomX > 0.875f && tendZoomToRight) {
-            rect.x = (1 - 1 / ratio) * oldZoom + rect.x;
-        } else {
-            rect.x = x + (rect.x - x) / ratio;
-        }
-    }
+    ViewportGeometry::zoomIn(
+            rect, context.panel->getViewportBounds(),
+            cmdDown ? ViewportGeometry::Axis::Vertical : ViewportGeometry::Axis::Horizontal,
+            mouseX, mouseY, ratio, getZoomAnchors());
 
     validateRect("zoomIn-before-panelZoomChanged", false);
     panelZoomChanged(cmdDown);
 }
 
 void ZoomPanel::zoomOut(bool cmdDown, int mouseX, int mouseY, float ratio) {
-    // validateRect("zoomOut-entry");
-    float oldZoom;
-
-    if (cmdDown) {
-        oldZoom = rect.h;
-        float y = 1 - context.panel->invertScaleY(mouseY);
-
-        rect.h *= ratio;
-        rect.y = y + (rect.y - y) * rect.h / oldZoom;
-    } else {
-        oldZoom = rect.w;
-        float x = context.panel->invertScaleX(mouseX);
-
-        rect.w *= ratio;
-        rect.x = x + (rect.x - x) * rect.w / oldZoom;
-    }
-
-    // validateRect("zoomOut-before-panelZoomChanged", false);
+    ViewportGeometry::zoomOut(
+            rect, context.panel->getViewportBounds(),
+            cmdDown ? ViewportGeometry::Axis::Vertical : ViewportGeometry::Axis::Horizontal,
+            mouseX, mouseY, ratio);
     panelZoomChanged(cmdDown);
 }
 
 void ZoomPanel::contractToRange(Buffer<float> y) {
-    float minY = 1, maxY = 0;
-
-    if (y.empty()) {
-        rect.h = 1.f;
-        rect.y = 0.f;
-
-        return;
+    if (ViewportGeometry::contractToRange(rect, y)) {
+        panelZoomChanged(false);
     }
-
-    y.minmax(minY, maxY);
-
-    float diff = jmax(0.02f, maxY - minY);
-    if(diff > 0.25f) {
-        diff = 1.f;
-    }
-
-    const float padRatio = 1.4f;
-
-    rect.h = diff * padRatio;
-    NumberUtils::constrain(rect.h, 0.02f, 1.f);
-
-    float zy = 1.f - 0.5f * (minY + maxY + rect.h);
-    rect.y = jmax(0.f, zy);
-
-    if(rect.y + rect.h > 1.f) {
-        rect.y = 1.f - rect.h;
-    }
-
-    panelZoomChanged(false);
 }
 
 void ZoomPanel::zoomToAttack() {
@@ -327,19 +248,10 @@ void ZoomPanel::zoomToFull() {
 }
 
 void ZoomPanel::doZoomAction(int action) {
-    if(action == ZoomToAttack) {
-        rect.x = 0;
-        rect.w *= 0.2f;
+    if (action == ZoomToAttack) {
+        ViewportGeometry::zoomToAttack(rect);
     } else if (action == ZoomToFull) {
-        if (context.haveHorz) {
-            rect.x = rect.xMinimum;
-            rect.w = rect.xMaximum - rect.xMinimum;
-        }
-
-        if (context.haveVert) {
-            rect.y = rect.yMinimum;
-            rect.h = rect.yMaximum - rect.yMinimum;
-        }
+        ViewportGeometry::zoomToFull(rect, context.haveHorz, context.haveVert);
     }
 
     panelZoomChanged(false);

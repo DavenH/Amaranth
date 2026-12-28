@@ -1,67 +1,86 @@
 #pragma once
 
-#include "AudioEffect.h"
-#include <Obj/Ref.h>
 #include <Algo/Algo.h>
 #include <Array/ScopedAlloc.h>
 #include <Array/RingBuffer.h>
 #include <Array/StereoBuffer.h>
 #include <Thread/PendingAction.h>
 
-class GuilessEffect;
+#include "AudioEffect.h"
+#include "EffectParameterState.h"
+
 class SingletonRepo;
 
-class ReverbEffect:
+class ReverbEffect :
         public Effect
-    ,	public MultiTimer
-{
+    ,   public MultiTimer
+    ,   private EffectParameterState::Sink {
 public:
     enum Action { blockSize, kernelSize, filterAction };
     enum Params { Size, Damp, Width, Highpass, Wet, numReverbParams };
 
     explicit ReverbEffect(SingletonRepo* repo);
     void processBuffer(AudioSampleBuffer& buffer) override;
-    bool doParamChange(int index, double value, bool doFutherUpdate) override;
+    bool doParamChange(int index, double value, bool doFurtherUpdate) override;
     bool isEnabled() const override;
+    void audioThreadUpdate() override;
+    void timerCallback(int id) override;
+
+    EffectParameterState& parameters() { return parameterState; }
+    const EffectParameterState& parameters() const { return parameterState; }
+
     void setPendingAction(int action, int value);
     void createKernel(int size);
     void updateKernelSections();
     void updateParametersToTarget();
-    void audioThreadUpdate() override;
     void resetOutputBuffer();
     void setBlockSize(int size);
     void randomizePhase(Buffer<float> buffer);
-    void setUI(GuilessEffect* comp) { ui = comp; }
-    void timerCallback(int id) override;
 
 private:
-    float roomSize, wetLevel, dryLevel, width, highpass;
-    float perBlockDecay, rolloffFactor, feedbackFactor;
+    bool applyParameter(int index, double value, bool doFurtherUpdate) override;
+    void overrideRestoredParameter(int index, double& value, double productVersion) override;
 
-    Reverb 				model;
-    StereoBuffer		kernel;
-    StereoBuffer  		outBuffer;
-    Ref<GuilessEffect> 	ui;
+    float roomSize;
+    float wetLevel;
+    float dryLevel;
+    float width;
+    float highpass;
+    float perBlockDecay;
+    float rolloffFactor;
+    float feedbackFactor;
+
+    Reverb model;
+    StereoBuffer kernel;
+    StereoBuffer outBuffer;
 
     PendingActionValue<int> blockSizeAction;
     PendingActionValue<int> kernelSizeAction;
     PendingAction kernelFilterAction;
+    int64 timeSinceLastFilterAction;
+    int64 timeSinceLastResizeAction;
 
-    int64 timeSinceLastFilterAction, timeSinceLastResizeAction;
-
-    ConvReverb leftConv, rightConv;
-
-    int delay1, delay2;
-    float phaseNoise, magnNoise;
+    ConvReverb leftConv;
+    ConvReverb rightConv;
+    int delay1;
+    int delay2;
+    float phaseNoise;
+    float magnNoise;
     unsigned int seed;
     ScopedAlloc<float> memory;
     ScopedAlloc<float> kernelMemory;
     ScopedAlloc<float> blockMemory;
 
-    Buffer<float> hannWindow, randBuff, cumeBuff, mergeBuffer, phaseBuffer, noiseArray;
+    Buffer<float> hannWindow;
+    Buffer<float> randBuff;
+    Buffer<float> cumeBuff;
+    Buffer<float> mergeBuffer;
+    Buffer<float> phaseBuffer;
+    Buffer<float> noiseArray;
     Buffer<float> overlapBuffer[2];
     ReadWriteBuffer phaseAccumBuffer[2];
     ReadWriteBuffer feedbackBuffer[2];
 
     Transform fft;
+    EffectParameterState parameterState;
 };

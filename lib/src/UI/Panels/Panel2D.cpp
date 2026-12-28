@@ -2,6 +2,7 @@
 
 #include <Definitions.h>
 #include <memory>
+#include <optional>
 
 #include "OpenGLPanel.h"
 #include "Panel3D.h"
@@ -11,12 +12,15 @@
 #include "../../Array/Buffer.h"
 #include "../../Curve/Curve.h"
 #include "../../Curve/Mesh/Intercept.h"
+#include "../../Curve/Mesh/PathRepo.h"
 #include "../../Obj/ColorPoint.h"
 #include "../../Obj/CurveLine.h"
 #include "../../Inter/Interactor.h"
-#include "../../Util/Arithmetic.h"
+#include "../../Inter/Mesh2DSelection.h"
 #include "../../Util/Geometry.h"
 #include "../../UI/Layout/BoundWrapper.h"
+#include "../Presentation/CurveGuideTagPresentation.h"
+#include "../Presentation/CurvePresentation.h"
 
 using std::ostream;
 
@@ -88,7 +92,6 @@ void Panel2D::drawCurvesAndSurfaces() {
 
     const bool shouldLog = false; // shouldLogCurveDraw(panelName);
     Range<float> xLimit  = interactor->vertexLimits[interactor->dims.x];
-    bool extendsX        = xLimit.getLength() > 1.f;
     bool reduceAlpha     = !isMeshEnabled();
     Color colourA        = colorA.withAlpha(reduceAlpha ? 0.55f : 1.f);
     Color colourB        = colorB.withAlpha(reduceAlpha ? 0.55f : 1.f);
@@ -103,7 +106,10 @@ void Panel2D::drawCurvesAndSurfaces() {
         waveX = snapshot.waveX();
         waveY = snapshot.waveY();
 
-        if(waveX.size() < 2) {
+        const auto section = CurvePresentation::sourceSection(
+                waveX, xLimit, snapshot.zeroIndex(), snapshot.oneIndex());
+
+        if (section.size == 0) {
             if (shouldLog) {
                 DBG(panelName + "::drawCurvesAndSurfaces skip waveX=" + String(waveX.size())
                     + " waveY=" + String(waveY.size())
@@ -113,24 +119,15 @@ void Panel2D::drawCurvesAndSurfaces() {
             return;
         }
 
-        int istart  = extendsX ? Arithmetic::binarySearch(xLimit.getStart(), waveX) : snapshot.zeroIndex();
-        int iend    = extendsX ? Arithmetic::binarySearch(xLimit.getEnd(), waveX) : jmin(waveX.size() - 1, snapshot.oneIndex() + 4);
-
-        if(istart > 4) {
-            istart -= 4;
-        }
-
-        NumberUtils::constrain(istart, 0, iend);
-
-        waveX = waveX.section(istart, iend - istart);
-        waveY = waveY.section(istart, iend - istart);
+        waveX = waveX.section(section.start, section.size);
+        waveY = waveY.section(section.start, section.size);
 
         if (shouldLog) {
-            DBG(panelName + "::drawCurvesAndSurfaces raw section istart=" + String(istart)
-                + " iend=" + String(iend)
+            DBG(panelName + "::drawCurvesAndSurfaces raw section istart=" + String(section.start)
+                + " iend=" + String(section.start + section.size)
                 + " size=" + String(waveX.size())
                 + " xLimit=[" + String(xLimit.getStart()) + "," + String(xLimit.getEnd()) + "]"
-                + " extendsX=" + String((int) extendsX)
+                + " extendsX=" + String((int) (xLimit.getLength() > 1.f))
                 + " enabled=" + String((int) isMeshEnabled()));
         }
 
@@ -169,61 +166,18 @@ void Panel2D::drawCurvesAndSurfaces() {
 
 void Panel2D::drawCurvesFrom(BufferXY& xy, Buffer<float> alpha,
                              const Color& colourA, const Color& colourB) {
-    float baseAlpha        = colourA.alpha() * 0.2f;
-    float baseY            = sy(curveIsBipolar ? 0.5f : 0.f);
-    bool samplesAreBipolar = false;
-
-    Color sectionClr = colourA;
-    bool isLast      = false;
-    int size         = xy.size();
-
-    ColorPos curr;
-    vector<ColorPos> positions;
-    positions.reserve(size + 10);
-
-    int i = 0;
-    while (i < size - 1 && xy.x[i + 1] < 0) {
-        ++i;
-    }
-
-    sectionClr = xy.y[i] < baseY ? colourA : colourB; // after scaling graphic coords flipped
-    curr.update(xy.x[i] - 5, xy.y[i], sectionClr.withAlpha(alpha.front()));
-    positions.push_back(curr);
-
-    for (; i < size; ++i) {
-        if (i > 0 && xy.x[i - 1] > getWidth()) {
-            continue;
-        }
-
-        isLast = i == size - 1;
-        samplesAreBipolar = curveIsBipolar && ! isLast && (xy.y[i] - baseY) * (xy.y[i + 1] - baseY) < 0;
-
-        curr.update(xy[i], sectionClr.withAlpha(alpha[i]));
-        positions.push_back(curr);
-
-        //zero crossing
-        if (samplesAreBipolar) {
-            float m     = (xy.y[i + 1] - xy.y[i]) / (xy.x[i + 1] - xy.x[i]);
-            float icptX = (m * xy.x[i] - xy.y[i] + baseY) / m;
-
-            curr.update(icptX, baseY, sectionClr.withAlpha(alpha[i]));
-            positions.push_back(curr);
-
-            sectionClr = xy.y[i + 1] < baseY ? colourA : colourB;
-            curr.update(icptX + 0.001f, baseY, sectionClr.withAlpha(alpha[i]));
-            positions.push_back(curr);
-        }
-    }
+    const auto product = CurvePresentation::colouredCurve(
+            xy, alpha, getWidth(), sy(curveIsBipolar ? 0.5f : 0.f), curveIsBipolar, colourA, colourB);
 
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
     renderer->setCurrentLineWidth(curveLineWidth());
-    renderer->fillAndOutlineColoured(positions, baseY, baseAlpha, true, true);
+    renderer->fillAndOutlineColoured(product.positions, product.baseY, product.baseAlpha, true, true);
     renderer->setCurrentLineWidth(1.f);
 }
 
 float Panel2D::curveLineWidth() const {
-    return interactor->mouseFlag(WithinReshapeThresh) ? 2.f : 1.f;
+    return CurvePresentation::outlineWidth(interactor->mouseFlag(WithinReshapeThresh));
 }
 
 void Panel2D::drawInterceptLines() {
@@ -235,81 +189,36 @@ void Panel2D::drawInterceptLines() {
             return;
         }
 
-        int size = intercepts.size() + (cyclicLines ? 2 : 0);
-
-        prepareBuffers(size);
-
-        int start = 0;
-        if (cyclicLines) {
-            xy.set(0, intercepts.back().x - 1, intercepts.back().y);
-            ++start;
-        }
-
-        for (int i = 0; i < (int) intercepts.size(); ++i) {
-            const Intercept& icpt = intercepts[i];
-            xy.set(i + start, icpt);
-        }
-
-        if (cyclicLines) {
-            xy.set(size - 1, intercepts.front().x + 1, intercepts.front().y);
-        }
+        PointOverlayPresentation::interceptLine(pointPositions, intercepts, cyclicLines);
     }
-
+    auto points = pointPositions.buffers();
+    const PointOverlayPresentation::Style style;
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
-    renderer->setCurrentLineWidth(1.f);
-    renderer->setCurrentColour(0.2f, 0.2f, 0.2f, 0.9f);
+    renderer->setCurrentLineWidth(style.lineWidth);
+    renderer->setCurrentColour(style.line);
     renderer->enableSmoothing();
-    renderer->drawLineStrip(xy, true);
+    renderer->drawLineStrip(points, true);
 }
 
-void Panel2D::highlightCurrentIntercept()
-{
-    Vertex2 point;
-
-    int icptIdx = interactor->state.currentIcpt;
-    const int freeIdx = interactor->state.currentFreeVert;
-
-    if(icptIdx == -1 && freeIdx == -1) {
-        return;
-    }
-
-    bool useFreeVert = icptIdx == -1;
-
-    if (useFreeVert) {
-        ScopedLock sl(interactor->getLock());
-        vector<DepthVert>& verts = interactor->depthVerts;
-
-        if(! isPositiveAndBelow(freeIdx, (int) verts.size())) {
-            return;
-        }
-
-        point.x = verts[freeIdx].x;
-        point.y = verts[freeIdx].y;
-    } else {
+void Panel2D::highlightCurrentIntercept() {
+    std::optional<Vertex2> point;
+    {
         auto snapshot = interactor->rasterizerSnapshot();
-
-        const vector<Intercept>& icpts = snapshot.intercepts();
-
-        if(! isPositiveAndBelow(icptIdx, (int) icpts.size())) {
-            return;
-        }
-
-        if(interactor->dims.numHidden() > 0 && icpts[icptIdx].cube == nullptr && icptIdx > 0) {
-            --icptIdx;
-        }
-
-        point.x = icpts[icptIdx].x;
-        point.y = icpts[icptIdx].y;
+        ScopedLock sl(interactor->getLock());
+        point = PointOverlayPresentation::currentPoint(
+                snapshot.intercepts(), interactor->depthVerts, interactor->state.currentIcpt,
+                interactor->state.currentFreeVert, interactor->dims.numHidden() > 0);
     }
-
-    drawVertexHighlight(point);
+    if (point) {
+        drawVertexHighlight(*point);
+    }
 }
 
 void Panel2D::drawVertexHighlight(const Vertex2& point) {
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
-    renderer->setCurrentColour(1.0f, 0.8f, 0.0f);
+    renderer->setCurrentColour(PointOverlayPresentation::Style().highlight);
     renderer->drawPoint(vertexHighlightRadius, point, true);
 }
 
@@ -322,150 +231,75 @@ ostream& operator<<(ostream& stream, const Vertex* vert) {
 }
 
 void Panel2D::prepareAlpha(const Buffer<float>& y, Buffer<float> alpha, float baseAlpha) {
-    VecOps::mul(y, 0.25f, alpha);
-    alpha.abs().subCRev(0.5f).mul(baseAlpha);
+    CurvePresentation::prepareAlpha(y, alpha, baseAlpha);
 }
 
 void Panel2D::drawDepthLinesAndVerts() {
     auto snapshot = interactor->rasterizerSnapshot();
-
-    if(snapshot.colorPoints().empty()) {
+    if (snapshot.colorPoints().empty()) {
         return;
     }
-
-    vector<ColorPoint> points;
-
-    {
-        points = snapshot.colorPoints();
+    const auto points = snapshot.colorPoints();
+    const auto admission = interactor->meshElementAdmission(snapshot);
+    const int scratchChannel = getLayerScratchChannel();
+    const bool haveSpeed = isScratchApplicable() && getObj(MeshLibrary).isScratchChannelActive(scratchChannel);
+    DepthLinePresentation::Visibility visibility;
+    for (int dimension = Vertex::Time; dimension <= Vertex::Blue; ++dimension) {
+        visibility.lines[static_cast<std::size_t>(dimension)] = shouldDrawDepthLine(dimension);
+        visibility.points[static_cast<std::size_t>(dimension)] = shouldDrawDepthPoint(dimension);
     }
-
-    Color clr;
-    int dim;
-    float offsets[]     = { 0, 0, 0, -0.5f, 0.5f };
-    int scratchChannel  = getLayerScratchChannel();
-    bool haveSpeed      = false;
-
-    if (scratchChannel != CommonEnums::Null && isScratchApplicable()) {
-        int scratchGroupId = getObj(MeshLibrary).getGroupBindings().scratch;
-
-        if (scratchGroupId != CommonEnums::Null) {
-            auto& scratchGroup = getObj(MeshLibrary).getLayerGroup(scratchGroupId);
-
-            if (isPositiveAndBelow(scratchChannel, scratchGroup.size())) {
-                MeshLibrary::Properties* props = getObj(MeshLibrary).getProps(scratchGroupId, scratchChannel);
-                haveSpeed = props != nullptr && props->active;
+    DepthLinePresentation::Prepared prepared;
+    {
+        LinePathPreparation::Resources resources;
+        resources.guide = [this](int channel) { return getLineGuideTable(channel); };
+        std::optional<ScopedLock> pathLock;
+        if (haveSpeed && speedApplicable) {
+            auto& paths = getObj(PathRepo);
+            pathLock.emplace(paths.getLock());
+            resources.scratchPanel = paths.getScratchContext(scratchChannel).panelBuffer;
+        }
+        prepared = depthLineBuilder.prepare(points, linePathContext(), resources, haveSpeed, visibility, admission.cube);
+    }
+    auto frame = DepthLinePresentation::project(prepared, getViewportBounds(), zoomPanel->rect, vertexWhiteRadius);
+    PanelRenderer* renderer = getRenderer(this);
+    jassert(renderer != nullptr);
+    renderer->setCurrentLineWidth(frame.lineWidth);
+    for (auto& stroke : frame.strokes) {
+        const auto& positions = stroke.positions;
+        if (stroke.primitive == DepthLinePresentation::Primitive::Gradient) {
+            renderer->drawLine(positions.x[0], positions.y[0], positions.x[1], positions.y[1],
+                               stroke.firstColour, stroke.lastColour);
+        } else {
+            renderer->setCurrentColour(stroke.firstColour);
+            if (stroke.primitive == DepthLinePresentation::Primitive::Line) {
+                renderer->drawLine(positions.x[0], positions.y[0], positions.x[1], positions.y[1], false);
+            } else {
+                auto buffers = stroke.positions.buffers();
+                renderer->drawLineStrip(buffers, false);
             }
         }
     }
-
-    PanelRenderer* renderer = getRenderer(this);
-    jassert(renderer != nullptr);
-    renderer->setCurrentLineWidth(1.f);
-
-    vector<ColorPoint> finalPoints;
-
-    typedef vector<ColorPoint>::iterator ColorIter;
-
-    for (auto& point : points) {
-        dim = point.num;
-        if (!shouldDrawDepthLine(dim)) {
-            continue;
-        }
-        clr = pointColours[dim];
-
-        if(createLinePath(point.before, point.after, point.cube, dim, haveSpeed)) {
-            Vertex2 first = point.before;
-            Vertex2 last  = point.after;
-
-            Vertex2 realFirst(xy.front());
-            Vertex2 realLast(xy.back());
-
-            renderer->setCurrentColour(clr.withAlpha(0.5f));
-            renderer->drawLineStrip(xy, true);
-
-            renderer->setCurrentColour(0.4f, 0.4f, 0.4f, 0.5f);
-            renderer->drawLine(first.x, first.y, realFirst.x, realFirst.y, true);
-            renderer->drawLine(realLast.x, realLast.y, last.x, last.y, true);
-        } else {
-            // translate these points to icpt's point
-            Vertex2 curr (sx(point.before.x) + offsets[dim], sy(point.before.y));
-            Vertex2 next (sx(point.mid.x) + offsets[dim], sy(point.mid.y));
-            Vertex2 next2(sx(point.after.x)  + offsets[dim], sy(point.after.y));
-
-            Color c = clr.withAlpha(0.5f);
-
-            renderer->drawLine(curr.x, curr.y, next.x, next.y, c, clr);
-            renderer->drawLine(next.x, next.y, next2.x, next2.y, clr, c);
-        }
-    }
-
-    for (auto& p : points) {
-        if (!shouldDrawDepthPoint(p.num)) {
-            continue;
-        }
-        renderer->setCurrentColour(pointColours[p.num]);
-        renderer->drawPoint(vertexWhiteRadius, p.before, true);
-        renderer->drawPoint(vertexWhiteRadius, p.after, true);
+    for (const auto& point : frame.points) {
+        renderer->setCurrentColour(point.colour);
+        renderer->drawPoint(frame.pointDiameter, point.position, false);
     }
 }
 
 void Panel2D::drawGuideCurveTags() {
-    auto snapshot         = interactor->rasterizerSnapshot();
-    const vector<Curve>& curves = snapshot.curves();
-
-    Color colors[Vertex::numElements];
-    colors[Vertex::Time]  = Color(0.6f, 0.6f, 0.6f, 1.f);
-    colors[Vertex::Phase] = Color(0.65f, 0.6f, 0.4f, 1.f);
-    colors[Vertex::Amp]   = Color(0.65f, 0.7f, 0.4f, 1.f);
-    colors[Vertex::Red]   = Color(0.6f, 0.3f, 0.3f, 1.f);
-    colors[Vertex::Blue]  = Color(0.3f, 0.4f, 0.65f, 1.f);
-    colors[Vertex::Curve] = Color(0.7f, 0.5f, 0.8f, 1.f);
-
-
+    const auto snapshot = interactor->rasterizerSnapshot();
+    const auto admission = interactor->meshElementAdmission(snapshot);
     PanelRenderer* renderer = getRenderer(this);
     jassert(renderer != nullptr);
     renderer->setCurrentColour(Color(1));
-
     if (guideCurveTags.empty()) {
         return;
     }
-
-    float h = guideCurveTags.front().getHeight();
-
-    for (auto& curve : curves) {
-        const Intercept& icpt = curve.b;
-
-        if (VertCube* cube = icpt.cube) {
-            if (!cube->isDeformed()) {
-                continue;
-            }
-
-            Vertex2 b(sx(curve.b.x), sy(curve.b.y));
-            Vertex2 d(sx(curve.tp.d.x), sy(curve.tp.d.y));
-            Vertex2 e(Geometry::getSpacedVertex(1.5f * h, d, b));
-
-            int cumeWidth = 0;
-            int numTags = 0;
-            for (int j = 0; j < Vertex::numElements; ++j) {
-                int chan = cube->guideCurveAt(j);
-
-                if (isPositiveAndBelow(chan, (int) guideCurveTags.size())) {
-                    Rectangle<float> rect = guideCurveTags[chan];
-
-                    float x = e.x + cumeWidth - 2;
-                    float y = jmin(getHeight() - rect.getHeight()
-                                 , e.y - rect.getHeight() / 2 + (numTags & 1 ? 1 : 0)); //  + 5
-                    guideCurveTex->rect = Rectangle((float) roundToInt(x), (float) roundToInt(y), rect.getWidth()
-                                            , rect.getHeight());
-
-                    renderer->setCurrentColour(colors[j]);
-                    renderer->drawCachedTexture(guideCurveTex, rect);
-
-                    cumeWidth += rect.getWidth();
-                    ++numTags;
-                }
-            }
-        }
+    const auto prepared = CurveGuideTagPresentation::prepare(snapshot.curves(), admission.cube);
+    const auto frame = CurveGuideTagPresentation::project(prepared, getViewportBounds(), zoomPanel->rect, guideCurveTags);
+    for (const auto& tag : frame.tags) {
+        guideCurveTex->rect = tag.bounds;
+        renderer->setCurrentColour(tag.colour);
+        renderer->drawCachedTexture(guideCurveTex, tag.source);
     }
 }
 

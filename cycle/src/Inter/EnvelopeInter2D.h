@@ -5,10 +5,12 @@
 #include <Inter/Interactor2D.h>
 #include <Obj/Ref.h>
 #include <UI/Widgets/IconButton.h>
+
+#include "../App/EnvelopeEditorState.h"
+#include "../App/EnvelopeGraphicSource.h"
 #include "../UI/Widgets/Controls/LayerAddRemover.h"
 #include "../UI/Widgets/Controls/LayerSelectionClient.h"
 #include "../UI/Widgets/Controls/LayerSelectorPanel.h"
-#include "../UI/Widgets/Controls/MeshSelectionClient.h"
 
 using std::map;
 
@@ -22,11 +24,10 @@ class SampleWrapper;
 class EnvelopeInter2D :
         public Interactor2D,
         public Button::Listener,
-        public MeshSelectionClient<EnvelopeMesh>,
         public LayerSelectionClient {
 public:
     enum {
-        CfgDynamic = 1,
+        CfgDynamic = static_cast<int>(EnvelopeEditorState::Configuration::Dynamic),
 
         CfgSyncTempo,
         CfgGlobal,
@@ -42,6 +43,7 @@ public:
     };
 
     explicit EnvelopeInter2D(SingletonRepo* repo);
+    ~EnvelopeInter2D() override;
 
     void init() override;
     void performUpdate(UpdateType updateType) override;
@@ -55,13 +57,14 @@ public:
     /* callbacks */
     void buttonClicked(Button* button) override;
 
-    /* selection client */
-    String getDefaultFolder() override;
+    // The original durable getter is distinct from getMesh() preview rendering.
+    String getDefaultFolder();
 
     Mesh* getMesh() override;
-    EnvelopeMesh* getCurrentMesh() override;
+    EnvelopeMesh* getCurrentMesh();
     EnvRasterizer* getRast(int envEnum);
     EnvRasterizer* getEnvRasterizer();
+    EnvelopeGraphicSource& getGraphicSource() { return graphicSource; }
     void rebindRasterizersToCurrentMeshes();
     vector<VertCube*> getLinesToSlideOnSingleSelect() override;
     Button* getEnableButton() { return &enableButton; }
@@ -70,7 +73,7 @@ public:
     bool isCurrentMeshActive() override;
     bool isPitchEnvelope();
     bool shouldDoDimensionCheck() override;
-    bool synchronizeEnvPoints(Vertex* startVertex, bool vertexIsLoopVert);
+    bool synchronizeEnvPoints(bool vertexIsLoopVert);
     Range<float> getVertexPhaseLimits(Vertex* vert) override;
     void adjustAddedLine(VertCube* addedLine) override;
     void delegateUpdate(bool performUpdate);
@@ -78,19 +81,13 @@ public:
     void doExtraMouseUp() override;
     void doSustainReleaseChange(bool isSustain);
     void enablementsChanged();
-    void enterClientLock() override;
-    void exitClientLock() override;
     void layerChanged() override;
-    void previewMesh(EnvelopeMesh* mesh) override;
-    void previewMeshEnded(EnvelopeMesh* oldMesh) override;
-    void removeCurrentEnvLine(bool isLoop);
+    void selectLayer(int index) override;
     void reset() override;
-    void setCurrentMesh(EnvelopeMesh* mesh) override;
     void setEnabledHighlight(bool highlit);
     void switchedEnvelope(int envMesh, bool doUpdate = true, bool force = false);
     void syncEnvPointsImplicit();
     void toggleEnvelopePoint(Button* button);
-    void transferLineProperties(VertCube* from, VertCube* to1, VertCube* to2);
     void triggerButton(int id);
     void updateHighlights();
     void updatePhaseLimit(float limit);
@@ -101,11 +98,20 @@ public:
     LayerSelectorPanel* getScratchSelector() { return &layerSelector; }
 
     void chooseConfigScale(int result, MeshLibrary::EnvProps* props);
+    PopupMenu configurationMenu(int group) const;
 
 private:
     friend class Envelope2D;
     friend class Updater;
 
+    bool commitSpecializedPencilCreate(const std::vector<Intercept>& fitted, const MorphPosition& morph) override;
+    void showConfigurationMenu();
+    void finishEnvelopeCommand(const EnvelopeEditorState::Result& result);
+    void finishScratchMembership(bool globalRefresh);
+    void finishEnvelopeEnablement();
+
+    EnvelopeGraphicSource graphicSource;
+    EnvelopeEditorState envelopeEditor;
     Ref<Envelope2D> envPanel;
 
     IconButton volumeIcon;
@@ -126,4 +132,6 @@ private:
 
     Mesh backupMesh;
     map<int, int> meshToSlider;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(EnvelopeInter2D)
 };

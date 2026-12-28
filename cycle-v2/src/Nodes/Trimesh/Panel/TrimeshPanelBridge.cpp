@@ -63,6 +63,8 @@ TrimeshPanelBridge::TrimeshPanelBridge() :
 }
 
 TrimeshPanelBridge::~TrimeshPanelBridge() {
+    interactor2D.invalidateMeshMembershipTarget();
+    interactor3D.invalidateMeshMembershipTarget();
     stopTimer();
     interactor2D.stopTimer();
     interactor3D.stopTimer();
@@ -335,6 +337,8 @@ void TrimeshPanelBridge::setMeshEditedCallback(
 }
 
 void TrimeshPanelBridge::clearInteractionPointers() {
+    interactor2D.invalidateMeshMembershipTarget();
+    interactor3D.invalidateMeshMembershipTarget();
     interactor2D.clearSelectedAndCurrent();
     interactor3D.clearSelectedAndCurrent();
 }

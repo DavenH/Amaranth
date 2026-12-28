@@ -32,7 +32,6 @@ class Spectrum3D:
         public Panel3D
     ,	public Panel3D::DataRetriever
     ,	public Button::Listener
-    ,	public Slider::Listener
     ,	public MeshLibrary::Listener
     ,	public ParameterGroup::Worker
     ,	public LayerSelectionClient
@@ -40,7 +39,6 @@ class Spectrum3D:
     ,	public AsyncUIUpdater
     ,	public TourGuide {
 public:
-    enum LayerMode { Additive, Subtractive };
 
     explicit Spectrum3D(SingletonRepo* repo);
     void init() override;
@@ -51,7 +49,7 @@ public:
     void reset() override;
     void panelResized() override;
     void reconcileLoadedState() override;
-    bool haveAnyValidLayers(bool isMags, bool haveAnyValidTimeLayers);
+
     bool isScratchApplicable() override;
 
     /* Events */
@@ -68,7 +66,6 @@ public:
     void modeChanged(bool isMags, bool updateInteractors);
 
     void buttonClicked(Button* button) override;
-    void sliderValueChanged(Slider* slider) override;
 
     /* Knob Events */
     bool updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) override;
@@ -87,8 +84,7 @@ public:
     void layerChanged(int layerGroup, int index) override;
 
     /* Accessors */
-    void setPan(int layerIdx, bool isFreq, float value);
-    void setDynRange(int layerIdx, bool isFreq, float value);
+
     int getLayerScratchChannel() override;
     int getNumActiveLayers();
 
@@ -98,7 +94,7 @@ public:
     bool isSurfaceDetailReduced() override;
     bool willAdjustSurfaceColumns() override;
 
-    MeshLibrary::Properties* getPropertiesForLayer(int layerIdx, bool isFreq);
+
     MeshLibrary::Properties* getCurrentProperties();
     MeshLibrary::LayerGroup& getCurrentGroup();
 
@@ -106,19 +102,13 @@ public:
     vector<Color>& 		getGradientColours() override;
     int 				getLayerType() override;
 
-    int& 				getScaleFactor() 	{ return scaleFactor; 	}
-    CriticalSection& 	getLayerLock() 		{ return layerLock; 	}
-
-    static float calcPhaseOffsetScale(float value);
-    static float calcDynamicRangeScale(float value);
+    int getScaleFactor() const;
 
 private:
     enum Knobs { Pan, DynRange };
 
-    int scaleFactor;
-
     ClearSpacer spacer6;
-    CriticalSection layerLock;
+
     ColorGradient phaseGradient;
 
     IconButton phaseIcon;
@@ -126,7 +116,6 @@ private:
     IconButton additiveIcon;
     IconButton subtractiveIcon;
 
-    StringFunction dynStr;
 
     Ref<HSlider> dynRangeKnob;
     Ref<HSlider> layerPan;

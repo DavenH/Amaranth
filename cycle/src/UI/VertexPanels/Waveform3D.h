@@ -29,7 +29,6 @@ template<class Mesh> class MeshSelector;
 class Waveform3D:
         public Panel3D
     ,	public Panel3D::DataRetriever
-    ,	public Slider::Listener
     ,	public Button::Listener
     ,	public MeshLibrary::Listener
     ,	public ParameterGroup::Worker
@@ -82,7 +81,6 @@ public:
     void doZoomExtra(bool commandDown) override;
 
     void buttonClicked(Button* button) override;
-    void sliderValueChanged (Slider* slider) override;
 
     void layerGroupAdded(int layerGroup) override;
     void layerChanged(int layerGroup, int index) override;
@@ -98,7 +96,6 @@ public:
     int getLayerType() override;
     int getWindowWidthPixels();
 
-    CriticalSection& 	getLayerLock() { return layerLock; }
 
     void setPan(int layerIdx, float unitValue);
     void setKnobValuesImplicit();
@@ -112,7 +109,6 @@ private:
     IconButton deconvolve;
     ClearSpacer spacer8;
 
-    CriticalSection layerLock;
 
     Ref<HSlider> layerFine;
     Ref<HSlider> layerPan;

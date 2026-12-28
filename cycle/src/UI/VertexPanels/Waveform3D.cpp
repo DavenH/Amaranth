@@ -12,21 +12,27 @@
 #include "Spectrum3D.h"
 
 #include "../CycleDefs.h"
+#include "../Presentation/WaveformSurfacePresentation.h"
+#include "../Presentation/WaveformPresentation.h"
+#include "../Presentation/OscillatorLayerParameterPresentation.h"
 #include "../Panels/Morphing/MorphPanel.h"
 #include "../Panels/VertexPropertiesPanel.h"
 #include "../Widgets/Controls/MeshSelector.h"
 #include "../Widgets/Controls/Spacers.h"
 #include "../../App/CycleTour.h"
+#include "../../App/TimeGraphicSource.h"
+#include "../../App/SourceLayerMembership.h"
+
 #include "../../Audio/SynthAudioSource.h"
+#include "../../Audio/OscillatorLayerState.h"
 #include "../../Curve/Rasterization/Rasterizer/GraphicRasterizer.h"
 #include "../../Inter/WaveformInter2D.h"
 #include "../../Inter/WaveformInter3D.h"
 #include "../../UI/Effects/IrModellerUI.h"
-#include "../../UI/Panels/ModMatrixPanel.h"
 #include "../../UI/Panels/PlaybackPanel.h"
 #include "../../UI/VisualDsp.h"
-#include "../../Curve/Rasterization/Rasterizer/TimeColumnRasterizer.h"
 #include "../../Util/CycleEnums.h"
+#include "../../Updating/VisualDspUpdater.h"
 
 #define panelName "Waveform3D"
 
@@ -93,12 +99,12 @@ Waveform3D::~Waveform3D() {
 void Waveform3D::init() {
     Panel3D::init();
     getObj(Document).addListener(this);
+    const auto facts = WaveformSurfacePresentation::style();
 
     ScalarSurfaceMaterial::setTimeSurfaceStyle(
             ScalarSurfaceMaterial::timeSurfaceStyleFromIndex(
                     getObj(Settings).getDocumentSettingValue(DocSettings::TimeSurfaceStyle)));
-    Image blue = ScalarSurfaceMaterialEvaluator::createGradientImage(
-            ScalarSurfaceMaterial::timeDomain());
+
     surfInteractor 	= &getObj(WaveformInter3D);
     interactor3D  	= surfInteractor;
     setInteractor(interactor3D);
@@ -107,15 +113,22 @@ void Waveform3D::init() {
     surfInteractor->updateRastDims();
     surfInteractor->updateSelectionClient();
 
-    zoomPanel->tendZoomToCentre = false;
+    zoomPanel->tendZoomToCentre = facts.zoomAnchors.centre;
     zoomPanel->panelComponentChanged(openGL.get(), nullptr);
 
-    gradient.read(blue, true, false);
-    paramGroup->addSlider(layerPan  = new HSlider(repo, "pan", "Layer pan", true));
+    paddingLeft = facts.paddingLeft;
+    paddingRight = facts.paddingRight;
+    vertPadding = facts.verticalPadding;
+    nameCornerPos = facts.nameCorner;
+    WaveformSurfacePresentation::readPalette(gradient,
+            getObj(Settings).getDocumentSettingValue(DocSettings::TimeSurfaceStyle));
+    const auto pan = OscillatorLayerParameterPresentation::pan();
+    paramGroup->addSlider(layerPan  = new HSlider(repo, pan.label, pan.help, true));
+    layerPan->setStringFunctions(pan.value, pan.console);
     paramGroup->addSlider(layerFine = new HSlider(repo, "fine", "Layer fine tune", true));
     paramGroup->listenToKnobs();
 
-    createNameImage("Waveform Surface", false, true);
+    createNameImage(facts.title, false, true);
     deconvolve.setExpandedSize(26);
     model.setExpandedSize(26);
 
@@ -136,16 +149,14 @@ void Waveform3D::init() {
     panelControls->addMeshSelector(meshSelector.get());
 
     layerFine->setRange(0, 1, 0.025);
-    layerFine->addListener(this);
-    layerPan->setRange(0, 1, 0.025);
-    layerPan->addListener(this);
+    layerPan->setRange(0, 1, OscillatorLayerParameterPresentation::interval);
     layerPan->setVelocityModeParameters();
 }
 
 void Waveform3D::panelResized() {
     Panel::panelResized();
 
-    getObj(VisualDsp).surfaceResized();
+    getObj(VisualDspUpdater).surfaceResized();
 }
 
 void Waveform3D::zoomUpdated(int updateSource) {
@@ -181,42 +192,29 @@ void Waveform3D::buttonClicked(Button* button) {
     MeshLibrary::LayerGroup& timeGroup = meshLib.getLayerGroup(LayerGroups::GroupTime);
 
     if(button == &panelControls->addRemover.add || button == &panelControls->addRemover.remove) {
-        bool forceUpdate = false;
-
-        {
-            ScopedLock lock(getObj(SynthAudioSource).getLock());
-
-            if (button == &panelControls->addRemover.add) {
-                meshLib.addLayer(interactor->layerType);
-                getObj(ModMatrixPanel).layerAdded(interactor->layerType, timeGroup.size() - 1);
-            } else if (button == &panelControls->addRemover.remove) {
-                int layerIdx = timeGroup.current;
-                bool isLast = timeGroup.size() == 1;
-
-                forceUpdate = meshLib.removeLayerKeepingOne(LayerGroups::GroupTime, layerIdx);
-
-                if(! isLast) {
-                    getObj(ModMatrixPanel).layerRemoved(interactor->layerType, layerIdx);
-                }
-            }
-
-            getObj(SynthAudioSource).prepareVoiceRasterizersAtSafeBoundary();
+        SourceLayerMembership membership(*repo);
+        const auto context = getObj(OscillatorLayerState).selection(LayerGroups::GroupTime).source;
+        const auto accepted = [this](SourceLayerMembership::Kind, const auto&) {
+            getObj(EditWatcher).setHaveEditedWithoutUndo(true);
+        };
+        const auto result = button == &panelControls->addRemover.add
+                ? membership.add(context, accepted) : membership.remove(context, accepted);
+        if (!result) {
+            return;
         }
-
+        const bool forceUpdate = result.selectedBindingChanged || result.kind == SourceLayerMembership::Kind::ResetLast;
         panelControls->refreshSelector(forceUpdate);
-
-        if(forceUpdate) {
+        if (forceUpdate) {
             triggerRefreshUpdate();
         }
-
-        getObj(EditWatcher).setHaveEditedWithoutUndo(true);
     } else if (button == &panelControls->enableCurrent) {
         MeshLibrary::Properties* props = getCurrentProperties();
 
-        props->active ^= true;
+        getObj(OscillatorLayerState).setActive(LayerGroups::GroupTime, timeGroup.current, !props->active);
         panelControls->enableCurrent.setHighlit(props->active);
 
-        if(getSetting(TimeEnabled)) {
+        if (getObj(OscillatorLayerState).shouldRefreshGraphics(
+                LayerGroups::GroupTime, OscillatorLayerState::Edit::Active)) {
             doUpdate(SourceWaveform3D);
         }
     } else if (button == &deconvolve) {
@@ -264,13 +262,7 @@ void Waveform3D::layerChanged() {
 
     reconcileLoadedState();
 
-    // TODO: setMesh() ?? I thought MeshLibrary served all of this and notified.
-    TimeRasterizer& timeRasterizer = getObj(TimeRasterizer);
-    timeRasterizer.setMesh(interactor->getMesh());
-    timeRasterizer.setNoiseSeed(Cycle::Rasterization::TimeColumnRasterizer::noiseSeedForLayer(
-            getObj(MeshLibrary).getCurrentIndex(LayerGroups::GroupTime)));
-    // TODO: two updates is slightly weird
-    timeRasterizer.update(Update);
+    TimeGraphicSource(*repo).bindSelectedAndSeed()->update(Update);
     getObj(WaveformInter2D).update(Update);
     getObj(WaveformInter3D).shallowUpdate();
 }
@@ -278,31 +270,29 @@ void Waveform3D::layerChanged() {
 void Waveform3D::setKnobValuesImplicit() {
     MeshLibrary::Properties* props = getObj(MeshLibrary).getCurrentProps(LayerGroups::GroupTime);
 
-    layerPan->setValue(props->pan, dontSendNotification);
+    layerPan->setValue(props->pan.getTargetValue(), dontSendNotification);
     layerFine->setValue(props->fineTune, dontSendNotification);
 }
 
 bool Waveform3D::updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) {
-    MeshLibrary::Properties* props = getObj(MeshLibrary).getCurrentProps(LayerGroups::GroupTime);
-
-    switch (knobIndex) {
-        case Pan:	props->pan.setTargetValue(knobValue); break;
-        case Fine: 	props->fineTune.setTargetValue(knobValue); break;
-        default: break;
+    if (knobIndex == Pan) {
+        auto& owner = getObj(OscillatorLayerState);
+        return owner.setParameter(owner.snapshot(LayerGroups::GroupTime).target,
+                                  OscillatorLayerState::Parameter::Pan, knobValue).accepted;
     }
-
-    // did anything significant
-    return knobIndex == Pan;
+    if (knobIndex == Fine) {
+        getCurrentProperties()->fineTune.setTargetValue(knobValue);
+    }
+    return false;
 }
 
 bool Waveform3D::shouldTriggerGlobalUpdate(Slider* slider) {
-    bool layerEnabled = panelControls->enableCurrent.isHighlit();
-
-    return (getSetting(ViewStage) >= ViewStages::PostEnvelopes && layerEnabled);
+    auto& owner = getObj(OscillatorLayerState);
+    return owner.shouldRefreshParameterGraphics(owner.snapshot(LayerGroups::GroupTime).target);
 }
 
 bool Waveform3D::isScratchApplicable() {
-    return getSetting(ViewStage) >= ViewStages::PostEnvelopes;
+    return WaveformPresentation::scratchApplicable(getSetting(ViewStage));
 }
 
 void Waveform3D::restoreDetail() {
@@ -355,19 +345,7 @@ void Waveform3D::updateScratchComboBox() {
 bool Waveform3D::validateScratchChannels() {
     panelControls->populateScratchSelector();
 
-    int numChannels = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupScratch).size();
-    bool changed = false;
-
-    MeshLibrary::LayerGroup& timeGroup = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupTime);
-
-    for (int i = 0; i < timeGroup.size(); ++i) {
-        MeshLibrary::Layer& layer = timeGroup[i];
-
-        if (layer.props->scratchChan >= numChannels) {
-            layer.props->scratchChan = CommonEnums::Null;
-            changed = true;
-        }
-    }
+    const bool changed = getObj(OscillatorLayerState).validateTimeScratchChannels();
 
     updateScratchComboBox();
 
@@ -383,24 +361,14 @@ int Waveform3D::getLayerScratchChannel() {
 }
 
 int Waveform3D::getNumActiveLayers() {
-    MeshLibrary::LayerGroup& timeGroup = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupTime);
-
-    int numActiveLayers = 0;
-    for (int i = 0; i < timeGroup.size(); ++i) {
-        if(timeGroup[i].props->active && timeGroup[i].mesh->hasEnoughCubesForCrossSection()) {
-            ++numActiveLayers;
-        }
-    }
-
-    return numActiveLayers;
+    return getObj(OscillatorLayerState).activeCount(LayerGroups::GroupTime);
 }
 
 bool Waveform3D::shouldDrawGrid() {
-    if (getSetting(ViewStage) >= ViewStages::PostSpectrum) {
-        return true;
-    }
-
-    return getNumActiveLayers() > 0;
+    // Preserve C1's short circuit: processed stages never scan Time-layer eligibility.
+    const int stage = getSetting(ViewStage);
+    return WaveformSurfacePresentation::shouldDrawGrid(stage, 0)
+            || WaveformSurfacePresentation::shouldDrawGrid(stage, getNumActiveLayers());
 }
 
 juce::Component* Waveform3D::getComponent(int which) {
@@ -430,16 +398,6 @@ void Waveform3D::triggerButton(int button) {
         case CycleTour::IdBttnDeconv: 	buttonClicked(&deconvolve); 						break;
         case CycleTour::IdBttnModel: 	buttonClicked(&model); 								break;
         default: break;
-    }
-}
-
-void Waveform3D::sliderValueChanged(Slider* slider) {
-    MeshLibrary::Properties* props = getCurrentProperties();
-
-    if (slider == layerFine) {
-        props->fineTune = slider->getValue();
-    } else if (slider == layerPan) {
-        props->pan = slider->getValue();
     }
 }
 

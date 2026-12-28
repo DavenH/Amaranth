@@ -1,5 +1,9 @@
 #pragma once
+
+#include <functional>
 #include <utility>
+
+#include "JuceHeader.h"
 
 template<class T>
 class ScopedFunction {

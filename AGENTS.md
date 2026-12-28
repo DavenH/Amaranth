@@ -18,6 +18,8 @@
 
 - `lib/`: reusable Amaranth engine, DSP, mesh, interaction, UI, persistence, and utilities.
 - `cycle/`: mature Cycle 1 synth/app/plugin; authoritative for established product behavior.
+- `cycle-qt/`: Qt Quick frontend for Cycle 1.
+- `experiments/`: Optional framework demos configured with `cmake -S experiments -B build/experiments`.
 - `cycle-v2/`: node-graph Cycle 2 app, graph model, runtime, nodes, and canvas UI.
 - `oscillo/`: standalone tuner and pitch-analysis app.
 - `installer/`: product-neutral package installer.
@@ -39,10 +41,12 @@ characters or fewer and run `python3 scripts/check_code_map.py`.
   `.env` with `./scripts/make_env.sh`.
 - List presets with `cmake --list-presets`.
 - Configure/build: `cmake --preset <preset>` then
-  `cmake --build --preset <preset> --parallel 10`.
+  `cmake --build --preset <preset> --parallel N`.
 - Common presets: `standalone-debug`, `plugin-debug`, `tests`.
 - Test with `ctest --preset tests`; narrow with `-R '<name>'` when appropriate.
-- Always use `--parallel 10` or higher for CMake builds.
+- Pass an explicit `--parallel N` to CMake builds. Use the host's logical CPU
+  count (`nproc` on Linux, `sysctl -n hw.logicalcpu` on macOS), or a lower
+  memory-safe limit.
 - Build the exact app target before runtime checks; automation runners do not build it.
 - Use `run_cycle_agent.sh`/`capture_cycle_ui.sh` for Cycle 1 and
   `run_cycle_v2_agent.sh`/`capture_cycle_v2_ui.sh` for Cycle 2. Run GUI
@@ -87,6 +91,14 @@ characters or fewer and run `python3 scripts/check_code_map.py`.
 
 Record incidental assertions, crashes, or suspicious runtime failures in
 `docs/TDD/ui-bugs.md` or `docs/TDD/audio-bugs.md` with concise repro evidence.
+
+## Focused Verification
+
+- Prioritize fundamental BLAS, numerical, DSP, and complex domain algorithm
+  coverage at the shared owner.
+- The Cycle Qt migration UI corpus is retired. Use targeted manual verification
+  and hidden-display captures for UI regressions. Avoid routine GUI launches,
+  pixel/layout/control test matrices, and duplicate coverage through each frontend.
 
 ## Pull Requests
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <map>
 
 #include <App/SingletonAccessor.h>
@@ -7,10 +8,10 @@
 #include <Algo/HermiteResampler.h>
 #include <Algo/Oversampler.h>
 #include <Algo/Resampler.h>
-#include <App/Doc/Document.h>
 #include <Audio/AudioHub.h>
 #include <Audio/AudioSourceProcessor.h>
 #include <Audio/CycleDsp/InternalRateBlockAdapter.h>
+#include <Audio/CycleDsp/ModulationModel.h>
 #include <Audio/SmoothedParameter.h>
 #include <Array/RingBuffer.h>
 #include "JuceHeader.h"
@@ -51,11 +52,11 @@ public:
 class SynthAudioSource:
         public AudioSourceProcessor
     ,	public SingletonAccessor
-    ,	public Document::Listener
+    ,   public CycleDsp::ModulationModel::Sink
     ,	public AudioHub::SettingListener
 {
 public:
-    explicit SynthAudioSource(SingletonRepo* repo);
+    SynthAudioSource(SingletonRepo* repo, int voiceSeedSalt);
     ~SynthAudioSource() override;
 
     void init() override;
@@ -75,8 +76,8 @@ public:
     void setModValue(double value);
     void setRandomSeedForTesting(int64 seed);
     void updateParametersToTargetForTesting();
-    void setOutputGainForTesting(float gain) { volumeScale.setValueDirect(gain); }
-    float getOutputGainForTesting() const { return volumeScale.getTargetValue(); }
+    void setOutputGainForTesting(float gain);
+    float getOutputGainForTesting() const { return getOutputGain(); }
     void setSpectralStageCaptureForTesting(
             CycleDsp::SpectralStageCaptureSink* capture) {
         spectralStageCapture = capture;
@@ -86,12 +87,17 @@ public:
     }
     void unisonOrderChanged();
 
-    void documentAboutToLoad() override;
-    void documentHasLoaded() override;
 
     Effect* getDspEffect(int fxEnum);
 
     float getModValue();
+    int getVoiceSeedSalt() const { return voiceSeedSalt; }
+    float getOutputGain() const { return outputGainTarget.load(std::memory_order_relaxed); }
+    float getVoiceLengthSeconds() const { return voiceLengthSeconds.load(std::memory_order_relaxed); }
+
+    // Publishes mapped seconds without dispatching controllers to existing voices.
+    void publishVoiceLengthSeconds(float seconds) { voiceLengthSeconds.store(seconds, std::memory_order_relaxed); }
+
     double getTempoScale() const	{ return tempoScale; 		}
     CycDelay& getDelay() 			{ return *delay; 			}
     Equalizer& getEqualizer()		{ return *equalizer; 		}
@@ -100,7 +106,6 @@ public:
     Unison& getUnison() 			{ return *unison; 			}
     ReverbEffect& getReverb() 		{ return *reverb; 			}
 
-    int getNumEnvelopeDims() const 	{ return numEnvelopeDims; 	}
 
     Buffer<float> getWorkBuffer() 	{ return workBuffer; 		}
     float getLastAudioLevel() const { return lastAudioLevel;	}
@@ -123,6 +128,7 @@ public:
     void setIrModeller(IrModeller* modeller) 	{ this->tubeModel = modeller; 	 }
 
     void initResampler();
+    void deliver(float value, int voiceIndex, int outputId, int dim) override;
     void modulationChanged(float value, int voiceIndex, int outputId, int dim);
     Buffer<float> getScratchBuffer(int layerIndex);
 
@@ -168,7 +174,7 @@ private:
     ,	ModwRouteAction
     };
 
-    int numEnvelopeDims;
+    const int voiceSeedSalt;
 
     float 	lastAudioLevel;
     float 	lastBlueLevel;
@@ -176,7 +182,10 @@ private:
 
     map<int, int> 		sizeToIndex;
     CycleDsp::InternalRateBlockAdapter internalRateBlockAdapter;
+    // Audio-owned interpolation state, separate from the shared command target.
     SmoothedParameter 	volumeScale;
+    std::atomic<float> outputGainTarget { 0.f };
+    std::atomic<float> voiceLengthSeconds;
     ReadWriteBuffer	 	resampleAccum[2];
     Resampler 			sampleRateConverter[2];
     HermiteState		hermStates[2];

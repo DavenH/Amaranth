@@ -1,6 +1,7 @@
 #pragma once
 
 #include "JuceHeader.h"
+#include "AsyncUIUpdateIntent.h"
 
 class AsyncUIUpdater : public juce::AsyncUpdater {
 public:
@@ -21,6 +22,5 @@ public:
 
     bool forceNextUIUpdate;
 private:
-    bool doRefresh;
-    int reductionLevel;
+    AsyncUIUpdateIntent intent;
 };

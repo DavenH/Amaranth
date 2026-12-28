@@ -4,23 +4,22 @@
 #include <Obj/Ref.h>
 
 #include "GuilessEffect.h"
+#include "../Presentation/EffectKnobPresentation.h"
 
-class Effect;
 class Equalizer;
 
 class EqualizerUI :
-		public GuilessEffect
-	,	public Updateable
-{
-	Ref<Equalizer> equalizer;
-
+        public DirectEffectUI
+    ,   public Updateable {
 public:
-	EqualizerUI(SingletonRepo* repo, Effect* effect);
-	void init() override;
-	bool paramTriggersAggregateUpdate(int knobIndex);
-	void layoutKnobs(Rectangle<int> rect, Array<int>& knobIdcs, int knobSize, int knobSpacing) override;
-	[[nodiscard]] String getKnobName(int index) const override;
-	void finishedUpdatingAllSliders() override;
-	void doLocalUIUpdate() override;
-	void performUpdate(UpdateType updateType) override;
+    EqualizerUI(SingletonRepo* repo, Equalizer* effect);
+    void layoutKnobs(Rectangle<int> rect, Array<int>& knobIdcs, int knobSize, int knobSpacing) override;
+    String getKnobName(int index) const override;
+    void doLocalUIUpdate() override;
+    void performUpdate(UpdateType updateType) override;
+
+private:
+    EffectKnobPresentation::Spec knobPresentation(int index) const;
+
+    Ref<Equalizer> equalizer;
 };

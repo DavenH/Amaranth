@@ -1,5 +1,233 @@
 # Audio Bug Notes
 
+## Addressed: original IR point replay leaves the authored filter at the dragged shape (2026-11-11)
+
+The original IR point probe completes real hover/down/two moves/up and Undo/Redo.
+For the authored source, inverse coordinates and authored raw restore correctly,
+but graphic impulse/magnitudes and audio remain at the last dragged source through
+real 128-sample processing. IrModellerUI still inherits the empty transform-replay
+preparation hook; WaveshaperUI already supplies its mature source owner there.
+Imported-wave source retention is a separate valid case, not evidence of this bug.
+
+Status: bounded shared correction verified by focused source-freshness GREEN.
+IrModellerUI now captures the established transform-replay seam and delegates
+checked preparation to the existing IR owner; audio still settles through real
+128-sample host processing. No filter/convolution implementation or UI audio drain.
+The immutable original first/repeat receipts remain separate from post-correction
+captures. Evidence: build/qt-ir-points-integrated/freshness-{red,green}/receipt.json
+(two cases, 666 assertions, 48 intended RED failures and zero GREEN failures across
+eight point/scalar workflows). Full post-correction classification is in progress.
+
+## Addressed: original IR inspector edits leave graphic/audio at the previous source (2026-11-11)
+
+Actual IR scalar down/two values/up changes coordinates and authored raw, but
+graphic impulse/magnitudes and audio retain the pre-edit authored source in both
+enabled states and RT modes; no rasterize audio action is queued. The generic
+inspector queues SourceIr raw/detail work and its DSP marker is empty, without
+calling the IR owner's updateDspSync. Preserve the original no-coordinate-undo
+row and retained Delay history contract; the source freshness defect is separate.
+
+Status: bounded shared correction verified by the same focused RED/GREEN above.
+The scalar panel captures an optional owner-preparation callback before writes and
+invokes it only at the existing accepted realtime refresh and release boundaries.
+IR supplies the checked owner callback; other interactors retain an empty default.
+The original no-coordinate-undo row and Delay history remain separate from source
+freshness. Native publication follows characterized scalar eligibility. The retained
+sticky refresh request after prior enablement is separately qualified in the active
+IR points design. Scoped first/repeat and final C1 receipts are byte exact;
+imported outputs remain whole-byte original matches. Authored changed fields
+are explicitly qualified in the slice manifest, including40 scalar output
+fields for which old-output bit parity is not claimed.
+
+## Addressed: original IR mesh Paste leaves the graphic and audio impulse stale (2026-11-11)
+
+The real C1 selector Copy -> accept a different IR mesh -> same-pointer Paste
+sequence restores durable vertices and, after SourceIrModeller drains, the authored
+raw curve. It does not request rasterization: graphic impulse/magnitudes and the
+audio impulse retain the accepted mesh through a real 128-sample audio block.
+The UI setter queues raw/UI/FX work, but its DSP graph node is empty and the IR
+panel's update only repaints. Three original cases pass twice with 5,544,227 bytes
+of exact repeated receipts. Disabled imported-IR commands preserve their loaded
+wave resource and separate pending-audio behavior.
+
+Status: shared correction verified. The focused RED fails at the four intended
+graphic/magnitude/audio-request/audio-restoration assertions. Both clients now
+reuse IrModeller::updateDspSync after Paste selection, requesting immediate graphic
+preparation and normal deferred audio work. No filter/convolver algorithm or
+UI-side audio drain is introduced. Final C1/core/runtime checks pass 36 cases and
+14,191 assertions; repeated chooser receipts and the final four raw files match
+exactly. Evidence: build/qt-ir-mesh-chooser-integrated/
+original-gates-receipt.json and phase-summary.json. Frozen original source,
+compiler, runnable binary and the unrelated Delay-fixture timing failure remain
+preserved separately.
+
+## Addressed: original IR import leaves its graphic at the authored impulse (2026-11-11)
+
+Loading the known 64-sample IR through the actual native FileDialog publishes the
+owned wave and prepares audio, but leaves the graphic impulse/magnitudes at the
+authored mesh. The first chooser preview then changes all 64 impulse samples and
+32 magnitudes to the loaded source. Normal C1 LoadIRWave follows the same
+doPostWaveLoad path; the chooser's original imported baseline explicitly called
+updateDspSync afterwards and therefore did not expose this prefix.
+
+The direct native regression fails at sample zero (0.014425129 versus the known
+normalized WAV's 0.5), with 42 of 43 assertions passing and a normal Catch2 failure
+exit. The shared correction requests the existing rasterize action after
+usingWavFile becomes true, preparing graphics immediately while leaving audio
+queued. Status: shared correction verified in native, C1 and actual-window tests. Preserve
+the older frozen mono/stereo-before-explicit-refresh observations and qualify
+only their intentionally stale graphic products against the independent refreshed
+source. The corrected complete C1 runtime has 59/64 phases unchanged; five phases
+differ only in graphic sample payloads/output. XML output-history expectations
+reuse the public convolver with frozen original impulse/input/postamp data. All
+codec, resource, metadata, authored raw and audio observations stay exact.
+Native known-WAV and full GUI workflows pass at DPR 1/2. Evidence:
+build/qt-ir-mesh-chooser-integrated/import-graphic-red/,
+imported-graphic-diagnosis.json, runtime-proof-import-graphic-comparison.json and
+final-c1/receipt.json.
+
+## Resolved: unavailable native output erased offline rate/block metadata
+
+The real unavailable-output check reproduced AudioHub publishing failed device
+setup values (sampleRate0 and blockSize0) over valid offline preparation. The
+native output error was displayed, but later editing could use invalid metadata.
+AudioHub now publishes rate/block changes only after an actual output device
+opens. The focused failure → two Delay updates → commit → undo → accepted load
+case passes 25 assertions; the before run fails at 0 vs44100. Actual native main
+also captures the Console error and exits0. Configuration is process-local empty
+ALSA, with no fake device or change to user/system preferences. Evidence:
+`build/native-audio-unavailable-before.log`,
+`build/native-audio-unavailable-after.log`, and
+`build/qt-native-audio-integrated/manifest.json`.
+
+## Resolved native IR resource boundary; one-sample host edge remains open
+
+Native import/unload initially reproduced `ConvReverb.cpp:211` because an inactive
+host had never prepared a convolver. The explicit owner-owned offline entry now
+announces its configured work block only if unprepared and no usable host request
+is pending; real queued/prepared blocks are preserved. It delegates the unchanged
+queue. AudioHub remains inactive; the inherited size-1 equality/bootstrap edge below
+is not fixed or claimed supported. Evidence: `build/qt-frontend-ir-20261028/`.
+
+## Open: original FileManager A-to-B-to-A sequence retains observable state differences
+
+On 2026-10-25, the genuine synchronous FileManager preparation command profile
+completed default → Epiano2 → CalmingKeys → Epiano2 at 44.1/48 kHz in fresh first/
+repeat processes. Complete sequences repeat exactly, but first and second Epiano2
+checkpoints differ in exported Unison Phase/Pan/Fine values and output audio.
+No extra resets or smoothing settling were added. Cause is not attributed; this
+may include legitimate carried runtime state and must not be called a fixed-load
+bug without isolation. Status: open investigation, behavior preserved for the
+preparation extraction. Evidence: `build/preset-preparation-command-cut-20261025/`
+`round-trip-model-facts.json`, `audio-trace-facts.json`, and immutable model/audio
+capture matrices. The known scheduled-startup VisualDsp NaN is a separate path.
+
+## Resolved fixture setup: suppressed-device IR processing retained the one-sample bootstrap size
+
+The 2026-10-24 parent run `build/parity-resume-ir-property.log` logged fourteen
+`JUCE Assertion failure in ConvReverb.cpp:211` lines despite passing the affected
+interaction cases. GDB isolated the real direct-import/unload callback sequence:
+`Effect::process` → `checkForPendingUpdates` → `setAudioImpulseLength` →
+`rasterizeImpulseDirect` → `BlockConvolver::init(sizeOfBlock=0)`.
+
+`AudioHub` starts at buffer size 1 and the shared harness suppresses device
+initialization. Its initial notification therefore equals `ConvState::blockSize`
+(also 1), so `setAudioBlockSize` skips preparation while the actual convolvers
+remain at size 0. GDB confirmed applied size 1, convolver size 0, and a consumed
+buffer-size action with value 1. These defaults and the equality guard are also
+present in the pre-extraction implementation; this is not a newly changed DSP
+calculation. Evidence: `build/ir-modeller-zero-block-gdb.log` and
+`build/ir-modeller-bootstrap-values-gdb.log`.
+
+The IR integration fixtures now announce their actual 128-sample processing
+block through the existing host notification, as the original oracle fixture
+already did, and assert the applied block size after processing. Production
+DSP, assertions, and the frozen artifact are unchanged. The complete IR run
+passes 28 cases / 12,300 assertions, and a fresh no-DISPLAY headless run passes
+17 / 9,969; both logs contain zero JUCE assertion lines. Artifacts:
+`build/ir-modeller-runtime-resume-final.log` and
+`build/ir-modeller-runtime-headless-final.log`.
+
+Status: fixture setup resolved. The inherited unprepared one-sample bootstrap
+edge is not fixed or claimed supported; real hosts must prepare their actual
+block size before processing. Keep that edge separate from this extraction.
+
+## Open: original IR A-to-B-to-A Length commands can retain the intermediate pending length
+
+Frozen during the 2026-10-24 IR-owner extraction. In oracle phase
+`commands/return-to-applied-length-before-audio`, the saved requested Length is
+4,096 and the applied audio length is 4,096, but the graphic length is 1,024;
+after `Effect::process`, both applied buffers have length 1,024. The original
+`IrModeller::doParamChange(Length)` compares with the applied audio length and
+returns early for the final command, leaving the intermediate pending action.
+
+Status: open mature scheduling defect, deliberately unchanged by the ownership
+extraction. Desired normalized state and applied preparation are distinct facts.
+Repro: `TestIrModellerRuntimeProof.cpp`, artifact
+`build/ir-modeller-runtime-before.json` (SHA256
+`d429059c247ffe7fa1ca7180e799557b01027c7d0d72ec1c1a632855aaa459dc`).
+Do not change that golden phase or silently call the saved target applied.
+
+## Open: original IR maximum length exceeds its shared oversampling buffer
+
+Found during the 2026-10-24 Cycle 1 IR-owner extraction audit. The existing
+`CycleDsp::irImpulseLength(1.0)` selects 16,384 samples, and
+`CycleDsp::rasterizeIrImpulse` requests twice that length from the IR owner's
+2x `Oversampler`. `MemoryPool::audioPool` currently allocates 16,384 samples;
+`Oversampler::getMemoryBuffer` asserts `size <= memoryBuf.size()` before
+returning the borrowed view. The maximum therefore requests 32,768 samples
+from a 16,384-sample allocation.
+
+Status: open, source-confirmed capacity mismatch; the unsafe maximum was not
+executed. The original-engine baseline in `TestIrModellerRuntimeProof.cpp`
+uses lengths through 8,192 so it can freeze working DSP and persistence without
+suppressing assertions or changing the original implementation. Do not treat
+that fixture bound as a new product limit, or broaden this extraction into an
+unrelated audio-callback allocation redesign.
+
+## Open review: audio owners must advance envelope morph smoothing once per elapsed interval
+
+Clarified by the user on 2026-10-22: `EnvRasterizer::updateValue` intentionally
+publishes targets for audio consumers. A different current value immediately
+after assignment is correct, not a defect in that API. The earlier entry and
+immediate-endpoint tests misclassified this distinction; historical logs
+`build/modulation-known-envelope-failures.log` and
+`build/modulation-envelope-isolation.log` do not establish that audio should snap.
+Graphic instances resolve targets explicitly instead (see `ui-bugs.md`). Shared
+`EnvRasterizer`, `SmoothedParameter`, materialization and playback are unchanged.
+
+The separate owner review found `SynthesizerVoice::updateSmoothedParameters`
+is empty; library smoothing advances layer positions, not the private local or
+global `EnvRasterizer` morph. Dynamic command callbacks rerender at current
+position, and `renderGlobalEnvs` advances playback only. No working morph
+advancement/rematerialization cadence was found in those consumers. Do not
+blindly fill every smoothing hook: calls overlap block, cycle/frame and unison
+phases, which could advance elapsed time more than once.
+
+Status: open owner-level review, not a reason to change target assignment or
+snap shared rendering. Before claiming full native audio effect parity, define
+one elapsed-time authority and assert changed authored output plus invariance
+under block partitioning/unison count. Corrected standalone tests in
+`TestModulationEnvelopeDelivery.cpp` cover two explicit owner advances against
+independently positioned authored-envelope output while retaining playback
+continuity. Routed/direct real-source parity remains covered separately; neither
+is claimed to prove the missing source/voice owner cadence.
+
+## Resolved: zero-density component guide resolution converted infinity to int
+
+Found on 2026-10-21 while extracting guide resources for the native Cycle v1
+frontend. `WaveformBakePolicy::prepare` derived zero desired resolution from an
+empty guide's true density 0, divided by zero and converted infinity to int.
+Phase-guide empty cases did not exercise this branch. The shared policy now
+explicitly chooses its minimum supported 32 samples (8192 / maximum ratio 256),
+retaining the Bulk -0.5 guide table and its effect rather than manufacturing
+vertices/density or disabling the guide. Positive-density behavior is unchanged.
+The regression covers two morph positions at low/high detail. Shared tests pass;
+normal Cello pre-extraction/final guide output remains exactly equal. Artifacts:
+`build/guide-resources-before.json`, `build/guide-resources-final.json` and
+`build/native-migration-verified-shared.log`. Status: resolved; the fallback is
+newly defined behavior, not parity with the previous undefined conversion.
+
 ## DSP benchmark findings
 
 See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
@@ -332,6 +560,10 @@ The same debug automation still logs `VisualDsp.cpp:73` from
 application continues and the audio capture succeeds, but the assertion is
 unrelated to the stale global mesh crash and remains open for a separate
 visual DSP investigation. Repro artifact: `/tmp/cycle-agent-preset-switch-audio.stderr`.
+Reobserved during N5's passing legacy regression run on 2026-10-22 at the shifted
+`VisualDsp.cpp:73`: `calcSpectrogram input postEnvCols`, column 0/row 75 during a
+factory preset's post-load update. Artifact: `build/n5-legacy-final.log`. This is
+not evidence of assertion-clean runtime despite the Catch cases passing.
 
 ## Open: five broad realtime test failures reproduce with original grid warmup
 
@@ -1332,6 +1564,89 @@ failure at `TestNodeCanvasAuthoring.cpp:232` is already tracked in
 capture, display-domain persistence, and output visibility tests pass.
 Status: open; reconcile these fixture and preview expectations independently
 of Spy card presentation.
+
+## Open: normal JUCE comparison run trips reconstructed-frame amplitude guards
+
+During the 2026-11-03 user comparison run, normal JUCE Cycle repeatedly emitted
+`JUCE Assertion failure in SynthFilterVoice.cpp:214` and `:215`. These guard
+`fabsf(accumBufs[0].front()) < 1000` and the corresponding right channel after
+ReconstructedFrame capture. Log: build/cycle-normal-user-play-20261103.log,
+lines 1118-1125. Exact preceding preset/edit is not established; the app later
+closed normally. Status: open original realtime/DSP finding. No waveform-value
+fix or causal link to the separate Qt stack-smash abort is claimed.
+
+
+## Addressed: Cycle v1 Waveshaper Undo leaves the audio transfer at the dragged shape (2026-11-05)
+
+Independent original pointer traces at RT0/RT1 restore mesh coordinates and the
+FX waveform after Undo, but the full real linInterpTable lookup remains exactly
+the post-drag table. Entry0 remains -0.999183893203735 instead of the original
+-0.99770200252533. Four first/repeat receipts match byte-for-byte (4,286,329 bytes).
+This observes the live transfer cache; no physical audio recording is claimed.
+
+WaveshaperUI lacked VertexTransformReplay preparation, while queued SourceWaveshaper
+updates FX and its DSP node has no target. The bounded authored-point slice now
+reuses the existing replay seam and real owner.updateDspSync through one admitted
+source facade, retaining the original graph cadence. Status: shared replay
+correction verified. Corrected first/repeat receipts match 4,286,197 bytes, and
+all 2048 transfer samples restore exactly on Undo/Redo.
+Forward input, frames, coordinates and graph phases remain unchanged. No general
+audio refactor. Evidence: build/qt-waveshaper-points-integrated/
+original-replay-analysis.json and c1-{first,repeat}; original source and binary hash
+are preserved separately from the corrected reference gate.
+
+## Addressed: low device rates undersize internal-rate effects and use a fallback resampler ratio
+
+The native Audio settings integration on 2026-11-13 selected the actual ALSA
+8000 Hz entry after an ordinary buffer-size change. All UI assertions completed,
+but the process exited SIGABRT with repeated `Buffer.h:165` (`newSize <= sz`)
+and `corrupted size vs. prev_size`. GDB stops in the actual audio callback at
+`ReverbEffect::processBuffer:56`: a 512-frame device block becomes 2822 internal
+44.1 kHz frames while Reverb capacity was prepared from device frames. The same
+source boundary sizes active IR from raw device frames. Separately, the existing
+Arithmetic rate table falls back to 1:1 for 8000 Hz, while block conversion uses
+44100/8000; these disagree at the existing Hermite/ring boundary. Reverb mixing
+also passes full capacity to an equal-size VecOps multiply with an actual-block
+view, which is invalid for varying internal block lengths.
+
+Evidence: `build/qt-settings-integrated/audio-native-integration/audio-main-dpr1/`
+and `audio-assert-diagnosis/gdb-trap.log` (audio thread stack). This is a shared
+source path present before the Audio page. The bounded fix stays in the existing
+internal-rate/preparation and convolution owners; no advertised rates are hidden.
+Safe capacity/partition guards fail before old unsafe writes. Current real-Synth
+8000→44100→48000→8000 notes with Reverb/IR pass 986 assertions; actual native Audio
+DPR1/2 runs exit cleanly. Original Release C1 at 8000 Hz captures two progressing
+stereo 800-frame callbacks without assertions (`build/as-c1-audio-post-8000`); those
+silent captures do not claim nonzero authored output or a pre-fix original crash.
+The old ideal-convolution FFT endpoint discrepancy remains separately open.
+Design and final evidence are in `cycle-v1-native-settings.md` and
+`build/qt-settings-integrated/audio-native-integration/verification.json`.
+
+
+## Open — frozen morph 48 kHz audio reference predates later DSP corrections
+
+The unchanged cold-source morph test stops at `audio/filter/48000`, first
+differing audio byte 12 of 1,048,576. Both historical morph corpora contain the
+same old audio. A later shared Reverb/internal-rate correction (`2d59123a`)
+explicitly permits changed 48 kHz wet output; this is a relevant historical
+boundary, not proof of the specific byte's cause.
+
+A bounded attribution build retains current DSP, dependencies, SDK and class
+layout, replacing only the morph owner/panel cpp bodies with `bd258636`. Current
+and baseline both retain the strict failure. Their complete captured trace JSON
+and all 1,048,576 PCM bytes match exactly at both 44.1 and 48 kHz. For this cold-source path, the morph
+changes are excluded by this comparison. The remaining two audio scenes
+after the first failure were not exercised; no audio tolerance or golden was
+changed. The wider original suite remains 13 pass/1 fail, while the thirteen
+non-audio-reference morph cases separately pass 1,180 assertions.
+
+Evidence: `build/qt-morph-endpoint-integrated/audio-reference-attribution/run-first/`
+contains sealed compile/link/run receipts and full JSON/PCM. Its original worker
+returned 1 because a final Python predicate compared tuples with lists; the
+separate `independent-qualification.json` revalidates all files, full payloads and
+strict failures. Temporary objects/binaries/maps were removed after hash checks,
+reclaiming 1,258,057,835 bytes. Reference maintenance remains open; this finding
+does not require another DSP project before continuing frontend parity.
 
 
 ## Open: legacy scratch ControlSignal and strict pitch-guide comparison fixtures

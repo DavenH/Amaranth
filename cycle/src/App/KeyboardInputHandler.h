@@ -1,7 +1,10 @@
 #pragma once
-#include <Obj/Ref.h>
-#include "JuceHeader.h"
+
 #include <App/SingletonAccessor.h>
+#include <Obj/Ref.h>
+#include <UI/Presentation/TransportMenuPresentation.h>
+
+#include "JuceHeader.h"
 
 class Mesh;
 class Dialogs;
@@ -73,6 +76,7 @@ public:
 	void setFocusedInteractor(Interactor* interactor, bool);
 	Interactor* getCurrentInteractor();
     ApplicationCommandManager& getCommandManager();
+    static CommandID transportCommand(TransportMenuPresentation::Action action);
 
     ApplicationCommandTarget* getNextCommandTarget() override;
     void getAllCommands(Array<CommandID>& commands) override;

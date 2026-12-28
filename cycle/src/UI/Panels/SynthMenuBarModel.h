@@ -3,6 +3,7 @@
 #include "JuceHeader.h"
 #include <Obj/Ref.h>
 #include <App/SingletonAccessor.h>
+#include <UI/Presentation/VertexDisplayPresentation.h>
 
 class MiscGraphics;
 class Dialogs;
@@ -69,7 +70,7 @@ public:
 
         DepthCurrDim,
         DepthAllDim,
-        DrawScales,
+        DrawScales = VertexDisplayPresentation::scalesMenuId,
 
         ViewStageA,
         ViewStageB,
@@ -80,9 +81,9 @@ public:
         UseOpenGL,
         UseLargerPoints,
 
-        PointSize1x,
-        PointSize2x,
-        PointSize4x,
+        PointSize1x = VertexDisplayPresentation::pointSizeEntries[0].menuId,
+        PointSize2x = VertexDisplayPresentation::pointSizeEntries[1].menuId,
+        PointSize4x = VertexDisplayPresentation::pointSizeEntries[2].menuId,
 
         Reduction1x,
         Reduction3x,

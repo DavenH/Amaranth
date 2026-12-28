@@ -1,4 +1,5 @@
 #include "Resampling.h"
+#include "../Array/ScopedAlloc.h"
 #include "../Curve/Mesh/Vertex2.h"
 
 Resampling::Resampling() = default;
@@ -303,11 +304,51 @@ float Resampling::lerp(float x1, float y1, float x2, float y2, float pos) {
     return lerpY;
 }
 
+void Resampling::lerp(float x1, float y1, float x2, float y2,
+        const Buffer<float>& positions, Buffer<float> result) {
+    jassert(positions.size() == result.size());
+    if (result.empty()) {
+        return;
+    }
+
+    ScopedAlloc<float> ratio(result.size());
+    ScopedAlloc<float> left(result.size());
+    const float diffX = x2 - x1;
+    if (diffX == 0.f) {
+        result.set(1.f);
+    } else {
+        positions.copyTo(result);
+        result.sub(x1);
+        // IPP's dispatched Div/DivC and Accelerate's reciprocal constant
+        // division can round differently from the original scalar quotient.
+        // Keep only that operation scalar; the remaining transforms are blocks.
+        for (auto& remainder : result) {
+            remainder /= diffX;
+        }
+    }
+    result.copyTo(ratio);
+    left.set(1.f).sub(ratio).mul(y1);
+    result.mul(y2).add(left);
+
+    for (int index = 0; index < result.size(); ++index) {
+        if (positions[index] == 0.f) {
+            result[index] = y1;
+        } else if (positions[index] == 1.f) {
+            result[index] = y2;
+        }
+    }
+}
+
 float Resampling::lerpC(Buffer<float> buff, float unitPos) {
+    return lerpC(Buffer<const float>(buff.get(), buff.size()), unitPos);
+}
+
+float Resampling::lerpC(Buffer<const float> buff, float unitPos) {
     int size = buff.size();
 
-    if(size == 0)
+    if (size == 0) {
         return 0;
+    }
 
     unitPos         = jlimit(0.f, 1.f, unitPos);
     float findex    = size * unitPos;

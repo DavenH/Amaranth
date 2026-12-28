@@ -22,10 +22,9 @@ public:
     void meshSelectionChanged(Mesh* mesh) override;
     bool isCurrentMeshActive() override;
     void doExtraMouseUp() override;
-    void meshSelectionFinished() override;
     void updateRastDims() override;
     Interactor* getOppositeInteractor() override;
-    void enterClientLock(bool audioThreadApplicable) override;
-    void exitClientLock(bool audioThreadApplicable) override;
+    void enterChooserRenderLock() override;
+    void exitChooserRenderLock() override;
     String getYString(float yVal, int yIndex, const Column& col, float fundFreq) override;
 };

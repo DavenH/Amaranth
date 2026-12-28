@@ -13,6 +13,23 @@ public:
         NoiseContext() : noiseSeed(0), vertOffset(0), phaseOffset(0) {}
     };
 
+    // Hold across complete renders and the lifetime of borrowed tables, not per sample.
+    class ScopedAccess {
+    public:
+        explicit ScopedAccess(GuideCurveProvider* provider);
+        ~ScopedAccess();
+
+        ScopedAccess(const ScopedAccess&) = delete;
+        ScopedAccess& operator=(const ScopedAccess&) = delete;
+
+    private:
+        GuideCurveProvider* provider;
+    };
+
+    // Render entry points may nest; mutable providers must support recursive access.
+    virtual void beginAccess() {}
+    virtual void endAccess() {}
+
     virtual float getTableValue(int guideIndex, float progress, const NoiseContext& context) = 0;
     virtual void sampleDownAddNoise(int index, Buffer<float> dest, const NoiseContext& context) = 0;
     virtual void sampleScaled(

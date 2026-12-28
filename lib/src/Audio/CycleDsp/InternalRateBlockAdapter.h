@@ -9,6 +9,8 @@ public:
     static constexpr double internalSampleRate = 44100.0;
 
     void prepare(double outputSampleRate);
+    double internalSamplesPerOutputSample() const { return outputToInternalRatio; }
+    int maximumBlockSize(int outputSamples) const;
     int convertBlockSize(int outputSamples);
     int convertSampleOffset(int outputSampleOffset) const;
     int convertBlock(

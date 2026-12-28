@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ZoomRect.h"
+#include "../Presentation/ViewportGeometry.h"
 #include "../Layout/Bounded.h"
 #include "JuceHeader.h"
 #include "../../App/SingletonAccessor.h"
@@ -94,6 +94,8 @@ public:
     ZoomRect rect;
 
 private:
+    ViewportGeometry::ZoomAnchors getZoomAnchors() const;
+
     bool haveHorz, haveVert;
 
     ZoomContext context;

@@ -26,6 +26,7 @@ endif()
 
 target_sources(AmaranthDaw PRIVATE
     ../lib/src/UI/DialogLookAndFeel.cpp
+    ../lib/src/UI/Presentation/TextButtonPresentation.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp
     ../lib/src/Midi/PresetMidiEditorAutomation.cpp

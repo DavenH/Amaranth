@@ -2,10 +2,14 @@
 
 #include "../AppConstants.h"
 #include "PresetJson.h"
+#include "EnvelopeDocumentCodec.h"
+#include "MeshLayerCodec.h"
 #include "../MeshLibrary.h"
+#include "../../Audio/CycleDsp/ModulationModel.h"
 
 namespace {
     using namespace juce;
+    using ModulationIds = CycleDsp::ModulationIds;
 
     enum CurrentGroupIndex {
         GroupVolumeCurrent,
@@ -35,50 +39,13 @@ namespace {
     Identifier schemaVersionKey("schemaVersion");
     Identifier presetKey("preset");
     constexpr double legacyPhaseAmpVersionEnd = 1.1;
-    constexpr int modMatrixUtilityCount = 20;
-
-    enum ModMatrixInputId {
-            VoiceTimeInput      = 1
-        ,   VelocityInput
-        ,   InvVelocityInput
-        ,   KeyScaleInput
-        ,   AftertouchInput
-        ,   MidiControllerInput = 100
-        ,   ModWheelInput
-    };
-
-    enum ModMatrixOutputId {
-            TimeSurfOutput      = 100
-        ,   HarmMagOutput       = 200
-        ,   HarmPhsOutput       = 300
-        ,   VolEnvOutput        = 400
-        ,   PitchEnvOutput      = 450
-        ,   ScratchEnvOutput    = 500
-    };
-
-    enum ModMatrixDimension {
-            NullDimension       = -1
-        ,   YellowDimension
-        ,   RedDimension
-        ,   BlueDimension
-    };
 
     enum LegacyModMappingId {
         LegacyModWheelMapping = 4
     };
 
-    struct EnvelopeGroupMapping {
-        const char* xmlTag;
-        const char* jsonKey;
-        const char* currentIndexAttr;
-        int groupIndex;
-    };
-
-    const EnvelopeGroupMapping envelopeGroupMappings[] = {
-        { "VolumeProps",    "volume",    "volumeCurrentIndex",    GroupVolumeCurrent    },
-        { "PitchProps",     "pitch",     "pitchCurrentIndex",     GroupPitchCurrent     },
-        { "ScratchProps",   "scratch",   "scratchCurrentIndex",   GroupScratchCurrent   },
-        { "WavePitchProps", "wavePitch", "wavePitchCurrentIndex", GroupWavePitchCurrent }
+    constexpr EnvelopeDocumentCodec::GroupIds envelopeGroupIds {
+        GroupVolumeCurrent, GroupPitchCurrent, GroupScratchCurrent, GroupWavePitchCurrent
     };
 
     String getAttributeString(const XmlElement* element, const String& name, const String& fallback = {}) {
@@ -100,89 +67,31 @@ namespace {
     int translateLegacyModMappingId(int legacyModMappingId) {
         // Legacy MorphPanel stored combo-box ids, not current ModMatrix input ids.
         switch (legacyModMappingId) {
-            case VelocityInput:     return VelocityInput;
-            case InvVelocityInput:  return VelocityInput;
-            case LegacyModWheelMapping:
-                                    return ModWheelInput;
-            case AftertouchInput:   return AftertouchInput;
-            default:                return ModWheelInput;
+            case ModulationIds::Velocity:     return ModulationIds::Velocity;
+            case ModulationIds::InvVelocity:  return ModulationIds::Velocity;
+            case LegacyModWheelMapping:       return ModulationIds::ModWheel;
+            case ModulationIds::Aftertouch:   return ModulationIds::Aftertouch;
+            default:                          return ModulationIds::ModWheel;
         }
-    }
-
-    int layerCountForGroup(const var& meshLibrary, int groupIndex) {
-        const Array<var>* groups = PresetJson::getArray(PresetJson::property(meshLibrary, "groups"));
-
-        if (groups == nullptr || !isPositiveAndBelow(groupIndex, groups->size())) {
-            return 0;
-        }
-
-        const var& groupValue = groups->getReference(groupIndex);
-        const Array<var>* layers = PresetJson::getArray(PresetJson::property(groupValue, "layers"));
-        return layers == nullptr ? 0 : layers->size();
-    }
-
-    void addLegacyDefaultModMapping(Array<var>& mappings, int inputId, int outputId, int dim) {
-        auto mapping = PresetJson::object();
-        mapping->setProperty("in", inputId);
-        mapping->setProperty("out", outputId);
-        mapping->setProperty("dim", dim);
-        mappings.add(PresetJson::toVar(mapping));
     }
 
     var defaultModMatrixUtilities() {
         Array<var> utilities;
-        utilities.resize(modMatrixUtilityCount);
+        utilities.resize(ModulationIds::utilityCount);
         utilities.fill(0.0);
         return var(utilities);
     }
 
     var createLegacyDefaultModMatrix(const var& meshLibrary, int legacyModMappingId) {
-        auto json = PresetJson::object();
-        Array<var> inputs, outputs, mappings;
-        int blueInput = translateLegacyModMappingId(legacyModMappingId);
-
-        inputs.add(VoiceTimeInput);
-        inputs.add(VelocityInput);
-        inputs.add(KeyScaleInput);
-        inputs.add(ModWheelInput);
-        inputs.add(AftertouchInput);
-
-        struct OutputMapping {
-            int groupId;
-            int baseOutputId;
-            int stride;
-        };
-
-        const OutputMapping outputMappings[] = {
-            { GroupTimeCurrent,    TimeSurfOutput,   3 },
-            { GroupSpectCurrent,   HarmMagOutput,    3 },
-            { GroupPhaseCurrent,   HarmPhsOutput,    3 },
-            { GroupVolumeCurrent,  VolEnvOutput,     2 },
-            { GroupPitchCurrent,   PitchEnvOutput,   2 },
-            { GroupScratchCurrent, ScratchEnvOutput, 2 }
-        };
-
-        for (const auto& outputMapping : outputMappings) {
-            int layerCount = layerCountForGroup(meshLibrary, outputMapping.groupId);
-
-            for (int layerIndex = 0; layerIndex < layerCount; ++layerIndex) {
-                int outputId = outputMapping.baseOutputId + layerIndex * outputMapping.stride;
-                outputs.add(outputId);
-
-                if (outputId < VolEnvOutput) {
-                    addLegacyDefaultModMapping(mappings, VoiceTimeInput, outputId, YellowDimension);
-                }
-
-                addLegacyDefaultModMapping(mappings, KeyScaleInput, outputId, RedDimension);
-                addLegacyDefaultModMapping(mappings, blueInput, outputId, BlueDimension);
-            }
-        }
-
-        json->setProperty("inputs", var(inputs));
-        json->setProperty("outputs", var(outputs));
-        json->setProperty("mappings", var(mappings));
-        json->setProperty("utilities", defaultModMatrixUtilities());
-        return PresetJson::toVar(json);
+        auto preset = PresetJson::object();
+        preset->setProperty("meshLibrary", meshLibrary);
+        auto root = PresetJson::object();
+        root->setProperty("preset", PresetJson::toVar(preset));
+        auto layout = CycleDsp::ModulationModel::layoutFromPreset(PresetJson::toVar(root));
+        layout.envelopeDimensions = 2;
+        CycleDsp::ModulationModel model(layout);
+        model.initializeDefaults(translateLegacyModMappingId(legacyModMappingId));
+        return model.writeJSON();
     }
 
     XmlElement* getRequiredChild(XmlElement* parent, const String& name) {
@@ -360,65 +269,11 @@ namespace {
     }
 
     var parseEnvelopeMesh(const XmlElement* wrapper) {
-        auto json = PresetJson::object();
-        XmlElement* envMeshElem = wrapper == nullptr ? nullptr : wrapper->getChildByName("EnvelopeMesh");
-        Array<var> loopIndices, sustainIndices;
-
-        if (envMeshElem == nullptr) {
-            return {};
-        }
-
-        json->setProperty("name", envMeshElem->getStringAttribute("name", "Mesh"));
-        json->setProperty("mainMesh", parseMesh(envMeshElem->getChildByName("MainMesh")));
-
-        if (XmlElement* loopIndicesElem = envMeshElem->getChildByName("LoopIndices")) {
-            for (auto loopElem : loopIndicesElem->getChildWithTagNameIterator("LoopIndex")) {
-                loopIndices.add(loopElem->getIntAttribute("index", -1));
-            }
-        } else {
-            int sustainIndex = envMeshElem->getIntAttribute("sustainIndex", -1);
-            if (sustainIndex >= 0) {
-                loopIndices.add(sustainIndex);
-            }
-        }
-
-        if (XmlElement* sustainIndicesElem = envMeshElem->getChildByName("SustIndices")) {
-            for (auto sustainElem : sustainIndicesElem->getChildWithTagNameIterator("SustIndex")) {
-                sustainIndices.add(sustainElem->getIntAttribute("index", -1));
-            }
-        } else {
-            int sustainIndex = envMeshElem->getIntAttribute("sustainIndex2", -1);
-            if (sustainIndex >= 0) {
-                sustainIndices.add(sustainIndex);
-            }
-        }
-
-        json->setProperty("loopIndices", var(loopIndices));
-        json->setProperty("sustainIndices", var(sustainIndices));
-
-        return PresetJson::toVar(json);
+        return EnvelopeDocumentCodec::migrateMeshXML(wrapper, parseMesh);
     }
 
     var parseLayerProperties(const XmlElement* layerElem, bool isEnvelope) {
-        auto json = PresetJson::object();
-
-        json->setProperty("active", getAttributeBool(layerElem, "active", true));
-        json->setProperty("gain", getAttributeDouble(layerElem, "gain", 0.0));
-        json->setProperty("range", getAttributeDouble(layerElem, "range", 0.5));
-        json->setProperty("mode", getAttributeInt(layerElem, "mode", 0));
-        json->setProperty("scratchChannel", getAttributeInt(layerElem, "scratch-chan", 0));
-        json->setProperty("fineTune", getAttributeDouble(layerElem, "fine-tune", 0.0));
-        json->setProperty("pan", getAttributeDouble(layerElem, "pan", 0.5));
-
-        if (isEnvelope) {
-            json->setProperty("dynamic", getAttributeBool(layerElem, "dynamic", false));
-            json->setProperty("tempoSync", getAttributeBool(layerElem, "tempo-sync", false));
-            json->setProperty("global", getAttributeBool(layerElem, "global", false));
-            json->setProperty("logarithmic", getAttributeBool(layerElem, "logarithmic", false));
-            json->setProperty("scale", getAttributeInt(layerElem, "scale", 1));
-        }
-
-        return PresetJson::toVar(json);
+        return MeshLayerCodec::migratePropertiesXML(layerElem, isEnvelope);
     }
 
     var parseCurrentMeshLibrary(XmlElement* repoElem) {
@@ -547,26 +402,6 @@ namespace {
         Array<var> groups;
         XmlElement* allMeshesElem = presetElement == nullptr ? nullptr : presetElement->getChildByName("AllMeshes");
 
-        auto emptyProps = [] (bool isEnvelope) {
-            auto props = PresetJson::object();
-            props->setProperty("active", true);
-            props->setProperty("gain", 0.0);
-            props->setProperty("range", 0.5);
-            props->setProperty("mode", 0);
-            props->setProperty("scratchChannel", 0);
-            props->setProperty("fineTune", 0.0);
-            props->setProperty("pan", 0.5);
-
-            if (isEnvelope) {
-                props->setProperty("dynamic", false);
-                props->setProperty("tempoSync", false);
-                props->setProperty("global", false);
-                props->setProperty("logarithmic", false);
-                props->setProperty("scale", 1);
-            }
-
-            return PresetJson::toVar(props);
-        };
 
         if (allMeshesElem == nullptr) {
             return {};
@@ -601,7 +436,7 @@ namespace {
                 }
 
                 addLegacyLayer(groups, mapping.groupIndex, mapping.meshType,
-                               parseMesh(wrapperElem), emptyProps(mapping.envelope));
+                               parseMesh(wrapperElem), MeshLayerCodec::migratePropertiesXML(nullptr, mapping.envelope));
             }
         }
 
@@ -634,7 +469,7 @@ namespace {
                 }
 
                 if (XmlElement* wrapperElem = envLayer->getChildByName(envMapping.xmlName)) {
-                    var props = emptyProps(true);
+                    var props = MeshLayerCodec::migratePropertiesXML(nullptr, true);
 
                     if (XmlElement* envMesh = wrapperElem->getChildByName("EnvelopeMesh")) {
                         if (auto* propsJson = PresetJson::getObject(props)) {
@@ -654,7 +489,7 @@ namespace {
                     continue;
                 }
 
-                var props = emptyProps(true);
+                var props = MeshLayerCodec::migratePropertiesXML(nullptr, true);
 
                 if (XmlElement* envMesh = wrapperElem->getChildByName("EnvelopeMesh")) {
                     if (auto* propsJson = PresetJson::getObject(props)) {
@@ -725,7 +560,7 @@ namespace {
 
             auto layer = PresetJson::object();
             layer->setProperty("mesh", isEnvelope ? parseEnvelopeMesh(nullptr) : parseMesh(nullptr));
-            layer->setProperty("properties", emptyProps(isEnvelope));
+            layer->setProperty("properties", MeshLayerCodec::migratePropertiesXML(nullptr, isEnvelope));
 
             Array<var> layersArray;
             layersArray.add(PresetJson::toVar(layer));
@@ -766,124 +601,6 @@ namespace {
         return PresetJson::toVar(json);
     }
 
-    var parseEnvelopeProps(XmlElement* presetElement) {
-        auto json = PresetJson::object();
-        auto groups = PresetJson::object();
-        XmlElement* envProps = presetElement == nullptr ? nullptr : presetElement->getChildByName("EnvelopeProps");
-
-        if (envProps == nullptr) {
-            return {};
-        }
-
-        for (const auto& mapping : envelopeGroupMappings) {
-            auto group = PresetJson::object();
-            Array<var> layers;
-
-            group->setProperty("currentLayer", envProps->getIntAttribute(mapping.currentIndexAttr, 0));
-
-            for (auto layerElem : envProps->getChildWithTagNameIterator(mapping.xmlTag)) {
-                auto layer = PresetJson::object();
-                layer->setProperty("mesh", parseEnvelopeMesh(layerElem));
-                layer->setProperty("properties", parseLayerProperties(layerElem, true));
-                layers.add(PresetJson::toVar(layer));
-            }
-
-            group->setProperty("layers", var(layers));
-            groups->setProperty(mapping.jsonKey, PresetJson::toVar(group));
-        }
-
-        json->setProperty("currentGroup", envProps->getIntAttribute("currentEnvGroup", GroupVolumeCurrent));
-        json->setProperty("groups", PresetJson::toVar(groups));
-        return PresetJson::toVar(json);
-    }
-
-    void applyLegacyEnvelopePropertyOverrides(var layerValue, const XmlElement* propsElem) {
-        auto* layer = PresetJson::getObject(layerValue);
-        var properties = layer == nullptr ? var() : layer->getProperty("properties");
-        auto* props = PresetJson::getObject(properties);
-
-        if (props == nullptr || propsElem == nullptr) {
-            return;
-        }
-
-        if (propsElem->hasAttribute("active")) {
-            props->setProperty("active", propsElem->getBoolAttribute("active"));
-        }
-
-        if (propsElem->hasAttribute("dynamic")) {
-            props->setProperty("dynamic", propsElem->getBoolAttribute("dynamic"));
-        }
-
-        if (propsElem->hasAttribute("global")) {
-            props->setProperty("global", propsElem->getBoolAttribute("global"));
-        }
-
-        if (propsElem->hasAttribute("sync")) {
-            props->setProperty("tempoSync", propsElem->getBoolAttribute("sync"));
-        } else if (propsElem->hasAttribute("tempo-sync")) {
-            props->setProperty("tempoSync", propsElem->getBoolAttribute("tempo-sync"));
-        }
-
-        if (propsElem->hasAttribute("log")) {
-            props->setProperty("logarithmic", propsElem->getBoolAttribute("log"));
-        } else if (propsElem->hasAttribute("logarithmic")) {
-            props->setProperty("logarithmic", propsElem->getBoolAttribute("logarithmic"));
-        }
-
-        if (propsElem->hasAttribute("scale")) {
-            props->setProperty("scale", propsElem->getIntAttribute("scale"));
-        }
-    }
-
-    var parseLegacyEnvelopeProps(XmlElement* presetElement, const var& meshLibrary) {
-        XmlElement* envProps = presetElement == nullptr
-                             ? nullptr
-                             : presetElement->getChildByName("EnvelopeProps");
-        const auto* meshGroups = PresetJson::getArray(PresetJson::property(meshLibrary, "groups"));
-
-        if (envProps == nullptr || meshGroups == nullptr) {
-            return {};
-        }
-
-        auto json = PresetJson::object();
-        auto groups = PresetJson::object();
-
-        for (const auto& mapping : envelopeGroupMappings) {
-            auto group = PresetJson::object();
-            Array<var> layers;
-            Array<XmlElement*> propertyElements;
-
-            for (auto propsElem : envProps->getChildWithTagNameIterator(mapping.xmlTag)) {
-                propertyElements.add(propsElem);
-            }
-
-            if (isPositiveAndBelow(mapping.groupIndex, meshGroups->size())) {
-                const var& meshGroup = meshGroups->getReference(mapping.groupIndex);
-                const auto* meshLayers = PresetJson::getArray(PresetJson::property(meshGroup, "layers"));
-
-                if (meshLayers != nullptr) {
-                    for (int layerIndex = 0; layerIndex < meshLayers->size(); ++layerIndex) {
-                        var layerValue = meshLayers->getReference(layerIndex);
-
-                        if (isPositiveAndBelow(layerIndex, propertyElements.size())) {
-                            applyLegacyEnvelopePropertyOverrides(layerValue,
-                                                                 propertyElements.getUnchecked(layerIndex));
-                        }
-
-                        layers.add(layerValue);
-                    }
-                }
-            }
-
-            group->setProperty("currentLayer", envProps->getIntAttribute(mapping.currentIndexAttr, 0));
-            group->setProperty("layers", var(layers));
-            groups->setProperty(mapping.jsonKey, PresetJson::toVar(group));
-        }
-
-        json->setProperty("currentGroup", envProps->getIntAttribute("currentEnvGroup", GroupVolumeCurrent));
-        json->setProperty("groups", PresetJson::toVar(groups));
-        return PresetJson::toVar(json);
-    }
 
     var parseModMatrix(XmlElement* presetElement) {
         auto json = PresetJson::object();
@@ -1146,8 +863,8 @@ var PresetMigrator::migrateV1XmlToCurrentJson(const XmlElement* presetElement, c
         }
 
         var envelopeProps = hasLegacyMeshLibrary
-                          ? parseLegacyEnvelopeProps(const_cast<XmlElement*>(presetElement), meshLibrary)
-                          : parseEnvelopeProps(const_cast<XmlElement*>(presetElement));
+                          ? EnvelopeDocumentCodec::migrateLegacyXML(presetElement, envelopeGroupIds, meshLibrary)
+                          : EnvelopeDocumentCodec::migrateCurrentXML(presetElement, envelopeGroupIds, parseMesh);
 
         if (!envelopeProps.isVoid()) {
             preset->setProperty("envelopeProps", envelopeProps);

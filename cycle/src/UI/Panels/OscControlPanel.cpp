@@ -1,54 +1,50 @@
-#include <App/EditWatcher.h>
-#include <App/Doc/PresetJson.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
 #include <Design/Updating/Updater.h>
 
-#include "OscControlPanel.h"
-
 #include <App/CycleTour.h>
 
+#include "OscControlPanel.h"
 #include "../CycleGraphicsUtils.h"
-#include "../VertexPanels/Spectrum3D.h"
+#include "../Presentation/OscillatorPanelPresentation.h"
 #include "../Widgets/HSlider.h"
 #include "../../Audio/Effects/Unison.h"
 #include "../../Audio/SynthAudioSource.h"
 #include "../../Util/CycleEnums.h"
 #include "../CycleDefs.h"
 
-
 OscControlPanel::OscControlPanel(SingletonRepo* repo) :
-        SingletonAccessor(repo, "OscControlPanel")
-    ,	Worker(repo, "OscControlPanel")
-{
+        SingletonAccessor (repo, "OscControlPanel")
+    ,   Worker            (repo, "OscControlPanel") {
+    oscillatorDocument = &getObj(CycleOscillatorDocument);
+}
+
+OscControlPanel::~OscControlPanel() {
+    // ParameterGroup's pending updater must release its value source before the subscription dies.
+    paramGroup.reset();
 }
 
 void OscControlPanel::init() {
     synth = &getObj(SynthAudioSource);
+    oscillatorDocument = &getObj(CycleOscillatorDocument);
 
-    paramGroup->addSlider(volume = new HSlider(repo, "VOLUME", "Volume", false));
-    paramGroup->addSlider(octave = new HSlider(repo, "OCTAVE", "Octave", false));
-    paramGroup->addSlider(speed  = new HSlider(repo, "DURATION", "Duration", false));
-
-    for(int i = 0; i < numSliders; ++i) {
-        paramGroup->setKnobValue(i, 0.5, false, false);
-    }
+    paramGroup->addSlider(volume = new HSlider(repo, "VOLUME", OscillatorPanelPresentation::message(Volume), false));
+    paramGroup->addSlider(octave = new HSlider(repo, "OCTAVE", OscillatorPanelPresentation::message(Octave), false));
+    paramGroup->addSlider(speed  = new HSlider(repo, "DURATION", OscillatorPanelPresentation::message(Speed), false));
 
     paramGroup->listenToKnobs();
+    subscription = oscillatorDocument->subscribe(*this);
+    paramGroup->setValueSource(*subscription);
+    oscillatorChanged((1u << numSliders) - 1, CycleOscillatorDocument::DisplayDelivery::Immediate);
 
     hSliders[Volume] = volume;
     hSliders[Octave] = octave;
     hSliders[Speed]  = speed;
 
-    using namespace Ops;
-
-    StringFunction decibel18(StringFunction() .mul(2.0).sub(1.).mul(18.));
-    StringFunction octaveStr(StringFunction(0).sub(0.5).mul(4.).add(0.5).rnd());
-    StringFunction speedTime(StringFunction(0).mul(8.0).sub(3.).pow(M_E).rnd());
-
-    volume->setStringFunction(decibel18, " dB");
-    octave->setStringFunction(octaveStr, " octaves");
-    speed->setStringFunction(speedTime, " seconds");
+    for (int index = 0; index < numSliders; ++index) {
+        hSliders[index]->setStringFunctions(OscillatorPanelPresentation::valueFormat(index),
+                                           OscillatorPanelPresentation::consoleFormat(index));
+    }
 
     addAndMakeVisible(volume);
     addAndMakeVisible(octave);
@@ -74,15 +70,9 @@ bool OscControlPanel::shouldTriggerGlobalUpdate(Slider* slider) {
     return true;
 }
 
-
-void OscControlPanel::sliderValueChanged(Slider* slider)
-{
-    // update the backgrounds;
-    if(slider == speed)
-    {
+void OscControlPanel::sliderValueChanged(Slider* slider) {
+    if (slider == speed) {
         getObj(SynthAudioSource).updateTempoScale();
-
-//		getObj(Updater).updateTimeBackgrounds(true); //XXX
     }
 
     paramGroup->sliderValueChanged(slider);
@@ -101,69 +91,61 @@ void OscControlPanel::doGlobalUIUpdate(bool force) {
 }
 
 bool OscControlPanel::updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) {
-    switch (knobIndex) {
-        case Volume:
-            synth->paramChanged(Synthesizer::VolumeParam, scaleVolume(knobValue));
-            break;
+    auto* owner = oscillatorDocument.get();
+    return owner != nullptr && owner->setParameter(
+            knobIndex, knobValue, CycleOscillatorDocument::DisplayDelivery::Queued, subscription.get());
+}
 
-        case Octave:
-            synth->paramChanged(Synthesizer::OctaveParam, scaleOctave(knobValue));
-            break;
-
-        case Speed:
-            synth->paramChanged(Synthesizer::SpeedParam, scaleSpeed(knobValue));
-            break;
-
-        default:
-            return false;
+void OscControlPanel::oscillatorChanged(
+        unsigned touched, CycleOscillatorDocument::DisplayDelivery delivery) {
+    for (int index = 0; index < numSliders; ++index) {
+        if ((touched & (1u << index)) != 0) {
+            paramGroup->setKnobDisplayValue(index, subscription->parameterValue(index),
+                    delivery == CycleOscillatorDocument::DisplayDelivery::Queued);
+        }
     }
-
-    return true;
 }
 
 void OscControlPanel::resized() {
-    static const int space = 3;
-    static const int topSpacer = 0;
-    static const int iconSize = 24;
-
-    int sliderHeight = getHeight() - 2 * space;
-    int sliderWidth = (getWidth() - 4 * space) * 0.3333f + 0.5f;
-
-    for(int i = 0; i < numSliders; ++i)
-        hSliders[i]->setBounds(sliderWidth * i + (i + 1) * space, space + topSpacer, sliderWidth, sliderHeight);
+    const auto geometry = OscillatorPanelPresentation::layout(getWidth(), getHeight());
+    for (int i = 0; i < numSliders; ++i) {
+        hSliders[i]->setBounds(geometry.sliders[i]);
+    }
 }
 
 void OscControlPanel::writeXML(XmlElement* element) const {
-    XmlElement* ctrlsElem = new XmlElement("OscControls");
-    paramGroup->writeKnobXML(ctrlsElem);
-
-    element->addChildElement(ctrlsElem);
+    if (auto* owner = oscillatorDocument.get()) {
+        owner->writeXML(element);
+    }
 }
 
 bool OscControlPanel::readXML(const XmlElement* element) {
-    XmlElement* ctrlsElem = element->getChildByName("OscControls");
-
-    if (ctrlsElem == nullptr) {
-        return false;
-    }
-
-    return paramGroup->readKnobXML(ctrlsElem);
+    auto* owner = oscillatorDocument.get();
+    return owner != nullptr && owner->readXML(element);
 }
 
 var OscControlPanel::writeJSON() const {
-    auto json = PresetJson::object();
-    json->setProperty("knobs", paramGroup->writeKnobJSON());
-
-    return PresetJson::toVar(json);
+    auto* owner = oscillatorDocument.get();
+    return owner != nullptr ? owner->writeJSON() : var();
 }
 
 bool OscControlPanel::readJSON(const var& object) {
-    return paramGroup->readKnobJSON(PresetJson::property(object, "knobs"));
+    auto* owner = oscillatorDocument.get();
+    return owner != nullptr && owner->readJSON(object);
 }
 
 void OscControlPanel::setLengthInSeconds(float value) {
-    float unitValue = scaleSpeedInv(value);
-    speed->setValue(unitValue, dontSendNotification);
+    if (auto* owner = oscillatorDocument.get()) {
+        owner->setLengthInSeconds(value);
+    }
+}
+
+float OscControlPanel::getVolumeScale() {
+    return synth->getOutputGain();
+}
+
+float OscControlPanel::getLengthInSeconds() const {
+    return synth->getVoiceLengthSeconds();
 }
 
 void OscControlPanel::timerCallback() {
@@ -172,9 +154,9 @@ void OscControlPanel::timerCallback() {
 
 juce::Component* OscControlPanel::getComponent(int which) {
     switch (which) {
-        case CycleTour::TargMasterVol:	return volume;	break;
-        case CycleTour::TargMasterOct:	return octave;	break;
-        case CycleTour::TargMasterLen:	return speed;	break;
+        case CycleTour::TargMasterVol: return volume;
+        case CycleTour::TargMasterOct: return octave;
+        case CycleTour::TargMasterLen: return speed;
         default:
             break;
     }

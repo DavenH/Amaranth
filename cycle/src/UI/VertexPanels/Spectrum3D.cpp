@@ -3,8 +3,7 @@
 #include <App/MeshLibrary.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
-#include <Audio/CycleDsp/SpectralLayerCore.h>
-#include <Binary/Gradients.h>
+
 #include <Curve/Mesh/Mesh.h>
 #include <UI/Widgets/CalloutUtils.h>
 #include <UI/Widgets/IconButton.h>
@@ -13,6 +12,8 @@
 
 #include "Spectrum2D.h"
 #include "Spectrum3D.h"
+#include "../Presentation/SpectrogramPresentation.h"
+#include "../Presentation/OscillatorLayerParameterPresentation.h"
 
 #include "../../Curve/Rasterization/Rasterizer/GraphicRasterizer.h"
 #include <UI/Panels/OpenGLPanel3D.h>
@@ -25,15 +26,23 @@
 #include "../Widgets/Controls/MeshSelector.h"
 #include "../Widgets/Controls/Spacers.h"
 #include "../../App/CycleTour.h"
+#include "../../App/SpectrumGraphicSource.h"
+#include "../../App/SourceLayerMembership.h"
+
 #include "../../Audio/SynthAudioSource.h"
+#include "../../Audio/OscillatorLayerState.h"
 #include "../../Curve/Rasterization/Rasterizer/GraphicRasterizer.h"
 #include "../../Inter/SpectrumInter2D.h"
 #include "../../Inter/SpectrumInter3D.h"
-#include "../../UI/Panels/ModMatrixPanel.h"
 #include "../../UI/VisualDsp.h"
 #include "../../Util/CycleEnums.h"
 
 #define panelName "Spectrum3D"
+
+namespace {
+    constexpr int additiveMode = static_cast<int>(OscillatorLayerState::Mode::Additive);
+    constexpr int subtractiveMode = static_cast<int>(OscillatorLayerState::Mode::Subtractive);
+}
 
 Spectrum3D::Spectrum3D(SingletonRepo* repo) : 
         Panel3D				(repo, panelName, this, UpdateSources::SourceSpectrum3D, true, false)
@@ -51,35 +60,39 @@ Spectrum3D::Spectrum3D(SingletonRepo* repo) :
 void Spectrum3D::init() {
     Panel3D::init();
 
-    Image alum = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
-
     interactor3D = &getObj(SpectrumInter3D);
     meshLib      = &getObj(MeshLibrary);
     spect2D      = &getObj(Spectrum2D);
     setInteractor(interactor3D);
 
-    float margin = getRealConstant(SpectralMargin);
+    const auto presentation = SpectrogramPresentation::style(getRealConstant(SpectralMargin));
+    volumeScale = presentation.surface.valueScale;
+    volumeTrans = presentation.surface.valueOffset;
+    haveLogarithmicY = presentation.surface.logarithmicY;
+    paddingLeft = presentation.paddingLeft;
+    paddingRight = presentation.paddingRight;
+    vertPadding = presentation.verticalPadding;
+    minorBrightness = presentation.minorBrightness;
+    majorBrightness = presentation.majorBrightness;
+    nameCornerPos = presentation.nameCorner;
+    SpectrogramPresentation::readPalettes(gradient, phaseGradient);
 
-    volumeScale      = 1.25f;
-    volumeTrans      = 0.f;
-    haveLogarithmicY = true;
-
-    gradient.read(alum, false, true);
-    phaseGradient.read(alum, false, true);
-
-    paramGroup->addSlider(layerPan = new HSlider(repo, "pan", "Layer pan", true));
-    paramGroup->addSlider(dynRangeKnob = new HSlider(repo, "range", "Layer dynamic range", true));
+    const auto pan = OscillatorLayerParameterPresentation::pan();
+    const auto range = OscillatorLayerParameterPresentation::range(getSetting(MagnitudeDrawMode) == 1);
+    paramGroup->addSlider(layerPan = new HSlider(repo, pan.label, pan.help, true));
+    paramGroup->addSlider(dynRangeKnob = new HSlider(repo, range.label, range.help, true));
+    layerPan->setStringFunctions(pan.value, pan.console);
 
     layerPan	->setValue(0.5, dontSendNotification);
     dynRangeKnob->setValue(0.5, dontSendNotification);
     paramGroup	->listenToKnobs();
 
-    createNameImage("Magnitude Spectrogram");
-    createNameImage("Phase Spectrogram", true);
+    createNameImage(presentation.magnitudeTitle);
+    createNameImage(presentation.phaseTitle, true);
 
-    zoomPanel->rect.h = 0.95;
-    zoomPanel->rect.yMinimum = -margin;
-    zoomPanel->rect.yMaximum = 1 + margin;
+    zoomPanel->rect.h = presentation.initialZoom.h;
+    zoomPanel->rect.yMinimum = presentation.initialZoom.yMinimum;
+    zoomPanel->rect.yMaximum = presentation.initialZoom.yMaximum;
     zoomPanel->panelComponentChanged(openGL.get(), nullptr);
 
     panelControls = std::make_unique<PanelControls>(repo, interactor3D, this, this, "Magnitude Spectrum Layer");
@@ -112,15 +125,9 @@ void Spectrum3D::init() {
     panelControls->addMeshSelector(meshSelector.get());
 
     additiveIcon.setHighlit(true);
-    layerPan->setRange(0, 1, 0.025);
-    layerPan->addListener(this);
-
-    dynRangeKnob->setRange(0, 1, 0.025);
-    dynRangeKnob->addListener(this);
-
-    using namespace Ops;
-    dynStr = StringFunction().mul(12.f).sub(-4.f).powRev(2.f).abs().log().mul(6.f / logf(2.f));
-    dynRangeKnob->setStringFunctions(dynStr, dynStr.withPostString(" dB"));
+    layerPan->setRange(0, 1, OscillatorLayerParameterPresentation::interval);
+    dynRangeKnob->setRange(0, 1, OscillatorLayerParameterPresentation::interval);
+    dynRangeKnob->setStringFunctions(range.value, range.console);
 
     magsIcon.setHighlit(getSetting(MagnitudeDrawMode) == 1);
     phaseIcon.setHighlit(getSetting(MagnitudeDrawMode) == 0);
@@ -135,13 +142,10 @@ void Spectrum3D::updateBackground(bool onlyVerticalBackground) {
     int midiKey = getObj(MorphPanel).getCurrentMidiKey();
     Buffer<float> ramp = getObj(LogRegions).getRegion(midiKey);
 
-    int factor = 8;
-    int minorSize = (ramp.size() - factor) / factor;
-
-    if (minorSize > 0) {
-        jassert(minorSize <= maxMinorSize);
-        horzMinorLines.resize(minorSize);
-        horzMinorLines.downsampleFrom(ramp.offset(factor), factor);
+    if (auto lines = SpectrogramPresentation::minorLines(ramp)) {
+        jassert(lines->size() <= size_t(maxMinorSize));
+        horzMinorLines.resize(int(lines->size()));
+        Buffer<float>(lines->data(), int(lines->size())).copyTo(horzMinorLines);
     }
 }
 
@@ -195,7 +199,9 @@ void Spectrum3D::reconcileLoadedState() {
 }
 
 void Spectrum3D::modeChanged(bool isMags, bool updateInteractors) {
-    interactor->layerType = isMags ? LayerGroups::GroupSpect : LayerGroups::GroupPhase;
+    SpectrumGraphicSource source(*repo);
+    const auto mode = source.selectDisplayMode(isMags, true);
+    interactor->layerType = source.currentGroup();
 
     auto& f2 = getObj(SpectrumInter2D);
     auto& f3 = getObj(SpectrumInter3D);
@@ -206,15 +212,11 @@ void Spectrum3D::modeChanged(bool isMags, bool updateInteractors) {
     f2.vertexProps.dimensionNames.set(Vertex::Amp, isMags ? "Magn" : "Phase");
     f3.vertexProps.dimensionNames = f2.vertexProps.dimensionNames;
 
-    GraphicRasterizer* rasterizer = isMags ? &getObj(SpectRasterizer) : &getObj(PhaseRasterizer);
-    rasterizer->setMesh(meshLib->getEffectiveMesh(interactor->layerType));
+    GraphicRasterizer* rasterizer = mode.rasterizer;
 
-    StringFunction shortStr = isMags ? dynStr : StringFunction().mul(5.f).pow(M_E);
-    StringFunction longStr = isMags ? shortStr.withPostString(" dB") : shortStr.withPostString(L" \u03c0");
+    const auto formatting = OscillatorLayerParameterPresentation::range(isMags);
+    dynRangeKnob->setStringFunctions(formatting.value, formatting.console);
 
-    dynRangeKnob->setStringFunctions(shortStr, longStr);
-
-    getSetting(MagnitudeDrawMode) = isMags;
     updateColours();
 
     panelControls->enableCurrent.setHighlit(getCurrentProperties()->active);
@@ -226,7 +228,7 @@ void Spectrum3D::modeChanged(bool isMags, bool updateInteractors) {
     spect2D->setNameTextureId(nameTex);
     updateScratchComboBox();
 
-    dynRangeKnob->setName(isMags ? "range" : "width");
+    dynRangeKnob->setName(formatting.label);
 
     f3.setRasterizer(rasterizer);
     f2.setRasterizer(rasterizer);
@@ -261,58 +263,61 @@ void Spectrum3D::buttonClicked(Button* button) {
     } else if (button == &additiveIcon ||
                button == &subtractiveIcon) {
 
-        bool isAdditive = button == &additiveIcon;
-        if(props->mode == Additive && isAdditive)
+        const bool isAdditive = button == &additiveIcon;
+        auto& owner = getObj(OscillatorLayerState);
+        const auto result = owner.commandMode(owner.selection(groupIdx).source,
+                isAdditive ? additiveMode : subtractiveMode);
+        if (!result.publish) {
             return;
-
-        props->mode = isAdditive ? Additive : Subtractive;
+        }
 
         updateColours();
 
-        doUpdate(SourceSpectrum3D);
+        if (getObj(OscillatorLayerState).shouldRefreshGraphics(groupIdx, OscillatorLayerState::Edit::Mode)) {
+            doUpdate(SourceSpectrum3D);
+        }
     } else if (button == &panelControls->addRemover.add ||
                button == &panelControls->addRemover.remove) {
-        bool forceUpdate = false;
-
-        {
-            ScopedLock lock(getObj(SynthAudioSource).getLock());
-
-            if (button == &panelControls->addRemover.add) {
-                meshLib->addLayer(interactor->layerType);
-                getObj(ModMatrixPanel).layerAdded(interactor->layerType, -1);
-            } else if (button == &panelControls->addRemover.remove) {
-                int index = group.current;
-
-                // takes care of decrementing current layer
-                forceUpdate = meshLib->removeLayerKeepingOne(interactor->layerType, index);
-
-                if(group.size() > 1) {
-                    getObj(ModMatrixPanel).layerRemoved(interactor->layerType, index);
-                }
-            }
+        SourceLayerMembership membership(*repo);
+        const auto context = getObj(OscillatorLayerState).selection(groupIdx).source;
+        const auto accepted = [this](SourceLayerMembership::Kind, const auto&) {
+            getObj(EditWatcher).setHaveEditedWithoutUndo(true);
+        };
+        const auto result = button == &panelControls->addRemover.add
+                ? membership.add(context, accepted) : membership.remove(context, accepted);
+        if (!result) {
+            return;
         }
-
+        const bool forceUpdate = result.selectedBindingChanged || result.kind == SourceLayerMembership::Kind::ResetLast;
         panelControls->refreshSelector(forceUpdate);
-
-        if(forceUpdate) {
+        if (forceUpdate) {
             triggerRefreshUpdate();
         }
-
-        getObj(EditWatcher).setHaveEditedWithoutUndo(true);
     } else if (button == &panelControls->upDownMover.up ||
                button == &panelControls->upDownMover.down) {
-        bool isUp = button == &panelControls->upDownMover.up;
-        panelControls->moveLayer(isUp);
-
+        Component::SafePointer<PanelControls> safeControls(panelControls.get());
+        auto& library = *meshLib;
+        auto& watcher = getObj(EditWatcher);
+        const bool isUp = button == &panelControls->upDownMover.up;
+        const auto result = panelControls->moveLayer(isUp);
+        if (!result || result.currentTarget.generation != library.getLoadGeneration()) {
+            return;
+        }
+        if (result.status == MeshLibrary::LayerMoveResult::Status::Moved) {
+            watcher.setHaveEditedWithoutUndo(true);
+        }
+        if (safeControls == nullptr) {
+            return;
+        }
         doUpdate(SourceSpectrum3D);
+        return;
     } else if (button == &panelControls->enableCurrent) {
-        props->active ^= true;
+        getObj(OscillatorLayerState).setActive(groupIdx, group.current, !props->active);
         panelControls->enableCurrent.setHighlit(props->active);
 
         enablementsChanged();
 
-        if (getSetting(MagnitudeDrawMode) == 1 && getSetting(FilterEnabled) ||
-            getSetting(MagnitudeDrawMode) == 0 && getSetting(PhaseEnabled)) {
+        if (getObj(OscillatorLayerState).shouldRefreshGraphics(groupIdx, OscillatorLayerState::Edit::Active)) {
             doUpdate(SourceSpectrum3D);
         }
     }
@@ -348,11 +353,7 @@ void Spectrum3D::layerChanged() {
 
     getObj(VertexPropertiesPanel).updateSliderValues(true);
 
-    GraphicRasterizer* rasterizer = getSetting(MagnitudeDrawMode) == 1
-            ? &getObj(SpectRasterizer)
-            : &getObj(PhaseRasterizer);
-    rasterizer->setMesh(getObj(SpectrumInter3D).getMesh());
-    rasterizer->performUpdate(Update);
+    SpectrumGraphicSource(*repo).updateLayerSelection();
 
     getObj(SpectrumInter2D).update(Update);
     getObj(SpectrumInter3D).shallowUpdate();
@@ -360,14 +361,6 @@ void Spectrum3D::layerChanged() {
 
 int Spectrum3D::getLayerType() {
     return interactor->layerType;
-}
-
-void Spectrum3D::setDynRange(int layerIdx, bool isFreq, float value) {
-    getPropertiesForLayer(layerIdx, isFreq)->range = value;
-}
-
-void Spectrum3D::setPan(int layerIdx, bool isFreq, float value) {
-    getPropertiesForLayer(layerIdx, isFreq)->pan = value;
 }
 
 void Spectrum3D::setIconHighlightImplicit() {
@@ -383,15 +376,15 @@ void Spectrum3D::setIconHighlightImplicit() {
     panelControls->enableCurrent.setHighlit(props->active);
 
     if (isMags) {
-        additiveIcon.setHighlit(props->mode == Additive);
-        subtractiveIcon.setHighlit(props->mode == Subtractive);
+        additiveIcon.setHighlit(props->mode == additiveMode);
+        subtractiveIcon.setHighlit(props->mode == subtractiveMode);
     }
 }
 
 void Spectrum3D::updateKnobValue() {
     MeshLibrary::Properties* props = getCurrentProperties();
 
-    layerPan->setValue(props->pan, dontSendNotification);
+    layerPan->setValue(props->pan.getTargetValue(), dontSendNotification);
     dynRangeKnob->setValue(props->range, dontSendNotification);
 }
 
@@ -399,13 +392,11 @@ void Spectrum3D::updateColours() {
     MeshLibrary::Properties* props = getCurrentProperties();
 
     bool isMags = getSetting(MagnitudeDrawMode) == 1;
-    bool polar = ! isMags || (isMags && props->mode == Subtractive);
+    bool polar = SpectrumGraphicSource::curveIsBipolar(isMags, props->mode);
 
-    Color yellow(0.85f, 0.68f, 0.23f);
-    Color blue(0.44f, 0.605f, 0.88f);
-
+    const auto colours = SpectrogramPresentation::curveColours(polar);
     spect2D->setCurveBipolar(polar);
-    spect2D->setColors(yellow, polar ? blue : yellow);
+    spect2D->setColors(colours.positive, colours.negative);
 }
 
 void Spectrum3D::layerChanged(int layerGroup, int index) {
@@ -416,20 +407,18 @@ void Spectrum3D::layerChanged(int layerGroup, int index) {
 }
 
 bool Spectrum3D::updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) {
-    MeshLibrary::Properties* props = getCurrentProperties();
-
-    switch (knobIndex) {
-        case Pan:		props->pan 	 = knobValue; break;
-        case DynRange: 	props->range = knobValue; break;
-        default: break;
+    if (knobIndex != Pan && knobIndex != DynRange) {
+        return true;
     }
-
-    return true;
+    auto& owner = getObj(OscillatorLayerState);
+    const int group = SpectrumGraphicSource(*repo).currentGroup();
+    const auto parameter = knobIndex == Pan ? OscillatorLayerState::Parameter::Pan : OscillatorLayerState::Parameter::Range;
+    return owner.setParameter(owner.snapshot(group).target, parameter, knobValue).accepted;
 }
 
 bool Spectrum3D::shouldTriggerGlobalUpdate(Slider* slider) {
-    bool layerEnabled = panelControls->enableCurrent.isHighlit();
-    return (getSetting(ViewStage) >= ViewStages::PostSpectrum) && layerEnabled;
+    auto& owner = getObj(OscillatorLayerState);
+    return owner.shouldRefreshParameterGraphics(owner.snapshot(SpectrumGraphicSource(*repo).currentGroup()).target);
 }
 
 bool Spectrum3D::isScratchApplicable() {
@@ -448,13 +437,6 @@ void Spectrum3D::reduceDetail() {
 
 void Spectrum3D::doGlobalUIUpdate(bool force) {
     interactor->doGlobalUIUpdate(force);
-}
-
-MeshLibrary::Properties* Spectrum3D::getPropertiesForLayer(int layerIdx, bool isFreq) {
-    ScopedLock sl(layerLock);
-
-    int groupIdx = isFreq ? LayerGroups::GroupSpect : LayerGroups::GroupPhase;
-    return meshLib->getProps(groupIdx, layerIdx);
 }
 
 MeshLibrary::LayerGroup& Spectrum3D::getCurrentGroup() {
@@ -495,43 +477,11 @@ void Spectrum3D::updateScratchComboBox() {
 bool Spectrum3D::validateScratchChannels() {
     panelControls->populateScratchSelector();
 
-    int numScratchChannels = meshLib->getLayerGroup(LayerGroups::GroupScratch).size();
-    bool changed = false;
-
-    MeshLibrary::LayerGroup& spectGroup = meshLib->getLayerGroup(LayerGroups::GroupSpect);
-    MeshLibrary::LayerGroup& phaseGroup = meshLib->getLayerGroup(LayerGroups::GroupPhase);
-
-    for (int i = 0; i < spectGroup.size(); ++i) {
-        MeshLibrary::Layer& layer = spectGroup[i];
-
-        if (layer.props->scratchChan >= numScratchChannels) {
-            layer.props->scratchChan = CommonEnums::Null;
-            changed = true;
-        }
-    }
-
-    for (int i = 0; i < phaseGroup.size(); ++i) {
-        MeshLibrary::Layer& layer = phaseGroup[i];
-
-        if (layer.props->scratchChan >= numScratchChannels) {
-            layer.props->scratchChan = CommonEnums::Null;
-            changed = true;
-        }
-    }
+    const bool changed = getObj(OscillatorLayerState).validateSpectralScratchChannels();
 
     updateScratchComboBox();
 
     return changed;
-}
-
-void Spectrum3D::sliderValueChanged(Slider* slider) {
-    MeshLibrary::Properties* props = getCurrentProperties();
-
-    if (slider == dynRangeKnob) {
-        props->range = slider->getValue();
-    } else if (slider == layerPan) {
-        props->pan = slider->getValue();
-    }
 }
 
 int Spectrum3D::getLayerScratchChannel() {
@@ -539,38 +489,14 @@ int Spectrum3D::getLayerScratchChannel() {
 }
 
 int Spectrum3D::getNumActiveLayers() {
-    MeshLibrary::LayerGroup& group = getCurrentGroup();
-    int numActiveLayers = 0;
-
-    for (int i = 0; i < group.size(); ++i) {
-        if (group[i].props->active && group[i].mesh->hasEnoughCubesForCrossSection()) {
-            ++numActiveLayers;
-        }
-    }
-
-    return numActiveLayers;
-}
-
-bool Spectrum3D::haveAnyValidLayers(bool isMags, bool haveAnyValidTimeLayers) {
-    const int groupId = isMags ? LayerGroups::GroupSpect : LayerGroups::GroupPhase;
-    MeshLibrary::LayerGroup& group = meshLib->getLayerGroup(groupId);
-
-    for (int i = 0; i < group.size(); ++i) {
-        MeshLibrary::Layer layer = group.layers[i];
-
-        if (layer.props->active && layer.mesh->hasEnoughCubesForCrossSection() &&
-                (haveAnyValidTimeLayers || ! isMags || layer.props->mode == Spectrum3D::Additive))
-            return true;
-    }
-
-    return false;
+    const int group = getSetting(MagnitudeDrawMode) == 1 ? LayerGroups::GroupSpect : LayerGroups::GroupPhase;
+    return getObj(OscillatorLayerState).activeCount(group);
 }
 
 void Spectrum3D::enablementsChanged() {
-    bool haveTime = meshLib->hasAnyValidLayers(LayerGroups::GroupTime);
-
-    phaseIcon.setPowered(haveAnyValidLayers(false, haveTime));
-    magsIcon.setPowered(haveAnyValidLayers(true, haveTime));
+    const auto available = getObj(OscillatorLayerState).availability();
+    phaseIcon.setPowered(available.phase);
+    magsIcon.setPowered(available.magnitude);
 }
 
 juce::Component* Spectrum3D::getComponent(int which) {
@@ -608,6 +534,10 @@ void Spectrum3D::triggerButton(int button) {
     }
 }
 
+int Spectrum3D::getScaleFactor() const {
+    return getObj(VisualDsp).getPhaseScaleFactor();
+}
+
 Buffer<float> Spectrum3D::getColumnArray() {
     return getObj(VisualDsp).getFreqArray();
 }
@@ -634,13 +564,4 @@ bool Spectrum3D::isSurfaceDetailReduced() {
 
 bool Spectrum3D::willAdjustSurfaceColumns() {
     return !getSetting(DrawWave) && getSetting(CurrentMorphAxis) == Vertex::Red;
-}
-
-float Spectrum3D::calcPhaseOffsetScale(float value) {
-    return CycleDsp::SpectralLayerCore::phaseOffsetScale(value);
-}
-
-float Spectrum3D::calcDynamicRangeScale(float value) {
-    const float dynamicRange = CycleDsp::SpectralLayerCore::magnitudeDynamicRange(value);
-    return dynamicRange * dynamicRange;
 }

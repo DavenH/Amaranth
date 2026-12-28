@@ -9,7 +9,7 @@ public:
     explicit EnvelopeInter3D(SingletonRepo* repo);
 
     void init() override;
-    void transferLineProperties(VertCube* from, VertCube* to1, VertCube* to2);
     Mesh* getMesh() override;
+    MeshMembershipTarget captureMeshMembershipTarget() override;
     void updateRastDims() override;
 };

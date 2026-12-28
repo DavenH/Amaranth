@@ -1,94 +1,43 @@
 #pragma once
-#include "JuceHeader.h"
-#include <iterator>
 
-using namespace juce;
+#include "FilteredCollection.h"
 
 template<class T>
-class FilterableList {
-protected:
-    Array <T, CriticalSection> allItems;
-
-    void setListBox(ListBox* listbox) {
-        this->listBox = listbox;
-    }
-
-    virtual bool containsString(T& item, const String& str) = 0;
-
-    class ReverseElementComparator {
-    private:
-    public:
-        static int compareElements(const T& first, const T& second) {
-            return (first < second) ? 1 : ((second < first) ? -1 : 0);
-        }
-    };
-
+class FilterableList : public FilteredCollection<T> {
 public:
     virtual ~FilterableList() = default;
 
-    FilterableList() : sortForwards(false), listBox(nullptr) {
-    }
-
     virtual void doChangeUpdate() = 0;
+    virtual void triggerLoadItem() = 0;
 
     void resetList() {
-        filterList(StringArray());
+        filterList(juce::StringArray());
     }
 
-    void filterList(const StringArray& searchStrings) {
-        filteredItems.clear();
-        String name;
-
-        if (searchStrings.size() == 0 || searchStrings[0].isEmpty()) {
-            filteredItems.addArray(allItems);
-        } else {
-            for (int i = 0; i < (int) allItems.size(); ++i) {
-                bool containsAll = true;
-
-                for (const auto& searchString : searchStrings) {
-                    containsAll &= containsString(allItems.getReference(i), searchString);
-                }
-
-                if (containsAll) {
-                    filteredItems.add(allItems.getReference(i));
-                }
-            }
-        }
-
-        if (sortForwards) {
-            filteredItems.sort(reverseComparator);
-        } else {
-            filteredItems.sort(defaultComparator);
-        }
+    void filterList(const juce::StringArray& searchStrings) {
+        this->filterItems(searchStrings, [this](T& item, const juce::String& text) {
+            return containsString(item, text);
+        });
 
         listBox->updateContent();
 
-        if (filteredItems.size() != 0) {
+        if (!this->filteredItems.isEmpty()) {
             listBox->selectRow(0);
         }
 
         doChangeUpdate();
     }
 
-    const Array <T, CriticalSection>& getFilteredItems() const {
-        return filteredItems;
-    }
-
-    Array <T, CriticalSection>& getFilteredItemsMutable() {
-        return filteredItems;
-    }
-
-    void setSortDirection(bool isForwards) {
-        sortForwards = isForwards;
-    }
-
-    virtual void triggerLoadItem() = 0;
-
 protected:
-    DefaultElementComparator <T> defaultComparator;
-    ReverseElementComparator reverseComparator;
+    using FilteredCollection<T>::allItems;
+    using FilteredCollection<T>::filteredItems;
+    using FilteredCollection<T>::sortForwards;
 
-    bool sortForwards;
-    Array <T, CriticalSection> filteredItems;
-    ListBox* listBox;
+    void setListBox(juce::ListBox* listbox) {
+        listBox = listbox;
+    }
+
+    virtual bool containsString(T& item, const juce::String& str) = 0;
+
+    juce::ListBox* listBox = nullptr;
 };

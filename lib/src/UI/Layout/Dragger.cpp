@@ -1,10 +1,10 @@
+#include <utility>
+
 #include "Dragger.h"
+
 #include "PanelPair.h"
 #include "../IConsole.h"
-#include "../../App/AppConstants.h"
-#include "../../App/Settings.h"
 #include "../../App/SingletonRepo.h"
-#include "../../Definitions.h"
 
 Dragger::Dragger(SingletonRepo* repo) : SingletonAccessor(repo, "Dragger") {
 }
@@ -12,17 +12,10 @@ Dragger::Dragger(SingletonRepo* repo) : SingletonAccessor(repo, "Dragger") {
 void Dragger::mouseDown(const MouseEvent& e) {
     listeners.call(&Listener::dragStarted);
 
-    if (type == Horz) {
-        startY = getScreenY() - Constants::TitleBarHeight;
-        startAH = pair->one->getHeight();
-        startBH = pair->two->getHeight();
-        startBY = pair->two->getY();
-    } else if (type == Vert) {
-        startX = getScreenX();
-        startAW = pair->one->getWidth();
-        startBW = pair->two->getWidth();
-        startBX = pair->two->getX();
-    }
+    const bool sideBySide = orientation == DraggerPresentation::Orientation::SideBySide;
+    const int firstExtent = sideBySide ? pair->one->getWidth() : pair->one->getHeight();
+    const int secondExtent = sideBySide ? pair->two->getWidth() : pair->two->getHeight();
+    gesture.begin(firstExtent, secondExtent);
 }
 
 void Dragger::mouseEnter(const MouseEvent& e) {
@@ -30,7 +23,8 @@ void Dragger::mouseEnter(const MouseEvent& e) {
 }
 
 void Dragger::mouseDrag(const MouseEvent& e) {
-    update(type == Horz ? e.getDistanceFromDragStartY() : e.getDistanceFromDragStartX());
+    update(orientation == DraggerPresentation::Orientation::SideBySide
+                   ? e.getDistanceFromDragStartX() : e.getDistanceFromDragStartY());
 }
 
 void Dragger::mouseUp(const MouseEvent& e) {
@@ -38,53 +32,32 @@ void Dragger::mouseUp(const MouseEvent& e) {
 }
 
 void Dragger::paint(Graphics& g) {
-    g.setColour(Colour::greyLevel(0.1f));
-    if (type == Horz) {
-        g.fillRect(0, 2, getWidth(), getHeight() - 4);
-        g.drawImageAt(dots, (getWidth() - dots.getWidth()) / 2, getHeight() / 2);
-    } else {
-        g.fillRect(2, 0, getWidth() - 6, getHeight());
-        g.drawImageAt(dots, getWidth() / 2 - 1, (getHeight() - dots.getHeight()) / 2);
-    }
+    DraggerPresentation::paint(g, presentation);
 }
 
 void Dragger::update(int diff) {
-    float newRatio;
-    newRatio = (type == Horz) ?
-               (startAH + diff) / float(startAH + startBH) :
-               (startAW + diff) / float(startAW + startBW);
+    const auto input = portionInput;
+    const float portion = gesture.portion(diff);
+    if (input) {
+        input(portion);
+    } else {
+        pair->setPortion(portion);
+        pair->resized();
+    }
+}
 
-    pair->setPortion(newRatio);
-    pair->resized();
+void Dragger::setPortionInput(std::function<void(float)> input) {
+    portionInput = std::move(input);
 }
 
 void Dragger::resized() {
-    dots = type == Horz ? Image(Image::RGB, 80, 1, true) : Image(Image::RGB, 1, 80, true);
-
-    Graphics gfx(dots);
-    gfx.setColour(Colour::greyLevel(0.08f));
-    gfx.fillRect(dots.getBounds());
-
-    Image::BitmapData data(dots, Image::BitmapData::readWrite);
-
-    if (type == Horz) {
-        int widthInc = 3;
-        for (int i = 0; i < dots.getWidth() / widthInc - 1; ++i) {
-            data.setPixelColour(i * widthInc + 1, 0, Colour::greyLevel(0.15f));
-            data.setPixelColour(i * widthInc + 2, 0, Colour::greyLevel(0.4f));
-        }
-    } else if (type == Vert) {
-        int heightInc = 3;
-        for (int i = 0; i < dots.getHeight() / heightInc - 1; ++i) {
-            data.setPixelColour(0, i * heightInc + 1, Colour::greyLevel(0.15f));
-            data.setPixelColour(0, i * heightInc + 2, Colour::greyLevel(0.4f));
-        }
-    }
+    presentation = DraggerPresentation::frame(getWidth(), getHeight(), orientation);
 }
 
 void Dragger::setPanelPair(PanelPair* pair) {
     this->pair = pair;
-    type = pair->sideBySide;
+    orientation = pair->sideBySide ? DraggerPresentation::Orientation::SideBySide
+                                  : DraggerPresentation::Orientation::Stacked;
 
-    setMouseCursor(type == Horz ? MouseCursor::UpDownResizeCursor : MouseCursor::LeftRightResizeCursor);
+    setMouseCursor(pair->sideBySide ? MouseCursor::LeftRightResizeCursor : MouseCursor::UpDownResizeCursor);
 }

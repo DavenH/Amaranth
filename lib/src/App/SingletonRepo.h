@@ -9,7 +9,7 @@ class SingletonAccessor;
 class MorphPositioner;
 class IConsole;
 class GuideCurveProvider;
-class Panel;
+class VertexSizeListener;
 
 using namespace juce;
 
@@ -20,6 +20,7 @@ public:
 
     void init();
     void instantiate();
+    void instantiateRuntimeServices();
     void add(SingletonAccessor* client, int order = 0);
     void addExternal(SingletonAccessor* client, int order = 0);
     void clearSingletons();
@@ -41,6 +42,7 @@ public:
     PluginProcessor& getPluginProcessor()               { jassert(plugin != nullptr); return *plugin; }
     MorphPositioner& getMorphPosition()                 { return *positioner;   }
     IConsole& getConsole()                              { return *console;      }
+    IConsole* getConsolePtr() const                     { return console.get(); }
     GuideCurveProvider* getGuideCurveProviderPtr() const { return guideCurveProvider.get(); }
     bool shouldSuppressAudioDeviceInit() const          { return suppressAudioDeviceInit; }
     bool shouldSuppressSavableAutoRegistration() const  { return suppressSavableAutoRegistration; }
@@ -68,6 +70,7 @@ public:
 
 protected:
     bool hasInstantiated, hasInitialized;
+    bool hasRuntimeServices {};
     bool suppressAudioDeviceInit;
     bool suppressSavableAutoRegistration;
     bool suppressInitializerInit;
@@ -86,12 +89,18 @@ protected:
     Ref<GuideCurveProvider> guideCurveProvider;
 
     Array<Savable*> saveSources;
-    Array<Panel*> panels;
+    Array<VertexSizeListener*> vertexSizeListeners;
 
     HashMap<String, SingletonAccessor*> hashes;
     OwnedArray<SingletonAccessor> objects;
 
     CriticalSection initLock;
+
+private:
+    // Named factory phases keep the legacy insertion/tied-init order unchanged.
+    void instantiateRuntimeStorage();
+    void instantiateRuntimeDocument();
+    void instantiateRuntimeHistory();
 };
 
 template<>

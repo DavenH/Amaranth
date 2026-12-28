@@ -37,7 +37,7 @@ public:
         setMouseUsage(MouseUsage(left, right, scroll, middle));
     }
 
-    void updateAll(const String& keys, const String& message, const MouseUsage& usage) {
+    virtual void updateAll(const String& keys, const String& message, const MouseUsage& usage) {
         setKeys(keys);
         setMouseUsage(usage);
         write(message);

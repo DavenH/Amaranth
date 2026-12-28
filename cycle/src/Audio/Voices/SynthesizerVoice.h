@@ -14,14 +14,13 @@
 #include <Util/MicroTimer.h>
 
 #include "../../Curve/EnvRenderContext.h"
-#include "../../UI/Panels/ModMatrixPanel.h"
 
 using std::vector;
 
 class Mesh;
 class SynthAudioSource;
 class CycleBasedVoice;
-class ModMatrixPanel;
+class ModulationService;
 class Unison;
 class MeshLibrary;
 
@@ -85,7 +84,7 @@ public:
 private:
 	Ref<SynthAudioSource> 	audioSource;
 	Ref<Unison> 			unison;
-	Ref<ModMatrixPanel>		modMatrix;
+    Ref<ModulationService>   modulation;
 
 	int voiceIndex;
 	int octave;

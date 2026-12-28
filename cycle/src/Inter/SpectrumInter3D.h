@@ -18,13 +18,12 @@ public:
     String getZString(float tableValue, int xIndex) override;
 
     void doExtraMouseUp() override;
-    void enterClientLock(bool audioThreadApplicable) override;
-    void exitClientLock(bool audioThreadApplicable) override;
+    void enterChooserRenderLock() override;
+    void exitChooserRenderLock() override;
 
     void init() override;
     void initSelectionClient();
     void meshSelectionChanged(Mesh* mesh) override;
-    void meshSelectionFinished() override;
     void updateRastDims() override;
     void updateSelectionClient();
 };

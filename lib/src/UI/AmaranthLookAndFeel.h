@@ -157,8 +157,6 @@ public:
                      bool ticked, bool isEnabled,
                      bool isMouseOverButton, bool isButtonDown) override;
 
-    void drawBevelA(Graphics& g, int width, int height, int border, const Colour& shadowColour);
-
     bool areScrollbarButtonsVisible() override { return false; }
 
     void drawCallOutBoxBackground (CallOutBox&, Graphics&, const Path& path, Image& cachedImage) override;

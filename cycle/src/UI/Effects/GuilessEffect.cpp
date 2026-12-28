@@ -1,37 +1,40 @@
-#include <App/EditWatcher.h>
-#include <App/Doc/PresetJson.h>
+#include <App/Doc/Document.h>
 #include <App/SingletonRepo.h>
+#include <Design/Updating/Updater.h>
 #include <UI/MiscGraphics.h>
 #include <UI/Widgets/Knob.h>
-#include <Util/ScopedBooleanSwitcher.h>
+#include <Util/Util.h>
 
 #include "GuilessEffect.h"
 
 #include "../../App/CycleTour.h"
-#include <Design/Updating/Updater.h>
-#include <Util/Util.h>
 
 #include "../../Audio/Effects/AudioEffect.h"
+#include "../../Audio/Effects/EffectParameterState.h"
 #include "../CycleGraphicsUtils.h"
+#include "../Presentation/EffectRowPresentation.h"
 
 GuilessEffect::GuilessEffect(const String& name, const String& displayName, int numParams,
                              SingletonRepo* repo, Effect* effect, int fxEnum, int source) :
-        SingletonAccessor(repo, name)
-    ,	Worker(repo, name)
-    , 	effect			(effect)
-    ,	fxEnum			(fxEnum)
-    ,	enabled			(false)
-    ,	haveInitialised	(false)
-    ,	updateSource	(source)
-    ,	minTitleSize	(50)
-    ,	font			(FontOptions(15, Font::bold))
-    ,	name			(name)
-    ,	enableButton	(5, 5, this, repo, "Enable effect")
-    ,	title			(repo, displayName.toUpperCase()) {
+        SingletonAccessor (repo, name)
+    ,   Worker            (repo, name)
+    ,   fxEnum            (fxEnum)
+    ,   updateSource      (source)
+    ,   minTitleSize      (50)
+    ,   enabled           (false)
+    ,   haveInitialised   (false)
+    ,   effect            (effect)
+    ,   font              (FontOptions(EffectRowPresentation::titleStyle().fontHeight,
+                                       EffectRowPresentation::titleStyle().fontStyle))
+    ,   name              (name)
+    ,   title             (repo, displayName.toUpperCase())
+    ,   enableButton      (5, 5, this, repo, "Enable effect") {
     addAndMakeVisible(&enableButton);
     addAndMakeVisible(&title);
 
-    title.setColorHSV(0, 0.35f);
+    const auto titleRole = EffectRowPresentation::titleStyle();
+    title.setColorHSV(titleRole.saturation, titleRole.brightness);
+    title.setOffsets(titleRole.insetOffset.x, titleRole.insetOffset.y);
 }
 
 void GuilessEffect::init() {
@@ -42,34 +45,11 @@ void GuilessEffect::init() {
 void GuilessEffect::paint(Graphics& g) {
     getObj(CycleGraphicsUtils).fillBlackground(this, g);
 
-    auto& mg = getObj(MiscGraphics);
-    Font* silkscreen = mg.getSilkscreen();
-
-    Rectangle<int> gradBounds(getLocalBounds().removeFromRight(100));
-
-    {
-        g.setGradientFill(ColourGradient(Colour::greyLevel(0.25f),
-                          gradBounds.getRight() - 10, gradBounds.getY(),
-                          Colour::greyLevel(0.25f).withAlpha(0.f),
-                          gradBounds.getX(), gradBounds.getY(), true));
-
-        g.fillRect(gradBounds);
-    }
-
-    Array<int> knobIdcs = getApplicableKnobs();
-
-    g.setColour(Colour::greyLevel(0.235f));
-    for(int idx : knobIdcs) {
-        Slider* knob = paramGroup->getKnob<Knob>(idx);
-        String text  = getKnobName(idx);
-
-        int width 	 = knob->getRight() - knob->getX();
-        int strWidth = Util::getStringWidth(*silkscreen, text);
-        int x 		 = knob->getX() + (width - strWidth) / 2;
-        int y 		 = knob->getBottom() + 2;
-
-        MiscGraphics::drawShadowedText(g, text, x, y, *silkscreen);
-    }
+    const auto gradient = EffectRowPresentation::backdrop(getWidth(), getHeight());
+    g.setGradientFill(ColourGradient(gradient.inner, gradient.centre.x, gradient.centre.y,
+                                     gradient.outer, gradient.edge.x, gradient.edge.y, gradient.radial));
+    g.fillRect(gradient.bounds);
+    paintKnobNames(g);
 
     Array<Rectangle<int> > rects = getOutlinableRects();
 
@@ -83,6 +63,22 @@ void GuilessEffect::paint(Graphics& g) {
     }
 }
 
+void GuilessEffect::paintKnobNames(Graphics& g) {
+    const auto* silkscreen = getObj(MiscGraphics).getSilkscreen();
+    for (int index : getApplicableKnobs()) {
+        const auto* knob = paramGroup->getKnob<Knob>(index);
+        const String text = getKnobName(index);
+        const auto spec = EffectRowPresentation::knobName(
+                knob->getBounds(), int(Util::getStringWidth(*silkscreen, text)));
+        const auto shadow = spec.baseline + spec.shadowOffset;
+        g.setFont(*silkscreen);
+        g.setColour(spec.shadowInk);
+        g.drawSingleLineText(text, shadow.x, shadow.y);
+        g.setColour(spec.ink);
+        g.drawSingleLineText(text, spec.baseline.x, spec.baseline.y);
+    }
+}
+
 Array<Rectangle<int> > GuilessEffect::getOutlinableRects() {
     return {};
 }
@@ -90,8 +86,9 @@ Array<Rectangle<int> > GuilessEffect::getOutlinableRects() {
 Array<int> GuilessEffect::getApplicableKnobs() {
     Array<int> a;
 
-    for (int i = 0; i < paramGroup->getNumParams(); ++i)
+    for (int i = 0; i < paramGroup->getNumParams(); ++i) {
         a.add(i);
+    }
 
     return a;
 }
@@ -107,7 +104,7 @@ void GuilessEffect::setEffectEnabled(bool enabled, bool sendUIUpdate, bool sendD
 
 void GuilessEffect::buttonClicked(Button* button) {
     if (button == &enableButton) {
-        setEffectEnabled(!enabled, true, true);
+        setEffectEnabled(!isEffectEnabled(), true, true);
     }
 }
 
@@ -128,96 +125,29 @@ void GuilessEffect::doGlobalUIUpdate(bool force) {
     getObj(Updater).update(updateSource);
 }
 
-void GuilessEffect::writeXML(XmlElement* registryElem) const {
-    auto* effectElem = new XmlElement(getEffectName());
-
-    paramGroup->writeKnobXML(effectElem);
-
-    effectElem->setAttribute("enabled", enabled);
-    registryElem->addChildElement(effectElem);
-}
-
-bool GuilessEffect::readXML(const XmlElement* element) {
-    XmlElement* effectElem = element->getChildByName(getEffectName());
-
-    if (effectElem != nullptr) {
-        paramGroup->readKnobXML(effectElem);
-        setEffectEnabled(effectElem->getBoolAttribute("enabled"), false, true);
-        repaint();
-    } else {
-        ScopedBooleanSwitcher sbs(paramGroup->updatingAllSliders);
-
-        for (int i = 0; i < paramGroup->getNumParams(); ++i) {
-            paramGroup->setKnobValue(i, 0.5, false);
-        }
-    }
-
-    return true;
-}
-
-var GuilessEffect::writeJSON() const {
-    auto json = PresetJson::object();
-
-    json->setProperty("enabled", enabled);
-    json->setProperty("knobs", paramGroup->writeKnobJSON());
-
-    return PresetJson::toVar(json);
-}
-
-bool GuilessEffect::readJSON(const var& object) {
-    if (PresetJson::getObject(object) == nullptr) {
-        return false;
-    }
-
-    (void) paramGroup->readKnobJSON(PresetJson::property(object, "knobs"));
-    setEffectEnabled(PresetJson::boolProperty(object, "enabled", false), false, true);
-    repaint();
-
-    return true;
-}
 
 void GuilessEffect::resized() {
-    bool tiny = getWidth() < 250;
-    bool big = getWidth() > 400;
-    int vertPad = (getHeight() - 36) / 3;
-    int titleWidth = title.getFullSize() + 4;
-    int rightSize = jmax(minTitleSize, 10 + titleWidth);
-
-    Rectangle<int> r = getLocalBounds();
-    Rectangle<int> right = r.removeFromRight(rightSize);
-    right.removeFromRight(5);
-
-    right.removeFromTop(vertPad);
-    title.setBounds(right.removeFromTop(12).removeFromRight(jmin(titleWidth, right.getWidth())));
-
-    right.removeFromBottom(jmin(5, vertPad));
-    enableButton.setBounds(right.removeFromRight(24).removeFromBottom(24));
-    right.removeFromRight(4);
-
-    setExtraTitleElements(right);
-    setExtraRightElements(r);
+    auto frame = EffectRowPresentation::frame(getWidth(), getHeight(), title.getFullSize(), minTitleSize);
+    title.setBounds(frame.title);
+    enableButton.setBounds(frame.enable);
+    setExtraTitleElements(frame.extraTitle);
+    setExtraRightElements(frame.remaining);
 
     Array<int> knobIdcs = getApplicableKnobs();
-
-    int minSize = jmin(getWidth(), getHeight());
-    int num = knobIdcs.size();
-    int knobSize = jmin(int(minSize * 0.7f), (r.getWidth() - (big ? 30 : !tiny ? 20 : 5)) / num);
-    int knobSpacing = (r.getWidth() - num * knobSize) / (num + 1);
-
-    r.reduce(0, jmax(0, (r.getHeight() - knobSize) / 2));
-    layoutKnobs(r, knobIdcs, knobSize, knobSpacing);
+    const auto layout = EffectRowPresentation::knobLayout(frame.remaining, getWidth(), getHeight(), knobIdcs.size());
+    layoutKnobs(layout.remaining, knobIdcs, layout.size, layout.spacing);
 }
 
 void GuilessEffect::layoutKnobs(Rectangle<int> rect, Array<int>& knobIdcs, int knobSize, int knobSpacing) {
+    EffectRowPresentation::KnobLayout layout { rect, knobSize, knobSpacing };
     for (int knobIdc : knobIdcs) {
-        paramGroup->getKnob<Slider>(knobIdc)->setBounds(rect.removeFromLeft(knobSize));
-        rect.removeFromLeft(knobSpacing);
+        paramGroup->getKnob<Slider>(knobIdc)->setBounds(layout.next());
     }
 }
 
 void GuilessEffect::effectEnablementChanged(bool sendUIUpdate, bool sendDspUpdate) {
     DBG(name + "::effectEnablementChanged"
-        + String(" enabled=") + String(enabled ? 1 : 0)
+        + String(" enabled=") + String(isEffectEnabled() ? 1 : 0)
         + " ui=" + String(sendUIUpdate ? 1 : 0)
         + " dsp=" + String(sendDspUpdate ? 1 : 0));
 
@@ -232,7 +162,7 @@ bool GuilessEffect::updateDsp(int knobIndex, double knobValue, bool doFurtherUpd
         + String(" knob=") + String(knobIndex)
         + " value=" + String(knobValue, 6)
         + " further=" + String(doFurtherUpdate ? 1 : 0)
-        + " enabled=" + String(enabled ? 1 : 0));
+        + " enabled=" + String(isEffectEnabled() ? 1 : 0));
 
     bool changed = effect->paramChanged(knobIndex, knobValue, doFurtherUpdate);
     DBG(name + "::updateDsp result changed=" + String(changed ? 1 : 0));
@@ -241,7 +171,7 @@ bool GuilessEffect::updateDsp(int knobIndex, double knobValue, bool doFurtherUpd
 }
 
 bool GuilessEffect::shouldTriggerGlobalUpdate(Slider* slider) {
-    return enabled;
+    return isEffectEnabled();
 }
 
 Component* GuilessEffect::getComponent(int which) {
@@ -258,4 +188,85 @@ Component* GuilessEffect::getComponent(int which) {
 
 String GuilessEffect::getKnobName(int index) const {
     return {};
+}
+
+DirectEffectUI::DirectEffectUI(const String& name, const String& displayName, SingletonRepo* repo,
+                               Effect& effect, EffectParameterState& parameters, int fxEnum,
+                               int source) :
+        GuilessEffect   (name, displayName, parameters.parameterCount(), repo, &effect, fxEnum, source)
+    ,   parameterState  (parameters) {
+}
+
+void DirectEffectUI::init() {
+    GuilessEffect::init();
+    paramGroup->setValueSource(parameterState.valueView());
+    refreshParameterDisplays();
+    documentSubscription.reset();
+    documentSubscription = getObj(CycleEffectsDocument).subscribe(*this);
+}
+
+void DirectEffectUI::effectRestored(
+        const Effect* source, CycleEffectsDocument::Format format, bool accepted) {
+    if (source == effect.get() && (format == CycleEffectsDocument::Format::XML || accepted)) {
+        refreshParameterDisplays();
+    }
+}
+
+bool DirectEffectUI::isEffectEnabled() const {
+    return parameterState.isEnabled();
+}
+
+void DirectEffectUI::setEffectEnabled(bool value, bool sendUIUpdate, bool sendDspUpdate) {
+    if (parameterState.setEnabled(value)) {
+        effectEnablementChanged(sendUIUpdate, sendDspUpdate);
+    }
+    enableButton.setHighlit(isEffectEnabled());
+}
+
+bool DirectEffectUI::updateDsp(int index, double value, bool doFurtherUpdate) {
+    const ScopedLock lock(getObj(SynthAudioSource).getLock());
+    return parameterState.setParameter(index, value, doFurtherUpdate).dspSignificant;
+}
+
+void DirectEffectUI::overrideValueOptionally(int index, double& value) {
+    parameterState.overrideRestoredValue(index, value, getObj(Document).getVersionValue());
+}
+
+void DirectEffectUI::finishedUpdatingAllSliders() {
+    const ScopedLock lock(getObj(SynthAudioSource).getLock());
+    parameterState.finishRestore();
+}
+
+void DirectEffectUI::writeXML(XmlElement* element) const {
+    parameterState.writeXML(element);
+}
+
+bool DirectEffectUI::readXML(const XmlElement* element) {
+    const ScopedLock lock(getObj(SynthAudioSource).getLock());
+    const bool result = parameterState.readXML(element, getObj(Document).getVersionValue());
+    effectRestored(effect.get(), CycleEffectsDocument::Format::XML, result);
+    return result;
+}
+
+var DirectEffectUI::writeJSON() const {
+    return parameterState.writeJSON();
+}
+
+bool DirectEffectUI::readJSON(const var& object) {
+    const ScopedLock lock(getObj(SynthAudioSource).getLock());
+    const bool result = parameterState.readJSON(object, getObj(Document).getVersionValue());
+    effectRestored(effect.get(), CycleEffectsDocument::Format::JSON, result);
+    return result;
+}
+
+double DirectEffectUI::parameterDefault(int index) const {
+    return parameterState.resetValue(index);
+}
+
+void DirectEffectUI::refreshParameterDisplays() {
+    for (int index = 0; index < parameterState.parameterCount(); ++index) {
+        paramGroup->setKnobDisplayValue(index, parameterState.parameterValue(index));
+    }
+    enableButton.setHighlit(isEffectEnabled());
+    repaint();
 }

@@ -2,6 +2,7 @@
 
 #include "JuceHeader.h"
 #include <UI/Layout/ConstantSizeComponent.h>
+#include <UI/Presentation/PanelControlsPresentation.h>
 #include <UI/Widgets/IconButton.h>
 
 class LayerUpDownMover :
@@ -26,8 +27,9 @@ public:
         down.setCollapsedSize(16);
     }
 
-    void resized() {
-        up.setBounds(0, 0, getWidth(), getHeight() / 2);
-        down.setBounds(0, getHeight() / 2, getWidth(), getHeight() / 2);
+    void resized() override {
+        const auto frame = PanelControlsPresentation::verticalButtonPair(getLocalBounds());
+        up.setBounds(frame.first);
+        down.setBounds(frame.second);
     }
 };

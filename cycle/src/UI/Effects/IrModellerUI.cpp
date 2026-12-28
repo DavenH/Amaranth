@@ -1,10 +1,11 @@
+#include <App/CycleLayerGroups.h>
 #include <App/EditWatcher.h>
-#include <App/Doc/PresetJson.h>
+#include <App/IrModellerGraphicSource.h>
+
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
 #include <Algo/FFT.h>
 #include <Algo/AutoModeller.h>
-#include <Binary/Gradients.h>
 #include <Audio/Multisample.h>
 #include <Audio/PitchedSample.h>
 #include <Obj/Ref.h>
@@ -24,10 +25,14 @@
 
 #include "../Dialogs/PresetPage.h"
 #include "../Panels/PlaybackPanel.h"
-#include "../VertexPanels/GuideCurvePanel.h"
+#include "../Presentation/IrModellerGraphicPresentation.h"
+#include "../Presentation/IrModellerPresentation.h"
+#include "../Widgets/Controls/MeshSelector.h"
+#include "../Widgets/Controls/IrModellerMeshSelectionClient.h"
+
 #include "../VertexPanels/Waveform3D.h"
 
-#include "../CycleDefs.h"
+
 #include "../../App/CycleTour.h"
 #include "../../App/Dialogs.h"
 #include "../../Audio/SynthAudioSource.h"
@@ -36,6 +41,15 @@
 #define componentName "IrModellerUI"
 
 namespace {
+    namespace Presentation = IrModellerPresentation;
+    namespace GraphicPresentation = IrModellerGraphicPresentation;
+
+    const auto loadWaveAction = Presentation::action(Presentation::Action::LoadWave);
+    const auto unloadWaveAction = Presentation::action(Presentation::Action::UnloadWave);
+    const auto modelWaveAction = Presentation::action(Presentation::Action::ModelWave);
+    const auto attackZoomAction = Presentation::action(Presentation::Action::ZoomAttack);
+    const auto fullZoomAction = Presentation::action(Presentation::Action::ZoomFull);
+
     String describeEffectMesh(Mesh* mesh) {
         if (mesh == nullptr) {
             return "mesh=null";
@@ -48,74 +62,81 @@ namespace {
 }
 
 IrModellerUI::IrModellerUI(SingletonRepo* repo) :
-        EffectPanel      (repo, componentName, true)
-    ,	SingletonAccessor(repo, componentName)
-    ,	Worker           (repo, componentName)
-    ,	openWave		 (4, 5, this, repo, "Load Audio Impulse (.wav)")
-    ,	removeWave		 (3, 5, this, repo, "Unload Audio Impulse")
-    ,	modelWave		 (5, 1, this, repo, "Model Audio Impulse")
-
-    ,	impulseMode		 (3, 4, this, repo, "Impulse Mode")
-    ,	freqMode		 (5, 5, this, repo, "Filter Mode")
-    ,	attkZoomIcon	 (6, 2, this, repo, "Zoom to zero")
-    ,	zoomOutIcon		 (6, 3, this, repo, "Zoom out")
-    ,	title			 (repo, "IMPULSE MODELLER")
-    ,	bufSizeLabel	 ({}, "Buf size")
-    ,	isEnabled		 (false)
-    ,	spacer2(2)
-    ,	spacer8(8)
-{
+        EffectPanel       (repo, componentName, true, &repo->get<IrModeller>("IrModeller").rasterizer())
+    ,   SingletonAccessor (repo, componentName)
+    ,   Worker            (repo, componentName)
+    ,   irModeller        (&repo->get<IrModeller>("IrModeller"))
+    ,   openWave          (loadWaveAction.iconX, loadWaveAction.iconY, this, repo, loadWaveAction.hint)
+    ,   removeWave        (unloadWaveAction.iconX, unloadWaveAction.iconY, this, repo, unloadWaveAction.hint)
+    ,   modelWave         (modelWaveAction.iconX, modelWaveAction.iconY, this, repo, modelWaveAction.hint)
+    ,   impulseMode       (3, 4, this, repo, "Impulse Mode")
+    ,   freqMode          (5, 5, this, repo, "Filter Mode")
+    ,   attkZoomIcon      (attackZoomAction.iconX, attackZoomAction.iconY, this, repo, attackZoomAction.hint)
+    ,   zoomOutIcon       (fullZoomAction.iconX, fullZoomAction.iconY, this, repo, fullZoomAction.hint)
+    ,   bufSizeLabel      ({}, "Buf size")
+    ,   spacer8           (8)
+    ,   spacer2           (2)
+    ,   title             (repo, Presentation::style().controlsTitle) {
     updateSource 			= UpdateSources::SourceIrModeller;
     layerType 				= LayerGroups::GroupIrModeller;
     doesDrawMouseHint 		= true;
     vertsAreWaveApplicable 	= true;
 
-    bgPaddingLeft = getRealConstant(IrModellerPadding);
+    const auto style = Presentation::style();
+    curveIsBipolar = style.bipolar;
+    colorA = style.colourA;
+    colorB = style.colourB;
+    paddingLeft = style.paddingLeft;
+    paddingRight = style.paddingRight;
+    vertPadding = style.verticalPadding;
+    bgPaddingLeft = style.grid.paddingLeft;
+    bgPaddingRight = style.grid.paddingRight;
+    bgPaddingTop = style.grid.paddingTop;
+    bgPaddingBttm = style.grid.paddingBottom;
+    backgroundTimeRelevant = style.grid.timeRelevant;
+    nameCornerPos = style.nameCorner;
 
-    Image alum = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
-    gradient.read(alum, false, true);
-    gradient.multiplyAlpha(0.4f);
-
-    lengthSlider = new HSlider(repo, "len",  "Impulse Response Length");
-    gainSlider 	 = new HSlider(repo, "gain", "Postamp");
-    hpSlider	 = new HSlider(repo, "hp",   "Highpass filter");
-    hpSlider->setValue(0, dontSendNotification);
-
-    Slider* sliders[] 	= { lengthSlider, gainSlider, hpSlider };
-
-    using namespace Ops;
-    StringFunction delayStr(StringFunction(1).max(0.15).pow(2.0).mul(4.0));
-    StringFunction decibel30(StringFunction(0).mul(2.0).sub(1.).mul(30.0));
-
-    lengthSlider->setStringFunctions(StringFunction(0).mul(7.f).add(7.f),
-                                     StringFunction(0).mul(7.f).add(7.f).flr().pow(2.f).withPostString(" samples"));
-
-    // StringFunction::MulAddFlrPow).setArgs(7.f, 7.f, 2.f).withPostString(" samples"));
-
-    gainSlider->setStringFunctions(decibel30, decibel30.withPostString(" dB"));
-
-    for(auto& slider : sliders)	{
+    HSlider* sliders[IrModeller::numTubeParams];
+    for (int index = 0; index < IrModeller::numTubeParams; ++index) {
+        const auto spec = Presentation::parameter(index, 64);
+        auto* slider = new HSlider(repo, spec.caption, spec.hint);
+        slider->setStringFunctions(spec.display, spec.console);
         paramGroup->addSlider(slider);
+        sliders[index] = slider;
     }
+    lengthSlider = sliders[IrModeller::Length];
+    gainSlider = sliders[IrModeller::Postamp];
+    hpSlider = sliders[IrModeller::Highpass];
+    hpSlider->setValue(IrModellerState::resetValue(IrModeller::Highpass), dontSendNotification);
 
     this->interactor = this;
-    lengthSlider->setValue(IrModeller::calcKnobValue(256), dontSendNotification);
+    lengthSlider->setValue(IrModellerState::resetValue(IrModeller::Length), dontSendNotification);
 
     paramGroup->listenToKnobs();
-    createNameImage("IR Modeller");
+    paramGroup->setValueSource(irModeller->parameters());
+    createNameImage(style.title);
+}
+
+IrModellerUI::~IrModellerUI() {
+    masterReference.clear();
+    retirePreview();
 }
 
 void IrModellerUI::init() {
     EffectPanel::init();
 
-    irModeller = &getObj(SynthAudioSource).getIrModeller();
-    getObj(MeshLibrary).addListener(this);
+    meshSubscription.reset();
+    meshSubscription = getObj(MeshLibrary).subscribe(*this);
 
-    zoomPanel->tendZoomToBottom = false;
-    zoomPanel->tendZoomToLeft   = false;
-    zoomPanel->tendZoomToTop    = false;
+    const auto anchors = Presentation::style().zoomAnchors;
+    zoomPanel->tendZoomToBottom = anchors.bottom;
+    zoomPanel->tendZoomToCentre = anchors.centre;
+    zoomPanel->tendZoomToLeft = anchors.left;
+    zoomPanel->tendZoomToRight = anchors.right;
+    zoomPanel->tendZoomToTop = anchors.top;
 
-    selector = std::make_unique<MeshSelector<Mesh>>(repo.get(), this, "ir-modeller", "mesh", true, false, true);
+    selectionClient = std::make_unique<IrModellerMeshSelectionClient>(*this, *repo);
+    selector = std::make_unique<MeshSelector<Mesh>>(repo.get(), selectionClient.get(), "ir-modeller", "mesh", true, false, true);
 
     juce::Component* wavArr[] = { &openWave, &removeWave, &modelWave };
     juce::Component* zoomArr[]= { &attkZoomIcon, &zoomOutIcon };
@@ -133,34 +154,42 @@ void IrModellerUI::init() {
     panelControls->addSlider(hpSlider);
     panelControls->addMeshSelector(selector.get());
 
-    setMeshAndUpdate(getObj(MeshLibrary).getEffectiveMesh(layerType), false);
+    refreshParameterDisplays();
 
     bufSizeLabel.setFont(*getObj(MiscGraphics).getSilkscreen());
     bufSizeLabel.setColour(Label::textColourId, Colour::greyLevel(0.55f));
     bufSizeLabel.setEditable(false, false);
     bufSizeLabel.setBorderSize(BorderSize<int>());
+    documentSubscription.reset();
+    documentSubscription = getObj(CycleEffectsDocument).subscribe(*this);
+}
+
+void IrModellerUI::effectRestored(const Effect* effect, CycleEffectsDocument::Format, bool) {
+    if (effect == irModeller.get()) {
+        retirePreview();
+        refreshParameterDisplays();
+    }
 }
 
 void IrModellerUI::initControls() {
 }
 
-void IrModellerUI::setCurrentMesh(Mesh* mesh) {
-    panelControls->enableCurrent.setHighlit(isEnabled);
-
-    getObj(EditWatcher).setHaveEditedWithoutUndo(true);
-    getObj(MeshLibrary).setCurrentMesh(layerType, mesh);
-
-    clearSelectedAndCurrent();
-    triggerRefreshUpdate();
-}
-
 void IrModellerUI::previewMesh(Mesh* mesh) {
-    getObj(MeshLibrary).beginPreviewMesh(layerType, mesh);
+    selectionClient->previewMesh(mesh);
 }
 
 void IrModellerUI::previewMeshEnded(Mesh* oldMesh) {
-    ignoreUnused(oldMesh);
-    getObj(MeshLibrary).endPreviewMesh(layerType);
+    selectionClient->previewMeshEnded(oldMesh);
+}
+
+void IrModellerUI::retirePreview() {
+    if (selectionClient != nullptr) {
+        selectionClient->retirePreview();
+    }
+}
+
+bool IrModellerUI::canPasteMesh(const MeshLibrary& library) const {
+    return selectionClient != nullptr && selectionClient->canPasteMesh(library);
 }
 
 void IrModellerUI::effectiveMeshChanged(int groupId, Mesh* mesh) {
@@ -168,8 +197,8 @@ void IrModellerUI::effectiveMeshChanged(int groupId, Mesh* mesh) {
         return;
     }
 
-    ScopedLock sl(renderLock);
-    setMeshAndUpdate(mesh);
+    ignoreUnused(mesh);
+    repaint();
 }
 
 void IrModellerUI::doGlobalUIUpdate(bool force) {
@@ -191,137 +220,60 @@ bool IrModellerUI::paramTriggersAggregateUpdate(int knobIndex) {
 void IrModellerUI::setMeshAndUpdate(Mesh* mesh, bool doRepaint) {
     DBG("IrModellerUI::setMeshAndUpdate " + describeEffectMesh(mesh)
         + " repaint=" + String((int) doRepaint));
-    localRasterizer.cleanUp();
-    localRasterizer.setMesh(mesh);
-    irModeller->setMesh(mesh);
+    irModeller->setMeshAndUpdate(mesh);
 
-    if (mesh != nullptr) {
-        irModeller->setPendingAction(IrModeller::rasterize);
-    }
-
-    if(doRepaint) {
+    if (doRepaint) {
         repaint();
     }
 }
 
-Mesh* IrModellerUI::getCurrentMesh() {
-    return Interactor::getMesh();
-}
-
 void IrModellerUI::preDraw() {
-    Buffer<float> mags 		= irModeller->getMagnitudes();
-    Buffer<float> impulse 	= irModeller->getGraphicImpulse();
-
-    if(mags.size() == 0) {
+    const auto product = irModeller->graphicProduct();
+    if (product == nullptr) {
         return;
     }
-
-    ScopedAlloc<Float32> magsCopy;
-    magsCopy.resize(mags.size());
-    mags.copyTo(magsCopy);
-    mags = magsCopy;
-
-    vector<Color>& grd = gradient.getColours();
-
-    ScopedAlloc<Float32> reducedMags, accum;
-
-    if (mags.size() > 512) {
-        accum.resize(512);
-        reducedMags.resize(512);
-        int ratio = mags.size() / reducedMags.size();
-
-        Buffer a = accum;
-        Buffer reduced = reducedMags;
-        a.zero();
-
-        for (int i = 0; i < ratio; ++i) {
-            reduced.downsampleFrom(mags, -1, i);
-            a.add(reduced);
-        }
-
-        a.mul(1 / float(ratio));
-
-        mags = a;
+    const auto prepared = GraphicPresentation::prepare(
+            product->magnitudes(), product->impulse(), getConstant(FreqTensionScale));
+    if (prepared == nullptr) {
+        return;
     }
+    auto frame = GraphicPresentation::project(*prepared, getViewportBounds(), zoomPanel->rect);
 
-    ScopedAlloc<Int16s> indices(mags.size());
-
-    VecOps::roundDown(mags.clip(0.f, 1.f).mul(511.f), indices);
-
-    CurvePanelDrawing::Canvas canvas {
-        *gfx,
-        getWidth(),
-        getHeight(),
-        [this](float x) { return sx(x); },
-        [this](float y) { return sy(y); }
-    };
-    CurvePanelDrawing::drawImpulseResponseBackground(
-            canvas, (float) getRealConstant(IrModellerPadding));
-
-    int sizeY = mags.size(); // / increment;
-    yBuffer.ensureSize(sizeY);
-
-    Buffer<float> yScale = yBuffer.withSize(sizeY);
-
-    yScale.ramp(0.f, 1.f / float(yScale.size() - 1));
-    Arithmetic::applyLogMapping(yScale, getConstant(FreqTensionScale));
-    jassert(yScale[yScale.size() - 1] <= 1.f);
-
-    applyNoZoomScaleY(yScale);
-
-    float firstX = sx(getRealConstant(IrModellerPadding));
-    float lastX  = sx(1.f);
-
-    vector<Color> colors;
-
-    for(int i = 0; i < yScale.size(); ++i) {
-        colors.push_back(grd[indices[i]]);
+    for (const auto& mask : frame.underlayMasks) {
+        gfx->setCurrentColour(mask.colour);
+        gfx->fillRect(mask.x1, mask.y1, mask.x2, mask.y2, false);
     }
-
-    gfx->drawVerticalGradient(firstX, lastX, yScale, colors);
-
-    int sizeX = impulse.size();
-    prepareBuffers(sizeX);
-
-    impulse.copyTo(xy.y);
-    Arithmetic::unpolarize(xy.y);
-
-    xy.x.ramp(getRealConstant(IrModellerPadding), (1.f - getRealConstant(IrModellerPadding)) / (float) sizeX);
-
+    gfx->disableSmoothing();
+    for (const auto& line : frame.underlayLines) {
+        gfx->setCurrentColour(line.colour);
+        gfx->drawLine(line.x1, line.y1, line.x2, line.y2, false);
+    }
     gfx->enableSmoothing();
-    gfx->setCurrentLineWidth(1.5f);
-    gfx->setCurrentColour(1.f, 0.62f, 0.7f, 0.75f);
-    gfx->drawLineStrip(xy, true, true);
+    const Buffer<float> gradientY(frame.gradientY.data(), int(frame.gradientY.size()));
+    gfx->drawVerticalGradient(frame.firstX, frame.lastX, gradientY, frame.gradientColors);
+
+    BufferXY impulse {
+        { frame.impulseX.data(), int(frame.impulseX.size()) },
+        { frame.impulseY.data(), int(frame.impulseY.size()) }
+    };
+    gfx->enableSmoothing();
+    gfx->setCurrentLineWidth(frame.strokeWidth);
+    gfx->setCurrentColour(frame.strokeColor);
+    gfx->drawLineStrip(impulse, true, false);
     gfx->setCurrentLineWidth(1.f);
 }
 
 void IrModellerUI::postCurveDraw() {
-    double padding = getRealConstant(IrModellerPadding);
-
-    if (irModeller->isWavLoaded()) {
-        PitchedSample& wav = irModeller->getWrapper();
-
-        Buffer<float> channel = wav.audio.left;
-
-        int chanSize = channel.size();
-        int nextPow2 = Arithmetic::getNextPow2((float) chanSize);
-
-        prepareBuffers(chanSize, chanSize);
-
-        Buffer<float> alpha = cBuffer.withSize(chanSize);
-
-        float ix = (1.f - padding) / (float) nextPow2;
-        xy.x.ramp(padding, ix);
-        channel.copyTo(xy.y);
-
-        prepareAlpha(xy.y, alpha, 0.3f);
-        Arithmetic::unpolarize(xy.y);
-
+    const auto style = Presentation::style();
+    const auto wave = irModeller->waveProduct();
+    if (irModeller->isWavLoaded() && wave != nullptr && !wave->samples().empty()) {
+        const auto samples = wave->samples();
+        prepareBuffers(samples.size(), samples.size());
+        const auto alpha = cBuffer.withSize(samples.size());
+        Presentation::prepareSampleOverlay(samples, xy, alpha);
         applyScaleX(xy.x);
         applyScaleY(xy.y);
-
-        Color red(0.7f, 0.3f, 0.5f, 0.3f);
-        drawCurvesFrom(xy, alpha, red, red);
+        drawCurvesFrom(xy, alpha, style.sampleColour, style.sampleColour);
     }
 
     CurvePanelDrawing::Canvas canvas {
@@ -331,40 +283,53 @@ void IrModellerUI::postCurveDraw() {
         [this](float x) { return sx(x); },
         [this](float y) { return sy(y); }
     };
-    CurvePanelDrawing::drawImpulseResponseBounds(canvas, (float) padding);
+    CurvePanelDrawing::drawImpulseResponseBounds(canvas, style.domainPadding);
 }
 
 bool IrModellerUI::updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) {
-    bool didChange = irModeller->doParamChange(knobIndex, knobValue, doFurtherUpdate);
-
-    didChange &= doFurtherUpdate;
-
-    if (didChange) {
-        if(knobIndex == IrModeller::Length) {
-            pendingScaleUpdate = true;
-        }
-
-        irModeller->setPendingAction(IrModeller::rasterize);
+    const bool changed = irModeller->setParameter(knobIndex, knobValue, doFurtherUpdate);
+    if (changed && knobIndex == IrModeller::Length) {
+        displayedImpulseLength = irModeller->commandedImpulseLength();
+        triggerPendingScaleUpdate();
     }
-
-    return didChange;
+    return changed;
 }
 
 void IrModellerUI::updateDspSync() {
-    irModeller->setMesh(getCurrentMesh());
-    irModeller->setPendingAction(IrModeller::rasterize);
+    irModeller->updateDspSync();
+}
+
+VertexTransformReplay IrModellerUI::captureTransformReplay() {
+    IrModellerGraphicSource source(*repo);
+    juce::WeakReference<IrModellerUI> alive(this);
+    auto& library = getObj(MeshLibrary);
+    const auto target = library.currentLayerTarget(LayerGroups::GroupIrModeller);
+    const auto* expected = library.getCurrentMesh(LayerGroups::GroupIrModeller);
+    return {
+        [source, alive, target, expected] {
+            return alive != nullptr && source.isCurrentBinding(target, expected);
+        },
+        [source, alive, target, expected]() mutable {
+            if (alive != nullptr) {
+                source.prepareAuthoredEdit(target, expected);
+            }
+        }
+    };
+}
+
+std::function<void()> IrModellerUI::captureScalarPreparation() {
+    return captureTransformReplay().prepare;
 }
 
 void IrModellerUI::buttonClicked(Button* button) {
 
     progressMark
 
-    if (button == &openWave) {
-        getObj(Dialogs).showOpenWaveDialog(&irModeller->getWrapper(), "impulses",
-                                           DialogActions::LoadImpulse, Dialogs::LoadIRWave);
-    } else if (button == &modelWave) {
-        getObj(Dialogs).showOpenWaveDialog(&irModeller->getWrapper(), "impulses",
-                                           DialogActions::LoadImpulse, Dialogs::ModelIRWave);
+    if (button == &openWave || button == &modelWave) {
+        const auto action = button == &openWave ? Dialogs::LoadIRWave : Dialogs::ModelIRWave;
+        getObj(Dialogs).showOpenWaveDialog(
+                [owner = irModeller.get()](const String& path) { return owner->loadWaveSource(path); },
+                "impulses", DialogActions::LoadImpulse, action);
     } else if (button == &removeWave) {
         irModeller->setPendingAction(IrModeller::unloadWav);
     }
@@ -376,12 +341,8 @@ void IrModellerUI::buttonClicked(Button* button) {
     else if (button == &zoomOutIcon) {
         panel->getZoomPanel()->zoomToFull();
     } else if (button == &panelControls->enableCurrent) {
-        isEnabled ^= true;
-        panelControls->enableCurrent.setHighlit(isEnabled);
-
-        if (isEnabled) {
-            irModeller->setPendingAction(IrModeller::rasterize);
-        }
+        irModeller->setEnabled(!isEffectEnabled(), true);
+        panelControls->enableCurrent.setHighlit(isEffectEnabled());
 
         forceNextUIUpdate = true;
         triggerRefreshUpdate();
@@ -414,103 +375,56 @@ String IrModellerUI::getKnobName(int index) const {
 }
 
 void IrModellerUI::showCoordinates() {
-    float x = (state.currentMouse.x - getRealConstant(IrModellerPadding)) / (1.f - getRealConstant(IrModellerPadding));
-    int sampleNum = IrModeller::calcLength(paramGroup->getKnobValue(IrModeller::Length)) * x;
-
-    float y = (state.currentMouse.y - 0.5f) * 2.f;
-    String dbString = (y == 0) ? String(L"\t-\u221edB") :
-                                 String(NumberUtils::toDecibels(y), 2) + String(" dB");
-
-    String coords = String("smp: ") + String(sampleNum) + String(", ") + dbString;
-    showConsoleMsg(coords);
+    showConsoleMsg(Presentation::pointerCoordinates(state.currentMouse.x, state.currentMouse.y,
+            getRealConstant(IrModellerPadding), irModeller->commandedImpulseLength()));
 }
 
 void IrModellerUI::writeXML(XmlElement* registryElem) const {
-    auto* tubeElem = new XmlElement(panelName);
-
-    paramGroup->writeKnobXML(tubeElem);
-    tubeElem->setAttribute("enabled", isEffectEnabled());
-    tubeElem->setAttribute("waveLoaded", irModeller->isWavLoaded());
-    tubeElem->setAttribute("wavePath", waveImpulsePath);
-
-    registryElem->addChildElement(tubeElem);
+    irModeller->parameters().writeXML(registryElem);
 }
 
 bool IrModellerUI::readXML(const XmlElement* registryElem) {
-//	ScopedLock sl(renderLock);
-
-    XmlElement* tubeElem = registryElem->getChildByName(panelName);
-
-    if (tubeElem) {
-        paramGroup->setKnobValue(IrModeller::Highpass, 0, false, false);
-        isEnabled = tubeElem->getBoolAttribute("enabled");
-
-        paramGroup->readKnobXML(tubeElem);
-
-        bool waveLoaded = tubeElem->getBoolAttribute("waveLoaded", false);
-        if (waveLoaded) {
-            String path = tubeElem->getStringAttribute("wavePath");
-
-            if (File(path).existsAsFile()) {
-                int result = irModeller->getWrapper().load(path);
-                if (result >= 0) {
-                    irModeller->doPostWaveLoad();
-                } else {
-                    info("Failed to load impulse response file: " << path << "\n");
-                }
-            } else {
-                info("Failed to load impulse response file: " << path << "\n");
-            }
-        }
-    }
-
-    panelControls->enableCurrent.setHighlit(isEnabled);
-
-    return true;
+    const bool restored = irModeller->parameters().readXML(registryElem);
+    effectRestored(irModeller.get(), CycleEffectsDocument::Format::XML, restored);
+    return restored;
 }
 
 var IrModellerUI::writeJSON() const {
-    auto json = PresetJson::object();
-
-    json->setProperty("enabled", isEffectEnabled());
-    json->setProperty("waveLoaded", irModeller->isWavLoaded());
-    json->setProperty("wavePath", waveImpulsePath);
-    json->setProperty("knobs", paramGroup->writeKnobJSON());
-
-    return PresetJson::toVar(json);
+    return irModeller->parameters().writeJSON();
 }
 
 bool IrModellerUI::readJSON(const var& object) {
-    if (PresetJson::getObject(object) == nullptr) {
-        return false;
+    const bool restored = irModeller->parameters().readJSON(object);
+    effectRestored(irModeller.get(), CycleEffectsDocument::Format::JSON, restored);
+    return restored;
+}
+
+void IrModellerUI::refreshParameterDisplays() {
+    const auto state = irModeller->parameters().snapshot();
+    const int length = IrModeller::calcLength(state.commands[IrModeller::Length]);
+    if (displayedImpulseLength != length) {
+        displayedImpulseLength = length;
+        triggerPendingScaleUpdate();
     }
-
-    paramGroup->setKnobValue(IrModeller::Highpass, 0, false, false);
-    isEnabled = PresetJson::boolProperty(object, "enabled", false);
-    (void) paramGroup->readKnobJSON(PresetJson::property(object, "knobs"));
-
-    if (PresetJson::boolProperty(object, "waveLoaded", false)) {
-        String path = PresetJson::stringProperty(object, "wavePath");
-
-        if (File(path).existsAsFile()) {
-            int result = irModeller->getWrapper().load(path);
-            if (result >= 0) {
-                irModeller->doPostWaveLoad();
-            }
-        }
+    for (int index = 0; index < state.parameterCount(); ++index) {
+        paramGroup->setKnobDisplayValue(index, state.parameterValue(index));
     }
+    if (panelControls != nullptr) {
+        panelControls->enableCurrent.setHighlit(state.enabled);
+    }
+}
 
-    panelControls->enableCurrent.setHighlit(isEnabled);
-    return true;
+void IrModellerUI::setWaveImpulsePath(const String& filename) {
+    irModeller->parameters().setWavePath(filename);
 }
 
 bool IrModellerUI::shouldTriggerGlobalUpdate(Slider* slider) {
     return isEffectEnabled();
 }
 
-void IrModellerUI::setEffectEnabled(bool is) {
-    if (Util::assignAndWereDifferent(isEnabled, is)) {
-        panelControls->enableCurrent.setHighlit(isEnabled);
+void IrModellerUI::setEffectEnabled(bool value) {
+    if (irModeller->setEnabled(value)) {
+        panelControls->enableCurrent.setHighlit(isEffectEnabled());
         triggerRefreshUpdate();
     }
 }
@@ -529,8 +443,8 @@ void IrModellerUI::exitClientLock() {
     getObj(SynthAudioSource).getLock().exit();
 }
 
-void IrModellerUI::modelLoadedWave()
-{
+void IrModellerUI::modelLoadedWave() {
+    const IrModeller::ResourceAccess access(*irModeller);
     PitchedSample& wav = irModeller->getWrapper();
 
     if(wav.audio.size() < 64) {
@@ -580,6 +494,7 @@ void IrModellerUI::modelLoadedWave()
 
 void IrModellerUI::loadWaveFile() {
     irModeller->doPostWaveLoad();
+    refreshParameterDisplays();
 
     getObj(EditWatcher).setHaveEditedWithoutUndo(true);
 }
@@ -717,19 +632,12 @@ void IrModellerUI::doZoomAction(int action) {
     ZoomPanel* zoomPanel = getZoomPanel();
 
     if (action == ZoomPanel::ZoomToAttack) {
-        zoomPanel->rect.x = getRealConstant(IrModellerPadding);
-        zoomPanel->rect.w *= 0.2f;
+        zoomPanel->rect = Presentation::domainZoom(zoomPanel->rect, Presentation::Action::ZoomAttack);
     } else if (action == ZoomPanel::ZoomToFull) {
-        zoomPanel->rect.x = 0;
-        zoomPanel->rect.w = 1.f;
+        zoomPanel->rect = Presentation::domainZoom(zoomPanel->rect, Presentation::Action::ZoomFull);
     }
 
     zoomPanel->panelZoomChanged(false);
-}
-
-void IrModellerUI::doubleMesh() {
-    getCurrentMesh()->twin(getRealConstant(IrModellerPadding), 0);
-    postUpdateMessage();
 }
 
 juce::Component* IrModellerUI::getComponent(int which) {
@@ -764,18 +672,11 @@ void IrModellerUI::createScales() {
     g.setFont(font);
 
     int position = 0;
-    int size = IrModeller::calcLength(paramGroup->getKnobValue(IrModeller::Length));
+    int size = irModeller->commandedImpulseLength();
 
     for (float vertMajorLine: vertMajorLines) {
-        float x = (vertMajorLine - getRealConstant(IrModellerPadding)) / (1.f - getRealConstant(IrModellerPadding));
-        int samples = roundToInt(size * x);
-
-        String text;
-        if(samples > 800) {
-            text = String(roundToInt(samples * 0.001f)) + "k";
-        } else {
-            text = String(samples);
-        }
+        const auto tick = Presentation::lengthTick(vertMajorLine, size);
+        const auto& text = tick.text;
 
         int width = Util::getStringWidth(font, text) + 1;
         MiscGraphics::drawShadowedText(g, text, position + 1, font.getHeight(), font, alpha);

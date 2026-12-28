@@ -1,7 +1,6 @@
 #include <App/EditWatcher.h>
-#include <App/Doc/PresetJson.h>
 #include <App/MeshLibrary.h>
-#include <Curve/GuideCurveProvider.h>
+
 #include <Design/Updating/Updater.h>
 #include <UI/IConsole.h>
 #include <UI/Panels/CommonGfx.h>
@@ -14,28 +13,30 @@
 
 #include "../Panels/VertexPropertiesPanel.h"
 #include "../Widgets/Controls/LayerAddRemover.h"
+#include "../Widgets/Controls/GuideMeshSelectionClient.h"
 #include "../Widgets/Controls/MeshSelector.h"
+#include "../Presentation/GuideCurvePresentation.h"
 #include "../../App/CycleTour.h"
-#include "../../App/MeshDefaults.h"
+#include "../../App/GuideCurveGraphicSource.h"
+#include "../../App/GuideLayerMembership.h"
 #include "../../Audio/SynthAudioSource.h"
+#include "../../Audio/GuideCurveRuntime.h"
 #include "../CycleDefs.h"
 #include "../../Util/CycleEnums.h"
 
 GuideCurvePanel::GuideCurvePanel(SingletonRepo* repo) :
-        EffectPanel	(repo, "GuideCurvePanel", false)
-    ,	LayerSelectionClient(repo)
-    ,	SingletonAccessor(repo, "GuideCurvePanel")
-    ,	noise		(repo, "noise", "Noise Level")
-    ,	vertOffset	(repo, "offset", "Random DC Offset Range")
-    ,	phaseOffset	(repo, "phase", "Random Phase Range")
-    ,	constMemory	(tableSize * 2)
-{
+        EffectPanel          (repo, "GuideCurvePanel", false,
+                              &repo->get<GuideCurveGraphicSource>("GuideCurveGraphicSource").rasterizer())
+    ,   LayerSelectionClient (repo)
+    ,   SingletonAccessor    (repo, "GuideCurvePanel")
+    ,   noise                (repo, GuideCurvePresentation::sliders()[0].name, GuideCurvePresentation::sliders()[0].hint)
+    ,   vertOffset           (repo, GuideCurvePresentation::sliders()[1].name, GuideCurvePresentation::sliders()[1].hint)
+    ,   phaseOffset          (repo, GuideCurvePresentation::sliders()[2].name, GuideCurvePresentation::sliders()[2].hint) {
 }
 
-namespace {
-    int stableGuideSeed(int guideIndex) {
-        return GuideCurveTableDsp::stableSeed(guideIndex);
-    }
+GuideCurvePanel::~GuideCurvePanel() {
+    masterReference.clear();
+    retirePreview();
 }
 
 void GuideCurvePanel::init() {
@@ -43,49 +44,39 @@ void GuideCurvePanel::init() {
 
     meshLib = &getObj(MeshLibrary);
     meshLib->addListener(this);
+    getObj(Document).addListener(this);
 
     updateSource           = UpdateSources::SourceGuideCurve;
     layerType              = LayerGroups::GroupGuideCurve;
-    nameCornerPos          = juce::Point<float>(-25, 5);
-    curveIsBipolar         = true;
+    const auto style = GuideCurvePresentation::viewport(float(getRealConstant(GuideCurvePadding)));
+    nameCornerPos          = style.nameCorner;
+    curveIsBipolar         = style.bipolar;
+    colorA                 = style.colourA;
+    colorB                 = style.colourB;
     vertsAreWaveApplicable = true;
 
-    float pad         = getRealConstant(GuideCurvePadding);
-    bgPaddingRight    = pad;
-    bgPaddingLeft     = pad;
-    zoomPanel->rect.w = 1.f - pad;
-    zoomPanel->rect.x = 0.5f * pad;
-//	zoomPanel->setZoomContext(ZoomContext(this, nullptr, true, false));
+    bgPaddingRight = style.grid.paddingRight;
+    bgPaddingLeft = style.grid.paddingLeft;
+    zoomPanel->rect = style.initialZoom;
 
-    noise.addListener		(this);
-    noise.setRange			(0, 1, 0.025);
-    noise.setValue			(0, dontSendNotification);
+    const auto specs = GuideCurvePresentation::sliders();
+    HSlider* sliders[] { &noise, &vertOffset, &phaseOffset };
+    for (int index = 0; index < 3; ++index) {
+        auto& slider = *sliders[index];
+        const auto& spec = specs[static_cast<std::size_t>(index)];
+        slider.addListener(this);
+        slider.setRange(spec.minimum, spec.maximum, spec.interval);
+        slider.setValue(spec.initialValue, dontSendNotification);
+        slider.setColour(spec.colour);
+        slider.setStringFunctions(spec.value, spec.console);
+    }
+    createNameImage(style.title);
+    getObj(GuideCurveRuntime).ensureGuideCount();
 
-    vertOffset.addListener	(this);
-    vertOffset.setRange		(0, 1, 0.025);
-    vertOffset.setValue		(0, dontSendNotification);
-    vertOffset.setColour	(Colour(168, 19, 116));
-
-    phaseOffset.addListener	(this);
-    phaseOffset.setRange	(0, 1, 0.025);
-    phaseOffset.setValue	(0, dontSendNotification);
-    phaseOffset.setColour	(Colour(77, 143, 229));
-
-    samplingInterval = (1.f - 2 * getRealConstant(GuideCurvePadding)) / float(tableSize - 1);
-
-    noiseArray = constMemory.place(tableSize);
-    GuideCurveTableDsp::initializeNoise(noiseArray);
-    phaseMoveBuffer = constMemory.place(tableSize);
-
-    createNameImage("Guide Curves");
-    dynMemory.resize(tableSize * 4);
-    guideTables.emplace_back(this, 0, 0, 0, 0, 0);
-    setGuideBuffers();
-
-    localRasterizer.cleanUp();
     setMeshAndUpdate(meshLib->getEffectiveMesh(LayerGroups::GroupGuideCurve));
 
-    meshSelector = std::make_unique<MeshSelector<Mesh>>(repo, this, "guide-curves", "mesh", true, false, true);
+    selectionClient = std::make_unique<GuideMeshSelectionClient>(*this, *repo);
+    meshSelector = std::make_unique<MeshSelector<Mesh>>(repo, selectionClient.get(), "guide-curves", "mesh", true, false, true);
 
     panelControls = std::make_unique<PanelControls>(repo, this, this, this, "Guide Curve");
     panelControls->addLayerItems(this, false, true);
@@ -95,70 +86,40 @@ void GuideCurvePanel::init() {
     panelControls->addMeshSelector(meshSelector.get());
 }
 
-int GuideCurvePanel::getNumGuides() {
-    return meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).size();
-}
 
 void GuideCurvePanel::updateDspSync() {
     rasterizeTable();
 }
 
+VertexTransformReplay GuideCurvePanel::captureTransformReplay() {
+    auto& library = getObj(MeshLibrary);
+    auto& graphics = getObj(GuideCurveGraphicSource);
+    juce::WeakReference<GuideCurvePanel> alive(this);
+    const auto target = library.currentLayerTarget(LayerGroups::GroupGuideCurve);
+    auto* expected = library.getCurrentMesh(LayerGroups::GroupGuideCurve);
+    return {
+        [&library, alive, target, expected] {
+            return alive != nullptr && library.isLayerTarget(target)
+                    && library.getMesh(target.group, target.layer) == expected;
+        },
+        [&graphics, target, expected] { graphics.prepareEditedTable(target, expected); }
+    };
+}
+
 void GuideCurvePanel::rasterizeAllTables() {
-    ensureGuideTableCount();
-
-    enterClientLock();
-
-    MeshLibrary::LayerGroup& guideCurveGroup = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve);
-
-    for(int i = 0; i < guideCurveGroup.size(); ++i) {
-        Mesh* mesh = guideCurveGroup.layers[i].mesh;
-
-        localRasterizer.cleanUp();
-        localRasterizer.setMesh(mesh);
-        localRasterizer.performUpdate(Update);
-        localRasterizer.sampler().sampleWithInterval(
-                guideTables[i].table,
-                samplingInterval,
-                (float) getRealConstant(GuideCurvePadding));
-
-        guideTables[i].table.add(-0.5f);
-    }
-
-    localRasterizer.cleanUp();
-    localRasterizer.setMesh(guideCurveGroup.getCurrentMesh());
-    localRasterizer.performUpdate(Update);
-
-    exitClientLock();
+    ScopedLambda lock([this] { enterClientLock(); }, [this] { exitClientLock(); });
+    getObj(GuideCurveGraphicSource).prepareAllTables();
+    repaint();
 }
 
 void GuideCurvePanel::rasterizeTable() {
-    ScopedLock sl(renderLock);
-
-    int currentLayer = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).current;
-
-    if (! isPositiveAndBelow(currentLayer, (int) guideTables.size())) {
-        return;
-    }
-
-    GuideCurveProps& props = guideTables[currentLayer];
-
-    localRasterizer.performUpdate(Update);
-    if (localRasterizer.canRasterizeWaveform()) {
-        localRasterizer.sampler().sampleWithInterval(
-                props.table,
-                samplingInterval,
-                (float) getRealConstant(GuideCurvePadding));
-
-        props.table.add(-0.5f);
-    } else {
-        props.table.set(0.5f);
-    }
+    ScopedLambda lock([this] { enterClientLock(); }, [this] { exitClientLock(); });
+    getObj(GuideCurveGraphicSource).prepareSelectedTable();
 }
 
-void GuideCurvePanel::preDraw()
-{
+void GuideCurvePanel::preDraw() {
     int currentLayer = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).current;
-    GuideCurveProps& props = guideTables[currentLayer];
+    const auto props = getObj(GuideCurveRuntime).parameters(currentLayer);
     CurvePanelDrawing::Canvas canvas {
         *gfx,
         getWidth(),
@@ -169,7 +130,7 @@ void GuideCurvePanel::preDraw()
     CurvePanelDrawing::drawGuideBackground(canvas, {
         (float) getRealConstant(GuideCurvePadding),
         props.noiseLevel,
-        props.vertOffsetLevel,
+        props.verticalOffsetLevel,
         props.phaseOffsetLevel
     });
 }
@@ -179,120 +140,106 @@ bool GuideCurvePanel::isEffectEnabled() const {
 }
 
 void GuideCurvePanel::buttonClicked(Button* button) {
-    if(button == &panelControls->addRemover.add ||
-       button == &panelControls->addRemover.remove)
+    if (button != &panelControls->addRemover.add && button != &panelControls->addRemover.remove) {
+        return;
+    }
+    juce::WeakReference<GuideCurvePanel> alive(this);
+    auto& library = *meshLib;
+    const auto result = changeMembership(button == &panelControls->addRemover.add);
+    if (alive == nullptr || !result || result.previous.generation != library.getLoadGeneration()) {
+        return;
+    }
+    getObj(VertexPropertiesPanel).updateComboBoxes();
+    if (alive != nullptr && library.isCurrentLayerTarget(result.current)) {
+        panelControls->layerSelector->refresh(result.kind != GuideLayerMembership::Kind::Append && result.previous.layer == 0);
+        if (alive != nullptr) {
+            alive->repaint();
+        }
+    }
+    if (alive != nullptr && result.previous.generation == library.getLoadGeneration() && result.globalRefresh) {
+        getObj(Updater).update(UpdateSources::SourceWaveform3D);
+    }
+}
+
+GuideLayerMembership::Result GuideCurvePanel::changeMembership(bool adding) {
+    juce::WeakReference<GuideCurvePanel> alive(this);
+    auto& library = *meshLib;
+    auto& watcher = getObj(EditWatcher);
+    const auto context = library.currentLayerTarget(layerType);
+    GuideLayerMembership owner(*repo, getObj(GuideCurveGraphicSource));
+    GuideLayerMembership::Result result;
+    bool gated {};
+    auto& runtime = getObj(GuideCurveRuntime);
+    auto& render = renderLock;
+    const auto releaseGate = [&] {
+        if (gated) {
+            runtime.endAccess();
+            render.exit();
+            gated = false;
+        }
+    };
+    const auto prepared = [&](const GuideLayerMembership::Result&) { releaseGate(); };
     {
-        bool forceUpdate = false;
-        bool globalUpdate = false;
-
-        {
-            ScopedLock lock(getObj(SynthAudioSource).getLock());
-
-            if(button == &panelControls->addRemover.add) {
-                addNewLayer(false);
-            } else if (button == &panelControls->addRemover.remove) {
-                int index = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).current;
-
-                {
-                    ScopedLock lock(getObj(SynthAudioSource).getLock());
-                    if(index > 0)
-                        guideTables.erase(guideTables.begin() + index);
-
-                    setGuideBuffers();
-
-                    meshLib->removeLayerKeepingOne(LayerGroups::GroupGuideCurve, index);
-                    globalUpdate |= meshLib->layerRemoved(LayerGroups::GroupGuideCurve, index) || index == 0;
-                    meshLib->layerChanged(LayerGroups::GroupGuideCurve, index);
-                }
-
-                repaint();
-                forceUpdate = index == 0;
+        ScopedLambda balance([] {}, releaseGate);
+        const auto accepted = [alive, &watcher, &gated, &runtime, &render, &releaseGate, &owner](
+                GuideLayerMembership::Kind kind, const auto& target) {
+            if (alive == nullptr) {
+                return false;
             }
-
-            rasterizeAllTables();
-        }
-
-        getObj(VertexPropertiesPanel).updateComboBoxes();
-        panelControls->layerSelector->refresh(forceUpdate);
-
-        if(globalUpdate) {
-            getObj(Updater).update(UpdateSources::SourceWaveform3D);
-        }
+            if (kind != GuideLayerMembership::Kind::Append) {
+                render.enter();
+                runtime.beginAccess();
+                gated = true;
+                alive->clearSelectedAndCurrent(releaseGate);
+            }
+            if (alive == nullptr || !owner.canMutate(target)) {
+                return false;
+            }
+            render.enter();
+            runtime.beginAccess();
+            gated = true;
+            watcher.setHaveEditedWithoutUndo(true);
+            return alive != nullptr;
+        };
+        result = adding ? owner.add(context, accepted, prepared) : owner.remove(context, accepted, prepared);
     }
-}
-
-void GuideCurvePanel::addNewLayer(bool update) {
-    meshLib->addLayer(LayerGroups::GroupGuideCurve);
-    MeshDefaults::initialiseIfNeeded(repo, LayerGroups::GroupGuideCurve,
-                                     meshLib->getLayer(LayerGroups::GroupGuideCurve,
-                                                       meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).size() - 1).mesh);
-
-    // incremented by the above
-    int currentLayer = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).current;
-
-    {
-        enterClientLock();
-        guideTables.emplace_back(this, currentLayer, 0, 0, 0, stableGuideSeed(currentLayer));
-        exitClientLock();
-    }
-
-    setGuideBuffers();
-
-    if (update) {
-        rasterizeAllTables();
-        getObj(VertexPropertiesPanel).updateComboBoxes();
-        panelControls->layerSelector->refresh();
-
-        layerChanged();
-    }
-}
-
-void GuideCurvePanel::panelResized() {
-    Panel::panelResized();
-
-//	Rectangle<int> bounds = comp->getLocalBounds();
-//	nameTexA->rect = bounds.removeFromRight(nameImage.getWidth()).removeFromTop(nameImage.getHeight()).toFloat();
-
-
-//	controls.resized();
+    return result;
 }
 
 void GuideCurvePanel::sliderDragEnded(Slider* slider) {
     // this usually gets updated in updateDspSync, via postUpdateMessage,
     // but when we're no updating in realtime there are none of these calls
-    if (!getSetting(UpdateGfxRealtime)) {
+    if (!getSetting(UpdateGfxRealtime) && getObj(GuideCurveLevelState).isCurrentTarget(levelTarget)) {
         rasterizeTable();
     }
-
+    levelGestureActive = false;
+    levelTarget = {};
     triggerRestoreUpdate();
 }
 
 void GuideCurvePanel::sliderDragStarted(Slider* slider) {
+    levelGestureActive = true;
+    levelTarget = getObj(GuideCurveLevelState).snapshot().target;
     if (getSetting(UpdateGfxRealtime)) {
         triggerReduceUpdate();
     }
 }
 
 void GuideCurvePanel::sliderValueChanged(Slider* slider) {
-    progressMark
-
-    int currentLayer = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).current;
-
-    if (! isPositiveAndBelow(currentLayer, (int) guideTables.size())) {
+    auto& owner = getObj(GuideCurveLevelState);
+    const auto target = levelGestureActive ? levelTarget : owner.snapshot().target;
+    const auto parameter = slider == &noise ? GuideCurveLevelState::Parameter::Noise
+            : slider == &vertOffset ? GuideCurveLevelState::Parameter::VerticalOffset
+                                    : GuideCurveLevelState::Parameter::PhaseOffset;
+    const auto result = owner.setParameter(target, parameter, slider->getValue());
+    if (!result.accepted) {
+        updateKnobsImplicit();
         return;
     }
-
-    GuideCurveProps& props = guideTables[currentLayer];
-
-    if (slider == &noise) {
-        props.noiseLevel = powf(noise.getValue(), 2);
-    } else if (slider == &vertOffset) {
-        props.vertOffsetLevel = powf(vertOffset.getValue(), 2);
-    } else if (slider == &phaseOffset) {
-        props.phaseOffsetLevel = powf(phaseOffset.getValue(), 2);
+    if (result.targetChanged) {
+        getObj(EditWatcher).setHaveEditedWithoutUndo(true);
     }
-
-    if (getSetting(UpdateGfxRealtime)) {
+    if (result.targetChanged && getSetting(UpdateGfxRealtime)) {
         postUpdateMessage();
     }
 }
@@ -300,8 +247,7 @@ void GuideCurvePanel::sliderValueChanged(Slider* slider) {
 void GuideCurvePanel::layerChanged() {
     progressMark
 
-    localRasterizer.cleanUp();
-    localRasterizer.setMesh(meshLib->getCurrentMesh(layerType));
+    getObj(GuideCurveGraphicSource).bindSelected();
     clearSelectedAndCurrent();
 
     meshLib->layerChanged(LayerGroups::GroupGuideCurve, -1);
@@ -313,82 +259,72 @@ void GuideCurvePanel::layerChanged() {
 }
 
 void GuideCurvePanel::updateKnobsImplicit() {
-    int currentLayer = meshLib->getLayerGroup(layerType).current;
-
-    if(! isPositiveAndBelow(currentLayer, (int) guideTables.size())) {
+    const auto snapshot = getObj(GuideCurveLevelState).snapshot();
+    if (!snapshot.valid()) {
         return;
     }
-
-    GuideCurveProps& props = guideTables[currentLayer];
-    float noiseValue = sqrtf(props.noiseLevel);
-    noise.setValue(noiseValue, dontSendNotification);
-
-    float offsetValue = sqrtf(props.vertOffsetLevel);
-    vertOffset.setValue(offsetValue, dontSendNotification);
-
-    float phaseValue = sqrtf(props.phaseOffsetLevel);
-    phaseOffset.setValue(phaseValue, dontSendNotification);
+    noise.setValue(snapshot.values[0], dontSendNotification);
+    vertOffset.setValue(snapshot.values[1], dontSendNotification);
+    phaseOffset.setValue(snapshot.values[2], dontSendNotification);
 }
 
-void GuideCurvePanel::setCurrentMesh(Mesh* mesh) {
-    meshLib->setCurrentMesh(layerType, mesh);
-
-    clearSelectedAndCurrent();
-    rasterizeTable();
-
-    triggerRefreshUpdate();
+void GuideCurvePanel::prepareForPopup() {
+    selectionClient->prepareForPopup();
 }
 
 void GuideCurvePanel::previewMesh(Mesh* mesh) {
-    meshLib->beginPreviewMesh(layerType, mesh);
+    selectionClient->previewMesh(mesh);
 }
 
-void GuideCurvePanel::previewMeshEnded(Mesh* oldMesh) {
-    ignoreUnused(oldMesh);
-    meshLib->endPreviewMesh(layerType);
+void GuideCurvePanel::previewMeshEnded(Mesh* original) {
+    selectionClient->previewMeshEnded(original);
+}
+
+void GuideCurvePanel::retirePreview() {
+    if (selectionClient != nullptr) {
+        selectionClient->retirePreview();
+    }
 }
 
 void GuideCurvePanel::effectiveMeshChanged(int layerGroup, Mesh* mesh) {
-    if (layerGroup != layerType) {
+    if (layerGroup != layerType || mesh != meshLib->getEffectiveMesh(layerGroup)) {
         return;
     }
 
-    ensureGuideTableCount();
-
-    ScopedLock sl(renderLock);
+    ScopedLambda lock([this] { enterClientLock(); }, [this] { exitClientLock(); });
     setMeshAndUpdate(mesh);
 }
 
-void GuideCurvePanel::layerGroupAdded(int layerGroup) {
-    if (layerGroup != layerType) {
-        return;
-    }
-
-    if (ensureGuideTableCount()) {
-        rasterizeAllTables();
+void GuideCurvePanel::effectiveMeshChanged(int layerGroup, Mesh* mesh, MeshLibrary::ChangeCause cause) {
+    if (cause != MeshLibrary::ChangeCause::PreparedMembership && cause != MeshLibrary::ChangeCause::PreparedContent
+            && cause != MeshLibrary::ChangeCause::Preview) {
+        effectiveMeshChanged(layerGroup, mesh);
     }
 }
 
-void GuideCurvePanel::setMeshAndUpdate(Mesh* mesh) {
-    if (mesh == nullptr) {
-        localRasterizer.cleanUp();
-        localRasterizer.setMesh(nullptr);
-        repaint();
-        return;
-    }
+void GuideCurvePanel::documentAboutToLoad() {
+    retirePreview();
+}
 
-    localRasterizer.cleanUp();
-    localRasterizer.setMesh(mesh);
-    localRasterizer.performUpdate(Update);
+void GuideCurvePanel::documentHasLoaded() {
+    reset();
+    updateKnobsImplicit();
+    setMeshAndUpdate(meshLib->getEffectiveMesh(layerType));
+}
+
+void GuideCurvePanel::setMeshAndUpdate(Mesh* mesh) {
+    getObj(GuideCurveGraphicSource).bindAndUpdate(mesh);
     repaint();
 }
 
 void GuideCurvePanel::enterClientLock() {
     getObj(SynthAudioSource).getLock().enter();
     renderLock.enter();
+    getObj(GuideCurveRuntime).beginAccess();
 }
 
 void GuideCurvePanel::exitClientLock() {
+    getObj(GuideCurveRuntime).endAccess();
     renderLock.exit();
     getObj(SynthAudioSource).getLock().exit();
 }
@@ -397,198 +333,11 @@ Mesh* GuideCurvePanel::getCurrentMesh() {
     return meshLib->getEffectiveMesh(layerType);
 }
 
-bool GuideCurvePanel::setGuideBuffers() {
-    ScopedLambda locker(
-        [this]{enterClientLock();},
-        [this]{exitClientLock();});
-
-    bool changed = dynMemory.ensureSize(guideTables.size() * tableSize);
-
-    for (auto& guideTable : guideTables) {
-        guideTable.table = dynMemory.place(tableSize);
-    }
-
-    return changed;
-}
-
-bool GuideCurvePanel::ensureGuideTableCount() {
-    int numMeshes = meshLib->getLayerGroup(layerType).size();
-    bool changed = false;
-
-    while ((int) guideTables.size() < numMeshes) {
-        int index = (int) guideTables.size();
-        guideTables.emplace_back(this, index, 0, 0, 0, stableGuideSeed(index));
-        changed = true;
-    }
-
-    if (changed) {
-        setGuideBuffers();
-    }
-
-    return changed;
-}
-
-bool GuideCurvePanel::readXML(const XmlElement* element) {
-    XmlElement* guideCurveElem = element->getChildByName("GuideCurveProps");
-
-    if (guideCurveElem == nullptr) {
-        guideCurveElem = element->getChildByName("DeformerProps");
-    }
-
-    guideTables.clear();
-    int index = 0;
-
-    int numMeshes = meshLib->getLayerGroup(layerType).size();
-
-    if (guideCurveElem != nullptr) {
-        for(auto propsElem : guideCurveElem->getChildWithTagNameIterator("Properties")) {
-            if (guideTables.size() >= numMeshes) {
-                break;
-            }
-
-            float noiseLevel 	= propsElem->getDoubleAttribute ("noiseLevel",  0);
-            float offsetLevel 	= propsElem->getDoubleAttribute ("offsetLevel", 0);
-            float phaseLevel 	= propsElem->getDoubleAttribute ("phaseLevel",  0);
-            int seed			= propsElem->getIntAttribute	("noiseSeed",  -1);
-
-            if(seed == -1) {
-                seed = stableGuideSeed(index);
-            }
-
-            guideTables.emplace_back(this, index++, noiseLevel, offsetLevel, phaseLevel, seed);
-        }
-    }
-
-    while ((int) guideTables.size() < numMeshes) {
-        guideTables.emplace_back(this, index, 0, 0, 0, stableGuideSeed(index));
-        ++index;
-    }
-
-    panelControls->layerSelector->reset();
-
-    updateKnobsImplicit();
-    setGuideBuffers();
-    rasterizeAllTables();
-
-    return true;
-}
-
-int GuideCurvePanel::getTableDensity(int index) {
-    if (! isPositiveAndBelow(index, meshLib->getLayerGroup(layerType).size())) {
-        return 0;
-    }
-
-    MeshLibrary::Layer& layer = meshLib->getLayer(layerType, index);
-
-    if (layer.mesh == nullptr) {
-        return 0;
-    }
-
-    return layer.mesh->getNumVerts();
-}
-
-void GuideCurvePanel::writeXML(XmlElement* element) const
-{
-    auto* guideCurveElem = new XmlElement("GuideCurveProps");
-
-    for (const auto& props: guideTables) {
-        auto* propsElem 	= new XmlElement("Properties");
-        propsElem->setAttribute("noiseLevel", 	props.noiseLevel);
-        propsElem->setAttribute("offsetLevel", 	props.vertOffsetLevel);
-        propsElem->setAttribute("phaseLevel", 	props.phaseOffsetLevel);
-        propsElem->setAttribute("noiseSeed", 	props.seed);
-
-        guideCurveElem->addChildElement(propsElem);
-    }
-
-    element->addChildElement(guideCurveElem);
-}
-
-var GuideCurvePanel::writeJSON() const {
-    auto json = PresetJson::object();
-    Array<var> guides;
-
-    for (const auto& props : guideTables) {
-        auto guide = PresetJson::object();
-        guide->setProperty("noiseLevel", props.noiseLevel);
-        guide->setProperty("offsetLevel", props.vertOffsetLevel);
-        guide->setProperty("phaseLevel", props.phaseOffsetLevel);
-        guide->setProperty("noiseSeed", props.seed);
-        guides.add(PresetJson::toVar(guide));
-    }
-
-    json->setProperty("guides", var(guides));
-
-    return PresetJson::toVar(json);
-}
-
-bool GuideCurvePanel::readJSON(const var& object) {
-    const Array<var>* guides = PresetJson::getArray(PresetJson::property(object, "guides"));
-
-    guideTables.clear();
-    int index = 0;
-    int numMeshes = meshLib->getLayerGroup(layerType).size();
-
-    if (guides != nullptr) {
-        for (const auto& guideValue : *guides) {
-            if (guideTables.size() >= numMeshes) {
-                break;
-            }
-
-            float noiseLevel = PresetJson::doubleProperty(guideValue, "noiseLevel", 0);
-            float offsetLevel = PresetJson::doubleProperty(guideValue, "offsetLevel", 0);
-            float phaseLevel = PresetJson::doubleProperty(guideValue, "phaseLevel", 0);
-            int seed = PresetJson::intProperty(guideValue, "noiseSeed", -1);
-
-            if (seed == -1) {
-                seed = stableGuideSeed(index);
-            }
-
-            guideTables.emplace_back(this, index++, noiseLevel, offsetLevel, phaseLevel, seed);
-        }
-    }
-
-    while ((int) guideTables.size() < numMeshes) {
-        guideTables.emplace_back(this, index, 0, 0, 0, stableGuideSeed(index));
-        ++index;
-    }
-
-    panelControls->layerSelector->reset();
-    updateKnobsImplicit();
-    setGuideBuffers();
-    rasterizeAllTables();
-
-    return true;
-}
-
-void GuideCurvePanel::sampleDownAddNoise(int index,
-                                       Buffer<float> dest,
-                                       const NoiseContext& context) {
-    if (! isPositiveAndBelow(index, (int) guideTables.size())) {
-        dest.zero();
-        return;
-    }
-
-    GuideCurveProps& props = guideTables[index];
-    GuideCurveTableDsp::sampleDownAddNoise(
-            props.table,
-            noiseArray,
-            phaseMoveBuffer,
-            props.parameters(),
-            dest,
-            context);
-}
 
 void GuideCurvePanel::reset() {
     //	panelControls->resetLayerBox();
 
     panelControls->layerSelector->reset();
-}
-
-void GuideCurvePanel::doubleMesh() {
-    auto padding = getRealConstant(GuideCurvePadding);
-    getCurrentMesh()->twin(padding, padding);
-    postUpdateMessage();
 }
 
 juce::Component* GuideCurvePanel::getComponent(int which) {
@@ -618,11 +367,6 @@ void GuideCurvePanel::triggerButton(int id) {
 }
 
 void GuideCurvePanel::showCoordinates() {
-    auto padding = getRealConstant(GuideCurvePadding);
-
-    float invSize = 1.f / float(1.f - 2.f * padding);
-    float xformX  = (state.currentMouse.x - padding) * invSize;
-
-    String message = String(xformX, 2) + ", " + String(state.currentMouse.y, 2);
-    showConsoleMsg(message);
+    showConsoleMsg(GuideCurvePresentation::pointerCoordinates(
+            state.currentMouse.x, state.currentMouse.y, getRealConstant(GuideCurvePadding)));
 }

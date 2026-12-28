@@ -1,0 +1,3 @@
+# Preserve the reviewed SDK patch bytes, including CRLF context.
+# Unified-diff blank context lines intentionally contain one space.
+audio-device-channel-selection-core.patch -text -whitespace

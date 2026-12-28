@@ -1,6 +1,9 @@
 #include <iterator>
 #include <algorithm>
 #include <utility>
+
+#include <UI/Presentation/UndoHistoryPresentation.h>
+
 #include "UndoableActions.h"
 #include "Interactor.h"
 #include "../App/MeshLibrary.h"
@@ -60,62 +63,93 @@ void ResponsiveUndoableAction::handleAsyncUpdate() {
     doPostUpdateCheck();
 }
 
-TransformVertexAction::TransformVertexAction(
-        SingletonRepo* repo
-    ,   int updateCode
-    ,   Vertex* vertex
-    ,   Vertex before
-    ,   Vertex after) :
-            ResponsiveUndoableAction(repo, updateCode)
-        ,   vertex(vertex)
-        ,   before(before)
-        ,   after(after) {
-    description = "Transform Vertex";
-}
-
-void TransformVertexAction::performDelegate() {
-    *vertex = after;
-}
-
-void TransformVertexAction::undoDelegate() {
-    *vertex = before;
-}
-
 TransformVerticesAction::TransformVerticesAction(
         SingletonRepo* repo
     ,   int updateCode
-    ,   vector<Vertex*>* verts
-    ,   const vector<Vertex>& _before
-    ,   const vector<Vertex>& _after) :
-            ResponsiveUndoableAction(repo, updateCode)
-        ,   vertices(verts) {
-    before = _before;
-    after  = _after;
+    ,   Mesh* mesh
+    ,   MeshMembershipTarget target
+    ,   std::vector<Point> points
+    ,   VertexCoordinateChange change
+    ,   VertexTransformReplay replay) :
+            ResponsiveUndoableAction (repo, updateCode)
+        ,   mesh                     (mesh)
+        ,   target                   (std::move(target))
+        ,   points                   (std::move(points))
+        ,   change                   (std::move(change))
+        ,   replay                   (std::move(replay)) {
+    description = UndoHistoryPresentation::transformVertices;
+}
 
-    jassert(before.size() == after.size());
-    jassert(vertices->size() == before.size());
+bool TransformVerticesAction::admitted() const {
+    if (!target.resolve || target.resolve() != mesh || !replay.admitted()
+            || points.size() != change.pointCount()) {
+        return false;
+    }
+    const auto& vertices = mesh->getVerts();
+    for (std::size_t index = 0; index < points.size(); ++index) {
+        const auto& point = points[index];
+        if (point.ordinal >= vertices.size() || vertices[point.ordinal] != point.expected
+                || point.expected != change.entries()[index].vertex) {
+            return false;
+        }
+    }
+    return true;
+}
 
-    description = "Transform Vertices";
+bool TransformVerticesAction::write(VertexValueBatch::Direction direction) {
+    return admitted() && change.apply(direction);
+}
+
+bool TransformVerticesAction::perform() {
+    if (haveUndone) {
+        return replayChange(VertexValueBatch::Direction::Forward);
+    }
+    VertexValueBatch packet;
+    if (!admitted() || !change.preparePacket(VertexValueBatch::Direction::Inverse, packet)) {
+        return false;
+    }
+    performExtra();
+    return true;
+}
+
+bool TransformVerticesAction::undo() {
+    haveUndone = true;
+    return replayChange(VertexValueBatch::Direction::Inverse);
+}
+
+bool TransformVerticesAction::replayChange(VertexValueBatch::Direction direction) {
+    if (!admitted()) {
+        if (direction == VertexValueBatch::Direction::Inverse) {
+            undoExtra();
+        } else {
+            performExtra();
+        }
+        return true;
+    }
+    if (!change.apply(direction)) {
+        return false;
+    }
+    const auto prepare = replay.prepare;
+    juce::WeakReference<TransformVerticesAction> alive(this);
+    if (prepare) {
+        prepare();
+    }
+    if (alive != nullptr) {
+        if (direction == VertexValueBatch::Direction::Inverse) {
+            alive->undoExtra();
+        } else {
+            alive->performExtra();
+        }
+    }
+    return true;
 }
 
 void TransformVerticesAction::performDelegate() {
-    if (vertices->size() != after.size()) {
-        return;
-    }
-
-    for (int i = 0; i < vertices->size(); ++i) {
-        *(*vertices)[i] = after[i];
-    }
+    write(VertexValueBatch::Direction::Forward);
 }
 
 void TransformVerticesAction::undoDelegate() {
-    if (vertices->size() != before.size()) {
-        return;
-    }
-
-    for (int i = 0; i < vertices->size(); ++i) {
-        *(*vertices)[i] = before[i];
-    }
+    write(VertexValueBatch::Direction::Inverse);
 }
 
 UpdateVertexVectorAction::UpdateVertexVectorAction(
@@ -137,17 +171,7 @@ UpdateVertexVectorAction::UpdateVertexVectorAction(
 
     action = afterSize < beforeSize ? Deletion : Addition;
 
-    int selectedSize = itr->getSelected().size();
-    int numberDescribed = difference > 0 ? difference
-            : difference < 0 ? -difference
-            : selectedSize;
-
-    String vertexStr = numberDescribed == 1 ? " vertex" : " vertices";
-    String actionDesc = difference > 0 ? "Add "
-            : difference < 0 ? "Remove "
-            : "Transform ";
-
-    description = actionDesc + String(numberDescribed) + vertexStr;
+    description = UndoHistoryPresentation::vertexChange(difference, itr->getSelected().size());
 }
 
 void UpdateVertexVectorAction::doPreUpdateCheck() {
@@ -175,14 +199,14 @@ UpdateCubeVectorAction::UpdateCubeVectorAction(
     ,   vector<VertCube*>* _elements
     ,   const vector<VertCube*>& _before
     ,   const vector<VertCube*>& _after
-    ,   bool                        _shouldClearLines) :
+    ,   bool _shouldClearLines) :
             ResponsiveUndoableAction(itr->getSingletonRepo(), itr->getUpdateSource())
+        ,   shouldClearLines(_shouldClearLines)
         ,   itr             (itr)
         ,   elements        (_elements)
         ,   before          (_before)
-        ,   after           (_after)
-        ,   shouldClearLines(_shouldClearLines) {
-    description = String("Line ") + (before.size() < after.size() ? "addition" : "deletion");
+        ,   after           (_after) {
+    description = UndoHistoryPresentation::cubeChange(before.size(), after.size());
 }
 
 void UpdateCubeVectorAction::performDelegate() {
@@ -215,7 +239,7 @@ SliderValueChangedAction::SliderValueChangedAction(
     before = startingValue;
     after = slider->getValue();
 
-    description = "Slider adjustment";
+    description = UndoHistoryPresentation::sliderAdjustment;
 }
 
 void SliderValueChangedAction::performDelegate() {
@@ -235,58 +259,22 @@ GuideCurveAssignment::GuideCurveAssignment(
     ,   int thisMapping
     ,   int channel) :
             ResponsiveUndoableAction(repo, updateSource)
-        ,   affectedLines   (selectedLines)
-        ,   previousMappings(std::move(previousMappings))
         ,   currentMapping  (thisMapping)
         ,   channel         (channel)
         ,   mesh            (mesh) {
-    description = "Guide curve assignment";
+    jassert(selectedLines.size() == previousMappings.size());
+    for (std::size_t index = 0; index < selectedLines.size(); ++index) {
+        mappings.push_back({ selectedLines[index], previousMappings[index] });
+    }
+    description = UndoHistoryPresentation::guideCurveAssignment;
 }
 
 void GuideCurveAssignment::performDelegate() {
-    auto start  = mesh->getCubes().begin();
-    auto end    = mesh->getCubes().end();
-
-    for(auto line : affectedLines) {
-
-        // check if line is still good
-        if (line != nullptr && std::find(start, end, line) != end) {
-            line->guideCurveAt(channel) = (char) currentMapping;
-
-            // component curve assignment changes the sharpness / guide-curve gain
-            if (channel == Vertex::Time) {
-                bool doAdjustment = true;
-                for (auto& lineVert : line->lineVerts) {
-                    float& curve = lineVert->values[Vertex::Curve];
-
-                    if (curve > 0.01f) {
-                        doAdjustment = false;
-                    }
-                }
-
-                if (doAdjustment) {
-                    for (auto& lineVert : line->lineVerts) {
-                        lineVert->setMaxSharpness();
-                    }
-                }
-            }
-        }
-    }
+    VertexGuideEditing::assign(*mesh, mappings, currentMapping, channel);
 }
 
 void GuideCurveAssignment::undoDelegate() {
-    jassert(affectedLines.size() == previousMappings.size());
-
-    auto start  = mesh->getCubes().begin();
-    auto end    = mesh->getCubes().end();
-
-    for (int i = 0; i < affectedLines.size(); ++i) {
-        VertCube* cube = affectedLines[i];
-
-        if (cube != nullptr && std::find(start, end, cube) != end) {
-            cube->guideCurveAt(channel) = previousMappings[i];
-        }
-    }
+    VertexGuideEditing::restoreMappings(*mesh, mappings, channel);
 }
 
 void GuideCurveAssignment::doPostUpdateCheck() {

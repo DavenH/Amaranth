@@ -1,9 +1,12 @@
+#include <array>
+
 #include <App/MemoryPool.h>
 #include <catch2/catch_test_macros.hpp>
 #include "JuceHeader.h"
 using namespace juce;
 #include "../src/Algo/ConvReverb.h"
 #include "../src/Array/ScopedAlloc.h"
+#include "../src/Array/VecOps.h"
 #include "../src/Audio/CycleDsp/ReverbKernel.h"
 
 class TestConvReverb {
@@ -324,4 +327,75 @@ TEST_CASE("Cycle reverb high pass attenuates low bins independently of damping",
     REQUIRE(lowestRetention < 0.5f);
     REQUIRE(lowRetention < 0.9f);
     REQUIRE(highRetention > 0.9f);
+}
+
+TEST_CASE("ConvReverb preserves short-kernel neck partitions across converted device blocks",
+          "[ConvReverb][internal-rate-capacity][partition-bound]") {
+    constexpr int inputSize = 6144;
+    constexpr int kernelSize = 4096;
+    constexpr int blockCapacity = 2823;
+    constexpr int outputSize = inputSize + kernelSize - 1;
+    constexpr std::array<int, 5> chunks { 2822, 2823, 17, 1, 511 };
+    ScopedAlloc<float> memory(inputSize + kernelSize + blockCapacity + 4 * outputSize);
+    Buffer<float> input = memory.place(inputSize);
+    Buffer<float> kernel = memory.place(kernelSize);
+    Buffer<float> block = memory.place(blockCapacity);
+    Buffer<float> output = memory.place(outputSize);
+    Buffer<float> reference = memory.place(outputSize);
+    Buffer<float> error = memory.place(outputSize);
+    Buffer<float> mature = memory.place(outputSize);
+    TestConvReverb::generateTestSignal(input);
+    CycleDsp::ReverbKernelConfiguration configuration;
+    configuration.roomSize = 0.f;
+    configuration.damping = 0.f;
+    CycleDsp::buildReverbKernel(configuration, kernel);
+    REQUIRE_FALSE(kernel.isProbablyEmpty());
+    VecOps::conv(input, kernel, reference);
+
+    ConvReverb reverb;
+    reverb.init(4096, 65536, kernel);
+    REQUIRE(reverb.headBlockSize > 0);
+    REQUIRE(reverb.tailBlockSize > 1);
+    const int neckBlock = reverb.tailBlockSize / 2;
+    // Fail before an unsafe old scheduler can overwrite neckInput.
+    REQUIRE(reverb.headBlockSize <= neckBlock);
+    REQUIRE(neckBlock % reverb.headBlockSize == 0);
+
+    BlockConvolver direct;
+    direct.init(1024, kernel);
+    int processed = 0;
+    int chunk = 0;
+    while (processed < outputSize) {
+        const int count = jmin(chunks[std::size_t(chunk) % chunks.size()], outputSize - processed);
+        Buffer<float> current = block.withSize(count);
+        current.zero();
+        const int available = jmin(count, jmax(0, inputSize - processed));
+        if (available > 0) {
+            input.section(processed, available).copyTo(current.withSize(available));
+        }
+        reverb.process(current, output.section(processed, count));
+        direct.process(current, mature.section(processed, count));
+        processed += count;
+        ++chunk;
+    }
+    output.copyTo(error);
+    error.sub(reference).abs();
+    const float maximumError = error.max();
+    const float referenceNorm = reference.normL2();
+    const float idealL2Error = output.normDiffL2(reference);
+    const float matureL2Error = output.normDiffL2(mature);
+    output.copyTo(error);
+    error.sub(mature).abs();
+    const float matureMaximumError = error.max();
+    INFO("ideal L2 error: " << idealL2Error);
+    INFO("mature BlockConvolver L2 error: " << matureL2Error);
+    INFO("mature BlockConvolver maximum error: " << matureMaximumError);
+    INFO("mature BlockConvolver ideal L2 error: " << mature.normDiffL2(reference));
+    INFO("maximum sample error: " << maximumError);
+    REQUIRE(referenceNorm > 0.f);
+    REQUIRE(maximumError <= 0.0005f);
+    // The unchanged backend has a separately tracked ideal-convolution error.
+    // Guard this scheduler against its mature single-stage implementation.
+    REQUIRE(matureMaximumError <= 0.00001f);
+    REQUIRE(matureL2Error <= 0.00001f * mature.normL2());
 }

@@ -59,6 +59,11 @@ Each session file should include:
 - Distinguish stable policy from temporary debugging concessions
 - Prefer imperative guidance for future agents
 - Mention files or subsystems only when they matter to the rule
+- Keep implementation status, test totals and commit chronology out of playbooks;
+  store one replaceable checkpoint in the active TDD and link detailed evidence
+- On resume, read relevant durable decisions and the active plan, not cold evidence
+  archives or superseded checkpoints by default
+- Do not let repeated checkpoint summaries obscure the user's current deliverable
 
 ## Preferred Content Types
 

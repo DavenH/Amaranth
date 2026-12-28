@@ -155,6 +155,7 @@ namespace Rasterization {
             RenderResult& display,
             RenderResult& loop,
             VertCube::ReductionData& reduction) {
+        const GuideCurveProvider::ScopedAccess access(guideCurveProvider);
         EnvelopeMaterializationResult result;
         display.clear();
         loop.clear();

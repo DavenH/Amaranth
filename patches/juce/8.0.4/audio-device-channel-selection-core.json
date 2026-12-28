@@ -1,0 +1,46 @@
+{
+  "sdkHead": "51d11a2be6d5c97ccf12b4e5e827006e19f0555a",
+  "sdkTag": "8.0.4",
+  "patch": "audio-device-channel-selection-core.patch",
+  "patchSha256": "712ae549d57f7a12652d68bdc6f50803dcfc0dc5b775d49c83ce17a724294ac3",
+  "apiVersion": 1,
+  "files": {
+    "modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp": {
+      "beforeSha256": "ff2f044029d4a0327e47fb88e3c9fb6c91869634460432174ca5244fcd2b9760",
+      "afterSha256": "1d0c2d5699e86b570d068cef9dac702806e44cbc1742d6f543a88c0e24a9def8",
+      "beforeLines": 1266,
+      "afterLines": 1173,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_audio_devices/juce_audio_devices.h": {
+      "beforeSha256": "3fff67b5d2c200d793ba1a0c3682016c61d7288efdb9d43a11d98981c997a611",
+      "afterSha256": "efc847ea8452385125c3598e3174cf5b87932542f0f425fe64c41e2d17a14a0c",
+      "beforeLines": 201,
+      "afterLines": 202,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_audio_devices/juce_audio_devices.cpp": {
+      "beforeSha256": "9f3486b6dcc0a919028812b1f35c1b2334fa6369a33a97ee5885635a19d6e6ea",
+      "afterSha256": "677f10fb9482cae7a56e000cfd97c9016c6bebc1918359cc6895c3b1bade398a",
+      "beforeLines": 279,
+      "afterLines": 280,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_audio_devices/audio_io/juce_AudioDeviceChannelSelection.h": {
+      "beforeSha256": null,
+      "afterSha256": "62a28cdaca8c72a5384cc8d79984c14e316dbd2e18271f89fd7bb67f7a87fb85",
+      "beforeLines": 0,
+      "afterLines": 63,
+      "lineEnding": "CRLF"
+    },
+    "modules/juce_audio_devices/audio_io/juce_AudioDeviceChannelSelection.cpp": {
+      "beforeSha256": null,
+      "afterSha256": "9555568d66efa5174b83d8872261653c5e1f1ed14c1b708d124c5f989ed00b8c",
+      "beforeLines": 0,
+      "afterLines": 128,
+      "lineEnding": "CRLF"
+    }
+  },
+  "status": "ARTIFACT_ONLY_UNAPPLIED_UNCOMPILED_UNRUN",
+  "ownership": "JUCE audio_devices pure core; original audio_utils selector delegates; no generated project files"
+}

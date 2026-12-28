@@ -155,7 +155,6 @@ private:
 	bool pendingSettings;
 
 	int pendingPresetIndex;
-	int currPresetFiltIndex;
 
 	float spinAngle;
 

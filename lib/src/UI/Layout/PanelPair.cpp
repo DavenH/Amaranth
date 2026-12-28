@@ -1,4 +1,5 @@
-#include "PanelPair.h" 
+#include "PanelPair.h"
+#include "PanelSplitGeometry.h"
 #include "../../App/SingletonRepo.h"
 
 PanelPair::PanelPair(SingletonRepo* repo, Bounded* a, Bounded* b,
@@ -40,63 +41,20 @@ void PanelPair::setBounds(int x, int y, int width, int height) {
     this->width = width;
     this->height = height;
 
-    if (sideBySide) {
-        int firstWidth, secondWidth;
+    const PanelSplitGeometry::Constraints constraints {
+        sideBySide ? minWidthOne : minHeightOne,
+        sideBySide ? maxWidthOne : maxHeightOne,
+        sideBySide ? minWidthTwo : minHeightTwo,
+        sideBySide ? maxWidthTwo : maxHeightTwo
+    };
+    const auto layout = PanelSplitGeometry::splitBounds(
+            { x, y, width, height }, sideBySide, portion, border, constraints);
 
-        firstWidth = roundToInt((width - border) * portion);
-        secondWidth = roundToInt((width - border) * (1 - portion));
+    one->setBounds(layout.first.x, layout.first.y, layout.first.width, layout.first.height);
+    two->setBounds(layout.second.x, layout.second.y, layout.second.width, layout.second.height);
 
-        if (minWidthOne > firstWidth) {
-            firstWidth = minWidthOne;
-            secondWidth = (width - border) - firstWidth;
-        } else if (minWidthTwo > secondWidth) {
-            secondWidth = minWidthTwo;
-            firstWidth = (width - border) - secondWidth;
-        }
-
-        if (maxWidthOne < firstWidth) {
-            firstWidth = maxWidthOne;
-            secondWidth = (width - border) - firstWidth;
-        } else if (maxWidthTwo < secondWidth) {
-            secondWidth = maxWidthTwo;
-            firstWidth = (width - border) - secondWidth;
-        }
-
-        one->setBounds(x, y, firstWidth, height);
-        two->setBounds(x + firstWidth + border, y, secondWidth, height);
-
-        if (dragger) {
-            dragger->setBounds(x + firstWidth, y - 2, border + 2, height + 4);
-        }
-
-    } else {
-        int firstHeight, secondHeight;
-
-        firstHeight = roundToInt((height - border) * portion);
-        secondHeight = roundToInt((height - border) * (1 - portion));
-
-        if (minHeightOne > firstHeight) {
-            firstHeight = minHeightOne;
-            secondHeight = (height - border) - firstHeight;
-        } else if (minHeightTwo > secondHeight) {
-            secondHeight = minHeightTwo;
-            firstHeight = (height - border) - secondHeight;
-        }
-
-        if (maxHeightOne < firstHeight) {
-            firstHeight = maxHeightOne;
-            secondHeight = (height - border) - firstHeight;
-        } else if (maxHeightTwo < secondHeight) {
-            secondHeight = maxHeightTwo;
-            firstHeight = (height - border) - secondHeight;
-        }
-
-        one->setBounds(x, y, width, firstHeight);
-        two->setBounds(x, y + firstHeight + border, width, secondHeight);
-
-        if (dragger) {
-            dragger->setBounds(x - 2, y + firstHeight, width + 4, border);
-        }
+    if (dragger) {
+        dragger->setBounds(layout.dragger.x, layout.dragger.y, layout.dragger.width, layout.dragger.height);
     }
 }
 

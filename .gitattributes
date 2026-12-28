@@ -22,6 +22,9 @@ CMakeLists.txt text eol=lf
 *.yaml text eol=lf
 *.sh text eol=lf
 
+# Pinned SDK patches preserve literal upstream whitespace and CRLF bytes.
+patches/juce/**/*.patch -text -whitespace
+
 # Presets and media assets are binary.
 *.cyc binary
 *.png binary

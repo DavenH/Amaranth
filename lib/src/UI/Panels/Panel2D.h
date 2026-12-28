@@ -1,5 +1,6 @@
 #pragma once
 #include "Panel.h"
+#include "../Presentation/DepthLinePresentation.h"
 #include "../../Obj/Color.h"
 
 class OpenGLPanel;
@@ -37,6 +38,8 @@ public:
 protected:
     float curveLineWidth() const;
     void drawVertexHighlight(const Vertex2& point);
+
+    DepthLinePresentation::Builder depthLineBuilder;
 
     bool curveIsBipolar, cyclicLines, haveVertZoom;
 

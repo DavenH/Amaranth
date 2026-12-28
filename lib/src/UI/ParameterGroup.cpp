@@ -1,8 +1,9 @@
 #include "ParameterGroup.h"
 
 #include <Definitions.h>
+#include <UI/Presentation/ParameterUpdatePolicy.h>
 
-#include "../App/Doc/PresetJson.h"
+
 #include "../App/EditWatcher.h"
 #include "../App/Settings.h"
 #include "../App/SingletonRepo.h"
@@ -65,7 +66,8 @@ void ParameterGroup::sliderValueChanged(Slider* slider) {
         + " local=" + String(localUpdate ? 1 : 0));
 
     if(didAnythingSignificant) {
-        if(globalUpdate && getSetting(UpdateGfxRealtime)) {
+        if (ParameterUpdatePolicy::requestsGraphics(ParameterUpdatePolicy::Phase::Live,
+                globalUpdate, getSetting(UpdateGfxRealtime) != 0)) {
             DBG("ParameterGroup::sliderValueChanged triggerRefreshUpdate group=" + getName());
             triggerRefreshUpdate();
         }
@@ -88,7 +90,8 @@ void ParameterGroup::sliderDragStarted(Slider* slider) {
         + " global=" + String(globalUpdate ? 1 : 0)
         + " realtime=" + String(getSetting(UpdateGfxRealtime) ? 1 : 0));
 
-    if(globalUpdate && getSetting(UpdateGfxRealtime)) {
+    if (ParameterUpdatePolicy::requestsGraphics(ParameterUpdatePolicy::Phase::Begin,
+            globalUpdate, getSetting(UpdateGfxRealtime) != 0)) {
         triggerReduceUpdate();
     }
 }
@@ -106,7 +109,7 @@ void ParameterGroup::sliderDragEnded(Slider* slider) {
         + " end=" + String(slider->getValue(), 6)
         + " global=" + String(globalUpdate ? 1 : 0));
 
-    if(globalUpdate) {
+    if (ParameterUpdatePolicy::requestsGraphics(ParameterUpdatePolicy::Phase::Finish, globalUpdate, true)) {
         triggerRestoreUpdate();
     }
 }
@@ -146,13 +149,7 @@ void ParameterGroup::setKnobValue(int knobIndex, double knobValue,
         + " automation=" + String(isAutomation ? 1 : 0));
 
     bool didAnythingSignificant = worker->updateDsp(knobIndex, knobValue, aggregateUpdate);
-    knobUIUpdater.setKnobUpdate(knobIndex, knobValue);
-
-    if(isAutomation) {
-        knobUIUpdater.triggerAsyncUpdate();
-    } else {
-        knobs[knobIndex]->setValue(knobValue, dontSendNotification);
-    }
+    setKnobDisplayValue(knobIndex, knobValue, isAutomation);
 
     bool globalUpdate = worker->shouldTriggerGlobalUpdate(knobs[knobIndex]);
     DBG("ParameterGroup::setKnobValue result"
@@ -167,86 +164,59 @@ void ParameterGroup::setKnobValue(int knobIndex, double knobValue,
     }
 }
 
+void ParameterGroup::setKnobDisplayValue(int knobIndex, double knobValue, bool isAutomation) {
+    jassert(knobIndex < knobs.size());
+    knobUIUpdater.setKnobUpdate(knobIndex, knobValue);
+
+    if (isAutomation) {
+        knobUIUpdater.triggerAsyncUpdate();
+    } else {
+        knobs[knobIndex]->setValue(knobValue, dontSendNotification);
+    }
+}
+
 double ParameterGroup::getKnobValue(int knobIdx) const {
-    return knobUIUpdater.knobValues[knobIdx];
+    return valueSource != nullptr ? valueSource->parameterValue(knobIdx) : knobUIUpdater.knobValues[knobIdx];
 }
 
 bool ParameterGroup::readKnobXML(const XmlElement* effectElem) {
-    XmlElement* knobsElem = effectElem->getChildByName("Knobs");
-
-    if(knobsElem == nullptr) {
-        return false;
-    }
-
-    ScopedBooleanSwitcher sbs(updatingAllSliders);
-
-    for(auto currentKnob : knobsElem->getChildWithTagNameIterator("Knob")) {
-        if(currentKnob == nullptr) {
-            continue;
-        }
-
-        int number = currentKnob->getIntAttribute("number");
-        if(number >= knobs.size()) {
-            continue;
-        }
-
-        double value = currentKnob->getDoubleAttribute("value", knobs[number]->getValue());
-
-        worker->overrideValueOptionally(number, value);
-        setKnobValue(number, value, false);
-    }
-
-    worker->finishedUpdatingAllSliders();
-
-    return true;
+    ScopedBooleanSwitcher restoring(updatingAllSliders);
+    return ParameterValueCodec::readXML(*effectElem, *this);
 }
 
 void ParameterGroup::writeKnobXML(XmlElement* effectElem) const {
-    auto* knobsElem = new XmlElement("Knobs");
-
-    for(int knobIdx = 0; knobIdx < knobs.size(); ++knobIdx) {
-        auto* knob = new XmlElement("Knob");
-
-        knob->setAttribute("value", knobs[knobIdx]->getValue());
-        knob->setAttribute("number", knobIdx);
-        knobsElem->addChildElement(knob);
-    }
-
-    effectElem->addChildElement(knobsElem);
+    ParameterValueCodec::writeXML(*effectElem, *this);
 }
 
 bool ParameterGroup::readKnobJSON(const var& json) {
-    const Array<var>* knobValues = PresetJson::getArray(json);
-
-    if (knobValues == nullptr) {
-        return false;
-    }
-
-    ScopedBooleanSwitcher sbs(updatingAllSliders);
-
-    for (int i = 0; i < jmin(knobs.size(), knobValues->size()); ++i) {
-        const var& value = knobValues->getReference(i);
-        double knobValue = value.isObject()
-                         ? PresetJson::doubleProperty(value, "value", knobs[i]->getValue())
-                         : double(value);
-
-        worker->overrideValueOptionally(i, knobValue);
-        setKnobValue(i, knobValue, false);
-    }
-
-    worker->finishedUpdatingAllSliders();
-
-    return true;
+    ScopedBooleanSwitcher restoring(updatingAllSliders);
+    return ParameterValueCodec::readJSON(json, *this);
 }
 
 var ParameterGroup::writeKnobJSON() const {
-    Array<var> values;
+    return ParameterValueCodec::writeJSON(*this);
+}
 
-    for (int knobIdx = 0; knobIdx < knobs.size(); ++knobIdx) {
-        values.add(knobs[knobIdx]->getValue());
-    }
+void ParameterGroup::setValueSource(const ParameterValueCodec::Values& source) {
+    jassert(source.parameterCount() == knobs.size());
+    valueSource = &source;
+}
 
-    return var(values);
+int ParameterGroup::parameterCount() const {
+    return knobs.size();
+}
+
+double ParameterGroup::parameterValue(int index) const {
+    return valueSource != nullptr ? valueSource->parameterValue(index) : knobs[index]->getValue();
+}
+
+void ParameterGroup::restoreParameter(int index, double value) {
+    worker->overrideValueOptionally(index, value);
+    setKnobValue(index, value, false);
+}
+
+void ParameterGroup::finishedRestoringParameters() {
+    worker->finishedUpdatingAllSliders();
 }
 
 void ParameterGroup::listenToKnobs() {

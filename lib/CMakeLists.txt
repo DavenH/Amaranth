@@ -1,7 +1,19 @@
 # lib/CMakeLists.txt
 project(AmaranthLib VERSION 1.0.0)
 
+option(AMARANTH_ENABLE_MESH_DIAGNOSTICS
+       "Instrument native mesh copies and serialization for diagnostic tests" OFF)
+
 set(JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/JuceLibraryCode")
+
+set(SCALAR_SURFACE_BODY "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Presentation/shaders/scalar_surface_body.glsl")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SCALAR_SURFACE_BODY}")
+file(READ "${SCALAR_SURFACE_BODY}" SCALAR_SURFACE_FRAGMENT_BODY)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Presentation/shaders/ScalarSurfaceShaderSource.h.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/ScalarSurfaceShaderSource.h"
+    @ONLY
+)
 
 file(GLOB_RECURSE LIB_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
@@ -33,8 +45,15 @@ set_source_files_properties(
     COMPILE_OPTIONS "$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-Wno-nontrivial-memcall>"
 )
 
-add_library(${PROJECT_NAME} STATIC ${LIB_SOURCES})
+set(BOOTSTRAP_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/App/SingletonRepo.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/App/SingletonRepoFactory.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Curve/CurveTableLease.cpp"
+)
+list(REMOVE_ITEM LIB_SOURCES ${BOOTSTRAP_SOURCES})
+add_library(${PROJECT_NAME} STATIC ${LIB_SOURCES} ${BOOTSTRAP_SOURCES})
 set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE ON)
+target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -102,7 +121,16 @@ elseif(APPLE)
     list(APPEND COMMON_DEFINITIONS MAC=1)
 endif()
 
-target_compile_definitions(${PROJECT_NAME} PUBLIC ${COMMON_DEFINITIONS})
+# The native application pumps JUCE messages through its public dispatch API.
+# Keep every SDK translation unit and linked consumer on the same JUCE ABI.
+if(AMARANTH_BUILD_CYCLE_QT AND NOT BUILD_TYPE STREQUAL "Plugin")
+    list(APPEND COMMON_DEFINITIONS JUCE_MODAL_LOOPS_PERMITTED=1)
+endif()
+
+target_compile_definitions(${PROJECT_NAME} PUBLIC
+    ${COMMON_DEFINITIONS}
+    AMARANTH_ENABLE_MESH_DIAGNOSTICS=$<BOOL:${AMARANTH_ENABLE_MESH_DIAGNOSTICS}>
+)
 
 if(UNIX AND NOT APPLE)
     target_link_libraries(${PROJECT_NAME} PUBLIC

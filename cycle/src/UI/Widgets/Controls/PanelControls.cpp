@@ -16,6 +16,7 @@
 #include "../../VertexPanels/Envelope2D.h"
 #include "../../Panels/MainPanel.h"
 #include "../../CycleGraphicsUtils.h"
+#include "../../../Audio/OscillatorLayerState.h"
 
 PanelControls::PanelControls(
 		SingletonRepo* 			repo
@@ -45,99 +46,78 @@ PanelControls::PanelControls(
 void PanelControls::paint(Graphics& g) {
     getObj(CycleGraphicsUtils).fillBlackground(this, g);
 
-	auto& mg = getObj(MiscGraphics);
-	g.setFont(*mg.getSilkscreen());
-	g.setColour(Colour::greyLevel(0.64f));
+    auto& mg = getObj(MiscGraphics);
+    g.setFont(*mg.getSilkscreen());
+    g.setColour(Colour::greyLevel(0.64f));
 
     if (haveDomains) {
         mg.drawJustifiedText(g, "domain", domainBounds);
     }
 
     if (drawLabel) {
-		mg.drawJustifiedText(g, "layer", layerLblBounds);
-	}
+        mg.drawJustifiedText(g, "layer", layerLblBounds);
+    }
 
-	Array<Rectangle<int> > rects;
-	Array<IDynamicSizeComponent*>* arrs[] = { &leftItems, &rightItems };
-
-    for (auto& arr : arrs) {
-    	for(auto* c : *arr) {
-            if (c->outline && !c->isCurrentlyCollapsed()) {
-                Rectangle<int> r = c->getBoundsInParentDelegate().translated(0, c->translateUp1 ? -1 : 0);
-				rects.add(r);
-			}
-		}
-	}
-
-    for (auto rect : rects) {
-        Path strokePath;
-        strokePath.addRoundedRectangle(rect.getX(), rect.getY() + 1, rect.getWidth() + 1, rect.getHeight() - 2, 2.f);
-        strokePath.applyTransform(AffineTransform::translation(-0.5f, -0.5f));
-
-        g.setColour(Colour::greyLevel(0.02f));
-        g.strokePath(strokePath, PathStrokeType(1.f));
+    Array<IDynamicSizeComponent*>* arrays[] = { &leftItems, &rightItems };
+    for (auto* items : arrays) {
+        for (auto* item : *items) {
+            if (item->outline && !item->isCurrentlyCollapsed()) {
+                const auto outline = PanelControlsPresentation::outline(item->getBoundsInParentDelegate(), item->translateUp1);
+                Path strokePath;
+                strokePath.addRoundedRectangle(outline.bounds, outline.cornerRadius);
+                g.setColour(outline.ink);
+                g.strokePath(strokePath, PathStrokeType(outline.thickness));
+            }
+        }
     }
 
     if (!icon.isNull()) {
         g.drawImageAt(icon, iconBounds.getX(), iconBounds.getY());
-	}
+    }
 }
 
 void PanelControls::resized() {
-    Rectangle<int> bounds = getLocalBounds().reduced(4, 4);
+    applyFrame(presentationFrame());
+}
 
+PanelControlsPresentation::Frame PanelControls::presentationFrame() const {
+    PanelControlsPresentation::Spec spec;
+    for (auto* item : leftItems) {
+        spec.leftItems.push_back({ item->getExpandedSize(), item->getDynWidth() });
+    }
+    for (auto* item : rightItems) {
+        spec.rightItems.push_back({ item->getExpandedSize(), item->getDynWidth() });
+    }
+    spec.sliderCount = sliders.size();
+    spec.haveDomains = haveDomains;
+    spec.drawLabel = drawLabel;
+    spec.haveMeshSelector = meshSelector != nullptr;
+    return PanelControlsPresentation::frame(getWidth(), getHeight(), spec);
+}
+
+void PanelControls::applyFrame(const PanelControlsPresentation::Frame& frame) {
     if (haveDomains) {
-        domainBounds = bounds.removeFromTop(8);
-		bounds.removeFromTop(2);
-		domainCO->setBounds(bounds.removeFromTop(24).reduced(2, 0).translated(3, 0));
-		bounds.removeFromTop(14);
-	}
-
+        domainBounds = frame.domainLabel;
+        domainCO->setBounds(frame.domainCallout);
+    }
     if (drawLabel) {
-        layerLblBounds = bounds.removeFromTop(11);
-	}
+        layerLblBounds = frame.layerLabel;
+    }
 
-	int leftHeight = 0, rightHeight = 0;
-
-	Rectangle<int> layerBounds 	= bounds;
-	Rectangle<int> leftSide 	= layerBounds.removeFromLeft(24);
-	Rectangle<int> rightSide 	= layerBounds.removeFromRight(24);
-
-    for (auto item : leftItems) {
-        Rectangle<int> r(leftSide.removeFromTop(item->getExpandedSize()));
-
-		if(item->getDynWidth() > 24)
-			r.expand((item->getDynWidth() - 24) / 2, 0);
-
-		item->setBoundsDelegate(r.getX(), r.getY(), r.getWidth(), r.getHeight());
-	}
-
-    for (auto item : rightItems) {
-        Rectangle<int> r(rightSide.removeFromTop(item->getExpandedSize()));
-
-		if(item->getDynWidth() > 24) {
-			r.expand((item->getDynWidth() - 24) / 2, 0);
-		}
-
-		item->setBoundsDelegate(r.getX(), r.getY(), r.getWidth(), r.getHeight());
-	}
-
-	leftHeight = layerBounds.getHeight() - leftSide.getHeight();
-	rightHeight = layerBounds.getHeight() - rightSide.getHeight();
-
-	bounds.removeFromTop(jmax(leftHeight, rightHeight));
-	bounds.removeFromTop(6);
-
-	for (auto slider : sliders) {
-        slider->setBounds(bounds.removeFromTop(13));
-		bounds.removeFromTop(4);
-	}
-
-	bounds.removeFromTop(bounds.getHeight() > 40 ? 6 : 0);
-
+    for (int index = 0; index < leftItems.size(); ++index) {
+        const auto& bounds = frame.leftItems[index];
+        leftItems[index]->setBoundsDelegate(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight());
+    }
+    for (int index = 0; index < rightItems.size(); ++index) {
+        const auto& bounds = frame.rightItems[index];
+        rightItems[index]->setBoundsDelegate(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight());
+    }
+    for (int index = 0; index < sliders.size(); ++index) {
+        sliders[index]->setBounds(frame.sliders[index]);
+    }
     if (meshSelector != nullptr) {
-        meshSelector->setBounds(bounds.removeFromTop(24).reduced((bounds.getWidth() - 24) / 2, 0));
-	}
+        meshSelector->setBounds(frame.meshSelector);
+    }
 }
 
 void PanelControls::addSlider(HSlider* slider) {
@@ -150,15 +130,11 @@ void PanelControls::initialise() {
 
 void PanelControls::populateScratchSelector() {
     scratchSelector.clear(dontSendNotification);
-
-	String dash(L"\u2013");
-	scratchSelector.addItem(dash, NullScratchChannel);
-
-	int size = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupScratch).size();
-
-	for(int i = 0; i < size; ++i) {
-		scratchSelector.addItem(String(i + 1), i + 1);
-	}
+    for (const auto& choice : getObj(OscillatorLayerState).scratchChoices()) {
+        const int channel = choice.target.channel;
+        scratchSelector.addItem(channel == CommonEnums::Null ? String(L"\u2013") : String(channel + 1),
+                channel == CommonEnums::Null ? NullScratchChannel : channel + 1);
+    }
 }
 
 void PanelControls::setScratchSelector(int channel) {
@@ -168,32 +144,24 @@ void PanelControls::setScratchSelector(int channel) {
 
 void PanelControls::comboBoxChanged(ComboBox* box) {
     if (box == &scratchSelector) {
+        const int selectedId = box->getSelectedId();
+        const int channel = selectedId == NullScratchChannel ? CommonEnums::Null : selectedId - 1;
+        auto& owner = getObj(OscillatorLayerState);
+        const auto source = owner.snapshot(interactor->layerType);
+        const auto result = owner.setScratch(source.target, owner.scratchTarget(channel), [this] {
+            getObj(EditWatcher).setHaveEditedWithoutUndo(true);
+        });
+        if (!result) {
+            return;
+        }
         Panel* panel = interactor->panel;
-
-		int selectedId = box->getSelectedId();
-		int scratchChannel = (selectedId == NullScratchChannel) ? CommonEnums::Null : selectedId - 1;
-
-		MeshLibrary::Properties* focusedProps = getObj(MeshLibrary).getCurrentProps(interactor->layerType);
-		focusedProps->scratchChan = scratchChannel;
-
-		getObj(EditWatcher).setHaveEditedWithoutUndo(true);
-		getObj(MeshLibrary).layerChanged(LayerGroups::GroupScratch, scratchChannel);
-
-		panel->setSpeedApplicable(false);
-
-        if (scratchChannel != CommonEnums::Null) {
-            MeshLibrary::EnvProps* props = getObj(MeshLibrary).getEnvProps(LayerGroups::GroupScratch, scratchChannel);
-            panel->setSpeedApplicable(props->active);
+        panel->setSpeedApplicable(result.speedApplicable);
+        if (Interactor* opposite = interactor->getOppositeInteractor()) {
+            opposite->panel->setSpeedApplicable(result.speedApplicable);
         }
-
-        if (Interactor * opposite = interactor->getOppositeInteractor()) {
-            opposite->panel->setSpeedApplicable(panel->isSpeedApplicable());
-        }
-
-		interactor->triggerRefreshUpdate();
-
-		triggerAsyncUpdate();
-	}
+        interactor->triggerRefreshUpdate();
+        triggerAsyncUpdate();
+    }
 }
 
 void PanelControls::handleAsyncUpdate() {
@@ -286,8 +254,6 @@ void PanelControls::refreshSelector(bool update) const {
     }
 }
 
-void PanelControls::moveLayer(bool up) const {
-    if (layerSelector != nullptr) {
-	    layerSelector->moveCurrentLayer(up);
-    }
+MeshLibrary::LayerMoveResult PanelControls::moveLayer(bool up) const {
+    return layerSelector != nullptr ? layerSelector->moveCurrentLayer(up) : MeshLibrary::LayerMoveResult {};
 }

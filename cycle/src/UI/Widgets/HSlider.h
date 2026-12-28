@@ -1,15 +1,18 @@
 #pragma once
 
 #include <App/SingletonAccessor.h>
-#include "JuceHeader.h"
+#include <UI/Presentation/SliderFeedbackState.h>
 #include <Util/StringFunction.h>
+
+#include "JuceHeader.h"
 
 class SingletonRepo;
 
 class HSlider :
         public Slider
     ,	public Timer
-    ,	public SingletonAccessor {
+    ,	public SingletonAccessor
+    ,   protected SliderFeedbackState {
 public:
     HSlider(SingletonRepo* repo, const String& name, String message, bool horizontal = true);
 
@@ -31,6 +34,7 @@ public:
     void mouseMove(const MouseEvent& e) override;
     void mouseDown(const MouseEvent& e) override;
     void mouseDrag(const MouseEvent& e) override;
+    void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
 
     void setStringFunction(const StringFunction& toBoth, const String& postString = {});
     void setStringFunctions(const StringFunction& toString,
@@ -55,9 +59,13 @@ public:
     StringFunction consoleString, valueString;
 
 protected:
-    bool hztl, usesRightClick, drawsValue;
-    float currentValue;
+    using SliderFeedbackState::currentValue;
+    using SliderFeedbackState::drawsValue;
 
+    bool hztl;
+    bool usesRightClick;
+
+    Time lastMouseWheelTime;
     ValueAsyncUpdater valueUpdater;
 
     JUCE_LEAK_DETECTOR(HSlider)

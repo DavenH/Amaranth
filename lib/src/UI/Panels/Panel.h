@@ -7,8 +7,12 @@
 #include "PanelHostContext.h"
 #include "PanelRenderContext.h"
 #include "ZoomPanel.h"
+#include "../Presentation/ViewportGeometry.h"
+#include "../Presentation/LinePathPreparation.h"
+#include "../Presentation/PointOverlayPresentation.h"
 #include "JuceHeader.h"
 #include "../../App/SingletonAccessor.h"
+#include "../../App/VertexSizeListener.h"
 #include "../../Array/BufferXY.h"
 #include "../../Array/ScopedAlloc.h"
 #include "../../Obj/Color.h"
@@ -27,12 +31,13 @@ class Texture;
 
 class Panel :
         public virtual SingletonAccessor
-    ,   public ZoomPanel::ZoomListener {
+    ,   public ZoomPanel::ZoomListener
+    ,   public VertexSizeListener {
 public:
-    static constexpr int linestripRes = 256;
+    static constexpr int linestripRes = LinePathPreparation::resolution;
     static constexpr int textTextureScale = 2;
 
-    enum { maxMajorSize = 64, maxMinorSize = 256 };
+    enum { maxMajorSize = ViewportGeometry::maxMajorLines, maxMinorSize = ViewportGeometry::maxMinorLines };
     enum { GrabTexture, NameTexture, NameTextureB, BackTexture, ScalesTexture, numTextures  };
 
     class Renderer {
@@ -65,8 +70,10 @@ public:
     void triggerZoom(bool in);
     void updateNameTexturePos();
     void updateVertexSizes();
+    void vertexSizeChanged() override;
     PanelRenderContext createRenderContext() const;
     PanelHostContext createComponentHostContext(float scaleFactor = 1.f) const;
+    ViewportGeometry::Bounds getViewportBounds() const;
 
     void applyScale         (BufferXY& buff);
     void applyScaleX        (Buffer<float> array);
@@ -77,11 +84,8 @@ public:
     void doZoomExtra(bool commandDown) override;
     void zoomUpdated(int updateSource) override;
 
-    static int getLinePathPhaseGuideChannel(const VertCube& cube, int pointDim);
-    static int getLinePathPhaseGuideDimension(int pointDim);
     virtual Buffer<Float32> getLineGuideTable(int channel);
 
-    bool createLinePath(const Vertex2& start, const Vertex2& end, VertCube* cube, int pointDim, bool haveSpeed);
     void createNameImage(const String& displayName, bool isSecondImage = false, bool dark = false);
 
     /* ----------------------------------------------------------------------------- */
@@ -201,10 +205,12 @@ public:
     virtual void setInteractor(Interactor* itr);
 
 protected:
+    LinePathPreparation::Context linePathContext();
 
     void bindInteractorToComponent();
     void handlePendingUpdates();
     void createGuideCurveTags();
+    void drawOutlinedPoints(BufferXY& points);
     virtual void createScales() {}
 
     /* ----------------------------------------------------------------------------- */
@@ -258,10 +264,10 @@ protected:
     Image contentImage;
 
     BufferXY    xy;
+    PointOverlayPresentation::Points pointPositions;
     PanelDirtyState dirtyState;
     String      panelName;
     MicroTimer  renderTime, frameTime;
-    Color       pointColours[5];
     CriticalSection renderLock;
 
     Ref<Component>  comp;
@@ -276,7 +282,7 @@ protected:
     bool interactorMouseListenerEnabled = true;
 
     Buffer<float> vertMajorLines, vertMinorLines, horzMajorLines, horzMinorLines;
-    ScopedAlloc<float> xBuffer, yBuffer, cBuffer, stripRamp, spliceBuffer, bgLinesMemory;
+    ScopedAlloc<float> xBuffer, yBuffer, cBuffer, spliceBuffer, bgLinesMemory;
 
     OwnedArray<Texture> textures;
     vector<Rectangle<float> > scales, guideCurveTags;
@@ -284,9 +290,6 @@ protected:
     /* ----------------------------------------------------------------------------- */
 
 private:
-
-    bool hasHiddenMorphGuide(const VertCube& cube, int pointDim);
-    void addHiddenMorphGuideOffsets(const VertCube& cube, int pointDim, float start, float end);
 
     friend class Interactor;
     friend class Interactor3D;

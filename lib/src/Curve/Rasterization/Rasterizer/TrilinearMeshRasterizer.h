@@ -3,6 +3,7 @@
 #include <vector>
 #include <utility>
 
+#include <Curve/GuideCurveProvider.h>
 #include <Curve/Mesh/Mesh.h>
 #include <Curve/Rasterization/Builders/CurveWaveformBuilder.h>
 #include <Curve/Rasterization/GuideCurveOffsetSeeds.h>
@@ -322,6 +323,7 @@ namespace Rasterization {
                 const RasterizationRequest& renderRequest,
                 float oscPhase,
                 ResolveCube&& resolveCube) {
+            const GuideCurveProvider::ScopedAccess access(guideCurveProvider);
             if (renderMesh.getNumCubes() == 0) {
                 clearTrilinearOutput();
                 return;
@@ -369,6 +371,7 @@ namespace Rasterization {
                 const RasterizationRequest& renderRequest,
                 float oscPhase,
                 ResolveCube&& resolveCube) {
+            const GuideCurveProvider::ScopedAccess access(guideCurveProvider);
             renderTrilinearGeometry(
                     renderMesh,
                     renderRequest,

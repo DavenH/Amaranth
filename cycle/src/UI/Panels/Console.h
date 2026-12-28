@@ -1,30 +1,26 @@
 #pragma once
-#include <string>
 
-#include <App/SingletonAccessor.h>
 #include <Obj/Ref.h>
 #include <UI/IConsole.h>
+#include <UI/Presentation/ConsoleState.h>
+
 #include "JuceHeader.h"
 
-using std::string;
-
-class IconButton;
 class ResizerPullout;
 
-
-class Console:
+class Console :
         public juce::Component
-    ,	public Timer
-    ,	public IConsole {
+    ,   public juce::Timer
+    ,   public IConsole {
 public:
     explicit Console(SingletonRepo* repo);
 
     void timerCallback() override;
-    void paint(Graphics& g) override;
-    void setKeys(const String& keys) override;
-    void write(const String& str, int priority) override;
+    void paint(juce::Graphics& g) override;
+    void setKeys(const juce::String& keys) override;
+    void write(const juce::String& str, int priority) override;
     void setMouseUsage(const MouseUsage& usage) override;
-    void setMouseUsage(bool left, bool scroll, bool middle, bool right) override;
+    void setMouseUsage(bool left, bool right, bool scroll, bool middle) override;
 
     void init() override;
     void reset() override;
@@ -32,16 +28,11 @@ public:
     void addPullout();
 
 private:
-    bool 	firstCallback;
-    bool 	fading;
-    int 	currentPriority;
-    float 	opacity;
+    ConsoleState::Metadata metadata();
+    void applyTransition(const ConsoleState::Transition& transition);
 
-    String 	text;
-    String 	shortcut;
-    String 	keys{};
-    Image 	mouseparts;
-    MouseUsage usage;
+    ConsoleState consoleState;
+    juce::Image mouseparts;
 
     Ref<ResizerPullout> pullout;
 };

@@ -1,41 +1,34 @@
 #pragma once
 
-#include <map>
-
-#include <App/Doc/EditSource.h>
-#include <App/Doc/Savable.h>
 #include <App/SingletonAccessor.h>
 #include <Audio/CycleDsp/EffectParameterMapping.h>
 #include <Obj/Ref.h>
 #include <UI/ParameterGroup.h>
 
 #include "JuceHeader.h"
+#include "../../App/CycleOscillatorDocument.h"
 #include "../TourGuide.h"
 #include "../Widgets/HSlider.h"
 
-using std::map;
-
-class Knob;
 class SynthAudioSource;
 
-class OscControlPanel:
+class OscControlPanel :
         public juce::Component
-    ,	public ParameterGroup::Worker
-    ,	public Savable
-    ,	public Timer
-    ,	public TourGuide
-    ,	public SingletonAccessor
-{
+    ,   public ParameterGroup::Worker
+    ,   private CycleOscillatorDocument::Listener
+    ,   public Timer
+    ,   public TourGuide
+    ,   public SingletonAccessor {
 public:
-    enum HSliders
-    {
-        Volume
-    ,	Octave
-    ,	Speed
-    ,	numSliders
+    enum HSliders {
+        Volume = CycleOscillatorDocument::Volume,
+        Octave = CycleOscillatorDocument::Octave,
+        Speed = CycleOscillatorDocument::Speed,
+        numSliders = CycleOscillatorDocument::numParameters
     };
 
     explicit OscControlPanel(SingletonRepo* repo);
+    ~OscControlPanel() override;
 
     /* UI */
     void paint(Graphics& g) override;
@@ -43,10 +36,10 @@ public:
     void init() override;
 
     /* Persistence */
-    void writeXML(XmlElement* element) const override;
-    bool readXML(const XmlElement* element) override;
-    var writeJSON() const override;
-    bool readJSON(const var& object) override;
+    void writeXML(XmlElement* element) const;
+    bool readXML(const XmlElement* element);
+    var writeJSON() const;
+    bool readJSON(const var& object);
 
     /* Events */
     bool updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) override;
@@ -54,29 +47,32 @@ public:
     void restoreDetail() override;
     void reduceDetail() override;
     void doGlobalUIUpdate(bool force) override;
-    void sliderValueChanged (Slider* slider);
+    void sliderValueChanged(Slider* slider);
     void setLengthInSeconds(float value);
     void timerCallback() override;
     Component* getComponent(int) override;
 
-    float getVolumeScale() { return scaleVolume((float) volume->getValue()); }
-    [[nodiscard]] float getLengthInSeconds() const 	{ return scaleSpeed((float) speed->getValue()); }
+    float getVolumeScale();
+    [[nodiscard]] float getLengthInSeconds() const;
 
-    static float scaleVolume	(float val) { return CycleDsp::outputGain(val); }
-    static float scaleOctave	(float val) { return (float) ::roundToInt(4 * (val - 0.5f) + 0.5f); }
+    static float scaleVolume(float val) { return CycleDsp::outputGain(val); }
+    static float scaleOctave(float val) { return CycleOscillatorDocument::scaleOctave(val); }
     static float scaleSpeed(float val) {
         return (float) CycleDsp::voiceLengthSeconds(val);
     }
     static float scaleSpeedInv(float val) {
         return CycleDsp::voiceLengthUnitValue(val);
     }
-    static float scalePhase		(float val) { return val; }
-//	static float cutoffScale	(float val) { return Arithmetic::invLogMapping((float) getConstant(AmpTension), val); }
+    static float scalePhase(float val) { return val; }
 
 private:
     bool doUpdateWithSpeedSlider();
+    void oscillatorChanged(unsigned touched, CycleOscillatorDocument::DisplayDelivery delivery) override;
 
-    float currentVolumeLevel;
+    juce::WeakReference<CycleOscillatorDocument> oscillatorDocument;
+    std::unique_ptr<CycleOscillatorDocument::Subscription> subscription;
+
+    float currentVolumeLevel {};
 
     Ref<SynthAudioSource> synth;
     Ref<HSlider> volume;
@@ -84,5 +80,5 @@ private:
     Ref<HSlider> speed;
     Ref<HSlider> phase;
 
-    HSlider* hSliders[numSliders];
+    HSlider* hSliders[numSliders] {};
 };

@@ -7,6 +7,8 @@
 #include <Obj/Ref.h>
 #include <UI/MouseEventDelegator.h>
 
+#include "../../Presentation/MeshSelectorPresentation.h"
+
 using std::cout;
 using std::endl;
 using std::vector;
@@ -75,15 +77,9 @@ public:
     ~SelectorCallback() override = default;
 
     void paint(Graphics& g) override {
-        if (isMouseOver()) {
-            g.fillAll(Colours::black.withAlpha(0.7f));
-        }
-
-        g.setColour(Colour::greyLevel(isMouseOver() ? 0.8f : 0.65f));
-        g.setFont(16);
-
-        String name = filename.substring(filename.lastIndexOf(File::getSeparatorString()) + 1, filename.lastIndexOf("."));
-        g.drawText(name, 30, 0, 3 * getWidth() / 4, getHeight(), Justification::centredLeft, true);
+        const auto name = filename.substring(filename.lastIndexOf(File::getSeparatorString()) + 1,
+                filename.lastIndexOf("."));
+        MeshSelectorPresentation::paintRow(g, MeshSelectorPresentation::row(getWidth(), getHeight(), isMouseOver()), name);
     }
 
     const String& getFilename() {
@@ -105,12 +101,18 @@ public:
     }
 
     void enterDlg() override {
+        const Component::SafePointer<SelectorCallback> safeThis(this);
         selector->mouseOverItem(itemIndex);
-        repaint();
+        if (safeThis) {
+            repaint();
+        }
     }
 
     void exitDlg() override {
+        const Component::SafePointer<SelectorCallback> safeThis(this);
         selector->mouseLeftItem(itemIndex);
-        repaint();
+        if (safeThis) {
+            repaint();
+        }
     }
 };

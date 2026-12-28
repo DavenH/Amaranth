@@ -1,46 +1,154 @@
+#include <App/AppConstants.h>
 #include <App/SingletonRepo.h>
 
 #include "WaveShaper.h"
-
-#include "../../Audio/SynthAudioSource.h"
-#include "../../UI/Effects/WaveshaperUI.h"
-#include "../../UI/VisualDsp.h"
 #include "../../Util/CycleEnums.h"
 
-Waveshaper::Waveshaper(SingletonRepo* repo) : Effect(repo, "Waveshaper")
-                                              , preamp(1.f)
-                                              , postamp(1.f)
-                                              , pendingOversampleFactor(1) {
+Waveshaper::Waveshaper(SingletonRepo* repo) :
+        Effect          (repo, "Waveshaper")
+    ,   waveform        (*this, repo)
+    ,   preamp          (1.f)
+    ,   postamp         (1.f)
+    ,   parameterState  (*this, fallbackAudioLock) {
 }
 
 void Waveshaper::init() {
-    rampBuffer.resize(getConstant(MaxBufferSize));
-    graphicOversampleBuf.resize(getConstant(MaxCyclePeriod) / 2 * maxOversampleFactor);
-
-    // 2 for stereo + 1 for graphics, separate for threading
-    for(int i = 0; i < 3; ++i) {
-        auto* oversampler = new Oversampler(repo, 16);
-        oversampler->setOversampleFactor(1);
-        oversamplers.add(oversampler);
-    }
-
-    // prevent audio thread contention with graphic processing
-    oversamplers[graphicOvspIndex]->setMemoryBuf(graphicOversampleBuf);
+    const auto& constants = repo->get<AppConstants>("AppConstants");
+    prepare(constants.getAppConstant(Constants::MaxBufferSize),
+            constants.getAppConstant(Constants::MaxCyclePeriod),
+            constants.getRealAppConstant(Constants::WaveshaperPadding));
+    auto& library = repo->get<MeshLibrary>("MeshLibrary");
+    meshSubscription.reset();
+    meshSubscription = library.subscribe(*this);
+    setMeshAndUpdate(library.getEffectiveMesh(LayerGroups::GroupWaveshaper));
 }
 
-void Waveshaper::setRasterizer(Rasterization::Rasterizer* rasterizer) {
-    waveformProvider = rasterizer;
+Waveshaper::ResourceRasterizer::ResourceRasterizer(Waveshaper& owner, SingletonRepo* repo) :
+        FXRasterizer (repo, "WaveshaperRasterizer")
+    ,   owner        (owner) {
+}
+
+void Waveshaper::ResourceRasterizer::performUpdate(UpdateType updateType) {
+    const juce::ScopedLock audio(*owner.audioLock);
+    const juce::ScopedLock resource(owner.resourceMutex);
+    FXRasterizer::performUpdate(updateType);
+}
+
+void Waveshaper::ResourceRasterizer::updateGeometry() {
+    const juce::ScopedLock audio(*owner.audioLock);
+    const juce::ScopedLock resource(owner.resourceMutex);
+    FXRasterizer::updateGeometry();
+}
+
+void Waveshaper::ResourceRasterizer::updateWaveform() {
+    const juce::ScopedLock audio(*owner.audioLock);
+    const juce::ScopedLock resource(owner.resourceMutex);
+    FXRasterizer::updateWaveform();
+}
+
+void Waveshaper::ResourceRasterizer::reset() {
+    const juce::ScopedLock audio(*owner.audioLock);
+    const juce::ScopedLock resource(owner.resourceMutex);
+    FXRasterizer::reset();
+}
+
+void Waveshaper::prepare(int maxBlockSize, int maxCyclePeriod, float newPadding) {
+    const juce::ScopedLock audio(*audioLock);
+    padding = newPadding;
+    rampBuffer.resize(maxBlockSize * maxOversampleFactor);
+    oversampleBuffers.resize(maxBlockSize * maxOversampleFactor);
+    graphicOversampleBuf.resize(maxCyclePeriod / 2 * maxOversampleFactor);
+    oversamplers.clear();
+
+    // Two audio histories and one graphic history reuse the mature oversampler.
+    for (int index = 0; index < 3; ++index) {
+        auto* oversampler = new Oversampler(16);
+        oversampler->setOversampleFactor(1);
+        oversampler->setMemoryBuffer(index == graphicOvspIndex ? graphicOversampleBuf : oversampleBuffers);
+        oversamplers.add(oversampler);
+    }
+    applyOversampleFactor(parameterState.oversampleFactor());
+}
+
+void Waveshaper::bindAudioLock(juce::CriticalSection& lock) {
+    audioLock = &lock;
+    parameterState.bindCommandLock(lock);
+}
+
+bool Waveshaper::setEnabled(bool enabled, bool refreshTransfer) {
+    const juce::ScopedLock audio(*audioLock);
+    const bool changed = parameterState.setEnabled(enabled);
+    if (enabled && refreshTransfer) {
+        rasterizeTable();
+    }
+    return changed;
+}
+
+Rasterization::SnapshotView Waveshaper::renderProduct() const {
+    const juce::ScopedLock resource(resourceMutex);
+    return waveform.snapshotView();
+}
+
+bool Waveshaper::usesMesh(const Mesh* expected) const {
+    const juce::ScopedLock resource(resourceMutex);
+    return waveform.getMesh() == expected;
+}
+
+void Waveshaper::bindMeshLocked(Mesh* mesh) {
+    waveform.cleanUp();
+    waveform.setMesh(mesh);
+}
+
+void Waveshaper::bindMesh(Mesh* mesh) {
+    const juce::ScopedLock audio(*audioLock);
+    const juce::ScopedLock resource(resourceMutex);
+    bindMeshLocked(mesh);
+}
+
+void Waveshaper::setMeshAndUpdate(Mesh* mesh) {
+    const juce::ScopedLock audio(*audioLock);
+    const juce::ScopedLock resource(resourceMutex);
+    bindMeshLocked(mesh);
+    if (mesh != nullptr && mesh->getNumVerts() > 0) {
+        waveform.performUpdate(Update);
+        rasterizeTable();
+    } else {
+        clearTable();
+    }
+}
+
+void Waveshaper::effectiveMeshChanged(int layerGroup, Mesh* mesh) {
+    if (layerGroup == LayerGroups::GroupWaveshaper) {
+        setMeshAndUpdate(mesh);
+    }
+}
+
+void Waveshaper::effectiveMeshChanged(int layerGroup, Mesh* mesh, MeshLibrary::ChangeCause cause) {
+    if (layerGroup == LayerGroups::GroupWaveshaper && cause == MeshLibrary::ChangeCause::PreparedContent
+            && usesMesh(mesh)) {
+        return;
+    }
+    effectiveMeshChanged(layerGroup, mesh);
+}
+
+void Waveshaper::updateDspSync() {
+    const juce::ScopedLock audio(*audioLock);
+    const juce::ScopedLock resource(resourceMutex);
+    waveform.performUpdate(Update);
+    if (isEnabled()) {
+        rasterizeTable();
+    }
 }
 
 void Waveshaper::rasterizeTable() {
-    if (waveformProvider == nullptr) {
-        clearTable();
-        return;
-    }
+    const juce::ScopedLock audio(*audioLock);
+    const juce::ScopedLock resource(resourceMutex);
+    transfer.rasterizeFrom(waveform.sampler(), padding);
+}
 
-    ScopedLock sl1(getObj(SynthAudioSource).getLock());
-
-    transfer.rasterizeFrom(waveformProvider->sampler(), getRealConstant(WaveshaperPadding));
+void Waveshaper::clearTable() {
+    const juce::ScopedLock audio(*audioLock);
+    transfer.clearTable();
 }
 
 void Waveshaper::processBuffer(AudioSampleBuffer& audioBuffer) {
@@ -95,6 +203,10 @@ bool Waveshaper::doesGraphicOversample() {
 }
 
 bool Waveshaper::doParamChange(int param, double value, bool doFurtherUpdate) {
+    return parameterState.setParameter(param, value, doFurtherUpdate);
+}
+
+bool Waveshaper::applyParameter(int param, double value, bool doFurtherUpdate) {
     switch (param) {
         case Postamp: return postamp.setTargetValue(calcPostamp(value));
         case Preamp: return preamp.setTargetValue(calcPreamp(value));
@@ -115,8 +227,18 @@ void Waveshaper::audioThreadUpdate() {
 }
 
 void Waveshaper::setPendingOversampleFactor(int factor) {
-    oversamplers[graphicOvspIndex]->setOversampleFactor(factor);
+    parameterState.setOversampleFactor(factor);
+}
+
+void Waveshaper::applyOversampleFactor(int factor) {
+    if (!oversamplers.isEmpty()) {
+        oversamplers[graphicOvspIndex]->setOversampleFactor(factor);
+    }
     pendingOversampleFactor = factor;
+}
+
+int Waveshaper::getOversampleFactor() const {
+    return parameterState.oversampleFactor();
 }
 
 void Waveshaper::clearGraphicDelayLine() {
@@ -140,5 +262,5 @@ void Waveshaper::updateParametersToTarget() {
 }
 
 bool Waveshaper::isEnabled() const {
-    return ui->isEffectEnabled();
+    return parameterState.isEnabled();
 }

@@ -5,7 +5,7 @@
 #include "GraphicSynthVoice.h"
 #include "../../UI/Panels/PlaybackPanel.h"
 #include "../../UI/VisualDsp.h"
-#include "../../UI/Panels/OscControlPanel.h"
+#include "../SynthAudioSource.h"
 #include "../../Util/CycleEnums.h"
 #include <Definitions.h>
 
@@ -35,7 +35,7 @@ void GraphicSynthVoice::startNote(const int midiNoteNumber,
 
     groups[0].reset();
     noteState.scratchVoiceTime = getObj(PlaybackPanel).getX();
-    float speedScale = 1 / getObj(OscControlPanel).getLengthInSeconds();
+    float speedScale = 1 / getObj(SynthAudioSource).getVoiceLengthSeconds();
 
     int displayKey = midiNoteNumber - 12;
 

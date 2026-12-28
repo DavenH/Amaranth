@@ -1,3 +1,7 @@
+#include <array>
+#include <utility>
+
+#include <App/AuthoringToolState.h>
 #include <App/Doc/Document.h>
 #include <App/EditWatcher.h>
 #include <App/Settings.h>
@@ -8,9 +12,15 @@
 #include <Inter/Interactor.h>
 #include <Inter/Interactor2D.h>
 #include <UI/Panels/ZoomPanel.h>
+#include <UI/Presentation/AuthoringToolPresentation.h>
+#include <UI/Presentation/EditMenuPresentation.h>
+#include <UI/Presentation/FileMenuPresentation.h>
+#include <UI/Presentation/MorphPanelPresentation.h>
+#include <UI/Presentation/WorkspaceShortcutPresentation.h>
 
 #include "Dialogs.h"
 #include "KeyboardInputHandler.h"
+#include "CycleMorphDocument.h"
 
 #include "../App/CycleTour.h"
 #include "../Audio/AudioSourceRepo.h"
@@ -32,6 +42,126 @@
 #include "../UI/VertexPanels/Waveform2D.h"
 #include "../UI/VertexPanels/Waveform3D.h"
 #include "FileManager.h"
+
+namespace {
+
+static_assert(KeyboardInputHandler::CommandNewFile == FileMenuPresentation::newCommandId
+        && KeyboardInputHandler::CommandOpenFile == FileMenuPresentation::openCommandId
+        && KeyboardInputHandler::CommandSaveFile == FileMenuPresentation::saveCommandId
+        && KeyboardInputHandler::CommandSaveAsFile == FileMenuPresentation::saveAsCommandId);
+static_assert(KeyboardInputHandler::CommandUndo == EditMenuPresentation::commandIds[0]
+        && KeyboardInputHandler::CommandRedo == EditMenuPresentation::commandIds[1]
+        && KeyboardInputHandler::CommandEraseSelected == EditMenuPresentation::commandIds[2]
+        && KeyboardInputHandler::CommandExtrudeSelected == EditMenuPresentation::commandIds[3]);
+
+using TransportAction = TransportMenuPresentation::Action;
+
+constexpr std::array<std::pair<TransportAction, CommandID>, 6> transportCommands {{
+    { TransportAction::TogglePlayback, KeyboardInputHandler::CommandTogglePlayback },
+    { TransportAction::Start, KeyboardInputHandler::CommandTransportToStart },
+    { TransportAction::End, KeyboardInputHandler::CommandTransportToEnd },
+    { TransportAction::PreviousPreset, KeyboardInputHandler::CommandPreviousPreset },
+    { TransportAction::NextPreset, KeyboardInputHandler::CommandNextPreset },
+    { TransportAction::PresetBrowser, KeyboardInputHandler::CommandShowPresetBrowser }
+}};
+
+using MorphPolicyAction = MorphPanelPresentation::PolicyAction;
+
+constexpr std::array<std::pair<MorphPolicyAction, CommandID>, 10> morphPolicyCommands {{
+    { MorphPolicyAction::PrimaryTime, KeyboardInputHandler::CommandTimeDimension },
+    { MorphPolicyAction::PrimaryRed, KeyboardInputHandler::CommandRedDimension },
+    { MorphPolicyAction::PrimaryBlue, KeyboardInputHandler::CommandBlueDimension },
+    { MorphPolicyAction::LinkTime, KeyboardInputHandler::CommandToggleYellowLink },
+    { MorphPolicyAction::LinkRed, KeyboardInputHandler::CommandToggleRedLink },
+    { MorphPolicyAction::LinkBlue, KeyboardInputHandler::CommandToggleBlueLink },
+    { MorphPolicyAction::RedStart, KeyboardInputHandler::CommandRedToStart },
+    { MorphPolicyAction::RedEnd, KeyboardInputHandler::CommandRedToEnd },
+    { MorphPolicyAction::BlueStart, KeyboardInputHandler::CommandBlueToStart },
+    { MorphPolicyAction::BlueEnd, KeyboardInputHandler::CommandBlueToEnd }
+}};
+
+using ToolAction = AuthoringToolPresentation::Action;
+
+constexpr std::array<std::pair<ToolAction, CommandID>, 4> toolCommands {{
+    { ToolAction::Selector, KeyboardInputHandler::CommandSelectTool },
+    { ToolAction::Pencil, KeyboardInputHandler::CommandPencilTool },
+    { ToolAction::Axe, KeyboardInputHandler::CommandAxeTool },
+    { ToolAction::Cycle, KeyboardInputHandler::CommandCycleTool }
+}};
+
+const AuthoringToolPresentation::Command* toolCommand(CommandID command) {
+    for (const auto& entry : toolCommands) {
+        if (entry.second == command) {
+            return &AuthoringToolPresentation::command(entry.first);
+        }
+    }
+    return nullptr;
+}
+
+using WorkspaceAction = WorkspaceShortcutPresentation::Action;
+
+constexpr std::array<std::pair<WorkspaceAction, CommandID>, 5> workspaceCommands {{
+    { WorkspaceAction::ToggleSpectrumDomain, KeyboardInputHandler::CommandToggleMagnitudeDraw },
+    { WorkspaceAction::ShowEffects, KeyboardInputHandler::CommandShowFilterTab },
+    { WorkspaceAction::ShowWaveform, KeyboardInputHandler::CommandShowResynthesisTab },
+    { WorkspaceAction::SetAdditiveMode, KeyboardInputHandler::CommandSetAdditiveMode },
+    { WorkspaceAction::SetFilterMode, KeyboardInputHandler::CommandSetFilterMode }
+}};
+
+const WorkspaceShortcutPresentation::Command* workspaceCommand(CommandID command) {
+    for (const auto& entry : workspaceCommands) {
+        if (entry.second == command) {
+            return &WorkspaceShortcutPresentation::command(entry.first);
+        }
+    }
+    return nullptr;
+}
+
+const MorphPanelPresentation::PolicyShortcut* morphPolicyCommand(CommandID command) {
+    for (const auto& entry : morphPolicyCommands) {
+        if (entry.second == command) {
+            return &MorphPanelPresentation::policyShortcut(entry.first);
+        }
+    }
+    return nullptr;
+}
+
+std::optional<TransportAction> transportAction(CommandID command) {
+    for (const auto& entry : transportCommands) {
+        if (entry.second == command) {
+            return entry.first;
+        }
+    }
+    return std::nullopt;
+}
+
+int transportKey(TransportMenuPresentation::Key key) {
+    using Key = TransportMenuPresentation::Key;
+    switch (key) {
+        case Key::Space:       return ' ';
+        case Key::Return:      return KeyPress::returnKey;
+        case Key::Home:        return KeyPress::homeKey;
+        case Key::End:         return KeyPress::endKey;
+        case Key::Rewind:      return KeyPress::rewindKey;
+        case Key::FastForward: return KeyPress::fastForwardKey;
+        case Key::P:           return 'p';
+        case Key::None:        return 0;
+    }
+    return 0;
+}
+
+int editKey(EditMenuPresentation::Key key) {
+    switch (key) {
+        case EditMenuPresentation::Key::Z:         return 'z';
+        case EditMenuPresentation::Key::Delete:    return KeyPress::deleteKey;
+        case EditMenuPresentation::Key::Backspace: return KeyPress::backspaceKey;
+        case EditMenuPresentation::Key::E:         return 'e';
+        case EditMenuPresentation::Key::None:      return 0;
+    }
+    return 0;
+}
+
+}
 
 KeyboardInputHandler::KeyboardInputHandler(SingletonRepo* repo) :
         SingletonAccessor(repo, "KeyboardInputHandler") {
@@ -56,6 +186,16 @@ bool KeyboardInputHandler::keyPressed(const KeyPress &key, juce::Component* comp
 
 ApplicationCommandManager& KeyboardInputHandler::getCommandManager() {
     return commandManager;
+}
+
+CommandID KeyboardInputHandler::transportCommand(TransportMenuPresentation::Action action) {
+    for (const auto& entry : transportCommands) {
+        if (entry.first == action) {
+            return entry.second;
+        }
+    }
+    jassertfalse;
+    return 0;
 }
 
 ApplicationCommandTarget* KeyboardInputHandler::getNextCommandTarget() {
@@ -114,103 +254,76 @@ void KeyboardInputHandler::getAllCommands(Array<CommandID>& commands) {
 }
 
 void KeyboardInputHandler::getCommandInfo(CommandID commandID, ApplicationCommandInfo& result) {
-    const ModifierKeys command(ModifierKeys::commandModifier);
-    const ModifierKeys shift(ModifierKeys::shiftModifier);
-    const ModifierKeys commandShift(ModifierKeys::commandModifier | ModifierKeys::shiftModifier);
-
-    switch (commandID) {
-        case CommandNewFile:
-            result.setInfo("New", "Create a new preset.", "File", 0);
-            result.addDefaultKeypress('n', command);
-            break;
-        case CommandOpenFile:
-            result.setInfo("Open", "Open a preset.", "File", 0);
-            result.addDefaultKeypress('o', command);
-            break;
-        case CommandSaveFile:
-            result.setInfo("Save", "Save the current preset.", "File", 0);
-            result.addDefaultKeypress('s', command);
+    if (const auto* facts = morphPolicyCommand(commandID)) {
+        result.setInfo(facts->label, facts->description, facts->category, 0);
+        for (int index = 0; index < facts->keyCount; ++index) {
+            result.addDefaultKeypress(facts->keys[std::size_t(index)], ModifierKeys(facts->modifiers));
+        }
+        return;
+    }
+    if (const auto* facts = toolCommand(commandID)) {
+        result.setInfo(facts->label, facts->description, facts->category, 0);
+        result.addDefaultKeypress(facts->key, ModifierKeys());
+        return;
+    }
+    if (const auto* facts = workspaceCommand(commandID)) {
+        result.setInfo(facts->label, facts->description, facts->category, 0);
+        for (int index = 0; index < facts->keyCount; ++index) {
+            result.addDefaultKeypress(facts->keys[std::size_t(index)], ModifierKeys(facts->modifiers));
+        }
+        return;
+    }
+    if (const auto* facts = EditMenuPresentation::commandForId(commandID)) {
+        result.setInfo(facts->label, facts->description, facts->category, 0);
+        const int modifiers = (facts->command ? ModifierKeys::commandModifier : 0)
+                | (facts->shift ? ModifierKeys::shiftModifier : 0);
+        for (int index = 0; index < facts->keyCount; ++index) {
+            result.addDefaultKeypress(editKey(facts->keys[static_cast<std::size_t>(index)]), ModifierKeys(modifiers));
+        }
+        switch (facts->action) {
+            case EditMenuPresentation::Action::Undo:
+                result.setActive(getObj(EditWatcher).getUndoManager().canUndo());
+                break;
+            case EditMenuPresentation::Action::Redo:
+                result.setActive(getObj(EditWatcher).getUndoManager().canRedo());
+                break;
+            case EditMenuPresentation::Action::EraseSelected:
+                result.setActive(currentInteractor != nullptr && !currentInteractor->getSelected().empty());
+                break;
+            case EditMenuPresentation::Action::ExtrudeSelected:
+                result.setActive(currentInteractor != nullptr && currentInteractor->is3DInteractor());
+                break;
+            case EditMenuPresentation::Action::Settings:
+                break;
+        }
+        return;
+    }
+    if (const auto* facts = FileMenuPresentation::commandForId(commandID)) {
+        result.setInfo(facts->label, facts->description, facts->category, 0);
+        const int modifiers = ModifierKeys::commandModifier | (facts->shift ? ModifierKeys::shiftModifier : 0);
+        result.addDefaultKeypress(facts->key, ModifierKeys(modifiers));
+        if (facts->action == FileMenuPresentation::Action::Save) {
             result.setActive(getObj(EditWatcher).getHaveEdited());
-            break;
-        case CommandSaveAsFile:
-            result.setInfo("Save as...", "Save the current preset under a new name.", "File", 0);
-            result.addDefaultKeypress('s', commandShift);
-            break;
-        case CommandUndo:
-            result.setInfo("Undo", "Undo the previous edit.", "Edit", 0);
-            result.addDefaultKeypress('z', command);
-            result.setActive(getObj(EditWatcher).getUndoManager().canUndo());
-            break;
-        case CommandRedo:
-            result.setInfo("Redo", "Redo the previous edit.", "Edit", 0);
-            result.addDefaultKeypress('z', commandShift);
-            result.setActive(getObj(EditWatcher).getUndoManager().canRedo());
-            break;
-        case CommandEraseSelected:
-            result.setInfo("Erase selected", "Erase selected vertices.", "Edit", 0);
-            result.addDefaultKeypress(KeyPress::deleteKey, ModifierKeys());
-            result.addDefaultKeypress(KeyPress::backspaceKey, ModifierKeys());
-            result.setActive(currentInteractor != nullptr && ! currentInteractor->getSelected().empty());
-            break;
-        case CommandExtrudeSelected:
-            result.setInfo("Extrude selected", "Extrude selected vertices.", "Edit", 0);
-            result.addDefaultKeypress('e', ModifierKeys());
-            result.setActive(currentInteractor != nullptr && currentInteractor->is3DInteractor());
-            break;
-        case CommandTogglePlayback:
-            result.setInfo("Toggle playback", "Start or stop playback.", "Transport", 0);
-            result.addDefaultKeypress(' ', ModifierKeys());
-            result.addDefaultKeypress(KeyPress::returnKey, ModifierKeys());
-            break;
-        case CommandTransportToStart:
-            result.setInfo("Start", "Move transport to start.", "Transport", 0);
-            result.addDefaultKeypress(KeyPress::homeKey, ModifierKeys());
-            break;
-        case CommandTransportToEnd:
-            result.setInfo("End", "Move transport to end.", "Transport", 0);
-            result.addDefaultKeypress(KeyPress::endKey, ModifierKeys());
-            break;
-        case CommandRedToStart:
-            result.setInfo("Red to start", "Move red morph to start.", "Morph", 0);
-            result.addDefaultKeypress(KeyPress::homeKey, shift);
-            break;
-        case CommandRedToEnd:
-            result.setInfo("Red to end", "Move red morph to end.", "Morph", 0);
-            result.addDefaultKeypress(KeyPress::endKey, shift);
-            break;
-        case CommandBlueToStart:
-            result.setInfo("Blue to start", "Move blue morph to start.", "Morph", 0);
-            result.addDefaultKeypress(KeyPress::homeKey, command);
-            break;
-        case CommandBlueToEnd:
-            result.setInfo("Blue to end", "Move blue morph to end.", "Morph", 0);
-            result.addDefaultKeypress(KeyPress::endKey, command);
-            break;
-        case CommandNavigateMorph:
-            result.setInfo("Navigate morph", "Move the current morph position.", "Morph", 0);
-            for (auto modifiers : { ModifierKeys(), shift, command }) {
-                result.addDefaultKeypress(KeyPress::pageUpKey, modifiers);
-                result.addDefaultKeypress(KeyPress::pageDownKey, modifiers);
-                result.addDefaultKeypress(KeyPress::leftKey, modifiers);
-                result.addDefaultKeypress(KeyPress::rightKey, modifiers);
+        }
+        return;
+    }
+    if (const auto action = transportAction(commandID)) {
+        const auto& facts = TransportMenuPresentation::command(*action);
+        result.setInfo(facts.label, facts.description, facts.category, 0);
+        for (int index = 0; index < facts.keyCount; ++index) {
+            result.addDefaultKeypress(transportKey(facts.keys[static_cast<std::size_t>(index)]), ModifierKeys());
+        }
+        return;
+    }
+    switch (commandID) {
+        case CommandNavigateMorph: {
+            const auto& facts = MorphPanelPresentation::navigationCommand();
+            result.setInfo(facts.label, facts.description, facts.category, 0);
+            for (const auto& navigation : MorphPanelPresentation::navigationKeys()) {
+                result.addDefaultKeypress(navigation.key, ModifierKeys(navigation.modifiers));
             }
             break;
-        case CommandNextPreset:
-            result.setInfo("Next preset", "Select the next preset.", "Navigation", 0);
-            result.addDefaultKeypress(KeyPress::fastForwardKey, ModifierKeys());
-            break;
-        case CommandPreviousPreset:
-            result.setInfo("Previous preset", "Select the previous preset.", "Navigation", 0);
-            result.addDefaultKeypress(KeyPress::rewindKey, ModifierKeys());
-            break;
-        case CommandShowFilterTab:
-            result.setInfo("Filter tab", "Show the filter tab.", "View", 0);
-            result.addDefaultKeypress('f', command);
-            break;
-        case CommandShowResynthesisTab:
-            result.setInfo("Resynthesis tab", "Show the resynthesis tab.", "View", 0);
-            result.addDefaultKeypress('r', command);
-            break;
+        }
         case CommandTourPrevious:
             result.setInfo("Previous tour item", "Show the previous tour item.", "Tour", 0);
             result.addDefaultKeypress('[', ModifierKeys());
@@ -218,18 +331,6 @@ void KeyboardInputHandler::getCommandInfo(CommandID commandID, ApplicationComman
         case CommandTourNext:
             result.setInfo("Next tour item", "Show the next tour item.", "Tour", 0);
             result.addDefaultKeypress(']', ModifierKeys());
-            break;
-        case CommandSetAdditiveMode:
-            result.setInfo("Additive mode", "Set additive spectrum mode.", "Spectrum", 0);
-            result.addDefaultKeypress('+', ModifierKeys());
-            break;
-        case CommandSetFilterMode:
-            result.setInfo("Filter mode", "Set filter spectrum mode.", "Spectrum", 0);
-            result.addDefaultKeypress('-', ModifierKeys());
-            break;
-        case CommandShowPresetBrowser:
-            result.setInfo("Preset browser", "Show the preset browser.", "File", 0);
-            result.addDefaultKeypress('p', ModifierKeys());
             break;
         case CommandDeselectAll:
             result.setInfo("Deselect all", "Clear the current selection.", "Edit", 0);
@@ -241,50 +342,6 @@ void KeyboardInputHandler::getCommandInfo(CommandID commandID, ApplicationComman
             result.addDefaultKeypress('c', ModifierKeys());
             result.setActive(currentInteractor != nullptr && currentInteractor->is3DInteractor());
             break;
-        case CommandToggleYellowLink:
-            result.setInfo("Toggle yellow link", "Toggle yellow vertex linking.", "Edit", 0);
-            result.addDefaultKeypress('t', ModifierKeys());
-            result.addDefaultKeypress('7', ModifierKeys());
-            break;
-        case CommandToggleRedLink:
-            result.setInfo("Toggle red link", "Toggle red vertex linking.", "Edit", 0);
-            result.addDefaultKeypress('k', ModifierKeys());
-            result.addDefaultKeypress('8', ModifierKeys());
-            break;
-        case CommandToggleBlueLink:
-            result.setInfo("Toggle blue link", "Toggle blue vertex linking.", "Edit", 0);
-            result.addDefaultKeypress('m', ModifierKeys());
-            result.addDefaultKeypress('9', ModifierKeys());
-            break;
-        case CommandSelectTool:
-            result.setInfo("Select tool", "Use the selection tool.", "Tools", 0);
-            result.addDefaultKeypress('4', ModifierKeys());
-            break;
-        case CommandPencilTool:
-            result.setInfo("Pencil tool", "Use the pencil tool.", "Tools", 0);
-            result.addDefaultKeypress('5', ModifierKeys());
-            break;
-        case CommandAxeTool:
-            result.setInfo("Axe tool", "Use the axe tool.", "Tools", 0);
-            result.addDefaultKeypress('6', ModifierKeys());
-            break;
-        case CommandTimeDimension:
-            result.setInfo("Time dimension", "Use the time dimension.", "Morph", 0);
-            result.addDefaultKeypress('1', ModifierKeys());
-            break;
-        case CommandRedDimension:
-            result.setInfo("Red dimension", "Use the red dimension.", "Morph", 0);
-            result.addDefaultKeypress('2', ModifierKeys());
-            break;
-        case CommandBlueDimension:
-            result.setInfo("Blue dimension", "Use the blue dimension.", "Morph", 0);
-            result.addDefaultKeypress('3', ModifierKeys());
-            break;
-        case CommandToggleMagnitudeDraw:
-            result.setInfo("Toggle magnitude draw", "Toggle magnitude drawing mode.", "Graphics", 0);
-            result.addDefaultKeypress('h', ModifierKeys());
-            result.addDefaultKeypress('/', ModifierKeys());
-            break;
         case CommandToggleWaveOverlay:
             result.setInfo("Toggle wave overlay", "Show or hide the wave overlay.", "Graphics", 0);
             result.addDefaultKeypress('w', ModifierKeys());
@@ -293,10 +350,6 @@ void KeyboardInputHandler::getCommandInfo(CommandID commandID, ApplicationComman
         case CommandEscape:
             result.setInfo("Cancel", "Cancel the current interaction.", "Navigation", 0);
             result.addDefaultKeypress(KeyPress::escapeKey, ModifierKeys());
-            break;
-        case CommandCycleTool:
-            result.setInfo("Cycle tool", "Cycle through tools.", "Tools", 0);
-            result.addDefaultKeypress('l', ModifierKeys());
             break;
         case CommandDebugDumpPreset:
             result.setInfo("Debug dump preset", "Log the current preset XML.", "Debug", 0);
@@ -333,7 +386,17 @@ bool KeyboardInputHandler::performCommand(CommandID commandID, const KeyPress& k
 
     info("command: " << String(int(commandID)) << "\n");
 
-    if (commandID == CommandNewFile) {
+    if (const auto* policy = morphPolicyCommand(commandID)) {
+        if (policy->position) {
+            morphPanel.triggerValue(policy->dimension, *policy->position);
+        } else if (policy->togglesLink) {
+            getObj(CycleMorphDocument).toggleLinked(policy->dimension, morphPanel.inputOrigin());
+            updateBlue = true;
+        } else {
+            main->setPrimaryDimension(policy->dimension, true);
+            morphPanel.updateHighlights();
+        }
+    } else if (commandID == CommandNewFile) {
         getObj(SynthMenuBarModel).menuItemSelected(SynthMenuBarModel::NewFile, SynthMenuBarModel::FileMenu);
     } else if (commandID == CommandOpenFile) {
         getObj(SynthMenuBarModel).menuItemSelected(SynthMenuBarModel::OpenFile, SynthMenuBarModel::FileMenu);
@@ -349,39 +412,23 @@ bool KeyboardInputHandler::performCommand(CommandID commandID, const KeyPress& k
         position->togglePlayback();
     } else if (commandID == CommandTransportToEnd) {
         position->setProgress(1.0f);
-    } else if (commandID == CommandBlueToEnd) {
-        morphPanel.triggerValue(Vertex::Blue, 1.f);
-    } else if (commandID == CommandRedToEnd) {
-        morphPanel.triggerValue(Vertex::Red, 1.f);
     } else if (commandID == CommandTransportToStart) {
         position->resetPlayback(true);
-    } else if (commandID == CommandBlueToStart) {
-        morphPanel.triggerValue(Vertex::Blue, 0.f);
-    } else if (commandID == CommandRedToStart) {
-        morphPanel.triggerValue(Vertex::Red, 0.f);
     } else if (commandID == CommandNavigateMorph) {
-        int code = key.getKeyCode();
-        bool cmdDown = key.getModifiers().isCommandDown();
-        bool shftDown = key.getModifiers().isShiftDown();
+        const int code = key.getKeyCode();
 
         if (getObj(CycleTour).isLive() && (code == KeyPress::leftKey || code == KeyPress::rightKey)) {
             code == KeyPress::leftKey ?
                     getObj(CycleTour).showPrevious() :
                     getObj(CycleTour).showNext();
         } else {
-            int dim = cmdDown ? Vertex::Blue : shftDown ? Vertex::Red : Vertex::Time;
+            const auto navigation = MorphPanelPresentation::navigationCommandKey(key);
+            const int dim = navigation.dimension;
+            const float newPosition = navigation.position(morphPanel.getValue(dim),
+                    getObj(Waveform3D).getZoomPanel()->rect.w);
+            morphPanel.triggerValue(dim, newPosition);
 
-            float value 		= getObj(MorphPanel).getValue(dim);
-            float windowSize 	= getObj(Waveform3D).getZoomPanel()->rect.w;
-            float increment  	= (code == KeyPress::pageUpKey || code == KeyPress::pageDownKey) ? 0.15f * windowSize : 0.005f * windowSize;
-            float direction  	= (code == KeyPress::pageUpKey || code == KeyPress::leftKey) 	 ? -1.f : 1.f;
-            float newPosition 	= value + direction * increment;
-
-            NumberUtils::constrain(newPosition, 0.f, 1.f);
-
-            getObj(MorphPanel).triggerValue(dim, newPosition);
-
-            if(dim == getSetting(CurrentMorphAxis)) {
+            if (dim == getSetting(CurrentMorphAxis)) {
                 position->setProgress(newPosition);
             }
         }
@@ -422,25 +469,10 @@ bool KeyboardInputHandler::performCommand(CommandID commandID, const KeyPress& k
             itr3D->extrudeVertices();
             editedSomething = true;
         }
-    } else if (commandID == CommandToggleYellowLink) {
-        getSetting(LinkYellow) ^= true;
-        updateBlue = true;
-    } else if (commandID == CommandToggleRedLink) {
-        getSetting(LinkRed) ^= true;
-        updateBlue = true;
-    } else if (commandID == CommandToggleBlueLink) {
-        getSetting(LinkBlue) ^= true;
-        updateBlue = true;
     } else if (commandID == CommandSelectTool || commandID == CommandPencilTool || commandID == CommandAxeTool) {
-        getSetting(Tool) = commandID == CommandSelectTool ? Tools::Selector :
-                           commandID == CommandPencilTool ? Tools::Pencil :
-                                                            Tools::Axe;
+        AuthoringToolState(*repo).select(commandID == CommandSelectTool ? Tools::Selector :
+                                        commandID == CommandPencilTool ? Tools::Pencil : Tools::Axe);
         getObj(GeneralControls).updateHighlights();
-    } else if (commandID == CommandTimeDimension || commandID == CommandRedDimension || commandID == CommandBlueDimension) {
-        main->setPrimaryDimension(commandID == CommandTimeDimension ? Vertex::Time :
-                                  commandID == CommandRedDimension  ? Vertex::Red  :
-                                                                       Vertex::Blue, true);
-        getObj(MorphPanel).updateHighlights();
     } else if(commandID == CommandDebugDumpPreset)	{
       #ifdef JUCE_DEBUG
         String detailsString = getObj(Document).getPresetString();
@@ -476,12 +508,7 @@ bool KeyboardInputHandler::performCommand(CommandID commandID, const KeyPress& k
   #endif
 
     else if (commandID == CommandCycleTool) {
-        int &tool = getSetting(Tool);
-        tool++;
-
-        if (tool > Tools::Axe) {
-            tool = Tools::Selector;
-        }
+        AuthoringToolState(*repo).cycle();
     } else {
         return false;
     }

@@ -1,5 +1,117 @@
 # Refactor Notes
 
+## Envelope prepared-product dependency validity
+
+C1's `preparedCurrent()` is a constant-time last-prepared read, not current guide
+validation. Strict O(1) readiness would require owning validity facts published by
+the actual rasterizer preparation boundary. Do not add a facade-listener cache:
+legacy direct `performUpdate()`/`updateWaveform()` calls bypass those hooks. Native
+preparation already validates dependencies and navigation uses numeric DTOs only.
+
+## Qt painter path translation
+
+IconButton, Knob, TwoStateButton and TabbedSelector native painters repeat the
+literal JUCE-path-to-QPainterPath conversion. Consolidate that boundary when those
+painters are touched together; keep their presentation policies in shared owners.
+
+## Numeric curve capture flags versus live presentation state
+
+`NumericCurveSource::state()` is now the rendering authority. The legacy
+`WaveformSnapshot::active/drawScales` fields remain capture-time metadata and may
+differ after state-only enable changes. Remove that redundant metadata when the
+remaining consumers are migrated; do not recopy samples to synchronize it.
+
+## Cycle v1 shared production cold bootstrap and table lifetime
+
+Review date: 2026-10-25. Shared runtime/document/default-construction owners now
+exist, but native production composition must not promote the test-only captured
+configuration/seeding in HeadlessRealSource or attach another authoritative engine
+beside PresetSession's editable meshes. Extract production constants/settings,
+exact group/layer seeds and backend lifecycle from Initializer into cohesive shared
+owners used by both callers. Preserve ordered document registration, provider-before-
+consumer binding, cold versus applied state and the group 7/8 discrepancy; do not
+fill an absent/empty loaded envelope with startup defaults.
+
+Curve::table is currently governed independently by Initializer instance counts,
+the native viewer's local weak/shared holder and conditional test scopes. Introduce
+one synchronized lifetime lease for participating Cycle 1/native owners without
+changing table mathematics; acquire before consumers, release only after them.
+Keep instance/seed identity separate and do not claim V2/raw-call-site coverage
+without enrollment. Full production preparation remains separately gated by the
+original VisualDsp NaN before startup load; cold bootstrap can be proved before
+show/dispatch. Status: open; source-grounded plan in the migration TDD.
+
+## Cycle v1 vertex inspector interaction ownership
+
+Review date: 2026-10-23. `VertexPropertiesPanel.cpp` remains 931 lines after N6
+extracts scalar offset/clamp/inverse into shared `VertexValueEdit`. It still
+combines control construction/layout, selection presentation, linked-target
+interaction, collision/publication and widget-bound undo. Stable collaborators
+are `Interactor`, `CollisionDetector`, the panel update system and legacy undo.
+Those mature interaction policies remain authoritative; native single-vertex
+amplitude editing does not copy them. Before porting linked/canvas/other-dimension
+editing, extract a cohesive semantic interaction owner shared by both callers,
+delete its old panel bodies and replace widget undo with invertible domain
+commands. Do not move the entire panel into an adapter or import its whole-mesh
+undo capture. Status: open, not required for explicit single-scalar amplitude.
+
+## Cycle v1 native Qt core dependency boundary
+
+Review date: 2026-10-21. The new native `cycle-qt` target reuses the static
+`AmaranthLib` and extracts the shared `PresetFileReader`; it constructs no old
+Cycle panels. `AmaranthLib` still has a broad recursive source manifest and
+exports GUI/platform dependencies. As engine owners are extracted, introduce
+cohesive document/mesh/numerical/audio targets shared by existing callers;
+remove their sources from the broad target rather than compiling duplicate
+implementations or adding a Qt-only DSP fork. Native target isolation must
+not become an adapter into legacy panel-owned state. Ownership/deletion and
+parity gates are tracked in `cycle-v1-qt-quick-migration.md`. Status: open;
+shared codec, guide resources and engine guide-runtime/provider ownership
+extractions complete, engine playback
+targets no longer read oscillator widgets, full core/build-boundary extraction
+and normalized parameter ownership pending. N4 moves matrix routing/persistence
+into `ModulationModel`/`ModulationService`; its full downstream-effect gate is
+pending the separately recorded audio-owner morph-advancement review (shared
+target assignment is correct; graphic target resolution is fixed). Next
+cohesive engine extraction is guide-runtime ownership/provider injection, not
+moving the whole UI-dependent preset-load switchboard into another service.
+
+## Cycle v1 envelope restoration and load-refresh ownership
+
+Review date: 2026-10-22. `Envelope2D.cpp` is 811 lines after separating codec
+restoration from rendering at document completion. It still owns controls,
+drawing and envelope-model restoration that duplicates `MeshLibrary::readJSON`.
+The N5 fix adds only its own load-refresh lifecycle so guide preparation precedes
+first publication. Extract the envelope codec/authoritative model owner in a
+later engine slice, deleting the duplicate restore body and keeping graphic
+rebind/publication as a consumer. Do not move this whole panel into a service.
+First-publication A→B→absent guide-carry tests now guard the preparation boundary.
+Status: open; the threshold does not justify a cosmetic split during N5.
+
+## Cycle v1 graphic envelope preparation in VisualDsp
+
+Review date: 2026-10-22. `VisualDsp.cpp` is 1,926 lines and mixes orchestration
+with time/spectrum/effect presentation, FFT state and envelope preparation.
+The target/current correction adds only an explicit graphic morph resolution
+boundary and direct sweep writes; it must not become a second envelope renderer.
+When extracting this area for the Qt replacement, move the complete graphic
+sampled-envelope product into a cohesive domain collaborator that reuses
+`EnvRasterizer`/samplers, accepts explicit morph coordinates/axis and returns
+owned graphic data. Delete the old product body and its shared UI rasterizer
+state; retain source/voice smoothing under audio-owner policy. Guard both actual
+graphic output and audio target/current separation with the existing authored
+regressions. Status: open; not required for the narrow target-resolution fix.
+
+## Linux text rendering parity at 1x
+
+Review date: 2026-10-18. Stock JUCE 8.0.4 outline text does not consume the
+Linux desktop's hinting/LCD rendering settings. Do not approximate editor-like
+clarity with duplicated per-label renderers or global bold/size changes.
+See the open native-text follow-up in `cycle-v2-linux-display-fidelity.md` for
+source evidence, a Pango/Cairo comparison gate, ownership, and integration
+boundaries. Status: isolated JUCE/Pango comparison implemented and validated;
+production native-text integration remains open.
+
 ## Cycle V2 Spy waveform reuse review
 
 Status: addressed 2026-11-02. The three findings from the Spy review now share
@@ -709,3 +821,125 @@ geometry, registry owns node help, and existing authoring owns creation/undo.
 No palette layout or icon algorithms move into the canvas. The existing canvas
 hover/overlay coordination extraction remains open; see
 `cycle-v2-direct-node-palette.md` for responsibilities, sizes and proof.
+
+## Cycle v1 envelope document authority follow-up (2026-10-25)
+
+The earlier envelope restoration/load-refresh ownership note is addressed for
+ordered persistence ownership: shared EnvelopeDocumentCodec / MeshLayerCodec,
+non-Component CycleMeshDocument, original section slots/export aliases and the
+panel's persistence/document-listener deletion are implemented. Envelope2D is
+605 cpp / 108 header; the new owner is 126 / 87 and largest new codec 233 cpp.
+The active migration TDD's named envelope slice records frozen original parity,
+headless and first-publication proof, operation counts and the direct-XML leak
+release as an explicit lifetime fix.
+
+**Still open:** one-pass restore coalescing is not a mechanical optimization.
+Modulation currently validates/routes between base MeshLibrary restoration and
+named envelope replacement; final-cardinality loading changes that behavior.
+Retain two applications (Cello: 29 mesh reads) until semantic review authorizes
+another policy. Whole-engine preparation, native-session integration, envelope
+interaction/render-product extraction and audio/GL teardown remain separate.
+PresetMigrator still has 904 lines of general mesh/effect/settings/root XML
+translation; further extraction should follow those cohesive codec boundaries,
+not restore duplicate envelope policy or create a generic switchboard.
+
+## Native Time authoring metadata ownership
+
+Before adding another authored editing workflow to PresetSession (883 lines), extract
+its cached Time layer names, remembered vertex indices, eligibility and checked vertex
+resolver into a native TimeAuthoringState collaborator. Keep source algorithms in
+TimeGraphicSource, slot validation in MeshLibrary and history/observer orchestration in
+PresetSession. Preserve minimal prepublication metadata deltas and generation/per-family
+retirement after synchronous callbacks; do not rebuild all layer state on append or
+move this code into a generic switchboard. Current callback and scalar lifetime tests
+are the semantic/operation-count boundary for that extraction.
+
+## CycleTestHarness shipping group configuration
+
+The historical manual group seed in CycleTestHarness omits CycleMeshLibraryConfig
+bindings used by the shipping bootstrap. This silently disables generic Scratch
+eligibility in panel proofs even when the literal Scratch layer is active. The Time
+depth-line fixture installs the existing configuration explicitly. Consider sharing
+that setup in the harness after auditing tests that intentionally exercise an
+unbound library; do not expand the frontend slice into a broad fixture rewrite.
+
+## CycleTestHarness effect context in numeric references
+
+The Time drag context dump found C1 harness EQ bypassed/default while native
+restoration loaded saved Cello EQ enabled. Audit harness effect registration/load
+ordering before making whole-preset DSP-reference claims. The gesture capsule now
+explicitly selects EQ bypass in both real parameter owners and retains strict
+frozen-cell comparison; routed Qt tests retain saved EQ. Do not infer restored
+state from constructor/codec presence alone or alter production DSP to match an
+incomplete reference context. Logs: `build/time-drag-{c1,native}-context.log`.
+
+## C1 topology history outside normal point creation
+
+Normal point creation now uses the shared owning MeshCubeInsertion inverse.
+Extrusion and suspended-undo Pencil still retain their older pointer-array history
+boundaries. When those visible workflows are migrated, use indexed owning changes
+for the affected cubes/points rather than copying that raw-array history. Preserve
+each mature planner's distinct shared-corner eligibility, order and preparation
+roles; a one-point insertion packet cannot substitute for range replacement.
+This is follow-up work for those UI slices, not a prerequisite cleanup project.
+
+## Isolate generated Cycle version metadata from common compilation
+
+CMake derives CycleVersion.h from the current commit count, and
+cycle/src/Incl/JucePluginDefines.h includes it through the common JUCE app-config
+header. Reconfiguring after each verified slice therefore rebuilds synth, bootstrap
+and original test/application objects unrelated to the change. Observed during
+Envelope baseline capture: build/envelope-selection-original-fixture-build.log.
+Consider separating version-display metadata behind a small compiled owner while
+retaining plugin version constants where their SDK contract requires them. Preserve
+reported product/plugin versions; do not make this build-speed refactor a frontend
+prerequisite. No build behavior was changed in the migration slice.
+
+## Share hidden-mesh point dragging for the Envelope frontend
+
+The Cycle v1 Qt slice reuses TimePointDrag as MeshPointDrag with stable
+dimensions/envelope facts and the original frame-only sliding query. Extract the
+remaining Envelope limits/sliding decisions for both C1 and Qt, and report ordered
+implicit marker writes into the existing inverse action. Durable replay retains
+captured layer/group identity and Scratch-channel dependency facts; remove the
+current-source and current-channel assumptions rather than add a second planner.
+Design and original-capture gate: [Envelope point dragging](cycle-v1-envelope-point-drag.md).
+Status: implemented and verified. Original policy loops and fixed-Time gesture
+class are removed. Group integration also completes the required 998 -> 132
+parent decomposition: retained State and input/receipt ownership are separate,
+with one continuation guard, coordinate inverse and selection-box owner. See
+[Envelope selection transforms](cycle-v1-envelope-selection-transform.md) for
+after sizes and responsibility proof; review Input before adding further gestures.
+
+## Isolate Cycle commit revision from shared compilation inputs
+
+`cycle/CMakeLists.txt` regenerates CycleVersion.h from `git rev-list --count HEAD`;
+`cycle/src/Incl/JucePluginDefines.h` includes it as the global JUCE app config.
+A configure after each commit therefore invalidates the legacy test/JUCE objects
+(visible in `build/edit-menu-original-build.log`). Review whether runtime build
+revision reporting can live in one translation unit while preserving required
+plugin version macros and their single authority. Avoid vendor/generated SDK edits.
+This is a build-cache follow-up, not a prerequisite for the Qt frontend slices.
+
+## Align real-FFT endpoint storage at the backend boundary (deferred)
+
+Review Transform/RealFftSpectrum's native-storage boundary: IPP CCS stores Nyquist
+at the final real entry, while the current shared view treats the first
+imaginary entry as packed Nyquist. Keep backend format translation inside the
+FFT owner and preserve one public endpoint contract; do not compensate in
+convolution, UI or gain code. Guard both endpoints and inverse round trips on
+both supported backends before changing this mature path. The known Ubuntu
+Dirac discrepancy is tracked in [audio bugs](audio-bugs.md); the native Audio
+capacity fix deliberately leaves it separate. See
+`build/qt-settings-integrated/audio-native-integration/internal-rate-capacity-candidate/convolution-numerical-contract.md`.
+
+## Cycle v1 prepared point ordinal ownership
+
+The shared sparse coordinate inverse removes whole-Vertex/owner snapshots from
+C1 gestures. C1 still derives affected point ordinals with one pointer-only mesh
+pass at commit; Qt already has a prepared point index. If this commit admission
+pass becomes material, share a canonical prepared index/invalidation boundary
+used by both sources, with structural writers owning invalidation. Do not add a
+per-movement mesh scan, global Vertex registry or a second cached source truth.
+Keep actual identity/generation checks and preserve the owning-delta algorithms.
+See [the sparse-history contract](cycle-v1-sparse-coordinate-history.md).

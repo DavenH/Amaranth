@@ -9,14 +9,14 @@
 #include <Definitions.h>
 #include <Util/LogRegions.h>
 
+#include <Curve/GuideCurveProvider.h>
+
 #include "SynthesizerVoice.h"
 #include "SynthFilterVoice.h"
 #include "../../Util/CycleEnums.h"
-#include "../../Audio/SynthAudioSource.h"
-#include "../../UI/Panels/ModMatrixPanel.h"
-#include "../../UI/VertexPanels/GuideCurvePanel.h"
-#include "../../UI/VertexPanels/Spectrum3D.h"
-#include "../../UI/VertexPanels/Waveform3D.h"
+#include "../SynthAudioSource.h"
+#include "../ModulationService.h"
+#include "../OscillatorLayerState.h"
 
 namespace {
     int toVertexDim(int dim) {
@@ -48,14 +48,14 @@ SynthFilterVoice::SynthFilterVoice(SynthesizerVoice* parent, SingletonRepo* repo
     phaseAccumBuffer[Left]	.resize(maxPartials);
     phaseAccumBuffer[Right]	.resize(maxPartials);
 
-    auto& guideCurvePanel = getObj(GuideCurvePanel);
+    auto* guideCurveProvider = repo->getGuideCurveProviderPtr();
 
-    freqRasterizer.setGuideCurveProvider(&guideCurvePanel);
+    freqRasterizer.setGuideCurveProvider(guideCurveProvider);
     freqRasterizer.setWrapsEnds(false);
     freqRasterizer.setCalcDepthDimensions(false);
     freqRasterizer.setXLimits(-(float) spectMargin, 1.f + (float) spectMargin);
 
-    phaseRasterizer.setGuideCurveProvider(&guideCurvePanel);
+    phaseRasterizer.setGuideCurveProvider(guideCurveProvider);
     phaseRasterizer.setWrapsEnds(false);
     phaseRasterizer.setCalcDepthDimensions(false);
     phaseRasterizer.setXLimits(-(float) spectMargin, 1.f + (float) spectMargin);
@@ -79,11 +79,11 @@ void SynthFilterVoice::initialiseNoteExtra(const int midiNoteNumber, const float
 
     freqRasterizer.updateOffsetSeeds(
             1,
-            GuideCurvePanel::tableSize,
+            GuideCurveProvider::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle((uint32_t) parent->random.nextInt()));
     phaseRasterizer.updateOffsetSeeds(
             1,
-            GuideCurvePanel::tableSize,
+            GuideCurveProvider::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle((uint32_t) parent->random.nextInt()));
 
     if (parent->flags.haveFFTPhase) {
@@ -285,7 +285,7 @@ bool SynthFilterVoice::calcTimeDomain(VoiceParameterGroup& group, int samplingSi
                         layer.mesh,
                         position,
                         0.f,
-                        random.nextInt(GuideCurvePanel::tableSize)
+                        random.nextInt(GuideCurveProvider::tableSize)
                 },
                 timeBuf);
 
@@ -334,7 +334,7 @@ void SynthFilterVoice::calcMagnitudeFilters(Buffer<Float32> fftRamp) {
         const MorphPosition position = props.pos[parent->voiceIndex].withTime(progress);
 
         freqRasterizer.setMorphPosition(position);
-        freqRasterizer.setNoiseSeed(random.nextInt(GuideCurvePanel::tableSize));
+        freqRasterizer.setNoiseSeed(random.nextInt(GuideCurveProvider::tableSize));
         freqRasterizer.renderWaveformOnly(layer.mesh);
 
         auto sampler = freqRasterizer.sampler();
@@ -370,7 +370,7 @@ void SynthFilterVoice::calcMagnitudeFilters(Buffer<Float32> fftRamp) {
             CycleDsp::SpectralLayerCore::shapeMagnitude(
                     harmRast,
                     props.range,
-                    props.mode == Spectrum3D::Additive,
+                    props.mode == static_cast<int>(OscillatorLayerState::Mode::Additive),
                     noteState.numHarmonics);
             for (int channel = 0; channel < 2; ++channel) {
                 captureSpectralStage(
@@ -379,7 +379,7 @@ void SynthFilterVoice::calcMagnitudeFilters(Buffer<Float32> fftRamp) {
                         harmRast);
             }
 
-            if (props.mode == Spectrum3D::Subtractive) {
+            if (props.mode == static_cast<int>(OscillatorLayerState::Mode::Subtractive)) {
                 Buffer rightBuffer(phaseAccumBuffer[Left].withSize(noteState.numHarmonics));
 
                 if (noteState.isStereo) {
@@ -476,7 +476,7 @@ void SynthFilterVoice::calcPhaseDomain(Buffer<float> fftRamp,
             const MorphPosition position = props.pos[parent->voiceIndex].withTime(progress);
 
             phaseRasterizer.setMorphPosition(position);
-            phaseRasterizer.setNoiseSeed(random.nextInt(GuideCurvePanel::tableSize));
+            phaseRasterizer.setNoiseSeed(random.nextInt(GuideCurveProvider::tableSize));
             phaseRasterizer.renderWaveformOnly(layer.mesh);
 
             auto sampler = phaseRasterizer.sampler();
@@ -526,7 +526,7 @@ void SynthFilterVoice::calcPhaseDomain(Buffer<float> fftRamp,
 
 void SynthFilterVoice::updateValue(int outputId, int dim, float value) {
     CycleBasedVoice::updateValue(outputId, dim, value);
-    MeshLibrary::GroupLayerPair pair = getObj(ModMatrixPanel).toLayerIndex(outputId);
+    MeshLibrary::GroupLayerPair pair = getObj(ModulationService).toLayerIndex(outputId);
 
     if (pair.isNotNull()) {
         MeshLibrary::Properties* props = parent->meshLib->getProps(pair.groupId, pair.layerIdx);

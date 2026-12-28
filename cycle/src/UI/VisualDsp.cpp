@@ -1,60 +1,18 @@
-#include <cstdlib>
-
-#include <Algo/AutoModeller.h>
-#include <App/AppConstants.h>
-#include <App/MeshLibrary.h>
-#include <Array/StereoBuffer.h>
-#include <Audio/CycleDsp/SpectralLayerCore.h>
-#include <Audio/Multisample.h>
-#include <Audio/PitchedSample.h>
-#include <Audio/WavePeriodFolding.h>
-#include <Audio/WavePeriodSpectrum.h>
-#include <Curve/Mesh/EnvelopeMesh.h>
-#include <Curve/Mesh/PathRepo.h>
+#include <App/CycleLayerGroups.h>
+#include <App/Settings.h>
+#include <App/SingletonRepo.h>
 #include <Definitions.h>
-#include <Design/Updating/Updater.h>
-#include <Thread/LockTracer.h>
-#include <Util/Arithmetic.h>
 #include <Util/LogRegions.h>
 #include <Util/NumberUtils.h>
-#include <Util/Util.h>
 
 #include "VisualDsp.h"
-#include "../Curve/Rasterization/Rasterizer/TimeColumnRasterizer.h"
-#include "VisualDsp/UnisonPhaseColumnRenderer.h"
-#include "Algo/Resampling.h"
-#include "../App/Initializer.h"
-#include "../Audio/AudioSourceRepo.h"
+#include "../App/CycleMorphDocument.h"
+#include "../Audio/OscillatorLayerState.h"
 #include "../Audio/SynthAudioSource.h"
-#include "../Curve/ScratchContext.h"
-#include "../CycleDefs.h"
-#include "../UI/Effects/UnisonUI.h"
-#include "../UI/Panels/Morphing/MorphPanel.h"
-#include "../UI/Panels/OscControlPanel.h"
-#include "../UI/VertexPanels/GuideCurvePanel.h"
-#include "../UI/VertexPanels/Envelope2D.h"
-#include "../UI/VertexPanels/Spectrum3D.h"
-#include "../UI/VertexPanels/Waveform3D.h"
-#include "../UI/Widgets/HSlider.h"
 #include "../Util/CycleEnums.h"
 
-namespace {
-const char* envGroupName(int envGroup) {
-    switch (envGroup) {
-        case LayerGroups::GroupVolume: return "volume";
-        case LayerGroups::GroupPitch: return "pitch";
-        case LayerGroups::GroupScratch: return "scratch";
-        case LayerGroups::GroupWavePitch: return "wavePitch";
-        default: return "unknown";
-    }
-}
-
-bool shouldLogWavePeriodMapping() {
-    static bool shouldLog = std::getenv("CYCLE_LOG_WAVE_PERIOD_MAPPING") != nullptr;
-    return shouldLog;
-}
-
-bool logColumnNaNOnce(const char* label, const Column& column, int col) {
+bool VisualDsp::logColumnNaNOnce(const char* label, const Column& column, int col) {
+  #if JUCE_DEBUG
     static StringArray loggedLabels;
 
     for (int row = 0; row < column.size(); ++row) {
@@ -78,9 +36,14 @@ bool logColumnNaNOnce(const char* label, const Column& column, int col) {
     }
 
     return false;
+  #else
+    juce::ignoreUnused(label, column, col);
+    return false;
+  #endif
 }
 
-bool logColumnsNaNOnce(const char* label, const vector<Column>& columns) {
+bool VisualDsp::logColumnsNaNOnce(const char* label, const vector<Column>& columns) {
+  #if JUCE_DEBUG
     for (int col = 0; col < (int) columns.size(); ++col) {
         if (logColumnNaNOnce(label, columns[col], col)) {
             return true;
@@ -88,16 +51,17 @@ bool logColumnsNaNOnce(const char* label, const vector<Column>& columns) {
     }
 
     return false;
-}
+  #else
+    juce::ignoreUnused(label, columns);
+    return false;
+  #endif
 }
 
-VisualDsp::VisualDsp(SingletonRepo* repo) :
-        SingletonAccessor(repo, "VisualDsp")
-    ,	timeProcessor	(this, repo, TimeStage)
-    ,	envProcessor 	(this, repo, EnvStage)
-    ,	fftProcessor 	(this, repo, FFTStage)
-    ,	fxProcessor	 	(this, repo, FXStage)
-    ,	scratchEnvPanel	(Panel::linestripRes) {
+VisualDsp::VisualDsp(SingletonRepo* repo, PathRepo* paths, int scratchPanelResolution) :
+        SingletonAccessor      (repo, "VisualDsp")
+    ,   scratchPanelResolution (scratchPanelResolution)
+    ,   scratchEnvPanel        (scratchPanelResolution)
+    ,   paths                  (paths) {
 
     for (int fftOrderIdx = 0; fftOrderIdx < numFFTOrders; ++fftOrderIdx) {
         int size = 8 << fftOrderIdx;
@@ -108,255 +72,68 @@ VisualDsp::VisualDsp(SingletonRepo* repo) :
 }
 
 void VisualDsp::init() {
-    spectRasterizer = &getObj(SpectRasterizer);
-    phaseRasterizer = &getObj(PhaseRasterizer);
-    timeRasterizer 	= &getObj(TimeRasterizer);
-    spectrum3D 		= &getObj(Spectrum3D);
-    surface 		= &getObj(Waveform3D);
-    unison 			= &getObj(SynthAudioSource).getUnison();
-    meshLib			= &getObj(MeshLibrary);
+    spectRasterizer  = &getObj(SpectRasterizer);
+    phaseRasterizer  = &getObj(PhaseRasterizer);
+    timeRasterizer   = &getObj(TimeRasterizer);
+    unison           = &getObj(SynthAudioSource).getUnison();
+    meshLib          = &getObj(MeshLibrary);
+    oscillatorLayers = &getObj(OscillatorLayerState);
+}
+
+void VisualDsp::prepareStage(StageType stage, const Preparation& preparation,
+                             const GraphicPreparationObservation::Handle& observation) {
+    auto observed = observation;
+    if (observed) {
+        observed.facts.numericStage = stage;
+        observed.facts.width = preparation.surfaceWidthPixels;
+        observed.facts.detailMask = 0;
+        for (std::size_t index = 0; index < preparation.reduced.size(); ++index) {
+            observed.facts.detailMask |= preparation.reduced[index] ? std::uint8_t(1u << index) : 0;
+        }
+    }
+    const GraphicPreparationObservation::Span span(observed, GraphicPreparationObservation::Phase::Stage);
+    int reductionFactor = getSetting(ReductionFactor);
+    int increment = preparation.reduced[stage] ? reductionFactor : 1;
+    int numColumns = preparation.surfaceWidthPixels / increment;
+
+    jassert(numColumns > 0);
+
+    bool drawWave = getSetting(DrawWave) == 1;
+    bool waveLoaded = getSetting(WaveLoaded) == 1;
+
+    switch (stage) {
+        case TimeStage:
+            calcTimeDomain(numColumns, preparation);
+            break;
+        case EnvStage:
+            processThroughEnvelopes(numColumns, preparation);
+            break;
+        case FFTStage:
+            if (drawWave) {
+                if (waveLoaded) {
+                    calcWaveSpectrogram(numColumns, preparation);
+                }
+            } else {
+                calcSpectrogram(numColumns, preparation);
+            }
+            break;
+        case FXStage:
+            processThroughEffects(numColumns, preparation);
+            break;
+    }
 }
 
 CriticalSection& VisualDsp::getCalculationLock() {
     return calculationLock;
 }
 
-void VisualDsp::rasterizeEnv(Buffer<Float32> env,
-                             Buffer<Float32> zoomArray,
-                             int layerGroup,
-                             EnvRasterizer& rasterizer,
-                             bool doRestore,
-                             MeshLibrary::EnvProps* propsOverride)
-{
-    MeshLibrary::EnvProps* props = propsOverride != nullptr ? propsOverride
-                                                            : meshLib->getCurrentEnvProps(layerGroup);
-
-    if(props == nullptr) {
-        return;
-    }
-
-    int dim = getSetting(CurrentMorphAxis);
-    bool isScratchGroup = layerGroup == LayerGroups::GroupScratch;
-    bool isPitchGroup = layerGroup == LayerGroups::GroupPitch;
-
-    if (dim == Vertex::Time) {
-        if (props->active) {
-            // degrade curve for surface rendering (accuracy not important)
-            const uint32_t stableSeed = 0x454e5600u + (uint32_t) layerGroup;
-            rasterizer.updateOffsetSeeds(
-                    getObj(MeshLibrary).getLayerGroup(layerGroup).size(),
-                    GuideCurvePanel::tableSize,
-                    Rasterization::GuideCurveSeed::visualization(stableSeed));
-            rasterizer.setNoiseSeed((int) (stableSeed % GuideCurvePanel::tableSize));
-            rasterizer.setLowresCurves(!isScratchGroup);
-            rasterizer.setCalcDepthDimensions(false);
-            rasterizer.setMode(EnvRasterizer::NormalState);
-            rasterizer.updateWaveform();
-
-            if (rasterizer.sampler().isSampleable()) {
-                double delta = 1 / float(env.size());
-
-                float tempoScale = 1.0; // TODO
-                rasterizer.resetGraphicParams();
-                rasterizer.renderToBuffer(env.size(), delta, EnvRasterizer::graphicIndex, *props, tempoScale);
-
-                jassert(rasterizer.getRenderBuffer().size() == env.size());
-
-                rasterizer.getRenderBuffer().copyTo(env);
-                env.clip(0, 1);
-            }
-        } else {
-            if (isScratchGroup) {
-                zoomArray.copyTo(env);
-            } else {
-                env.set(isPitchGroup ? 0.5f : 1.f);
-            }
-        }
-
-        // restore curve for viewing. TODO, Why share state? Envelope2D can own a rasterizer
-        if (doRestore) {
-            rasterizer.setMode(EnvRasterizer::NormalState);
-            rasterizer.setLowresCurves(false);
-            rasterizer.setCalcDepthDimensions(true);
-            rasterizer.update(Update);
-        }
-    } else { // we are calculating envelopes across a
-        float time = getObj(MorphPanel).getValue(Vertex::Time);
-
-        if(props->active) {
-            MorphPosition& p = rasterizer.getMorphPosition();
-            float originalPos = p[dim];
-
-            rasterizer.setLowresCurves(true);
-            rasterizer.setCalcDepthDimensions(false);
-            rasterizer.setMode(EnvRasterizer::NormalState);
-
-            int index = 0;
-            for(int i = 0; i < env.size(); ++i) {
-                p[dim] = zoomArray[i];
-                rasterizer.updateWaveform();
-
-                auto sampler = rasterizer.sampler();
-                env[i] = sampler.isSampleableAt(time) ?
-                         sampler.sampleAt(time, index) : zoomArray[i];
-            }
-
-            env.clip(0, 1);
-
-            // reset the rasterizer
-            p[dim] = originalPos;
-
-            if (doRestore) {
-                rasterizer.setLowresCurves(false);
-                rasterizer.setCalcDepthDimensions(true);
-                rasterizer.update(Update);
-            }
-        }
-    }
-}
-
-void VisualDsp::rasterizeAllEnvs(int numColumns) {
-    if (numColumns < 1) {
-        return;
-    }
-
-    zoomProgress.resize(numColumns);
-    zoomProgress.ramp();
-
-    int types[] = { LayerGroups::GroupVolume, LayerGroups::GroupPitch, LayerGroups::GroupScratch };
-
-    for (int type: types) {
-        rasterizeEnv(type, numColumns);
-    }
-}
-
-void VisualDsp::rasterizeEnv(int envEnum, int numColumns) {
-//	dout << "Rasterizing envelope " << envEnum << " with size: " << numColumns << "\n";
-
-    if(envEnum == LayerGroups::GroupWavePitch) {
-        DBG("VisualDsp::rasterizeEnv skipping wavePitch");
-        return;
-    }
-
-    auto logRasterizerState = [envEnum](const char* context, EnvRasterizer& rast) {
-        auto snapshot = rast.snapshotView();
-        const auto& icpts = snapshot.intercepts();
-        Mesh* mesh = rast.getCurrentMesh();
-        DBG(String::formatted("VisualDsp::rasterizeEnv %s env=%s(%d) rast=%p mesh=%p cubesEnough=%d icpts=%d sampleable=%d",
-                              context,
-                              envGroupName(envEnum),
-                              envEnum,
-                              &rast,
-                              mesh,
-                              mesh != nullptr ? (rast.canRasterizeWaveform() ? 1 : 0) : -1,
-                              (int) icpts.size(),
-                              rast.sampler().isSampleable() ? 1 : 0));
-    };
-
-    ScopedAlloc<Float32>* buff;
-    EnvRasterizer* rast;
-    EnvType type;
-
-    if (envEnum == LayerGroups::GroupVolume) {
-        logRasterizerState("consume-volume-before", getObj(EnvVolumeRast).get());
-        volumeEnv.resize(numColumns);
-        rasterizeEnv(
-            volumeEnv,
-            zoomProgress,
-            LayerGroups::GroupVolume,
-            getObj(EnvVolumeRast).get()
-        );
-        MeshLibrary::EnvProps* volumeProps = meshLib->getCurrentEnvProps(LayerGroups::GroupVolume);
-
-        if(volumeProps->logarithmic) {
-            Arithmetic::applyInvLogMapping(volumeEnv, 30);
-        }
-    } else if (envEnum == LayerGroups::GroupPitch) {
-        rast = &getObj(EnvPitchRast).get();
-        logRasterizerState("prepare-pitch-before-inline", *rast);
-
-        if (rast->getCurrentMesh() == nullptr) {
-            DBG("VisualDsp::rasterizeEnv pitch rasterizer has no mesh bound");
-            return;
-        }
-
-        // calculates graphic curve (update() makes a copy)
-        rast->setNoteOn();
-        rast->updateOffsetSeeds(
-                1,
-                GuideCurvePanel::tableSize,
-                Rasterization::GuideCurveSeed::visualization(0x50495443u));
-        rast->setWantOneSamplePerCycle(false);
-        rast->setCalcDepthDimensions(true);
-        rast->setDecoupleComponentDfrm(false);
-        rast->setLowresCurves(false);
-        rast->update(Update);
-        logRasterizerState("prepare-pitch-after-inline", *rast);
-    } else if (envEnum == LayerGroups::GroupScratch) {
-        rast = &getObj(EnvScratchRast).get();
-        type = ScratchType;
-        logRasterizerState("prepare-scratch-before-inline", *rast);
-
-        auto& meshLib = getObj(MeshLibrary);
-        MeshLibrary::LayerGroup& scratchGroup = meshLib.getLayerGroup(LayerGroups::GroupScratch);
-
-        int numScratchLayers = scratchGroup.size();
-        scratchEnv.ensureSize(numScratchLayers * numColumns);
-        ScopedLock sl(graphicEnvLock);
-
-        scratchEnvPanel.ensureSize(numScratchLayers * Panel::linestripRes);
-
-        for (int i = 0; i < numScratchLayers; ++i) {
-            rast->setMesh(dynamic_cast<EnvelopeMesh*>(scratchGroup.layers[i].mesh));
-
-            rasterizeEnv(
-                scratchEnv.section(i * numColumns, numColumns),
-                zoomProgress,
-                LayerGroups::GroupScratch,
-                *rast,
-                false,
-                meshLib.getEnvProps(LayerGroups::GroupScratch, i)
-            );
-        }
-
-        // rasterize the current env last to preserve state
-        rast->setMesh(meshLib.getCurrentEnvMesh(LayerGroups::GroupScratch));
-        rasterizeEnv(
-            scratchEnv.section(scratchGroup.current * numColumns, numColumns),
-            zoomProgress,
-            LayerGroups::GroupScratch,
-            *rast,
-            true,
-            meshLib.getEnvProps(LayerGroups::GroupScratch, scratchGroup.current)
-        );
-        logRasterizerState("prepare-scratch-after-inline", *rast);
-
-        for (int i = 0; i < numScratchLayers; ++i) {
-            Resampling::linResample(
-                scratchEnv.section(i * numColumns, numColumns),
-                scratchEnvPanel.section(i * Panel::linestripRes, Panel::linestripRes)
-            );
-        }
-
-        getObj(PathRepo).setScratchContexts(
-            scratchEnv.withSize(numScratchLayers * numColumns),
-            scratchEnvPanel.withSize(numScratchLayers * Panel::linestripRes),
-            numScratchLayers,
-            numColumns,
-            Panel::linestripRes
-        );
-
-        updateScratchContexts(numColumns);
-    }
-}
-
 void VisualDsp::copyArrayOrParts(
-    const vector<Column>& srcColumns,
-    vector<Column>& destColumns) {
+        const vector<Column>& srcColumns,
+        vector<Column>& destColumns) {
     int numDstColumns = destColumns.size();
     int numSrcColumns = srcColumns.size();
 
-    if(numSrcColumns == 0 || numDstColumns == 0) {
+    if (numSrcColumns == 0 || numDstColumns == 0) {
         return;
     }
 
@@ -392,772 +169,8 @@ void VisualDsp::copyArrayOrParts(
     }
 }
 
-void VisualDsp::calcTimeDomain(int numColumns) {
-    checkTimeColumns(numColumns);
-
-    MeshLibrary::LayerGroup& timeGroup = meshLib->getLayerGroup(LayerGroups::GroupTime);
-    auto& morphPanel = getObj(MorphPanel);
-
-    int nextPow2   = preEnvCols.front().size();
-    int memorySize = nextPow2 * (timeGroup.size() + 2);
-
-    float modTime = morphPanel.getValue(Vertex::Time);
-    double modPan = morphPanel.getPanSlider()->getValue();
-
-    int stage           = getSetting(ViewStage);
-    int reductionFactor = getSetting(ReductionFactor);
-    int primeDim        = getSetting(CurrentMorphAxis);
-
-    ScopedAlloc<Float32> memory(memorySize);
-
-    Buffer<float> timeBuffer = memory.place(timeGroup.size() * nextPow2);
-    Buffer<float> sumBuffer  = memory.place(nextPow2);
-    Buffer<float> timeRamp 	 = memory.place(nextPow2);
-    timeRamp.ramp();
-
-    int timeInc	= timeProcessor.isDetailReduced() ? reductionFactor : 1;
-
-    GraphicRasterizer::RenderState timeState;
-    auto scopedState = timeRasterizer->preserveState(timeState);
-
-    auto batchState = GraphicRasterizer::createAnalysisRenderState(
-            GraphicRasterizer::Scaling::HalfBipolar,
-            timeState.pos);
-    batchState.pos.time = 0;
-
-    timeRasterizer->restoreStateFrom(batchState);
-    timeRasterizer->updateOffsetSeeds(
-            timeGroup.size(),
-            GuideCurvePanel::tableSize,
-            Rasterization::GuideCurveSeed::visualization(0x54494d45u));
-
-    int numActiveLayers = surface->getNumActiveLayers();
-
-    if (numActiveLayers == 0) {
-        ScopedLock sl(timeColumnLock);
-        preEnvCols.clear();
-        return;
-    }
-
-    std::vector<Rasterization::TimeColumnRasterizer::Layer> layers;
-    layers.reserve(timeGroup.size());
-    for (const auto& layer : timeGroup.layers) {
-        layers.push_back({ layer.mesh, layer.props->active, layer.props->pan });
-    }
-
-    Cycle::Rasterization::TimeColumnRasterizer::Context context;
-    context.layers = &layers;
-    context.rasterizer = timeRasterizer;
-    context.columns = &preEnvCols;
-    context.zoomProgress = zoomProgress;
-    context.layerBuffer = timeBuffer;
-    context.sumBuffer = sumBuffer;
-    context.numColumns = numColumns;
-    context.numActiveLayers = numActiveLayers;
-    context.timeIncrement = timeInc;
-    context.primeDimension = primeDim;
-    context.panelTime = modTime;
-    context.panelPan = (float) modPan;
-    context.useScratchTime = stage >= ViewStages::PostEnvelopes;
-    context.resolveScratchTime = [this, &timeGroup](int layerIndex,
-                                                    int sampleIndex,
-                                                    float fallback,
-                                                    float& scratchTime) {
-        return getScratchTimeForLayer(
-                timeGroup.layers[layerIndex].props,
-                sampleIndex,
-                fallback,
-                scratchTime);
-    };
-
-    Cycle::Rasterization::TimeColumnRasterizer().render(context);
-}
-
-void VisualDsp::calcSpectrogram(int numColumns) {
-    checkFFTColumns(numColumns);
-
-    static const float invSqrtHalf = 1 / sqrtf(0.5f);
-
-    int stage = getSetting(ViewStage);
-    int reductionFactor = getSetting(ReductionFactor);
-
-    vector<Column>& timeColumns = stage == ViewStages::PreProcessing ? preEnvCols : postEnvCols;
-    auto& morphPanel = getObj(MorphPanel);
-
-    logColumnsNaNOnce(stage == ViewStages::PreProcessing
-                      ? "calcSpectrogram input preEnvCols"
-                      : "calcSpectrogram input postEnvCols",
-                      timeColumns);
-
-    int nextPow2, numHarmonics;
-
-    int numPixels  = surface->getWindowWidthPixels();
-    int fftProcInc = fftProcessor.isDetailReduced() ? reductionFactor : 1;
-    int spectInc   = spectRasterizer->isDetailReduced() ? reductionFactor : 1;
-    int phaseInc   = phaseRasterizer->isDetailReduced() ? reductionFactor : 1;
-    int magSize    = numPixels / spectInc;
-    int phaseSize  = numPixels / phaseInc;
-
-    auto& meshLib = getObj(MeshLibrary);
-
-    int numTimeColumns = timeColumns.size();
-    int timeColInc     = (int) (numTimeColumns / double(numColumns) + 0.5);
-    int colMagRatio    = (int) jmax(1., numColumns / double(magSize));
-    int colPhaseRatio  = (int) jmax(1., numColumns / double(phaseSize));
-    int primeDim       = getSetting(CurrentMorphAxis);
-    int midiKey        = primeDim == Vertex::Red ? Constants::LowestMidiNote : morphPanel.getCurrentMidiKey();
-
-    getNumHarmonicsAndNextPower(numHarmonics, nextPow2, midiKey);
-
-    int halfPow2        = nextPow2 / 2;
-    int sizeIndex       = sizeToIndex[nextPow2];
-    float modTime       = morphPanel.getValue(Vertex::Time);
-    double modPan       = morphPanel.getPanSlider()->getValue();
-    float additiveScale = Arithmetic::calcAdditiveScaling(numHarmonics);
-
-    Transform& fft         = ffts[sizeIndex];
-    Buffer<Float32> fftRamp = getObj(LogRegions).getRegion(midiKey);
-
-    MeshLibrary::LayerGroup& magnGroup = meshLib.getLayerGroup(LayerGroups::GroupSpect);
-    MeshLibrary::LayerGroup& phaseGroup = meshLib.getLayerGroup(LayerGroups::GroupPhase);
-
-    bool doForwardFFT    = getSetting(TimeEnabled) && surface->getNumActiveLayers() > 0;
-    bool isFilterEnabled = getSetting(FilterEnabled);
-    bool isPhaseEnabled  = getSetting(PhaseEnabled);
-    bool doInverseFFT    = stage >= ViewStages::PostSpectrum && !timeColumns.empty();
-
-//	jassert(fftBuffer.size() >= nextPow2 + 2);
-    jassert(volumeEnv.size() >= numColumns);
-
-    // Int64 end;
-    int memorySize = numHarmonics * int(2 + magnGroup.size() + phaseGroup.size()) + numColumns;
-    ScopedAlloc<Float32> memory(memorySize);
-
-    Buffer<float> localMaxima 	 = memory.place(numColumns);
-    Buffer<float> workBuffer 	 = memory.place(numHarmonics);
-    Buffer<float> phaseScaleRamp = memory.place(numHarmonics);
-    Buffer<float> freqBuffer	 = memory.place(magnGroup.size() * numHarmonics);
-    Buffer<float> phaseBuffer	 = memory.place(phaseGroup.size() * numHarmonics);
-
-    phaseScaleRamp.ramp(1.f, 1.f).sqrt();
-
-    GraphicRasterizer::RenderState freqState, phaseState;
-    auto freqStateScoped = spectRasterizer->preserveState(freqState);
-    auto phaseStateScoped = phaseRasterizer->preserveState(phaseState);
-    auto batchState = GraphicRasterizer::createAnalysisRenderState(
-            GraphicRasterizer::Scaling::Bipolar,
-            freqState.pos);
-
-    batchState.pos.time = 0;
-    phaseRasterizer->restoreStateFrom(batchState);
-
-    batchState.scalingType = static_cast<int>(GraphicRasterizer::Scaling::Unipolar);
-    spectRasterizer->restoreStateFrom(batchState);
-
-    int numPhaseLayers = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupPhase).size();
-    int numSpectLayers = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupSpect).size();
-    phaseRasterizer->updateOffsetSeeds(
-            numPhaseLayers,
-            GuideCurvePanel::tableSize,
-            Rasterization::GuideCurveSeed::visualization(0x50484153u));
-    spectRasterizer->updateOffsetSeeds(
-            numSpectLayers,
-            GuideCurvePanel::tableSize,
-            Rasterization::GuideCurveSeed::visualization(0x53504543u));
-
-    Buffer magBuf(fft.getMagnitudes(), numHarmonics);
-    Buffer phaseBuf(fft.getPhases(), numHarmonics);
-
-    for (int colIdx = 0, timeColIdx = 0; colIdx < numColumns; ++colIdx, timeColIdx += timeColInc) {
-        if (primeDim == Vertex::Red) {
-            int lastNumHarmonics = numHarmonics;
-
-            midiKey 		= fftPreFXCols[colIdx].midiKey;
-            numHarmonics 	= fftPreFXCols[colIdx].size();
-            fftRamp 		= getObj(LogRegions).getRegion(midiKey);
-            nextPow2 		= timeColumns.empty() ? NumberUtils::nextPower2(numHarmonics * 2) : timeColumns[timeColIdx].size();
-            sizeIndex 		= sizeToIndex[nextPow2];
-            halfPow2		= nextPow2 / 2;
-
-            if(lastNumHarmonics != numHarmonics) {
-                additiveScale 	= Arithmetic::calcAdditiveScaling(numHarmonics);
-                magBuf 			= ffts[sizeIndex].getMagnitudes().withSize(numHarmonics);
-                phaseBuf 		= ffts[sizeIndex].getPhases().withSize(numHarmonics);
-
-                workBuffer		= workBuffer	.withSize(numHarmonics);
-                freqBuffer		= freqBuffer	.withSize(magnGroup.size() * numHarmonics);
-                phaseBuffer		= phaseBuffer	.withSize(phaseGroup.size() * numHarmonics);
-                phaseScaleRamp	= phaseScaleRamp.withSize(numHarmonics);
-            }
-        }
-
-        if(timeColIdx >= numTimeColumns) {
-            timeColIdx = numTimeColumns - 1;
-        }
-
-        if (doForwardFFT) {
-            logColumnNaNOnce("calcSpectrogram before forward timeColumn", timeColumns[timeColIdx], timeColIdx);
-            ffts[sizeIndex].forward(timeColumns[timeColIdx]);
-            phaseBuf.add(MathConstants<float>::halfPi);
-        } else {
-            magBuf.zero();
-            phaseBuf.zero();
-        }
-
-        if (isFilterEnabled) {
-            int fftIdx = jmin(zoomProgress.size() - 1, colIdx * fftProcInc);
-
-            spectRasterizer->getMorphPosition()[primeDim].setValueDirect(zoomProgress[fftIdx]);
-
-            for (int i = 0; i < magnGroup.size(); ++i) {
-                Buffer<float> localBuffer(freqBuffer + i * numHarmonics, numHarmonics);
-                MeshLibrary::Layer& spectLayer = magnGroup[i];
-
-                if(! spectLayer.props->active || ! spectLayer.mesh->hasEnoughCubesForCrossSection()) {
-                    continue;
-                }
-
-                float scratchTime = primeDim != Vertex::Time ? modTime : zoomProgress[colIdx * fftProcInc];
-
-                if (primeDim == Vertex::Time && stage >= ViewStages::PostEnvelopes) {
-                    getScratchTimeForLayer(spectLayer.props, fftIdx, zoomProgress[colIdx * fftProcInc], scratchTime);
-                }
-
-                float relativePan = Arithmetic::getRelativePan(spectLayer.props->pan, modPan);
-
-                if(relativePan == 0.f) {
-                    continue;
-                }
-
-                if (colIdx % colMagRatio == 0) {
-                    spectRasterizer->setNoiseSeed(colIdx * 1997);
-                    spectRasterizer->setYellow(scratchTime);
-                    spectRasterizer->renderWaveformOnly(spectLayer.mesh, 0.f);
-
-                    auto sampler = spectRasterizer->sampler();
-                    if (!sampler.isSampleable()) {
-                        localBuffer.zero();
-                        continue;
-                    }
-
-                    sampler.sampleAtIntervals(fftRamp, localBuffer);
-
-                    float dynamicRange = sqrtf(Spectrum3D::calcDynamicRangeScale(spectLayer.props->range));
-                    float multiplicand = relativePan;
-
-                    float thresh = powf(1e-19f, 1.f / dynamicRange);
-                    localBuffer.threshLT(thresh).pow(dynamicRange);
-
-                    multiplicand *= powf(2.f, dynamicRange);
-
-                    if(spectLayer.props->mode == Spectrum3D::Additive) {
-                        multiplicand *= additiveScale * volumeEnv[colIdx * fftProcInc];
-                    }
-
-                    localBuffer.mul(multiplicand);
-                }
-
-                // need to specify size because with varying-size columns and
-                // sparsity mismatches, localbuffer can be larger than magbuf
-                Buffer<float> localBuffer2(localBuffer, numHarmonics);
-
-                if(spectLayer.props->mode == Spectrum3D::Additive) {
-                    magBuf.add(localBuffer2);
-                } else {
-                    // todo relative panning oddity here with magnitudes
-                    if(relativePan < 1.f) {
-                        localBuffer2.add(-1.f).mul(relativePan).add(1.f);
-                    }
-
-                    magBuf.mul(localBuffer2);
-                }
-            }
-        }
-
-        if (isPhaseEnabled) {
-            int fftIdx = jmin(zoomProgress.size() - 1, colIdx * fftProcInc);
-
-            phaseRasterizer->getMorphPosition()[primeDim].setValueDirect(zoomProgress[fftIdx]);
-            workBuffer.zero();
-
-            for (int i = 0; i < phaseGroup.size(); ++i) {
-                Buffer localBuffer(phaseBuffer + i * numHarmonics, numHarmonics);
-
-                MeshLibrary::Layer& layer = phaseGroup[i];
-
-                if(! layer.props->active || ! layer.mesh->hasEnoughCubesForCrossSection()) {
-                    continue;
-                }
-
-                float scratchTime = primeDim != Vertex::Time ? modTime : zoomProgress[colIdx * fftProcInc];
-
-                if (primeDim == Vertex::Time && stage >= ViewStages::PostEnvelopes) {
-                    getScratchTimeForLayer(layer.props, fftIdx, zoomProgress[colIdx * fftProcInc], scratchTime);
-                }
-
-                if(colIdx % colPhaseRatio == 0) {
-                    phaseRasterizer->setNoiseSeed(colIdx * 671);
-                    phaseRasterizer->setYellow(scratchTime);
-                    phaseRasterizer->renderWaveformOnly(layer.mesh, 0.f);
-
-                    auto sampler = phaseRasterizer->sampler();
-                    if(sampler.isSampleable()) {
-                        sampler.sampleAtIntervals(fftRamp, localBuffer);
-
-                        double relativePan 	= Arithmetic::getRelativePan(layer.props->pan, modPan);
-                        float phaseAmpScale = Spectrum3D::calcPhaseOffsetScale(layer.props->range);
-                        float multiplicand 	= relativePan * phaseAmpScale * MathConstants<float>::twoPi;
-
-                        localBuffer.mul(multiplicand);
-                    } else {
-                        localBuffer.zero();
-                    }
-                }
-
-                workBuffer.add(localBuffer);
-            }
-
-            workBuffer.mul(phaseScaleRamp);
-            phaseBuf.add(workBuffer);
-        }
-
-        // remove dc offset
-
-        Buffer fftCol = fftPreFXCols[colIdx];
-
-        // todo do we need to store this data if stage >= postfx ? ? ?
-        magBuf.copyTo(fftCol);
-        fftCol.mul(2.f);
-        Arithmetic::applyLogMapping(fftCol, getConstant(AmpTensionScale));
-
-        fftCol.threshGT(1.f);
-
-        phaseBuf.copyTo(phasePreFXCols[colIdx]);
-
-        if (doInverseFFT) {
-            logColumnNaNOnce("calcSpectrogram before inverse fftPreFXCol", fftPreFXCols[colIdx], colIdx);
-            phaseBuf.add(-MathConstants<float>::halfPi);
-
-            CycleDsp::SpectralLayerCore::clearBinsAbove(
-                    ffts[sizeIndex].getMagnitudes().withSize(halfPow2),
-                    ffts[sizeIndex].getPhases().withSize(halfPow2),
-                    numHarmonics);
-
-            ffts[sizeIndex].inverse(timeColumns[timeColIdx]);
-
-            logColumnNaNOnce("calcSpectrogram after inverse timeColumn", timeColumns[timeColIdx], timeColIdx);
-        }
-    }
-
-    bool processUnison = stage >= ViewStages::PostFX && unison->getOrder(false) > 1;
-
-    processFrequency(timeColumns, processUnison);
-
-    // end = ippGetCpuClocks();
-
-    if (getSetting(ViewStage) < ViewStages::PostFX) {
-        if (primeDim == Vertex::Time)
-            unwrapPhaseColumns(phasePreFXCols);
-        else {
-            phasePreFXArray.mul(0.5f / MathConstants<float>::pi).add(0.5f);
-        }
-    }
-}
-
-void VisualDsp::updateScratchContexts(int numColumns) {
-    ScopedLock sl(graphicEnvLock);
-    scratchContexts.clear();
-
-    int numScratchLayers = meshLib->getLayerGroup(LayerGroups::GroupScratch).size();
-
-    for (int i = 0; i < numScratchLayers; ++i) {
-        ScratchContext context;
-
-        context.gridBuffer = scratchEnv.section(i * numColumns, numColumns);
-        context.panelBuffer = scratchEnvPanel.section(i * Panel::linestripRes, Panel::linestripRes);
-        Buffer<float>& buf = context.gridBuffer;
-
-        if (buf.size() < 2) {
-            continue;
-        }
-
-        bool isAscending = buf[0] < buf[1];
-        bool wasAscending = isAscending;
-
-        ScratchInflection first;
-        first.startIndex = 0;
-        context.inflections.push_back(first);
-
-        for (int j = 0; j < buf.size() - 1; ++j) {
-            isAscending = buf[j + 1] > buf[j];
-
-            if (Util::assignAndWereDifferent(wasAscending, isAscending)) {
-                ScratchInflection inflection;
-                inflection.startIndex = j;
-
-                context.inflections.push_back(inflection);
-            }
-        }
-
-        if (context.inflections.back().startIndex < buf.size() - 1) {
-            ScratchInflection last;
-            last.startIndex = buf.size() - 1;
-            context.inflections.push_back(last);
-        }
-
-        for (int j = 0; j < (int) context.inflections.size() - 1; ++j) {
-            ScratchInflection& curr = context.inflections[j];
-
-            int idxA = curr.startIndex;
-            int idxB = context.inflections[j + 1].startIndex;
-
-            curr.range = Range(buf[idxA], buf[idxB]);
-        }
-
-        scratchContexts.push_back(context);
-    }
-}
-
-bool VisualDsp::getScratchTimeForLayer(MeshLibrary::Properties* props,
-                                       int sampleIndex,
-                                       float fallback,
-                                       float& scratchTime) {
-    scratchTime = fallback;
-
-    if (props == nullptr || props->scratchChan == CommonEnums::Null) {
-        return false;
-    }
-
-    if (!isPositiveAndBelow(props->scratchChan, (int) scratchContexts.size())) {
-        return false;
-    }
-
-    MeshLibrary::EnvProps* scratchProps = meshLib->getEnvProps(LayerGroups::GroupScratch, props->scratchChan);
-    EnvelopeMesh* scratchMesh = meshLib->getEnvMesh(LayerGroups::GroupScratch, props->scratchChan);
-
-    if (scratchProps == nullptr || scratchMesh == nullptr || !scratchProps->active ||
-        !scratchMesh->hasEnoughCubesForCrossSection()) {
-        return false;
-    }
-
-    Buffer<float> scratchBuffer = scratchContexts[props->scratchChan].gridBuffer;
-
-    if (!isPositiveAndBelow(sampleIndex, scratchBuffer.size())) {
-        return false;
-    }
-
-    scratchTime = scratchBuffer[sampleIndex];
-    return true;
-}
-
-void VisualDsp::calcWaveSpectrogram(int numColumns) {
-    PitchedSample* wav = getObj(Multisample).getCurrentSample();
-
-    if (wav == nullptr || wav->periods.empty()) {
-        return;
-    }
-
-    int numHarmonics, nextPow2;
-    int wavLength     = wav->size();
-    int midiNote      = wav->fundNote;
-    bool wrapCycles   = getSetting(WrapWaveCycles) == 1;
-    bool interpCycles = getSetting(InterpWaveCycles) == 1;
-
-    getNumHarmonicsAndNextPower(numHarmonics, nextPow2, midiNote);
-
-    ScopedLock envLock(envColumnLock);
-    ScopedLock fftLock(fftColumnLock);
-
-    ResizeParams envParams(numColumns, &waveTimeArray, &waveTimeCols, nullptr, nullptr, nullptr, nullptr, nullptr);
-    envParams.setExtraParams(nextPow2, -1, midiNote, false);
-    resizeArrays(envParams);
-
-    ResizeParams fftParams(numColumns, nullptr, nullptr, &waveFFTArray, &waveFFTCols,
-                           &wavePhaseArray, &wavePhaseCols, nullptr);
-    fftParams.setExtraParams(-1, numHarmonics, midiNote, false);
-    resizeArrays(fftParams);
-
-    waveTimeArray.zero();
-    waveFFTArray.zero();
-    wavePhaseArray.zero();
-
-    if (wav->periods.size() < 3) {
-        return;
-    }
-
-    const int longestSample = getObj(Multisample).getGreatestLengthSeconds() * wav->samplerate;
-    const double pan = getObj(MorphPanel).getPanSlider()->getValue();
-    WavePeriodFolding::render(*wav, waveTimeCols, longestSample,
-            wrapCycles, interpCycles, pan, shouldLogWavePeriodMapping());
-
-    int sizeIndex = sizeToIndex[nextPow2];
-    Transform& fft = ffts[sizeIndex];
-
-    WavePeriodSpectrum::render(fft, waveTimeCols, waveFFTCols, &wavePhaseCols);
-    for (int i = 0; i < numColumns; ++i) {
-        auto magnitude = waveFFTCols[i];
-        auto phase = wavePhaseCols[i];
-        Arithmetic::applyLogMapping(magnitude, getConstant(AmpTensionScale));
-        magnitude.threshGT(1.f);
-        magnitude[numHarmonics - 1] = 0.f;
-        phase.add(MathConstants<float>::halfPi);
-        phase[numHarmonics - 1] = 0.f;
-    }
-
-    if(getSetting(CurrentMorphAxis) == Vertex::Time) {
-        unwrapPhaseColumns(wavePhaseCols);
-    } else {
-        wavePhaseArray.mul((float) M_1_PI * 0.5f).add(0.5f);
-    }
-}
-
-void VisualDsp::unwrapPhaseColumns(vector<Column>& phaseColumns) {
-    if (getSetting(MagnitudeDrawMode)
-        && (fftProcessor.isDetailReduced() || fxProcessor.isDetailReduced())) {
-        return;
-    }
-
-    int numHarmonics = phaseColumns.front().size();
-    ScopedAlloc<Float32> memory(phaseColumns.size() + 2 * numHarmonics);
-
-    Buffer<Float32> unwrapped = memory.place(phaseColumns.size());
-    Buffer<Float32> maxima 	 = memory.place(numHarmonics);
-    Buffer<Float32> minima	 = memory.place(numHarmonics);
-
-    const float pi = MathConstants<float>::pi;
-    const float invConst = 0.5f / pi;
-
-    float phaseMin, phaseMax;
-
-    for (int harmIdx = 0; harmIdx < numHarmonics; ++harmIdx) {
-        for (int col = 0; col < unwrapped.size(); ++col) {
-            unwrapped[col] = phaseColumns[col][harmIdx];
-        }
-
-        unwrapped.minmax(phaseMin, phaseMax);
-
-        float diff;
-        for (int col = 1; col < unwrapped.size(); ++col) {
-            diff = unwrapped[col] - unwrapped[col - 1];
-            diff *= invConst;
-
-            if(diff > 0.50001f) {
-                unwrapped[col] -= 2 * pi * int(diff + 0.499989999f);
-            }
-
-            if(diff < -0.50001f) {
-                unwrapped[col] += 2 * pi * int(-diff + 0.499989999f);
-            }
-        }
-
-        float scaling = 1 / sqrtf(jmax(0.f, float(harmIdx + 1)));
-        unwrapped.mul(scaling);
-
-        for (int col = 0; col < unwrapped.size(); ++col) {
-            phaseColumns[col][harmIdx] = unwrapped[col];
-        }
-
-        unwrapped.minmax(minima[harmIdx], maxima[harmIdx]);
-    }
-
-    float maximum 		= maxima.max();
-    float minimum 		= minima.min();
-    float realMax 		= jmax(fabsf(maximum), fabsf(minimum));
-
-    int& scaleFactor  	= spectrum3D->getScaleFactor();
-    scaleFactor 		= ceilf(logf(realMax) / logf(2.f) + 0.5f);
-    float invPhaseScale = powf(2, -scaleFactor);
-
-    for (const auto& phaseColumn : phaseColumns) {
-        Buffer buf = phaseColumn;
-        buf.mul(invPhaseScale).add(0.5f);
-    }
-}
-
-void VisualDsp::processThroughEnvelopes(int numColumns) {
-    checkEnvelopeColumns(numColumns);
-
-    // do not clear postEnvCols becase it's used as dest time array in
-    // spectrogram calculation
-    if(preEnvCols.empty() || postEnvCols.empty())
-        return;
-
-    int stage = getSetting(ViewStage);
-    ScopedAlloc<Float32> phaseMoveMem(postEnvCols.front().size());
-    Buffer phaseMoveBuffer(phaseMoveMem);
-
-    // volume changes appear as if it occurred after all processing
-    bool areBeforeFX = stage < ViewStages::PostFX;
-
-    // we want to include the fft stuff in the unison if it exists
-	bool haveUnison = stage >= ViewStages::PostFX && unison->getOrder(false) > 1
-			&& ! (getSetting(FilterEnabled) || getSetting(PhaseEnabled));
-
-    int reductionFactor = getSetting(ReductionFactor);
-    int envInc = envProcessor.isDetailReduced() ? reductionFactor : 1;
-
-    // volume needs to appear to be applied at the end of the signal chain
-    if(meshLib->getCurrentEnvProps(LayerGroups::GroupVolume)->active) {
-        // sample the attack part of the volume envelope with intra-column resolution
-//		int intraRastEnd = Arithmetic::binarySearch(getConstant(intraColumnEnvAttackThresh), zoomProgress);
-
-        // FIXME
-//		if(getObj(EnvVolumeRast).getMode() != EnvRasterizer::ReleaseMode)
-//		{
-//			float volumeScale = 1.f; //getObj(OscControlPanel).getValue(OscControlPanel::VolumeSlider);
-//			if(intraRastEnd > 0)
-//			{
-//				ScopedAlloc<Float32> envBuffer(nextPow2);
-//				float delta = (zoomProgress[1] - zoomProgress[0]) / float(nextPow2);
-//
-//				for(int i = 0; i < intraRastEnd; ++i)
-//				{
-//					jassert(postEnvCols[i].size() == nextPow2);
-//					getObj(EnvVolumeRast).sampleWithInterval(delta, envBuffer,
-//																	envBuffer.size(), zoomProgress[0]);
-//
-//					ippsMulC_32f(envBuffer, volumeScale, postEnvCols[i], nextPow2);
-//				}
-//			}
-//
-//			for(int colIdx = intraRastEnd; colIdx < numColumns; ++colIdx)
-//				ippsMulC_32f_I(volumeEnv[colIdx], postEnvCols[colIdx], postEnvCols[colIdx].size());
-//		}
-//		else
-        {
-            float volumeScale = areBeforeFX ? getObj(OscControlPanel).getVolumeScale() : 1;
-            int start = 0;
-
-            auto& volRast = getObj(EnvVolumeRast).get();
-
-            auto sampler = volRast.sampler();
-            if (sampler.isSampleable() && getSetting(CurrentMorphAxis) == Vertex::Time) {
-                int size = postEnvCols[0].size();
-                double delta = 1 / (double) volumeEnv.size() / double(size);
-                sampler.sampleWithInterval(phaseMoveBuffer, delta, 0.);
-
-                phaseMoveBuffer.mul(volumeScale);
-                postEnvCols[0].mul(phaseMoveBuffer);
-                start = 1;
-            }
-
-            for(int colIdx = start; colIdx < numColumns; ++colIdx) {
-                int idx = envInc * colIdx;
-                float envScale = idx >= volumeEnv.size() ? volumeEnv.back() : volumeEnv[idx];
-
-                postEnvCols[colIdx].mul(volumeScale * envScale);
-            }
-        }
-    } else {
-        float volumeScale = areBeforeFX ? getObj(OscControlPanel).getVolumeScale() : 1;
-
-        for(int colIdx = 0; colIdx < numColumns; ++colIdx) {
-            postEnvCols[colIdx].mul(volumeScale);
-        }
-    }
-
-    if(stage == ViewStages::PostEnvelopes) {
-        processFrequency(postEnvCols, false);
-    }
-
-    logColumnsNaNOnce("processThroughEnvelopes output postEnvCols", postEnvCols);
-}
-
-void VisualDsp::processFrequency(vector<Column>& columns, bool processUnison) {
-    Cycle::Rasterization::UnisonPhaseColumnRenderer::Context context;
-    context.meshLibrary = meshLib;
-    context.pitchRasterizer = &getObj(EnvPitchRast).get();
-    context.unison = unison;
-    context.columns = &columns;
-    context.numFftOrders = numFFTOrders;
-    context.currentMorphAxis = getSetting(CurrentMorphAxis);
-    context.processUnison = processUnison;
-    context.interpolate = !timeRasterizer->isDetailReduced();
-    context.lengthSeconds = getObj(OscControlPanel).getLengthInSeconds();
-    context.time = getObj(MorphPanel).getValue(Vertex::Time);
-    context.panelPan = getObj(MorphPanel).getPanSlider()->getValue();
-
-    Cycle::Rasterization::UnisonPhaseColumnRenderer().render(context);
-}
-
-void VisualDsp::trackWavePhaseEnvelope() {
-    vector<Vertex2> path;
-    int length = phasePreFXCols.size();
-
-    if (length == 0) {
-        return;
-    }
-
-    const int harmonicsToAverage = 1;
-    ScopedAlloc<Float32> averagingKernel(harmonicsToAverage);
-    ScopedAlloc<Float32> tempPhases(harmonicsToAverage);
-    ScopedAlloc<Float32> averagePhase(length);
-    ScopedAlloc<Float32> phaseWhole(length);
-    ScopedAlloc<Float32> phaseFraction(length);
-
-    averagingKernel.ramp(1.f, 1.f).divCRev(1.f);
-    averagingKernel.mul(1.f / averagingKernel.sum());
-
-    for (int i = 0; i < length; ++i) {
-        Buffer<Float32> phaseColumn(phasePreFXCols[i], harmonicsToAverage);
-
-        phaseColumn.copyTo(tempPhases);
-        tempPhases.sub(0.5f).mul(-1.f);
-        averagePhase[i] = tempPhases.dot(averagingKernel);
-    }
-
-    averagePhase.add(1000.f);
-    VecOps::splitFrac(Buffer<Float32>(averagePhase), Buffer<Float32>(phaseWhole), Buffer<Float32>(phaseFraction));
-
-    bool didSplit;
-
-    for (int i = 0; i < length; ++i) {
-        didSplit = i > 0 && phaseWhole[i - 1] != phaseWhole[i];
-
-        if (didSplit) {
-            float x = phasePreFXCols[i].x - 0.001f;
-            path.emplace_back(x, phaseFraction[i - 1]);
-
-            x += 0.002f;
-            path.emplace_back(Vertex2(x, phaseFraction[i]));
-        } else {
-            path.emplace_back(Vertex2(phasePreFXCols[i].x, phaseFraction[i]));
-        }
-    }
-
-//	getObj(AutoModeller).reducePath<Vertex2>(path);
-
-    EnvelopeMesh* wavePhase = getObj(MeshLibrary).getCurrentEnvMesh(LayerGroups::GroupOscPhase);
-    wavePhase->destroy();
-
-    for (int i = 0; i < (int) path.size(); ++i) {
-        Vertex lowPole(0.f, path[i].x, path[i].y, 0.f, 0.f);
-        Vertex highPole(lowPole);
-        highPole.values[Vertex::Time] = 1.f;
-
-        auto* cube = new VertCube(wavePhase);
-        wavePhase->addCube(cube);
-
-        for (int j = 0; j < VertCube::numVerts; ++j) {
-            bool timePole, redPole, bluePole;
-            VertCube::getPoles(j, timePole, redPole, bluePole);
-
-            Vertex* vertex = cube->getVertex(j);
-            *vertex = timePole ? highPole : lowPole;
-            vertex->values[Vertex::Red] = redPole ? 1.f : 0.f;
-            vertex->values[Vertex::Blue] = bluePole ? 1.f : 0.f;
-        }
-
-        float sharpness = 0.3f;
-        if (i > 0 && path[i].x - path[i - 1].x < 0.003f) {
-            sharpness = 1.f;
-        }
-
-        for (int j = 0; j < VertCube::numVerts; ++j) {
-            cube->getVertex(j)->values[Vertex::Curve] = sharpness;
-        }
-    }
-
+int VisualDsp::columnIndex(float position, std::size_t count) {
+    return jmin(static_cast<int>(count) - 1, int(position * (count - 0.5)));
 }
 
 Buffer<float> VisualDsp::getFreqColumn(float position, bool isMags) {
@@ -1167,9 +180,9 @@ Buffer<float> VisualDsp::getFreqColumn(float position, bool isMags) {
             ? (getSetting(DrawWave) ? waveFFTCols : (!postFX ? fftPreFXCols : fftPostFXCols))
             : (getSetting(DrawWave) ? wavePhaseCols : (!postFX ? phasePreFXCols : phasePostFXCols));
 
-    int index = jmin((int) cols.size() - 1, int(position * (cols.size() - 0.5)));
+    int index = columnIndex(position, cols.size());
 
-    if(index < 0) {
+    if (index < 0) {
         return {};
     }
 
@@ -1232,126 +245,6 @@ Buffer<Float32> VisualDsp::getFreqArray() {
                : (postFX ? phasePostFXArray : phasePreFXArray);
 }
 
-void VisualDsp::processThroughEffects(int numColumns) {
-    if (getSetting(ViewStage) < ViewStages::PostFX || getSetting(DrawWave)) {
-        return;
-    }
-
-    checkEffectsColumns(numColumns);
-
-    auto& synth = getObj(SynthAudioSource);
-    Waveshaper& waveshaper 	= synth.getWaveshaper();
-    IrModeller& tubeModel 	= synth.getIrModeller();
-    Equalizer& equalizer 	= synth.getEqualizer();
-
-    bool haveWaveshaper 	= waveshaper.isEnabled();
-    bool haveIrModeller 	= tubeModel.willBeEnabled();
-    bool haveEqualizer		= equalizer.isEnabled();
-    bool haveUnison 		= unison->isEnabled() && unison->getOrder(false) > 1;
-    float volumeScale 		= getObj(OscControlPanel).getVolumeScale();
-
-    for (auto & postFXCol : postFXCols) {
-        postFXCol.latency = 0;
-    }
-
-    ScopedLock sl(fxColumnLock);
-
-    if (haveWaveshaper) {
-        waveshaper.clearGraphicDelayLine();
-
-        int latency = waveshaper.doesGraphicOversample() ? waveshaper.getLatencySamples() : 0;
-
-        for (auto& col: postFXCols) {
-            waveshaper.processVertexBuffer(col);
-
-            col.latency += latency;
-        }
-    }
-
-    if (haveIrModeller) {
-        tubeModel.clearGraphicOverlaps();
-
-        int currSize = postFXCols.front().size();
-        int lastSize = currSize;
-
-        tubeModel.updateGraphicConvState(currSize, false);
-
-        for (auto& col: postFXCols) {
-            currSize = col.size();
-            if (currSize != lastSize) {
-                tubeModel.updateGraphicConvState(currSize, false);
-            }
-
-            tubeModel.processVertexBuffer(col);
-
-            lastSize = currSize;
-        }
-    }
-
-    if (haveEqualizer) {
-        equalizer.clearGraphicBuffer();
-
-        for (const auto& postFXCol: postFXCols) {
-            equalizer.processVertexBuffer(postFXCol);
-        }
-    }
-
-    postFXArray.mul(volumeScale);
-
-    if(!haveWaveshaper && !haveIrModeller && !haveUnison && !haveEqualizer) {
-        // prefXcols are copied in checkColumns()
-
-        copyArrayOrParts(fftPreFXCols, fftPostFXCols);
-        copyArrayOrParts(phasePreFXCols, phasePostFXCols);
-
-        int tension = getConstant(AmpTensionScale);
-
-        // need to first unmap amplitudes to apply volume scaling appropriately
-        for (auto& fftPostFXCol: fftPostFXCols) {
-            Arithmetic::applyInvLogMapping(fftPostFXCol, tension);
-            fftPostFXCol.mul(volumeScale);
-            Arithmetic::applyLogMapping(fftPostFXCol, tension);
-        }
-    } else {
-        int numHarmonics;
-
-        ScopedAlloc<float> mem(postFXCols.front().size());
-        Buffer moveBuffer(mem);
-
-        for (int i = 0; i < (int) postFXCols.size(); ++i) {
-            Column& col 	= postFXCols[i];
-            numHarmonics 	= fftPostFXCols[i].size();
-            int sizeIndex 	= sizeToIndex[col.size()];
-            Transform& fft 	= ffts[sizeIndex];
-
-            col.latency &= (col.size() - 1);
-            if(col.latency > 0) {
-                col.withPhase(col.latency, moveBuffer);
-                col.latency = 0;
-            }
-
-            fft.forward(col);
-
-            // undenormalize
-            Buffer<float> magBuf(fft.getMagnitudes(), numHarmonics);
-            magBuf.add(1e-11f);
-
-            Arithmetic::applyLogMapping(magBuf, getConstant(AmpTensionScale));
-
-            magBuf.copyTo(fftPostFXCols[i]);
-            fft.getPhases().copyTo(phasePostFXCols[i]);
-        }
-
-        phasePostFXArray.add((float) M_PI_2);
-    }
-
-    if (getSetting(CurrentMorphAxis) == Vertex::Time) {
-        unwrapPhaseColumns(phasePostFXCols);
-    } else {
-        phasePostFXArray.mul((float) M_1_PI * 0.5f).add(0.5f);
-    }
-}
-
 void VisualDsp::reset() {
     destroyArrays();
 
@@ -1366,71 +259,27 @@ void VisualDsp::destroyArrays() {
     ScopedLock sl3(fftColumnLock);
     ScopedLock sl4(fxColumnLock);
 
-    fftPreFXArray	.clear();
-    fftPostFXArray	.clear();
-    postEnvArray	.clear();
-    postFXArray		.clear();
-    phasePreFXArray	.clear();
+    fftPreFXArray   .clear();
+    fftPostFXArray  .clear();
+    postEnvArray    .clear();
+    postFXArray     .clear();
+    phasePreFXArray .clear();
     phasePostFXArray.clear();
-    preEnvArray		.clear();
-    waveTimeArray	.clear();
-    waveFFTArray	.clear();
-    wavePhaseArray	.clear();
+    preEnvArray     .clear();
+    waveTimeArray   .clear();
+    waveFFTArray    .clear();
+    wavePhaseArray  .clear();
 
-    preEnvCols		.clear();
-    postEnvCols		.clear();
-    postFXCols		.clear();
-    fftPreFXCols	.clear();
-    fftPostFXCols	.clear();
-    phasePreFXCols	.clear();
-    phasePostFXCols	.clear();
-    waveTimeCols	.clear();
-    waveFFTCols		.clear();
-    wavePhaseCols	.clear();
-}
-
-VisualDsp::GraphicProcessor::GraphicProcessor(VisualDsp* processor, SingletonRepo* repo, VisualDsp::StageType stage)
-        : SingletonAccessor(repo, "GraphicProcessor")
-    ,	processor(processor)
-    ,	stage(stage)
-{
-}
-
-void VisualDsp::GraphicProcessor::performUpdate(UpdateType update) {
-    if (update == Update) {
-        ScopedLock lock(processor->calculationLock);
-
-        int reductionFactor = getSetting(ReductionFactor);
-        int increment = isDetailReduced() ? reductionFactor : 1;
-        int numColumns = processor->surface->getWindowWidthPixels() / increment;
-
-        jassert(numColumns > 0);
-
-        bool drawWave = getSetting(DrawWave) == 1;
-        bool waveLoaded = getSetting(WaveLoaded) == 1;
-
-        switch (stage) {
-            case TimeStage:	processor->calcTimeDomain(numColumns); break;
-            case EnvStage:	processor->processThroughEnvelopes(numColumns);	break;
-            case FFTStage:
-                if (drawWave) {
-                    if (waveLoaded) {
-                        processor->calcWaveSpectrogram(numColumns);
-                    }
-                } else {
-                    processor->calcSpectrogram(numColumns);
-                }
-                break;
-
-            case FXStage:
-                processor->processThroughEffects(numColumns); break;
-        }
-
-        getObj(Waveform3D).bakeTexturesNextRepaint();
-        getObj(Spectrum3D).bakeTexturesNextRepaint();
-        getObj(Waveform3D).repaint();
-        getObj(Spectrum3D).repaint();
-    }
+    preEnvCols      .clear();
+    postEnvCols     .clear();
+    postFXCols      .clear();
+    fftPreFXCols    .clear();
+    fftPostFXCols   .clear();
+    phasePreFXCols  .clear();
+    phasePostFXCols .clear();
+    waveTimeCols    .clear();
+    waveFFTCols     .clear();
+    wavePhaseCols   .clear();
 }
 
 void VisualDsp::checkTimeColumns(int numColumns) {
@@ -1494,8 +343,10 @@ void VisualDsp::checkEffectsWavColumns(int numColumns, int nextPow2, int numHarm
 
 void VisualDsp::resizeArrays(const ResizeParams& params) {
     bool adjustColumnSizes = ! params.isEnvelope && ! getSetting(DrawWave) && getSetting(CurrentMorphAxis) == Vertex::Red;
-    int numHarmonics = 0, nextPow2 = 0;
-    int fftGridSize = 0, fullGridSize = 0;
+    int numHarmonics = 0;
+    int nextPow2 = 0;
+    int fftGridSize = 0;
+    int fullGridSize = 0;
     int numColumns = params.numColumns;
 
     if (!adjustColumnSizes) {
@@ -1512,26 +363,26 @@ void VisualDsp::resizeArrays(const ResizeParams& params) {
             jassert(numHarmonics > 0 && nextPow2 > 0);
         }
 
-        fftGridSize 	= numColumns * numHarmonics;
-        fullGridSize 	= numColumns * nextPow2;
+        fftGridSize     = numColumns * numHarmonics;
+        fullGridSize    = numColumns * nextPow2;
     }
 
-    if(params.freqColumns) {
+    if (params.freqColumns) {
         params.freqColumns->resize(numColumns);
     }
-    if(params.timeColumns) {
+    if (params.timeColumns) {
         params.timeColumns->resize(numColumns);
     }
-    if(params.phaseColumns) {
+    if (params.phaseColumns) {
         params.phaseColumns->resize(numColumns);
     }
 
     ScopedAlloc<int> mem(3 * numColumns);
     Buffer<int> timeSizes = mem.place(numColumns);
     Buffer<int> freqSizes = mem.place(numColumns);
-    Buffer<int> keys 	  = mem.place(numColumns);
+    Buffer<int> keys      = mem.place(numColumns);
 
-    int key = params.overrideKey >= 0 ? params.overrideKey : getObj(MorphPanel).getCurrentMidiKey();
+    int key = params.overrideKey >= 0 ? params.overrideKey : getObj(CycleMorphDocument).getCurrentMidiKey();
 
   #ifdef JUCE_DEBUG
     if (!params.isEnvelope && (params.freqColumns != nullptr || params.timeColumns != nullptr)) {
@@ -1555,9 +406,9 @@ void VisualDsp::resizeArrays(const ResizeParams& params) {
             key = i * (Constants::HighestMidiNote - Constants::LowestMidiNote) / numColumns + Constants::LowestMidiNote;
             getNumHarmonicsAndNextPower(numHarmonics, nextPow2, key);
 
-            timeSizes[i] 	= nextPow2;
-            freqSizes[i] 	= numHarmonics;
-            keys[i] 		= key;
+            timeSizes[i]    = nextPow2;
+            freqSizes[i]    = numHarmonics;
+            keys[i]         = key;
 
             fullGridSize += nextPow2;
             fftGridSize += numHarmonics;
@@ -1573,10 +424,10 @@ void VisualDsp::resizeArrays(const ResizeParams& params) {
         keys.set(key);
     }
 
-    if(params.freqArray) {
+    if (params.freqArray) {
         params.freqArray->resize(fftGridSize);
     }
-    if(params.timeArray) {
+    if (params.timeArray) {
         params.timeArray->resize(fullGridSize);
     }
     if (params.phaseArray) {
@@ -1584,26 +435,27 @@ void VisualDsp::resizeArrays(const ResizeParams& params) {
         params.phaseArray->withSize(fftGridSize).zero();
     }
 
-    int timeOffset = 0, freqOffset = 0;
+    int timeOffset = 0;
+    int freqOffset = 0;
 
     for (int i = 0; i < numColumns; ++i) {
         if (adjustColumnSizes) {
-            nextPow2 	= timeSizes[i];
+            nextPow2    = timeSizes[i];
             numHarmonics= freqSizes[i];
         }
 
         key = keys[i];
         float x = i / float(numColumns - 1);
 
-        if(params.freqColumns) {
+        if (params.freqColumns) {
             (*params.freqColumns)[i] = Column(*params.freqArray + freqOffset, numHarmonics, x, key);
         }
 
-        if(params.phaseColumns) {
+        if (params.phaseColumns) {
             (*params.phaseColumns)[i] = Column(*params.phaseArray + freqOffset, numHarmonics, x, key);
         }
 
-        if(params.timeColumns) {
+        if (params.timeColumns) {
             (*params.timeColumns)[i] = Column(*params.timeArray + timeOffset, nextPow2, x, key);
         }
 
@@ -1611,15 +463,15 @@ void VisualDsp::resizeArrays(const ResizeParams& params) {
         freqOffset += numHarmonics;
     }
 
-    if(params.timeColumnsToCopy != nullptr && params.timeColumns != nullptr) {
+    if (params.timeColumnsToCopy != nullptr && params.timeColumns != nullptr) {
         copyArrayOrParts((*params.timeColumnsToCopy), (*params.timeColumns));
     }
 }
 
 void VisualDsp::getNumHarmonicsAndNextPower(int& numHarmonics, int& nextPow2, int key) {
-    int midiKey  = key >= 0 ? key : getObj(MorphPanel).getCurrentMidiKey();
-    numHarmonics = WavePeriodSpectrum::harmonicCount(midiKey);
-    nextPow2     = WavePeriodSpectrum::cycleSize(midiKey);
+    int midiKey  = key >= 0 ? key : getObj(CycleMorphDocument).getCurrentMidiKey();
+    numHarmonics = getObj(LogRegions).getRegion(midiKey).size();
+    nextPow2     = NumberUtils::nextPower2(numHarmonics * 2);
 
   #ifdef JUCE_DEBUG
     static int logCount = 0;
@@ -1645,72 +497,14 @@ int VisualDsp::getTimeSamplingResolution() {
     return nextPow2;
 }
 
-void VisualDsp::surfaceResized() {
-    stopTimer();
-    startTimer(200);
-}
-
 CriticalSection& VisualDsp::getColumnLock(int type) {
     switch (type) {
-        case TimeColType: 	return timeColumnLock;
-        case EnvColType: 	return envColumnLock;
-        case FreqColType: 	return fftColumnLock;
-        case FXColType:		return fxColumnLock;
+        case TimeColType:   return timeColumnLock;
+        case EnvColType:    return envColumnLock;
+        case FreqColType:   return fftColumnLock;
+        case FXColType:     return fxColumnLock;
 
         default:
             return dummyLock;
     }
-}
-
-bool VisualDsp::areAnyFXActive() {
-    bool active = false;
-
-    auto& synth = getObj(SynthAudioSource);
-    active |= synth.getWaveshaper().isEnabled();
-    active |= synth.getIrModeller().willBeEnabled();
-    active |= synth.getEqualizer().isEnabled();
-    active |= unison->getOrder(false) > 1;
-
-    return active;
-}
-
-void VisualDsp::timerCallback() {
-    int widthPixels = surface->getWindowWidthPixels();
-
-    if (widthPixels == volumeEnv.size()) {
-        stopTimer();
-    } else {
-        doUpdate(SourceMorph);
-    }
-}
-
-const ScratchContext& VisualDsp::getScratchContext(int scratchChannel) {
-    if (scratchChannel == CommonEnums::Null || scratchChannel >= (int) scratchContexts.size()) {
-        return defaultScratchContext;
-    }
-
-    return scratchContexts[scratchChannel];
-}
-
-float VisualDsp::getScratchPosition(int scratchChannel) {
-    float unitPos = getObj(MorphPanel).getValue(getSetting(CurrentMorphAxis));
-
-    const ScratchContext& context = getScratchContext(scratchChannel);
-    Buffer<float> buffer = context.gridBuffer;
-
-    if (buffer.empty() || scratchChannel == CommonEnums::Null) {
-        return unitPos;
-    }
-
-    EnvelopeMesh* scratchMesh = meshLib->getEnvMesh(LayerGroups::GroupScratch, scratchChannel);
-
-    if(scratchChannel >= (int) scratchContexts.size()) {
-        return unitPos;
-    }
-
-    jassert(scratchChannel < (int) scratchContexts.size());
-
-    MeshLibrary::Properties* props = meshLib->getEnvProps(LayerGroups::GroupScratch, scratchChannel);
-    bool haveScratch = props->active && scratchMesh->hasEnoughCubesForCrossSection();
-    return haveScratch ? Resampling::lerpC(buffer, unitPos) : unitPos;
 }

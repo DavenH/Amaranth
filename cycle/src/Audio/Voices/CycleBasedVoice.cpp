@@ -1,30 +1,25 @@
+#include <climits>
+
 #include <Algo/Resampler.h>
 #include <Audio/CycleDsp/CyclicFrameLaneRenderer.h>
 #include <Audio/CycleDsp/OscillatorLaneCore.h>
 #include <Audio/PluginProcessor.h>
-#include <Curve/Rasterization/Rasterizer/EnvRasterizer.h>
 #include <Curve/GuideCurveProvider.h>
+#include <Curve/Rasterization/Rasterizer/EnvRasterizer.h>
 #include <Util/Arithmetic.h>
 #include <Util/LogRegions.h>
 #include <Util/NumberUtils.h>
+#include <Util/StatusChecker.h>
 #include <Util/Util.h>
 
 #include "CycleBasedVoice.h"
-
-#include <climits>
-#include <Util/StatusChecker.h>
-
 #include "SynthesizerVoice.h"
 #include "Algo/Resampling.h"
 #include "../SynthAudioSource.h"
-#include "../../App/Initializer.h"
+#include "../ModulationService.h"
 #include "../../Audio/Effects/Unison.h"
 #include "../../Curve/EnvRenderContext.h"
-#include "../../UI/Panels/ModMatrixPanel.h"
-#include "../../UI/VertexPanels/Envelope2D.h"
-#include "../../UI/VertexPanels/Spectrum3D.h"
-#include "../../UI/VertexPanels/GuideCurvePanel.h"
-#include "../../UI/VertexPanels/Waveform3D.h"
+#include "../OscillatorLayerState.h"
 #include "../../Util/CycleEnums.h"
 #include "../CycleDefs.h"
 
@@ -36,9 +31,7 @@ CycleBasedVoice::CycleBasedVoice(SynthesizerVoice* parent, SingletonRepo* repo) 
     , 	cycleCompositeAlgo	(Chain)
     , 	resamplingAlgo		(Resampling::Hermite)
     ,	timeRasterizer		(repo) {
-    waveform3D = &getObj(Waveform3D);
-    spectrum3D = &getObj(Spectrum3D);
-    envelope2D = &getObj(Envelope2D);
+    oscillatorLayers = &getObj(OscillatorLayerState);
     audioSource = &getObj(SynthAudioSource);
 
     unison = &audioSource->getUnison();
@@ -46,7 +39,7 @@ CycleBasedVoice::CycleBasedVoice(SynthesizerVoice* parent, SingletonRepo* repo) 
     int unisonVoices = unison->getOrder(true);
     noteState.numUnisonVoices = unisonVoices;
 
-    random.combineSeed(parent->voiceIndex * 100 * getObj(Initializer).getInstanceId());
+    random.combineSeed(parent->voiceIndex * 100 * audioSource->getVoiceSeedSalt());
 
     const int maxPeriod = getConstant(MaxCyclePeriod);
     int half = maxPeriod / 2;
@@ -55,7 +48,7 @@ CycleBasedVoice::CycleBasedVoice(SynthesizerVoice* parent, SingletonRepo* repo) 
     tempBuffer.resize(maxPeriod);
 
     timeRasterizer.setCalcDepthDimensions(false);
-    timeRasterizer.setGuideCurveProvider(&getObj(GuideCurvePanel));
+    timeRasterizer.setGuideCurveProvider(repo->getGuideCurveProviderPtr());
 
     for (int c = 0; c < 2; ++c) {
         // we reuse this as a CCS fft buffer -> 2(n + 1) samples
@@ -93,7 +86,7 @@ void CycleBasedVoice::initialiseNote(const int midiNoteNumber, const float veloc
     const int timeLayerSize = getTimeLayerGroup().size();
     timeRasterizer.updateOffsetSeeds(
             timeLayerSize,
-            GuideCurvePanel::tableSize,
+            GuideCurveProvider::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle((uint32_t) random.nextInt()));
 
     float pitchEnvVal = 0.5f;
@@ -907,7 +900,7 @@ inline void CycleBasedVoice::updateEnvelopes(int paramIndex, int deltaSamples) {
 
 void CycleBasedVoice::updateValue(int outputId, int dim, float value) {
     MeshLibrary& meshLib = *parent->meshLib;
-    MeshLibrary::GroupLayerPair groupPair = getObj(ModMatrixPanel).toLayerIndex(outputId);
+    MeshLibrary::GroupLayerPair groupPair = getObj(ModulationService).toLayerIndex(outputId);
 
     if (groupPair.isNotNull()) {
         if (groupPair.groupId != LayerGroups::GroupVolume
@@ -989,17 +982,12 @@ void CycleBasedVoice::unisonVoiceCountChanged() {
 }
 
 void CycleBasedVoice::testNumLayersChanged() {
-    // TODO replace these locks with meshlibrary->arraylock
-
-    ScopedLock sl(waveform3D->getLayerLock());
-
+    const int numLayers = oscillatorLayers->layerCount(LayerGroups::GroupTime);
     for (int unisonIdx = 0; unisonIdx < noteState.numUnisonVoices; ++unisonIdx) {
         VoiceParameterGroup& group = groups[unisonIdx];
-
-        int numLayers = getTimeLayerGroup().size();
-
-        if (group.layerStates.size() != numLayers)
+        if (group.layerStates.size() != numLayers) {
             group.layerStates.resize(numLayers);
+        }
     }
 }
 

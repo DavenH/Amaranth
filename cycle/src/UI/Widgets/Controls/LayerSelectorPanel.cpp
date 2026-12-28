@@ -12,7 +12,7 @@ LayerSelectorPanel::LayerSelectorPanel(SingletonRepo* repo, LayerSelectionClient
 }
 
 void LayerSelectorPanel::rowClicked(int row) {
-    getObj(MeshLibrary).setCurrentIndex(client->getLayerType(), row);
+    client->selectLayer(row);
 }
 
 void LayerSelectorPanel::selectionChanged() {
@@ -27,21 +27,23 @@ int LayerSelectorPanel::getSize() {
     return getObj(MeshLibrary).getLayerGroup(client->getLayerType()).size();
 }
 
-void LayerSelectorPanel::moveCurrentLayer(bool up) {
-    MeshLibrary::LayerGroup& group = getObj(MeshLibrary).getLayerGroup(client->getLayerType());
-    int size = group.size();
-
-    if (currentIndex == 0 && !up || currentIndex == size - 1 && up) {
-        return;
+MeshLibrary::LayerMoveResult LayerSelectorPanel::moveCurrentLayer(bool up) {
+    SafePointer<LayerSelectorPanel> safeThis(this);
+    auto& library = getObj(MeshLibrary);
+    const auto source = library.currentLayerTarget(client->getLayerType());
+    const auto destination = library.moveDestination(source, up);
+    if (destination.group < 0) {
+        return {};
     }
-
-    int movement = up ? 1 : -1;
-    int originalIndex = currentIndex;
-    currentIndex += movement;
-
-    rowClicked(currentIndex);
-    repaint();
-
-    getObj(MeshLibrary).moveLayer(client->getLayerType(), originalIndex, currentIndex);
-    client->layerChanged();
+    currentIndex = destination.layer;
+    const auto result = library.moveCurrentLayer(source, up);
+    if (safeThis == nullptr || !result || !library.isCurrentLayerTarget(result.currentTarget)) {
+        return result;
+    }
+    if (result.status == MeshLibrary::LayerMoveResult::Status::Moved) {
+        currentIndex = result.currentTarget.layer;
+        repaint();
+        client->layerChanged();
+    }
+    return result;
 }

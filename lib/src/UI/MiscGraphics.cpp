@@ -1,10 +1,12 @@
 #include "MiscGraphics.h"
+#include "Presentation/SelectionCursorPresentation.h"
 
-#include <Definitions.h>
 #include <App/SingletonRepo.h>
+#include <Definitions.h>
+#include <UI/Presentation/IconButtonPresentation.h>
+#include <UI/Presentation/JustifiedTextPresentation.h>
+#include <UI/Presentation/PointOverlayPresentation.h>
 #include <Util/Util.h>
-
-#include "Widgets/IconButton.h"
 #include "../Binary/Images.h"
 #include "../Binary/Silkscreen.h"
 #include "../Util/NumberUtils.h"
@@ -42,17 +44,21 @@ void MiscGraphics::init() {
     // silkscreen = new Font(FontOptions(typeface));
 
     String fontface = getStrConstant(FontFace);
+    const float mediumHeight = PointOverlayPresentation::fontStyle(ScaleSizes::ScaleMed).height;
+    const float largeHeight = PointOverlayPresentation::fontStyle(ScaleSizes::ScaleLarge).height;
 
     silkscreen = new Font(FontOptions(fontface, 9.f, Font::plain));
-    verdana12 = new Font(FontOptions(fontface, 12.f, Font::plain));
-    verdana16 = new Font(FontOptions(fontface, 16.f, Font::plain));
-    silkscreen->setHeight(7.4f);
+    verdana12 = new Font(FontOptions(fontface, mediumHeight, Font::plain));
+    verdana16 = new Font(FontOptions(fontface, largeHeight, Font::plain));
+    silkscreen->setHeight(PointOverlayPresentation::fontStyle(ScaleSizes::ScaleSmall).height);
 
-    blueGlow.setGlowProperties(3, Colour(90, 180, 240));
-    yllwGlow.setGlowProperties(3, Colour(240, 180, 0));
-    redGlow.setGlowProperties(2, Colours::lightblue.withAlpha(0.5f));
-
-    shadow.setShadowProperties(DropShadow(Colours::black, 2, Point(2, 1)));
+    using IconButtonPresentation::EffectKind;
+    for (const auto kind : { EffectKind::Hover, EffectKind::Pressed, EffectKind::Pending }) {
+        const auto style = IconButtonPresentation::effectStyle(kind);
+        iconButtonGlow(kind).setGlowProperties(style.radius, style.colour);
+    }
+    const auto style = IconButtonPresentation::effectStyle(EffectKind::Shadow);
+    shadow.setShadowProperties(DropShadow(style.colour, int(style.radius), style.offset));
     insetUp.setShadowProperties(DropShadow(Colours::black, 1.f, Point(-1, -1)));
 
     fonts.add(silkscreen);
@@ -83,40 +89,45 @@ const MouseCursor& MiscGraphics::getCursor(int cursor) const {
     return *cursors[CrossCursor];
 }
 
-void MiscGraphics::applyMouseoverHighlight(Graphics& g, Image copy, bool mouseOver, bool buttonDown, bool pending) {
-    if(mouseOver && ! buttonDown) {
-        redGlow.applyEffect(copy, g, 1.f, 0.5f);
-    } else if(buttonDown) {
-        yllwGlow.applyEffect(copy, g, 1.f, 0.7f);
-    } else if(pending) {
-        blueGlow.applyEffect(copy, g, 1.f, 0.7f);
+GlowEffect& MiscGraphics::iconButtonGlow(IconButtonPresentation::EffectKind kind) {
+    using IconButtonPresentation::EffectKind;
+    switch (kind) {
+        case EffectKind::Hover:   return redGlow;
+        case EffectKind::Pressed: return yllwGlow;
+        case EffectKind::Pending: return blueGlow;
+        default:
+            jassertfalse;
+            return blueGlow;
+    }
+}
+
+void MiscGraphics::applyIconButtonEffect(Graphics& g, Image image, const IconButtonPresentation::Effect& effect) {
+    using IconButtonPresentation::EffectKind;
+    if (effect.kind == EffectKind::None) {
+        return;
+    }
+    if (effect.kind == EffectKind::Shadow) {
+        shadow.applyEffect(image, g, 1.f, effect.opacity);
     } else {
-        shadow.applyEffect(copy, g, 1.f, 1.f);
+        iconButtonGlow(effect.kind).applyEffect(image, g, 1.f, effect.opacity);
     }
 }
 
 void MiscGraphics::drawShadowedText(Graphics& g, const String& text, int x, int y, const Font& font, float alpha) {
-    g.setFont   (font);
-    g.setColour (Colour::greyLevel(0.04f));
-    g.drawSingleLineText(text, x + 1, y + 1);
-
-    g.setColour (Colour::greyLevel(alpha));
-    g.drawSingleLineText(text, x, y);
+    JustifiedTextPresentation::paint(g, text, { x, y }, font, JustifiedTextPresentation::style(alpha));
 }
 
 Font* MiscGraphics::getAppropriateFont(int scaleSize) {
-    switch (scaleSize) {
-        case ScaleSizes::ScaleSmall:    return silkscreen;
-        case ScaleSizes::ScaleMed:      return verdana12;
-        case ScaleSizes::ScaleLarge:    return verdana16;
-
-        default: {
-            if(extension != nullptr) {
-                return extension->getAppropriateFont(scaleSize);
-            }
-        }
+    const auto style = PointOverlayPresentation::fontStyle(scaleSize);
+    if (!style.standardSize && extension != nullptr) {
+        return extension->getAppropriateFont(scaleSize);
     }
 
+    switch (style.kind) {
+        case PointOverlayPresentation::FontKind::Caption: return silkscreen;
+        case PointOverlayPresentation::FontKind::Medium:  return verdana12;
+        case PointOverlayPresentation::FontKind::Large:   return verdana16;
+    }
     return silkscreen;
 }
 
@@ -133,19 +144,6 @@ Image& MiscGraphics::getImage(int imageEnum) {
     throw std::out_of_range("MiscGraphics::getImage()");
 }
 
-void MiscGraphics::drawHighlight(Graphics& g, Component* c, int shiftX, int shiftY) {
-    Rectangle<float> r(c->getX() + shiftX, c->getY() + shiftY, c->getWidth(), c->getHeight());
-    drawHighlight(g, r);
-}
-
-void MiscGraphics::drawHighlight(Graphics& g, const Rectangle<float>& r) {
-    g.setGradientFill(ColourGradient(Colour::greyLevel(0.7f), r.getX() + 5,
-                                     r.getY() + 5, Colour(70, 84, 98),
-                                     r.getX() + 26, r.getY() + 20, true));
-    g.setOpacity(0.35f);
-    g.fillRoundedRectangle(r, 2);
-    g.setOpacity(1.f);
-}
 
 void MiscGraphics::addPulloutIcon(Image& image, bool horz) {
     Graphics g(image);
@@ -166,12 +164,19 @@ MouseCursor MiscGraphics::createCursor(CursorType type) {
     int y = 2;
     Point<int> hotspot;
     switch (type) {
-        case PencilCursor:        x = 1; break;
-        case PencilEditCursor:    x = 2; break;
-        case CrossCursor:         hotspot = { 11, 11 }; break;
-        case CrossAddCursor:      x = 5; y = 6; hotspot = { 11, 11 }; break;
-        case CrossSubCursor:      x = 4; y = 6; hotspot = { 11, 11 }; break;
-        case NotApplicableCursor: x = 8; y = 7; break;
+        case PencilCursor:
+        case PencilEditCursor:
+        case CrossCursor:
+        case CrossAddCursor:
+        case CrossSubCursor:
+        case NotApplicableCursor: {
+            using Kind = SelectionCursorPresentation::Kind;
+            const auto kind = type == PencilCursor ? Kind::Pencil : type == PencilEditCursor ? Kind::PencilEdit
+                    : type == CrossCursor ? Kind::Cross : type == CrossAddCursor ? Kind::BoxAdd
+                    : type == CrossSubCursor ? Kind::BoxSubtract : Kind::NotApplicable;
+            const auto descriptor = *SelectionCursorPresentation::sprite(kind);
+            return { cursorIcons.getClippedImage(descriptor.atlas), descriptor.hotspot.x, descriptor.hotspot.y };
+        }
         default:                  break;
     }
     return {
@@ -188,19 +193,10 @@ void MiscGraphics::drawPowerSymbol(Graphics& g, Rectangle<int> bounds) const {
 
 void MiscGraphics::drawJustifiedText(Graphics& g, const String& text, const Rectangle<int>& rect,
                                      bool above, Component* parent) {
-    int width = rect.getRight() - rect.getX();
-    int strWidth = roundToInt(Util::getStringWidth(*silkscreen, text));
-
-    int x = rect.getX() + (width - strWidth) / 2;
-    int y = rect.getY() + 4;
-
-    if (parent != nullptr) {
-        int parentY = parent->getY();
-        y = above ? (rect.getY() - 5 + parentY) : (rect.getBottom() + 8 + parentY);
-        x += parent->getX();
-    }
-
-    drawShadowedText(g, text, x, y, *silkscreen);
+    const auto position = JustifiedTextPresentation::baseline(rect,
+            roundToInt(Util::getStringWidth(*silkscreen, text)), above,
+            parent != nullptr ? std::optional<Rectangle<int>>(parent->getBounds()) : std::nullopt);
+    drawShadowedText(g, text, position.x, position.y, *silkscreen);
 }
 
 void MiscGraphics::drawJustifiedText(Graphics& g, const String& text,

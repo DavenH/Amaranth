@@ -17,6 +17,7 @@
 
 #include "WavAudioSource.h"
 #include "../App/Initializer.h"
+#include "../App/CycleOscillatorDocument.h"
 #include "../Audio/AudioSourceRepo.h"
 #include "../Audio/SynthAudioSource.h"
 #include "../CycleDefs.h"
@@ -24,7 +25,6 @@
 #include "../Inter/SpectrumInter2D.h"
 #include "../UI/Panels/GeneralControls.h"
 #include "../UI/Panels/Morphing/MorphPanel.h"
-#include "../UI/Panels/OscControlPanel.h"
 #include "../UI/Panels/PlaybackPanel.h"
 #include "../UI/Panels/SynthMenuBarModel.h"
 #include "../UI/VertexPanels/Spectrum2D.h"
@@ -174,7 +174,7 @@ void SampleUtils::processWav(bool isMulti, bool invokerIsDialog) {
     }
 
     if(invokerIsDialog) {
-        getObj(OscControlPanel).setLengthInSeconds(getWavLengthSeconds());
+        getObj(CycleOscillatorDocument).setLengthInSeconds(getWavLengthSeconds());
     }
 }
 

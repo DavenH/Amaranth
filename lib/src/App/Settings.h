@@ -61,7 +61,7 @@ public:
     void initialiseSettings();
     void writePropertiesFile();
 
-    String getProperty(const String& key, const String& defaultStr = String());
+    String getProperty(const String& key, const String& defaultStr = String()) const;
     void setProperty(const String& key, const String& value);
 
     int& getGlobalSetting(int setting) { return globalSettingsMap[setting].value;       }

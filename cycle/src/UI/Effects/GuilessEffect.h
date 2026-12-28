@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include <App/Doc/Savable.h>
 #include <App/SingletonAccessor.h>
 #include <Obj/Ref.h>
@@ -9,10 +11,12 @@
 #include "JuceHeader.h"
 
 #include "../TourGuide.h"
+#include "../../App/CycleEffectsDocument.h"
 #include "../../Audio/SynthAudioSource.h"
 #include "../../Util/CycleEnums.h"
 
 class Effect;
+class EffectParameterState;
 
 class GuilessEffect :
         public juce::Component
@@ -55,18 +59,17 @@ public:
     virtual void setExtraRightElements(Rectangle<int>& r) {}
     virtual void setEffectEnabled(bool enabled, bool sendUIUpdate, bool sendDspUpdate);
 
-    void writeXML(XmlElement* element) const override;
-    bool readXML(const XmlElement* element) override;
-    var writeJSON() const override;
-    bool readJSON(const var& object) override;
-
-    [[nodiscard]] bool isEffectEnabled() const 		{ return enabled; 	}
+    [[nodiscard]] virtual bool isEffectEnabled() const { return enabled; }
     [[nodiscard]] const String& getEffectName() const { return name; 		}
+
+private:
+    void paintKnobNames(Graphics& g);
 
 protected:
     int fxEnum;
     int updateSource;
     int minTitleSize;
+    // Retained for the unextracted UnisonUI path; direct effects override access/commands.
     bool enabled, haveInitialised;
 
     Ref<Effect> effect;
@@ -75,4 +78,34 @@ protected:
     String 		name;
     InsetLabel 	title;
     IconButton enableButton;
+};
+
+class DirectEffectUI :
+        public GuilessEffect
+    ,   private CycleEffectsDocument::Listener {
+public:
+    DirectEffectUI(const String& name, const String& displayName, SingletonRepo* repo,
+                   Effect& effect, EffectParameterState& parameters, int fxEnum,
+                   int source = UpdateSources::SourceNull);
+
+    void init() override;
+    bool isEffectEnabled() const override;
+    void setEffectEnabled(bool enabled, bool sendUIUpdate, bool sendDspUpdate) override;
+    bool updateDsp(int index, double value, bool doFurtherUpdate) override;
+    void overrideValueOptionally(int index, double& value) override;
+    void finishedUpdatingAllSliders() override;
+
+    void writeXML(XmlElement* element) const override;
+    bool readXML(const XmlElement* element) override;
+    var writeJSON() const override;
+    bool readJSON(const var& object) override;
+
+protected:
+    double parameterDefault(int index) const;
+
+private:
+    void refreshParameterDisplays();
+    void effectRestored(const Effect* effect, CycleEffectsDocument::Format format, bool accepted) override;
+    EffectParameterState& parameterState;
+    std::unique_ptr<CycleEffectsDocument::Subscription> documentSubscription;
 };

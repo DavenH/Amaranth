@@ -2,6 +2,7 @@
 #include "FileChooser.h"
 
 #include <Definitions.h>
+#include <UI/Presentation/FileBrowserPresentation.h>
 
 ContentComponent::ContentComponent (const String& name,
                                     const String& instructions_,
@@ -22,7 +23,8 @@ ContentComponent::ContentComponent (const String& name,
     addAndMakeVisible(&cancelButton);
     cancelButton.addShortcut (KeyPress(KeyPress::escapeKey));
 
-    tagsBox.setTextToShowWhenEmpty("(comma separated)", Colour::greyLevel(0.4f));
+    const auto style = PresetFileChooserPresentation::style();
+    tagsBox.setTextToShowWhenEmpty("(comma separated)", style.placeholder);
 
     TextEditor* editors[] = { &tagsBox, &authorBox, &packBox };
     Label* labels[] = { &tagsLabel, &authorLabel, &packLabel };
@@ -32,18 +34,20 @@ ContentComponent::ContentComponent (const String& name,
         editors[i]->setMultiLine(false);
         editors[i]->setSelectAllWhenFocused(true);
         editors[i]->setReadOnly(false);
-        editors[i]->setColour(TextEditor::backgroundColourId, Colour::greyLevel(0.13f));
-        editors[i]->setColour(TextEditor::textColourId, Colour::greyLevel(0.72f));
-        editors[i]->setColour(TextEditor::outlineColourId, Colour::greyLevel(0.28f));
-        editors[i]->setColour(TextEditor::focusedOutlineColourId, Colours::orange.withAlpha(0.75f));
+        editors[i]->setColour(TextEditor::backgroundColourId, style.editorBackground);
+        editors[i]->setColour(TextEditor::textColourId, style.text);
+        editors[i]->setColour(TextEditor::outlineColourId, style.outline);
+        editors[i]->setColour(TextEditor::focusedOutlineColourId, style.focusOutline);
 
-        labels[i]->setColour(Label::textColourId, Colour::greyLevel(0.72f));
-        labels[i]->attachToComponent(editors[i], true);
+        labels[i]->setColour(Label::textColourId, style.text);
+        labels[i]->setFont(FileBrowserPresentation::labelFont());
+        labels[i]->setBorderSize(FileBrowserPresentation::labelBorder());
+        addAndMakeVisible(labels[i]);
     }
 
     presetDetails.setJustificationType(Justification::centred);
-    presetDetails.setFont(FontOptions(15, Font::bold));
-    presetDetails.setColour(Label::textColourId, Colour::greyLevel(0.78f));
+    presetDetails.setFont(FontOptions(style.titleHeight, Font::bold));
+    presetDetails.setColour(Label::textColourId, style.title);
     addAndMakeVisible(&presetDetails);
 
     addChildComponent(&newFolderButton);
@@ -51,48 +55,24 @@ ContentComponent::ContentComponent (const String& name,
 }
 
 void ContentComponent::paint (Graphics& g) {
-    g.setColour (getLookAndFeel().findColour (FileChooserDialog::titleTextColourId));
-
-    text.draw (g, getLocalBounds().reduced (6).removeFromTop ((int) text.getHeight()).toFloat());
-
-    g.setColour(Colour::greyLevel(0.03f));
-    g.fillRect(chooserComponent.getBounds().reduced(8, 30));
+    PresetFileChooserPresentation::paintBackground(g, frame, text,
+            getLookAndFeel().findColour(FileChooserDialog::titleTextColourId));
 }
 
 void ContentComponent::resized() {
-    const int buttonHeight 	= 26;
-    const int buttonWidth 	= 110;
-    const int detailsHeight = 200;
-    const int boxWidth 		= jmin(getWidth() * 0.75f, 220.f);
-
-    Rectangle area (getLocalBounds());
-
     text.createLayout (getLookAndFeel().createFileChooserHeaderText (getName(), instructions), getWidth() - 12.0f);
-
-    area.removeFromTop (roundToInt (text.getHeight()) + 10);
-
-    chooserComponent.setBounds (area.removeFromTop (area.getHeight() - buttonHeight - detailsHeight - 20));
-    Rectangle detailsArea (area.removeFromTop(detailsHeight));
-
-    detailsArea.removeFromTop(20);
-    presetDetails.setBounds(detailsArea.removeFromTop(30));
-
+    frame = PresetFileChooserPresentation::frame(getWidth(), getHeight(), text.getHeight());
+    chooserComponent.setBounds(frame.browser);
+    presetDetails.setBounds(frame.detailsTitle);
     TextEditor* editors[] = { &tagsBox, &authorBox, &packBox, &detailsBox };
-
-    for(auto& editor : editors) {
-        editor->setBounds((getWidth() - boxWidth) / 2, detailsArea.getY(), boxWidth, buttonHeight);
-        detailsArea.removeFromTop(30);
+    for (std::size_t index = 0; index < frame.editors.size(); ++index) {
+        editors[index]->setBounds(frame.editors[index]);
     }
-
-    Rectangle buttonArea (area.reduced (16, 10));
-
-    okButton.setSize(buttonWidth, buttonHeight);
-    cancelButton.setSize(buttonWidth, buttonHeight);
-    newFolderButton.setSize(buttonWidth, buttonHeight);
-
-    cancelButton.setBounds (buttonArea.removeFromRight (cancelButton.getWidth()));
-    buttonArea.removeFromRight (16);
-
-    okButton.setBounds (buttonArea.removeFromRight (okButton.getWidth()));
-    newFolderButton.setBounds (buttonArea.removeFromLeft (newFolderButton.getWidth()));
+    Label* labels[] { &tagsLabel, &authorLabel, &packLabel };
+    for (std::size_t index = 0; index < frame.labels.size(); ++index) {
+        labels[index]->setBounds(frame.labels[index]);
+    }
+    cancelButton.setBounds(frame.cancel);
+    okButton.setBounds(frame.accept);
+    newFolderButton.setBounds(frame.newFolder);
 }

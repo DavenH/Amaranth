@@ -8,20 +8,6 @@
 
 namespace CycleV2 {
 
-namespace {
-
-bool hasCompleteLineVertices(const VertCube& cube) {
-    for (Vertex* vertex : cube.lineVerts) {
-        if (vertex == nullptr) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-}
-
 TrimeshInteractor2D::TrimeshInteractor2D(
         SingletonRepo* repo,
         const String& name,
@@ -35,6 +21,17 @@ Range<float> TrimeshInteractor2D::getVertexPhaseLimits(Vertex* vertex) {
             : Interactor2D::getVertexPhaseLimits(vertex);
 }
 
+void TrimeshInteractor2D::setMesh(Mesh* meshToEdit) {
+    if (mesh != meshToEdit) {
+        invalidateMeshMembershipTarget();
+        mesh = meshToEdit;
+    }
+}
+
+MeshMembershipTarget TrimeshInteractor2D::captureMeshMembershipTarget() {
+    return captureCurrentMeshMembershipTarget();
+}
+
 void TrimeshInteractor2D::setMeshEditedCallback(
         std::function<void(TrimeshMeshEditEvent)> callback) {
     meshEditedCallback = std::move(callback);
@@ -46,22 +43,6 @@ void TrimeshInteractor2D::doExtraMouseMoveAt(Point<int> localPosition) {
     if (isCurrentVertexHit(localPosition)) {
         mouseFlag(WithinReshapeThresh) = false;
         flag(SimpleRepaint) = true;
-    }
-}
-
-void TrimeshInteractor2D::setExtraElements(float) {
-    ScopedLock sl(vertexLock);
-
-    if (state.currentCube == nullptr) {
-        return;
-    }
-
-    if (!hasCompleteLineVertices(*state.currentCube)) {
-        return;
-    }
-
-    if (Vertex* closest = findLinesClosestVertex(state.currentCube, state.currentMouse)) {
-        state.currentVertex = closest;
     }
 }
 

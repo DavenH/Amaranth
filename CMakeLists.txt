@@ -138,11 +138,22 @@ elseif(APPLE)
 
 endif()
 
+option(AMARANTH_BUILD_CYCLE_QT "Build the native Cycle v1 Qt Quick frontend" OFF)
+
 add_subdirectory(lib)
 add_subdirectory(oscillo)
 add_subdirectory(cycle)
 add_subdirectory(cycle-v2)
 add_subdirectory(installer)
+
+if(AMARANTH_BUILD_CYCLE_QT)
+    add_subdirectory(cycle-qt)
+endif()
+
+option(AMARANTH_BUILD_EXPERIMENTS "Build optional, non-shipping framework experiments" OFF)
+if(AMARANTH_BUILD_EXPERIMENTS)
+    add_subdirectory(experiments)
+endif()
 
 option(BUILD_DAW "Build the standalone Amaranth plugin host" OFF)
 if(BUILD_DAW)

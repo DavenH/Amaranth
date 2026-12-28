@@ -9,18 +9,16 @@
 #include <Curve/Mesh/EnvelopeMesh.h>
 #include <Util/Arithmetic.h>
 
+#include <Curve/GuideCurveProvider.h>
+
 #include "CycleBasedVoice.h"
 #include "SynthesizerVoice.h"
 
 #include "Algo/Resampling.h"
 #include "../SynthAudioSource.h"
 #include "../CycleDefs.h"
-#include "../../UI/Panels/ModMatrixPanel.h"
-#include "../../UI/Panels/OscControlPanel.h"
-#include "../../UI/VertexPanels/GuideCurvePanel.h"
-#include "../../UI/VertexPanels/Envelope2D.h"
-#include "../../UI/VertexPanels/Spectrum3D.h"
-#include "../../UI/VertexPanels/Waveform3D.h"
+#include "../ModulationService.h"
+#include "../OscillatorLayerState.h"
 #include "../../Util/CycleEnums.h"
 
 SynthesizerVoice::SynthesizerVoice(int voiceIndex, SingletonRepo* repo) :
@@ -44,17 +42,17 @@ SynthesizerVoice::SynthesizerVoice(int voiceIndex, SingletonRepo* repo) :
 {
     audioSource = &getObj(SynthAudioSource);
     unison 		= &audioSource->getUnison();
-    modMatrix	= &getObj(ModMatrixPanel);
+    modulation  = &getObj(ModulationService);
     meshLib		= &getObj(MeshLibrary);
 
     envGroups[0] = &volumeGroup;
     envGroups[1] = &pitchGroup;
     envGroups[2] = &scratchGroup;
 
-    auto& guideCurveProvider = getObj(GuideCurvePanel);
+    auto* guideCurveProvider = repo->getGuideCurveProviderPtr();
 
     for (auto group: envGroups) {
-        group->envGroup.emplace_back(EnvRasterizer(&guideCurveProvider, "EnvRasterizer" + String(group->layerGroup) + "_0"), 0);
+        group->envGroup.emplace_back(EnvRasterizer(guideCurveProvider, "EnvRasterizer" + String(group->layerGroup) + "_0"), 0);
 
         EnvRenderContext& last = group->envGroup.back();
         last.rast.setWantOneSamplePerCycle(true);
@@ -107,13 +105,11 @@ void SynthesizerVoice::startNote(const int midiNoteNumber,
     attackSamplePos  = 0;
     releaseSamplePos = 0;
 
-    auto& oscPanel = getObj(OscControlPanel);
-
-    speedScale = 1.f / oscPanel.getLengthInSeconds();
+    speedScale = 1.f / audioSource->getVoiceLengthSeconds();
     float key = normalizeKey(adjustedMidiNote);
 
-    modMatrix->route(key, ModMatrixPanel::KeyScale, voiceIndex);
-    modMatrix->route(1 - velocity, ModMatrixPanel::Velocity, voiceIndex);
+    modulation->route(key, CycleDsp::ModulationIds::KeyScale, voiceIndex);
+    modulation->route(1 - velocity, CycleDsp::ModulationIds::Velocity, voiceIndex);
 
     initialiseEnvMeshes();
     pitchWheelMoved(currentPitchWheelPosition);
@@ -255,7 +251,7 @@ void SynthesizerVoice::fillRemainingLatencySamples(StereoBuffer& outputBuffer, i
 void SynthesizerVoice::aftertouchChanged(const int newValue) {
     double unitValue = newValue / double(127.);
 
-    modMatrix->route(unitValue, ModMatrixPanel::Aftertouch, voiceIndex);
+    modulation->route(unitValue, CycleDsp::ModulationIds::Aftertouch, voiceIndex);
 }
 
 void SynthesizerVoice::pitchWheelMoved(const int newValue) {
@@ -309,7 +305,7 @@ void SynthesizerVoice::initialiseEnvMeshes() {
         // TODO
         envRasterizer->updateOffsetSeeds(
                 1,
-                GuideCurvePanel::tableSize,
+                GuideCurveProvider::tableSize,
                 Rasterization::GuideCurveSeed::voiceLifecycle((uint32_t) random.nextInt()));
     }
 }
@@ -465,7 +461,7 @@ void SynthesizerVoice::applyVolumeReleaseDeclick(
 
 void SynthesizerVoice::fetchEnvelopeMeshes() {
     envRasterizers.clear();
-    auto& guideCurveProvider = getObj(GuideCurvePanel);
+    auto* guideCurveProvider = repo->getGuideCurveProviderPtr();
 
     for (int groupIndex = 0; groupIndex < numElementsInArray(envGroups); ++groupIndex) {
         EnvRastGroup& group = *envGroups[groupIndex];
@@ -487,7 +483,7 @@ void SynthesizerVoice::fetchEnvelopeMeshes() {
 
                 if (!dynamic_cast<MeshLibrary::EnvProps*>(layer.props)->global) {
                     String name = "EnvRasterizer" + String(groupIndex) + "_" + String(layerIndex);
-                    group.envGroup.emplace_back(EnvRasterizer(&guideCurveProvider, name), layerIndex);
+                    group.envGroup.emplace_back(EnvRasterizer(guideCurveProvider, name), layerIndex);
 
                     EnvRasterizer& rast = group.envGroup.back().rast;
                     envRasterizers.push_back(&rast);
@@ -568,25 +564,12 @@ float SynthesizerVoice::getEffectiveLevel() {
 }
 
 void SynthesizerVoice::testMeshConditions() {
-    Ref surface    = &getObj(Waveform3D);
-    Ref spectrum3D = &getObj(Spectrum3D);
+    const auto available = getObj(OscillatorLayerState).availability();
+    flags.haveFFTPhase = available.phase;
+    flags.haveTime = available.time;
+    flags.haveFilter = available.magnitude;
 
-    flags.haveFFTPhase = true;
-    flags.haveFilter   = true;
-    flags.haveTime     = true;
-
-    ScopedLock sl1(surface->getLayerLock());
-    ScopedLock sl2(spectrum3D->getLayerLock());
-
-    bool haveAnyValidTimeLayers = meshLib->hasAnyValidLayers(LayerGroups::GroupTime);
-    bool haveAnyValidFreqLayers = spectrum3D->haveAnyValidLayers(true, haveAnyValidTimeLayers);
-    bool haveAnyValidPhaseLayers = spectrum3D->haveAnyValidLayers(false, haveAnyValidTimeLayers);
-
-    flags.haveFFTPhase  &= haveAnyValidPhaseLayers;
-    flags.haveTime      &= haveAnyValidTimeLayers;
-    flags.haveFilter    &= haveAnyValidFreqLayers;
-
-    if (!haveAnyValidFreqLayers && !haveAnyValidTimeLayers) {
+    if (!available.magnitude && !available.time) {
         stop(false);
     }
 }

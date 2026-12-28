@@ -55,7 +55,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Curve/Rasterization/Rasterizer/` — Authoritative rasterizer interfaces and implementations.
 - `lib/src/Curve/Rasterization/EnvelopePlaybackEngine.h` — Shared envelope playback semantics; reuse across apps.
 - `lib/src/Inter/` — Mature mesh/curve interaction and collision behavior; reuse or extract, never copy.
-- `lib/src/UI/Panels/` — Shared panels/renderers; GLSurfaceCache owns baked 3D surfaces and framebuffer read bounds.
+- `lib/src/UI/Panels/`, `lib/src/UI/Presentation/` — JUCE render hosts and shared geometry, overlays, controls and GL surface caching.
 - `lib/src/UI/Widgets/` — Shared controls and display widgets; check here before adding app-local controls.
 - `lib/src/App/Doc/` — Shared document and serialization support; reuse for persistent app state.
 - `lib/tests/` — Shared library contracts for buffers, DSP, mesh, rasterization, interaction, and UI support.
@@ -77,6 +77,10 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle/src/Updating/` — Cycle 1 update propagation for morph, scratch, envelope, and spectrum changes.
 - `cycle/src/UI/` — Cycle 1 presentation and widgets; authoritative mature editor behavior and look.
 - `cycle/JuceLibraryCode/` — Generated JUCE and plugin-client sources; do not edit or use as app code examples.
+
+## Cycle Qt
+
+- `cycle-qt/CMakeLists.txt`, `cycle-qt/src/`, `cycle-qt/qml/`, `docs/TDD/cycle-v1-qt-quick-migration.md` — Opt-in Cycle 1 Qt frontend, shared-engine adapters, and the parity contract.
 
 ## Cycle 2
 

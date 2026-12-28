@@ -1,3 +1,5 @@
+#include <App/AuthoringToolState.h>
+
 #include <App/Doc/Document.h>
 #include <App/Doc/PresetJson.h>
 #include <App/Settings.h>
@@ -26,8 +28,14 @@
 #include "../../Audio/SampleUtils.h"
 #include "../../Inter/SpectrumInter3D.h"
 #include "../CycleGraphicsUtils.h"
+#include "../Presentation/GeneralControlsPresentation.h"
 
 namespace {
+    const auto& presetButtons = GeneralControlsPresentation::presetButtons();
+    const auto& toolButtons = GeneralControlsPresentation::toolButtons();
+    const auto& transportButtons = GeneralControlsPresentation::transportButtons();
+    const auto& pauseButton = GeneralControlsPresentation::pauseButton();
+
     String toolName(int tool) {
         switch (tool) {
             case Tools::Selector:   return "selector";
@@ -70,21 +78,24 @@ GeneralControls::GeneralControls(SingletonRepo* repo) :
     ,	waveVerts(	0, 5, this, repo, "Show sample with verts overlay", "w")
     ,	verts(		2, 5, this, repo, "Show verts only", "w")
 
-    ,	play(		0, 0, 3, 0, this, repo, "Play", 	"space", "Pause", "space")
-    ,	rewind(		1, 0, this, repo, "Rewind", 		"home")
-    ,	ffwd(		2, 0, this, repo, "To end", 		"end")
+    ,   play(transportButtons[0].cell.x, transportButtons[0].cell.y, pauseButton.cell.x, pauseButton.cell.y,
+             this, repo, transportButtons[0].help, transportButtons[0].keys, pauseButton.help, pauseButton.keys)
+    ,   rewind(transportButtons[1].cell.x, transportButtons[1].cell.y, this, repo,
+               transportButtons[1].help, transportButtons[1].keys)
+    ,   ffwd(transportButtons[2].cell.x, transportButtons[2].cell.y, this, repo,
+             transportButtons[2].help, transportButtons[2].keys)
 
-    ,	pointer(	0, 6, this, repo, "Default selector", "4")
-    ,	pencil(		1, 6, this, repo, "Pencil", 		 "5")
-    ,	axe(		2, 6, this, repo, "Axe", 		     "6")
-    ,	nudge(		9, 0, this, repo, "Phase Nudge", 	 "")
+    ,   pointer(toolButtons[0].cell.x, toolButtons[0].cell.y, this, repo, toolButtons[0].help, toolButtons[0].keys)
+    ,   pencil(toolButtons[1].cell.x, toolButtons[1].cell.y, this, repo, toolButtons[1].help, toolButtons[1].keys)
+    ,   axe(toolButtons[2].cell.x, toolButtons[2].cell.y, this, repo, toolButtons[2].help, toolButtons[2].keys)
+    ,   nudge(toolButtons[3].cell.x, toolButtons[3].cell.y, this, repo, toolButtons[3].help, toolButtons[3].keys)
 
-    , 	prev(		2, 8, this, repo, "Previous Preset", "|<")
-    , 	next(		3, 8, this, repo, "Next Preset", 	 ">|")
-    ,	save(		2, 3, this, repo, "Save current preset")
+    ,   prev(presetButtons[2].cell.x, presetButtons[2].cell.y, this, repo, presetButtons[2].help, presetButtons[2].keys)
+    ,   next(presetButtons[3].cell.x, presetButtons[3].cell.y, this, repo, presetButtons[3].help, presetButtons[3].keys)
+    ,   save(presetButtons[0].cell.x, presetButtons[0].cell.y, this, repo, presetButtons[0].help, presetButtons[0].keys)
 
 //	,	snap(		3, 1, this, repo, "Snap")
-    ,	tableIcon(	8, 5, this, repo, "Presets") {
+    ,   tableIcon(presetButtons[1].cell.x, presetButtons[1].cell.y, this, repo, presetButtons[1].help, presetButtons[1].keys) {
 }
 
 void GeneralControls::init() {
@@ -99,9 +110,12 @@ void GeneralControls::init() {
     Component* toolTemp[] =  { &pointer, 	&pencil, 	&axe, 	&nudge	};
 
     CalloutUtils::addRetractableCallout(waveCO,  wavePO,  repo, 0, 5, waveTemp,  numElementsInArray(waveTemp), 	this, true);
-    CalloutUtils::addRetractableCallout(transCO, transPO, repo, 0, 0, transTemp, numElementsInArray(transTemp), this, true);
+    CalloutUtils::addRetractableCallout(transCO, transPO, repo, transportButtons.front().cell.x,
+                                      transportButtons.front().cell.y, transTemp, numElementsInArray(transTemp), this, true);
     CalloutUtils::addRetractableCallout(prstCO,  prstPO,  repo, 2, 3, prstTemp,  numElementsInArray(prstTemp), 	this, true);
-    CalloutUtils::addRetractableCallout(toolCO,  toolPO,  repo, 1, 7, toolTemp,  numElementsInArray(toolTemp), 	this, true);
+    const auto toolTrigger = GeneralControlsPresentation::toolTriggerCell();
+    CalloutUtils::addRetractableCallout(toolCO, toolPO, repo, toolTrigger.x, toolTrigger.y,
+                                      toolTemp, numElementsInArray(toolTemp), this, true);
 
     topCallouts.push_back(toolCO.get());
     topCallouts.push_back(prstCO.get());
@@ -139,10 +153,10 @@ void GeneralControls::buttonClicked(Button* button) {
 
     else if (button == &rewind)		position->resetPlayback(true);
     else if (button == &ffwd)		position->setProgress(1.0f);
-    else if (button == &pointer)	getSetting(Tool) = Tools::Selector;
-    else if (button == &pencil)		getSetting(Tool) = Tools::Pencil;
-    else if (button == &axe)		getSetting(Tool) = Tools::Axe;
-    else if (button == &nudge)		getSetting(Tool) = Tools::Nudge;
+    else if (button == &pointer)	AuthoringToolState(*repo).select(Tools::Selector);
+    else if (button == &pencil)		AuthoringToolState(*repo).select(Tools::Pencil);
+    else if (button == &axe)		AuthoringToolState(*repo).select(Tools::Axe);
+    else if (button == &nudge)		AuthoringToolState(*repo).select(Tools::Nudge);
 
     updateHighlights();
     repaint();
@@ -154,10 +168,15 @@ void GeneralControls::paint(Graphics& g) {
     auto& mg = getObj(MiscGraphics);
     g.setColour(Colour(60, 60, 60));
 
-    mg.drawJustifiedText(g, "TOOL", 		pointer, 	axe, 	true, 	toolCO.get());
-    mg.drawJustifiedText(g, "PRESET", 		save, 		next, 		true, 	prstCO.get());
-    mg.drawJustifiedText(g, "TRANSPORT", 	play, 		ffwd, 		true, 	transCO.get());
-    mg.drawJustifiedText(g, "SURF VIEW", 	waveVerts, 	verts, 		true, 	waveCO.get());
+    const auto caption = [&](GeneralControlsPresentation::Cluster cluster, const char* text,
+                             std::initializer_list<Component*> buttons, Component* callout) {
+        const auto span = GeneralControlsPresentation::captionSpan(cluster);
+        mg.drawJustifiedText(g, text, **(buttons.begin() + span[0]), **(buttons.begin() + span[1]), true, callout);
+    };
+    caption(GeneralControlsPresentation::Cluster::Tool, "TOOL", { &pointer, &pencil, &axe, &nudge }, toolCO.get());
+    caption(GeneralControlsPresentation::Cluster::Preset, "PRESET", { &save, &tableIcon, &prev, &next }, prstCO.get());
+    caption(GeneralControlsPresentation::Cluster::Transport, "TRANSPORT", { &play, &rewind, &ffwd }, transCO.get());
+    caption(GeneralControlsPresentation::Cluster::Surface, "SURF VIEW", { &waveVerts, &verts }, waveCO.get());
 }
 
 void GeneralControls::paintOverChildren(Graphics& g) {
@@ -169,48 +188,13 @@ void GeneralControls::paintOverChildren(Graphics& g) {
 }
 
 void GeneralControls::resized() {
-    int xPosition, expandedSize, candidateLeftPosition;
-
-    const int padding = 10;
-    const int calloutMinWidth = bSize + 2 * padding;
-
-    int y = getHeight() / 2 - 10;
-
-    // we remember the x positions of the first row to use in the second
-    vector<int> xPositions;
-
-    int rawWidth = 0;
-    for(auto callout : topCallouts)	{
-        rawWidth += callout->getExpandedSize();
+    std::vector<GeneralControlsPresentation::Slot> slots;
+    for (const auto* callout : topCallouts) {
+        slots.push_back({ callout->getExpandedSize(), callout->isAlwaysCollapsed() });
     }
-
-    float spacer = (getWidth() - rawWidth) / float(topCallouts.size() + 1);
-
-    if(spacer < padding) {
-        spacer = padding;
-    }
-
-    expandedSize = candidateLeftPosition = 0;
-    xPosition = spacer;
-
-    for (int j = 0; j < topCallouts.size(); ++j) {
-        xPositions.push_back(xPosition);
-
-        RetractableCallout* callout = topCallouts[j];
-
-        expandedSize = callout->getExpandedSize();
-        int sizeOfIcons = (topCallouts.size() - 1 - j) * calloutMinWidth;
-        candidateLeftPosition = xPosition + expandedSize + sizeOfIcons;
-
-        bool isSpaceForExpandedCallout = candidateLeftPosition < getWidth() && !callout->isAlwaysCollapsed();
-
-        if (isSpaceForExpandedCallout) {
-            callout->setBounds(xPositions[j], y, expandedSize + 3, bSize);
-            xPosition += expandedSize + spacer;
-        } else {
-            callout->setBounds(xPositions[j], y, bSize, bSize);
-            xPosition += calloutMinWidth;
-        }
+    const auto frame = GeneralControlsPresentation::frame(getWidth(), getHeight(), slots);
+    for (std::size_t index = 0; index < topCallouts.size(); ++index) {
+        topCallouts[index]->setBounds(frame.callouts[index]);
     }
 }
 

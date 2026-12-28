@@ -3,6 +3,8 @@
 #include <App/SingletonAccessor.h>
 #include "JuceHeader.h"
 
+#include "CyclePresetBrowserSettings.h"
+
 class Directories : public SingletonAccessor {
 public:
 	explicit Directories(SingletonRepo* repo);
@@ -24,10 +26,10 @@ public:
 
 	[[nodiscard]] String getMeshDir() const;
     [[nodiscard]] String getRepoMeshDir() const;
-	[[nodiscard]] String getRepoPresetDir() const;
-	[[nodiscard]] String getPresetDir() const;
+    [[nodiscard]] String getRepoPresetDir() const { return CyclePresetBrowserSettings::repositoryPresetDirectory(); }
+    [[nodiscard]] String getPresetDir() const { return CyclePresetBrowserSettings::presetDirectory(contentDir); }
 	[[nodiscard]] StringArray getPresetSearchDirs() const;
-	[[nodiscard]] String getUserPresetDir() const;
+    [[nodiscard]] String getUserPresetDir() const { return CyclePresetBrowserSettings::userPresetDirectory(contentDir); }
 	[[nodiscard]] String getUserMeshDir() const;
 	[[nodiscard]] String getTutorialDir() const;
 

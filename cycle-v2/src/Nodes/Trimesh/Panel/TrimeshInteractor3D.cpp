@@ -33,6 +33,17 @@ TrimeshInteractor3D::TrimeshInteractor3D(SingletonRepo* repo, const String& name
         SingletonAccessor(repo, name)
     ,   Interactor3D(repo, name) {}
 
+void TrimeshInteractor3D::setMesh(Mesh* meshToEdit) {
+    if (mesh != meshToEdit) {
+        invalidateMeshMembershipTarget();
+        mesh = meshToEdit;
+    }
+}
+
+MeshMembershipTarget TrimeshInteractor3D::captureMeshMembershipTarget() {
+    return captureCurrentMeshMembershipTarget();
+}
+
 void TrimeshInteractor3D::setMeshEditedCallback(
         std::function<void(TrimeshMeshEditEvent)> callback) {
     meshEditedCallback = std::move(callback);

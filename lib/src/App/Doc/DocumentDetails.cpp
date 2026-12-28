@@ -17,6 +17,7 @@ DocumentDetails::DocumentDetails() :
     ,   remote          (false)
     ,   isWav           (false)
     ,   suppressDate    (false)
+    ,   suppressRevision(false)
     ,   newlyDownloaded (false) {
 }
 
@@ -159,11 +160,15 @@ void DocumentDetails::reset() {
 }
 
 bool DocumentDetails::operator<(const DocumentDetails& details) const {
-    if (isWav && sortColumn == Name) {
+    return lessThan(details, static_cast<DocumentColumn>(sortColumn));
+}
+
+bool DocumentDetails::lessThan(const DocumentDetails& details, DocumentColumn column) const {
+    if (isWav && column == Name) {
         return Util::pitchAwareComparison(name, details.getName()) < 0;
     }
 
-    switch (sortColumn) {
+    switch (column) {
         case Name:      return name.compareIgnoreCase(details.getName()) < 0;
         case Author:    return author.compareIgnoreCase(details.getAuthor()) < 0;
         case Pack:      return pack.compareIgnoreCase(details.getPack()) < 0;
@@ -174,11 +179,11 @@ bool DocumentDetails::operator<(const DocumentDetails& details) const {
         case Size:      return sizeBytes        < details.getSizeBytes();
         case Version:   return productVersion   < details.getProductVersion();
         case Tag: {
-            if(tags.size() == 0 && details.tags.size() == 0) {
+            if (tags.size() == 0 && details.tags.size() == 0) {
                 return name.compareIgnoreCase(details.getName()) < 0;
             }
 
-            if(tags.size() > 0 && details.tags.size() > 0) {
+            if (tags.size() > 0 && details.tags.size() > 0) {
                 return tags[0].compareIgnoreCase(details.tags[0]) < 0;
             }
             return tags.size() > details.tags.size();

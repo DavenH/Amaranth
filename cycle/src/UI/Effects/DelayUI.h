@@ -1,17 +1,11 @@
 #pragma once
 
-#include <UI/IConsole.h>
-
-#include "../../Audio/Effects/AudioEffect.h"
 #include "GuilessEffect.h"
 
-class Effect;
+class CycDelay;
 
-class DelayUI :
-    public GuilessEffect
-{
+class DelayUI : public DirectEffectUI {
 public:
-    DelayUI(SingletonRepo* repo, Effect* effect);
+    DelayUI(SingletonRepo* repo, CycDelay* effect);
     String getKnobName(int index) const override;
-
 };

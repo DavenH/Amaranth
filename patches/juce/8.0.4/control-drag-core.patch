@@ -1,0 +1,696 @@
+--- a/modules/juce_gui_basics/juce_gui_basics.h
++++ b/modules/juce_gui_basics/juce_gui_basics.h
+@@ -282,6 +282,7 @@
+ #include "widgets/juce_ImageComponent.h"
+ #include "widgets/juce_ListBox.h"
+ #include "widgets/juce_ProgressBar.h"
++#include "widgets/juce_SliderDragState.h"
+ #include "widgets/juce_Slider.h"
+ #include "widgets/juce_TableHeaderComponent.h"
+ #include "widgets/juce_TableListBox.h"
+--- a/modules/juce_gui_basics/juce_gui_basics.cpp
++++ b/modules/juce_gui_basics/juce_gui_basics.cpp
+@@ -365,6 +365,7 @@
+ #include "widgets/juce_Label.cpp"
+ #include "widgets/juce_ListBox.cpp"
+ #include "widgets/juce_ProgressBar.cpp"
++#include "widgets/juce_SliderDragState.cpp"
+ #include "widgets/juce_Slider.cpp"
+ #include "widgets/juce_TableHeaderComponent.cpp"
+ #include "widgets/juce_TableListBox.cpp"
+--- a/modules/juce_gui_basics/widgets/juce_Slider.cpp
++++ b/modules/juce_gui_basics/widgets/juce_Slider.cpp
+@@ -475,22 +475,8 @@
+ 
+     float getLinearSliderPos (double value) const
+     {
+-        double pos;
+-
+-        if (normRange.end <= normRange.start)
+-            pos = 0.5;
+-        else if (value < normRange.start)
+-            pos = 0.0;
+-        else if (value > normRange.end)
+-            pos = 1.0;
+-        else
+-            pos = owner.valueToProportionOfLength (value);
+-
+-        if (isVertical() || style == IncDecButtons)
+-            pos = 1.0 - pos;
+-
+-        jassert (pos >= 0 && pos <= 1.0);
+-        return (float) (sliderRegionStart + pos * sliderRegionSize);
++        DragCallbacks callbacks (*this);
++        return SliderDragState::linearSliderPosition (value, getDragFacts(), callbacks);
+     }
+ 
+     void setSliderStyle (SliderStyle newStyle)
+@@ -759,101 +745,68 @@
+             }
+ 
+             auto proportion = (angle - rotaryParams.startAngleRadians) / (rotaryParams.endAngleRadians - rotaryParams.startAngleRadians);
+-            valueWhenLastDragged = owner.proportionOfLengthToValue (jlimit (0.0, 1.0, proportion));
++            dragState.desiredValue = owner.proportionOfLengthToValue (jlimit (0.0, 1.0, proportion));
+             lastAngle = angle;
+         }
+     }
+ 
+-    void handleAbsoluteDrag (const MouseEvent& e)
+-    {
+-        auto mousePos = (isHorizontal() || style == RotaryHorizontalDrag) ? e.position.x : e.position.y;
+-        double newPos = 0;
+-
+-        if (style == RotaryHorizontalDrag
+-            || style == RotaryVerticalDrag
+-            || style == IncDecButtons
+-            || ((style == LinearHorizontal || style == LinearVertical || style == LinearBar || style == LinearBarVertical)
+-                && ! snapsToMousePos))
+-        {
+-            auto mouseDiff = (style == RotaryHorizontalDrag
+-                                || style == LinearHorizontal
+-                                || style == LinearBar
+-                                || (style == IncDecButtons && incDecDragDirectionIsHorizontal()))
+-                              ? e.position.x - mouseDragStartPos.x
+-                              : mouseDragStartPos.y - e.position.y;
+-
+-            newPos = owner.valueToProportionOfLength (valueOnMouseDown)
+-                       + mouseDiff * (1.0 / pixelsForFullDragExtent);
+-
+-            if (style == IncDecButtons)
+-            {
+-                incButton->setState (mouseDiff < 0 ? Button::buttonNormal : Button::buttonDown);
+-                decButton->setState (mouseDiff > 0 ? Button::buttonNormal : Button::buttonDown);
+-            }
+-        }
+-        else if (style == RotaryHorizontalVerticalDrag)
+-        {
+-            auto mouseDiff = (e.position.x - mouseDragStartPos.x)
+-                               + (mouseDragStartPos.y - e.position.y);
+-
+-            newPos = owner.valueToProportionOfLength (valueOnMouseDown)
+-                       + mouseDiff * (1.0 / pixelsForFullDragExtent);
+-        }
+-        else
+-        {
+-            newPos = (mousePos - (float) sliderRegionStart) / (double) sliderRegionSize;
+-
+-            if (isVertical())
+-                newPos = 1.0 - newPos;
+-        }
+-
+-        newPos = (isRotary() && ! rotaryParams.stopAtEnd) ? newPos - std::floor (newPos)
+-                                                          : jlimit (0.0, 1.0, newPos);
+-        valueWhenLastDragged = owner.proportionOfLengthToValue (newPos);
+-    }
+-
+-    void handleVelocityDrag (const MouseEvent& e)
+-    {
+-        bool hasHorizontalStyle =
+-            (isHorizontal() ||  style == RotaryHorizontalDrag
+-                            || (style == IncDecButtons && incDecDragDirectionIsHorizontal()));
+-
+-        auto mouseDiff = style == RotaryHorizontalVerticalDrag
+-                            ? (e.position.x - mousePosWhenLastDragged.x) + (mousePosWhenLastDragged.y - e.position.y)
+-                            : (hasHorizontalStyle ? e.position.x - mousePosWhenLastDragged.x
+-                                                  : e.position.y - mousePosWhenLastDragged.y);
+-
+-        auto maxSpeed = jmax (200.0, (double) sliderRegionSize);
+-        auto speed = jlimit (0.0, maxSpeed, (double) std::abs (mouseDiff));
+-
+-        if (! approximatelyEqual (speed, 0.0))
+-        {
+-            speed = 0.2 * velocityModeSensitivity
+-                      * (1.0 + std::sin (MathConstants<double>::pi * (1.5 + jmin (0.5, velocityModeOffset
+-                                                                                         + jmax (0.0, (double) (speed - velocityModeThreshold))
+-                                                                                            / maxSpeed))));
+-
+-            if (mouseDiff < 0)
+-                speed = -speed;
+-
+-            if (isVertical() || style == RotaryVerticalDrag
+-                 || (style == IncDecButtons && ! incDecDragDirectionIsHorizontal()))
+-                speed = -speed;
+-
+-            auto newPos = owner.valueToProportionOfLength (valueWhenLastDragged) + speed;
+-            newPos = (isRotary() && ! rotaryParams.stopAtEnd) ? newPos - std::floor (newPos)
+-                                                              : jlimit (0.0, 1.0, newPos);
+-            valueWhenLastDragged = owner.proportionOfLengthToValue (newPos);
+-
+-            e.source.enableUnboundedMouseMovement (true, false);
+-        }
+-    }
++    SliderDragState::Facts getDragFacts() const {
++        SliderDragState::Facts facts;
++        const bool horizontal = isHorizontal() || style == RotaryHorizontalDrag
++                || (style == IncDecButtons && incDecDragDirectionIsHorizontal());
++        facts.direction = style == Rotary || style == RotaryHorizontalVerticalDrag ? SliderDragState::Direction::combined
++                : (horizontal ? SliderDragState::Direction::horizontal : SliderDragState::Direction::vertical);
++        facts.relative = style == RotaryHorizontalDrag || style == RotaryVerticalDrag
++                || style == RotaryHorizontalVerticalDrag || style == IncDecButtons
++                || ((style == LinearHorizontal || style == LinearVertical || style == LinearBar
++                        || style == LinearBarVertical) && ! snapsToMousePos);
++        facts.wraps = isRotary() && ! rotaryParams.stopAtEnd;
++        facts.invertedLinearPosition = isVertical() || style == IncDecButtons;
++        facts.velocityBased = isVelocityBased;
++        facts.userKeyOverridesVelocity = userKeyOverridesVelocity;
++        facts.modifierToSwapModes = modifierToSwapModes;
++        facts.regionStart = sliderRegionStart;
++        facts.regionSize = sliderRegionSize;
++        facts.fullDragExtent = pixelsForFullDragExtent;
++        facts.velocityThreshold = velocityModeThreshold;
++        facts.rangeStart = normRange.start;
++        facts.rangeEnd = normRange.end;
++        facts.interval = normRange.interval;
++        facts.velocitySensitivity = velocityModeSensitivity;
++        facts.velocityOffset = velocityModeOffset;
++        return facts;
++    }
++
++    struct DragCallbacks final : SliderDragState::Callbacks {
++        DragCallbacks(const Pimpl& slider, const MouseEvent* mouseEvent = nullptr) :
++                slider (slider)
++            ,   mouseEvent (mouseEvent) {
++        }
++
++        double valueToProportion(double value) override { return slider.owner.valueToProportionOfLength(value); }
++        double proportionToValue(double value) override { return slider.owner.proportionOfLengthToValue(value); }
++        void relativeDrag(float difference) override {
++            if (slider.style == IncDecButtons) {
++                slider.incButton->setState(difference < 0 ? Button::buttonNormal : Button::buttonDown);
++                slider.decButton->setState(difference > 0 ? Button::buttonNormal : Button::buttonDown);
++            }
++        }
++        void enableUnbounded() override {
++            jassert(mouseEvent != nullptr);
++            if (mouseEvent != nullptr) {
++                mouseEvent->source.enableUnboundedMouseMovement(true, false);
++            }
++        }
++
++        const Pimpl& slider;
++        const MouseEvent* mouseEvent;
++    };
+ 
+     void mouseDown (const MouseEvent& e)
+     {
+         incDecDragged = false;
+         useDragEvents = false;
+-        mouseDragStartPos = mousePosWhenLastDragged = e.position;
++        dragState.mouseDownPosition = dragState.lastPosition = e.position;
+         currentDrag.reset();
+         popupDisplay.reset();
+ 
+@@ -884,10 +837,10 @@
+                                     + (rotaryParams.endAngleRadians - rotaryParams.startAngleRadians)
+                                          * owner.valueToProportionOfLength (currentValue.getValue());
+ 
+-                valueWhenLastDragged = (sliderBeingDragged == 2 ? valueMax
++                dragState.desiredValue = (sliderBeingDragged == 2 ? valueMax
+                                                                 : (sliderBeingDragged == 1 ? valueMin
+                                                                                            : currentValue)).getValue();
+-                valueOnMouseDown = valueWhenLastDragged;
++                dragState.valueOnMouseDown = dragState.desiredValue;
+ 
+                 if (showPopupOnDrag || showPopupOnHover)
+                 {
+@@ -923,31 +876,24 @@
+                         return;
+ 
+                     incDecDragged = true;
+-                    mouseDragStartPos = e.position;
++                    dragState.mouseDownPosition = e.position;
+                 }
+ 
+-                if (isAbsoluteDragMode (e.mods) || (normRange.end - normRange.start) / sliderRegionSize < normRange.interval)
+-                {
+-                    dragMode = absoluteDrag;
+-                    handleAbsoluteDrag (e);
+-                }
+-                else
+-                {
+-                    dragMode = velocityDrag;
+-                    handleVelocityDrag (e);
+-                }
+-            }
+-
+-            valueWhenLastDragged = jlimit (normRange.start, normRange.end, valueWhenLastDragged);
++                DragCallbacks callbacks (*this, &e);
++                const auto mode = dragState.advance (e.position, e.mods.getRawFlags(), getDragFacts(), callbacks);
++                dragMode = mode == SliderDragState::Mode::absolute ? absoluteDrag : velocityDrag;
++            }
++
++            dragState.constrainDesired (normRange.start, normRange.end);
+ 
+             if (sliderBeingDragged == 0)
+             {
+-                setValue (owner.snapValue (valueWhenLastDragged, dragMode),
++                setValue (owner.snapValue (dragState.desiredValue, dragMode),
+                           sendChangeOnlyOnRelease ? dontSendNotification : sendNotificationSync);
+             }
+             else if (sliderBeingDragged == 1)
+             {
+-                setMinValue (owner.snapValue (valueWhenLastDragged, dragMode),
++                setMinValue (owner.snapValue (dragState.desiredValue, dragMode),
+                              sendChangeOnlyOnRelease ? dontSendNotification : sendNotificationAsync, true);
+ 
+                 if (e.mods.isShiftDown())
+@@ -957,7 +903,7 @@
+             }
+             else if (sliderBeingDragged == 2)
+             {
+-                setMaxValue (owner.snapValue (valueWhenLastDragged, dragMode),
++                setMaxValue (owner.snapValue (dragState.desiredValue, dragMode),
+                              sendChangeOnlyOnRelease ? dontSendNotification : sendNotificationAsync, true);
+ 
+                 if (e.mods.isShiftDown())
+@@ -966,7 +912,7 @@
+                     minMaxDiff = static_cast<double> (valueMax.getValue()) - static_cast<double> (valueMin.getValue());
+             }
+ 
+-            mousePosWhenLastDragged = e.position;
++            dragState.commitPointer (e.position);
+         }
+     }
+ 
+@@ -979,7 +925,7 @@
+         {
+             restoreMouseIfHidden();
+ 
+-            if (sendChangeOnlyOnRelease && ! approximatelyEqual (valueOnMouseDown, static_cast<double> (currentValue.getValue())))
++            if (sendChangeOnlyOnRelease && ! approximatelyEqual (dragState.valueOnMouseDown, static_cast<double> (currentValue.getValue())))
+                 triggerChangeMessage (sendNotificationAsync);
+ 
+             currentDrag.reset();
+@@ -1175,13 +1121,8 @@
+ 
+     void modifierKeysChanged (const ModifierKeys& modifiers)
+     {
+-        if (style != IncDecButtons && style != Rotary && isAbsoluteDragMode (modifiers))
++        if (style != IncDecButtons && style != Rotary && SliderDragState::isAbsoluteDragMode (modifiers.getRawFlags(), getDragFacts()))
+             restoreMouseIfHidden();
+-    }
+-
+-    bool isAbsoluteDragMode (ModifierKeys mods) const
+-    {
+-        return isVelocityBased == (userKeyOverridesVelocity && mods.testFlags (modifierToSwapModes));
+     }
+ 
+     void restoreMouseIfHidden()
+@@ -1199,18 +1140,10 @@
+ 
+                 if (isRotary())
+                 {
+-                    mousePos = ms.getLastMouseDownPosition();
+-
+-                    auto delta = (float) (pixelsForFullDragExtent * (owner.valueToProportionOfLength (valueOnMouseDown)
+-                                                                       - owner.valueToProportionOfLength (pos)));
+-
+-                    if (style == RotaryHorizontalDrag)      mousePos += Point<float> (-delta, 0.0f);
+-                    else if (style == RotaryVerticalDrag)   mousePos += Point<float> (0.0f, delta);
+-                    else                                    mousePos += Point<float> (delta / -2.0f, delta / 2.0f);
+-
+-                    mousePos = owner.getScreenBounds().reduced (4).toFloat().getConstrainedPoint (mousePos);
+-                    mouseDragStartPos = mousePosWhenLastDragged = owner.getLocalPoint (nullptr, mousePos);
+-                    valueOnMouseDown = valueWhenLastDragged;
++                    DragCallbacks callbacks (*this);
++                    mousePos = dragState.rotaryRestoreTarget (pos, pixelsForFullDragExtent, getDragFacts().direction,
++                            ms.getLastMouseDownPosition(), owner.getScreenBounds(), callbacks);
++                    dragState.rebaseAfterRotaryRestore (owner.getLocalPoint (nullptr, mousePos));
+                 }
+                 else
+                 {
+@@ -1316,11 +1249,11 @@
+     double lastCurrentValue = 0, lastValueMin = 0, lastValueMax = 0;
+     NormalisableRange<double> normRange { 0.0, 10.0 };
+     double doubleClickReturnValue = 0;
+-    double valueWhenLastDragged = 0, valueOnMouseDown = 0, lastAngle = 0;
++    SliderDragState dragState;
++    double lastAngle = 0;
+     double velocityModeSensitivity = 1.0, velocityModeOffset = 0, minMaxDiff = 0;
+     int velocityModeThreshold = 1;
+     RotaryParameters rotaryParams;
+-    Point<float> mouseDragStartPos, mousePosWhenLastDragged;
+     int sliderRegionStart = 0, sliderRegionSize = 1;
+     int sliderBeingDragged = -1;
+     int pixelsForFullDragExtent = 250;
+--- /dev/null
++++ b/modules/juce_gui_basics/widgets/juce_SliderDragState.h
+@@ -0,0 +1,92 @@
++#pragma once
++
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++namespace juce {
++
++/** Numeric drag state shared by Slider and non-Component control hosts.
++    Toolkit capture, snapping, value notification and pointer restoration remain
++    with the host. This extraction preserves the JUCE 8.0.4 drag recipe.
++*/
++class JUCE_API SliderDragState final {
++public:
++    enum class Direction { horizontal, vertical, combined };
++    enum class Mode { absolute, velocity };
++
++    struct Facts {
++        Direction direction { Direction::horizontal };
++        bool relative {};
++        bool wraps {};
++        bool invertedLinearPosition {};
++        bool velocityBased {};
++        bool userKeyOverridesVelocity { true };
++        int modifierToSwapModes {};
++        int regionStart {};
++        int regionSize { 1 };
++        int fullDragExtent { 250 };
++        int velocityThreshold { 1 };
++        double rangeStart {};
++        double rangeEnd { 1.0 };
++        double interval {};
++        double velocitySensitivity { 1.0 };
++        double velocityOffset {};
++    };
++
++    struct Callbacks {
++        virtual ~Callbacks() = default;
++        virtual double valueToProportion(double) = 0;
++        virtual double proportionToValue(double) = 0;
++        virtual void relativeDrag(float) {}
++        virtual void enableUnbounded() {}
++    };
++
++    static bool isAbsoluteDragMode(int modifiers, const Facts&) noexcept;
++    Mode advance(Point<float> position, int modifiers, const Facts&, Callbacks&);
++    void constrainDesired(double minimum, double maximum);
++    void commitPointer(Point<float> position) { lastPosition = position; }
++    static float linearSliderPosition(double value, const Facts&, Callbacks&);
++    Point<float> rotaryRestoreTarget(double currentValue, int fullDragExtent, Direction,
++                                    Point<float> lastMouseDownGlobal, Rectangle<int> ownerBounds, Callbacks&) const;
++    void rebaseAfterRotaryRestore(Point<float> position);
++
++    // These replace Slider::Pimpl's four raw drag fields. The host initializes
++    // pointer/value phases separately and the retained polar path writes desired.
++    double desiredValue {};
++    double valueOnMouseDown {};
++    Point<float> mouseDownPosition;
++    Point<float> lastPosition;
++};
++
++}
+--- /dev/null
++++ b/modules/juce_gui_basics/widgets/juce_SliderDragState.cpp
+@@ -0,0 +1,133 @@
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++namespace juce {
++
++bool SliderDragState::isAbsoluteDragMode(int modifiers, const Facts& facts) noexcept {
++    return facts.velocityBased == (facts.userKeyOverridesVelocity
++            && (modifiers & facts.modifierToSwapModes) != 0);
++}
++
++SliderDragState::Mode SliderDragState::advance(Point<float> position, int modifiers,
++                                               const Facts& facts, Callbacks& callbacks) {
++    if (isAbsoluteDragMode(modifiers, facts)
++            || (facts.rangeEnd - facts.rangeStart) / facts.regionSize < facts.interval) {
++        double newPosition = 0;
++        if (facts.relative) {
++            const auto difference = facts.direction == Direction::combined
++                    ? (position.x - mouseDownPosition.x) + (mouseDownPosition.y - position.y)
++                    : (facts.direction == Direction::horizontal ? position.x - mouseDownPosition.x
++                                                               : mouseDownPosition.y - position.y);
++            newPosition = callbacks.valueToProportion(valueOnMouseDown)
++                    + difference * (1.0 / facts.fullDragExtent);
++            callbacks.relativeDrag(difference);
++        } else {
++            const auto pointerPosition = facts.direction == Direction::horizontal ? position.x : position.y;
++            newPosition = (pointerPosition - (float) facts.regionStart) / (double) facts.regionSize;
++            if (facts.direction == Direction::vertical) {
++                newPosition = 1.0 - newPosition;
++            }
++        }
++        newPosition = facts.wraps ? newPosition - std::floor(newPosition) : jlimit(0.0, 1.0, newPosition);
++        desiredValue = callbacks.proportionToValue(newPosition);
++        return Mode::absolute;
++    }
++
++    const auto difference = facts.direction == Direction::combined
++            ? (position.x - lastPosition.x) + (lastPosition.y - position.y)
++            : (facts.direction == Direction::horizontal ? position.x - lastPosition.x : position.y - lastPosition.y);
++    const auto maximumSpeed = jmax(200.0, (double) facts.regionSize);
++    auto speed = jlimit(0.0, maximumSpeed, (double) std::abs(difference));
++    if (!approximatelyEqual(speed, 0.0)) {
++        speed = 0.2 * facts.velocitySensitivity
++                * (1.0 + std::sin(MathConstants<double>::pi * (1.5 + jmin(0.5, facts.velocityOffset
++                        + jmax(0.0, (double) (speed - facts.velocityThreshold)) / maximumSpeed))));
++        if (difference < 0) {
++            speed = -speed;
++        }
++        if (facts.direction == Direction::vertical) {
++            speed = -speed;
++        }
++        auto newPosition = callbacks.valueToProportion(desiredValue) + speed;
++        newPosition = facts.wraps ? newPosition - std::floor(newPosition) : jlimit(0.0, 1.0, newPosition);
++        desiredValue = callbacks.proportionToValue(newPosition);
++        callbacks.enableUnbounded();
++    }
++    return Mode::velocity;
++}
++
++void SliderDragState::constrainDesired(double minimum, double maximum) {
++    desiredValue = jlimit(minimum, maximum, desiredValue);
++}
++
++float SliderDragState::linearSliderPosition(double value, const Facts& facts, Callbacks& callbacks) {
++    double position;
++    if (facts.rangeEnd <= facts.rangeStart) {
++        position = 0.5;
++    } else if (value < facts.rangeStart) {
++        position = 0.0;
++    } else if (value > facts.rangeEnd) {
++        position = 1.0;
++    } else {
++        position = callbacks.valueToProportion(value);
++    }
++    if (facts.invertedLinearPosition) {
++        position = 1.0 - position;
++    }
++    jassert(position >= 0 && position <= 1.0);
++    return (float) (facts.regionStart + position * facts.regionSize);
++}
++
++Point<float> SliderDragState::rotaryRestoreTarget(double currentValue, int fullDragExtent, Direction direction,
++                                                 Point<float> lastMouseDownGlobal, Rectangle<int> ownerBounds,
++                                                 Callbacks& callbacks) const {
++    auto position = lastMouseDownGlobal;
++    const auto delta = (float) (fullDragExtent * (callbacks.valueToProportion(valueOnMouseDown)
++            - callbacks.valueToProportion(currentValue)));
++    if (direction == Direction::horizontal) {
++        position += Point<float>(-delta, 0.0f);
++    } else if (direction == Direction::vertical) {
++        position += Point<float>(0.0f, delta);
++    } else {
++        position += Point<float>(delta / -2.0f, delta / 2.0f);
++    }
++    return ownerBounds.reduced(4).toFloat().getConstrainedPoint(position);
++}
++
++void SliderDragState::rebaseAfterRotaryRestore(Point<float> position) {
++    mouseDownPosition = lastPosition = position;
++    valueOnMouseDown = desiredValue;
++}
++
++}
+diff --git a/modules/juce_gui_basics/mouse/juce_MouseInputSource.h b/modules/juce_gui_basics/mouse/juce_MouseInputSource.h
+--- a/modules/juce_gui_basics/mouse/juce_MouseInputSource.h
++++ b/modules/juce_gui_basics/mouse/juce_MouseInputSource.h
+@@ -230,6 +230,40 @@
+     /** Attempts to set this mouse pointer's screen position. */
+     void setScreenPosition (Point<float> newPosition);
+ 
++    /** A stateless unbounded-drag decision in raw screen coordinates. */
++    struct UnboundedDragUpdate {
++        enum class Kind { None, Recenter, Restore };
++
++        Kind kind = Kind::None;
++        Point<float> rawPosition;
++        Point<float> rawOffset;
++
++        /** Applies the original effect order; the centre fact is read only when recentering. */
++        template <typename CentreFact, typename SetOffset, typename Warp>
++        void apply(CentreFact&& centreFact, SetOffset&& setOffset, Warp&& warp) const {
++            if (kind == Kind::Recenter) {
++                const auto centre = centreFact();
++                auto offset = rawOffset;
++                offset += (rawPosition - centre);
++                setOffset(offset);
++                warp(centre);
++            } else if (kind == Kind::Restore) {
++                warp(rawPosition + rawOffset);
++                setOffset(Point<float>());
++            }
++        }
++    };
++
++    /** Computes unbounded movement without a component, input source or cursor side effect.
++        The monitor area is in scaled screen coordinates; positions and offsets are raw.
++    */
++    static UnboundedDragUpdate getUnboundedDragUpdate(Point<float> rawPosition, Point<float> rawOffset,
++            Rectangle<int> scaledMonitorArea, float scaleFactor, bool keepCursorVisibleUntilOffscreen) noexcept;
++
++    /** Returns the original raw cursor target when disabling unbounded movement. */
++    static Point<float> getUnboundedDisableTarget(Point<float> rawPosition, float scaleFactor,
++                                                 Rectangle<int> ownerBounds) noexcept;
++
+     /** A default value for pressure, which is used when a device doesn't support it, or for
+         mouse-moves, mouse-ups, etc.
+     */
+diff --git a/modules/juce_gui_basics/mouse/juce_MouseInputSource.cpp b/modules/juce_gui_basics/mouse/juce_MouseInputSource.cpp
+--- a/modules/juce_gui_basics/mouse/juce_MouseInputSource.cpp
++++ b/modules/juce_gui_basics/mouse/juce_MouseInputSource.cpp
+@@ -83,6 +83,28 @@
+ void MouseInputSource::forceMouseCursorUpdate()                          { pimpl->revealCursor (true); }
+ void MouseInputSource::setScreenPosition (Point<float> p)                { pimpl->setScreenPosition (p); }
+ 
++Point<float> MouseInputSource::getUnboundedDisableTarget(Point<float> rawPosition, float scaleFactor,
++                                                        Rectangle<int> ownerBounds) noexcept {
++    const auto position = detail::ScalingHelpers::unscaledScreenPosToScaled(scaleFactor, rawPosition);
++    return detail::ScalingHelpers::scaledScreenPosToUnscaled(scaleFactor,
++            ownerBounds.toFloat().getConstrainedPoint(position));
++}
++
++MouseInputSource::UnboundedDragUpdate MouseInputSource::getUnboundedDragUpdate(Point<float> rawPosition,
++        Point<float> rawOffset, Rectangle<int> scaledMonitorArea, float scaleFactor,
++        bool keepCursorVisibleUntilOffscreen) noexcept {
++    const auto bounds = detail::ScalingHelpers::scaledScreenPosToUnscaled(scaleFactor,
++            scaledMonitorArea.reduced(2, 2).toFloat());
++    if (!bounds.contains(rawPosition)) {
++        return { UnboundedDragUpdate::Kind::Recenter, rawPosition, rawOffset };
++    }
++    if (keepCursorVisibleUntilOffscreen && !rawOffset.isOrigin()
++            && bounds.contains(rawPosition + rawOffset)) {
++        return { UnboundedDragUpdate::Kind::Restore, rawPosition, rawOffset };
++    }
++    return {};
++}
++
+ void MouseInputSource::handleEvent (ComponentPeer& peer, Point<float> pos, int64 time, ModifierKeys mods,
+                                     float pressure, float orientation, const PenDetails& penDetails)
+ {
+diff --git a/modules/juce_gui_basics/detail/juce_MouseInputSourceImpl.h b/modules/juce_gui_basics/detail/juce_MouseInputSourceImpl.h
+--- a/modules/juce_gui_basics/detail/juce_MouseInputSourceImpl.h
++++ b/modules/juce_gui_basics/detail/juce_MouseInputSourceImpl.h
+@@ -460,9 +460,12 @@
+             if ((! enable) && ((! isCursorVisibleUntilOffscreen) || ! unboundedMouseOffset.isOrigin()))
+             {
+                 // when released, return the mouse to within the component's bounds
+-                if (auto* current = getComponentUnderMouse())
+-                    setScreenPosition (current->getScreenBounds().toFloat()
+-                                              .getConstrainedPoint (SH::unscaledScreenPosToScaled (lastPointerState.position)));
++                if (auto* current = getComponentUnderMouse()) {
++                    const auto bounds = current->getScreenBounds();
++                    const auto target = MouseInputSource::getUnboundedDisableTarget(lastPointerState.position,
++                            Desktop::getInstance().getGlobalScaleFactor(), bounds);
++                    MouseInputSource::setRawMousePosition(target);
++                }
+             }
+ 
+             isUnboundedMouseModeOn = enable;
+@@ -474,23 +477,17 @@
+ 
+     void handleUnboundedDrag (Component& current)
+     {
+-        auto componentScreenBounds = SH::scaledScreenPosToUnscaled (current.getParentMonitorArea()
+-                                                                           .reduced (2, 2)
+-                                                                           .toFloat());
+-
+-        if (! componentScreenBounds.contains (lastPointerState.position))
+-        {
+-            auto componentCentre = current.getScreenBounds().toFloat().getCentre();
+-            unboundedMouseOffset += (lastPointerState.position - SH::scaledScreenPosToUnscaled (componentCentre));
+-            setScreenPosition (componentCentre);
+-        }
+-        else if (isCursorVisibleUntilOffscreen
+-                 && (! unboundedMouseOffset.isOrigin())
+-                 && componentScreenBounds.contains (lastPointerState.position + unboundedMouseOffset))
+-        {
+-            MouseInputSource::setRawMousePosition (lastPointerState.position + unboundedMouseOffset);
+-            unboundedMouseOffset = {};
+-        }
++        const auto monitorArea = current.getParentMonitorArea();
++        const auto scaleFactor = Desktop::getInstance().getGlobalScaleFactor();
++        const auto update = MouseInputSource::getUnboundedDragUpdate(lastPointerState.position,
++                unboundedMouseOffset, monitorArea, scaleFactor, isCursorVisibleUntilOffscreen);
++        update.apply([&current] {
++            return SH::scaledScreenPosToUnscaled(current.getScreenBounds().toFloat().getCentre());
++        }, [this](Point<float> offset) {
++            unboundedMouseOffset = offset;
++        }, [](Point<float> position) {
++            MouseInputSource::setRawMousePosition(position);
++        });
+     }
+ 
+     //==============================================================================

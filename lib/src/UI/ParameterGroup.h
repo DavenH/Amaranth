@@ -1,5 +1,7 @@
 #pragma once
 
+#include <App/Doc/ParameterValueCodec.h>
+
 #include "AsyncUIUpdater.h"
 #include "../App/SingletonAccessor.h"
 #include "../Util/CommonEnums.h"
@@ -9,7 +11,8 @@
 class ParameterGroup :
         public Slider::Listener
     ,   public AsyncUIUpdater
-    ,   public SingletonAccessor {
+    ,   public SingletonAccessor
+    ,   private ParameterValueCodec::Target {
 public:
     class Worker {
     public:
@@ -50,6 +53,11 @@ public:
     void listenToKnobs();
     [[nodiscard]] double getKnobValue(int knobIdx) const;
     void setKnobValue(int knobIndex, double knobValue, bool doGlobalUIUpdate, bool isAutomation = false);
+
+    // Publishes cached/displayed values without notifying the worker.
+    void setKnobDisplayValue(int knobIndex, double knobValue, bool isAutomation = false);
+    // A bound domain owner outlives the group; pending displays read its latest values.
+    void setValueSource(const ParameterValueCodec::Values& source);
 
     bool readKnobXML(const XmlElement* effectElem);
     void writeKnobXML(XmlElement* effectElem) const;
@@ -97,7 +105,9 @@ protected:
         void handleAsyncUpdate() override {
             for (int i = 0; i < group->knobs.size(); ++i) {
                 if (pending[i]) {
-                    group->knobs[i]->setValue(knobValues[i], dontSendNotification);
+                    const double value = group->valueSource != nullptr
+                            ? group->valueSource->parameterValue(i) : knobValues[i];
+                    group->knobs[i]->setValue(value, dontSendNotification);
                     pending[i] = false;
                 }
             }
@@ -105,6 +115,12 @@ protected:
     };
 
 private:
+    int parameterCount() const override;
+    double parameterValue(int index) const override;
+    void restoreParameter(int index, double value) override;
+    void finishedRestoringParameters() override;
+
+    const ParameterValueCodec::Values* valueSource {};
     double sliderStartingValue;
     Worker* worker;
     KnobUpdater knobUIUpdater;

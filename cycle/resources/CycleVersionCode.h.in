@@ -1,0 +1,3 @@
+#pragma once
+
+#define CYCLE_VERSION_CODE           @CYCLE_VERSION_CODE@

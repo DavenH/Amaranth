@@ -3,7 +3,8 @@
 #include <App/Settings.h>
 
 #include "WaveformInter2D.h"
-#include "Algo/Resampling.h"
+#include "TimePointerInteraction.h"
+#include "../App/TimeGraphicSource.h"
 #include "../Audio/SynthAudioSource.h"
 #include "../Inter/WaveformInter3D.h"
 #include "../UI/VisualDsp.h"
@@ -21,36 +22,27 @@ WaveformInter2D::WaveformInter2D(SingletonRepo* repo) :
     scratchesTime = true;
 
     vertsAreWaveApplicable = true;
-    vertexLimits[Vertex::Phase].setEnd(1.9999f);
+    vertexLimits[Vertex::Phase].setEnd(TimeGraphicSource::authoringPhaseMaximum);
 
-    vertexProps.ampVsPhaseApplicable = true;
+    vertexProps = VertexPropertySpec::componentMesh();
 }
 
 void WaveformInter2D::init() {
     Interactor::init();
-    auto* rasterizer = &getObj(TimeRasterizer);
-    rasterizer->setDims(dims);
-    setRasterizer(rasterizer);
+    setRasterizer(TimeGraphicSource(*repo).configure());
 }
 
 void WaveformInter2D::showCoordinates() {
-    int lockId = -1;
     const vector <Column> &timeColumns = getObj(VisualDsp).getTimeColumns();
-
-    if (timeColumns.size() < 2) {
+    const int index = TimePointerInteraction::coordinateColumnIndex(
+            getObj(PlaybackPanel).getX(), timeColumns.size());
+    if (index < 0) {
         Interactor::showCoordinates();
         return;
     }
-
-    int size = (int) timeColumns.size() - 1;
-    float index = jlimit(0, size - 1, int(getObj(PlaybackPanel).getX() * size));
-
-    const Column &col = timeColumns[index];
-    float columnVal = Resampling::lerpC(col, state.currentMouse.x);
-    float bipolarVal = 2 * columnVal;
-    String coords = String(state.currentMouse.x * 2, 2) + String(L" \u03c0") + ", " + String(bipolarVal, 2);
-
-    showConsoleMsg(coords);
+    const auto& column = timeColumns[index];
+    showConsoleMsg(TimePointerInteraction::coordinates(
+            { column.get(), column.size() }, state.currentMouse.x));
 }
 
 bool WaveformInter2D::isCurrentMeshActive() {

@@ -147,6 +147,8 @@ namespace Rasterization {
             return false;
         }
 
+        const GuideCurveProvider::ScopedAccess access(
+                state.oneSamplePerCycle ? prepared.guideCurveProvider : nullptr);
         jassert(deltaX > 0.);
 
         EnvelopeRenderTimingContext context;

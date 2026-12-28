@@ -1,8 +1,11 @@
+#include <App/Settings.h>
+#include <Util/CycleEnums.h>
 #include <UI/MiscGraphics.h>
 #include <UI/Panels/Panel.h>
-#include <Util/NumberUtils.h>
 
 #include "MorphSlider.h"
+#include "../Presentation/MorphSliderPresentation.h"
+#include "../../App/CycleMorphDocument.h"
 
 #include "../Panels/Console.h"
 #include "../Panels/Morphing/MorphPanel.h"
@@ -25,40 +28,20 @@ MorphSlider::MorphSlider(
 }
 
 void MorphSlider::paintSpecial(Graphics& g) {
-    int width = getWidth();
-    int height = getHeight();
+    HSliderPresentation::Input input;
+    input.width = getWidth();
+    input.height = getHeight();
+    input.horizontal = hztl;
+    input.value = getValue();
+    input.maximum = getMaximum();
+    const auto overlay = MorphSliderPresentation::overlay(input, getObj(CycleMorphDocument).getDepth(dim),
+                                                         { eye.getWidth(), eye.getHeight() });
+    g.setColour(overlay.ink);
+    g.fillRect(overlay.bounds);
 
-    int maxSize = hztl ? width : height;
-    int start = getSliderPosition() + 2;
-
-    NumberUtils::constrain<int>(start, 0, maxSize);
-    Rectangle<int> r;
-
-    float viewDepth = getObj(MorphPanel).getDepth(dim);
-
-    int pos = hztl ?
-            width * (getValue() + viewDepth) :
-            height * (1 - getValue() - viewDepth);
-
-    NumberUtils::constrain<int>(pos, 0, maxSize);
-
-    g.setColour(Colour::greyLevel(0.4f).withAlpha(0.4f));
-
-    r = hztl ? 	Rectangle<int> (start, 0, pos - start, height) :
-                Rectangle<int> (0, pos, width, start - pos);
-
-    g.fillRect(r);
-
-    int eyePos = pos + (start - pos) / 2;
-
-    {
-        Graphics::ScopedSaveState sss(g);
-
-        g.reduceClipRegion(r);
-
-        hztl ?	g.drawImageAt(eye, eyePos - eye.getWidth() / 2, (height - eye.getHeight()) / 2) :
-                g.drawImageAt(eye, (width - eye.getWidth()) / 2, eyePos - eye.getHeight() / 2);
-    }
+    Graphics::ScopedSaveState saved(g);
+    g.reduceClipRegion(overlay.bounds);
+    g.drawImageAt(eye, overlay.eyePosition.x, overlay.eyePosition.y);
 }
 
 void MorphSlider::paint(Graphics& g) {
@@ -100,10 +83,11 @@ void MorphSlider::mouseEnter(const MouseEvent& e) {
 }
 
 void MorphSlider::setDepth(const MouseEvent& e) {
-    float x = e.x / (float) getWidth();
-    float diff = jmax(0.f, x) - getValue();
-
-    getObj(MorphPanel).setDepth(dim, fabsf(diff));
+    auto* projection = findParentComponentOfClass<MorphPanel>();
+    if (projection == nullptr) {
+        return;
+    }
+    projection->setDepth(dim, MorphSliderPresentation::depthFromPointer(float(e.x), float(getWidth()), getValue()));
 
     repaint();
 

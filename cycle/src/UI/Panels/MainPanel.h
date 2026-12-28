@@ -1,11 +1,16 @@
 #pragma once
-#include <vector>
+
+#include <array>
 #include <set>
-#include <App/Doc/Savable.h>
+#include <vector>
+
+#include <App/CycleLayoutDocument.h>
 #include <App/SingletonAccessor.h>
 #include <App/WaveDragTarget.h>
 #include <Obj/Ref.h>
 #include <UI/Widgets/TabbedSelector.h>
+
+#include "../Layout/CycleLayout.h"
 
 using std::vector;
 using std::set;
@@ -50,6 +55,10 @@ class SharedPanelCanvas;
 class UnisonUI;
 class WaveshaperUI;
 
+namespace WorkspacePresentation {
+struct Frame;
+}
+
 class PanelGroup {
 public:
     Panel* 		panel;
@@ -66,9 +75,16 @@ class MainPanel :
     ,	public ComponentMovementWatcher
     ,	public WaveDragTarget
     , 	public MultiTimer
-    ,	public Savable {
+    ,   private CycleLayoutDocument::Listener {
 public:
-    enum Borders { zBord = 0, xsBord = 1, sBord = 2, mBord = 6, mmBord = 7, lBord = 9 };
+    enum Borders {
+        zBord = CycleLayout::zBord,
+        xsBord = CycleLayout::xsBord,
+        sBord = CycleLayout::sBord,
+        mBord = CycleLayout::mBord,
+        mmBord = CycleLayout::mmBord,
+        lBord = CycleLayout::lBord
+    };
 
     enum ViewMode {
         UnifiedView,
@@ -154,12 +170,17 @@ public:
     Component* getComponent(int which);
     bool& getForceResizeFlag() { return forceResize; }
 
-    void writeXML(XmlElement* element) const override;
-    bool readXML(const XmlElement* element) override;
-    var writeJSON() const override;
-    bool readJSON(const var& object) override;
-
 private:
+    void layoutRatiosChanged(const CycleLayoutDocument::Change& change) override;
+    void initialiseLayoutPairs(CycleLayout::Group group);
+    void bindLayoutDraggers(CycleLayout::Group group);
+    void rebindLayoutPair(CycleLayout::Pair id);
+    Bounded* layoutTarget(const CycleLayout::Region& region) const;
+    Dragger* layoutDragger(CycleLayout::Dragger id) const;
+    PanelPair* layoutPair(CycleLayout::Pair id) const { return layoutPairs[static_cast<std::size_t>(id)]; }
+
+    WorkspacePresentation::Frame workspaceFrame() const;
+
     void attachComponent(PanelGroup& group);
     void detachComponent(PanelGroup& group);
     void updateSharedCanvasBounds();
@@ -174,61 +195,8 @@ private:
     };
 
     Bounded* presetPageBounds;
-//	PanelPair* wave2DTabs;
-
-    PanelPair* wavePair;
-    PanelPair* spectPair;
-    PanelPair* envPair;
-
-    PanelPair* ev_bottomRight;
-    PanelPair* ev_reverbUni;
-    PanelPair* ev_delayEQ;
-    PanelPair* ev_paramFX;
-    PanelPair* ev_tubeParamFX;
-    PanelPair* cv_bottomPair;
-    PanelPair* cv_middlePair;
-
-    PanelPair* wave2DPair;
-    PanelPair* guideCurvePair;
-    PanelPair* irmodPair;
-    PanelPair* wshpPair;
-
-    // main view mode
-    PanelPair* cv_bnrOscCtrls;
-    PanelPair* cv_genKeyBnr;
-    PanelPair* cv_leftTriple;
-//	PanelPair* cv_keyBnr;
-//	PanelPair* cv_f2dKeyGen;
-//	PanelPair* cv_topRight;
-//	PanelPair* cv_propsMod;
-    PanelPair* cv_menuCons;
-    PanelPair* cv_playbackLeft;
-    PanelPair* cv_right;
-    PanelPair* cv_rt_pair;
-    PanelPair* cv_rtb_pair;
-    PanelPair* cv_rtt_pair;
-    PanelPair* cv_rttb_pair;
-    PanelPair* cv_spectSurf;
-    PanelPair* cv_whole;
-
-    PanelPair* xv_ctrl_key;
-    PanelPair* xv_envDfmImp;
-    PanelPair* xv_dfrm_imp;
-    PanelPair* xv_FX_pair_1;
-    PanelPair* xv_FX_Pair_2;
-    PanelPair* xv_FX_pair_A;
-    PanelPair* xv_TRTRBR_pair;
-    PanelPair* xv_TRTRB_pair;
-    PanelPair* xv_TRTR_pair;
-    PanelPair* xv_TRBR_pair;
-    PanelPair* xv_TRBL_pair;
-    PanelPair* xv_TRT_pair;
-    PanelPair* xv_TRB_pair;
-    PanelPair* xv_TR_pair;
-    PanelPair* xv_topPair;
-    PanelPair* xv_whole;
-    PanelPair* xv_spectSurf;
-    PanelPair* xv_playbackLeft;
+    std::array<Bounded*, CycleLayout::leafCount> layoutLeaves {};
+    std::array<PanelPair*, CycleLayout::pairCount> layoutPairs {};
 
     TabbedSelector* topRightTabs;
     TabbedSelector* bottomTabs;
@@ -314,8 +282,10 @@ private:
 
     bool initialized, gainedFocus, needsRepaint, forceResize, attachNextResize;
     float f2dEffectsWidth;
-    float cv_wholePortion, cv_middlePortion, cv_surfEnvPortion, cv_spectSurfPortion;
-    float xv_wholePortion, xv_spectSurfPortion, xv_dfrmImpPortion, xv_topBttmPortion, xv_envDfmImpPortion;
+    CycleLayout::State layoutState;
+    juce::WeakReference<CycleLayoutDocument> layoutDocument;
+    std::unique_ptr<CycleLayoutDocument::Subscription> layoutSubscription;
+    std::uint64_t layoutGeneration {};
 
     ViewMode viewMode;
     Image bufferedImage;

@@ -1,0 +1,369 @@
+--- a/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
++++ b/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
+@@ -842,22 +842,7 @@
+                 else if (type == audioOutputType)
+                     items = currentDevice->getOutputChannelNames();
+ 
+-                if (setup.useStereoPairs)
+-                {
+-                    StringArray pairs;
+-
+-                    for (int i = 0; i < items.size(); i += 2)
+-                    {
+-                        auto& name = items[i];
+-
+-                        if (i + 1 >= items.size())
+-                            pairs.add (name.trim());
+-                        else
+-                            pairs.add (getNameForChannelPair (name, items[i + 1]));
+-                    }
+-
+-                    items = pairs;
+-                }
++                items = AudioDeviceChannelSelection::getDisplayNames (std::move (items), setup.useStereoPairs);
+             }
+ 
+             updateContent();
+@@ -876,23 +861,10 @@
+                 g.fillAll (findColour (ListBox::backgroundColourId));
+ 
+                 auto item = items[row];
+-                bool enabled = false;
+                 auto config = setup.manager->getAudioDeviceSetup();
+-
+-                if (setup.useStereoPairs)
+-                {
+-                    if (type == audioInputType)
+-                        enabled = config.inputChannels[row * 2] || config.inputChannels[row * 2 + 1];
+-                    else if (type == audioOutputType)
+-                        enabled = config.outputChannels[row * 2] || config.outputChannels[row * 2 + 1];
+-                }
+-                else
+-                {
+-                    if (type == audioInputType)
+-                        enabled = config.inputChannels[row];
+-                    else if (type == audioOutputType)
+-                        enabled = config.outputChannels[row];
+-                }
++                const auto& channels = type == audioInputType ? config.inputChannels : config.outputChannels;
++                const auto enabled = (type == audioInputType || type == audioOutputType)
++                                  && AudioDeviceChannelSelection::isEnabled (channels, row, setup.useStereoPairs);
+ 
+                 auto x = getTickX();
+                 auto tickW = (float) height * 0.75f;
+@@ -950,22 +922,6 @@
+         const String noItemsMessage;
+         StringArray items;
+ 
+-        static String getNameForChannelPair (const String& name1, const String& name2)
+-        {
+-            String commonBit;
+-
+-            for (int j = 0; j < name1.length(); ++j)
+-                if (name1.substring (0, j).equalsIgnoreCase (name2.substring (0, j)))
+-                    commonBit = name1.substring (0, j);
+-
+-            // Make sure we only split the name at a space, because otherwise, things
+-            // like "input 11" + "input 12" would become "input 11 + 2"
+-            while (commonBit.isNotEmpty() && ! CharacterFunctions::isWhitespace (commonBit.getLastCharacter()))
+-                commonBit = commonBit.dropLastCharacters (1);
+-
+-            return name1.trim() + " + " + name2.substring (commonBit.length()).trim();
+-        }
+-
+         void flipEnablement (int row)
+         {
+             jassert (type == audioInputType || type == audioOutputType);
+@@ -973,66 +929,17 @@
+             if (isPositiveAndBelow (row, items.size()))
+             {
+                 auto config = setup.manager->getAudioDeviceSetup();
+-
+-                if (setup.useStereoPairs)
+-                {
+-                    BigInteger bits;
+-                    auto& original = (type == audioInputType ? config.inputChannels
+-                                                             : config.outputChannels);
+-
+-                    for (int i = 0; i < 256; i += 2)
+-                        bits.setBit (i / 2, original[i] || original[i + 1]);
+-
+-                    if (type == audioInputType)
+-                    {
+-                        config.useDefaultInputChannels = false;
+-                        flipBit (bits, row, setup.minNumInputChannels / 2, setup.maxNumInputChannels / 2);
+-                    }
+-                    else
+-                    {
+-                        config.useDefaultOutputChannels = false;
+-                        flipBit (bits, row, setup.minNumOutputChannels / 2, setup.maxNumOutputChannels / 2);
+-                    }
+-
+-                    for (int i = 0; i < 256; ++i)
+-                        original.setBit (i, bits[i / 2]);
+-                }
++                auto& channels = type == audioInputType ? config.inputChannels : config.outputChannels;
++                const auto minChannels = type == audioInputType ? setup.minNumInputChannels : setup.minNumOutputChannels;
++                const auto maxChannels = type == audioInputType ? setup.maxNumInputChannels : setup.maxNumOutputChannels;
++
++                if (type == audioInputType)
++                    config.useDefaultInputChannels = false;
+                 else
+-                {
+-                    if (type == audioInputType)
+-                    {
+-                        config.useDefaultInputChannels = false;
+-                        flipBit (config.inputChannels, row, setup.minNumInputChannels, setup.maxNumInputChannels);
+-                    }
+-                    else
+-                    {
+-                        config.useDefaultOutputChannels = false;
+-                        flipBit (config.outputChannels, row, setup.minNumOutputChannels, setup.maxNumOutputChannels);
+-                    }
+-                }
+-
++                    config.useDefaultOutputChannels = false;
++
++                AudioDeviceChannelSelection::flipEnablement (channels, row, minChannels, maxChannels, setup.useStereoPairs);
+                 setup.manager->setAudioDeviceSetup (config, true);
+-            }
+-        }
+-
+-        static void flipBit (BigInteger& chans, int index, int minNumber, int maxNumber)
+-        {
+-            auto numActive = chans.countNumberOfSetBits();
+-
+-            if (chans[index])
+-            {
+-                if (numActive > minNumber)
+-                    chans.setBit (index, false);
+-            }
+-            else
+-            {
+-                if (numActive >= maxNumber)
+-                {
+-                    auto firstActiveChan = chans.findNextSetBit (0);
+-                    chans.clearBit (index > firstActiveChan ? firstActiveChan : chans.getHighestBit());
+-                }
+-
+-                chans.setBit (index, true);
+             }
+         }
+ 
+--- a/modules/juce_audio_devices/juce_audio_devices.h
++++ b/modules/juce_audio_devices/juce_audio_devices.h
+@@ -191,6 +191,7 @@
+ 
+ #include "audio_io/juce_AudioIODevice.h"
+ #include "audio_io/juce_AudioIODeviceType.h"
++#include "audio_io/juce_AudioDeviceChannelSelection.h"
+ #include "audio_io/juce_SystemAudioVolume.h"
+ #include "sources/juce_AudioSourcePlayer.h"
+ #include "sources/juce_AudioTransportSource.h"
+--- a/modules/juce_audio_devices/juce_audio_devices.cpp
++++ b/modules/juce_audio_devices/juce_audio_devices.cpp
+@@ -58,6 +58,7 @@
+ #include "juce_audio_devices.h"
+ 
+ #include "audio_io/juce_SampleRateHelpers.cpp"
++#include "audio_io/juce_AudioDeviceChannelSelection.cpp"
+ #include "midi_io/juce_MidiDeviceListConnectionBroadcaster.cpp"
+ 
+ //==============================================================================
+--- /dev/null
++++ b/modules/juce_audio_devices/audio_io/juce_AudioDeviceChannelSelection.h
+@@ -0,0 +1,63 @@
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++#pragma once
++
++namespace juce
++{
++
++//==============================================================================
++/** Stateless channel-list names and mask edits shared by device-setting views.
++
++    Callers supply the current channel names and validate row indices before
++    querying or editing. This class does not manage devices or UI lifetime.
++
++    @tags{Audio}
++*/
++struct JUCE_API AudioDeviceChannelSelection
++{
++    static constexpr int apiVersion = 1;
++
++    /** Takes ownership of the channel-name array and returns its display names. */
++    static StringArray getDisplayNames (StringArray channels, bool stereoPairs);
++
++    /** Returns the selected state of a valid displayed channel or pair row. */
++    static bool isEnabled (const BigInteger& mask, int row, bool stereoPairs);
++
++    /** Applies the selector's existing limits to a valid displayed row. */
++    static void flipEnablement (BigInteger& mask, int row, int minChannels,
++                                int maxChannels, bool stereoPairs);
++};
++
++} // namespace juce
+--- /dev/null
++++ b/modules/juce_audio_devices/audio_io/juce_AudioDeviceChannelSelection.cpp
+@@ -0,0 +1,128 @@
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++namespace juce
++{
++namespace audioDeviceChannelSelectionHelpers
++{
++    static String getNameForChannelPair (const String& name1, const String& name2)
++    {
++        String commonBit;
++
++        for (int j = 0; j < name1.length(); ++j)
++            if (name1.substring (0, j).equalsIgnoreCase (name2.substring (0, j)))
++                commonBit = name1.substring (0, j);
++
++        // Make sure we only split the name at a space, because otherwise, things
++        // like "input 11" + "input 12" would become "input 11 + 2"
++        while (commonBit.isNotEmpty() && ! CharacterFunctions::isWhitespace (commonBit.getLastCharacter()))
++            commonBit = commonBit.dropLastCharacters (1);
++
++        return name1.trim() + " + " + name2.substring (commonBit.length()).trim();
++    }
++
++    static void flipBit (BigInteger& chans, int index, int minNumber, int maxNumber)
++    {
++        auto numActive = chans.countNumberOfSetBits();
++
++        if (chans[index])
++        {
++            if (numActive > minNumber)
++                chans.setBit (index, false);
++        }
++        else
++        {
++            if (numActive >= maxNumber)
++            {
++                auto firstActiveChan = chans.findNextSetBit (0);
++                chans.clearBit (index > firstActiveChan ? firstActiveChan : chans.getHighestBit());
++            }
++
++            chans.setBit (index, true);
++        }
++    }
++}
++
++StringArray AudioDeviceChannelSelection::getDisplayNames (StringArray channels, bool stereoPairs)
++{
++    if (stereoPairs)
++    {
++        StringArray pairs;
++
++        for (int i = 0; i < channels.size(); i += 2)
++        {
++            auto& name = channels[i];
++
++            if (i + 1 >= channels.size())
++                pairs.add (name.trim());
++            else
++                pairs.add (audioDeviceChannelSelectionHelpers::getNameForChannelPair (name, channels[i + 1]));
++        }
++
++        channels = pairs;
++    }
++
++    return channels;
++}
++
++bool AudioDeviceChannelSelection::isEnabled (const BigInteger& mask, int row, bool stereoPairs)
++{
++    if (stereoPairs)
++        return mask[row * 2] || mask[row * 2 + 1];
++
++    return mask[row];
++}
++
++void AudioDeviceChannelSelection::flipEnablement (BigInteger& mask, int row, int minChannels,
++                                                 int maxChannels, bool stereoPairs)
++{
++    if (stereoPairs)
++    {
++        BigInteger bits;
++
++        for (int i = 0; i < 256; i += 2)
++            bits.setBit (i / 2, mask[i] || mask[i + 1]);
++
++        audioDeviceChannelSelectionHelpers::flipBit (bits, row, minChannels / 2, maxChannels / 2);
++
++        for (int i = 0; i < 256; ++i)
++            mask.setBit (i, bits[i / 2]);
++    }
++    else
++    {
++        audioDeviceChannelSelectionHelpers::flipBit (mask, row, minChannels, maxChannels);
++    }
++}
++
++} // namespace juce

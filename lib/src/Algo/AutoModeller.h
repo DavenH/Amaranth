@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "../Array/ScopedAlloc.h"
 #include "../Curve/Rasterization/Rasterizer/Rasterizer2D.h"
 #include "../Util/Geometry.h"
@@ -9,6 +11,7 @@ class Interactor2D;
 class AutoModeller {
 public:
     AutoModeller();
+    explicit AutoModeller(std::int64_t seed);
 
     vector<Intercept> modelToIntercepts(
             const Buffer<float>& buffer,

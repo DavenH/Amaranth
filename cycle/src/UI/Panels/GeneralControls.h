@@ -52,8 +52,6 @@ public:
     ~GeneralControls() override = default;
 
 private:
-    static const int bSize = 24;
-
     IconButton verts;
     IconButton waveVerts;
 

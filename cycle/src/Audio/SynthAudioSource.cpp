@@ -1,23 +1,20 @@
-#include <App/Doc/Document.h>
 #include <App/MeshLibrary.h>
 #include <App/SingletonRepo.h>
 #include <Audio/CycleDsp/CyclicFrameLaneRenderer.h>
+#include <Audio/CycleDsp/EffectParameterMapping.h>
 #include <Audio/CycleDsp/VoiceDeclick.h>
 #include <Audio/PluginProcessor.h>
-#include <Util/Arithmetic.h>
+
+#include <Curve/GuideCurveProvider.h>
 
 #include "SynthAudioSource.h"
-#include "AudioSourceRepo.h"
-#include "../UI/Effects/DelayUI.h"
-#include "../UI/Effects/ReverbUI.h"
-#include "../UI/Panels/OscControlPanel.h"
-#include "../UI/Panels/ModMatrixPanel.h"
-#include "../UI/VertexPanels/GuideCurvePanel.h"
+#include "ModulationService.h"
 #include "../Util/CycleEnums.h"
 
-SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
+SynthAudioSource::SynthAudioSource(SingletonRepo* repo, int voiceSeedSalt) :
         SingletonAccessor	(repo, "SynthAudioSource")
     ,	synth				(repo)
+    ,   voiceSeedSalt       (voiceSeedSalt)
     ,	delay				(nullptr)
     ,	unison				(nullptr)
     ,	reverb				(nullptr)
@@ -28,9 +25,9 @@ SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
     ,	lastAudioLevel		(0.f)
     ,	lastBlueLevel		(0.f)
     , 	tempoScale			(1.)
+    ,   voiceLengthSeconds  (static_cast<float>(CycleDsp::voiceLengthSeconds(0.5f)))
     , 	tempRendBuffer		(2)
     , 	resampBuff			(2)
-    , 	numEnvelopeDims		(2)
     ,	globalRasterAction	(GlobalRasterAction)
     , 	globalChangeAction	(GlobalChangeAction)
     ,	qualityChangeAction (QualityChangeAction)
@@ -39,6 +36,7 @@ SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
     ,	controlFreqAction	(ControlFreqAction)
     ,	unisonVoicesAction	(UnisonVoicesAction)
     ,	modwRouteAction		(ModwRouteAction) {
+    modwRouteAction.setValue(0.f);
     workBuffer.resize(1 << 17);
 
     pendingActions.add(&globalChangeAction);
@@ -62,7 +60,6 @@ SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
         ffts[fftOrderIdx].setRemovesOffset(true);
     }
 
-    getObj(Document).addListener(this);
     getObj(AudioHub).addListener(this);
 }
 
@@ -113,7 +110,15 @@ void SynthAudioSource::init() {
 void SynthAudioSource::prepareToPlay(int samplesPerBlockExpected, double sampleRate) {
     calcDeclickEnvelope(sampleRate);
     synth.setCurrentPlaybackSampleRate(sampleRate);
-    reverb->setPendingAction(ReverbEffect::blockSize, samplesPerBlockExpected);
+    internalRateBlockAdapter.prepare(sampleRate);
+    const int processingBlockSize = jmax(samplesPerBlockExpected,
+            internalRateBlockAdapter.maximumBlockSize(samplesPerBlockExpected));
+    workBuffer.ensureSize(processingBlockSize);
+    for (auto& memory : tempMemory) {
+        memory.ensureSize(processingBlockSize);
+    }
+    reverb->setPendingAction(ReverbEffect::blockSize, processingBlockSize);
+    tubeModel->bufferSizeChanged(processingBlockSize);
     if (sampleRate != 44100.0) {
         initResampler();
     }
@@ -141,7 +146,14 @@ void SynthAudioSource::updateParametersToTargetForTesting() {
     tubeModel->updateParametersToTarget();
     equalizer->updateParametersToTarget();
     reverb->updateParametersToTarget();
+    volumeScale = getOutputGain();
     volumeScale.updateToTarget();
+}
+
+void SynthAudioSource::setOutputGainForTesting(float gain) {
+    const ScopedLock lock(audioLock);
+    outputGainTarget.store(gain, std::memory_order_relaxed);
+    volumeScale.setValueDirect(gain);
 }
 
 void SynthAudioSource::releaseResources() {
@@ -205,6 +217,7 @@ void SynthAudioSource::processBlock(AudioSampleBuffer &buffer, MidiBuffer &midiM
             postProcessEffect->process(buffer44k);
         }
 
+        volumeScale = getOutputGain();
         volumeScale.update(numSamples44k);
 
         for(int i = 0; i < buffer.getNumChannels(); ++i) {
@@ -246,8 +259,12 @@ void SynthAudioSource::processBlock(AudioSampleBuffer &buffer, MidiBuffer &midiM
 
 void SynthAudioSource::paramChanged(int controller, float value) {
     if (controller == Synthesizer::VolumeParam) {
-        volumeScale = value;
+        outputGainTarget.store(value, std::memory_order_relaxed);
     } else {
+        if (controller == Synthesizer::SpeedParam) {
+            publishVoiceLengthSeconds(value);
+        }
+
         int saturatedValue = roundToInt(getConstant(ControllerValueSaturation) * value);
         synth.handleController(1, controller, saturatedValue);
     }
@@ -385,48 +402,16 @@ void SynthAudioSource::initResampler() {
     double sampleRateReal = getObj(AudioHub).getSampleRate();
     internalRateBlockAdapter.prepare(sampleRateReal);
 
-    int totalSize = 0;
-    int inRate, outRate;
-
-    Arithmetic::getInputOutputRates(inRate, outRate, sampleRateReal);
-
-    /*
-    for(int ch = 0; ch < 2; ++ch)
-    {
-        Resampler& r = sampleRateConverter[ch];
-
-        r.initFixedWithLength(0.95f, 9.f, inRate, outRate, 10,
-                              getObj(AudioSourceRepo).getBufferSize(),
-                              sourceSize[ch], destSize[ch]);
-        totalSize += sourceSize[ch] + destSize[ch];
-
-    }
-
-    resamplingMemory.ensureSize(totalSize);
-    */
-
     int bufferSize = getObj(AudioHub).getBufferSize();
     int nextPower2 = NumberUtils::nextPower2(bufferSize * 2);
     resamplingMemory.ensureSize((nextPower2 + bufferSize) * 2);
 
-    double srcToDstRatio = (double) inRate / (double) outRate;
-
     for (int ch = 0; ch < 2; ++ch) {
-        /*
-        Resampler& r = sampleRateConverter[ch];
-
-        r.source = resamplingMemory.place(sourceSize[ch]);
-        r.dest 	 = resamplingMemory.place(destSize[ch]);
-
-        r.reset();
-        r.primeWithZeros();
-        */
-
         resampleAccum[ch].reset();
         resampleAccum[ch].write(0.f);
 
         hermStates[ch].init(resamplingMemory.place(nextPower2));
-        hermStates[ch].reset(srcToDstRatio);
+        hermStates[ch].reset(internalRateBlockAdapter.internalSamplesPerOutputSample());
 
         resampBuff[ch] = resamplingMemory.place(bufferSize);
     }
@@ -442,7 +427,7 @@ void SynthAudioSource::doAudioThreadUpdates() {
                 case InitResamplerAction:	initResampler();		break;
 
                 case ModwRouteAction:
-                    getObj(ModMatrixPanel).route(modwRouteAction.getValue(), ModMatrixPanel::MidiController + 1, -1);
+                    getObj(ModulationService).route(modwRouteAction.getValue(), CycleDsp::ModulationIds::ModWheel, -1);
                     break;
 
                 case BufferSizeAction: {
@@ -472,14 +457,19 @@ void SynthAudioSource::doAudioThreadUpdates() {
     unison->audioThreadUpdate();
 }
 
+void SynthAudioSource::deliver(float value, int voiceIndex, int outputId, int dim) {
+    modulationChanged(value, voiceIndex, outputId, dim);
+}
+
 void SynthAudioSource::modulationChanged(float value, int voiceIndex, int outputId, int dim) {
     if (voiceIndex < 0) {
         for (auto voice : voices) {
             voice->modulationChanged(value, outputId, dim);
         }
 
-        if (outputId >= ModMatrixPanel::ScratchEnvId) {
-            int layerIndex = (outputId - ModMatrixPanel::ScratchEnvId) / numEnvelopeDims;
+        const auto target = getObj(ModulationService).targetFor(outputId);
+        if (target.groupId == LayerGroups::GroupScratch) {
+            int layerIndex = target.layerIdx;
 
             for (auto& scratchRast : globalScratch) {
                 if (scratchRast.layerIndex == layerIndex) {
@@ -515,14 +505,14 @@ void SynthAudioSource::updateTempoScale() {
     beatsPerMeasure 	= info.timeSigNumerator;
   #endif
 
-    double lengthSecs 	= getObj(OscControlPanel).getLengthInSeconds();
+    double lengthSecs 	= getVoiceLengthSeconds();
     double measureSecs 	= beatsPerMeasure / beatsPerSecond;
     tempoScale			= measureSecs / lengthSecs;
 }
 
 void SynthAudioSource::updateGlobality() {
     MeshLibrary::LayerGroup& scratchGroup = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupScratch);
-    GuideCurveProvider& guideCurveProvider = getObj(GuideCurvePanel);
+    auto* guideCurveProvider = repo->getGuideCurveProviderPtr();
 
     globalScratch.clear();
 
@@ -532,7 +522,7 @@ void SynthAudioSource::updateGlobality() {
         if (dynamic_cast<MeshLibrary::EnvProps*>(layer.props)->global) {
             int size = globalScratch.size();
 
-            globalScratch.emplace_back(EnvRasterizer(&guideCurveProvider, "GlobalScratch" + String(size)), i);
+            globalScratch.emplace_back(EnvRasterizer(guideCurveProvider, "GlobalScratch" + String(size)), i);
             globalScratch.back().rast.setMesh(layer.mesh);
         }
     }
@@ -579,7 +569,7 @@ void SynthAudioSource::renderGlobalEnvs(int internalSamples) {
 
     auto& meshLib = getObj(MeshLibrary);
     float deltaPerSample = 1.0f / float(CycleDsp::InternalRateBlockAdapter::internalSampleRate)
-            / getObj(OscControlPanel).getLengthInSeconds();
+            / getVoiceLengthSeconds();
 
     for (auto& scratchRast : globalScratch) {
         MeshLibrary::EnvProps* props = meshLib.getEnvProps(
@@ -603,11 +593,4 @@ bool SynthSound::appliesToNote(int midiNoteNumber) {
 
 bool SynthSound::appliesToChannel(int midiChannel) {
     return true;
-}
-
-void SynthAudioSource::documentAboutToLoad() {
-}
-
-void SynthAudioSource::documentHasLoaded() {
-    numEnvelopeDims = getObj(Document).getVersionValue() >= 2 ? 3 : 2;
 }

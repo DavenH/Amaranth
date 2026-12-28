@@ -5,7 +5,7 @@
 #include "AppConstants.h"
 #include "MemoryPool.h"
 #include "DocumentLibrary.h"
-#include "Transforms.h"
+#include "VertexSizeListener.h"
 #include "Doc/Document.h"
 
 #include "../Definitions.h"
@@ -16,10 +16,6 @@
 #include "../Audio/AudioHub.h"
 #include "../Audio/PluginProcessor.h"
 #include "../Curve/Rasterization/Rasterizer/Rasterizer.h"
-#include "../Curve/Mesh/PathRepo.h"
-#include "../Design/Updating/Updater.h"
-#include "../UI/Panels/Panel.h"
-#include "../UI/MiscGraphics.h"
 #include "../Util/LogRegions.h"
 #include "../Util/DummyOutputStream.h"
 
@@ -30,11 +26,11 @@ SingletonRepo::SingletonRepo() :
     ,   suppressAudioDeviceInit(false)
     ,   suppressSavableAutoRegistration(false)
     ,   suppressInitializerInit(false)
+    ,   lastDebugTime   (0)
+    ,   repo            (this)
+    ,   dummyStream     (std::make_unique<DummyOutputStream>())
     ,   debugStream     (nullptr)
-    ,   statStream      (nullptr)
-    ,   dummyStream     (nullptr)
-    ,   lastDebugTime   (0) {
-    repo = this;
+    ,   statStream      (nullptr) {
 }
 
 SingletonRepo::~SingletonRepo() {
@@ -49,26 +45,31 @@ SingletonRepo::~SingletonRepo() {
     }
 }
 
-void SingletonRepo::instantiate() {
-    if(hasInstantiated) {
-        return;
-    }
-    dummyStream = std::make_unique<DummyOutputStream>();
-
-    add(new MiscGraphics    (this), -500);
+void SingletonRepo::instantiateRuntimeStorage() {
     add(new AppConstants    (this), -400);
     add(new AudioHub        (this), -300);
     add(new Settings        (this), -200);
     add(new MeshLibrary     (this), -100);
     add(new MemoryPool      (this), -100);
-    add(new Transforms      (this), -100);
-    add(new Updater         (this), -1);
+}
+
+void SingletonRepo::instantiateRuntimeDocument() {
     add(new LogRegions      (this), -1);
     add(new Document        (this));
-    add(new PathRepo        (this));
-    add(new EditWatcher     (this));
-    add(new DocumentLibrary (this));
+}
 
+void SingletonRepo::instantiateRuntimeHistory() {
+    add(new EditWatcher(this));
+}
+
+void SingletonRepo::instantiateRuntimeServices() {
+    if (hasRuntimeServices) {
+        return;
+    }
+    instantiateRuntimeStorage();
+    instantiateRuntimeDocument();
+    instantiateRuntimeHistory();
+    hasRuntimeServices = true;
     hasInstantiated = true;
 }
 
@@ -117,10 +118,9 @@ void SingletonRepo::add(SingletonAccessor* accessor, int order) {
         saveSources.add(savable);
     }
 
-    if(auto* panel = dynamic_cast<Panel*>(accessor)) {
-        panels.add(panel);
+    if (auto* listener = dynamic_cast<VertexSizeListener*>(accessor)) {
+        vertexSizeListeners.add(listener);
     }
-
 }
 
 void SingletonRepo::addExternal(SingletonAccessor* accessor, int order) {
@@ -132,10 +132,9 @@ void SingletonRepo::addExternal(SingletonAccessor* accessor, int order) {
         saveSources.add(savable);
     }
 
-    if(auto* panel = dynamic_cast<Panel*>(accessor)) {
-        panels.add(panel);
+    if (auto* listener = dynamic_cast<VertexSizeListener*>(accessor)) {
+        vertexSizeListeners.add(listener);
     }
-
 }
 
 OutputStream& SingletonRepo::getDebugStream() {
@@ -173,10 +172,8 @@ void SingletonRepo::resetSingletons() {
 }
 
 void SingletonRepo::resizeVertices() {
-    for (auto* panel : panels) {
-        panel->updateVertexSizes();
-        panel->triggerPendingScaleUpdate();
-        panel->triggerPendingDeformUpdate();
+    for (auto* listener : vertexSizeListeners) {
+        listener->vertexSizeChanged();
     }
 }
 

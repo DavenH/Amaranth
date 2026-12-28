@@ -1,6 +1,6 @@
-#include "AudioHub.h"
-
 #include <memory>
+
+#include "AudioHub.h"
 #include "AudioSourceProcessor.h"
 #include "PluginProcessor.h"
 #include "../Algo/AutoModeller.h"
@@ -43,55 +43,91 @@ AudioDeviceManager& AudioHub::ensureAudioDeviceManager() {
     return *audioDeviceManager;
 }
 
-void AudioHub::initialiseAudioDevice(XmlElement* midiSettings) {
+String AudioHub::initialiseAudioDevice(XmlElement* midiSettings, bool startCallbacks) {
   #if !PLUGIN_MODE
+    suspendAudio();
     auto& deviceManager = ensureAudioDeviceManager();
     const String error(deviceManager.initialise(0, 2, midiSettings, true));
-    AudioIODevice* device = deviceManager.getCurrentAudioDevice();
-    AudioDeviceManager::AudioDeviceSetup setup;
 
-    deviceManager.getAudioDeviceSetup(setup);
-    bufferSize = setup.bufferSize;
-    sampleRate = setup.sampleRate;
-
-    settingListeners.call(&SettingListener::samplerateChanged, sampleRate);
-    settingListeners.call(&SettingListener::bufferSizeChanged, bufferSize);
-
-    if (error.isNotEmpty() || device == nullptr) {
+    if (error.isNotEmpty() || !hasOutputDevice()) {
         deviceError = error.isNotEmpty()
                 ? error
                 : "No audio output device is available";
     } else {
-        // start the IO device pulling its data from our callback.
-        deviceManager.addAudioCallback(this);
-        deviceManager.addMidiInputDeviceCallback ({}, &midiCollector);
+        AudioDeviceManager::AudioDeviceSetup setup;
+        deviceManager.getAudioDeviceSetup(setup);
+        bufferSize = setup.bufferSize;
+        sampleRate = setup.sampleRate;
+        settingListeners.call(&SettingListener::samplerateChanged, sampleRate);
+        settingListeners.call(&SettingListener::bufferSizeChanged, bufferSize);
+        deviceError.clear();
         audioSourcePlayer.setSource(this);
+        if (startCallbacks) {
+            resumeAudio();
+        }
     }
 
+    const String result = deviceError;
     deviceListeners.call(&DeviceListener::audioDeviceIsReady);
+    return result;
+  #else
+    ignoreUnused(midiSettings, startCallbacks);
+    return {};
   #endif
+}
+
+String AudioHub::ensureConfiguredOutput(XmlElement* settings, bool startCallbacks) {
+  #if !PLUGIN_MODE
+    if (!hasOutputDevice()) {
+        const auto error = initialiseAudioDevice(settings, startCallbacks);
+        if (error.isNotEmpty()) {
+            return error;
+        }
+    } else if (startCallbacks) {
+        resumeAudio();
+    }
+    return hasOutputDevice() ? String() : "No valid audio output device is available";
+  #else
+    ignoreUnused(settings, startCallbacks);
+    return "Standalone audio output is unavailable in a plugin";
+  #endif
+}
+
+bool AudioHub::hasOutputDevice() const {
+    auto* device = audioDeviceManager == nullptr
+            ? nullptr : audioDeviceManager->getCurrentAudioDevice();
+    return device != nullptr && device->isOpen()
+            && !device->getActiveOutputChannels().isZero()
+            && device->getCurrentSampleRate() > 0.0 && device->getCurrentBufferSizeSamples() > 0;
+}
+
+void AudioHub::discardPendingKeyboardEvents() {
+    MidiBuffer discarded;
+    keyboardState.processNextMidiBuffer(discarded, 0, 0, false);
 }
 
 void AudioHub::suspendAudio() {
 #if !PLUGIN_MODE
     liveCapture.cancel();
-    if (audioDeviceManager == nullptr) {
+    if (audioDeviceManager == nullptr || !callbacksAttached) {
         return;
     }
 
     audioDeviceManager->removeAudioCallback(this);
     audioDeviceManager->removeMidiInputDeviceCallback(String(), &midiCollector);
+    callbacksAttached = false;
 #endif
 }
 
 void AudioHub::resumeAudio() {
 #if !PLUGIN_MODE
-    if (audioDeviceManager == nullptr) {
+    if (!hasOutputDevice() || callbacksAttached) {
         return;
     }
 
     audioDeviceManager->addAudioCallback(this);
     audioDeviceManager->addMidiInputDeviceCallback({}, &midiCollector);
+    callbacksAttached = true;
 #endif
 }
 
@@ -131,14 +167,11 @@ AudioDeviceManager* AudioHub::getAudioDeviceManager() {
 }
 
 void AudioHub::stopAudio() {
-    liveCapture.cancel();
+    suspendAudio();
     if (audioDeviceManager == nullptr) {
         return;
     }
 
-#if !PLUGIN_MODE
-    audioDeviceManager->removeAudioCallback(this);
-#endif
     audioDeviceManager->closeAudioDevice();
 
     deviceListeners.call(&DeviceListener::audioDeviceIsUnready);
