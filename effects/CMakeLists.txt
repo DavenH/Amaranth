@@ -34,6 +34,11 @@ function(add_effect target code category)
         target_link_libraries(${target} PRIVATE IPP::ipps IPP::ippvm IPP::ippcore)
     endif()
     add_dependencies(AmaranthEffects ${target}_VST3)
+    if(APPLE)
+        install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/VST3/Amaranth ${target}.vst3"
+            DESTINATION Library/Audio/Plug-Ins/VST3/Amaranth
+            USE_SOURCE_PERMISSIONS CONFIGURATIONS Release COMPONENT AmaranthEffects EXCLUDE_FROM_ALL)
+    endif()
 endfunction()
 
 juce_add_binary_data(DriveIcons NAMESPACE DriveIcons HEADER_NAME DriveIcons.h SOURCES

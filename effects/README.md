@@ -167,6 +167,29 @@ between waveform density and the spectrogram.
   Both Gain and Mesh stay active when switching views. A flat 0 dB mesh
   bypasses the filter.
 
+## Install for your macOS account
+
+Quit hosts using an older copy before updating. From the repository root,
+build the Release bundles and run the optional effects install component.
+
+```sh
+cmake --preset plugin-release -DBUILD_EFFECTS=ON
+cmake --build --preset plugin-release --target AmaranthEffects --parallel 10
+cmake --install build/plugin-release --prefix "$HOME" --component AmaranthEffects
+```
+
+This installs the six effects under
+`~/Library/Audio/Plug-Ins/VST3/Amaranth/`. Ordinary builds stay in the
+workspace. The component leaves Cycle and Strata's catalog alone.
+
+For first use in Strata, drag each installed bundle into the window one
+at a time, or choose **Scan VST3...** from an empty insert slot. Click an
+empty slot to pick an effect. Strata saves scanned paths in
+`~/Library/Amaranth DAW/plugins.xml` and reads the catalog at launch.
+Install updates at the same paths to preserve saved plugin identifiers.
+Keep any older builds referenced by existing projects until those projects
+have been migrated.
+
 ## Build and check on macOS
 
 Use the repository dependency setup with a full JUCE checkout. From the root:
@@ -185,9 +208,8 @@ build/plugin-debug/effects/MaximizerEditorTest
 python3 scripts/check_effects.py --chain
 ```
 
-Drag a bundle from `build/plugin-debug/effects/VST3/` into Strata to scan
-it, then click an empty insert slot. The build copies only to that local
-directory. The checker uses an isolated catalog, opens editors sequentially
+The checker loads `build/plugin-debug/effects/VST3/` bundles with an
+isolated catalog, opens editors sequentially
 and tests impulses, tones and parameter recall. Omit `--chain` to skip
 the Cycle instrument, project reload and dual-rate offline renders.
 
