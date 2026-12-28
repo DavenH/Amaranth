@@ -33,6 +33,7 @@ struct NodeSceneTarget {
     juce::Rectangle<float> bounds;
     int edgeIndex { -1 };
     int zOrder {};
+    bool snapOnly {};
 
     bool isPort() const {
         return kind == NodeSceneTargetKind::InputPort
@@ -80,6 +81,7 @@ public:
             const GraphEdgeIndex* edgeIndex = nullptr);
     const NodeCanvasSceneSnapshot& snapshot() const { return current; }
 
+    static bool snapOnlyInput(const Node& node, const Port& port, const GraphEdgeIndex& edges);
     static juce::Point<float> portWorldCentre(const Node& node, const Port& port);
     static juce::Rectangle<float> presentationWorldBounds(
             const NodeGraph& graph,

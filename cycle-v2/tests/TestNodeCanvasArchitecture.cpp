@@ -104,6 +104,8 @@ TEST_CASE("Trimesh quick-create badges hit Scratch and Mod Triple sockets",
     NodeGraph graph;
     graph.addNode(GraphNodeFactory().createNode(
             NodeKind::TrilinearMesh, "mesh", { 300.f, 200.f }));
+    REQUIRE(GraphNodeStateEditor().setNodeParameter(
+            graph, "mesh", "dimensionCount", "Dimensions", "3").succeeded());
     const Node& mesh = *graph.findNode("mesh");
     NodeCanvasViewport viewport;
     NodeCanvasScene sceneBuilder;
