@@ -569,6 +569,8 @@ TEST_CASE("Matching triple routes coalesce into one canvas cable",
             NodeKind::TrilinearMesh,
             "mesh",
             { 420.f, 20.f }));
+    REQUIRE(GraphNodeStateEditor().setNodeParameter(
+            graph, "mesh", "dimensionCount", "Dimensions", "3").succeeded());
     const Node* triple = graph.findNode("triple");
     const Node* mesh = graph.findNode("mesh");
     REQUIRE(triple != nullptr);
