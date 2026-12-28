@@ -26,7 +26,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
-- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated scans, editor ownership and instrument/effect probes.
+- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated scans and instrument/effect probes.
+- `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.

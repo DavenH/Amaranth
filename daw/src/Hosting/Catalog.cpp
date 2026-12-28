@@ -75,17 +75,4 @@ void Catalog::scan(String identifier, Completion done) {
     });
 }
 
-EditorWindow::EditorWindow(AudioPluginInstance& processor) :
-        DocumentWindow(processor.getName(), Colour(0xff171d24), closeButton) {
-    setUsingNativeTitleBar(true);
-    auto* editor = processor.createEditorIfNeeded();
-    if (editor == nullptr) {
-        editor = new GenericAudioProcessorEditor(processor);
-    }
-    setContentOwned(editor, true);
-    setResizable(editor->isResizable(), false);
-    centreWithSize(getWidth(), getHeight());
-    setVisible(true);
-}
-
 }
