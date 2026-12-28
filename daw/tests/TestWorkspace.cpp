@@ -2211,6 +2211,37 @@ TEST_CASE("Tempo edits keep the numeric selection separate from BPM", "[daw][ui]
     REQUIRE((double) session.project()["tempo"] == 135.5);
 }
 
+static void pressTrackMenu(Workspace& window, const String& action) {
+    auto event = pointer(window, { 28.f, 148.f }, ModifierKeys::rightButtonModifier);
+    window.mouseDown(event);
+    window.mouseUp(event);
+    auto* menu = Component::getCurrentlyModalComponent();
+    REQUIRE(menu);
+    for (auto* child : menu->getChildren()) {
+        if (auto* item = child->getAccessibilityHandler(); item && item->getTitle() == action) {
+            REQUIRE(item->getActions().invoke(AccessibilityActionType::press));
+            break;
+        }
+    }
+    MessageManager::getInstance()->runDispatchLoopUntil(100);
+}
+
+TEST_CASE("Delete Track removes the last channel through its header and undo brings it back", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    pressTrackMenu(window, "Delete Track");
+    REQUIRE(session.project().getNumChildren() == 1);
+    REQUIRE(find(session.project(), "master").isValid());
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    REQUIRE(find(session.project(), "a").isValid());
+}
+
 TEST_CASE("Rename a track from its header menu", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");
@@ -2219,18 +2250,7 @@ TEST_CASE("Rename a track from its header menu", "[daw][ui]") {
     session.dispatch(object({ { "type", "addTrack" }, { "name", "Bass" }, { "trackId", "a" } }));
     Workspace window(session, recent.getFile());
     window.setVisible(true);
-    auto event = pointer(window, { 28.f, 148.f }, ModifierKeys::rightButtonModifier);
-    window.mouseDown(event);
-    window.mouseUp(event);
-    auto* menu = Component::getCurrentlyModalComponent();
-    REQUIRE(menu);
-    for (auto* child : menu->getChildren()) {
-        if (auto* item = child->getAccessibilityHandler(); item && item->getTitle() == "Rename...") {
-            REQUIRE(item->getActions().invoke(AccessibilityActionType::press));
-            break;
-        }
-    }
-    MessageManager::getInstance()->runDispatchLoopUntil(100);
+    pressTrackMenu(window, "Rename...");
     auto* dialog = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
     REQUIRE(dialog);
     auto* field = dialog->getTextEditor("name");

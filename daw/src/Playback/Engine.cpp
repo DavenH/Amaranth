@@ -219,12 +219,16 @@ AudioPluginInstance* Engine::plugin(const String& id) const {
 
 void Engine::capture(Tree root) {
     for (auto track : root) {
-        for (auto child : track) {
-            if (auto* processor = plugin(child["id"])) {
-                MemoryBlock state;
-                processor->getStateInformation(state);
-                child.setProperty("state", var(state), nullptr);
-            }
+        captureTrack(track);
+    }
+}
+
+void Engine::captureTrack(Tree track) {
+    for (auto child : track) {
+        if (auto* processor = plugin(child["id"])) {
+            MemoryBlock state;
+            processor->getStateInformation(state);
+            child.setProperty("state", var(state), nullptr);
         }
     }
 }

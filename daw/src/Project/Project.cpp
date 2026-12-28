@@ -386,6 +386,9 @@ void ProjectChanges::valueTreeChildAdded(Tree& parent, Tree& child) {
 }
 
 void ProjectChanges::valueTreeChildRemoved(Tree& parent, Tree& child, int) {
+    if (parent == project && child.hasType("track")) {
+        removedTracks.push_back(child);
+    }
     childChanged(parent, child);
 }
 

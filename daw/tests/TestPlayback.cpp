@@ -95,8 +95,10 @@ public:
     void setCurrentProgram(int) override {}
     const String getProgramName(int) override { return {}; }
     void changeProgramName(int, const String&) override {}
-    void getStateInformation(MemoryBlock&) override {}
-    void setStateInformation(const void*, int) override {}
+    void getStateInformation(MemoryBlock& state) override { state = preset; }
+    void setStateInformation(const void* data, int size) override { preset = MemoryBlock(data, (size_t) size); }
+
+    MemoryBlock preset;
 
 private:
     const PluginDescription description;
@@ -720,6 +722,59 @@ static void waitForGraph(Session& session) {
     }
     REQUIRE_FALSE(session.busy());
     REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Deleting a track restores its position, clips and live plugin states on undo", "[daw][mix]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    for (auto id : { "lead", "bass" }) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", id } }));
+    }
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "lead" }, { "slotId", "synth" },
+            { "plugin", source.getChildWithName("instrument")["plugin"] } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "addEffect" }, { "trackId", "lead" }, { "slotId", "fx" },
+            { "plugin", append(source, "Double")["plugin"] } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "lead" }, { "clipId", "notes" },
+            { "startBeat", 0. }, { "lengthBeats", 4. }, { "notes", Array<var> { note(0., 1.) } } }));
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "lead" }, { "clipId", "mod" },
+            { "controller", 1 }, { "startBeat", 0. }, { "lengthBeats", 4. } }));
+    auto state = [&](String id) -> MemoryBlock& {
+        auto* processor = dynamic_cast<Probe*>(session.audio().plugin(id));
+        REQUIRE(processor);
+        return processor->preset;
+    };
+    state("synth") = MemoryBlock("lead", 4);
+    state("fx") = MemoryBlock("wet", 3);
+    const auto root = session.project();
+    const auto revision = session.revision();
+    for (auto id : { "master", "unknown" }) {
+        REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "deleteTrack" }, { "trackId", id } }))["ok"]);
+    }
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.selection() == "mod");
+    run(session, object({ { "type", "deleteTrack" }, { "trackId", "lead" } }));
+    waitForGraph(session);
+    REQUIRE(session.revision() == revision + 1);
+    REQUIRE(session.selection().isEmpty());
+    REQUIRE(root.getNumChildren() == 2);
+    REQUIRE(root.getChild(1)["id"].toString() == "bass");
+    REQUIRE_FALSE(session.audio().plugin("synth"));
+    REQUIRE_FALSE(session.audio().plugin("fx"));
+
+    run(session, object({ { "type", "undo" } }));
+    waitForGraph(session);
+    const auto restored = root.getChild(1);
+    REQUIRE(restored["id"].toString() == "lead");
+    REQUIRE(find(restored, "notes")["notes"].size() == 1);
+    REQUIRE((int) find(restored, "mod")["controller"] == 1);
+    REQUIRE(state("synth") == MemoryBlock("lead", 4));
+    REQUIRE(state("fx") == MemoryBlock("wet", 3));
+    run(session, object({ { "type", "redo" } }));
+    waitForGraph(session);
+    REQUIRE_FALSE(find(root, "lead").isValid());
+    REQUIRE_FALSE(session.audio().plugin("synth"));
 }
 
 TEST_CASE_METHOD(Fixture, "The header meter follows either side of a hard-panned track", "[daw][ui][mix]") {

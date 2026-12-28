@@ -62,6 +62,7 @@ public:
     juce::Result validate() const;
 
     std::map<juce::String, Track> tracks;
+    std::vector<Tree> removedTracks;
     bool tempo = false;
     bool pitch = false;
     bool solo = false;

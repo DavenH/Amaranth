@@ -397,6 +397,12 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
     }
     items.addSubMenu("Colour", colours);
+    items.addSeparator();
+    items.addItem("Delete Track", [this, track] {
+        if (track.getParent() == session.project()) {
+            send(object({ { "type", "deleteTrack" }, { "trackId", track["id"] } }));
+        }
+    });
     items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),

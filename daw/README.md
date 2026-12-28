@@ -198,9 +198,11 @@ name for file commands and plugin scans. Under **Appearance**, choose **Fold**
 (dark, the default) or **Mesa** (light). Strata remembers this choice across
 projects. Piano roll colours follow pitch class, and notes show pitch labels
 when there is room. Drop a VST3 bundle to scan it.
-Right-click a track to load an instrument, rename it or change its colour.
-Click the track or instrument name to select the track. Click ↗ beside
-Solo to open the instrument editor, or + in an empty slot to load one.
+Click a track name to select it. Click the instrument name to open its
+editor or **+ Plugin** to load one. Right-click the track name to rename
+it, change its colour or choose **Delete Track**. Command-Z restores the
+track, clips, automation and plugins in one step. The master stays pinned.
+Scripts can use `deleteTrack` with a `trackId`.
 Drag the bar numbers to scrub. Drag the strip below them in either direction
 to set a loop, or Shift-drag anywhere on the ruler. Drag either handle to
 resize the loop. Hold Option for fine timing or press Escape to cancel.

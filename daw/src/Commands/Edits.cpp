@@ -366,6 +366,14 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     if (!track.isValid()) {
         return Result::fail("Unknown command or track");
     }
+    if (op == "deleteTrack") {
+        if (!track.hasType("track")) {
+            return Result::fail("Cannot delete the master");
+        }
+        root.removeChild(track, &undo);
+        changes.topology = true;
+        return Result::ok();
+    }
     if (op == "setKitSample") {
         return assignSample(track, cmd, undo);
     }

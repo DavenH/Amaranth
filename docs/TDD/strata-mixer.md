@@ -34,6 +34,15 @@ Keep other editor clients unchanged. Preserve readable selection and omit
 labels where notes are too small. Verify both themes, row boundaries, gain,
 effect order and undo, spectrum toggles and the existing DAW test suite.
 
+## Track deletion
+
+Offer Delete Track at the end of the track header menu. Reject the master
+and missing tracks in the shared command. Remove the whole track with a
+single undoable tree edit. Keep removed nodes in the command scope so the
+live engine can capture their plugin settings before routing changes.
+Clear invalid clip selection on removal, including redo. Verify order,
+automation, instrument and insert state on undo, and deleting the last track.
+
 ## Verification
 
 The standalone app rendered the same four-track arrangement with a CC lane

@@ -25,6 +25,7 @@ public:
     void refresh(Tree root, const ProjectChanges* changes = nullptr);
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
+    void captureTrack(Tree track);
     void seek(double beat, bool start);
     void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
     void setLowLatency(bool enabled);
