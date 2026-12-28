@@ -411,6 +411,40 @@ Of 212 playable name matches, 17 rose and eight fell by at least 6 dB.
 Check source identity, gain and effects on Astral2b (+16.13 dB), SpankYou
 (+13.67 dB), PanFlute (−11.41 dB) and BrightLead7 (−10.29 dB) first.
 
+### Cycle 2 spectral peaks before Gain
+
+Using the same schedule, 20 of 218 playable graphs have Gain at or below
+−12 dB. Eight reach −18 dB or lower. All eight already exceed +15 dBFS
+at the rendered IFFT node on MIDI 60 alone. Inspect time-domain samples
+separately from spectral coefficients.
+
+In a diagnostic Release render of bright-lead-6-b, the time frame before
+FFT peaked at 1.00, the reconstructed frame at 23.48 and the rendered IFFT
+node at 21.42. Changing only magnitudeLayer1 range from 0.8 to 0.5 on a
+copy reduced the node peak to 3.17. This changes spectral shape. Check
+the transfer and reconstruction against Cycle 1 before changing gains.
+Astral 2b uses a direct spectral source and peaks at 23.70 at the IFFT node
+on MIDI 60 despite the downstream Gain control being at its minimum.
+
+### Cycle 2 output preview and final peak can disagree
+
+The default Output Spy and live Gain meter tap the signal before trailing
+EQ, delay, compression and reverb. The preview uses a separate render.
+The meter samples block peaks and tops out at unity. On the four-note
+probe, Icycle 3 reached +11.22 dBFS at Gain and −9.36 dBFS after the
+effects. Honerism 3 went from −4.77 to +0.81 dBFS across delay. Fourteen
+graphs crossed unity downstream while their Gain tap stayed below unity.
+Distinguish this tap from the final output before clipping when auditing.
+
+### Cycle 2 disabled Unison can retain the full audible layout
+
+Render copies of bright-lead-6-b with `CycleBench levels` on MIDI 60.
+Setting the attached Unison node's `enabled` to false produced byte-identical
+stereo PCM to the enabled control. Removing its configuration attachment
+changed the audio. Check the lane layout passed to the spectral runtime
+in PreparedOscillatorRegion against the bypass check in
+OscillatorRegionTraversalRenderer before using bypass for level comparisons.
+
 ### Cycle 1 Acoustic2 chord headroom
 
 The [offline preset mix replay](cycle-1-dsp-replay.md#preset-mix-replay)
