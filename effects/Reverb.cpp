@@ -20,7 +20,26 @@ public:
                 { "tail", "Tail", "dB", -48, 24, -40 },
                 { "mix", "Mix", "%", 0, 100, 30 }
             })
-        ,   Thread("Impulse designer") {}
+        ,   Thread("Impulse designer") {
+        program("Default", {}, { TailEnvelope().save() });
+        room("Small Studio", 0.42f, 14, 55, 16, -18, -46, -8);
+        room("Warm Room", 0.92f, 30, 62, 23, -11, -44, -12);
+        room("Bright Plate", 1.65f, 22, 9, 22, -7, -42, 5);
+        room("Concert Hall", 2.75f, 67, 36, 26, -9, -44, -6);
+        room("Dark Chamber", 1.9f, 48, 78, 28, -8, -40, -16);
+        room("Cathedral", 5.4f, 92, 47, 32, -5, -38, -10);
+        TailEnvelope gate;
+        gate.points[1].time = 0.6;
+        gate.points.insert(gate.points.begin() + 2, { 0.65, -48 });
+        program("Gated", { {"length", 0.65f}, {"room", 26}, {"body", -2}, {"tail", -48}, {"mix", 32} },
+                { gate.save() });
+        TailEnvelope reverse;
+        reverse.points[1].time = 0.78;
+        reverse.points[0].bend = { { 0.68, 0.27 }, 0.6 };
+        program("Reverse Bloom", { {"length", 1.6f}, {"room", 50}, {"early", -46}, {"body", -8},
+                {"tail", 4}, {"mix", 38}, {"damping", 12} }, { reverse.save() });
+        program("Neutral", { {"mix", 0} }, { TailEnvelope().save() });
+    }
 
     ~Reverb() override { stopThread(-1); }
 
@@ -84,6 +103,18 @@ public:
     }
 
 private:
+    void room(String name, float seconds, float size, float damping, float mix, float body,
+            float end, float colour) {
+        TailMesh mesh;
+        for (auto& slice : mesh.slices) {
+            for (auto& point : slice.points) {
+                point.db = colour * slice.time * jmax(0.f, 2 * point.phase - 1);
+            }
+        }
+        program(name, { {"length", seconds}, {"room", size}, {"damping", damping}, {"mix", mix},
+                {"body", body}, {"tail", end} }, { TailEnvelope().save(), mesh.save() });
+    }
+
     void preparePing(double hz) {
         WavAudioFormat format;
         std::unique_ptr<AudioFormatReader> reader(format.createReaderFor(

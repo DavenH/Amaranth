@@ -141,7 +141,18 @@ public:
         { "high", "High shelf", "Hz", 800, 18000, 9000, 1 },
         { "highGain", "High gain", "dB", -18, 18, 0 },
         { "output", "Output", "dB", -18, 18, 0 }
-    }) {}
+    }) {
+        program("Default", {});
+        program("Gentle Smile", { {"lowGain", 1.8f}, {"highGain", 2}, {"gain2", -1}, {"output", -1} });
+        program("Remove Mud", { {"bell1", 275}, {"gain1", -3.5f}, {"q1", 0.88f}, {"low", 65}, {"lowGain", -2} });
+        program("Vocal Clarity", { {"lowGain", -5}, {"gain1", -2}, {"bell3", 3200}, {"gain3", 2.4f},
+                {"highGain", 1.6f}, {"output", -0.7f} });
+        program("Warm Bottom", { {"low", 125}, {"lowGain", 3}, {"bell1", 370}, {"gain1", -1.5f}, {"output", -1} });
+        program("Air", { {"high", 11500}, {"highGain", 4}, {"bell3", 6400}, {"gain3", -1} });
+        program("Tame Harshness", { {"bell3", 3400}, {"gain3", -3}, {"q3", 1.1f}, {"highGain", -1.5f} });
+        program("Telephone", { {"low", 550}, {"lowGain", -18}, {"high", 2900}, {"highGain", -18},
+                {"bell2", 1500}, {"gain2", 4}, {"q2", 1.1f} });
+    }
 
     double getTailLengthSeconds() const override { return 0.5; }
 

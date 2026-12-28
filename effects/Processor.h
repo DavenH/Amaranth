@@ -33,7 +33,7 @@ struct Plot {
     void tick(String text, float x) const;
 };
 
-class Processor : public AudioProcessor {
+class Processor : public AudioProcessor, private AudioProcessorValueTreeState::Listener {
 public:
     Processor(int columns, std::vector<Control> controls);
 
@@ -41,10 +41,17 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const String getProgramName(int) override { return {}; }
+    ~Processor() override;
+    int getNumPrograms() override { return (int) programs.size(); }
+    int getCurrentProgram() override { return current.load(); }
+    void setCurrentProgram(int index) override;
+    const String getProgramName(int index) override;
+    String presetTitle() const;
+    void compare();
+    bool comparing() const { return sideB; }
+    bool savePreset(const File& file);
+    bool loadPreset(const File& file);
+    void modelChanged();
     void changeProgramName(int, const String&) override {}
     void getStateInformation(MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
@@ -65,12 +72,22 @@ public:
     std::atomic<float> peak {};
 
 protected:
+    using SettingsList = std::initializer_list<std::pair<const char*, float>>;
+    void program(String name, SettingsList values, std::initializer_list<ValueTree> models = {});
     virtual void appendState(ValueTree&) const {}
     virtual void restoreState(ValueTree&) {}
     virtual void process(AudioBuffer<float>&) = 0;
     float value(int index) const { return parameters[index]->load(); }
 
 private:
+    void parameterChanged(const String&, float) override { modified = true; }
+    ValueTree snapshot();
+    void recall(ValueTree tree);
+    std::vector<ValueTree> programs;
+    std::atomic<int> current {};
+    std::atomic<bool> modified {};
+    ValueTree other;
+    bool sideB {};
     std::vector<std::atomic<float>*> parameters;
 };
 

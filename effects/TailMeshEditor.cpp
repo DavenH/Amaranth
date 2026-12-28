@@ -279,7 +279,7 @@ private:
     void finish() {
         action = Idle;
         if (changed) {
-            effect.updateHostDisplay(AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
+            effect.modelChanged();
             changed = false;
         }
         repaint();

@@ -110,7 +110,7 @@ public:
         view.setBounds(94, 10, 64, 24);
         tool.setBounds(166, 10, 84, 24);
         mode.setBounds(258, 10, 141, 24);
-        play.setBounds(getRight() - 350, 10, 78, 24);
+        play.setBounds(getRight() - 457, 10, 66, 24);
         mesh->setBounds(getLocalBounds());
     }
 
@@ -357,14 +357,14 @@ private:
         }
         if (active.index >= 0) {
             active = {};
-            effect.updateHostDisplay(AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
+            effect.modelChanged();
             repaint();
         }
     }
 
     void commit(const TailEnvelope& next) {
         tail.replace(next);
-        effect.updateHostDisplay(AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
+        effect.modelChanged();
         repaint();
     }
 

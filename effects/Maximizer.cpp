@@ -96,7 +96,24 @@ static std::vector<Control> maximizerControls() {
 
 class Maximizer final : public Processor {
 public:
-    Maximizer() : Processor(3, maximizerControls()) {}
+    Maximizer() : Processor(3, maximizerControls()) {
+        program("Default", {});
+        program("Transparent Master", { {"drive", 1}, {"lowRatio", 1.3f}, {"midRatio", 1.2f},
+                {"highRatio", 1.3f}, {"attack", 24}, {"release", 230}, {"midKnee", 24} });
+        program("Mix Glue", { {"drive", 2}, {"lowRatio", 1.7f}, {"midRatio", 1.6f}, {"highRatio", 1.5f},
+                {"lowKnee", 24}, {"midKnee", 24}, {"highKnee", 24}, {"attack", 32}, {"release", 260} });
+        program("Drum Punch", { {"low", -22}, {"lowRatio", 4}, {"midRatio", 4}, {"attack", 28},
+                {"release", 76}, {"upper", 4600}, {"midBendX", 0.65f}, {"midBendY", 0.32f} });
+        program("Bass Control", { {"drive", 1}, {"lower", 135}, {"low", -24}, {"lowRatio", 5},
+                {"lowGain", 3}, {"midRatio", 1}, {"highRatio", 1}, {"attack", 8}, {"release", 190} });
+        program("Vocal Forward", { {"lower", 245}, {"upper", 6200}, {"mid", -24}, {"midGain", 4},
+                {"high", -27}, {"highRatio", 4}, {"drive", 2}, {"attack", 4}, {"release", 96} });
+        program("Loud & Dense", { {"drive", 8}, {"lowRatio", 4}, {"midRatio", 4}, {"highRatio", 3},
+                {"lowGain", 3}, {"midGain", 3}, {"highGain", 3}, {"attack", 3}, {"release", 80} });
+        program("Hard Clamp", { {"lowRatio", 12}, {"midRatio", 12}, {"highRatio", 12}, {"lowKnee", 1},
+                {"midKnee", 1}, {"highKnee", 1}, {"attack", 0.4f}, {"release", 55}, {"drive", 7} });
+        program("Neutral", { {"drive", 0}, {"lowRatio", 1}, {"midRatio", 1}, {"highRatio", 1}, {"ceiling", 0} });
+    }
 
     double getTailLengthSeconds() const override { return 0.25; }
     int revision() const override { return generation.load(); }

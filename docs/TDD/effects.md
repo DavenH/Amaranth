@@ -155,3 +155,21 @@ reopened with eight beats of looping test hits and a 312.5 ms eighth note
 at 96 BPM. Both offline rates rendered cleanly. Editor tests exercise the
 five EQ handles, tempo changes, preview brightness, moving mesh peaks,
 sharpness, the two-endpoint case, state recall and ping playback.
+
+## Distortion and presets
+
+In progress. Keep one VST program bank and preset browser across the five
+effects. Give each bank an initial setting and six to eight distinct sounds.
+Recall complete APVTS values plus editable models, including imported samples.
+Use a compact previous/name/next and A/B group in the existing 44 px header.
+Keep the 46 px rows, 300 px slider drag and 10x precision modifier. Check for
+header collisions in all views and test host program selection in Strata.
+
+Use Cycle's PointListWaveformRasterizer, WaveshaperTransfer and IrModel in
+a two-stage stereo insert. Separate the pool constructor from Oversampler
+so an insert can supply its own storage. Keep audio allocation free, reserve
+8x oversampling and align the dry path. Prepare edits off the callback.
+Put the shaper and short impulse side by side with the frequency response
+below the impulse. Keep hit radii larger than the three-pixel points.
+Check editing, imports, routing, bypass, sample rates, preset comparison
+and persistence through hosted save, reload and render.

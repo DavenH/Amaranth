@@ -130,12 +130,96 @@ private:
     AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
+class PresetBar final : public Component {
+public:
+    explicit PresetBar(Processor& processor) : effect(processor) {
+        setup(previous, String::charToString(0x2039), "Previous preset", 0, 24);
+        setup(name, effect.presetTitle(), "Preset menu", 26, 142);
+        setup(next, String::charToString(0x203a), "Next preset", 170, 24);
+        setup(side, "A", "Compare A and B", 202, 30);
+        previous.onClick = [this] { step(-1); };
+        next.onClick = [this] { step(1); };
+        name.onClick = [this] { menu(); };
+        side.onClick = [this] { effect.compare(); };
+    }
+
+    void refresh() {
+        name.setButtonText(effect.presetTitle());
+        side.setButtonText(effect.comparing() ? "B" : "A");
+    }
+
+private:
+    void setup(TextButton& button, String text, String title, int x, int width) {
+        addAndMakeVisible(button);
+        stylePropertyButton(button, text);
+        button.setTitle(title);
+        button.setComponentID(title);
+        button.setBounds(x, 0, width, 24);
+    }
+
+    void step(int delta) {
+        const int count = effect.getNumPrograms();
+        effect.setCurrentProgram((effect.getCurrentProgram() + count + delta) % count);
+    }
+
+    void menu() {
+        PopupMenu menu;
+        for (int i = 0; i < effect.getNumPrograms(); ++i) {
+            menu.addItem(i + 1, effect.getProgramName(i), true, effect.presetTitle() == effect.getProgramName(i));
+        }
+        menu.addSeparator();
+        menu.addItem(101, "Open preset...");
+        menu.addItem(102, "Save preset as...");
+        const auto anchor = name.getScreenBounds();
+        menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&name).withTargetScreenArea(anchor),
+                [safe = SafePointer<PresetBar>(this)](int id) {
+                    if (!safe || !id) {
+                        return;
+                    }
+                    if (id >= 101) {
+                        safe->choose(id == 102);
+                    } else {
+                        safe->effect.setCurrentProgram(id - 1);
+                    }
+                });
+    }
+
+    void choose(bool save) {
+        chooser = std::make_unique<FileChooser>(save ? "Save preset" : "Open preset",
+                File::getSpecialLocation(File::userDocumentsDirectory), "*.amfx");
+        const int mode = save ? FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting
+                : FileBrowserComponent::openMode;
+        chooser->launchAsync(mode | FileBrowserComponent::canSelectFiles,
+                [safe = SafePointer<PresetBar>(this), save](const FileChooser& browser) {
+                    const auto file = browser.getResult();
+                    if (!safe || file == File()) {
+                        return;
+                    }
+                    const bool ok = save ? safe->effect.savePreset(file.withFileExtension(".amfx"))
+                            : safe->effect.loadPreset(file);
+                    if (!ok) {
+                        AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "Preset",
+                                save ? "Could not write the preset." : "Choose a preset for " + safe->effect.getName());
+                    }
+                });
+    }
+
+    Processor& effect;
+    TextButton previous;
+    TextButton name;
+    TextButton next;
+    TextButton side;
+    std::unique_ptr<FileChooser> chooser;
+};
+
 class Editor final : public AudioProcessorEditor, private Timer {
 public:
     explicit Editor(Processor& owner) :
             AudioProcessorEditor(owner)
         ,   effect(owner)
-        ,   overlay(effect.createOverlay(*this)) {
+        ,   overlay(effect.createOverlay(*this))
+        ,   presets(owner) {
+        addAndMakeVisible(presets);
         if (overlay) {
             addAndMakeVisible(*overlay);
         }
@@ -152,6 +236,7 @@ public:
     }
 
     void resized() override {
+        presets.setBounds(getWidth() - 399, 10, 232, 24);
         if (overlay) {
             overlay->setBounds(graph());
         }
@@ -192,6 +277,7 @@ private:
     int controlsTop() const { return graph().getBottom() + 14; }
 
     void timerCallback() override {
+        presets.refresh();
         if (revision != effect.revision()) {
             revision = effect.revision();
             repaint();
@@ -199,26 +285,25 @@ private:
         const float next = jmax(-60.f, level - 1.5f, Decibels::gainToDecibels(effect.peak.exchange(0)));
         if (next != level) {
             level = next;
-            repaint(getWidth() - 284, 0, 270, 44);
+            repaint(getWidth() - 162, 0, 150, 44);
         }
     }
 
     void drawOutput(Graphics& g) const {
         Graphics::ScopedSaveState save(g);
-        g.setOrigin(getWidth() - 680, 0);
-        g.setColour(Chrome::mutedText);
-        g.drawText("OUT", 400, 0, 36, 44, Justification::centred);
-        for (int i = 0; i < 36; ++i) {
-            g.setColour(i < (level + 60.f) * 0.6f ? copper : Colour(0xff415261));
-            g.fillRect(445 + i * 4, 18, 3, 8);
+        g.setOrigin(getWidth() - 155, 0);
+        for (int i = 0; i < 18; ++i) {
+            g.setColour(i < (level + 60.f) * 0.3f ? copper : Colour(0xff415261));
+            g.fillRect(i * 4, 18, 3, 8);
         }
         g.setColour(level > 0 ? copper : Chrome::text);
-        g.drawText(level <= -60 ? "-inf dB" : String(level, 1) + " dB", 590, 0, 72, 44,
+        g.drawText(level <= -60 ? "-inf dB" : String(level, 1) + " dB", 73, 0, 64, 44,
                 Justification::centredRight);
     }
 
     Processor& effect;
     std::unique_ptr<Component> overlay;
+    PresetBar presets;
     OwnedArray<Fader> faders;
     int revision {};
     float level = -60;

@@ -83,6 +83,16 @@ def render_chain(session, directory):
     for name in NAMES:
         call("addEffect", trackId="test", slotId=name, plugin=str(bundle(name)))
         wait()
+    for name in NAMES:
+        programs = call("listPrograms", slotId=name)
+        assert 2 <= len(programs) <= 10 and len(set(programs)) == len(programs), programs
+        def values():
+            return [p["value"] for p in call("listParameters", slotId=name) if p["name"] != "Program"]
+        before = values()
+        call("selectProgram", slotId=name, index=2)
+        assert values() != before, name
+        call("selectProgram", slotId=name, index=0)
+        assert all(abs(a - b) < 0.001 for a, b in zip(before, values())), name
     params = call("listParameters", slotId="Equalizer")
     index = next(p["index"] for p in params if p["name"] == "Gain 2")
     call("setParameter", slotId="Equalizer", index=index, value=2 / 3)
