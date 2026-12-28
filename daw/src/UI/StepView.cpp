@@ -1,4 +1,6 @@
 #include "UI/StepEditor.h"
+#include "UI/AudioPreview.h"
+#include "Playback/StudioKit.h"
 #include "UI/Icons.h"
 
 namespace Daw {
@@ -60,7 +62,8 @@ void StepEditor::paintHeader(Graphics& g) {
     g.setFont(FontOptions(14.f, Font::bold));
     g.setColour(palette.text);
     g.drawText("Steps", active, Justification::centred);
-    g.drawText(clip["name"].toString(), active.withX(active.getRight() + 12).withWidth(96), Justification::centredLeft);
+    const auto title = header.withLeft(active.getRight() + 10).withRight(copy.getX() - 4);
+    g.drawText(clip["name"].toString(), title, Justification::centredLeft);
     g.setFont(FontOptions(14.f));
     label(roll, "Piano roll", true);
     label(copy, "Duplicate", true);
@@ -131,6 +134,26 @@ void StepEditor::paintLane(Graphics& g, int row) {
     g.setColour(palette.mutedText);
     g.drawText(MidiMessage::getMidiNoteName(Kit::pitches[row], true, true, 3),
             title.removeFromLeft(28), Justification::centred);
+    if (studio && g.clipRegionIntersects(waveform(row))) {
+        const auto slot = clip.getParent().getChildWithProperty("kitLane", row);
+        const auto audio = slot.isValid() ? AudioAsset::from(slot) : StudioKit::defaults()[row];
+        const auto bounds = waveform(row);
+        const auto face = bounds.withSizeKeepingCentre(bounds.getWidth(), jmin(32, bounds.getHeight() - 4));
+        g.setColour(palette.insetBackground);
+        g.fillRoundedRectangle(face.toFloat(), 3.f);
+        if (audio) {
+            const auto area = face.reduced(3, 1);
+            const int frames = slot.getProperty("durationFrames", audio->samples->getNumSamples());
+            waveforms.paint(g, audio, area, tone, slot["offsetFrames"], (double) frames / area.getWidth(), 1.f);
+        } else {
+            g.setColour(palette.destructive);
+            g.drawText("Missing", face, Justification::centred);
+        }
+        if (bounds.contains(hover)) {
+            g.setColour(tone);
+            g.drawRoundedRectangle(face.toFloat().reduced(.5f), 3.f, 1.f);
+        }
+    }
     for (bool solo : { false, true }) {
         const auto box = mix(row, solo);
         const auto face = box.withSizeKeepingCentre(22, jmin(22, box.getHeight() - 2));

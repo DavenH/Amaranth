@@ -2,6 +2,7 @@
 #include <set>
 
 #include "Project/Project.h"
+#include "Project/Kit.h"
 
 namespace Daw {
 
@@ -256,15 +257,19 @@ static bool validContent(Tree clip) {
             && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
 }
 
-static bool validAudio(Tree clip, double tempo) {
-    const double scale = framesPerBeat(clip, tempo);
+static bool validRecording(Tree clip) {
     return clip["audioPath"].isString() && File::isAbsolutePath(clip["audioPath"].toString())
             && number(clip["sourceRate"], 8000, 192000)
             && number(clip["sourceChannels"], 1, 2, true)
             && number(clip["sourceFrames"], 1, 32000000, true)
             && number(clip["offsetFrames"], 0, clip["sourceFrames"], true)
             && number(clip["durationFrames"], 1, (int) clip["sourceFrames"] - (int) clip["offsetFrames"], true)
-            && number(clip["gain"], -96, 12) && number(clip["rootNote"], 0, 127, true)
+            && clip.getNumChildren() == 0;
+}
+
+static bool validAudio(Tree clip, double tempo) {
+    const double scale = framesPerBeat(clip, tempo);
+    return validRecording(clip) && number(clip["gain"], -96, 12) && number(clip["rootNote"], 0, 127, true)
             && !clip.hasProperty("notes") && !clip.hasProperty("cc") && !clip.hasProperty("patternId")
             && !clip.hasProperty("controller") && number(clip["offset"], 0, 1000000)
             && std::abs((double) clip["offset"] * scale - (int) clip["offsetFrames"]) < 0.0001
@@ -288,10 +293,19 @@ Result validate(Tree project) {
             return Result::fail("Missing or duplicate ID");
         }
         std::map<int, std::vector<Range<double>>> lanes;
+        std::set<int> kitLanes;
         int instruments = 0;
         for (auto child : track) {
             if (!unique(child)) {
                 return Result::fail("Missing or duplicate ID");
+            }
+            if (child.hasType("kitSample")) {
+                if (!track.hasType("track") || !(bool) track["studioKit"] || (bool) track["audio"]
+                        || !validRecording(child) || !number(child["kitLane"], 0, Kit::size - 1, true)
+                        || !kitLanes.insert((int) child["kitLane"]).second) {
+                    return Result::fail("Invalid kit sample or frame range");
+                }
+                continue;
             }
             if (child.hasType("instrument") || child.hasType("effect")) {
                 if (child["plugin"].toString().isEmpty() || child.getNumChildren() > 0
@@ -347,6 +361,10 @@ void ProjectChanges::childChanged(Tree parent, Tree child) {
     structural = true;
     if (child.hasType("clip")) {
         changedClip(parent, child);
+    } else if (child.hasType("kitSample")) {
+        auto& update = tracks[parent["id"]];
+        update.node = parent;
+        update.samples = true;
     }
     solo |= (bool) child["solo"];
 }

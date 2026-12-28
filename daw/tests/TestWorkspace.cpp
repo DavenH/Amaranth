@@ -613,10 +613,10 @@ TEST_CASE("Steps paints a linked page in one gesture and returns to the roll wit
     REQUIRE(editor->keyPressed(KeyPress(KeyPress::rightKey)));
     // Silence the lane to test live pointer input without opening a system audio device.
     run(object({ { "type", "setKitMix" }, { "trackId", track["id"] }, { "kitMute", 1 } }));
-    auto first = pointer(*editor, { 232.f, 80.f });
-    auto fourth = first.withNewPosition(Point<float>(452.f, 80.f));
+    auto first = pointer(*editor, { 308.f, 80.f });
+    auto fourth = first.withNewPosition(Point<float>(510.f, 80.f));
     editor->mouseDown(first);
-    editor->mouseDrag(first.withNewPosition(Point<float>(307.f, 80.f)));
+    editor->mouseDrag(first.withNewPosition(Point<float>(376.f, 80.f)));
     editor->mouseDrag(fourth);
     REQUIRE(a["notes"].size() == 3);
     editor->mouseUp(fourth);
@@ -629,12 +629,12 @@ TEST_CASE("Steps paints a linked page in one gesture and returns to the roll wit
     run(object({ { "type", "redo" } }));
     run(object({ { "type", "makeClipUnique" }, { "clipId", "b" } }));
     editor->mouseDown(first);
-    auto softer = first.withNewPosition(Point<float>(232.f, 110.f));
+    auto softer = first.withNewPosition(Point<float>(308.f, 110.f));
     editor->mouseDrag(softer);
     editor->mouseUp(softer);
     REQUIRE((int) b["notes"][3]["velocity"] == 73);
     REQUIRE((int) a["notes"][3]["velocity"] == 103);
-    auto minimum = pointer(*editor, { 232.f, (float) editor->getHeight() - 7 });
+    auto minimum = pointer(*editor, { 308.f, (float) editor->getHeight() - 7 });
     editor->mouseDown(minimum);
     editor->mouseUp(minimum);
     REQUIRE((int) b["notes"][3]["velocity"] == 1);

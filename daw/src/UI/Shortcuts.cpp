@@ -134,6 +134,12 @@ bool Workspace::rollShortcut(const KeyPress& key, bool focused, bool expanded) {
 }
 
 bool Workspace::keyPressed(const KeyPress& key) {
+    if (sampleLane >= 0) {
+        if (key == KeyPress::escapeKey) {
+            closeKitBrowser();
+        }
+        return true;
+    }
     const auto mods = key.getModifiers();
     const bool cmd = mods.isCommandDown() || mods.isCtrlDown();
     const auto code = key.getKeyCode();

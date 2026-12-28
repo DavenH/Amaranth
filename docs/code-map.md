@@ -29,7 +29,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated scans and instrument/effect probes.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
-- `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps lane map and built-in one-shot drum instrument.
+- `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
@@ -41,7 +41,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
-- `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition and insertion.
+- `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
 - `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, MIDI chase, WAV export, timing and VST3 tests.
 
 ## Stereo Effects

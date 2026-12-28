@@ -120,13 +120,24 @@ bar, **Duplicate** for a linked repeat and **Make Unique** before writing a fill
 - Click a lane name to audition it. Mute and solo apply to that kit piece
   across the track. The Studio kit plays without a plugin. Loading an
   instrument routes the same MIDI pitches to it.
+- Click a Studio kit waveform to open the sample browser for that lane.
+  Preview a file, optionally drag a region in the preview, then press Return
+  in the results or click **Use for**. All patterns on the track use that
+  sound. **Restore default** returns to the built-in voice. Projects reference
+  the original file. A missing sample is marked and its lane stays silent.
 - Click a pad to toggle a hit. Drag across empty pads to paint, or start on
   a hit to erase. Drag up or down for velocity, holding Shift for fine control.
   Drag the velocity stems below the grid for the selected lane.
 - Use Left and Right in Steps to page through longer clips. Up and Down
   adjust the last selected hit by one. Escape cancels a drag.
 - Swing ranges from 50% (straight) to 75%. It moves playback between eighth
-  notes and keeps the stored MIDI positions intact. Linked clips share swing.
+  notes and keeps the stored MIDI positions intact.
+- **Humanize** varies each lane and step independently after swing. Try 5–8 ms.
+  The value sets the standard deviation of a Gaussian timing offset, capped
+  at three standard deviations and constrained to the clip. The same hits play
+  the same way on each loop and render. **Reroll** changes the offsets.
+  Linked clips share both timing controls and the roll. Shift-drag either
+  slider for precision or double-click to reset.
 - Choose **Piano roll** for other pitches, timing and note lengths. Use the
   grid icon in its right toolbar or check **Steps** in the track menu to return.
   Steps shows sixteenth-note onsets for kick, snare, clap, closed and open hats,
@@ -136,6 +147,10 @@ Scripts can send `setSteps` with `trackId` and a boolean `steps`, `setSwing` wit
 `clipId` and an integer `swing`, and `setKitMix` with `trackId` and either or both
 of `kitMute` and `kitSolo`. Each mask uses bit zero for kick through bit seven
 for shaker. Use the regular clip and note commands to edit the pattern.
+Send `setHumanize` with `clipId` and `humanize` (0–30 ms) or `timingSeed`
+(0–2147483647). Send `setKitSample` with `trackId`, zero-based `lane`, an
+absolute `path` and optional `offsetFrames` and `durationFrames`. Use
+`reset: true` in place of the path to restore the factory sound.
 
 ## Audio clips
 

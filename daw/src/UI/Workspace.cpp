@@ -27,6 +27,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     audioEditor.notice = [this](const String& text) { notice(text); };
     addChildComponent(steps);
     steps.send = [this](var command) { send(command); };
+    steps.chooseSample = [this](int row) { chooseKitSample(row); };
     steps.duplicate = [this] { duplicateClip(boundId); };
     addSteps.setTooltip("New Steps track with a one-bar drum pattern");
     addSteps.onClick = [this] { createStepsTrack(); };
@@ -240,6 +241,10 @@ void Workspace::handleAsyncUpdate() {
             }
         }
     }
+    if (sampleLane >= 0 && (sampleTrack != clip.getParent() || !(bool) sampleTrack["steps"]
+            || sampleTrack.getChildWithName("instrument").isValid() || laneOf(clip) >= 0)) {
+        closeKitBrowser();
+    }
     if (browser && browser->isVisible()) {
         browser->updateProject();
     }
@@ -419,15 +424,73 @@ void Workspace::bindRoll(Tree clip) {
     }
 }
 
-void Workspace::toggleSamples() {
+void Workspace::prepareBrowser() {
     if (!browser) {
         browser = std::make_unique<SampleBrowser>(session, recentFile.withFileExtension("samples"));
         browser->setTheme(palette);
         browser->auditionStarted = [this] { startDisplay(); };
-        browser->close = [this] { toggleSamples(); };
-        browser->insert = [this](const File& file, Range<int> range) { audioDrop(file, 0, 0, range); };
+        browser->close = [this] {
+            if (sampleLane >= 0) {
+                closeKitBrowser();
+            } else {
+                toggleSamples();
+            }
+        };
+        browser->insert = [this](const File& file, Range<int> range) {
+            if (sampleLane >= 0) {
+                useKitSample(file, range);
+            } else {
+                audioDrop(file, 0, 0, range);
+            }
+        };
+        browser->resetSample = [this] {
+            if (send(object({ { "type", "setKitSample" }, { "trackId", sampleTrack["id"] },
+                    { "lane", sampleLane }, { "reset", true } })).isObject()) {
+                closeKitBrowser();
+            }
+        };
         addChildComponent(*browser);
     }
+}
+
+void Workspace::chooseKitSample(int row) {
+    prepareBrowser();
+    sampleTrack = boundClip.getParent();
+    sampleLane = row;
+    browser->setTarget(Kit::names[row], sampleTrack.getChildWithProperty("kitLane", row).isValid());
+    resized();
+    browser->toFront(false);
+    browser->enterModalState(browser->isShowing());
+}
+
+void Workspace::closeKitBrowser() {
+    browser->exitModalState(0);
+    browser->setVisible(false);
+    browser->setTarget({}, false);
+    sampleTrack = {};
+    sampleLane = -1;
+    if (steps.isShowing()) {
+        steps.grabKeyboardFocus();
+    }
+    repaint();
+}
+
+void Workspace::useKitSample(const File& file, Range<int> region) {
+    browser->withPreview(file, [this, file, region](AudioAsset::Ptr source) {
+        auto command = object({ { "type", "setKitSample" }, { "trackId", sampleTrack["id"] },
+                { "lane", sampleLane }, { "path", file.getFullPathName() }, { "preparedAudio", var(source.get()) } });
+        if (!region.isEmpty()) {
+            command.getDynamicObject()->setProperty("offsetFrames", region.getStart());
+            command.getDynamicObject()->setProperty("durationFrames", region.getLength());
+        }
+        if (send(command).isObject()) {
+            closeKitBrowser();
+        }
+    });
+}
+
+void Workspace::toggleSamples() {
+    prepareBrowser();
     if (mode == Mode::Roll) {
         mode = Mode::Dock;
     }
@@ -493,8 +556,9 @@ void Workspace::resized() {
     add.setVisible(!timeline.isEmpty());
     samples.setVisible(!timeline.isEmpty());
     if (browser) {
-        browser->setBounds(area);
-        browser->setVisible(browsing);
+        const auto popup = getLocalBounds().withSizeKeepingCentre(jmin(1160, getWidth() - 48), jmin(520, getHeight() - 120));
+        browser->setBounds(sampleLane >= 0 ? popup : area);
+        browser->setVisible(browsing || sampleLane >= 0);
     }
     const bool editingAudio = !browsing && isAudioClip(boundClip);
     rail = area.removeFromRight(browsing || editingAudio ? 0 : 34);
@@ -625,6 +689,14 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.drawText(tracks.empty() ? "Select a MIDI clip to edit its notes" : "Select a clip or double-click an empty lane",
                 hint.withTrimmedTop(28).withHeight(24), Justification::centred);
     }
+    if (sampleLane >= 0) {
+        Graphics::ScopedSaveState save(g);
+        const auto bounds = browser->getBounds();
+        g.excludeClipRegion(bounds);
+        g.fillAll(Colours::black.withAlpha(.48f));
+        g.setColour(palette.strongBorder);
+        g.drawRect(bounds.expanded(1));
+    }
     if (session.busy() || message.isNotEmpty()) {
         auto area = getLocalBounds().withSizeKeepingCentre(jmin(720, getWidth() - 60), 38).withY(header + 6);
         g.setColour(palette.raisedSurface);
@@ -638,7 +710,7 @@ void Workspace::timerCallback() {
     session.audio().refreshLatency();
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));
-        if (isAudioClip(boundClip)) {
+        if (isAudioClip(boundClip) || steps.isVisible()) {
             repaint(detail);
         }
     }

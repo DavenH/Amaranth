@@ -3,15 +3,22 @@
 namespace Daw {
 using namespace juce;
 
-StepEditor::StepEditor(const Theme& theme, const Image& grain) :
+StepEditor::StepEditor(const Theme& theme, const Image& grain, AudioPreview& preview) :
         palette(theme)
-    ,   texture(grain) {
+    ,   texture(grain)
+    ,   waveforms(preview) {
     setOpaque(true);
     setWantsKeyboardFocus(true);
     setName("Steps");
 }
 
 void StepEditor::bind(Tree selectedClip) {
+    const auto track = selectedClip.getParent();
+    const bool builtin = (bool) track["studioKit"] && !track.getChildWithName("instrument").isValid();
+    if (studio != builtin) {
+        studio = builtin;
+        resized();
+    }
     const bool changed = clip != selectedClip;
     if (changed) {
         cursor = -1;
@@ -79,10 +86,10 @@ void StepEditor::resized() {
     header = area.removeFromTop(getHeight() < 340 ? 30 : 36);
     auto tools = header.reduced(8, 3);
     roll = tools.removeFromLeft(80);
-    tools.removeFromLeft(174);
+    tools.removeFromLeft(getWidth() < 1040 ? 108 : 174);
     copy = tools.removeFromLeft(80);
     unique = tools.removeFromLeft(100);
-    const int width = jlimit(56, 110, (tools.getWidth() - 416) / 2);
+    const int width = jlimit(56, 110, (tools.getWidth() - 449) / 2);
     reroll = tools.removeFromRight(46);
     tools.removeFromRight(55);
     variation = tools.removeFromRight(width);
@@ -92,7 +99,7 @@ void StepEditor::resized() {
     next = tools.removeFromRight(28);
     tools.removeFromRight(94);
     previous = tools.removeFromRight(28);
-    area.removeFromLeft(198);
+    area.removeFromLeft(studio ? 274 : 198);
     ruler = area.removeFromTop(getHeight() < 340 ? 18 : 22);
     velocity = area.removeFromBottom(jlimit(46, 125, getHeight() / 5));
     grid = area;
@@ -119,6 +126,10 @@ StepEditor::Area StepEditor::lane(int row) const {
 
 StepEditor::Area StepEditor::pad(int row, int col) const {
     return strip(col).getIntersection(lane(row));
+}
+
+StepEditor::Area StepEditor::waveform(int row) const {
+    return lane(row).withX(142).withWidth(72);
 }
 
 StepEditor::Area StepEditor::mix(int row, bool solo) const {
@@ -197,7 +208,10 @@ void StepEditor::mouseDown(const MouseEvent& e) {
             if (!lane(row).contains(p)) {
                 continue;
             }
-            if (mix(row, false).contains(p) || mix(row, true).contains(p)) {
+            if (studio && waveform(row).contains(p)) {
+                selected = row;
+                chooseSample(row);
+            } else if (mix(row, false).contains(p) || mix(row, true).contains(p)) {
                 const char* key = mix(row, true).contains(p) ? "kitSolo" : "kitMute";
                 send(object({ { "type", "setKitMix" }, { "trackId", track["id"] },
                         { key, (int) track[key] ^ (1 << row) } }));
@@ -307,6 +321,28 @@ void StepEditor::mouseUp(const MouseEvent&) {
         commit();
     }
     repaint();
+}
+
+String StepEditor::getTooltip() {
+    if (slider.contains(hover)) {
+        return "50% is straight. Shift-drag for fine control, double-click to reset.";
+    }
+    if (variation.contains(hover)) {
+        return "Timing spread per hit. Shift-drag for fine control, double-click to reset.";
+    }
+    if (reroll.contains(hover)) {
+        return "New timing offsets for this pattern and its linked copies";
+    }
+    if (studio) {
+        for (int row = 0; row < Kit::size; ++row) {
+            if (waveform(row).contains(hover)) {
+                const auto slot = clip.getParent().getChildWithProperty("kitLane", row);
+                const auto name = slot.getProperty("name", Kit::names[row]).toString();
+                return name + "  •  Choose a sample for this track";
+            }
+        }
+    }
+    return {};
 }
 
 void StepEditor::mouseMove(const MouseEvent& e) {

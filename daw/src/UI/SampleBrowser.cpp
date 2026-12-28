@@ -20,6 +20,9 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
         list->setOutlineThickness(0);
         list->getViewport()->setScrollBarThickness(9);
     }
+    addChildComponent(restore);
+    restore.setWantsKeyboardFocus(false);
+    restore.onClick = [this] { resetSample(); };
     addAndMakeVisible(search);
     search.onTextChange = [this] { filter(); };
     search.onEscapeKey = [this] {
@@ -371,10 +374,18 @@ void SampleBrowser::toggle() {
     }
 }
 
+void SampleBrowser::setTarget(const String& lane, bool custom) {
+    targetLane = lane;
+    restore.setVisible(custom);
+    updateButtons();
+    repaint();
+}
+
 void SampleBrowser::updateButtons() {
     const bool ready = source() != nullptr && !library.searching();
     add.setEnabled(ready);
-    add.setButtonText(region.isEmpty() ? "Insert at playhead" : "Insert selection");
+    add.setButtonText(targetLane.isNotEmpty() ? "Use for " + targetLane
+            : region.isEmpty() ? String("Insert at playhead") : String("Insert selection"));
     listen.setEnabled(ready);
     rescan.setEnabled(library.root() != File());
     star.setEnabled(selected != File());
@@ -415,7 +426,7 @@ void SampleBrowser::returnKeyPressed(int row) {
 }
 
 var SampleBrowser::getDragSourceDescription(const SparseSet<int>& rows) {
-    if (library.searching() || rows.size() != 1 || !isPositiveAndBelow(rows[0], getNumRows())) {
+    if (targetLane.isNotEmpty() || library.searching() || rows.size() != 1 || !isPositiveAndBelow(rows[0], getNumRows())) {
         return {};
     }
     stop();

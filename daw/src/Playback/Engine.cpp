@@ -191,7 +191,9 @@ void Engine::connect(Tree root) {
         const auto slot = track.getChildWithName("instrument");
         auto instrument = slots[slot["id"]];
         if (!slot.isValid() && (bool) track["studioKit"]) {
-            instrument = graph.addNode(std::make_unique<StudioKit>(), {}, Update::none);
+            auto kit = std::make_unique<StudioKit>(clock);
+            kits[track["id"]] = kit.get();
+            instrument = graph.addNode(std::move(kit), {}, Update::none);
         }
         if (!instrument) {
             continue;
@@ -287,7 +289,7 @@ void Engine::monitor(const String& track, int controller, int value, int second,
 void Engine::refresh(Tree root, const ProjectChanges* changes) {
     const double tempo = root["tempo"];
     const bool solo = root.getChildWithProperty("solo", true).isValid();
-    auto update = [&](Tree track, bool reschedule, bool controllersOnly) {
+    auto update = [&](Tree track, bool reschedule, bool controllersOnly, bool samples = false) {
         const String id = track["id"];
         if (levels.count(id)) {
             levels.at(id)->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
@@ -296,6 +298,9 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
             if (slot.hasType("effect") && slots.count(slot["id"]) && slots.at(slot["id"])) {
                 slots.at(slot["id"])->setBypassed(slot["bypass"]);
             }
+        }
+        if (samples && kits.count(id) && !kits.at(id)->updateSamples(track, rate, lock, errors)) {
+            errors.addIfNotAlreadyThere(AudioAsset::memoryError);
         }
         if (reschedule && audioSources.count(id)) {
             if (!audioSources.at(id)->schedule(track, tempo, rate, lock)) {
@@ -311,12 +316,12 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
     };
     if (!changes || changes->tempo) {
         for (auto track : root) {
-            update(track, true, false);
+            update(track, true, false, true);
         }
     } else {
         for (const auto& [id, track] : changes->tracks) {
-            update(track.node, track.sequence, track.controllersOnly);
-            if ((track.sequence || track.mix) && levels.count(id)) {
+            update(track.node, track.sequence, track.controllersOnly, track.samples);
+            if ((track.sequence || track.mix || track.samples) && levels.count(id)) {
                 levels.at(id)->revision.advance();
             }
         }

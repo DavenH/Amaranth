@@ -184,7 +184,13 @@ private:
     int rowAt(int y) const;
     bool snapshot(const juce::File& path);
 
+    void prepareBrowser();
     void toggleSamples();
+    void chooseKitSample(int row);
+    void closeKitBrowser();
+    void useKitSample(const juce::File& file, juce::Range<int> region);
+    Tree sampleTrack;
+    int sampleLane = -1;
     void audioDrop(const juce::File& file, int x, int y, juce::Range<int> range = {});
     Area sampleTarget;
     AudioPreview waveforms;
@@ -295,7 +301,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     const juce::Image texture { makeTexture() };
     bool boundSteps = false;
-    StepEditor steps { palette, texture };
+    StepEditor steps { palette, texture, waveforms };
     IconButton stepMode { Icon::Steps };
     juce::TextButton addSteps { "+ Steps" };
     IconButton xy { Icon::XY };

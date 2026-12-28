@@ -5,14 +5,18 @@
 
 namespace Daw {
 
+class AudioPreview;
+
 class StepEditor final :
         public juce::Component
+    ,   public juce::TooltipClient
     ,   private juce::Timer {
 public:
-    StepEditor(const Theme& theme, const juce::Image& grain);
+    StepEditor(const Theme& theme, const juce::Image& grain, AudioPreview& preview);
 
     void bind(Tree selected);
     void setPosition(double beat, bool playing);
+    juce::String getTooltip() override;
     void resized() override;
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -25,6 +29,7 @@ public:
 
     std::function<void(juce::var)> send;
     std::function<void()> duplicate;
+    std::function<void(int)> chooseSample;
 
 private:
     using Area = juce::Rectangle<int>;
@@ -43,6 +48,7 @@ private:
     Area strip(int col) const;
     Area lane(int row) const;
     Area pad(int row, int col) const;
+    Area waveform(int row) const;
     Area mix(int row, bool solo) const;
     bool available(int col) const;
     void paintHeader(juce::Graphics&);
@@ -51,7 +57,9 @@ private:
 
     const Theme& palette;
     const juce::Image& texture;
+    AudioPreview& waveforms;
     Tree clip;
+    bool studio = false;
     juce::var source;
     juce::String previewTrack;
     double offset = 0.;

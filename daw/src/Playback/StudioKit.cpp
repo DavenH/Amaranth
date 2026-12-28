@@ -3,10 +3,13 @@
 namespace Daw {
 using namespace juce;
 
-StudioKit::StudioKit() :
-        InternalNode(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {}
+StudioKit::StudioKit(const Timeline& timeline) :
+        InternalNode(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true))
+    ,   clock(timeline) {}
 
-void StudioKit::prepareToPlay(double rate, int) {
+static StudioKit::Sounds generateKit() {
+    constexpr double rate = 48000.;
+    StudioKit::Sounds result;
     struct Sound {
         double seconds, frequency, bend, tone, noise, brightness;
     };
@@ -23,11 +26,9 @@ void StudioKit::prepareToPlay(double rate, int) {
     Random random(0x5484);
     for (int lane = 0; lane < Kit::size; ++lane) {
         const auto& sound = sounds[lane];
-        auto& voice = voices[lane];
         const int count = roundToInt(rate * sound.seconds);
-        voice.sample.setSize(1, count);
-        voice.position = count;
-        auto* data = voice.sample.getWritePointer(0);
+        result[lane] = AudioAsset::generated(count, rate);
+        auto* data = result[lane]->samples->getWritePointer(0);
         const auto decay = std::exp(-8. / count);
         const auto sweep = std::exp(-60. / rate);
         double phase = 0., amplitude = 1., bend = sound.bend, previous = 0.;
@@ -51,15 +52,51 @@ void StudioKit::prepareToPlay(double rate, int) {
             bend *= sweep;
         }
     }
+    return result;
+}
+
+const StudioKit::Sounds& StudioKit::defaults() {
+    static const auto sounds = generateKit();
+    return sounds;
+}
+
+bool StudioKit::updateSamples(Tree track, double rate, SpinLock& lock, StringArray& errors) {
+    std::array<Voice, Kit::size> prepared;
+    for (int lane = 0; lane < Kit::size; ++lane) {
+        const auto slot = track.getChildWithProperty("kitLane", lane);
+        const auto asset = slot.isValid() ? AudioAsset::from(slot) : defaults()[lane];
+        if (!asset) {
+            errors.addIfNotAlreadyThere("Missing or changed sample " + slot["audioPath"].toString());
+            continue;
+        }
+        auto& voice = prepared[lane];
+        voice.sample = asset->atRate(rate);
+        if (!voice.sample) {
+            return false;
+        }
+        const double ratio = rate / asset->rate;
+        const int offset = slot["offsetFrames"];
+        const int count = slot.getProperty("durationFrames", asset->samples->getNumSamples());
+        voice.start = jmin(voice.sample->getNumSamples() - 1, roundToInt(offset * ratio));
+        voice.end = jlimit(voice.start + 1, voice.sample->getNumSamples(), roundToInt((offset + count) * ratio));
+        voice.position = voice.end;
+    }
+    const SpinLock::ScopedLockType guard(lock);
+    for (int lane = 0; lane < Kit::size; ++lane) {
+        auto& old = voices[lane];
+        auto& next = prepared[lane];
+        if (old.sample != next.sample || old.start != next.start || old.end != next.end) {
+            std::swap(old, next);
+        }
+    }
+    return true;
 }
 
 void StudioKit::mix(AudioBuffer<float>& buffer, int start, int length) {
     for (auto& voice : voices) {
-        const int count = jmin(length, voice.sample.getNumSamples() - voice.position);
+        const int count = jmin(length, voice.end - voice.position);
         if (count > 0) {
-            for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
-                buffer.addFrom(channel, start, voice.sample, 0, voice.position, count, voice.gain);
-            }
+            mixSamples(buffer, start, *voice.sample, voice.position, count, voice.gain);
             voice.position += count;
         }
     }
@@ -67,6 +104,11 @@ void StudioKit::mix(AudioBuffer<float>& buffer, int start, int length) {
 
 void StudioKit::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
     buffer.clear();
+    if (clock.reset) {
+        for (auto& voice : voices) {
+            voice.position = voice.end;
+        }
+    }
     int start = 0;
     for (const auto event : midi) {
         const auto message = event.getMessage();
@@ -87,7 +129,7 @@ void StudioKit::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
             if (lane == 3) {
                 voices[4].gain = 0.f;
             }
-            voices[lane].position = 0;
+            voices[lane].position = voices[lane].start;
             voices[lane].gain = message.getFloatVelocity();
         }
     }

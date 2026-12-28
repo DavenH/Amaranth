@@ -345,7 +345,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     }
     if (op == "createAudioClip") {
         auto track = find(root, cmd["trackId"]);
-        if (track.getChildWithName("instrument").isValid()
+        if (track.getChildWithName("instrument").isValid() || (bool) track["studioKit"]
                 || (!(bool) track["audio"] && track.getChildWithName("clip").isValid())) {
             return Result::fail("Choose an empty or audio track");
         }
@@ -361,6 +361,9 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     auto track = find(root, cmd["trackId"]);
     if (!track.isValid()) {
         return Result::fail("Unknown command or track");
+    }
+    if (op == "setKitSample") {
+        return assignSample(track, cmd, undo);
     }
     if (op == "setSteps" || op == "setKitMix") {
         if (!track.hasType("track") || (bool) track["audio"]) {
