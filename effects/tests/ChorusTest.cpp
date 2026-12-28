@@ -1,3 +1,4 @@
+#include "../ChorusEngine.h"
 #include "../Processor.h"
 
 using namespace juce;
@@ -44,6 +45,69 @@ static bool checkWidth(Effects::Processor& effect, double rate, float feedback) 
     a.addFrom(0, 0, a, 1, 0, count);
     a.addFrom(0, 0, input, 0, 0, count, -2);
     return a.getRMSLevel(0, 0, count) > 0.01f;
+}
+
+static bool checkPartitions(Effects::Processor& effect, double rate) {
+    effect.setCurrentProgram(0);
+    for (auto id : { "rate", "depth", "detune", "voices", "feedback", "level" }) {
+        effect.state.getParameter(id)->setValueNotifyingHost(1);
+    }
+    constexpr int sizes[] { 1, 31, 511, 7, 2049, 8192, 17, 32, 65 };
+    const int frames = (int) (2 * rate);
+    AudioBuffer<float> fixed(2, frames);
+    Random random(707);
+    for (int i = 0; i < frames; ++i) {
+        fixed.setSample(0, i, random.nextFloat() - 0.5f);
+        fixed.setSample(1, i, random.nextFloat() - 0.5f);
+    }
+    auto irregular = fixed;
+    render(effect, fixed, 64, rate);
+    effect.setRateAndBufferSizeDetails(rate, 8192);
+    effect.prepareToPlay(rate, 8192);
+    MidiBuffer midi;
+    int index = 0;
+    for (int pos = 0; pos < frames;) {
+        const int count = jmin(sizes[index++ % std::size(sizes)], frames - pos);
+        AudioBuffer<float> block(irregular.getArrayOfWritePointers(), 2, pos, count);
+        effect.processBlock(block, midi);
+        pos += count;
+    }
+    effect.releaseResources();
+    for (int ch = 0; ch < 2; ++ch) {
+        if (!std::equal(fixed.getReadPointer(ch), fixed.getReadPointer(ch) + frames,
+                irregular.getReadPointer(ch))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Check the motion itself, independent of feedback and the wet/dry mix.
+static bool checkDetune() {
+    Effects::ChorusEngine engine;
+    for (int i = 0; i < Effects::ChorusEngine::maxTaps; i += 4) {
+        for (int ch : { 0, 1 }) {
+            float peak = 0;
+            const int voice = i + ch;
+            const float centreSum = engine.delayMs(voice, 0, 0, 0, 0) + engine.delayMs(voice + 2, 0, 0, 0, 0);
+            float last = engine.delayMs(voice, 0, 0, 0, 8);
+            for (int n = 1; n <= 4000; ++n) {
+                const double t = n * 0.001;
+                const float lag = engine.delayMs(voice, 0, 0, t, 8);
+                const float other = engine.delayMs(voice + 2, 0, 0, t, 8);
+                if (std::abs(lag + other - centreSum) > 1.e-5f
+                        || jmin(lag, other) <= 4.f || jmax(lag, other) >= 28.f) {
+                    return false;
+                }
+                peak = jmax(peak, std::abs(lag - last));
+                last = lag;
+            }
+            if (std::abs(1200 * std::log2(1 + peak) - 8 * (i / 4 + 1)) > 0.3) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 // A fixed tap repeats the same 1 kHz waveform one second later.
@@ -220,12 +284,18 @@ int main(int argc, char** argv) {
     std::unique_ptr<AudioProcessor> owner(createPluginFilter());
     auto& effect = static_cast<Effects::Processor&>(*owner);
     for (double rate : { 44100., 48000., 96000. }) {
+        if (!checkPartitions(effect, rate)) {
+            return 9;
+        }
         if (!checkFeedback(effect, rate)) {
             return 6;
         }
         if (!checkWidth(effect, rate, 0) || !checkWidth(effect, rate, 1)) {
             return 1;
         }
+    }
+    if (!checkDetune()) {
+        return 10;
     }
     if (!checkMotion(effect)) {
         return 5;

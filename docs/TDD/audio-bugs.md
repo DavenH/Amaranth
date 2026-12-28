@@ -1540,7 +1540,8 @@ of the revised project. The reported full dropout remains unconfirmed.
   column 18, row 254, key 60). Both sample rates rendered finite audio.
   The four Chorus-only renders from an audio track had no assertion.
   The six-voice Dense Ensemble chain reproduced it at column 274, row 254,
-  key 60. The same two sample rates still rendered finite audio.
+  key 60, and again with pitch spread at column 2, row 300, key 60.
+  Both sample rates still rendered finite audio.
 
 - The existing Cycle visual NaN assertion also occurred in a debug Strata run
   of `python3 scripts/check_effects.py --chain`. VisualDsp.cpp:75 reported

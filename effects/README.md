@@ -55,6 +55,13 @@ The centre delays stay between 9.5 and 24.5 ms. Each voice reads from
 continuous history. Shortening the delay raises its pitch until the motion
 reverses. Lengthening the delay lowers its pitch and restores that history.
 
+Detune step sets the extra pitch separation in cents. At a step of 6 ct,
+the first pair on each side adds about ±6 cents, the second ±12, the
+third ±18 and the fourth ±24. Each pair glides through a reversal before
+it runs out of delay. Rate and Drift still contribute their own pitch
+movement. A zero step restores the original motion. Slow Ensemble and
+Dense Ensemble use 6 ct. Velvet Swell uses 8 ct.
+
 Feedback sends each voice through two moving delays on the opposite
 channel. Loop high cut softens the highs each time around. Start with Slow
 Ensemble and switch to Dense Ensemble to hear 58% feedback at the same

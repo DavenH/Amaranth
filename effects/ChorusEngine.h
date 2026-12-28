@@ -5,7 +5,7 @@
 namespace Effects {
 
 struct ChorusSettings {
-    float rate, depth, level, cutoff, protect, body, feedback, damping;
+    float rate, depth, detune, cutoff, protect, body, level, feedback, damping;
     int groups;
 };
 
@@ -17,7 +17,7 @@ public:
 
     // Milliseconds of delay. Share the trajectories with the editor, which
     // previews a fixed time interval from the same initial phases.
-    float delayMs(int voice, double cycles, float depth) const {
+    float delayMs(int voice, double cycles, float depth, double seconds, float detune) const {
         struct Motion {
             float centre;
             double speed;
@@ -35,7 +35,8 @@ public:
         const double phase = cycles * path.speed + path.phase;
         const double offset = paths[voice ^ 3].phase;
         const float motion = 0.78f * wave(phase) + 0.22f * wave(phase * 1.739 + offset);
-        return path.centre + depth * motion;
+        const float lag = path.centre + depth * motion;
+        return detune == 0 ? lag : lag + detune * pairOffset(voice, seconds);
     }
 
     void prepare(double rate, int frames) {
@@ -58,6 +59,7 @@ public:
         body.reset(rate, 0.02);
         protect.reset(rate, 0.02);
         depth.reset(rate, 0.3);
+        detune.reset(rate, 0.3);
         cutoff.reset(rate, 0.04);
         damping.reset(rate, 0.04);
         feedback.reset(rate, 0.02);
@@ -75,6 +77,7 @@ public:
         fast.reset();
         slow.reset();
         cycles = 0;
+        elapsed = 0;
         remaining = 0;
         initial = true;
     }
@@ -97,11 +100,12 @@ public:
             body.setCurrentAndTargetValue(settings.body);
             protect.setCurrentAndTargetValue(settings.protect);
             depth.setCurrentAndTargetValue(settings.depth);
+            detune.setCurrentAndTargetValue(settings.detune);
             cutoff.setCurrentAndTargetValue(settings.cutoff);
             feedback.setCurrentAndTargetValue(settings.feedback);
             damping.setCurrentAndTargetValue(settings.damping);
             for (int i = 0; i < maxTaps; ++i) {
-                delay[i] = samplesPerMs * delayMs(i, 0, settings.depth);
+                delay[i] = samplesPerMs * delayMs(i, 0, settings.depth, 0, settings.detune);
             }
             initial = false;
         }
@@ -109,6 +113,7 @@ public:
         body.setTargetValue(settings.body);
         protect.setTargetValue(settings.protect);
         depth.setTargetValue(settings.depth);
+        detune.setTargetValue(settings.detune);
         cutoff.setTargetValue(settings.cutoff);
         feedback.setTargetValue(settings.feedback);
         damping.setTargetValue(settings.damping);
@@ -155,10 +160,34 @@ private:
         return sine.processSample((float) (phase - (juce::int64) phase));
     }
 
+    // A delay slope of ln(2)/1200 changes the read speed by about one
+    // cent. At 32 cents this linear approximation is within 0.3 cent.
+    // Opposing ramps keep the mean delay of each pair fixed. Faster turns
+    // on the outer pairs cap the added displacement at 3.11 ms.
+    static float pairOffset(int voice, double seconds) {
+        static constexpr double hz[maxGroups][2] {
+            { 0.34, 0.37 }, { 0.67, 0.73 }, { 1.02, 1.13 }, { 1.41, 1.51 }
+        };
+        const int group = voice / tapsPerGroup;
+        const double frequency = hz[group][voice % 2];
+        const double phase = seconds * frequency + 0.19 * group + 0.33 * (voice % 2);
+        const float t = (float) (phase - (juce::int64) phase);
+        // Unit slope through 80% of the cycle, with quadratic turns.
+        const float ramp = 0.25f - std::abs(t - 0.5f);
+        const float edge = juce::jmax(0.f, std::abs(ramp) - 0.2f);
+        const float rounded = ramp - std::copysign(10.f * edge * edge, ramp);
+        const float sign = voice % tapsPerGroup < 2 ? 1.f : -1.f;
+        constexpr float msPerSecondPerCent = 0.57762265f;
+        return sign * (group + 1) * msPerSecondPerCent * rounded / (float) frequency;
+    }
+
     void advance(float rate) {
         constexpr int interval = 32;
         remaining = interval;
         cycles += rate * interval / (1000.0 * samplesPerMs);
+        elapsed += interval;
+        const double seconds = elapsed / (1000.0 * samplesPerMs);
+        const float width = detune.skip(interval);
         const float amount = depth.skip(interval);
         const float hz = juce::jmin(cutoff.skip(interval), 450 * samplesPerMs);
         if (hz != highpass.getCutoffFrequency()) {
@@ -169,7 +198,7 @@ private:
             lowpass.setCutoffFrequency(highHz);
         }
         for (int i = 0; i < maxTaps; ++i) {
-            step[i] = (samplesPerMs * delayMs(i, cycles, amount) - delay[i]) / interval;
+            step[i] = (samplesPerMs * delayMs(i, cycles, amount, seconds, width) - delay[i]) / interval;
         }
     }
 
@@ -195,7 +224,7 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> line;
     juce::dsp::FirstOrderTPTFilter<float> highpass, lowpass;
     juce::dsp::BallisticsFilter<float> fast, slow;
-    juce::SmoothedValue<float> level, body, protect, depth, cutoff;
+    juce::SmoothedValue<float> level, body, protect, depth, cutoff, detune;
     juce::SmoothedValue<float> feedback, damping;
     std::array<juce::SmoothedValue<float>, maxGroups> groupGain;
     int groups {};
@@ -203,6 +232,7 @@ private:
     float delay[maxTaps] {};
     float step[maxTaps] {};
     double cycles {};
+    juce::int64 elapsed {};
     float samplesPerMs {};
     int remaining {};
     bool initial = true;

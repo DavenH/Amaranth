@@ -350,8 +350,8 @@ after the loop so neither control changes its decay. Check decay at the
 maximum setting, repeatable reset, arbitrary host blocks and the mono
 sum. Compare identical inputs and modulation settings in Strata.
 
-At 75% feedback the 28.5 ms maximum delay takes about 40 passes to
-attenuate by 100 dB at a constant read rate. Allow 1.3 s of host tail.
+At 75% feedback the loop takes about 40 passes to attenuate by 100 dB
+at a constant read rate. Allow 1.4 s of host tail for delays up to 31.61 ms.
 The impulse check covers 44.1, 48 and 96 kHz. On the 48 kHz Strata
 pluck and sustain comparison, the four 0% renders matched their earlier
 WAVs byte for byte. Pure Width at maximum feedback folded to within
@@ -379,3 +379,38 @@ with the same audio and feedback history as an existing one. On an M3 Pro
 in Release, three runs of ChorusBenchmark at 256 frames and 48 kHz gave
 active medians of 23.9–24.3 µs and p95 of 89–91 µs. The earlier four-tap
 implementation measured 7.7 µs median. Wall-clock maxima varied widely.
+
+### Width by pitch
+
+Count alone adds voices with similar excursions. Add a detune step in
+cents to separate successive pairs. Keep ordinary drift and the stereo
+mix independent. Pair opposite delay slopes on each side so the new
+motion has no common pitch sweep. Round the reversals and bound the
+delay within the existing line. Cycle's UnisonCore controls oscillator
+phase directly. An insert has audio history instead, so use the existing
+moving taps. Keep a continuous sample clock across callbacks, verify
+equivalent output under ragged partitions, and listen at matched levels.
+
+The detune term uses opposing ramps with quadratic reversals. Their slopes
+scale by pair number. The step uses the small-shift approximation of
+ln(2)/1200 per cent, within 0.3 cent at 32 cents. Faster reversals limit
+the outer displacements. The 9.5–24.5 ms centres, ±4 ms drift and at most
+3.11 ms additional travel fit the 32 ms line. At every 32nd sample the
+processor computes the next lag and interpolates toward it. Both that
+countdown and the delay history continue across host calls.
+
+For the 48 kHz five-second listening test, sample the trajectory every
+32 frames with Rate 0.19 Hz and Drift 3.8 ms. Convert delay change to
+cents using 1200 log₂(1 − Δdelay/Δtime), in matching units. The range
+describes individual first-pass voices before the feedback mix.
+
+| Voices per side | Original (ct) | 8 ct step (ct) |
+| ---: | ---: | ---: |
+| 4 | −12.0 to +10.9 | −28.1 to +26.7 |
+| 6 | −12.0 to +12.7 | −35.3 to +35.4 |
+| 8 | −12.0 to +12.7 | −43.5 to +43.0 |
+
+The zero-step Strata renders matched the earlier files byte for byte.
+At 44.1, 48 and 96 kHz, the processor produced identical samples for
+fixed 64-frame blocks and a repeating sequence of 1, 31, 511, 7, 2049,
+8192, 17, 32 and 65 frames with maximum modulation and feedback.
