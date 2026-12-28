@@ -77,6 +77,8 @@ public:
     float 	getRed() override 	 { return redSlider.getValue();  }
     float 	getBlue() override 	 { return blueSlider.getValue(); }
 
+    void bindBlue(juce::AudioProcessorParameter& target) { blueParameter = &target; }
+    double savedBlue() const;
     Slider* getPanSlider() 		{ return &panSlider;  }
     Slider* getMorphSlider()	{ return &blueSlider; }
     Slider* getKeySlider() 		{ return &redSlider;  }
@@ -102,6 +104,7 @@ private:
     HSlider 	panSlider;
     MorphSlider yllwSlider;
     MorphSlider redSlider;
+    juce::AudioProcessorParameter* blueParameter {};
     MorphSlider blueSlider;
 
     // dim buttons

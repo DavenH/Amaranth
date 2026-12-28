@@ -52,6 +52,9 @@ run still finds silence in chained Wave Unison, Time Pan and the mixed voice
 terminal through Global Input. All three create WaveSource, whose DSP
 configuration uses the empty default mesh. The scratch comparison above
 still logs two assertions at GraphAudioExecutor.cpp:1236 when run alone.
+The 2026-12-28 host automation check reproduced the chained Wave Unison
+silence at TestGraphAudioExecutor.cpp:383. The held-note Ooh Aah test passed
+with both active unison and delay automation.
 
 ### Prepared IR FFT locks
 

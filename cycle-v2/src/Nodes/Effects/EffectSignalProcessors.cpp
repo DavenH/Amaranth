@@ -388,6 +388,11 @@ void ReverbSignalProcessor::mixPendingBuffers(size_t frameCount) {
         return;
     }
 
+    const auto* mixTargets = configuration->liveMix.get();
+    const float width = mixTargets ? mixTargets->width : configuration->width;
+    if (mixTargets) {
+        wetLevel = mixTargets->wetLevel;
+    }
     if (activeChannelCount == 1 || pendingWet[1].empty()) {
         Buffer<float> mix(mixBuffers[0].data(), (int) frameCount);
         CycleDsp::mixReverbMono(
@@ -407,14 +412,14 @@ void ReverbSignalProcessor::mixPendingBuffers(size_t frameCount) {
             pendingWet[1],
             leftMix,
             wetLevel,
-            configuration->width);
+            width);
     CycleDsp::mixReverbChannel(
             { dryBuffers[1].data(), (int) frameCount },
             pendingWet[1],
             pendingWet[0],
             rightMix,
             wetLevel,
-            configuration->width);
+            width);
     leftMix.copyTo(pendingWet[0]);
     rightMix.copyTo(pendingWet[1]);
 }

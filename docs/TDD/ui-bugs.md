@@ -39,6 +39,8 @@ TestInteractionComplexityParity.cpp (451), while connecting modulation bundles.
 These cases do not start MIDI transport and their graph/port production paths
 are unchanged by the timestamp fix. Evidence: .context/initial-mod-tests.log.
 Focused transport, pattern scheduling, seek and MIDI-control checks pass.
+The 2026-12-28 host automation run reproduced the three canvas failures and
+the interaction complexity failure. All three host automation cases passed.
 
 ## P3: Broader editor tests fail in existing Trimesh Guide/vertex fixtures
 
@@ -1587,6 +1589,11 @@ samples back from both mix WAVs and low.wav found no non-finite values.
 The 2026-12-24 device-rate regression run logged column 0, row 24 once
 in the debug host fixture. Both mix renders and the low note passed.
 
+The 2026-12-28 Strata parameter grid probe of unmodified Cycle VST3
+logged VisualDsp.cpp:75 during preset load, postEnvCols column 0, row 148,
+MIDI key 60. The probe returned a peak of 0.15758. The separate two-instance
+host test passed its non-finite checks at both rates.
+
 ### DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at
@@ -1654,3 +1661,14 @@ message callback. Both runs crashed on the main thread in MacVclCocoa_x64
 during autorelease pool cleanup. The AU exposed no parameters. Three runs
 with 650 ms between creation and replacement exited normally. Keep native
 view changes on separate UI events in automated lifecycle checks.
+
+### VST3 automation probes, 2026-12-28
+
+The Cycle 1 Strata probe reproduced the existing VisualDsp.cpp:75
+spectrogram assertion during preset load. Render reports remained finite.
+The first Cycle 2 VST3 probe hit JUCE AudioProcessor bus assertions with
+the old effect layouts. Declaring a stereo instrument with no inputs cleared
+them. The native editor also hit juce_String.cpp:327 with a non-ASCII
+literal. The load button now uses ASCII and graph text is read as UTF-8.
+The graph test fixture initially logged juce_Timer.cpp:376 and shutdown
+assertions. It now initializes JUCE before creating a processor.

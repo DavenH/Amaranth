@@ -167,3 +167,24 @@ TEST_CASE("CycleDelay retains pending taps during live level changes", "[CycleDe
     REQUIRE(next[1] == Catch::Approx(0.3f));
     REQUIRE(next[4] == Catch::Approx(0.15f));
 }
+
+TEST_CASE("CycleDelay reconfiguration keeps echoes through mixer edits", "[CycleDelay]") {
+    CycleDelay delay;
+    auto controls = testConfiguration();
+    delay.configure(controls);
+    float impulse[] { 1.f, 0.f };
+    delay.process({ impulse, 2 });
+
+    controls.wet = 0.4f;
+    delay.configure(controls);
+    float first[3] {};
+    delay.process({ first, 3 });
+    REQUIRE(first[1] == Catch::Approx(0.4f));
+
+    controls.feedback = 0.75f;
+    controls.spin = 0.5f;
+    delay.configure(controls);
+    float tail[3] {};
+    delay.process({ tail, 3 });
+    REQUIRE(tail[1] == Catch::Approx(0.3f));
+}

@@ -23,6 +23,9 @@ void DelaySignalProcessor::configure(
     configuration.wet = jlimit(0.f, 1.f, prepared.wet);
     configuration.spinIterations = CycleDsp::delaySpinIterations(prepared.spinIterations);
 
+    liveMix = prepared.liveMix;
+    seconds = configuration.delaySeconds;
+    mix = { configuration.feedback, configuration.spin, configuration.wet };
     configuration.channel = CycleDsp::DelayChannel::Left;
     blockDelays[0].configure(configuration);
     traversalDelays[0].configure(configuration);
@@ -33,6 +36,13 @@ void DelaySignalProcessor::configure(
 
 void DelaySignalProcessor::beginBlock(size_t) {
     processingTraversal = false;
+    if (liveMix && (mix.wet != liveMix->wet || mix.feedback != liveMix->feedback
+            || mix.spin != liveMix->spin)) {
+        mix = *liveMix;
+        for (auto& delay : blockDelays) {
+            delay.updateTaps(seconds, jlimit(0.f, 0.98f, mix.feedback), mix.spin, mix.wet);
+        }
+    }
 }
 
 void DelaySignalProcessor::beginTraversalGrid(size_t, size_t rows) {

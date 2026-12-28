@@ -123,6 +123,9 @@ void UnisonUI::modeChanged(bool updateAudio, bool graphicUpdate) {
     bool trueIfGroupMode = id == Group;
 
     unison->setGroupMode(trueIfGroupMode);
+  #if PLUGIN_MODE
+    paramGroup->setHostControlActive(Unison::Phase, trueIfGroupMode);
+  #endif
 
     addRemover.setVisible(falseIfGroupMode);
     voiceSelector.setVisible(falseIfGroupMode);

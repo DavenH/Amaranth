@@ -26,6 +26,7 @@
 #include "../../Widgets/MorphSlider.h"
 #include "../../Widgets/MidiKeyboard.h"
 #include "../../../App/CycleTour.h"
+#include "../../../Audio/SynthAudioSource.h"
 #include "../../VisualDsp.h"
 
 namespace {
@@ -294,8 +295,9 @@ void MorphPanel::updateModPosition(int dim, float value) {
         getObj(PlaybackPanel).setProgress(value, false);
     }
 
-    if (dim == Vertex::Blue) {
-        getObj(ModMatrixPanel).route(value, ModMatrixPanel::MidiController + 1);
+    if (dim == Vertex::Blue && !blueParameter) {
+        const ScopedLock lock(getObj(SynthAudioSource).getLock());
+        getObj(ModMatrixPanel).route(value, ModMatrixPanel::ModWheel);
     }
 }
 
@@ -561,7 +563,7 @@ void MorphPanel::writeXML(XmlElement* element) const {
 
     morphElem->setAttribute("time", yllwSlider.getValue());
     morphElem->setAttribute("red", redSlider.getValue());
-    morphElem->setAttribute("blue", blueSlider.getValue());
+    morphElem->setAttribute("blue", savedBlue());
     morphElem->setAttribute("pan", panSlider.getValue());
 
     morphElem->setAttribute("timeViewDepth", viewDepth[Vertex::Time]);
@@ -583,12 +585,16 @@ void MorphPanel::writeXML(XmlElement* element) const {
     element->addChildElement(morphElem);
 }
 
+double MorphPanel::savedBlue() const {
+    return blueParameter ? blueParameter->getValue() : blueSlider.getValue();
+}
+
 var MorphPanel::writeJSON() const {
     auto json = PresetJson::object();
     auto links = PresetJson::object();
     auto ranges = PresetJson::object();
 
-    json->setProperty("position", writeDimensionState(yllwSlider.getValue(), redSlider.getValue(), blueSlider.getValue()));
+    json->setProperty("position", writeDimensionState(yllwSlider.getValue(), redSlider.getValue(), savedBlue()));
     json->setProperty("pan", panSlider.getValue());
     json->setProperty("viewDepth", writeDimensionState(viewDepth[Vertex::Time], viewDepth[Vertex::Red], viewDepth[Vertex::Blue]));
     json->setProperty("insertDepth", writeDimensionState(insertDepth[Vertex::Time], insertDepth[Vertex::Red], insertDepth[Vertex::Blue]));

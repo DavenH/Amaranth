@@ -26,6 +26,11 @@ public:
             bool pitchIndependentControlToUse = false,
             int minimumFixedFrameSizeToUse = 0);
     void reset();
+    void setVoiceLayout(const CycleDsp::UnisonVoiceLayout& next) {
+        if (layout.order == next.order) {
+            layout = next;
+        }
+    }
     bool process(
             const PreparedOscillatorProcessContext& context,
             SpectralOscillatorFrameRenderer& renderer);

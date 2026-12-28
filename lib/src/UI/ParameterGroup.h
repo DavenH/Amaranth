@@ -48,6 +48,9 @@ public:
     [[nodiscard]] int getNumParams() const { return knobs.size(); }
     void addKnobsTo(Component* component);
     void listenToKnobs();
+    void bindHostParameter(int index, juce::AudioProcessorParameter& parameter);
+    void displayHostValue(int index, float value);
+    void setHostControlActive(int index, bool active) { hostActive[index] = active; }
     [[nodiscard]] double getKnobValue(int knobIdx) const;
     void setKnobValue(int knobIndex, double knobValue, bool doGlobalUIUpdate, bool isAutomation = false);
 
@@ -105,6 +108,9 @@ protected:
     };
 
 private:
+    juce::AudioProcessorParameter* hostParameters[20] {};
+    bool hostActive[20] {};
+    double savedValue(int index) const;
     double sliderStartingValue;
     Worker* worker;
     KnobUpdater knobUIUpdater;

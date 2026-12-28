@@ -68,7 +68,7 @@ public:
     int getCompositeAlgo() const					{ return cycleCompositeAlgo; 					}
     int getResamplingAlgo()	const 					{ return resamplingAlgo;						}
     float getLastRatio() const 						{ return noteState.lastPow2Ratio;				}
-    virtual void updateValue(int outputId, int dim, float value);
+    virtual void updateValue(const MeshLibrary::GroupLayerPair& layer, int dim, float value);
 
     // Buffer<float> getScratchBuffer(int layerIndex);
 
