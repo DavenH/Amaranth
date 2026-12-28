@@ -209,7 +209,9 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult&
             || (!automation && (op == "editCCPoints" || op == "setCCLane" || cmd.hasProperty("cc")))) {
         return Result::fail("Target the clip in the corresponding note or automation lane");
     }
-    if (op == "makeClipUnique") {
+    if (op == "setSwing" && !automation) {
+        replaceLane(clip, "swing", cmd["swing"], undo);
+    } else if (op == "makeClipUnique") {
         if (!clip.hasProperty("patternId")) {
             return Result::fail("Clip is already unique");
         }
@@ -351,6 +353,28 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     if (!track.isValid()) {
         return Result::fail("Unknown command or track");
     }
+    if (op == "setSteps" || op == "setKitMix") {
+        if (!track.hasType("track") || (bool) track["audio"]) {
+            return Result::fail("Choose a MIDI track");
+        }
+        if (op == "setSteps") {
+            if (!cmd["steps"].isBool()) {
+                return Result::fail("Expected steps flag");
+            }
+            track.setProperty("steps", cmd["steps"], &undo);
+            if ((bool) cmd["steps"] && !(bool) track["studioKit"] && !track.getChildWithName("instrument").isValid()) {
+                track.setProperty("studioKit", true, &undo);
+                changes.topology = true;
+            }
+        } else {
+            for (auto key : { "kitMute", "kitSolo" }) {
+                if (cmd.hasProperty(key)) {
+                    track.setProperty(key, cmd[key], &undo);
+                }
+            }
+        }
+        return Result::ok();
+    }
     if (op == "loadInstrument" || op == "addEffect") {
         return insertPlugin(track, cmd, undo, catalog, changes);
     }
@@ -371,6 +395,9 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         }
         if (cmd.hasProperty("cc")) {
             clip.setProperty("cc", cmd["cc"], nullptr);
+        }
+        if (!automation && cmd.hasProperty("swing")) {
+            clip.setProperty("swing", cmd["swing"], nullptr);
         }
         if (cmd.hasProperty("offset")) {
             clip.setProperty("offset", cmd["offset"], nullptr);

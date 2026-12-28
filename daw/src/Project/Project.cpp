@@ -240,13 +240,17 @@ void reorderEffects(Span<Tree> slots, int source, int target) {
 static bool validTrack(Tree track) {
     return (track.hasType("track") || track.hasType("master"))
             && track.hasType("master") == (track["id"].toString() == "master")
+            && track.getProperty("steps", false).isBool() && track.getProperty("studioKit", false).isBool()
+            && number(track.getProperty("kitMute", 0), 0, 255, true)
+            && number(track.getProperty("kitSolo", 0), 0, 255, true)
             && number(track.getProperty("channel", 1), 1, 16, true)
             && number(track.getProperty("gain", 0), -96, 12)
             && number(track.getProperty("pan", 0), -1, 1);
 }
 
 static bool validContent(Tree clip) {
-    return (!clip.hasProperty("controller") || (number(clip["controller"], 0, 127, true)
+    return number(clip.getProperty("swing", 50), 50, 75, true)
+            && (!clip.hasProperty("controller") || (number(clip["controller"], 0, 127, true)
             && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
 }
 
@@ -361,7 +365,7 @@ void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key)
             return;
         }
         changedClip(node.getParent(), node);
-        if (key == Identifier("notes") || key == Identifier("cc")) {
+        if (key == Identifier("notes") || key == Identifier("cc") || key == Identifier("swing")) {
             events.push_back(node);
         } else {
             structural = true;
@@ -370,6 +374,10 @@ void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key)
         auto track = node.hasType("effect") ? node.getParent() : node;
         auto& update = tracks[track["id"]];
         update.node = track;
+        if (key == Identifier("kitMute") || key == Identifier("kitSolo")) {
+            update.sequence = true;
+            update.controllersOnly = false;
+        }
         update.mix |= key == Identifier("gain") || key == Identifier("pan") || key == Identifier("bypass");
         solo |= key == Identifier("solo");
     }

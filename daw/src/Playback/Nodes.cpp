@@ -1,5 +1,6 @@
 #include "Playback/Nodes.h"
 #include "Algo/StreamingStft.h"
+#include "Project/Kit.h"
 
 namespace Daw {
 
@@ -77,19 +78,34 @@ public:
 };
 
 bool SequenceNode::ClipEvents::matches(Tree clip, double bpm) const {
-    return tempo == bpm && offset == (double) clip["offset"] && length == (double) clip["lengthBeats"]
+    return tempo == bpm && swing == (int) clip["swing"] && offset == (double) clip["offset"] && length == (double) clip["lengthBeats"]
             && notes.getArray() == clip["notes"].getArray() && controls.getArray() == clip["cc"].getArray();
 }
 
 static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
-    const auto sequence = phrase(clip, tempo);
+    auto sequence = phrase(clip, tempo);
+    const int swing = clip["swing"];
+    if (swing > 50) {
+        // Stretch the first sixteenth of each pair, keeping the pair endpoints fixed.
+        const double pair = 30. / tempo;
+        const double offset = (double) clip["offset"] * 60. / tempo;
+        auto warp = [&](double time) {
+            const double phase = std::fmod(time + offset, pair);
+            return jmin(sequence.durationSeconds, time + jmin(phase, pair - phase) * (swing - 50) / 50.);
+        };
+        for (auto& note : sequence.notes) {
+            const auto end = warp(note.startSeconds + note.durationSeconds);
+            note.startSeconds = warp(note.startSeconds);
+            note.durationSeconds = end - note.startSeconds;
+        }
+    }
     auto pattern = PatternPlaybackSchedule::prepare(sequence);
     ControlEvents queue;
     queue.events = std::move(pattern.notes);
     for (auto& lane : pattern.controls) {
         lane.scheduleUntil(sequence.durationSeconds, 0., queue);
     }
-    return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, std::move(queue.events) };
+    return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, swing, std::move(queue.events) };
 }
 
 std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate, ClipCache* cache) {
@@ -127,9 +143,16 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
     std::vector<Event> result;
     result.reserve(events.size());
     const int channel = track.getProperty("channel", 1);
+    const Kit kit(track);
     std::array<int, 128> held {};
     for (const auto& event : events) {
         const auto& m = event.message;
+        if ((kit.muted || kit.solo) && m.isNoteOnOrOff()) {
+            const int lane = Kit::lane(m.getNoteNumber());
+            if (lane >= 0 && kit.silent(lane)) {
+                continue;
+            }
+        }
         if ((m.isNoteOn() && held[m.getNoteNumber()]++ > 0)
                 || (m.isNoteOff() && --held[m.getNoteNumber()] > 0)) {
             continue;

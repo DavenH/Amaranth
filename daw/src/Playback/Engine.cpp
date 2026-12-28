@@ -1,5 +1,6 @@
 #include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
+#include "Playback/StudioKit.h"
 
 namespace Daw {
 
@@ -187,7 +188,11 @@ void Engine::connect(Tree root) {
             }
             continue;
         }
-        auto instrument = slots[track.getChildWithName("instrument")["id"]];
+        const auto slot = track.getChildWithName("instrument");
+        auto instrument = slots[slot["id"]];
+        if (!slot.isValid() && (bool) track["studioKit"]) {
+            instrument = graph.addNode(std::make_unique<StudioKit>(), {}, Update::none);
+        }
         if (!instrument) {
             continue;
         }

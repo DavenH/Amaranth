@@ -13,6 +13,7 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/Engine.cpp
     ../src/Playback/OutputClock.cpp
     ../src/Playback/Nodes.cpp
+    ../src/Playback/StudioKit.cpp
     ../src/Hosting/Catalog.cpp
     ../src/Hosting/EditorWindow.cpp
     ../src/UI/ParameterEditor.cpp

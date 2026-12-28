@@ -87,6 +87,7 @@ public:
         double offset;
         double length;
         double tempo;
+        int swing;
         std::vector<Amaranth::PatternPlaybackEvent> events;
     };
     using ClipCache = std::map<juce::String, ClipEvents>;

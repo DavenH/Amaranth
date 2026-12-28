@@ -1161,6 +1161,44 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     REQUIRE((double) run(manual, query)["startBeat"] == 0.);
 }
 
+TEST_CASE_METHOD(Fixture, "Steps shares swing and schedules audible kit lanes through history and reload", "[daw][steps]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(session, object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    auto kick = object({ { "beat", 0.25 }, { "duration", .125 }, { "pitch", 36 }, { "velocity", 104 } });
+    run(session, object({ { "type", "createClip" }, { "trackId", "kit" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { kick } } }));
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    const auto track = find(session.project(), "kit");
+    SequenceNode::ClipCache cache;
+    auto schedule = [&] { return SequenceNode::prepare(track, 120., 48000., &cache); };
+    REQUIRE(schedule().front().at == 6000);
+    run(session, object({ { "type", "setSwing" }, { "clipId", "b" }, { "swing", 60 } }));
+    REQUIRE(schedule().front().at == 7200);
+    REQUIRE(schedule().at(2).at == 103200);
+    REQUIRE((double) find(track, "a")["notes"][0]["beat"] == .25);
+    run(session, object({ { "type", "setKitMix" }, { "trackId", "kit" }, { "kitSolo", 2 } }));
+    REQUIRE(schedule().empty());
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(schedule().size() == 4);
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(session.project(), file.getFile(), "a").wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    REQUIRE((bool) find(restored, "kit")["steps"]);
+    auto engine = std::make_shared<Engine>(48000., 512, true);
+    engine->load(restored, catalog, [] {});
+    engine->seek(0., true);
+    AudioBuffer<float> buffer(2, 512);
+    for (int i = 0; i < 14; ++i) {
+        engine->process(buffer);
+        REQUIRE(buffer.getMagnitude(0, 512) == 0.f);
+    }
+    engine->process(buffer);
+    REQUIRE(buffer.getMagnitude(0, 32) == 0.f);
+    REQUIRE(buffer.getMagnitude(32, 480) > .1f);
+}
+
 TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent through trim, history and reload", "[daw]") {
     Session session(catalog);
     auto clip = [&](const String& id) { return locate(session.project(), id); };
