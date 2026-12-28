@@ -30,6 +30,7 @@ public:
     };
 
     static constexpr auto memoryError = "Decoded audio limit reached. Close the preview or use a shorter recording.";
+    static Ptr generated(int frames, double rate);
     static Ptr read(const juce::File& file, juce::String* failure = nullptr, std::shared_ptr<Budget> budget = {});
     static juce::Result restore(Tree project);
     bool matches(const juce::File& file) const;
@@ -53,6 +54,7 @@ void mixSamples(AudioAsset::Samples& output, int destination, const AudioAsset::
         int offset, int length, float gain);
 double framesPerBeat(Tree clip, double tempo);
 void setAudioWindow(Tree clip, double tempo, int offset, int frames, juce::UndoManager* undo);
+juce::Result assignSample(Tree track, const juce::var& cmd, juce::UndoManager& undo);
 juce::Result importAudio(Tree track, Tree clip, const juce::var& cmd, juce::UndoManager& undo);
 juce::Result editAudio(Tree clip, const juce::var& cmd, juce::UndoManager& undo);
 

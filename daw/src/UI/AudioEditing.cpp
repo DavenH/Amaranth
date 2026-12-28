@@ -51,7 +51,7 @@ void Workspace::audioDrop(const File& file, int x, int y, Range<int> range) {
     const bool onTimeline = timeline.contains(x, y) && x >= laneStart();
     const int index = onTimeline ? rowAt(y) : -1;
     auto track = onTimeline ? (index >= 0 ? rows[index].track : Tree()) : selectedTrack();
-    const bool create = !track.hasType("track") || track.getChildWithName("instrument").isValid()
+    const bool create = !track.hasType("track") || track.getChildWithName("instrument").isValid() || (bool) track["studioKit"]
             || (!(bool) track["audio"] && track.getChildWithName("clip").isValid());
     const String trackId = create ? Uuid().toString() : track["id"].toString();
     const double start = onTimeline ? snapAudioStart(beatAt(x)) : session.audibleBeat();

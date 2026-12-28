@@ -17,7 +17,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
+            &addPlugin, &addSteps, &stepMode, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -25,6 +25,21 @@ Workspace::Workspace(Session& owner, File recentStore) :
     recorder.notice = [this](const String& text) { notice(text); };
     addChildComponent(audioEditor);
     audioEditor.notice = [this](const String& text) { notice(text); };
+    addChildComponent(steps);
+    steps.send = [this](var command) { send(command); };
+    steps.chooseSample = [this](int row) { chooseKitSample(row); };
+    steps.duplicate = [this] { duplicateClip(boundId); };
+    addPlugin.setTooltip("Add plugin track\t" + KeyPress('T', ModifierKeys::commandModifier, 0).getTextDescriptionWithIcons());
+    addPlugin.onClick = [this] {
+        auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));
+        if (result.isObject()) {
+            currentTrack = result["id"].toString();
+            revealLastTrack();
+        }
+    };
+    addSteps.setTooltip("Add a drum track");
+    addSteps.onClick = [this] { createStepsTrack(); };
+    stepMode.onClick = [this] { toggleSteps(boundClip.getParent()); };
     addChildComponent(pad);
     pad.notice = recorder.notice;
     xy.setClickingTogglesState(true);
@@ -56,7 +71,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     recent.setMaxNumberOfItems(10);
     recent.restoreFromString(recentFile.loadFileAsString());
     session.fileChanged = [this](const File& file) { remember(file); };
-    samples.setTooltip("Sample browser (B)");
+    samples.setTooltip("Sample browser\tB");
     samples.onClick = [this] { toggleSamples(); };
     project.setTooltip("File menu and recent projects");
     zoomIn.onClick = [this] { zoomTimeline(2., 0.5); };
@@ -87,10 +102,6 @@ Workspace::Workspace(Session& owner, File recentStore) :
     loop.onClick = [this] { toggleLoop(); };
     agent.onClick = [this] { showActivity(); };
     render.onClick = [this] { renderOptions(); };
-    add.onClick = [this] {
-        auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));
-        currentTrack = result["id"].toString();
-    };
     expand.onClick = [this] {
         mode = mode == Mode::Mixer ? Mode::Dock : Mode::Mixer;
         resized();
@@ -208,7 +219,8 @@ void Workspace::Preview::refresh(Tree clip, double bpm) {
 void Workspace::handleAsyncUpdate() {
     displayPosition = session.audiblePosition();
     const auto root = session.project();
-    if (displayedProject != root) {
+    const bool opening = displayedProject != root;
+    if (opening) {
         signals.clear();
         signals.try_emplace("master");
         previews.clear();
@@ -232,6 +244,10 @@ void Workspace::handleAsyncUpdate() {
                 selection.emplace(session.selection(), clip);
             }
         }
+    }
+    if (sampleLane >= 0 && (sampleTrack != clip.getParent() || !(bool) sampleTrack["steps"]
+            || sampleTrack.getChildWithName("instrument").isValid() || laneOf(clip) >= 0)) {
+        closeKitBrowser();
     }
     if (browser && browser->isVisible()) {
         browser->updateProject();
@@ -295,8 +311,17 @@ void Workspace::handleAsyncUpdate() {
     if (!find(root, currentTrack).isValid()) {
         currentTrack = tracks.empty() ? String() : tracks.front()["id"].toString();
     }
-    if (clip != boundClip || boundTempo != bpm || boundLength != (double) clip["lengthBeats"]
+    const bool useSteps = clip.isValid() && laneOf(clip) < 0 && !isAudioClip(clip) && (bool) clip.getParent()["steps"];
+    if (useSteps && opening) {
+        const double end = endBeat(root);
+        if (end <= 32.) {
+            span = jmax(20., end + 4.);
+        }
+    }
+    steps.bind(useSteps ? clip : Tree());
+    if (boundSteps != useSteps || clip != boundClip || boundTempo != bpm || boundLength != (double) clip["lengthBeats"]
             || boundOffset != (double) clip["offset"] || boundNotes != clip["notes"]) {
+        boundSteps = useSteps;
         bindRoll(clip);
     } else if (roll) {
         refreshAutomation(false);
@@ -345,7 +370,7 @@ void Workspace::bindRoll(Tree clip) {
     boundNotes = clip["notes"];
     automation.clear();
     owners.clear();
-    if (!clip.isValid() || isAudioClip(clip)) {
+    if (boundSteps || !clip.isValid() || isAudioClip(clip)) {
         return;
     }
     const String track = clip.getParent()["id"];
@@ -403,15 +428,73 @@ void Workspace::bindRoll(Tree clip) {
     }
 }
 
-void Workspace::toggleSamples() {
+void Workspace::prepareBrowser() {
     if (!browser) {
         browser = std::make_unique<SampleBrowser>(session, recentFile.withFileExtension("samples"));
         browser->setTheme(palette);
         browser->auditionStarted = [this] { startDisplay(); };
-        browser->close = [this] { toggleSamples(); };
-        browser->insert = [this](const File& file, Range<int> range) { audioDrop(file, 0, 0, range); };
+        browser->close = [this] {
+            if (sampleLane >= 0) {
+                closeKitBrowser();
+            } else {
+                toggleSamples();
+            }
+        };
+        browser->insert = [this](const File& file, Range<int> range) {
+            if (sampleLane >= 0) {
+                useKitSample(file, range);
+            } else {
+                audioDrop(file, 0, 0, range);
+            }
+        };
+        browser->resetSample = [this] {
+            if (send(object({ { "type", "setKitSample" }, { "trackId", sampleTrack["id"] },
+                    { "lane", sampleLane }, { "reset", true } })).isObject()) {
+                closeKitBrowser();
+            }
+        };
         addChildComponent(*browser);
     }
+}
+
+void Workspace::chooseKitSample(int row) {
+    prepareBrowser();
+    sampleTrack = boundClip.getParent();
+    sampleLane = row;
+    browser->setTarget(Kit::names[row], sampleTrack.getChildWithProperty("kitLane", row).isValid());
+    resized();
+    browser->toFront(false);
+    browser->enterModalState(browser->isShowing());
+}
+
+void Workspace::closeKitBrowser() {
+    browser->exitModalState(0);
+    browser->setVisible(false);
+    browser->setTarget({}, false);
+    sampleTrack = {};
+    sampleLane = -1;
+    if (steps.isShowing()) {
+        steps.grabKeyboardFocus();
+    }
+    repaint();
+}
+
+void Workspace::useKitSample(const File& file, Range<int> region) {
+    browser->withPreview(file, [this, file, region](AudioAsset::Ptr source) {
+        auto command = object({ { "type", "setKitSample" }, { "trackId", sampleTrack["id"] },
+                { "lane", sampleLane }, { "path", file.getFullPathName() }, { "preparedAudio", var(source.get()) } });
+        if (!region.isEmpty()) {
+            command.getDynamicObject()->setProperty("offsetFrames", region.getStart());
+            command.getDynamicObject()->setProperty("durationFrames", region.getLength());
+        }
+        if (send(command).isObject()) {
+            closeKitBrowser();
+        }
+    });
+}
+
+void Workspace::toggleSamples() {
+    prepareBrowser();
     if (mode == Mode::Roll) {
         mode = Mode::Dock;
     }
@@ -432,7 +515,7 @@ void Workspace::resized() {
     const bool browsing = samples.getToggleState();
     const bool available = !browsing && target.hasType("track") && !(bool) target["audio"];
     const bool showPad = available && xy.getToggleState();
-    if (!showPad && !roll && mode == Mode::Roll) {
+    if (!showPad && !roll && !boundSteps && mode == Mode::Roll) {
         mode = Mode::Dock;
     }
     auto area = getLocalBounds();
@@ -449,7 +532,8 @@ void Workspace::resized() {
     }
     centre.removeFromLeft(146);
     tempo.setBounds(centre.removeFromLeft(52));
-    const int height = jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
+    const bool singleKit = rows.size() == 1 && (bool) rows.front().track["steps"] && splitRatio == defaultSplit;
+    const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
@@ -457,24 +541,17 @@ void Workspace::resized() {
     mixer = timeline.withWidth(headerWidth).withTrimmedLeft(trackInfoWidth);
     masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
     layoutTimeline();
-    const auto lanes = trackViewport().withTrimmedLeft(laneStart());
-    auto toolbar = timeline.withHeight(ruler).withWidth(laneStart()).reduced(8, 2);
-    const auto trackAction = toolbar.removeFromLeft(90);
-    toolbar.removeFromLeft(8);
-    samples.setBounds(toolbar.removeFromLeft(90));
-    add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : trackAction);
-    add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
-    add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
+    samples.setBounds(106, header + 2, 75, ruler - 4);
     zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);
     zoomIn.setBounds(laneStart() - 76, header + 1, 30, 28);
     expand.setBounds(laneStart() - 40, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
     zoomOut.setVisible(!timeline.isEmpty());
-    add.setVisible(!timeline.isEmpty());
     samples.setVisible(!timeline.isEmpty());
     if (browser) {
-        browser->setBounds(area);
-        browser->setVisible(browsing);
+        const auto popup = getLocalBounds().withSizeKeepingCentre(jmin(1160, getWidth() - 48), jmin(520, getHeight() - 120));
+        browser->setBounds(sampleLane >= 0 ? popup : area);
+        browser->setVisible(browsing || sampleLane >= 0);
     }
     const bool editingAudio = !browsing && isAudioClip(boundClip);
     rail = area.removeFromRight(browsing || editingAudio ? 0 : 34);
@@ -486,7 +563,9 @@ void Workspace::resized() {
     pad.bind(showPad ? target : Tree(), showPad ? boundClip : Tree());
     pad.setBounds(detail);
     pad.setVisible(showPad);
-    idleRoll.setVisible(!browsing && !showPad && !roll && !isAudioClip(boundClip) && !detail.isEmpty());
+    steps.setBounds(detail);
+    steps.setVisible(boundSteps && !browsing && !showPad);
+    idleRoll.setVisible(!browsing && !showPad && !boundSteps && !roll && !isAudioClip(boundClip) && !detail.isEmpty());
     idleRoll.setBounds(detail);
     if (roll) {
         roll->setBounds(detail);
@@ -497,12 +576,17 @@ void Workspace::resized() {
     expand.show(mode == Mode::Mixer ? Icon::Compact : Icon::Mixer);
     focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
     auto tools = rail.reduced(2, 3);
-    const int size = jmin(28, (tools.getHeight() - 26) / 9);
-    focus.setVisible(!browsing && (showPad || roll != nullptr));
+    const int size = jmin(28, (tools.getHeight() - 28) / 10);
+    focus.setVisible(!browsing && (showPad || boundSteps || roll != nullptr));
     focus.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(2);
     xy.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(6);
+    stepMode.setVisible(!browsing && !showPad && roll && laneOf(boundClip) < 0);
+    if (stepMode.isVisible()) {
+        stepMode.setBounds(tools.removeFromTop(size));
+        tools.removeFromTop(2);
+    }
     for (auto* button : { &rollIn, &rollOut, &snap, &clear }) {
         button->setVisible(!browsing && !showPad && roll != nullptr);
         button->setBounds(tools.removeFromTop(size));
@@ -598,6 +682,14 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.drawText(tracks.empty() ? "Select a MIDI clip to edit its notes" : "Select a clip or double-click an empty lane",
                 hint.withTrimmedTop(28).withHeight(24), Justification::centred);
     }
+    if (sampleLane >= 0) {
+        Graphics::ScopedSaveState save(g);
+        const auto bounds = browser->getBounds();
+        g.excludeClipRegion(bounds);
+        g.fillAll(Colours::black.withAlpha(.48f));
+        g.setColour(palette.strongBorder);
+        g.drawRect(bounds.expanded(1));
+    }
     if (session.busy() || message.isNotEmpty()) {
         auto area = getLocalBounds().withSizeKeepingCentre(jmin(720, getWidth() - 60), 38).withY(header + 6);
         g.setColour(palette.raisedSurface);
@@ -611,7 +703,7 @@ void Workspace::timerCallback() {
     session.audio().refreshLatency();
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));
-        if (isAudioClip(boundClip)) {
+        if (isAudioClip(boundClip) || steps.isVisible()) {
             repaint(detail);
         }
     }
@@ -713,6 +805,9 @@ void Workspace::updatePlayhead(OutputClock::Position position) {
         }
     }
     displayPosition = position;
+    if (steps.isVisible()) {
+        steps.setPosition(beat, session.playRequested());
+    }
     updateSignals();
     if (roll) {
         const double seconds = (beat - (double) boundClip["startBeat"]) * 60 / boundTempo;

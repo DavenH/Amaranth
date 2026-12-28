@@ -147,7 +147,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
 // Keep conversions alive until the new schedule owns them, including asynchronous plugin loads.
 bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes) {
     auto prepare = [&](Tree track) {
-        if (!(bool) track["audio"]) {
+        if (!(bool) track["audio"] && !(bool) track["studioKit"]) {
             return true;
         }
         for (auto clip : track) {
@@ -163,7 +163,8 @@ bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const P
     };
     if (changes) {
         for (const auto& [id, track] : changes->tracks) {
-            if (track.sequence && track.node.getParent() == project && !prepare(track.node)) {
+            if ((track.samples || (track.sequence && (bool) track.node["audio"]))
+                    && track.node.getParent() == project && !prepare(track.node)) {
                 return false;
             }
         }

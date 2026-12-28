@@ -46,6 +46,7 @@ public:
         Tree node;
         bool sequence = false;
         bool mix = false;
+        bool samples = false;
         bool controllersOnly = true;
     };
 

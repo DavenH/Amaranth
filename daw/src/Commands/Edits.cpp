@@ -209,7 +209,18 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult&
             || (!automation && (op == "editCCPoints" || op == "setCCLane" || cmd.hasProperty("cc")))) {
         return Result::fail("Target the clip in the corresponding note or automation lane");
     }
-    if (op == "makeClipUnique") {
+    if (op == "setSwing" && !automation) {
+        replaceLane(clip, "swing", cmd["swing"], undo);
+    } else if (op == "setHumanize" && !automation) {
+        if (!cmd.hasProperty("humanize") && !cmd.hasProperty("timingSeed")) {
+            return Result::fail("Expected humanize or timingSeed");
+        }
+        for (auto key : { "humanize", "timingSeed" }) {
+            if (cmd.hasProperty(key)) {
+                replaceLane(clip, key, cmd[key], undo);
+            }
+        }
+    } else if (op == "makeClipUnique") {
         if (!clip.hasProperty("patternId")) {
             return Result::fail("Clip is already unique");
         }
@@ -334,7 +345,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     }
     if (op == "createAudioClip") {
         auto track = find(root, cmd["trackId"]);
-        if (track.getChildWithName("instrument").isValid()
+        if (track.getChildWithName("instrument").isValid() || (bool) track["studioKit"]
                 || (!(bool) track["audio"] && track.getChildWithName("clip").isValid())) {
             return Result::fail("Choose an empty or audio track");
         }
@@ -350,6 +361,31 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     auto track = find(root, cmd["trackId"]);
     if (!track.isValid()) {
         return Result::fail("Unknown command or track");
+    }
+    if (op == "setKitSample") {
+        return assignSample(track, cmd, undo);
+    }
+    if (op == "setSteps" || op == "setKitMix") {
+        if (!track.hasType("track") || (bool) track["audio"]) {
+            return Result::fail("Choose a MIDI track");
+        }
+        if (op == "setSteps") {
+            if (!cmd["steps"].isBool()) {
+                return Result::fail("Expected steps flag");
+            }
+            track.setProperty("steps", cmd["steps"], &undo);
+            if ((bool) cmd["steps"] && !(bool) track["studioKit"] && !track.getChildWithName("instrument").isValid()) {
+                track.setProperty("studioKit", true, &undo);
+                changes.topology = true;
+            }
+        } else {
+            for (auto key : { "kitMute", "kitSolo" }) {
+                if (cmd.hasProperty(key)) {
+                    track.setProperty(key, cmd[key], &undo);
+                }
+            }
+        }
+        return Result::ok();
     }
     if (op == "loadInstrument" || op == "addEffect") {
         return insertPlugin(track, cmd, undo, catalog, changes);
@@ -371,6 +407,11 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         }
         if (cmd.hasProperty("cc")) {
             clip.setProperty("cc", cmd["cc"], nullptr);
+        }
+        for (auto key : { "swing", "humanize", "timingSeed" }) {
+            if (!automation && cmd.hasProperty(key)) {
+                clip.setProperty(key, cmd[key], nullptr);
+            }
         }
         if (cmd.hasProperty("offset")) {
             clip.setProperty("offset", cmd["offset"], nullptr);

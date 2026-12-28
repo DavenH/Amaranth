@@ -1161,6 +1161,93 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     REQUIRE((double) run(manual, query)["startBeat"] == 0.);
 }
 
+TEST_CASE_METHOD(Fixture, "Humanize draws independently per pitch and source step and survives linked edits", "[daw][steps]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    Array<var> hits;
+    for (int pitch : { 36, 38, 42 }) {
+        for (int step = 1; step < 16; ++step) {
+            hits.add(object({ { "pitch", pitch }, { "beat", step * .25 }, { "duration", .0625 } }));
+        }
+    }
+    run(session, object({ { "type", "createClip" }, { "trackId", "kit" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", hits } }));
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    SequenceNode::ClipCache cache;
+    auto times = [&](Tree root) {
+        std::map<int, std::vector<int64>> result;
+        for (const auto& event : SequenceNode::prepare(find(root, "kit"), 120., 48000., &cache)) {
+            if (event.message.isNoteOn()) {
+                result[event.message.getNoteNumber()].push_back(event.at);
+            }
+        }
+        return result;
+    };
+    const auto straight = times(session.project());
+    run(session, object({ { "type", "setHumanize" }, { "clipId", "a" }, { "humanize", 9 } }));
+    const auto varied = times(session.project());
+    REQUIRE(varied.at(36) != varied.at(38));
+    REQUIRE(varied.at(38) != varied.at(42));
+    for (int i = 0; i < 15; ++i) {
+        REQUIRE(std::abs(varied.at(36)[i] - straight.at(36)[i]) <= 1296);
+        REQUIRE(varied.at(36)[i + 15] == varied.at(36)[i] + 96000);
+    }
+    hits.remove(0);
+    run(session, object({ { "type", "setNotes" }, { "clipId", "a" }, { "notes", hits } }));
+    REQUIRE(times(session.project()).at(42) == varied.at(42));
+    run(session, object({ { "type", "setHumanize" }, { "clipId", "b" }, { "timingSeed", 924 } }));
+    const auto rerolled = times(session.project());
+    REQUIRE(rerolled.at(42) != varied.at(42));
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(session.project(), file.getFile(), "b").wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    REQUIRE(times(restored) == rerolled);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(times(session.project()).at(42) == varied.at(42));
+}
+
+TEST_CASE_METHOD(Fixture, "Steps shares swing and schedules audible kit lanes through history and reload", "[daw][steps]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(session, object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    auto kick = object({ { "beat", 0.25 }, { "duration", .125 }, { "pitch", 36 }, { "velocity", 104 } });
+    run(session, object({ { "type", "createClip" }, { "trackId", "kit" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { kick } } }));
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    const auto track = find(session.project(), "kit");
+    SequenceNode::ClipCache cache;
+    auto schedule = [&] { return SequenceNode::prepare(track, 120., 48000., &cache); };
+    REQUIRE(schedule().front().at == 6000);
+    run(session, object({ { "type", "setSwing" }, { "clipId", "b" }, { "swing", 60 } }));
+    REQUIRE(schedule().front().at == 7200);
+    REQUIRE(schedule().at(2).at == 103200);
+    REQUIRE((double) find(track, "a")["notes"][0]["beat"] == .25);
+    run(session, object({ { "type", "setKitMix" }, { "trackId", "kit" }, { "kitSolo", 2 } }));
+    REQUIRE(schedule().empty());
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(schedule().size() == 4);
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(session.project(), file.getFile(), "a").wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    REQUIRE((bool) find(restored, "kit")["steps"]);
+    auto engine = std::make_shared<Engine>(48000., 512, true);
+    engine->load(restored, catalog, [] {});
+    engine->seek(0., true);
+    AudioBuffer<float> buffer(2, 512);
+    for (int i = 0; i < 14; ++i) {
+        engine->process(buffer);
+        REQUIRE(buffer.getMagnitude(0, 512) == 0.f);
+    }
+    engine->process(buffer);
+    REQUIRE(buffer.getMagnitude(0, 32) == 0.f);
+    REQUIRE(buffer.getMagnitude(32, 480) > .1f);
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "a" }, { "lengthBeats", .28 } }));
+    REQUIRE(schedule().size() == 2);
+    REQUIRE(schedule().front().at == 103200);
+}
+
 TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent through trim, history and reload", "[daw]") {
     Session session(catalog);
     auto clip = [&](const String& id) { return locate(session.project(), id); };
