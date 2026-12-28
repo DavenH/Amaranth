@@ -5,6 +5,34 @@
 using namespace juce;
 using namespace Amaranth;
 
+TEST_CASE("Hover traces the sides and playing tip but leaves the back of a key dark",
+        "[keyboard][keyboard-pixels]") {
+    ScopedJuceInitialiser_GUI gui;
+    VectorKeyPainter painter;
+    for (const bool vertical : { false, true }) {
+        for (const int note : { 61, 62 }) {
+            const auto render = [&](bool hovered) {
+                Image image(Image::RGB, vertical ? 80 : 20, vertical ? 20 : 80, true);
+                Graphics g(image);
+                painter.paint(g, image.getBounds().toFloat(), VectorKeyPalette::Silver, note,
+                        { false, hovered }, 3, vertical);
+                return image;
+            };
+            const auto idle = render(false);
+            const auto hover = render(true);
+            const auto changed = [&](int across, int along) {
+                const int x = vertical ? along : across;
+                const int y = vertical ? across : along;
+                return idle.getPixelAt(x, y) != hover.getPixelAt(x, y);
+            };
+            REQUIRE_FALSE(changed(10, 0));
+            REQUIRE(changed(1, 40));
+            REQUIRE(changed(18, 40));
+            REQUIRE(changed(10, 79));
+        }
+    }
+}
+
 TEST_CASE("Key lighting follows the upper edge of a piano roll and the left edge of a strip",
         "[keyboard][keyboard-pixels]") {
     ScopedJuceInitialiser_GUI gui;

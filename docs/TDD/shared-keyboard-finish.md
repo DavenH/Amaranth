@@ -8,7 +8,10 @@ The approved keyboard study v4 pairs Cycle 2 and Fold in silver, Cycle 1
 and Oscillo in smoked silver, and Mesa in ivory. All six views use one
 vector painter. The painter owns the outline, lighting, cached bloom, grain,
 C labels, held edge, hover outline, reference dot and mapped range mark.
-JUCE retains horizontal ordering, overlap, hit testing and velocity.
+Hover follows the sides and playing tip, leaving the back seam intact.
+Octave labels use 44% opacity. Cycle 1 uses 14.4 logical pixels per natural
+key and keeps the panel width fixed. JUCE retains horizontal ordering,
+overlap, hit testing and velocity.
 PresetMidiEditor retains the pitch rows and equal naturals. The roll rotates
 the key face while the reflection stays above. Products supply palette and
 state. Preserve Oscillo's C4 tuner convention and use C3 for the two Cycles
@@ -31,7 +34,7 @@ Baseline sizes in lines are 75 for VectorKey.h, 181 for AmaranthMidiKeyboard.cpp
 
 ## Verification
 
-The shared painter now occupies 30 header and 175 implementation lines.
+The shared painter now occupies 30 header and 180 implementation lines.
 AmaranthMidiKeyboard.cpp fell to 69 lines, PerformanceKeyboardKeys.cpp to
 180 and PresetMidiEditorView.cpp to 691. The application adapters no longer
 sample a sprite, compensate for bitmap offsets or draw an extra label pass.

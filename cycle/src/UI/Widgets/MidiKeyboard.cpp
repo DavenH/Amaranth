@@ -22,7 +22,7 @@ MidiKeyboard::MidiKeyboard(
     glow.setGlowProperties(3, Colours::white);
     setHighlightedNote(auditionKey);
 
-    setKeyWidth(12);
+    setKeyWidth(14.4f);
     setWantsKeyboardFocus(false);
     setMouseClickGrabsKeyboardFocus(false);
     setKeyPressBaseOctave(3);

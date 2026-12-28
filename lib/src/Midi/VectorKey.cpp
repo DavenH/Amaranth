@@ -85,7 +85,7 @@ void paintMarks(Graphics& g, Rectangle<float> face, int note, int middleC,
     const float width = vertical ? face.getHeight() : face.getWidth();
     const float length = vertical ? face.getWidth() : face.getHeight();
     if (octave) {
-        g.setColour((dark && !state.pressed ? Colours::white : Colour(0xff15212a)).withAlpha(0.68f));
+        g.setColour((dark && !state.pressed ? Colours::white : Colour(0xff15212a)).withAlpha(0.44f));
         const float size = jmin(10.f, width * 0.55f, length * 0.15f);
         if (size < 6.5f) {
             if (vertical) {
@@ -155,14 +155,19 @@ void VectorKeyPainter::paint(Graphics& g, Rectangle<float> area, VectorKeyPalett
             g.fillPath(key);
         }
         paintReflection(g, face, radius, silverTip, finish.reflection);
-        const bool hover = state.hovered && !state.pressed;
-        const Colour outline(dark ? 0xff66dcf6 : 0xff1681af);
-        g.setColour(hover ? outline : Colour(0xff090c10));
-        g.strokePath(key, PathStrokeType(hover ? 1.5f : border));
+        g.setColour(Colour(0xff090c10));
+        g.strokePath(key, PathStrokeType(border));
         if (state.pressed) {
             g.setColour(Colour(0xffecffff));
             const float edge = face.getBottom() - (silverTip ? radius * 0.4f : 1.5f);
             g.drawLine(width * 0.23f, edge, width * 0.77f, edge, 1.25f);
+        } else if (state.hovered) {
+            Graphics::ScopedSaveState hover(g);
+            constexpr float stroke = 1.5f;
+            const int back = (int) std::ceil(face.getY() + stroke * 0.5f);
+            g.reduceClipRegion(Rectangle<float>(width, length).getSmallestIntegerContainer().withTop(back));
+            g.setColour(Colour(dark ? 0xff66dcf6 : 0xff1681af));
+            g.strokePath(key, PathStrokeType(stroke));
         }
         if (state.inRange) {
             g.setColour(Colour(0xffffab79));
