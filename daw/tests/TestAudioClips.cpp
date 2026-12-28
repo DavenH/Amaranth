@@ -189,6 +189,176 @@ struct SamplePack {
     ~SamplePack() { root.deleteRecursively(); }
 };
 
+TEST_CASE_METHOD(AudioFixture, "A Studio kit region plays in stereo through undo, reload and missing files", "[daw][steps]") {
+    write();
+    run(object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    auto kick = object({ { "beat", 0. }, { "duration", .125 }, { "pitch", 36 }, { "velocity", 127 } });
+    run(object({ { "type", "createClip" }, { "clipId", "a" }, { "trackId", "kit" }, { "lengthBeats", 4 },
+            { "startBeat", 0 }, { "notes", Array<var> { kick } } }));
+    const auto path = source.getFile().getFullPathName();
+    auto assign = object({ { "type", "setKitSample" }, { "trackId", "kit" }, { "lane", 0 },
+            { "path", path }, { "offsetFrames", 13000 }, { "durationFrames", 24 } });
+    auto& engine = session.audio();
+    engine.prepareOutput(session.project(), 48000, 512);
+    run(assign);
+    REQUIRE(&engine == &session.audio());
+    auto check = [&] {
+        const auto audio = play(0);
+        REQUIRE(std::abs(audio.getSample(0, 0) - .25f) < 1.e-5f);
+        REQUIRE(std::abs(audio.getSample(1, 23) + .25f) < 1.e-5f);
+        REQUIRE(audio.getMagnitude(24, 40) == 0.f);
+    };
+    check();
+    run(object({ { "type", "setKitSample" }, { "trackId", "kit" }, { "lane", 0 }, { "reset", true } }));
+    REQUIRE(play(0).getMagnitude(24, 40) > .1f);
+    run(object({ { "type", "undo" } }));
+    check();
+    assign.getDynamicObject()->setProperty("durationFrames", 48001);
+    REQUIRE_FALSE((bool) session.dispatch(assign)["ok"]);
+    check();
+    TemporaryFile project(".amr");
+    const auto projectPath = project.getFile().getFullPathName();
+    run(object({ { "type", "saveProject" }, { "path", projectPath } }));
+    run(object({ { "type", "openProject" }, { "path", projectPath } }));
+    check();
+    REQUIRE(source.getFile().deleteFile());
+    run(object({ { "type", "openProject" }, { "path", projectPath } }));
+    REQUIRE(play(0).getMagnitude(0, 64) == 0.f);
+    REQUIRE_FALSE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(AudioFixture, "Clicking a Steps waveform assigns the selected range without creating a clip", "[daw][steps][ui]") {
+    write();
+    SamplePack pack;
+    pack.populate(source.getFile());
+    run(object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    run(object({ { "type", "createClip" }, { "trackId", "kit" }, { "clipId", "beat" },
+            { "startBeat", 0 }, { "lengthBeats", 8 } }));
+    Workspace view(session, pack.recent);
+    view.setSize(980, 660);
+    StepEditor* steps = nullptr;
+    for (auto* child : view.getChildren()) {
+        if (auto* grid = dynamic_cast<StepEditor*>(child)) {
+            steps = grid;
+        }
+    }
+    REQUIRE(steps);
+    auto press = [](Component* target, Point<float> point, bool dragged = false) {
+        const auto now = Time::getCurrentTime();
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, target, target, now, point, now, 1, dragged);
+    };
+    auto click = press(steps, { 180.f, 76.f });
+    steps->mouseDown(click);
+    steps->mouseUp(click);
+    auto* picker = dynamic_cast<SampleBrowser*>(Component::getCurrentlyModalComponent());
+    REQUIRE(picker);
+    AudioAsset::Ptr preview;
+    for (int i = 0; i < 200 && !preview; ++i) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+        picker->withPreview(pack.root.getChildFile("Bed.wav"), [&](AudioAsset::Ptr audio) { preview = audio; });
+    }
+    REQUIRE(preview);
+    for (auto* child : picker->getChildren()) {
+        if (auto* button = dynamic_cast<TextButton*>(child); button && button->getButtonText() == "Auto on") {
+            button->setToggleState(false, sendNotificationSync);
+        }
+    }
+    const float right = (float) picker->getWidth() - 13;
+    const auto begin = press(picker, { right - 243, 140.f }, true);
+    auto end = begin.withNewPosition(Point<float>(right - 81, 140.f));
+    picker->mouseDown(begin);
+    picker->mouseDrag(end);
+    picker->mouseUp(end);
+    REQUIRE(picker->keyPressed(KeyPress(KeyPress::returnKey)));
+    REQUIRE_FALSE(picker->isVisible());
+    const auto track = find(session.project(), "kit");
+    auto sample = track.getChildWithProperty("kitLane", 0);
+    REQUIRE(AudioAsset::from(sample) == preview);
+    REQUIRE((int) sample["durationFrames"] == 24000);
+    REQUIRE(track.getNumChildren() == 2);
+    REQUIRE(session.selection() == "beat");
+    steps->mouseDown(click);
+    steps->mouseUp(click);
+    REQUIRE(picker->keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE(sample.isAChildOf(track));
+}
+
+TEST_CASE_METHOD(AudioFixture, "Browser cursor tracks audible frames and repaints only its strips", "[daw][browser][ui]") {
+    write(1, 44100);
+    SamplePack pack;
+    pack.populate(source.getFile());
+    SampleBrowser browser(session, pack.settings);
+    browser.setSize(1392, 400);
+    browser.setVisible(true);
+    AudioAsset::Ptr asset;
+    for (int i = 0; i < 200 && !asset; ++i) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+        browser.withPreview(pack.root.getChildFile("Bed.wav"), [&](AudioAsset::Ptr audio) { asset = audio; });
+    }
+    REQUIRE(asset);
+
+    struct Damage final : CachedComponentImage {
+        void paint(Graphics&) override {}
+        void releaseResources() override {}
+        bool invalidateAll() override {
+            full = true;
+            return false;
+        }
+        bool invalidate(const Rectangle<int>& area) override {
+            regions.add(area);
+            return false;
+        }
+        bool full = false;
+        RectangleList<int> regions;
+    };
+    auto* damage = new Damage();
+    browser.setCachedComponentImage(damage);
+    auto& cue = session.audition;
+    cue.start(asset->atRate(48000.), 48000., { 12000, 14400 });
+    AudioBuffer<float> output(2, 2400);
+    output.clear();
+    cue.mix(output, 48000., 10.);
+    REQUIRE(cue.position() == -1);
+    REQUIRE(cue.audibleSeconds(9.9) == 0.25);
+    browser.updateCursor(10.);
+    REQUIRE(browser.auditioning());
+    Image image(Image::RGB, browser.getWidth(), browser.getHeight(), true);
+    Graphics graphics(image);
+    browser.paint(graphics);
+
+    for (int frame = 1; frame <= 2; ++frame) {
+        damage->regions.clear();
+        damage->full = false;
+        const double now = 10. + frame / 60.;
+        browser.updateCursor(now);
+        REQUIRE_FALSE(damage->full);
+        REQUIRE(damage->regions.getNumRectangles() == 2);
+        for (auto strip : damage->regions) {
+            REQUIRE(strip.getWidth() <= 3);
+        }
+        const auto strips = damage->regions.getBounds();
+        const int y = strips.getY() + 5;
+        const int oldX = strips.getX() + 1;
+        const int newX = strips.getRight() - 2;
+        REQUIRE(image.getPixelAt(oldX, y) == fold.copper);
+        Graphics partial(image);
+        partial.reduceClipRegion(damage->regions);
+        browser.paint(partial);
+        REQUIRE(image.getPixelAt(oldX, y) == fold.insetBackground);
+        REQUIRE(image.getPixelAt(newX, y) == fold.copper);
+        REQUIRE(std::abs(cue.audibleSeconds(now) - (0.25 + frame / 60.)) < 1.e-9);
+    }
+    browser.updateCursor(10.05);
+    REQUIRE_FALSE(browser.auditioning());
+    cue.start(asset->atRate(48000.), 48000., { 0, 48000 });
+    REQUIRE(cue.audibleSeconds(11.) == 0.);
+    browser.stop();
+    REQUIRE(cue.audibleSeconds(11.) == -1.);
+}
+
 static void waitForIndex(SampleLibrary& library) {
     for (int i = 0; i < 200 && !library.publish(); ++i) {
         Thread::sleep(5);

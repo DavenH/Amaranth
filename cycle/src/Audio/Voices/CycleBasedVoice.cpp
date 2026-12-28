@@ -63,7 +63,7 @@ CycleBasedVoice::CycleBasedVoice(SynthesizerVoice* parent, SingletonRepo* repo) 
         pastCycle[c].resize(maxPeriod);
         biasedCycle[c].resize(maxPeriod);
 
-        oversamplers.add(new Oversampler(repo));
+        oversamplers.add(new FirDecimator(repo));
     }
 
     unisonVoiceCountChanged();
@@ -952,6 +952,7 @@ void CycleBasedVoice::updateValue(int outputId, int dim, float value) {
             envRast.updateValue(dim, value);
 
             if (props.dynamic) {
+                renderRast.noteInputs.invalidate();
                 envRast.renderWaveformOnly(envRast.getCurrentMesh());
                 envRast.validateState();
 

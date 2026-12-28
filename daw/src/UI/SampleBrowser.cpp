@@ -20,6 +20,9 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
         list->setOutlineThickness(0);
         list->getViewport()->setScrollBarThickness(9);
     }
+    addChildComponent(restore);
+    restore.setWantsKeyboardFocus(false);
+    restore.onClick = [this] { resetSample(); };
     addAndMakeVisible(search);
     search.onTextChange = [this] { filter(); };
     search.onEscapeKey = [this] {
@@ -48,8 +51,8 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
     level.setDoubleClickReturnValue(true, -12);
     level.onValueChange = [this] { session.audition.setGain((float) level.getValue()); };
     listen.onClick = [this] { toggle(); };
-    listen.setTooltip("Preview or stop (Space)");
-    automatic.setTooltip("Automatically preview selected samples and ranges");
+    listen.setTooltip("Preview or stop\tSpace");
+    automatic.setTooltip("Auto-preview samples and ranges");
     automatic.setClickingTogglesState(true);
     automatic.setToggleState(true, dontSendNotification);
     automatic.onClick = [this] {
@@ -199,8 +202,6 @@ void SampleBrowser::select(int row, bool audition) {
     pendingInsert = {};
     selected = file;
     anchor = -1;
-    lastCursor = -1;
-    listen.show(Icon::Play);
     region = {};
     error.clear();
     preview.setSource({});
@@ -262,7 +263,7 @@ bool SampleBrowser::withPreview(const File& file, std::function<void(AudioAsset:
 void SampleBrowser::updateScan() {
     scanned = library.found();
     rescan.setButtonText(library.scanning() ? "Cancel" : library.paused() ? "Continue" : "Refresh");
-    rescan.setTooltip(library.paused() ? "Index up to 100,000 more samples" : "");
+    rescan.setTooltip(library.paused() ? "Index 100,000 more samples" : "");
     repaint();
 }
 
@@ -317,19 +318,19 @@ void SampleBrowser::timerCallback() {
         updateButtons();
         repaint(inspector);
     }
-    const int cursor = session.audition.position();
-    if (preview.updated() || lastCursor != cursor) {
-        if ((lastCursor < 0) != (cursor < 0)) {
-            listen.show(cursor < 0 ? Icon::Play : Icon::Stop);
-        }
-        lastCursor = cursor;
+    if (preview.updated()) {
         repaint(waveform);
     }
+}
+
+void SampleBrowser::updateCursor(double displayTime) {
+    setCursorSeconds(session.audition.audibleSeconds(displayTime));
 }
 
 void SampleBrowser::stop() {
     pendingFrame = -1;
     session.audition.stop();
+    setCursorSeconds(-1.);
 }
 
 void SampleBrowser::play(int frame) {
@@ -359,20 +360,32 @@ void SampleBrowser::play(int frame) {
     const double ratio = decoded->rate / asset->rate;
     const int end = region.isEmpty() ? decoded->output->getNumSamples() : roundToInt(region.getEnd() * ratio);
     session.audition.start(decoded->output, decoded->rate, { roundToInt(frame * ratio), end });
+    updateCursor(session.displayTime());
+    if (auditioning() && auditionStarted) {
+        auditionStarted();
+    }
 }
 
 void SampleBrowser::toggle() {
-    if (pendingFrame >= 0 || session.audition.position() >= 0) {
+    if (pendingFrame >= 0 || auditioning()) {
         stop();
     } else {
         play(region.getStart());
     }
 }
 
+void SampleBrowser::setTarget(const String& lane, bool custom) {
+    targetLane = lane;
+    restore.setVisible(custom);
+    updateButtons();
+    repaint();
+}
+
 void SampleBrowser::updateButtons() {
     const bool ready = source() != nullptr && !library.searching();
     add.setEnabled(ready);
-    add.setButtonText(region.isEmpty() ? "Insert at playhead" : "Insert selection");
+    add.setButtonText(targetLane.isNotEmpty() ? "Use for " + targetLane
+            : region.isEmpty() ? String("Insert at playhead") : String("Insert selection"));
     listen.setEnabled(ready);
     rescan.setEnabled(library.root() != File());
     star.setEnabled(selected != File());
@@ -413,7 +426,7 @@ void SampleBrowser::returnKeyPressed(int row) {
 }
 
 var SampleBrowser::getDragSourceDescription(const SparseSet<int>& rows) {
-    if (library.searching() || rows.size() != 1 || !isPositiveAndBelow(rows[0], getNumRows())) {
+    if (targetLane.isNotEmpty() || library.searching() || rows.size() != 1 || !isPositiveAndBelow(rows[0], getNumRows())) {
         return {};
     }
     stop();

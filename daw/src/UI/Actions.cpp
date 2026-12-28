@@ -248,11 +248,42 @@ void Workspace::automate(Tree track, Area button) {
             .withTargetScreenArea(localAreaToGlobal(button)).withDeletionCheck(*this));
 }
 
+void Workspace::createStepsTrack() {
+    const auto id = Uuid().toString();
+    Array<var> commands {
+        object({ { "type", "addTrack" }, { "trackId", id }, { "name", "Percussion" } }),
+        object({ { "type", "setSteps" }, { "trackId", id }, { "steps", true } }),
+        object({ { "type", "createClip" }, { "trackId", id }, { "name", "Beat 1" },
+                { "startBeat", 4. * std::floor(firstBeat / 4.) }, { "lengthBeats", 4. } })
+    };
+    if (send(object({ { "type", "batch" }, { "commands", commands } })).isObject()) {
+        xy.setToggleState(false, dontSendNotification);
+        samples.setToggleState(false, dontSendNotification);
+        firstBeat = 4. * std::floor(firstBeat / 4.);
+        span = jmin(span, 20.);
+        revealLastTrack();
+    }
+}
+
+void Workspace::revealLastTrack() {
+    handleUpdateNowIfNeeded();
+    if (firstRow != lastFirstRow) {
+        firstRow = lastFirstRow;
+        resized();
+    }
+}
+
+void Workspace::toggleSteps(Tree track) {
+    const bool enabled = !(bool) track["steps"];
+    send(object({ { "type", "setSteps" }, { "trackId", track["id"] }, { "steps", enabled } }));
+}
+
 void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
     if ((bool) track["audio"]) {
         items.addItem("Import audio...", [this] { choose("createAudioClip"); });
     } else {
+        items.addItem("Steps", true, (bool) track["steps"], [this, track] { toggleSteps(track); });
         items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
         items.addSubMenu("Automation clip", automationMenu(track, session.audibleBeat(), 16.));
     }

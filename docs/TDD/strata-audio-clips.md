@@ -63,6 +63,13 @@ master gain, transport, undo and export. Drop through the same transaction as
 file imports. Support a source range without copying samples. Verify keyboard
 routing, cancellation, folder changes, preview isolation, and exact placement.
 
+Drive the browser cursor from the workspace display callback at the same
+60 Hz target as the arrangement, including during stopped transport. Publish
+cue segments on an independent output clock with device latency and no graph
+delay. Keep the cursor through the final audible frame, reset it on replay
+or stop, and repaint only its previous and current strips over cached tiles.
+Keep scanning, decoding and tile publication on the browser timer.
+
 ### Browser verification
 
 The browser tests exercise recursive folder scopes, natural sorting, saved

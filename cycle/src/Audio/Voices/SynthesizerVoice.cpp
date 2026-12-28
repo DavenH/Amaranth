@@ -99,7 +99,6 @@ void SynthesizerVoice::startNote(const int midiNoteNumber,
     flags.fadingOut = false;
 
     for (auto& envRasterizer: envRasterizers) {
-        envRasterizer->ensureParamSize(audioSource->unisonVoicesAction.getValue());
         envRasterizer->setNoteOn();
     }
 
@@ -295,7 +294,14 @@ void SynthesizerVoice::initialiseEnvMeshes() {
 
             if (props->active && rast.rast.getCurrentMesh() != nullptr &&
                 rast.rast.canRasterizeWaveform()) {
-                rast.rast.renderWaveformOnly(rast.rast.getCurrentMesh());
+                const bool unchanged = !props->dynamic
+                        && rast.noteInputs.update(*rast.rast.getEnvMesh(), rast.rast.getMorphPosition());
+                if (!unchanged || !rast.rast.sampler().isSampleable()) {
+                    rast.rast.renderWaveformOnly(rast.rast.getCurrentMesh());
+                }
+                if (props->dynamic) {
+                    rast.noteInputs.invalidate();
+                }
                 rast.sampleable = rast.rast.sampler().isSampleable();
             }
         }
@@ -500,6 +506,7 @@ void SynthesizerVoice::fetchEnvelopeMeshes() {
             for (int i = 0; i < group.size(); ++i) {
                 EnvRenderContext& context = group.envGroup[i];
                 MeshLibrary::Layer layer = meshLib->getLayer(group.layerGroup, context.layerIndex);
+                context.noteInputs.invalidate();
                 context.rast.setMesh(dynamic_cast<EnvelopeMesh*>(layer.mesh));
                 envRasterizers.push_back(&context.rast);
             }
@@ -512,6 +519,7 @@ void SynthesizerVoice::fetchEnvelopeMeshes() {
     }
 
     for (auto rast: envRasterizers) {
+        rast->ensureParamSize(audioSource->getNumUnisonVoices());
         rast->setCalcDepthDimensions(false);
         rast->setToOverrideDim(true);
         if (rast->getCurrentMesh() != nullptr) {
@@ -596,12 +604,21 @@ void SynthesizerVoice::prepNewVoice() {
 }
 
 void SynthesizerVoice::prepareUnisonVoiceCount(int voiceCount) {
+    for (auto* rasterizer : envRasterizers) {
+        rasterizer->ensureParamSize(voiceCount);
+    }
     filterVoice.prepareUnisonVoiceCount(voiceCount);
     unisonVoice.prepareUnisonVoiceCount(voiceCount);
 }
 
 void SynthesizerVoice::prepareVoiceRasterizer() {
     filterVoice.prepareVoiceRasterizer();
+    filterVoice.prepareSpectralLayers();
+    for (auto* group : envGroups) {
+        for (auto& context : group->envGroup) {
+            context.noteInputs.prepare(context.rast.getEnvMesh());
+        }
+    }
     unisonVoice.prepareVoiceRasterizer();
 }
 

@@ -60,6 +60,8 @@ SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
 
         ffts[fftOrderIdx].allocate(size, Transform::ScaleType::DivFwdByN, true);
         ffts[fftOrderIdx].setRemovesOffset(true);
+        // Filter voices run serially under processBlock's audioLock.
+        ffts[fftOrderIdx].setExclusiveRealtimeAccess(true);
     }
 
     getObj(Document).addListener(this);

@@ -35,7 +35,6 @@ MainComponent::MainComponent()
     setWantsKeyboardFocus(true);
     keyboardState.addListener(this);
     keyboard = std::make_unique<HighlightKeyboard>(keyboardState, MidiKeyboardComponent::horizontalKeyboard);
-    keyboard->setUseVectorKeys(true);
     keyboard->setKeyWidth(keyboardKeyWidth);
     keyboard->setColour(MidiKeyboardComponent::whiteNoteColourId, kOscilloBackground);
     keyboard->setAvailableRange(21, 108);

@@ -83,6 +83,9 @@ private:
 
 class PreparedSpectralOscillatorRegion final : public PreparedOscillatorRegion {
 public:
+    explicit PreparedSpectralOscillatorRegion(SpectralFrameTransformStage& transforms) :
+            renderer(transforms) {}
+
     size_t frameRenderCount() const override { return renderer.frameRenderCount(); }
 
     bool prepare(
@@ -140,6 +143,7 @@ private:
 }
 
 std::unique_ptr<PreparedOscillatorRegion> prepareOscillatorRegion(
+        SpectralFrameTransformStage& transforms,
         const GraphExecutionPlan& plan,
         const OscillatorRegionPlan& region,
         const CompiledVoiceContext& context,
@@ -154,7 +158,7 @@ std::unique_ptr<PreparedOscillatorRegion> prepareOscillatorRegion(
                 : nullptr;
     }
     if (SpectralOscillatorFrameRenderer::supports(plan, region)) {
-        auto prepared = std::make_unique<PreparedSpectralOscillatorRegion>();
+        auto prepared = std::make_unique<PreparedSpectralOscillatorRegion>(transforms);
         return prepared->prepare(
                     plan, region, context, spec, maximumCycleSamples, processors)
                 ? std::unique_ptr<PreparedOscillatorRegion>(std::move(prepared))

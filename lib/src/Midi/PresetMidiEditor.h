@@ -10,6 +10,7 @@
 #include "Midi/Sequence.h"
 #include "Midi/MidiEditHistory.h"
 #include "Midi/MidiPatternMiniMap.h"
+#include "Midi/VectorKey.h"
 
 namespace Amaranth {
 
@@ -21,6 +22,7 @@ struct MidiEditorPalette {
     juce::Colour text = CanvasChromePalette::text;
     juce::Colour mutedText = CanvasChromePalette::mutedText;
     juce::Colour focus = CanvasChromePalette::focus;
+    VectorKeyPalette rollKeys = VectorKeyPalette::Silver;
     juce::Colour bendGrip { 0xff68cfca };
     juce::Colour patternAutomation = CanvasChromePalette::patternAutomation;
     juce::Colour navigationAccent = CanvasChromePalette::navigationAccent;
@@ -115,6 +117,7 @@ private:
     const bool fixedClip;
     int visiblePitches;
     MidiEditorPalette palette;
+    VectorKeyPainter keyPainter;
     juce::Colour noteColour;
     juce::Colour noteTint(int pitch) const;
     void paintPitchLabel(juce::Graphics&, int pitch, juce::Rectangle<float> bar) const;

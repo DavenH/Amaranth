@@ -128,21 +128,6 @@ public:
 
     Synthesizer synth;
 
-    Transform& getFFT(int sizePow2)
-    {
-        return ffts[sizeToIndex[sizePow2]];
-    }
-
-    /*
-    IppsFFTSpec_R_32f* getFftSpec(int sizePow2)
-    {
-        if(sizeToIndex.find(sizePow2) == sizeToIndex.end())
-            return 0;
-
-        return fftspecs[sizeToIndex[sizePow2]];
-    }
-    */
-
     void updateTempoScale();
     void updateGlobality();
     void rasterizeGlobalEnvs();
@@ -150,6 +135,8 @@ public:
     void doAudioThreadUpdates() override;
 
 private:
+    Transform& getFFT(int sizePow2) { return ffts[sizeToIndex.at(sizePow2)]; }
+
     // FFT and crossfade tables cover powers of two from 8 through MaxCyclePeriod.
     enum { numOctaves = 10 };
 

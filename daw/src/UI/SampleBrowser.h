@@ -16,6 +16,7 @@ public:
     SampleBrowser(Session& session, const juce::File& settings);
     ~SampleBrowser() override;
 
+    void setTarget(const juce::String& lane, bool custom);
     void updateProject();
     void setTheme(const Theme& theme);
     void visibilityChanged() override;
@@ -26,9 +27,13 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void stop();
+    bool auditioning() const { return cursorSeconds >= 0.; }
+    void updateCursor(double displayTime);
+    std::function<void()> auditionStarted;
     bool withPreview(const juce::File&, std::function<void(AudioAsset::Ptr)> apply);
     std::function<void(const juce::File&, juce::Range<int>)> insert;
     std::function<void()> close;
+    std::function<void()> resetSample;
 
 private:
     using Area = juce::Rectangle<int>;
@@ -73,6 +78,8 @@ private:
     void updateButtons();
     int frameAt(int x) const;
     AudioAsset::Ptr source() const;
+    void setCursorSeconds(double seconds);
+    juce::Rectangle<float> cursorBounds() const;
     void paintPreview(juce::Graphics& g);
     void paintFooter(juce::Graphics& g);
     enum class Shortcuts { Results, Folders, Search };
@@ -87,6 +94,8 @@ private:
     Search search;
     juce::TextButton choose { "Choose folder..." }, rescan { "Refresh" }, dismiss { "Close" };
     juce::TextButton star { "Favorite" }, automatic { "Auto play" }, add { "Insert" };
+    juce::String targetLane;
+    juce::TextButton restore { "Restore default" };
     IconButton listen { Icon::Play };
     juce::Slider level;
     std::unique_ptr<juce::FileChooser> chooser;
@@ -95,7 +104,7 @@ private:
     juce::Range<int> region;
     juce::String error;
     int anchor = -1;
-    int lastCursor = -1;
+    double cursorSeconds = -1.;
     bool filtering = false;
     bool playResult = false;
     std::function<void(AudioAsset::Ptr)> pendingInsert;

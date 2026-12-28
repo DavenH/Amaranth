@@ -31,10 +31,10 @@ void AutomationRecorder::updateArm() {
     const bool armed = arm.getToggleState();
     arm.setColour(TextButton::textColourOffId, armed ? palette.destructive : palette.meterRose);
     arm.setColour(TextButton::buttonOnColourId, palette.meterPlum);
-    arm.setTooltip(armed ? "Disarm automation (R)" : "Arm automation (R)");
+    arm.setTooltip(armed ? "Disarm automation\tR" : "Arm automation\tR");
     setMouseCursor(armed ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
-    setTooltip(armed ? "Drag during playback to overwrite CC " + String(controller)
-            : "Arm automation (R) to record this controller");
+    setTooltip(armed ? "Drag to overwrite CC " + String(controller)
+            : "Arm to record controller\tR");
     repaint();
 }
 

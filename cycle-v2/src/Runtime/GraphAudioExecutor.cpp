@@ -272,6 +272,7 @@ void GraphAudioExecutor::resetExecutionState() const {
     clearIncrementalCache();
     processorCache.clear();
     preparedVoices.clear();
+    spectralTransforms.reset();
     bufferSlots.clear();
     voiceMixSlots.clear();
     realtimeOutput = nullptr;
@@ -932,7 +933,11 @@ void GraphAudioExecutor::prepareExecutionInternal(
             const int maximumCycleSamples = maximumCycleSamplesFor(
                     spec.sampleRate,
                     compiledContext->lanes);
+            if (!spectralTransforms) {
+                spectralTransforms = std::make_unique<SpectralFrameTransformStage>();
+            }
             auto processor = prepareOscillatorRegion(
+                    *spectralTransforms,
                     plan,
                     region,
                     *compiledContext,

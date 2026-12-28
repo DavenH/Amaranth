@@ -13,9 +13,6 @@ namespace Images {
     extern const char*  icons_png;
     const int           icons_pngSize = 21215;
 
-    extern const char*  keys2_png;
-    const int           keys2_pngSize = 4109;
-
     extern const char*  mag_png;
     const int           mag_pngSize = 638;
 };

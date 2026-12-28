@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "Commands/Edits.h"
+#include "Hosting/EditorWindow.h"
 #include "Playback/Render.h"
 #include "Playback/SampleAudition.h"
 
@@ -14,9 +15,11 @@ public:
     ~Session() override;
 
     juce::String startDevice();
+    double displayTime(double frameSeconds = 0.) const;
     OutputClock::Position audiblePosition(double frameSeconds = 0.) const;
     double audibleBeat() const { return audiblePosition().beat; }
     const juce::AudioDeviceManager& devices() const { return *device; }
+    void setEditorTheme(bool light);
     int displayDelay() const { return displayDelayMs; }
     juce::String configureOutput(const juce::AudioDeviceManager::AudioDeviceSetup&, int delayMs);
     juce::var dispatch(const juce::var& command);
@@ -63,6 +66,7 @@ private:
     juce::String scanId;
     std::unique_ptr<juce::AudioDeviceManager> device;
     juce::File outputPreferences;
+    bool lightEditors = false;
     int displayDelayMs = 0;
     OutputPlayer player;
     juce::SpinLock lock;

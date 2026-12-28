@@ -6,6 +6,8 @@ namespace Effects {
 
 using namespace juce;
 
+constexpr int sliderDragPixels = 150;
+
 struct Control {
     String id;
     String name;
@@ -17,6 +19,8 @@ struct Control {
     float skew = 1.f;
     bool plotOnly {};
     StringArray choices;
+    int span = 1;
+    bool rotary {};
 };
 
 struct Plot {
@@ -26,6 +30,7 @@ struct Plot {
     static Rectangle<float> axes(Rectangle<float> bounds, float sideInset);
     static void intercept(Graphics& g, Point<float> centre, Colour colour, float diameter = 3.f);
     static Colour gridColour(bool major);
+    void frequencyGrid(float upperHz) const;
     void grid(int columns, int rows, int majorX, int majorY) const;
     Colour accent(float level) const;
     void trace(Path line, float baseline, int textureOffset = 0) const;
@@ -33,7 +38,7 @@ struct Plot {
     void tick(String text, float x) const;
 };
 
-class Processor : public AudioProcessor {
+class Processor : public AudioProcessor, private AudioProcessorValueTreeState::Listener {
 public:
     Processor(int columns, std::vector<Control> controls);
 
@@ -41,15 +46,24 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const String getProgramName(int) override { return {}; }
+    ~Processor() override;
+    int getNumPrograms() override { return (int) programs.size(); }
+    int getCurrentProgram() override { return current.load(); }
+    void setCurrentProgram(int index) override;
+    const String getProgramName(int index) override;
+    String presetTitle() const;
+    void compare();
+    bool comparing() const { return sideB; }
+    bool savePreset(const File& file);
+    bool loadPreset(const File& file);
+    void modelChanged();
     void changeProgramName(int, const String&) override {}
     void getStateInformation(MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     bool isBusesLayoutSupported(const BusesLayout&) const override;
     void processBlock(AudioBuffer<float>&, MidiBuffer&) final;
+    void processBlockBypassed(AudioBuffer<float>&, MidiBuffer&) override;
+    void reset() override { hostDelay.reset(); }
     void releaseResources() override {}
     AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -65,12 +79,25 @@ public:
     std::atomic<float> peak {};
 
 protected:
+    void prepareLatency(double rate, int frames, int latency);
+    using SettingsList = std::initializer_list<std::pair<const char*, float>>;
+    void program(String name, SettingsList values, std::initializer_list<ValueTree> models = {});
     virtual void appendState(ValueTree&) const {}
     virtual void restoreState(ValueTree&) {}
     virtual void process(AudioBuffer<float>&) = 0;
     float value(int index) const { return parameters[index]->load(); }
 
 private:
+    void parameterChanged(const String&, float) override { modified = true; }
+    dsp::DelayLine<float, dsp::DelayLineInterpolationTypes::None> hostDelay;
+    AudioBuffer<float> delayed;
+    ValueTree snapshot();
+    void recall(ValueTree tree);
+    std::vector<ValueTree> programs;
+    std::atomic<int> current {};
+    std::atomic<bool> modified {};
+    ValueTree other;
+    bool sideB {};
     std::vector<std::atomic<float>*> parameters;
 };
 

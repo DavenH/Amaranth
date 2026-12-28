@@ -228,6 +228,14 @@ TEST_CASE("Piano roll white keys shade the playing surface inside the rim", "[da
     REQUIRE(centre > keys.getPixelAt(149, middle).getBrightness());
     const int seam = roundToInt(2.f * (bottom - width));
     REQUIRE(keys.getPixelAt(149, seam) == keys.getPixelAt(152, seam));
+    if (mesa) {
+        editor.setPalette(fold);
+        const auto dark = editor.createComponentSnapshot(editor.getLocalBounds().withWidth(78), true, 2.f);
+        const auto darkCentre = dark.getPixelAt(118, middle).getBrightness();
+        REQUIRE(darkCentre < centre);
+        REQUIRE(darkCentre / dark.getPixelAt(144, middle).getBrightness()
+                < centre / keys.getPixelAt(144, middle).getBrightness());
+    }
 }
 
 TEST_CASE("Piano roll divides each octave into seven equal white keys", "[daw][ui]") {
@@ -555,6 +563,144 @@ TEST_CASE("Workspace routes note shortcuts and Return through the focused compon
     REQUIRE(session.audio().position.load() == 0.);
     REQUIRE(clip["notes"].size() == 0);
     REQUIRE(locate(session.project(), "riff").isValid());
+}
+
+TEST_CASE("Track creation chips follow the last row through additions and scrolling", "[daw][ui][steps]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, recent.getFile());
+    window.setSize(980, 580);
+    window.setVisible(true);
+    auto chip = [&](const String& label) -> TextButton* {
+        for (auto* child : window.getChildren()) {
+            if (auto* b = dynamic_cast<TextButton*>(child); b && b->getButtonText() == label) {
+                return b;
+            }
+        }
+        return nullptr;
+    };
+    auto* plugin = chip("+ Plugin");
+    auto* steps = chip("+ Steps");
+    REQUIRE(plugin != nullptr);
+    REQUIRE(steps != nullptr);
+    auto checkRow = [&] {
+        REQUIRE(plugin->getRight() < steps->getX());
+        REQUIRE(plugin->getY() == steps->getY());
+        for (auto* button : { plugin, steps }) {
+            REQUIRE(window.getComponentAt(button->getBounds().getCentre()) == button);
+        }
+    };
+    checkRow();
+    const int emptyY = plugin->getY();
+    plugin->onClick();
+    REQUIRE_FALSE((bool) session.project().getChildWithName("track")["steps"]);
+    REQUIRE(plugin->getY() > emptyY);
+    checkRow();
+    plugin->onClick();
+    steps->onClick();
+    REQUIRE((bool) locate(session.project(), session.selection()).getParent()["steps"]);
+    checkRow();
+
+    MouseWheelDetails wheel {};
+    wheel.deltaY = 1.f;
+    window.mouseWheelMove(pointer(window, { 25.f, 150.f }), wheel);
+    REQUIRE_FALSE(plugin->isVisible());
+    REQUIRE_FALSE(steps->isVisible());
+    wheel.deltaY = -1.f;
+    window.mouseWheelMove(pointer(window, { 25.f, 150.f }), wheel);
+    checkRow();
+}
+
+TEST_CASE("Steps paints a linked page in one gesture and returns to the roll without quantizing", "[daw][ui][steps]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session);
+    auto flush = [] { MessageManager::getInstance()->runDispatchLoopUntil(40); };
+    auto button = [&](const String& name) {
+        for (auto* child : window.getChildren()) {
+            if (auto* control = dynamic_cast<TextButton*>(child)) {
+                if (control->isVisible() && (control->getButtonText() == name || control->getName() == name)) {
+                    control->onClick();
+                    flush();
+                    return;
+                }
+            }
+        }
+        FAIL("Missing button " << name);
+    };
+    button("+ Steps");
+    auto a = locate(session.project(), session.selection());
+    REQUIRE((double) a["lengthBeats"] == 4.);
+    const auto track = a.getParent();
+    REQUIRE((bool) track["steps"]);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        flush();
+    };
+    auto original = Array<var> {
+        object({ { "beat", .5 }, { "duration", .5 }, { "pitch", 36 } }),
+        object({ { "beat", 5.02 }, { "duration", .5 }, { "pitch", 36 } }),
+        object({ { "beat", 5.25 }, { "duration", .5 }, { "pitch", 62 } })
+    };
+    run(object({ { "type", "resizeClip" }, { "clipId", a["id"] }, { "offset", 1. }, { "lengthBeats", 8. } }));
+    run(object({ { "type", "setNotes" }, { "clipId", a["id"] }, { "notes", original } }));
+    run(object({ { "type", "duplicateClip" }, { "clipId", a["id"] }, { "newId", "b" } }));
+    auto b = find(track, "b");
+    StepEditor* editor = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (auto* grid = dynamic_cast<StepEditor*>(child)) {
+            editor = grid;
+        }
+    }
+    REQUIRE(editor);
+    REQUIRE(editor->isVisible());
+    REQUIRE(editor->keyPressed(KeyPress(KeyPress::rightKey)));
+    // Silence the lane to test live pointer input without opening a system audio device.
+    run(object({ { "type", "setKitMix" }, { "trackId", track["id"] }, { "kitMute", 1 } }));
+    auto first = pointer(*editor, { 308.f, 80.f });
+    auto fourth = first.withNewPosition(Point<float>(510.f, 80.f));
+    editor->mouseDown(first);
+    editor->mouseDrag(first.withNewPosition(Point<float>(376.f, 80.f)));
+    editor->mouseDrag(fourth);
+    REQUIRE(a["notes"].size() == 3);
+    editor->mouseUp(fourth);
+    REQUIRE(a["notes"].size() == 7);
+    REQUIRE(b["notes"].getArray() == a["notes"].getArray());
+    REQUIRE((double) a["notes"][3]["beat"] == 5.);
+    REQUIRE((double) a["notes"][6]["beat"] == 5.75);
+    run(object({ { "type", "undo" } }));
+    REQUIRE(JSON::toString(a["notes"]) == JSON::toString(var(original)));
+    run(object({ { "type", "redo" } }));
+    run(object({ { "type", "makeClipUnique" }, { "clipId", "b" } }));
+    editor->mouseDown(first);
+    auto softer = first.withNewPosition(Point<float>(308.f, 110.f));
+    editor->mouseDrag(softer);
+    editor->mouseUp(softer);
+    REQUIRE((int) b["notes"][3]["velocity"] == 73);
+    REQUIRE((int) a["notes"][3]["velocity"] == 103);
+    auto minimum = pointer(*editor, { 308.f, (float) editor->getHeight() - 7 });
+    editor->mouseDown(minimum);
+    editor->mouseUp(minimum);
+    REQUIRE((int) b["notes"][3]["velocity"] == 1);
+    auto roll = pointer(*editor, { 38.f, 14.f });
+    editor->mouseDown(roll);
+    editor->mouseUp(roll);
+    flush();
+    REQUIRE_FALSE(editor->isVisible());
+    REQUIRE_FALSE((bool) track["steps"]);
+    REQUIRE(phrase(b, 120.).notes.size() == 6);
+    button("Steps");
+    REQUIRE(editor->isVisible());
+    run(object({ { "type", "selectClip" }, { "clipId", a["id"] } }));
+    REQUIRE(editor->keyPressed(KeyPress(KeyPress::rightKey)));
+    editor->mouseDown(first);
+    editor->mouseUp(first);
+    REQUIRE(a["notes"].size() == 6);
+    REQUIRE(b["notes"].size() == 7);
 }
 
 TEST_CASE("Arrangement duplicate links clips and Make Unique detaches the selection", "[daw][ui]") {
@@ -1175,6 +1321,19 @@ TEST_CASE("The selected clip pans the piano roll without editing or seeking", "[
     REQUIRE(session.selection() == "riff");
     REQUIRE(session.revision() == revision);
     REQUIRE(session.audiblePosition().beat == beat);
+}
+
+TEST_CASE("Long track tips keep the channel suffix on one line", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" },
+            { "name", "Orchestral strings\tfrom the main stage channel 12" } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setSize(980, 660);
+    window.mouseMove(pointer(window, { 25.f, 158.f }));
+    REQUIRE(window.getTooltip() == "Orchestral strings from... channel 12");
 }
 
 TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {

@@ -1,5 +1,8 @@
+#include <random>
+
 #include "Playback/Nodes.h"
 #include "Algo/StreamingStft.h"
+#include "Project/Kit.h"
 
 namespace Daw {
 
@@ -77,19 +80,58 @@ public:
 };
 
 bool SequenceNode::ClipEvents::matches(Tree clip, double bpm) const {
-    return tempo == bpm && offset == (double) clip["offset"] && length == (double) clip["lengthBeats"]
+    return tempo == bpm && swing == (int) clip["swing"] && humanize == (int) clip["humanize"]
+            && timingSeed == (int) clip["timingSeed"] && offset == (double) clip["offset"]
+            && length == (double) clip["lengthBeats"]
             && notes.getArray() == clip["notes"].getArray() && controls.getArray() == clip["cc"].getArray();
 }
 
+// Key each draw independently so inserting a hit cannot move the other parts.
+static double timingOffset(int seed, int pitch, int step, int milliseconds) {
+    std::seed_seq key { seed, pitch, step };
+    std::minstd_rand generator(key);
+    const double draw = std::normal_distribution<double>()(generator);
+    return jlimit(-3., 3., draw) * milliseconds * .001;
+}
+
 static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
-    const auto sequence = phrase(clip, tempo);
+    auto sequence = phrase(clip, tempo);
+    const int swing = clip["swing"];
+    const int humanize = clip["humanize"];
+    const int seed = clip["timingSeed"];
+    if (swing > 50 || humanize > 0) {
+        const double offset = clip["offset"];
+        const double scale = 60. / tempo;
+        auto warp = [&](double time) {
+            const double beat = Kit::swingBeat(offset + time / scale, jmax(50, swing));
+            return jmin(sequence.durationSeconds, (beat - offset) * scale);
+        };
+        for (auto& note : sequence.notes) {
+            const auto timeBeforeSwing = note.startSeconds;
+            const auto end = warp(note.startSeconds + note.durationSeconds);
+            note.startSeconds = warp(note.startSeconds);
+            note.durationSeconds = end - note.startSeconds;
+            if (humanize && note.durationSeconds > 0.) {
+                const int step = roundToInt((offset + timeBeforeSwing / scale) * 4.);
+                const double delta = timingOffset(seed, note.pitch, step, humanize);
+                const double latest = sequence.durationSeconds - note.durationSeconds;
+                note.startSeconds = jlimit(0., jmax(0., latest), note.startSeconds + delta);
+            }
+        }
+        // A right trim can exclude a delayed onset entirely.
+        auto& notes = sequence.notes;
+        notes.erase(std::remove_if(notes.begin(), notes.end(), [](const auto& note) {
+            return note.durationSeconds <= 0.;
+        }), notes.end());
+    }
     auto pattern = PatternPlaybackSchedule::prepare(sequence);
     ControlEvents queue;
     queue.events = std::move(pattern.notes);
     for (auto& lane : pattern.controls) {
         lane.scheduleUntil(sequence.durationSeconds, 0., queue);
     }
-    return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, std::move(queue.events) };
+    return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, swing,
+            humanize, seed, std::move(queue.events) };
 }
 
 std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate, ClipCache* cache) {
@@ -127,9 +169,16 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
     std::vector<Event> result;
     result.reserve(events.size());
     const int channel = track.getProperty("channel", 1);
+    const Kit kit(track);
     std::array<int, 128> held {};
     for (const auto& event : events) {
         const auto& m = event.message;
+        if ((kit.muted || kit.solo) && m.isNoteOnOrOff()) {
+            const int lane = Kit::lane(m.getNoteNumber());
+            if (lane >= 0 && kit.silent(lane)) {
+                continue;
+            }
+        }
         if ((m.isNoteOn() && held[m.getNoteNumber()]++ > 0)
                 || (m.isNoteOff() && --held[m.getNoteNumber()] > 0)) {
             continue;

@@ -172,6 +172,7 @@ void EnvelopeSignalProcessor::prepareExecution(const AudioExecutionSpec& spec) {
     }
 
     activeConfiguration = configuration;
+    preparedKey = nullptr;
     hasPreparedMorph = false;
     const auto reference = activeConfiguration->rasterizer->preparedPlaybackView();
     const auto* workingSet = configuration->dimensionCount > 0 ? &reference : nullptr;
@@ -209,6 +210,12 @@ const EnvelopeConfiguration* EnvelopeSignalProcessor::preparedConfiguration() co
 }
 
 Rasterization::PreparedEnvelopePlaybackView EnvelopeSignalProcessor::preparedPlaybackView() const {
+    if (preparedKey != nullptr) {
+        const auto& plan = activeConfiguration->realtimePlan;
+        return { preparedKey->display, preparedKey->loop,
+                preparedKey->markers.loopIndex, preparedKey->markers.sustainIndex,
+                plan.request.scalingMode, plan.guideCurveProvider, plan.request.noiseSeed };
+    }
     if (materializer.hasPreparedEnvelope()) {
         return materializer.preparedPlaybackView();
     }
@@ -249,15 +256,20 @@ bool EnvelopeSignalProcessor::prepareEnvelope(
         return true;
     }
     const auto previous = preparedPlaybackView();
-    if (!materializer.stage(morph)
-            || (activeConfiguration->cycleGuideRequired
-                    && !cycleMaterializer.stage(morph))) {
-        return false;
+    const auto& keys = activeConfiguration->keyEnvelopes;
+    const auto* key = keys != nullptr ? keys->find(morph) : nullptr;
+    if (key == nullptr) {
+        if (!materializer.stage(morph)
+                || (activeConfiguration->cycleGuideRequired
+                        && !cycleMaterializer.stage(morph))) {
+            return false;
+        }
+        materializer.adoptStaged();
+        if (activeConfiguration->cycleGuideRequired) {
+            cycleMaterializer.adoptStaged();
+        }
     }
-    materializer.adoptStaged();
-    if (activeConfiguration->cycleGuideRequired) {
-        cycleMaterializer.adoptStaged();
-    }
+    preparedKey = key;
     if (preservePlayback) {
         playback.adopt(previous, preparedPlaybackView());
     }

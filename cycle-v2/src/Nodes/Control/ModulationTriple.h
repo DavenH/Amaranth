@@ -4,6 +4,13 @@
 
 namespace CycleV2 {
 
+struct GraphExecutionPlan;
+struct GraphStepInput;
+
+const ModulationSourceConfiguration* modulationSourceFor(
+        const GraphExecutionPlan& plan,
+        const GraphStepInput& input);
+
 struct ModulationTripleConfiguration final : public INodeDspConfiguration {
     std::array<ModulationSourceConfiguration, 3> sources;
     std::array<ModulationSourceConfiguration, 3> envelopeSources;

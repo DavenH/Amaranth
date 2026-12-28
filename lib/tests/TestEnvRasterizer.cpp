@@ -460,6 +460,29 @@ TEST_CASE(
     REQUIRE(playback.output()[2] == 0.f);
 }
 
+TEST_CASE("A shorter envelope ends an outstanding release without rendering past the boundary",
+        "[rasterization][env][playback][release][replacement]") {
+    TestPreparedPlayback original;
+    original.scalingMode = Rasterization::PointScalingMode::Bipolar;
+    Rasterization::EnvelopePlaybackEngine playback;
+    MeshLibrary::EnvProps props;
+    props.active = true;
+    playback.noteOn();
+    REQUIRE(playback.renderToBuffer(original.view(), 2, 0.1, 1, props, 1.f));
+    REQUIRE(playback.noteOff(original.view()));
+    REQUIRE(playback.renderToBuffer(original.view(), 3, 0.1, 1, props, 1.f));
+
+    TestPreparedPlayback shorter;
+    shorter.scalingMode = original.scalingMode;
+    shorter.display.intercepts.back().x = 0.6f;
+    playback.validate(shorter.view());
+    REQUIRE(playback.samplePosition(1) > shorter.display.intercepts.back().x);
+    REQUIRE(playback.releaseSamplesRemaining(shorter.view(), 0.1, 1, props, 1.f) == 0);
+    REQUIRE_FALSE(playback.renderToBuffer(shorter.view(), 2, 0.1, 1, props, 1.f));
+    REQUIRE(playback.output()[0] == 0.f);
+    REQUIRE(playback.output()[1] == 0.f);
+}
+
 TEST_CASE("Prepared Envelope replacement preserves and reconciles live playback state",
         "[rasterization][env][playback][replacement]") {
     TestPreparedPlayback prepared;

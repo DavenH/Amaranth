@@ -16,6 +16,9 @@ namespace CycleV2 {
 
 class SpectralOscillatorFrameRenderer {
 public:
+    explicit SpectralOscillatorFrameRenderer(SpectralFrameTransformStage& transforms) :
+            transformStage(transforms) {}
+
     static bool supports(
             const GraphExecutionPlan& plan,
             const OscillatorRegionPlan& region);
@@ -95,7 +98,7 @@ private:
     size_t renderCount {};
     std::vector<Operation> operations;
     PreparedCycleEnvelopeBank cycleEnvelopes;
-    SpectralFrameTransformStage transformStage;
+    SpectralFrameTransformStage& transformStage;
     ScopedAlloc<float> slotMemory;
     std::vector<uint8_t> heldSourceSlots;
     ScopedAlloc<float> magnitudeScratch;

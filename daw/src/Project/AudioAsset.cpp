@@ -1,4 +1,5 @@
 #include "Project/AudioAsset.h"
+#include "Project/Kit.h"
 
 namespace Daw {
 
@@ -48,6 +49,9 @@ String AudioAsset::formatName(const File& file) {
 }
 
 std::shared_ptr<AudioAsset::Samples> AudioAsset::allocate(int channels, int frames) const {
+    if (!budget) {
+        return std::make_shared<Samples>(channels, frames);
+    }
     const int64 size = (int64) channels * frames * sizeof(float);
     // The schedule or cue can outlive the asset that prepared its buffer.
     auto data = std::shared_ptr<Samples>(new Samples(), [pool = budget, size](Samples* buffer) {
@@ -63,6 +67,13 @@ std::shared_ptr<AudioAsset::Samples> AudioAsset::allocate(int channels, int fram
 
 bool AudioAsset::matches(const File& file) const {
     return file == path && bytes == file.getSize() && modified == file.getLastModificationTime();
+}
+
+AudioAsset::Ptr AudioAsset::generated(int frames, double rate) {
+    Ptr asset = new AudioAsset();
+    asset->rate = rate;
+    asset->samples = std::make_shared<Samples>(1, frames);
+    return asset;
 }
 
 AudioAsset::Ptr AudioAsset::read(const File& file, String* failure, std::shared_ptr<Budget> pool) {
@@ -132,7 +143,7 @@ Result AudioAsset::restore(Tree project) {
     std::map<String, Ptr> sources;
     for (auto track : project) {
         for (auto clip : track) {
-            if (!isAudioClip(clip)) {
+            if (!isAudioClip(clip) && !clip.hasType("kitSample")) {
                 continue;
             }
             const String path = clip["audioPath"];
@@ -175,7 +186,7 @@ void setAudioWindow(Tree clip, double tempo, int offset, int frames, UndoManager
     clip.setProperty("lengthBeats", frames / scale, undo);
 }
 
-Result importAudio(Tree track, Tree clip, const var& cmd, UndoManager& undo) {
+static Result attachRecording(Tree track, Tree clip, const var& cmd) {
     const String path = cmd["path"];
     if (!File::isAbsolutePath(path) || !track.hasType("track")) {
         return Result::fail("Expected a track and absolute audio path");
@@ -203,18 +214,58 @@ Result importAudio(Tree track, Tree clip, const var& cmd, UndoManager& undo) {
         return Result::fail("Use mono or stereo audio at 8 to 192 kHz, up to 10 min and 32 million smp");
     }
     const int total = source->samples->getNumSamples();
-    track.setProperty("audio", true, &undo);
     clip.setProperty("audioPath", file.getFullPathName(), nullptr);
     clip.setProperty("name", cmd.getProperty("name", file.getFileNameWithoutExtension()), nullptr);
     clip.setProperty("decodedAudio", var(source.get()), nullptr);
     clip.setProperty("sourceRate", source->rate, nullptr);
     clip.setProperty("sourceFrames", total, nullptr);
     clip.setProperty("sourceChannels", source->samples->getNumChannels(), nullptr);
+    return Result::ok();
+}
+
+Result importAudio(Tree track, Tree clip, const var& cmd, UndoManager& undo) {
+    if (auto result = attachRecording(track, clip, cmd); result.failed()) {
+        return result;
+    }
+    track.setProperty("audio", true, &undo);
+    const int total = clip["sourceFrames"];
     clip.setProperty("gain", cmd.getProperty("gain", 0.), nullptr);
     clip.setProperty("rootNote", cmd.getProperty("rootNote", 60), nullptr);
     setAudioWindow(clip, track.getParent()["tempo"], 0, total, nullptr);
     track.appendChild(clip, &undo);
     return editAudio(clip, cmd, undo);
+}
+
+Result assignSample(Tree track, const var& cmd, UndoManager& undo) {
+    const auto lane = cmd["lane"];
+    if (!track.hasType("track") || !(bool) track["studioKit"] || (bool) track["audio"]
+            || track.getChildWithName("instrument").isValid() || !lane.isInt() || !isPositiveAndBelow((int) lane, Kit::size)) {
+        return Result::fail("Choose a Studio kit lane");
+    }
+    auto old = track.getChildWithProperty("kitLane", lane);
+    if ((bool) cmd["reset"]) {
+        if (!old.isValid()) {
+            return Result::fail("Lane already uses the default sample");
+        }
+        track.removeChild(old, &undo);
+        return Result::ok();
+    }
+    Tree sample("kitSample", { { "id", Uuid().toString() }, { "kitLane", lane } });
+    if (auto result = attachRecording(track, sample, cmd); result.failed()) {
+        return result;
+    }
+    const auto offset = cmd.getProperty("offsetFrames", 0);
+    const int total = sample["sourceFrames"];
+    if (!offset.isInt() || !isPositiveAndBelow((int) offset, total)) {
+        return Result::fail("Invalid sample start");
+    }
+    sample.setProperty("offsetFrames", offset, nullptr);
+    sample.setProperty("durationFrames", cmd.getProperty("durationFrames", total - (int) offset), nullptr);
+    if (old.isValid()) {
+        track.removeChild(old, &undo);
+    }
+    track.appendChild(sample, &undo);
+    return Result::ok();
 }
 
 Result editAudio(Tree clip, const var& cmd, UndoManager& undo) {

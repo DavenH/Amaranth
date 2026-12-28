@@ -1,6 +1,7 @@
 #include <queue>
 
 #include "UI/AudioPreview.h"
+#include "Playback/StudioKit.h"
 #include "Algo/WaveformDensity.h"
 
 namespace Daw {
@@ -101,10 +102,17 @@ void AudioPreview::refresh(Tree project) {
     bands.clear();
     decltype(summaries) current;
     for (auto track : project) {
-        if (!(bool) track["audio"]) {
+        if ((bool) track["audio"]) {
+            partition(track);
+        } else if ((bool) track["studioKit"] && !track.getChildWithName("instrument").isValid()) {
+            for (auto& sound : StudioKit::defaults()) {
+                if (!current.count(sound->id)) {
+                    current[sound->id] = prepare(sound);
+                }
+            }
+        } else {
             continue;
         }
-        partition(track);
         for (auto clip : track) {
             auto source = AudioAsset::from(clip);
             if (!source || current.count(source->id)) {

@@ -13,7 +13,7 @@ from cycle_automation_support.session import Session
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / "build/standalone-debug/daw/AmaranthDaw_artefacts/Debug/Strata.app/Contents/MacOS/Strata"
 BUILD = ROOT / "build/plugin-debug"
-NAMES = ("Equalizer", "Delay", "Reverb", "Maximizer")
+NAMES = ("Equalizer", "Distortion", "Chorus", "Delay", "Reverb", "Maximizer")
 
 
 def bundle(name):
@@ -31,6 +31,13 @@ def probe(name, *values):
 
 
 def responses():
+    coloured, _ = probe("Distortion")
+    dry, _ = probe("Distortion", "Wet mix=0")
+    assert math.isclose(dry["tone"], math.sqrt(0.5), abs_tol=0.001)
+    assert 0 < coloured["tone"] < 0.8 * dry["tone"]
+    left, right = probe("Chorus", "Mono body=0", "Attack protect=0")
+    assert left["early"] > 0 and math.isclose(left["early"], right["early"], rel_tol=1e-5)
+    assert left["late"] == right["late"] == 0
     left, right = probe("Delay", "Feedback=0.6")
     assert left["early"] < 1e-8 and math.isclose(left["tap"], 0.4, abs_tol=1e-5)
     assert math.isclose(right["repeat"], 0.108, abs_tol=1e-5)
@@ -75,29 +82,79 @@ def render_chain(session, directory):
         status = wait("getScanStatus", jobId=job["jobId"])
         assert status["status"] == "done"
 
-    call("addTrack", trackId="test")
-    call("createClip", trackId="test", clipId="note", startBeat=0, lengthBeats=4,
-         notes=[dict(beat=0, pitch=60, duration=0.5, velocity=100)])
-    call("loadInstrument", trackId="test", plugin=str(synth))
+    # Build the chain in one edit so each plug-in is prepared once before save.
+    commands = [
+        dict(type="addTrack", trackId="test"),
+        dict(type="createClip", trackId="test", clipId="note", startBeat=0, lengthBeats=4,
+             notes=[dict(beat=beat, pitch=60, duration=0.5, velocity=100) for beat in (0, 2)]),
+        dict(type="loadInstrument", trackId="test", slotId="synth", plugin=str(synth)),
+    ]
+    commands.extend(dict(type="addEffect", trackId="test", slotId=name, plugin=str(bundle(name)))
+                    for name in NAMES)
+    call("batch", commands=commands)
     wait()
+
+    # Use the same source and headroom regardless of the instrument's startup patch.
+    programs = call("listPrograms", trackId="test")
+    call("selectProgram", trackId="test", index=programs.index("SimpleBass"))
+    call("setTrackGain", trackId="test", gain=-9)
+
+    def values(slot):
+        return [p["value"] for p in call("listParameters", slotId=slot) if p["name"] != "Program"]
+
     for name in NAMES:
-        call("addEffect", trackId="test", slotId=name, plugin=str(bundle(name)))
-        wait()
+        programs = call("listPrograms", slotId=name)
+        assert 2 <= len(programs) <= 10 and len(set(programs)) == len(programs), programs
+        before = values(name)
+        call("selectProgram", slotId=name, index=2)
+        assert values(name) != before, name
+        call("selectProgram", slotId=name, index=0)
+        assert all(abs(a - b) < 0.001 for a, b in zip(before, values(name))), name
     params = call("listParameters", slotId="Equalizer")
     index = next(p["index"] for p in params if p["name"] == "Gain 2")
     call("setParameter", slotId="Equalizer", index=index, value=2 / 3)
+    chorus = call("listPrograms", slotId="Chorus").index("Dense Ensemble")
+    call("selectProgram", slotId="Chorus", index=chorus)
+    expected_chorus = values("Chorus")
+    call("selectProgram", slotId="Distortion", index=5)
+    call("setParameter", slotId="Distortion", index=0, value=0.4)
+    expected = values("Distortion")
     project = str(directory / "test.amr")
     call("saveProject", path=project)
     call("openProject", path=project)
     wait()
     assert abs(call("listParameters", slotId="Equalizer")[index]["value"] - 2 / 3) < 0.001
-    for rate, block in [(44100, 128), (48000, 511)]:
-        job = call("renderAudio", path=str(directory / f"{rate}.wav"), sampleRate=rate,
+    assert all(abs(a - b) < 0.001 for a, b in zip(expected, values("Distortion")))
+    assert values("Chorus") == expected_chorus
+    assert call("inspectPlugin", slotId="Distortion")["latency"] == 65
+
+    def render(rate, block, label):
+        job = call("renderAudio", path=str(directory / f"{label}.wav"), sampleRate=rate,
                    blockSize=block, endBeat=4, tailSeconds=1)
         report = wait("getRenderStatus", jobId=job["jobId"])["report"]
-        print(rate, report)
-        assert len(report["plugins"]) == 5 and not report["errors"]
-        assert report["nonFinite"] == 0 and 0 < report["rms"] < report["peak"]
+        print(label, report)
+        assert len(report["plugins"]) == 1 + len(NAMES) and not report["errors"]
+        assert report["nonFinite"] == report["clipped"] == 0 and 1.e-5 < report["rms"] < report["peak"] <= 1
+        return report["rms"]
+
+    render(44100, 128, "44100")
+    wet = render(48000, 511, "48000")
+    for name in NAMES:
+        call("bypassEffect", trackId="test", slotId=name, bypass=True)
+    dry = render(48000, 511, "bypassed")
+    assert not math.isclose(dry, wet, rel_tol=0.01)
+
+    # VST3 latency notifications arrive asynchronously after a patch change.
+    programs = call("listPrograms", trackId="test")
+    for patch, frames in (("AcidStab", 54), ("Omnius", 62), ("FilterSquare", 0)):
+        call("selectProgram", trackId="test", index=programs.index(patch))
+        for _ in range(100):
+            state = call("inspectPlugin", trackId="test")
+            if state["latency"] == frames:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError((patch, frames, state))
 
 
 def chain():
@@ -124,7 +181,7 @@ def chain():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chain", action="store_true", help="Also render Cycle through all four inserts")
+    parser.add_argument("--chain", action="store_true", help="Also render Cycle through all six inserts")
     options = parser.parse_args()
     responses()
     if options.chain:

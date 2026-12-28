@@ -9,6 +9,7 @@
 namespace Daw {
 
 class AudioClips;
+class StudioKit;
 
 class Engine final :
         public juce::AudioPlayHead
@@ -85,6 +86,7 @@ private:
     std::map<juce::String, Node> slots;
     std::map<juce::String, SequenceNode*> sources;
     std::map<juce::String, AudioClips*> audioSources;
+    std::map<juce::String, StudioKit*> kits;
     std::map<juce::String, Level*> levels;
     std::map<juce::String, ChannelRevision*> pluginRevisions;
     std::vector<Tree> pending;

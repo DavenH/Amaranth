@@ -51,6 +51,7 @@ void WaveshaperSignalProcessor::prepareExecution(const AudioExecutionSpec& spec)
     for (size_t channel = 0; channel < oversamplers.size(); ++channel) {
         oversampleMemory[channel].resize((int) (spec.maximumFrameCount * 8));
         oversamplers[channel].setMemoryBuffer(oversampleMemory[channel]);
+        oversamplers[channel].resetDelayLine();
     }
 }
 

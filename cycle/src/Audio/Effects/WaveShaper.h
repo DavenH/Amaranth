@@ -2,6 +2,7 @@
 
 #include <Algo/Oversampler.h>
 #include <Array/ScopedAlloc.h>
+#include <Audio/PluginProcessor.h>
 #include <Audio/SmoothedParameter.h>
 #include <Audio/WaveshaperTransfer.h>
 #include <Curve/Rasterization/Rasterizer/Rasterizer.h>
@@ -13,7 +14,10 @@
 class WaveshaperUI;
 
 class Waveshaper :
-    public Effect
+        public Effect
+  #if PLUGIN_MODE
+    ,   public PluginProcessor::LatencyAdder
+  #endif
 {
 public:
     enum { Preamp, Postamp, numWaveshaperParams };
@@ -27,6 +31,9 @@ public:
     bool doesGraphicOversample();
     bool isEnabled() const override;
     int getLatencySamples();
+  #if PLUGIN_MODE
+    int getLatency(bool) override { return getLatencySamples(); }
+  #endif
     void rasterizeTable();
     void clearTable() { transfer.clearTable(); }
     void processBuffer(AudioSampleBuffer& audioBuffer) override;

@@ -43,6 +43,8 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/Array/ScopedAlloc.cpp
     ../lib/src/Array/VecOps.cpp
     ../lib/src/UI/DialogLookAndFeel.cpp
+    ../lib/src/UI/GrainWash.cpp
+    ../lib/src/Midi/VectorKey.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp
     ../lib/src/Midi/PresetMidiEditorAutomation.cpp

@@ -1,12 +1,13 @@
 #include "UI/ClipEditor.h"
 #include "Midi/VectorKey.h"
+#include "UI/Properties/RotaryDial.h"
 
 namespace Daw {
 
 using namespace juce;
 
 static String pitchName(int note) {
-    return MidiMessage::getMidiNoteName(note, true, true, 4);
+    return MidiMessage::getMidiNoteName(note, true, true, 3);
 }
 
 ClipEditor::Keys::Keys(ClipEditor& parent) :
@@ -16,8 +17,7 @@ ClipEditor::Keys::Keys(ClipEditor& parent) :
     setWantsKeyboardFocus(true);
     setAvailableRange(0, 127);
     setScrollButtonsVisible(false);
-    setBlackNoteLengthProportion(0.61f);
-    setBlackNoteWidthProportion(0.66f);
+    setBlackNoteWidthProportion(Amaranth::VectorKeyPainter::accidentalWidth);
     setMouseCursor(MouseCursor::PointingHandCursor);
 }
 
@@ -53,61 +53,21 @@ void ClipEditor::Keys::drawKeyboardBackground(Graphics& g, Rectangle<float> area
 }
 
 void ClipEditor::Keys::drawWhiteKey(int note, Graphics& g, Rectangle<float> area) {
-    drawKey(note, g, area, false);
+    drawKey(note, g, area);
 }
 
 void ClipEditor::Keys::drawBlackKey(int note, Graphics& g, Rectangle<float> area) {
-    drawKey(note, g, area, true);
+    drawKey(note, g, area);
 }
 
-void ClipEditor::Keys::drawKey(int note, Graphics& g, Rectangle<float> area, bool black) {
-    const auto& p = editor.palette;
-    const bool active = note == editor.root;
-    const auto ivory = p.mesa ? Colour(0xfffff4dd) : Colour(0xffcfdae0);
-    const auto dark = p.mesa ? Colour(0xff40352e) : Colour(0xff17212c);
-    const Amaranth::VectorKeyPalette colours { ivory.darker(0.12f), ivory, dark.brighter(0.14f), dark,
-            p.copper.brighter(0.24f), p.copper, p.periwinkle, p.periwinkle };
-    Amaranth::paintVectorKey(g, area, colours, black, active, note == hover);
-    if (active) {
-        g.setColour(p.inkOn(p.copper));
-        g.fillEllipse(area.getCentreX() - 2.f, area.getBottom() - 10.f, 4.f, 4.f);
-    } else if (note % 12 == 0 && note != 0) {
-        g.setColour(dark);
-        if (area.getWidth() < 13.f) {
-            g.fillEllipse(area.getCentreX() - 1.5f, area.getBottom() - 9.f, 3.f, 3.f);
-        } else {
-            g.setFont(FontOptions(10.f, Font::bold));
-            g.drawText(pitchName(note), area.removeFromBottom(17.f), Justification::centred);
-        }
-    }
+void ClipEditor::Keys::drawKey(int note, Graphics& g, Rectangle<float> area) {
+    painter.paint(g, area, editor.palette.rollKeys, note, { false, note == hover, note == editor.root });
 }
 
 void ClipEditor::Gain::paint(Graphics& g) {
     const auto& p = editor.palette;
-    const auto centre = getLocalBounds().toFloat().getCentre();
-    const float radius = 0.5f * jmin(getWidth(), getHeight()) - 4.f;
-    const float limit = MathConstants<float>::pi * 0.78f;
-    auto angle = [&](double db) { return limit * (2.f * (float) valueToProportionOfLength(db) - 1.f); };
-    const float position = angle(getValue());
-    auto arc = [&](float a, float b, Colour colour) {
-        Path path;
-        path.addCentredArc(centre.x, centre.y, radius, radius, 0.f, a, b, true);
-        g.setColour(colour);
-        g.strokePath(path, PathStrokeType(3.f, PathStrokeType::curved, PathStrokeType::rounded));
-    };
-    arc(-limit, limit, p.border);
-    arc(-limit, position, p.copper);
-    g.setColour(p.mutedText);
-    g.drawLine({ centre.getPointOnCircumference(radius - 2.f, angle(0.)),
-            centre.getPointOnCircumference(radius + 3.f, angle(0.)) }, 1.5f);
-    const auto dial = getLocalBounds().toFloat().reduced(8.f);
-    g.setColour(p.raisedSurface);
-    g.fillEllipse(dial);
-    g.setColour(isMouseOverOrDragging() || hasKeyboardFocus(true) ? p.copper : p.strongBorder);
-    g.drawEllipse(dial, 1.f);
-    g.setColour(p.text);
-    g.drawLine({ centre.getPointOnCircumference(4.f, position),
-            centre.getPointOnCircumference(radius - 6.f, position) }, 2.5f);
+    Amaranth::Properties::paintRotaryDial(g, *this, 0.,
+            { p.border, p.copper, p.mutedText, p.raisedSurface, p.strongBorder, p.text });
 }
 
 void ClipEditor::resized() {

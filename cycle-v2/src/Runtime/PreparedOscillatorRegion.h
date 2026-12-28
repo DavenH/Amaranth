@@ -13,6 +13,7 @@ struct GraphExecutionPlan;
 struct OscillatorRegionPlan;
 struct CompiledVoiceContext;
 class NodeAudioProcessor;
+class SpectralFrameTransformStage;
 
 struct PreparedOscillatorProcessContext {
     const AudioVoiceContext* voice {};
@@ -44,6 +45,7 @@ public:
 };
 
 std::unique_ptr<PreparedOscillatorRegion> prepareOscillatorRegion(
+        SpectralFrameTransformStage& transforms,
         const GraphExecutionPlan& plan,
         const OscillatorRegionPlan& region,
         const CompiledVoiceContext& context,

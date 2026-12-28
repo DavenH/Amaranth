@@ -124,7 +124,7 @@ void Initializer::init() {
     doPostInitWiring();
 
   #if ! PLUGIN_MODE
-    if (instanceId == 1) {
+    if (instanceId == 1 && !repo->shouldSuppressAudioDeviceInit()) {
         getObj(PresetPage).downloadCommunityDocumentDetails();
     }
 

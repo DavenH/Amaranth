@@ -8,10 +8,25 @@ using namespace juce;
 namespace {
 constexpr int shadowMargin = 5;
 constexpr int tipPadding = 9;
+constexpr int shortcutGap = 18;
+
+struct Tip {
+    Tip(const String& text, const Font& font) :
+            label           (text.upToFirstOccurrenceOf("\t", false, false))
+        ,   shortcut        (text.fromFirstOccurrenceOf("\t", false, false))
+        ,   shortcutWidth   (GlyphArrangement::getStringWidthInt(font, shortcut))
+    {}
+
+    String label;
+    String shortcut;
+    int shortcutWidth;
+};
 }
 
 Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int> anchor, Area parent) {
-    const int width = GlyphArrangement::getStringWidthInt(tipFont, text) + 2 * (tipPadding + shadowMargin);
+    const Tip tip(text, tipFont);
+    const int width = GlyphArrangement::getStringWidthInt(tipFont, tip.label) + 2 * (tipPadding + shadowMargin)
+            + (tip.shortcutWidth ? shortcutGap + tip.shortcutWidth : 0);
     constexpr int height = 26 + 2 * shadowMargin;
     constexpr int gap = 6 - shadowMargin;
     Area target(anchor.x, anchor.y, 1, 1);
@@ -36,7 +51,15 @@ void Workspace::Style::drawTooltip(Graphics& g, const String& text, int width, i
     g.fillRoundedRectangle(face.toFloat(), 4.f);
     g.setColour(Colours::white);
     g.setFont(tipFont);
-    g.drawText(text, face.reduced(tipPadding, 0), Justification::centred);
+    const Tip tip(text, tipFont);
+    auto content = face.reduced(tipPadding, 0);
+    if (tip.shortcutWidth) {
+        g.setColour(Colour(0xffa3b2bf));
+        g.drawText(tip.shortcut, content.removeFromRight(tip.shortcutWidth), Justification::centredRight);
+        content.removeFromRight(shortcutGap);
+        g.setColour(Colours::white);
+    }
+    g.drawText(tip.label, content, Justification::centredLeft);
 }
 
 Theme::Theme(bool light) :
@@ -66,6 +89,7 @@ Theme::Theme(bool light) :
     focus = periwinkle;
     copper = pair(0xffed895f, 0xffad4327);
     patternAutomation = copper;
+    rollKeys = light ? Amaranth::VectorKeyPalette::Ivory : Amaranth::VectorKeyPalette::Silver;
     bendGrip = pair(0xff68cfca, 0xff006d6b);
     tracks = { copper, periwinkle, pair(0xffeac18b, 0xffaa6d1f), pair(0xff80bab4, 0xff855747),
             pair(0xffd59abc, 0xff88506b), pair(0xffc7c9a2, 0xff4a6665) };
@@ -84,6 +108,7 @@ Colour Theme::inkOn(Colour fill) const {
 
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
+    session.setEditorTheme(light);
     using ColourRole = LookAndFeel_V4::ColourScheme::UIColour;
     style.getCurrentColourScheme().setUIColour(ColourRole::widgetBackground, palette.surface);
     style.getCurrentColourScheme().setUIColour(ColourRole::outline, palette.border);
