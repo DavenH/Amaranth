@@ -83,7 +83,7 @@ Source offsets and durations count samples at the file's native rate.
 
 ## Sample browser
 
-Press **B** or click **Samples** beside **+ Track** to open the browser below
+Press **B** or click **Samples** beside **Arrangement** to open the browser below
 the arrangement. On macOS, Strata starts with FL Studio’s Packs folder if
 available. **Choose folder** switches libraries and **Refresh** rescans the
 current folder. The folder and favorites are saved locally. **In project**
@@ -112,7 +112,8 @@ a continuation keeps the completed pages. **Refresh** starts over.
 
 ## Steps
 
-Click **+ Steps** to add a percussion track with an empty one-bar pattern.
+Below the last track, click **+ Plugin** for an empty instrument track or
+**+ Steps** for a percussion track with an empty one-bar pattern.
 Press **L** to loop the selected clip and **Space** to play. Select a clip
 in the arrangement to edit its pattern. Use the outlined **+** for another
 bar, **Duplicate** for a linked repeat and **Make Unique** before writing a fill.

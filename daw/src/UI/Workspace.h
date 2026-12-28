@@ -77,6 +77,7 @@ private:
     void toggleLoop();
     void bindRoll(Tree clip);
     void createStepsTrack();
+    void revealLastTrack();
     void toggleSteps(Tree track);
     void repaintRollPreview();
     struct RollMap {
@@ -181,6 +182,7 @@ private:
     int xAt(double beat) const;
     float playheadX(double beat) const;
     void layoutTimeline();
+    void layoutTrackButtons();
     int rowAt(int y) const;
     bool snapshot(const juce::File& path);
 
@@ -272,7 +274,7 @@ private:
         int value = -1;
     };
     std::vector<Lane> rows;
-    static constexpr int signalHeight = 72;
+    int signalHeight = 72;
     struct Signal {
         SignalMode mode = SignalMode::Waveform;
         int index = -1;
@@ -303,7 +305,12 @@ private:
     bool boundSteps = false;
     StepEditor steps { palette, texture, waveforms };
     IconButton stepMode { Icon::Steps };
-    juce::TextButton addSteps { "+ Steps" };
+    struct TrackButton final : juce::TextButton {
+        TrackButton(const juce::String& label, const Theme& theme);
+        void paintButton(juce::Graphics&, bool over, bool down) override;
+        const Theme& palette;
+    };
+    TrackButton addPlugin { "Plugin", palette }, addSteps { "Steps", palette };
     IconButton xy { Icon::XY };
     XYRecorder pad { session, texture };
     AutomationRecorder recorder { session };
@@ -324,7 +331,7 @@ private:
     };
     Style style { *this };
     juce::TooltipWindow tooltips { this, 0 };
-    juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
+    juce::TextButton project, agent { "Agent activity" }, render { "Render" };
     juce::TextButton samples { "Samples" };
     std::unique_ptr<SampleBrowser> browser;
     IconButton simplify { Icon::Simplify };

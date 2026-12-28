@@ -565,6 +565,54 @@ TEST_CASE("Workspace routes note shortcuts and Return through the focused compon
     REQUIRE(locate(session.project(), "riff").isValid());
 }
 
+TEST_CASE("Track creation chips follow the last row through additions and scrolling", "[daw][ui][steps]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, recent.getFile());
+    window.setSize(980, 580);
+    window.setVisible(true);
+    auto chip = [&](const String& label) -> TextButton* {
+        for (auto* child : window.getChildren()) {
+            if (auto* b = dynamic_cast<TextButton*>(child); b && b->getButtonText() == label) {
+                return b;
+            }
+        }
+        return nullptr;
+    };
+    auto* plugin = chip("+ Plugin");
+    auto* steps = chip("+ Steps");
+    REQUIRE(plugin != nullptr);
+    REQUIRE(steps != nullptr);
+    auto checkRow = [&] {
+        REQUIRE(plugin->getRight() < steps->getX());
+        REQUIRE(plugin->getY() == steps->getY());
+        for (auto* button : { plugin, steps }) {
+            REQUIRE(window.getComponentAt(button->getBounds().getCentre()) == button);
+        }
+    };
+    checkRow();
+    const int emptyY = plugin->getY();
+    plugin->onClick();
+    REQUIRE_FALSE((bool) session.project().getChildWithName("track")["steps"]);
+    REQUIRE(plugin->getY() > emptyY);
+    checkRow();
+    plugin->onClick();
+    steps->onClick();
+    REQUIRE((bool) locate(session.project(), session.selection()).getParent()["steps"]);
+    checkRow();
+
+    MouseWheelDetails wheel {};
+    wheel.deltaY = 1.f;
+    window.mouseWheelMove(pointer(window, { 25.f, 150.f }), wheel);
+    REQUIRE_FALSE(plugin->isVisible());
+    REQUIRE_FALSE(steps->isVisible());
+    wheel.deltaY = -1.f;
+    window.mouseWheelMove(pointer(window, { 25.f, 150.f }), wheel);
+    checkRow();
+}
+
 TEST_CASE("Steps paints a linked page in one gesture and returns to the roll without quantizing", "[daw][ui][steps]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

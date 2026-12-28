@@ -261,7 +261,13 @@ void Workspace::createStepsTrack() {
         samples.setToggleState(false, dontSendNotification);
         firstBeat = 4. * std::floor(firstBeat / 4.);
         span = jmin(span, 20.);
-        handleUpdateNowIfNeeded();
+        revealLastTrack();
+    }
+}
+
+void Workspace::revealLastTrack() {
+    handleUpdateNowIfNeeded();
+    if (firstRow != lastFirstRow) {
         firstRow = lastFirstRow;
         resized();
     }

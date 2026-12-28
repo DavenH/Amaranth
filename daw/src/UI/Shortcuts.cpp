@@ -183,7 +183,7 @@ bool Workspace::keyPressed(const KeyPress& key) {
     } else if (cmd && letter == 'N') {
         newProjectPrompt();
     } else if (cmd && letter == 'T') {
-        add.triggerClick();
+        addPlugin.triggerClick();
     } else if (cmd && letter == 'R') {
         renderOptions();
     } else if (key == KeyPress::returnKey) {

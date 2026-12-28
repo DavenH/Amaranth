@@ -6,6 +6,31 @@ namespace Daw {
 
 using namespace juce;
 
+namespace {
+constexpr int trackButtonRow = 40;
+
+void paintAddTarget(Graphics& g, Rectangle<float> box, const Theme& palette, bool hover, float plusX) {
+    g.setColour(palette.strongBorder.withAlpha(hover ? 0.24f : 0.12f));
+    g.fillRoundedRectangle(box, 4.f);
+    g.setColour(hover ? palette.text : palette.mutedText);
+    const auto y = box.getCentreY();
+    g.drawLine(plusX - 5, y, plusX + 5, y, 1.6f);
+    g.drawLine(plusX, y - 5, plusX, y + 5, 1.6f);
+}
+}
+
+Workspace::TrackButton::TrackButton(const String& label, const Theme& theme) :
+        TextButton("+ " + label)
+    ,   palette(theme) {
+    setMouseCursor(MouseCursor::PointingHandCursor);
+}
+
+void Workspace::TrackButton::paintButton(Graphics& g, bool over, bool down) {
+    paintAddTarget(g, getLocalBounds().toFloat(), palette, over || down, 14.f);
+    g.setFont(FontOptions(14.f));
+    g.drawText(getButtonText().substring(2), getLocalBounds().withTrimmedLeft(25), Justification::centredLeft);
+}
+
 Colour Workspace::colour(Tree track) const {
     if (track.hasType("master")) {
         return palette.master;
@@ -35,10 +60,12 @@ double Workspace::beatAt(int x) const {
 
 void Workspace::layoutTimeline() {
     constexpr int automationHeight = 40;
-    const int height = trackViewport().getHeight();
+    constexpr int minLane = 50;
+    const int height = trackViewport().getHeight() - trackButtonRow;
+    signalHeight = jlimit(0, 72, height - minLane);
     const int extra = ((int) rows.size() - (int) tracks.size()) * automationHeight
             + ((int) signals.size() - (int) signals.count("master")) * signalHeight;
-    const int notesHeight = jlimit(50, 92, (height - extra) / jmax(1, (int) tracks.size()));
+    const int notesHeight = jlimit(minLane, 92, (height - extra) / jmax(1, (int) tracks.size()));
     int y = 0;
     for (auto& lane : rows) {
         lane.top = y;
@@ -53,6 +80,17 @@ void Workspace::layoutTimeline() {
         ++lastFirstRow;
     }
     firstRow = jmin(firstRow, lastFirstRow);
+    layoutTrackButtons();
+}
+
+void Workspace::layoutTrackButtons() {
+    const int y = rows.empty() ? masterLane.getBottom() : trackBounds((int) rows.size() - 1).getBottom();
+    const bool visible = !timeline.isEmpty() && y + trackButtonRow <= timeline.getBottom();
+    addPlugin.setVisible(visible);
+    addSteps.setVisible(visible);
+    auto row = Area(0, y, trackInfoWidth, trackButtonRow).reduced(9, 6);
+    addPlugin.setBounds(row.removeFromLeft(72));
+    addSteps.setBounds(row.withTrimmedLeft(6));
 }
 
 Workspace::Area Workspace::trackBounds(int index) const {
@@ -129,12 +167,9 @@ void Workspace::paintTimeline(Graphics& g) {
     g.fillRect(top);
     g.setColour(palette.text);
     g.setFont(FontOptions(13.f, Font::bold));
+    g.drawText("Arrangement", top.withLeft(12).withRight(samples.getX() - 10), Justification::centredLeft);
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
         paintTrack(g, i, trackBounds(i));
-    }
-    if (tracks.empty()) {
-        const auto title = top.withLeft(12).withRight(samples.getX() - 14);
-        g.drawText("Arrangement", title, Justification::centredLeft);
     }
     for (const auto& strip : strips) {
         if (strip.bounds.intersects(trackViewport()) && g.clipRegionIntersects(strip.bounds)) {
@@ -143,7 +178,7 @@ void Workspace::paintTimeline(Graphics& g) {
     }
     if (maxOffset > 0) {
         g.setColour(palette.mutedText);
-        const auto offset = top.withLeft(addSteps.getRight() + 3).withRight(zoomOut.getX() - 2);
+        const auto offset = top.withLeft(samples.getRight() + 8).withRight(zoomOut.getX() - 2);
         g.drawText(String(insertOffset + 1) + "+", offset, Justification::centredLeft);
     }
     g.reduceClipRegion(timeline.withTrimmedLeft(laneStart()));
@@ -176,14 +211,8 @@ void Workspace::paintTimeline(Graphics& g) {
         }
         const auto ghost = nextClipBounds(i);
         if (!ghost.isEmpty()) {
-            const bool hover = ghost == controlHover;
             const auto box = ghost.toFloat();
-            g.setColour(palette.strongBorder.withAlpha(hover ? 0.24f : 0.12f));
-            g.fillRoundedRectangle(box, 4.f);
-            g.setColour(hover ? palette.text : palette.mutedText);
-            const auto centre = box.getCentre();
-            g.drawLine(centre.x - 5, centre.y, centre.x + 5, centre.y, 1.6f);
-            g.drawLine(centre.x, centre.y - 5, centre.x, centre.y + 5, 1.6f);
+            paintAddTarget(g, box, palette, ghost == controlHover, box.getCentreX());
         }
         for (auto clip : rows[i].track) {
             if (clip.hasType("clip") && laneOf(clip) == rows[i].controller) {
@@ -938,6 +967,7 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
             const int next = jlimit(0, lastFirstRow, firstRow + steps(wheel.deltaY, rowWheel, rowsPerUnit));
             if (next != firstRow) {
                 firstRow = next;
+                layoutTrackButtons();
                 layoutMixer();
                 repaint(timeline);
             }

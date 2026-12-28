@@ -17,7 +17,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &addSteps, &stepMode, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
+            &addPlugin, &addSteps, &stepMode, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -29,6 +29,14 @@ Workspace::Workspace(Session& owner, File recentStore) :
     steps.send = [this](var command) { send(command); };
     steps.chooseSample = [this](int row) { chooseKitSample(row); };
     steps.duplicate = [this] { duplicateClip(boundId); };
+    addPlugin.setTooltip("Add plugin track\t" + KeyPress('T', ModifierKeys::commandModifier, 0).getTextDescriptionWithIcons());
+    addPlugin.onClick = [this] {
+        auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));
+        if (result.isObject()) {
+            currentTrack = result["id"].toString();
+            revealLastTrack();
+        }
+    };
     addSteps.setTooltip("Add a drum track");
     addSteps.onClick = [this] { createStepsTrack(); };
     stepMode.onClick = [this] { toggleSteps(boundClip.getParent()); };
@@ -94,10 +102,6 @@ Workspace::Workspace(Session& owner, File recentStore) :
     loop.onClick = [this] { toggleLoop(); };
     agent.onClick = [this] { showActivity(); };
     render.onClick = [this] { renderOptions(); };
-    add.onClick = [this] {
-        auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));
-        currentTrack = result["id"].toString();
-    };
     expand.onClick = [this] {
         mode = mode == Mode::Mixer ? Mode::Dock : Mode::Mixer;
         resized();
@@ -537,23 +541,12 @@ void Workspace::resized() {
     mixer = timeline.withWidth(headerWidth).withTrimmedLeft(trackInfoWidth);
     masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
     layoutTimeline();
-    const auto lanes = trackViewport().withTrimmedLeft(laneStart());
-    auto toolbar = timeline.withHeight(ruler).withWidth(laneStart()).reduced(8, 2);
-    const auto trackAction = toolbar.removeFromLeft(tracks.empty() ? 90 : 70);
-    toolbar.removeFromLeft(8);
-    samples.setBounds(toolbar.removeFromLeft(75));
-    toolbar.removeFromLeft(4);
-    addSteps.setBounds(toolbar.removeFromLeft(61));
-    addSteps.setVisible(!timeline.isEmpty());
-    add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : trackAction);
-    add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
-    add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
+    samples.setBounds(106, header + 2, 75, ruler - 4);
     zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);
     zoomIn.setBounds(laneStart() - 76, header + 1, 30, 28);
     expand.setBounds(laneStart() - 40, header + 1, 30, 28);
     zoomIn.setVisible(!timeline.isEmpty());
     zoomOut.setVisible(!timeline.isEmpty());
-    add.setVisible(!timeline.isEmpty());
     samples.setVisible(!timeline.isEmpty());
     if (browser) {
         const auto popup = getLocalBounds().withSizeKeepingCentre(jmin(1160, getWidth() - 48), jmin(520, getHeight() - 120));
