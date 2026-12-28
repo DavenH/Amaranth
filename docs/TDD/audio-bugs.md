@@ -1667,3 +1667,10 @@ The original project used the pre-d095855c plugin (2,082 parameters).
   from the flat 0 render at 0.873 s (ramp starts at 0.857 s). MIDI CC1
   reaches the offline instrument. This check does not establish live
   control feedback or a match to the Cycle 2 patch.
+
+For comparison, loading the actual graph into the d095855c Cycle 2 VST3
+at −1 dB track gain gave jumps below 0.037 in the same four 1 ms windows.
+The CC1 sweep reproduced the preview's rise and fall in high frequencies.
+Two offline passes differed (stereo RMS difference 0.020). Holding CC1 at
+123 instead increased the difference to 0.122. The source of the smaller
+pass-to-pass variation is unknown.
