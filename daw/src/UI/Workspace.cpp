@@ -63,11 +63,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
         }
     };
     simplify.onClick = [this] { simplifyAutomation(); };
-    clear.onClick = [this] {
-        if (roll) {
-            roll->clearEvents();
-        }
-    };
+    clear.onClick = [this] { confirmClear(); };
     recent.setMaxNumberOfItems(10);
     recent.restoreFromString(recentFile.loadFileAsString());
     session.fileChanged = [this](const File& file) { remember(file); };
@@ -329,7 +325,7 @@ void Workspace::handleAsyncUpdate() {
     if (roll) {
         roll->setSnapEnabled(snap.getToggleState());
     }
-    project.setButtonText(root["name"].toString());
+    updateProjectTitle();
     const String value(bpm, bpm == (int) bpm ? 0 : 1);
     if (displayedTempo != value) {
         displayedTempo = value;
@@ -700,6 +696,9 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    if (showingDirty != session.dirty()) {
+        updateProjectTitle();
+    }
     session.audio().refreshLatency();
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));

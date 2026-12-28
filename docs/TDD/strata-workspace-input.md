@@ -36,3 +36,23 @@ below it. Preview locally and commit one undoable setLoop on release.
 Check both drag directions, undo, clip offsets and the hosted PWM Lead
 project. Keep ruler input and painting together outside Arrangement.cpp,
 which already mixes timeline drawing, roll navigation and drag routing.
+
+## Project prompts and arrangement density
+
+Use the current project folder for Open and Save As. Derive the title marker
+from session dirtiness and keep it out of file names. Replace discard-only
+navigation with a revision-checked continuation after discard or successful
+save. Confirm the current roll target before clearing. Keep JUCE modal and
+keyboard behaviour and give Strata prompts compact themed fields and buttons.
+
+Share the add target inset between axes and the MIDI header height between
+painting and navigation. Indent automation rows and group zoom at the bottom.
+Check both palettes, stale prompts, cancellation, saved contents and undo.
+
+## Track automation
+
+Reserve lanes 128 and 129 for volume and pan in Strata. Reuse clip storage,
+curve editing and touch recording. Exclude both from MIDI scheduling and
+apply the curves at the track Level for live and offline audio. Preserve
+static mixer settings and MIDI CC 7 and 10. Verify silence, balance, seeks,
+touch release, persistence and absence of spurious MIDI.

@@ -28,6 +28,10 @@ DialogLookAndFeel::DialogLookAndFeel(const DialogColours& palette) : colours(pal
     setColour(TextButton::textColourOnId, colours.text);
 }
 
+int DialogLookAndFeel::getAlertWindowButtonHeight() {
+    return colours.button ? 28 : LookAndFeel_V4::getAlertWindowButtonHeight();
+}
+
 void DialogLookAndFeel::drawButtonBackground(Graphics& graphics, Button& button,
         const Colour&, bool over, bool down) {
     const bool focused = button.isEnabled() && button.hasKeyboardFocus(true);
@@ -61,11 +65,11 @@ Font DialogLookAndFeel::getAlertWindowTitleFont() {
 }
 
 Font DialogLookAndFeel::getAlertWindowMessageFont() {
-    return Font(FontOptions(13.f));
+    return Font(FontOptions(colours.button ? 15.f : 13.f));
 }
 
 Font DialogLookAndFeel::getAlertWindowFont() {
-    return getAlertWindowMessageFont();
+    return Font(FontOptions(13.f));
 }
 
 void DialogLookAndFeel::drawAlertBox(Graphics& graphics, AlertWindow& alert,
@@ -73,14 +77,50 @@ void DialogLookAndFeel::drawAlertBox(Graphics& graphics, AlertWindow& alert,
     graphics.fillAll(alert.findColour(AlertWindow::backgroundColourId));
     graphics.setColour(alert.findColour(AlertWindow::outlineColourId));
     graphics.drawRect(alert.getLocalBounds(), 1);
-    layout.draw(graphics, textArea.toFloat());
+    layout.draw(graphics, colours.button ? textArea.toFloat().translated(0.f, 6.f) : textArea.toFloat());
 }
 
 StyledAlertWindow::StyledAlertWindow(const String& title, const String& message,
         Component* associated, const DialogColours& colours) :
         AlertWindow(title, message, MessageBoxIconType::NoIcon, associated)
-    ,   theme(colours) {
+    ,   theme(colours)
+    ,   compact(colours.button.has_value()) {
     setLookAndFeel(&theme);
+}
+
+void StyledAlertWindow::visibilityChanged() {
+    AlertWindow::visibilityChanged();
+    if (!compact || !isVisible() || getNumButtons() == 0) {
+        return;
+    }
+
+    // JUCE has finished laying out the message and labels. Keep their wrapping
+    // and field order, with a common inset and a compact action row.
+    constexpr int inset = 16;
+    constexpr int gap = 8;
+    int bottom = 0;
+    for (auto* child : getChildren()) {
+        auto* field = dynamic_cast<TextEditor*>(child);
+        if (!field && !dynamic_cast<ComboBox*>(child)) {
+            continue;
+        }
+        child->setBounds(inset, child->getY() - 8, getWidth() - 2 * inset, 26);
+        bottom = jmax(bottom, child->getBottom());
+        if (field) {
+            field->setIndents(7, 4);
+        }
+    }
+
+    const int height = theme.getAlertWindowButtonHeight();
+    const int y = bottom > 0 ? bottom + inset : getHeight() - height - 26;
+    setBounds(getBounds().withSizeKeepingCentre(getWidth(), y + height + inset));
+    int right = getWidth() - inset;
+    for (int i = getNumButtons(); --i >= 0;) {
+        auto* button = getButton(i);
+        right -= button->getWidth();
+        button->setTopLeftPosition(right, y);
+        right -= gap;
+    }
 }
 
 StyledAlertWindow::~StyledAlertWindow() {

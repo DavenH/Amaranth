@@ -2189,6 +2189,9 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
         REQUIRE(alert->getAlertType() == MessageBoxIconType::NoIcon);
         REQUIRE(alert->getButton("Cancel"));
         REQUIRE(alert->getButton("Discard"));
+        REQUIRE(alert->getButton("Save"));
+        REQUIRE(alert->getButton("Save As..."));
+        REQUIRE(alert->getButton("Save")->getHeight() == 28);
         REQUIRE(alert->findColour(AlertWindow::backgroundColourId) == palette.surface);
         REQUIRE(alert->findColour(AlertWindow::textColourId) == palette.text);
         REQUIRE(alert->getButton("Cancel")->findColour(TextButton::textColourOffId) == palette.text);
@@ -2212,6 +2215,19 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
     second->triggerButtonClick("Discard");
     MessageManager::getInstance()->runDispatchLoopUntil(80);
     REQUIRE_FALSE(proceeded);
+    SECTION("Save persists the reviewed changes before continuing") {
+        TemporaryFile file(".amr");
+        session.dispatch(object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+        session.dispatch(object({ { "type", "renameProject" }, { "name", "Final mix" } }));
+        open()->triggerButtonClick("Save");
+        MessageManager::getInstance()->runDispatchLoopUntil(80);
+        REQUIRE(proceeded);
+        REQUIRE_FALSE(session.dirty());
+        Tree saved;
+        REQUIRE(readProject(file.getFile(), saved).wasOk());
+        REQUIRE(saved["name"].toString() == "Final mix");
+        return;
+    }
     open()->triggerButtonClick("Discard");
     MessageManager::getInstance()->runDispatchLoopUntil(80);
     REQUIRE(proceeded);
@@ -2404,7 +2420,21 @@ TEST_CASE("A MIDI clip edits its track's automation window without moving hidden
     run(object({ { "type", "selectClip" }, { "clipId", added["id"] } }));
     REQUIRE(editor().noteGrid().isEmpty());
     REQUIRE(editor().controlGrid().getHeight() > grid.getHeight());
-    editor().clearEvents();
+    auto clearPrompt = [&] {
+        for (auto* child : window.getChildren()) {
+            if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Clear notes and controllers") {
+                button->onClick();
+            }
+        }
+        auto* alert = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
+        REQUIRE(alert != nullptr);
+        return alert;
+    };
+    clearPrompt()->triggerButtonClick("Cancel");
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    REQUIRE(added["cc"].size() == 1);
+    clearPrompt()->triggerButtonClick("Clear");
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
     REQUIRE(added["cc"].size() == 0);
     REQUIRE(owner["cc"].size() == 3);
     run(object({ { "type", "undo" } }));

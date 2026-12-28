@@ -67,19 +67,50 @@ void Workspace::confirmDiscard(std::function<void()> proceed) {
         return;
     }
     const auto revision = session.revision();
-    auto* dialog = prompt("Discard changes?", "Unsaved changes to " + project.getButtonText() + " will be lost.");
+    auto* dialog = prompt("Save changes?", "Save changes to " + session.project()["name"].toString() + " before continuing?");
+    dialog->addButton("Save", 1, KeyPress(KeyPress::returnKey));
+    dialog->addButton("Save As...", 2);
+    dialog->addButton("Discard", 3);
     dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
-    dialog->addButton("Discard", 1);
     dialog->enterModalState(true, ModalCallbackFunction::create(
-            [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int ok) {
-        if (safe && ok == 1 && safe->session.revision() == revision) {
-            proceed();
+            [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int choice) {
+        if (!safe || safe->session.revision() != revision) {
+            return;
+        }
+        switch (choice) {
+            case 1: safe->save(proceed); break;
+            case 2: safe->choose("saveProject", proceed); break;
+            case 3: proceed(); break;
         }
     }), true);
 }
 
+void Workspace::confirmClear() {
+    if (!roll) {
+        return;
+    }
+    const auto revision = session.revision();
+    const auto title = laneOf(boundClip) < 0 ? "Clear notes?" : "Clear automation?";
+    auto* dialog = prompt(title, "Clear the visible events in " + boundClip["name"].toString() + "?");
+    dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+    dialog->addButton("Clear", 1);
+    dialog->enterModalState(true, ModalCallbackFunction::create(
+            [safe = SafePointer<Workspace>(this), clip = boundClip, revision](int choice) {
+        if (safe && choice == 1 && safe->roll && safe->boundClip == clip && safe->session.revision() == revision) {
+            safe->roll->clearEvents();
+        }
+    }), true);
+}
+
+void Workspace::updateProjectTitle() {
+    showingDirty = session.dirty();
+    const auto name = session.project()["name"].toString();
+    project.setButtonText(showingDirty ? String::fromUTF8("●  ") + name : name);
+}
+
 void Workspace::remember(const File& file) {
     activeFile = file;
+    updateProjectTitle();
     if (file != File()) {
         recent.addFile(file);
         recentFile.getParentDirectory().createDirectory();
@@ -91,11 +122,20 @@ void Workspace::newProjectPrompt() {
     confirmDiscard([this] { simple("newProject"); });
 }
 
-void Workspace::save() {
+void Workspace::save(std::function<void()> afterSave) {
     if (activeFile == File()) {
-        choose("saveProject");
-    } else if (send(object({ { "type", "saveProject" }, { "path", activeFile.getFullPathName() } })).isString()) {
+        choose("saveProject", std::move(afterSave));
+    } else {
+        saveTo(activeFile, afterSave);
+    }
+}
+
+void Workspace::saveTo(const File& file, const std::function<void()>& afterSave) {
+    if (send(object({ { "type", "saveProject" }, { "path", file.getFullPathName() } })).isString()) {
         notice("Project saved");
+        if (afterSave) {
+            afterSave();
+        }
     }
 }
 
@@ -386,17 +426,20 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
     }
 }
 
-void Workspace::choose(const String& op) {
+void Workspace::choose(const String& op, std::function<void()> afterSave) {
     const bool saving = op == "saveProject" || op == "renderAudio";
     const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : projectExtension;
     const String filter = op == "createAudioClip" ? AudioAsset::extensions
             : op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
-    const auto base = File::getSpecialLocation(File::userDocumentsDirectory);
+    const bool projectFile = op == "openProject" || op == "saveProject";
+    const auto base = projectFile && activeFile != File() && activeFile.getParentDirectory().isDirectory()
+            ? activeFile.getParentDirectory() : File::getSpecialLocation(File::userDocumentsDirectory);
     chooser = std::make_unique<FileChooser>(saving ? "Save" : "Open",
-            saving ? base.getChildFile(project.getButtonText() + extension) : base, filter);
+            saving ? base.getChildFile(session.project()["name"].toString() + extension) : base, filter);
     const int flags = saving ? FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting
             : FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles;
-    chooser->launchAsync(flags, [safe = SafePointer<Workspace>(this), op, extension, saving](const FileChooser& dialog) {
+    chooser->launchAsync(flags, [safe = SafePointer<Workspace>(this), op, extension, saving,
+            revision = session.revision(), afterSave = std::move(afterSave)](const FileChooser& dialog) {
         if (!safe || dialog.getResult() == File()) {
             return;
         }
@@ -405,14 +448,20 @@ void Workspace::choose(const String& op) {
             safe->filesDropped({ file.getFullPathName() }, 0, 0);
             return;
         }
-        auto cmd = op == "renderAudio" ? safe->options : object({ { "type", op } });
+        if (op == "saveProject") {
+            if (safe->session.revision() == revision) {
+                safe->saveTo(file.withFileExtension(extension), afterSave);
+            } else {
+                safe->notice("Project changed. Please save again.");
+            }
+            return;
+        }
+        auto cmd = safe->options;
         cmd.getDynamicObject()->setProperty("path", file.withFileExtension(extension).getFullPathName());
         auto result = safe->send(cmd);
-        if (op == "renderAudio" && result.isObject()) {
+        if (result.isObject()) {
             safe->job = result["jobId"].toString();
             safe->render.setButtonText("Cancel");
-        } else if (result.isString()) {
-            safe->notice("Project saved");
         }
     });
 }

@@ -101,11 +101,15 @@ private:
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
-    void choose(const juce::String& operation);
+    void choose(const juce::String& operation, std::function<void()> afterSave = {});
     void menu(juce::PopupMenu& items, juce::Point<int> at);
     void zoomTimeline(double factor, double anchor);
     void remember(const juce::File& file);
-    void save();
+    void save(std::function<void()> afterSave = {});
+    void saveTo(const juce::File& file, const std::function<void()>& afterSave);
+    void confirmClear();
+    void updateProjectTitle();
+    bool showingDirty = false;
     void newProjectPrompt();
     bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);
     bool arrangementNavigation(const juce::KeyPress& key);
