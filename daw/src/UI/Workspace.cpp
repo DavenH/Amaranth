@@ -28,7 +28,6 @@ Workspace::Workspace(Session& owner, File recentStore) :
     addChildComponent(steps);
     steps.send = [this](var command) { send(command); };
     steps.chooseSample = [this](int row) { chooseKitSample(row); };
-    steps.duplicate = [this] { duplicateClip(boundId); };
     addPlugin.setTooltip("Add plugin track\t" + KeyPress('T', ModifierKeys::commandModifier, 0).getTextDescriptionWithIcons());
     addPlugin.onClick = [this] {
         auto result = send(object({ { "type", "addTrack" }, { "name", "Track " + String(tracks.size() + 1) } }));

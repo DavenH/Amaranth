@@ -711,6 +711,9 @@ TEST_CASE("Arrangement duplicate links clips and Make Unique detaches the select
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     session.dispatch(object({ { "type", "createClip" }, { "clipId", "riff" },
             { "trackId", "a" }, { "startBeat", 0 }, { "lengthBeats", 4 } }));
+    if (GENERATE(false, true)) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "setSteps" }, { "trackId", "a" }, { "steps", true } }))["ok"]);
+    }
     Workspace window(session);
     REQUIRE(window.keyPressed(KeyPress('D', ModifierKeys::commandModifier, 0)));
     MessageManager::getInstance()->runDispatchLoopUntil(30);

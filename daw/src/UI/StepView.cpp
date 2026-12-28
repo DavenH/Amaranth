@@ -62,19 +62,18 @@ void StepEditor::paintHeader(Graphics& g) {
     g.setFont(FontOptions(14.f, Font::bold));
     g.setColour(palette.text);
     g.drawText("Steps", active, Justification::centred);
-    const auto title = header.withLeft(active.getRight() + 10).withRight(copy.getX() - 4);
+    const int titleEnd = pages > 1 ? previous.getX() : next.getRight();
+    const auto title = header.withLeft(active.getRight() + 10).withRight(titleEnd - 8);
     g.drawText(clip["name"].toString(), title, Justification::centredLeft);
     g.setFont(FontOptions(14.f));
     label(roll, "Piano roll", true);
-    label(copy, "Duplicate", true);
-    label(unique, "Make Unique", clip.hasProperty("patternId"));
     if (pages > 1) {
         label(previous, String::fromUTF8("‹"), page > 0);
         label(next, String::fromUTF8("›"), page + 1 < pages);
+        g.setColour(palette.mutedText);
+        g.drawText("Bar " + String(page + 1) + " of " + String(pages),
+                previous.withX(previous.getRight()).withWidth(94), Justification::centred);
     }
-    g.setColour(palette.mutedText);
-    g.drawText(pages == 1 ? String("1 bar") : "Bar " + String(page + 1) + " of " + String(pages),
-            previous.withX(previous.getRight()).withWidth(94), Justification::centred);
     auto timing = [&](Area rail, const String& name, const String& value, float proportion) {
         g.setColour(palette.text);
         g.drawText(name, rail.withLeft(rail.getX() - 78).withRight(rail.getX() - 10), Justification::centredRight);

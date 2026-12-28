@@ -34,7 +34,6 @@ public:
     static void paintPreview(juce::Graphics&, const Theme&, const Phrase&, juce::Rectangle<int>);
 
     std::function<void(juce::var)> send;
-    std::function<void()> duplicate;
     std::function<void(int)> chooseSample;
 
 private:
@@ -85,8 +84,6 @@ private:
     Area ruler;
     Area header;
     Area roll;
-    Area copy;
-    Area unique;
     Area previous;
     Area next;
     Area slider;

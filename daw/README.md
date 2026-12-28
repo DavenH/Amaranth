@@ -116,7 +116,8 @@ Below the last track, click **+ Plugin** for an empty instrument track or
 **+ Steps** for a percussion track with an empty one-bar pattern.
 Press **L** to loop the selected clip and **Space** to play. Select a clip
 in the arrangement to edit its pattern. Use the **+** after the last clip for another
-bar, **Duplicate** for a linked repeat and **Make Unique** before writing a fill.
+bar. Right-click the clip for **Duplicate** (Command-D) or **Make Unique**
+(Command-U). Longer patterns show page arrows and the current bar in Steps.
 
 ![Steps in Mesa with linked drum patterns, lane waveforms and hi-hat velocities](images/steps-mesa.png)
 
