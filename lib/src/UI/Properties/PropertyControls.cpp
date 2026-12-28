@@ -1,6 +1,8 @@
 #include "UI/Properties/PropertyControls.h"
 
+#include "Midi/CanvasChromePalette.h"
 #include "UI/Properties/CanvasChromeMetrics.h"
+#include "UI/Properties/RotaryDial.h"
 #include "UI/Properties/PropertyControlLookAndFeel.h"
 
 #include <cmath>
@@ -525,6 +527,12 @@ double PrecisionSlider::snapValue(double attemptedValue, DragMode dragMode) {
 }
 
 void PrecisionSlider::paint(Graphics& graphics) {
+    if (getSliderStyle() == Slider::RotaryVerticalDrag) {
+        namespace Chrome = Amaranth::CanvasChromePalette;
+        paintRotaryDial(graphics, *this, getDoubleClickReturnValue(), { Chrome::border, Colour(0xffff945e),
+                Chrome::mutedText, Chrome::raisedSurface, Chrome::strongBorder, Chrome::text });
+        return;
+    }
     if (morphAccent.has_value()) {
         const double range = getMaximum() - getMinimum();
         const double normalized = range > 0.0
@@ -634,6 +642,17 @@ void PropertySliderRow::setBounds(
         int requestedLabelWidth,
         int gap,
         int requestedValueWidth) {
+    if (slider.getSliderStyle() == Slider::RotaryVerticalDrag) {
+        const auto dial = bounds.removeFromLeft(bounds.getHeight());
+        bounds.removeFromLeft(4);
+        const auto lines = bounds.withSizeKeepingCentre(bounds.getWidth(), 36);
+        layout = { true, lines.withHeight(18), dial, lines.withTrimmedTop(18), {} };
+        label.setBounds(layout.label);
+        slider.setBounds(layout.slider);
+        label.setJustificationType(Justification::centredLeft);
+        setValueJustification(Justification::centredLeft);
+        return;
+    }
     layout = propertySliderLayout(
             bounds,
             value.isVisible(),

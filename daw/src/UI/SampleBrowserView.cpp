@@ -48,7 +48,7 @@ void SampleBrowser::setTheme(const Theme& theme) {
         list->setColour(ListBox::backgroundColourId, Colours::transparentBlack);
         list->getVerticalScrollBar().setColour(ScrollBar::thumbColourId, theme.strongBorder);
     }
-    for (auto* button : { &choose, &rescan, &dismiss, &star, &automatic }) {
+    for (auto* button : { &choose, &rescan, &dismiss, &star, &automatic, &restore }) {
         button->setColour(TextButton::buttonColourId, theme.raisedSurface);
     }
     add.setColour(TextButton::buttonColourId, theme.areaSelection);
@@ -76,6 +76,7 @@ void SampleBrowser::resized() {
     dismiss.setBounds(top.removeFromRight(68));
     top.removeFromRight(6);
     automatic.setBounds(top.removeFromRight(90));
+    restore.setBounds(top.removeFromRight(142).reduced(6, 0));
     locations.setBounds(sidebar.withTrimmedTop(28).reduced(1, 0));
     results.setBounds(centre.withTrimmedTop(28).reduced(1, 0));
     auto box = inspector.reduced(13, 7);
@@ -180,7 +181,10 @@ void SampleBrowser::paint(Graphics& g) {
     const auto count = library.scanning() ? "Scanning   " + String(scanned)
             : library.paused() && locations.getSelectedRow() == 0 && search.isEmpty() ? String(scanned) + " indexed"
             : String(getNumRows()) + (getNumRows() == 1 ? " file" : " files");
-    g.drawText(count, inspector.withY(0).withHeight(44).reduced(14, 0), Justification::centredLeft);
+    if (!restore.isVisible()) {
+        g.drawText(targetLane.isEmpty() ? count : targetLane + " sample",
+                inspector.withY(0).withHeight(44).reduced(14, 0), Justification::centredLeft);
+    }
     if (!getNumRows()) {
         g.setColour(palette.mutedText);
         g.drawText(library.scanning() ? "Reading folders..." : cancelled ? "Scan cancelled"
@@ -218,7 +222,7 @@ void SampleBrowser::paintFooter(Graphics& g) {
     } else {
         shortcut("Esc", "Close");
         if (shortcuts == Shortcuts::Results) {
-            shortcut("Return", "Insert");
+            shortcut("Return", targetLane.isEmpty() ? "Insert" : "Assign");
         }
         shortcut("Space", "Preview");
     }

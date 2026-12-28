@@ -6,6 +6,31 @@ namespace Daw {
 
 using namespace juce;
 
+namespace {
+constexpr int trackButtonRow = 40;
+
+void paintAddTarget(Graphics& g, Rectangle<float> box, const Theme& palette, bool hover, float plusX) {
+    g.setColour(palette.strongBorder.withAlpha(hover ? 0.24f : 0.12f));
+    g.fillRoundedRectangle(box, 4.f);
+    g.setColour(hover ? palette.text : palette.mutedText);
+    const auto y = box.getCentreY();
+    g.drawLine(plusX - 5, y, plusX + 5, y, 1.6f);
+    g.drawLine(plusX, y - 5, plusX, y + 5, 1.6f);
+}
+}
+
+Workspace::TrackButton::TrackButton(const String& label, const Theme& theme) :
+        TextButton("+ " + label)
+    ,   palette(theme) {
+    setMouseCursor(MouseCursor::PointingHandCursor);
+}
+
+void Workspace::TrackButton::paintButton(Graphics& g, bool over, bool down) {
+    paintAddTarget(g, getLocalBounds().toFloat(), palette, over || down, 14.f);
+    g.setFont(FontOptions(14.f));
+    g.drawText(getButtonText().substring(2), getLocalBounds().withTrimmedLeft(25), Justification::centredLeft);
+}
+
 Colour Workspace::colour(Tree track) const {
     if (track.hasType("master")) {
         return palette.master;
@@ -35,10 +60,12 @@ double Workspace::beatAt(int x) const {
 
 void Workspace::layoutTimeline() {
     constexpr int automationHeight = 40;
-    const int height = trackViewport().getHeight();
+    constexpr int minLane = 50;
+    const int height = trackViewport().getHeight() - trackButtonRow;
+    signalHeight = jlimit(0, 72, height - minLane);
     const int extra = ((int) rows.size() - (int) tracks.size()) * automationHeight
             + ((int) signals.size() - (int) signals.count("master")) * signalHeight;
-    const int notesHeight = jlimit(50, 92, (height - extra) / jmax(1, (int) tracks.size()));
+    const int notesHeight = jlimit(minLane, 92, (height - extra) / jmax(1, (int) tracks.size()));
     int y = 0;
     for (auto& lane : rows) {
         lane.top = y;
@@ -53,6 +80,17 @@ void Workspace::layoutTimeline() {
         ++lastFirstRow;
     }
     firstRow = jmin(firstRow, lastFirstRow);
+    layoutTrackButtons();
+}
+
+void Workspace::layoutTrackButtons() {
+    const int y = rows.empty() ? masterLane.getBottom() : trackBounds((int) rows.size() - 1).getBottom();
+    const bool visible = !timeline.isEmpty() && y + trackButtonRow <= timeline.getBottom();
+    addPlugin.setVisible(visible);
+    addSteps.setVisible(visible);
+    auto row = Area(0, y, trackInfoWidth, trackButtonRow).reduced(9, 6);
+    addPlugin.setBounds(row.removeFromLeft(72));
+    addSteps.setBounds(row.withTrimmedLeft(6));
 }
 
 Workspace::Area Workspace::trackBounds(int index) const {
@@ -100,6 +138,10 @@ Workspace::Area Workspace::clipBounds(Tree clip, Area row) const {
     return { xAt(start) + 1, row.getY(), jmax(3, xAt(end) - xAt(start) - 2), row.getHeight() - 1 };
 }
 
+static double appendLength(Tree track, int controller, double length) {
+    return controller < 0 && (bool) track["steps"] ? 4. : length;
+}
+
 Workspace::Area Workspace::nextClipBounds(int index) const {
     if ((bool) rows[index].track["audio"]) {
         return {};
@@ -107,7 +149,8 @@ Workspace::Area Workspace::nextClipBounds(int index) const {
     const auto start = rows[index].end;
     const int x = xAt(start);
     auto row = clipRow(index).reduced(0, 3);
-    const auto ghost = row.withX(x + 2).withWidth(jmax(24, xAt(start + newClipLength) - x - 4))
+    const auto length = appendLength(rows[index].track, rows[index].controller, newClipLength);
+    const auto ghost = row.withX(x + 2).withWidth(jmax(24, xAt(start + length) - x - 4))
             .getIntersection(trackViewport().withTrimmedLeft(laneStart()));
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
 }
@@ -124,12 +167,9 @@ void Workspace::paintTimeline(Graphics& g) {
     g.fillRect(top);
     g.setColour(palette.text);
     g.setFont(FontOptions(13.f, Font::bold));
+    g.drawText("Arrangement", top.withLeft(12).withRight(samples.getX() - 10), Justification::centredLeft);
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
         paintTrack(g, i, trackBounds(i));
-    }
-    if (tracks.empty()) {
-        const auto title = top.withLeft(12).withRight(samples.getX() - 14);
-        g.drawText("Arrangement", title, Justification::centredLeft);
     }
     for (const auto& strip : strips) {
         if (strip.bounds.intersects(trackViewport()) && g.clipRegionIntersects(strip.bounds)) {
@@ -138,7 +178,7 @@ void Workspace::paintTimeline(Graphics& g) {
     }
     if (maxOffset > 0) {
         g.setColour(palette.mutedText);
-        const auto offset = top.withLeft(samples.getRight() + 8).withRight(zoomOut.getX() - 8);
+        const auto offset = top.withLeft(samples.getRight() + 8).withRight(zoomOut.getX() - 2);
         g.drawText(String(insertOffset + 1) + "+", offset, Justification::centredLeft);
     }
     g.reduceClipRegion(timeline.withTrimmedLeft(laneStart()));
@@ -171,14 +211,8 @@ void Workspace::paintTimeline(Graphics& g) {
         }
         const auto ghost = nextClipBounds(i);
         if (!ghost.isEmpty()) {
-            const bool hover = ghost == controlHover;
             const auto box = ghost.toFloat();
-            g.setColour(palette.strongBorder.withAlpha(hover ? 0.24f : 0.12f));
-            g.fillRoundedRectangle(box, 4.f);
-            g.setColour(hover ? palette.text : palette.mutedText);
-            const auto centre = box.getCentre();
-            g.drawLine(centre.x - 5, centre.y, centre.x + 5, centre.y, 1.6f);
-            g.drawLine(centre.x, centre.y - 5, centre.x, centre.y + 5, 1.6f);
+            paintAddTarget(g, box, palette, ghost == controlHover, box.getCentreX());
         }
         for (auto clip : rows[i].track) {
             if (clip.hasType("clip") && laneOf(clip) == rows[i].controller) {
@@ -233,14 +267,28 @@ String clippedName(const String& name, const Font& font, Rectangle<int> bounds) 
     return GlyphArrangement::getStringWidthInt(font, name) > bounds.getWidth() ? name : String();
 }
 
+String hoverLabel(const String& hint) {
+    if (hint.isEmpty()) {
+        return {};
+    }
+    auto words = StringArray::fromTokens(hint, false);
+    words.removeEmptyStrings();
+    if (words.size() > 5) {
+        // Keep identifying suffixes such as channel numbers.
+        return words.joinIntoString(" ", 0, 3) + "... " + words.joinIntoString(" ", words.size() - 2);
+    }
+    return words.joinIntoString(" ");
+}
+
 void paintTrackName(Graphics& g, const TrackHeader& controls, Tree track, Tree instrument, const Theme& palette) {
     g.setFont(trackLabelFont());
     g.setColour(palette.text);
     g.drawText(track["name"].toString(), controls.label, Justification::centredLeft);
-    if (instrument.isValid() || (bool) track["audio"]) {
+    if (instrument.isValid() || (bool) track["audio"] || (bool) track["studioKit"]) {
         g.setFont(pluginLabelFont());
         g.setColour(palette.navigationAccent);
-        g.drawText((bool) track["audio"] ? String("Audio") : instrument["name"].toString(), controls.plugin, Justification::centredLeft);
+        const String label = (bool) track["audio"] ? String("Audio") : instrument.getProperty("name", "Kit").toString();
+        g.drawText(label, controls.plugin, Justification::centredLeft);
     }
 }
 
@@ -253,7 +301,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
     if (divider.contains(event.getPosition())) {
         target = divider;
         cursor = MouseCursor::UpDownResizeCursor;
-        hint = "Drag to resize, double-click to reset";
+        hint = "Double-click to reset split";
     } else if (auto selector = masterSelector(); selector.bounds.contains(event.getPosition())) {
         target = selector.hover(event.getPosition(), hint);
         cursor = MouseCursor::PointingHandCursor;
@@ -297,7 +345,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
             cursor = MouseCursor::PointingHandCursor;
         }
     }
-    updateHover(target, hint);
+    updateHover(target, hoverLabel(hint));
     setMouseCursor(cursor);
 }
 
@@ -554,6 +602,10 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
         const auto bounds = notePreviewBounds(area);
         const auto& phrase = it->second.phrase;
+        if ((bool) track["steps"]) {
+            StepEditor::paintPreview(g, palette, phrase, bounds);
+            return;
+        }
         const bool active = selected && clip == boundClip && roll && roll->isVisible() && !phrase.notes.empty();
         const auto range = !active ? Amaranth::MidiPatternMiniMap::pitchRange(phrase, 9, 1)
                 : gesture == Gesture::PanRoll ? panMap.pitches : roll->overviewPitches();
@@ -776,9 +828,10 @@ void Workspace::mouseUp(const MouseEvent& e) {
                 && nextClipBounds(index).contains(e.getMouseDownPosition())
                 && nextClipBounds(index).contains(e.getPosition())) {
             const auto& lane = rows[index];
-            insertClip(lane.track, lane.controller, lane.end, newClipLength);
-            if (span >= newClipLength * 2.) {
-                firstBeat = jmax(firstBeat, lane.end + newClipLength * 2. - span);
+            const double length = appendLength(lane.track, lane.controller, newClipLength);
+            insertClip(lane.track, lane.controller, lane.end, length);
+            if (span >= length * 2.) {
+                firstBeat = jmax(firstBeat, lane.end + length * 2. - span);
             }
         } else if (!selection.count(session.selection())) {
             selectPrimary(marqueePrimary);
@@ -836,8 +889,11 @@ void Workspace::insertClip(Tree track, int controller, double start, double leng
     if ((bool) track["audio"]) {
         return;
     }
+    length = appendLength(track, controller, length);
+    int count = 0;
     for (auto clip : track) {
         if (clip.hasType("clip") && laneOf(clip) == controller) {
+            ++count;
             const double next = clip["startBeat"];
             if (start >= next && start < next + (double) clip["lengthBeats"]) {
                 send(object({ { "type", "selectClip" }, { "clipId", clip["id"] } }));
@@ -848,9 +904,13 @@ void Workspace::insertClip(Tree track, int controller, double start, double leng
             }
         }
     }
-    send(object({ { "type", controller < 0 ? "createClip" : "createAutomationClip" },
+    auto command = object({ { "type", controller < 0 ? "createClip" : "createAutomationClip" },
             { "trackId", track["id"] }, { "controller", controller },
-            { "startBeat", start }, { "lengthBeats", length } }));
+            { "startBeat", start }, { "lengthBeats", length } });
+    if (controller < 0 && (bool) track["steps"]) {
+        command.getDynamicObject()->setProperty("name", "Beat " + String(count + 1));
+    }
+    send(command);
 }
 
 void Workspace::zoomTimeline(double factor, double anchor) {
@@ -907,6 +967,7 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
             const int next = jlimit(0, lastFirstRow, firstRow + steps(wheel.deltaY, rowWheel, rowsPerUnit));
             if (next != firstRow) {
                 firstRow = next;
+                layoutTrackButtons();
                 layoutMixer();
                 repaint(timeline);
             }

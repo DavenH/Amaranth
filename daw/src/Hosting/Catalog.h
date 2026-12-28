@@ -22,10 +22,4 @@ private:
     std::shared_ptr<bool> active { std::make_shared<bool>(true) };
 };
 
-class EditorWindow final : public juce::DocumentWindow {
-public:
-    explicit EditorWindow(juce::AudioPluginInstance& processor);
-    void closeButtonPressed() override { setVisible(false); }
-};
-
 }

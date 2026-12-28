@@ -16,6 +16,7 @@ public:
     SampleBrowser(Session& session, const juce::File& settings);
     ~SampleBrowser() override;
 
+    void setTarget(const juce::String& lane, bool custom);
     void updateProject();
     void setTheme(const Theme& theme);
     void visibilityChanged() override;
@@ -32,6 +33,7 @@ public:
     bool withPreview(const juce::File&, std::function<void(AudioAsset::Ptr)> apply);
     std::function<void(const juce::File&, juce::Range<int>)> insert;
     std::function<void()> close;
+    std::function<void()> resetSample;
 
 private:
     using Area = juce::Rectangle<int>;
@@ -92,6 +94,8 @@ private:
     Search search;
     juce::TextButton choose { "Choose folder..." }, rescan { "Refresh" }, dismiss { "Close" };
     juce::TextButton star { "Favorite" }, automatic { "Auto play" }, add { "Insert" };
+    juce::String targetLane;
+    juce::TextButton restore { "Restore default" };
     IconButton listen { Icon::Play };
     juce::Slider level;
     std::unique_ptr<juce::FileChooser> chooser;

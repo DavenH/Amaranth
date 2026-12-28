@@ -24,6 +24,7 @@ Processor::Processor(int count, std::vector<Control> specs) :
     ,   controls(std::move(specs))
     ,   state(*this, nullptr, Identifier(String(JucePlugin_Name).removeCharacters(" ")), layout(controls)) {
     for (auto& control : controls) {
+        state.addParameterListener(control.id, this);
         parameters.push_back(state.getRawParameterValue(control.id));
     }
 }
@@ -33,11 +34,32 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
             && buses.getMainOutputChannelSet() == AudioChannelSet::stereo();
 }
 
+void Processor::prepareLatency(double rate, int frames, int latency) {
+    hostDelay.setMaximumDelayInSamples(latency);
+    hostDelay.prepare({ rate, (uint32) frames, 2 });
+    hostDelay.setDelay((float) latency);
+    delayed.setSize(2, latency);
+    setLatencySamples(latency);
+}
+
+void Processor::processBlockBypassed(AudioBuffer<float>& audio, MidiBuffer&) {
+    if (getLatencySamples() > 0) {
+        dsp::AudioBlock<float> block(audio);
+        hostDelay.process(dsp::ProcessContextReplacing<float>(block));
+    }
+}
+
 void Processor::processBlock(AudioBuffer<float>& audio, MidiBuffer&) {
     ScopedNoDenormals guard;
     const int frames = audio.getNumSamples();
     if (frames == 0) {
         return;
+    }
+    // Keep enough dry history for a host bypass at the next block boundary.
+    if (const int count = jmin(frames, getLatencySamples()); count > 0) {
+        const auto input = dsp::AudioBlock<const float>(audio).getSubBlock(frames - count);
+        auto output = dsp::AudioBlock<float>(delayed).getSubBlock(0, count);
+        hostDelay.process(dsp::ProcessContextNonReplacing<float>(input, output));
     }
     const int capacity = jmax(1, getBlockSize());
     for (int offset = 0; offset < frames; offset += capacity) {
@@ -48,9 +70,107 @@ void Processor::processBlock(AudioBuffer<float>& audio, MidiBuffer&) {
     peak.store(jmax(measured, peak.load()));
 }
 
-void Processor::getStateInformation(MemoryBlock& data) {
+Processor::~Processor() {
+    for (auto& control : controls) {
+        state.removeParameterListener(control.id, this);
+    }
+}
+
+void Processor::program(String name, SettingsList values, std::initializer_list<ValueTree> models) {
     auto tree = state.copyState();
+    for (const auto& [id, value] : values) {
+        auto item = tree.getChildWithProperty("id", id);
+        jassert(item.isValid());
+        item.setProperty("value", value, nullptr);
+    }
+    for (auto& model : models) {
+        tree.appendChild(model.createCopy(), nullptr);
+    }
+    tree.setProperty("program", getNumPrograms(), nullptr);
+    tree.setProperty("preset", name, nullptr);
+    programs.push_back(tree);
+}
+
+const String Processor::getProgramName(int index) {
+    return isPositiveAndBelow(index, getNumPrograms()) ? programs[index]["preset"].toString() : String();
+}
+
+String Processor::presetTitle() const {
+    return state.state.getProperty("preset", "Default").toString() + (modified ? " *" : "");
+}
+
+void Processor::modelChanged() {
+    modified = true;
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+
+ValueTree Processor::snapshot() {
+    auto tree = state.copyState();
+    tree.setProperty("modified", modified.load(), nullptr);
     appendState(tree);
+    return tree;
+}
+
+void Processor::recall(ValueTree tree) {
+    restoreState(tree);
+    current = jlimit(0, getNumPrograms() - 1, (int) tree["program"]);
+    state.replaceState(tree);
+    modified = (bool) tree["modified"];
+    updateHostDisplay(ChangeDetails().withProgramChanged(true).withNonParameterStateChanged(true));
+}
+
+void Processor::setCurrentProgram(int index) {
+    if (isPositiveAndBelow(index, getNumPrograms())) {
+        recall(programs[index].createCopy());
+    }
+}
+
+void Processor::compare() {
+    auto target = other;
+    other = snapshot();
+    sideB = !sideB;
+    if (target.isValid()) {
+        recall(target);
+    } else {
+        updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    }
+}
+
+bool Processor::savePreset(const File& file) {
+    auto tree = snapshot();
+    tree.setProperty("preset", file.getFileNameWithoutExtension(), nullptr);
+    tree.setProperty("modified", false, nullptr);
+    if (!tree.createXml()->writeTo(file)) {
+        return false;
+    }
+    state.state.setProperty("preset", tree["preset"], nullptr);
+    modified = false;
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    return true;
+}
+
+bool Processor::loadPreset(const File& file) {
+    auto xml = parseXML(file);
+    if (!xml || !xml->hasTagName(state.state.getType())) {
+        return false;
+    }
+    auto tree = ValueTree::fromXml(*xml);
+    for (auto& control : controls) {
+        if (!tree.getChildWithProperty("id", control.id).hasProperty("value")) {
+            return false;
+        }
+    }
+    recall(tree);
+    return true;
+}
+
+void Processor::getStateInformation(MemoryBlock& data) {
+    auto tree = snapshot();
+    if (other.isValid()) {
+        ValueTree comparison("Comparison", { {"sideB", sideB} });
+        comparison.appendChild(other.createCopy(), nullptr);
+        tree.appendChild(comparison, nullptr);
+    }
     copyXmlToBinary(*tree.createXml(), data);
 }
 
@@ -58,8 +178,11 @@ void Processor::setStateInformation(const void* data, int length) {
     auto xml = getXmlFromBinary(data, length);
     if (xml && xml->hasTagName(state.state.getType())) {
         auto tree = ValueTree::fromXml(*xml);
-        restoreState(tree);
-        state.replaceState(tree);
+        auto comparison = tree.getChildWithName("Comparison");
+        other = comparison.getChildWithName(tree.getType()).createCopy();
+        sideB = other.isValid() && (bool) comparison["sideB"];
+        tree.removeChild(comparison, nullptr);
+        recall(tree);
     }
 }
 

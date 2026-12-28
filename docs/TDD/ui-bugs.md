@@ -1647,6 +1647,21 @@ update deleted clip B even though the session had selected clip A. The
 shortcut used the clip still bound to the piano roll. It now uses the session
 selection. The fixture exercises both immediate and delayed Backspace.
 
+### Distortion toolbar
+
+Resolved while testing Distortion. Constructing the icon title with
+  an 8× narrow string triggered juce_String.cpp:327. The accessible title
+  now uses ASCII and the debug editor test runs cleanly.
+
+## Strata • FL Studio AU native editor teardown
+
+On 2026-12-28 a stress probe opened Image-Line FL Studio AU 1.154.40,
+switched to Strata, then created and destroyed the native view within one
+message callback. Both runs crashed on the main thread in MacVclCocoa_x64
+during autorelease pool cleanup. The AU exposed no parameters. Three runs
+with 650 ms between creation and replacement exited normally. Keep native
+view changes on separate UI events in automated lifecycle checks.
+
 ### VST3 automation probes, 2026-12-28
 
 The Cycle 1 Strata probe reproduced the existing VisualDsp.cpp:75

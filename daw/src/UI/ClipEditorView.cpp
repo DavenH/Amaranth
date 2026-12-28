@@ -1,5 +1,6 @@
 #include "UI/ClipEditor.h"
 #include "Midi/VectorKey.h"
+#include "UI/Properties/RotaryDial.h"
 
 namespace Daw {
 
@@ -65,30 +66,8 @@ void ClipEditor::Keys::drawKey(int note, Graphics& g, Rectangle<float> area) {
 
 void ClipEditor::Gain::paint(Graphics& g) {
     const auto& p = editor.palette;
-    const auto centre = getLocalBounds().toFloat().getCentre();
-    const float radius = 0.5f * jmin(getWidth(), getHeight()) - 4.f;
-    const float limit = MathConstants<float>::pi * 0.78f;
-    auto angle = [&](double db) { return limit * (2.f * (float) valueToProportionOfLength(db) - 1.f); };
-    const float position = angle(getValue());
-    auto arc = [&](float a, float b, Colour colour) {
-        Path path;
-        path.addCentredArc(centre.x, centre.y, radius, radius, 0.f, a, b, true);
-        g.setColour(colour);
-        g.strokePath(path, PathStrokeType(3.f, PathStrokeType::curved, PathStrokeType::rounded));
-    };
-    arc(-limit, limit, p.border);
-    arc(-limit, position, p.copper);
-    g.setColour(p.mutedText);
-    g.drawLine({ centre.getPointOnCircumference(radius - 2.f, angle(0.)),
-            centre.getPointOnCircumference(radius + 3.f, angle(0.)) }, 1.5f);
-    const auto dial = getLocalBounds().toFloat().reduced(8.f);
-    g.setColour(p.raisedSurface);
-    g.fillEllipse(dial);
-    g.setColour(isMouseOverOrDragging() || hasKeyboardFocus(true) ? p.copper : p.strongBorder);
-    g.drawEllipse(dial, 1.f);
-    g.setColour(p.text);
-    g.drawLine({ centre.getPointOnCircumference(4.f, position),
-            centre.getPointOnCircumference(radius - 6.f, position) }, 2.5f);
+    Amaranth::Properties::paintRotaryDial(g, *this, 0.,
+            { p.border, p.copper, p.mutedText, p.raisedSurface, p.strongBorder, p.text });
 }
 
 void ClipEditor::resized() {
