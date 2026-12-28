@@ -1,3 +1,4 @@
+#include "Hosting/Automation.h"
 #include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
 #include "Playback/StudioKit.h"
@@ -284,7 +285,57 @@ void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
     seek(position.load(), playing.load());
 }
 
+void Engine::scheduleParameter(Tree track, int controller) {
+    const ParameterKey key { track["id"], controller };
+    const auto clip = track.getChildWithProperty("controller", controller);
+    const auto slot = find(track, clip["slotId"]);
+    const String parameterId = clip["parameterId"];
+    decltype(parameters) prepared;
+    if (auto* instance = plugin(slot["id"])) {
+        for (auto* parameter : instance->getParameters()) {
+            if (automationId(*parameter) != parameterId) {
+                continue;
+            }
+            auto& curve = prepared[key];
+            curve.target = parameter;
+            curve.lane.bind(track, controller);
+            for (const auto& region : curve.lane.regions()) {
+                if (!region.points.empty()) {
+                    curve.first = region.seconds.getStart();
+                    break;
+                }
+            }
+            break;
+        }
+    }
+    // Construct and retire all storage outside the audio lock.
+    decltype(parameters)::node_type previous;
+    const SpinLock::ScopedLockType guard(lock);
+    previous = parameters.extract(key);
+    parameters.merge(prepared);
+}
+
+void Engine::applyParameters() {
+    const double seconds = clock.sample / rate;
+    for (const auto& [key, curve] : parameters) {
+        if (curve.touch >= 0) {
+            curve.target->setValue(curve.touch / 127.f);
+        } else if (clock.playing && seconds >= curve.first) {
+            curve.target->setValue((float) curve.lane.read(seconds).value / 127.f);
+        }
+    }
+}
+
 void Engine::monitor(const String& track, int controller, int value, int second, int otherValue) {
+    if (isParameterLane(controller) || isParameterLane(second)) {
+        const SpinLock::ScopedLockType guard(lock);
+        if (auto it = parameters.find({ track, controller }); it != parameters.end()) {
+            it->second.touch = value;
+        }
+        if (auto it = parameters.find({ track, second }); it != parameters.end()) {
+            it->second.touch = otherValue;
+        }
+    }
     if (auto it = levels.find(track); it != levels.end()) {
         it->second->monitorMix(controller, value, second, otherValue);
     }
@@ -309,6 +360,9 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
     auto update = [&](const ProjectChanges::Track& change) {
         const auto track = change.node;
         const String id = track["id"];
+        for (int lane : change.parameters) {
+            scheduleParameter(track, lane);
+        }
         if (levels.count(id)) {
             auto* level = levels.at(id);
             level->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
@@ -346,6 +400,16 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
     if (!changes || changes->tempo) {
         for (auto track : root) {
             ProjectChanges::Track all { track };
+            for (auto clip : track) {
+                if (isParameterLane(laneOf(clip))) {
+                    all.parameters.insert(laneOf(clip));
+                }
+            }
+            if (changes) {
+                if (auto it = changes->tracks.find(track["id"]); it != changes->tracks.end()) {
+                    all.parameters.insert(it->second.parameters.begin(), it->second.parameters.end());
+                }
+            }
             all.sequence = true;
             all.mixAutomation = true;
             all.samples = true;
@@ -355,7 +419,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
     } else {
         for (const auto& [id, track] : changes->tracks) {
             update(track);
-            if ((track.sequence || track.mix || track.samples || track.mixAutomation) && levels.count(id)) {
+            if ((track.sequence || track.mix || track.samples || track.mixAutomation || !track.parameters.empty()) && levels.count(id)) {
                 levels.at(id)->revision.advance();
             }
         }
@@ -410,6 +474,7 @@ void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count) {
     clock.frames = count;
     clock.pitchOffset = pitchOffset.load();
     midi.clear();
+    applyParameters();
     graph.processBlock(segment, midi);
     clock.reset = false;
     if (clock.playing) {

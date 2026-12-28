@@ -92,7 +92,8 @@ void XYRecorder::paintPad(Graphics& g) {
         if (box.getWidth() >= 106) {
             g.setFont(FontOptions(13.f));
             g.setColour(palette.navigationAccent);
-            const auto label = box.getWidth() > 155 || isMixLane(cc[i]) ? controllerLabel(cc[i], true) : "CC " + String(cc[i]);
+            const auto label = box.getWidth() > 155 || cc[i] >= trackVolume
+                    ? controllerLabel(cc[i], true, track) : "CC " + String(cc[i]);
             g.drawText(label, box.withTrimmedLeft(26).withTrimmedRight(39), Justification::centredLeft);
         }
     }

@@ -1,4 +1,5 @@
 #include "Commands/Session.h"
+#include "Hosting/Automation.h"
 
 namespace Daw {
 
@@ -85,9 +86,15 @@ var Session::pluginCommand(const var& command) {
         auto& window = windows[id];
         if (!window) {
             const auto store = outputPreferences == File() ? File() : outputPreferences.getSiblingFile("editors.xml");
+            EditorWindow::Menu automation;
+            if (parameterMenu) {
+                automation = [this, id] {
+                    return parameterMenu ? parameterMenu(locate(root, id)) : PopupMenu();
+                };
+            }
             window = std::make_unique<EditorWindow>(*instance, store, lightEditors, [this] {
                 mayHavePluginEdits = true;
-            });
+            }, std::move(automation));
         }
         window->setVisible(true);
         window->toFront(true);
@@ -108,7 +115,7 @@ var Session::pluginCommand(const var& command) {
         Array<var> result;
         for (auto* parameter : parameters) {
             result.add(object({ { "index", parameter->getParameterIndex() }, { "name", parameter->getName(100) },
-                    { "value", parameter->getValue() } }));
+                    { "value", parameter->getValue() }, { "parameterId", automationId(*parameter) } }));
         }
         return result;
     }

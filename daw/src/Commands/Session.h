@@ -34,6 +34,7 @@ public:
     Catalog& catalog;
     SampleAudition audition;
     std::function<void()> changed;
+    std::function<juce::PopupMenu(Tree)> parameterMenu;
     std::function<void(const juce::File&)> fileChanged;
     std::function<bool(const juce::File&)> screenshot;
 

@@ -8,7 +8,7 @@ using namespace juce;
 
 class EditorWindow::Selector final : public Component {
 public:
-    Selector(EditorWindow& window, bool light) :
+    Selector(EditorWindow& window, bool light, Menu menu) :
             palette(light) {
         for (auto& button : buttons) {
             addAndMakeVisible(button);
@@ -20,6 +20,19 @@ public:
             };
         }
         buttons[0].setEnabled(window.processor.hasEditor());
+        if (menu) {
+            automate.setName("Automate");
+            addAndMakeVisible(automate);
+            automate.setTooltip("Create or select an automation clip for this plugin");
+            automate.onClick = [this, menu = std::move(menu)] {
+                auto items = menu();
+                if (!items.getNumItems()) {
+                    items.addItem(1, "No automatable parameters", false);
+                }
+                items.showMenuAsync(PopupMenu::Options().withTargetComponent(&automate)
+                        .withTargetScreenArea(automate.getScreenBounds()).withDeletionCheck(automate));
+            };
+        }
     }
 
     void select(const String& mode) {
@@ -29,8 +42,10 @@ public:
     }
 
     void resized() override {
-        const auto width = jmin(72, getWidth() / 3);
-        auto row = getLocalBounds().withSizeKeepingCentre(width * 3, getHeight());
+        const int extra = automate.isVisible() ? jmin(100, getWidth() / 3) : 0;
+        const int width = jmin(72, (getWidth() - extra) / 3);
+        auto row = getLocalBounds().withSizeKeepingCentre(width * 3 + extra, getHeight());
+        automate.setBounds(row.removeFromRight(extra));
         for (auto& button : buttons) {
             button.setBounds(row.removeFromLeft(width));
         }
@@ -47,12 +62,19 @@ private:
         using TextButton::TextButton;
 
         void paintButton(Graphics& g, bool hover, bool down) override {
-            const auto& theme = static_cast<Selector*>(getParentComponent())->palette;
+            const auto& selector = *static_cast<Selector*>(getParentComponent());
+            const auto& theme = selector.palette;
             const bool active = getToggleState();
+            const bool action = this == &selector.automate;
             if (active || hover || down || hasKeyboardFocus(false)) {
                 g.fillAll(active ? theme.surface : theme.rulerSurface);
             }
-            g.setColour((active ? theme.text : theme.mutedText).withMultipliedAlpha(isEnabled() ? 1.f : 0.55f));
+            if (action) {
+                g.setColour(theme.strongBorder);
+                g.fillRect(0, 4, 1, getHeight() - 8);
+            }
+            const auto ink = action ? theme.copper : active ? theme.text : theme.mutedText;
+            g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.f : 0.55f));
             g.setFont(FontOptions(14.f));
             g.drawText(getButtonText(), getLocalBounds(), Justification::centred);
             if (active) {
@@ -62,6 +84,7 @@ private:
         }
     };
 
+    Tab automate { String::fromUTF8("Automate ▾") };
     Tab buttons[3] { Tab("Native"), Tab("Strata"), Tab("Generic") };
 };
 
@@ -74,14 +97,14 @@ static void loadModes(PropertySet& modes, const File& store) {
 }
 
 EditorWindow::EditorWindow(AudioPluginInstance& instance, File preferences, bool light,
-        std::function<void()> edited) :
+        std::function<void()> edited, Menu automation) :
         DocumentWindow(instance.getName(), fold.surface, closeButton)
     ,   processor(instance)
     ,   store(std::move(preferences))
     ,   identity(instance.getPluginDescription().createIdentifierString())
     ,   onEdit(std::move(edited)) {
     setUsingNativeTitleBar(true);
-    selector = new Selector(*this, light);
+    selector = new Selector(*this, light, std::move(automation));
     setMenuBarComponent(selector);
     const auto type = processor.getPluginDescription();
     const bool apple = type.pluginFormatName == "AudioUnit" && type.fileOrIdentifier.endsWith(",appl");

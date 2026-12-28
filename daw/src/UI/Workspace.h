@@ -96,6 +96,7 @@ private:
     void panRoll(double seconds, int firstPitch);
     void audioSettings();
     void simplifyAutomation();
+    void refreshLanes(Tree root);
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
     void removeControls(const std::set<int>& indices);
@@ -120,9 +121,11 @@ private:
     void clipboardAction(int key, bool editing);
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
+    juce::PopupMenu pluginAutomationMenu(Tree slot, double start, double length);
+    juce::PopupMenu automationAtSelection(Tree target);
     void automate(Tree track, Area button);
     Area mixerControlAt(juce::Point<int> point, bool reverse, juce::String& hint, juce::MouseCursor& cursor) const;
-    void insertClip(Tree track, int controller, double start, double length);
+    void insertClip(Tree track, int controller, double start, double length, juce::var command = object({}));
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at, int insert = -1);
     void duplicateClip(const juce::String& id);
@@ -288,6 +291,7 @@ private:
         std::vector<Source> sources;
         double tempo = 0.;
         std::optional<AutomationLane> values;
+        juce::String parameterLabel;
         int value = -1;
     };
     std::vector<Lane> rows;

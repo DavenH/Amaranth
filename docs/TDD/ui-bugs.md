@@ -683,6 +683,9 @@ view changes on separate UI events in automated lifecycle checks.
 
 The Cycle 1 Strata probe reproduced the existing VisualDsp.cpp:75
 spectrogram assertion during preset load. Render reports remained finite.
+A headless Strata render with Cycle Unison Detune and master AUPeakLimiter
+Release Time automation also logged postEnvCols column 1, row 178 at MIDI
+key 60. The three-second export reported zero non-finite samples.
 The first Cycle 2 VST3 probe hit JUCE AudioProcessor bus assertions with
 the old effect layouts. Declaring a stereo instrument with no inputs cleared
 them. The native editor also hit juce_String.cpp:327 with a non-ASCII

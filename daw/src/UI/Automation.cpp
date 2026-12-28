@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "Hosting/Automation.h"
 #include "Midi/ControlCurveView.h"
 
 namespace Daw {
@@ -6,6 +7,175 @@ namespace Daw {
 using namespace juce;
 using Control = Amaranth::PresetMidiControl;
 using Region = Amaranth::PresetMidiEditor::ControlRegion;
+
+static PopupMenu parameterItems(const AudioProcessorParameterGroup& group,
+        const std::function<void(String, String)>& choose) {
+    PopupMenu menu;
+    for (auto* node : group) {
+        if (auto* child = node->getGroup()) {
+            auto items = parameterItems(*child, choose);
+            if (items.getNumItems()) {
+                menu.addSubMenu(child->getName().isEmpty() ? String("Parameters") : child->getName(), items);
+            }
+        } else if (auto* parameter = node->getParameter()) {
+            const auto id = automationId(*parameter);
+            if (id.isEmpty()) {
+                continue;
+            }
+            auto name = parameter->getName(100).trim();
+            if (name.isEmpty()) {
+                name = "Parameter " + String(parameter->getParameterIndex() + 1);
+            }
+            menu.addItem(name, [choose, id, name] { choose(id, name); });
+        }
+    }
+    return menu;
+}
+
+PopupMenu Workspace::pluginAutomationMenu(Tree slot, double start, double length) {
+    auto* instance = session.audio().plugin(slot["id"]);
+    if (!instance) {
+        return {};
+    }
+    auto items = parameterItems(instance->getParameterTree(),
+            [safe = SafePointer<Workspace>(this), slot, start, length](String id, String name) {
+        if (!safe || !slot.isAChildOf(safe->session.project())) {
+            return;
+        }
+        auto track = slot.getParent();
+        const int lane = parameterLane(track, slot["id"], id);
+        safe->insertClip(track, lane, start, length, object({ { "slotId", slot["id"] }, { "parameterId", id },
+                { "name", name + String::fromUTF8("  ·  ") + slot["name"].toString() } }));
+    });
+    items.setLookAndFeel(&style);
+    return items;
+}
+
+static void forEachPlugin(Tree track, const std::function<void(Tree, const String&)>& visit) {
+    if (auto instrument = track.getChildWithName("instrument"); instrument.isValid()) {
+        visit(instrument, {});
+    }
+    int index = 0;
+    for (auto slot : effectSlots(track)) {
+        ++index;
+        if (slot.isValid()) {
+            visit(slot, "FX " + String(index) + "  ");
+        }
+    }
+}
+
+PopupMenu Workspace::automationMenu(Tree track, double start, double length) {
+    PopupMenu menu;
+    if (!track.hasType("master")) {
+        menu = controllerMenu([this, track, start, length](int controller) {
+            insertClip(track, controller, start, length);
+        }, -1, -1, track["audio"]);
+    }
+    menu.addSeparator();
+    forEachPlugin(track, [&](Tree slot, const String& prefix) {
+        auto items = pluginAutomationMenu(slot, start, length);
+        if (items.getNumItems()) {
+            menu.addSubMenu(prefix + slot["name"].toString(), items);
+        }
+    });
+    if (!menu.getNumItems()) {
+        menu.addItem(1, "No automatable parameters", false);
+    }
+    return menu;
+}
+
+void Workspace::Preview::refresh(Tree clip, double bpm) {
+    const auto& source = clip[laneOf(clip) >= 0 ? "cc" : "notes"];
+    const bool sameWindow = phrase.tempoBpm == bpm && length == (double) clip["lengthBeats"]
+            && offset == (double) clip["offset"];
+    if (sameWindow && events.getArray() == source.getArray()) {
+        return;
+    }
+    auto updated = Daw::phrase(clip, bpm);
+    if (!sameWindow || laneOf(clip) < 0) {
+        automationImage = {};
+    } else if (automationImage.isValid()) {
+        const auto span = Amaranth::ControlCurve::changedSpan(phrase.controls, updated.controls,
+                { 0., updated.durationSeconds });
+        if (span) {
+            const auto x = [&](double seconds) {
+                return imageBounds.getX() + roundToInt(seconds * imageBounds.getWidth() / updated.durationSeconds);
+            };
+            const Range<int> columns(x(span->getStart()) - 3, x(span->getEnd()) + 3);
+            dirtyColumns = dirtyColumns.isEmpty() ? columns : dirtyColumns.getUnionWith(columns);
+        }
+    }
+    phrase = std::move(updated);
+    events = source;
+    length = clip["lengthBeats"];
+    offset = clip["offset"];
+}
+
+void Workspace::refreshLanes(Tree root) {
+    tracks.clear();
+    std::vector<Lane> previousRows;
+    previousRows.swap(rows);
+    for (auto& [id, signal] : signals) {
+        signal.index = -1;
+    }
+    std::map<String, Preview> old;
+    old.swap(previews);
+    const double bpm = root["tempo"];
+    for (auto track : root) {
+        std::map<int, Lane> lanes;
+        if (track.hasType("track")) {
+            tracks.push_back(track);
+            lanes.emplace(-1, Lane { track, -1 });
+            if (auto it = signals.find(track["id"].toString()); it != signals.end()) {
+                it->second.index = (int) rows.size();
+            }
+        }
+        for (auto item : track) {
+            if (item.hasType("clip")) {
+                const int controller = laneOf(item);
+                auto& lane = lanes.try_emplace(controller, track, controller).first->second;
+                const auto beats = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
+                lane.end = jmax(lane.end, beats.getEnd());
+                if (controller >= 0) {
+                    lane.sources.push_back({ item, item["cc"], beats, item["offset"] });
+                }
+                if (isAudioClip(item)) {
+                    continue;
+                }
+                const String id = item["id"];
+                if (auto previous = old.extract(id)) {
+                    previews.insert(std::move(previous));
+                }
+                previews[id].refresh(item, bpm);
+            }
+        }
+        std::map<String, String> prefixes;
+        if (!lanes.empty() && isParameterLane(lanes.rbegin()->first)) {
+            forEachPlugin(track, [&](Tree slot, const String& prefix) {
+                prefixes.emplace(slot["id"], prefix);
+            });
+        }
+        for (auto& [controller, lane] : lanes) {
+            lane.tempo = bpm;
+            if (isParameterLane(controller)) {
+                const auto source = lane.sources.front().clip;
+                const auto it = prefixes.find(source["slotId"]);
+                lane.parameterLabel = (it == prefixes.end() ? String("Missing  ") : it->second) + source["name"].toString();
+            }
+            if (controller >= 0 && rows.size() < previousRows.size()) {
+                auto& prior = previousRows[rows.size()];
+                if (prior.track == track && prior.controller == controller && prior.tempo == bpm
+                        && prior.sources == lane.sources) {
+                    lane.values = std::move(prior.values);
+                }
+            }
+            rows.push_back(std::move(lane));
+        }
+    }
+    for (auto it = signals.begin(); it != signals.end();) {
+        it = it->first != "master" && it->second.index < 0 ? signals.erase(it) : std::next(it);
+    }
+}
 
 void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
     const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(laneStart()));

@@ -405,14 +405,32 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     if (op == "createClip" || op == "createAutomationClip") {
         changes.id = identity(cmd, "clipId");
         const bool automation = op == "createAutomationClip";
-        const auto controller = cmd.getProperty("controller", 1);
-        if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, trackPan + 1) || cmd.hasProperty("notes")))
+        auto controller = cmd.getProperty("controller", 1);
+        if (automation && (cmd.hasProperty("parameterId") || cmd.hasProperty("slotId"))) {
+            if (!cmd.hasProperty("controller")) {
+                controller = parameterLane(track, cmd["slotId"], cmd["parameterId"]);
+            } else if (!isParameterLane(controller)) {
+                return Result::fail("Plugin parameters require a dedicated lane");
+            }
+        }
+        if ((automation && (!controller.isInt() || (int) controller < 0 || cmd.hasProperty("notes")))
                 || (cmd.hasProperty("cc") && !cmd["cc"].isArray())) {
             return Result::fail("Invalid automation clip");
         }
         Tree clip = automation ? automationClip(controller, cmd["startBeat"], cmd["lengthBeats"])
                 : Tree("clip", { { "startBeat", cmd["startBeat"] }, { "lengthBeats", cmd["lengthBeats"] },
                         { "notes", cmd.getProperty("notes", Array<var>()) }, { "name", "Phrase" } });
+        if (automation && isParameterLane(controller)) {
+            const auto prior = track.getChildWithProperty("controller", controller);
+            const String slotId = cmd.getProperty("slotId", prior["slotId"]);
+            const String parameter = cmd.getProperty("parameterId", prior["parameterId"]);
+            if (!find(track, slotId).hasProperty("plugin") || parameter.isEmpty()) {
+                return Result::fail("Choose a plugin parameter on this track");
+            }
+            clip.setProperty("slotId", slotId, nullptr);
+            clip.setProperty("parameterId", parameter, nullptr);
+            clip.setProperty("name", prior.getProperty("name", parameter), nullptr);
+        }
         clip.setProperty("id", changes.id, nullptr);
         if (cmd.hasProperty("name")) {
             clip.setProperty("name", cmd["name"], nullptr);

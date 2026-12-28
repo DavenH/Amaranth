@@ -43,6 +43,20 @@ int laneOf(Tree clip) {
     return clip.getProperty("controller", -1);
 }
 
+int parameterLane(Tree track, const String& slot, const String& parameter) {
+    int next = trackPan + 1;
+    for (auto clip : track) {
+        const int lane = laneOf(clip);
+        if (isParameterLane(lane)) {
+            if (clip["slotId"] == slot && clip["parameterId"] == parameter) {
+                return lane;
+            }
+            next = jmax(next, lane + 1);
+        }
+    }
+    return next;
+}
+
 int controllerDefault(int controller) {
     switch (controller) {
         case 7:     return 100;
@@ -198,7 +212,7 @@ static bool validEvents(Tree clip, bool notes) {
                     || !number(event.getProperty(EventKey::velocity, 100), 1, 127, true)) {
                 return false;
             }
-        } else if (!number(event[EventKey::controller], 0, controller < 0 ? 127 : trackPan, true) || !number(event[EventKey::value], 0, 127, true)
+        } else if (!number(event[EventKey::controller], 0, controller < 0 ? 127 : controller, true) || !number(event[EventKey::value], 0, 127, true)
                 || !validBend(event[EventKey::bend])
                 || (controller >= 0 && (int) event[EventKey::controller] != controller)) {
             return false;
@@ -261,7 +275,7 @@ static bool validContent(Tree clip) {
     return number(clip.getProperty("swing", 50), 50, 75, true)
             && number(clip.getProperty("humanize", 0), 0, 30, true)
             && number(clip.getProperty("timingSeed", 0), 0, 2147483647, true)
-            && (!clip.hasProperty("controller") || (number(clip["controller"], 0, trackPan, true)
+            && (!clip.hasProperty("controller") || (number(clip["controller"], 0, std::numeric_limits<int>::max() - 1, true)
             && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
 }
 
@@ -301,6 +315,9 @@ Result validate(Tree project) {
             return Result::fail("Missing or duplicate ID");
         }
         std::map<int, std::vector<Range<double>>> lanes;
+        using Target = std::pair<String, String>;
+        std::map<int, Target> targets;
+        std::map<Target, int> parameterLanes;
         std::set<int> kitLanes;
         int instruments = 0;
         for (auto child : track) {
@@ -322,9 +339,19 @@ Result validate(Tree project) {
                 }
                 continue;
             }
-            if (!child.hasType("clip") || track.hasType("master") || child.getNumChildren() > 0
+            const int lane = laneOf(child);
+            if (isParameterLane(lane)) {
+                const Target target { child["slotId"].toString(), child["parameterId"].toString() };
+                if (!child["slotId"].isString() || !child["parameterId"].isString()
+                        || target.first.isEmpty() || target.second.isEmpty()
+                        || targets.emplace(lane, target).first->second != target
+                        || parameterLanes.emplace(target, lane).first->second != lane) {
+                    return Result::fail("Invalid plugin automation target");
+                }
+            }
+            if (!child.hasType("clip") || (track.hasType("master") && !isParameterLane(lane)) || child.getNumChildren() > 0
                     || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], isAudioClip(child) ? 0. : 0.001, 1000000)
-                    || (!isMixLane(laneOf(child)) && isAudioClip(child) != (bool) track["audio"])
+                    || (lane < trackVolume && isAudioClip(child) != (bool) track["audio"])
                     || !number(child.getProperty("offset", 0), 0, 1000000)
                     || !validContent(child)) {
                 return Result::fail("Invalid clip, note or CC point");
@@ -361,6 +388,10 @@ ProjectChanges::~ProjectChanges() {
 void ProjectChanges::changedClip(Tree track, Tree clip) {
     auto& update = tracks[track["id"]];
     update.node = track;
+    if (isParameterLane(laneOf(clip))) {
+        update.parameters.insert(laneOf(clip));
+        return;
+    }
     if (isMixLane(laneOf(clip))) {
         update.mixAutomation = true;
         return;

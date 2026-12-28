@@ -200,7 +200,7 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
     ClipCache next;
     std::vector<Tree> clips;
     for (auto clip : track) {
-        if (clip.hasType("clip") && !isMixLane(laneOf(clip))) {
+        if (clip.hasType("clip") && laneOf(clip) < trackVolume) {
             clips.push_back(clip);
         }
     }

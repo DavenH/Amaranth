@@ -25,7 +25,7 @@ public:
         setSize(358, 220);
         for (const auto& target : targets) {
             const auto clip = target.clip;
-            String name = controllerName(laneOf(clip));
+            String name = isParameterLane(laneOf(clip)) ? clip["name"].toString() : controllerName(laneOf(clip));
             if (targets.size() > 1) {
                 name += "      Bar " + String(1. + (double) clip["startBeat"] / 4., 2);
             }

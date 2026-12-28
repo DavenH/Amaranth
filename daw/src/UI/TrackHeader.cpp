@@ -49,11 +49,13 @@ TrackHeader::Box TrackHeader::hover(Point<int> p, Tree track, SignalMode next, S
         }
         return signal;
     }
-    if (!track.hasType("master")) {
-        if (automate.contains(p)) {
-            hint = (bool) track["audio"] ? "Automate track" : "Automate track or MIDI controller";
-            return automate;
-        }
+    const bool master = track.hasType("master");
+    if (automate.contains(p) && (!master || track.getChildWithName("effect").isValid())) {
+        hint = master ? "Automate master effect" : (bool) track["audio"]
+                ? "Automate track or effect" : "Automate track, plugin or MIDI controller";
+        return automate;
+    }
+    if (!master) {
         if (mute.contains(p) || solo.contains(p)) {
             return mute.contains(p) ? mute : solo;
         }
@@ -99,6 +101,9 @@ void TrackHeader::paint(Graphics& g, Tree track, const Theme& palette, Colour ti
     if (track.hasType("master")) {
         g.setColour(tint);
         g.drawText("Master", title, Justification::centredLeft);
+        if (track.getChildWithName("effect").isValid()) {
+            paintButtons(g, track, palette, tint, hovered);
+        }
         return;
     }
     const auto plugin = instrument(track);
@@ -119,6 +124,9 @@ void TrackHeader::paint(Graphics& g, Tree track, const Theme& palette, Colour ti
 void TrackHeader::paintButtons(Graphics& g, Tree track, const Theme& palette, Colour tint, Box hovered) const {
     g.setFont(font(12.f, true));
     for (auto button : { mute, solo, automate }) {
+        if (track.hasType("master") && button != automate) {
+            continue;
+        }
         const bool active = button != automate && (bool) track[button == mute ? "mute" : "solo"];
         g.setColour(active ? palette.areaSelection : hovered == button ? tint.withAlpha(0.22f) : palette.raisedSurface);
         g.fillRoundedRectangle(button.toFloat(), 3.f);

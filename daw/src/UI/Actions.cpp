@@ -268,18 +268,15 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     menu(items, at);
 }
 
-PopupMenu Workspace::automationMenu(Tree track, double start, double length) {
-    return controllerMenu([this, track, start, length](int controller) {
-        insertClip(track, controller, start, length);
-    }, -1, -1, track["audio"]);
-}
-
 static const std::map<int, String> commonControllers {
     { 1, "Modulation" }, { 7, "Volume" }, { 10, "Pan" }, { 11, "Expression" },
     { 64, "Sustain" }, { 74, "Brightness" }
 };
 
-String controllerLabel(int controller, bool compact) {
+String controllerLabel(int controller, bool compact, Tree track) {
+    if (isParameterLane(controller)) {
+        return track.getChildWithProperty("controller", controller)["name"].toString();
+    }
     if (isMixLane(controller)) {
         return controllerName(controller);
     }
@@ -329,11 +326,18 @@ PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disab
     return lanes;
 }
 
-void Workspace::automate(Tree track, Area button) {
+PopupMenu Workspace::automationAtSelection(Tree target) {
+    const bool plugin = target.hasProperty("plugin");
+    const auto track = plugin ? target.getParent() : target;
     const auto clip = locate(session.project(), session.selection());
     const bool sameTrack = clip.getParent() == track;
-    auto items = automationMenu(track, sameTrack ? (double) clip["startBeat"] : session.audibleBeat(),
-            sameTrack ? (double) clip["lengthBeats"] : 16.);
+    const double start = sameTrack ? (double) clip["startBeat"] : session.audibleBeat();
+    const double length = sameTrack ? (double) clip["lengthBeats"] : 16.;
+    return plugin ? pluginAutomationMenu(target, start, length) : automationMenu(track, start, length);
+}
+
+void Workspace::automate(Tree track, Area button) {
+    auto items = session.parameterMenu(track);
     items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(localAreaToGlobal(button)).withDeletionCheck(*this));
