@@ -49,18 +49,19 @@ public:
         { "protect", "Attack protect", "%", 0, 100, 75, 1 },
         { "body", "Mono body", "%", 0, 100, 30, 1 },
         { "feedback", "Feedback", "%", 0, 75, 0, 1 },
-        { "damping", "Loop high cut", " Hz", 1000, 16000, 6000, 1, 0.5f }
+        { "damping", "Loop high cut", " Hz", 1000, 16000, 6000, 1, 0.5f },
+        { "voices", "Voices per side", "", 0, 3, 1, 1, 1, true, { "2", "4", "6", "8" } }
     }) {
         program("Default", {});
-        program("Subtle Double", { {"rate", 0.23f}, {"depth", 1.1f}, {"level", 23}, {"body", 48} });
+        program("Subtle Double", { {"voices", 0}, {"rate", 0.23f}, {"depth", 1.1f}, {"level", 23}, {"body", 48} });
         program("Pure Width", { {"body", 0}, {"level", 46}, {"depth", 2.2f} });
         program("Bass Overtones", { {"cutoff", 460}, {"depth", 1.4f}, {"level", 42}, {"body", 12} });
-        program("Plucked Strings", { {"rate", 0.55f}, {"protect", 98}, {"depth", 1.1f}, {"level", 39} });
-        program("Slow Ensemble", { {"rate", 0.19f}, {"depth", 3.8f}, {"protect", 25}, {"body", 62}, {"level", 42} });
+        program("Plucked Strings", { {"voices", 0}, {"rate", 0.55f}, {"protect", 98}, {"depth", 1.1f}, {"level", 39} });
+        program("Slow Ensemble", { {"voices", 2}, {"rate", 0.19f}, {"depth", 3.8f}, {"protect", 25}, {"body", 62}, {"level", 42} });
         program("Rotating Keys", { {"rate", 1.18f}, {"depth", 1.3f}, {"level", 48}, {"body", 52} });
-        program("Dense Ensemble", { {"rate", 0.19f}, {"depth", 3.8f}, {"protect", 25}, {"body", 62},
+        program("Dense Ensemble", { {"voices", 2}, {"rate", 0.19f}, {"depth", 3.8f}, {"protect", 25}, {"body", 62},
                 {"level", 42}, {"feedback", 58} });
-        program("Velvet Swell", { {"rate", 0.31f}, {"depth", 2.8f}, {"protect", 80}, {"body", 65},
+        program("Velvet Swell", { {"voices", 3}, {"rate", 0.31f}, {"depth", 2.8f}, {"protect", 80}, {"body", 65},
                 {"level", 57}, {"feedback", 73}, {"damping", 3400} });
         program("Neutral", { {"level", 0} });
     }
@@ -79,7 +80,7 @@ public:
 
     void process(AudioBuffer<float>& audio) override {
         engine.process(audio, { value(0), value(1), value(2) * 0.01f, value(3),
-                value(4) * 0.01f, value(5) * 0.01f, value(6) * 0.01f, value(7) });
+                value(4) * 0.01f, value(5) * 0.01f, value(6) * 0.01f, value(7), groupCount() });
     }
 
     std::unique_ptr<Component> createOverlay(Component&) override {
@@ -98,7 +99,9 @@ public:
         for (int ms = 5; ms <= 30; ms += 5) {
             plot.label(String(ms) + (ms == 30 ? " ms" : ""), a.getX() - 19, y((float) ms));
         }
-        for (int voice = 0; voice < 4; ++voice) {
+        const int groups = groupCount();
+        const float opacity = 1.f / groups;
+        for (int voice = 0; voice < groups * ChorusEngine::tapsPerGroup; ++voice) {
             Path curve;
             const int points = roundToInt(a.getWidth() / 2);
             const float baseline = y(engine.delayMs(voice, 0, 0));
@@ -110,24 +113,28 @@ public:
             const bool left = voice % 2 == 0;
             const auto colour = left ? plot.accent(0.66f) : Colour(0xff8ecac2);
             auto& g = plot.g;
-            g.setColour(colour.withAlpha(0.12f));
+            g.setColour(colour.withAlpha(0.12f * opacity));
             g.drawHorizontalLine(roundToInt(baseline), a.getX(), a.getRight());
             Path fill = curve;
             fill.lineTo(a.getRight(), baseline);
             fill.lineTo(a.getX(), baseline);
             fill.closeSubPath();
-            g.setColour(colour.withAlpha(0.19f));
+            g.setColour(colour.withAlpha(0.19f * opacity));
             g.fillPath(fill);
-            g.setColour(colour);
-            g.strokePath(curve, PathStrokeType(1.6f));
-            g.setFont(FontOptions(11.f));
-            g.drawText(String(left ? "L" : "R") + String(voice / 2 + 1),
-                    roundToInt(a.getRight()) + 3, roundToInt(baseline) - 7,
-                    30, 14, Justification::centred);
+            g.setColour(colour.withAlpha(0.65f + 0.35f * opacity));
+            g.strokePath(curve, PathStrokeType(1.f + 0.6f * opacity));
+        }
+        plot.g.setFont(FontOptions(11.f, Font::bold));
+        for (int channel = 0; channel < 2; ++channel) {
+            plot.g.setColour(channel == 0 ? plot.accent(0.66f) : Colour(0xff8ecac2));
+            plot.g.drawText(channel == 0 ? "L" : "R", roundToInt(a.getRight()) + 3,
+                    roundToInt(a.getCentreY()) - 16 + channel * 18, 30, 14, Justification::centred);
         }
     }
 
 private:
+    int groupCount() const { return roundToInt(value(8)) + 1; }
+
     ChorusEngine engine;
 };
 

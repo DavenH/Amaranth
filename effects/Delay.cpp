@@ -1,14 +1,10 @@
 #include <Audio/CycleDsp/CycleDelay.h>
 
-#include <UI/Properties/PropertySegmentedSelector.h>
-
 #include "Processor.h"
 
 namespace Effects {
 
 namespace {
-
-using namespace Amaranth::Properties;
 
 struct Division {
     const char* label;
@@ -27,35 +23,6 @@ StringArray names() {
     }
     return result;
 }
-
-std::vector<PropertySegmentOption> options() {
-    std::vector<PropertySegmentOption> result;
-    for (auto& division : divisions) {
-        result.push_back({ division.label, division.label, division.label, {} });
-    }
-    return result;
-}
-
-class Timing final : public Component {
-public:
-    Timing(Component& editor, RangedAudioParameter& parameter) :
-            attachment(parameter, [this, &editor](float index) {
-                selector.setSelectedValue(divisions[(int) index].label);
-                editor.repaint();
-            }) {
-        setInterceptsMouseClicks(false, false);
-        editor.addAndMakeVisible(selector);
-        selector.setBounds(88, 10, 304, 24);
-        selector.onChange = [this](const String&) {
-            attachment.setValueAsCompleteGesture((float) selector.selectedIndex());
-        };
-        attachment.sendInitialUpdate();
-    }
-
-private:
-    PropertySegmentedSelector selector { options() };
-    ParameterAttachment attachment;
-};
 
 }
 
@@ -101,10 +68,6 @@ public:
         for (auto& channel : channels) {
             channel.reset();
         }
-    }
-
-    std::unique_ptr<Component> createOverlay(Component& editor) override {
-        return std::make_unique<Timing>(editor, *state.getParameter("division"));
     }
 
     int revision() const override { return roundToInt(tempo.load() * 100); }

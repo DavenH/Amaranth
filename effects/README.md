@@ -15,7 +15,7 @@ track to restore the default.
   the note length. The interval is capped at four seconds. Until the host
   provides tempo, sync uses 120 BPM. Spin alternates the stereo emphasis
   over four repeats. Leave output headroom.
-- **Chorus** adds four gently detuned voices. Start with Subtle Double
+- **Chorus** adds two to eight detuned voices per side. Start with Subtle Double
   for a close blend or Pure Width to preserve the dry mono sum.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
   impulse. Use IR first to change which frequencies drive the distortion.
@@ -43,14 +43,19 @@ and any imported impulse. Preset files are specific to each plugin.
 
 ## Editing Chorus
 
+Voices per side counts only the delayed copies. The default is four per
+side. Try two for the original sound, six for Dense Ensemble or eight for
+Velvet Swell. The levels fade between counts over 40 ms. Each doubling
+reduces the gain per voice by 3 dB to keep the blend approximately even.
+
 The graph previews six seconds of delay movement from the start of the
-effect. L1 and L2 read the left input, R1 and R2 the right. Drag horizontally
+effect. Gold lines read the left input and teal lines the right. Drag horizontally
 for Rate and vertically for Drift. Steeper slopes give larger pitch changes.
-The four centre delays stay between 9.5 and 24.5 ms. Each voice reads from
+The centre delays stay between 9.5 and 24.5 ms. Each voice reads from
 continuous history. Shortening the delay raises its pitch until the motion
 reverses. Lengthening the delay lowers its pitch and restores that history.
 
-Feedback sends each voice through both moving delays on the opposite
+Feedback sends each voice through two moving delays on the opposite
 channel. Loop high cut softens the highs each time around. Start with Slow
 Ensemble and switch to Dense Ensemble to hear 58% feedback at the same
 settings. Velvet Swell goes further with 73% feedback and a 3.4 kHz loop

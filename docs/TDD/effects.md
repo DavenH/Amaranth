@@ -329,11 +329,11 @@ Preserve the direct stereo input. Compare a side-only return with a smaller
 mid-channel return that also survives mono summing. Cycle's disabled Chorus
 uses an integer feedback delay. CycleDelay schedules discrete echoes. Neither
 supports a continuously moving fractional tap. Use JUCE Lagrange delay reads
-with four independent smooth trajectories. Protect attacks
+with independent smooth trajectories. Protect attacks
 before the delay and high-pass only the wet signal. Allocate in prepare.
 
 Use the shared insert shell, presets, meter and faders. Let the graph show
-the same four delay trajectories as the processor, with horizontal rate
+the same delay trajectories as the processor, with horizontal rate
 and vertical drift gestures. Check mono cancellation, stereo motion,
 transient suppression, reset and block boundaries, then listen in Strata.
 Keep spectral resynthesis out of this prototype. StreamingStft exposes power
@@ -356,3 +356,26 @@ The impulse check covers 44.1, 48 and 96 kHz. On the 48 kHz Strata
 pluck and sustain comparison, the four 0% renders matched their earlier
 WAVs byte for byte. Pure Width at maximum feedback folded to within
 8 × 10⁻⁹ of the dry input before audition level matching.
+
+### Chorus voice count
+
+Offer 2, 4, 6 or 8 modulated copies per side in the same header selector
+as Delay's tempo choices. Keep the dry path outside the count. Each group
+of four taps owns its own cross-channel feedback. Preserve the original
+motion and gain at two per side. Give every new voice a different centre
+delay, phase and speed. Keep histories current, fade group gains on edits
+and scale their sum by the inverse square root of the group count.
+Plot all selected paths and compare the same input at matched levels.
+Verify distinct arrivals, mono summing, preset recall and switching in a
+sustained signal. Check both editors after sharing Delay's selector binding.
+
+At two voices per side the Default and Dense Ensemble renders matched the
+previous WAVs byte for byte. At eight, Pure Width with maximum feedback
+still folded to within 8 × 10⁻⁹ of dry on the same stimulus. A live switch
+from two to eight matched a 40 ms crossfade of continuous reference renders.
+
+All 16 histories advance even at the lowest count so a new voice starts
+with the same audio and feedback history as an existing one. On an M3 Pro
+in Release, three runs of ChorusBenchmark at 256 frames and 48 kHz gave
+active medians of 23.9–24.3 µs and p95 of 89–91 µs. The earlier four-tap
+implementation measured 7.7 µs median. Wall-clock maxima varied widely.

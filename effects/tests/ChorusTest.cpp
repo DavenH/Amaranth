@@ -120,6 +120,79 @@ static bool checkFeedback(Effects::Processor& effect, double rate) {
             && bright.getMagnitude(tail, 4096) < 1.e-5f && dark.getMagnitude(tail, 4096) < 1.e-5f;
 }
 
+static bool checkVoiceCount(Effects::Processor& effect, Component& editor) {
+    auto* parameter = effect.state.getParameter("voices");
+    for (int count : { 2, 4, 6, 8 }) {
+        auto* segment = dynamic_cast<Button*>(editor.getComponentAt(220 + (count / 2 - 1) * 38 + 19, 22));
+        if (!segment || segment->getButtonText() != String(count)) {
+            return false;
+        }
+        segment->onClick();
+        if (parameter->getCurrentValueAsText() != String(count)) {
+            return false;
+        }
+        // With no feedback or drift, each delay produces a distinct arrival.
+        AudioBuffer<float> impulse(2, 2048);
+        impulse.clear();
+        for (int ch = 0; ch < 2; ++ch) {
+            impulse.setSample(ch, 0, 1);
+        }
+        render(effect, impulse, 127, 48000);
+        for (int ch = 0; ch < 2; ++ch) {
+            int arrivals = 0;
+            for (int i = 1; i < impulse.getNumSamples(); ++i) {
+                if (impulse.getSample(ch, i) > 0.06f) {
+                    ++arrivals;
+                    i += 16;
+                }
+            }
+            if (arrivals != count) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool checkLiveSwitch(Effects::Processor& effect) {
+    constexpr int frames = 12000;
+    constexpr int edit = 8192;
+    AudioBuffer<float> input(2, frames);
+    Random random(803);
+    for (int i = 0; i < frames; ++i) {
+        input.setSample(0, i, random.nextFloat() - 0.5f);
+        input.setSample(1, i, random.nextFloat() - 0.5f);
+    }
+    effect.setCurrentProgram(7); // Dense Ensemble
+    auto* count = effect.state.getParameter("voices");
+    auto two = input;
+    auto eight = input;
+    count->setValueNotifyingHost(0);
+    render(effect, two, 257, 48000);
+    count->setValueNotifyingHost(1);
+    render(effect, eight, 257, 48000);
+
+    effect.prepareToPlay(48000, 257);
+    MidiBuffer midi;
+    AudioBuffer<float> before(input.getArrayOfWritePointers(), 2, edit);
+    AudioBuffer<float> after(input.getArrayOfWritePointers(), 2, edit, frames - edit);
+    count->setValueNotifyingHost(0);
+    effect.processBlock(before, midi);
+    count->setValueNotifyingHost(1);
+    effect.processBlock(after, midi);
+    effect.releaseResources();
+    for (int ch = 0; ch < 2; ++ch) {
+        for (int i = edit; i < frames; ++i) {
+            const float fade = jmin(1.f, (i - edit + 1) / 1920.f); // 40 ms
+            const float expected = jmap(fade, two.getSample(ch, i), eight.getSample(ch, i));
+            if (std::abs(expected - input.getSample(ch, i)) > 0.0001f) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 static bool checkGesture(Effects::Processor& effect, Component& editor) {
     auto* graph = editor.getComponentAt(320, 150);
     if (!graph || graph->getX() != editor.getWidth() - graph->getRight()) {
@@ -175,5 +248,15 @@ int main(int argc, char** argv) {
             return 3;
         }
     }
-    return checkGesture(effect, *editor) ? 0 : 4;
+    if (!checkGesture(effect, *editor)) {
+        return 4;
+    }
+    effect.setCurrentProgram(0);
+    effect.state.getParameter("depth")->setValueNotifyingHost(0);
+    effect.state.getParameter("protect")->setValueNotifyingHost(0);
+    effect.state.getParameter("body")->setValueNotifyingHost(1);
+    if (!checkVoiceCount(effect, *editor)) {
+        return 7;
+    }
+    return checkLiveSwitch(effect) ? 0 : 8;
 }

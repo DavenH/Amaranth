@@ -316,6 +316,49 @@ private:
     std::unique_ptr<FileChooser> chooser;
 };
 
+// Discrete plot controls share the header space between the title and presets.
+class HeaderChoice {
+public:
+    HeaderChoice(AudioProcessorEditor& editor, RangedAudioParameter& parameter, const Control& control) :
+            selector(options(control.choices))
+        ,   attachment(parameter, [this, &editor, &control](float index) {
+                selector.setSelectedValue(control.choices[roundToInt(index)]);
+                editor.repaint();
+            }) {
+        editor.addAndMakeVisible(selector);
+        selector.setSize(38 * control.choices.size(), 24);
+        editor.addChildComponent(label);
+        label.setText(control.name, dontSendNotification);
+        label.setColour(Label::textColourId, Chrome::mutedText);
+        label.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
+        label.setJustificationType(Justification::centredRight);
+        selector.onChange = [this](const String&) {
+            attachment.setValueAsCompleteGesture((float) selector.selectedIndex());
+        };
+        attachment.sendInitialUpdate();
+    }
+
+    void layout(Rectangle<int> space) {
+        selector.setBounds(space.removeFromRight(selector.getWidth()));
+        space.removeFromRight(5);
+        label.setVisible(space.getWidth() >= 100);
+        label.setBounds(space);
+    }
+
+private:
+    static std::vector<PropertySegmentOption> options(const StringArray& choices) {
+        std::vector<PropertySegmentOption> result;
+        for (auto& choice : choices) {
+            result.push_back({ choice, choice, choice, {} });
+        }
+        return result;
+    }
+
+    Label label;
+    PropertySegmentedSelector selector;
+    ParameterAttachment attachment;
+};
+
 class Editor final : public AudioProcessorEditor, private Timer {
 public:
     explicit Editor(Processor& owner) :
@@ -330,6 +373,9 @@ public:
         int cells = 0;
         for (auto& c : effect.controls) {
             if (c.plotOnly) {
+                if (!c.choices.isEmpty()) {
+                    headerChoice = std::make_unique<HeaderChoice>(*this, *effect.state.getParameter(c.id), c);
+                }
                 continue;
             }
             auto* fader = faders.add(new Fader(*this, c, effect.state));
@@ -343,6 +389,10 @@ public:
 
     void resized() override {
         presets.setBounds(getWidth() - 411, 10, 247, 24);
+        if (headerChoice) {
+            constexpr int titleEnd = 88;
+            headerChoice->layout({ titleEnd, 10, presets.getX() - 17 - titleEnd, 24 });
+        }
         if (overlay) {
             overlay->setBounds(graph());
         }
@@ -421,6 +471,7 @@ private:
     Processor& effect;
     std::unique_ptr<Component> overlay;
     PresetBar presets;
+    std::unique_ptr<HeaderChoice> headerChoice;
     OwnedArray<Fader> faders;
     int revision {};
     float level = -60;

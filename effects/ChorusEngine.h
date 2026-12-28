@@ -6,24 +6,41 @@ namespace Effects {
 
 struct ChorusSettings {
     float rate, depth, level, cutoff, protect, body, feedback, damping;
+    int groups;
 };
 
 class ChorusEngine {
 public:
+    static constexpr int maxGroups = 4;
+    static constexpr int tapsPerGroup = 4;
+    static constexpr int maxTaps = maxGroups * tapsPerGroup;
+
     // Milliseconds of delay. Share the trajectories with the editor, which
     // previews a fixed time interval from the same initial phases.
     float delayMs(int voice, double cycles, float depth) const {
-        static constexpr double speeds[] { 0.77, 1.13, 1.37, 0.93 };
-        static constexpr double starts[] { 0.04, 0.43, 0.68, 0.21 };
-        static constexpr float centres[] { 9.5f, 14.25f, 19.75f, 24.5f };
-        const double phase = cycles * speeds[voice] + starts[voice];
-        const float motion = 0.78f * wave(phase) + 0.22f * wave(phase * 1.739 + starts[3 - voice]);
-        return centres[voice] + depth * motion;
+        struct Motion {
+            float centre;
+            double speed;
+            double phase;
+        };
+        // Each row is L, R, L, R. Interleave short and long delays between
+        // groups so adding voices fills the same time range.
+        static constexpr Motion paths[maxTaps] {
+            { 9.50f, 0.77, 0.04 }, { 14.25f, 1.13, 0.43 }, { 19.75f, 1.37, 0.68 }, { 24.50f, 0.93, 0.21 },
+            { 16.43f, 1.21, 0.56 }, { 11.18f, 0.68, 0.83 }, { 23.27f, 0.87, 0.32 }, { 21.38f, 1.31, 0.96 },
+            { 12.71f, 1.03, 0.76 }, { 18.40f, 1.47, 0.14 }, { 22.37f, 0.61, 0.49 }, { 9.92f, 1.17, 0.62 },
+            { 24.11f, 1.41, 0.27 }, { 20.56f, 0.81, 0.89 }, { 14.96f, 1.09, 0.36 }, { 16.97f, 0.99, 0.09 }
+        };
+        const auto& path = paths[voice];
+        const double phase = cycles * path.speed + path.phase;
+        const double offset = paths[voice ^ 3].phase;
+        const float motion = 0.78f * wave(phase) + 0.22f * wave(phase * 1.739 + offset);
+        return path.centre + depth * motion;
     }
 
     void prepare(double rate, int frames) {
         samplesPerMs = (float) (0.001 * rate);
-        const juce::dsp::ProcessSpec voices { rate, (juce::uint32) frames, 4 };
+        const juce::dsp::ProcessSpec voices { rate, (juce::uint32) frames, maxTaps };
         line.setMaximumDelayInSamples(juce::roundToInt(32 * samplesPerMs));
         line.prepare(voices);
         lowpass.setType(juce::dsp::FirstOrderTPTFilterType::lowpass);
@@ -44,6 +61,9 @@ public:
         cutoff.reset(rate, 0.04);
         damping.reset(rate, 0.04);
         feedback.reset(rate, 0.02);
+        for (auto& gain : groupGain) {
+            gain.reset(rate, 0.04);
+        }
         reset();
     }
 
@@ -60,6 +80,18 @@ public:
     }
 
     void process(juce::AudioBuffer<float>& audio, ChorusSettings settings) {
+        if (initial || groups != settings.groups) {
+            groups = settings.groups;
+            const float scale = 1.f / std::sqrt((float) groups);
+            for (int i = 0; i < maxGroups; ++i) {
+                const float target = i < groups ? scale : 0.f;
+                if (initial) {
+                    groupGain[i].setCurrentAndTargetValue(target);
+                } else {
+                    groupGain[i].setTargetValue(target);
+                }
+            }
+        }
         if (initial) {
             level.setCurrentAndTargetValue(settings.level);
             body.setCurrentAndTargetValue(settings.body);
@@ -68,7 +100,7 @@ public:
             cutoff.setCurrentAndTargetValue(settings.cutoff);
             feedback.setCurrentAndTargetValue(settings.feedback);
             damping.setCurrentAndTargetValue(settings.damping);
-            for (int i = 0; i < 4; ++i) {
+            for (int i = 0; i < maxTaps; ++i) {
                 delay[i] = samplesPerMs * delayMs(i, 0, settings.depth);
             }
             initial = false;
@@ -95,14 +127,20 @@ public:
             const float inL = highpass.processSample(0, left[n] * send);
             const float inR = highpass.processSample(1, right[n] * send);
             const float fb = feedback.getNextValue();
-            const float a = tap(0, inL, fb);
-            const float b = tap(1, inR, fb);
-            const float c = tap(2, inL, fb);
-            const float d = tap(3, inR, fb);
-            mixReturns(a, b, c, d);
-
-            const float l = a + c;
-            const float r = b + d;
+            float l = 0;
+            float r = 0;
+            // Keep every delay and feedback path warm for click-free count changes.
+            for (int group = 0; group < maxGroups; ++group) {
+                const int first = group * tapsPerGroup;
+                const float a = tap(first, inL, fb);
+                const float b = tap(first + 1, inR, fb);
+                const float c = tap(first + 2, inL, fb);
+                const float d = tap(first + 3, inR, fb);
+                mixReturns(first, a, b, c, d);
+                const float weight = groupGain[group].getNextValue();
+                l += (a + c) * weight;
+                r += (b + d) * weight;
+            }
             const float gain = level.getNextValue() * 0.5f;
             const float side = (l - r) * gain;
             const float mid = (l + r) * gain * body.getNextValue();
@@ -130,7 +168,7 @@ private:
         if (highHz != lowpass.getCutoffFrequency()) {
             lowpass.setCutoffFrequency(highHz);
         }
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < maxTaps; ++i) {
             step[i] = (samplesPerMs * delayMs(i, cycles, amount) - delay[i]) / interval;
         }
     }
@@ -142,14 +180,14 @@ private:
         return output;
     }
 
-    void mixReturns(float a, float b, float c, float d) {
+    void mixReturns(int first, float a, float b, float c, float d) {
         // Each pair crosses to the other channel. The two orthogonal mixes
         // preserve energy before damping and swap the voices after two passes
         // when the delays are equal. Read all taps before writing any return.
-        returns[0] = lowpass.processSample(0, 0.6f * b + 0.8f * d);
-        returns[2] = lowpass.processSample(2, 0.8f * b - 0.6f * d);
-        returns[1] = lowpass.processSample(1, 0.8f * a - 0.6f * c);
-        returns[3] = lowpass.processSample(3, -0.6f * a - 0.8f * c);
+        returns[first] = lowpass.processSample(first, 0.6f * b + 0.8f * d);
+        returns[first + 2] = lowpass.processSample(first + 2, 0.8f * b - 0.6f * d);
+        returns[first + 1] = lowpass.processSample(first + 1, 0.8f * a - 0.6f * c);
+        returns[first + 3] = lowpass.processSample(first + 3, -0.6f * a - 0.8f * c);
     }
 
     juce::dsp::LookupTableTransform<float> sine {
@@ -159,9 +197,11 @@ private:
     juce::dsp::BallisticsFilter<float> fast, slow;
     juce::SmoothedValue<float> level, body, protect, depth, cutoff;
     juce::SmoothedValue<float> feedback, damping;
-    std::array<float, 4> returns {};
-    float delay[4] {};
-    float step[4] {};
+    std::array<juce::SmoothedValue<float>, maxGroups> groupGain;
+    int groups {};
+    std::array<float, maxTaps> returns {};
+    float delay[maxTaps] {};
+    float step[maxTaps] {};
     double cycles {};
     float samplesPerMs {};
     int remaining {};
