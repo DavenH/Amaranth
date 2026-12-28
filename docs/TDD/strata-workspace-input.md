@@ -56,3 +56,14 @@ curve editing and touch recording. Exclude both from MIDI scheduling and
 apply the curves at the track Level for live and offline audio. Preserve
 static mixer settings and MIDI CC 7 and 10. Verify silence, balance, seeks,
 touch release, persistence and absence of spurious MIDI.
+
+## Verification of project prompts and track automation
+
+Checked Fold and Mesa save prompts, the focused rename field and an app
+snapshot with both mix lanes. The DAW suite covers stale discard, saving
+before continuation, clear cancellation and undo, roll navigation and zoom
+position. A CC-blind instrument exercises live and offline mix ramps at a
+clip boundary, seeks and touch release. Audio tests cover save, undo and
+reload. Mix-only changes refresh Level without rebuilding note schedules
+or decoded audio. Arrangement and Workspace retain their existing geometry
+and routing responsibilities. The new prompt workflow lives in Actions.

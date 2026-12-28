@@ -2170,6 +2170,45 @@ TEST_CASE("Tempo edits keep the numeric selection separate from BPM", "[daw][ui]
     REQUIRE((double) session.project()["tempo"] == 135.5);
 }
 
+TEST_CASE("Rename a track from its header menu", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "name", "Bass" }, { "trackId", "a" } }));
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    auto event = pointer(window, { 28.f, 148.f }, ModifierKeys::rightButtonModifier);
+    window.mouseDown(event);
+    window.mouseUp(event);
+    auto* menu = Component::getCurrentlyModalComponent();
+    REQUIRE(menu);
+    for (auto* child : menu->getChildren()) {
+        if (auto* item = child->getAccessibilityHandler(); item && item->getTitle() == "Rename...") {
+            REQUIRE(item->getActions().invoke(AccessibilityActionType::press));
+            break;
+        }
+    }
+    MessageManager::getInstance()->runDispatchLoopUntil(100);
+    auto* dialog = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
+    REQUIRE(dialog);
+    auto* field = dialog->getTextEditor("name");
+    REQUIRE(field);
+    REQUIRE(field->getHighlightedText() == "Bass");
+    REQUIRE(field->getRight() == dialog->getButton("Cancel")->getRight());
+    REQUIRE(field->getX() == dialog->getHeight() - dialog->getButton("Cancel")->getBottom());
+    if (auto path = SystemStats::getEnvironmentVariable("DAW_RENAME_REVIEW", {}); path.isNotEmpty()) {
+        FileOutputStream out { File(path) };
+        REQUIRE(out.setPosition(0));
+        REQUIRE(out.truncate().wasOk());
+        REQUIRE(PNGImageFormat().writeImageToStream(dialog->createComponentSnapshot(dialog->getLocalBounds(), true, 2.f), out));
+    }
+    field->setText("Low Bass");
+    dialog->triggerButtonClick("Rename");
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    REQUIRE(find(session.project(), "a")["name"].toString() == "Low Bass");
+}
+
 TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revision", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

@@ -91,12 +91,17 @@ void Workspace::confirmClear() {
     }
     const auto revision = session.revision();
     const auto title = laneOf(boundClip) < 0 ? "Clear notes?" : "Clear automation?";
-    auto* dialog = prompt(title, "Clear the visible events in " + boundClip["name"].toString() + "?");
+    String messageText = "Clear events throughout " + boundClip["name"].toString() + "?";
+    if (boundClip.hasProperty("patternId")) {
+        messageText += " This also affects linked copies.";
+    }
+    auto* dialog = prompt(title, messageText);
     dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
     dialog->addButton("Clear", 1);
     dialog->enterModalState(true, ModalCallbackFunction::create(
             [safe = SafePointer<Workspace>(this), clip = boundClip, revision](int choice) {
-        if (safe && choice == 1 && safe->roll && safe->boundClip == clip && safe->session.revision() == revision) {
+        if (safe && choice == 1 && safe->roll && safe->boundClip == clip
+                && safe->session.selection() == clip["id"].toString() && safe->session.revision() == revision) {
             safe->roll->clearEvents();
         }
     }), true);
@@ -347,12 +352,14 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         dialog->addTextEditor("name", track["name"]);
         dialog->addButton("Rename", 1, KeyPress(KeyPress::returnKey));
         dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+        dialog->setBounds(dialog->getBounds().withSizeKeepingCentre(272, dialog->getHeight()));
         dialog->enterModalState(true, ModalCallbackFunction::create([safe = SafePointer<Workspace>(this), dialog, track](int ok) {
             if (safe && ok) {
                 safe->send(object({ { "type", "renameTrack" }, { "trackId", track["id"] },
                         { "name", dialog->getTextEditorContents("name") } }));
             }
         }), true);
+        dialog->getTextEditor("name")->grabKeyboardFocus();
     });
     PopupMenu colours;
     for (auto tint : palette.tracks) {

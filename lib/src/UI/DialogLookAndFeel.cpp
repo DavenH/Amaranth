@@ -77,7 +77,8 @@ void DialogLookAndFeel::drawAlertBox(Graphics& graphics, AlertWindow& alert,
     graphics.fillAll(alert.findColour(AlertWindow::backgroundColourId));
     graphics.setColour(alert.findColour(AlertWindow::outlineColourId));
     graphics.drawRect(alert.getLocalBounds(), 1);
-    layout.draw(graphics, colours.button ? textArea.toFloat().translated(0.f, 6.f) : textArea.toFloat());
+    const auto bounds = colours.button ? alert.getLocalBounds().reduced(10, 16) : textArea;
+    layout.draw(graphics, bounds.toFloat());
 }
 
 StyledAlertWindow::StyledAlertWindow(const String& title, const String& message,
