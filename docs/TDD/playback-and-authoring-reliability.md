@@ -35,3 +35,30 @@ After rebuilding, isolated Organ4 and Cello, nine successive loads including
 BaroqueFlute and the committed Organ4 → Cello → Organ4 fixture completed
 without crashes or logged assertions. Cello's older assertion did not
 reproduce in isolation before the fix.
+
+## Hosted playback and analysis
+
+OohAah dropped to a peak of 3.05e-18 on two of three fresh five-insert
+reloads. Both note-ons reached the voices, which produced zeros before
+the volume envelope or effects. Tracing a failing render showed a blue
+morph coordinate of 90.6648 on both spectral layers. FileManager retriggers
+CC1 at load even before any controller message. PendingActionValue held an
+uninitialized float. Its unused sibling lastBlueLevel was initialized to
+zero. Remove the sibling and value-initialize the action, retaining the last
+received value when retriggered. No host lifetime changes are required.
+
+With nonzero backing storage the first triggered value now reads zero and a
+later retrigger preserves 0.75. Three SimpleBass and three OohAah incremental
+reloads produced audible wet and bypassed PCM. Run
+`python3 scripts/check_effects.py --chain --incremental` for the batched
+six-insert SimpleBass and original five-insert OohAah paths. Both passed
+at 44.1 and 48 kHz with no clipping, nonfinite samples or assertions.
+
+The separate postEnvCols assertion occurred on all six initial incremental
+six-insert reloads even with valid PCM. VisualDsp skipped destination columns
+when increasing detail. Its copy helper now fills every column and clears
+unused rows. The NaN-filled buffer test and six fresh reloads passed. The
+Linux startup report still needs platform verification.
+
+The [Acoustic2 replay](cycle-1-dsp-replay.md#preset-mix-replay) isolates
+two reverb defects. Keep the remaining headroom observation open.

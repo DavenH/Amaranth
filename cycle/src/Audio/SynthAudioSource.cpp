@@ -26,7 +26,6 @@ SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
     ,	tubeModel			(nullptr)
     ,	waveshaper			(nullptr)
     ,	lastAudioLevel		(0.f)
-    ,	lastBlueLevel		(0.f)
     , 	tempoScale			(1.)
     , 	tempRendBuffer		(2)
     , 	resampBuff			(2)

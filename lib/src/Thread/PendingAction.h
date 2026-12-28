@@ -53,12 +53,7 @@ public:
         this->value = value;
     }
 
-//  void dismiss()
-//  {
-//      pending = false;
-//      value = T();
-//  }
-
 private:
-    T value;
+    // A preset can retrigger a controller before the first MIDI value arrives.
+    T value {};
 };

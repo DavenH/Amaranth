@@ -158,7 +158,6 @@ private:
     int numEnvelopeDims;
 
     float 	lastAudioLevel;
-    float 	lastBlueLevel;
     double 	tempoScale;
 
     map<int, int> 		sizeToIndex;
