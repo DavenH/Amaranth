@@ -99,6 +99,18 @@ def render_chain(session, directory):
         assert len(report["plugins"]) == 5 and not report["errors"]
         assert report["nonFinite"] == 0 and 0 < report["rms"] < report["peak"]
 
+    # VST3 latency notifications arrive asynchronously after a patch change.
+    programs = call("listPrograms", trackId="test")
+    for patch, frames in (("AcidStab", 54), ("Omnius", 62), ("FilterSquare", 0)):
+        call("selectProgram", trackId="test", index=programs.index(patch))
+        for _ in range(100):
+            state = call("inspectPlugin", trackId="test")
+            if state["latency"] == frames:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError((patch, frames, state))
+
 
 def chain():
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:

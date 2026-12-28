@@ -86,7 +86,7 @@ void buildIrPrefilterLevels(Buffer<float> levels, double normalizedValue) {
 void rasterizeIrImpulse(
         Rasterization::SamplerView sampler,
         Buffer<float> impulse,
-        Oversampler& oversampler,
+        FirDecimator& oversampler,
         double padding) {
     oversampler.resetDelayLine();
     const double delta = (1. - padding) / (double) (impulse.size() - 1);

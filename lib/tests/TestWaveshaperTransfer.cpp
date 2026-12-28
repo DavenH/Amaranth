@@ -44,6 +44,19 @@ TEST_CASE("FuzzBass waveshaper transfer has no isolated sample spikes", "[wavesh
     WaveshaperTransfer transfer;
     transfer.rasterizeFrom(sampler, 0.125f);
 
+    // The editor and the oversampled audio path use the same clamped,
+    // interpolated lookup, including non-vector tails and hot inputs.
+    ScopedAlloc<float> values(4099);
+    values.ramp(-0.5f, 1.f / 2048);
+    transfer.applyLookup(values);
+    float error = 0;
+    for (int i = 0; i < values.size(); ++i) {
+        const float expected = transfer.lookup(-0.5f + i / 2048.f);
+        REQUIRE(std::isfinite(values[i]));
+        error = jmax(error, std::abs(expected - values[i]));
+    }
+    REQUIRE(error < 1.e-6f);
+
     float largestSecondDifference = 0.f;
     int largestIndex = 0;
 

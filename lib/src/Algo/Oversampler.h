@@ -1,86 +1,55 @@
 #pragma once
 
+#include <array>
+
 #include "../Array/ScopedAlloc.h"
-#include "../Array/Buffer.h"
 
 class SingletonRepo;
 
+// One channel of streaming, linear-phase 2/4/8/16x oversampling.
+// The caller supplies factor * maximumBlockSize samples of working memory.
 class Oversampler {
 public:
-    explicit Oversampler(int kernelSize = 32);
-    explicit Oversampler(SingletonRepo* repo, int kernelSize = 32);
-    virtual ~Oversampler();
+    Oversampler();
+    explicit Oversampler(SingletonRepo* repo);
 
     void resetDelayLine();
-    void setKernelSize(int size);
     void setOversampleFactor(int factor);
+    void setMemoryBuffer(Buffer<float> buffer) { memoryBuf = buffer; }
+    int getOversampleFactor() const { return factor; }
+    int getLatencySamples() const { return latency; }
 
-    /**
-     * Samples down by `oversampleFactor`, first filtering at the Nyquist frequency.
-     */
-    void sampleDown(Buffer<float> src, Buffer<float> dest, bool wrapTail = false);
-
-    /**
-     * Starts oversampling, reassigning the `buffer` argument to
-     * the oversample buffer iff the oversample factor is not 1.
-     *
-     * Usage:
-     * <code>
-     * Buffer<float> audio(data, size);
-     * oversampler.startOversamplingBlock(audio);
-     * audio.tanh(); // audio.size() is now `size * oversampleFactor`
-     * oversampler.stopOversamplingBlock();
-     * // audio.size() is now `size`
-     * </code>
-     * audio has now been tanh'd without aliasing distortion
-     */
+    // Rebind the caller's view to the high-rate samples until stop restores it.
     void startOversamplingBlock(Buffer<float>& buffer);
-
-    /**
-     * Ends oversampling, by filtering at the Nyquist frequency
-     * and downsampling the internal `oversampBuf`.
-     *
-     * Clients can now continue processing the buffer passed into start().
-     */
     void stopOversamplingBlock();
 
-    int getLatencySamples();
-
-    Buffer<float> getMemoryBuffer(int size);
-    Buffer<float> getTail();
-
-    void setMemoryBuffer(const Buffer<float>& buffer) { memoryBuf = buffer; }
-    void setMemoryBuf(const Buffer<float>& buffer) { setMemoryBuffer(buffer); }
-    int getOversampleFactor() const { return oversampleFactor; }
-
 private:
-    void updateTaps();
+    struct Stage {
+        void prepare(Buffer<float> kernel);
+        void reset();
+        void filter(const float* input, float* output, int count);
+        void up(const float* input, float* output, int count, float* a, float* b);
+        void down(const float* input, float* output, int count, float* a, float* b);
 
-#ifdef USE_ACCELERATE
-    void filterAccelerate(
-            Buffer<float> samples,
-            Buffer<float> delay,
-            Buffer<float> inputScratch,
-            Buffer<float> outputScratch);
-#endif
+        Buffer<float> taps;
+        ScopedAlloc<float> upHistory;
+        ScopedAlloc<float> oddHistory;
+        ScopedAlloc<float> evenHistory;
+      #ifdef USE_IPP
+        ScopedAlloc<Int8u> spec;
+        ScopedAlloc<Int8u> work;
+      #endif
+    };
 
-    int phase, oversampleFactor;
+    std::array<Stage, 4> stages;
+    ScopedAlloc<float> scratchA;
+    ScopedAlloc<float> scratchB;
+    int factor { 1 };
+    int depth {};
+    int latency {};
+    Buffer<float> memoryBuf;
+    Buffer<float> audioBuf;
+    Buffer<float>* oversampBuf {};
 
-    ScopedAlloc<Int8u> stateUpBuf, stateDownBuf;
-    ScopedAlloc<Int8u> workBuffUp, workBuffDown;
-    ScopedAlloc<Float32> firTaps, firUpDly, firDownDly;
-
-#ifdef USE_ACCELERATE
-    ScopedAlloc<Float32> accelInputUp, accelInputDown;
-    ScopedAlloc<Float32> accelOutputUp, accelOutputDown;
-#endif
-
-    Buffer<float> memoryBuf, audioBuf;
-    Buffer<float>* oversampBuf;
-
-#ifdef USE_IPP
-    IppsFIRSpec_32f *filterUpState, *filterDownState;
-#endif
-
-    JUCE_LEAK_DETECTOR(Oversampler);
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Oversampler)
 };

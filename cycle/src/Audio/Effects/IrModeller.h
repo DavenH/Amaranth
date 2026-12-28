@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include <Algo/ConvReverb.h>
-#include <Algo/Oversampler.h>
+#include <Algo/FirDecimator.h>
 #include <App/Transforms.h>
 #include <Array/Buffer.h>
 #include <Array/ScopedAlloc.h>
@@ -140,7 +140,7 @@ private:
     BlockConvolver convolvers[2]{};
     BlockConvolver graphicConv{};
 
-    Oversampler 	oversampler;
+    FirDecimator 	oversampler;
     FXRasterizer 	audioThdRasterizer;
     PitchedSample 	wavImpulse{};
 
