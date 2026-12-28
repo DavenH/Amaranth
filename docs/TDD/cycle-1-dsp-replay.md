@@ -125,3 +125,31 @@ For equal buffers the existing identicalSpectrum check took 95 ns per
 100,000 calls). Source equality alone cannot guarantee identical results
 after panning or a channel-dependent transfer. Prioritize FFT setup over
 adding graph-wide mono metadata solely to avoid these comparisons.
+
+## Preset mix replay
+
+Run `build/standalone-release/cycle/Cycle1Bench cycle/content/presets/Acoustic2.cyc 256 8 mix .context/tmp/mix.f32`
+from the repository root. This offline mode keeps preset effects and gain.
+Inspect planar float samples numerically before listening. The dry timing
+and probe modes still disable effects and fix gain at 0.1.
+
+On 2026-12-28, eight voices at 48 kHz produced a minimum of −695.90 during
+the 64 hard resets. Disabling only reverb gave −3.40. The reverb's unipolar
+noise added a DC component when Highpass was zero. The shared kernel now
+removes DC at every setting, preserving the shaped low bins. That alone
+reduced the minimum to −17.12. The remaining accumulation was in Cycle 1's
+stereo mix. It passed a full wet buffer and a shorter 235/236-frame
+destination to VecOps, so the multiply returned without overwriting scratch.
+Using the shared reverb mixer on active spans removed that failure and the
+duplicate width law. Changing only the mixer left mean levels of −1.80 and
+−1.37. With both changes the means were −0.058 and −0.031.
+
+| Block | Preset minimum | Preset maximum | Dry absolute peak |
+| ---: | ---: | ---: | ---: |
+| 32 | −5.15 | 4.47 | 0.335 |
+| 256 | −3.47 | 3.80 | 0.335 |
+| 512 | −3.41 | 3.69 | 0.335 |
+
+This stress mix still exceeds unity. No output gain, limiting or voice
+reset behavior was changed. The regression compares a stereo impulse and
+its silent tail across full and alternating short callbacks.

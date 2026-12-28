@@ -61,7 +61,9 @@ void buildReverbKernel(
 
     Transform fft;
     fft.allocate(kernelBlockSize, Transform::DivFwdByN, true);
-    fft.setRemovesOffset(configuration.highPass > 0.f);
+    // Buffer::rand is unipolar. Its DC bias must never become part of the
+    // impulse, even when the user leaves the low frequency bins untouched.
+    fft.setRemovesOffset(true);
 
     ScopedAlloc<float> memory(kernelBlockSize * 9);
     Buffer<float> cumulativeRolloff = memory.place(kernelBlockSize);

@@ -283,6 +283,24 @@ TEST_CASE("Cycle reverb kernel does not repeat adjacent noise blocks",
     REQUIRE(std::abs(normalizedCorrelation) < 0.5f);
 }
 
+TEST_CASE("Disabling reverb high pass does not amplify a sustained DC component",
+        "[ConvReverb][ReverbKernel]") {
+    constexpr int kernelSize = 32768;
+    ScopedAlloc<float> left(kernelSize);
+    ScopedAlloc<float> right(kernelSize);
+    CycleDsp::ReverbKernelConfiguration configuration;
+    configuration.roomSize = 0.436f;
+    configuration.damping = 0.576f * 0.7f;
+    configuration.highPass = 0.f;
+    CycleDsp::buildReverbKernel(configuration, left, right);
+
+    // The steady response to a constant input is the sum of the impulse.
+    for (const auto* channel : { &left, &right }) {
+        REQUIRE(channel->normL2() > 0.f);
+        REQUIRE(std::abs(channel->sum()) < 1.f);
+    }
+}
+
 TEST_CASE("Cycle reverb high pass attenuates low bins independently of damping",
         "[ConvReverb][ReverbKernel]") {
     constexpr int kernelSize = 4096;

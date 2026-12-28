@@ -764,15 +764,13 @@ of the revised project. The reported full dropout remains unconfirmed.
   VisualDsp.cpp:75 assertion occurred on both successful and silent runs
   and once with Cycle alone (column 9, row 105, key 60).
 
-### Cycle 1 offline Acoustic2 repeated stops
+### Cycle 1 Acoustic2 chord headroom
 
-On f46c1513 with the new Cycle1Bench workload, retaining all preset effects
-and the preset gain instead of the dry setup gave minima below -600 after 64
-hard chord resets (48 kHz, 256 frames, eight notes). Two seeded launches
-differed by up to 0.046. Dry voices at gain 0.1 were repeatable. Cause and
-live applicability unknown. A prototype harness also crashed when it treated
-the IR and waveshaper panels as GuilessEffect. The driver now uses their actual
-panel types.
+The [offline preset mix replay](cycle-1-dsp-replay.md#preset-mix-replay)
+still exceeds unity before output limiting. Eight notes at 48 kHz and 256
+frames peak at 3.80 with effects and 3.72 without reverb at the authored gain.
+Check gain staging and live output separately. The earlier accumulating
+negative offset was eliminated in this replay.
 
 ### Cycle 1 dry replay has two repeatable variants
 

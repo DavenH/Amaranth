@@ -107,3 +107,40 @@ TEST_CASE("Cycle reverb settles pending preset parameters deterministically",
 
     REQUIRE(first == second);
 }
+
+TEST_CASE("Cycle reverb mixes short rate-converted blocks without retaining scratch samples",
+        "[cycle][audio][reverb][partition]") {
+    ScopedJuceInitialiser_GUI juce;
+    const auto render = [](bool shortBlocks) {
+        ReverbEffect reverb(nullptr);
+        reverb.setBlockSize(256);
+        reverb.paramChanged(ReverbEffect::Width, 0.7, false);
+        reverb.paramChanged(ReverbEffect::Wet, 0.8, false);
+        reverb.createKernel(4096);
+
+        AudioSampleBuffer audio(2, 8192);
+        audio.clear();
+        audio.setSample(0, 0, 1.f);
+        audio.setSample(1, 0, -0.5f);
+        int offset = 0;
+        int block = 0;
+        while (offset < audio.getNumSamples()) {
+            const int frames = shortBlocks ? 235 + block % 2 : 256;
+            const int count = jmin(frames, audio.getNumSamples() - offset);
+            AudioSampleBuffer view(audio.getArrayOfWritePointers(), 2, offset, count);
+            reverb.processBuffer(view);
+            offset += count;
+            ++block;
+        }
+        return audio;
+    };
+
+    const auto full = render(false);
+    auto split = render(true);
+    for (int channel = 0; channel < 2; ++channel) {
+        REQUIRE(full.getMagnitude(channel, 256, 3840) > 0.001f);
+        REQUIRE(split.getMagnitude(channel, 4352, 3840) < 1.e-6f);
+        split.addFrom(channel, 0, full, channel, 0, full.getNumSamples(), -1.f);
+        REQUIRE(split.getMagnitude(channel, 0, split.getNumSamples()) < 1.e-6f);
+    }
+}
