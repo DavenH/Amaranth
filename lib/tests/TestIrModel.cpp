@@ -119,7 +119,7 @@ TEST_CASE("IR curve-to-kernel path preserves spectral golden samples without DC"
             { area.data(), (int) area.size() },
             0,
             1);
-    Oversampler oversampler(8);
+    FirDecimator oversampler(8);
     oversampler.setOversampleFactor(2);
     oversampler.setMemoryBuffer({ scratch.data(), (int) scratch.size() });
 
@@ -178,7 +178,7 @@ TEST_CASE("IR curve-to-kernel preparation is independent of prior resampler stat
             { area.data(), (int) area.size() },
             0,
             1);
-    Oversampler oversampler(8);
+    FirDecimator oversampler(8);
     oversampler.setOversampleFactor(2);
     oversampler.setMemoryBuffer({ scratch.data(), (int) scratch.size() });
     const Rasterization::SamplerView sampler(waveform, true);

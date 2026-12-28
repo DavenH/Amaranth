@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Array/Buffer.h>
-#include <Algo/Oversampler.h>
+#include <Algo/FirDecimator.h>
 #include <App/Transforms.h>
 #include <Curve/Rasterization/Rasterizer/RasterizerViews.h>
 
@@ -32,7 +32,7 @@ void buildIrPrefilterLevels(Buffer<float> levels, double normalizedValue);
 void rasterizeIrImpulse(
         Rasterization::SamplerView sampler,
         Buffer<float> impulse,
-        Oversampler& oversampler,
+        FirDecimator& oversampler,
         double padding);
 void applyIrFrequencyPrefilter(
         Buffer<float> rawImpulse,

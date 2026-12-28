@@ -355,14 +355,8 @@ void WaveshaperUI::buttonClicked(Button* button) {
     progressMark
 
     if (button == &enabledButton) {
-        isEnabled ^= true;
-        enabledButton.setHighlit(isEnabled);
-
-        if (isEnabled)
-            waveshaper->rasterizeTable();
-
         forceNextUIUpdate = true;
-        triggerRefreshUpdate();
+        setEffectEnabled(!isEnabled);
     }
 }
 
@@ -376,9 +370,13 @@ void WaveshaperUI::doLocalUIUpdate() {
 
 void WaveshaperUI::setEffectEnabled(bool enabled) {
     if (Util::assignAndWereDifferent(isEnabled, enabled)) {
-        isEnabled = enabled;
         enabledButton.setHighlit(isEnabled);
-
+        if (isEnabled) {
+            waveshaper->rasterizeTable();
+        }
+      #if PLUGIN_MODE
+        getObj(PluginProcessor).updateLatency();
+      #endif
         triggerRefreshUpdate();
     }
 }
