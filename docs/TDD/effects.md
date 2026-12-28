@@ -312,3 +312,12 @@ implementation still needs validation on its target platform.
 A separate one-way decimation replay checked two kernel sizes, four
 factors, seven block sizes up to 1,337 and both wrap modes against ff86e621.
 All 112 outputs and delay histories matched exactly on Accelerate.
+
+### Host latency
+
+Cycle's VST3 now registers its waveshaper with PluginProcessor's existing
+latency list. Refresh on enable, disable, factor changes and document loads.
+The Strata chain check verifies 65 frames for Distortion and transitions
+from 54 to 62 to zero for Cycle's AcidStab, Omnius and FilterSquare presets.
+Cycle 2 uses the new filter in its signal graph. Its parallel paths do not
+automatically compensate for the additional waveshaper delay.
