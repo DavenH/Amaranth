@@ -14,6 +14,7 @@ public:
     ~Session() override;
 
     juce::String startDevice();
+    double displayTime(double frameSeconds = 0.) const;
     OutputClock::Position audiblePosition(double frameSeconds = 0.) const;
     double audibleBeat() const { return audiblePosition().beat; }
     const juce::AudioDeviceManager& devices() const { return *device; }

@@ -77,11 +77,15 @@ String Session::configureOutput(const AudioDeviceManager::AudioDeviceSetup& setu
     return {};
 }
 
-OutputClock::Position Session::audiblePosition(double frameSeconds) const {
+double Session::displayTime(double frameSeconds) const {
     const double now = Time::getMillisecondCounterHiRes() * 0.001;
     // Some display backends use a different epoch from the audio clock.
     const double display = std::abs(frameSeconds - now) < 0.05 ? frameSeconds : now;
-    return live->outputClock.positionAt(display - displayDelayMs * 0.001, live->position.load());
+    return display - displayDelayMs * 0.001;
+}
+
+OutputClock::Position Session::audiblePosition(double frameSeconds) const {
+    return live->outputClock.positionAt(displayTime(frameSeconds), live->position.load());
 }
 
 void Session::prepareToPlay(int size, double rate) {
@@ -137,7 +141,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
     live->process(view, player.presentationTime());
-    audition.mix(view, outputRate);
+    audition.mix(view, outputRate, player.presentationTime());
 }
 
 // Keep conversions alive until the new schedule owns them, including asynchronous plugin loads.

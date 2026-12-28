@@ -199,8 +199,6 @@ void SampleBrowser::select(int row, bool audition) {
     pendingInsert = {};
     selected = file;
     anchor = -1;
-    lastCursor = -1;
-    listen.show(Icon::Play);
     region = {};
     error.clear();
     preview.setSource({});
@@ -317,19 +315,19 @@ void SampleBrowser::timerCallback() {
         updateButtons();
         repaint(inspector);
     }
-    const int cursor = session.audition.position();
-    if (preview.updated() || lastCursor != cursor) {
-        if ((lastCursor < 0) != (cursor < 0)) {
-            listen.show(cursor < 0 ? Icon::Play : Icon::Stop);
-        }
-        lastCursor = cursor;
+    if (preview.updated()) {
         repaint(waveform);
     }
+}
+
+void SampleBrowser::updateCursor(double displayTime) {
+    setCursorSeconds(session.audition.audibleSeconds(displayTime));
 }
 
 void SampleBrowser::stop() {
     pendingFrame = -1;
     session.audition.stop();
+    setCursorSeconds(-1.);
 }
 
 void SampleBrowser::play(int frame) {
@@ -359,10 +357,14 @@ void SampleBrowser::play(int frame) {
     const double ratio = decoded->rate / asset->rate;
     const int end = region.isEmpty() ? decoded->output->getNumSamples() : roundToInt(region.getEnd() * ratio);
     session.audition.start(decoded->output, decoded->rate, { roundToInt(frame * ratio), end });
+    updateCursor(session.displayTime());
+    if (auditioning() && auditionStarted) {
+        auditionStarted();
+    }
 }
 
 void SampleBrowser::toggle() {
-    if (pendingFrame >= 0 || session.audition.position() >= 0) {
+    if (pendingFrame >= 0 || auditioning()) {
         stop();
     } else {
         play(region.getStart());
