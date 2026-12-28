@@ -1,4 +1,6 @@
 #pragma once
+
+#include <App/MeshLibrary.h>
 #include <vector>
 
 #include "JuceHeader.h"
@@ -79,7 +81,7 @@ public:
 	/* Misc */
 	void updateSmoothedParameters(int deltaSamples);
 	void calcDeclickEnvelope(double samplerate);
-	void modulationChanged(float value, int outputId, int dim);
+	void modulationChanged(float value, const MeshLibrary::GroupLayerPair& layer, int dim);
     void setRandomSeedForTesting(int64 seed);
 
 private:

@@ -63,6 +63,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
 - `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
+- `lib/src/Audio/HostParameters.h` — JUCE continuous targets, display units, gesture binding and block delivery.
 - `lib/src/Audio/Filters/` — Filters, convolution and delay primitives; reuse in node processors.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
@@ -79,7 +80,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `cycle/README.md` — Technical model of Cycle's mesh synthesis, layers, envelopes, effects, and signal path.
 - `cycle/CMakeLists.txt` — Cycle standalone/plugin targets and tests; reuse its plugin-client build wiring.
-- `cycle/src/App/` — Startup, automation, files, presets, directories, and application lifecycle.
+- `cycle/src/App/`, `cycle/src/App/CyclePlugin.cpp` — Startup, automation, files, presets and grouped DAW parameters.
 - `cycle/src/App/Initializer.h` — Main Cycle composition root; inspect for service ownership and app wiring.
 - `cycle/src/Audio/` — Synth source and product audio orchestration; authoritative Cycle 1 signal behavior.
 - `cycle/src/Audio/Effects/` — Mature effect implementations; reuse/extract for Cycle 2 parity rather than recoding.

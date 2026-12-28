@@ -90,6 +90,7 @@ class ModMatrixPanel :
     , 	public SingletonAccessor
     ,	public TourGuide
     , 	public Savable
+    ,   private juce::Timer
 {
 public:
     enum { gridSize = 36 };
@@ -218,6 +219,7 @@ public:
     void layerAdded(int type, int index) override;
     void layerRemoved(int type, int index) override;
     void mappingChanged(int mappingIndex, int inputId, int outputId, int oldDim, int newDim);
+    void replayAssignedUtilities();
     void route(float value, int inputId, int voiceIndex = -1);
     void scrollBarMoved(ScrollBar* bar, double newRange) override;
     void setMatrixCell(int inputId, int outputId, int dim);
@@ -245,6 +247,19 @@ private:
     bool isValidOutputId(int outputId);
     bool isValidMapping(const Mapping& mapping);
     void sanitizeMappings();
+    void publishRoutes();
+    void timerCallback() override;
+
+    struct Destination {
+        MeshLibrary::GroupLayerPair layer;
+        int dim;
+    };
+
+    std::array<std::vector<Destination>, Utility + 20> routes;
+    bool replayUtilities {};
+    std::array<float, 20> utilityLevels {};
+    std::atomic<float> redIndicator { -1.f };
+    std::atomic<float> blueIndicator { -1.f };
 
     friend class ModMatrix;
     friend class ModMatrixViewPort;

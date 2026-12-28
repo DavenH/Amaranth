@@ -20,33 +20,9 @@ PluginProcessor::~PluginProcessor() {
     repo->setPluginProcessor(nullptr);
 }
 
-float PluginProcessor::getParameter(int index) {
-    if (isPositiveAndBelow(index, (int) parameters.size())) {
-        return parameters[index].getValue();
-    }
-
-    return 0;
-}
-
-void PluginProcessor::setParameter(int index, float value) {
-    if (isPositiveAndBelow(index, (int) parameters.size())) {
-        parameters[index].setValue(value);
-    }
-}
-
-const String PluginProcessor::getParameterName(int index) {
-    if (isPositiveAndBelow(index, (int) parameters.size()))
-        return parameters[index].name;
-
-    return String();
-}
-
-const String PluginProcessor::getParameterText(int index) {
-    return String (getParameter (index), 2);
-}
-
-void PluginProcessor::addParameter(const Parameter& param) {
-    parameters.push_back(param);
+void PluginProcessor::documentHasLoaded() {
+    controls.restore();
+    updateHostDisplay(ChangeDetails().withProgramChanged(true));
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -168,13 +144,6 @@ void PluginProcessor::setCurrentProgram(int index) {
 
 const String PluginProcessor::getProgramName(int index) {
     return getObj(DocumentLibrary).getProgramName(index);
-}
-
-bool PluginProcessor::isParameterAutomatable(int index) const {
-    if(isPositiveAndBelow(index, (int) parameters.size()))
-        return parameters[index].isAutomable;
-
-    return true;
 }
 
 void PluginProcessor::updateLatency() {

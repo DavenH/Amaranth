@@ -61,6 +61,23 @@ struct Host {
         call(object({ { "type", "batch" }, { "commands", commands } }));
     }
 
+    var cycleControl(const String& track, const String& name) {
+        const auto list = call(object({ { "type", "listParameters" }, { "trackId", track } }));
+        REQUIRE(list.size() == 2112);
+        for (const auto& item : *list.getArray()) {
+            if (item["name"].toString() == name) {
+                return item;
+            }
+        }
+        FAIL("Missing Cycle control " << name);
+    }
+
+    void setControl(const String& track, const String& name, float value) {
+        const auto parameter = cycleControl(track, name);
+        call(object({ { "type", "setParameter" }, { "trackId", track },
+                { "index", parameter["index"] }, { "value", value } }));
+    }
+
     int select(const String& track, const String& name) {
         const auto programs = call(object({ { "type", "listPrograms" }, { "trackId", track } }));
         CAPTURE(name.toStdString());
@@ -141,6 +158,11 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
         host.call(object({ { "type", "closePluginEditor" }, { "trackId", "lead" } }));
         bass = host.select("bass", "SimpleBass");
         lead = host.select("lead", "Plucked");
+        host.setControl("lead", "Modulation Utility 01", 0.25f);
+        host.setControl("bass", "Modulation Utility 01", 0.75f);
+        host.setControl("lead", "Delay Wet", 0.375f);
+        host.setControl("lead", "Unison Detune", 0.625f);
+        host.setControl("lead", "Morph Blue (Mod Wheel)", 0.125f);
     }
     const auto file = folder.getChildFile("test.amr");
     host.call(object({ { "type", "selectClip" }, { "clipId", "lead-line" } }));
@@ -163,6 +185,11 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
     if (cycle) {
         REQUIRE(host.program("bass") == bass);
         REQUIRE(host.program("lead") == lead);
+        REQUIRE((float) host.cycleControl("lead", "Modulation Utility 01")["value"] == 0.25f);
+        REQUIRE((float) host.cycleControl("bass", "Modulation Utility 01")["value"] == 0.75f);
+        REQUIRE((float) host.cycleControl("lead", "Delay Wet")["value"] == 0.375f);
+        REQUIRE((float) host.cycleControl("lead", "Unison Detune")["value"] == 0.625f);
+        REQUIRE((float) host.cycleControl("lead", "Morph Blue (Mod Wheel)")["value"] == 0.125f);
     }
     const auto second = host.render(folder.getChildFile("second.wav"), 44100, 128);
     if (cycle) {

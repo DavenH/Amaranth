@@ -1,6 +1,12 @@
 # Cycle host automation
 
-Proposed for review. No synth parameters have shipped from this design.
+In progress. Cycle 1 exposes the 30 controls below. Strata at 1fbbda4f
+reported 2,112 parameters with 32 visible cells and the original Bypass
+and Program IDs. The two-instance host test covers utility isolation,
+Blue, delay and detune recall. The JUCE binding test exercises silent
+host refresh, coalesced block updates and balanced native gestures.
+Delay mixer edits retain pending echoes. Realtime instrumentation and
+the remaining delivery gates below are still open.
 
 ## Decision
 

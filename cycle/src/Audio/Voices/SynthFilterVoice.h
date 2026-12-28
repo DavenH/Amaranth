@@ -33,7 +33,7 @@ public:
 	void initialiseNoteExtra(int midiNoteNumber, float velocity) override;
 	void testMeshConditions();
 	void updateCachedCycles();
-	void updateValue(int outputId, int dim, float value) override;
+	void updateValue(const MeshLibrary::GroupLayerPair& layer, int dim, float value) override;
 
 private:
 	void capturePitchClockedCycle(

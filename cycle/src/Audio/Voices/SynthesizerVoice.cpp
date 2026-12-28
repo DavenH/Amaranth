@@ -555,8 +555,8 @@ void SynthesizerVoice::enablementChanged() {
     }
 }
 
-void SynthesizerVoice::modulationChanged(float value, int outputId, int dim) {
-    currentVoice->updateValue(outputId, dim, value);
+void SynthesizerVoice::modulationChanged(float value, const MeshLibrary::GroupLayerPair& layer, int dim) {
+    currentVoice->updateValue(layer, dim, value);
 }
 
 void SynthesizerVoice::handleSustainPedal(int midiChannel, bool isDown) {
