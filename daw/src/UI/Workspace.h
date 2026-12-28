@@ -57,7 +57,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Mixer, Roll };
-    enum class Gesture { None, Scrub, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
+    enum class Gesture { None, Scrub, Loop, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
 
     Theme palette;
     void applyTheme(bool light);
@@ -75,6 +75,7 @@ private:
     void simple(const juce::String& op);
     void togglePlay();
     void toggleLoop();
+    void loopClip(Tree clip);
     void bindRoll(Tree clip);
     void createStepsTrack();
     void revealLastTrack();
@@ -161,6 +162,15 @@ private:
     bool mixerDown(const juce::MouseEvent&);
     void dragGain(const juce::MouseEvent&);
     void trackDown(int index, Area row, const juce::MouseEvent&);
+    void trimToLastNote(Tree clip);
+    void paintRuler(juce::Graphics& g);
+    Area loopStrip() const;
+    std::optional<double> oppositeLoopEdge(int x) const;
+    double gridStep() const;
+    double snapBeat(double beat, bool free) const;
+    void rulerDown(const juce::MouseEvent&);
+    void dragLoop(const juce::MouseEvent&);
+    void commitLoop();
     void scrub(int x);
     void finishDrag();
     void updateMarquee(const juce::MouseEvent&);
@@ -220,6 +230,8 @@ private:
     double span = 96;
     double dragValue = 0;
     double original = 0;
+    double loopAnchor = 0;
+    juce::Range<double> loopPreview;
     double boundTempo = 0;
     double boundLength = 0;
     double boundOffset = 0;

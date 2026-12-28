@@ -29,13 +29,18 @@ void Workspace::togglePlay() {
 
 void Workspace::toggleLoop() {
     auto root = session.project();
-    const bool enabled = !(bool) root["loop"];
-    const double start = boundClip.isValid() ? (double) boundClip["startBeat"] : 0;
-    const double end = boundClip.isValid() ? start + (double) boundClip["lengthBeats"] : jmax(4., endBeat(root));
-    send(object({ { "type", "setLoop" }, { "enabled", enabled }, { "startBeat", start }, { "endBeat", end } }));
-    if (enabled) {
-        send(object({ { "type", "seek" }, { "beat", start } }));
+    if ((bool) root["loop"]) {
+        send(object({ { "type", "setLoop" }, { "enabled", false } }));
+        return;
     }
+    loopClip(locate(root, session.selection()));
+}
+
+void Workspace::loopClip(Tree clip) {
+    const double start = clip["startBeat"];
+    const double end = clip.isValid() ? start + (double) clip["lengthBeats"] : jmax(4., endBeat(session.project()));
+    send(object({ { "type", "setLoop" }, { "enabled", true }, { "startBeat", start }, { "endBeat", jmax(start + 0.0625, end) } }));
+    seekTimeline(start);
 }
 
 void Workspace::menu(PopupMenu& items, Point<int> at) {
@@ -329,6 +334,7 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     PopupMenu items;
     const auto id = clip["id"];
     items.addItem("Duplicate", [this, id] { duplicateClip(id); });
+    items.addItem("Loop clip", [this, clip] { loopClip(clip); });
     if (isAudioClip(clip)) {
         items.addItem("Edit sample", [this, clip] {
             if (samples.getToggleState()) {
@@ -345,6 +351,7 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
         });
     }
     if (!isAudioClip(clip) && laneOf(clip) < 0) {
+        items.addItem("Trim to last note", [this, clip] { trimToLastNote(clip); });
         items.addSubMenu("Automation clip", automationMenu(clip.getParent(), clip["startBeat"], clip["lengthBeats"]));
     }
     const double split = isAudioClip(clip) ? beatAt(at.x) : std::round(beatAt(at.x) * 4) / 4;

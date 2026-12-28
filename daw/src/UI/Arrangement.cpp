@@ -46,18 +46,6 @@ Tree Workspace::selectedTrack() const {
     return find(session.project(), currentTrack);
 }
 
-int Workspace::xAt(double beat) const {
-    return laneStart() + roundToInt((beat - firstBeat) * (timeline.getWidth() - laneStart()) / span);
-}
-
-float Workspace::playheadX(double beat) const {
-    return laneStart() + 0.5f + (float) ((beat - firstBeat) * (timeline.getWidth() - laneStart()) / span);
-}
-
-double Workspace::beatAt(int x) const {
-    return firstBeat + (x - laneStart()) * span / (timeline.getWidth() - laneStart());
-}
-
 void Workspace::layoutTimeline() {
     constexpr int automationHeight = 40;
     constexpr int minLane = 50;
@@ -182,21 +170,7 @@ void Workspace::paintTimeline(Graphics& g) {
         g.drawText(String(insertOffset + 1) + "+", offset, Justification::centredLeft);
     }
     g.reduceClipRegion(timeline.withTrimmedLeft(laneStart()));
-    auto root = session.project();
-    if ((bool) root["loop"]) {
-        g.setColour(palette.patternAutomation);
-        g.fillRect(xAt(root["loopStart"]), header, xAt(root["loopEnd"]) - xAt(root["loopStart"]), 5);
-    }
-    g.setFont(FontOptions(12.f));
-    for (int i = (int) firstBeat / 4; i <= (firstBeat + span) / 4; ++i) {
-        const int x = xAt(i * 4);
-        g.setColour(i % 4 ? palette.mutedText : palette.text);
-        if (span <= 112 || i % 4 == 0) {
-            g.drawText(String(i + 1), x + 5, header + 3, 40, 26, Justification::centredLeft);
-        }
-        g.setColour(palette.strongBorder.withAlpha(i % 4 ? 0.13f : 0.28f));
-        g.drawVerticalLine(x, (float) header, (float) timeline.getBottom());
-    }
+    paintRuler(g);
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
         const auto notes = clipRow(i);
         if (notes.getHeight() < rows[i].height) {
@@ -298,7 +272,12 @@ void Workspace::mouseMove(const MouseEvent& event) {
     Area target;
     String hint;
     MouseCursor cursor;
-    if (divider.contains(event.getPosition())) {
+    if (loopStrip().contains(event.getPosition())) {
+        const bool edge = oppositeLoopEdge(event.x).has_value() && !event.mods.isShiftDown();
+        cursor = edge ? MouseCursor::LeftRightResizeCursor : MouseCursor::CrosshairCursor;
+        hint = edge ? "Drag loop boundary" : "Drag to set loop";
+        target = loopStrip().withX(event.x - 6).withWidth(12);
+    } else if (divider.contains(event.getPosition())) {
         target = divider;
         cursor = MouseCursor::UpDownResizeCursor;
         hint = "Double-click to reset split";
@@ -618,13 +597,6 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     }
 }
 
-void Workspace::scrub(int x) {
-    const auto beat = beatAt(jlimit(laneStart(), timeline.getRight(), x));
-    send(object({ { "type", "seek" }, { "beat", beat } }));
-    updatePlayhead(session.audiblePosition());
-    updateMixer();
-}
-
 void Workspace::mouseDown(const MouseEvent& e) {
     updateHover({}, {});
     if (isShowing()) {
@@ -654,8 +626,7 @@ void Workspace::mouseDown(const MouseEvent& e) {
         return;
     }
     if (e.y < header + ruler && e.x >= laneStart()) {
-        gesture = Gesture::Scrub;
-        scrub(e.x);
+        rulerDown(e);
         return;
     }
     const int index = rowAt(e.y);
@@ -780,6 +751,10 @@ void Workspace::mouseDrag(const MouseEvent& e) {
         updateMarquee(e);
         return;
     }
+    if (gesture == Gesture::Loop) {
+        dragLoop(e);
+        return;
+    }
     if (gesture == Gesture::Scrub) {
         scrub(e.x);
         return;
@@ -807,6 +782,10 @@ void Workspace::mouseDrag(const MouseEvent& e) {
 }
 
 void Workspace::mouseUp(const MouseEvent& e) {
+    if (gesture == Gesture::Loop) {
+        commitLoop();
+        return;
+    }
     if (gesture == Gesture::PanRoll) {
         gesture = Gesture::None;
         repaintRollPreview();
@@ -911,22 +890,6 @@ void Workspace::insertClip(Tree track, int controller, double start, double leng
         command.getDynamicObject()->setProperty("name", "Beat " + String(count + 1));
     }
     send(command);
-}
-
-void Workspace::zoomTimeline(double factor, double anchor) {
-    if (factor > 0.) {
-        waveforms.zooming();
-        const double previous = span;
-        span = jlimit(2., 512., span / factor);
-        firstBeat = jmax(0., firstBeat + (previous - span) * jlimit(0., 1., anchor));
-        repaint(timeline);
-    }
-}
-
-void Workspace::mouseMagnify(const MouseEvent& e, float factor) {
-    if (timeline.contains(e.getPosition()) && e.x >= laneStart()) {
-        zoomTimeline(factor, (e.position.x - laneStart()) / (timeline.getWidth() - laneStart()));
-    }
 }
 
 void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {

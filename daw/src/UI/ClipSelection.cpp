@@ -4,6 +4,23 @@ namespace Daw {
 
 using namespace juce;
 
+void Workspace::trimToLastNote(Tree clip) {
+    if (!clip.hasProperty("notes") || !clip.isAChildOf(session.project())) {
+        return;
+    }
+    const double length = clip["lengthBeats"];
+    double end = 0.;
+    // At 60 BPM the visible phrase is already in placement-relative beats.
+    for (const auto& note : phrase(clip, 60.).notes) {
+        end = jmax(end, note.startSeconds + note.durationSeconds);
+    }
+    if (end <= 0. || end >= length) {
+        notice(end <= 0. ? "No notes to trim to" : "Clip ends at last note");
+        return;
+    }
+    send(object({ { "type", "resizeClip" }, { "clipId", clip["id"] }, { "lengthBeats", jmax(.001, end) } }));
+}
+
 void Workspace::selectPrimary(Tree clip) {
     const String id = clip["id"];
     if (session.selection() != id) {
@@ -48,18 +65,16 @@ void Workspace::updateMarquee(const MouseEvent& e) {
 
 double Workspace::snapDrag(const MouseEvent& e) const {
     const double delta = beatAt(e.x) - beatAt(e.getMouseDownX());
-    const double pixels = (timeline.getWidth() - laneStart()) / span;
-    const double step = pixels < 18. ? 4. : pixels < 48. ? 1. : pixels < 96. ? 0.5 : 0.25;
     const bool moving = gesture == Gesture::Move || gesture == Gesture::Duplicate;
     const double start = dragging["startBeat"];
     const double anchor = moving ? start : original;
-    const double target = e.mods.isAltDown() ? anchor + delta : step * std::round((anchor + delta) / step);
+    const double target = snapBeat(anchor + delta, e.mods.isAltDown());
     if (moving) {
         const auto snapped = target - start;
         return placement.nearest(gesture == Gesture::Duplicate && snapped == 0. ? delta : snapped);
     }
     const double end = start + (double) dragging["lengthBeats"];
-    const double shortest = jmin(e.mods.isAltDown() ? 0.001 : step, end - start);
+    const double shortest = jmin(e.mods.isAltDown() ? 0.001 : gridStep(), end - start);
     const bool trimLeft = gesture == Gesture::Left;
     double low = trimLeft ? jmax(0., start - (double) dragging["offset"]) : start + shortest;
     double high = trimLeft ? end - shortest : 1000000.;

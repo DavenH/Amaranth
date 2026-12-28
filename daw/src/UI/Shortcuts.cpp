@@ -48,7 +48,7 @@ void Workspace::shortcuts() {
             "Arrangement\n"
             "Drag empty space   Select clips      Shift-drag clip   Duplicate\n"
             "Left or Right   Seek by bar      Up or Down   Select track\n"
-            "Shift Left or Right   Nudge clip      Cmd E   Split\n"
+            "Shift Left or Right   Nudge clip      Cmd E   Split      Cmd J   Trim to last note\n"
             "Cmd D   Duplicate linked clip      Cmd U   Make unique\n\n"
             "Steps   Drag across to paint or erase, vertically for velocity\n"
             "Swing and Humanize   Shift-drag to fine-tune, double-click to reset\n"
@@ -159,6 +159,11 @@ bool Workspace::keyPressed(const KeyPress& key) {
         toggleSamples();
         return true;
     }
+    if (key == KeyPress::escapeKey && gesture == Gesture::Loop) {
+        gesture = Gesture::None;
+        repaint(timeline);
+        return true;
+    }
     if (key == KeyPress::escapeKey && pad.touching()) {
         pad.cancel();
         return true;
@@ -241,6 +246,8 @@ bool Workspace::keyPressed(const KeyPress& key) {
         if (boundClip.hasProperty("patternId")) {
             send(object({ { "type", "makeClipUnique" }, { "clipId", boundId } }));
         }
+    } else if (cmd && letter == 'J') {
+        trimToLastNote(locate(session.project(), session.selection()));
     } else if (cmd && letter == 'E') {
         if (boundClip.isValid()) {
             send(object({ { "type", "splitClip" }, { "clipId", boundId }, { "startBeat", session.audibleBeat() } }));

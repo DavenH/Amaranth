@@ -201,9 +201,18 @@ when there is room. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
 Click the track or instrument name to select the track. Click ↗ beside
 Solo to open the instrument editor, or + in an empty slot to load one.
-Drag the ruler to scrub. Click the outlined + after the last clip in a
+Drag the bar numbers to scrub. Drag the strip below them in either direction
+to set a loop, or Shift-drag anywhere on the ruler. Drag either handle to
+resize the loop. Hold Option for fine timing or press Escape to cancel.
+Right-click a clip and choose **Loop clip** to replace the current loop.
+Press **L** to switch looping off or loop the selected clip.
+
+Click the outlined + after the last clip in a
 MIDI or automation lane to append four bars. Double-click elsewhere in an
-empty part of a lane to create a clip there. Drag clips to move or trim.
+empty part of a lane to create a clip there. Drag clip edges to trim or drag the title to move.
+After deleting notes, right-click a MIDI clip and choose **Trim to last note**
+or press Command-J. This shortens only that placement. Linked copies,
+automation and the loop range keep their lengths.
 Clips snap to bars at normal zoom
 and to beats, eighths and sixteenths as you zoom in. Hold Option to bypass
 snapping. Drag empty space or Command-drag over clips to select across lanes.

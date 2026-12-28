@@ -30,7 +30,7 @@ All preparation stays off the audio thread.
 
 Reuse resizeClip for a placement-only trim to the last visible note. Leave
 rests, automation and linked placements alone on ordinary note deletion.
-Use the arrangement ruler's upper strip to draw a loop or adjust either
+Use the arrangement ruler's lower strip to draw a loop or adjust either
 end, with the same grid and Option bypass as clip edits. Preserve scrubbing
 below it. Preview locally and commit one undoable setLoop on release.
 Check both drag directions, undo, clip offsets and the hosted PWM Lead

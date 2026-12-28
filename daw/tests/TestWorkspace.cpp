@@ -1233,6 +1233,85 @@ TEST_CASE("A selected MIDI clip maps the visible roll and remembers both axes", 
     REQUIRE(session.revision() == revision);
 }
 
+TEST_CASE("The arrangement ruler draws and resizes a loop without scrubbing", "[daw][ui][range]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 940);
+    auto drag = [&](float x, float to, int modifiers = 0) {
+        const auto down = pointer(window, { x, 69.f }, modifiers);
+        const auto move = down.withNewPosition(Point<float> { to, 69.f });
+        const int before = session.revision();
+        window.mouseDown(down);
+        window.mouseDrag(move);
+        REQUIRE(session.revision() == before);
+        window.mouseUp(move);
+    };
+    auto range = [&] {
+        auto root = session.project();
+        return Range<double>(root["loopStart"], root["loopEnd"]);
+    };
+    drag(532, 403);
+    REQUIRE((bool) session.project()["loop"]);
+    REQUIRE(range() == Range<double>(4., 16.));
+    drag(403, 446);
+    REQUIRE(range() == Range<double>(8., 16.));
+    drag(532, 575);
+    REQUIRE(range() == Range<double>(8., 20.));
+    REQUIRE((bool) session.dispatch(object({ { "type", "undo" } }))["ok"]);
+    REQUIRE(range() == Range<double>(8., 16.));
+    drag(532, 550, ModifierKeys::altModifier);
+    REQUIRE(range().getEnd() > 17.);
+    REQUIRE(range().getEnd() < 18.);
+    const auto before = range();
+    const auto draw = pointer(window, { 403.f, 52.f }, ModifierKeys::shiftModifier);
+    const auto move = draw.withNewPosition(Point<float> { 532.f, 52.f });
+    window.mouseDown(draw);
+    window.mouseDrag(move);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    window.mouseUp(move);
+    REQUIRE(range() == before);
+    const auto click = pointer(window, { 490.f, 52.f });
+    window.mouseDown(click);
+    window.mouseUp(click);
+    REQUIRE(range() == before);
+    REQUIRE(session.audio().position.load() > 11.);
+}
+
+TEST_CASE("Trim to last note changes only the selected placement", "[daw][ui][range]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var cmd) {
+        REQUIRE((bool) session.dispatch(cmd)["ok"]);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" } }));
+    Array<var> notes;
+    for (double beat : { 68., 57.5, 0. }) {
+        notes.add(object({ { "beat", beat }, { "duration", .5 }, { "pitch", 58 } }));
+    }
+    run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 64. }, { "offset", 2. }, { "notes", notes } }));
+    run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 940);
+    auto clip = [&](String id) { return locate(session.project(), id); };
+    REQUIRE(window.keyPressed(KeyPress('J', ModifierKeys::commandModifier, 0)));
+    REQUIRE((double) clip("a")["lengthBeats"] == 56.);
+    REQUIRE((double) clip("b")["lengthBeats"] == 64.);
+    REQUIRE(clip("a")["notes"].size() == 3);
+    REQUIRE(clip("a")["patternId"] == clip("b")["patternId"]);
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) clip("a")["lengthBeats"] == 64.);
+    REQUIRE(window.keyPressed(KeyPress('J', ModifierKeys::commandModifier, 0)));
+    REQUIRE(window.keyPressed(KeyPress('L', 0, 0)));
+    REQUIRE((double) session.project()["loopEnd"] == 56.);
+}
+
 TEST_CASE("The selected clip pans the piano roll without editing or seeking", "[daw][ui][viewport]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");
