@@ -46,8 +46,9 @@ Output Level and resumed at unity. The real host tests passed for both VST3s.
   values by parameter ID. Assignments belong to the DAW session. Graph loading
   and assignment changes reprepare the graph and reset voices. Moving a
   parameter does neither. The standalone graph format is unchanged.
-- The editor is a plug-in control panel. Full graph authoring, standalone
-  assignment export and graph undo remain separate work. The renderer retains
+- The native editor opens NodeWorkspace. Automation opens the control panel.
+  Closing the editor preserves graph undo history in the processor. Replacing
+  the document starts a new history. The renderer retains
   its existing MIDI event set, including notes, controllers and channel
   pressure. Its queue does not currently handle pitch bend.
 
@@ -299,3 +300,42 @@ or mesh size.
    Compare automation against constant controls and native reference renders.
    Instrument allocations, locks and tail resets. Existing CC clips and
    one-shot setParameter commands alone cannot establish lane playback.
+
+## Hosted workspace
+
+Cycle 2's processor owns the committed GraphDocument and an editor-independent
+audio plan. NodeCanvas borrows the document for a workspace lifetime. Retain a
+shared reference across host restores so an old editor cannot publish over a
+replacement. Capture session state on durable publication, never on transient
+gesture refresh or the audio callback. Refresh audio on sound changes only.
+Keep assignments and host values through unrelated edits, update changed bound
+defaults on commit and undo, and preserve the version 1 state envelope.
+
+Extract WorkspaceAudioEngine from StandaloneAudioEngine for MIDI, renderer,
+metering, reference audition and recording. Standalone alone opens devices and
+adopts canvas plans. Hosted playback uses processBlock and the DAW clock.
+Remove the parameter-only editor and duplicate renderer/queue. Keep automation
+as a secondary view. Verify native edits, undo, keyboard audio, editor lifetime,
+host restore, and control retention with the actual processor.
+
+### Workspace review
+
+- StandaloneAudioEngine shrank from 407 to 186 lines. WorkspaceAudioEngine
+  (244) owns renderer-facing services. Only the device subclass adopts
+  pending standalone plans. The plug-in sends sample offsets and maps scheduled
+  UI events to the next host block.
+- CycleV2Plugin.cpp went from 405 to 420 lines. AutomationPanel (121) owns
+  rows and assignment menus. PatchControls compares authored values independently
+  of live targets. A committed sound change rebuilds the hosted plan and resets
+  voices. Layout and presentation publications update the session snapshot
+  without replacing audio. Playback and transient gesture updates never serialize.
+- NodeWorkspace (955 to 972) still composes the canvas, keyboard and reference
+  tools. NodeCanvas (3753 to 3759, header 497 to 499) only gains document
+  injection and a duration query. The existing dispatcher, presentation model
+  and renderer retain edit, invalidation and duration policy. ComparisonDock
+  (885) changes engine type only. GraphCommandDispatcher (862) delegates
+  presentation notifications to GraphDocument without a new graph revision.
+  The audit still flags 28 files.
+- The processor fixture checks audible keyboard playback, no canvas plan
+  copies, layout vs audio edits, bound delay wet, unrelated output automation,
+  undo and redo across editor recreation, session replacement, and pattern recall.

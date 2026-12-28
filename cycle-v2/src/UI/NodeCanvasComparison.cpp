@@ -18,7 +18,7 @@ void NodeCanvas::setComparisonRenderCallbacks(
 }
 
 void NodeCanvas::clearComparisonRenderCallbacks() {
-    if (canvasOpenGlAttached) {
+    if (openGLContext.isAttached()) {
         openGLContext.executeOnGLThread([this](juce::OpenGLContext&) {
             const juce::ScopedLock lock(comparisonRenderLock);
             if (comparisonGlClosingCallback) {

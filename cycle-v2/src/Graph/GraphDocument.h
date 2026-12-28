@@ -53,6 +53,7 @@ public:
 private:
     friend class GraphCommandDispatcher;
 
+    void publishPresentationChange();
     void setOutputSpyPosition(std::optional<juce::Point<float>> position);
 
     NodeGraph& graphForCommand() { return currentGraph; }

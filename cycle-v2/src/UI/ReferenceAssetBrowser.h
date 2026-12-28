@@ -7,12 +7,12 @@
 
 namespace CycleV2 {
 
-class StandaloneAudioEngine;
+class WorkspaceAudioEngine;
 
 class ReferenceAssetBrowser final : public juce::Component,
                                     private juce::Timer {
 public:
-    ReferenceAssetBrowser(ReferenceLibrary& library, StandaloneAudioEngine& engine);
+    ReferenceAssetBrowser(ReferenceLibrary& library, WorkspaceAudioEngine& engine);
     ~ReferenceAssetBrowser() override;
 
     void refresh();
@@ -35,7 +35,7 @@ private:
     void addSelected();
 
     ReferenceLibrary& library;
-    StandaloneAudioEngine& engine;
+    WorkspaceAudioEngine& engine;
     SidebarLibraryToolbar toolbar { "Search assets..." };
     juce::Viewport viewport;
     std::unique_ptr<List> list;

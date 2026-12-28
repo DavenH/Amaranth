@@ -131,15 +131,10 @@ var PluginParameters::snapshot() const {
     return var(values.release());
 }
 
-void PluginParameters::restore(const PatchControls& patch, const var& values, bool notify) {
-    const auto set = [&](Parameter* control, float fallback) {
-        const auto value = (float) values.getProperty(control->getParameterID(), fallback);
-        const auto normalized = std::isfinite(value) ? jlimit(0.f, 1.f, value) : fallback;
-        if (notify && normalized != control->get()) {
-            control->setValueNotifyingHost(normalized);
-        } else {
-            control->restore(normalized);
-        }
+var PluginParameters::authoredValues(const PatchControls& patch) const {
+    auto result = std::make_unique<DynamicObject>();
+    const auto set = [&](Parameter* control, float value) {
+        result->setProperty(control->getParameterID(), value);
     };
     set(blue, 0.f);
     for (size_t i = 0; i < utilities.size(); ++i) {
@@ -155,6 +150,35 @@ void PluginParameters::restore(const PatchControls& patch, const var& values, bo
     set(spin, patch.delay ? patch.delay->spin : 0.5f);
     set(reverbWet, patch.reverb ? patch.reverb->wetLevel / CycleDsp::reverbWetLevel(1.f) : 0.4f);
     set(reverbWidth, patch.reverb ? patch.reverb->width : 1.f);
+    return var(result.release());
+}
+
+void PluginParameters::applyEdits(const PatchControls& patch) {
+    const auto after = authoredValues(patch);
+    for (auto* control : all) {
+        const Identifier key(control->getParameterID());
+        const float value = after[key];
+        if (isAssigned(*control, patch) && value != (float) authored[key] && control->get() != value) {
+            control->beginChangeGesture();
+            control->setValueNotifyingHost(value);
+            control->endChangeGesture();
+        }
+    }
+    authored = after;
+}
+
+void PluginParameters::restore(const PatchControls& patch, const var& values, bool notify) {
+    authored = authoredValues(patch);
+    for (auto* control : all) {
+        const float fallback = authored[Identifier(control->getParameterID())];
+        const auto value = (float) values.getProperty(control->getParameterID(), fallback);
+        const auto normalized = std::isfinite(value) ? jlimit(0.f, 1.f, value) : fallback;
+        if (notify && normalized != control->get()) {
+            control->setValueNotifyingHost(normalized);
+        } else {
+            control->restore(normalized);
+        }
+    }
 }
 
 }

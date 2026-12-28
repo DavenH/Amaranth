@@ -1,4 +1,5 @@
 #include "UI/NodeWorkspace.h"
+#include "App/StandaloneAudioEngine.h"
 #include "UI/SpyMovieExportWindow.h"
 #include "UI/SurfaceAppearanceDialog.h"
 #include "UI/CanvasChromePalette.h"
@@ -54,7 +55,15 @@ var pointerTarget(const String& id, const String& kind, Rectangle<float> bounds)
 }
 
 NodeWorkspace::NodeWorkspace(StandaloneAudioEngine& engine) :
+        NodeWorkspace(engine, &engine, nullptr) {}
+
+NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, GraphDocument& document) :
+        NodeWorkspace(engine, nullptr, &document) {}
+
+NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine* device, GraphDocument* document) :
         audioEngine(engine)
+    ,   standalone(device)
+    ,   canvas(document)
     ,   referenceLibrary(factoryReferenceDirectory(), userReferenceDirectory())
     ,   comparisonDock(canvas, referenceLibrary, engine)
     ,   referenceAssets(referenceLibrary, engine)
@@ -173,6 +182,7 @@ NodeWorkspace::~NodeWorkspace() {
     }
     stopTimer();
     audioEngine.setMidiRecordingEnabled(false);
+    audioEngine.stopReferenceAudition();
     canvas.setOverlayOcclusionChangedCallback({});
     canvas.setComparisonRefreshCallback({});
     comparisonDock.setReferenceImportedCallback({});
@@ -792,9 +802,9 @@ bool NodeWorkspace::enqueueMidiForAutomation(const MidiMessage& message) {
     return audioEngine.enqueueMidiMessage(message, MidiEventSource::Hardware);
 }
 
-StandaloneAudioEngine::LiveCapture NodeWorkspace::captureLiveAudioForAutomation(
+WorkspaceAudioEngine::LiveCapture NodeWorkspace::captureLiveAudioForAutomation(
         int durationMs) {
-    StandaloneAudioEngine::LiveCapture capture = audioEngine.captureLiveAudio(durationMs);
+    WorkspaceAudioEngine::LiveCapture capture = audioEngine.captureLiveAudio(durationMs);
     updateOutputMeter(audioEngine.status());
     return capture;
 }
@@ -865,9 +875,16 @@ void NodeWorkspace::drainRecordedMidi() {
 }
 
 bool NodeWorkspace::publishAudioPlan(
-        const StandaloneAudioEngine::Status& status,
+        const WorkspaceAudioEngine::Status& status,
         bool forcePublication) {
     const uint64_t revision = canvas.audioPlanRevision();
+    if (standalone == nullptr) {
+        if (revision != publishedPlanRevision) {
+            keyboard.setPlaybackDurationSeconds(canvas.voiceDurationSeconds());
+            publishedPlanRevision = revision;
+        }
+        return true;
+    }
     const bool sameDevicePreparation = status.preparationRevision
             == publishedDevicePreparationRevision;
     if (!forcePublication
@@ -910,7 +927,7 @@ bool NodeWorkspace::publishAudioPlan(
             && activeAudition) {
         keyboard.releaseAllNotes();
     }
-    const bool published = audioEngine.publishGraph(std::move(plan), copiedRevision);
+    const bool published = standalone->publishGraph(std::move(plan), copiedRevision);
     if (forcePublication) {
         canvas.presetLoadWorkspaceStageCompleted(
                 CanvasPerformanceMetrics::PresetLoadWorkspaceStage::AudioGraphPreparation);
@@ -923,7 +940,7 @@ bool NodeWorkspace::publishAudioPlan(
     return true;
 }
 
-void NodeWorkspace::updateOutputMeter(const StandaloneAudioEngine::Status& status) {
+void NodeWorkspace::updateOutputMeter(const WorkspaceAudioEngine::Status& status) {
     std::optional<OutputMeterLevels> meterLevels;
     if (status.deviceReady) {
         meterLevels = OutputMeterLevels {

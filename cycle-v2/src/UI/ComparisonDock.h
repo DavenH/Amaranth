@@ -12,7 +12,7 @@
 
 namespace CycleV2 {
 
-class StandaloneAudioEngine;
+class WorkspaceAudioEngine;
 class ComparisonSurfaceView;
 class ReferencePitchEditor;
 class ReferenceSurfaceCache;
@@ -23,7 +23,7 @@ public:
     ComparisonDock(
             NodeCanvas& canvas,
             ReferenceLibrary& library,
-            StandaloneAudioEngine& audioEngine);
+            WorkspaceAudioEngine& audioEngine);
     ~ComparisonDock() override;
 
     std::function<void(const juce::String&)> onReferenceDropped;
@@ -95,7 +95,7 @@ private:
 
     NodeCanvas& canvas;
     ReferenceLibrary& library;
-    StandaloneAudioEngine& audioEngine;
+    WorkspaceAudioEngine& audioEngine;
     class AddButton;
     std::unique_ptr<AddButton> addButton;
     std::unique_ptr<juce::FileChooser> chooser;

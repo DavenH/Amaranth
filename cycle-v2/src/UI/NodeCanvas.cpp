@@ -14,6 +14,7 @@
 #include <UI/Panels/TimeSurfaceStyles.h>
 
 #include "App/Automation/ImpulseResponseImportAutomation.h"
+#include "Runtime/RealtimeGraphRenderer.h"
 #include "UI/NodeCanvas.h"
 #include "UI/SpyFrameRenderer.h"
 #include "UI/SignalProbeDetailPanel.h"
@@ -171,9 +172,10 @@ GraphDocument createStartupDocument() {
 
 }
 
-NodeCanvas::NodeCanvas() :
+NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
         settings(nullptr)
-    ,   document(createStartupDocument())
+    ,   ownedDocument(sharedDocument ? nullptr : std::make_unique<GraphDocument>(createStartupDocument()))
+    ,   document(sharedDocument ? *sharedDocument : *ownedDocument)
     ,   commands(document)
     ,   graph(document.graph())
     ,   queries(graph, presentation.snapshot())
@@ -2737,6 +2739,10 @@ void NodeCanvas::recreateOpenGLContextForAutomation() {
 
 var NodeCanvas::captureAudioForAutomation(size_t frameCount) const {
     return automation.captureAudio(frameCount);
+}
+
+float NodeCanvas::voiceDurationSeconds() const {
+    return RealtimeGraphRenderer::maximumVoiceDurationSeconds(presentation.compileResult().plan);
 }
 
 bool NodeCanvas::copyAudioPlan(

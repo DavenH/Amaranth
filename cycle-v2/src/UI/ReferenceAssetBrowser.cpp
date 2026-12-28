@@ -1,6 +1,6 @@
 #include "UI/ReferenceAssetBrowser.h"
 
-#include "App/StandaloneAudioEngine.h"
+#include "App/WorkspaceAudioEngine.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/SidebarMediaRow.h"
 #include "UI/LibraryIconRenderer.h"
@@ -256,7 +256,7 @@ private:
 };
 
 ReferenceAssetBrowser::ReferenceAssetBrowser(ReferenceLibrary& libraryToUse,
-        StandaloneAudioEngine& engineToUse) :
+        WorkspaceAudioEngine& engineToUse) :
         library(libraryToUse)
     ,   engine(engineToUse)
     ,   list(std::make_unique<List>(*this)) {
