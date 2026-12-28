@@ -1,5 +1,15 @@
 # Cycle V2 UI Bug Notes
 
+## Trimesh fixture crashes on empty geometry
+
+On 2026-12-28, running the Debug `CycleV2_tests` cases individually
+reproduced two SIGSEGVs with both the Harmonic default and the renderer
+from `fb6e5e3c`. In `TestTrimeshNodeDsp.cpp`, run `Trimesh link parameters
+drive mature linked-vertex interaction` or `Trimesh node model preserves
+live mesh pointers for equivalent publications`. Both tests access the
+first cube or vertex after syncing a factory node without supplying any
+geometry. Check the fixture before investigating gestures or publication.
+
 ## Cycle 1 keyboard automation needs a foreground window
 
 On 2026-12-28 a clean background run of the live keyboard fixture returned

@@ -16,6 +16,20 @@ live scheduling and thread time before drawing a polyphony conclusion.
 
 ### Unison regression fixtures
 
+On 2026-12-28, the Debug `CycleV2_tests` case `Scratch Envelope drives
+every attached Trimesh from one prepared trajectory` logged three
+`GraphAudioExecutor.cpp:1231` assertions and measured zero block difference
+at `TestGraphAudioExecutor.cpp:1996`. The same failures occurred with
+the renderer from `fb6e5e3c`.
+
+Changing only the offline request block size in the Organ 2 and Icycle
+frame-32 tests also exposed existing partition sensitivity under
+`LegacyInternal44100` at 48 kHz. With either renderer, Organ 2 lane 2
+starts at 10,412 with 256 or 193 samples per block and 10,411 with 512.
+Icycle keeps the same frontier but its first left sample changes at 193
+versus 512 (0.257 vs 0.263 with the previous renderer, 0.119 vs 0.113
+with Harmonic). This is separate from the prepared oscillator matrix.
+
 `build/tests/cycle-v2/CycleV2_tests '[unison]'` includes five failures seen
 both on `848da9a3` and with fixed-time Hermite reuse. Blinding and Organ 2
 look for presets now under `content/presets/old`. Icycle reports frontier
