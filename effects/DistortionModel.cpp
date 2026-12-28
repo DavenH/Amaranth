@@ -179,12 +179,15 @@ void DistortionModel::impulse(Impulse& result, int length, float cut, std::vecto
     result.displayPeak = result.audio.getMagnitude(0, length);
     gain.apply(result.audio);
     if (responseDb) {
-        filtered.zero();
-        FloatVectorOperations::copy(filtered.get(), result.audio.getReadPointer(0), length);
-        fft.setRemovesOffset(false);
-        fft.forward(filtered);
+        float scale = size / peak;
+        if (!gain.unity()) {
+            FloatVectorOperations::copy(filtered.get(), result.audio.getReadPointer(0), length);
+            fft.setRemovesOffset(false);
+            fft.forward(filtered);
+            scale = (float) size;
+        }
         auto magnitudes = fft.getMagnitudes();
-        magnitudes.mul((float) size).threshLT(Decibels::decibelsToGain(-48.f)).ln().mul(20.f / std::log(10.f));
+        magnitudes.mul(scale).threshLT(Decibels::decibelsToGain(-48.f)).ln().mul(20.f / std::log(10.f));
         responseDb->assign(magnitudes.get(), magnitudes.get() + magnitudes.size());
     }
 }

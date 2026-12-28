@@ -165,8 +165,8 @@ private:
             Buffer<float> samples(high.getChannelPointer(ch), (int) high.getNumSamples());
             if (asymmetry != 0) {
                 auto magnitude = Buffer<float>(scratch, 0).withSize(samples.size());
-                samples.copyTo(magnitude);
-                samples.addProduct(magnitude.abs(), asymmetry);
+                FloatVectorOperations::abs(magnitude.get(), samples.get(), samples.size());
+                samples.addProduct(magnitude, asymmetry);
             }
             samples.mul(drive).add(bias);
             table.process(samples, 1, 1);

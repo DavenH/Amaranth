@@ -239,6 +239,26 @@ static bool checkWindow() {
 static bool checkToolbar(Processor& effect, Component& editor, File folder) {
     effect.setCurrentProgram(5);
     const auto initial = capture(editor, folder, "Cabinet");
+    const auto cached = capture(editor, folder, "Cached");
+    auto* highPass = effect.state.getParameter("cut");
+    highPass->setValueNotifyingHost(0.f);
+    const auto dry = editor.createComponentSnapshot(editor.getLocalBounds());
+    int changed = 0;
+    for (int y = 56; y < 400; ++y) {
+        for (int x = 50; x < 970; ++x) {
+            const int a = initial.getPixelAt(x, y).getGreen();
+            const int b = cached.getPixelAt(x, y).getGreen();
+            const int c = dry.getPixelAt(x, y).getGreen();
+            if (std::abs(a - b) > 6 || (x < 490 && b != c)) {
+                std::cerr << "Cached plot changed at " << x << ", " << y << "  " << a << " " << b << " " << c << std::endl;
+                return false;
+            }
+            changed += x > 540 && std::abs(c - b) > 32;
+        }
+    }
+    if (changed < 500) {
+        return false;
+    }
     capture(editor, folder, "Actions", 2.f);
     for (auto id : { "editGain", "shape", "first", "ir", "auto", "loadIR", "fitIR", "resetIR" }) {
         const auto* action = editor.findChildWithID(id);

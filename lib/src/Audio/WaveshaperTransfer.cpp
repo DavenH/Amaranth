@@ -2,6 +2,11 @@
 
 #include <Array/VecOps.h>
 
+#ifdef USE_ACCELERATE
+#define VIMAGE_H
+#include <Accelerate/Accelerate.h>
+#endif
+
 WaveshaperTransfer::WaveshaperTransfer() :
         table(tableResolution) {
     clearTable();
@@ -26,13 +31,20 @@ void WaveshaperTransfer::rasterizeFrom(const Rasterization::SamplerView& sampler
 }
 
 void WaveshaperTransfer::applyLookup(Buffer<float> buffer) const {
+  #ifdef USE_ACCELERATE
+    const float scale = tableResolution - 1;
+    const float offset = 0;
+    vDSP_vtabi(buffer.get(), 1, &scale, &offset, table.get(), tableResolution, buffer.get(), 1, buffer.size());
+  #else
     for (float& sample : buffer) {
         sample = lookup(sample);
     }
+  #endif
 }
 
 void WaveshaperTransfer::process(Buffer<float> buffer, float preGain, float postGain) const {
-    buffer.mul(preGain * 0.5f).add(0.5f).clip(0.f, 1.f);
+    // Both lookup implementations clamp to the two table endpoints.
+    buffer.mul(preGain * 0.5f).add(0.5f);
     applyLookup(buffer);
     buffer.mul(postGain);
 }

@@ -148,3 +148,21 @@ it, then click an empty insert slot. The build copies only to that local
 directory. The checker uses an isolated catalog, opens editors sequentially
 and tests impulses, tones and parameter recall. Omit `--chain` to skip
 the Cycle instrument, project reload and dual-rate offline renders.
+
+## Measuring processing and paint time
+
+Build the opt-in Release benchmarks and run them sequentially on an idle machine.
+
+```sh
+cmake --preset plugin-release -DBUILD_EFFECTS=ON
+cmake --build --preset plugin-release --target EffectBenchmarks --parallel 10
+for effect in Distortion Delay Equalizer Maximizer Reverb; do
+    "build/plugin-release/effects/${effect}Benchmark"
+done
+```
+
+Each executable prints median, p95 and maximum microseconds for 48 kHz
+stereo blocks and 1× software repaints. Distortion also sweeps the IR
+high-pass at both length limits. An optional output path records raw
+float samples in left then right blocks for comparing two builds. Omit
+the path when timing. These tests exclude host scheduling and compositing.

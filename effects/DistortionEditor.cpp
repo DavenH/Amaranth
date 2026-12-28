@@ -141,10 +141,23 @@ public:
     }
 
     void paint(Graphics& g) override {
-        const auto model = curves.snapshot();
-        updatePreview(model);
-        drawCurve(g, model.shape, true, transfer);
-        if (gain.isVisible() || model.direct()) {
+        const int edit = effect.revision();
+        const float cut = effect.state.getRawParameterValue("cut")->load();
+        const int samples = length();
+        if (edit != cachedEdit || cachedCut != cut || cachedLength != samples) {
+            updatePreview(curves.snapshot(), cut, samples);
+            cachedEdit = edit;
+        }
+        auto right = getLocalBounds();
+        const auto left = right.removeFromLeft(roundToInt(divider()));
+        shaperPlot.paint(g, left, [this](Graphics& pen) {
+            drawCurve(pen, cachedShape, true, transfer);
+        });
+        impulsePlot.paint(g, right, [this](Graphics& pen) { paintImpulse(pen); });
+    }
+
+    void paintImpulse(Graphics& g) const {
+        if (gain.isVisible() || (imported && !modelled)) {
             const auto a = axes(false).area;
             Plot graph { g, a, a };
             graph.grid(48, 20, 12, 5);
@@ -153,10 +166,10 @@ public:
             }
             drawSamples(g, ir.audio, filteredInk);
         } else {
-            if (model.imported) {
-                drawSamples(g, model.imported->audio, Chrome::mutedText.withAlpha(0.54f));
+            if (imported) {
+                drawSamples(g, imported->audio, Chrome::mutedText.withAlpha(0.54f));
             }
-            drawCurve(g, model.body, false, impulse);
+            drawCurve(g, cachedBody, false, impulse);
         }
         drawResponse(g);
     }
@@ -204,6 +217,7 @@ public:
             points.insert(pos, p);
             commit(model);
         }
+        (leftEdit ? shaperPlot : impulsePlot).invalidate();
         active = index;
         original = points[index];
         down = e.position;
@@ -237,6 +251,7 @@ public:
     }
 
     void mouseUp(const MouseEvent&) override {
+        (leftEdit ? shaperPlot : impulsePlot).invalidate();
         active = -1;
         repaint();
     }
@@ -260,9 +275,41 @@ public:
     }
 
 private:
+    // Cache the two plots separately at device scale. A fader drag needs
+    // fresh ink only when it changes the curve or the impulse.
+    struct Pane {
+        Image image;
+        bool valid {};
+
+        void invalidate() { valid = false; }
+
+        template<class Paint>
+        void paint(Graphics& g, Rectangle<int> area, Paint draw) {
+            if (!g.clipRegionIntersects(area)) {
+                return;
+            }
+            const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+            const auto pixels = area.withZeroOrigin() * scale;
+            if (image.getBounds() != pixels) {
+                image = Image(Image::ARGB, pixels.getWidth(), pixels.getHeight(), true, SoftwareImageType());
+                valid = false;
+            }
+            if (!valid) {
+                image.clear(pixels);
+                Graphics pen(image);
+                pen.addTransform(AffineTransform::scale(scale));
+                pen.setOrigin(-area.getX(), 0);
+                draw(pen);
+                valid = true;
+            }
+            g.drawImage(image, area.toFloat(), RectanglePlacement::stretchToFit);
+        }
+    };
+
     void showGain(bool show) {
         envelope.setToggleState(show, dontSendNotification);
         gain.setVisible(show);
+        impulsePlot.invalidate();
         repaint();
     }
 
@@ -296,21 +343,23 @@ private:
         return axes(false).area.withBottom((float) getHeight() - 16).withTop(axes(false).area.getBottom() + 24);
     }
 
-    void updatePreview(const DistortionModel& model) {
-        const float cut = effect.state.getRawParameterValue("cut")->load();
+    void updatePreview(const DistortionModel& model, float cut, int samples) {
         if (cachedShape != model.shape) {
             WaveshaperTransfer table;
             model.transfer(table);
             const auto a = axes(true);
             transfer.clear();
             transfer.startNewSubPath(a.point({ 0, 0 }));
+            float values[513];
+            Buffer<float> lookup(values, 513);
+            lookup.ramp(0.5f, 1.f / 1024);
+            table.applyLookup(lookup);
             for (int i = 1; i <= 512; ++i) {
-                const float x = i / 512.f;
-                transfer.lineTo(a.point({ x, table.lookup(0.5f + 0.5f * x) }));
+                transfer.lineTo(a.point({ i / 512.f, values[i] }));
             }
             cachedShape = model.shape;
+            shaperPlot.invalidate();
         }
-        const int samples = length();
         if (model.body == cachedBody && imported == model.imported && cut == cachedCut
                 && cachedLength == samples && model.modelled == modelled && model.gain.points == cachedGain.points) {
             return;
@@ -325,12 +374,18 @@ private:
         fit.setEnabled(model.imported != nullptr);
         reset.setTitle(modelled ? "Restore original sample" : "Reset impulse");
         cachedCut = cut;
+        if (model.direct()) {
+            impulse.clear();
+        } else if (cachedBody != model.body || impulse.isEmpty()) {
+            updateBody(model);
+        }
         cachedBody = model.body;
         imported = model.imported;
         updateImpulse(model, cut);
+        impulsePlot.invalidate();
     }
 
-    void updateImpulse(const DistortionModel& model, float cut) {
+    void updateBody(const DistortionModel& model) {
         const auto b = axes(false);
         float samples[513];
         model.bodyPreview({ samples, 513 });
@@ -339,6 +394,9 @@ private:
         for (int i = 1; i <= 512; ++i) {
             impulse.lineTo(b.point({ i / 512.f, samples[i] }));
         }
+    }
+
+    void updateImpulse(const DistortionModel& model, float cut) {
         std::vector<float> decibels;
         model.impulse(ir, cachedLength, cut, &decibels);
         duration = 1000.f * cachedLength / ir.rate;
@@ -488,6 +546,9 @@ private:
 
     Processor& effect;
     DistortionState& curves;
+    Pane shaperPlot;
+    Pane impulsePlot;
+    int cachedEdit = -1;
     ImpulseGain gain;
     TailEnvelope cachedGain;
     Label hint;

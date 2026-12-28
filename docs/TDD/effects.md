@@ -219,3 +219,34 @@ gain edits absolute. Reverb and Distortion share GainEditor for insertion,
 anchor drag, segment bend and sharpness. Reuse the EQ's logarithmic grid
 in the response plot. Verify the first-N boundary, midpoint attenuation,
 filter display, marker and arrow geometry, gestures and state recall.
+
+## Processing and repaint review
+
+Use the shared waveshaper table for both the oversampled signal and its
+513-point preview. Accelerate's vDSP table interpolation clamps endpoints
+and handles partial vectors. Other builds retain scalar interpolation.
+Use Buffer for gain ramps, dB conversion and FFT magnitudes. Reuse the
+existing spectrum when the envelope is flat at unity. Keep recursive
+filters, limiter history and bent-segment evaluation in their existing
+engines. Check stereo output against the previous implementation.
+
+Clip meter paints before building the graph. Precompose the paper tile
+once. Distortion caches each panel at the physical pixel scale. Changes
+to cutoff, sample count or gain update the filtered signal and spectrum
+without fitting or redrawing the waveshaper. Check that cached ink matches
+the initial capture and only the right plot changes when cutoff moves.
+
+Release on Apple M3 Pro, compared with 1f1c8c65 at 48 kHz. Alternate run
+order for five Distortion pairs and three Equalizer and Reverb pairs.
+Delay and Maximizer have three current runs each. Each case uses 2,048
+timed blocks after 256 warmups or 100 software paints after 10 warmups.
+Median full repaint fell from 2.55 to 1.18 ms for Distortion and 2.75 to
+2.17 ms for Reverb. EQ meter time fell from 100 to 6.8 µs. Changing cutoff
+on a 16,384-sample impulse took 2.00 ms, down from 2.06 ms.
+
+Distortion's active 256-frame median was similar at 77.5 and 77.6 µs,
+with p95 increasing from 84.8 to 91.8 µs. Across 64, 256 and 512 frames,
+the largest absolute stereo sample difference was 1.2e-7. A one-second
+profile at 1 ms intervals put 679 of 806 processBlock samples in JUCE's
+8× upsampling and downsampling. Preserve filter quality. These measurements
+do not establish live callback deadlines or display frame rates.

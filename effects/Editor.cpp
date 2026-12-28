@@ -363,11 +363,20 @@ public:
                 Justification::centredLeft);
         g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
         drawOutput(g);
+        if (!g.clipRegionIntersects(graph())) {
+            return;
+        }
         const auto bounds = graph().toFloat();
-        g.setColour(Chrome::canvasBackground);
-        g.fillRect(bounds);
-        static const Image paper = Amaranth::makeGrainWash();
-        g.setTiledImageFill(paper, 0, 0, 0.22f);
+        static const auto paper = [] {
+            const auto grain = Amaranth::makeGrainWash();
+            Image tile(Image::RGB, grain.getWidth(), grain.getHeight(), false, SoftwareImageType());
+            Graphics brush(tile);
+            brush.fillAll(Chrome::canvasBackground);
+            brush.setOpacity(0.22f);
+            brush.drawImageAt(grain, 0, 0);
+            return tile;
+        }();
+        g.setTiledImageFill(paper, 0, 0, 1.f);
         g.fillRect(bounds);
         {
             Graphics::ScopedSaveState save(g);
