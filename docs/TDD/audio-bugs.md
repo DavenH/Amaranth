@@ -9,6 +9,9 @@ Start with `cycle/content/presets/Organ4.cyc` and the shipped
 the archived organ graphs separately. Compare matched pitches, velocities,
 morph controls and note lengths, first dry and then including effect tails.
 
+The factory four-note probe measured Organ4 at +2.65 dBFS in Cycle 1 and
++2.64 dBFS in Cycle 2 before clipping. Similar peaks leave timbre unresolved.
+
 For Guide comparisons use the frozen `tests/fixtures/presets/organ.cyclegraph`
 from `bb9574c1` under Cycle 2. It has five Guides including guide5 on the
 Red field of magnitudeLayer1 cube 3. The archived `old/organ.cyclegraph`
@@ -395,6 +398,19 @@ of the revised project. The reported full dropout remains unconfirmed.
 
 ## Offline replay
 
+### Factory chord headroom and migration outliers
+
+The [factory level sweep](../cycle-dsp-benchmarks.md#factory-preset-levels)
+on 2026-12-28 found four-note peaks above unity in 226/275 playable Cycle 1
+presets and 185/218 Cycle 2 presets. Median peaks were +4.62 and +4.54 dBFS
+respectively. Review output headroom in both engines. Cycle 2 Spank You
+peaked at +27.20 dBFS before clipping. Bright Lead 8 exceeded unity in
+48.6% of frames including release. Cycle 1 Rift did so in 72.8%.
+
+Of 212 playable name matches, 17 rose and eight fell by at least 6 dB.
+Check source identity, gain and effects on Astral2b (+16.13 dB), SpankYou
+(+13.67 dB), PanFlute (−11.41 dB) and BrightLead7 (−10.29 dB) first.
+
 ### Cycle 1 Acoustic2 chord headroom
 
 The [offline preset mix replay](cycle-1-dsp-replay.md#preset-mix-replay)
@@ -402,6 +418,9 @@ still exceeds unity before output limiting. Eight notes at 48 kHz and 256
 frames peak at 3.80 with effects and 3.72 without reverb at the authored gain.
 Check gain staging and live output separately. The earlier accumulating
 negative offset was eliminated in this replay.
+
+In the separate held-chord sweep, Acoustic2 measured −0.83 dBFS with four
+notes and +4.40 dBFS with eight. Cycle 2 measured −1.43 and +3.55 dBFS.
 
 ### Cycle 1 dry replay has two repeatable variants
 

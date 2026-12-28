@@ -25,6 +25,38 @@ first comparison compiles the runtime twice. Subsequent comparisons reuse build
 products. Only compare trusted revisions with compatible processor and graph APIs.
 Build logs are under `.context/tmp/cycle-bench-*.log`.
 
+## Factory preset levels
+
+With the NumPy environment above, run both Release drivers on the working
+tree. Each row records the source hash, migration name key and one fresh
+process render. Pass repeated `--preset` arguments with exact file stems
+such as `--preset Acoustic2 --preset acoustic-2` to narrow the sweep.
+
+```sh
+cmake --preset standalone-release
+cmake --build --preset standalone-release --parallel 10 --target Cycle1Bench CycleBench
+.context/tmp/bench-env/bin/python scripts/measure_cycle_levels.py .context/preset-levels-raw.csv
+```
+
+The sweep covers top-level factory files, including silent templates. Match
+by key for triage and check source identity before diagnosing a migration.
+Both drivers retain preset gain and effects. They render at 48 kHz in
+256-frame blocks with seed 4721 and 16 idle blocks before capture. Velocity
+is 102/127. Each performance lasts 2.56 seconds plus 1.536 seconds after
+note-off. Play MIDI 36, 48, 60 and 72 separately, then 48/55/60/64 together,
+then 36/43/48/52/55/60/64/67 together. Cycle 1 receives notes an octave
+higher to align sounding pitch. The eight-note chord is held once, unlike
+the repeated resets in the [Cycle 1 mix replay](TDD/cycle-1-dsp-replay.md#preset-mix-replay).
+
+Peak is the maximum absolute sample across both channels and the entire
+capture. The Cycle 2 driver attenuates by 1/16384 immediately before the
+output clip, checks for saturation and restores the scale offline. The
+Cycle 1 driver reads the synth output directly. Divide `over_frames` by
+196608 for the fraction with either channel above unity. RMS averages
+channel power over the hold or the strongest sliding 200 ms window.
+These measurements describe digital headroom. Assess perceived loudness
+separately.
+
 ## Processor comparisons
 
 The compressor and gain scenarios prepare a real stereo processor, input views,

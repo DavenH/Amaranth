@@ -10,6 +10,7 @@
 #include "Runtime/OfflineGraphAudioRenderer.h"
 #include "RealtimeDiagnostics.h"
 #include "GraphRun.h"
+#include "PresetLevelProbe.h"
 
 namespace CycleV2 {
 namespace {
@@ -53,6 +54,39 @@ void renderInput(GraphExecutionPlan plan, int rate, int frames, const char* outp
     auto result = OfflineGraphAudioRenderer::render(std::move(plan), 1, request);
     if (!result.succeeded || result.droppedMidiEvents != 0) {
         throw std::runtime_error("Preset render failed " + result.error.toStdString());
+    }
+    writeAudio(output, result.channels);
+}
+
+void renderLevels(GraphExecutionPlan plan, const char* pitches, const char* output) {
+    using namespace PresetLevelProbe;
+    const auto midi = events(pitches, 0);
+    if (midi.isEmpty()) {
+        throw std::runtime_error("Invalid MIDI notes");
+    }
+    OfflineGraphAudioRequest request;
+    request.sampleRate = rate;
+    request.blockSize = block;
+    request.sampleCount = (warmup + blocks) * block;
+    request.voiceDurationSeconds = 0.f;
+    request.hasRandomSeed = true;
+    request.randomSeed = seed;
+    // The final clip follows this gain. Restore the scale after rendering.
+    request.outputGain = attenuation;
+    for (const auto event : midi) {
+        request.events.push_back({ (size_t) event.samplePosition, event.getMessage() });
+    }
+    auto result = OfflineGraphAudioRenderer::render(std::move(plan), 1, request);
+    if (!result.succeeded || result.droppedMidiEvents != 0) {
+        throw std::runtime_error("Preset render failed " + result.error.toStdString());
+    }
+    for (auto& channel : result.channels) {
+        channel.erase(channel.begin(), channel.begin() + warmup * block);
+        Buffer<float> samples(channel.data(), (int) channel.size());
+        if (samples.max() >= 1.f || samples.min() <= -1.f) {
+            throw std::runtime_error("Level probe exceeded measurement range");
+        }
+        samples.mul(1.f / attenuation);
     }
     writeAudio(output, result.channels);
 }
@@ -203,7 +237,9 @@ void run(const Scenario& scenario) {
 
 int main(int argc, char** argv) {
     try {
-        if (argc == 6 && std::string(argv[1]) == "render") {
+        if (argc == 5 && std::string(argv[1]) == "levels") {
+            CycleV2::renderLevels(CycleV2::loadPreset(argv[2]), argv[3], argv[4]);
+        } else if (argc == 6 && std::string(argv[1]) == "render") {
             CycleV2::renderInput(CycleV2::loadPreset(argv[2]), std::stoi(argv[3]), std::stoi(argv[4]), argv[5]);
         } else if (argc == 6 && std::string(argv[1]) == "graph") {
             CycleV2::runGraph(CycleV2::loadPreset(argv[2]), std::stoi(argv[3]), argv[4], argv[5]);

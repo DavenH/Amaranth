@@ -12,6 +12,7 @@
 #include "App/Initializer.h"
 #include "Audio/SynthAudioSource.h"
 #include "RealtimeDiagnostics.h"
+#include "PresetLevelProbe.h"
 #include "UI/Effects/GuilessEffect.h"
 #include "UI/Effects/WaveshaperUI.h"
 #include "UI/Effects/IrModellerUI.h"
@@ -78,7 +79,8 @@ void render(SynthAudioSource& source, AudioSampleBuffer& block, MidiBuffer& midi
     source.setSpectralStageCaptureForTesting(nullptr);
 }
 
-bool replay(SingletonRepo& repo, int size, int voices, bool probe, bool usePresetMix, const File& pcm) {
+bool replay(SingletonRepo& repo, int size, int voices, bool probe, bool usePresetMix,
+        const File& pcm, const MidiBuffer* performance = nullptr) {
     auto& source = repo.get<SynthAudioSource>("SynthAudioSource");
     auto& hub = repo.get<AudioHub>("AudioHub");
     hub.prepareToPlay(size, rate);
@@ -96,7 +98,9 @@ bool replay(SingletonRepo& repo, int size, int voices, bool probe, bool usePrese
     if (!usePresetMix) {
         source.setOutputGainForTesting(0.1f);
     }
-    source.setRandomSeedForTesting(4721);
+    source.setRandomSeedForTesting(PresetLevelProbe::seed);
+    static_assert(idle == PresetLevelProbe::warmup && blocks == PresetLevelProbe::blocks
+            && rate == PresetLevelProbe::rate);
 
     AudioSampleBuffer block(2, size);
     AudioSampleBuffer capture(2, blocks * size);
@@ -105,7 +109,13 @@ bool replay(SingletonRepo& repo, int size, int voices, bool probe, bool usePrese
     midi.ensureSize(512);
     for (int i = -idle; i < blocks; ++i) {
         midi.clear();
-        const char* phase = schedule(i, voices, source, midi);
+        const char* phase = "levels";
+        if (performance != nullptr) {
+            const int start = (i + idle) * size;
+            midi.addEvents(*performance, start, size, -start);
+        } else {
+            phase = schedule(i, voices, source, midi);
+        }
         if (i < 0) {
             source.processBlock(block, midi);
             continue;
@@ -127,6 +137,9 @@ bool replay(SingletonRepo& repo, int size, int voices, bool probe, bool usePrese
             return false;
         }
     }
+    if (performance != nullptr) {
+        return pcm.replaceWithData(audio.getData(), audio.getSize());
+    }
     if (!(capture.getMagnitude(0, blocks * size) > 0) || !pcm.replaceWithData(audio.getData(), audio.getSize())) {
         return false;
     }
@@ -142,16 +155,27 @@ bool replay(SingletonRepo& repo, int size, int voices, bool probe, bool usePrese
 }
 
 int main(int argc, char** argv) {
-    if (argc != 6) {
-        std::cerr << "Cycle1Bench preset.cyc blockSize voices timing|probe|mix output.f32\n";
+    const bool levels = argc == 5 && String(argv[1]) == "levels";
+    if (!levels && argc != 6) {
+        std::cerr << "Cycle1Bench preset.cyc blockSize voices timing|probe|mix output.f32\n"
+                  << "Cycle1Bench levels preset.cyc midiNotes output.f32\n";
         return 2;
     }
-    const int size = String(argv[2]).getIntValue();
-    const int voices = String(argv[3]).getIntValue();
-    const String mode(argv[4]);
-    const auto preset = File::getCurrentWorkingDirectory().getChildFile(argv[1]);
-    if (size < 16 || size > 512 || voices < 1 || voices > 12 || !preset.existsAsFile()
+    const int size = levels ? PresetLevelProbe::block : String(argv[2]).getIntValue();
+    const int voices = levels ? 0 : String(argv[3]).getIntValue();
+    const String mode = levels ? "levels" : argv[4];
+    const auto preset = File::getCurrentWorkingDirectory().getChildFile(argv[levels ? 2 : 1]);
+    MidiBuffer performance;
+    if (levels) {
+        performance = PresetLevelProbe::events(argv[3], PresetLevelProbe::legacyOffset);
+        if (performance.isEmpty()) {
+            return 2;
+        }
+    } else if (size < 16 || size > 512 || voices < 1 || voices > 12
             || (mode != "timing" && mode != "probe" && mode != "mix")) {
+        return 2;
+    }
+    if (!preset.existsAsFile()) {
         return 2;
     }
 
@@ -166,8 +190,9 @@ int main(int argc, char** argv) {
     auto& files = repo.get<FileManager>("FileManager");
     files.setCurrentPresetName(preset.getFullPathName());
     const bool ok = files.openCurrentPreset()
-            && replay(repo, size, voices, mode == "probe", mode == "mix",
-                    File::getCurrentWorkingDirectory().getChildFile(argv[5]));
+            && replay(repo, size, voices, mode == "probe", levels || mode == "mix",
+                    File::getCurrentWorkingDirectory().getChildFile(argv[argc - 1]),
+                    levels ? &performance : nullptr);
     initializer.freeUIResources();
     return ok ? 0 : 1;
 }
