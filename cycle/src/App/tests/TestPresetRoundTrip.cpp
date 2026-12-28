@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -525,4 +526,33 @@ TEST_CASE("Guide curve noise contribution is bipolar", "[cycle][guide-curves]") 
 
     REQUIRE(minimumDelta < -0.01f);
     REQUIRE(maximumDelta > 0.01f);
+}
+
+TEST_CASE("Guide waveform edits replace prepared samples before the next read", "[cycle][guide-curves]") {
+    CycleTestHarness harness;
+    auto& panel = harness.getRepo().get<GuideCurvePanel>("GuideCurvePanel");
+    auto* mesh = panel.getCurrentMesh();
+    REQUIRE(mesh != nullptr);
+    mesh->destroy();
+    for (float phase : { 0.f, 0.25f, 0.75f, 1.f }) {
+        mesh->addVertex(new Vertex(phase, 0.25f));
+    }
+    panel.rasterizeAllTables();
+
+    const auto read = [&panel]() {
+        std::array<float, 512> actual {};
+        std::array<float, 512> expected {};
+        Buffer<float> reference(expected.data(), (int) expected.size());
+        reference.downsampleFrom(panel.getTable(0));
+        reference.mul(0.75f);
+        panel.sampleScaled(0, { actual.data(), (int) actual.size() }, {}, 0.75f);
+        CHECK(actual == expected);
+        return actual;
+    };
+    const auto before = read();
+    for (auto* vertex : mesh->getVerts()) {
+        vertex->values[Vertex::Amp] = 0.75f;
+    }
+    panel.rasterizeTable();
+    CHECK(read() != before);
 }

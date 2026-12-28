@@ -84,7 +84,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle/src/Audio/` — Synth source and product audio orchestration; authoritative Cycle 1 signal behavior.
 - `cycle/src/Audio/Effects/` — Mature effect implementations; reuse/extract for Cycle 2 parity rather than recoding.
 - `cycle/src/Audio/Voices/` — Voice rendering and state; authoritative oscillator and per-voice behavior.
-- `cycle/src/Curve/` — Cycle-specific rasterization contexts and thin product policies.
+- `cycle/src/Curve/` — VoiceEnvelopeInputs checks mutable note geometry before reusing an envelope waveform.
 - `cycle/src/Inter/` — Product interactors for waveform, spectrum, and envelope editors.
 - `cycle/src/UI/VisualDsp.h` — Visual DSP coordination used throughout Cycle 1 panels.
 - `cycle/src/UI/VertexPanels/` — Mature waveform, spectrum, envelope, effect, and guide editor behavior.
@@ -110,7 +110,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Graph/NodeDefinition.h` — Node types, ports, defaults, constraints, and synthesis capability metadata.
 - `cycle-v2/src/Runtime/GraphRuntime.h` — Owns compiled runtime state and graph execution lifecycle.
 - `cycle-v2/src/Runtime/NodePerformance.h` — Sampled per-step CPU costs for AudioPerformanceMetrics and graph benchmarks.
-- `cycle-v2/src/Runtime/GraphAudioExecutor.h` — Realtime audio, cursors, delay tempo changes and pre-wet monitoring. GraphPreviewTiming measures PreviewTraversal tails.
+- `cycle-v2/src/Runtime/GraphAudioExecutor.h`, `cycle-v2/src/Runtime/SpectralFrameTransformStage.h` — Serial voices share executor FFT scratch. Audio cursors, delay tempo, pre-wet monitoring and PreviewTraversal timing.
 - `cycle-v2/src/Runtime/GraphPreviewExecutor.h` — Scoped preview extraction, full-band spectrum sizing and view-specific row reduction.
 - `cycle-v2/src/Runtime/SignalProbeWaveformCapture.h` — Snapshot-scoped continuous Spy audition reuse and compatible multi-probe capture.
 - `scripts/test_cycle_v2_gain_spies.py` — Native Gain-to-Spy amplitude and undo regression with exported frames.
@@ -120,7 +120,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Graph/MeshDimensionality.h` — Shared axis eligibility and projection; GraphMeshGuideRemap preserves rail targets.
 - `cycle-v2/src/UI/Editors/`, `cycle-v2/src/UI/PanelOverlayIconButton.h` — Shared morph, geometry, property, keyboard and inlaid icon controls.
 - `cycle-v2/src/Nodes/Curve/` — Curve codecs, identities and panel/zoom/GL hosts; snapshots for curves, direct GL for prepared surfaces.
-- `cycle-v2/src/Nodes/Envelope/` — State/playback, shared section palette, surfaces and EnvelopeEditCore for panel and headless edits.
+- `cycle-v2/src/Nodes/Envelope/` — Playback, PreparedKeyEnvelopes for shared pitch slices, surfaces and EnvelopeEditCore for panel and headless edits.
 - `cycle-v2/src/Nodes/Guide/` — Guide attachments, snapshots, heatmaps, preparation, and editing.
 - `cycle-v2/src/Nodes/Compressor/` — Global linked-stereo dynamics, JUCE detector, shared transfer preview and editor.
 - `cycle-v2/src/Nodes/ImpulseResponse/` — Canonical IR import/analysis; effect processors prepare playback-rate kernels.
@@ -197,6 +197,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 | Cycle 2 semantic edit | `GraphCommandDispatcher.h`, `scripts/create_cycle_v2_candidates.py` | `applyNodeEdits` authors atomic candidates; dispatcher owns validation, undo, and publication. |
 | Synthesis discovery | `Graph/SynthesisCapabilities.h` | Export metadata, physical conversions and canonical spectral authoring coordinates. |
 | Cycle 2 audio execution | `cycle-v2/src/Runtime/GraphAudioExecutor.h`, `cycle-v2/src/Runtime/RealtimeGraphRenderer.h`, `cycle-v2/src/Runtime/VoiceNoteState.h`, `cycle-v2/src/Runtime/OfflineGraphAudioRenderer.h`, `cycle-v2/src/Runtime/VoicePlayback.h` | Graph execution, timed voices, offline PCM and bounded sample-time voice observation. |
+| Cycle 1 DSP replay | `cycle/bench/` | Release voice replay, safety counters and paired PCM comparisons. |
 | DSP benchmarks | `scripts/cycle-bench`, `cycle-v2/bench/` | Release processor replay, safety probes, audio comparisons and JSON history. |
 | Performance suites | `scripts/render_cycle_v2_performance_suite.py` | Reuse captureAudio and coordinator; keep scheduling outside DSP. |
 | Cycle 2 node feature | matching `cycle-v2/src/Nodes/<Domain>/` | Keep model, DSP, editor, panel, and rendering responsibilities local. |

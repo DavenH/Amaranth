@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include <App/MeshLibrary.h>
 #include <Array/ScopedAlloc.h>
 #include <Algo/Convolver.h>
@@ -46,6 +48,17 @@ private:
 			Buffer<float> primary,
 			Buffer<float> secondary = {});
 
+    void prepareSpectralLayers();
+    bool sampleHarmonics(
+            Rasterization::TrilinearMeshRasterizer& rasterizer,
+            Mesh& mesh,
+            const MorphPosition& position,
+            Buffer<float> intervals,
+            Buffer<float> output,
+            std::vector<int>& hints);
+
+    std::vector<int> magnitudeHints;
+    std::vector<int> phaseHints;
 	::Rasterization::TrilinearMeshRasterizer freqRasterizer;
 	::Rasterization::TrilinearMeshRasterizer phaseRasterizer;
 

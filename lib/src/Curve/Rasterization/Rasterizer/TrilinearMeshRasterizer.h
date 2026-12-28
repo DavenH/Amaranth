@@ -252,18 +252,27 @@ namespace Rasterization {
             guideCurveOffsetSeeds.derive(layerSize, tableSize, seed);
         }
 
-    protected:
-        void reserveTrilinearStorage(
-                size_t interceptCapacity,
-                size_t curveCapacity,
-                int waveformCapacity) {
+        void reserveGeometry(size_t interceptCapacity, size_t curveCapacity) {
             output.intercepts.reserve(interceptCapacity);
             output.frontPadding.reserve(curveCapacity);
             output.backPadding.reserve(curveCapacity);
             output.curves.reserve(curveCapacity);
             output.guideCurveRegions.reserve(curveCapacity);
             output.colorPoints.reserve(interceptCapacity);
-            output.waveformMemory.ensureSize(waveformCapacity * 5);
+        }
+
+    protected:
+        void reserveTrilinearStorage(
+                size_t interceptCapacity,
+                size_t curveCapacity,
+                int waveformCapacity) {
+            reserveGeometry(interceptCapacity, curveCapacity);
+            if (output.waveformMemory.ensureSize(waveformCapacity * 5)) {
+                // Touch the ordinary waveform during preparation. The full
+                // reservation also covers much larger component guides.
+                const int ordinaryCapacity = (int) curveCapacity * (Curve::resolution / 2);
+                output.waveformMemory.withSize(5 * jmin(ordinaryCapacity, waveformCapacity)).zero();
+            }
             output.fixedWaveformCapacity = true;
         }
 

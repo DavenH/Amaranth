@@ -1,5 +1,12 @@
 # Cycle V2 UI Bug Notes
 
+## Resolved. Triple cable test required three active morph axes
+
+On 2026-12-28, `Matching triple routes coalesce into one canvas cable`
+failed at TestModulationSource.cpp:579. It asked a default zero-dimensional
+Trimesh to accept three modulation routes. Explicitly enabling all three
+axes restores the fixture and its existing connection and display assertions.
+
 ## Cycle 1 keyboard automation needs a foreground window
 
 On 2026-12-28 a clean background run of the live keyboard fixture returned

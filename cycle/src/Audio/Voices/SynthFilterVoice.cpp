@@ -38,6 +38,8 @@ SynthFilterVoice::SynthFilterVoice(SynthesizerVoice* parent, SingletonRepo* repo
     const int maxPartials    = getConstant(MaxCyclePeriod) / 2;
     const double spectMargin = getRealConstant(SpectralMargin);
 
+    magnitudeHints.resize(maxPartials);
+    phaseHints.resize(maxPartials);
     phaseScaleRamp.resize(maxPartials);
 //	latencyMoveBuff.resize(getConstant(oscLatencySamples));
 
@@ -318,6 +320,42 @@ bool SynthFilterVoice::calcTimeDomain(VoiceParameterGroup& group, int samplingSi
     return requireFwdFFT;
 }
 
+void SynthFilterVoice::prepareSpectralLayers() {
+    const auto reserve = [](auto& rasterizer, const auto& layers) {
+        Rasterization::VoiceRasterizerPreparation capacity;
+        for (const auto& layer : layers) {
+            if (layer.mesh != nullptr) {
+                capacity.include(*layer.mesh);
+            }
+        }
+        rasterizer.reserveGeometry(capacity.interceptCapacity, capacity.curveCapacity);
+    };
+    reserve(freqRasterizer, freqLayers->layers);
+    reserve(phaseRasterizer, phaseLayers->layers);
+}
+
+bool SynthFilterVoice::sampleHarmonics(
+        Rasterization::TrilinearMeshRasterizer& rasterizer,
+        Mesh& mesh,
+        const MorphPosition& position,
+        Buffer<float> intervals,
+        Buffer<float> output,
+        std::vector<int>& hints) {
+    auto request = rasterizer.getRequest();
+    request.morph = position;
+    request.noiseSeed = random.nextInt(GuideCurvePanel::tableSize);
+    request.prepareIntegrals = false;
+    request.intervalSampleCount = output.size();
+    const auto& result = rasterizer.renderWaveform({ mesh, request });
+    if (!result.sampleable || !Rasterization::WaveformSampler::hasKnots(result.waveform)) {
+        return false;
+    }
+
+    // Hints can come from another layer. The sampler validates each bracket.
+    rasterizer.sampler().sampleAtIntervals(intervals, output, { hints.data(), (int) hints.size() });
+    return true;
+}
+
 void SynthFilterVoice::calcMagnitudeFilters(Buffer<Float32> fftRamp) {
     bool wasStereoBeforeLayer 	= noteState.isStereo;
 
@@ -333,13 +371,8 @@ void SynthFilterVoice::calcMagnitudeFilters(Buffer<Float32> fftRamp) {
         const float progress = getScratchTime(props.scratchChan, frame.frontier);
         const MorphPosition position = props.pos[parent->voiceIndex].withTime(progress);
 
-        freqRasterizer.setMorphPosition(position);
-        freqRasterizer.setNoiseSeed(random.nextInt(GuideCurvePanel::tableSize));
-        freqRasterizer.renderWaveformOnly(layer.mesh);
-
-        auto sampler = freqRasterizer.sampler();
-        if (sampler.isSampleable()) {
-            sampler.sampleAtIntervals(fftRamp, harmRast);
+        if (sampleHarmonics(
+                freqRasterizer, *layer.mesh, position, fftRamp, harmRast, magnitudeHints)) {
             std::array<float, 3> morph {
                     position.time.getCurrentValue(),
                     position.red.getCurrentValue(),
@@ -475,13 +508,8 @@ void SynthFilterVoice::calcPhaseDomain(Buffer<float> fftRamp,
             const float progress = getScratchTime(props.scratchChan, frame.frontier);
             const MorphPosition position = props.pos[parent->voiceIndex].withTime(progress);
 
-            phaseRasterizer.setMorphPosition(position);
-            phaseRasterizer.setNoiseSeed(random.nextInt(GuideCurvePanel::tableSize));
-            phaseRasterizer.renderWaveformOnly(layer.mesh);
-
-            auto sampler = phaseRasterizer.sampler();
-            if (sampler.isSampleable()) {
-                sampler.sampleAtIntervals(fftRamp, harmRast);
+            if (sampleHarmonics(
+                    phaseRasterizer, *layer.mesh, position, fftRamp, harmRast, phaseHints)) {
 
                 std::array<float, 3> morph {
                         position.time.getCurrentValue(),

@@ -12,9 +12,12 @@
 #include <Curve/Rasterization/EnvelopePlaybackEngine.h>
 
 #include "AudioPresetFixture.h"
+#include "Graph/GraphCompiler.h"
 #include "Graph/GraphSerializer.h"
 #include "Graph/NodeParameterMap.h"
+#include "Nodes/Control/ModulationSource.h"
 #include "Nodes/Envelope/EnvelopeSignalProcessor.h"
+#include "Runtime/RealtimeGraphRenderer.h"
 
 using namespace CycleV2;
 using namespace juce;
@@ -169,4 +172,94 @@ TEST_CASE("Authored saxophone live rate adoption preserves loop phase and delaye
     REQUIRE(materializer.materialize(0.f, 1.f));
     playback.adopt(next, materializer.preparedPlaybackView());
     REQUIRE(playback.mode() == Rasterization::EnvelopePlaybackMode::Releasing);
+}
+
+TEST_CASE("Realtime pitch envelopes reuse exact keys and follow controller changes at the event offset",
+        "[cycle-v2][envelope][saxophone][note-start][key-envelope]") {
+    const auto compiled = GraphCompiler().compile(loadAudioPreset("saxophone-3"));
+    REQUIRE(compiled.succeeded());
+    AudioExecutionSpec spec;
+    spec.maximumFrameCount = 16;
+    spec.sampleRate = 48000.;
+    const auto graph = RealtimeGraphRenderer::prepareGraph(compiled.plan, 1, spec);
+    REQUIRE(graph != nullptr);
+    const auto index = compiled.plan.dependencyIndex.stepIndexById.at("pitchEnvelope1");
+    const auto& original = compiled.plan.steps[(size_t) index].configuration;
+    const auto& prepared = graph->plan.steps[(size_t) index].configuration;
+    EnvelopeSignalProcessor reference;
+    EnvelopeSignalProcessor cached;
+    reference.adoptConfiguration(original);
+    cached.adoptConfiguration(prepared);
+    reference.prepareExecution(spec);
+    cached.prepareExecution(spec);
+
+    const auto process = [&](float key, float wheel, std::vector<NoteLifecycleEvent> events) {
+        AudioProcessContext context;
+        context.frameCount = spec.maximumFrameCount;
+        context.timing.sampleRate = spec.sampleRate;
+        context.liveEnvelopeMorph = true;
+        context.captureTraversalGrid = false;
+        context.voice.controls.normalizedVoiceTimeIncrement = 0.001f;
+        context.inputs.resize(2);
+        context.inputs[0].block.samples.assign(context.frameCount, key);
+        context.inputs[1].block.samples.assign(context.frameCount, wheel);
+        if (!events.empty() && events.front().type == NoteLifecycleType::NoteOn) {
+            std::fill_n(context.inputs[0].block.samples.begin(), 2, 0.123f);
+            std::fill_n(context.inputs[1].block.samples.begin(), 2, 0.25f);
+        }
+        context.outputPorts = { { "env", PortDomain::EnvelopeSignal, ChannelLayout::Mono } };
+        context.voice.events = std::move(events);
+        reference.process(context);
+        const auto expected = context.outputs.front().block.samples;
+        context.outputs.clear();
+        cached.process(context);
+        REQUIRE(context.outputs.front().block.samples == expected);
+        REQUIRE(cached.cycleEnvelopeGeneration() == reference.cycleEnvelopeGeneration());
+        REQUIRE(cached.playbackPosition() == reference.playbackPosition());
+        REQUIRE(cached.playbackMode() == reference.playbackMode());
+    };
+
+    const std::vector<NoteLifecycleEvent> noteOn { { NoteLifecycleType::NoteOn, 2, 0 } };
+    for (int note = Constants::LowestMidiNote; note <= Constants::HighestMidiNote; ++note) {
+        CAPTURE(note);
+        const float key = ModulationSource::normalizeKey(
+                note, Constants::LowestMidiNote, Constants::HighestMidiNote);
+        process(key, 0.f, noteOn);
+        REQUIRE(cached.realtimePreparationDiagnostics().attempts == 0);
+        const auto expected = reference.cycleEnvelopePlaybackView();
+        const auto actual = cached.cycleEnvelopePlaybackView();
+        REQUIRE(actual.loopIndex == expected.loopIndex);
+        REQUIRE(actual.sustainIndex == expected.sustainIndex);
+        for (const auto loop : { false, true }) {
+            const auto& a = (loop ? actual.loop : actual.display).waveform;
+            const auto& b = (loop ? expected.loop : expected.display).waveform;
+            REQUIRE(a.waveX.size() == b.waveX.size());
+            REQUIRE(a.waveX.size() > 0);
+            REQUIRE(std::equal(a.waveX.get(), a.waveX.get() + a.waveX.size(), b.waveX.get()));
+            REQUIRE(std::equal(a.waveY.get(), a.waveY.get() + a.waveY.size(), b.waveY.get()));
+            REQUIRE(std::equal(a.slope.get(), a.slope.get() + a.slope.size(), b.slope.get()));
+        }
+    }
+    REQUIRE(reference.realtimePreparationDiagnostics().attempts > 0);
+
+    for (int block = 0; block < 80; ++block) {
+        process(1.f, 0.f, {});
+    }
+    process(1.f, 0.5f, {});
+    REQUIRE(cached.realtimePreparationDiagnostics().attempts == 1);
+    process(1.f, 0.f, {});
+    process(std::nextafter(1.f, 0.f), 0.f, noteOn);
+    REQUIRE(cached.realtimePreparationDiagnostics().attempts == 2);
+    process(1.f, 0.f, noteOn);
+    process(1.f, 0.f, { { NoteLifecycleType::NoteOff, 5, 0 } });
+    REQUIRE(cached.realtimePreparationDiagnostics().attempts == 2);
+
+    auto replacement = original;
+    replacement.revision = prepared.revision + 1;
+    reference.adoptConfiguration(replacement);
+    reference.prepareExecution(spec);
+    cached.adoptConfiguration(replacement);
+    cached.prepareExecution(spec);
+    process(1.f, 0.f, noteOn);
+    REQUIRE(cached.realtimePreparationDiagnostics().attempts == 1);
 }

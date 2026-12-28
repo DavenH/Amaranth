@@ -78,6 +78,7 @@ void GuideCurvePanel::init() {
     phaseMoveBuffer = constMemory.place(tableSize);
 
     createNameImage("Guide Curves");
+    pendingTable.resize(tableSize);
     dynMemory.resize(tableSize * 4);
     guideTables.emplace_back(this, 0, 0, 0, 0, 0);
     setGuideBuffers();
@@ -122,6 +123,7 @@ void GuideCurvePanel::rasterizeAllTables() {
                 (float) getRealConstant(GuideCurvePadding));
 
         guideTables[i].table.add(-0.5f);
+        guideTables[i].prepared.prepare(guideTables[i].table);
     }
 
     localRasterizer.cleanUp();
@@ -132,27 +134,30 @@ void GuideCurvePanel::rasterizeAllTables() {
 }
 
 void GuideCurvePanel::rasterizeTable() {
-    ScopedLock sl(renderLock);
-
-    int currentLayer = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).current;
-
-    if (! isPositiveAndBelow(currentLayer, (int) guideTables.size())) {
+    const int currentLayer = meshLib->getLayerGroup(LayerGroups::GroupGuideCurve).current;
+    if (!isPositiveAndBelow(currentLayer, (int) guideTables.size())) {
         return;
     }
 
-    GuideCurveProps& props = guideTables[currentLayer];
-
-    localRasterizer.performUpdate(Update);
-    if (localRasterizer.canRasterizeWaveform()) {
-        localRasterizer.sampler().sampleWithInterval(
-                props.table,
-                samplingInterval,
-                (float) getRealConstant(GuideCurvePadding));
-
-        props.table.add(-0.5f);
-    } else {
-        props.table.set(0.5f);
+    // Build on the editor side. Only hold the synth lock for publication.
+    {
+        ScopedLock sl(renderLock);
+        localRasterizer.performUpdate(Update);
+        if (localRasterizer.canRasterizeWaveform()) {
+            localRasterizer.sampler().sampleWithInterval(
+                    pendingTable, samplingInterval, (float) getRealConstant(GuideCurvePadding));
+            pendingTable.add(-0.5f);
+        } else {
+            pendingTable.set(0.5f);
+        }
+        pendingProducts.prepare(pendingTable);
     }
+
+    ScopedLock audio(getObj(SynthAudioSource).getLock());
+    ScopedLock render(renderLock);
+    auto& props = guideTables[currentLayer];
+    pendingTable.copyTo(props.table);
+    std::swap(props.prepared, pendingProducts);
 }
 
 void GuideCurvePanel::preDraw()
@@ -564,6 +569,11 @@ bool GuideCurvePanel::readJSON(const var& object) {
 void GuideCurvePanel::sampleDownAddNoise(int index,
                                        Buffer<float> dest,
                                        const NoiseContext& context) {
+    sampleScaled(index, dest, context, 1.f);
+}
+
+void GuideCurvePanel::sampleScaled(
+        int index, Buffer<float> dest, const NoiseContext& context, float gain) {
     if (! isPositiveAndBelow(index, (int) guideTables.size())) {
         dest.zero();
         return;
@@ -576,7 +586,8 @@ void GuideCurvePanel::sampleDownAddNoise(int index,
             phaseMoveBuffer,
             props.parameters(),
             dest,
-            context);
+            context,
+            &props.prepared, nullptr, gain);
 }
 
 void GuideCurvePanel::reset() {

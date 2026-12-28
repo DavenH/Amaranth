@@ -6,8 +6,8 @@ Implemented on 2026-09-10.
 
 ## Decision
 
-Cycle V2 must materialize a note's routed envelope cross-section synchronously
-at the note-on sample offset. Voice activation must not wait for a worker or
+Cycle V2 must resolve a note's routed envelope cross-section synchronously
+at the note-on sample offset. An exact prepared match can supply the result. Voice activation must not wait for a worker or
 begin with a persistent/base-morph envelope while note-specific preparation is
 pending.
 
@@ -422,3 +422,75 @@ zero. At 64 samples both builds met every measured first-chord deadline.
 The onset replays and four warmed graph presets had peak absolute audio
 error below 1e-6 per channel and zero detected callback allocations, frees,
 locks or waits. These stress workloads do not establish live device limits.
+
+### Exact key positions for dense pitch envelopes
+
+On 88ae4395 a diagnostic eight-note Saxophone 3 start at 16 samples and
+48 kHz spent 186 µs in pitch envelopes and 182 µs in the oscillator regions.
+A 104-cube pitch mesh builds 109 display curves and 93 loop curves for
+each voice. The default envelope routes select normalized key and a
+controller at rest.
+
+RealtimeGraphRenderer prepares one shared bank in its private plan before
+voice setup. The bank covers MIDI 20–127 at zero controller input for the
+first eligible two-dimensional pitch envelope. The 32–128 cube range is
+a cost policy. Smaller meshes are cheaper to bake on demand and the upper
+bound limits setup work and memory. Eligibility requires low resolution,
+key and controller routing and no separate cycle guide. Preview and graph
+compilation do no extra baking. Preview and realtime preparation use the
+same compiled modulation source lookup.
+
+PreparedKeyEnvelopes uses the ordinary materializer and reuses curve storage
+between keys. Each entry retains the intercepts, loop markers and display
+and loop waveforms. The rounded table index is only a candidate. All three
+resolved coordinates must match exactly, including after a live change.
+The existing materializer handles every miss. The voice still owns its
+playback cursor, release, generation and two dynamic slots. Replacing
+the configuration drops the borrowed entry before the next render.
+
+Two other first writes occurred once per voice. Touch the first event in
+each reserved queue at renderer construction and the ordinary waveform
+prefix when growing trilinear storage. Leave the larger guide reservation
+untouched beyond that prefix. RealtimeGraphRenderer.cpp grew from 833 to
+839 lines for lifecycle wiring. The bank owns selection and construction,
+and the shared rasterizer owns waveform storage.
+
+#### Release measurements against 88ae4395
+
+Use the same 81-start workload above at 48 kHz. The table shows 32
+alternating fresh process pairs on Apple Silicon, Saxophone 3 with eight
+voices at 16 samples. Time the first callback of each onset, excluding
+reset and preparation. The deadline is 333 µs.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Median graph setup | 4.62 ms | 6.54 ms |
+| Median peak process RSS after setup | 56.3 MiB | 60.8 MiB |
+| Median minor faults on first chord | 16 | 0 |
+| Median first chord | 510 µs | 337 µs |
+| First chord misses | 32/32 | 20/32 |
+| Median changing chord in 12-root sequence | 265 µs | 148 µs |
+| p99 across 2,592 onsets | 482 µs | 312 µs |
+| Maximum across 2,592 onsets | 787 µs | 472 µs |
+| Total misses | 93 | 21 |
+
+Two earlier runs before the independent release-boundary fix show the
+scheduling sensitivity. In 64 pairs the median first chord fell from 456
+to 297 µs, first misses from 64 to 14 and total misses from 125 to 36 of
+5,184. Under heavier load in the initial 25 pairs both builds missed every
+first chord. Total misses fell from 952 to 522 of 2,025 but the maximum
+rose from 3.36 to 3.85 ms. First-chord reliability remains open.
+
+At 32 samples after a graph swap, 25 pairs had one miss before and none
+after. At 64 samples both had zero misses and median first chord fell from
+571 to 367 µs. Acoustic 2 and Bright Lead at 16 samples still had 23 and
+19 misses respectively in both builds. They gain no equivalent key bank.
+
+The final 16-sample paired peak PCM difference was 4.18e-7 or less. An
+earlier wider run reproduced the [known stress replay differences](audio-bugs.md#cycle-2-repeated-chord-replay)
+at 256 samples on Saxophone 3 and 16 on Bright Lead. Five standard
+CycleBench graph repetitions on each of the six presets passed the default
+tolerance with matching work counts. No callback allocations, frees,
+locks or waits were detected. Tests compare every supported key's display
+and loop samples and slopes exactly, including transitions back to dynamic
+rendering, offset notes, release and configuration replacement.
