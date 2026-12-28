@@ -9,6 +9,7 @@
 #include "UI/Icons.h"
 #include "UI/Palette.h"
 #include "UI/Trackpad.h"
+#include "UI/StepEditor.h"
 #include "UI/XYRecorder.h"
 #include "Midi/PresetMidiEditor.h"
 
@@ -75,6 +76,8 @@ private:
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    void createStepsTrack();
+    void toggleSteps(Tree track);
     void repaintRollPreview();
     struct RollMap {
         Area bounds;
@@ -291,6 +294,10 @@ private:
     std::map<juce::String, Preview> previews;
     std::unique_ptr<juce::FileChooser> chooser;
     const juce::Image texture { makeTexture() };
+    bool boundSteps = false;
+    StepEditor steps { palette, texture };
+    IconButton stepMode { Icon::Steps };
+    juce::TextButton addSteps { "+ Steps" };
     IconButton xy { Icon::XY };
     XYRecorder pad { session, texture };
     AutomationRecorder recorder { session };

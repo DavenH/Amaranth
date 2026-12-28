@@ -43,13 +43,15 @@ void Workspace::shortcuts() {
             "B   Sample browser      Space   Play or pause      Enter   Return to start\n"
             "X   XY pad      R   Arm automation      Esc   Cancel take\n"
             "L   Loop      M   Mute      S   Solo      F   Expand or restore\n"
-            "Tab   Switch between arrangement and piano roll\n"
+            "Tab   Switch between arrangement and MIDI editor\n"
             "+ and -   Zoom      Pinch or Cmd-scroll   Zoom at pointer\n\n"
             "Arrangement\n"
             "Drag empty space   Select clips      Shift-drag clip   Duplicate\n"
             "Left or Right   Seek by bar      Up or Down   Select track\n"
             "Shift Left or Right   Nudge clip      Cmd E   Split\n"
             "Cmd D   Duplicate linked clip      Cmd U   Make unique\n\n"
+            "Steps   Drag across to paint or erase, vertically for velocity\n"
+            "Left or Right   Change bar      Up or Down   Adjust velocity\n\n"
             "Piano roll (select all and transpose also work from the arrangement)\n"
             "Vertical pinch or Shift-pinch   Zoom in pitch\n"
             "Cmd A   Select all notes      Esc   Deselect\n"
@@ -190,6 +192,12 @@ bool Workspace::keyPressed(const KeyPress& key) {
         resized();
         if (isShowing()) {
             grabKeyboardFocus();
+        }
+    } else if (key == KeyPress::tabKey && steps.isShowing()) {
+        if (steps.hasKeyboardFocus(false)) {
+            grabKeyboardFocus();
+        } else {
+            steps.grabKeyboardFocus();
         }
     } else if (key == KeyPress::tabKey && roll && roll->isShowing()) {
         if (focused && !expanded) {

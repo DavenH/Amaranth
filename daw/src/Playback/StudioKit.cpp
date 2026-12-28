@@ -70,7 +70,8 @@ void StudioKit::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
     int start = 0;
     for (const auto event : midi) {
         const auto message = event.getMessage();
-        if (!message.isNoteOn() && !message.isAllSoundOff() && !message.isAllNotesOff()) {
+        // One-shots ring through note releases, including schedule refreshes.
+        if (!message.isNoteOn() && !message.isAllSoundOff()) {
             continue;
         }
         mix(buffer, start, event.samplePosition - start);

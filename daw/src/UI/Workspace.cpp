@@ -17,7 +17,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
+            &add, &addSteps, &stepMode, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -25,6 +25,12 @@ Workspace::Workspace(Session& owner, File recentStore) :
     recorder.notice = [this](const String& text) { notice(text); };
     addChildComponent(audioEditor);
     audioEditor.notice = [this](const String& text) { notice(text); };
+    addChildComponent(steps);
+    steps.send = [this](var command) { send(command); };
+    steps.duplicate = [this] { duplicateClip(boundId); };
+    addSteps.setTooltip("New Steps track with a one-bar drum pattern");
+    addSteps.onClick = [this] { createStepsTrack(); };
+    stepMode.onClick = [this] { toggleSteps(boundClip.getParent()); };
     addChildComponent(pad);
     pad.notice = recorder.notice;
     xy.setClickingTogglesState(true);
@@ -208,7 +214,8 @@ void Workspace::Preview::refresh(Tree clip, double bpm) {
 void Workspace::handleAsyncUpdate() {
     displayPosition = session.audiblePosition();
     const auto root = session.project();
-    if (displayedProject != root) {
+    const bool opening = displayedProject != root;
+    if (opening) {
         signals.clear();
         signals.try_emplace("master");
         previews.clear();
@@ -295,8 +302,17 @@ void Workspace::handleAsyncUpdate() {
     if (!find(root, currentTrack).isValid()) {
         currentTrack = tracks.empty() ? String() : tracks.front()["id"].toString();
     }
-    if (clip != boundClip || boundTempo != bpm || boundLength != (double) clip["lengthBeats"]
+    const bool useSteps = clip.isValid() && laneOf(clip) < 0 && !isAudioClip(clip) && (bool) clip.getParent()["steps"];
+    if (useSteps && opening) {
+        const double end = endBeat(root);
+        if (end <= 32.) {
+            span = jmax(20., end + 4.);
+        }
+    }
+    steps.bind(useSteps ? clip : Tree());
+    if (boundSteps != useSteps || clip != boundClip || boundTempo != bpm || boundLength != (double) clip["lengthBeats"]
             || boundOffset != (double) clip["offset"] || boundNotes != clip["notes"]) {
+        boundSteps = useSteps;
         bindRoll(clip);
     } else if (roll) {
         refreshAutomation(false);
@@ -345,7 +361,7 @@ void Workspace::bindRoll(Tree clip) {
     boundNotes = clip["notes"];
     automation.clear();
     owners.clear();
-    if (!clip.isValid() || isAudioClip(clip)) {
+    if (boundSteps || !clip.isValid() || isAudioClip(clip)) {
         return;
     }
     const String track = clip.getParent()["id"];
@@ -432,7 +448,7 @@ void Workspace::resized() {
     const bool browsing = samples.getToggleState();
     const bool available = !browsing && target.hasType("track") && !(bool) target["audio"];
     const bool showPad = available && xy.getToggleState();
-    if (!showPad && !roll && mode == Mode::Roll) {
+    if (!showPad && !roll && !boundSteps && mode == Mode::Roll) {
         mode = Mode::Dock;
     }
     auto area = getLocalBounds();
@@ -449,7 +465,8 @@ void Workspace::resized() {
     }
     centre.removeFromLeft(146);
     tempo.setBounds(centre.removeFromLeft(52));
-    const int height = jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
+    const bool singleKit = rows.size() == 1 && (bool) rows.front().track["steps"] && splitRatio == defaultSplit;
+    const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
@@ -459,9 +476,12 @@ void Workspace::resized() {
     layoutTimeline();
     const auto lanes = trackViewport().withTrimmedLeft(laneStart());
     auto toolbar = timeline.withHeight(ruler).withWidth(laneStart()).reduced(8, 2);
-    const auto trackAction = toolbar.removeFromLeft(90);
+    const auto trackAction = toolbar.removeFromLeft(tracks.empty() ? 90 : 70);
     toolbar.removeFromLeft(8);
-    samples.setBounds(toolbar.removeFromLeft(90));
+    samples.setBounds(toolbar.removeFromLeft(75));
+    toolbar.removeFromLeft(4);
+    addSteps.setBounds(toolbar.removeFromLeft(61));
+    addSteps.setVisible(!timeline.isEmpty());
     add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : trackAction);
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
     add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
@@ -486,7 +506,9 @@ void Workspace::resized() {
     pad.bind(showPad ? target : Tree(), showPad ? boundClip : Tree());
     pad.setBounds(detail);
     pad.setVisible(showPad);
-    idleRoll.setVisible(!browsing && !showPad && !roll && !isAudioClip(boundClip) && !detail.isEmpty());
+    steps.setBounds(detail);
+    steps.setVisible(boundSteps && !browsing && !showPad);
+    idleRoll.setVisible(!browsing && !showPad && !boundSteps && !roll && !isAudioClip(boundClip) && !detail.isEmpty());
     idleRoll.setBounds(detail);
     if (roll) {
         roll->setBounds(detail);
@@ -497,12 +519,17 @@ void Workspace::resized() {
     expand.show(mode == Mode::Mixer ? Icon::Compact : Icon::Mixer);
     focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
     auto tools = rail.reduced(2, 3);
-    const int size = jmin(28, (tools.getHeight() - 26) / 9);
-    focus.setVisible(!browsing && (showPad || roll != nullptr));
+    const int size = jmin(28, (tools.getHeight() - 28) / 10);
+    focus.setVisible(!browsing && (showPad || boundSteps || roll != nullptr));
     focus.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(2);
     xy.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(6);
+    stepMode.setVisible(!browsing && !showPad && roll && laneOf(boundClip) < 0);
+    if (stepMode.isVisible()) {
+        stepMode.setBounds(tools.removeFromTop(size));
+        tools.removeFromTop(2);
+    }
     for (auto* button : { &rollIn, &rollOut, &snap, &clear }) {
         button->setVisible(!browsing && !showPad && roll != nullptr);
         button->setBounds(tools.removeFromTop(size));
@@ -713,6 +740,9 @@ void Workspace::updatePlayhead(OutputClock::Position position) {
         }
     }
     displayPosition = position;
+    if (steps.isVisible()) {
+        steps.setPosition(beat, session.playRequested());
+    }
     updateSignals();
     if (roll) {
         const double seconds = (beat - (double) boundClip["startBeat"]) * 60 / boundTempo;

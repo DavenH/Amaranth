@@ -1197,6 +1197,9 @@ TEST_CASE_METHOD(Fixture, "Steps shares swing and schedules audible kit lanes th
     engine->process(buffer);
     REQUIRE(buffer.getMagnitude(0, 32) == 0.f);
     REQUIRE(buffer.getMagnitude(32, 480) > .1f);
+    run(session, object({ { "type", "resizeClip" }, { "clipId", "a" }, { "lengthBeats", .28 } }));
+    REQUIRE(schedule().size() == 2);
+    REQUIRE(schedule().front().at == 103200);
 }
 
 TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent through trim, history and reload", "[daw]") {

@@ -86,18 +86,22 @@ static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
     auto sequence = phrase(clip, tempo);
     const int swing = clip["swing"];
     if (swing > 50) {
-        // Stretch the first sixteenth of each pair, keeping the pair endpoints fixed.
-        const double pair = 30. / tempo;
-        const double offset = (double) clip["offset"] * 60. / tempo;
+        const double offset = clip["offset"];
+        const double scale = 60. / tempo;
         auto warp = [&](double time) {
-            const double phase = std::fmod(time + offset, pair);
-            return jmin(sequence.durationSeconds, time + jmin(phase, pair - phase) * (swing - 50) / 50.);
+            const double beat = Kit::swingBeat(offset + time / scale, swing);
+            return jmin(sequence.durationSeconds, (beat - offset) * scale);
         };
         for (auto& note : sequence.notes) {
             const auto end = warp(note.startSeconds + note.durationSeconds);
             note.startSeconds = warp(note.startSeconds);
             note.durationSeconds = end - note.startSeconds;
         }
+        // A right trim can exclude a delayed onset entirely.
+        auto& notes = sequence.notes;
+        notes.erase(std::remove_if(notes.begin(), notes.end(), [](const auto& note) {
+            return note.durationSeconds <= 0.;
+        }), notes.end());
     }
     auto pattern = PatternPlaybackSchedule::prepare(sequence);
     ControlEvents queue;

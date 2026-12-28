@@ -110,6 +110,33 @@ a continuation keeps the completed pages. **Refresh** starts over.
   range on a quarter-beat grid. **Return** in the results inserts at the
   playhead. Press **Esc** to close the browser and stop previewing.
 
+## Steps
+
+Click **+ Steps** to add a percussion track with an empty one-bar pattern.
+Press **L** to loop the selected clip and **Space** to play. Select a clip
+in the arrangement to edit its pattern. Use the outlined **+** for another
+bar, **Duplicate** for a linked repeat and **Make Unique** before writing a fill.
+
+- Click a lane name to audition it. Mute and solo apply to that kit piece
+  across the track. The Studio kit plays without a plugin. Loading an
+  instrument routes the same MIDI pitches to it.
+- Click a pad to toggle a hit. Drag across empty pads to paint, or start on
+  a hit to erase. Drag up or down for velocity, holding Shift for fine control.
+  Drag the velocity stems below the grid for the selected lane.
+- Use Left and Right in Steps to page through longer clips. Up and Down
+  adjust the last selected hit by one. Escape cancels a drag.
+- Swing ranges from 50% (straight) to 75%. It moves playback between eighth
+  notes and keeps the stored MIDI positions intact. Linked clips share swing.
+- Choose **Piano roll** for other pitches, timing and note lengths. Use the
+  grid icon in its right toolbar or check **Steps** in the track menu to return.
+  Steps shows sixteenth-note onsets for kick, snare, clap, closed and open hats,
+  low tom, rim and shaker (MIDI 36, 38, 39, 42, 46, 41, 37 and 82).
+
+Scripts can send `setSteps` with `trackId` and a boolean `steps`, `setSwing` with
+`clipId` and an integer `swing`, and `setKitMix` with `trackId` and either or both
+of `kitMute` and `kitSolo`. Each mask uses bit zero for kick through bit seven
+for shaker. Use the regular clip and note commands to edit the pattern.
+
 ## Audio clips
 
 Drop a WAV, AIFF, Ogg Vorbis or FLAC file onto the arrangement or choose

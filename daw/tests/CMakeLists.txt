@@ -43,6 +43,8 @@ add_executable(AmaranthDaw_tests
     ../src/UI/AutomationRecorder.cpp
     ../src/UI/XYRecorder.cpp
     ../src/UI/XYView.cpp
+    ../src/UI/StepEditor.cpp
+    ../src/UI/StepView.cpp
     ../src/UI/Workspace.cpp
     ../src/UI/Surface.cpp
     ../src/UI/Trackpad.cpp
