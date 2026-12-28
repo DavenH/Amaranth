@@ -17,7 +17,8 @@ on layers that previously retained strong upper partials near full sharpness.
   the panel, slices and surface grids.
 - Authored spectral magnitude and phase, envelopes, effects and IRs keep
   their existing tables. The separate two-control saw phase correction
-  remains offline. Sampling and resolution policies are unchanged.
+  remains offline. Segment counts and output samplers are unchanged.
+  [Knot spacing](#sharpness-dependent-knot-spacing) now follows each corner.
 
 The Icycle and Organ 2 regressions in `TestGraphAudioExecutor.cpp` use
 frame 32 of the frozen graphs with 512-sample host blocks. Their expected
@@ -483,10 +484,9 @@ is precomputed during curve setup. For isolated comparisons, use
 `HarmonicCurveTable::get()` for Harmonic or nullptr for the original family.
 Only isolated oscillators were auditioned in the demo.
 
-The immutable table holds the three existing resolutions and their shared
-smoothstep transfer. Setup integrates the analytic slope with Simpson's
-rule, concentrating samples near the corner. Playback uses the ordinary
-curve projection, blend, padding and samplers. Interpolating linearly
+The first listening build used uniform spacing at three resolutions.
+Setup integrates the analytic slope with Simpson's rule, concentrating
+integration steps near the corner. Interpolating linearly
 between 128 equally spaced sharpness entries produced peak knot error
 0.001084 against the continuous four-point target. Clustering the same
 number of entries toward sharp with r = t(2−t) reduced this to 0.0000202.
@@ -520,6 +520,56 @@ setting, interpolating between frames for playback. The uneven shape uses
 the rounded fixture's phases and heights, with one common sharpness.
 Its sound changes too. A successful symmetric sine test does not imply
 timbre preservation on arbitrary meshes.
+
+### Sharpness-dependent knot spacing
+
+The first Harmonic build used one straight segment for the last 1/32 of
+a span, even when the slope turned almost entirely inside that interval.
+Both the editor and audio samplers see those same straight segments.
+The shared table now brings the knots closer together near sharp controls.
+Each control moves knots only on its own side of the midpoint.
+
+For distance d from the nearer control in span units, use
+
+    k = (15/16) × sharpness⁵
+    new distance = d − k d (1 − 4d²)²
+
+The fifth power concentrates the change at high sharpness. The derivative
+is at least 1/16, and both halves meet at the midpoint with derivative 1.
+Full softness keeps the uniform grid. Full sharpness still traces straight
+lines. All 32, 16 and 8 segment paths share this rule.
+
+Both curvelets must agree on the new position h. In the ordinary blend,
+the inverse smoothstep in each curvelet cancels the smoothstep weight.
+Start at the linear interpolation of the two controls. Add each control's
+offset from its neighbours' midpoint multiplied by Tᵣ(h) − h, using
+1 − h for the left control. A stationary guide endpoint instead cancels
+its share of the straight line. Store the offsets at 17 spacings and
+128 sharpness values, then interpolate both coordinates during the bake.
+The full table occupies about 285 KiB. All integration runs during setup.
+
+Release comparison against the dense continuous curve at 1,024 point
+samples per cycle, with 65,536 reference intervals per span. Values are
+RMS error in dB relative to the reference. Use sharpness i/508 as in the
+listening sweep. The two-point saw uses the ordinary mesh transfer.
+
+| Shape | Sharpness | Uniform | Redistributed |
+| --- | ---: | ---: | ---: |
+| Four controls | 0% | −73.2 | −73.2 |
+| Four controls | 50% | −72.9 | −72.7 |
+| Four controls | 90% | −68.5 | −75.2 |
+| Four controls | 95% | −65.9 | −77.6 |
+| Four controls | 99% | −64.1 | −85.1 |
+| Two-point saw | 99% | −52.4 | −68.2 |
+| Uneven mesh | 99% | −66.6 | −87.2 |
+
+On the four-control sweep, the only new dip above the listening test's
+threshold is H127 at 256 point samples. The uniform grid produces an
+image at −76.4 dBc there even for a sine. It falls as the knots move.
+The area read at 256 and both reads at 1,024 still flag no dips. For the
+two-point saw at 256, the number of flagged harmonics drops from 96 to
+71 for point reads and from 76 to 9 for area reads. This spacing change
+does not guarantee a monotone spectrum on arbitrary meshes.
 
 ### Moving phase for the two-point saw
 

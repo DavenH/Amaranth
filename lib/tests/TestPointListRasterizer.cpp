@@ -407,6 +407,54 @@ TEST_CASE("Harmonic sharpness retains odd harmonic signs through the triangle sw
     }
 }
 
+TEST_CASE("Harmonic sampling resolves an isolated sharp peak without moving the soft trough",
+        "[rasterization][pointlist][harmonic]") {
+    CurveTableScope curveTable;
+    Rasterization::PointListWaveformRasterizer rasterizer;
+    Rasterization::RasterizationRequest request;
+    request.scalingMode = Rasterization::PointScalingMode::Bipolar;
+    request.harmonicCurves = &HarmonicCurveTable::get();
+    request.interceptPadding = 0.45f;
+    std::vector<Intercept> points { { 0.f, 0.5f }, { 0.25f, 1.f, nullptr, 0.99f },
+            { 0.5f, 0.5f }, { 0.75f, 0.f } };
+    for (auto& point : points) {
+        point.adjustedX = point.x;
+    }
+    const auto& frame = rasterizer.renderWaveform(points, request);
+    REQUIRE(frame.sampleable);
+    int count = 0;
+    for (int i = 0; i < frame.waveform.waveX.size(); ++i) {
+        const float phase = frame.waveform.waveX[i];
+        if (phase >= 0.f && phase < 1.f) {
+            ++count;
+        }
+    }
+    REQUIRE(count == 128);
+
+    // The zero crossings are collinear. The positive half therefore has
+    // the analytic odd-harmonic amplitudes of the peak alone.
+    constexpr int size = 1024;
+    float samples[size];
+    rasterizer.sampler().sampleWithInterval({ samples, size }, 1. / size, 0.);
+    constexpr double r = 0.99;
+    const double scale = 2. * r / (MathConstants<double>::pi * std::atan(r));
+    for (int i = 0; i <= 8; ++i) {
+        double expected = 0.;
+        double power = 1.;
+        for (int n = 1; n < size; n += 2) {
+            expected += power * std::cos(MathConstants<double>::twoPi * n * i / size) / (n * n);
+            power *= r * r;
+        }
+        CAPTURE(i);
+        REQUIRE(samples[size / 4 - i] == Catch::Approx(expected * scale).margin(0.0003));
+        REQUIRE(samples[size / 4 + i] == Catch::Approx(expected * scale).margin(0.0003));
+    }
+    for (int i = size / 2; i < size; i += 8) {
+        const double phase = MathConstants<double>::twoPi * i / size;
+        REQUIRE(samples[i] == Catch::Approx(2. * std::sin(phase) / MathConstants<double>::pi).margin(1.e-6));
+    }
+}
+
 TEST_CASE("Harmonic spans keep ordered phase with mixed sharpness and knot density",
         "[rasterization][pointlist][harmonic]") {
     CurveTableScope curveTable;

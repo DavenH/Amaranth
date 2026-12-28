@@ -38,8 +38,10 @@ Curve::Curve(const Curve& curve) :
     ,   tableCurveIdx   (curve.tableCurveIdx)
     ,   tableCurvePos   (curve.tableCurvePos)
     ,   interpolate     (curve.interpolate) {
-    VecOps::copy(curve.transformX, transformX, resolution);
-    VecOps::copy(curve.transformY, transformY, resolution);
+    if (harmonicCurves == nullptr) {
+        VecOps::copy(curve.transformX, transformX, resolution);
+        VecOps::copy(curve.transformY, transformY, resolution);
+    }
 }
 
 void Curve::validate() {
@@ -203,21 +205,19 @@ void Curve::recalculateCurve() {
     const float length = std::sqrt(dx * dx + dy * dy);
     tp.scaleY = length > 0.f ? std::abs(cross) / length : 0.f;
 
+    // Harmonic projects both neighbours together when baking each span.
+    if (harmonicCurves != nullptr) {
+        return;
+    }
+
     // Table u follows the chord. Its v axis points from the midpoint to b.
     // Recovering the tangential component from squared lengths loses small offsets.
     const CurveletTransform transform { dx, b.x - tp.d.x, dy, b.y - tp.d.y };
     const int res = resolution >> resIndex;
-    const auto row = [this](int index) {
-        return harmonicCurves != nullptr ? harmonicCurves->row(resIndex, index) : table[resIndex][index];
-    };
-    const float position = harmonicCurves != nullptr
-            ? harmonicCurves->position(b.shp)
-            : tableCurvePos;
-    const int index = harmonicCurves != nullptr ? int(position) : tableCurveIdx;
-    const bool blend = interpolate || harmonicCurves != nullptr;
-    const float alpha = blend ? 1.f - (position - index) : 1.f;
-    const float* current = row(index);
-    const float* next = index < numCurvelets - 1 && alpha < 1.f ? row(index + 1) : nullptr;
+    const float alpha = interpolate ? 1.f - (tableCurvePos - tableCurveIdx) : 1.f;
+    const float* current = table[resIndex][tableCurveIdx];
+    const float* next = tableCurveIdx < numCurvelets - 1 && alpha < 1.f
+            ? table[resIndex][tableCurveIdx + 1] : nullptr;
 
     // Keep the origin loop-invariant so both coordinates vectorize in one pass.
     const float originX = a.x;

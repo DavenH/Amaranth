@@ -1158,8 +1158,8 @@ TEST_CASE("Icycle advances pitch from the prepared Envelope instead of its previ
     REQUIRE(right->frontier == 10'561);
     REQUIRE(left->primary.size() == 341);
     REQUIRE(right->primary.size() == 341);
-    REQUIRE(left->primary.front() == Catch::Approx(0.112913176f).margin(0.00005f));
-    REQUIRE(right->primary.front() == Catch::Approx(0.015996462f).margin(0.00005f));
+    REQUIRE(left->primary.front() == Catch::Approx(0.113780402f).margin(0.00005f));
+    REQUIRE(right->primary.front() == Catch::Approx(0.015738549f).margin(0.00005f));
   #endif
 }
 

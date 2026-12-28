@@ -9,16 +9,19 @@ public:
     HarmonicCurveTable(const HarmonicCurveTable&) = delete;
     HarmonicCurveTable& operator=(const HarmonicCurveTable&) = delete;
 
-    float position(float sharpness) const {
-        return (Curve::numCurvelets - 1) * (1.f - std::sqrt(1.f - jlimit(0.f, 1.f, sharpness)));
-    }
-
-    const float* row(int level, int index) const { return rows[level][index]; }
-    const float* transfer() const { return weights; }
+    void bakeSpan(const Curve& left, const Curve& right, float* waveX, float* waveY) const;
 
 private:
     HarmonicCurveTable();
 
-    float rows[Curve::resolutions][Curve::numCurvelets][2 * Curve::resolution] {};
-    float weights[Curve::resolution] {};
+    static constexpr int halfSize = Curve::resolution / 2;
+    static constexpr int gridCount = 17;
+
+    struct Grid {
+        float phase[halfSize + 1];
+        // The extra row holds the transfer for a stationary guide endpoint.
+        float offsets[Curve::numCurvelets + 1][halfSize + 1];
+    };
+
+    Grid grids[gridCount];
 };
