@@ -13,6 +13,7 @@ struct VectorKeyPalette {
     juce::Colour pressedBottom { 0xff4f210d };
     juce::Colour highlightedTop { 0xff4f89aa };
     juce::Colour highlightedBottom { 0xff18384a };
+    float naturalShade = 0.16f;
 };
 
 inline const VectorKeyPalette performanceKeys { juce::Colour(0xff465361), juce::Colour(0xff232c36),
@@ -55,7 +56,7 @@ inline void paintVectorKey(juce::Graphics& g, juce::Rectangle<float> area,
         const float x = face.getCentreX();
         const float y = face.getY() + face.getHeight() * 0.76f;
         const float radius = area.getWidth() * 0.5f;
-        FillType shade(ColourGradient(Colours::black.withAlpha(0.16f), x, y,
+        FillType shade(ColourGradient(Colours::black.withAlpha(vectorKeyPalette.naturalShade), x, y,
                 Colours::transparentBlack, x + radius, y, true));
         shade.transform = AffineTransform::scale(1.f, face.getHeight() * 0.41f / radius, x, y);
         g.setFillType(shade);
