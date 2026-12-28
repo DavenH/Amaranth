@@ -39,12 +39,13 @@ private:
         void drawKeyboardBackground(juce::Graphics&, juce::Rectangle<float>) override;
         void drawWhiteKey(int, juce::Graphics&, juce::Rectangle<float>) override;
         void drawBlackKey(int, juce::Graphics&, juce::Rectangle<float>) override;
-        void drawKey(int, juce::Graphics&, juce::Rectangle<float>, bool black);
+        void drawKey(int, juce::Graphics&, juce::Rectangle<float>);
         void mouseMove(const juce::MouseEvent&) override;
         void mouseExit(const juce::MouseEvent&) override;
         void mouseDown(const juce::MouseEvent&) override;
         bool keyPressed(const juce::KeyPress&) override;
         ClipEditor& editor;
+        Amaranth::VectorKeyPainter painter;
         int hover = -1;
     };
 

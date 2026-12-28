@@ -44,21 +44,7 @@ public:
     bool mouseDownOnKey(int midiNoteNumber, const MouseEvent& event) override;
     void resized() override;
 
-protected:
-    void drawWhiteNote(
-            int midiNoteNumber,
-            Graphics& graphics,
-            Rectangle<float> area,
-            bool isDown,
-            bool isOver,
-            Colour lineColour,
-            Colour textColour) override;
-    void drawBlackNote(int midiNoteNumber, Graphics& graphics, Rectangle<float> area,
-            bool isDown, bool isOver, Colour fill) override;
-
 private:
-    void paintKeyTexture(Graphics& graphics, Rectangle<float> area, int note, bool black);
-    Image keyTexture;
     class StateListener final : public MidiKeyboardState::Listener {
     public:
         explicit StateListener(PerformanceKeyboard& owner) : owner(owner) {}
