@@ -84,7 +84,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle/src/Audio/` — Synth source and product audio orchestration; authoritative Cycle 1 signal behavior.
 - `cycle/src/Audio/Effects/` — Mature effect implementations; reuse/extract for Cycle 2 parity rather than recoding.
 - `cycle/src/Audio/Voices/` — Voice rendering and state; authoritative oscillator and per-voice behavior.
-- `cycle/src/Curve/` — Cycle-specific rasterization contexts and thin product policies.
+- `cycle/src/Curve/` — VoiceEnvelopeInputs checks mutable note geometry before reusing an envelope waveform.
 - `cycle/src/Inter/` — Product interactors for waveform, spectrum, and envelope editors.
 - `cycle/src/UI/VisualDsp.h` — Visual DSP coordination used throughout Cycle 1 panels.
 - `cycle/src/UI/VertexPanels/` — Mature waveform, spectrum, envelope, effect, and guide editor behavior.
