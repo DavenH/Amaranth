@@ -13,6 +13,14 @@ void MidiControlState::prepareVoice(AudioVoiceContext& voice) const {
     voice.controlEvents.reserve(eventCapacity);
 }
 
+void MidiControlState::setController(int controller, float value) {
+    if (juce::isPositiveAndBelow(controller, 128)) {
+        for (auto& channel : channels) {
+            channel.controllers[(size_t) controller] = juce::jlimit(0.f, 1.f, value);
+        }
+    }
+}
+
 void MidiControlState::beginBlock() {
     droppedEvents = 0;
     for (auto& channel : channels) {

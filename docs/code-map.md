@@ -63,7 +63,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
 - `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
-- `lib/src/Audio/HostParameters.h` — JUCE continuous targets, display units, gesture binding and block delivery.
+- `lib/src/Audio/CycleHostControls.h`, `lib/src/Audio/HostParameters.h` — Shared JUCE controls, gestures and block delivery.
 - `lib/src/Audio/Filters/` — Filters, convolution and delay primitives; reuse in node processors.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
@@ -96,7 +96,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Cycle 2
 
 - `cycle-v2/README.md` — Node-workflow overview, current controls, build, test, and automation commands.
-- `cycle-v2/CMakeLists.txt` — CycleV2 app, graph migrator, and test target source lists.
+- `cycle-v2/CMakeLists.txt` — CycleV2 app, VST3, graph migrator and test targets.
+- `cycle-v2/Plugin/` — VST3 processor, graph loading, session assignments and live control bindings.
 - `cycle-v2/src/Main.cpp` — App composition root; App/ owns audio engine, graph files and library lifecycle.
 - `cycle-v2/src/App/SpyMovieExport.h`, `cycle-v2/src/UI/SpyMovieExportWindow.h`, `scripts/test_cycle_v2_movie_export.py` — Native movie settings, isolated job worker, cancellation, ffmpeg and executable acceptance checks.
 - `cycle-v2/src/App/Automation/` — Session binding, input, inspection, command routing and semantic authoring adapters.

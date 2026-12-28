@@ -1,0 +1,5 @@
+#pragma once
+
+namespace CycleV2 {
+inline constexpr auto defaultPatch = R"cycle(@PATCH_JSON@)cycle";
+}

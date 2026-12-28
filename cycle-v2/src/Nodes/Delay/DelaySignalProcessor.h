@@ -7,6 +7,12 @@
 
 namespace CycleV2 {
 
+struct DelayMix {
+    float feedback {};
+    float spin {};
+    float wet {};
+};
+
 struct DelayConfiguration final : public INodeDspConfiguration {
     AudioModuleRole role() const override { return AudioModuleRole::Delay; }
     bool isEnabled() const override { return enabled; }
@@ -17,6 +23,7 @@ struct DelayConfiguration final : public INodeDspConfiguration {
     float spin { 1.f };
     float wet { 0.9f };
     float spinIterations {};
+    std::shared_ptr<const DelayMix> liveMix;
 };
 
 class DelaySignalProcessor : public IUnarySignalOperation {
@@ -29,6 +36,9 @@ public:
 private:
     CycleDsp::CycleDelay blockDelays[2];
     CycleDsp::CycleDelay traversalDelays[2];
+    std::shared_ptr<const DelayMix> liveMix;
+    DelayMix mix;
+    double seconds {};
     bool processingTraversal {};
     double bpm { 120.0 };
     int beatsPerMeasure { 4 };

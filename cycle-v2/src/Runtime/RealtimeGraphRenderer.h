@@ -64,6 +64,7 @@ public:
     void setVolumeEnvelopeClockSampleRate(double sampleRate) {
         volumeEnvelopeClockSampleRate = jmax(0., sampleRate);
     }
+    void setModWheel(float value) { midiControls.setController(1, value); }
     void setOutputGain(float gain) { outputGain = jmax(0.f, gain); }
     void setControlNoteOffset(int offset) {
         controlNoteOffset = jlimit(-127, 127, offset);

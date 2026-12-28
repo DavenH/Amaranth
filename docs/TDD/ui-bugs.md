@@ -39,6 +39,8 @@ TestInteractionComplexityParity.cpp (451), while connecting modulation bundles.
 These cases do not start MIDI transport and their graph/port production paths
 are unchanged by the timestamp fix. Evidence: .context/initial-mod-tests.log.
 Focused transport, pattern scheduling, seek and MIDI-control checks pass.
+The 2026-12-28 host automation run reproduced the three canvas failures and
+the interaction complexity failure. All three host automation cases passed.
 
 ## P3: Broader editor tests fail in existing Trimesh Guide/vertex fixtures
 
@@ -1644,3 +1646,14 @@ with seed 4065952396. Pressing Up and then Backspace before the pending UI
 update deleted clip B even though the session had selected clip A. The
 shortcut used the clip still bound to the piano roll. It now uses the session
 selection. The fixture exercises both immediate and delayed Backspace.
+
+### VST3 automation probes, 2026-12-28
+
+The Cycle 1 Strata probe reproduced the existing VisualDsp.cpp:75
+spectrogram assertion during preset load. Render reports remained finite.
+The first Cycle 2 VST3 probe hit JUCE AudioProcessor bus assertions with
+the old effect layouts. Declaring a stereo instrument with no inputs cleared
+them. The native editor also hit juce_String.cpp:327 with a non-ASCII
+literal. The load button now uses ASCII and graph text is read as UTF-8.
+The graph test fixture initially logged juce_Timer.cpp:376 and shutdown
+assertions. It now initializes JUCE before creating a processor.

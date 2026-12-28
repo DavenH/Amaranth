@@ -14,6 +14,7 @@ public:
 
     void prepare(size_t maximumEventsPerChannel);
     void prepareVoice(AudioVoiceContext& voice) const;
+    void setController(int controller, float value);
     void beginBlock();
     void ingest(const MidiMessage& message, size_t sampleOffset);
     void populateVoice(AudioVoiceContext& voice, int midiChannel) const;

@@ -1,12 +1,96 @@
 # Cycle host automation
 
-In progress. Cycle 1 exposes the 30 controls below. Strata at 1fbbda4f
-reported 2,112 parameters with 32 visible cells and the original Bypass
-and Program IDs. The two-instance host test covers utility isolation,
-Blue, delay and detune recall. The JUCE binding test exercises silent
-host refresh, coalesced block updates and balanced native gestures.
-Delay mixer edits retain pending echoes. Realtime instrumentation and
-the remaining delivery gates below are still open.
+## Implemented contract
+
+Both instruments register the same 30 synth controls in
+`lib/src/Audio/CycleHostControls.h`. A single definition owns IDs, defaults,
+names, units, normalized conversions and the VST3 hierarchy. Each plug-in
+has its own identity. Cycle 1 retains its programs and Cycle 2 adds an
+independent Output Level (`output.level`, 100% default). The measured baseline
+and original design goals are below. Remaining limitations are tracked here.
+
+| Instrument | Synth controls | Other visible controls | MIDI mappings | Total |
+| --- | ---: | --- | ---: | ---: |
+| Cycle 1 | 30 | Bypass, Program | 2,080 | 2,112 |
+| Cycle 2 | 31 | Bypass | 2,080 | 2,112 |
+
+The Strata editor probe on 2026-12-28 found 32 visible cells and 2,112
+unique IDs in each instrument. The sets matched by name and numeric ID for
+all 30 synth controls and Bypass. The only differences were Program in Cycle
+1 and Output Level in Cycle 2. A held-note test returned zero RMS at zero
+Output Level and resumed at unity. The real host tests passed for both VST3s.
+
+### Binding and persistence
+
+- Host edits publish normalized atomic targets. Block processing consumes
+  these without an editor. Message-thread timers update the displays silently.
+  Native sliders report gestures, including text changes and reset. Delivery
+  is block-rate. A later MIDI CC1 event overrides Blue until a new Blue write.
+  CC1 supplies the value while each patch determines the destinations.
+- Cycle 1 keeps its existing settings and document envelope. Its parameter
+  group and Blue writers capture the targets directly. Successful document
+  loads reseed them. Group phase and individual voice phase share a knob but
+  recall separately. The old index-based wrapper was removed.
+- Matrix edits validate and resolve destinations outside rendering, swapping
+  route tables under the existing synth lock. Routing shares the MIDI path.
+  Delay mix changes update prepared taps and retain pending echoes.
+- The Cycle 2 VST3 opens Ooh Aah. Load a .cyclegraph in the native editor.
+  The Unison, Delay and Reverb menus select a node by persistent ID. Canonical
+  IDs `unison`, `delay` and `reverb` bind where present. Scroll to Utility
+  01–20 to choose individual Modulation Source nodes in Constant mode.
+  Unassigned controls remain stable in the host and appear dimmed in the
+  native editor. A source can belong to only one utility. Detune applies
+  to both group and individual unison. Group controls leave individual
+  voices intact. Blue follows the graph's mod-wheel destinations.
+- Version 1 of the plug-in state embeds graph JSON, selected IDs and control
+  values by parameter ID. Assignments belong to the DAW session. Graph loading
+  and assignment changes reprepare the graph and reset voices. Moving a
+  parameter does neither. The standalone graph format is unchanged.
+- The editor is a plug-in control panel. Full graph authoring, standalone
+  assignment export and graph undo remain separate work. The renderer retains
+  its existing MIDI event set, including notes, controllers and channel
+  pressure. Its queue does not currently handle pitch bend.
+
+### Verification and scope
+
+- Run the ordinary library, Cycle and Cycle 2 test targets. Focus on
+  `[HostParameters],[CycleDelay]`, `[mod-matrix],[unison],[preset]` and
+  `[host-automation]`. The latter exercises MIDI offsets, assignment
+  isolation and held-note automation on Ooh Aah. The instrumented section
+  covers 16 blocks of detune, pan spread and delay wet after preparation,
+  including the graph renderer. It recorded zero C++ allocations, frees,
+  locks or waits.
+- Build both VST3s with the plugin-debug preset. Use Strata's new parameter
+  editor from `1fbbda4f` for the grid. Run `AmaranthDaw_tests '[plugin-host]'`
+  with DAW_HOST pointing to the Strata executable and DAW_PLUGIN pointing to
+  each bundle in turn. This exercises two instances, MIDI clips, session
+  reopen, native editor lifecycle and finite output at 48 kHz / 512 and
+  44.1 kHz / 128. The separate `CycleAutomation_tests` target is enabled
+  when configuring the tests preset with `-DBUILD_DAW=ON`. Use the same
+  DAW_PLUGIN setting and the `[plugin-host]` filter for that executable.
+  It loads a real VST3 through JUCE's host runtime and verifies numeric IDs,
+  grouping, unit parsing and block automation with the editor closed.
+- Full allocation and lock coverage of Cycle 1's existing dynamic envelope
+  and scratch paths remains open. Its synth still uses its existing lock.
+  Also open are exhaustive audio comparisons across patches, explicit
+  per-control smoothing tests, and concurrent program-load and host-write
+  ordering. The earlier delivery goals below describe that broader coverage.
+- Size review found 28 existing triggers in 704 Cycle 2 source files.
+  GraphAudioExecutor (1,332 to 1,334 lines) owns voice preparation capacity.
+  Its only new responsibility is allowing maximum detune when sizing
+  automated oscillators. Assignment lookup and UI remain outside that file.
+  Changing a value visits fixed controls and prepared DSP resources.
+  The new CycleV2Plugin.cpp (405 lines) pairs one instrument processor with
+  its private native editor. PatchControls owns mapping, control validation
+  and block dispatch. GraphSerializer, GraphCompiler and RealtimeGraphRenderer
+  retain graph loading, compilation and execution.
+- The broader Cycle 2 run passed 88 of 93 cases. Four known modulation bundle
+  connection failures remain in TestNodeCanvasAuthoring and
+  TestInteractionComplexityParity. The fifth is the known silent chained
+  WaveSource fixture in TestGraphAudioExecutor. See ui-bugs.md and
+  audio-bugs.md for the earlier reproductions.
+
+## Original design and baseline
 
 ## Decision
 
@@ -83,9 +167,9 @@ enabled. Snapshot actual hosted numeric IDs, including Bypass, Program and the
 MIDI bank. Reject collisions after JUCE hashing and masking, including reserved
 IDs and group collisions. Never persist host list indices.
 
-### Cycle 1 candidates in priority order
+### Shared Cycle 1 and Cycle 2 parameters
 
-| Group | Proposed ID and flat name | Unit and audio contract |
+| Group | ID and flat name | Unit and audio contract |
 | --- | --- | --- |
 | Morph | `morph.blue` · Morph Blue (Mod Wheel) | % of the existing CC1 source, follows patch routing |
 | Modulation | `mod.utility01` … `mod.utility20` · Modulation Utility 01 … 20 | % per existing matrix input, inert when unassigned |
@@ -94,8 +178,7 @@ IDs and group collisions. Never persist host list indices.
 | Effects › Delay | `delay.wet`, `delay.feedback`, `delay.spin` · Delay Wet, Delay Feedback, Delay Spin | % of the corresponding controls |
 | Effects › Reverb | `reverb.wet`, `reverb.width` · Reverb Wet, Reverb Width | % of knob travel, preserve wet gain scaling |
 
-This is a proposed 30-control surface. Release each family only with audible
-proof. Follow with EQ gain and frequency (dB and Hz), waveshaper gains and
+Potential additions include EQ gain and frequency (dB and Hz), waveshaper gains and
 master after validating their ranges, smoothing and MIDI interaction.
 
 `MorphPanel::updateModPosition` routes Blue to CC1. Red sets the audition key,
@@ -166,10 +249,9 @@ phase. Inactive effects retain their values without being enabled.
   capacity, tempo and tap transitions are safe. Separate reverb mix and width
   from room preparation. Never reset an effect to apply a continuous value.
 
-### Cycle 2 assignments
+### Cycle 2 assignment design goals
 
-Use a fixed bank of typed slots, each with its own stable ID and unit, e.g.
-`morph.01.red`, `mod.01.amount`, `unison.01.detune`, `delay.01.wet`.
+Use the same stable IDs and units as Cycle 1 for the fixed bank of typed slots.
 Start with one slot per listed target per family and explicit assignments in
 factory graphs. Additional instances require additional stable slots. Keep generic
 assignable modulation slots in percent. This trades unlimited direct lanes
