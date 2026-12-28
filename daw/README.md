@@ -198,6 +198,8 @@ in Strata. Other plugins open in Native when available and Generic otherwise.
 Strata remembers your choice for each plugin on this Mac. Switching views
 keeps the same processor running.
 
+<img src="images/peak-limiter.png" width="464" alt="AUPeakLimiter with Strata controls in Fold">
+
 In Strata, drag a knob vertically, hold Shift before dragging for finer
 control or double-click to reset. Click a numeric value to type it in the
 displayed unit. Return commits the edit and Escape cancels it.
