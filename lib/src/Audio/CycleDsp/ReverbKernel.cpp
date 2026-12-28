@@ -26,6 +26,9 @@ void createVolumeRamp(
     if (index < rampUpBlocks) {
         rampStart = 0.25f * (float) index / (float) (rampUpBlocks - 1);
         rampEnd = 0.25f * (float) (index + 1) / (float) (rampUpBlocks - 1);
+    } else if (!configuration.naturalDecay) {
+        rampStart = 0.25f;
+        rampEnd = 0.25f;
     } else {
         const float scale = MathConstants<float>::halfPi
                 * ((float) (NumberUtils::log2i((unsigned) numBlocks) + 8) * 0.1f - 0.6f);
@@ -50,7 +53,8 @@ void createVolumeRamp(
 void buildReverbKernel(
         const ReverbKernelConfiguration& configuration,
         Buffer<float> left,
-        Buffer<float> right) {
+        Buffer<float> right,
+        unsigned noiseVariation) {
     if (left.empty() || left.size() % kernelBlockSize != 0) {
         return;
     }
@@ -85,7 +89,7 @@ void buildReverbKernel(
     forwardRamp.copyTo(inverseRamp);
     inverseRamp.subCRev(1.f);
 
-    unsigned seed = kernelBlockSize ^ 0xc0d3db4d;
+    unsigned seed = kernelBlockSize ^ 0xc0d3db4d ^ noiseVariation;
     Buffer<float> channels[] = { left, right };
     const int numChannels = right.empty() ? 1 : 2;
     const int numBlocks = left.size() / kernelBlockSize;

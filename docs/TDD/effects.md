@@ -1,0 +1,157 @@
+# Dedicated VST3 effects
+
+Implemented. Build four independent stereo inserts with JUCE's VST3 client.
+Keep CycleDelay's additive repeats and spin, EqualizerCore's five Butterworth
+bands, ReverbKernel's stereo noise and the Cycle 2 linked peak detector.
+Share the detector in lib and remove the graph-local implementation. Reserve
+delay history and EQ stages before playback. Build new IRs on a worker, hand
+them to JUCE convolution, and preserve the old response during replacement.
+Use three phase-compensated Linkwitz-Riley bands followed by linked sample
+peak limiting. Keep product parameters and plots outside graph and host code.
+
+Use Cycle 2 property controls and Burnt Alum for response data. Use 680 px
+width for the standard editor and 1020 px for Reverb. Keep 18 px margins,
+a dominant response view, aligned 46 px rows and editable values.
+Use a 300 px relative drag, Shift for fine movement, arrows and numeric entry
+for values finer than one pixel. Restore state through host parameters.
+
+Verify the actual bundles in Strata with stereo stimulus, editor creation,
+state recall, characteristic response and tail checks. No duplicate graph
+implementations or installed global bundles are required.
+
+## Verification
+
+The Strata probe checks quarter-second repeats, centred bell gain, repeatable
+noise edits, late energy, linked stereo gain and the driven ceiling. The chain
+test reloads the project and renders a single Cycle note at 44.1 and 48 kHz.
+EffectEditorTest delivers JUCE mouse events to the component at the fader
+coordinates and checks host parameter movement, endpoints and keyboard steps.
+See effects/README.md for the build and usage. Cycle retains first-order
+shelves and its original band mapping. The insert opts into second-order
+shelves and centred Q. Delay offers milliseconds or tempo divisions and
+four spin positions.
+
+## Shared controls and editable impulses
+
+Implemented. Move the dependency-free Cycle 2 property rows, slider painters
+and metrics into lib. Keep the mesh lock adapter in Cycle 2. Replace the
+plugin fader implementation with these controls and host attachments. Use
+18 px side insets, a 44 px header and 46 px compact rows. Align three
+maximizer plots with their control columns. Put labels and gain reduction
+inside each plot. Use subdued subdivisions and stronger scale intervals.
+Keep labels and values 16 px above each track, with a 12 px indicator and
+the full 30 px drag target. Keep Cycle 2 defaults. Omit descriptive subtitles
+across the suite. Reuse the keyboard grain under the plots and clip a cached
+watercolour wash to the response fills.
+
+Reuse Strata's StreamingStft, WaveformHistory and SpectrumHistory on the
+kernel worker with padded edges. Reuse ControlBend evaluation, path, grip
+and segment gestures for editable amplitude over the same time rectangle.
+Retain host IDs and load pre-curve presets with Cycle decay and linear trim. Store
+added points and bends with the plugin state. Never analyze or allocate on
+the audio callback. Check quiet edits, state restore, both views, graph
+geometry, host processing and existing Cycle and Strata tests.
+
+Log mode replaces Cycle's built-in decay while preserving its room onset and
+frequency-dependent damping. Interpolate the curve in decibels and exponentiate
+the gain buffer before applying it to both channels. Linear mode interpolates
+amplitude. A 0 to −40 dB line reaches 0.1 gain at midpoint in Log and 0.505
+in Linear. ReverbEditorTest covers these values and both images, repeated
+point edits, bends and state recall. The worker can replace a pending impulse
+while playback is stopped. The callback takes the latest one at a block boundary.
+
+On macOS both the old and new Strata projects reopened. The chain rendered
+at both rates without clipping or non-finite output. The wider test filter
+also matched two existing failures confirmed on 4cfc04cf. The offline capture
+test needs the absent spectral-reference.cyclegraph fixture, and the canvas
+automation test cannot find expanded:mesh.panel3D.
+
+## Spectral tail editing
+
+Implemented. Use Cycle 2's waveform and spectrum SVGs. Keep descriptive button names for
+accessibility. Name the original decay Natural and retain its saved index.
+Draw tail gain and its hover readout inside the amplitude graph.
+
+Use log-frequency positions and editable time slices. Use Cycle mesh
+cubes with time as morph, frequency as phase and gain as amplitude. Render
+non-cyclic slices through TrilinearMeshRasterizer for both the response line
+and the impulse filter. Apply the same real gain to each channel's complex
+bins with windowed overlap-add on the impulse builder. Keep the amplitude
+curve independent. Bypass flat meshes exactly, including older states. Test
+early and late tones, both channels, gestures, state recall and hosted audio.
+
+Start with ten octave-spaced points with per-vertex sharpness. Limit the
+mesh to 16 slices and cache the selected response path.
+TailMeshEditor owns time selection, gestures and drawing. TailMesh owns
+the model, rasterization adapter, offline filtering and preset representation.
+TailState mediates the worker and editor snapshots.
+
+ReverbEditorTest verifies an unchanged flat mesh and a late 12 dB cut at
+8 kHz with a steady 125 Hz reference. Strata saved and reopened the edited
+four-slice state and rendered the chain with finite audio at both rates.
+The wider controls run reproduced the known Guide popup and mapped morph
+failures in ui-bugs.md. The Cycle visualizer assertion in audio-bugs.md
+also appeared once during chain verification.
+
+## Space for curve editing
+
+Use Cycle 2's small intercepts with a 3 px core and independent hit targets.
+Move reverb view controls into the existing 44 px header. Reserve 8 px at
+the top and 16 px for ticks below. Inside the 382 px reverb plot, use 358 px
+for the gain curve or split the available height into a 126 px time view,
+22 px of ticks and clearance, and 210 px for the editable response.
+Soften the wash by reducing opacity and dropping the smallest blooms. Verify the visible points and plot extents
+in snapshots and exercise drags from outside the painted markers.
+
+## Editable maximizer transfer curves
+
+Use one dB law in the transfer plot and linked detector. Keep the JUCE
+peak envelope, attack and release. Use a symmetric quadratic knee with
+a variable width (12 dB on a new maximizer, 0 dB in Cycle 2). Shape the
+compressed branch with Strata's rational bend. Constrain its slopes to
+keep output and attenuation monotone. Continue the ratio beyond 0 dB.
+Keep gain computation allocation-free using block vector maths and a
+fixed interpolation table refreshed only when the bend changes.
+
+Each graph edits the same host parameters as its column. Drag threshold
+at the knee, makeup on the lower line, ratio at the upper endpoint, and
+the bend on the compressed segment. Use wheel input for knee width and
+grip sharpness. Keep round-trip state and host gestures for shape edits
+without extra slider rows or migration. Exercise all three bands, soft
+and hard knees, extreme ratios, stereo linking, state and host output.
+
+Implemented. MaximizerEditor owns the band layout, hit testing and host
+gestures. The shared CompressorCurve owns the transfer law, including
+the interpolation table. The graph and detector both use this law.
+MaximizerEditorTest checks the curve at knee boundaries, monotonicity,
+stereo linking, graph and slider synchronization, host gestures and recall.
+The Strata probe compares straight and bent responses on a 1 kHz tone below
+the limiter. A saved four-effect project restored all edited parameters
+and rendered at both rates. The known Cycle visualizer assertion recurred
+during the render with zero non-finite output samples.
+
+## Direct editing and audition
+
+Give the EQ five frequency/gain handles and wheel Q on the three bells.
+Use the slider parameters and bracket host automation gestures. Give Delay
+a host-synced division choice alongside free milliseconds. Read the host
+clock in processBlock and reserve the longest tap before playback.
+
+Enlarge Reverb to 1020 px with 126 and 210 px mesh views. Restore image
+opacity before painting both previews. Drop instructional popups. Replace
+fixed octave positions with editable phase on Cycle's one-dimensional time
+mesh. Preserve order, interpolate all vertex dimensions and use the same
+rasterizer for display and filtering. Support direct sharpness gestures.
+Audition the latest edited response from silence without saving a trigger.
+Check state, timing, real editor gestures, signal output and live Strata
+playback with a repeating test clip.
+
+Implemented. Play ping queues the embedded sample after pending impulse
+edits. Decode and resample in prepareToPlay. Mix with the stereo input
+before the dry split. Strata's master meters registered both channels and
+the decaying tail with the playhead stationary. The original demo produced
+audio from beat zero but contained only one short note. A second project
+reopened with eight beats of looping test hits and a 312.5 ms eighth note
+at 96 BPM. Both offline rates rendered cleanly. Editor tests exercise the
+five EQ handles, tempo changes, preview brightness, moving mesh peaks,
+sharpness, the two-endpoint case, state recall and ping playback.

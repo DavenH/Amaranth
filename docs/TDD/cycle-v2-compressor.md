@@ -6,9 +6,9 @@ Status: Implemented
 
 Add a global-only, linked-stereo compressor node that can be placed between the
 last global effect and Global Out. Existing presets retain their routing. No
-Cycle 1 compressor exists; reuse JUCE's dsp::Compressor peak envelope, attack,
-release and hard-knee gain law. A mono maximum-channel detector applies one gain
-to both channels. No lookahead, allocation, or latency is introduced in processing.
+Cycle 1 compressor exists. Reuse the JUCE BallisticsFilter peak envelope
+and the shared CompressorCurve with zero knee width and a straight bend.
+A mono maximum-channel detector applies one gain to both channels. No lookahead, allocation, or latency is introduced in processing.
 Configuration publication owns parameter translation; the processor owns envelope
 history. The global audio stream is authoritative, not a cyclic traversal grid.
 
@@ -96,4 +96,9 @@ The combined prototype saved about 1 µs per active 512-frame block. At 64
 frames it was slower on quiet input in one run and faster in the other.
 Peak absolute sample error was at most `1.19e-7` across the tested
 active, quiet, unity and alternating stereo inputs. These measurements cover
-the isolated node on macOS. The prototypes remain outside production code.
+the isolated prototype on macOS.
+
+The shared maximizer work subsequently moved the linked detector to
+BallisticsFilter and blockwise dB conversion. Its bend lookup and quadratic
+knee are optional. Cycle 2 retains the hard-knee law. The prototype timings
+above do not measure this implementation.

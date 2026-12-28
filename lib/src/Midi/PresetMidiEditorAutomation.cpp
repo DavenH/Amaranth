@@ -161,23 +161,13 @@ std::optional<PresetMidiEditor::Segment> PresetMidiEditor::segmentAt(Point<float
             const auto& start = vertices[j - 1];
             const auto a = controlPosition(*start.point);
             const auto b = controlPosition(*vertices[j].point);
-            if (a.y == b.y || a.x >= b.x || position.x < a.x || position.x > b.x) {
+            const auto& point = *start.point;
+            const auto hit = ControlCurve::hitSegment(a, b, point.bend, position);
+            if (hit == ControlCurve::Hit::None) {
                 continue;
             }
-            const auto& point = *start.point;
-            const bool onGrip = b.x - a.x >= ControlCurve::gripWidth
-                    && position.getDistanceFrom(ControlCurve::grip(a, b, point)) <= 10.f;
-            if (!onGrip) {
-                Path path;
-                path.startNewSubPath(a);
-                ControlCurve::append(path, b, point);
-                Point<float> nearest;
-                path.getNearestPoint(position, nearest);
-                if (nearest.getDistanceFrom(position) > 5.f) {
-                    continue;
-                }
-            }
-            return Segment { i, start.index, { b.x - a.x, b.y - a.y }, point.bend, onGrip,
+            return Segment { i, start.index, { b.x - a.x, b.y - a.y }, point.bend,
+                    hit == ControlCurve::Hit::Grip,
                     { point.timeSeconds, vertices[j].point->timeSeconds } };
         }
     }
@@ -198,8 +188,7 @@ void PresetMidiEditor::bendSegment(Point<float> position) {
     bending = true;
     const auto& segment = *activeSegment;
     auto& bend = segmentStart().bend;
-    const auto moved = segment.original.moved({ delta.x / segment.span.x, delta.y / segment.span.y });
-    bend = moved.sharpness == bend.sharpness ? moved : moved.withSharpness(bend.sharpness);
+    bend = ControlCurve::dragBend(segment.original, segment.span, delta, bend.sharpness);
     invalidateControls(segment.seconds);
     repaint();
 }
@@ -219,7 +208,7 @@ bool PresetMidiEditor::adjustSharpness(const MouseEvent& event, const MouseWheel
     }
     bending = true;
     auto& bend = segmentStart().bend;
-    bend = bend.withSharpness(bend.sharpness + 0.4 * wheel.deltaY);
+    bend = ControlCurve::scrollBend(bend, wheel.deltaY);
     invalidateControls(activeSegment->seconds);
     if (!dragging) {
         finishSegment();

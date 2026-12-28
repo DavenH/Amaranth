@@ -24,6 +24,11 @@ double delaySpinUnitValueForIterations(int iterations) {
     return (double) (normalized - 1) / 11.0;
 }
 
+float delayPan(DelayChannel channel, int index, int iterations, float spin) {
+    const float pan = 0.5f + 0.49999f * spin * std::sin(index / (float) iterations * MathConstants<float>::twoPi);
+    return channel == DelayChannel::Left ? std::min(1.f, 2.f * (1.f - pan)) : std::min(1.f, 2.f * pan);
+}
+
 void CycleDelay::configure(const DelayConfiguration& configurationToUse) {
     DelayConfiguration normalized = configurationToUse;
     normalized.sampleRate = std::max(1.0, normalized.sampleRate);
@@ -47,18 +52,26 @@ void CycleDelay::configure(const DelayConfiguration& configurationToUse) {
 
     inputBuffer.assign(bufferSize, 0.f);
     spinStates.resize((size_t) configuration.spinIterations);
+    for (auto& state : spinStates) {
+        state.buffer.assign(bufferSize, 0.f);
+    }
     readPosition = 0;
+    configured = true;
+    updateTaps(normalized.delaySeconds, normalized.feedback, normalized.spin, normalized.wet);
+}
 
+void CycleDelay::updateTaps(double seconds, float feedback, float spin, float wet) {
+    const double samples = seconds * configuration.spinIterations * configuration.sampleRate;
+    if (!configured || !(samples >= 0 && samples < inputBuffer.size())) {
+        return;
+    }
+    configuration.delaySeconds = seconds;
+    configuration.feedback = feedback;
+    configuration.spin = spin;
+    configuration.wet = wet;
     for (int spinIndex = 0; spinIndex < configuration.spinIterations; ++spinIndex) {
         auto& state = spinStates[(size_t) spinIndex];
-        const float pan = 0.5f + 0.49999f
-                * configuration.spin
-                * std::sin(spinIndex
-                        / (float) configuration.spinIterations
-                        * MathConstants<float>::twoPi);
-        state.pan = configuration.channel == DelayChannel::Left
-                ? std::min(1.f, 2.f * (1.f - pan))
-                : std::min(1.f, 2.f * pan);
+        state.pan = delayPan(configuration.channel, spinIndex, configuration.spinIterations, spin);
         state.startingLevel = std::pow(configuration.feedback, spinIndex);
         state.inputDelaySamples = (size_t) std::max(
                 0,
@@ -70,10 +83,7 @@ void CycleDelay::configure(const DelayConfiguration& configurationToUse) {
                 (int) (configuration.spinIterations
                         * configuration.delaySeconds
                         * configuration.sampleRate));
-        state.buffer.assign(bufferSize, 0.f);
     }
-
-    configured = true;
 }
 
 void CycleDelay::reset() {

@@ -1,11 +1,10 @@
-#include "UI/Editors/PropertySegmentedSelector.h"
+#include "UI/Properties/PropertySegmentedSelector.h"
 
-#include "UI/CanvasChromeMetrics.h"
-#include "UI/CanvasChromePalette.h"
-#include "UI/Editors/PropertyControlLookAndFeel.h"
-#include "UI/Editors/PropertyControls.h"
+#include "UI/Properties/CanvasChromeMetrics.h"
+#include "UI/Properties/PropertyControlLookAndFeel.h"
+#include "UI/Properties/PropertyControls.h"
 
-namespace CycleV2 {
+namespace Amaranth::Properties {
 
 using namespace juce;
 
@@ -29,6 +28,11 @@ public:
         ,   count  (countToUse)
         ,   label  (option.label)
         ,   ticks  (option.ticks) {
+        if (option.svg != nullptr) {
+            if (auto xml = parseXML(option.svg)) {
+                icon = Drawable::createFromSVG(*xml);
+            }
+        }
         setComponentID(option.componentId);
         setTitle(option.label);
         setDescription(option.tooltip);
@@ -56,11 +60,14 @@ public:
             graphics.fillPath(propertySegmentPath(
                     selectorBounds.reduced(0.75f), index, count));
         }
-        graphics.setColour(kText.withAlpha(
-                getToggleState() ? 1.f : highlighted || down ? 0.86f : 0.66f));
-        graphics.setFont(FontOptions(10.f).withStyle(
-                getToggleState() ? "Bold" : "Regular"));
-        graphics.drawText(label, getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
+        const float opacity = getToggleState() ? 1.f : highlighted || down ? 0.86f : 0.66f;
+        if (icon) {
+            icon->drawWithin(graphics, bounds.reduced(4.5f), RectanglePlacement::centred, opacity);
+        } else {
+            graphics.setColour(kText.withAlpha(opacity));
+            graphics.setFont(FontOptions(10.f).withStyle(getToggleState() ? "Bold" : "Regular"));
+            graphics.drawText(label, getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
+        }
         const float start = (getWidth() - (float) ticks.size() * 9.f + 3.f) * 0.5f;
         for (size_t tick = 0; tick < ticks.size(); ++tick) {
             graphics.setColour(ticks[tick].withAlpha(getToggleState() ? 1.f : 0.7f));
@@ -100,6 +107,7 @@ private:
     int count {};
     String label;
     std::vector<Colour> ticks;
+    std::unique_ptr<Drawable> icon;
 };
 
 PropertySegmentedSelector::PropertySegmentedSelector(

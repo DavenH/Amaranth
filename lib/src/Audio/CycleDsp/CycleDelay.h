@@ -16,6 +16,8 @@ enum class DelayChannel {
     Right
 };
 
+float delayPan(DelayChannel channel, int index, int iterations, float spin);
+
 struct DelayConfiguration {
     double sampleRate { 44100.0 };
     double delaySeconds { 0.5 };
@@ -29,6 +31,8 @@ struct DelayConfiguration {
 class CycleDelay {
 public:
     void configure(const DelayConfiguration& configuration);
+    // Vary controls within the history reserved by configure(), retaining existing echoes.
+    void updateTaps(double seconds, float feedback, float spin, float wet);
     void reset();
     void process(Buffer<float> buffer);
 
