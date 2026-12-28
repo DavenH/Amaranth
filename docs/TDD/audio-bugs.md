@@ -4,6 +4,17 @@
 
 See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
 
+### Resolved 2026-12-28. Replacing a playing envelope during release
+
+The Saxophone 3 pitch-envelope regression crashed in
+`EnvelopePlaybackEngine::renderPartition` at `releaseBuffer.mul` after
+note-off, configuration replacement and a new note at offset two. The old
+release position exceeded the new terminal intercept. A negative sample
+count reached the vector multiply. The shared engine now finishes a block
+release at or beyond the end before constructing a buffer. The library test
+uses position 0.8 and a replacement ending at 0.6, and checks silent output.
+The Cycle 2 regression repeats replacement with and without prepared keys.
+
 ### Saxophone 3 note-start tail at 16 samples
 
 In the 48 kHz Release [note-start replay](cycle-v2-realtime-note-on-envelope-preparation.md#release-measurements-against-35e222a4),
