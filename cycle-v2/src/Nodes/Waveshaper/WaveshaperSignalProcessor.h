@@ -37,7 +37,7 @@ public:
     void processBuffer(Buffer<float> buffer, const SignalProcessPosition& position) override;
 
 private:
-    std::array<Oversampler, 2> oversamplers { Oversampler(16), Oversampler(16) };
+    std::array<Oversampler, 2> oversamplers;
     std::array<ScopedAlloc<float>, 2> oversampleMemory;
     float preGain { 1.f };
     float postGain { 1.f };
