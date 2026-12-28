@@ -1,11 +1,13 @@
 #include <App/MeshLibrary.h>
 #include <App/Settings.h>
 #include <App/SingletonRepo.h>
+#include <Curve/HarmonicCurveTable.h>
 #include <Inter/Interactor.h>
 #include <UI/Panels/Morphing/MorphPanel.h>
 #include <UI/VisualDsp.h>
 #include <Definitions.h>
 
+#include "../../../App/CycleLayerGroups.h"
 #include "GraphicRasterizer.h"
 
 GraphicRasterizer::GraphicRasterizer(
@@ -19,6 +21,9 @@ GraphicRasterizer::GraphicRasterizer(
     ,   Rasterization::GraphicRasterizer(cyclic, margin)
     ,   layerGroup(layerGroup)
     ,   interactor(interactor) {
+    if (layerGroup == LayerGroups::GroupTime) {
+        setHarmonicCurves(&HarmonicCurveTable::get());
+    }
     addListener(this);
 }
 

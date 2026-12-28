@@ -322,6 +322,10 @@ Verify selection, caret and button contrast in each theme, including dialogs.
 - A keyboard shortcut may sit separately on the right, outside the five-word
   limit. Leave a clear gap, use quieter ink and follow platform key notation.
   Align shortcuts to a common right edge in menus.
+- Use the pointer only to identify the control. Place the tooltip beyond
+  the control's outer edge, including its label and value readout. Check
+  that entering from opposite edges gives the same placement and leaves
+  the whole control visible.
 - Keep selection stable while manipulating a selected object.
 - Give every completed action immediate, proportional feedback.
 - Support expected keyboard traversal and shortcuts. Escape dismisses a modal,

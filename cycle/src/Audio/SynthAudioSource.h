@@ -1,5 +1,7 @@
 #pragma once
 
+#include <App/MeshLibrary.h>
+
 #include <map>
 
 #include <App/SingletonAccessor.h>
@@ -123,7 +125,7 @@ public:
     void setIrModeller(IrModeller* modeller) 	{ this->tubeModel = modeller; 	 }
 
     void initResampler();
-    void modulationChanged(float value, int voiceIndex, int outputId, int dim);
+    void modulationChanged(float value, int voiceIndex, const MeshLibrary::GroupLayerPair& layer, int dim);
     Buffer<float> getScratchBuffer(int layerIndex);
 
     Synthesizer synth;

@@ -239,6 +239,29 @@ void Unison::audioThreadUpdate() {
     }
 }
 
+void Unison::applyContinuous(int index, float value, bool isAudio) {
+    ParamGroup& group = isAudio ? audioParams : graphicParams;
+    switch (index) {
+        case Width:
+            group.width = value * getConstant(MaxDetune);
+            updateTunings(isAudio);
+            break;
+        case PanSpread:
+            group.panScale = value;
+            updatePanning(isAudio);
+            break;
+        case Phase:
+            group.phaseScale = value;
+            updatePhases(isAudio);
+            break;
+        case Jitter:
+            group.jitterScale = value;
+            updateTunings(isAudio);
+            updatePhases(isAudio);
+            break;
+    }
+}
+
 bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
     if (isGroupMode()) {
         if (index == Order) {
@@ -247,39 +270,8 @@ bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
             return changeOrderFromValue(true, value);
         }
 
-        ParamGroup* groups[] = { &audioParams, &graphicParams };
-        for (int i = 0; i < 2; ++i) {
-            ParamGroup& group = *groups[i];
-
-            switch (index) {
-                case Width: {
-                    double detune = value * getConstant(MaxDetune);
-
-                    group.width = detune;
-                    updateTunings(i == 0);
-                    break;
-                }
-
-                case PanSpread:
-                    group.panScale = value;
-                    updatePanning(i == 0);
-                    break;
-
-                case Phase:
-                    group.phaseScale = value;
-                    updatePhases(i == 0);
-                    break;
-
-                case Jitter:
-                    group.jitterScale = value;
-                    updateTunings(i == 0);
-                    updatePhases(i == 0);
-                    break;
-
-                default:
-                    break;
-            }
-        }
+        applyContinuous(index, value, true);
+        applyContinuous(index, value, false);
     } else {
         int uniIndex = ui->getCurrentIndex();
 
@@ -293,13 +285,9 @@ bool Unison::doParamChange(int index, double value, bool doFurtherUpdate) {
             UnivoiceData& data = group.voices[uniIndex];
 
             switch (index) {
-                case Width: {
-                    float detune = value * getConstant(MaxDetune);
-
-                    group.width = detune;
-                    updateTunings(i == 0);
+                case Width:
+                    applyContinuous(index, value, i == 0);
                     break;
-                }
 
                 case Fine: {
                     data.finePct = value;

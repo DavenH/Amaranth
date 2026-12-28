@@ -3,6 +3,7 @@
 #include "Nodes/Trimesh/Model/TrimeshMeshDeltaOverlay.h"
 
 #include <Curve/Curve.h>
+#include <Curve/HarmonicCurveTable.h>
 #include <Curve/Mesh/Vertex.h>
 #include <Util/LogRegions.h>
 
@@ -271,6 +272,9 @@ void TrimeshBlockwiseDsp::renderPreparedHarmonicsInto(
 Rasterization::RasterizationRequest TrimeshBlockwiseDsp::createRequest(
         PortDomain domain) const {
     Rasterization::RasterizationRequest request;
+    if (domain == PortDomain::TimeSignal) {
+        request.harmonicCurves = &HarmonicCurveTable::get();
+    }
     const bool spectral = domain == PortDomain::SpectralMagnitudeSignal
             || domain == PortDomain::SpectralPhaseSignal;
     request.dimensionCount = dimensionCount;

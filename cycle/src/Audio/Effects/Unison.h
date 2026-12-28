@@ -63,6 +63,7 @@ public:
     void processBuffer(AudioSampleBuffer& buffer) override;
 
     void audioThreadUpdate() override;
+    void applyContinuous(int index, float value, bool isAudio);
     void updateTunings(bool isAudio, bool force = false);
     void updatePanning(bool isAudio, bool force = false);
     void updatePhases(bool isAudio, bool force = false);

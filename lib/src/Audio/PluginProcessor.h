@@ -6,14 +6,11 @@
 
 #if PLUGIN_MODE
 
-#include <vector>
-#include "Parameter.h"
+#include "HostParameters.h"
 #include "../Obj/Ref.h"
-#include "JuceHeader.h"
 #include "../App/Doc/Document.h"
 
 class AudioHub;
-using std::vector;
 using namespace juce;
 
 class SingletonRepo;
@@ -47,16 +44,11 @@ public:
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void processBlock (AudioSampleBuffer& buffer, MidiBuffer& midiMessages) override;
     void documentAboutToLoad() override {}
-    void documentHasLoaded() override {}
+    void documentHasLoaded() override;
     void updateLatency();
 
-    void setParameter (int index, float newValue) override;
-    void addParameter(const Parameter& param);
+    Amaranth::HostParameters& hostParameters() { return controls; }
     int getNumPrograms() override;
-    bool isParameterAutomatable     (int parameterIndex) const override;
-    float getParameter              (int index) override;
-    const String getParameterName   (int index) override;
-    const String getParameterText   (int index) override;
 
     void changeProgramName (int index, const String& newName) override {}
     void setCurrentProgram (int index) override;
@@ -79,7 +71,6 @@ public:
     double getTailLengthSeconds() const override                { return 0;                 }
     AudioPlayHead::CurrentPositionInfo getCurrentPosition()     { return lastPosInfo;       }
     void setSuspendStateRead(bool suspend)                      { suspendStateRead = suspend; }
-    int getNumParameters() override                             { return parameters.size(); }
 
     const String getInputChannelName (int channelIndex) const override  { return String (channelIndex + 1); }
     const String getOutputChannelName (int channelIndex) const override { return String (channelIndex + 1); }
@@ -99,7 +90,7 @@ private:
     Ref<SingletonRepo>   repo;
     Ref<AudioHub>        audioHub;
 
-    vector<Parameter>    parameters;
+    Amaranth::HostParameters controls;
     Array<LatencyAdder*> latencies;
     ListenerList<Listener> listeners;
 

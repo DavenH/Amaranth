@@ -38,6 +38,7 @@ public:
             const AudioExecutionSpec& spec,
             int maximumCycleSamples,
             const std::vector<NodeAudioProcessor*>& processors) {
+        liveLanes = context.liveLanes;
         traversalRenderer.prepare(context, spec.maximumFrameCount);
         auto preparedRenderer = std::make_unique<ChainedOscillatorRecipeRenderer>();
         if (!preparedRenderer->prepare(
@@ -59,6 +60,9 @@ public:
     }
 
     void reset() override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         runtime.reset();
         renderer->reset();
     }
@@ -68,6 +72,9 @@ public:
     }
 
     bool process(const PreparedOscillatorProcessContext& context) override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         return runtime.process(context, *renderer);
     }
 
@@ -77,6 +84,7 @@ public:
 
 private:
     ChainedOscillatorRegionRuntime runtime;
+    std::shared_ptr<const CycleDsp::UnisonVoiceLayout> liveLanes;
     OscillatorRegionTraversalRenderer traversalRenderer;
     std::unique_ptr<OscillatorCycleRenderer> renderer;
 };
@@ -97,6 +105,7 @@ public:
             const std::vector<NodeAudioProcessor*>& processors) {
         const int maximumFixedFrameSize = Arithmetic::getNextPow2(
                 (float) maximumCycleSamples);
+        liveLanes = context.liveLanes;
         traversalRenderer.prepare(context, spec.maximumFrameCount);
         return renderer.prepare(
                     plan,
@@ -118,6 +127,9 @@ public:
     }
 
     void reset() override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         runtime.reset();
         renderer.reset();
     }
@@ -127,6 +139,9 @@ public:
     }
 
     bool process(const PreparedOscillatorProcessContext& context) override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         return runtime.process(context, renderer);
     }
 
@@ -137,6 +152,7 @@ public:
 private:
     SpectralOscillatorFrameRenderer renderer;
     SpectralOscillatorRegionRuntime runtime;
+    std::shared_ptr<const CycleDsp::UnisonVoiceLayout> liveLanes;
     OscillatorRegionTraversalRenderer traversalRenderer;
 };
 

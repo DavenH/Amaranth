@@ -32,17 +32,19 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
-- `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
+- `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Track volume, pan and CC curves, XY audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
+- `daw/src/UI/Ruler.cpp` — Arrangement time scale, scrubbing, grid snapping and loop range gestures.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp` — Arrangement, automation, roll split and live channel waveforms and spectra.
-- `daw/src/UI/Mixer.cpp`, `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Track headers, shared fader thumbs, insert slots, playhead CC values and Fold and Mesa themes.
+- `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp` — Channel layout, signal controls, peak meters, gain, insert gestures and playhead CC values.
+- `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
-- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, MIDI chase, WAV export, timing and VST3 tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, global MIDI transposition, note chase, WAV export, timing and VST3 tests.
 
 ## Stereo Effects
 
@@ -70,7 +72,9 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
 - `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
+- `lib/src/Audio/CycleHostControls.h`, `lib/src/Audio/HostParameters.h` — Shared JUCE controls, gestures and block delivery.
 - `lib/src/Audio/Filters/` — Filters, convolution and delay primitives; reuse in node processors.
+- `lib/src/Curve/HarmonicCurveTable.h` — Time-domain oscillator projection and sharpness-dependent knot spacing for both Cycle versions.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
 - `lib/src/Curve/Rasterization/Rasterizer/` — Authoritative rasterizer interfaces and implementations.
@@ -86,7 +90,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `cycle/README.md` — Technical model of Cycle's mesh synthesis, layers, envelopes, effects, and signal path.
 - `cycle/CMakeLists.txt` — Cycle standalone/plugin targets and tests; reuse its plugin-client build wiring.
-- `cycle/src/App/` — Startup, automation, files, presets, directories, and application lifecycle.
+- `cycle/src/App/`, `cycle/src/App/CyclePlugin.cpp` — Startup, automation, files, presets and grouped DAW parameters.
 - `cycle/src/App/Initializer.h` — Main Cycle composition root; inspect for service ownership and app wiring.
 - `cycle/src/Audio/` — Synth source and product audio orchestration; authoritative Cycle 1 signal behavior.
 - `cycle/src/Audio/Effects/` — Mature effect implementations; reuse/extract for Cycle 2 parity rather than recoding.
@@ -102,7 +106,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Cycle 2
 
 - `cycle-v2/README.md` — Node-workflow overview, current controls, build, test, and automation commands.
-- `cycle-v2/CMakeLists.txt` — CycleV2 app, graph migrator, and test target source lists.
+- `cycle-v2/CMakeLists.txt` — CycleV2 app, VST3, graph migrator and test targets.
+- `cycle-v2/Plugin/` — VST3 processor, graph loading, session assignments and live control bindings.
 - `cycle-v2/src/Main.cpp` — App composition root; App/ owns audio engine, graph files and library lifecycle.
 - `cycle-v2/src/App/SpyMovieExport.h`, `cycle-v2/src/UI/SpyMovieExportWindow.h`, `scripts/test_cycle_v2_movie_export.py` — Native movie settings, isolated job worker, cancellation, ffmpeg and executable acceptance checks.
 - `cycle-v2/src/App/Automation/` — Session binding, input, inspection, command routing and semantic authoring adapters.
@@ -190,7 +195,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `scripts/capture_cycle_ui.sh`, `scripts/capture_cycle_v2_ui.sh`, `scripts/export_cycle_v2_spy_sequence.py` — Screenshot aliases; Spy PNG/audio/MP4 exports with preset consistency checks and saturation cursors.
 - `scripts/cycle_v2_architecture_audit.py` — Report CycleV2 file-size review triggers for touched production code.
 - `scripts/check_code_map.py` — Validate semantic-map paths, description lengths, and fixed size budgets.
-- `scripts/compare_cycle_audio.py` — Render declared-equivalent Cycle 1/2 presets and compare audio output.
+- `scripts/compare_cycle_audio.py`, `scripts/analyze_cycle_curves.py` — Compare Cycle 1/2 presets or study oscillator curves and sampling offline.
 - `scripts/fixtures/` — Stable automation scenarios; reuse a focused fixture before running broad smoke suites.
 
 ## Feature Routes

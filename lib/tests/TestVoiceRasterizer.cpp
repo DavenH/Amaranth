@@ -242,6 +242,47 @@ TEST_CASE("Oscillator lane facade preserves the mature fixed-frame transition",
     mesh.destroy();
 }
 
+TEST_CASE("Harmonic oscillator lanes preserve the soft sine on both render paths",
+        "[rasterization][voice][harmonic]") {
+    CurveTableScope curveTable;
+    Mesh mesh("HarmonicLane");
+    addVoiceCube(mesh, 0.125f, 0.125f, 0.5f, 0.5f, 0.f);
+    addVoiceCube(mesh, 0.375f, 0.375f, 1.f, 1.f, 0.f);
+    addVoiceCube(mesh, 0.625f, 0.625f, 0.5f, 0.5f, 0.f);
+    addVoiceCube(mesh, 0.875f, 0.875f, 0.f, 0.f, 0.f);
+
+    Rasterization::VoiceCycleState state;
+    Rasterization::VoiceRasterizer rasterizer;
+    rasterizer.prepare(Rasterization::VoiceRasterizerPreparation::forMesh(mesh), { &state });
+    constexpr int size = 128;
+    float samples[size] {};
+    size_t count = 0;
+    SECTION("Fixed frame") {
+        CycleDsp::FixedFrameRasterizationRequest request { &mesh };
+        ScopedVoiceRenderAllocationCount allocations;
+        CycleDsp::OscillatorLaneRasterizer::renderFixedFrame(rasterizer, request, { samples, size });
+        count = allocations.count();
+    }
+    SECTION("Chained cycles") {
+        CycleDsp::ChainedRasterizationRequest request { &mesh, &state };
+        request.angleDelta = 1. / size;
+        CycleDsp::OscillatorLaneRasterizer::prime(rasterizer, request);
+        // The first cycle begins with the voice's silent pre-note history.
+        CycleDsp::OscillatorLaneRasterizer::render(rasterizer, request, { samples, size });
+        ScopedVoiceRenderAllocationCount allocations;
+        CycleDsp::OscillatorLaneRasterizer::render(rasterizer, request, { samples, size });
+        count = allocations.count();
+    }
+    mesh.destroy();
+    REQUIRE(count == 0);
+    for (int i = 0; i < size; ++i) {
+        CAPTURE(i);
+        const double phase = double(i) / size - 0.125;
+        const double expected = 2. / MathConstants<double>::pi * std::sin(MathConstants<double>::twoPi * phase);
+        REQUIRE(samples[i] == Approx(expected).margin(1.e-6));
+    }
+}
+
 TEST_CASE("Voice rendering selects each result without publishing", "[rasterization][voice]") {
     CurveTableScope curveTable;
     Mesh mesh("VoiceRenderBoundaryMesh");

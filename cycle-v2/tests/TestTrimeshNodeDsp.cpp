@@ -1591,6 +1591,28 @@ TEST_CASE("Trimesh blockwise DSP renders a source cycle from a trilinear mesh", 
     mesh->destroy();
 }
 
+TEST_CASE("Trimesh time previews match oscillator sharpness on uneven spans",
+        "[cycle-v2][nodes][trimesh][dsp][harmonic]") {
+    auto mesh = TrimeshMeshFactory::createDefaultMesh();
+    const MorphPosition morph(0.5f, 0.5f, 0.5f);
+    TrimeshBlockwiseDsp preview;
+    preview.setMesh(mesh.get());
+    preview.setMorphPosition(morph);
+    SignalPayload output;
+    preview.renderCycle(256, PortDomain::TimeSignal, ChannelLayout::Mono, output);
+
+    Rasterization::VoiceRasterizer voice;
+    voice.prepare(Rasterization::VoiceRasterizerPreparation::forMesh(*mesh), {});
+    voice.setMorphPosition(morph);
+    voice.renderOrdinary(mesh.get(), 0.f);
+    REQUIRE(voice.sampler().isSampleable());
+    REQUIRE(output.block.samples.size() == 256);
+    for (int i = 0; i < 256; ++i) {
+        REQUIRE(output.block.samples[i] == Catch::Approx(voice.sampler().sampleAt(i / 256.)).margin(1.e-6));
+    }
+    mesh->destroy();
+}
+
 TEST_CASE("Trimesh blockwise DSP initializes resolved linked-stereo channels",
         "[cycle-v2][nodes][trimesh][stereo]") {
     auto mesh = TrimeshMeshFactory::createDefaultMesh();

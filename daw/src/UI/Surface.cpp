@@ -29,15 +29,22 @@ Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int
             + (tip.shortcutWidth ? shortcutGap + tip.shortcutWidth : 0);
     constexpr int height = 26 + 2 * shadowMargin;
     constexpr int gap = 6 - shadowMargin;
-    Area target(anchor.x, anchor.y, 1, 1);
-    if (owner.controlHover.contains(anchor) && owner.getTooltip() == text) {
-        target = owner.controlHover;
-    } else if (auto* button = dynamic_cast<Button*>(owner.getComponentAt(anchor))) {
-        target = owner.getLocalArea(button, button->getLocalBounds());
-        if (owner.rail.contains(target)) {
-            return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)
-                    .constrainedWithin(parent);
+    auto target = owner.controlHover;
+    if (target.isEmpty() || owner.getTooltip() != text) {
+        auto* control = owner.getComponentAt(anchor);
+        if (!control || control == &owner) {
+            return {};
         }
+        // A slider's value label shares its tooltip with the full control.
+        if (auto* slider = control->findParentComponentOfClass<Slider>()) {
+            control = slider;
+        }
+        const auto bounds = control == &owner.steps ? owner.steps.hoverTip().bounds : control->getLocalBounds();
+        target = owner.getLocalArea(control, bounds);
+    }
+    if (owner.rail.contains(target)) {
+        return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)
+                .constrainedWithin(parent);
     }
     const int above = target.getY() - height - gap;
     const int y = above >= parent.getY() ? above : target.getBottom() + gap;
@@ -106,6 +113,20 @@ Colour Theme::inkOn(Colour fill) const {
     return darkInk == mesa ? text : surface;
 }
 
+void Workspace::PitchSlider::paint(Graphics& g) {
+    const auto y = getHeight() * 0.5f;
+    const auto zero = getPositionOfValue(0.);
+    const auto x = getPositionOfValue(getValue());
+    g.setColour(palette.border);
+    g.fillRect(getPositionOfValue(getMinimum()), y - 1.5f,
+            getPositionOfValue(getMaximum()) - getPositionOfValue(getMinimum()), 3.f);
+    g.setColour(palette.strongBorder);
+    g.fillRect(zero - 0.5f, y - 6.f, 1.f, 12.f);
+    g.setColour(palette.copper);
+    g.fillRect(jmin(x, zero), y - 1.5f, std::abs(x - zero), 3.f);
+    paintFaderThumb(g, { x, y }, FaderAxis::Horizontal, palette, isMouseOverOrDragging() ? palette.copper : palette.text);
+}
+
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
     session.setEditorTheme(light);
@@ -122,6 +143,9 @@ void Workspace::applyTheme(bool light) {
     style.setColour(PopupMenu::headerTextColourId, palette.copper);
     style.setColour(PopupMenu::highlightedBackgroundColourId, palette.areaSelection);
     style.setColour(PopupMenu::highlightedTextColourId, palette.text);
+    pitchSlider.setColour(Slider::textBoxTextColourId, palette.text);
+    pitchSlider.setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
+    pitchSlider.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
     tempo.setColour(TextEditor::textColourId, palette.text);
     tempo.setColour(TextEditor::backgroundColourId, palette.insetBackground);
     tempo.setColour(TextEditor::focusedOutlineColourId, palette.copper);

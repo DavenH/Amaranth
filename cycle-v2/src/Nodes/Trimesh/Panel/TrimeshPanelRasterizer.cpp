@@ -1,5 +1,7 @@
 #include "Nodes/Trimesh/Panel/TrimeshPanelRasterizer.h"
 
+#include <Curve/HarmonicCurveTable.h>
+
 #include "Nodes/Trimesh/Panel/TrimeshInteractor2D.h"
 #include "Nodes/Trimesh/Panel/TrimeshInteractor3D.h"
 #include "Nodes/Trimesh/Model/TrimeshNodeModel.h"
@@ -22,6 +24,9 @@ void TrimeshPanelRasterizer::update(
     const auto& curveStyle = renderProfile.getCurveStyle();
     const bool cyclic = curveStyle.cyclic;
     Rasterization::RasterizationRequest request;
+    if (renderProfile.getDomain() == PortDomain::TimeSignal) {
+        request.harmonicCurves = &HarmonicCurveTable::get();
+    }
     request.cyclic = cyclic;
     request.xMinimum = curveStyle.xMinimum;
     request.xMaximum = curveStyle.xMaximum;

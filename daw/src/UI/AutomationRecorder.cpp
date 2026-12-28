@@ -33,7 +33,7 @@ void AutomationRecorder::updateArm() {
     arm.setColour(TextButton::buttonOnColourId, palette.meterPlum);
     arm.setTooltip(armed ? "Disarm automation\tR" : "Arm automation\tR");
     setMouseCursor(armed ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
-    setTooltip(armed ? "Drag to overwrite CC " + String(controller)
+    setTooltip(armed ? "Drag to overwrite " + controllerName(controller)
             : "Arm to record controller\tR");
     repaint();
 }
@@ -73,7 +73,8 @@ void AutomationRecorder::setPlaybackPosition(double time) {
     if (controller < 0 || writing()) {
         return;
     }
-    const auto current = AutomationTake::interpolatedValueAt(source.controls, jlimit(0., source.durationSeconds, time));
+    const auto current = source.controls.empty() ? controllerDefault(controller)
+            : AutomationTake::interpolatedValueAt(source.controls, jlimit(0., source.durationSeconds, time));
     if (current != value) {
         value = current;
         repaint(getLocalBounds().withSizeKeepingCentre(14, getHeight()));

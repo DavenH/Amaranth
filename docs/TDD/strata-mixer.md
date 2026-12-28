@@ -1,7 +1,16 @@
 # Strata arrangement and mixer
 
 Place the mixer controls in each left track header on one continuous surface.
-Centre the fader and five effect slots on the clip row without an extra title.
+Keep the compact header 336 points wide with a 50-point minimum clip row.
+Stack mute and solo beside the name and instrument. Place automation just
+before the signal control. Reserve the lower row for named inserts and the
+right edge for a rotary gain control with a numeric readout. Share geometry
+for painting and input in TrackHeader. Use broader lettering only here.
+
+Take the maximum of the two existing peak taps, preserving hard-panned
+signals without summing audio. Repaint just the two-point top edge when
+the level changes. Drag vertically for relative gain, Shift for fine movement
+and double-click for unity. Preview through the engine and commit once.
 Use the right edge of the header for the ruler origin and all beat mapping.
 Use the arrangement's row geometry for clips, spectra, CC readouts and hit testing.
 Reserve a pinned master above the tracks. Reuse SpectrumLane and the live Level clock
@@ -10,9 +19,9 @@ The common transport clock, tempo and revision rules apply to all taps.
 
 Compact and expanded strips share five insert cells, bypass, editor, add and
 remove actions. Click an occupied slot to open the editor, including while
-bypassed. A separate dot below the slot toggles bypass on release. Fill it
-when enabled and outline it when bypassed. Each gesture stays with its
-original target. A dot press cannot reorder inserts or open an editor.
+bypassed. The inline power button toggles bypass on release. Dim bypassed inserts.
+Keep empty targets quiet until dragging. Each gesture stays with its
+original target. A power press cannot reorder inserts or open an editor.
 Expanded headers use half the window with a 620 px minimum.
 A drag previews a destination locally and dispatches one undoable edit on
 release. Existing long chains stay accessible. Gain previews use the existing
@@ -25,6 +34,15 @@ Keep other editor clients unchanged. Preserve readable selection and omit
 labels where notes are too small. Verify both themes, row boundaries, gain,
 effect order and undo, spectrum toggles and the existing DAW test suite.
 
+## Track deletion
+
+Offer Delete Track at the end of the track header menu. Reject the master
+and missing tracks in the shared command. Remove the whole track with a
+single undoable tree edit. Keep removed nodes in the command scope so the
+live engine can capture their plugin settings before routing changes.
+Clear invalid clip selection on removal, including redo. Verify order,
+automation, instrument and insert state on undo, and deleting the last track.
+
 ## Verification
 
 The standalone app rendered the same four-track arrangement with a CC lane
@@ -36,7 +54,7 @@ The old vertical mixer and its paging controls are removed.
 
 ## Pinned master and signal history
 
-Pin a 48-point master below the ruler. Keep its controls and signal visible
+Pin a 60-point master below the ruler. Keep its controls and signal visible
 when tracks scroll. Use the bottom of that row as the origin for layout,
 selection and clip edits. Keep the cursor at its true beat and allow its tab
 into the ruler margin. Invalidate only the existing old and new cursor strips.
@@ -64,12 +82,10 @@ bottom master layout and Cycle 2's private density loop.
 
 ## Channel signal selector
 
-Use a 72 × 21 point pill for every audio track and the pinned master. Give
-each of Off, waveform density and spectrum a 24-point target and a centred
-16-unit icon canvas. Use a horizontal dash, a centred bipolar wave and
-bottom-aligned frequency bars with 12–14 units of live art. Keep automation,
-mute and solo together above the selector. Pair the instrument launcher
-with its label. Preserve the 164-point header and 50-point minimum row.
+Use one fixed signal button per channel. Click to cycle from Off through
+waveform and spectrum. Shift-click to reverse the sequence so either plot
+can be selected without crossing Off and clearing captured data.
+Distinguish Off with a muted waveform and active plots with full ink.
 
 Keep the master on waveform and other tracks off at startup. Retain both
 histories when switching directly between plots. Off releases the tap and
@@ -88,7 +104,7 @@ quiet canvas bands by track, carry one identity rail through its rows and
 indent controller labels. Keep clip and audio history contiguous. Reserve
 hairlines for sibling lanes and full rules for track boundaries. Mark the
 current header and selected objects locally so changing focus cannot recolour
-the timeline. Use theme ink on active signal controls. Compare both themes
+the timeline. Use full contrast on active signal controls. Compare both themes
 with adjacent groups, automation, plots and a selection change at 1× and 2×.
 
 ## Piano roll viewport

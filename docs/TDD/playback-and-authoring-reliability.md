@@ -89,6 +89,14 @@ leaving production defaults empty. Scratch tests use 64 frames at the normal
 44.1 kHz rate. At 64 Hz the oscillator region failed before comparison.
 Returning a Guide gesture to baseline preserves redo and makes no new edit.
 
+The December 28 reports on master also covered the two Trimesh crashes
+when accessing empty geometry, the silent chained Wave Unison test and
+the zero difference in the scratch trajectory comparison. The populated
+meshes and normal sample rate above address these fixture failures.
+The Strata parameter grid probe of Cycle 1 reported a non-finite value in
+postEnvCols at column 0, row 148 on MIDI key 60 during preset load. This
+is another reproduction of the skipped visual columns described above.
+
 ## Verification
 
 On macOS the focused selections passed 89 Cycle 2 cases, five Cycle 1

@@ -17,7 +17,7 @@ var object(std::initializer_list<std::pair<Identifier, var>> fields) {
 }
 
 Tree newProject() {
-    Tree root("project", { { "name", "Untitled" }, { "tempo", 120.0 }, { "version", 1 },
+    Tree root("project", { { "name", "Untitled" }, { "tempo", 120.0 }, { "pitchOffset", 0 }, { "version", 1 },
             { "loop", false }, { "loopStart", 0.0 }, { "loopEnd", 16.0 } });
     root.appendChild(Tree("master", { { "id", "master" }, { "name", "Master" } }), nullptr);
     return root;
@@ -46,13 +46,18 @@ int laneOf(Tree clip) {
 int controllerDefault(int controller) {
     switch (controller) {
         case 7:     return 100;
+        case trackPan:
         case 10:    return 64;
+        case trackVolume:
         case 11:    return 127;
         default:    return 0;
     }
 }
 
 String controllerName(int controller) {
+    if (isMixLane(controller)) {
+        return controller == trackVolume ? "Track Volume" : "Track Pan";
+    }
     return controller == 1 ? "Modulation" : "CC " + String(controller);
 }
 
@@ -193,7 +198,7 @@ static bool validEvents(Tree clip, bool notes) {
                     || !number(event.getProperty(EventKey::velocity, 100), 1, 127, true)) {
                 return false;
             }
-        } else if (!number(event[EventKey::controller], 0, 127, true) || !number(event[EventKey::value], 0, 127, true)
+        } else if (!number(event[EventKey::controller], 0, controller < 0 ? 127 : trackPan, true) || !number(event[EventKey::value], 0, 127, true)
                 || !validBend(event[EventKey::bend])
                 || (controller >= 0 && (int) event[EventKey::controller] != controller)) {
             return false;
@@ -203,6 +208,9 @@ static bool validEvents(Tree clip, bool notes) {
 }
 
 static Result validateHeader(Tree project) {
+    if (!number(project.getProperty("pitchOffset", 0), -pitchOffsetLimit, pitchOffsetLimit, true)) {
+        return Result::fail("Invalid semitone offset");
+    }
     if (!project.hasType("project") || (int) project["version"] != 1
             || !number(project["tempo"], 20, 300) || !find(project, "master").hasType("master")
             || !number(project["loopStart"], 0, 1000000) || !number(project["loopEnd"], 0, 1000000)
@@ -253,7 +261,7 @@ static bool validContent(Tree clip) {
     return number(clip.getProperty("swing", 50), 50, 75, true)
             && number(clip.getProperty("humanize", 0), 0, 30, true)
             && number(clip.getProperty("timingSeed", 0), 0, 2147483647, true)
-            && (!clip.hasProperty("controller") || (number(clip["controller"], 0, 127, true)
+            && (!clip.hasProperty("controller") || (number(clip["controller"], 0, trackPan, true)
             && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
 }
 
@@ -316,7 +324,7 @@ Result validate(Tree project) {
             }
             if (!child.hasType("clip") || track.hasType("master") || child.getNumChildren() > 0
                     || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], isAudioClip(child) ? 0. : 0.001, 1000000)
-                    || isAudioClip(child) != (bool) track["audio"]
+                    || (!isMixLane(laneOf(child)) && isAudioClip(child) != (bool) track["audio"])
                     || !number(child.getProperty("offset", 0), 0, 1000000)
                     || !validContent(child)) {
                 return Result::fail("Invalid clip, note or CC point");
@@ -353,6 +361,10 @@ ProjectChanges::~ProjectChanges() {
 void ProjectChanges::changedClip(Tree track, Tree clip) {
     auto& update = tracks[track["id"]];
     update.node = track;
+    if (isMixLane(laneOf(clip))) {
+        update.mixAutomation = true;
+        return;
+    }
     update.sequence = true;
     update.controllersOnly &= laneOf(clip) >= 0;
 }
@@ -374,12 +386,16 @@ void ProjectChanges::valueTreeChildAdded(Tree& parent, Tree& child) {
 }
 
 void ProjectChanges::valueTreeChildRemoved(Tree& parent, Tree& child, int) {
+    if (parent == project && child.hasType("track")) {
+        removedTracks.push_back(child);
+    }
     childChanged(parent, child);
 }
 
 void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key) {
     if (node == project) {
         tempo |= key == Identifier("tempo");
+        pitch |= key == Identifier("pitchOffset");
     } else if (node.hasType("clip")) {
         if (key == Identifier("patternId")) {
             return;

@@ -85,6 +85,7 @@ public:
     void setPlaybackPosition(double seconds);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
+    std::function<juce::String(int)> controlLabel;
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
     std::function<void(const std::set<int>&)> onRemoveControls;
     std::function<void(size_t, int, const ControlBend&)> onCurveEdit;

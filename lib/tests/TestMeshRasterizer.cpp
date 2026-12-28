@@ -713,6 +713,21 @@ TEST_CASE("Curve transforms preserve sheared geometry across table resolutions",
     }
 }
 
+TEST_CASE("Small peak edits survive curve projection", "[meshrasterizer][waveform]") {
+    CurveTableScope curveTableScope;
+    for (float offset : { -0.0001f, 0.0001f }) {
+        Curve curve(Intercept(0.f, -1.f), Intercept(0.5f + offset, 1.f), Intercept(1.f, -1.f));
+        curve.recalculateCurve();
+
+        // A horizontal chord makes height a direct measure of the table's v coordinate.
+        const int centre = Curve::resolution / 2;
+        const float height = (curve.transformY[centre] + 1.f) * 0.5f;
+        const float expected = Curve::table[0][0][centre] + offset * height;
+        REQUIRE(curve.transformX[centre] == Catch::Approx(expected).margin(1e-7f));
+        REQUIRE(curve.tp.scaleY == Catch::Approx(2.f));
+    }
+}
+
 TEST_CASE("Curve snapshots preserve prepared interaction geometry", "[meshrasterizer][pipeline][snapshot]") {
     CurveTableScope curveTableScope;
     Curve source(
@@ -723,7 +738,8 @@ TEST_CASE("Curve snapshots preserve prepared interaction geometry", "[meshraster
 
     const Curve copied(source);
 
-    REQUIRE(copied.tp.ypole == source.tp.ypole);
+    REQUIRE(copied.tp.d.x == source.tp.d.x);
+    REQUIRE(copied.tp.d.y == source.tp.d.y);
     REQUIRE(copied.tp.scaleY == Catch::Approx(source.tp.scaleY));
     REQUIRE(copied.transformX[Curve::resolution / 2]
             == Catch::Approx(source.transformX[Curve::resolution / 2]));

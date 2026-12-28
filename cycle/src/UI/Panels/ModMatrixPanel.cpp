@@ -154,7 +154,7 @@ void ModMatrixPanel::init() {
 	morphPanel = &getObj(MorphPanel);
 	lockImage  = getObj(MiscGraphics).getIcon(8, 8);
 
-//	addKeyListener(&getObj(KeyboardInputHandler));
+    startTimerHz(30);
 }
 
 void ModMatrixPanel::scrollBarMoved(ScrollBar* bar, double newRange) {
@@ -331,10 +331,8 @@ void ModMatrixPanel::addDestination(int id, bool update) {
 
 	mappings.add(Mapping(KeyScale, 		 id, RedDim));
 	mappings.add(Mapping(dfltModMapping, id, BlueDim));
-
-//	dfltModMapping = id;
-
     if (update) {
+        publishRoutes();
         modMatrix.getListbox().updateContent();
 		repaint();
 	}
@@ -429,6 +427,7 @@ void ModMatrixPanel::sanitizeMappings() {
     }
 
     mappings.swapWith(filteredMappings);
+    publishRoutes();
 }
 
 void ModMatrixPanel::addInput(int id, bool update) {
@@ -881,6 +880,7 @@ void ModMatrixPanel::layerAddedOrRemoved(bool added, int type, int index) {
 			}
 		}
 
+        publishRoutes();
 		modMatrix.getListbox().updateContent();
 	}
 }
@@ -1162,6 +1162,7 @@ void ModMatrixPanel::mappingChanged(int mappingIndex, int inputId, int outputId,
 		ScopedLock sl(mappingLock);
 
 		mappings.remove(mappingIndex);
+        publishRoutes();
 		return;
 	}
 
@@ -1199,39 +1200,62 @@ void ModMatrixPanel::mappingChanged(int mappingIndex, int inputId, int outputId,
 		modMatrix.getListbox().updateContent();
 		getObj(MorphPanel).setRedBlueStrings(getDimString(RedDim), getDimString(BlueDim));
 	}
+    publishRoutes();
 }
 
-void ModMatrixPanel::route(float value, int inputId, int voiceIndex) {
-    ScopedLock sl(mappingLock);
-    Array<int> toRemove;
-
-    for (int i = 0; i < mappings.size(); ++i) {
-        Mapping& m = mappings.getReference(i);
-
-        if (!isValidMapping(m)) {
-            String message = "Warning: pruning invalid mod mapping during route in="
-                + String(m.in) + " out=" + String(m.out) + " dim=" + String(m.dim);
-            showImportant(message);
-            DBG("ModMatrixPanel::route " + message);
-            toRemove.add(i);
-            continue;
-        }
-
-        if (m.in == inputId) {
-            audio->modulationChanged(value, voiceIndex, m.out, m.dim);
-
-            if (m.dim == BlueDim) {
-	            morphPanel->blueDimUpdated(value);
-            }
-
-			if(m.dim == RedDim) {
-				morphPanel->redDimUpdated(value);
-			}
+void ModMatrixPanel::publishRoutes() {
+    decltype(routes) next;
+    for (const auto& mapping : mappings) {
+        if (isPositiveAndBelow(mapping.in, (int) next.size()) && mapping.dim != NullDim
+                && isValidMapping(mapping)) {
+            next[(size_t) mapping.in].push_back({ toLayerIndex(mapping.out), mapping.dim });
         }
     }
 
-    for (int i = toRemove.size() - 1; i >= 0; --i) {
-        mappings.remove(toRemove[i]);
+    // The synth already serializes render blocks. Release old storage after the swap.
+    const ScopedLock lock(audio->getLock());
+    routes.swap(next);
+    audio->setPendingModRoute();
+    replayUtilities = true;
+}
+
+void ModMatrixPanel::route(float value, int inputId, int voiceIndex) {
+    if (!isPositiveAndBelow(inputId, (int) routes.size())) {
+        return;
+    }
+    if (inputId >= Utility) {
+        utilityLevels[(size_t) (inputId - Utility)] = value;
+    }
+    for (const auto& target : routes[(size_t) inputId]) {
+        audio->modulationChanged(value, voiceIndex, target.layer, target.dim);
+        if (target.dim == BlueDim) {
+            blueIndicator.store(value);
+        } else if (target.dim == RedDim) {
+            redIndicator.store(value);
+        }
+    }
+}
+
+void ModMatrixPanel::replayAssignedUtilities() {
+    if (!replayUtilities) {
+        return;
+    }
+    replayUtilities = false;
+    for (int i = 0; i < 20; ++i) {
+        if (!routes[(size_t) (Utility + i)].empty()) {
+            route(utilityLevels[(size_t) i], Utility + i);
+        }
+    }
+}
+
+void ModMatrixPanel::timerCallback() {
+    const float red = redIndicator.exchange(-1.f);
+    const float blue = blueIndicator.exchange(-1.f);
+    if (red >= 0.f) {
+        morphPanel->redDimUpdated(red);
+    }
+    if (blue >= 0.f) {
+        morphPanel->blueDimUpdated(blue);
     }
 }
 
@@ -1259,6 +1283,7 @@ void ModMatrixPanel::initializeDefaults() {
 	addInput(KeyScale, 	 false);
 	addInput(ModWheel, 	 false);
 	addInput(Aftertouch, false);
+    publishRoutes();
 
 	getObj(MorphPanel).setRedBlueStrings(getDimString(RedDim), getDimString(BlueDim));
 
@@ -1309,6 +1334,7 @@ bool ModMatrixPanel::shouldTriggerLocalUpdate(Slider* slider) {
     return false;
 }
 bool ModMatrixPanel::updateDsp(int knobIndex, double knobValue, bool doFurtherUpdate) {
+    const ScopedLock lock(audio->getLock());
     route(knobValue, Utility + knobIndex);
     return true;
 }

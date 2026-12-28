@@ -37,6 +37,16 @@ surrounding callbacks also ran long. A separate candidate-only replay of
 with 37 deadline misses. The extreme outlier remains unexplained. Check
 live scheduling and thread time before drawing a polyphony conclusion.
 
+### Organ 2 and Icycle sensitivity to offline block size
+
+Changing only the offline request block size in the Organ 2 and Icycle
+frame-32 tests also exposed existing partition sensitivity under
+`LegacyInternal44100` at 48 kHz. With either renderer, Organ 2 lane 2
+starts at 10,412 with 256 or 193 samples per block and 10,411 with 512.
+Icycle keeps the same frontier but its first left sample changes at 193
+versus 512 (0.257 vs 0.263 with the previous renderer, 0.119 vs 0.113
+with Harmonic). This is separate from the prepared oscillator matrix.
+
 ### Small cross-process graph replay differences
 
 Seed 42, 48 kHz, 256 frames and up to eight notes produced differences up to
@@ -492,3 +502,33 @@ order and varied only which bank handled transforms. For Saxophone 3
 (16/64/256), Bright Lead and Acoustic 2 (16), every shared render matched
 a complete private render byte for byte across 20 pairs per case. This
 points to allocation layout as a factor. The exact cause remains open.
+
+### Strata playback of PWM Lead with Cycle 1
+
+The user reported clicks and modulation that did not follow the Cycle 2
+preview. Reproduce in Strata at 140 BPM with the 173 notes and eight CC1
+points embedded in `cycle-v2/content/presets/pwm-lead.cyclegraph` at
+0d400d74. Use separate 64-beat MIDI and modulation clips on channel 1,
+Cycle 1 VST3's factory `PwmLead` at −12 dB track gain, and start at beat 0.
+The original project used the pre-d095855c plugin (2,082 parameters).
+
+- Clicks remain open. At 48 kHz and 512 frames the offline render peaked at
+  0.654 without clipping. Single-sample jumps of 0.144, 0.157 and 0.191
+  occurred at 1.503083, 24.003083 and 25.503083 seconds, each about 3 ms
+  after a simultaneous note-off and note-on. A 0.162 jump at 24.109250
+  followed note 36 starting without a simultaneous release. These are
+  inspection points. The source of the transients is unconfirmed.
+- The reported modulation mismatch needs a live check. In offline renders
+  of the first eight beats, holding CC1 at 0 versus 127 changed stereo RMS
+  from 0.0572 to 0.1420. Repeating CC1 at 0 reproduced the samples exactly.
+  A separate CC1 ramp from 0 at beat 2 to 127 at beat 4 first diverged
+  from the flat 0 render at 0.873 s (ramp starts at 0.857 s). MIDI CC1
+  reaches the offline instrument. This check does not establish live
+  control feedback or a match to the Cycle 2 patch.
+
+For comparison, loading the actual graph into the d095855c Cycle 2 VST3
+at −1 dB track gain gave jumps below 0.037 in the same four 1 ms windows.
+The CC1 sweep reproduced the preview's rise and fall in high frequencies.
+Two offline passes differed (stereo RMS difference 0.020). Holding CC1 at
+123 instead increased the difference to 0.122. The source of the smaller
+pass-to-pass variation is unknown.

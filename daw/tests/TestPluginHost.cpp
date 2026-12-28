@@ -61,6 +61,23 @@ struct Host {
         call(object({ { "type", "batch" }, { "commands", commands } }));
     }
 
+    var cycleControl(const String& track, const String& name) {
+        const auto list = call(object({ { "type", "listParameters" }, { "trackId", track } }));
+        REQUIRE(list.size() == 2112);
+        for (const auto& item : *list.getArray()) {
+            if (item["name"].toString() == name) {
+                return item;
+            }
+        }
+        FAIL("Missing Cycle control " << name);
+    }
+
+    void setControl(const String& track, const String& name, float value) {
+        const auto parameter = cycleControl(track, name);
+        call(object({ { "type", "setParameter" }, { "trackId", track },
+                { "index", parameter["index"] }, { "value", value } }));
+    }
+
     int select(const String& track, const String& name) {
         const auto programs = call(object({ { "type", "listPrograms" }, { "trackId", track } }));
         CAPTURE(name.toStdString());
@@ -130,6 +147,7 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
     const auto original = host.wait(inspect);
     REQUIRE((bool) original["modified"]);
     const bool cycle = plugin.getFileName() == "Cycle.vst3";
+    const bool cycleV2 = plugin.getFileName() == "CycleV2.vst3";
     int bass = -1;
     int lead = -1;
     if (cycle) {
@@ -141,6 +159,20 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
         host.call(object({ { "type", "closePluginEditor" }, { "trackId", "lead" } }));
         bass = host.select("bass", "SimpleBass");
         lead = host.select("lead", "Plucked");
+        host.setControl("lead", "Modulation Utility 01", 0.25f);
+        host.setControl("bass", "Modulation Utility 01", 0.75f);
+        host.setControl("lead", "Delay Wet", 0.375f);
+        host.setControl("lead", "Unison Detune", 0.625f);
+        host.setControl("lead", "Morph Blue (Mod Wheel)", 0.125f);
+    }
+    if (cycleV2) {
+        host.call(object({ { "type", "openPluginEditor" }, { "trackId", "lead" } }));
+        host.setControl("lead", "Unison Detune", 0.75f);
+        host.setControl("bass", "Unison Detune", 0.125f);
+        host.setControl("lead", "Morph Blue (Mod Wheel)", 0.5f);
+        host.setControl("lead", "Delay Feedback", 0.25f);
+        host.setControl("lead", "Modulation Utility 20", 0.375f);
+        host.call(object({ { "type", "closePluginEditor" }, { "trackId", "lead" } }));
     }
     const auto file = folder.getChildFile("test.amr");
     host.call(object({ { "type", "selectClip" }, { "clipId", "lead-line" } }));
@@ -163,6 +195,22 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
     if (cycle) {
         REQUIRE(host.program("bass") == bass);
         REQUIRE(host.program("lead") == lead);
+        REQUIRE((float) host.cycleControl("lead", "Modulation Utility 01")["value"] == 0.25f);
+        REQUIRE((float) host.cycleControl("bass", "Modulation Utility 01")["value"] == 0.75f);
+        REQUIRE((float) host.cycleControl("lead", "Delay Wet")["value"] == 0.375f);
+        REQUIRE((float) host.cycleControl("lead", "Unison Detune")["value"] == 0.625f);
+        REQUIRE((float) host.cycleControl("lead", "Morph Blue (Mod Wheel)")["value"] == 0.125f);
+    }
+    if (cycleV2) {
+        REQUIRE((float) host.cycleControl("lead", "Unison Detune")["value"] == 0.75f);
+        REQUIRE((float) host.cycleControl("bass", "Unison Detune")["value"] == 0.125f);
+        REQUIRE((float) host.cycleControl("lead", "Morph Blue (Mod Wheel)")["value"] == 0.5f);
+        REQUIRE((float) host.cycleControl("lead", "Delay Feedback")["value"] == 0.25f);
+        REQUIRE((float) host.cycleControl("lead", "Modulation Utility 20")["value"] == 0.375f);
+        host.setControl("bass", "Output Level", 0.25f);
+        host.setControl("lead", "Output Level", 0.25f);
+        const auto quieter = host.render(folder.getChildFile("quiet.wav"), 48000, 512);
+        REQUIRE((double) quieter["rms"] < 0.4 * (double) first["rms"]);
     }
     const auto second = host.render(folder.getChildFile("second.wav"), 44100, 128);
     if (cycle) {

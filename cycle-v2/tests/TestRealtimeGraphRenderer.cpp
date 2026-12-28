@@ -1835,3 +1835,39 @@ TEST_CASE("Movie voice telemetry preserves legato identity and bounds stolen pol
     renderer.resetVoices(false);
     CHECK(renderer.voicePlaybackFrame(0.).count == 0);
 }
+
+TEST_CASE("A host mod wheel sets the block baseline and later MIDI takes over at its offset",
+        "[cycle-v2][host-automation][modulation]") {
+    GraphNodeFactory factory;
+    NodeGraph graph;
+    graph.addNode(factory.createNode(NodeKind::ModulationSource, "mod", {}));
+    graph.addNode(factory.createNode(NodeKind::GlobalOutput, "out", {}));
+    graph.addEdge({ "mod", "value", "out", "time", PortDomain::ControlSignal, ConnectionKind::Signal });
+    auto compiled = GraphCompiler().compile(graph);
+    REQUIRE(compiled.succeeded());
+
+    AudioExecutionSpec spec;
+    spec.maximumFrameCount = 128;
+    spec.sampleRate = 48000.;
+    auto prepared = RealtimeGraphRenderer::prepareGraph(std::move(compiled.plan), 7, spec);
+    RealtimeGraphRenderer renderer;
+    RealtimeMidiEventQueue queue;
+    renderer.setPreparedGraph(prepared.get());
+    AudioBuffer<float> output(2, 128);
+    float* channels[] { output.getWritePointer(0), output.getWritePointer(1) };
+    REQUIRE(queue.enqueue(MidiMessage::noteOn(2, 60, (uint8) 127), MidiEventSource::Hardware, 1.));
+    renderer.setModWheel(0.25f);
+    renderer.process(queue, channels, 2, 128, spec.sampleRate, 1.);
+    const float low = output.getSample(0, 127);
+    REQUIRE(low > 0.f);
+    renderer.setModWheel(0.75f);
+    REQUIRE(queue.enqueue(MidiMessage::controllerEvent(2, 1, 0), MidiEventSource::Hardware,
+            1. + 192. / spec.sampleRate));
+    renderer.process(queue, channels, 2, 128, spec.sampleRate, 1. + 128. / spec.sampleRate);
+    REQUIRE(output.getSample(0, 60) > 2.f * low);
+    REQUIRE(output.getSample(0, 127) == Catch::Approx(0.f).margin(1.e-6f));
+    renderer.process(queue, channels, 2, 128, spec.sampleRate, 1. + 256. / spec.sampleRate);
+    REQUIRE(output.getSample(0, 127) == Catch::Approx(0.f).margin(1.e-6f));
+    REQUIRE(renderer.diagnostics(queue).activeVoiceCount == 1);
+    REQUIRE(renderer.diagnostics(queue).graphRevision == 7);
+}

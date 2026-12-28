@@ -207,6 +207,7 @@ void Session::publish() {
 var Session::apply(const var& command) {
     Prepared buffers;
     ProjectChanges scope(root);
+    var response;
     const auto op = action(command);
     if (op == "undo" || op == "redo") {
         const bool undo = op == "undo";
@@ -247,6 +248,10 @@ var Session::apply(const var& command) {
         }
         if (changes.topology) {
             history.setCurrentTransactionName("Routing");
+            // The undo transaction still owns these tracks, but capture(root) cannot reach them.
+            for (auto track : scope.removedTracks) {
+                live->captureTrack(track);
+            }
             live->capture(root);
             reload(std::move(buffers));
         } else {
@@ -255,11 +260,13 @@ var Session::apply(const var& command) {
         if (!(bool) command["keepSelection"] && changes.id.isNotEmpty() && locate(root, changes.id).hasType("clip")) {
             selected = changes.id;
         }
-        publish();
-        return object({ { "id", changes.id }, { "loading", busy() } });
+        response = object({ { "id", changes.id }, { "loading", busy() } });
+    }
+    if (!scope.removedTracks.empty() && selected.isNotEmpty() && !locate(root, selected).hasType("clip")) {
+        selected.clear();
     }
     publish();
-    return {};
+    return response;
 }
 
 var Session::files(const var& command) {

@@ -224,6 +224,7 @@ bool FileManager::openCurrentPreset(InputStream* state) {
   #if PLUGIN_MODE
     if (loaded) {
         const auto path = getObj(DocumentLibrary).syncProgram(document.getDetails());
+        getObj(PluginProcessor).documentHasLoaded();
         if (state) {
             currentPresetName = path;
         }
@@ -308,7 +309,6 @@ void FileManager::doPostPresetLoad() {
 
   #if PLUGIN_MODE
     getObj(PluginProcessor).suspendProcessing(false);
-    getObj(PluginProcessor).documentHasLoaded();
     getObj(PluginProcessor).updateLatency();
   #endif
 

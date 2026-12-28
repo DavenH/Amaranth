@@ -552,9 +552,9 @@ void SynthFilterVoice::calcPhaseDomain(Buffer<float> fftRamp,
     }
 }
 
-void SynthFilterVoice::updateValue(int outputId, int dim, float value) {
-    CycleBasedVoice::updateValue(outputId, dim, value);
-    MeshLibrary::GroupLayerPair pair = getObj(ModMatrixPanel).toLayerIndex(outputId);
+void SynthFilterVoice::updateValue(const MeshLibrary::GroupLayerPair& layer, int dim, float value) {
+    CycleBasedVoice::updateValue(layer, dim, value);
+    const auto& pair = layer;
 
     if (pair.isNotNull()) {
         MeshLibrary::Properties* props = parent->meshLib->getProps(pair.groupId, pair.layerIdx);

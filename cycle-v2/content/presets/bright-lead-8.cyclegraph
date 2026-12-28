@@ -66,7 +66,15 @@
             "kind": "unison",
             "definitionVersion": 1,
             "position": { "x": 81.28152, "y": 501.5 },
-            "parameters": { "enabled": true, "mode": "group", "order": 10, "width": 16.4, "panSpread": 1.0, "phase": 0.952000022, "jitter": 0.676 },
+            "parameters": {
+                "enabled": true,
+                "mode": "group",
+                "order": 10,
+                "width": 16.399999999999999,
+                "panSpread": 1.0,
+                "phase": 0.952000022,
+                "jitter": 0.676
+            },
             "model": {
                 "schema": "unisonVoices",
                 "version": 1,
@@ -475,13 +483,13 @@
                                 { "time": 1.0, "phase": 0.7514207, "amp": 0.28576565, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 21 },
                                 { "time": 1.0, "phase": 0.7497595, "amp": 0.6847293, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 22 },
                                 { "time": 1.0, "phase": 0.7514207, "amp": 0.28576565, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 23 },
-                                { "time": 0.0, "phase": 4.2356078e-8, "amp": 0.42547423, "key": 0.0, "mod": 0.0, "weight": 0.701556, "id": 24 },
+                                { "time": 0.0, "phase": 4.2356078e-08, "amp": 0.42547423, "key": 0.0, "mod": 0.0, "weight": 0.701556, "id": 24 },
                                 { "time": 0.0, "phase": 0.0, "amp": 0.9918699, "key": 0.0, "mod": 1.0, "weight": 0.701556, "id": 25 },
-                                { "time": 0.0, "phase": 4.2356078e-8, "amp": 0.42547423, "key": 1.0, "mod": 0.0, "weight": 0.701556, "id": 26 },
+                                { "time": 0.0, "phase": 4.2356078e-08, "amp": 0.42547423, "key": 1.0, "mod": 0.0, "weight": 0.701556, "id": 26 },
                                 { "time": 0.0, "phase": 0.0, "amp": 0.9918699, "key": 1.0, "mod": 1.0, "weight": 0.701556, "id": 27 },
-                                { "time": 1.0, "phase": 4.2356078e-8, "amp": 0.42547423, "key": 0.0, "mod": 0.0, "weight": 0.701556, "id": 28 },
+                                { "time": 1.0, "phase": 4.2356078e-08, "amp": 0.42547423, "key": 0.0, "mod": 0.0, "weight": 0.701556, "id": 28 },
                                 { "time": 1.0, "phase": 0.0, "amp": 0.9918699, "key": 0.0, "mod": 1.0, "weight": 0.701556, "id": 29 },
-                                { "time": 1.0, "phase": 4.2356078e-8, "amp": 0.42547423, "key": 1.0, "mod": 0.0, "weight": 0.701556, "id": 30 },
+                                { "time": 1.0, "phase": 4.2356078e-08, "amp": 0.42547423, "key": 1.0, "mod": 0.0, "weight": 0.701556, "id": 30 },
                                 { "time": 1.0, "phase": 0.0, "amp": 0.9918699, "key": 1.0, "mod": 1.0, "weight": 0.701556, "id": 31 },
                                 { "time": 0.0, "phase": 0.87404364, "amp": 0.63130766, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 32 },
                                 { "time": 0.0, "phase": 0.87656826, "amp": 0.17534909, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 33 },
@@ -726,7 +734,7 @@
             "kind": "gain",
             "definitionVersion": 1,
             "position": { "x": 1231.59998, "y": 1571.0 },
-            "parameters": { "gain": 0.502941 }
+            "parameters": { "gain": 0.369608 }
         },
         {
             "id": "globalInput",

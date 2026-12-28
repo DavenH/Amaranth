@@ -50,6 +50,11 @@ public:
             double sampleRate,
             const CycleDsp::UnisonVoiceLayout& layout);
     void reset();
+    void setVoiceLayout(const CycleDsp::UnisonVoiceLayout& next) {
+        if (layout.order == next.order) {
+            layout = next;
+        }
+    }
     bool process(
             const PreparedOscillatorProcessContext& context,
             OscillatorCycleRenderer& renderer);

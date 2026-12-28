@@ -47,6 +47,7 @@ SynthAudioSource::SynthAudioSource(SingletonRepo* repo) :
     pendingActions.add(&updateCycleCachesAction);
     pendingActions.add(&controlFreqAction);
     pendingActions.add(&unisonVoicesAction);
+    modwRouteAction.setValue(0.f);
     pendingActions.add(&modwRouteAction);
 
     unisonVoicesAction.trigger();
@@ -443,7 +444,8 @@ void SynthAudioSource::doAudioThreadUpdates() {
                 case InitResamplerAction:	initResampler();		break;
 
                 case ModwRouteAction:
-                    getObj(ModMatrixPanel).route(modwRouteAction.getValue(), ModMatrixPanel::MidiController + 1, -1);
+                    getObj(ModMatrixPanel).route(modwRouteAction.getValue(), ModMatrixPanel::ModWheel);
+                    getObj(ModMatrixPanel).replayAssignedUtilities();
                     break;
 
                 case BufferSizeAction: {
@@ -471,16 +473,19 @@ void SynthAudioSource::doAudioThreadUpdates() {
     }
 
     unison->audioThreadUpdate();
+  #if PLUGIN_MODE
+    getObj(PluginProcessor).hostParameters().applyBlock();
+  #endif
 }
 
-void SynthAudioSource::modulationChanged(float value, int voiceIndex, int outputId, int dim) {
+void SynthAudioSource::modulationChanged(float value, int voiceIndex, const MeshLibrary::GroupLayerPair& layer, int dim) {
     if (voiceIndex < 0) {
         for (auto voice : voices) {
-            voice->modulationChanged(value, outputId, dim);
+            voice->modulationChanged(value, layer, dim);
         }
 
-        if (outputId >= ModMatrixPanel::ScratchEnvId) {
-            int layerIndex = (outputId - ModMatrixPanel::ScratchEnvId) / numEnvelopeDims;
+        if (layer.groupId == LayerGroups::GroupScratch) {
+            int layerIndex = layer.layerIdx;
 
             for (auto& scratchRast : globalScratch) {
                 if (scratchRast.layerIndex == layerIndex) {
@@ -500,7 +505,7 @@ void SynthAudioSource::modulationChanged(float value, int voiceIndex, int output
             }
         }
     } else {
-        voices[voiceIndex]->modulationChanged(value, outputId, dim);
+        voices[voiceIndex]->modulationChanged(value, layer, dim);
     }
 }
 

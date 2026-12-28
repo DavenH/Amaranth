@@ -20,6 +20,7 @@ struct DialogColours {
 class DialogLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
     explicit DialogLookAndFeel(const DialogColours& colours);
+    int getAlertWindowButtonHeight() override;
     void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&,
             bool, bool) override;
@@ -40,7 +41,9 @@ public:
     ~StyledAlertWindow() override;
 
 private:
+    void visibilityChanged() override;
     DialogLookAndFeel theme;
+    bool compact;
 };
 
 }
