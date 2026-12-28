@@ -39,3 +39,12 @@ spectral stage events, C++ new/delete and on macOS pthread mutex locks and
 condition waits. Counts exclude idle and setup. These probes cannot establish
 freedom from all allocation or contention. The executable also emits raw CSV
 and planar native float stereo when run directly. Keep the probe out of products.
+
+## Removing lookup allocations
+
+In a diagnostic Acoustic2 run 1,644 of the first 1,700 allocation stacks
+constructed a JUCE string, especially in modulation routing. Keep owned copies
+of registration names in the repository. Lookup accepts JUCE StringRef and
+hashes a non-owning view of the same native characters. Registration remains
+off the audio thread. Expected lookup cost stays constant in service count.
+An intermediate ordered map removed allocations but increased callback time.

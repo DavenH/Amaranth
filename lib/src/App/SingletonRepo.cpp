@@ -38,15 +38,26 @@ SingletonRepo::SingletonRepo() :
 }
 
 SingletonRepo::~SingletonRepo() {
-    if(hashes.contains("Settings")) {
+    if (services.count("Settings") != 0) {
         getObj(Settings).writePropertiesFile();
     }
-    if(hashes.contains("DocumentLibrary")) {
+    if (services.count("DocumentLibrary") != 0) {
         getObj(DocumentLibrary).writeSettingsFile();
     }
     if(hasInstantiated) {
         clearSingletons();
     }
+}
+
+void SingletonRepo::registerService(SingletonAccessor* accessor) {
+    serviceNames.add(accessor->getName());
+    services[serviceNames[serviceNames.size() - 1].getCharPointer().getAddress()] = accessor;
+}
+
+SingletonAccessor* SingletonRepo::lookup(StringRef name) const {
+    const auto found = services.find(name.text.getAddress());
+    jassert(found != services.end());
+    return found == services.end() ? nullptr : found->second;
 }
 
 void SingletonRepo::instantiate() {
@@ -110,7 +121,7 @@ void SingletonRepo::init() {
 void SingletonRepo::add(SingletonAccessor* accessor, int order) {
     accessor->setInitOrder(order);
     objects.add(accessor);
-    hashes.set(accessor->getName(), accessor);
+    registerService(accessor);
 
     if(auto* savable = dynamic_cast<Savable*>(accessor)) {
         // DBG("SingletonRepo::add saveSource " + accessor->getName());
@@ -125,7 +136,7 @@ void SingletonRepo::add(SingletonAccessor* accessor, int order) {
 
 void SingletonRepo::addExternal(SingletonAccessor* accessor, int order) {
     accessor->setInitOrder(order);
-    hashes.set(accessor->getName(), accessor);
+    registerService(accessor);
 
     if(auto* savable = dynamic_cast<Savable*>(accessor)) {
         // DBG("SingletonRepo::addExternal saveSource " + accessor->getName());
@@ -189,7 +200,7 @@ void SingletonRepo::setGuideCurveProvider(GuideCurveProvider* guideCurveProvider
 }
 
 template<>
-PluginProcessor& SingletonRepo::get<PluginProcessor>(const String& name) {
+PluginProcessor& SingletonRepo::get<PluginProcessor>(StringRef name) {
     ignoreUnused(name);
     jassert(plugin != nullptr);
 
@@ -197,7 +208,7 @@ PluginProcessor& SingletonRepo::get<PluginProcessor>(const String& name) {
 }
 
 template<>
-const PluginProcessor& SingletonRepo::get<PluginProcessor>(const String& name) const {
+const PluginProcessor& SingletonRepo::get<PluginProcessor>(StringRef name) const {
     ignoreUnused(name);
     jassert(plugin != nullptr);
 

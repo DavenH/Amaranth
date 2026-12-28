@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string_view>
+#include <unordered_map>
+
 #include "JuceHeader.h"
 #include "../Obj/Ref.h"
 
@@ -49,19 +52,15 @@ public:
     /* ----------------------------------------------------------------------------- */
 
     template<class T>
-    T& get(const String& name)
+    T& get(StringRef name)
     {
-        jassert(hashes.contains(name));
-
-        return *dynamic_cast<T*>(hashes[name]);
+        return *dynamic_cast<T*>(lookup(name));
     }
 
     template<class T>
-    const T& get(const String& name) const
+    const T& get(StringRef name) const
     {
-        jassert(hashes.contains(name));
-
-        return *dynamic_cast<T*>(hashes[name]);
+        return *dynamic_cast<T*>(lookup(name));
     }
 
     CriticalSection& getInitLock() { return initLock; }
@@ -88,14 +87,21 @@ protected:
     Array<Savable*> saveSources;
     Array<Panel*> panels;
 
-    HashMap<String, SingletonAccessor*> hashes;
+    // Keep registration names alive even when external clients change their name.
+    using ServiceName = std::basic_string_view<String::CharPointerType::CharType>;
+    StringArray serviceNames;
+    std::unordered_map<ServiceName, SingletonAccessor*> services;
     OwnedArray<SingletonAccessor> objects;
 
     CriticalSection initLock;
+
+private:
+    void registerService(SingletonAccessor* accessor);
+    SingletonAccessor* lookup(StringRef name) const;
 };
 
 template<>
-PluginProcessor& SingletonRepo::get<PluginProcessor>(const String& name);
+PluginProcessor& SingletonRepo::get<PluginProcessor>(StringRef name);
 
 template<>
-const PluginProcessor& SingletonRepo::get<PluginProcessor>(const String& name) const;
+const PluginProcessor& SingletonRepo::get<PluginProcessor>(StringRef name) const;
