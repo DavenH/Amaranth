@@ -214,8 +214,11 @@ python3 scripts/check_effects.py --chain
 
 The checker loads `build/plugin-debug/effects/VST3/` bundles with an
 isolated catalog, opens editors sequentially
-and tests impulses, tones and parameter recall. Omit `--chain` to skip
-the Cycle instrument, project reload and dual-rate offline renders.
+and tests impulses, tones and parameter recall. Use `--chain` for a batched
+six-insert SimpleBass project or `--incremental` to add the original five
+inserts one at a time after loading OohAah. Both checks reopen the project,
+require audible output at 44.1 and 48 kHz and verify bypassed audio. Omit
+both flags to skip Cycle.
 
 ## Measuring processing and paint time
 

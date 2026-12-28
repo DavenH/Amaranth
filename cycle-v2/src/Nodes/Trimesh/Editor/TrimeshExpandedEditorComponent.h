@@ -21,9 +21,8 @@ public:
     virtual void repaintTrimeshEditorOpenGL() = 0;
     virtual void setTrimeshEnabled(bool enabled) = 0;
     virtual bool setTrimeshDimensionCount(int) { return false; }
-    virtual bool setTrimeshSignalTypeValue(const juce::String& signalType) = 0;
-    virtual bool setTrimeshPolarityValue(const juce::String& polarity) = 0;
-    virtual bool setTrimeshPhaseModeValue(const juce::String& phaseMode) = 0;
+    virtual bool setTrimeshSignalChoice(
+            const juce::String& id, const juce::String& label, const juce::String& value) = 0;
     virtual void setTrimeshPrimaryAxisValue(const juce::String& axis) = 0;
     virtual void toggleTrimeshLinkAxisValue(const juce::String& axis) = 0;
     virtual bool beginTrimeshMorphEdit(const juce::String& id, float value) = 0;
@@ -64,6 +63,8 @@ public:
     const juce::String& signalTypeValue() const { return signalTypeSelector.selectedValue(); }
     bool polarityVisible() const { return polaritySelector.isVisible(); }
     const juce::String& polarityValue() const { return polaritySelector.selectedValue(); }
+    bool magnitudeModeVisible() const { return magnitudeModeSelector.isVisible(); }
+    const juce::String& magnitudeModeValue() const { return magnitudeModeSelector.selectedValue(); }
     bool phaseModeVisible() const { return phaseModeSelector.isVisible(); }
     const juce::String& phaseModeValue() const { return phaseModeSelector.selectedValue(); }
 
@@ -87,11 +88,6 @@ private:
     void updatePanelHosts();
     void updateControlsHost();
     void updateSignalControls();
-    juce::Rectangle<int> signalTypeLabelBounds() const;
-    juce::Rectangle<int> signalTypeSelectorBounds() const;
-    juce::Rectangle<int> polarityLabelBounds() const;
-    juce::Rectangle<int> polaritySelectorBounds() const;
-    juce::Rectangle<int> phaseModeSelectorBounds() const;
     void setLocalOutputScale(const juce::String& id, float value);
     void setLocalMorphPairValues(juce::Point<float> values);
     void cancelMorphControlEdit();
@@ -137,7 +133,8 @@ private:
     PropertySegmentedSelector signalTypeSelector;
     juce::Label polarityLabel;
     PropertySegmentedSelector polaritySelector;
-    juce::Label phaseModeLabel;
+    juce::Label modeLabel;
+    PropertySegmentedSelector magnitudeModeSelector;
     PropertySegmentedSelector phaseModeSelector;
     Node node;
     std::array<juce::String, 2> activeMorphPairIds;

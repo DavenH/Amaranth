@@ -5,6 +5,7 @@
 #include "NodeGraphTestAccess.h"
 #include "../bench/RealtimeDiagnostics.h"
 
+#include "TrimeshAuthoringTestSupport.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphEditor.h"
 #include "Graph/GraphNodeStateEditor.h"
@@ -190,11 +191,11 @@ void setNodeParameter(Node& node, const String& id, const String& value) {
     found->value = value;
 }
 
-std::vector<float> renderImageThroughOutputGain(float gainUnitValue) {
+std::vector<float> renderWaveThroughOutputGain(float gainUnitValue) {
     GraphNodeFactory factory;
     NodeGraph graph;
     graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
-    graph.addNode(factory.createNode(NodeKind::WaveSource, "wave", {}));
+    graph.addNode(TestSupport::populatedTrimesh("wave"));
     Node output = factory.createNode(NodeKind::Gain, "gain", {});
     setNodeParameter(output, "gain", String(gainUnitValue));
     graph.addNode(std::move(output));
@@ -253,8 +254,8 @@ var sawtoothMeshTopology() {
 
 TEST_CASE("Compiled Output gain changes the graph audio payload",
         "[cycle-v2][runtime][output][gain][graph]") {
-    const auto unity = renderImageThroughOutputGain(0.5f);
-    const auto raised = renderImageThroughOutputGain(0.75f);
+    const auto unity = renderWaveThroughOutputGain(0.5f);
+    const auto raised = renderWaveThroughOutputGain(0.75f);
     const float expectedScale = CycleDsp::outputGain(0.75f);
 
     REQUIRE(unity.size() == raised.size());
@@ -305,7 +306,7 @@ TEST_CASE("Graph executor audibly renders and folds a chained Wave Unison region
     setNodeParameter(unison, "width", "12");
     setNodeParameter(unison, "panSpread", "1");
     graph.addNode(std::move(unison));
-    graph.addNode(factory.createNode(NodeKind::WaveSource, "wave", {}));
+    graph.addNode(TestSupport::populatedTrimesh("wave"));
     graph.addNode(factory.createNode(NodeKind::GlobalOutput, "output", {}));
     REQUIRE(GraphEditor().connect(
             graph,
@@ -453,7 +454,7 @@ TEST_CASE("Time Pan remains inside the chained oscillator region",
     GraphNodeFactory factory;
     NodeGraph graph;
     graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
-    graph.addNode(factory.createNode(NodeKind::WaveSource, "wave", {}));
+    graph.addNode(TestSupport::populatedTrimesh("wave"));
     Node pan = factory.createNode(NodeKind::SpectralLayer, "pan", {});
     setNodeParameter(pan, "pan", "1");
     graph.addNode(std::move(pan));
@@ -615,10 +616,7 @@ TEST_CASE("Graph executor reconstructs a shared spectral Unison frame from a pop
     setNodeParameter(unison, "panSpread", "1");
     setNodeParameter(unison, "phase", "0.25");
     graph.addNode(std::move(unison));
-    graph.addNode(factory.createNode(NodeKind::TrilinearMesh, "wave", {}));
-    const auto waveform = TrimeshMeshFactory::createDefaultMesh();
-    graph.replaceNodeModel("wave", TrimeshNodeModelState::copyOf(*waveform, 2));
-    waveform->destroy();
+    graph.addNode(TestSupport::populatedTrimesh("wave"));
     graph.addNode(factory.createNode(NodeKind::Fft, "fft", {}));
     graph.addNode(factory.createNode(NodeKind::Ifft, "ifft", {}));
     graph.addNode(factory.createNode(NodeKind::GlobalOutput, "output", {}));
@@ -1969,7 +1967,6 @@ TEST_CASE("Scratch Envelope drives every attached Trimesh from one prepared traj
     AudioVoiceContext voice;
     voice.events.push_back({ NoteLifecycleType::NoteOn, 0, 0 });
     AudioProcessTiming timing;
-    timing.sampleRate = 64.0;
     GraphAudioExecutor executor;
     const auto result = executor.process(
             graph,
@@ -2095,6 +2092,9 @@ TEST_CASE("Voice Context scratch matches direct attachments across spectral bran
         "[cycle-v2][runtime][envelope][scratch][trimesh][oscillator-region]") {
     constexpr size_t frameCount = 64;
     NodeGraph directGraph = NodeGraph::createDemoGraph();
+    for (const String& id : { "waveMesh", "magMesh", "phaseMesh" }) {
+        TestSupport::populateDemoTrimesh(directGraph, id);
+    }
     directGraph.addEdge({
             "scratchEnv",
             "env",
@@ -2134,7 +2134,6 @@ TEST_CASE("Voice Context scratch matches direct attachments across spectral bran
     AudioVoiceContext voice;
     voice.events.push_back({ NoteLifecycleType::NoteOn, 0, 0 });
     AudioProcessTiming timing;
-    timing.sampleRate = 64.0;
     const auto directAudio = GraphAudioExecutor().process(
             directGraph, directPlan.plan, frameCount, timing, voice);
     const auto inheritedAudio = GraphAudioExecutor().process(
@@ -2163,6 +2162,7 @@ TEST_CASE("Voice Context scratch matches direct attachments across spectral bran
             inheritedAudio,
             inheritedGraph.getSignalProbes(),
             frameCount);
+    REQUIRE(directPreviews.probes.size() == 2);
     REQUIRE(inheritedPreviews.probes.size() == directPreviews.probes.size());
     for (size_t index = 0; index < directPreviews.probes.size(); ++index) {
         REQUIRE(inheritedPreviews.probes[index].values

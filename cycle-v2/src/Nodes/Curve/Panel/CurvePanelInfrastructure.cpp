@@ -221,6 +221,9 @@ CurvePanelHost::CurvePanelHost(
 }
 
 CurvePanelHost::~CurvePanelHost() {
+    if (componentInitialised) {
+        panel.setHostCallbacks({});
+    }
     releaseSharedGlResources();
 }
 
@@ -478,6 +481,8 @@ void CurvePanelHost::initialiseComponent() {
             panel, expandedSnapshot, delegate);
     panel.setInteractorMouseListenerEnabled(false);
     delegate.initialiseCurvePanel(hostComponent.get());
+    // Input and overlay requests can arrive before the first GL render.
+    panel.setHostCallbacks(callbacks());
     componentInitialised = true;
     delegate.prepareCurvePanel();
 }

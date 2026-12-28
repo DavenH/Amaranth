@@ -35,7 +35,7 @@ TEST_CASE("Spectral frame combiner preserves stereo inputs and disabled operands
     REQUIRE(outputRight == Bins { 0.f, 0.2f, 0.f, 0.6f, 0.8f });
 
     SpectralMagnitudeTransfer disabled;
-    disabled.mode = SpectralMagnitudeTransferMode::MultiplyUnipolar;
+    disabled.mode = SpectralMagnitudeTransferMode::Filter;
     disabled.enabled = false;
     combiner.combine(
             BinarySignalOperation::Multiply,
@@ -63,10 +63,11 @@ TEST_CASE("Shared magnitude shaping matches independent channel transfers and ca
     Bins left {}, right {}, scratchLeft {}, scratchRight {};
     const auto output = stereo(left, right);
 
-    for (auto mode : { Mode::AddUnipolar, Mode::AddBipolar, Mode::MultiplyUnipolar, Mode::MultiplyBipolar }) {
-        SpectralMagnitudeTransfer a { mode, 0.25f, 1.f, 0.2f };
-        SpectralMagnitudeTransfer b { mode, 0.5f, 0.4f, 1.f };
-        const auto operation = a.isAdditive() ? BinarySignalOperation::Add : BinarySignalOperation::Multiply;
+    for (const auto& [mode, bipolar] : { std::pair { Mode::Spectrum, false }, { Mode::Spectrum, true },
+                                        { Mode::Filter, false }, { Mode::Filter, true } }) {
+        SpectralMagnitudeTransfer a { mode, 0.25f, 1.f, 0.2f, true, bipolar };
+        SpectralMagnitudeTransfer b { mode, 0.5f, 0.4f, 1.f, true, bipolar };
+        const auto operation = a.isSpectrum() ? BinarySignalOperation::Add : BinarySignalOperation::Multiply;
         for (int occurrence : { 0, 1 }) {
             CycleDsp::SpectralStageCaptureRecorder recorder;
             REQUIRE(recorder.prepare(valueCount, 0, occurrence));
@@ -87,7 +88,7 @@ TEST_CASE("Shared magnitude shaping matches independent channel transfers and ca
                 const auto* captured = recorder.record(CycleDsp::SpectralStage::MagnitudeOperand, channel);
                 REQUIRE(captured != nullptr);
                 for (int i = 0; i < valueCount; ++i) {
-                    const float expected = a.isAdditive() ? first[i] + second[i] : first[i] * second[i];
+                    const float expected = a.isSpectrum() ? first[i] + second[i] : first[i] * second[i];
                     REQUIRE(output[channel][i] == jmax(0.f, expected));
                     if (i > 0) {
                         REQUIRE(captured->primary[i - 1] == (occurrence == 0 ? first[i] : second[i]));

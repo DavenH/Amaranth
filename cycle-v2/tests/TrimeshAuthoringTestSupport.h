@@ -5,11 +5,30 @@
 #include <Curve/Mesh/MorphDimensions.h>
 
 #include "Graph/GraphNodeFactory.h"
+#include "Graph/GraphNodeStateEditor.h"
 #include "Nodes/Curve/Model/CurveNodeModels.h"
 #include "Nodes/Trimesh/Model/TrimeshMeshFactory.h"
 #include "Nodes/Trimesh/Model/TrimeshMeshState.h"
 
 namespace CycleV2::TestSupport {
+
+inline Node populatedTrimesh(const String& id) {
+    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, id, {});
+    node.model = TrimeshNodeModelState::takeOwnership(TrimeshMeshFactory::createDefaultMesh(), 1);
+    for (auto& parameter : node.parameters) {
+        if (parameter.id == "dimensionCount") {
+            parameter.value = "3";
+        }
+    }
+    return node;
+}
+
+inline void populateDemoTrimesh(NodeGraph& graph, const String& id) {
+    REQUIRE(graph.replaceNodeModel(id,
+            TrimeshNodeModelState::takeOwnership(TrimeshMeshFactory::createDefaultMesh(), 1)));
+    REQUIRE(GraphNodeStateEditor().setNodeParameter(
+            graph, id, "dimensionCount", "Dimensions", "3").succeeded());
+}
 
 inline NodeGraph authoredTrimeshGraph(int dimensions = 3, int unrelatedNodes = 0) {
     NodeGraph graph;

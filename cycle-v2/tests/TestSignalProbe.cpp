@@ -6,6 +6,7 @@
 #include "Graph/GraphDocument.h"
 #include "Graph/GraphEditor.h"
 #include "Graph/GraphNodeFactory.h"
+#include "Graph/GraphNodeStateEditor.h"
 #include "Graph/GraphSerializer.h"
 #include "Graph/InteractionComplexityDiagnostics.h"
 #include "Nodes/Trimesh/Model/TrimeshMeshFactory.h"
@@ -380,6 +381,9 @@ TEST_CASE("Comparison morph capture preparation ignores unrelated graph and mesh
         REQUIRE(graph.replaceNodeModel(
                 "mesh", TrimeshNodeModelState::copyOf(*mesh, 2)));
         mesh->destroy();
+
+        REQUIRE(GraphNodeStateEditor().setNodeParameter(
+                graph, "mesh", "dimensionCount", "Dimensions", "3").succeeded());
 
         GraphDocument document(std::move(graph));
         GraphPresentationModel presentation;

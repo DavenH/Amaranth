@@ -1823,10 +1823,9 @@ TEST_CASE("Canvas automation inspection is semantic and side effect free",
     NodeEditorHost host(canvas, commands, editorPresentation, resources, factories);
 
     NodeGraph graph;
-    graph.addNode(GraphNodeFactory().createNode(
-            NodeKind::TrilinearMesh,
-            "mesh",
-            { 240.f, 180.f }));
+    auto targetMesh = TestSupport::populatedTrimesh("mesh");
+    targetMesh.bounds.setPosition(240.f, 180.f);
+    graph.addNode(std::move(targetMesh));
     REQUIRE(GuideGraphEditor().createGuideCurve(graph).succeeded());
     REQUIRE(graph.assignGuideCurve({
             "guide1",
@@ -4092,10 +4091,7 @@ TEST_CASE("Rejected Trimesh vertex collision leaves no undoable edit",
     ScopedJuceInitialiser_GUI juce;
     Component owner;
     NodeGraph graph;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
-    auto mesh = TrimeshMeshFactory::createDefaultMesh("collision-test");
-    node.model = TrimeshNodeModelState::copyOf(*mesh, 2);
-    mesh->destroy();
+    Node node = TestSupport::populatedTrimesh("mesh");
     auto editorState = std::make_unique<DynamicObject>();
     editorState->setProperty("selectedVertexId", 0);
     node.editorState = var(editorState.release());
@@ -4142,10 +4138,9 @@ TEST_CASE("Trimesh guide gain gesture publishes prepared gain and undoes as one 
     CurveTableScope curveTables;
     Component owner;
     NodeGraph graph;
-    graph.addNode(GraphNodeFactory().createNode(
-            NodeKind::TrilinearMesh,
-            "mesh",
-            {}));
+    auto node = TestSupport::populatedTrimesh("mesh");
+    node.editorState = JSON::parse(R"({"selectedVertexId":0})");
+    graph.addNode(std::move(node));
     addUnrelatedInteractionState(graph);
     const auto guide = GuideGraphEditor().createGuideCurve(graph);
     REQUIRE(guide.succeeded());
@@ -4222,9 +4217,11 @@ TEST_CASE("Trimesh guide gain gesture publishes prepared gain and undoes as one 
     commands.endTrimeshVertexParameterEdit();
     REQUIRE(InteractionComplexityDiagnostics::counts().meshCopies == 0);
     REQUIRE(presentation.immediateRefreshes == 0);
-    REQUIRE(presentation.gestureCommits == 2);
+    REQUIRE(presentation.gestureCommits == 1);
     REQUIRE(document.graph().findNode("mesh")->model == restored);
-    REQUIRE(document.canUndo());
+    REQUIRE_FALSE(document.canUndo());
+    REQUIRE(document.redo());
+    REQUIRE(document.graph().findNode("mesh")->model == committed);
 }
 
 TEST_CASE("Trimesh Curve gesture edits every selected cube corner and undoes",
@@ -4295,15 +4292,15 @@ TEST_CASE("Clicking an open Trimesh Guide selector dismisses its popup",
     Component owner;
     owner.setBounds(0, 0, 800, 600);
     NodeGraph graph;
-    graph.addNode(GraphNodeFactory().createNode(
-            NodeKind::TrilinearMesh,
-            "mesh",
-            {}));
+    auto node = TestSupport::populatedTrimesh("mesh");
+    node.editorState = JSON::parse(R"({"selectedVertexId":0})");
+    graph.addNode(std::move(node));
     GraphDocument document(std::move(graph));
     GraphCommandDispatcher dispatcher(document);
     RecordingPresentation presentation;
     NullResources resources;
     TrimeshWidget widget;
+    widget.syncFromNode(*document.graph().findNode("mesh"));
     resources.activeTrimesh = &widget;
     NodeEditorCommandService commands(
             owner,
@@ -4785,10 +4782,20 @@ TEST_CASE("Trimesh signal type and polarity use shared segmented selectors",
             host.component()->findChildWithID("trimeshEditor.polarity"));
     REQUIRE(polaritySelector != nullptr);
     REQUIRE(polaritySelector->isVisible());
+    auto* mode = dynamic_cast<PropertySegmentedSelector*>(
+            host.component()->findChildWithID("trimeshEditor.magnitudeMode"));
+    REQUIRE(mode != nullptr);
+    REQUIRE(mode->isVisible());
+    REQUIRE(mode->selectedValue() == "spectrum");
+    REQUIRE(mode->getRight() < polaritySelector->getX());
+    auto* dimensions = host.component()->findChildWithID("trimeshEditor.dimensions");
+    REQUIRE(dimensions != nullptr);
+    REQUIRE(mode->getX() > dimensions->getRight());
     const Rectangle<int> magnitudeTypeBounds = typeSelector->getBounds();
     REQUIRE(polaritySelector->getRight() < magnitudeTypeBounds.getX());
 
     time->onClick();
+    REQUIRE_FALSE(mode->isVisible());
     REQUIRE_FALSE(polaritySelector->isVisible());
     REQUIRE(typeSelector->getBounds() == magnitudeTypeBounds);
 

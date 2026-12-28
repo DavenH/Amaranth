@@ -1,4 +1,5 @@
 #include <catch2/catch_approx.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "AudioPresetFixture.h"
@@ -244,6 +245,15 @@ public:
     MouseCursor lastCursor { MouseCursor::NormalCursor };
 };
 
+Component* mountTrimeshInput(TrimeshPanelBridge& bridge, const Node& node) {
+    auto* zoom = bridge.getPanel2DHostComponent();
+    zoom->setBounds(0, 0, 640, 280);
+    zoom->addToDesktop(ComponentPeer::windowIsTemporary);
+    zoom->setVisible(true);
+    bridge.syncFromNode(node, 320, 96);
+    return bridge.getPanel2D().getComponent();
+}
+
 MouseEvent panelMouseEvent(
         Component& component,
         Point<float> position,
@@ -286,16 +296,15 @@ TEST_CASE("New Trimesh nodes begin without authored mesh content",
 
 TEST_CASE("First Trimesh point is created at the requested phase",
         "[cycle-v2][nodes][trimesh][authoring][interaction]") {
+    const float phase = GENERATE(0.2f, 0.65f, 0.84f);
     ScopedJuceInitialiser_GUI juce;
     Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
     TrimeshPanelBridge bridge;
     bridge.syncFromNode(node, 320, 96);
 
-    Component* host = bridge.getPanel2DHostComponent();
-    host->setBounds(0, 0, 640, 280);
-    bridge.syncFromNode(node, 320, 96);
+    Component* host = mountTrimeshInput(bridge, node);
     const Point<float> position(
-            bridge.getPanel2D().sx(0.65f),
+            bridge.getPanel2D().sx(phase),
             bridge.getPanel2D().sy(0.4f));
     auto down = panelMouseEvent(
             *host,
@@ -303,30 +312,27 @@ TEST_CASE("First Trimesh point is created at the requested phase",
             ModifierKeys::rightButtonModifier,
             position,
             false);
-    bridge.getInteractor2D().mouseDown(down);
+    host->mouseDown(down);
     auto up = panelMouseEvent(*host, position, {}, position, false);
-    bridge.getInteractor2D().mouseUp(up);
+    host->mouseUp(up);
 
     const Mesh& mesh = bridge.getModel().getMeshForPanel();
     REQUIRE(mesh.getNumCubes() == 1);
     REQUIRE(mesh.getNumVerts() == VertCube::numVerts);
     for (const Vertex* vertex : mesh.getVerts()) {
-        REQUIRE(vertex->values[Vertex::Phase] == Catch::Approx(0.65f).margin(0.002f));
+        REQUIRE(vertex->values[Vertex::Phase] == Catch::Approx(phase).margin(0.002f));
     }
     const int selected = bridge.selectedVertexIndexForPanel();
     REQUIRE(selected >= 0);
     const auto parameters = bridge.getModel().getVertexParametersForIndex(selected);
     REQUIRE(parameters[3].id == "vertex.phase");
-    REQUIRE(parameters[3].value == Catch::Approx(0.65f).margin(0.002f));
+    REQUIRE(parameters[3].value == Catch::Approx(phase).margin(0.002f));
 }
 
 TEST_CASE("Trimesh vertex controls reject a line collision",
         "[cycle-v2][nodes][trimesh][collision]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
-    auto sourceMesh = TrimeshMeshFactory::createDefaultMesh("collision-test");
-    node.model = TrimeshNodeModelState::copyOf(*sourceMesh, 2);
-    sourceMesh->destroy();
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshWidget widget;
     widget.syncFromNode(node);
     Mesh& mesh = widget.currentMesh();
@@ -1776,6 +1782,7 @@ TEST_CASE("Trimesh grid renderer uses current node parameters", "[cycle-v2][node
             {},
             {},
             {
+                    { "dimensionCount", "Dimensions", "3" },
                     { "yellow", "Yellow", "0.25" },
                     { "red", "Red", "0.50" },
                     { "blue", "Blue", "0.75" },
@@ -1883,11 +1890,7 @@ TEST_CASE("Trimesh node model exposes selected cube vertices for the side panel 
 TEST_CASE("Trimesh selection remains empty or explicit while morph position changes",
         "[cycle-v2][nodes][trimesh][selection]") {
     NodeGraph graph;
-    graph.addNode(GraphNodeFactory().createNode(
-            NodeKind::TrilinearMesh,
-            "mesh",
-            {}));
-    GraphEditor editor;
+    graph.addNode(TestSupport::populatedTrimesh("mesh"));
     TrimeshNodeModel model;
 
     model.syncFromNode(*graph.findNode("mesh"));
@@ -1902,6 +1905,7 @@ TEST_CASE("Trimesh selection remains empty or explicit while morph position chan
     REQUIRE(model.getSelectedVertexParameters().size() == 6);
     REQUIRE_FALSE(model.getSelectedVertexParameters().front().enabled);
 
+    REQUIRE_FALSE(model.currentMesh().getVerts().empty());
     Vertex* selected = model.currentMesh().getVerts().front();
     REQUIRE(model.selectVertex(selected));
     const int selectedIndex = model.getSelectedVertexIndex();
@@ -1969,11 +1973,7 @@ TEST_CASE("Trimesh click selection survives a repaint before pointer up",
     TrimeshPanelBridge bridge;
     bridge.syncFromNode(node, 320, 96);
 
-    Component* host = bridge.getPanel2DHostComponent();
-    host->setBounds(0, 0, 640, 280);
-    host->addToDesktop(ComponentPeer::windowIsTemporary);
-    host->setVisible(true);
-    bridge.syncFromNode(node, 320, 96);
+    Component* host = mountTrimeshInput(bridge, node);
     const auto snapshot = bridge.getInteractor2D().rasterizerSnapshot();
     REQUIRE(snapshot.intercepts().size() >= 2);
     const Intercept& intercept = snapshot.intercepts()[snapshot.intercepts().size() / 2];
@@ -2063,15 +2063,7 @@ TEST_CASE("Playback cursor updates leave Trimesh geometry and surfaces untouched
 }
 
 TEST_CASE("Trimesh node model exposes explicit derived revisions", "[cycle-v2][nodes][trimesh]") {
-    Node node {
-            "mesh",
-            NodeKind::TrilinearMesh,
-            {},
-            {},
-            {},
-            {},
-            {}
-    };
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshNodeModel model;
 
     model.syncFromNode(node);
@@ -2090,7 +2082,14 @@ TEST_CASE("Trimesh node model exposes explicit derived revisions", "[cycle-v2][n
     REQUIRE(selected.compactPreview == initial.compactPreview);
     REQUIRE(selected.dspPrep == initial.dspPrep);
 
-    node.parameters.push_back({ "yellow", "Yellow", "0.72" });
+    const auto setMorph = [&](const String& id, const String& value) {
+        for (auto& parameter : node.parameters) {
+            if (parameter.id == id) {
+                parameter.value = value;
+            }
+        }
+    };
+    setMorph("yellow", "0.72");
     model.syncFromNode(node);
     const TrimeshDerivedRevisions morphed = model.getDerivedRevisions();
 
@@ -2103,7 +2102,7 @@ TEST_CASE("Trimesh node model exposes explicit derived revisions", "[cycle-v2][n
     REQUIRE(morphed.compactPreview == selected.compactPreview);
     REQUIRE(morphed.dspPrep == selected.dspPrep);
 
-    node.parameters.push_back({ "red", "Red", "0.31" });
+    setMorph("red", "0.31");
     model.syncFromNode(node);
     const TrimeshDerivedRevisions depthMorphed = model.getDerivedRevisions();
 
@@ -2201,10 +2200,11 @@ TEST_CASE("Trimesh node model replaces equal-revision snapshots from another doc
 
 TEST_CASE("Trimesh node model preserves live mesh pointers for equivalent publications",
         "[cycle-v2][nodes][trimesh][interaction]") {
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshNodeModel model;
 
     model.syncFromNode(node);
+    REQUIRE_FALSE(model.getMeshForPanel().getVerts().empty());
     Vertex* liveVertex = model.getMeshForPanel().getVerts().front();
     liveVertex->values[Vertex::Amp] = 0.15441218f;
     model.markMeshEdited();
@@ -2224,7 +2224,8 @@ TEST_CASE("Trimesh node model preserves live mesh pointers for equivalent public
 }
 
 TEST_CASE("Trimesh guide attachment menu lists document Guide resources", "[cycle-v2][nodes][trimesh]") {
-    NodeGraph graph = NodeGraph::createDemoGraph();
+    NodeGraph graph;
+    graph.addNode(TestSupport::populatedTrimesh("waveMesh"));
     REQUIRE(GuideGraphEditor().createGuideCurve(graph).succeeded());
     REQUIRE(GuideGraphEditor().createGuideCurve(graph).succeeded());
     REQUIRE(GuideGraphEditor().assignGuideCurveToMeshComponent(
@@ -2257,7 +2258,8 @@ TEST_CASE("Trimesh guide attachment menu lists document Guide resources", "[cycl
 }
 
 TEST_CASE("Trimesh guide attachment target resolves vertex owners directly", "[cycle-v2][nodes][trimesh]") {
-    const NodeGraph graph = NodeGraph::createDemoGraph();
+    NodeGraph graph;
+    graph.addNode(TestSupport::populatedTrimesh("waveMesh"));
     const Node* mesh = graph.findNode("waveMesh");
     REQUIRE(mesh != nullptr);
 
@@ -2553,6 +2555,7 @@ TEST_CASE("Trimesh panel data source adapts node grid data to Panel3D columns", 
             {},
             {},
             {
+                    { "dimensionCount", "Dimensions", "3" },
                     { "yellow", "Yellow", "0.25" },
                     { "red", "Red", "0.50" },
                     { "blue", "Blue", "0.75" },
@@ -2581,7 +2584,7 @@ TEST_CASE("Trimesh panel data source adapts node grid data to Panel3D columns", 
 
 TEST_CASE("Spectral partials sample the 3D grid column at the morph position",
         "[cycle-v2][nodes][trimesh][expanded][spectral]") {
-    Node node { "mesh", NodeKind::TrilinearMesh, {}, {}, {}, {}, {} };
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshNodeModel model;
     TrimeshPanelDataSource source;
     model.syncFromNode(node);
@@ -2599,6 +2602,7 @@ TEST_CASE("Spectral partials sample the 3D grid column at the morph position",
         std::vector<float> partials;
         int midiNote {};
         REQUIRE(source.copyColumnAtMorph(0.49f, partials, midiNote));
+        REQUIRE(source.getColumns().size() == 5);
         const Column& middle = source.getColumns()[2];
         REQUIRE(midiNote == middle.midiKey);
         REQUIRE(partials.size() == (size_t) middle.size());
@@ -2615,15 +2619,7 @@ TEST_CASE("Spectral partials sample the 3D grid column at the morph position",
 
 TEST_CASE("Trimesh Panel3D reads node-backed columns through lib data retriever", "[cycle-v2][nodes][trimesh]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node {
-            "mesh",
-            NodeKind::TrilinearMesh,
-            {},
-            {},
-            {},
-            {},
-            {}
-    };
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshPanelBridge bridge;
     bridge.syncFromNode(node, 12, 4);
     auto& panel = bridge.getPanel3D();
@@ -2659,6 +2655,7 @@ TEST_CASE("Trimesh panel bridge binds Panel3D interactor and rasterizer", "[cycl
             {},
             {},
             {
+                    { "dimensionCount", "Dimensions", "3" },
                     { "yellow", "Yellow", "0.15" },
                     { "red", "Red", "0.35" },
                     { "blue", "Blue", "0.65" },
@@ -2680,10 +2677,11 @@ TEST_CASE("Trimesh panel bridge binds Panel3D interactor and rasterizer", "[cycl
 TEST_CASE("Trimesh panel bridge clears interaction pointers only for mesh replacement",
         "[cycle-v2][nodes][trimesh][interaction]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshPanelBridge bridge;
 
     bridge.syncFromNode(node, 10, 3);
+    REQUIRE_FALSE(bridge.getModel().getMeshForPanel().getVerts().empty());
     Vertex* liveVertex = bridge.getModel().getMeshForPanel().getVerts().front();
     bridge.getInteractor2D().getSelected().push_back(liveVertex);
     node.model = TrimeshNodeModelState::copyOf(bridge.getModel().getMeshForPanel(), 2);
@@ -2711,11 +2709,7 @@ TEST_CASE("Hosted Trimesh point drag defers mesh replacement across publications
     TrimeshPanelBridge bridge;
     bridge.syncFromNode(node, 320, 96);
 
-    Component* host = bridge.getPanel2DHostComponent();
-    host->setBounds(0, 0, 640, 280);
-    host->addToDesktop(ComponentPeer::windowIsTemporary);
-    host->setVisible(true);
-    bridge.syncFromNode(node, 320, 96);
+    Component* host = mountTrimeshInput(bridge, node);
 
     const auto preparedGuides = [&bridge] {
         PreparedTrimeshGuides guides;
@@ -2785,18 +2779,17 @@ TEST_CASE("Hosted Trimesh point drag defers mesh replacement across publications
 TEST_CASE("Hosted Trimesh 2D point drag stops before the next line",
         "[cycle-v2][nodes][trimesh][collision][interaction]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
-    auto sourceMesh = TrimeshMeshFactory::createDefaultMesh("point-collision-test");
-    node.model = TrimeshNodeModelState::copyOf(*sourceMesh, 2);
-    sourceMesh->destroy();
+    // Compare the dragged corner to the adjacent line at the same time pole.
+    Node node = TestSupport::populatedTrimesh("mesh");
+    for (auto& parameter : node.parameters) {
+        if (parameter.id == "yellow") {
+            parameter.value = "0";
+        }
+    }
     TrimeshPanelBridge bridge;
     bridge.syncFromNode(node, 320, 96);
 
-    Component* host = bridge.getPanel2DHostComponent();
-    host->setBounds(0, 0, 640, 280);
-    host->addToDesktop(ComponentPeer::windowIsTemporary);
-    host->setVisible(true);
-    bridge.syncFromNode(node, 320, 96);
+    Component* host = mountTrimeshInput(bridge, node);
     const auto snapshot = bridge.getInteractor2D().rasterizerSnapshot();
     REQUIRE(snapshot.intercepts().size() >= 4);
     const Intercept& intercept = snapshot.intercepts()[snapshot.intercepts().size() / 2];
@@ -2810,6 +2803,7 @@ TEST_CASE("Hosted Trimesh 2D point drag stops before the next line",
     REQUIRE(selected.size() == 1);
     Vertex* movedVertex = selected.front();
     const float startingPhase = movedVertex->values[Vertex::Phase];
+    REQUIRE(intercept.x == Catch::Approx(startingPhase).margin(0.001f));
     const auto next = std::find_if(
             snapshot.intercepts().begin(),
             snapshot.intercepts().end(),
@@ -2835,7 +2829,7 @@ TEST_CASE("Hosted Trimesh 2D point drag stops before the next line",
 TEST_CASE("Trimesh hover follows the closest intercept without changing selection",
         "[cycle-v2][nodes][trimesh][interaction]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshPanelBridge bridge;
     bridge.syncFromNode(node, 320, 96);
 
@@ -2867,7 +2861,7 @@ TEST_CASE("Trimesh hover follows the closest intercept without changing selectio
 TEST_CASE("Trimesh highlighted curve wins gesture routing over a nearby intercept",
         "[cycle-v2][nodes][trimesh][interaction]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshPanelBridge bridge;
     bridge.syncFromNode(node, 320, 96);
 
@@ -2967,15 +2961,7 @@ TEST_CASE("Trimesh shift-left drag remains a box selection in both editor views"
 TEST_CASE("Spectral Trimesh panels share pitch-dependent LogRegions coordinates",
         "[cycle-v2][nodes][trimesh][spectral][integration]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node {
-            "mesh",
-            NodeKind::TrilinearMesh,
-            {},
-            {},
-            {},
-            {},
-            {}
-    };
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshPanelBridge bridge;
     bridge.setRenderProfile(TrimeshRenderProfile::fromDomain(
             PortDomain::SpectralMagnitudeSignal));
@@ -3002,7 +2988,7 @@ TEST_CASE("Spectral Trimesh panels share pitch-dependent LogRegions coordinates"
 TEST_CASE("Trimesh mapped morph edits move the slider and spectral preview pitch",
         "[cycle-v2][nodes][trimesh][spectral][key-scale]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshPanelBridge bridge;
     bridge.setRenderProfile(TrimeshRenderProfile::fromDomain(
             PortDomain::SpectralMagnitudeSignal));
@@ -3048,7 +3034,7 @@ TEST_CASE("Trimesh mapped morph edits move the slider and spectral preview pitch
 TEST_CASE("Spectral Trimesh columns span pitch only on the key-scale primary axis",
         "[cycle-v2][nodes][trimesh][spectral][key-scale][grid]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     TrimeshPanelBridge bridge;
     bridge.setRenderProfile(TrimeshRenderProfile::fromDomain(
             PortDomain::SpectralMagnitudeSignal));
@@ -3058,6 +3044,7 @@ TEST_CASE("Spectral Trimesh columns span pitch only on the key-scale primary axi
 
     const auto& yellowColumns = bridge.getDataSource().getColumns();
     REQUIRE(bridge.getPanel3D().willAdjustSurfaceColumns());
+    REQUIRE(yellowColumns.size() == 5);
     REQUIRE((int) yellowColumns.front().midiKey == Constants::LowestMidiNote);
     REQUIRE((int) yellowColumns.back().midiKey == Constants::HighestMidiNote);
     REQUIRE(yellowColumns.front().size()
@@ -3087,6 +3074,7 @@ TEST_CASE("Spectral Trimesh columns span pitch only on the key-scale primary axi
     bridge.syncFromNode(node, 10, 5);
     const auto& redColumns = bridge.getDataSource().getColumns();
     REQUIRE(bridge.getPanel3D().willAdjustSurfaceColumns());
+    REQUIRE(redColumns.size() == 5);
     REQUIRE((int) redColumns.front().midiKey == Constants::LowestMidiNote);
     REQUIRE((int) redColumns.back().midiKey == Constants::HighestMidiNote);
 
@@ -3455,18 +3443,15 @@ TEST_CASE("Trimesh link parameters drive mature linked-vertex interaction",
         "[cycle-v2][nodes][trimesh][links]") {
     ScopedJuceInitialiser_GUI juce;
     NodeGraph graph;
-    graph.addNode(GraphNodeFactory().createNode(
-            NodeKind::TrilinearMesh,
-            "mesh",
-            {}));
+    graph.addNode(TestSupport::populatedTrimesh("mesh"));
     TrimeshPanelBridge bridge;
-    GraphEditor editor;
 
     REQUIRE(GraphNodeStateEditor().setNodeParameter(
             graph, "mesh", "link.red", "Link Red", "0").succeeded());
     REQUIRE(GraphNodeStateEditor().setNodeParameter(
             graph, "mesh", "link.blue", "Link Blue", "0").succeeded());
     bridge.syncFromNode(*graph.findNode("mesh"), 32, 8);
+    REQUIRE_FALSE(bridge.getModel().getMeshForPanel().getCubes().empty());
     VertCube* cube = bridge.getModel().getMeshForPanel().getCubes().front();
     Vertex* vertex = cube->getVertex(0);
     REQUIRE(bridge.getInteractor2D().getVerticesToMove(cube, vertex).size() == 2);
@@ -3573,7 +3558,7 @@ TEST_CASE("Trimesh controls component mounts expanded editor control regions", "
 
 TEST_CASE("Trimesh controls own expanded pointer interaction", "[cycle-v2][nodes][trimesh]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     node.editorState = selectedVertexEditorState(0);
     TrimeshWidget widget;
     widget.syncFromNode(node);
@@ -3742,15 +3727,7 @@ TEST_CASE("Trimesh panel bridge maps spectral grids by signal domain",
 TEST_CASE("Compact and expanded Trimesh views sample the same spectral source",
         "[cycle-v2][nodes][trimesh][compact][expanded][spectral]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node {
-            "mesh",
-            NodeKind::TrilinearMesh,
-            {},
-            {},
-            {},
-            {},
-            {}
-    };
+    Node node = TestSupport::populatedTrimesh("mesh");
     for (const TrimeshRenderProfile profile : {
             TrimeshRenderProfile::fromSemantic({
                     PortDomain::SpectralMagnitudeSignal,
@@ -3792,7 +3769,7 @@ TEST_CASE("Compact and expanded Trimesh views sample the same spectral source",
 TEST_CASE("Compact Trimesh repaint preserves the expanded spectral grid during morph editing",
         "[cycle-v2][nodes][trimesh][compact][expanded][morph]") {
     ScopedJuceInitialiser_GUI juce;
-    Node node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    Node node = TestSupport::populatedTrimesh("mesh");
     for (auto& parameter : node.parameters) {
         if (parameter.id == "primaryAxis") {
             parameter.value = "red";
@@ -3847,7 +3824,7 @@ TEST_CASE("Compact bipolar spectral surface updates when its shader changes",
         "[cycle-v2][nodes][trimesh][compact][surface]") {
     ScopedJuceInitialiser_GUI juce;
     const int previousStyle = ScalarSurfaceMaterial::bipolarMagnitudeStyleIndex();
-    const Node node { "mesh", NodeKind::TrilinearMesh, {}, {}, {}, {}, {} };
+    const Node node = TestSupport::populatedTrimesh("mesh");
     const TrimeshRenderProfile profile = TrimeshRenderProfile::fromSemantic({
             PortDomain::SpectralMagnitudeSignal,
             RenderScalePolicy::Bipolar,

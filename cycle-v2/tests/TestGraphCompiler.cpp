@@ -902,7 +902,7 @@ TEST_CASE("Compiler resolves source domains from Trimesh parameters", "[cycle-v2
     REQUIRE(findBuffer(result.plan, "mesh", "out").domain == PortDomain::SpectralMagnitudeSignal);
 }
 
-TEST_CASE("Compiler lowers Trimesh polarity per arithmetic consumer",
+TEST_CASE("Magnitude shaping follows the Trimesh across Add and Multiply branches",
         "[cycle-v2][graph][spectral][transfer]") {
     GraphNodeFactory factory;
     NodeGraph graph;
@@ -922,8 +922,11 @@ TEST_CASE("Compiler lowers Trimesh polarity per arithmetic consumer",
     const auto& addTransfer = findStep(result.plan, "add").inputs[0].magnitudeTransfer;
     const auto& multiplyTransfer
             = findStep(result.plan, "multiply").inputs[0].magnitudeTransfer;
-    REQUIRE(addTransfer.mode == SpectralMagnitudeTransferMode::AddBipolar);
-    REQUIRE(multiplyTransfer.mode == SpectralMagnitudeTransferMode::MultiplyBipolar);
+    for (const auto* input : { &addTransfer, &multiplyTransfer }) {
+        const auto transfer = resolveSpectralMagnitudeTransfer(result.plan, *input);
+        REQUIRE(transfer.mode == SpectralMagnitudeTransferMode::Spectrum);
+        REQUIRE(transfer.bipolar);
+    }
     REQUIRE(addTransfer.sourceStepIndex == multiplyTransfer.sourceStepIndex);
     REQUIRE(addTransfer.sourceBufferIndex == multiplyTransfer.sourceBufferIndex);
 }

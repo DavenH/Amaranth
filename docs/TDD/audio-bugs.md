@@ -1,19 +1,31 @@
 # Audio Bug Notes
 
+## P2: Organ presets sound different after migration from Cycle 1 to Cycle 2
+
+Reported on 2026-12-28. The migrated organ family sounds different from
+Cycle 1. The affected presets and first divergent stage still need confirmation.
+Start with `cycle/content/presets/Organ4.cyc` and the shipped
+`cycle-v2/content/presets/organ-4.cyclegraph`. Check source identities for
+the archived organ graphs separately. Compare matched pitches, velocities,
+morph controls and note lengths, first dry and then including effect tails.
+
+The factory four-note probe measured Organ4 at +2.65 dBFS in Cycle 1 and
++2.64 dBFS in Cycle 2 before clipping. Similar peaks leave timbre unresolved.
+
+For Guide comparisons use the frozen `tests/fixtures/presets/organ.cyclegraph`
+from `bb9574c1` under Cycle 2. It has five Guides including guide5 on the
+Red field of magnitudeLayer1 cube 3. The archived `old/organ.cyclegraph`
+has three Guides and lacks that assignment. Verify each graph's source
+before attributing audible differences to the migration.
+
+The [Organ 2 parity investigation](cycle-v1-v2-audio-parity.md) covers a
+specific reference graph and leaves full reverb output diagnostic. It does
+not establish fidelity of the shipped family. Track this separately from
+the Cycle 1 preset loading crash and the Curve endpoint assertions.
+
 ## DSP benchmark findings
 
 See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
-
-### Resolved 2026-12-28. Replacing a playing envelope during release
-
-The Saxophone 3 pitch-envelope regression crashed in
-`EnvelopePlaybackEngine::renderPartition` at `releaseBuffer.mul` after
-note-off, configuration replacement and a new note at offset two. The old
-release position exceeded the new terminal intercept. A negative sample
-count reached the vector multiply. The shared engine now finishes a block
-release at or beyond the end before constructing a buffer. The library test
-uses position 0.8 and a replacement ending at 0.6, and checks silent output.
-The Cycle 2 regression repeats replacement with and without prepared keys.
 
 ### Saxophone 3 note-start tail at 16 samples
 
@@ -25,13 +37,7 @@ surrounding callbacks also ran long. A separate candidate-only replay of
 with 37 deadline misses. The extreme outlier remains unexplained. Check
 live scheduling and thread time before drawing a polyphony conclusion.
 
-### Unison regression fixtures
-
-On 2026-12-28, the Debug `CycleV2_tests` case `Scratch Envelope drives
-every attached Trimesh from one prepared trajectory` logged three
-`GraphAudioExecutor.cpp:1231` assertions and measured zero block difference
-at `TestGraphAudioExecutor.cpp:1996`. The same failures occurred with
-the renderer from `fb6e5e3c`.
+### Organ 2 and Icycle sensitivity to offline block size
 
 Changing only the offline request block size in the Organ 2 and Icycle
 frame-32 tests also exposed existing partition sensitivity under
@@ -40,51 +46,6 @@ starts at 10,412 with 256 or 193 samples per block and 10,411 with 512.
 Icycle keeps the same frontier but its first left sample changes at 193
 versus 512 (0.257 vs 0.263 with the previous renderer, 0.119 vs 0.113
 with Harmonic). This is separate from the prepared oscillator matrix.
-
-`build/tests/cycle-v2/CycleV2_tests '[unison]'` includes five failures seen
-both on `848da9a3` and with fixed-time Hermite reuse. Blinding and Organ 2
-look for presets now under `content/presets/old`. Icycle reports frontier
-10,562 instead of 10,561. The chained Wave and shared spectral frame tests
-fail their nonzero output checks in `TestGraphAudioExecutor.cpp:382` and
-`TestChainedOscillatorRegionRuntime.cpp:901`.
-
-Update 2026-12-25. Frozen fixtures restore Blinding, Organ 2 and Icycle
-without changing render code or expectations. The two synthetic nonzero
-checks still fail. In the broader oscillator run, `Voice Context scratch
-matches direct attachments across spectral branches` also logged two
-`jassert(rendered)` failures at `GraphAudioExecutor.cpp:1231` despite passing
-its comparisons. This case constructs its own graph.
-
-Update 2026-12-28. The FFT round trip and spectral Unison tests now share
-a populated Trimesh. The round-trip reference uses the compiled slice,
-point sampling and configured gain. The legacy volume clock and realtime
-telemetry checks now use the same audible demo as the gain and legato
-checks. All four retain their original audio assertions.
-
-The broader `[spectral-frame],[oscillator-region],[realtime],[realtime-safety]`
-run still finds silence in chained Wave Unison, Time Pan and the mixed voice
-terminal through Global Input. All three create WaveSource, whose DSP
-configuration uses the empty default mesh. The scratch comparison above
-still logs two assertions at GraphAudioExecutor.cpp:1236 when run alone.
-The 2026-12-28 host automation check reproduced the chained Wave Unison
-silence at TestGraphAudioExecutor.cpp:383. The held-note Ooh Aah test passed
-with both active unison and delay automation.
-
-### Prepared IR FFT locks
-
-The Acoustic 2 fixture at 48 kHz reached pthread_mutex_lock eight times in
-one 512-frame block via IrSignalProcessor, BlockConvolver and Transform.
-The previous same-image interposition missed these calls. Resolved by enabling
-exclusive access for the convolver's private FFT. The pitch-independent control
-executor test now uses the current preset and the separate macOS probe library.
-
-### Empty WaveSource in the spectral Unison fixture
-
-At 8d3ab36f the shared spectral Wave Unison test produced silence.
-WaveSource builds a default Trimesh configuration with an empty mesh.
-The reconstruction test now supplies an explicit populated TrilinearMesh.
-The temporary fixture leaked eight VertCubes until the source mesh was
-destroyed after copying. Default WaveSource behavior remains unchanged.
 
 ### Small cross-process graph replay differences
 
@@ -99,28 +60,6 @@ varied by up to 3.64e-6 over 16 launches of the same worker on c43f6195.
 The envelope, FFT, payload and harmonic lookup stack showed the same
 within-worker maximum. Cross-build comparisons ranged from bit-identical
 to 3.64e-6. This workload exceeds the 1e-6 threshold on both builds.
-
-### Gain automation depends on block partition
-
-Against 8d3ab36f, `scripts/cycle-bench gain --quick` reports peak absolute differences
-of 0.5722 left and 0.2117 right between 32 and 256 frames at 48 kHz with
-identical parameter changes every 8192 frames. Static gain matches. Check the
-block ramp contract in GainAudioProcessor before changing smoothing behavior.
-
-## P2: Reusing a scheduled WAV capture path kept the preceding recording
-
-On 2026-10-22, saxophone modelling found that `captureAudio` returned metrics
-for newly rendered PCM while a reused WAV path still played its first capture.
-`File::createOutputStream` appends by default; the scheduled writer added a new
-RIFF stream after the previous file. A 100 ms then 30 ms regression grows the
-file from 28,904 to 37,648 bytes before the fix, rather than replacing it.
-
-Status: resolved. The scheduled WAV writer now seeks to zero and truncates
-before constructing the JUCE writer, with explicit stream-error handling.
-The raw writer already follows that contract. `[capture-replacement]` checks
-that repeated-path WAV length and decoded PCM match a fresh shorter capture
-at a different pitch, and that raw float output is replaced exactly. The
-failing-before log is `.context/return-to-sax/capture-replacement-red.log`.
 
 ## P2: IR imports cap source samples before canonical-rate conversion
 
@@ -161,36 +100,6 @@ set noise=0 on both `reedGrain` and `reedAspiration` and do not rely on the enab
 flag. Investigation notes are in
 `.context/sax-reed-proud/capabilities/README.md`.
 
-## P2: Repeated Guide edits after reopening can retain the preceding audio plan
-
-On 2026-10-21, the shared-body reed preset under
-`.context/sax-reed-core/shared-body/` retained bit-identical noisy PCM after
-setting `reedGrain.noise=0`, although the exported resource correctly stored
-zero. Reopening the original and repeating that edit still did not reliably
-prepare the new audio. The command/capture sequence is retained in
-`verification-commands.jsonl`; the original PCM hash begins `5d16bd5e`.
-
-The focused `[guide-reopen]` regression reproduces original graph → noise zero
-→ reopen original → noise zero using actual offline PCM. Before the fix it
-fails because the repeated edit's PCM is unchanged, with 21 of 22 assertions
-passing before the failure (`.context/guide-reopen-before.txt`). Guide component
-assignments and the canonical noise renderer are valid.
-
-Source diagnosis: full compilation cleared prepared-product cache entries but
-retained semantic source fingerprints, allowing the second identical request
-to be suppressed against a newly loaded plan. Committed Guide automation also
-scheduled an asynchronous refresh before returning, permitting capture to copy
-the prior plan. The fix resets request/product caches together at compilation
-and uses the existing synchronous refresh for committed Guide automation.
-It preserves graph-gesture ownership and cancellation baselines. Status:
-resolved; focused checks pass 67 assertions in three cases and adjacent checks
-pass 502 assertions in 38 cases. Rebuilt app verification captures identical
-zero-noise PCM immediately after the edit and after reopening/repeating it,
-while the noisy baseline differs. Evidence is
-`.context/sax-reed-core/ready/verification.json`; details are recorded in the
-[presentation lifecycle TDD](cycle-v2-presentation-cache-lifecycle.md). Queue M12
-tracks the modelling obstacle and its resolution, rather than a new noise DSP.
-
 ## P3: Flat-curve persistence rounds sharp IR control coordinates
 
 On 2026-10-21, the new IR import automation test imported a normalized 48 kHz
@@ -211,30 +120,14 @@ and after serialization. Assess longer/steeper curves before choosing a
 serialization-precision change. The focused test bounds the actual kernel
 error for its fixture and retains canonical content and exact undo/redo checks.
 
-## P2: Unipolar sustain floor attenuates a measured release below half scale
+## Known limitation: Unipolar sustain below half scale attenuates the release
 
-On 2026-10-21, the layer-2 saxophone anchor in
-`.context/sax-anchor-fit/iteration-07/tenor-anchor-layer-2.cyclegraph` matches
-the reference body but its captured output drops roughly 6–8 dB immediately
-after the selected 6.75-second note-off. The reference has a gradual tail.
-The paired layer-3 anchor retains its release at 5.82 seconds. Raw audio and
-comparison plots are in the same iteration directory.
-
-Source review explains the difference: the layer-2 volume envelope has sustain
-amplitude 0.22281961; shared `EnvelopeSustainPointPolicy` inserts a point just
-after sustain with amplitude at least 0.5. Unipolar `EnvelopeReleasePolicy`
-starts at that inserted point, and `EnvelopePlaybackEngine::beginRelease`
-scales the following tail by sustain level divided by its sampled release
-level. The predicted later-tail factor is 0.44563922 (−7.0203 dB). Layer 3's
-sustain amplitude 0.7656227 exceeds the floor, so its scale remains one.
-The inserted point may preserve the very first release sample while the later
-authored tail acquires the lower scale.
-
-Status: open; this is a suspicious interaction with an existing shared/legacy
-guard, not a proposed policy removal. Reproduce with a focused envelope
-contract before changing playback or compatibility. The content workaround
-factors each anchor's gain so its sustain exceeds half scale, then recaptures
-the endpoints/bridge. Queue item M08 records discovery and invariance criteria.
+The layer-2 saxophone anchor loses about 7 dB after note-off at sustain
+0.22281961. A shared policy test confirms the 0.5 release entry floor and
+the resulting tail scale of 0.44563922. Layer 3 at 0.7656227 retains unity
+scale. To preserve the authored tail, keep sustain at or above 0.5 and
+apply the remaining gain downstream. See [M08](cycle-v2-preset-modelling-feature-queue.md#m08--gain-factoring-changes-release-shape-below-the-sustain-floor)
+for the compatibility decision and capture details.
 
 ## P2: Long reference imports omit the tail without an explicit truncation flag
 
@@ -255,27 +148,6 @@ in `.context/sax-reference-downloads/iowa/collection.json` and
 `youtube/acquisition.json`. Region workflow requirements are in modelling
 feature queue M02; this is separate from adding a second decoder or tracker.
 
-## P2: Expressive articulation validation exposes resampler assertions and unused-axis allocation
-
-On 2026-10-21, the new opted-in legato path retained a 2048-sample spectral
-frame across high-to-low slurs. Its large frame/period ratios violated the
-streaming Hermite resampler's small-padding assumption (`Resampling.cpp:281`),
-with 20 counted allocations including assertion reporting. Evidence:
-`.context/articulation-domain-second.log` in the articulation implementation
-worktree. The fix reuses the shared periodic Hermite sampler for this path;
-ordinary polyphonic playback keeps its original streaming behavior.
-
-The eight-voice factory benchmark then exposed a separate pre-existing
-allocation: ModulationTriple rendered its disconnected yellow axis through
-`makeOutputPayload`, creating one fallback SignalBuffer per voice/callback.
-The allocation stack is `.context/legato-allocation-trace.log`; 32 callbacks
-over eight voices counted 256 allocations. Realtime execution now retains
-empty placeholders for explicitly disconnected output views. Diagnostic and
-direct processing retain all axes. A timed connected-axis regression checks
-that skipping unused axes preserves the controller response.
-
-Status: resolved. Final clean allocation, assertion and performance verification
-is recorded in the articulation TDD, including the eight-voice factory graph.
 ## Investigation: Baroque offline audition ignores a first-pole change
 
 During the 2026-10-22 live-authoring audit, loading
@@ -289,19 +161,6 @@ The direct mesh-to-output regression does change PCM and restores it exactly
 through undo/redo. Use that isolated path as the addressed-edit proof until the
 factory graph's sensitivity is understood. This observation preceded the
 isolated `TestLiveShapeAudio` regression; no factory content was changed.
-
-## P2: Reference comparison Spies use a legacy note as standard MIDI
-
-The saxophone audit found a 293.665 Hz recording correctly stored as note 74
-under the mature sample convention (standard MIDI plus 12). Passing that value
-unchanged into the standard MIDI preview oscillator rendered one octave high.
-Cycle V2 now translates only the comparison/presentation boundary. Pitch
-storage, pitch paths and folding retain their established convention.
-
-The focused generated-recording test covers the actual period, standard note
-62, edit/undo/reload and preview clock. Native verification on the preceding
-study branch confirmed identical pitch frames and folded values after the fix.
-The comparison fixture checks both reference and pinned Spy note values.
 
 ## P2: Reference analysis exports Cycle note numbers under MIDI field names
 
@@ -365,23 +224,6 @@ random kernel generation, while the focused Reverb kernel tests and all 14
 Cycle V2 Reverb tests pass. Artifact: `/tmp/convreverb-accuracy.log`. Status:
 open; inspect IPP real-FFT convolution scaling separately.
 
-## Resolved: Linux Cycle preset reload could rasterize a stale global mesh
-
-Loading an active preset after another active preset could leave the standalone
-audio path silent and could crash during teardown. The audio update queue ran
-global rasterization before globality rebuilt the scratch and mesh references,
-so the rasterizer could use objects destroyed by the preset load. The queue now
-rebuilds globality before rasterization.
-
-The regression fixture
-`scripts/fixtures/cycle-agent-preset-switch-audio.json` loads AfricanHorn,
-loads CalmingKeys, and captures a note with peak and RMS thresholds. The
-standalone debug run now completes the capture with peak `0.5975` and RMS
-`0.1884`; repeated runs through five preset changes also remained non-silent
-and produced no kernel SIGSEGV.
-
-Status: resolved 2026-09-18.
-
 ## Open: Linux Cycle visual DSP logs a NaN assertion during preset startup
 
 The same debug automation still logs `VisualDsp.cpp:73` from
@@ -389,20 +231,6 @@ The same debug automation still logs `VisualDsp.cpp:73` from
 application continues and the audio capture succeeds, but the assertion is
 unrelated to the stale global mesh crash and remains open for a separate
 visual DSP investigation. Repro artifact: `/tmp/cycle-agent-preset-switch-audio.stderr`.
-
-## Open: five broad realtime test failures reproduce with original grid warmup
-
-During the 2026-10-08 preset-load optimization, the broad
-`[cycle-v2][audio-device][realtime]` filter failed in five cases: mixed voice
-terminal peak, legacy volume-envelope clock, Astral preset load, audio
-telemetry waveform segments, and global Delay tail. An isolated mixed-terminal
-run also failed. Rebuilding the test binary with the original realtime
-`prewarmTraversalGrid = true` behavior reproduced the same five failures; the
-new preparation policy assertion then failed as expected. The two focused
-Output-gain tests and the Trimesh diagnostic-grid parity test pass with the
-optimized policy. Logs: `/tmp/cycle-realtime-tests.log` and
-`/tmp/cycle-realtime-baseline-full.log`. Status: open; these failures predate
-the warmup removal and should be diagnosed separately.
 
 ## Open phase velocity Spy failures
 
@@ -418,16 +246,6 @@ Update 2026-12-25. Restoring the deleted graph as a test fixture fixes the
 inverse FFT case. The same Bright Lead discrepancy persists with the graph
 from the phase velocity implementation at `91615f4c`.
 
-## Open: broad Cycle V2 spectral test filter has unrelated fixture failures
-
-During the 2026-10-06 phase-velocity work, the broad
-`[cycle-v2][runtime][oscillator-region][spectral-frame]` filter failed in 15
-of 25 cases. Several fail at `TestSpectralAudioRegression.cpp:45` because a
-named preset file is absent; `TestChainedOscillatorRegionRuntime.cpp:754`
-also reports failed fixed-frame rasterization. The new focused velocity
-runtime test passes. Status: open; identify current preset fixtures and
-recheck the broader spectral baseline separately.
-
 ## Open: repeated in-process Brass graph renders can differ with one seed
 
 During the 2026-09-17 Envelope guide parity audit, an experimental focused
@@ -438,198 +256,17 @@ separate-process app captures with that seed were byte-identical. The
 experimental assertion was removed. Current status: open.
 Check retained processor/global state before adding a same-process parity gate.
 
-## Resolved: preview Mod Wheel did not change Filter Saw 2 audio morph
+## Open: Full Cycle 2 preset and spectral baseline
 
-Reported 2026-09-17. Load `cycle-v2/content/presets/filter-saw-2.cyclegraph`,
-hold the MIDI keyboard's preview note, and move its Mod Wheel across the range.
-The spectral filter's audible cutoff stays the same, while the Spy output and
-Trimesh node presentation respond to the wheel. The preset's `morph`
-modulation triple explicitly uses `blueSource: modWheel` and attaches to the
-Voice Context, so the audio preview should follow that Blue morph value too.
-
-Current status: resolved 2026-09-17. The focused offline capture confirmed
-CC1 modulates the DSP, but the first live keyboard capture was byte-identical
-at low and high wheel positions. `RealtimeGraphRenderer::setPreparedGraph`
-cleared `MidiControlState` when the wheel's saved morph edit replaced the plan,
-so the next audition started at CC1=0. Non-null graph adoption now preserves
-channel controllers; device stop still resets them. The focused live fixture
-records RMS 0.0320 versus 0.0670 and has a threshold that fails the old path.
-See `docs/TDD/cycle-v2-mod-wheel-refresh-audit.md`.
-
-## Open: Full Cycle V2 suite retains broad preset and spectral failures
-
-The 2026-09-15 `ctest --test-dir build/tests -j10 --output-on-failure`
-run completed 1,065 tests with 1,025 passing and 40 failing. The failures are
-outside the preview mod-wheel UI slice and include missing factory-fixture
-loads, the existing African Horn canonical graph mismatch, Stengah/Astral/
-Organ 2 spectral expectations, and several prepared-oscillator parity cases.
-The new mod-wheel test and all six neighboring performance-keyboard/layout
-tests pass in the same CTest discovery. Full output is in
-`build/tests/Testing/Temporary/LastTest.log`.
-
-On 2026-10-05, a broader `[browser],[sequence],[realtime],[favorites]` run
-passed 61 of 68 tests. Seven existing realtime/executor tests failed in
-telemetry, global delay, spectral output, or factory preset load assertions;
-the same telemetry test fails alone. Several factory preset files are currently
-deleted or edited in the workspace. The focused preview Stop tests and 34
-browser/sequence/favorites cases pass. Log:
-`/private/tmp/cycle-v2-focused-tests.txt`. Current status: open.
-
-Current status: open; reconcile the active preset/audio work independently of
-the presentation-only keyboard control.
-
-## Open: offline capture appends when the WAV path already exists
-
-On 2026-09-15, two `captureAudio` commands reused
-`/private/tmp/cycle-v2-source-chained-before.wav`. The file contained two
-consecutive 264,704-byte RIFF files (529,408 bytes total), although the second
-report describes only the latest one-second capture. The newest RIFF starts
-at byte 264,704 and compares exactly with the optimized capture. Reproduction:
-capture twice to one existing path. The capture writer should replace or
-truncate its output; use unique paths until this is addressed. This is separate
-from oscillator rendering and remains open.
-
-## Resolved: waveform parity compared an uninitialized terminal curve size
-
-The rasterization suite exposed `actual.curveRes == expected.curveRes` as
-`0 == 998507208` in `RasterizerCompare.h:114`, from
-`FXRasterizer mesh adapter matches direct vertex list rasterization` (seed
-2766437482). The terminal curve is not baked, and `Curve::nullify()` did not
-initialize its `curveRes`. Initialize it to zero; this changes no sampled
-waveform and keeps the existing parity assertion intact. Found during the
-2026-09-15 source-rendering optimization.
-
-## Resolved: Organ 2 oscillator parity tests referenced an archived path
-
-During source-rendering optimization on 2026-09-15, two voice-time parity
-tests failed at `TestChainedOscillatorRegionRuntime.cpp:91` with
-`loaded.succeeded() == false`. `3db65105` already stores this fixture only at
-`content/presets/old/organ-2.cyclegraph`. Point these two historical parity
-tests at that exact archive; their DSP expectations remain unchanged.
-
-## Resolved: AcidStab3 crashed in uninitialized sinc resampling
-
-Loading the legacy `AcidStab3.cyc` preset and auditioning low notes produced
-four repeatable macOS crashes on the realtime audio thread. The preset selects
-sinc for realtime resampling. Each crash entered `Buffer<float>::copyTo()` from
-`Resampler::resample()` and `CycleBasedVoice::renderInterpolatedCycles()` while
-copying a 512- or 1024-sample oscillator cycle.
-
-The immediate cause was a stale `USE_IPP` gate in `CycleBasedVoice`: its sinc
-path ran on Apple Silicon, but allocation, initialization, reset, and priming of
-the newer JUCE/Accelerate resampler were still omitted there. Uninitialized
-source/destination sizes then corrupted the resampler memory layout. Sinc voice
-setup and tail finalization now use the existing platform-independent
-`Resampler` implementation on every platform.
-
-`Resampler::resample()` also already had an exhausted-source-window rejection
-path, but it tested `lastread` only after copying into `source + lastread`. The
-capacity test now runs before pointer arithmetic or copying. A focused resampler
-regression creates that retained-window condition and proves the second input is
-rejected without touching invalid memory.
-
-The repaired path also exposed an independent bug in the oscillator
-oversampler's cyclical-tail handling. The IPP implementation used to receive the
-number of produced downsampled samples from `ippsSampleDown`, but that count was
-left uninitialized when the shared `Buffer::downsampleFrom` call replaced it.
-`downsampleFrom` now reports its exact output count on both IPP and Accelerate,
-and the oversampler adds only that portion of its tail. A focused test verifies
-that the wrapped tail affects exactly the produced prefix.
-
-The AcidStab3 automation fixture opens the preset, immediately auditions low
-note 41, requests a four-second realtime capture, and requires non-silent
-output.
-
-Artifacts: `/private/tmp/cycle-agent-acidstab3-fixed-report.json` and
-`/private/tmp/cycle-agent-acidstab3-offline-final-report.json`. Status:
-resolved 2026-09-13.
-
-## Resolved: Subbass realtime fixture asserted the pre-reconciliation octave
-
-The full `standalone-debug` CTest run fails
-`Strictly ported subbass fixture renders through the realtime path` because the
-test still expects octave `-2`, while the canonical preset reconciliation in
-`b2129dc0` deliberately changed `subbass-parity.cyclegraph` to octave `-1` and
-moved the remaining legacy reference translation into the comparison manifest.
-The failure repeats in isolation and is unrelated to Astral graph publication.
-Reconcile the stale structural assertion with the fixture's current audible
-parity contract. The assertion now guards octave `-1`; the manifest continues
-to own the separate `-12` legacy MIDI-reference translation. Status: resolved
-2026-09-13.
-
-## Resolved: one-sided Add bypassed prepared pitch reconstruction
-
-Astral was reported to sound heavily distorted and remain near F2 for every
-keyboard note in the standalone Cycle V2 app. Dirty Guitar 2 exhibited the
-same behavior. F2 is suspiciously close to the 44.1 kHz / 512-sample callback
-cadence (86.13 Hz).
-
-The investigation did find that successful graph loads updated the canvas
-synchronously while `NodeWorkspace` deferred publication of the new audio plan
-to a 30 Hz timer. Earlier one-shot UI captures therefore rendered the startup
-plan while reporting Astral's canvas state.
-
-Graph loads now prepare and publish their audio plan immediately. The remaining
-reproduction depended on the exact preset payload: the Astral graph in the
-Amaranth2 sister worktree and the canonical Dirty Guitar 2 graph both contain
-an Add node with only its right input connected. The ordinary
-`BinarySignalProcessor` correctly treats the absent input as zero, but the
-prepared oscillator recipes rejected the graph. Preparation failure was not
-surfaced, so realtime execution fell back to the ordinary IFFT processor and
-emitted raw host blocks. The resulting spectrum was a comb spaced at 86.13 Hz.
-
-Both spectral-frame and chained-cycle recipes now preserve a lone Add operand,
-matching the authoritative blockwise Add semantics. The focused regression
-inserts the same right-only Add into otherwise supported spectral and chained
-graphs and proves that the output is unchanged. Factory regressions cover the
-existing Dirty Guitar 2 and Time graphs. In a live 44.1 kHz/512-sample capture
-of the exact sister-worktree Astral file, MIDI 72 moved from 10.5 dB below the
-callback-frequency component to 31.7 dB above it.
-
-The renderer still needs an explicit contract for any future oscillator region
-that compiles but cannot be prepared. Today that failure is silent and permits
-the ordinary blockwise processors to run, which can turn another unsupported
-recipe into callback-period audio. Publication should reject the plan or
-replace that region with a surfaced error/silence path rather than silently
-changing its execution model. Status: open architecture follow-up 2026-09-13.
-
-Artifacts: `/private/tmp/cycle-v2-amaranth2-astral-note72.wav` and
-`/private/tmp/cycle-v2-amaranth2-astral-fixed-note72.wav`. Status: resolved
-2026-09-13.
-
-## Open: spectral reference amplitude assertions no longer match output scaling
-
-The full test suite on `cycle2/fix-audio-parity-2` fails the existing
-`Spectral reference content remains harmonic after realtime reconstruction`
-and `Exact-period spectral reconstruction repeats one stable cyclogram row`
-checks. Their structural and cyclogram comparisons remain accurate, but the
-fixed-frame fundamental is `0.00359–0.00542` and the exact-period fundamental
-is `0.00717`, below the older absolute `0.1`/`0.22` thresholds. This is
-unrelated to document declick: neither test graph contains the new declick
-parameter or volume-envelope path. Reconcile the assertions with the current
-Output gain/headroom contract without weakening their harmonic-ratio checks.
-
-Current status: open; reproduced independently after the declick-focused tests
-passed.
-
-## P1: Spectral Voice Context Japan Drum is not bit-exact across host blocks
-
-Status: open, discovered 2026-09-09 during factory preset no-op cleanup.
-
-Promoting `japan-drum.cyclegraph` from an empty waveform mesh/FFT seed to direct
-spectral Voice Context preserves the intended signal topology but exposes a
-small host-block dependency in the prepared oscillator path. The existing
-partition matrix fails for all four MIDI notes at 4096 samples; the maximum
-left-channel differences are approximately `1.1e-8` to `3.0e-8`, while frame
-counts and the shorter 1024-sample cases remain exact. A focused rerun produces
-the same four failures. This contradicts the earlier byte-identical matrix
-claim above and must be resolved at the existing prepared spectral oscillator
-timing/rasterization boundary rather than by weakening the exact test.
-
-Artifacts:
-
-- `/private/tmp/cycle-v2-preset-cleanup-full-tests.log`
-- `/private/tmp/cycle-v2-preset-cleanup-partition-rerun.log`
+The September 2026 full CTest run had 40 failures in 1,065 cases, including
+the African Horn canonical graph mismatch and Organ 2 spectral expectations.
+The magnitude mode review reproduced the same 21 failures as `bacd4ce1` in
+the graph, preset and spectral selection. These include guide and scratch
+routing, stale port counts and preset fixtures. The canonical JSON check now
+reaches `default.cyclegraph` before failing on both revisions.
+Recheck the full suite after the move to frozen audio inputs. The narrower
+[replay and authoring checks](playback-and-authoring-reliability.md#verification)
+cover selected runtime paths.
 
 ## Open: Cycle V2 tests cannot create IR fixtures in the default temp directory
 
@@ -666,401 +303,18 @@ Context:
 Current status: open; identify the preceding test or shared rasterizer state
 that leaves `curveRes` uninitialized before restoring the full library gate.
 
-## Open: Stengah phase-pan swap parity no longer matches the bundled preset
-
-Context:
-
-- The full `CycleV2_tests` run on 2026-08-04 failed
-  `TestChainedOscillatorRegionRuntime.cpp:276` in `Stengah phase layer pans
-  survive spectral materialization`.
-- Swapping the two authored phase-layer pans produced an L2 channel mismatch of
-  `1.810257196` rather than the required value below `1.0e-5`. After restoring
-  pitch-log Trimesh sampling on 2026-08-09, the mismatch remains open but is
-  reduced to `0.612827003`.
-- The failure reproduces in isolation and is outside the spectral traversal
-  column normalization changed for probe previews.
-
-Current status: open; reconcile the bundled Stengah phase-layer state and
-spectral materialization parity before restoring this full-suite gate.
-
-## Open: Stengah preview omits the authored phase-layer probe
-
-Context:
-
-- The full Cycle V2 suite and a focused rerun on 2026-09-07 fail
-  `Stengah scratch topology changes every authored source-layer traversal` at
-  `TestGraphAudioExecutor.cpp:1800` because preview results do not contain
-  authored probe `probe7`.
-- The preceding runtime comparisons pass: scratch changes each expected
-  traversal, and the two phase layers retain their opposite stereo channels.
-- The migration work does not modify the protected bundled Stengah graph or
-  probe-preview construction. Full-suite log:
-  `/private/tmp/cycle-v2-full-tests.log`.
-
-Current status: open; trace why `GraphPreviewExecutor` omits this connected
-phase probe after successful audio execution before changing the preset or
-preview expectations.
-
-## Resolved for parity: Cycle V2 Voice Context pitch fields
-
-Context:
-
-- The Subbass differential render showed that the compiled Voice Context
-  octave never reached `PreparedOscillatorRegion`; Cycle V2 rendered the graph
-  one octave above Cycle 1.
-- The octave now becomes an integer MIDI-note offset at the prepared region
-  boundary and has a focused equivalence test.
-- Cycle 1 has no base-pitch or portamento controls. The converter's zero/off
-  values are neutral V2 state, not omitted Cycle 1 behavior.
-- Realtime oscillator oversampling remains a future V2 feature. Stengah is the
-  only factory graph with a non-default imported value, and its pure spectral
-  voice never enters Cycle 1's time-cycle oversampling/downsampling branch.
-- A separate converter error folded the already translated legacy reference
-  note into stored octave. Correcting Cycle 1's actual control rounding updates
-  twelve factory graphs and moves Accoustic dry MIDI 48 from `0.19646` to
-  `0.99733` correlation; Subbass reaches `0.99997`.
-
-Current status: Cycle 1 parity is resolved. Base pitch, portamento, and audible
-oscillator oversampling require a separate feature TDD rather than parity code.
-
 ## Open: Cycle V1/V2 exact parity differs beyond live spectral refresh
 
-Context:
+Compare equivalent session controls, converted graphs and random seeds
+before interpreting residuals. Subbass inherits startup morph controls.
+Cycle 1 still exhibits intermittent startup variation. Imported presets
+intentionally use Voice Context modulation instead of reproducing Cycle 1's
+stuck envelope morph. See the September 2026 investigation in Git history.
 
-- The 2026-09-08 current-branch Subbass comparison no longer reproduces its
-  historical verified thresholds. At 48 kHz, MIDI 48, 60, and 72 report
-  correlations of `0.96886`, `0.95866`, and `0.95695`; the same trend remains
-  at 44.1 kHz.
-- Fresh Cycle 1 canonical exports did not convert exactly to several newly
-  merged graphs. Accoustic, Icycle, and Organ 2 have now been reconciled while
-  preserving their Cycle V2 presentation and explicit global topology.
-  These are preset-input failures, not yet DSP verdicts. `guitar-3-g` and
-  `japan-drum` were regenerated from live exports and now match the converter
-  exactly while retaining their prior presentation.
-- Some legacy documents omit session-owned controls entirely. Subbass does not
-  persist its morph-panel state, so Cycle 1 inherits the startup document's
-  values while a context-free conversion currently uses defaults. Artifact
-  hashes cannot prove equivalent input until the harness pins that state.
-- Cycle 1 reverb still seeds its noise from `Time::currentTimeMillis()`, while
-  Cycle V2's shared reverb kernel derives a stable seed. Guide-noise and Unison
-  jitter seed equivalence have not yet been proven across applications.
-- Cycle 1's per-voice rasterizer RNG was also wall-clock seeded. The offline
-  parity command now injects a fixed test seed without changing realtime
-  behavior. Japan Drum repeated across fresh processes in one corrected-note
-  run but not in a later run, so Cycle 1 still has intermittent startup state.
-  The corrected-note Guitar 3 G comparison also differs at tiny pre-note
-  effect-tail levels in Cycle 1 and is not yet deterministic.
-- The paired runner now also disables macOS's Nano allocator for both child
-  renderers, in addition to pinning vecLib to one thread. This makes Sitar
-  byte-repeatable across its full MIDI matrix. Japan Drum MIDI 48 repeated five
-  times under that contract, but one of two Cycle 1 renders differed in a later
-  full matrix, so its separate intermittent state remains open. Artifacts:
-  `/tmp/cycle-japan-drum-repeat-allocator/comparison.json` and
-  `/tmp/cycle-japan-drum-verified-allocator/comparison.json`.
-- End-to-end exact output was initially masked by Cycle 1 master gain and
-  Cycle V2's separate Output fader and safety headroom. Output gain is now
-  translated into the graph, and the parity runner applies the same recorded
-  master gain at the Cycle 1 capture boundary. Simple Bass's fitted gain is
-  effectively unity; its remaining raw difference is the already-localized
-  same-clock numerical residual.
-- The paired runner recorded Cycle 1's `-12` legacy MIDI reference but omitted
-  it from scheduled note events. Comparisons produced before the 2026-09-08
-  runner fix were therefore an octave apart and are not DSP evidence.
-- The regenerated static `saw` pair is the first useful minimal baseline. With
-  corrected note scheduling it reaches `0.98850` to `0.99844` correlation at
-  MIDI 36–72 and closely matches the expected `1/n` harmonic ratios. It is not
-  exact: Cycle 1 starts roughly three samples later at the low notes, runs at
-  its declared master gain versus Cycle V2 headroom, and has small
-  pitch-dependent reconstruction differences. Its first 992 output samples
-  also differed across two fresh Cycle 1 processes even though the steady
-  render converged exactly; this startup smoothing/state boundary remains open.
-- The exact regenerated `power` port is excluded from audio parity because its
-  active Cycle 1 time layer has no authored waveform geometry and renders
-  silence.
-
-Artifacts:
-
-- `/tmp/cycle-subbass-current/comparison.json`
-- `/tmp/cycle-subbass-44100/comparison.json`
-- `/tmp/cycle-guitar-3-g-raw-parity/comparison.json`
-- `/tmp/cycle-guitar-3-g-reconciled/comparison.json`
-- `/tmp/cycle-japan-drum-parity/comparison.json`
-- `/tmp/cycle-japan-drum-notes/comparison.json`
-- `/tmp/cycle-saw-midi-reference-fixed/comparison.json`
-- `/tmp/cycle-saw-reference-fixed-notes/comparison.json`
-- `/tmp/cycle-japan-drum-reference-fixed/comparison.json`
-- `/tmp/cycle-guitar-3-g-reference-fixed/comparison.json`
-- `/tmp/cycle-filter-saw-reference-fixed/comparison.json`
-- `/tmp/cycle-filter-saw-reference-fixed-notes/comparison.json`
-- `/tmp/cycle-filter-saw-log-region-fix/comparison.json`
-- `/tmp/cycle-filter-saw-log-region-fix-notes/comparison.json`
-
-After correcting MIDI scheduling, the admitted pairs still expose a valid DSP
-mismatch beyond the minimal time oscillator. Effect-free `japan-drum` reached
-only `0.51389` correlation at MIDI 48 in a repeatable run; Cycle V2's cyclogram
-was stable while Cycle 1's evolved strongly. A later Cycle 1 run was not
-repeatable, so this fixture also exposes intermittent startup state. The
-effect-heavy `guitar-3-g` reaches `0.19678` and its Cycle 1 render is likewise
-not repeatable. The next diagnostic must capture Cycle 1's time-cycle, FFT,
-post-layer spectral, and IFFT boundaries so the first divergent Japan Drum
-stage can be compared with Cycle V2 probes.
-
-The smaller `filter-saw` pair locates that boundary more precisely. It contains
-one time mesh followed by one subtractive magnitude mesh and no phase or effect
-processing. Both engines repeat byte-for-byte. Before correction, correlation
-fell from `0.94389` at MIDI 36 to `0.83398` at MIDI 72, while normalized residual
-rose from `0.3303` to `0.5518`. Cycle 1 samples the magnitude mesh using
-`LogRegions::getRegion(noteState.lastNoteNumber)`; Cycle V2 passes its region
-MIDI note through `TrimeshBlockwiseDsp::setFrequencyMidiNote()`. The shared
-`LogRegionMapping` already applies a legacy note bias internally. Translating
-the standard Cycle V2 oscillator note at that boundary, bounding mesh sampling,
-and clearing IFFT bins through `SpectralLayerCore` improves correlation to
-`0.95298`, `0.93823`, `0.91239`, and `0.89154` at MIDI 36, 48, 60, and 72. The
-normalized residuals improve to `0.3030`, `0.3460`, `0.4093`, and `0.4529`.
-
-The remaining Filter Saw discrepancy was time-dependent: 20 ms windows at MIDI
-48 ranged from `0.85560` to `0.99423` correlation. Source inspection showed
-that Cycle 1 recalculated its magnitude raster per cycle, whereas Cycle V2
-rendered one prepared frame after note reset. That implementation gap was
-resolved on 2026-09-08: prepared spectral frames now sample live morph and
-scratch controls and rerasterize at synthesis-cycle frontiers.
-
-The deterministic Cycle V2 runtime matrix now covers Saw, Filter Saw, PWM,
-Dunk 2, and Japan Drum at MIDI 36, 48, 60, and 72, note lengths of 1024 and
-4096 samples, and host blocks of 64, 127, 256, and 512 samples. Audio, scratch
-signals, and frame-render counts are byte-identical across block partitions.
-An automation fixture also verifies Dunk 2 evolution, PWM duty-cycle and
-scratch evolution, repeated fully released notes, and byte-identical WAV files
-from fresh Cycle V2 processes.
-
-Fresh post-fix comparisons remain repeatable within both engines but are not
-equal at the captured effect-free final voice-output boundary. Filter Saw now
-reports correlations of `0.94219`, `0.91977`, `0.88743`, and `0.84886` at MIDI
-36, 48, 60, and 72. Japan Drum reports `0.22121`, `0.34862`, `0.24436`, and
-`0.23510`. The artifacts are:
-
-- `/private/tmp/cycle-filter-saw-live-modulation-final/comparison.json`
-- `/private/tmp/cycle-japan-drum-live-modulation-final/comparison.json`
-- `/private/tmp/cycle-v2-time-evolution-final-rerun/summary.json`
-
-The shared spectral-stage recorder now resolves boundaries 1–4 directly. For
-Filter Saw at MIDI 48, frame 0 is already non-exact but very close: the time
-frame has `0.00022` normalized residual, post-layer magnitude has `0.00223`,
-and the reconstructed frame has `0.00803`. The material evolving mismatch
-appeared at the magnitude-layer boundary. At selected frame 32, the forward
-FFT still had only `0.00077` gain-matched residual and `0.9999997` correlation,
-while the post-layer spectrum had `0.51` gain-matched residual and `0.86`
-correlation; the IFFT added no meaningful additional error.
-
-The investigation also found two narrower legacy-contract discrepancies:
-
-- Cycle 1 rasterizes nonwrapping magnitude and phase meshes over
-  `[-0.05, 1.05]`; Cycle V2 used `[0, 1]`.
-- Cycle 1 derives unscripted voice time from the absolute synthesis-cycle
-  frontier and applies yellow directly. Cycle V2 restarted a float voice-time
-  ramp per host block and smoothed yellow with red and blue.
-- Cycle V2's envelope processor advanced every authored envelope with
-  `1 / sampleRate`, ignoring the voice-duration-derived normalized time
-  increment already carried by `AudioVoiceContext`. Filter Saw therefore played
-  its scratch envelope over one second instead of its authored `0.47689545`
-  seconds.
-
-The spectral margin has an exact adapter guard. Prepared spectral renderers now
-derive Voice Time from the absolute voice sample frontier, apply yellow
-directly, and retain byte-identical output across host block partitions. The
-graph compiler also supplies default yellow/red/blue modulation to oscillator
-region members; it previously inferred only downstream nodes. Depth controls
-snap to their routed note-start values as in Cycle 1. The envelope processor
-now passes the same normalized voice-time increment to the shared playback
-engine, with a focused duration regression. Prepared frame calls carry their
-absolute synthesis frontier explicitly, including when Unison renders ahead of
-the current host block. Realtime execution skips region-internal fallback
-processors and materializes each prepared region once, preserving the existing
-zero-allocation contract when live morph inputs are present.
-
-These corrections move Filter Saw at MIDI 48 from `0.91977` to `0.99937`
-correlation and reduce gain-matched residual from approximately `0.39` to
-`0.0356`. At frame 32 the raw magnitude raster now has `0.99901` correlation
-and `0.04448` gain-matched residual; its effective time coordinate is `0.71481`
-in Cycle 1 and `0.72422` in Cycle V2. The post-layer spectrum has `0.99755`
-correlation and `0.06989` gain-matched residual. The remaining difference is
-small and begins before reconstruction, not in IFFT.
-
-The shaped-operand boundary confirms that both engines use the same mature
-nonlinear magnitude transfer. At frame 0 its gain-matched residual is only
-`0.00068`. At equal frame index 32, the raw coordinate difference is amplified
-by shaping to `0.14866` residual before compositing. However, Cycle 1 frame 32
-matches Cycle V2 frame 31 almost exactly: scratch is `0.7148094` versus
-`0.7148041`, the raw raster residual is `0.0000101`, the shaped operand residual
-is `0.0000111`, and the reconstructed-frame residual is `0.0001167`. The final
-audio analyzer independently chooses a `-370`-sample lag, approximately one
-synthesis cycle. The remaining material discrepancy is therefore a
-pitch-clocked frame-latency convention, not a different magnitude-shaping
-algorithm.
-
-The pitch-clocked capture then identified the exact convention. Cycle 1 uses
-the cycle-start interpolation position when compositing its previous and
-current fixed frames; Cycle V2 used the post-advance cycle end. At 44.1 kHz,
-Cycle 1 pitch-cycle frame 32 therefore matched pre-fix Cycle V2 frame 30 with
-`0.999878` correlation, and their frontiers differed by one 337-sample cycle.
-Cycle V2 now evaluates the shared `CyclicFrameLaneRenderer` at cycle start, as
-the authoritative Cycle 1 caller does. The same-rate final render now aligns
-within one sample at effectively `1.00000` correlation and `0.00049`
-gain-matched residual. This resolves the evolving synthesis discrepancy.
-
-At the normal 48 kHz device rate, correlation is `0.99888` with `0.0474`
-gain-matched residual because Cycle 1 still synthesizes internally at 44.1 kHz
-and crosses its Hermite output-rate converter, while Cycle V2 synthesizes
-directly at the device rate. The former `+18.66 dB` difference was the ratio of
-Cycle 1's persisted `1.0711173` master gain to Cycle V2's production `0.125`
-output headroom. Both offline automation renderers now accept an explicit
-output-gain policy, and the parity runner requests unity from both rather than
-normalizing after capture. This removes the gain difference while preserving
-production defaults. Cycle V2's explicit compatibility policy now reuses the
-extracted Cycle 1 block clock and the existing shared Hermite converter while
-leaving production rendering at the native device rate.
-
-The first converted render reduced the 48 kHz residual from `0.0474` to
-`0.0158`, revealing a fractional delay rather than a converter mismatch. Cycle
-V2 reset each oscillator FIFO with an extra zero, while Cycle 1's active
-Hermite oscillator path resets the FIFO and immediately writes its first
-cycle. Removing that non-authoritative pad makes both 44.1 and 48 kHz Filter
-Saw renders align at zero lag with effectively `1.00000` correlation and
-`0.00049` residual. The remaining non-exact samples already exist at the raw
-time-frame boundary and are now the next localization target.
-
-A separate converter audit also found that legacy modulation input 2 means
-`1-Velocity`; future ports now map it to Cycle V2 `inverseVelocity`. Cycle V2
-now shares Cycle 1's MIDI 20–127 normalization range. Voice Context octave is
-also applied to inherited key-scale modulation as of parity slice 56. Filter
-Saw is invariant in red and blue, so neither correction explains this
-fixture's remaining residual audio.
-
-New artifacts:
-
-- `/tmp/cycle-filter-saw-stages/comparison.json`
-- `/tmp/cycle-filter-saw-frame-1/comparison.json`
-- `/tmp/cycle-filter-saw-frame-8/comparison.json`
-- `/tmp/cycle-filter-saw-frame-32/comparison.json`
-- `/tmp/cycle-filter-saw-envelope-duration/comparison.json`
-- `/tmp/cycle-filter-saw-absolute-frontier/comparison.json`
-- `/tmp/cycle-filter-saw-shaped-operand/comparison.json`
-- `/tmp/cycle-filter-saw-shaped-frame0/comparison.json`
-- `/tmp/cycle-filter-saw-shaped-frame31/comparison.json`
-- `/tmp/cycle-filter-saw-pitch-cycle-44100/comparison.json`
-- `/tmp/cycle-filter-saw-pitch-cycle31-44100/comparison.json`
-- `/tmp/cycle-filter-saw-pitch-cycle30-44100/comparison.json`
-- `/tmp/cycle-filter-saw-cycle-start-44100/comparison.json`
-- `/tmp/cycle-filter-saw-unity-gain-44100/comparison.json`
-- `/tmp/cycle-filter-saw-unity-gain-48000/comparison.json`
-- `/tmp/cycle-filter-saw-cycle-start-48000/comparison.json`
-- `/tmp/cycle-filter-saw-legacy-rate-48000/comparison.json`
-- `/tmp/cycle-filter-saw-no-extra-pad-44100/comparison.json`
-- `/tmp/cycle-filter-saw-no-extra-pad-48000/comparison.json`
-
-Current status: open for the remaining same-clock numerical residual; evolving
-synthesis, gain, integer latency, and output-rate policy are resolved. Stage
-capture is implemented for the rasterized time frame, FFT, raw magnitude
-operand plus effective morph, post-layer spectrum, reconstructed frame, and
-pitch-clocked cycle. The first byte difference is in the time frame at very low
-residual, so that boundary is the next investigation. Canonical input
-reconciliation, deterministic seed control, startup state, and remaining Voice
-Context fields must still be separated before enabling `exactSamplesRequired`.
-
-The same-clock residual is now localized below the time frame. A new
-`time-raster` capture records both the raw mesh output and its effective morph.
-At Filter Saw MIDI 48/frame 32, Cycle 1 and Cycle V2 use identical blue and the
-same legacy-range red after separating the audible oscillator note from the
-translated control note. Yellow remains `0.7148094` versus `0.7242211`.
-Regenerating the time, magnitude, and scratch meshes with shortest-round-trip
-vertex values reduces serialization drift without multiline JSON churn, but
-does not remove this timing difference. The exact-model 48 kHz render reaches
-`0.99999991` correlation with `0.000424` gain-matched residual.
-
-Source comparison identifies the missing contract. Cycle 1 configures scratch
-and pitch rasterizers for low-resolution curves and advances the shared
-`EnvelopePlaybackEngine` once per synthesis frame in one-sample-per-cycle mode;
-it samples the current decoupled value before advancing. Cycle V2 now restores
-the purpose-specific low-resolution preparation, but prepared meshes still
-sample the ordinary per-sample envelope block at the frame frontier. A trial
-one-frame history made the selected raw frame nearly exact but broke the live
-frame and host-partition contracts, so it was removed. The open fix is the
-cycle-clocked envelope playback boundary specified in parity TDD slice 22, not
-a buffer-history approximation.
-
-New artifacts:
-
-- `/tmp/cycle-filter-saw-split-note-48000/comparison.json`
-- `/tmp/cycle-filter-saw-exact-models-frame32/comparison.json`
-
-Current status: open at the cycle-clocked scratch-envelope boundary.
-
-Update: the cycle-clocked boundary is implemented. Prepared oscillator regions
-now share a dedicated one-sample-per-cycle `EnvelopePlaybackEngine` cursor for
-each compiled envelope attachment, including lifecycle and live prepared-morph
-adoption. Spectral frame refresh follows Cycle 1's high-quality
-`round(16 / cyclePeriod)` stride. At Filter Saw MIDI 48/frame 32, both the raw
-time raster and all three morph coordinates are byte-identical between engines.
-The first stage difference is now five magnitude bins with an `8.8e-8`
-normalized residual.
-
-Correct scratch timing exposed a distinct downstream scheduling issue: Cycle
-V2 emitted each cycle from the frame at the same frontier, while Cycle 1 first
-prepares the future frame and uses it to synthesize the preceding control
-interval. The old one-cycle-early scratch sampling had masked this mismatch.
-Cycle V2 now follows that current/future ownership. MIDI 48, 60, and 72 all
-align at zero lag with correlations of at least `0.9999999919` and normalized
-residuals from `5.6e-5` to `1.27e-4`; the captured MIDI 48 pitch-clocked cycle
-has the same frontier and length in both engines. Artifact:
-`/tmp/cycle-filter-saw-future-frame-control16/comparison.json`.
-
-Current status: scratch and spectral output scheduling boundaries resolved;
-remaining deterministic numeric residual tracked under parity TDD slice 24.
-
-Update: the magnitude-raster residual came from logarithmic harmonic sampling
-positions, not output gain. Cycle 1 reads a contiguous, precomputed all-note
-`LogRegions` bank. Cycle V2 regenerated a separately aligned position vector;
-Accelerate's vector logarithm differed by one ULP at five positions. Cycle V2
-now reuses the authoritative default bank. Filter Saw MIDI 48/frame 32 is
-byte-identical through magnitude rasterization, range shaping, and post-layer
-spectrum. The inverse FFT is now the first unequal stage.
-
-Update: the inverse-FFT residual exposed a bin-index boundary error. Cycle 1's
-legacy magnitude and phase arrays omit DC, whereas Cycle V2's full-polar arrays
-include DC at index zero. Cycle V2 cleared the spectrum above the legacy active
-harmonic count without translating it, erasing the final active harmonic. The
-renderer now retains one additional full-polar slot, with a focused regression
-test proving that the last legacy harmonic survives and the following harmonic
-is cleared. The current Filter Saw MIDI 48/frame 32 reconstructed-frame residual
-is `2.6e-7`; the remaining `5.6e-5` output residual is introduced primarily by
-pitch-clocked Hermite resampling. Artifacts:
-`/tmp/cycle-filter-saw-final-harmonic/comparison.json` and
-`/tmp/cycle-filter-saw-final-harmonic-notes/comparison.json`.
-
-Current status: spectral reconstruction boundary resolved; remaining
-deterministic output residual is tracked at pitch-clocked cycle resampling.
-
-Recheck 2026-09-15: the grouped `[oscillator-region]` run again fails
-`Prepared spectral reconstruction retains the final active harmonic` because
-the captured final magnitude is zero. The same run also contains missing
-preset-fixture failures and the known split-block tolerance failure. The Spy
-traversal fix does not alter `SpectralOscillatorFrameRenderer`, and its focused
-PWM Lead regression passes; treat this as an open baseline audit rather than
-changing the established harmonic contract. Command:
-`build/tests/cycle-v2/CycleV2_tests "[oscillator-region]"`.
-
-Resolved 2026-09-15: `Bundled FFT diagnostic graph preserves its sawtooth probe
-through IFFT` reconstructed sample zero as `3.17889` from `-0.999597` (maximum
-error `4.17849`) because `GraphAudioExecutor` treated every processor inside an
-oscillator region as its materialization step. Restricting materialization to
-the compiled region's `materializationStepIndex` preserves both FFT outputs and
-the IFFT round trip. A follow-up also restored the oscillator boundary's
-zero-DC contract before Unison composition; the diagnostic traversal now
-matches the DC removal already used by Cycle 1 visual transforms and Cycle 2's
-realtime spectral renderer. It also converts Cycle 2's full-bipolar runtime
-grid to Cycle 1's half-bipolar visual scale before lane composition. The
-focused bundled and direct FFT/IFFT regressions pass with the expected centred,
-half-scale reconstruction.
+The Filter Saw MIDI 48/frame 32 reconstructed-frame residual reached
+`2.6e-7`. Pitch-clocked Hermite resampling accounts for most of the remaining
+`5.6e-5` output residual. Evidence in
+`/tmp/cycle-filter-saw-final-harmonic/comparison.json`.
 
 ## Open: Guitar 3 G effects diverge after an equivalent voice output
 
@@ -1103,183 +357,6 @@ Current status: material waveshaper and IR gaps addressed. Their smaller
 numerical residuals remain open. EQ and delay add no material discrepancy, but
 Cycle 1's intermittent full-effect repeatability still blocks fixture admission.
 
-## Resolved: Icycle pitch-clocked Unison reconstruction and repeatability
-
-Context:
-
-- Icycle was regenerated from a direct Cycle 1 canonical export while retaining
-  its hand-authored Cycle V2 node presentation and three signal probes.
-- With waveshaper, IR, and delay disabled, MIDI 48 reaches `0.99548`
-  correlation and `0.0949` gain-matched residual at a five-sample diagnostic
-  lag.
-- The stage capture is byte-identical through time raster/frame and every
-  magnitude/phase operand. Forward FFT and reconstructed-frame differences are
-  only `8.8e-8` and `5.2e-6`; pitch-clocked cycle reconstruction increases the
-  residual to about `0.056`.
-- Unison group layout and jitter come from shared `UnisonCore`. All assigned
-  Guides have zero noise, offset, and phase, so lifecycle seed mapping does not
-  explain this preset's difference.
-- Cycle 1 changes from frame 40 across fresh processes even with Unison and all
-  effects disabled. Cycle V2 repeats exactly. This independently blocks fixture
-  admission until the Cycle 1 startup instability is localized.
-
-Artifacts:
-
-- `/tmp/cycle-icycle-unison-baseline/comparison.json`
-- `/tmp/cycle-icycle-no-unison/comparison.json`
-- `/tmp/cycle-icycle-unison-stages/comparison.json`
-
-Update: Cycle V2 had treated the 129-point Unison preview trajectory as an
-audio-time pitch buffer. Prepared oscillator regions now resolve the pitch
-Envelope into the existing cycle-envelope bank and advance one mature playback
-cursor per lane. At MIDI 48, every captured stage through reconstructed frames
-is byte-identical; pitch-clocked residual falls to `2.6e-5–4.6e-5`, final
-alignment becomes zero-lag, and the full effect graph reaches `0.99825`
-correlation with `0.0592` residual.
-
-Update: Cycle 1 latches its current reconstructed frame into past-frame storage
-after each successful oscillator render call. Cycle V2 retained the older past
-frame across calls. Restoring the mature boundary raises the effect-free MIDI
-36–72 matrix to `0.98602–1.00000` correlation and lowers residuals to
-`0.0011–0.1667`. The full graph reaches `0.98425–0.99997` correlation with
-`0.0076–0.1768` residual. The stage capture now includes the complete composed
-cycle, confirming that the earlier frame-8 divergence entered before Hermite
-resampling. The neutral shared-frame clock also retains Cycle 1's float
-frequency precision and fractional lane-cycle starts.
-
-Final update: the remaining Cycle 1 variation came from the live device
-advancing effect and master parameter smoothing by a timing-dependent amount
-before offline capture. The capture boundary now settles the existing
-waveshaper, IR, EQ, and master parameters to their authored targets after the
-device is suspended and prepared. Realtime smoothing is unchanged. Three fresh
-waveshaper-only renders now match byte-for-byte, as does the complete two-render
-MIDI 36–72 matrix in both engines. Icycle is admitted as a verified fixture;
-artifact: `/tmp/cycle-icycle-full-settled-matrix/comparison.json`.
-
-## Resolved: preserve Cycle 1's effective Envelope cross-section
-
-Context:
-
-- `dynamic=false` applies to live rerasterization, not to the red/blue grammar.
-  Removing the explicit zero source was therefore structurally plausible, but
-  it did not preserve the mature renderer's audible behavior.
-- Cycle 1's `EnvRasterizer::updateValue()` updates smoothed targets. Its
-  `SynthesizerVoice::updateSmoothedParameters()` is empty, so the current
-  red/blue values consumed by rasterization remain at their initialized zero.
-- Cycle V2's general Envelope inputs retain their intended absolute Voice
-  Context modulation. Imported factory graphs represent the Cycle 1 defect
-  explicitly with one `legacyEnvelopeMorph` constant-zero source.
-
-One-note diagnostic reruns after the correction produced:
-
-- Icycle MIDI 48: zero lag, `0.97464` correlation, `0.2238` gain-matched
-  residual, `1.64 dB` spectral error, and `0.1009` cyclogram difference.
-- Guitar 3 G MIDI 48: `-451` sample candidate lag, `0.30399` correlation,
-  `0.9527` residual, `10.51 dB` spectral error, and `0.9325` cyclogram
-  difference.
-
-Those failing artifacts are `/private/tmp/cycle-icycle-envelope-ownership-rerun-fresh/comparison.json`
-and `/private/tmp/cycle-guitar-envelope-ownership-rerun-fresh/comparison.json`.
-
-After migrating all 191 affected graphs, Guitar 3 G MIDI 48 is zero-lag at
-`1.00000` correlation, `0.0008` residual, `0.03 dB` spectral error, and
-`0.0006` cyclogram difference. Icycle is zero-lag at `0.99996` correlation,
-`0.0087` residual, `0.15 dB` spectral error, and `0.0117` cyclogram difference.
-Cycle V2 repeats exactly; Cycle 1 retains its separately documented
-process-level nondeterminism. Current artifacts are
-`/private/tmp/cycle-guitar-legacy-envelope-rerun/comparison.json` and
-`/private/tmp/cycle-icycle-legacy-envelope-rerun/comparison.json`.
-
-Current status: graph/runtime semantics corrected. Icycle is close but below
-its declared correlation/residual thresholds; Guitar 3 G has a material open
-parity gap. Neither prior parity claim is readmitted.
-
-Product update (2026-09-13): the factory `legacyEnvelopeMorph` compatibility
-nodes described above are intentionally removed. Normal implicit Voice Context
-modulation now takes precedence over exact preservation of Cycle 1's stuck
-Envelope cross-section.
-
-## P2: Grouped Waveshaper tests can lose the traversal grid
-
-Context:
-
-- A grouped `[waveshaper]` Cycle V2 run on 2026-09-12 failed
-  `Stengah Waveshaper post gain changes stereo traversal and downstream audio`
-  because `lowShape.traversalGrid.isValid()` was false (Catch seed
-  `1509597871`).
-- The Waveshaper editor layout regression passes in isolation and does not
-  touch graph-audio traversal state.
-
-Current status: open; reproduce the grouped ordering independently of the UI
-layout work and isolate the missing preview traversal grid.
-
-## Resolved: preset-port manifest source location
-
-Context:
-
-- The Cycle 1 `saw.cyc` and `organ-2.cyc` fixtures moved under the preset
-  library's `old/` directory.
-- Manifest tests now resolve those tracked fixtures at their current location.
-
-Current status: resolved; the full converter test module passes.
-
-## P2: Astral realtime fixture still references the pre-migration preset path
-
-Context:
-
-- A fresh `standalone-debug` build on 2026-09-15 passed the focused prepared
-  realtime suite (9 cases, 118 assertions), but the broader
-  `[cycle-v2][audio-device][realtime]` run failed one of 16 cases at
-  `TestRealtimeGraphRenderer.cpp:66` because `loaded.succeeded()` was false.
-- `renderAstralRealtimeNote()` loads
-  `cycle-v2/content/presets/astral.cyclegraph`, while the tracked legacy file is
-  now `cycle-v2/content/presets/old/astral.cyclegraph` and the current variants
-  have distinct names.
-- The failure occurs during fixture loading before realtime rendering.
-
-Current status: open; choose the intended Astral parity fixture and update the
-test path without weakening its audio assertions.
-
-## P2: Offline spectral parity fixtures have stale expectations and paths
-
-On 2026-12-14, running `[spectral-frame],[spectral][transfer],[spectral][parity]`
-on `c06c0e27` and the stereo frame optimization produced the same 12 failing
-cases and assertions. They include absent presets, the Stengah pan edit, the
-time-raster secondary value, a zero final harmonic, and the default Trimesh
-returning no fixed frame or audible Unison output. The split-block comparison
-passes before the nonzero-output assertion fails.
-
-Context:
-
-- On 2026-09-15, `Offline spectral capture records equivalent harmonic
-  boundaries` produced a time-raster secondary value of `0.225972116` instead
-  of the asserted `0.7148094`. The failure reproduces with block-time spectral
-  transfer resolution restored, so it is independent of prepared transfer
-  binding. The older value is also discussed in the open same-clock spectral
-  residual investigation above.
-- `Offline guide seed controls spectral oscillator noise deterministically`
-  fails while loading `content/presets/sitar.cyclegraph`; that file now lives
-  at `content/presets/old/sitar.cyclegraph`, alongside distinct current Sitar
-  variants.
-
-Current status: open; reconcile the time-raster assertion with the current
-frontier contract and choose the intended Sitar fixture before updating its
-path.
-
-Update 2026-09-15: a broad randomized runtime batch (seed `1479899913`) also
-failed `Spectral frame refresh count is independent of Unison order` for the
-64-sample partition: maximum difference `0.023058094` exceeded the existing
-`0.02` tolerance. Focused realtime executor and prepared-context tests pass;
-retain this as an open oscillator-region partition/parity issue.
-
-On 2026-10-25, `[reference],[spectral]` again reports the same secondary value
-`0.225972116` versus `0.7148094`, absent spectral-reference/Sitar presets and the
-pitch-independent spectral-control fixture load failure. The run has twelve
-failing cases including the existing mesh-preview fixtures; the fourteen focused
-reference cases and direct signal display mapping checks pass. Evidence:
-`.context/reference-spectrum-tests.log`. No audio/runtime preset files are changed
-by the reference analysis work.
-
 ## P2: Shared-library spectral capture tests cannot write temporary artifacts
 
 Context:
@@ -1296,162 +373,11 @@ Current status: open; inspect the temporary-file paths and returned recorder
 error under the standalone-debug test environment. The focused shared-DSP
 fixed-time compositor suite passes 91 assertions.
 
-## P2: Offline Voice Context octave test references a missing preset
+## Playback cursor fixture follow-up
 
-Context: On 2026-09-16, `CycleV2_tests '[voice-context]'` passed 32 cases and
-failed `Compiled Voice Context octave reaches the oscillator region` at
-`TestOfflineGraphAudioRenderer.cpp:28` (`REQUIRE(loaded.succeeded())`). Its
-`spectralReferencePlan()` loads `content/presets/spectral-reference.cyclegraph`,
-which is absent from this checkout. The focused Voice Context editor test
-passes 61 assertions.
-
-Current status: open; restore the reference fixture or update that test to use
-the intended maintained preset.
-
-The 2026-10-11 Voice Context regression run also found that `Guitar 3 G uses
-implicit Voice Context Envelope modulation` stops at
-`TestGraphAudioExecutor.cpp:1176` because
-`content/presets/guitar-3-g.cyclegraph` is absent. This is another missing
-audio-test fixture; current status: open.
-
-## P2: Broad Cycle V2 test run reaches a failed oscillator region render
-
-During the 2026-09-17 master merge, the full `CycleV2_tests` binary emitted
-`JUCE Assertion failure in GraphAudioExecutor.cpp:1069` (`jassert(rendered)`)
-immediately before `Scratch Envelope drives every attached Trimesh from one
-prepared trajectory` failed with `blockDifference == 0`. The complete log is
-`/tmp/cycle-merge-tests.log`; an independent editor UI repair CTest run also
-emitted the assertion (`/tmp/cycle-v2-ui-ctest.log`). The merge run had 38
-failing cases, including the previously documented stale fixture paths and
-offline spectral assertion.
-The focused fixed-time, keyboard, and preview-mod-wheel suites pass. Current
-status: open; isolate the region failure and distinguish it from the unrelated
-fixture failures before changing audio behavior or test expectations.
-The 2026-09-18 `CycleV2_tests '[trimesh]'` run reproduced the scratch-envelope
-failure and also found zero traversal difference for `magnitudeLayer1` in the
-Stengah scratch-topology case. Log: `/tmp/cycle-v2-trimesh-tests.txt`.
-
-Update 2026-09-18: the workspace visual-hierarchy verification run completed
-with 787 of 826 cases passing and 39 failures in the same preset-fixture and
-audio/spectral groups. Its focused UI suite passed 117 assertions in nine
-cases. The preset working tree was already modified and was left untouched.
-
-Update 2026-09-20: the Curves-shelf verification run completed with 807 of 847
-cases passing and 40 failures in the same documented missing/modified preset,
-offline spectral, and prepared-runtime groups. The focused Guide dock and
-inline-browser suites passed 123 assertions in eight cases. No DSP or preset
-production path was changed, and the existing preset working-tree edits were
-left untouched.
-
-Update 2026-09-20: the scalar-surface material verification run completed with
-1,130 of 1,172 cases passing. After rebuilding the one changed profile test,
-the surface-material and Trimesh profile suites pass; the remaining failures
-are in the same documented missing/modified preset, offline spectral, and
-prepared-runtime groups. No audio or preset production behavior changed.
-
-## P3: Broad preset-tag suite includes seven legacy parity failures
-
-On 2026-09-20, the broad Cycle V2 Catch2 filter `[cycle-v2][preset]` passed 20
-of 27 cases and exposed seven failures outside the preset-browser work: missing
-archived preset fixtures, two preset deserialization failures, a Stengah phase
-pan edit rejection, a one-sample frontier mismatch, and an unchanged magnitude
-layer where the test expected a difference. Log:
-`/private/tmp/cycle-v2-preset-broad-tests.log`.
-
-Current status: open; the exact presentation, preview, async-browser, and probe
-suites pass and none of these broad-suite cases were changed.
-
-Update 2026-10-01: `[cycle-v2][preset]` passed 31 of 39 cases after adding MIDI
-preview phrase tests. Eight failures remain in the same missing archived preset,
-deserialization, spectral frontier, pan edit, and traversal/probe parity areas;
-the detailed run is `/tmp/cycle-v2-all-preset-tests.txt`. A JSON comparison
-against `HEAD` confirmed that the 249 edited factory files changed only their
-new presentation sequence (plus the presentation wrapper for `empty`), leaving
-all node, edge, and DSP content intact. Status: open.
-
-## P2: Stengah probe test expects absent probe identifiers
-
-Context: On 2026-09-20, the broad `[cycle-v2][probe]` run failed
-`Stengah probes reflect an asynchronous Waveshaper curve edit at the correct
-taps` because `findProbePreview(..., "probe2")` found no result. The focused
-test reproduces the failure, and the current
-`cycle-v2/content/presets/stengah.cyclegraph` contains no `probe2` identifier.
-The indexed presentation-facts query, presentation, and ordinary probe tests
-pass; no probe behavior or preset was changed in that refactor.
-
-Current status: open; reconcile the test's `probe2`/`probe5` expectations with
-the maintained Stengah preset before changing runtime behavior.
-
-## P2: Broad Spy filter exposes preview and missing-preset expectations
-
-On 2026-10-09, `CycleV2_tests '[cycle-v2][probe]' -r compact` passed 43 of
-46 cases. `TestGraphRuntime.cpp:461` captured identical zero Spy values at
-different preview Mod Wheel settings, and `TestGraphRuntime.cpp:501` expected
-`probe` in `honerism-3.cyclegraph` but found none. The scratch-cable preview
-failure at `TestNodeCanvasAuthoring.cpp:232` is already tracked in
-`docs/TDD/ui-bugs.md`. Log: `/tmp/spy-broad-tests.log`. Focused Spy card
-capture, display-domain persistence, and output visibility tests pass.
-Status: open; reconcile these fixture and preview expectations independently
-of Spy card presentation.
-
-
-## Open: legacy scratch ControlSignal and strict pitch-guide comparison fixtures
-
-During mesh dimensionality verification on 2026-10-20, the case
-`Scratch Envelope drives every attached Trimesh from one prepared trajectory`
-still reports `blockDifference == 0` with explicitly restored 3D Trimeshes and
-2D authored scratch geometry. Its mesh operands resolve through ControlSignal;
-`TrimeshMorphResolver::domainFor` accepts TimeSignal/spectral domains only
-(the same boundary exists in HEAD). Inspect the older fixture's materialization
-boundary separately; do not treat this result as native audio acceptance.
-The preset case `Pitch Envelope Guide phase is distinct per Unison lane and
-stable per note seed` also reports a strict `first == legacyValues` mismatch.
-This run has not established whether that failure predates this change.
-Evidence: `.context/dimensions-tests.log`, `.context/dimensions-regression.log`.
-Focused guided migration through sustain/release and reduced interpolation
-parity pass independently in TestMeshDimensionality.cpp.
-
-## Playback cursor verification: existing runtime fixture failures
-
-2026-10-24: the broad cursor/envelope/probe/realtime filter passed 169/185 cases.
-One sustain-only traversal expectation needed updating for the new release
-contract. The other 15 failures all reproduced after linking the original HEAD
-DSP/preview implementations listed in `ui-bugs.md` against the same test harness.
-Runtime failures include empty demo-mesh signal/telemetry expectations, Icycle's
-hard-coded pitch frontier, attached/unattached scratch differences, and missing
-Astral, Guitar 3 G, and pitch-independent preset fixtures. No incidental app
-crash was observed. Exact cases and assertions: `.context/baseline/cases.json`
-and `.context/baseline/results.xml`. The focused cursor, envelope lifecycle,
-Guide-noise and realtime allocation/lock contracts pass separately.
-
-2026-11-07 mainline merge verification: the broader 137-case MIDI/cursor/realtime
-selection passes 130 cases. Its seven failures are the same telemetry-segment,
-Astral load, missing pitch-independent preset, mixed-terminal peak, legacy
-volume-clock, global Delay tail and shared spectral Unison signal fixtures.
-Relinking the exact unmodified origin/master RealtimeGraphRenderer against the
-same harness reproduces all seven at the same assertions; the merged renderer
-was then restored and rebuilt. Logs: `.context/merge-mainline/tests.log` and
-`.context/merge-mainline/baseline-tests.log`. These failures predate the cursor
-clock reconciliation and do not justify changing synthesis during this merge.
-
-## Resolved: scoped preview preparation could retain a freed Envelope source
-
-2026-10-25: the complete-tail test alternates a full demo-graph capture with a
-scoped volume-envelope capture, then disables its scratch envelope and captures
-the full graph again. LLDB stopped in `PreparedCycleEnvelopeBank::adopt` while
-calling a freed source's `cycleEnvelopeConfiguration`. Region cache eligibility
-compared mesh configuration revisions but did not compare preparation scope;
-the scoped pass could evict a source while retaining its oscillator bank.
-Region reuse now requires matching scoped step membership. The full/scoped,
-disabled-envelope and cancelled-capture contracts pass in
-`TestPlaybackCursors.cpp`. Evidence: `.context/full-tail-crash-lldb.log` and
-`.context/full-tail-ctest-fixed.log`.
-
-The wider Unison/grid follow-up retains eight failing cases (nine assertions),
-including empty factory-mesh expectations, missing preset fixtures and a frame
-latch tolerance. All reproduce with the prior DSP baseline binary. Exact cases
-and comparisons: `.context/full-tail-regressions.xml`,
-`.context/full-tail-baseline-cases.json`, `.context/full-tail-baseline.xml`.
+The 2026-10-24 run reported a hard-coded Icycle pitch frontier and a missing
+pitch-independent preset. Check against the frozen inputs before changing
+audio behavior. Historical cases are in `.context/baseline/cases.json`.
 
 ## Open: empty Guide fixtures emit SignalBuffer assertions in passing tests
 
@@ -1462,66 +388,7 @@ painting; no app assertion or crash was observed in the isolated annotation
 fixture. Evidence: `.context/spy-adsr-tests.log`. Investigate empty Guide input
 materialization separately from the passing release-duration assertions.
 
-## Resolved: Trombone without an IFFT phase input played at callback cadence
-
-The factory Trombone graph connects spectral magnitude to IFFT without a phase
-input. Ordinary `FftBlockwiseDsp::inverse` supplies zero phase in that case, but
-`SpectralOscillatorFrameRenderer` required both inputs. Its rejection reproduced
-in the factory preparation regression and allowed ordinary callback-block output
-instead of pitched oscillator reconstruction.
-
-The prepared renderer now accepts an absent phase input and zeros its existing
-phase scratch buffer. Connected phase inputs must still come from the region.
-Factory preparation and rendered periodicity regressions cover Trombone, including
-127/256/512-frame host partitions. Live 44.1 kHz/512 captures of MIDI 60 and 72
-showed median normalized period correlations of 0.9969 and 0.9972 at the expected
-169- and 84-sample periods. Evidence: `.context/trombone-live-pitch.json` and
-`scripts/fixtures/cycle-v2-agent-trombone-pitch.json`. This fixes optional-phase
-preparation; the general unsupported-region fallback follow-up above remains open.
-Status: resolved 2026-11-11.
-
-## Resolved: output waveform overflow did not indicate device-output clipping
-
-2026-11-14: ten working-tree presets at MIDI 60/full velocity have default-output
-waveform peaks 1.134–4.896, but actual single-note audio peaks only 0.074–0.327.
-Live callback captures confirm Subbass 0.262, Fuzz Square 0.196 and Bright Lead 4
-0.302. The pre-wet waveform sums stereo channels and precedes the renderer's
-fixed 0.125 output gain (-18.06 dB). Its +/-1 viewport therefore crops signals
-well below final output unity. This is a display calibration/semantics mismatch;
-removing attenuation would hit the final limiter for nine of the ten captures.
-Method, complete table and ownership: cycle-v2-output-amplitude-validation.md.
-Raw evidence: .context/output-amplitude/results.json and live-results.json.
-No production audio/gain changes made.
-
-Resolution 2026-11-14: at the user's direction, live/offline output now defaults
-to unity and continuous waveform capture averages stereo L+R. All ten measured
-waveform peaks halve exactly; new default WAVs equal the prior explicit-unity
-captures byte for byte. Three live callback checks reach the final 1.0 clamp.
-The pre-wet tap and final +/-1 clamp are retained.
-
-The broader offline checks retain eight pre-existing failing cases (missing
-legacy preset fixtures and the spectral secondary-value expectation). The same
-eight reproduce in the independent b87afb37 binary; evidence:
-.context/output-amplitude/offline-baseline-tests.log. Focused gain and waveform
-regressions pass. No workaround for unrelated baseline failures was added.
-
-### Cycle VST3 discovery
-
-Opening build/plugin-debug/cycle/Cycle.vst3 in the DAW scan worker crashed in
-DocumentLibrary::getSize from PluginProcessor::getNumPrograms. The processor
-initialised an empty repository. A separate debug JUCE StringHolder release
-abort on module load disappeared when the macOS host stopped exporting symbols.
-
-State synchronisation then crashed in XmlElement::writeElementAsText. Settings
-gave the plugin a dangling child and attempted to serialize transient settings
-with empty keys (juce_Identifier.cpp:61). Transfer ownership and skip unnamed keys.
-
-A restored VST3 sometimes crashed in EnvRasterizer::renderWaveformOnly on the
-first note. The embedded document header overwrote the plugin settings at
-offset zero. Direct document restore also skipped FileManager mesh rebinding.
-Use a separate preset stream and the normal preset load lifecycle.
-
-### DAW startup device discovery
+## DAW startup device discovery
 
 One debug session on 2026-12-22 logged CoreMIDI error 580 and two
 juce_CoreMidi_mac.mm:595 assertions before the first plugin loaded.
@@ -1529,37 +396,7 @@ Project reopen and offline render continued. The DAW now creates its audio
 device manager on first live play or audition so editing and offline work do
 not initiate host device discovery. The OS error may recur on a live device.
 
-### DAW first-play pitch
-
-On first play with a 44.1 kHz device the host let its 48 kHz graph run
-during an asynchronous reload. That ratio lowers pitch by 1.47 semitones.
-The host now prepares the graph in place before playback. On 2026-12-24
-the release Happy Arp session reported 44.1 kHz for all three Cycle instances
-immediately after Play and a second later with programs unchanged. The
-first-buffer fixture checks sample offsets at both rates and silence without
-transport advance while an off-thread device change awaits preparation.
-
-### Cycle fixture headroom
-
-With SimpleBass and Plucked summed at unity, the two-track test reported
-441 over-range samples at 48 kHz and 415 at 44.1 kHz. The test now sets
-the master to -9 dB and requires zero clipped samples for this preset pair.
-The five-track Low Orbit mix already had independent gain staging.
-
-### Happy Arp preset checks
-
-Rendering Happy Arp with the debug Cycle VST3 triggered empty srcBuffer
-assertions at CycleBasedVoice.cpp:574. SimpleBass on bass triggered 34
-in beats 64–80 at both 44.1 and 48 kHz. Epiano on the counterline
-triggered 24 in beats 0–16 at 48 kHz. With Subbass, Plucked2 and Plucked
-the full 32 bars rendered at 48 kHz without assertions or clipping.
-
-Cycle's internal 44.1 kHz oscillator needs 2,141 samples per period at
-adjusted note 28. The next power of two is 4,096. The FFT and fade tables
-stopped at 2,048, so a missing map entry selected the eight-sample table.
-Extending both tables through MaxCyclePeriod removed all 34 voice assertions
-in the same passage. The host fixture now renders note 28 with SimpleBass
-soloed to check for actual output.
+## Happy Arp preset checks
 
 During the native host test migration, one isolated SimpleBass render of
 MIDI 28 after project reload returned zero peak and RMS with no reported
@@ -1573,50 +410,71 @@ logging modulation. It contained no assertion. Live changes to BrightLead6c
 and BrightLead7 kept the transport and master signal active in both sections
 of the revised project. The reported full dropout remains unconfirmed.
 
-## Strata effect chain verification on macOS
+## Offline replay
 
-- With Chorus in the six-insert chain, the same VisualDsp.cpp:75 assertion
-  appeared during `python3 scripts/check_effects.py --chain` (postEnvCols,
-  column 18, row 254, key 60). Both sample rates rendered finite audio.
-  The four Chorus-only renders from an audio track had no assertion.
-  The six-voice Dense Ensemble chain reproduced it at column 274, row 254,
-  key 60, and again with pitch spread at column 2, row 300, key 60.
-  Both sample rates still rendered finite audio.
+### Factory chord headroom and migration outliers
 
-- The existing Cycle visual NaN assertion also occurred in a debug Strata run
-  of `python3 scripts/check_effects.py --chain`. VisualDsp.cpp:75 reported
-  `calcSpectrogram input postEnvCols`, column 33, row 178, key 60. Both WAV
-  renders had zero non-finite samples.
-- Resolved during EQ extraction. Second-order Butterworth shelves passed
-  negative radii to std::polar on Apple libc++, causing Layout.h:102 and
-  Biquad.cpp:169 assertions and non-finite output in the flat EQ probe.
-  Negate the complex result instead. Covered by the flat impulse test.
-- On 2026-12-28 adding the five inserts one at a time after loading Cycle
-  and then saving, reopening and rendering sometimes gave only the noise
-  floor. This occurred with OohAah (peak 8.6e-18) and SimpleBass (3.0e-18).
-  The silence persisted with all inserts bypassed. Saved instrument and
-  effect blobs matched a good run byte for byte. Six Cycle solo reloads
-  and the ping through the inserts on all ten Distortion programs worked.
-  The cause remains unknown. The hosted check now creates the routing in
-  one batch and requires RMS above 1e-5 both wet and bypassed. Three fresh
-  sessions produced identical readings at both rates. Opening the saved
-  demo directly in eight fresh hosts also gave consistent output. The
-  VisualDsp.cpp:75 assertion occurred on both successful and silent runs
-  and once with Cycle alone (column 9, row 105, key 60).
-- Resolved during the bypass check. Bypassing the two inserts reporting
-  latency triggered juce_AudioProcessor.cpp:599. Distortion and Maximizer
-  now retain the dry history needed to preserve latency on host bypass.
-  DistortionEditorTest checks impulse timing across the switch.
+The [factory level sweep](../cycle-dsp-benchmarks.md#factory-preset-levels)
+on 2026-12-28 found four-note peaks above unity in 226/275 playable Cycle 1
+presets and 185/218 Cycle 2 presets. Median peaks were +4.62 and +4.54 dBFS
+respectively. Review output headroom in both engines. Cycle 2 Spank You
+peaked at +27.20 dBFS before clipping. Bright Lead 8 exceeded unity in
+48.6% of frames including release. Cycle 1 Rift did so in 72.8%.
 
-### Cycle 1 offline Acoustic2 repeated stops
+Of 212 playable name matches, 17 rose and eight fell by at least 6 dB.
+Check source identity, gain and effects on Astral2b (+16.13 dB), SpankYou
+(+13.67 dB), PanFlute (−11.41 dB) and BrightLead7 (−10.29 dB) first.
 
-On f46c1513 with the new Cycle1Bench workload, retaining all preset effects
-and the preset gain instead of the dry setup gave minima below -600 after 64
-hard chord resets (48 kHz, 256 frames, eight notes). Two seeded launches
-differed by up to 0.046. Dry voices at gain 0.1 were repeatable. Cause and
-live applicability unknown. A prototype harness also crashed when it treated
-the IR and waveshaper panels as GuilessEffect. The driver now uses their actual
-panel types.
+### Cycle 2 spectral peaks before Gain
+
+Using the same schedule, 20 of 218 playable graphs have Gain at or below
+−12 dB. Eight reach −18 dB or lower. All eight already exceed +15 dBFS
+at the rendered IFFT node on MIDI 60 alone. Inspect time-domain samples
+separately from spectral coefficients.
+
+In a diagnostic Release render of bright-lead-6-b, the time frame before
+FFT peaked at 1.00, the reconstructed frame at 23.48 and the rendered IFFT
+node at 21.42. Changing only magnitudeLayer1 range from 0.8 to 0.5 on a
+copy reduced the node peak to 3.17. This changes spectral shape. The
+[paired frame audit](cycle-v1-v2-audio-parity.md#factory-magnitude-transfer-and-reconstruction-audit)
+confirmed high reconstruction levels in both versions for this patch.
+
+New Cycle 1 imports preserve Spectrum mode when removing the first Add
+against silence. Previously ported patches retain their saved sound. Review
+the 13 affected presets for gain and polarity before changing their first
+magnitude layer to Spectrum. On Astral 2b at MIDI 60, the reconstructed peak
+fell from 26.73 to 1.92 in a temporary transfer test, close to Cycle 1's
+1.88. Piano 3 and Cerebrate still have large output residuals.
+
+### Cycle 2 output preview and final peak can disagree
+
+The default Output Spy and live Gain meter tap the signal before trailing
+EQ, delay, compression and reverb. The preview uses a separate render.
+The meter samples block peaks and tops out at unity. On the four-note
+probe, Icycle 3 reached +11.22 dBFS at Gain and −9.36 dBFS after the
+effects. Honerism 3 went from −4.77 to +0.81 dBFS across delay. Fourteen
+graphs crossed unity downstream while their Gain tap stayed below unity.
+Distinguish this tap from the final output before clipping when auditing.
+
+### Cycle 2 disabled Unison can retain the full audible layout
+
+Render copies of bright-lead-6-b with `CycleBench levels` on MIDI 60.
+Setting the attached Unison node's `enabled` to false produced byte-identical
+stereo PCM to the enabled control. Removing its configuration attachment
+changed the audio. Check the lane layout passed to the spectral runtime
+in PreparedOscillatorRegion against the bypass check in
+OscillatorRegionTraversalRenderer before using bypass for level comparisons.
+
+### Cycle 1 Acoustic2 chord headroom
+
+The [offline preset mix replay](cycle-1-dsp-replay.md#preset-mix-replay)
+still exceeds unity before output limiting. Eight notes at 48 kHz and 256
+frames peak at 3.80 with effects and 3.72 without reverb at the authored gain.
+Check gain staging and live output separately. The earlier accumulating
+negative offset was eliminated in this replay.
+
+In the separate held-chord sweep, Acoustic2 measured −0.83 dBFS with four
+notes and +4.40 dBFS with eight. Cycle 2 measured −1.43 and +3.55 dBFS.
 
 ### Cycle 1 dry replay has two repeatable variants
 

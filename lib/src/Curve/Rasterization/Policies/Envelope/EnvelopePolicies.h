@@ -499,6 +499,8 @@ namespace Rasterization {
 
     class EnvelopeSustainPointPolicy {
     public:
+        static constexpr float releaseEntryFloor = 0.5f;
+
         bool apply(std::vector<Intercept>& intercepts, const EnvelopeSustainPointContext& context) const {
             if (!context.addFloorPoint) {
                 return false;
@@ -512,8 +514,8 @@ namespace Rasterization {
             sustainIntercept.cube = nullptr;
             sustainIntercept.x += 0.0001f;
 
-            if (sustainIntercept.y < 0.5f) {
-                sustainIntercept.y = 0.5f;
+            if (sustainIntercept.y < releaseEntryFloor) {
+                sustainIntercept.y = releaseEntryFloor;
             }
 
             sustainIntercept.shp = 1.f;

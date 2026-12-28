@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -92,6 +94,28 @@ TEST_CASE("EnvelopeSustainPointPolicy applies unipolar sustain floor point", "[r
     REQUIRE(intercepts.back().x == Catch::Approx(0.3501f));
     REQUIRE(intercepts.back().y == Catch::Approx(0.75f));
     REQUIRE(intercepts.back().shp == Catch::Approx(1.f));
+}
+
+TEST_CASE("Unipolar release scales the tail only below the legacy sustain floor",
+        "[rasterization][env][release]") {
+    for (const float level : { 0.22281961f, 0.5f, 0.7656227f }) {
+        CAPTURE(level);
+        auto points = makeIntercepts();
+        points[1].y = level;
+        REQUIRE(Rasterization::EnvelopeSustainPointPolicy().apply(points, { 1, true }));
+        std::sort(points.begin(), points.end(), [](const auto& left, const auto& right) {
+            return left.x < right.x;
+        });
+
+        Rasterization::EnvelopeReleaseContext context;
+        context.sustainIndex = 1;
+        context.bipolar = false;
+        const auto release = Rasterization::EnvelopeReleasePolicy().start(
+                points, context, level, points[2].y);
+        CHECK(release.position == Catch::Approx(0.3501f));
+        CHECK(release.scale * points[2].y == Catch::Approx(level));
+        CHECK(release.scale == Catch::Approx(level < 0.5f ? 0.44563922f : 1.f));
+    }
 }
 
 TEST_CASE("EnvelopeSustainPointPolicy skips sustain floor point for terminal sustain", "[rasterization][env]") {

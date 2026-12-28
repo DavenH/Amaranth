@@ -2,6 +2,7 @@
 #include <App/SingletonRepo.h>
 #include <Audio/CycleDsp/EffectParameterMapping.h>
 #include <Audio/CycleDsp/ReverbKernel.h>
+#include <Audio/CycleDsp/ReverbMix.h>
 #include <Util/Arithmetic.h>
 
 #include "Reverb.h"
@@ -46,36 +47,23 @@ void ReverbEffect::processBuffer(AudioSampleBuffer &buffer) {
         return;
     }
 
-    //	if(calls == 0)
-    //	{
-    //		dout << "samp\tcume\tf.re\tf.wr\tp.re\tp.wr\t\n";
-    //	}
-
-    int numSamples = buffer.getNumSamples();
-
-    ConvReverb *convolvers[] = {&leftConv, &rightConv};
-
-    for (int i = 0; i < buffer.getNumChannels(); ++i) {
-        Buffer<float> out = outBuffer[i].withSize(numSamples);
-        convolvers[i]->process(input[i], out);
-    }
-
+    // Internal rate conversion can produce fewer frames than the prepared block.
+    const int frames = buffer.getNumSamples();
+    auto mix = mergeBuffer.withSize(frames);
+    auto left = outBuffer.left.withSize(frames);
+    leftConv.process(input.left, left);
     if (buffer.getNumChannels() == 1) {
-        input.left.mul(1 - 0.25 * wetLevel).addProduct(outBuffer.left, wetLevel);
-    } else {
-        Buffer<float> merge = mergeBuffer.withSize(numSamples);
-        float level = 1 - 0.24f * wetLevel;
-
-        VecOps::mul(outBuffer.left, wetLevel * jmax(0.5f, width), merge);
-        merge.addProduct(outBuffer.right, wetLevel * jmin(0.5f, 1.f - width));
-
-        input.left.mul(level).add(merge);
-
-        VecOps::mul(outBuffer.right, wetLevel * jmax(0.5f, width), merge);
-        merge.addProduct(outBuffer.left, wetLevel * jmin(0.5f, 1.f - width));
-
-        input.right.mul(level).add(merge);
+        CycleDsp::mixReverbMono(input.left, left, mix, wetLevel);
+        mix.copyTo(input.left);
+        return;
     }
+
+    auto right = outBuffer.right.withSize(frames);
+    rightConv.process(input.right, right);
+    CycleDsp::mixReverbChannel(input.left, left, right, mix, wetLevel, width);
+    mix.copyTo(input.left);
+    CycleDsp::mixReverbChannel(input.right, right, left, mix, wetLevel, width);
+    mix.copyTo(input.right);
 }
 
 bool ReverbEffect::doParamChange(int index, double value, bool doFutherUpdate)

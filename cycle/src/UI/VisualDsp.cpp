@@ -353,41 +353,31 @@ void VisualDsp::rasterizeEnv(int envEnum, int numColumns) {
 void VisualDsp::copyArrayOrParts(
     const vector<Column>& srcColumns,
     vector<Column>& destColumns) {
-    int numDstColumns = destColumns.size();
-    int numSrcColumns = srcColumns.size();
-
-    if(numSrcColumns == 0 || numDstColumns == 0) {
+    if (srcColumns.empty()) {
+        for (auto& dest : destColumns) {
+            dest.zero();
+        }
         return;
     }
 
-    int minLength = jmin(numDstColumns, numSrcColumns);
-    int srcColInc = (int) (numSrcColumns / double(minLength) + 0.5);
-    int dstColInc = (int) (numDstColumns / double(minLength) + 0.5);
-
-    for (int i = 0, dstColIdx = 0, srcColIdx = 0;
-         i < minLength; ++i, dstColIdx += dstColInc, srcColIdx += srcColInc) {
-        NumberUtils::constrain(srcColIdx, 0, numSrcColumns - 1);
-        NumberUtils::constrain(dstColIdx, 0, numDstColumns - 1);
-
-        const Column& source = srcColumns[srcColIdx];
-        Column& dest = destColumns[dstColIdx];
-
-        if (source.size() != dest.size()) {
-            float sizeRatio = source.size() / float(dest.size());
-            int intRatio = roundToInt(sizeRatio);
-            bool isCloseDivisor = fabsf(sizeRatio - (float) intRatio) < 0.00001f;
-
-            if (isCloseDivisor) {
-                if (source.size() > dest.size()) {
-                    dest.downsampleFrom(source, intRatio);
-                } else {
-                    dest.upsampleFrom(source, intRatio);
-                }
-            } else {
-                source.copyTo(dest);
-            }
+    // A reduced-detail source can feed a full-resolution destination. Visit
+    // every destination column, including both ends of the morph range.
+    const int lastSource = (int) srcColumns.size() - 1;
+    const int intervals = jmax(1, (int) destColumns.size() - 1);
+    for (int i = 0; i < (int) destColumns.size(); ++i) {
+        const int index = (int) (((int64) i * lastSource + intervals / 2) / intervals);
+        const auto& source = srcColumns[index];
+        auto& dest = destColumns[i];
+        if (dest.empty()) {
+            continue;
+        }
+        if (source.size() > dest.size() && source.size() % dest.size() == 0) {
+            dest.downsampleFrom(source, source.size() / dest.size());
         } else {
             source.copyTo(dest);
+            if (source.size() < dest.size()) {
+                dest.offset(source.size()).zero();
+            }
         }
     }
 }

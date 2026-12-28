@@ -11,23 +11,18 @@ struct GraphExecutionPlan;
 
 enum class SpectralMagnitudeTransferMode {
     None,
-    AddUnipolar,
-    AddBipolar,
-    MultiplyUnipolar,
-    MultiplyBipolar
+    Spectrum,
+    Filter
 };
 
 struct CompiledSpectralMagnitudeTransfer {
-    SpectralMagnitudeTransferMode mode { SpectralMagnitudeTransferMode::None };
     int sourceBufferIndex { -1 };
     int sourceStepIndex { -1 };
     int sourceOutputIndex { -1 };
     std::vector<int> panStepIndices;
 
     bool isActive() const {
-        return mode != SpectralMagnitudeTransferMode::None
-                && sourceBufferIndex >= 0
-                && sourceStepIndex >= 0;
+        return sourceBufferIndex >= 0 && sourceStepIndex >= 0;
     }
 };
 
@@ -37,24 +32,18 @@ struct SpectralMagnitudeTransfer {
     float leftPan { 1.f };
     float rightPan { 1.f };
     bool enabled { true };
+    bool bipolar {};
 
     bool isActive() const { return mode != SpectralMagnitudeTransferMode::None; }
-    bool isAdditive() const {
-        return mode == SpectralMagnitudeTransferMode::AddUnipolar
-                || mode == SpectralMagnitudeTransferMode::AddBipolar;
-    }
-    bool isBipolar() const {
-        return mode == SpectralMagnitudeTransferMode::AddBipolar
-                || mode == SpectralMagnitudeTransferMode::MultiplyBipolar;
-    }
+    bool isSpectrum() const { return mode == SpectralMagnitudeTransferMode::Spectrum; }
 
     void shape(Buffer<float> values, int harmonicCount) const {
         if (!enabled) {
-            values.set(isAdditive() ? 0.f : 1.f);
+            values.set(isSpectrum() ? 0.f : 1.f);
             return;
         }
         CycleDsp::SpectralLayerCore::shapeMagnitudeOperand(
-                values, range, isAdditive(), isBipolar(), harmonicCount);
+                values, range, isSpectrum(), bipolar, harmonicCount);
     }
 
     void applyPan(Buffer<float> values, size_t channel) const {
@@ -62,7 +51,7 @@ struct SpectralMagnitudeTransfer {
             return;
         }
         const float pan = channel == 0 ? leftPan : rightPan;
-        if (isAdditive()) {
+        if (isSpectrum()) {
             values.mul(pan);
         } else {
             CycleDsp::SpectralLayerCore::applyMultiplicativePan(values, pan);

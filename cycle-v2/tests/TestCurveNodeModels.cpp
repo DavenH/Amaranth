@@ -406,42 +406,36 @@ TEST_CASE("Brass pitch Envelope uses its authored component Guide in prepared pl
 
 TEST_CASE("Organ and Vigil retain their authored spectral Guide assignments",
         "[cycle-v2][curve-model][guide][preset]") {
-    const File directory = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content/presets");
-    const auto organ = GraphSerializer().readJSON(JSON::parse(
-            directory.getChildFile("organ.cyclegraph").loadFileAsString()));
-    REQUIRE(organ.succeeded());
-    const auto* red = organ.graph.guideAssignmentForTarget(
+    const auto organ = loadAudioPreset("organ");
+    const auto* red = organ.guideAssignmentForTarget(
             "magnitudeLayer1", { 3, GuideCurveField::Red });
     REQUIRE(red != nullptr);
     REQUIRE(red->guideId == "guide5");
-    const Node* organMagnitude = organ.graph.findNode("magnitudeLayer1");
+    const Node* organMagnitude = organ.findNode("magnitudeLayer1");
     REQUIRE(organMagnitude != nullptr);
     const auto organModel = std::dynamic_pointer_cast<const TrimeshNodeModelState>(
             organMagnitude->model);
     REQUIRE(organModel != nullptr);
     const auto preparedOrgan = TrimeshGuidePreparation::prepare(
-            organ.graph, *organMagnitude, organModel->mesh());
+            organ, *organMagnitude, organModel->mesh());
     REQUIRE(preparedOrgan.mesh->getCubes()[3]->guideCurveAt(Vertex::Red) >= 0);
 
-    const auto vigil = GraphSerializer().readJSON(JSON::parse(
-            directory.getChildFile("vigil.cyclegraph").loadFileAsString()));
-    REQUIRE(vigil.succeeded());
-    const auto* time = vigil.graph.guideAssignmentForTarget(
+    const auto vigil = loadAudioPreset("vigil");
+    const auto* time = vigil.guideAssignmentForTarget(
             "magnitudeLayer1", { 0, GuideCurveField::Time });
-    const auto* curve = vigil.graph.guideAssignmentForTarget(
+    const auto* curve = vigil.guideAssignmentForTarget(
             "magnitudeLayer1", { 0, GuideCurveField::Curve });
     REQUIRE(time != nullptr);
     REQUIRE(curve != nullptr);
     REQUIRE(time->guideId == "guide1");
     REQUIRE(curve->guideId == "guide2");
-    const Node* firstMagnitude = vigil.graph.findNode("magnitudeLayer1");
+    const Node* firstMagnitude = vigil.findNode("magnitudeLayer1");
     REQUIRE(firstMagnitude != nullptr);
     const auto model = std::dynamic_pointer_cast<const TrimeshNodeModelState>(
             firstMagnitude->model);
     REQUIRE(model != nullptr);
     const auto prepared = TrimeshGuidePreparation::prepare(
-            vigil.graph, *firstMagnitude, model->mesh());
+            vigil, *firstMagnitude, model->mesh());
     REQUIRE(prepared.assignmentCount >= 2);
     REQUIRE(prepared.mesh->getCubes()[0]->guideCurveAt(Vertex::Time) >= 0);
     REQUIRE(prepared.mesh->getCubes()[0]->guideCurveAt(Vertex::Curve) >= 0);

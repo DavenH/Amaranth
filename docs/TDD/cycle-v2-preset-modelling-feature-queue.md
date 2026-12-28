@@ -288,8 +288,10 @@ without document changes, and successful construction supports undo/reload.
 
 ## M08 — Gain factoring changes release shape below the sustain floor
 
-Status: Confirmed unexpected interaction with the shared legacy sustain-floor
-policy; engine changes are outside the anchor-fit slice.
+Preserved for compatibility. Synthesis capability discovery now exposes
+`shapeAuthoring.unipolarReleaseEntryFloor` and `unipolarRelease` with the
+supported gain placement. Shared envelope tests cover sustain below, at
+and above the floor. Playback remains sensitive to gain placement.
 
 Musical task: factor measured note amplitude into a volume envelope and a
 normalized harmonic model without changing the resulting attack/body/tail.

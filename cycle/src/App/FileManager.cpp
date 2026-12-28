@@ -176,12 +176,12 @@ void FileManager::openFactoryPreset(const String &presetName) {
     openPreset(file);
 }
 
-void FileManager::openPreset(const File &file) {
+bool FileManager::openPreset(const File& file) {
     currentPresetName = file.getFullPathName();
     DBG("FileManager::openPreset currentPresetName=\"" + currentPresetName + "\"");
 
     info("Opening preset: " << currentPresetName << "\n");
-    openCurrentPreset();
+    return openCurrentPreset();
 }
 
 void FileManager::saveCurrentPreset() {

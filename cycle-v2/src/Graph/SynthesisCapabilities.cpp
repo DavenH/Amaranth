@@ -291,6 +291,7 @@ var SynthesisCapabilities::spectralAuthoring(
     fields.setProperty("additiveExponent", CycleDsp::SpectralLayerCore::magnitudeDynamicRange(range));
     fields.setProperty("additiveUnitScale", unitMagnitude);
     fields.setProperty("additivePolarity", "unipolar");
+    fields.setProperty("requiredMagnitudeMode", "spectrum");
     fields.setProperty("requiredPolarity", "unipolar");
     fields.setProperty("requiredPhaseMode", "absolute");
     fields.setProperty("fftNormalization", "DivFwdByN");

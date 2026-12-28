@@ -1,5 +1,3 @@
-#include <algorithm>
-
 #include <Audio/CycleDsp/EffectParameterMapping.h>
 #include <Curve/Mesh/Mesh.h>
 
@@ -25,56 +23,17 @@ namespace CycleV2 {
 
 namespace {
 
-const Node* connectedSignalDestination(const NodeGraph* graph, const String& nodeId) {
-    if (graph == nullptr) {
-        return nullptr;
-    }
-    for (const auto& edge : graph->getEdges()) {
-        if (edge.sourceNodeId == nodeId && edge.sourcePortId == "out" && !edge.isAttachment()) {
-            return graph->findNode(edge.destNodeId);
-        }
-    }
-    return nullptr;
+bool isMagnitudeFilter(const NodeParameterMap& parameters) {
+    return parameters.stringValue("magnitudeMode", "spectrum") == "filter";
 }
 
-int connectedSignalInputCount(const NodeGraph* graph, const String& nodeId) {
-    if (graph == nullptr) {
-        return 0;
-    }
-
-    return static_cast<int>(std::count_if(
-            graph->getEdges().begin(),
-            graph->getEdges().end(),
-            [&](const Edge& edge) {
-                return !edge.isAttachment() && edge.destNodeId == nodeId;
-            }));
-}
-
-const Node* effectiveOperationAfterTransparentNodes(
-        const NodeGraph* graph,
-        const String& nodeId) {
-    const Node* destination = connectedSignalDestination(graph, nodeId);
-    while (destination != nullptr) {
-        const bool transparentPan = destination->kind == NodeKind::SpectralLayer;
-        const bool loneOperation = (destination->kind == NodeKind::Add
-                        || destination->kind == NodeKind::Multiply)
-                && connectedSignalInputCount(graph, destination->id) < 2
-                && connectedSignalDestination(graph, destination->id) != nullptr;
-        if (!transparentPan && !loneOperation) {
-            break;
-        }
-        destination = connectedSignalDestination(graph, destination->id);
-    }
-    return destination;
-}
-
-bool feedsMultiply(const NodeGraph* graph, const String& nodeId) {
-    const Node* destination = effectiveOperationAfterTransparentNodes(graph, nodeId);
-    return destination != nullptr && destination->kind == NodeKind::Multiply;
-}
-
-bool resolvesMultiplicative(const NodeGraph* graph, const String& nodeId) {
-    return feedsMultiply(graph, nodeId);
+bool pansFilter(const NodeGraph* graph, const String& nodeId) {
+    const Node* source = graph != nullptr
+            ? TrimeshSignalSemantics::sourceThroughPan(*graph, nodeId)
+            : nullptr;
+    return source != nullptr
+            && TrimeshSignalSemantics::domain(*source) == PortDomain::SpectralMagnitudeSignal
+            && isMagnitudeFilter(NodeParameterMap(*source));
 }
 
 bool scratchSourceEnabled(
@@ -109,6 +68,7 @@ void applyTrimeshParameters(
     configuration.enabled = parameterMap.boolValue("enabled", true);
     configuration.gain = CycleDsp::outputGain(parameterMap.floatValue("gain", 0.5f));
     configuration.range = parameterMap.floatValue("range", 0.5f);
+    configuration.magnitudeFilter = isMagnitudeFilter(parameterMap);
     configuration.phaseVelocity = parameterMap.stringValue("phaseMode", "absolute")
             == "velocity";
     configuration.bipolar = TrimeshSignalSemantics::isBipolar(parameters);
@@ -212,7 +172,7 @@ String NodeDspConfigurationFactory::keyFor(
             << (scratchSourceEnabled(graph, nodeId, scratchSourceNodeId) ? 1 : 0);
     }
     if (role == AudioModuleRole::SpectralLayer) {
-        key << ":multiplicative=" << (resolvesMultiplicative(graph, nodeId) ? 1 : 0);
+        key << ":multiplicative=" << (pansFilter(graph, nodeId) ? 1 : 0);
     }
     if (role == AudioModuleRole::ImpulseResponse) {
         key << IrSignalProcessor::resourceConfigurationKey(graph, nodeId);
@@ -347,7 +307,7 @@ std::shared_ptr<const INodeDspConfiguration> NodeDspConfigurationFactory::create
         auto configuration = std::make_shared<PanConfiguration>();
         const NodeParameterMap parameterMap(parameters);
         configuration->pan = parameterMap.floatValue("pan", 0.5f);
-        configuration->multiplicative = resolvesMultiplicative(graph, nodeId);
+        configuration->multiplicative = pansFilter(graph, nodeId);
         return configuration;
     }
 

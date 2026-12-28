@@ -3,6 +3,7 @@
 
 #include "NodeGraphTestAccess.h"
 
+#include "TrimeshAuthoringTestSupport.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphCommandDispatcher.h"
 #include "Graph/GraphDocument.h"
@@ -455,6 +456,7 @@ TEST_CASE("Format six migrates explicit Trimesh type and polarity",
         } else if (nodeId == "addMesh" || nodeId == "multiplyMesh") {
             parameters->removeProperty("signalType");
             parameters->removeProperty("polarity");
+            parameters->removeProperty("magnitudeMode");
             parameters->setProperty(
                     "spectralMode",
                     nodeId == "addMesh" ? "additive" : "multiplicative");
@@ -475,12 +477,53 @@ TEST_CASE("Format six migrates explicit Trimesh type and polarity",
     REQUIRE(parameterValueForNode(*addMesh, "polarity") == "unipolar");
     REQUIRE(parameterValueForNode(*multiplyMesh, "signalType") == "spectralMagnitude");
     REQUIRE(parameterValueForNode(*multiplyMesh, "polarity") == "bipolar");
+    REQUIRE(parameterValueForNode(*addMesh, "magnitudeMode") == "spectrum");
+    REQUIRE(parameterValueForNode(*multiplyMesh, "magnitudeMode") == "filter");
     REQUIRE(std::none_of(
             loaded.graph.getEdges().begin(),
             loaded.graph.getEdges().end(),
             [](const Edge& edge) {
                 return edge.sourceNodeId == "voice" && edge.destPortId == "context";
             }));
+}
+
+TEST_CASE("Legacy magnitude mode is resolved once through Pan and pass-through arithmetic",
+        "[cycle-v2][graph][migration][transfer]") {
+    GraphNodeFactory factory;
+    NodeGraph graph;
+    graph.addNode(factory.createNode(NodeKind::TrilinearMesh, "mesh", {}));
+    REQUIRE(GraphNodeStateEditor().setNodeParameter(
+            graph, "mesh", "signalType", "Signal Type", "spectralMagnitude").succeeded());
+    graph.addNode(factory.createNode(NodeKind::SpectralLayer, "pan", {}));
+    graph.addNode(factory.createNode(NodeKind::Add, "pass", {}));
+    graph.addNode(factory.createNode(NodeKind::Multiply, "multiply", {}));
+    const auto domain = PortDomain::SpectralMagnitudeSignal;
+    graph.addEdge({ "mesh", "out", "pan", "in", domain });
+    graph.addEdge({ "pan", "out", "pass", "left", domain });
+    graph.addEdge({ "pass", "out", "multiply", "right", domain });
+
+    String expected = "filter";
+    SECTION("A lone Multiply consumer uses Filter") {}
+    SECTION("Mixed legacy consumers use Spectrum regardless of edge order") {
+        graph.addNode(factory.createNode(NodeKind::Add, "add", {}));
+        graph.addEdge({ "mesh", "out", "add", "right", domain });
+        expected = "spectrum";
+    }
+
+    const GraphSerializer serializer;
+    var encoded = serializer.writeJSON(graph);
+    auto* nodes = encoded.getProperty("nodes", {}).getArray();
+    REQUIRE(nodes != nullptr);
+    for (var& node : *nodes) {
+        if (node.getProperty("id", {}) == "mesh") {
+            node.getProperty("parameters", {}).getDynamicObject()->removeProperty("magnitudeMode");
+        }
+    }
+    const auto loaded = serializer.readJSON(encoded);
+    REQUIRE(loaded.succeeded());
+    const auto* mesh = loaded.graph.findNode("mesh");
+    REQUIRE(mesh != nullptr);
+    REQUIRE(parameterValueForNode(*mesh, "magnitudeMode") == expected);
 }
 
 TEST_CASE("Graph JSON migrates legacy Pan range to its spectral Trimesh",
@@ -645,7 +688,8 @@ TEST_CASE("Graph JSON excludes application utility layout",
 
 TEST_CASE("A Trimesh vertex edit has a localized canonical JSON diff", "[cycle-v2][graph]") {
     GraphSerializer serializer;
-    NodeGraph graph = NodeGraph::createDemoGraph();
+    NodeGraph graph;
+    graph.addNode(TestSupport::populatedTrimesh("waveMesh"));
     const String before = serializer.toJsonString(graph);
     const auto current = std::dynamic_pointer_cast<const TrimeshNodeModelState>(
             graph.findNode("waveMesh")->model);
@@ -653,6 +697,7 @@ TEST_CASE("A Trimesh vertex edit has a localized canonical JSON diff", "[cycle-v
 
     Mesh edited;
     edited.deepCopy(&current->mesh());
+    REQUIRE_FALSE(edited.getVerts().empty());
     edited.getVerts().front()->values[Vertex::Amp] += 0.01f;
     REQUIRE(graph.replaceNodeModel(
             "waveMesh",
@@ -681,6 +726,7 @@ TEST_CASE("Graph JSON rounds floats and compacts shallow objects", "[cycle-v2][g
 
     Mesh edited;
     edited.deepCopy(&current->mesh());
+    REQUIRE(edited.getVerts().size() >= 2);
     edited.getVerts().front()->values[Vertex::Amp] = 1.149999976158142f;
     constexpr float preciseAmplitude = 0.123456789f;
     edited.getVerts()[1]->values[Vertex::Amp] = preciseAmplitude;

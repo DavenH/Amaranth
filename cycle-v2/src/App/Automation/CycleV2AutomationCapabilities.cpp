@@ -1,6 +1,8 @@
 #include <cmath>
 #include <limits>
 
+#include <Curve/Rasterization/Policies/Envelope/EnvelopePolicies.h>
+
 #include "App/Automation/CycleV2Automation.h"
 
 #include "App/Automation/CycleV2AutomationProtocol.h"
@@ -100,6 +102,11 @@ var CycleV2Automation::inspectSynthesisCapabilities(const var& command) const {
     shapeFields.setProperty("trimeshOperations", var(StringArray { "vertex", "cubeCurve", "guideGain" }));
     shapeFields.setProperty("envelopeAddress", "stable cubeId and corner 0..7; explicit dimensionCount and linkedAxes yellow/red/blue");
     shapeFields.setProperty("envelopeOperations", var(StringArray { "value", "guideGain", "loop", "sustain" }));
+    shapeFields.setProperty("unipolarReleaseEntryFloor",
+            Rasterization::EnvelopeSustainPointPolicy::releaseEntryFloor);
+    shapeFields.setProperty("unipolarRelease",
+            "Below the release entry floor, playback scales the tail by the held level divided by "
+            "the sampled release entry. Keep sustain at or above the floor and apply overall gain downstream.");
     shapeFields.setProperty("topologyOperations", var(StringArray { "insert", "remove" }));
     shapeFields.setProperty("insert", "cubeIndex in sequential candidate; phase, amp, curve required; constant shape over full morph range");
     shapeFields.setProperty("remove", "Trimesh cubeIndex; Envelope stable cubeId; surviving Guide targets and IDs retained");

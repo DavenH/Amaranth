@@ -62,6 +62,9 @@ Keep catalog, tagging and shipping-content checks on the live library.
 - Guitar 3 G, Icycle and Organ 2 have distinct `parity-` graphs for those
   manifests. Native tests use the versions from `5cc1fd62`, which established
   their envelope routing and numeric expectations.
+- Organ and Vigil use the spectral Guide assignments in `bb9574c1`, with
+  browser presentation omitted. The archived graph named Organ is a
+  different graph with three Guides instead of five.
 - Other native fixtures are snapshots of the relevant active or archived
   graphs at `7f34e68f`, excluding browser presentation data. Bright Lead 6 C
   comes from the phase velocity work at `91615f4c`. Phase Velocity Test
@@ -257,6 +260,68 @@ parity. Prepared Cycle V2 frames now consume live modulation and rerasterize at
 the shared synthesis-cycle cadence. Raw stage capture shows its time frame and
 forward FFT remain closely matched while the magnitude-layer output separates
 as the scratch envelope evolves.
+
+### Factory magnitude transfer and reconstruction audit
+
+2026-12-28, working tree at `70dd1d69`. Temporary Release bench observers
+used the existing SpectralStageCapture sink on both engines. At 44.1 kHz
+and 256 frames, play MIDI 60 at velocity 102 using the factory level
+schedule, Cycle 1 note 72 and Cycle 2 control note offset +12. Compare
+the largest absolute reconstructed time sample over both channels, before
+unison mixing, envelopes and global effects. Of 212 playable name matches,
+185 emitted frames in both engines. 141 of those pairs agreed within 1 dB
+and 15 differed by more than 6 dB. Name matches can include later edits.
+
+**Inverse transform.** For 25 selected pairs, capture frames 0, 1, 8 and 32
+on MIDI 36, 48, 60 and 72 at the above settings and again with the native
+48 kHz factory schedule. For each channel, prepend zero DC to the captured
+post-layer complex bins, zero unused bins and run NumPy irfft at the captured
+frame size N, multiplying by N to match the transform scale. The maximum
+relative L2 error against the engine was 2.09e-7 across 3,200 frames.
+This checks reconstruction given the bins, independent of how they were
+authored or sampled.
+
+**Inherited overload.** Bright Lead 6 B's first left frame on MIDI 60 was
+byte-identical through the magnitude raster, first shaped operand, post-layer
+magnitudes and reconstructed samples. The input peaked at 0.996, the
+multiplicative operand at 54.47 and the reconstructed time frame at 23.34.
+Both engines use SpectralLayerCore. An operand is a per-bin factor, so
+compare audio headroom in the time domain. Bright Lead 6 C instead stores
+range 0.613406 versus 0.8 in Cycle 1. Restoring 0.8 on a copy reduced the
+14.19 dB frame peak difference to under 0.01 dB.
+
+**Lost additive semantics.** Cycle 1 SynthFilterVoice shapes the first
+additive layer using its authored mode. The Cycle 2 import can remove the
+initial Add against a silent FFT in `promote_empty_time_seed_to_spectral_context`.
+GraphCompiler selects transfer by consumer. A unipolar source feeding
+Multiply then gets MultiplyUnipolar instead of AddUnipolar. This loses the
+additive range factor and harmonic-count scaling. The simplification is
+unsafe when it changes the next transfer. Preserve the source's operation in
+migration and keep ordinary unipolar multiplication available to authors.
+
+On Astral 2b, frame 0 left, the first magnitude raster peaked at 0.6091 in
+both engines. The first shaped operand reached 0.02935 vs 0.40918. The
+largest reconstructed peaks over the note were 1.877 vs 26.734. Changing
+only the compiled transfer of magnitudeLayer1 to AddUnipolar brought Cycle 2
+to 1.918. The gap fell from +23.07 to +0.19 dB. Phase differences remain.
+
+The same experiment covered Astral 2b, Cello, Coral, Esurience 3, Melodruma,
+Ooh Aah, Piano 3, Piano FX, Sitar Pad, Tabla, Cerebrate, Spherical and
+Trombone. The last three also require checking layer 2 polarity. Their
+current unipolar multipliers differ from the Cycle 1 subtractive mapping.
+Testing bipolar layer 2 on those three alongside additive layer 1 improved
+the peak comparison on all 52 preset/note combinations, 35 within 1 dB.
+Preserve later sound design edits until intent is verified.
+
+**Playback check.** At the normal 48 kHz factory settings, restoring the
+first transfer alone moved Astral 2b's four-note pre-clip peak from +10.03
+to −13.26 dBFS. Restoring its Cycle 1 gain as well yielded −4.11 vs −6.10
+in Cycle 1. Piano 3 and Cerebrate still missed by over 10 dB after both
+checks. Review each graph through its effects before committing changes.
+Spank You, Bright Lead 8 and Pan Flute had much smaller frame differences.
+Using only the original saved Gain values moved their chord peaks to
++12.87, +11.55 and +6.48 dBFS vs +13.53, +11.24 and +7.47 in Cycle 1.
+Matching a legacy peak does not establish timbral parity or safe headroom.
 
 ## Negative Boundaries
 

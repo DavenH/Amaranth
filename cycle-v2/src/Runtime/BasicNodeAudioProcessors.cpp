@@ -1,7 +1,7 @@
 #include <Array/Buffer.h>
-#include <Audio/SmoothedParameter.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "Runtime/AudioProcessContextUtils.h"
 #include "Runtime/AudioProcessorFactories.h"
@@ -170,7 +170,7 @@ public:
     AudioModuleRole role() const override { return AudioModuleRole::Gain; }
 
     void prepareExecution(const AudioExecutionSpec& spec) override {
-        rampMemory.resize((int) spec.maximumFrameCount);
+        rampMemory.resize((int) spec.maximumFrameCount + 1);
     }
 
     void adoptConfiguration(const PublishedNodeConfiguration& published) override {
@@ -179,12 +179,10 @@ public:
         liveGain = configuration != nullptr ? configuration->liveGain : nullptr;
         const float nextGain = configuration != nullptr ? configuration->gain : 1.f;
         if (!initialized) {
-            gain.setValueDirect(nextGain);
+            currentGain = nextGain;
             initialized = true;
-            return;
         }
-
-        gain = nextGain;
+        setTarget(nextGain);
     }
 
     void process(AudioProcessContext& context) override {
@@ -203,19 +201,22 @@ public:
         copyPayloadBlockExpandingScalars(output, *input, context.frameCount);
         copyPayloadTraversalGrids(output, *input);
         if (liveGain != nullptr) {
-            gain = liveGain->load(std::memory_order_acquire);
+            setTarget(liveGain->load(std::memory_order_acquire));
         }
-        gain.update((int) context.frameCount);
+        const auto ramp = renderGain((int) context.frameCount);
 
         const size_t channelCount = payloadChannelCount(output);
         for (size_t channel = 0; channel < channelCount; ++channel) {
-            gain.maybeApplyRamp(
-                    rampMemory.withSize((int) context.frameCount),
-                    payloadBuffer(output, channel, context.frameCount));
+            auto samples = payloadBuffer(output, channel, context.frameCount);
+            if (ramp.empty()) {
+                samples.mul(targetGain);
+            } else {
+                samples.mul(ramp);
+            }
             auto& grid = payloadTraversalGrid(output, channel);
             if (grid.isValid()) {
                 Buffer<float>(grid.values.data(), (int) grid.values.size())
-                        .mul(gain.getTargetValue());
+                        .mul(targetGain);
             }
         }
 
@@ -223,9 +224,36 @@ public:
     }
 
 private:
+    void setTarget(float value) {
+        if (targetGain != value) {
+            rampStart = currentGain;
+            targetGain = value;
+            elapsed = 0;
+        }
+    }
+
+    Buffer<float> renderGain(int frames) {
+        if (currentGain == targetGain) {
+            return {};
+        }
+
+        // Preserve the 128-sample half-life. Evaluate from the last event so
+        // neither interpolation nor retargeting accumulates per-block rounding.
+        auto values = rampMemory.withSize(frames + 1);
+        values.ramp((float) elapsed, 1.f).mul(-std::log(2.f) / 128.f).exp()
+                .mul(rampStart - targetGain).add(targetGain);
+        values[0] = currentGain;
+        elapsed += frames;
+        currentGain = values[frames];
+        return values.withSize(frames);
+    }
+
     std::shared_ptr<std::atomic<float>> liveGain;
     bool initialized {};
-    SmoothedParameter gain { 1.f };
+    float currentGain { 1.f };
+    float targetGain { 1.f };
+    float rampStart { 1.f };
+    int elapsed {};
     ScopedAlloc<float> rampMemory;
 };
 

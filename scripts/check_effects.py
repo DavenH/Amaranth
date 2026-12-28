@@ -62,7 +62,7 @@ def responses():
     assert abs(driven["peak"] - 10 ** (-6 / 20)) < 0.0001
 
 
-def render_chain(session, directory):
+def render_chain(session, directory, incremental=False):
     def call(op, **args):
         return session.command(dict(type=op, **args))["result"].get("data")
 
@@ -76,33 +76,41 @@ def render_chain(session, directory):
             time.sleep(0.05)
         raise TimeoutError(op)
 
+    # Replay the original five-insert dropout before Chorus joined the chain.
+    names = tuple(name for name in NAMES if name != "Chorus") if incremental else NAMES
+    patch = "OohAah" if incremental else "SimpleBass"
     synth = BUILD / "cycle/Cycle.vst3"
-    for path in [synth, *map(bundle, NAMES)]:
+    for path in [synth, *map(bundle, names)]:
         job = call("scanPlugins", path=str(path))
         status = wait("getScanStatus", jobId=job["jobId"])
         assert status["status"] == "done"
 
-    # Build the chain in one edit so each plug-in is prepared once before save.
     commands = [
         dict(type="addTrack", trackId="test"),
         dict(type="createClip", trackId="test", clipId="note", startBeat=0, lengthBeats=4,
              notes=[dict(beat=beat, pitch=60, duration=0.5, velocity=100) for beat in (0, 2)]),
         dict(type="loadInstrument", trackId="test", slotId="synth", plugin=str(synth)),
     ]
-    commands.extend(dict(type="addEffect", trackId="test", slotId=name, plugin=str(bundle(name)))
-                    for name in NAMES)
+    inserts = [dict(type="addEffect", trackId="test", slotId=name, plugin=str(bundle(name)))
+               for name in names]
+    if not incremental:
+        commands.extend(inserts)
     call("batch", commands=commands)
     wait()
 
     # Use the same source and headroom regardless of the instrument's startup patch.
     programs = call("listPrograms", trackId="test")
-    call("selectProgram", trackId="test", index=programs.index("SimpleBass"))
+    call("selectProgram", trackId="test", index=programs.index(patch))
+    if incremental:
+        for insert in inserts:
+            session.command(insert)
+            wait()
     call("setTrackGain", trackId="test", gain=-9)
 
     def values(slot):
         return [p["value"] for p in call("listParameters", slotId=slot) if p["name"] != "Program"]
 
-    for name in NAMES:
+    for name in names:
         programs = call("listPrograms", slotId=name)
         assert 2 <= len(programs) <= 10 and len(set(programs)) == len(programs), programs
         before = values(name)
@@ -113,9 +121,10 @@ def render_chain(session, directory):
     params = call("listParameters", slotId="Equalizer")
     index = next(p["index"] for p in params if p["name"] == "Gain 2")
     call("setParameter", slotId="Equalizer", index=index, value=2 / 3)
-    chorus = call("listPrograms", slotId="Chorus").index("Dense Ensemble")
-    call("selectProgram", slotId="Chorus", index=chorus)
-    expected_chorus = values("Chorus")
+    if "Chorus" in names:
+        chorus = call("listPrograms", slotId="Chorus").index("Dense Ensemble")
+        call("selectProgram", slotId="Chorus", index=chorus)
+        expected_chorus = values("Chorus")
     call("selectProgram", slotId="Distortion", index=5)
     call("setParameter", slotId="Distortion", index=0, value=0.4)
     expected = values("Distortion")
@@ -125,7 +134,8 @@ def render_chain(session, directory):
     wait()
     assert abs(call("listParameters", slotId="Equalizer")[index]["value"] - 2 / 3) < 0.001
     assert all(abs(a - b) < 0.001 for a, b in zip(expected, values("Distortion")))
-    assert values("Chorus") == expected_chorus
+    if "Chorus" in names:
+        assert values("Chorus") == expected_chorus
     assert call("inspectPlugin", slotId="Distortion")["latency"] == 65
 
     def render(rate, block, label):
@@ -133,13 +143,13 @@ def render_chain(session, directory):
                    blockSize=block, endBeat=4, tailSeconds=1)
         report = wait("getRenderStatus", jobId=job["jobId"])["report"]
         print(label, report)
-        assert len(report["plugins"]) == 1 + len(NAMES) and not report["errors"]
+        assert len(report["plugins"]) == 1 + len(names) and not report["errors"]
         assert report["nonFinite"] == report["clipped"] == 0 and 1.e-5 < report["rms"] < report["peak"] <= 1
         return report["rms"]
 
     render(44100, 128, "44100")
     wet = render(48000, 511, "48000")
-    for name in NAMES:
+    for name in names:
         call("bypassEffect", trackId="test", slotId=name, bypass=True)
     dry = render(48000, 511, "bypassed")
     assert not math.isclose(dry, wet, rel_tol=0.01)
@@ -157,7 +167,7 @@ def render_chain(session, directory):
             raise AssertionError((patch, frames, state))
 
 
-def chain():
+def chain(incremental=False):
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         directory = Path(tmp)
         socket = directory / "test.sock"
@@ -169,7 +179,7 @@ def chain():
                     break
                 time.sleep(0.05)
             with Session(socket, timeout=30) as session:
-                render_chain(session, directory)
+                render_chain(session, directory, incremental)
                 session.command({"type": "quit"})
             code = host.wait(timeout=15)
             assert code == 0
@@ -182,7 +192,11 @@ def chain():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chain", action="store_true", help="Also render Cycle through all six inserts")
+    parser.add_argument("--incremental", action="store_true",
+                        help="Reload OohAah after adding the original five inserts separately")
     options = parser.parse_args()
     responses()
     if options.chain:
         chain()
+    if options.incremental:
+        chain(incremental=True)

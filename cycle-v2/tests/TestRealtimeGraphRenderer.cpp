@@ -14,6 +14,7 @@
 
 #include "AudioPresetFixture.h"
 #include "App/StandaloneAudioEngine.h"
+#include "TrimeshAuthoringTestSupport.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphEditor.h"
 #include "Graph/GraphNodeStateEditor.h"
@@ -553,7 +554,7 @@ TEST_CASE("Realtime renderer supplies the mixed voice terminal through Global In
         "[cycle-v2][audio-device][realtime][audio-scope]") {
     GraphNodeFactory factory;
     NodeGraph graph;
-    graph.addNode(factory.createNode(NodeKind::WaveSource, "voiceTerminal", {}));
+    graph.addNode(TestSupport::populatedTrimesh("voiceTerminal"));
     graph.addNode(factory.createNode(NodeKind::VoiceOutput, "voiceOut", {}));
     graph.addNode(factory.createNode(NodeKind::GlobalInput, "boundary", {}));
     graph.addNode(factory.createNode(NodeKind::GlobalOutput, "out", {}));
