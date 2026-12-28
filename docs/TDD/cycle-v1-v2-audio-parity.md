@@ -62,6 +62,9 @@ Keep catalog, tagging and shipping-content checks on the live library.
 - Guitar 3 G, Icycle and Organ 2 have distinct `parity-` graphs for those
   manifests. Native tests use the versions from `5cc1fd62`, which established
   their envelope routing and numeric expectations.
+- Organ and Vigil use the spectral Guide assignments in `bb9574c1`, with
+  browser presentation omitted. The archived graph named Organ is a
+  different graph with three Guides instead of five.
 - Other native fixtures are snapshots of the relevant active or archived
   graphs at `7f34e68f`, excluding browser presentation data. Bright Lead 6 C
   comes from the phase velocity work at `91615f4c`. Phase Velocity Test
