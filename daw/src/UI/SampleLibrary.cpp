@@ -53,7 +53,7 @@ bool SampleLibrary::updateProject(Tree project) {
     std::set<File> current;
     for (auto track : project) {
         for (auto clip : track) {
-            if (isAudioClip(clip)) {
+            if (isAudioClip(clip) || clip.hasType("kitSample")) {
                 current.emplace(clip["audioPath"].toString());
             }
         }

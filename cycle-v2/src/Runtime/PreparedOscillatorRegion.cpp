@@ -38,6 +38,7 @@ public:
             const AudioExecutionSpec& spec,
             int maximumCycleSamples,
             const std::vector<NodeAudioProcessor*>& processors) {
+        liveLanes = context.liveLanes;
         traversalRenderer.prepare(context, spec.maximumFrameCount);
         auto preparedRenderer = std::make_unique<ChainedOscillatorRecipeRenderer>();
         if (!preparedRenderer->prepare(
@@ -59,6 +60,9 @@ public:
     }
 
     void reset() override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         runtime.reset();
         renderer->reset();
     }
@@ -68,6 +72,9 @@ public:
     }
 
     bool process(const PreparedOscillatorProcessContext& context) override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         return runtime.process(context, *renderer);
     }
 
@@ -77,12 +84,16 @@ public:
 
 private:
     ChainedOscillatorRegionRuntime runtime;
+    std::shared_ptr<const CycleDsp::UnisonVoiceLayout> liveLanes;
     OscillatorRegionTraversalRenderer traversalRenderer;
     std::unique_ptr<OscillatorCycleRenderer> renderer;
 };
 
 class PreparedSpectralOscillatorRegion final : public PreparedOscillatorRegion {
 public:
+    explicit PreparedSpectralOscillatorRegion(SpectralFrameTransformStage& transforms) :
+            renderer(transforms) {}
+
     size_t frameRenderCount() const override { return renderer.frameRenderCount(); }
 
     bool prepare(
@@ -94,6 +105,7 @@ public:
             const std::vector<NodeAudioProcessor*>& processors) {
         const int maximumFixedFrameSize = Arithmetic::getNextPow2(
                 (float) maximumCycleSamples);
+        liveLanes = context.liveLanes;
         traversalRenderer.prepare(context, spec.maximumFrameCount);
         return renderer.prepare(
                     plan,
@@ -115,6 +127,9 @@ public:
     }
 
     void reset() override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         runtime.reset();
         renderer.reset();
     }
@@ -124,6 +139,9 @@ public:
     }
 
     bool process(const PreparedOscillatorProcessContext& context) override {
+        if (liveLanes) {
+            runtime.setVoiceLayout(*liveLanes);
+        }
         return runtime.process(context, renderer);
     }
 
@@ -134,12 +152,14 @@ public:
 private:
     SpectralOscillatorFrameRenderer renderer;
     SpectralOscillatorRegionRuntime runtime;
+    std::shared_ptr<const CycleDsp::UnisonVoiceLayout> liveLanes;
     OscillatorRegionTraversalRenderer traversalRenderer;
 };
 
 }
 
 std::unique_ptr<PreparedOscillatorRegion> prepareOscillatorRegion(
+        SpectralFrameTransformStage& transforms,
         const GraphExecutionPlan& plan,
         const OscillatorRegionPlan& region,
         const CompiledVoiceContext& context,
@@ -154,7 +174,7 @@ std::unique_ptr<PreparedOscillatorRegion> prepareOscillatorRegion(
                 : nullptr;
     }
     if (SpectralOscillatorFrameRenderer::supports(plan, region)) {
-        auto prepared = std::make_unique<PreparedSpectralOscillatorRegion>();
+        auto prepared = std::make_unique<PreparedSpectralOscillatorRegion>(transforms);
         return prepared->prepare(
                     plan, region, context, spec, maximumCycleSamples, processors)
                 ? std::unique_ptr<PreparedOscillatorRegion>(std::move(prepared))

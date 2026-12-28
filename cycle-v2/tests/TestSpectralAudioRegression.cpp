@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
+#include <future>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -55,15 +57,10 @@ GraphExecutionPlan loadSpectralReferencePlan() {
     return loadPresetPlan("spectral-reference");
 }
 
-std::vector<float> renderNote(
+std::vector<float> renderPreparedNote(
+        const GraphAudioExecutor& executor,
         const GraphExecutionPlan& plan,
         int midiNote) {
-    AudioExecutionSpec spec;
-    spec.maximumFrameCount = blockSize;
-    spec.sampleRate = sampleRate;
-    GraphAudioExecutor executor;
-    executor.prepareExecution(plan, spec);
-
     AudioVoiceContext voice;
     voice.controls.noteNumber = midiNote;
     voice.controls.velocity = 1.f;
@@ -77,7 +74,7 @@ std::vector<float> renderNote(
                 {},
                 voice);
         if (!output.isValid()) {
-            FAIL("Realtime spectral render did not produce an output block");
+            throw std::runtime_error("Realtime spectral render did not produce an output block");
         }
         result.insert(
                 result.end(),
@@ -86,6 +83,18 @@ std::vector<float> renderNote(
         voice.events.clear();
     }
     return result;
+}
+
+std::vector<float> renderNote(
+        const GraphExecutionPlan& plan,
+        int midiNote) {
+    AudioExecutionSpec spec;
+    spec.maximumFrameCount = blockSize;
+    spec.sampleRate = sampleRate;
+    GraphAudioExecutor executor;
+    executor.prepareExecution(plan, spec);
+
+    return renderPreparedNote(executor, plan, midiNote);
 }
 
 float amplitudeAt(
@@ -199,7 +208,8 @@ std::vector<float> renderFixedFrame(
                     midiNote,
                     0.f,
                     sampleRate)));
-    SpectralOscillatorFrameRenderer renderer;
+    SpectralFrameTransformStage rendererTransforms;
+    SpectralOscillatorFrameRenderer renderer(rendererTransforms);
     REQUIRE(renderer.prepare(plan, plan.oscillatorRegions.front(), 16384));
     std::vector<float> frame((size_t) frameSize);
     std::vector<float> right((size_t) frameSize);
@@ -317,14 +327,65 @@ TEST_CASE("A held time raster restores both channels without another random draw
   #endif
 }
 
-TEST_CASE("A held spectrum follows frame size changes across the warmed range",
+TEST_CASE("Independent spectral executors render concurrently without sharing FFT scratch",
+        "[cycle-v2][runtime][spectral-frame][transform]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const auto plan = loadSpectralReferencePlan();
+    AudioExecutionSpec spec;
+    spec.maximumFrameCount = blockSize;
+    spec.sampleRate = sampleRate;
+    GraphAudioExecutor first;
+    GraphAudioExecutor second;
+    first.prepareExecution(plan, spec);
+    second.prepareExecution(plan, spec);
+    const auto expectedFirst = renderNote(plan, 60);
+    const auto expectedSecond = renderNote(plan, 61);
+    REQUIRE(expectedFirst != expectedSecond);
+
+    auto worker = std::async(std::launch::async, [&] { return renderPreparedNote(first, plan, 60); });
+    const auto actualSecond = renderPreparedNote(second, plan, 61);
+    const auto actualFirst = worker.get();
+    REQUIRE(actualFirst == expectedFirst);
+    REQUIRE(actualSecond == expectedSecond);
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
+TEST_CASE("Shared transforms grow during preparation while renderer limits stay local",
+        "[cycle-v2][runtime][spectral-frame][transform]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const auto plan = loadPresetPlan("filter-saw");
+    SpectralFrameTransformStage transforms;
+    REQUIRE(transforms.prepare(4096));
+    auto* original = transforms.transformFor(512);
+    REQUIRE(original != nullptr);
+    REQUIRE(transforms.prepare(8192));
+    REQUIRE(transforms.transformFor(512) == original);
+    SpectralOscillatorFrameRenderer small(transforms);
+    REQUIRE(small.prepare(plan, plan.oscillatorRegions.front(), 512));
+    REQUIRE(transforms.transformFor(8192) != nullptr);
+    std::vector<float> oversized(2048, 1.f);
+    REQUIRE_FALSE(small.renderFrame(
+            1024, 60, { oversized.data(), 1024 }, { oversized.data() + 1024, 1024 }));
+    REQUIRE(std::all_of(oversized.begin(), oversized.end(), [](float x) { return x == 0.f; }));
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
+TEST_CASE("A held spectrum survives frame changes and other voices using the same transform",
         "[cycle-v2][runtime][spectral-frame][held-frame]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
     const auto plan = loadPresetPlan("filter-saw");
-    REQUIRE(plan.oscillatorRegions.size() == 1);
-    SpectralOscillatorFrameRenderer held;
-    SpectralOscillatorFrameRenderer reference;
+    const auto otherPlan = loadSpectralReferencePlan();
+    SpectralFrameTransformStage sharedTransforms;
+    SpectralOscillatorFrameRenderer held(sharedTransforms);
+    SpectralOscillatorFrameRenderer other(sharedTransforms);
+    SpectralFrameTransformStage referenceTransforms;
+    SpectralOscillatorFrameRenderer reference(referenceTransforms);
     REQUIRE(held.prepare(plan, plan.oscillatorRegions.front(), 4096));
+    REQUIRE(other.prepare(otherPlan, otherPlan.oscillatorRegions.front(), 8192));
     REQUIRE(reference.prepare(plan, plan.oscillatorRegions.front(), 4096));
     AudioVoiceContext voice;
     voice.hasDeterministicRandomSeed = true;
@@ -346,6 +407,9 @@ TEST_CASE("A held spectrum follows frame size changes across the warmed range",
         REQUIRE(std::any_of(expected.begin(), expected.end(), [](float sample) {
             return sample != 0.f;
         }));
+        // Overwrite the common transform between calls that reuse held polar slots.
+        const auto interference = render(other, true);
+        REQUIRE(interference != expected);
         const auto actual = render(held, false);
         float peak = 0.f;
         for (size_t i = 0; i < expected.size(); ++i) {
@@ -401,7 +465,8 @@ TEST_CASE("Prepared spectral reconstruction retains the final active harmonic",
     const int activeHarmonicCount = LogRegionMapping(
             midiNote + LogRegionMapping::legacyMidiNoteBias).regionSize();
 
-    SpectralOscillatorFrameRenderer renderer;
+    SpectralFrameTransformStage rendererTransforms;
+    SpectralOscillatorFrameRenderer renderer(rendererTransforms);
     REQUIRE(renderer.prepare(plan, plan.oscillatorRegions.front(), 16384));
     CycleDsp::SpectralStageCaptureRecorder recorder;
     REQUIRE(recorder.prepare(frameSize, 0));

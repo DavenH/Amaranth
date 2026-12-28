@@ -13,7 +13,11 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/Engine.cpp
     ../src/Playback/OutputClock.cpp
     ../src/Playback/Nodes.cpp
+    ../src/Playback/StudioKit.cpp
     ../src/Hosting/Catalog.cpp
+    ../src/Hosting/EditorWindow.cpp
+    ../src/UI/ParameterEditor.cpp
+    ../src/UI/ParameterControl.cpp
     ../src/Project/AutomationTake.cpp
     ../src/Project/AutomationFit.cpp
     ../src/Project/AutomationLane.cpp
@@ -39,6 +43,8 @@ add_executable(AmaranthDaw_tests
     ../src/UI/AutomationRecorder.cpp
     ../src/UI/XYRecorder.cpp
     ../src/UI/XYView.cpp
+    ../src/UI/StepEditor.cpp
+    ../src/UI/StepView.cpp
     ../src/UI/Workspace.cpp
     ../src/UI/Surface.cpp
     ../src/UI/Trackpad.cpp
@@ -50,3 +56,14 @@ add_executable(AmaranthDaw_tests
 target_include_directories(AmaranthDaw_tests PRIVATE ../src)
 target_link_libraries(AmaranthDaw_tests PRIVATE AmaranthLib Catch2::Catch2WithMain)
 add_test(NAME AmaranthDaw_playback COMMAND AmaranthDaw_tests)
+
+# Use the same VST3 host runtime as Strata. AmaranthLib only builds the plug-in client.
+if(BUILD_DAW)
+    add_executable(CycleAutomation_tests TestCycleAutomation.cpp)
+    target_link_libraries(CycleAutomation_tests PRIVATE juce::juce_audio_processors Catch2::Catch2WithMain)
+    target_compile_definitions(CycleAutomation_tests PRIVATE
+        JUCE_PLUGINHOST_VST3=1 JUCE_VST3_HOST_CROSS_PLATFORM_UID=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    if(APPLE)
+        target_link_options(CycleAutomation_tests PRIVATE "-Wl,-no_exported_symbols")
+    endif()
+endif()

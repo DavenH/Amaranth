@@ -6,6 +6,10 @@ namespace Effects {
 
 using namespace juce;
 
+bool TailEnvelope::unity() const {
+    return std::all_of(points.begin(), points.end(), [](const TailPoint& p) { return p.db == 0; });
+}
+
 float TailEnvelope::ordinate(float db) const {
     return mode == Mode::Log ? db : Decibels::decibelsToGain(db);
 }
@@ -15,6 +19,9 @@ float TailEnvelope::decibels(float y) const {
 }
 
 void TailEnvelope::apply(AudioBuffer<float>& impulse) const {
+    if (unity()) {
+        return;
+    }
     const int frames = impulse.getNumSamples();
     ScopedAlloc<float> gains(frames);
     int start = 0;
@@ -62,9 +69,15 @@ TailEnvelope TailEnvelope::load(const ValueTree& tree) {
         result.mode = Mode::Natural;
         return result;
     }
+    return load(tree, {});
+}
+
+TailEnvelope TailEnvelope::load(const ValueTree& tree, TailEnvelope fallback) {
+    const int anchors = (int) fallback.points.size();
     if (tree.getNumChildren() > 128) {
-        return {};
+        return fallback;
     }
+    TailEnvelope result;
     result.mode = (Mode) jlimit(0, 2, (int) tree["mode"]);
     result.points.clear();
     int expected = 0;
@@ -79,7 +92,7 @@ TailEnvelope TailEnvelope::load(const ValueTree& tree) {
                 && weight >= 1 && weight <= Amaranth::ControlBend::maximumWeight)
                 || (!result.points.empty() && p.time <= result.points.back().time)
                 || (p.anchor != -1 && p.anchor != expected)) {
-            return {};
+            return fallback;
         }
         if (p.anchor >= 0) {
             ++expected;
@@ -88,9 +101,9 @@ TailEnvelope TailEnvelope::load(const ValueTree& tree) {
         p.bend.weight = weight;
         result.points.push_back(p);
     }
-    if (expected != 3 || result.points.front().time != 0 || result.points.front().anchor != 0
-            || result.points.back().time != 1 || result.points.back().anchor != 2) {
-        return {};
+    if (expected != anchors || result.points.front().time != 0 || result.points.front().anchor != 0
+            || result.points.back().time != 1 || result.points.back().anchor != anchors - 1) {
+        return fallback;
     }
     return result;
 }

@@ -106,6 +106,7 @@ public:
         return guideTables[index].table;
     }
 
+    void sampleScaled(int index, Buffer<float> dest, const NoiseContext& context, float gain) override;
     void sampleDownAddNoise(int index, Buffer<float> dest,
                             const GuideCurveProvider::NoiseContext& context) override;
 
@@ -128,6 +129,7 @@ private:
         float noiseLevel, vertOffsetLevel, phaseOffsetLevel;
         Ref<GuideCurvePanel> panel;
         Buffer<Float32> table;
+        PreparedGuideCurveTable prepared;
 
         GuideCurveTableParameters parameters() const {
             return { noiseLevel, vertOffsetLevel, phaseOffsetLevel, seed };
@@ -135,6 +137,8 @@ private:
     };
 
     float samplingInterval;
+    ScopedAlloc<float> pendingTable;
+    PreparedGuideCurveTable pendingProducts;
 
     Ref<MeshLibrary> meshLib;
 

@@ -1,9 +1,5 @@
 project(CycleV2 VERSION 0.1.0)
 
-if(NOT BUILD_TYPE STREQUAL "Standalone")
-    return()
-endif()
-
 set(SVG_DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${SVG_DATA_DIR}")
 
@@ -364,6 +360,7 @@ set(NODE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Envelope/EnvelopePitchPreview.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Envelope/EnvelopePurpose.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Envelope/EnvelopeSignalProcessor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Envelope/PreparedKeyEnvelopes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/FFT/FftBlockwiseDsp.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/FFT/FftGridwiseDsp.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/FFT/FftSignalProcessor.cpp"
@@ -411,6 +408,33 @@ set(NODE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Unison/UnisonNodeEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Waveshaper/WaveshaperSignalProcessor.cpp"
 )
+
+if(BUILD_TYPE STREQUAL "Plugin")
+    set(client "${CMAKE_CURRENT_SOURCE_DIR}/../cycle/JuceLibraryCode/include_juce_audio_plugin_client_VST3")
+    if(APPLE)
+        set(client "${client}.mm")
+    else()
+        set(client "${client}.cpp")
+    endif()
+    list(FILTER APP_SOURCES EXCLUDE REGEX "/src/(Main|App/Automation/CycleV2Automation(Capabilities)?)[.]cpp$")
+    set(default_patch "${CMAKE_CURRENT_SOURCE_DIR}/content/presets/ooh-aah.cyclegraph")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_patch}")
+    file(READ "${default_patch}" PATCH_JSON)
+    configure_file(Plugin/DefaultPatch.h.in "${SVG_DATA_DIR}/DefaultPatch.h" @ONLY)
+    add_library(CycleV2 MODULE ${APP_SOURCES} ${client} Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp)
+    target_link_libraries(CycleV2 PRIVATE AmaranthLib)
+    target_include_directories(CycleV2 PRIVATE src ${SVG_DATA_DIR})
+    target_compile_definitions(CycleV2 PRIVATE
+        CYCLE_V2_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        JUCE_APP_CONFIG_HEADER="${CMAKE_CURRENT_SOURCE_DIR}/src/incl/JucePluginDefines.h"
+        JUCE_VST3_CAN_REPLACE_VST2=0)
+    set_target_properties(CycleV2 PROPERTIES PREFIX "" SUFFIX ".vst3")
+    if(APPLE)
+        set_target_properties(CycleV2 PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst3
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/PluginInfo.plist")
+    endif()
+    return()
+endif()
 
 if(BUILD_TESTING)
     add_executable(CycleV2GraphMigrator
@@ -529,6 +553,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         )
 
         add_executable(${PROJECT_NAME}_tests
+            Plugin/PatchControls.cpp
             bench/RealtimeDiagnostics.cpp
             ${GRAPH_SOURCES}
             ${RUNTIME_SOURCES}

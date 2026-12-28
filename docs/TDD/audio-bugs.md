@@ -4,6 +4,17 @@
 
 See the [benchmark design](cycle-v2-dsp-benchmarks.md) for the verification workloads.
 
+### Resolved 2026-12-28. Replacing a playing envelope during release
+
+The Saxophone 3 pitch-envelope regression crashed in
+`EnvelopePlaybackEngine::renderPartition` at `releaseBuffer.mul` after
+note-off, configuration replacement and a new note at offset two. The old
+release position exceeded the new terminal intercept. A negative sample
+count reached the vector multiply. The shared engine now finishes a block
+release at or beyond the end before constructing a buffer. The library test
+uses position 0.8 and a replacement ending at 0.6, and checks silent output.
+The Cycle 2 regression repeats replacement with and without prepared keys.
+
 ### Saxophone 3 note-start tail at 16 samples
 
 In the 48 kHz Release [note-start replay](cycle-v2-realtime-note-on-envelope-preparation.md#release-measurements-against-35e222a4),
@@ -43,6 +54,21 @@ checks still fail. In the broader oscillator run, `Voice Context scratch
 matches direct attachments across spectral branches` also logged two
 `jassert(rendered)` failures at `GraphAudioExecutor.cpp:1231` despite passing
 its comparisons. This case constructs its own graph.
+
+Update 2026-12-28. The FFT round trip and spectral Unison tests now share
+a populated Trimesh. The round-trip reference uses the compiled slice,
+point sampling and configured gain. The legacy volume clock and realtime
+telemetry checks now use the same audible demo as the gain and legato
+checks. All four retain their original audio assertions.
+
+The broader `[spectral-frame],[oscillator-region],[realtime],[realtime-safety]`
+run still finds silence in chained Wave Unison, Time Pan and the mixed voice
+terminal through Global Input. All three create WaveSource, whose DSP
+configuration uses the empty default mesh. The scratch comparison above
+still logs two assertions at GraphAudioExecutor.cpp:1236 when run alone.
+The 2026-12-28 host automation check reproduced the chained Wave Unison
+silence at TestGraphAudioExecutor.cpp:383. The held-note Ooh Aah test passed
+with both active unison and delay automation.
 
 ### Prepared IR FFT locks
 
@@ -1549,6 +1575,14 @@ of the revised project. The reported full dropout remains unconfirmed.
 
 ## Strata effect chain verification on macOS
 
+- With Chorus in the six-insert chain, the same VisualDsp.cpp:75 assertion
+  appeared during `python3 scripts/check_effects.py --chain` (postEnvCols,
+  column 18, row 254, key 60). Both sample rates rendered finite audio.
+  The four Chorus-only renders from an audio track had no assertion.
+  The six-voice Dense Ensemble chain reproduced it at column 274, row 254,
+  key 60, and again with pitch spread at column 2, row 300, key 60.
+  Both sample rates still rendered finite audio.
+
 - The existing Cycle visual NaN assertion also occurred in a debug Strata run
   of `python3 scripts/check_effects.py --chain`. VisualDsp.cpp:75 reported
   `calcSpectrogram input postEnvCols`, column 33, row 178, key 60. Both WAV
@@ -1557,3 +1591,56 @@ of the revised project. The reported full dropout remains unconfirmed.
   negative radii to std::polar on Apple libc++, causing Layout.h:102 and
   Biquad.cpp:169 assertions and non-finite output in the flat EQ probe.
   Negate the complex result instead. Covered by the flat impulse test.
+- On 2026-12-28 adding the five inserts one at a time after loading Cycle
+  and then saving, reopening and rendering sometimes gave only the noise
+  floor. This occurred with OohAah (peak 8.6e-18) and SimpleBass (3.0e-18).
+  The silence persisted with all inserts bypassed. Saved instrument and
+  effect blobs matched a good run byte for byte. Six Cycle solo reloads
+  and the ping through the inserts on all ten Distortion programs worked.
+  The cause remains unknown. The hosted check now creates the routing in
+  one batch and requires RMS above 1e-5 both wet and bypassed. Three fresh
+  sessions produced identical readings at both rates. Opening the saved
+  demo directly in eight fresh hosts also gave consistent output. The
+  VisualDsp.cpp:75 assertion occurred on both successful and silent runs
+  and once with Cycle alone (column 9, row 105, key 60).
+- Resolved during the bypass check. Bypassing the two inserts reporting
+  latency triggered juce_AudioProcessor.cpp:599. Distortion and Maximizer
+  now retain the dry history needed to preserve latency on host bypass.
+  DistortionEditorTest checks impulse timing across the switch.
+
+### Cycle 1 offline Acoustic2 repeated stops
+
+On f46c1513 with the new Cycle1Bench workload, retaining all preset effects
+and the preset gain instead of the dry setup gave minima below -600 after 64
+hard chord resets (48 kHz, 256 frames, eight notes). Two seeded launches
+differed by up to 0.046. Dry voices at gain 0.1 were repeatable. Cause and
+live applicability unknown. A prototype harness also crashed when it treated
+the IR and waveshaper panels as GuilessEffect. The driver now uses their actual
+panel types.
+
+### Cycle 1 dry replay has two repeatable variants
+
+The unoptimized 1e067d97 Cycle1Bench produced two distinct complete Acoustic2
+renders over 16 fresh processes with identical seeds, 256 frames and eight
+voices. The largest difference was 0.0007281. Both versions reproduced both
+outputs in the 11-pair run. At one voice the first 11 pairs missed one
+reference variant and failed the comparison. Across 25 pairs both binaries
+produced both variants and every candidate matched a complete reference.
+The source of variation is unresolved. Retain the within-build differences
+and use independent launches when testing for new output differences.
+
+### Cycle 2 repeated chord replay
+
+Across 32 launches per build of the [eight-note stress workload](cycle-v2-oscillator-region-performance.md#release-measurements-against-576fde74),
+peak absolute differences against 576fde74 reached 1.55e-6 on Saxophone 3
+at 256 frames and 1.34e-6 on Bright Lead at 16, above the ordinary graph
+check's 1e-6 tolerance. Both peaks also occurred between repeated launches
+of the shared FFT build. The corresponding baseline spreads were 5.96e-7
+and 4.77e-7. Some complete captures had no identical baseline counterpart.
+Setting VECLIB_MAXIMUM_THREADS=1 or MallocNanoZone=0 did not eliminate it.
+
+A diagnostic binary prepared both private and common banks in the same
+order and varied only which bank handled transforms. For Saxophone 3
+(16/64/256), Bright Lead and Acoustic 2 (16), every shared render matched
+a complete private render byte for byte across 20 pairs per case. This
+points to allocation layout as a factor. The exact cause remains open.

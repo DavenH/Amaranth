@@ -32,12 +32,18 @@ struct ReverbKernelData {
     std::array<std::vector<float>, 2> channels;
 };
 
+struct ReverbMix {
+    float wetLevel {};
+    float width {};
+};
+
 struct ReverbConfiguration final : public INodeDspConfiguration {
     AudioModuleRole role() const override { return AudioModuleRole::Reverb; }
     bool isEnabled() const override { return enabled; }
 
     bool enabled { true };
     std::shared_ptr<const ReverbKernelData> kernel;
+    std::shared_ptr<const ReverbMix> liveMix;
     float width { 1.f };
     float wetLevel { 0.1f };
 };

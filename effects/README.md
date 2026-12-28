@@ -1,9 +1,9 @@
 # Amaranth Effects
 
-Four stereo VST3 inserts share Cycle DSP and a compact editor. Drag a track
-horizontally or hold Shift before dragging for ten times finer adjustment.
+Six stereo VST3 inserts share a compact editor. Drag knobs vertically and
+sliders horizontally. Hold Shift before dragging for ten times finer adjustment.
 Arrow keys step a focused control. Return edits its number. Double-click a
-track to restore the default.
+knob or slider to restore the default.
 
 - **Equalizer** has two shelves and three bells. Positive Q selects the
   parametric response in EqualizerCore. The frequency and Q controls refer
@@ -15,6 +15,10 @@ track to restore the default.
   the note length. The interval is capped at four seconds. Until the host
   provides tempo, sync uses 120 BPM. Spin alternates the stereo emphasis
   over four repeats. Leave output headroom.
+- **Chorus** adds two to eight detuned voices per side. Start with Subtle Double
+  for a close blend or Pure Width to preserve the dry mono sum.
+- **Distortion** pairs an 8× oversampled waveshaper with an editable short
+  impulse. Use IR first to change which frequencies drive the distortion.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
   Density and Spectrogram show the same generated impulse. Length, Room,
   Damping and Low cut shape the noise. The curve sets gain before convolution
@@ -23,6 +27,91 @@ track to restore the default.
   and release are shared. Each band has threshold, ratio and makeup. A linked
   sample-peak limiter adds 2 ms of reported lookahead. Inter-sample peaks
   can exceed the ceiling.
+
+## Presets and comparison
+
+The arrows step through factory programs. Click the name to choose one,
+open a saved preset or save the active sound as an `.amfx` file. An asterisk
+marks edits. Each bank has at most ten entries including Default. Neutral
+sets Chorus, Delay and Reverb dry, disables both Distortion stages or sets all
+Maximizer ratios to unity with a 0 dB ceiling. Default is flat for Equalizer.
+
+Click B to copy A the first time. Edit B or load a different sound, then
+switch between A and B to compare. Projects remember both sounds and the
+active side. A preset file holds one sound, including the editable curves
+and any imported impulse. Preset files are specific to each plugin.
+
+## Editing Chorus
+
+![Chorus with six voices per side and the Dense Ensemble preset](images/chorus.png)
+
+Voices per side counts only the delayed copies. The default is four per
+side. Try two for the original sound, six for Dense Ensemble or eight for
+Velvet Swell. The levels fade between counts over 40 ms. Each doubling
+reduces the gain per voice by 3 dB to keep the blend approximately even.
+
+The graph previews six seconds of delay movement from the start of the
+effect. Gold lines read the left input and teal lines the right. Drag horizontally
+for Rate and vertically for Drift. Steeper slopes give larger pitch changes.
+The centre delays stay between 9.5 and 24.5 ms. Each voice reads from
+continuous history. Shortening the delay raises its pitch until the motion
+reverses. Lengthening the delay lowers its pitch and restores that history.
+
+Detune step sets the extra pitch separation in cents. At a step of 6 ct,
+the first pair on each side adds about ±6 cents, the second ±12, the
+third ±18 and the fourth ±24. Each pair glides through a reversal before
+it runs out of delay. Rate and Drift still contribute their own pitch
+movement. A zero step restores the original motion. Slow Ensemble and
+Dense Ensemble use 6 ct. Velvet Swell uses 8 ct. To soften the beating
+on sustained notes, try 2–3 ct with 20% feedback. Rate controls the base
+drift. The extra detuned pairs reverse independently of Rate.
+
+Feedback sends each voice through two moving delays on the opposite
+channel. Loop high cut softens the highs each time around. Start with Slow
+Ensemble and switch to Dense Ensemble to hear 58% feedback at the same
+settings. Velvet Swell goes further with 73% feedback and a 3.4 kHz loop
+filter. At high settings listen for ringing on sustained notes.
+
+Wet level adds to the original signal, so leave headroom. Low cut keeps
+bass out of the extra voices. Attack protect turns down the send at the
+start of a note, before its transient reaches the delay lines.
+
+Mono body controls how much of the average of the delayed channels returns
+to both speakers. At zero only the stereo difference remains, so folding
+the result to mono gives the original signal. Raise it for thickness on a
+single speaker. Some comb filtering is possible as the voices reinforce or
+cancel the dry signal. Try A/B in mono as well as stereo.
+
+## Editing Distortion
+
+![Guitar Cabinet waveshaper and impulse response in Strata](images/distortion.png)
+
+- The S curve and impulse icons toggle the two stages. An amber underline
+  means active. Swap their order with the arrows between them. The gauge
+  enables automatic gain compensation at a −12 dB reference level.
+- Pre-gain drives the waveshaper. Input offset shifts the signal along the
+  curve. Positive half-cycle balance drives the positive half harder and
+  the negative half less. Negative settings reverse that relationship.
+  Wet mix blends the latency-aligned input with the full processed chain.
+  Output gain applies to the blend.
+- Click to add a point and drag to move it. Shift gives fine movement.
+  Scroll over a point or Option-drag vertically to change sharpness.
+  Right-click to delete an interior point.
+- Impulse length selects 128 to 16,384 samples in powers of two. Drawn
+  impulses use 48 kHz. The folder opens a file and drag and drop works too.
+  The plugin embeds up to 16,384 mono samples at the file rate. Length
+  selects the first N samples and pads a shorter recording with silence.
+- The three-point curve icon models that interval with Cycle's fitter.
+  Edit the fitted curve or choose a different length and fit again. Changing
+  length alone stretches the existing model. The reset arrow restores the
+  original sample first, then the default drawn impulse on a second click.
+- The falling curve opens the gain overlay. Drag its endpoints, add points
+  or bend a segment as in Reverb. Straight segments apply exponential gain.
+  This stage follows high-pass filtering and starts flat at 0 dB. The cyan
+  trace shows the processed impulse relative to its peak before gain.
+  The lower plot shows the resulting frequency response on a log scale.
+- Strata's low-latency monitoring skips inserts with reported latency.
+  Turn it off to hear Distortion and Maximizer during live playback.
 
 ## Editing the maximizer
 
@@ -82,24 +171,66 @@ between waveform density and the spectrogram.
   Both Gain and Mesh stay active when switching views. A flat 0 dB mesh
   bypasses the filter.
 
+## Install for your macOS account
+
+Quit hosts using an older copy before updating. From the repository root,
+build the Release bundles and run the optional effects install component.
+
+```sh
+cmake --preset plugin-release -DBUILD_EFFECTS=ON
+cmake --build --preset plugin-release --target AmaranthEffects --parallel 10
+cmake --install build/plugin-release --prefix "$HOME" --component AmaranthEffects
+```
+
+This installs the six effects under
+`~/Library/Audio/Plug-Ins/VST3/Amaranth/`. Ordinary builds stay in the
+workspace. The component leaves Cycle and Strata's catalog alone.
+
+For first use in Strata, drag each installed bundle into the window one
+at a time, or choose **Scan VST3...** from an empty insert slot. Click an
+empty slot to pick an effect. Strata saves scanned paths in
+`~/Library/Amaranth DAW/plugins.xml` and reads the catalog at launch.
+Install updates at the same paths to preserve saved plugin identifiers.
+Keep any older builds referenced by existing projects until those projects
+have been migrated.
+
 ## Build and check on macOS
 
 Use the repository dependency setup with a full JUCE checkout. From the root:
 
 ```sh
 cmake --preset plugin-debug -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-debug --target AmaranthEffects EffectEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
+cmake --build --preset plugin-debug --target AmaranthEffects ChorusEditorTest EffectEditorTest DistortionEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
 cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
+build/plugin-debug/effects/ChorusEditorTest
 build/plugin-debug/effects/EffectEditorTest
+build/plugin-debug/effects/DistortionEditorTest
 build/plugin-debug/effects/EqualizerEditorTest
 build/plugin-debug/effects/ReverbEditorTest
 build/plugin-debug/effects/MaximizerEditorTest
 python3 scripts/check_effects.py --chain
 ```
 
-Drag a bundle from `build/plugin-debug/effects/VST3/` into Strata to scan
-it, then click an empty insert slot. The build copies only to that local
-directory. The checker uses an isolated catalog, opens editors sequentially
+The checker loads `build/plugin-debug/effects/VST3/` bundles with an
+isolated catalog, opens editors sequentially
 and tests impulses, tones and parameter recall. Omit `--chain` to skip
 the Cycle instrument, project reload and dual-rate offline renders.
+
+## Measuring processing and paint time
+
+Build the opt-in Release benchmarks and run them sequentially on an idle machine.
+
+```sh
+cmake --preset plugin-release -DBUILD_EFFECTS=ON
+cmake --build --preset plugin-release --target EffectBenchmarks --parallel 10
+for effect in Chorus Distortion Delay Equalizer Maximizer Reverb; do
+    "build/plugin-release/effects/${effect}Benchmark"
+done
+```
+
+Each executable prints median, p95 and maximum microseconds for 48 kHz
+stereo blocks and 1× software repaints. Distortion also sweeps the IR
+high-pass at both length limits. An optional output path records raw
+float samples in left then right blocks for comparing two builds. Omit
+the path when timing. These tests exclude host scheduling and compositing.

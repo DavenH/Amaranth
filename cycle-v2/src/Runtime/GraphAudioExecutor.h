@@ -10,6 +10,7 @@
 #include "Runtime/GraphAudioProcessorCache.h"
 #include "Runtime/NodeAudioProcessor.h"
 #include "Runtime/PreparedOscillatorRegion.h"
+#include "Runtime/SpectralFrameTransformStage.h"
 
 namespace CycleV2 {
 
@@ -284,6 +285,8 @@ private:
     mutable std::vector<SignalPayload> voiceMixSlots;
     mutable const SignalPayload* realtimeOutput {};
     mutable GraphAudioProcessorCache processorCache;
+    // Regions borrow this serial workspace. Keep its address stable if the executor moves.
+    mutable std::unique_ptr<SpectralFrameTransformStage> spectralTransforms;
     mutable std::unordered_map<int, PreparedVoice> preparedVoices;
     mutable std::vector<String> diagnosticNodeIds;
     mutable std::vector<std::optional<NodeAudioResult>> diagnosticCache;

@@ -82,7 +82,7 @@ int main() {
     const float ordinary = drag(60, 0);
     const float fine = drag(60, ModifierKeys::shiftModifier);
     std::cout << initial << " -> " << ordinary << " -> " << fine << std::endl;
-    if (std::abs(ordinary - initial - 0.2f) > 0.001f || std::abs(fine - ordinary - 0.02f) > 0.001f) {
+    if (std::abs(ordinary - initial - 0.4f) > 0.001f || std::abs(fine - ordinary - 0.04f) > 0.001f) {
         return 2;
     }
     if (drag(-400, 0) != 0 || drag(400, 0) != 1) {

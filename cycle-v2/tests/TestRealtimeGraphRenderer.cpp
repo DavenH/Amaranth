@@ -36,16 +36,21 @@ using namespace juce;
 
 namespace {
 
-NodeGraph legatoGraph(bool volumeEnvelope = false) {
+NodeGraph audibleDemoGraph() {
     NodeGraph graph = NodeGraph::createDemoGraph();
-    auto mesh = TrimeshMeshFactory::createDefaultMesh("LegatoWaveform");
     const auto* source = graph.findNode("waveMesh");
     REQUIRE(source != nullptr);
     REQUIRE(source->model != nullptr);
+    const auto revision = source->model->revision();
     REQUIRE(GraphNodeStateEditor().replaceNodeModel(
-            graph, "waveMesh", source->model->revision(),
-            TrimeshNodeModelState::copyOf(*mesh, source->model->revision() + 1)).succeeded());
-    mesh->destroy();
+            graph, source->id, revision,
+            TrimeshNodeModelState::takeOwnership(
+                    TrimeshMeshFactory::createDefaultMesh("DemoWaveform"), revision + 1)).succeeded());
+    return graph;
+}
+
+NodeGraph legatoGraph(bool volumeEnvelope = false) {
+    NodeGraph graph = audibleDemoGraph();
     if (!volumeEnvelope) {
         graph.removeNode("env");
         graph.removeNode("multiply");
@@ -105,14 +110,7 @@ const GainNodeConfiguration& gainConfiguration(const GraphExecutionPlan& plan) {
 
 std::vector<float> renderOutputGain(float gainUnitValue, float& compiledGain,
         bool explicitUnity = false) {
-    NodeGraph graph = NodeGraph::createDemoGraph();
-    const auto* source = graph.findNode("waveMesh");
-    REQUIRE(source != nullptr);
-    auto mesh = TrimeshMeshFactory::createDefaultMesh("OutputGainWaveform");
-    REQUIRE(GraphNodeStateEditor().replaceNodeModel(
-            graph, source->id, source->model->revision(),
-            TrimeshNodeModelState::copyOf(*mesh, source->model->revision() + 1)).succeeded());
-    mesh->destroy();
+    NodeGraph graph = audibleDemoGraph();
     REQUIRE(GraphNodeStateEditor().setNodeParameter(
             graph,
             "out",
@@ -309,7 +307,7 @@ double lagCorrelation(const std::vector<float>& samples, size_t lag) {
 TEST_CASE("Realtime audio telemetry does not change rendered output",
         "[cycle-v2][audio-device][realtime][performance]") {
     const auto render = [](bool instrumented) {
-        const auto compiled = GraphCompiler().compile(NodeGraph::createDemoGraph());
+        const auto compiled = GraphCompiler().compile(audibleDemoGraph());
         REQUIRE(compiled.succeeded());
         AudioExecutionSpec spec;
         spec.maximumFrameCount = 256;
@@ -593,7 +591,7 @@ TEST_CASE("Realtime renderer supplies the mixed voice terminal through Global In
 TEST_CASE("Realtime graph renderer supplies the legacy volume-envelope clock",
         "[cycle-v2][audio-device][realtime][envelope][internal-rate][parity]") {
     const auto render = [](double volumeEnvelopeSampleRate) {
-        const auto compiled = GraphCompiler().compile(NodeGraph::createDemoGraph());
+        const auto compiled = GraphCompiler().compile(audibleDemoGraph());
         REQUIRE(compiled.succeeded());
 
         AudioExecutionSpec spec;
@@ -1835,4 +1833,40 @@ TEST_CASE("Movie voice telemetry preserves legato identity and bounds stolen pol
             [](const auto& voice) { return voice.midiNote < 62; }));
     renderer.resetVoices(false);
     CHECK(renderer.voicePlaybackFrame(0.).count == 0);
+}
+
+TEST_CASE("A host mod wheel sets the block baseline and later MIDI takes over at its offset",
+        "[cycle-v2][host-automation][modulation]") {
+    GraphNodeFactory factory;
+    NodeGraph graph;
+    graph.addNode(factory.createNode(NodeKind::ModulationSource, "mod", {}));
+    graph.addNode(factory.createNode(NodeKind::GlobalOutput, "out", {}));
+    graph.addEdge({ "mod", "value", "out", "time", PortDomain::ControlSignal, ConnectionKind::Signal });
+    auto compiled = GraphCompiler().compile(graph);
+    REQUIRE(compiled.succeeded());
+
+    AudioExecutionSpec spec;
+    spec.maximumFrameCount = 128;
+    spec.sampleRate = 48000.;
+    auto prepared = RealtimeGraphRenderer::prepareGraph(std::move(compiled.plan), 7, spec);
+    RealtimeGraphRenderer renderer;
+    RealtimeMidiEventQueue queue;
+    renderer.setPreparedGraph(prepared.get());
+    AudioBuffer<float> output(2, 128);
+    float* channels[] { output.getWritePointer(0), output.getWritePointer(1) };
+    REQUIRE(queue.enqueue(MidiMessage::noteOn(2, 60, (uint8) 127), MidiEventSource::Hardware, 1.));
+    renderer.setModWheel(0.25f);
+    renderer.process(queue, channels, 2, 128, spec.sampleRate, 1.);
+    const float low = output.getSample(0, 127);
+    REQUIRE(low > 0.f);
+    renderer.setModWheel(0.75f);
+    REQUIRE(queue.enqueue(MidiMessage::controllerEvent(2, 1, 0), MidiEventSource::Hardware,
+            1. + 192. / spec.sampleRate));
+    renderer.process(queue, channels, 2, 128, spec.sampleRate, 1. + 128. / spec.sampleRate);
+    REQUIRE(output.getSample(0, 60) > 2.f * low);
+    REQUIRE(output.getSample(0, 127) == Catch::Approx(0.f).margin(1.e-6f));
+    renderer.process(queue, channels, 2, 128, spec.sampleRate, 1. + 256. / spec.sampleRate);
+    REQUIRE(output.getSample(0, 127) == Catch::Approx(0.f).margin(1.e-6f));
+    REQUIRE(renderer.diagnostics(queue).activeVoiceCount == 1);
+    REQUIRE(renderer.diagnostics(queue).graphRevision == 7);
 }

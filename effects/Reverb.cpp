@@ -2,6 +2,7 @@
 
 #include <ReverbAssets.h>
 
+#include "PreparedSlots.h"
 #include "TailEditor.h"
 
 namespace Effects {
@@ -20,7 +21,26 @@ public:
                 { "tail", "Tail", "dB", -48, 24, -40 },
                 { "mix", "Mix", "%", 0, 100, 30 }
             })
-        ,   Thread("Impulse designer") {}
+        ,   Thread("Impulse designer") {
+        program("Default", {}, { TailEnvelope().save() });
+        room("Small Studio", 0.42f, 14, 55, 16, -18, -46, -8);
+        room("Warm Room", 0.92f, 30, 62, 23, -11, -44, -12);
+        room("Bright Plate", 1.65f, 22, 9, 22, -7, -42, 5);
+        room("Concert Hall", 2.75f, 67, 36, 26, -9, -44, -6);
+        room("Dark Chamber", 1.9f, 48, 78, 28, -8, -40, -16);
+        room("Cathedral", 5.4f, 92, 47, 32, -5, -38, -10);
+        TailEnvelope gate;
+        gate.points[1].time = 0.6;
+        gate.points.insert(gate.points.begin() + 2, { 0.65, -48 });
+        program("Gated", { {"length", 0.65f}, {"room", 26}, {"body", -2}, {"tail", -48}, {"mix", 32} },
+                { gate.save() });
+        TailEnvelope reverse;
+        reverse.points[1].time = 0.78;
+        reverse.points[0].bend = { { 0.68, 0.27 }, 0.6 };
+        program("Reverse Bloom", { {"length", 1.6f}, {"room", 50}, {"early", -46}, {"body", -8},
+                {"tail", 4}, {"mix", 38}, {"damping", 12} }, { reverse.save() });
+        program("Neutral", { {"mix", 0} }, { TailEnvelope().save() });
+    }
 
     ~Reverb() override { stopThread(-1); }
 
@@ -28,16 +48,14 @@ public:
 
     void prepareToPlay(double hz, int frames) override {
         stopThread(-1);
-        reading = 0;
-        writing = 1;
-        published = 2;
+        slots.reset();
         rate = hz;
         dry.setSize(2, frames);
         preparePing(hz);
         last = settings();
         edit = tail.edits.load();
-        build(slots[reading], last);
-        install(slots[reading]);
+        build(slots.current(), last);
+        install(slots.current());
         analyzed = false;
         convolution.prepare({ hz, (uint32) frames, 2 });
         reset();
@@ -55,9 +73,8 @@ public:
 
     void process(AudioBuffer<float>& audio) override {
         const bool trigger = pingReady.exchange(false);
-        if (published.load() & ready) {
-            reading = published.exchange(reading) & ~ready;
-            install(slots[reading]);
+        if (slots.consume()) {
+            install(slots.current());
             // Allow JUCE's asynchronous IR swap and 50 ms transition to start.
             settleFrames = roundToInt(rate.load() * 0.05);
         }
@@ -84,6 +101,18 @@ public:
     }
 
 private:
+    void room(String name, float seconds, float size, float damping, float mix, float body,
+            float end, float colour) {
+        TailMesh mesh;
+        for (auto& slice : mesh.slices) {
+            for (auto& point : slice.points) {
+                point.db = colour * slice.time * jmax(0.f, 2 * point.phase - 1);
+            }
+        }
+        program(name, { {"length", seconds}, {"room", size}, {"damping", damping}, {"mix", mix},
+                {"body", body}, {"tail", end} }, { TailEnvelope().save(), mesh.save() });
+    }
+
     void preparePing(double hz) {
         WavAudioFormat format;
         std::unique_ptr<AudioFormatReader> reader(format.createReaderFor(
@@ -152,7 +181,7 @@ private:
             const bool changed = next != last || revision != edit;
             const bool show = tail.visible.load();
             if (changed || (show && !analyzed)) {
-                auto& impulse = slots[writing];
+                auto& impulse = slots.next();
                 build(impulse, next);
                 if (show) {
                     tail.publish(Amaranth::SignalPreview::render(impulse, rate.load(), 1200, 200));
@@ -161,7 +190,7 @@ private:
                 if (changed) {
                     last = next;
                     edit = revision;
-                    writing = published.exchange(writing | ready) & ~ready;
+                    slots.publish();
                 }
             }
             if (audition) {
@@ -205,13 +234,7 @@ private:
     int edit {};
     bool analyzed {};
 
-    // Worker and callback each own a slot. Exchange the third so edits can
-    // replace an unconsumed kernel while the host transport is stopped.
-    static constexpr int ready = 4;
-    AudioBuffer<float> slots[3];
-    int reading {};
-    int writing { 1 };
-    std::atomic<int> published { 2 };
+    PreparedSlots<AudioBuffer<float>> slots;
 };
 
 }

@@ -11,7 +11,7 @@ var Session::inspect(const var& command) {
                 "ping newProject renameProject openProject saveProject inspectProject batch undo redo scanPlugins getScanStatus "
                 "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
-                "addTrack renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
+                "addTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
                 "setNotes editNotes setCCLane editCCPoints inspectCCLane setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
@@ -54,6 +54,13 @@ var Session::inspect(const var& command) {
     return describe(node);
 }
 
+void Session::setEditorTheme(bool light) {
+    lightEditors = light;
+    for (auto& [id, window] : windows) {
+        window->setTheme(light);
+    }
+}
+
 var Session::pluginCommand(const var& command) {
     const auto op = action(command);
     String id = command["slotId"];
@@ -77,7 +84,10 @@ var Session::pluginCommand(const var& command) {
         mayHavePluginEdits = true;
         auto& window = windows[id];
         if (!window) {
-            window = std::make_unique<EditorWindow>(*instance);
+            const auto store = outputPreferences == File() ? File() : outputPreferences.getSiblingFile("editors.xml");
+            window = std::make_unique<EditorWindow>(*instance, store, lightEditors, [this] {
+                mayHavePluginEdits = true;
+            });
         }
         window->setVisible(true);
         window->toFront(true);

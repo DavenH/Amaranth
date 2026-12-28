@@ -389,3 +389,19 @@ if(Python3_FOUND)
         VERBATIM
     )
 endif()
+
+if(BUILD_TYPE STREQUAL "Standalone")
+    set(diagnostics "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/bench")
+    add_executable(Cycle1Bench EXCLUDE_FROM_ALL ${APP_SOURCES}
+        bench/Main.cpp "${diagnostics}/RealtimeDiagnostics.cpp")
+    target_include_directories(Cycle1Bench PRIVATE
+        $<TARGET_PROPERTY:Cycle,INCLUDE_DIRECTORIES> "${diagnostics}")
+    target_compile_definitions(Cycle1Bench PRIVATE
+        $<TARGET_PROPERTY:Cycle,COMPILE_DEFINITIONS> BUILD_TESTING=1)
+    target_compile_options(Cycle1Bench PRIVATE $<TARGET_PROPERTY:Cycle,COMPILE_OPTIONS>)
+    target_link_libraries(Cycle1Bench PRIVATE $<TARGET_PROPERTY:Cycle,LINK_LIBRARIES>)
+    if(APPLE)
+        add_library(Cycle1BenchLocks SHARED EXCLUDE_FROM_ALL "${diagnostics}/MacLockDiagnostics.cpp")
+        target_link_libraries(Cycle1Bench PRIVATE Cycle1BenchLocks)
+    endif()
+endif()

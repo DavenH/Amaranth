@@ -317,6 +317,10 @@ namespace Rasterization {
                                 voice.guideCurveContext);
                     }
                 } else {
+                    // A replacement can end before the previous release position.
+                    if (voice.samplePosition >= end) {
+                        return 0;
+                    }
                     const int available = jmin(
                             numSamples,
                             int(std::ceil((end - voice.samplePosition) / deltaX)));

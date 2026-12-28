@@ -132,6 +132,8 @@ struct CompiledVoiceContext {
     std::shared_ptr<const INodeDspConfiguration> unison;
     String defaultScratchNodeId;
     CycleDsp::UnisonVoiceLayout lanes;
+    // Optional render-thread overlay. Preparation fixes voice order and storage.
+    std::shared_ptr<const CycleDsp::UnisonVoiceLayout> liveLanes;
     float portamentoSeconds { 0.06f };
     bool monophonicLegato {};
     bool liveEnvelopeMorph {};

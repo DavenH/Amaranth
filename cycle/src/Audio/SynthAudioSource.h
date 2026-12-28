@@ -1,5 +1,7 @@
 #pragma once
 
+#include <App/MeshLibrary.h>
+
 #include <map>
 
 #include <App/SingletonAccessor.h>
@@ -123,25 +125,10 @@ public:
     void setIrModeller(IrModeller* modeller) 	{ this->tubeModel = modeller; 	 }
 
     void initResampler();
-    void modulationChanged(float value, int voiceIndex, int outputId, int dim);
+    void modulationChanged(float value, int voiceIndex, const MeshLibrary::GroupLayerPair& layer, int dim);
     Buffer<float> getScratchBuffer(int layerIndex);
 
     Synthesizer synth;
-
-    Transform& getFFT(int sizePow2)
-    {
-        return ffts[sizeToIndex[sizePow2]];
-    }
-
-    /*
-    IppsFFTSpec_R_32f* getFftSpec(int sizePow2)
-    {
-        if(sizeToIndex.find(sizePow2) == sizeToIndex.end())
-            return 0;
-
-        return fftspecs[sizeToIndex[sizePow2]];
-    }
-    */
 
     void updateTempoScale();
     void updateGlobality();
@@ -150,6 +137,8 @@ public:
     void doAudioThreadUpdates() override;
 
 private:
+    Transform& getFFT(int sizePow2) { return ffts[sizeToIndex.at(sizePow2)]; }
+
     // FFT and crossfade tables cover powers of two from 8 through MaxCyclePeriod.
     enum { numOctaves = 10 };
 

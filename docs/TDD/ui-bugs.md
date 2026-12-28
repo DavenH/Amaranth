@@ -10,6 +10,13 @@ live mesh pointers for equivalent publications`. Both tests access the
 first cube or vertex after syncing a factory node without supplying any
 geometry. Check the fixture before investigating gestures or publication.
 
+## Resolved. Triple cable test required three active morph axes
+
+On 2026-12-28, `Matching triple routes coalesce into one canvas cable`
+failed at TestModulationSource.cpp:579. It asked a default zero-dimensional
+Trimesh to accept three modulation routes. Explicitly enabling all three
+axes restores the fixture and its existing connection and display assertions.
+
 ## Cycle 1 keyboard automation needs a foreground window
 
 On 2026-12-28 a clean background run of the live keyboard fixture returned
@@ -42,6 +49,8 @@ TestInteractionComplexityParity.cpp (451), while connecting modulation bundles.
 These cases do not start MIDI transport and their graph/port production paths
 are unchanged by the timestamp fix. Evidence: .context/initial-mod-tests.log.
 Focused transport, pattern scheduling, seek and MIDI-control checks pass.
+The 2026-12-28 host automation run reproduced the three canvas failures and
+the interaction complexity failure. All three host automation cases passed.
 
 ## P3: Broader editor tests fail in existing Trimesh Guide/vertex fixtures
 
@@ -1590,6 +1599,11 @@ samples back from both mix WAVs and low.wav found no non-finite values.
 The 2026-12-24 device-rate regression run logged column 0, row 24 once
 in the debug host fixture. Both mix renders and the low note passed.
 
+The 2026-12-28 Strata parameter grid probe of unmodified Cycle VST3
+logged VisualDsp.cpp:75 during preset load, postEnvCols column 0, row 148,
+MIDI key 60. The probe returned a peak of 0.15758. The separate two-instance
+host test passed its non-finite checks at both rates.
+
 ### DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at
@@ -1642,3 +1656,29 @@ with seed 4065952396. Pressing Up and then Backspace before the pending UI
 update deleted clip B even though the session had selected clip A. The
 shortcut used the clip still bound to the piano roll. It now uses the session
 selection. The fixture exercises both immediate and delayed Backspace.
+
+### Distortion toolbar
+
+Resolved while testing Distortion. Constructing the icon title with
+  an 8× narrow string triggered juce_String.cpp:327. The accessible title
+  now uses ASCII and the debug editor test runs cleanly.
+
+## Strata • FL Studio AU native editor teardown
+
+On 2026-12-28 a stress probe opened Image-Line FL Studio AU 1.154.40,
+switched to Strata, then created and destroyed the native view within one
+message callback. Both runs crashed on the main thread in MacVclCocoa_x64
+during autorelease pool cleanup. The AU exposed no parameters. Three runs
+with 650 ms between creation and replacement exited normally. Keep native
+view changes on separate UI events in automated lifecycle checks.
+
+### VST3 automation probes, 2026-12-28
+
+The Cycle 1 Strata probe reproduced the existing VisualDsp.cpp:75
+spectrogram assertion during preset load. Render reports remained finite.
+The first Cycle 2 VST3 probe hit JUCE AudioProcessor bus assertions with
+the old effect layouts. Declaring a stereo instrument with no inputs cleared
+them. The native editor also hit juce_String.cpp:327 with a non-ASCII
+literal. The load button now uses ASCII and graph text is read as UTF-8.
+The graph test fixture initially logged juce_Timer.cpp:376 and shutdown
+assertions. It now initializes JUCE before creating a processor.

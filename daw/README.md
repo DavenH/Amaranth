@@ -83,7 +83,7 @@ Source offsets and durations count samples at the file's native rate.
 
 ## Sample browser
 
-Press **B** or click **Samples** beside **+ Track** to open the browser below
+Press **B** or click **Samples** beside **Arrangement** to open the browser below
 the arrangement. On macOS, Strata starts with FL Studio’s Packs folder if
 available. **Choose folder** switches libraries and **Refresh** rescans the
 current folder. The folder and favorites are saved locally. **In project**
@@ -109,6 +109,51 @@ a continuation keeps the completed pages. **Refresh** starts over.
 - Drag the sample row onto the timeline to place the whole file or marked
   range on a quarter-beat grid. **Return** in the results inserts at the
   playhead. Press **Esc** to close the browser and stop previewing.
+
+## Steps
+
+Below the last track, click **+ Plugin** for an empty instrument track or
+**+ Steps** for a percussion track with an empty one-bar pattern.
+Press **L** to loop the selected clip and **Space** to play. Select a clip
+in the arrangement to edit its pattern. Use the **+** after the last clip for another
+bar, **Duplicate** for a linked repeat and **Make Unique** before writing a fill.
+
+![Steps in Mesa with linked drum patterns, lane waveforms and hi-hat velocities](images/steps-mesa.png)
+
+- Click a lane name to audition it. Mute and solo apply to that kit piece
+  across the track. The Studio kit plays without a plugin. Loading an
+  instrument routes the same MIDI pitches to it.
+- Click a Studio kit waveform to open the sample browser for that lane.
+  Preview a file, optionally drag a region in the preview, then press Return
+  in the results or click **Use for**. All patterns on the track use that
+  sound. **Restore default** returns to the built-in voice. Projects reference
+  the original file. A missing sample is marked and its lane stays silent.
+- Click a pad to toggle a hit. Drag across empty pads to paint, or start on
+  a hit to erase. Drag up or down for velocity, holding Shift for fine control.
+  Drag the velocity stems below the grid for the selected lane.
+- Use Left and Right in Steps to page through longer clips. Up and Down
+  adjust the last selected hit by one. Escape cancels a drag.
+- Swing ranges from 50% (straight) to 75%. It moves playback between eighth
+  notes and keeps the stored MIDI positions intact.
+- **Humanize** varies each lane and step independently after swing. Try 5–8 ms.
+  The value sets the standard deviation of a Gaussian timing offset, capped
+  at three standard deviations and constrained to the clip. The same hits play
+  the same way on each loop and render. **Reroll** changes the offsets.
+  Linked clips share both timing controls and the roll. Shift-drag either
+  slider for precision or double-click to reset.
+- Choose **Piano roll** for other pitches, timing and note lengths. Use the
+  grid icon in its right toolbar or check **Steps** in the track menu to return.
+  Steps shows sixteenth-note onsets for kick, snare, clap, closed and open hats,
+  low tom, rim and shaker (MIDI 36, 38, 39, 42, 46, 41, 37 and 82).
+
+Scripts can send `setSteps` with `trackId` and a boolean `steps`, `setSwing` with
+`clipId` and an integer `swing`, and `setKitMix` with `trackId` and either or both
+of `kitMute` and `kitSolo`. Each mask uses bit zero for kick through bit seven
+for shaker. Use the regular clip and note commands to edit the pattern.
+Send `setHumanize` with `clipId` and `humanize` (0–30 ms) or `timingSeed`
+(0–2147483647). Send `setKitSample` with `trackId`, zero-based `lane`, an
+absolute `path` and optional `offsetFrames` and `durationFrames`. Use
+`reset: true` in place of the path to restore the factory sound.
 
 ## Audio clips
 
@@ -191,6 +236,18 @@ occupied, the + becomes a menu for managing the chain. Click the chevrons
 beside the zoom buttons to widen the headers and see effect names. Drag an
 effect within its row to move it. Shift-scroll over the inserts to reach
 longer chains.
+
+Choose **Native** for the manufacturer's editor, **Strata** for grouped
+parameter controls or **Generic** for JUCE's editor. Apple Audio Units open
+in Strata. Other plugins open in Native when available and Generic otherwise.
+Strata remembers your choice for each plugin on this Mac. Switching views
+keeps the same processor running.
+
+<img src="images/peak-limiter.png" width="464" alt="AUPeakLimiter with Strata controls in Fold">
+
+In Strata, drag a knob vertically, hold Shift before dragging for finer
+control or double-click to reset. Click a numeric value to type it in the
+displayed unit. Return commits the edit and Escape cancels it.
 
 Automation headers show the controller value at the playhead. Move the
 playhead to read a different point on the curve. The master stays pinned below the ruler

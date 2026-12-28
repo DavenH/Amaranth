@@ -53,7 +53,7 @@ void ParameterGroup::sliderValueChanged(Slider* slider) {
         + " aggregate=" + String(aggregateUpdate ? 1 : 0)
         + " realtime=" + String(getSetting(UpdateGfxRealtime) ? 1 : 0));
 
-    bool didAnythingSignificant = worker->updateDsp(knobIndex, slider->getValue(), aggregateUpdate);
+    bool didAnythingSignificant = hostActive[knobIndex] || worker->updateDsp(knobIndex, slider->getValue(), aggregateUpdate);
     bool globalUpdate = worker->shouldTriggerGlobalUpdate(slider);
     bool localUpdate  = worker->shouldTriggerLocalUpdate(slider);
 
@@ -167,6 +167,20 @@ void ParameterGroup::setKnobValue(int knobIndex, double knobValue,
     }
 }
 
+void ParameterGroup::bindHostParameter(int index, juce::AudioProcessorParameter& parameter) {
+    hostParameters[index] = &parameter;
+    hostActive[index] = true;
+}
+
+void ParameterGroup::displayHostValue(int index, float value) {
+    knobUIUpdater.knobValues[index] = value;
+    knobUIUpdater.pending[index] = false;
+}
+
+double ParameterGroup::savedValue(int index) const {
+    return hostParameters[index] ? hostParameters[index]->getValue() : knobs[index]->getValue();
+}
+
 double ParameterGroup::getKnobValue(int knobIdx) const {
     return knobUIUpdater.knobValues[knobIdx];
 }
@@ -207,7 +221,7 @@ void ParameterGroup::writeKnobXML(XmlElement* effectElem) const {
     for(int knobIdx = 0; knobIdx < knobs.size(); ++knobIdx) {
         auto* knob = new XmlElement("Knob");
 
-        knob->setAttribute("value", knobs[knobIdx]->getValue());
+        knob->setAttribute("value", savedValue(knobIdx));
         knob->setAttribute("number", knobIdx);
         knobsElem->addChildElement(knob);
     }
@@ -243,7 +257,7 @@ var ParameterGroup::writeKnobJSON() const {
     Array<var> values;
 
     for (int knobIdx = 0; knobIdx < knobs.size(); ++knobIdx) {
-        values.add(knobs[knobIdx]->getValue());
+        values.add(savedValue(knobIdx));
     }
 
     return var(values);

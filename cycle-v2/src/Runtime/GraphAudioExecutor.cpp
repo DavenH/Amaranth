@@ -27,8 +27,10 @@ const CompiledVoiceContext* voiceContextForRegion(
 
 int maximumCycleSamplesFor(
         double sampleRate,
-        const CycleDsp::UnisonVoiceLayout& lanes) {
-    float lowestDetune = std::numeric_limits<float>::max();
+        const CompiledVoiceContext& context) {
+    const auto& lanes = context.lanes;
+    float lowestDetune = context.liveLanes ? -CycleDsp::maximumUnisonDetuneCents
+                                          : std::numeric_limits<float>::max();
     for (int laneIndex = 0; laneIndex < lanes.order; ++laneIndex) {
         lowestDetune = std::min(lowestDetune, lanes[laneIndex].detuneCents);
     }
@@ -272,6 +274,7 @@ void GraphAudioExecutor::resetExecutionState() const {
     clearIncrementalCache();
     processorCache.clear();
     preparedVoices.clear();
+    spectralTransforms.reset();
     bufferSlots.clear();
     voiceMixSlots.clear();
     realtimeOutput = nullptr;
@@ -931,8 +934,12 @@ void GraphAudioExecutor::prepareExecutionInternal(
             }
             const int maximumCycleSamples = maximumCycleSamplesFor(
                     spec.sampleRate,
-                    compiledContext->lanes);
+                    *compiledContext);
+            if (!spectralTransforms) {
+                spectralTransforms = std::make_unique<SpectralFrameTransformStage>();
+            }
             auto processor = prepareOscillatorRegion(
+                    *spectralTransforms,
                     plan,
                     region,
                     *compiledContext,

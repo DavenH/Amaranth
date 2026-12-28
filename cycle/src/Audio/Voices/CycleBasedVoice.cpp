@@ -905,9 +905,9 @@ inline void CycleBasedVoice::updateEnvelopes(int paramIndex, int deltaSamples) {
     }
 }
 
-void CycleBasedVoice::updateValue(int outputId, int dim, float value) {
+void CycleBasedVoice::updateValue(const MeshLibrary::GroupLayerPair& layer, int dim, float value) {
     MeshLibrary& meshLib = *parent->meshLib;
-    MeshLibrary::GroupLayerPair groupPair = getObj(ModMatrixPanel).toLayerIndex(outputId);
+    const auto& groupPair = layer;
 
     if (groupPair.isNotNull()) {
         if (groupPair.groupId != LayerGroups::GroupVolume
@@ -952,6 +952,7 @@ void CycleBasedVoice::updateValue(int outputId, int dim, float value) {
             envRast.updateValue(dim, value);
 
             if (props.dynamic) {
+                renderRast.noteInputs.invalidate();
                 envRast.renderWaveformOnly(envRast.getCurrentMesh());
                 envRast.validateState();
 

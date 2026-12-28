@@ -35,7 +35,11 @@ void CycleDelay::configure(const DelayConfiguration& configurationToUse) {
     normalized.delaySeconds = std::max(0.0, normalized.delaySeconds);
     normalized.spinIterations = std::max(1, normalized.spinIterations);
 
-    if (configured && configurationsMatch(configuration, normalized)) {
+    if (configured && hasSameLayout(configuration, normalized)) {
+        if (configuration.feedback != normalized.feedback || configuration.spin != normalized.spin
+                || configuration.wet != normalized.wet) {
+            updateTaps(normalized.delaySeconds, normalized.feedback, normalized.spin, normalized.wet);
+        }
         return;
     }
 
@@ -126,14 +130,11 @@ void CycleDelay::process(Buffer<float> buffer) {
     }
 }
 
-bool CycleDelay::configurationsMatch(
+bool CycleDelay::hasSameLayout(
         const DelayConfiguration& first,
         const DelayConfiguration& second) {
     return first.sampleRate == second.sampleRate
             && first.delaySeconds == second.delaySeconds
-            && first.feedback == second.feedback
-            && first.spin == second.spin
-            && first.wet == second.wet
             && first.spinIterations == second.spinIterations
             && first.channel == second.channel;
 }
