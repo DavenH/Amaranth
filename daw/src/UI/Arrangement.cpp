@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/TrackHeader.h"
 #include "UI/SpectrumLane.h"
 #include "Midi/MidiPatternMiniMap.h"
 
@@ -77,7 +78,7 @@ void Workspace::layoutTrackButtons() {
     const bool visible = !timeline.isEmpty() && y + trackButtonRow <= timeline.getBottom();
     addPlugin.setVisible(visible);
     addSteps.setVisible(visible);
-    auto row = Area(0, y, trackInfoWidth, trackButtonRow).reduced(9, 6);
+    auto row = Area(0, y, 164, trackButtonRow).reduced(9, 6);
     addPlugin.setBounds(row.removeFromLeft(72));
     addSteps.setBounds(row.withTrimmedLeft(6));
 }
@@ -214,34 +215,6 @@ void Workspace::paintTimeline(Graphics& g) {
 
 namespace {
 
-struct TrackHeader {
-    explicit TrackHeader(Rectangle<int> area) : selector(area, false) {
-        const int x = selector.bounds.getX();
-        const int y = selector.bounds.getY() - 23;
-        automate = { x, y, 22, 21 };
-        instrument = automate.withX(area.getX() + 10).translated(0, 23);
-        mute = automate.translated(25, 0);
-        solo = mute.translated(25, 0);
-        label = { area.getX() + 11, y, x - area.getX() - 15, 21 };
-        plugin = label.withY(instrument.getY()).withLeft(instrument.getRight() + 4);
-    }
-
-    SignalSelector selector;
-    Rectangle<int> automate, instrument, mute, solo, label, plugin;
-};
-
-Font trackLabelFont() {
-    return FontOptions(14.f, Font::bold);
-}
-
-Font pluginLabelFont() {
-    return FontOptions(13.f);
-}
-
-String clippedName(const String& name, const Font& font, Rectangle<int> bounds) {
-    return GlyphArrangement::getStringWidthInt(font, name) > bounds.getWidth() ? name : String();
-}
-
 String hoverLabel(const String& hint) {
     if (hint.isEmpty()) {
         return {};
@@ -253,18 +226,6 @@ String hoverLabel(const String& hint) {
         return words.joinIntoString(" ", 0, 3) + "... " + words.joinIntoString(" ", words.size() - 2);
     }
     return words.joinIntoString(" ");
-}
-
-void paintTrackName(Graphics& g, const TrackHeader& controls, Tree track, Tree instrument, const Theme& palette) {
-    g.setFont(trackLabelFont());
-    g.setColour(palette.text);
-    g.drawText(track["name"].toString(), controls.label, Justification::centredLeft);
-    if (instrument.isValid() || (bool) track["audio"] || (bool) track["studioKit"]) {
-        g.setFont(pluginLabelFont());
-        g.setColour(palette.navigationAccent);
-        const String label = (bool) track["audio"] ? String("Audio") : instrument.getProperty("name", "Kit").toString();
-        g.drawText(label, controls.plugin, Justification::centredLeft);
-    }
 }
 
 }
@@ -282,39 +243,8 @@ void Workspace::mouseMove(const MouseEvent& event) {
         target = divider;
         cursor = MouseCursor::UpDownResizeCursor;
         hint = "Double-click to reset split";
-    } else if (auto selector = masterSelector(); selector.bounds.contains(event.getPosition())) {
-        target = selector.hover(event.getPosition(), hint);
-        cursor = MouseCursor::PointingHandCursor;
     } else if (mixer.contains(event.getPosition())) {
-        target = mixerControlAt(event.getPosition(), hint, cursor);
-    } else if (timeline.contains(event.getPosition()) && event.x < laneStart() && event.y >= masterLane.getBottom()) {
-        const int index = rowAt(event.y);
-        if (index >= 0 && rows[index].controller < 0) {
-            const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
-            const auto point = event.getPosition();
-            auto track = rows[index].track;
-            auto slot = track.getChildWithName("instrument");
-            if (controls.selector.bounds.contains(point)) {
-                target = controls.selector.hover(point, hint);
-            } else if (controls.label.contains(point)) {
-                target = controls.label;
-                hint = clippedName(track["name"].toString(), trackLabelFont(), target);
-            } else if (controls.plugin.contains(point) && slot.isValid()) {
-                target = controls.plugin;
-                hint = clippedName(slot["name"].toString(), pluginLabelFont(), target);
-            } else if (controls.automate.contains(point)) {
-                target = controls.automate;
-                hint = (bool) track["audio"] ? "Automate track" : "Automate track or MIDI controller";
-            } else if (controls.instrument.contains(point)) {
-                target = controls.instrument;
-                hint = (bool) track["audio"] ? String("Import audio") : slot.isValid() ? "Open " + slot["name"].toString() : String("Add instrument");
-            } else if (controls.mute.contains(point) || controls.solo.contains(point)) {
-                target = controls.mute.contains(point) ? controls.mute : controls.solo;
-            }
-            if (!target.isEmpty() && target != controls.label && target != controls.plugin) {
-                cursor = MouseCursor::PointingHandCursor;
-            }
-        }
+        target = mixerControlAt(event.getPosition(), event.mods.isShiftDown(), hint, cursor);
     } else if (timeline.contains(event.getPosition()) && event.y >= masterLane.getBottom()) {
         const int index = rowAt(event.y);
         if (auto map = rollMapAt(index, event)) {
@@ -350,15 +280,6 @@ void Workspace::mouseExit(const MouseEvent&) {
     setMouseCursor(MouseCursor::NormalCursor);
 }
 
-static void automationGlyph(Graphics& g, Point<float> centre) {
-    const auto a = centre.translated(-6.f, 3.f);
-    const auto b = centre.translated(6.f, -3.f);
-    g.drawLine({ a, b }, 1.6f);
-    for (const auto point : { a, b }) {
-        g.fillEllipse(point.x - 2.f, point.y - 2.f, 4.f, 4.f);
-    }
-}
-
 void Workspace::paintTrack(Graphics& g, int index, Area row) {
     const auto& lane = rows[index];
     auto track = lane.track;
@@ -374,42 +295,19 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     }
     g.setColour(selected ? palette.surface.interpolatedWith(palette.areaSelection, 0.38f) : palette.surface);
     g.fillRect(label);
-    paintTexture(g, label);
     g.setColour(tint);
     g.fillRect(row.withWidth(selected ? 6 : 3));
     if (lane.controller >= 0) {
-        automationGlyph(g, { 35.f, (float) row.getCentreY() });
         paintController(g, index);
         return;
     }
-    const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
-    auto instrument = track.getChildWithName("instrument");
-    paintTrackName(g, controls, track, instrument, palette);
-    controls.selector.paint(g, palette, signalMode(track["id"].toString()), controlHover, tint);
-    for (auto button : { controls.automate, controls.instrument }) {
-        g.setColour(button == controlHover ? tint.withAlpha(0.22f) : palette.raisedSurface);
-        g.fillRoundedRectangle(button.toFloat(), 3.f);
+    if (!g.clipRegionIntersects(label.withTrimmedTop(TrackHeader::meterHeight))) {
+        return;
     }
-    g.setColour(controls.automate == controlHover ? palette.text : tint);
-    automationGlyph(g, controls.automate.toFloat().getCentre());
-    const auto slot = controls.instrument;
+    const auto instrument = track.getChildWithName("instrument");
     const bool missing = instrument.isValid() && !session.busy() && !session.audio().plugin(instrument["id"]);
-    g.setColour(missing ? palette.destructive : slot == controlHover ? palette.text : tint);
-    static const auto launch = Drawable::parseSVGPath("M1 9 L9 1 M2 1 H9 V8");
-    static const auto addSlot = Drawable::parseSVGPath("M1 5 H9 M5 1 V9");
-    const auto centre = slot.toFloat().getCentre();
-    g.strokePath(instrument.isValid() ? launch : addSlot,
-            PathStrokeType(1.5f, PathStrokeType::curved, PathStrokeType::rounded),
-            AffineTransform::translation(centre.x - 5.f, centre.y - 5.f));
-    g.setFont(FontOptions(12.f));
-    for (auto button : { controls.mute, controls.solo }) {
-        const bool mute = button == controls.mute;
-        const bool active = track[mute ? "mute" : "solo"];
-        g.setColour(active ? palette.areaSelection : button == controlHover ? palette.border : palette.raisedSurface);
-        g.fillRoundedRectangle(button.toFloat(), 3.f);
-        g.setColour(palette.text);
-        g.drawText(mute ? "M" : "S", button, Justification::centred);
-    }
+    TrackHeader(clipRow(index).withWidth(laneStart())).paint(g, track, palette, tint,
+            signalMode(track["id"]), controlHover, missing);
 }
 
 void Workspace::repaintRollPreview() {
@@ -612,9 +510,9 @@ void Workspace::mouseDown(const MouseEvent& e) {
         return;
     }
     if (masterLane.contains(e.getPosition())) {
-        const auto selector = masterSelector();
-        if (!e.mods.isPopupMenu() && selector.bounds.contains(e.getPosition())) {
-            selectSignal(-1, selector.at(e.getPosition()));
+        const TrackHeader controls(masterLane.withWidth(laneStart()));
+        if (!e.mods.isPopupMenu() && controls.signal.contains(e.getPosition())) {
+            selectSignal(-1, TrackHeader::nextSignal(signalMode("master"), e.mods.isShiftDown()));
         }
         return;
     }
@@ -647,9 +545,9 @@ void Workspace::mouseDown(const MouseEvent& e) {
 void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
     auto track = rows[index].track;
     const int controller = rows[index].controller;
-    const TrackHeader controls(clipRow(index).withWidth(trackInfoWidth));
-    if (controller < 0 && !e.mods.isPopupMenu() && controls.selector.bounds.contains(e.getPosition())) {
-        selectSignal(index, controls.selector.at(e.getPosition()));
+    const TrackHeader controls(clipRow(index).withWidth(laneStart()));
+    if (controller < 0 && !e.mods.isPopupMenu() && controls.signal.contains(e.getPosition())) {
+        selectSignal(index, TrackHeader::nextSignal(signalMode(track["id"]), e.mods.isShiftDown()));
         return;
     }
     if (e.x < laneStart() && boundClip.isValid() && boundClip.getParent() != track) {
@@ -671,7 +569,7 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
         } else if (controls.mute.contains(e.getPosition()) || controls.solo.contains(e.getPosition())) {
             const String key = controls.mute.contains(e.getPosition()) ? "mute" : "solo";
             setMix(track, key, !(bool) track[key]);
-        } else if (controls.instrument.contains(e.getPosition())) {
+        } else if (controls.instrument(track).contains(e.getPosition())) {
             if ((bool) track["audio"]) {
                 choose("createAudioClip");
                 return;
@@ -914,7 +812,7 @@ void Workspace::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& whe
         repaint(mixer);
         return;
     }
-    if (timeline.contains(e.getPosition()) || mixer.contains(e.getPosition())) {
+    if (timeline.contains(e.getPosition())) {
         if (e.mods.isCommandDown() || e.mods.isCtrlDown()) {
             mouseMagnify(e, std::exp(wheel.deltaY * 2.f));
         } else if (e.mods.isShiftDown() || std::abs(wheel.deltaX) > std::abs(wheel.deltaY)) {

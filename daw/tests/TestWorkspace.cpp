@@ -747,7 +747,7 @@ TEST_CASE("Opening a long arrangement and duplicating its last clip keeps the en
     REQUIRE(rightEdge() > 143.);
 }
 
-TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw][ui]") {
+TEST_CASE("Rotary mixer controls change gain without changing stored pan", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
@@ -772,44 +772,36 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
         window.mouseDown(click);
         window.mouseUp(click);
     };
-    SECTION("The gain mark is continuous and centred at unity and both limits") {
-        auto checkMark = [&](int x) {
-            for (int scale : { 1, 2 }) {
-                const auto thumb = window.createComponentSnapshot({ x - 7, 162, 14, 11 }, true, (float) scale);
-                const int centre = thumb.getWidth() / 2;
-                const auto face = thumb.getPixelAt(centre, 0);
-                for (int y = 0; y < thumb.getHeight(); ++y) {
-                    const auto left = thumb.getPixelAt(centre - 1, y);
-                    REQUIRE(left == thumb.getPixelAt(centre, y));
-                    REQUIRE((left != face) == (y >= 2 * scale && y < 9 * scale));
-                    if (left != face) {
-                        REQUIRE(thumb.getPixelAt(centre + 2 * scale, y) == face);
-                    }
-                }
-            }
-        };
-        window.mouseMove(pointer(window, { 302.f, 168.f }));
-        checkMark(343);
-        drag(pointer(window, { 302.f, 168.f }), -100.f, 0.f);
-        checkMark(252);
-        drag(pointer(window, { 302.f, 168.f }), 100.f, 0.f);
-        checkMark(352);
+    SECTION("Rotary gain clamps at both limits and undo restores the previous position") {
+        const Point<float> knob(331.f, 168.f);
+        const auto face = [&] { return window.createComponentSnapshot({ 312, 140, 38, 42 }, true, 2.f); };
+        window.mouseMove(pointer(window, knob));
+        const auto unity = face();
+        drag(pointer(window, knob), 0.f, 300.f);
+        REQUIRE((double) track["gain"] == -60.);
+        const auto minimum = face();
+        REQUIRE_FALSE(samePixels(unity, minimum));
+        drag(pointer(window, knob), 0.f, -300.f);
+        REQUIRE((double) track["gain"] == 6.);
+        REQUIRE_FALSE(samePixels(minimum, face()));
+        REQUIRE((bool) session.dispatch(object({ { "type", "undo" } }))["ok"]);
+        REQUIRE((double) track["gain"] == -60.);
     }
-    SECTION("Dragging 40 percent of the meter changes only the selected gain") {
+    SECTION("Vertical drag changes only the selected gain") {
         REQUIRE((bool) session.dispatch(object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", 0.5 } }))["ok"]);
-        const Point<float> meter(302.f, 168.f);
-        drag(pointer(window, meter), -40.f, 0.f);
-        REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
-        REQUIRE(std::abs((double) track["gain"] + 26.4) < 0.001);
+        const Point<float> knob(331.f, 168.f);
+        drag(pointer(window, knob), 0.f, 40.f);
+        REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+        REQUIRE(std::abs((double) track["gain"] + 10.) < 0.001);
         REQUIRE((double) master["gain"] == 0.);
         REQUIRE((double) track["pan"] == 0.5);
-        reset(meter);
+        reset(knob);
         REQUIRE((double) track["gain"] == 0.);
     }
     SECTION("Master fine gain remains accessible at minimum size") {
         window.setSize(980, 660);
-        drag(pointer(window, { 302.f, 98.f }, ModifierKeys::shiftModifier), -100.f, 0.f);
-        REQUIRE(std::abs((double) master["gain"] + 6.6) < 0.001);
+        drag(pointer(window, { 331.f, 98.f }, ModifierKeys::shiftModifier), 0.f, 100.f);
+        REQUIRE(std::abs((double) master["gain"] + 2.5) < 0.001);
         REQUIRE((double) track["gain"] == 0.);
     }
 }
@@ -863,10 +855,10 @@ TEST_CASE("Track, signal and automation share a band independent of selection", 
         window.mouseDown(event);
         window.mouseUp(event);
     };
-    click({ 122, 179 });
+    click({ 289, 155 });
     auto snapshot = [&] { return window.createComponentSnapshot({ 0, 0, 920, 370 }, true, 2.f); };
     const auto first = snapshot();
-    click({ 25, 351 });
+    click({ 10, 351 });
     const auto second = snapshot();
     const int x = 900 * 2;
     for (const auto& image : { first, second }) {
@@ -884,21 +876,30 @@ TEST_CASE("Track, signal and automation share a band independent of selection", 
     }
 }
 
-TEST_CASE("Active plot symbols use theme ink across track colors", "[daw][ui]") {
+TEST_CASE("Signal control distinguishes off, waveform and spectrum in both palettes", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
-    const Theme palette(GENERATE(true, false));
-    const SignalSelector selector({ 0, 0, 164, 92 }, false);
-    Image image(Image::RGB, 328, 184, true);
-    Graphics g(image);
-    g.addTransform(AffineTransform::scale(2.f));
-    for (auto mode : { SignalMode::Waveform, SignalMode::Spectrum }) {
-        const auto centre = selector.segment(mode).toFloat().getCentre() * 2.f;
-        for (auto tint : palette.tracks) {
-            selector.paint(g, palette, mode, {}, tint);
-            const auto ink = image.getPixelAt((int) centre.x, (int) centre.y);
-            REQUIRE(ink == palette.surface);
-        }
-    }
+    TemporaryFile cache(".xml"), theme(".theme");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    theme.getFile().replaceWithText(GENERATE("Mesa", "Fold"));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(980, 660);
+    const auto icon = [&] { return window.createComponentSnapshot({ 277, 76, 24, 20 }, true, 2.f); };
+    const auto cycle = [&] {
+        const auto event = pointer(window, { 288.f, 86.f });
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    const auto wave = icon();
+    cycle();
+    const auto spectrum = icon();
+    cycle();
+    const auto off = icon();
+    REQUIRE_FALSE(samePixels(wave, spectrum));
+    REQUIRE_FALSE(samePixels(wave, off));
+    REQUIRE_FALSE(samePixels(spectrum, off));
+    cycle();
+    REQUIRE(samePixels(wave, icon()));
 }
 
 TEST_CASE("Retina automation clips resolve thin lines and keep edited strips aligned", "[daw][ui]") {
@@ -984,35 +985,26 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     TemporaryFile recent(".txt");
     Workspace window(session, recent.getFile());
     window.setSize(1392, 872);
-    const auto header = window.createComponentSnapshot(window.getLocalBounds());
-    REQUIRE(header.getPixelAt(14, 172) == fold.raisedSurface);
-    REQUIRE(header.getPixelAt(14, 172) == header.getPixelAt(90, 149));
-    window.mouseMove(pointer(window, { 20.f, 158.f }));
+    window.mouseMove(pointer(window, { 46.f, 155.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
     REQUIRE(window.getTooltip().isEmpty());
-    window.mouseMove(pointer(window, { 42.f, 176.f }));
-    REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    window.mouseMove(pointer(window, { 21.f, 180.f }));
+    window.mouseMove(pointer(window, { 148.f, 155.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
     REQUIRE(window.getTooltip() == "Add instrument");
-    window.mouseMove(pointer(window, { 20.f, 199.f }));
-    REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-
-    window.mouseMove(pointer(window, { 97.f, 157.f }));
+    window.mouseMove(pointer(window, { 260.f, 155.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
     REQUIRE(window.getTooltip().contains("Automate"));
-    window.mouseMove(pointer(window, { 84.f, 176.f }));
-    REQUIRE(window.getTooltip().isEmpty());
-    REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    auto press = [&](float x) {
-        auto event = pointer(window, { x, 157.f });
+    window.mouseMove(pointer(window, { 55.f, 183.f }));
+    REQUIRE(window.getTooltip() == "Add an effect");
+    auto press = [&](float y) {
+        auto event = pointer(window, { 22.f, y });
         window.mouseDown(event);
         window.mouseUp(event);
     };
-    press(122.f);
+    press(155.f);
     REQUIRE((bool) find(session.project(), "a")["mute"]);
     REQUIRE_FALSE((bool) find(session.project(), "a")["solo"]);
-    press(147.f);
+    press(183.f);
     REQUIRE((bool) find(session.project(), "a")["solo"]);
 
     auto visibleRows = [&] {
@@ -1078,17 +1070,16 @@ TEST_CASE("Signal selectors reserve space without changing clips or session hist
         window.mouseDown(click);
         window.mouseUp(click);
     };
-    select(146.f, 98.f, "Live spectrum");
+    select(289.f, 86.f, "Live spectrum");
     window.mouseDoubleClick(pointer(window, { 456.f, 98.f }, 0, 2));
     REQUIRE(session.revision() == revision);
-    select(98.f, 98.f, "Hide signal");
-    select(122.f, 98.f, "Waveform density");
-    select(122.f, 179.f, "Waveform density");
-    select(122.f, 179.f, "Waveform density");
+    select(289.f, 86.f, "Hide signal");
+    select(289.f, 86.f, "Waveform density");
+    select(289.f, 155.f, "Waveform density");
     window.mouseDoubleClick(pointer(window, { 456.f, 233.f }, 0, 2));
     REQUIRE(session.revision() == revision);
-    select(146.f, 179.f, "Live spectrum");
-    select(98.f, 179.f, "Hide signal");
+    select(289.f, 155.f, "Live spectrum");
+    select(289.f, 155.f, "Hide signal");
     REQUIRE(session.revision() == revision);
     window.mouseDoubleClick(pointer(window, { 456.f, 168.f }, 0, 2));
     REQUIRE(session.revision() == revision + 1);
@@ -1411,7 +1402,7 @@ TEST_CASE("Long track tips keep the channel suffix on one line", "[daw][ui]") {
             { "name", "Orchestral strings\tfrom the main stage channel 12" } }))["ok"]);
     Workspace window(session, recent.getFile());
     window.setSize(980, 660);
-    window.mouseMove(pointer(window, { 25.f, 158.f }));
+    window.mouseMove(pointer(window, { 49.f, 155.f }));
     REQUIRE(window.getTooltip() == "Orchestral strings from... channel 12");
 }
 
@@ -1570,13 +1561,13 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     Catalog catalog(cache.getFile());
     Session session(catalog);
     // Truncated names expose the complete channel in a tooltip.
-    const auto channel = [](int n) { return "Orchestral strings channel " + String(n); };
+    const auto channel = [](int n) { return "OrchestralStringsWithAnExceptionallyLongName channel " + String(n); };
     for (int i = 0; i < 10; ++i) {
         REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", channel(i + 1) } }))["ok"]);
     }
     Workspace window(session);
     window.setSize(980, 660);
-    const auto row = pointer(window, { 25.f, 142.f });
+    const auto row = pointer(window, { 49.f, 142.f });
     auto top = [&] {
         window.mouseMove(row);
         return window.getTooltip();
@@ -1619,19 +1610,19 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     const int boundary = button("Compact mixer").getRight() + 10;
     REQUIRE(boundary >= window.getWidth() / 2);
     REQUIRE(boundary <= window.getWidth() * 2 / 3);
-    const auto mixer = pointer(window, { boundary - 58.f, 158.f });
+    const auto mixer = pointer(window, { boundary - 29.f, 158.f });
     for (int i = 0; i < 7; ++i) {
         wheel(mixer, -1.f);
     }
     REQUIRE(top() == channel(8));
-    auto drag = mixer.withNewPosition(mixer.position.translated(-20, 0));
+    auto drag = mixer.withNewPosition(mixer.position.translated(0, 20));
     window.mouseDown(mixer);
     window.mouseDrag(drag);
     window.mouseUp(drag);
     REQUIRE((double) session.project().getChildWithProperty("name", channel(8))["gain"] < 0.);
     REQUIRE((double) session.project().getChildWithProperty("name", channel(1))["gain"] == 0.);
     window.mouseMove(mixer);
-    REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
 }
 
 TEST_CASE("Automation selection and segment bends publish one undoable change", "[daw][ui]") {

@@ -51,6 +51,7 @@ add_executable(AmaranthDaw_tests
     ../src/UI/Actions.cpp
     ../src/UI/Icons.cpp
     ../src/UI/Shortcuts.cpp
+    ../src/UI/TrackHeader.cpp
     ../src/UI/Arrangement.cpp
     ../src/UI/Ruler.cpp
     ../src/UI/Mixer.cpp)

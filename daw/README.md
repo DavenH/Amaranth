@@ -160,7 +160,7 @@ absolute `path` and optional `offsetFrames` and `durationFrames`. Use
 Drop a WAV, AIFF, Ogg Vorbis or FLAC file onto the arrangement or choose
 **Import audio** in the project menu to insert at the playhead. Dropping on
 an occupied MIDI track creates a new track. Drop on an audio track to layer clips through its shared
-inserts and fader. Overlapping recordings play together on separate rows.
+inserts and gain knob. Overlapping recordings play together on separate rows.
 
 Select a clip to edit it below the arrangement. If the sample browser is open,
 press B to close it or right-click the clip and choose **Edit sample**.
@@ -242,16 +242,17 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-Each track header on the left holds five effect slots and a horizontal fader.
-Drag the fader to change gain, hold Shift for fine control or double-click
-to reset to 0 dB. Use the + button or an empty slot to add an effect.
-Click an effect to open its editor. Click the dot beneath it to bypass or
-enable it. A filled dot means enabled and a hollow dot means bypassed.
-Right-click for the editor and removal options. When all five slots are
-occupied, the + becomes a menu for managing the chain. Click the chevrons
-beside the zoom buttons to widen the headers and see effect names. Drag an
-effect within its row to move it. Shift-scroll over the inserts to reach
-longer chains.
+The thin meter along the top of each channel shows the louder stereo peak.
+Drag the gain knob vertically, hold Shift for fine control or double-click
+to reset to 0 dB. Click the instrument name to open its editor. The two
+connected dots beside the signal button open the automation menu.
+
+Click **+ FX** to add an effect. Click its name to open the editor or its
+power icon to bypass or enable it. Right-click for the editor and removal
+options. Drag an effect within its row to move it. Empty destinations appear
+during the drag. When all five visible slots are occupied, the **…** button
+opens the chain menu. Use the chevrons beside the zoom buttons to widen
+the headers. Shift-scroll over the inserts to reach longer chains.
 
 Choose **Native** for the manufacturer's editor, **Strata** for grouped
 parameter controls or **Generic** for JUCE's editor. Apple Audio Units open
@@ -267,12 +268,13 @@ displayed unit. Return commits the edit and Escape cancels it.
 
 Automation headers show the controller value at the playhead. Move the
 playhead to read a different point on the curve. The master stays pinned below the ruler
-with its own inserts and fader.
+with its own inserts and gain knob.
 
-Use the three-part control in each channel header to turn the display off,
-show waveform density or show the spectrum. Master starts on waveform.
+Click the signal icon beside the gain knob to cycle through Off, waveform
+density and spectrum. Shift-click to cycle backwards. To return to waveform
+from spectrum without clearing the history, Shift-click. Master starts on waveform.
 Tracks start with the display off and show the signal below their clips
-when enabled. The arrow beside an instrument name opens its editor.
+when enabled.
 
 Both views follow the post-fader stereo output. Switch between them even
 while stopped. Every enabled lane keeps recording during
@@ -292,9 +294,9 @@ the selected MIDI clip on its track, the controller lane collapses to give
 velocity and notes more room. Use the controller button to draw the first
 modulation point. Selecting an automation clip always shows its curve.
 
-Click the rising line beside M/S to choose **Track Volume** or **Track Pan**.
+Click the rising line beside the signal icon to choose **Track Volume** or **Track Pan**.
 Strata applies these after the inserts on audio and instrument tracks, including
-during export. Volume scales the fader from silence (0) to its full setting (127).
+during export. Volume scales the channel gain from silence (0) to its full setting (127).
 Pan balances the stereo signal from left (0) through centre (64) to right (127).
 Both hold their last value between clips. On instrument tracks you can also
 send MIDI controllers such as CC 7 and CC 10 directly to the instrument.

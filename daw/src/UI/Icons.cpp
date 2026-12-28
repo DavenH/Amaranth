@@ -98,53 +98,26 @@ void IconButton::paintButton(Graphics& g, bool over, bool down) {
     }
 }
 
-SignalSelector::SignalSelector(Rectangle<int> header, bool master) {
-    if (!header.isEmpty()) {
-        bounds = { header.getRight() - 6 - width, header.getCentreY() + (master ? -10 : 1), width, 21 };
-    }
-}
-
-SignalMode SignalSelector::at(Point<int> point) const {
-    jassert(bounds.contains(point));
-    return (SignalMode) ((point.x - bounds.getX()) / (width / 3));
-}
-
-Rectangle<int> SignalSelector::segment(SignalMode mode) const {
-    return bounds.withWidth(width / 3).translated((int) mode * (width / 3), 0);
-}
-
-Rectangle<int> SignalSelector::hover(Point<int> point, String& hint) const {
-    const auto mode = at(point);
-    switch (mode) {
-        case SignalMode::Off:      hint = "Hide signal"; break;
-        case SignalMode::Waveform: hint = "Waveform density"; break;
-        case SignalMode::Spectrum: hint = "Live spectrum"; break;
-    }
-    return segment(mode);
-}
-
-void SignalSelector::paint(Graphics& g, const Theme& palette, SignalMode active, Rectangle<int> hovered,
-        Colour tint) const {
-    static const Path icons[] {
-        Drawable::parseSVGPath("M3.5 8 H12.5"),
-        Drawable::parseSVGPath("M2 7 V9 M5 5 V11 M8 2 V14 M11 4 V12 M14 6.5 V9.5"),
-        Drawable::parseSVGPath("M2 8 V13 M5 3 V13 M8 6 V13 M11 10 V13 M14 7 V13")
+void paintRotary(Graphics& g, Point<float> centre, float radius, float position,
+        Slider::RotaryParameters arc, Colour outline, Colour accent, Colour ink, Colour background, bool active) {
+    const float angle = jmap(position, arc.startAngleRadians, arc.endAngleRadians);
+    const float stroke = jmin(3.f, radius * 0.14f);
+    const auto ring = [&](float end, Colour colour) {
+        Path path;
+        path.addCentredArc(centre.x, centre.y, radius, radius, 0.f, arc.startAngleRadians, end, true);
+        g.setColour(colour);
+        g.strokePath(path, PathStrokeType(stroke, PathStrokeType::curved, PathStrokeType::rounded));
     };
-    g.setColour(palette.insetBackground);
-    g.fillRoundedRectangle(bounds.toFloat(), 3.f);
-    for (auto mode : { SignalMode::Off, SignalMode::Waveform, SignalMode::Spectrum }) {
-        const auto cell = segment(mode);
-        const bool selected = active == mode;
-        const auto fill = mode == SignalMode::Off ? palette.border : tint;
-        if (selected || cell == hovered) {
-            g.setColour(selected ? fill : palette.text.withAlpha(0.12f));
-            g.fillRoundedRectangle(cell.toFloat().reduced(1.f), 3.f);
-        }
-        g.setColour(!selected ? palette.mutedText : mode == SignalMode::Off ? palette.text : palette.inkOn(fill));
-        const auto centre = cell.toFloat().getCentre();
-        g.strokePath(icons[(int) mode], PathStrokeType(1.7f, PathStrokeType::curved, PathStrokeType::rounded),
-                AffineTransform::translation(centre.x - 8.f, centre.y - 8.f));
-    }
+    ring(arc.endAngleRadians, outline);
+    ring(angle, accent);
+    const auto face = Rectangle<float>(2.f * radius, 2.f * radius).withCentre(centre).reduced(stroke * 1.5f);
+    g.setColour(background);
+    g.fillEllipse(face);
+    g.setColour(active ? accent : outline);
+    g.drawEllipse(face, 1.f);
+    g.setColour(ink);
+    g.drawLine({ centre.getPointOnCircumference(radius * 0.28f, angle),
+            centre.getPointOnCircumference(radius - jmin(8.f, radius * 0.32f), angle) }, stroke * (2.5f / 3.f));
 }
 
 }

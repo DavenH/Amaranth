@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "UI/Workspace.h"
 #include "UI/ParameterEditor.h"
@@ -721,7 +722,33 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
-TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow neighbouring insert slots", "[daw][ui][mix]") {
+TEST_CASE_METHOD(Fixture, "The header meter follows either side of a hard-panned track", "[daw][ui][mix]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 0. },
+            { "lengthBeats", 4. }, { "notes", Array<var> { note(0., 2.) } } }));
+    const double pan = GENERATE(-1., 1.);
+    run(session, object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", pan } }));
+    Workspace view(session);
+    view.setSize(980, 660);
+    const auto meter = [&] { return view.createComponentSnapshot({ 0, 122, 359, 5 }); };
+    const auto quiet = meter();
+    session.audio().seek(0., true);
+    AudioBuffer<float> block(2, 256);
+    for (int i = 0; i < 20; ++i) {
+        session.audio().process(block);
+    }
+    MessageManager::getInstance()->runDispatchLoopUntil(65);
+    const auto playing = meter();
+    REQUIRE(playing.getPixelAt(180, 0) != quiet.getPixelAt(180, 0));
+    REQUIRE(playing.getPixelAt(180, 0) == playing.getPixelAt(1, 4));
+    REQUIRE(playing.getPixelAt(180, 3) == quiet.getPixelAt(180, 3));
+}
+
+TEST_CASE_METHOD(Fixture, "Header tips follow instrument and effect targets but skip names and gain knobs", "[daw][ui][mix]") {
     Session session(catalog);
     const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
     run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
@@ -746,18 +773,16 @@ TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow 
         }
         return view.getTooltip();
     };
-    REQUIRE(hover({ 20.f, 156.f }).isEmpty());
-    REQUIRE(hover({ 42.f, 179.f }).isEmpty());
-    REQUIRE(hover({ 20.f, 179.f }) == "Open Step");
-    REQUIRE(hover({ 173.f, 168.f }) == "Add an effect");
+    REQUIRE(hover({ 45.f, 155.f }).isEmpty());
+    REQUIRE(hover({ 105.f, 155.f }) == "Open Step");
     const auto first = tip->getBounds();
-    REQUIRE(hover({ 184.f, 168.f }) == "Add an effect");
-    REQUIRE(tip->getX() > first.getX());
+    REQUIRE(hover({ 55.f, 183.f }) == "Add an effect");
+    REQUIRE(tip->getY() > first.getY());
     REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
-    REQUIRE(hover({ 302.f, 168.f }).isEmpty());
-    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
-    REQUIRE(hover({ 302.f, 98.f }).isEmpty());
-    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(hover({ 331.f, 168.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    REQUIRE(hover({ 331.f, 98.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::UpDownResizeCursor);
     REQUIRE(hover({ 226.f, 168.f }).isEmpty());
 }
 
@@ -773,7 +798,7 @@ static bool editorVisible(const String& name) {
     return false;
 }
 
-TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle bypass", "[daw][ui][mix]") {
+TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their power buttons toggle bypass", "[daw][ui][mix]") {
     Session session(catalog);
     auto source = track("seed", {});
     run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
@@ -791,11 +816,11 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
     };
-    auto check = [&](String id, float x, float y, float dotY) {
+    auto check = [&](String id, float y) {
         auto slot = effectSlots(find(session.project(), id)).front();
         const String name = slot["name"];
-        const auto body = event(x, y);
-        const auto dot = event(x, dotY);
+        const auto body = event(84.f, y);
+        const auto power = event(49.f, y);
         const int revision = session.revision();
         view.mouseDown(body);
         view.mouseUp(body);
@@ -803,19 +828,19 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         REQUIRE_FALSE((bool) slot["bypass"]);
         REQUIRE(session.revision() == revision);
         run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
-        view.mouseMove(dot);
+        view.mouseMove(power);
         REQUIRE(view.getTooltip() == "Bypass " + name);
-        view.mouseDown(dot);
+        view.mouseDown(power);
         view.mouseDrag(body);
         view.mouseUp(body);
         REQUIRE(session.revision() == revision);
         REQUIRE_FALSE(editorVisible(name));
-        view.mouseDown(dot);
-        view.mouseUp(dot);
+        view.mouseDown(power);
+        view.mouseUp(power);
         REQUIRE((bool) slot["bypass"]);
         REQUIRE(session.revision() == revision + 1);
         REQUIRE_FALSE(editorVisible(name));
-        view.mouseMove(dot);
+        view.mouseMove(power);
         REQUIRE(view.getTooltip() == "Enable " + name);
         view.mouseMove(body);
         REQUIRE(view.getTooltip() == "Open " + name);
@@ -825,8 +850,8 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         REQUIRE((bool) slot["bypass"]);
         REQUIRE(session.revision() == revision + 1);
         run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
-        view.mouseDown(dot);
-        view.mouseUp(dot);
+        view.mouseDown(power);
+        view.mouseUp(power);
         REQUIRE_FALSE((bool) slot["bypass"]);
         REQUIRE_FALSE(editorVisible(name));
         run(session, object({ { "type", "undo" } }));
@@ -834,14 +859,14 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle 
         run(session, object({ { "type", "undo" } }));
         REQUIRE_FALSE((bool) slot["bypass"]);
     };
-    check("a", 173.f, 168.f, 186.f);
+    check("a", 183.f);
     for (auto* child : view.getChildren()) {
         if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
             button->onClick();
             break;
         }
     }
-    check("master", 201.f, 98.f, 112.f);
+    check("master", 110.f);
 }
 
 TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
@@ -871,7 +896,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
     };
     const auto revision = session.revision();
-    const auto down = event({ 201.f, 300.f });
+    const auto down = event({ 85.f, 315.f });
     view.mouseMove(down);
     REQUIRE(view.getTooltip() == "Open Delay");
     view.mouseDown(down);
@@ -887,7 +912,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     REQUIRE(session.revision() == revision);
     REQUIRE_FALSE(editorVisible("Delay"));
     view.mouseDown(down);
-    const auto drop = down.withNewPosition(Point<float> { 268.f, 300.f });
+    const auto drop = down.withNewPosition(Point<float> { 135.f, 315.f });
     view.mouseDrag(drop);
     REQUIRE(session.revision() == revision);
     view.mouseUp(drop);
@@ -1191,12 +1216,18 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
     Workspace window(session);
     window.setSize(1392, 640);
-    const Point<float> button(146.f, 158.f);
+    const Point<float> button(289.f, 137.f);
     const auto now = Time::getCurrentTime();
     MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
-    window.mouseDown(click);
-    window.mouseUp(click);
+    auto select = [&](float y, bool reverse = false) {
+        const Point<float> at(289.f, y);
+        const auto mods = click.mods.withFlags(reverse ? ModifierKeys::shiftModifier : 0);
+        MouseEvent event(click.source, at, mods, 1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, at, now, 1, false);
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    select(137.f, true);
     const Rectangle<int> strip(366, 172, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
     const auto master = [&] { return window.createComponentSnapshot({ 366, 74, 42, 47 }); };
@@ -1209,7 +1240,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
         MessageManager::getInstance()->runDispatchLoopUntil(60);
     };
     scroll(-48.f);
-    window.mouseMove(click.withNewPosition(Point<float>(21.f, 158.f)));
+    window.mouseMove(click.withNewPosition(Point<float>(141.f, 137.f)));
     REQUIRE(window.getTooltip() == "Add instrument");
 
     // The note starts after more audio than the queue can hold without a consumer.
@@ -1235,14 +1266,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     REQUIRE_FALSE(changed(5));
     REQUIRE(changed(16));
 
-    auto select = [&](float x, float y) {
-        const auto event = click.withNewPosition(Point<float>(x, y));
-        window.mouseDown(event);
-        window.mouseUp(event);
-    };
-    select(122.f, 158.f);
+    select(137.f, true);
     const auto trace = window.createComponentSnapshot(strip);
-    select(146.f, 158.f);
+    select(137.f);
     const auto bands = window.createComponentSnapshot(strip);
     bool distinct = false;
     bool visible = false;
@@ -1255,9 +1281,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     REQUIRE(distinct);
 
     const auto waveform = master();
-    select(146.f, 98.f);
+    select(86.f);
     const auto spectrum = master();
-    select(122.f, 98.f);
+    select(86.f, true);
     const auto restored = master();
     bool heard = false;
     bool different = false;
@@ -1268,9 +1294,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     }
     REQUIRE(heard);
     REQUIRE(different);
-    select(98.f, 98.f);
-    select(98.f, 158.f);
-    select(146.f, 158.f);
+    select(86.f, true);
+    select(137.f);
+    select(137.f, true);
     const auto cleared = window.createComponentSnapshot(strip);
     const auto off = master();
     for (int y = 0; y < off.getHeight(); ++y) {

@@ -13,16 +13,9 @@ void paintFaderThumb(juce::Graphics&, juce::Point<float> centre, FaderAxis axis,
 
 enum class SignalMode { Off, Waveform, Spectrum };
 
-struct SignalSelector {
-    SignalSelector(juce::Rectangle<int> header, bool master);
-    static constexpr int width = 72;
-    juce::Rectangle<int> bounds;
-
-    SignalMode at(juce::Point<int> point) const;
-    juce::Rectangle<int> segment(SignalMode mode) const;
-    juce::Rectangle<int> hover(juce::Point<int> point, juce::String& hint) const;
-    void paint(juce::Graphics&, const Theme&, SignalMode active, juce::Rectangle<int> hovered, juce::Colour tint) const;
-};
+void paintRotary(juce::Graphics&, juce::Point<float> centre, float radius, float position,
+        juce::Slider::RotaryParameters arc, juce::Colour outline, juce::Colour accent,
+        juce::Colour ink, juce::Colour background, bool active);
 
 enum class Icon {
     Undo, Redo, Home, Play, Pause, Stop, Loop, ZoomOut, ZoomIn,

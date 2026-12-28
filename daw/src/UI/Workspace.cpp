@@ -545,7 +545,7 @@ void Workspace::resized() {
     timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
     const int headerWidth = mode == Mode::Mixer ? jmax(minExpandedWidth, getWidth() / 2) : compactHeaderWidth;
-    mixer = timeline.withWidth(headerWidth).withTrimmedLeft(trackInfoWidth);
+    mixer = timeline.withWidth(headerWidth);
     masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
     layoutTimeline();
     samples.setBounds(106, header + 2, 75, ruler - 4);
@@ -666,7 +666,7 @@ void Workspace::paint(Graphics& g) {
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);
         g.fillRect(laneStart() - 1, masterLane.getY(), 1, timeline.getBottom() - masterLane.getY());
-        g.fillRect(0, masterLane.getBottom() - 1, getWidth(), 1);
+        g.fillRect(laneStart(), masterLane.getBottom() - 1, getWidth() - laneStart(), 1);
         for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
             const int bottom = trackBounds(i).getBottom();
             if (bottom >= timeline.getBottom()) {
@@ -675,7 +675,7 @@ void Workspace::paint(Graphics& g) {
             const bool withinTrack = i + 1 < (int) rows.size() && rows[i + 1].track == rows[i].track;
             const float thickness = withinTrack ? 0.5f : 1.f;
             g.setColour(withinTrack ? palette.border.withAlpha(0.6f) : palette.border);
-            const float start = withinTrack ? 10.f : 0.f;
+            const float start = withinTrack ? 40.f : i + 1 < (int) rows.size() ? (float) laneStart() : 0.f;
             g.fillRect(start, bottom - thickness, getWidth() - start, thickness);
         }
     }

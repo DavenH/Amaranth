@@ -121,7 +121,7 @@ private:
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
     void automate(Tree track, Area button);
-    Area mixerControlAt(juce::Point<int> point, juce::String& hint, juce::MouseCursor& cursor) const;
+    Area mixerControlAt(juce::Point<int> point, bool reverse, juce::String& hint, juce::MouseCursor& cursor) const;
     void insertClip(Tree track, int controller, double start, double length);
     void trackMenu(Tree track, juce::Point<int> at);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at, int insert = -1);
@@ -137,8 +137,8 @@ private:
         Tree track;
         Area bounds;
         std::vector<Tree> slots;
-        bool populated = !slots.empty();
-        std::array<float, 2> peaks {};
+        std::vector<int> labelWidths;
+        float peak = 0.f;
 
         int firstEmpty(int requested) const {
             const int first = offset(requested);
@@ -159,7 +159,6 @@ private:
     void paintStrip(juce::Graphics&, const MixRow&);
     void paintController(juce::Graphics&, int index);
     void paintMaster(juce::Graphics&);
-    SignalSelector masterSelector() const;
     SignalMode signalMode(const juce::String& id) const;
     void selectSignal(int index, SignalMode mode);
     void finishEffect(const juce::MouseEvent&);
@@ -370,7 +369,6 @@ private:
     juce::String displayedTempo;
     static constexpr int header = 44;
     static constexpr int clockWidth = 262;
-    static constexpr int trackInfoWidth = 164;
     static constexpr int ruler = 30;
     static constexpr int compactHeaderWidth = 360;
     static constexpr int minExpandedWidth = 620;

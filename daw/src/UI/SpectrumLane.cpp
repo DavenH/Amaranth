@@ -1,5 +1,6 @@
 #include "UI/SpectrumLane.h"
 #include "UI/Workspace.h"
+#include "UI/TrackHeader.h"
 #include "Midi/PlaybackCursor.h"
 
 namespace Daw {
@@ -87,10 +88,6 @@ RectangleList<int> SpectrumLane::rasterize(double firstBeat, double beatsPerPixe
     return logical;
 }
 
-SignalSelector Workspace::masterSelector() const {
-    return { masterLane.withWidth(trackInfoWidth), true };
-}
-
 SignalMode Workspace::signalMode(const String& id) const {
     const auto it = signals.find(id);
     return it == signals.end() ? SignalMode::Off : it->second.mode;
@@ -121,15 +118,15 @@ void Workspace::paintMaster(Graphics& g) {
     auto area = masterLane.withTrimmedLeft(laneStart());
     const auto controls = masterLane.withWidth(laneStart());
     if (g.clipRegionIntersects(controls)) {
-        g.setColour(palette.surface.interpolatedWith(palette.master, 0.25f));
+        g.setColour(palette.surface.interpolatedWith(palette.master, 0.09f));
         g.fillRect(controls);
-        paintTexture(g, controls);
         g.setColour(palette.master);
         g.fillRect(masterLane.withWidth(5));
-        g.setFont(FontOptions(14.f, Font::bold));
-        g.drawText("Master", controls.withTrimmedLeft(11), Justification::centredLeft);
-        masterSelector().paint(g, palette, signalMode("master"), controlHover, palette.master);
-        if (!strips.empty() && g.clipRegionIntersects(strips.back().bounds)) {
+        if (!strips.empty()) {
+            if (g.clipRegionIntersects(controls.withTrimmedTop(TrackHeader::meterHeight))) {
+                TrackHeader(controls).paint(g, strips.back().track, palette, palette.master,
+                        signalMode("master"), controlHover, false);
+            }
             paintStrip(g, strips.back());
         }
     }
