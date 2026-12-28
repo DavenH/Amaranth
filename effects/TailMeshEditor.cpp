@@ -22,11 +22,11 @@ public:
         editor.addChildComponent(label);
         sharpness.setName("Sharpness");
         sharpness.setIndicatorHeight(12);
-        sharpness.setRelativeDragDistance(300);
+        sharpness.setRelativeDragDistance(sliderDragPixels);
         sharpness.setDoubleClickReturnValue(true, TailMesh::defaultSharpness);
         stylePropertyLabel(label, "Sharpness");
         label.setBounds(264, 10, 102, 24);
-        sharpness.setBounds(368, 7, 174, 30);
+        sharpness.setBounds(368, 7, 164, 30);
         sharpness.onValueChange = [this] {
             auto mesh = snapshot();
             mesh.slices[selected].points[focus].sharpness = (float) sharpness.getValue();
@@ -279,7 +279,7 @@ private:
     void finish() {
         action = Idle;
         if (changed) {
-            effect.updateHostDisplay(AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
+            effect.modelChanged();
             changed = false;
         }
         repaint();

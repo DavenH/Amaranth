@@ -1,14 +1,10 @@
 #include <Audio/CycleDsp/CycleDelay.h>
 
-#include <UI/Properties/PropertySegmentedSelector.h>
-
 #include "Processor.h"
 
 namespace Effects {
 
 namespace {
-
-using namespace Amaranth::Properties;
 
 struct Division {
     const char* label;
@@ -28,35 +24,6 @@ StringArray names() {
     return result;
 }
 
-std::vector<PropertySegmentOption> options() {
-    std::vector<PropertySegmentOption> result;
-    for (auto& division : divisions) {
-        result.push_back({ division.label, division.label, division.label, {} });
-    }
-    return result;
-}
-
-class Timing final : public Component {
-public:
-    Timing(Component& editor, RangedAudioParameter& parameter) :
-            attachment(parameter, [this, &editor](float index) {
-                selector.setSelectedValue(divisions[(int) index].label);
-                editor.repaint();
-            }) {
-        setInterceptsMouseClicks(false, false);
-        editor.addAndMakeVisible(selector);
-        selector.setBounds(88, 10, 304, 24);
-        selector.onChange = [this](const String&) {
-            attachment.setValueAsCompleteGesture((float) selector.selectedIndex());
-        };
-        attachment.sendInitialUpdate();
-    }
-
-private:
-    PropertySegmentedSelector selector { options() };
-    ParameterAttachment attachment;
-};
-
 }
 
 class Delay final : public Processor {
@@ -67,7 +34,19 @@ public:
         { "spin", "Spin", "%", 0, 100, 70 },
         { "wet", "Echo level", "%", 0, 100, 40 },
         { "division", "Sync", "", 0, (float) std::size(divisions) - 1, 0, 1, 1, true, names() }
-    }) {}
+    }) {
+        program("Default", {});
+        program("Slapback", { {"time", 94}, {"feedback", 9}, {"wet", 24}, {"spin", 0} });
+        program("Dotted Eighth", { {"division", 4}, {"feedback", 44}, {"spin", 42}, {"wet", 28} });
+        program("Stereo Bounce", { {"division", 3}, {"feedback", 67}, {"spin", 100}, {"wet", 33} });
+        program("Dub Echo", { {"division", 6}, {"feedback", 78}, {"spin", 30}, {"wet", 26} });
+        program("Tight Doubler", { {"time", 21}, {"feedback", 18}, {"spin", 100}, {"wet", 31} });
+        program("Quarter Note", { {"division", 5}, {"feedback", 32}, {"spin", 0}, {"wet", 22} });
+        program("Long Trails", { {"division", 7}, {"feedback", 83}, {"spin", 85}, {"wet", 16} });
+        program("Neutral", { {"wet", 0} });
+    }
+
+    int editorWidth() const override { return 820; }
 
     double getTailLengthSeconds() const override {
         return seconds() * (1 + std::ceil(-9.21 / std::log(jmax(0.001f, value(1) * 0.01f))));
@@ -89,10 +68,6 @@ public:
         for (auto& channel : channels) {
             channel.reset();
         }
-    }
-
-    std::unique_ptr<Component> createOverlay(Component& editor) override {
-        return std::make_unique<Timing>(editor, *state.getParameter("division"));
     }
 
     int revision() const override { return roundToInt(tempo.load() * 100); }

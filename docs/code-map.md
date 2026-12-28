@@ -46,14 +46,18 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Stereo Effects
 
-- `effects/`, `effects/MaximizerEditor.cpp`, `scripts/check_effects.py` — VST3 inserts, direct curve editing, tempo sync and Strata audio checks.
-- `effects/TailMesh.cpp`, `effects/TailMeshEditor.cpp` — Cycle mesh editing and time-varying spectral gain on the impulse worker.
+- `effects/`, `effects/Processor.cpp`, `effects/Editor.cpp`, `scripts/check_effects.py`, `effects/tests/EffectBenchmark.cpp` — Six stereo VST3 inserts, shared presets, A/B state, hosted Strata checks and DSP and paint benchmarks.
+- `effects/CMakeLists.txt`, `effects/README.md` — Build, test and install the six release VST3 bundles for a macOS account.
+- `effects/Chorus.cpp`, `effects/ChorusEngine.h` — Selectable 2–8 voices per side, cross-channel feedback and mono return.
+- `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — Shared gain overlay, bend editing and dB envelope processing for Reverb and Distortion.
+- `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp` — Buffer-to-curve fitting and the separate Cycle interactor adapter.
+- `effects/DistortionModel.cpp`, `effects/TailMesh.cpp`, `effects/PreparedSlots.h` — Cycle shaper tables, modelled or imported impulses and spectral tail edits prepared off the audio thread.
 
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h`, `lib/tests/Support/SocketClient.h` — Local JSON-lines server and test client for Cycle 2 and DAW.
 - `lib/src/UI/GrainWash.h` — Seeded grain and colour wash shared by the keyboard and effect plots.
-- `lib/src/UI/Properties/` — Shared Cycle 2 and VST3 property rows, precise sliders, value editing and segmented selectors.
+- `lib/src/UI/Properties/`, `lib/src/UI/Properties/RotaryDial.h` — Property rows, precision sliders, value editing, segmented selectors and the shared Strata dial.
 - `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Amaranth dialogs, buttons and Cycle 2 pan display.
 - `lib/src/Midi/` — Shared MIDI editor, edit history, palette, playback order and controller interpolation.
 - `lib/src/Midi/VectorKey.cpp`, `lib/src/UI/Widgets/AmaranthMidiKeyboard.h` — Key faces, note state and labels for performance, tuning, root selection and piano rolls.

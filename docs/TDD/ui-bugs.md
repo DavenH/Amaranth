@@ -1640,6 +1640,12 @@ update deleted clip B even though the session had selected clip A. The
 shortcut used the clip still bound to the piano roll. It now uses the session
 selection. The fixture exercises both immediate and delayed Backspace.
 
+### Distortion toolbar
+
+Resolved while testing Distortion. Constructing the icon title with
+  an 8× narrow string triggered juce_String.cpp:327. The accessible title
+  now uses ASCII and the debug editor test runs cleanly.
+
 ## Strata • FL Studio AU native editor teardown
 
 On 2026-12-28 a stress probe opened Image-Line FL Studio AU 1.154.40,

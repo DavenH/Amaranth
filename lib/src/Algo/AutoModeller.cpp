@@ -1,11 +1,7 @@
-#include <fstream>
 #include "AutoModeller.h"
 #include "Resampling.h"
 #include "../Curve/Curve.h"
 #include "../Curve/Rasterization/Rasterizer/Rasterizer2D.h"
-#include "../Design/Updating/Updater.h"
-#include "../Inter/Interactor2D.h"
-#include "../UI/Panels/Panel.h"
 #include "PeakCounter.h"
 
 AutoModeller::AutoModeller() :
@@ -51,7 +47,7 @@ float AutoModeller::performFitness(int curveIdx, const Intercept& icpt,
     return error;
 }
 
-void AutoModeller::preparePoints() {
+void AutoModeller::preparePoints(int limit) {
     if(srcSamples.empty()) {
         return;
     }
@@ -90,7 +86,13 @@ void AutoModeller::preparePoints() {
             spoints.emplace_back(ramp[i], srcSamples[i]);
         }
 
-        points = reducePath(spoints, reductionLevel);
+        float tolerance = reductionLevel;
+        points = reducePath(spoints, tolerance);
+        // Bound the number of control points before the expensive fit.
+        while (limit >= 2 && (int) points.size() > limit) {
+            tolerance = jmax(0.001f, 1.5f * tolerance);
+            points = reducePath(spoints, tolerance);
+        }
     }
 
     if (points.size() > 1 && !rasterizer.isCyclic()) {
@@ -134,43 +136,12 @@ vector<Intercept> AutoModeller::modelToPath(vector<Vertex2>& path, float reducti
     return points;
 }
 
-void AutoModeller::modelToInteractor(
-        const Buffer<float> &buffer,
-        Interactor2D *interactor,
-        bool isCyclic,
-        float leftOffset,
-        float reduction) {
-    if (buffer.empty()) {
-        return;
-    }
-    const vector<Intercept> modelledPoints = modelToIntercepts(
-            buffer,
-            isCyclic,
-            leftOffset,
-            reduction);
-    float startTime = interactor->getYellow();
-
-    if (interactor->getMesh()) {
-        interactor->setSuspendUndo(true);
-        interactor->removeLinesInRange(Range(0.f, 1.f), interactor->getOffsetPosition(true));
-
-        float y;
-        for (const auto& point : modelledPoints) {
-            y = point.y * 0.5f + 0.5f;
-            NumberUtils::constrain<float>(y, 0.f, 1.f);
-
-            interactor->addNewCube(startTime, point.x, y, point.shp);
-        }
-
-        interactor->setSuspendUndo(false);
-    }
-}
-
 vector<Intercept> AutoModeller::modelToIntercepts(
         const Buffer<float>& buffer,
         bool isCyclic,
         float leftOffset,
-        float reduction) {
+        float reduction,
+        int limit) {
     if(buffer.empty()) {
         return {};
     }
@@ -185,7 +156,7 @@ vector<Intercept> AutoModeller::modelToIntercepts(
 
     buffer.copyTo(srcSamples);
 
-    preparePoints();
+    preparePoints(limit);
     return points;
 }
 
