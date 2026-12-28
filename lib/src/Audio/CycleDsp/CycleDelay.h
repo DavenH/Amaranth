@@ -45,7 +45,7 @@ private:
         std::vector<float> buffer;
     };
 
-    static bool configurationsMatch(
+    static bool hasSameLayout(
             const DelayConfiguration& first,
             const DelayConfiguration& second);
 
