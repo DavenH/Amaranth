@@ -250,6 +250,8 @@ static bool validTrack(Tree track) {
 
 static bool validContent(Tree clip) {
     return number(clip.getProperty("swing", 50), 50, 75, true)
+            && number(clip.getProperty("humanize", 0), 0, 30, true)
+            && number(clip.getProperty("timingSeed", 0), 0, 2147483647, true)
             && (!clip.hasProperty("controller") || (number(clip["controller"], 0, 127, true)
             && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
 }
@@ -365,7 +367,8 @@ void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key)
             return;
         }
         changedClip(node.getParent(), node);
-        if (key == Identifier("notes") || key == Identifier("cc") || key == Identifier("swing")) {
+        if (key == Identifier("notes") || key == Identifier("cc") || key == Identifier("swing")
+                || key == Identifier("humanize") || key == Identifier("timingSeed")) {
             events.push_back(node);
         } else {
             structural = true;

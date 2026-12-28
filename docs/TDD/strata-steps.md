@@ -17,3 +17,18 @@ Generate voices at preparation, mix preallocated samples on the audio thread.
 Verify switching clips and views, linked edits and detachment, undo, paging,
 trim offsets, velocity and paint gestures, scheduling, audio and archive
 recovery. Inspect Fold and Mesa at dock size including the inactive pad grain.
+
+## Timing and samples
+
+Apply Humanize after swing during schedule preparation. Index a deterministic
+Gaussian draw by pattern seed, MIDI pitch and source sixteenth. Scale by the
+chosen standard deviation in ms. Keep events inside the clip, preserve their
+duration where possible and share timing across linked placements. Verify
+simultaneous hits, stable draws after unrelated edits, reroll, undo and reload.
+
+Store each custom sample as a kitSample child of the track, referencing a file
+and source frame window like an audio clip. Reuse the browser, AudioAsset and
+AudioPreview. Prepare rate conversions before publishing to StudioKit. Swap
+changed buffers under the engine lock without replacing the live graph.
+Hosted instruments retain ownership of their sounds. Test playback, undo,
+missing files, archive recovery and both themes. No separate browser or decoder.

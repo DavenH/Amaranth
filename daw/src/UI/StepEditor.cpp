@@ -18,6 +18,7 @@ void StepEditor::bind(Tree selectedClip) {
     }
     if (changed || source.getArray() != selectedClip["notes"].getArray()
             || length != (double) selectedClip["lengthBeats"] || offset != (double) selectedClip["offset"]
+            || humanize != (int) selectedClip["humanize"]
             || swing != (int) selectedClip.getProperty("swing", 50)) {
         clip = selectedClip;
         source = clip["notes"];
@@ -33,6 +34,7 @@ void StepEditor::loadPage(int index) {
     page = jlimit(0, pages - 1, index);
     drag = Drag::None;
     swing = clip.getProperty("swing", 50);
+    humanize = clip["humanize"];
     cells = {};
     for (int i = 0; i < source.size(); ++i) {
         const auto& note = source[i];
@@ -80,9 +82,13 @@ void StepEditor::resized() {
     tools.removeFromLeft(174);
     copy = tools.removeFromLeft(80);
     unique = tools.removeFromLeft(100);
-    tools.removeFromRight(42);
-    slider = tools.removeFromRight(106);
-    tools.removeFromRight(78);
+    const int width = jlimit(56, 110, (tools.getWidth() - 416) / 2);
+    reroll = tools.removeFromRight(46);
+    tools.removeFromRight(55);
+    variation = tools.removeFromRight(width);
+    tools.removeFromRight(130);
+    slider = tools.removeFromRight(width);
+    tools.removeFromRight(62);
     next = tools.removeFromRight(28);
     tools.removeFromRight(94);
     previous = tools.removeFromRight(28);
@@ -143,8 +149,18 @@ void StepEditor::setVelocity(int x, int y) {
     repaint();
 }
 
-void StepEditor::setSwing(int x) {
-    swing = jlimit(50, 75, 50 + roundToInt(25. * (x - slider.getX()) / slider.getWidth()));
+void StepEditor::adjustTiming(const MouseEvent& e) {
+    const bool groove = drag == Drag::Swing;
+    const auto rail = groove ? slider : variation;
+    const int low = groove ? 50 : 0;
+    const int range = groove ? 25 : 30;
+    int value = low + roundToInt(range * (e.x - rail.getX()) / (double) rail.getWidth());
+    if (e.getNumberOfClicks() > 1) {
+        value = low;
+    } else if (e.mods.isShiftDown()) {
+        value = initial + e.getDistanceFromDragStartX() / 8;
+    }
+    (groove ? swing : humanize) = jlimit(low, low + range, value);
     repaint(header);
 }
 
@@ -161,9 +177,13 @@ void StepEditor::mouseDown(const MouseEvent& e) {
         duplicate();
     } else if (unique.contains(p) && clip.hasProperty("patternId")) {
         send(object({ { "type", "makeClipUnique" }, { "clipId", clip["id"] } }));
-    } else if (slider.expanded(4, 0).contains(p)) {
-        drag = Drag::Swing;
-        setSwing(e.x);
+    } else if (reroll.contains(p) && humanize > 0) {
+        send(object({ { "type", "setHumanize" }, { "clipId", clip["id"] },
+                { "timingSeed", Random::getSystemRandom().nextInt(2147483647) } }));
+    } else if (slider.expanded(4, 0).contains(p) || variation.expanded(4, 0).contains(p)) {
+        drag = slider.expanded(4, 0).contains(p) ? Drag::Swing : Drag::Humanize;
+        initial = drag == Drag::Swing ? swing : humanize;
+        adjustTiming(e);
     } else if (previous.contains(p) || next.contains(p)) {
         loadPage(page + (previous.contains(p) ? -1 : 1));
     } else if (ruler.contains(p) && available(col)) {
@@ -208,8 +228,8 @@ void StepEditor::mouseDrag(const MouseEvent& e) {
     if (drag == Drag::Tap && jmax(std::abs(dx), std::abs(dy)) >= 4) {
         drag = std::abs(dx) > std::abs(dy) ? Drag::Paint : Drag::Adjust;
     }
-    if (drag == Drag::Swing) {
-        setSwing(e.x);
+    if (drag == Drag::Swing || drag == Drag::Humanize) {
+        adjustTiming(e);
     } else if (drag == Drag::Velocity) {
         setVelocity(e.x, e.y);
     } else if (drag == Drag::Adjust) {
@@ -270,7 +290,12 @@ void StepEditor::commit() {
 
 void StepEditor::mouseUp(const MouseEvent&) {
     const auto gesture = std::exchange(drag, Drag::None);
-    if (gesture == Drag::Swing) {
+    if (gesture == Drag::Humanize) {
+        if (humanize != (int) clip["humanize"]) {
+            send(object({ { "type", "setHumanize" }, { "clipId", clip["id"] }, { "humanize", humanize } }));
+            humanize = clip["humanize"];
+        }
+    } else if (gesture == Drag::Swing) {
         if (swing != (int) clip.getProperty("swing", 50)) {
             send(object({ { "type", "setSwing" }, { "clipId", clip["id"] }, { "swing", swing } }));
             swing = clip.getProperty("swing", 50);

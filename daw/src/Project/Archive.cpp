@@ -103,7 +103,7 @@ static Result restoreLinks(Tree track) {
         if (laneOf(clip) != laneOf(it->second)) {
             return Result::fail("Linked clips must be in the same lane");
         }
-        for (auto key : { "notes", "cc", "swing" }) {
+        for (auto key : { "notes", "cc", "swing", "humanize", "timingSeed" }) {
             if (!clip.hasProperty(key) && !it->second.hasProperty(key)) {
                 continue;
             }

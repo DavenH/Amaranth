@@ -72,17 +72,22 @@ void StepEditor::paintHeader(Graphics& g) {
     g.setColour(palette.mutedText);
     g.drawText(pages == 1 ? String("1 bar") : "Bar " + String(page + 1) + " of " + String(pages),
             previous.withX(previous.getRight()).withWidth(94), Justification::centred);
-    g.setColour(palette.text);
-    g.drawText("Swing", slider.translated(-64, 0).withWidth(56), Justification::centred);
-    g.drawText(String(swing) + "%", slider.withX(slider.getRight() + 6).withWidth(38), Justification::centred);
-    auto track = slider.withSizeKeepingCentre(slider.getWidth(), 4);
-    g.setColour(palette.border);
-    g.fillRect(track);
-    track.setWidth(roundToInt(track.getWidth() * (swing - 50) / 25.f));
-    g.setColour(palette.copper);
-    g.fillRect(track);
-    paintFaderThumb(g, { (float) track.getRight(), (float) track.getCentreY() },
-            FaderAxis::Horizontal, palette, palette.text);
+    auto timing = [&](Area rail, const String& name, const String& value, float proportion) {
+        g.setColour(palette.text);
+        g.drawText(name, rail.withLeft(rail.getX() - 78).withRight(rail.getX() - 10), Justification::centredRight);
+        g.drawText(value, rail.withX(rail.getRight() + 10).withWidth(46), Justification::centredLeft);
+        auto track = rail.withSizeKeepingCentre(rail.getWidth(), 4);
+        g.setColour(palette.border);
+        g.fillRect(track);
+        track.setWidth(roundToInt(track.getWidth() * proportion));
+        g.setColour(palette.copper);
+        g.fillRect(track);
+        paintFaderThumb(g, { (float) track.getRight(), (float) track.getCentreY() },
+                FaderAxis::Horizontal, palette, rail.contains(hover) ? palette.copper : palette.text);
+    };
+    timing(slider, "Swing", String(swing) + "%", (swing - 50) / 25.f);
+    timing(variation, "Humanize", String(humanize) + " ms", humanize / 30.f);
+    label(reroll, "Reroll", humanize > 0);
 
     const auto bar = ruler.withX(0).withWidth(getWidth());
     g.setColour(palette.rulerSurface);

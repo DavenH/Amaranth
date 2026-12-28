@@ -211,6 +211,15 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult&
     }
     if (op == "setSwing" && !automation) {
         replaceLane(clip, "swing", cmd["swing"], undo);
+    } else if (op == "setHumanize" && !automation) {
+        if (!cmd.hasProperty("humanize") && !cmd.hasProperty("timingSeed")) {
+            return Result::fail("Expected humanize or timingSeed");
+        }
+        for (auto key : { "humanize", "timingSeed" }) {
+            if (cmd.hasProperty(key)) {
+                replaceLane(clip, key, cmd[key], undo);
+            }
+        }
     } else if (op == "makeClipUnique") {
         if (!clip.hasProperty("patternId")) {
             return Result::fail("Clip is already unique");
@@ -396,8 +405,10 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         if (cmd.hasProperty("cc")) {
             clip.setProperty("cc", cmd["cc"], nullptr);
         }
-        if (!automation && cmd.hasProperty("swing")) {
-            clip.setProperty("swing", cmd["swing"], nullptr);
+        for (auto key : { "swing", "humanize", "timingSeed" }) {
+            if (!automation && cmd.hasProperty(key)) {
+                clip.setProperty(key, cmd[key], nullptr);
+            }
         }
         if (cmd.hasProperty("offset")) {
             clip.setProperty("offset", cmd["offset"], nullptr);

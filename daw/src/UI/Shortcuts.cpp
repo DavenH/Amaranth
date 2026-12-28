@@ -86,7 +86,7 @@ void Workspace::clipboardAction(int key, bool editing) {
             auto command = object({ { "type", automation ? "createAutomationClip" : "createClip" },
                     { "trackId", currentTrack }, { "name", copiedClip["name"] }, { "startBeat", beat },
                     { "lengthBeats", copiedClip["lengthBeats"] }, { "offset", copiedClip.getProperty("offset", 0.) } });
-            for (auto key : { "notes", "controller", "cc", "swing" }) {
+            for (auto key : { "notes", "controller", "cc", "swing", "humanize", "timingSeed" }) {
                 if (copiedClip.hasProperty(key)) {
                     command.getDynamicObject()->setProperty(key, copiedClip[key]);
                 }

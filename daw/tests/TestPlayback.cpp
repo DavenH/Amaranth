@@ -1161,6 +1161,52 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     REQUIRE((double) run(manual, query)["startBeat"] == 0.);
 }
 
+TEST_CASE_METHOD(Fixture, "Humanize draws independently per pitch and source step and survives linked edits", "[daw][steps]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    Array<var> hits;
+    for (int pitch : { 36, 38, 42 }) {
+        for (int step = 1; step < 16; ++step) {
+            hits.add(object({ { "pitch", pitch }, { "beat", step * .25 }, { "duration", .0625 } }));
+        }
+    }
+    run(session, object({ { "type", "createClip" }, { "trackId", "kit" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", hits } }));
+    run(session, object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    SequenceNode::ClipCache cache;
+    auto times = [&](Tree root) {
+        std::map<int, std::vector<int64>> result;
+        for (const auto& event : SequenceNode::prepare(find(root, "kit"), 120., 48000., &cache)) {
+            if (event.message.isNoteOn()) {
+                result[event.message.getNoteNumber()].push_back(event.at);
+            }
+        }
+        return result;
+    };
+    const auto straight = times(session.project());
+    run(session, object({ { "type", "setHumanize" }, { "clipId", "a" }, { "humanize", 9 } }));
+    const auto varied = times(session.project());
+    REQUIRE(varied.at(36) != varied.at(38));
+    REQUIRE(varied.at(38) != varied.at(42));
+    for (int i = 0; i < 15; ++i) {
+        REQUIRE(std::abs(varied.at(36)[i] - straight.at(36)[i]) <= 1296);
+        REQUIRE(varied.at(36)[i + 15] == varied.at(36)[i] + 96000);
+    }
+    hits.remove(0);
+    run(session, object({ { "type", "setNotes" }, { "clipId", "a" }, { "notes", hits } }));
+    REQUIRE(times(session.project()).at(42) == varied.at(42));
+    run(session, object({ { "type", "setHumanize" }, { "clipId", "b" }, { "timingSeed", 924 } }));
+    const auto rerolled = times(session.project());
+    REQUIRE(rerolled.at(42) != varied.at(42));
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(session.project(), file.getFile(), "b").wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    REQUIRE(times(restored) == rerolled);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(times(session.project()).at(42) == varied.at(42));
+}
+
 TEST_CASE_METHOD(Fixture, "Steps shares swing and schedules audible kit lanes through history and reload", "[daw][steps]") {
     Session session(catalog);
     run(session, object({ { "type", "addTrack" }, { "trackId", "kit" } }));

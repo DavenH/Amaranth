@@ -28,7 +28,7 @@ public:
 
 private:
     using Area = juce::Rectangle<int>;
-    enum class Drag { None, Tap, Paint, Adjust, Velocity, Swing };
+    enum class Drag { None, Tap, Paint, Adjust, Velocity, Swing, Humanize };
     struct Cell {
         int index = -1;
         int velocity = 0;
@@ -37,7 +37,7 @@ private:
     void loadPage(int index);
     void commit();
     void setVelocity(int x, int y);
-    void setSwing(int x);
+    void adjustTiming(const juce::MouseEvent&);
     void audition();
     int column(int x) const;
     Area strip(int col) const;
@@ -60,6 +60,7 @@ private:
     int pages = 1;
     int cursor = -1;
     int swing = 50;
+    int humanize = 0;
     int selected = 3;
     int step = 0;
     int initial = 0;
@@ -75,6 +76,8 @@ private:
     Area previous;
     Area next;
     Area slider;
+    Area variation;
+    Area reroll;
     juce::Point<int> hover { -1, -1 };
 };
 
