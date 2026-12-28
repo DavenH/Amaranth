@@ -322,11 +322,92 @@ each point lands on every other knot and all integration windows see the
 same relative pattern. At N=1024 point and area give −80.31 and −81.19
 dBc. A single phase-locked frame can therefore hide segmentation error.
 
-The inverse assumes equally spaced controls and a common zero sharpness.
-It would change other shapes if installed globally. A future search could
-optimize intermediate sharpness and mixed neighbours subject to ordered
-phase, bounded height and smooth transitions. The endpoint already has an
-analytic solution.
+### Analytic continuation from sine to triangle
+
+The first compensated experiment defined only the soft endpoint. Replacing
+one entry in the old table would introduce a step. Instead, derive all
+intermediates from one spectral law. These are offline results. The shipped
+table still uses its original sharpness mapping.
+
+Let r run from 0 (sine) to 1 (sharp). Apply the same factor r^(n−1) to
+harmonic n of either ideal polygon. For the four equally spaced controls,
+the target sine coefficients at odd n are
+
+    Aₙ = (2/π) (r/atan r) (−1)^((n−1)/2) r^(n−1) / n².
+
+Even terms vanish by symmetry. The common factor r/atan r tends to 1
+at zero and keeps the slope at the zero crossing equal to the polygon's.
+At r=1 the usual triangle coefficients have magnitude 8/(π²n²).
+Every allowed harmonic keeps its sign. H3/H1 = −r²/9 and H5/H1 = r⁴/25.
+The initial change is quadratic in r. Using r = √sharpness instead would
+give a linear H3 response while keeping the entire series analytic in
+sharpness at zero.
+
+Use h from the zero crossing to the peak. Differentiate the series at
+phase πh/2. Summing the real part of atan(r exp(iπh/2)) gives the slope
+
+    Dᵣ(h) = atan2(2r cos(πh/2), 1−r²) / (2 atan r).
+    Tᵣ(h) = integral of Dᵣ from 0 to h.
+
+At zero use D₀ = cos(πh/2). At one take the straight segment T₁ = h.
+The waveform is continuous in r through both endpoints. The sharp limit
+has a corner, so slope convergence at the peak cannot be uniform.
+With S(h) = h²(3−2h), use the same inverse as before at every sharpness
+
+    u = h/2
+    v = h + (Tᵣ(h)−h)/S(h),    v(0) = 0.
+
+Since Dᵣ(0)=1 and Dᵣ′(0)=0 the numerator vanishes at least cubically.
+The correction goes to zero at the sharp end without a fitted taper.
+Numerical quadrature evaluates a specified integral during table generation.
+It has no fitted intermediate parameters. The script checks the two-triplet
+blend on 1,024 knots at 42 sharpness values against a separately summed
+odd-harmonic series, including folded bins, and the exact sharp polygon.
+Maximum absolute error was below 4.5 × 10⁻¹³ in double precision. This
+checks the knot values, not distortion from the chords between them.
+
+#### What survives with uneven spacing and mixed sharpness?
+
+Write the blended position between B and C as P(t), with A and D the outer
+controls. Substituting the inverse into the two overlapping affine maps gives
+
+    L = (1−t−T_B(1−t))/2
+    R = (t−T_C(t))/2
+    P = B + t(C−B) + L(A−2B+C) + R(B−2C+D).
+
+Here T_B and T_C use the local sharpness of each control. This also shows
+how to store the combined weights directly without dividing by small S.
+The derivative is a weighted average of the three adjacent edge vectors
+
+    a = (1−D_B(1−t))/2
+    b = (1−D_C(t))/2
+    P′ = a(B−A) + (1−a−b)(C−B) + b(D−C).
+
+Both a and b lie in [0, 1/2]. Ordered control phases stay ordered.
+Monotone runs stay monotone, and a turn can still reach a true corner
+at full sharpness. Straight equal-step runs are unchanged. At a non-sharp
+control the incoming and outgoing tangents equal half the chord between
+its neighbours, even if those neighbours have different sharpness.
+These are continuous-geometry guarantees for this family. The feel of an
+edit and timbre of existing presets still require comparison.
+
+#### Why the same table alone cannot solve the unequal two-control saw
+
+Let the alternating bipolar controls be at phases 0 and d, with equal
+sharpness. Compare corresponding positions on consecutive spans.
+The affine maps give opposite heights y and −y. Subtract their horizontal
+coordinates before or after the common transfer to obtain
+
+    x₂ − x₁ = 1/2 + (d−1/2)y.
+
+For a pure sine, opposite values on two forward-moving branches must be
+half a period apart over an open interval. The other solution requires
+x₁ + x₂ constant, which would reverse one branch. Thus d ≠ 1/2 rules out
+an exact sine with a shared geometry-independent affine table and common
+transfer. The argument does not cover a third control or independent phase
+correction. With d=.992 the new four-point family still leaves H2/H1 near
+0.205 at full softness. Use the harmonic law below for the ideal saw, or
+relax the shared phase assumption for a mesh-based solution.
 
 ### What integration buys
 
@@ -361,3 +442,11 @@ limit with pitch to keep partials below Nyquist. A shared spectral source
 could generate coefficients by recurrence, with a periodic table for
 time-domain consumers. This is an oscillator design option, separate from
 the general mesh sharpness control.
+
+For the ideal reset (e=0), Aₙ₊₁/Aₙ = r n/(n+1). Every in-band harmonic
+is positive for r>0 and strictly smaller than the preceding one. At fixed
+n>1 it fades monotonically toward zero as r decreases. A finite linear
+reset already has sinc nulls, including H125 at e=.008. That null comes
+from the reset geometry and is present throughout the sweep. The ideal
+law has no such null. Chord interpolation, aliasing and playback filters
+can still affect the rendered spectrum.

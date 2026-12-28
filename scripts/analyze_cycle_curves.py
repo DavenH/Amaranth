@@ -34,13 +34,26 @@ def curvelet(h, sharpness):
     return .5 * (1 - radius * angle / (1 + k / GAIN)), v
 
 
+# Offline quadrature of the analytic slope. No fitted intermediate shapes.
+NODES, WEIGHTS = np.polynomial.legendre.leggauss(96)
+
+
+def quarter(h, r):
+    """Unit initial slope, from sine at r=0 to the straight ramp at r=1."""
+    if r == 0:
+        return h * np.sinc(h / 2)
+    if r == 1:
+        return h
+    phase = np.outer(h, (NODES + 1) * np.pi / 4)
+    slopes = np.arctan2(2*r*np.cos(phase), 1-r*r) / (2*np.arctan(r))
+    return h * (slopes @ WEIGHTS) / 2
+
+
 def compensated(h, sharpness):
-    """Full-soft inverse for a quarter wave with cubic smoothstep transfer."""
-    assert sharpness == 0
-    u = h / 2
-    # sinc(h/2) - 1 vanishes quadratically at zero.
-    v = h + (np.sinc(h / 2) - 1) / np.where(h == 0, 1, h * (3 - 2*h))
-    return u, v
+    """Invert smoothstep against the straight neighbour for every sharpness."""
+    w = h*h*(3 - 2*h)
+    v = h + (quarter(h, sharpness) - h) / np.where(h == 0, 1, w)
+    return h / 2, v
 
 
 def knots(points, count, *, legacy=False, correct=False, keep_transfer=False):
@@ -134,7 +147,31 @@ def saw_harmonics(retention, gap, count):
     return GAIN * np.sinc(n * gap) * retention**(n-1) / ((1-gap)*n)
 
 
+def check_family():
+    """Check the actual two-triplet blend against independent Fourier targets."""
+    count = 256
+    worst = 0.
+    for r in np.r_[np.linspace(0, 1, 41), .99]:
+        points = [(x, y, r) for x, y, _ in CASES["four"]]
+        x, y = knots(points, count, correct=True)
+        np.testing.assert_allclose(x, np.arange(len(x)) / len(x), atol=1e-14)
+        if r == 1:
+            np.testing.assert_allclose(y, 1 - 4*abs(x-.25 - np.floor(x+.25)), atol=1e-14)
+            continue
+        # Fold the target series onto the actual grid, including negative frequencies.
+        n = np.arange(1, 8192, 2)
+        gain = GAIN * r / np.arctan(r) if r else GAIN
+        target = gain * (-1.)**(n//2) * r**(n-1) / n**2
+        bins = np.zeros(len(x), dtype=complex)
+        np.add.at(bins, n % len(x), -.5j * target)
+        np.add.at(bins, -n % len(x), .5j * target)
+        worst = max(worst, np.max(abs(y - np.fft.ifft(bins * len(x)).real)))
+    print(f"Maximum blended knot error against triangle series {worst:.3g}")
+    assert worst < 1e-10
+
+
 if __name__ == "__main__":
+    check_family()
     print("Shape     THD     legacy   aligned  adaptive  aligned2x (dBc)")
     for name, points in CASES.items():
         compare(name, points)
