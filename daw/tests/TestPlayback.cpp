@@ -734,7 +734,7 @@ TEST_CASE_METHOD(Fixture, "The header meter follows either side of a hard-panned
     run(session, object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", pan } }));
     Workspace view(session);
     view.setSize(980, 660);
-    const auto meter = [&] { return view.createComponentSnapshot({ 0, 122, 359, 5 }); };
+    const auto meter = [&] { return view.createComponentSnapshot({ 0, 134, 335, 5 }); };
     const auto quiet = meter();
     session.audio().seek(0., true);
     AudioBuffer<float> block(2, 256);
@@ -773,17 +773,17 @@ TEST_CASE_METHOD(Fixture, "Header tips follow instrument and effect targets but 
         }
         return view.getTooltip();
     };
-    REQUIRE(hover({ 45.f, 155.f }).isEmpty());
-    REQUIRE(hover({ 105.f, 155.f }) == "Open Step");
+    REQUIRE(hover({ 45.f, 167.f }).isEmpty());
+    REQUIRE(hover({ 105.f, 167.f }) == "Open Step");
     const auto first = tip->getBounds();
-    REQUIRE(hover({ 55.f, 183.f }) == "Add an effect");
+    REQUIRE(hover({ 55.f, 195.f }) == "Add an effect");
     REQUIRE(tip->getY() > first.getY());
     REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
-    REQUIRE(hover({ 331.f, 168.f }).isEmpty());
+    REQUIRE(hover({ 307.f, 168.f }).isEmpty());
     REQUIRE(view.getMouseCursor() == MouseCursor::UpDownResizeCursor);
-    REQUIRE(hover({ 331.f, 98.f }).isEmpty());
+    REQUIRE(hover({ 307.f, 98.f }).isEmpty());
     REQUIRE(view.getMouseCursor() == MouseCursor::UpDownResizeCursor);
-    REQUIRE(hover({ 226.f, 168.f }).isEmpty());
+    REQUIRE(hover({ 214.f, 180.f }).isEmpty());
 }
 
 static bool editorVisible(const String& name) {
@@ -859,14 +859,14 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their power button
         run(session, object({ { "type", "undo" } }));
         REQUIRE_FALSE((bool) slot["bypass"]);
     };
-    check("a", 183.f);
+    check("a", 195.f);
     for (auto* child : view.getChildren()) {
         if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
             button->onClick();
             break;
         }
     }
-    check("master", 110.f);
+    check("master", 117.f);
 }
 
 TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
@@ -1216,21 +1216,21 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
             { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
     Workspace window(session);
     window.setSize(1392, 640);
-    const Point<float> button(289.f, 137.f);
+    const Point<float> button(265.f, 149.f);
     const auto now = Time::getCurrentTime();
     MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
     auto select = [&](float y, bool reverse = false) {
-        const Point<float> at(289.f, y);
+        const Point<float> at(265.f, y);
         const auto mods = click.mods.withFlags(reverse ? ModifierKeys::shiftModifier : 0);
         MouseEvent event(click.source, at, mods, 1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, at, now, 1, false);
         window.mouseDown(event);
         window.mouseUp(event);
     };
-    select(137.f, true);
-    const Rectangle<int> strip(366, 172, 42, 72);
+    select(149.f, true);
+    const Rectangle<int> strip(342, 184, 42, 72);
     const auto before = window.createComponentSnapshot(strip);
-    const auto master = [&] { return window.createComponentSnapshot({ 366, 74, 42, 47 }); };
+    const auto master = [&] { return window.createComponentSnapshot({ 342, 74, 42, 59 }); };
     const auto silent = master();
     auto scroll = [&](float points) {
         MouseWheelDetails wheel {};
@@ -1240,7 +1240,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
         MessageManager::getInstance()->runDispatchLoopUntil(60);
     };
     scroll(-48.f);
-    window.mouseMove(click.withNewPosition(Point<float>(141.f, 137.f)));
+    window.mouseMove(click.withNewPosition(Point<float>(141.f, 149.f)));
     REQUIRE(window.getTooltip() == "Add instrument");
 
     // The note starts after more audio than the queue can hold without a consumer.
@@ -1266,9 +1266,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     REQUIRE_FALSE(changed(5));
     REQUIRE(changed(16));
 
-    select(137.f, true);
+    select(149.f, true);
     const auto trace = window.createComponentSnapshot(strip);
-    select(137.f);
+    select(149.f);
     const auto bands = window.createComponentSnapshot(strip);
     bool distinct = false;
     bool visible = false;
@@ -1281,9 +1281,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     REQUIRE(distinct);
 
     const auto waveform = master();
-    select(86.f);
+    select(93.f);
     const auto spectrum = master();
-    select(86.f, true);
+    select(93.f, true);
     const auto restored = master();
     bool heard = false;
     bool different = false;
@@ -1294,9 +1294,9 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     }
     REQUIRE(heard);
     REQUIRE(different);
-    select(86.f, true);
-    select(137.f);
-    select(137.f, true);
+    select(93.f, true);
+    select(149.f);
+    select(149.f, true);
     const auto cleared = window.createComponentSnapshot(strip);
     const auto off = master();
     for (int y = 0; y < off.getHeight(); ++y) {
@@ -1318,7 +1318,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     }
     Workspace window(manual);
     window.setSize(1336, 780);
-    const Point<float> start(382, 158);
+    const Point<float> start(358, 170);
     const auto now = Time::getCurrentTime();
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);

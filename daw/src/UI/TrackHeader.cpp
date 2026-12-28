@@ -11,7 +11,7 @@ TrackHeader::TrackHeader(Box row) {
     const int y = row.getCentreY() - gap / 2 - 20 + 1;
     mute = { row.getX() + 12, y, 21, 20 };
     solo = mute.translated(0, 20 + gap);
-    gain = row.removeFromRight(58).withSizeKeepingCentre(56, jmin(56, row.getHeight() - 3));
+    gain = row.removeFromRight(58).withSizeKeepingCentre(56, jlimit(46, 56, row.getHeight() - 10));
     signal = mute.withX(row.getRight() - 25).withWidth(24);
     automate = signal.translated(-27, 0);
     title = mute.withRight(automate.getX() - 4).withLeft(mute.getRight() + 7);

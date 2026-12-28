@@ -553,7 +553,7 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     browser->mouseUp(end);
     REQUIRE(session.audition.position() == -1);
     auto data = results->getModel()->getDragSourceDescription(results->getSelectedRows());
-    DragAndDropTarget::SourceDetails drop(data, results, { 403, 150 });
+    DragAndDropTarget::SourceDetails drop(data, results, { 380, 150 });
     REQUIRE(view.isInterestedInDragSource(drop));
     view.itemDragMove(drop);
     view.itemDropped(drop);
@@ -752,7 +752,7 @@ TEST_CASE_METHOD(AudioFixture, "Measure audio arrangement while playing", "[.aud
         const auto paint = [&] {
             Graphics g(surface);
             g.addTransform(AffineTransform::scale(2.f));
-            g.reduceClipRegion(360, 122, 1032, 260);
+            g.reduceClipRegion(336, 134, 1056, 248);
             view.paint(g);
         };
         Latency audio, redraw, scroll, zoom;
@@ -847,11 +847,11 @@ TEST_CASE_METHOD(AudioFixture, "Dropped audio shares one track and overlapping r
     Workspace view(session, recent.getFile());
     const StringArray paths { source.getFile().getFullPathName() };
     REQUIRE(view.isInterestedInFileDrag(paths));
-    view.filesDropped(paths, 360, 150);
+    view.filesDropped(paths, 336, 150);
     MessageManager::getInstance()->runDispatchLoopUntil(30);
     const auto first = session.selection();
     REQUIRE(first.isNotEmpty());
-    view.filesDropped(paths, 360, 160);
+    view.filesDropped(paths, 336, 160);
     MessageManager::getInstance()->runDispatchLoopUntil(30);
     const auto second = session.selection();
     REQUIRE(second != first);
@@ -859,7 +859,7 @@ TEST_CASE_METHOD(AudioFixture, "Dropped audio shares one track and overlapping r
     REQUIRE(play(0.).getSample(1, 0) == -0.5f);
     auto click = [&](float y) {
         auto now = Time::getCurrentTime();
-        Point<float> point(370.f, y);
+        Point<float> point(346.f, y);
         MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
                 1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
         view.mouseDown(event);

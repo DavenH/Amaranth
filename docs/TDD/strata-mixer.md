@@ -1,7 +1,7 @@
 # Strata arrangement and mixer
 
 Place the mixer controls in each left track header on one continuous surface.
-Keep the compact header 360 points wide with a 50-point minimum clip row.
+Keep the compact header 336 points wide with a 50-point minimum clip row.
 Stack mute and solo beside the name and instrument. Place automation just
 before the signal control. Reserve the lower row for named inserts and the
 right edge for a rotary gain control with a numeric readout. Share geometry
@@ -45,7 +45,7 @@ The old vertical mixer and its paging controls are removed.
 
 ## Pinned master and signal history
 
-Pin a 48-point master below the ruler. Keep its controls and signal visible
+Pin a 60-point master below the ruler. Keep its controls and signal visible
 when tracks scroll. Use the bottom of that row as the origin for layout,
 selection and clip edits. Keep the cursor at its true beat and allow its tab
 into the ruler margin. Invalidate only the existing old and new cursor strips.

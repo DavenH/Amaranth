@@ -546,7 +546,7 @@ void Workspace::resized() {
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
     const int headerWidth = mode == Mode::Mixer ? jmax(minExpandedWidth, getWidth() / 2) : compactHeaderWidth;
     mixer = timeline.withWidth(headerWidth);
-    masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
+    masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : masterHeight);
     layoutTimeline();
     samples.setBounds(106, header + 2, 75, ruler - 4);
     zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);

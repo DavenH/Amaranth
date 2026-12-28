@@ -370,7 +370,8 @@ private:
     static constexpr int header = 44;
     static constexpr int clockWidth = 262;
     static constexpr int ruler = 30;
-    static constexpr int compactHeaderWidth = 360;
+    static constexpr int compactHeaderWidth = 336;
+    static constexpr int masterHeight = 60;
     static constexpr int minExpandedWidth = 620;
     static constexpr double defaultSplit = 0.41;
     static constexpr int splitHeight = 8;
