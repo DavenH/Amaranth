@@ -10,7 +10,7 @@ ClipEditor::ClipEditor(Session& owner, AudioPreview& preview) :
     setOpaque(true);
     setWantsKeyboardFocus(true);
     addAndMakeVisible(listen);
-    listen.setTooltip("Preview this clip with its gain and trim");
+    listen.setTooltip("Preview trimmed clip");
     listen.onClick = [this] { audition(); };
     addAndMakeVisible(keys);
     addAndMakeVisible(knob);

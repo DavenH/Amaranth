@@ -51,8 +51,8 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
     level.setDoubleClickReturnValue(true, -12);
     level.onValueChange = [this] { session.audition.setGain((float) level.getValue()); };
     listen.onClick = [this] { toggle(); };
-    listen.setTooltip("Preview or stop (Space)");
-    automatic.setTooltip("Automatically preview selected samples and ranges");
+    listen.setTooltip("Preview or stop\tSpace");
+    automatic.setTooltip("Auto-preview samples and ranges");
     automatic.setClickingTogglesState(true);
     automatic.setToggleState(true, dontSendNotification);
     automatic.onClick = [this] {
@@ -263,7 +263,7 @@ bool SampleBrowser::withPreview(const File& file, std::function<void(AudioAsset:
 void SampleBrowser::updateScan() {
     scanned = library.found();
     rescan.setButtonText(library.scanning() ? "Cancel" : library.paused() ? "Continue" : "Refresh");
-    rescan.setTooltip(library.paused() ? "Index up to 100,000 more samples" : "");
+    rescan.setTooltip(library.paused() ? "Index 100,000 more samples" : "");
     repaint();
 }
 

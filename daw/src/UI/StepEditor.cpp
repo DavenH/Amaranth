@@ -325,20 +325,18 @@ void StepEditor::mouseUp(const MouseEvent&) {
 
 String StepEditor::getTooltip() {
     if (slider.contains(hover)) {
-        return "50% is straight. Shift-drag for fine control, double-click to reset.";
+        return "Straight timing at 50%";
     }
     if (variation.contains(hover)) {
-        return "Timing spread per hit. Shift-drag for fine control, double-click to reset.";
+        return "Timing spread per hit";
     }
     if (reroll.contains(hover)) {
-        return "New timing offsets for this pattern and its linked copies";
+        return "Reroll linked pattern timing";
     }
     if (studio) {
         for (int row = 0; row < Kit::size; ++row) {
             if (waveform(row).contains(hover)) {
-                const auto slot = clip.getParent().getChildWithProperty("kitLane", row);
-                const auto name = slot.getProperty("name", Kit::names[row]).toString();
-                return name + "  •  Choose a sample for this track";
+                return "Choose lane sample";
             }
         }
     }

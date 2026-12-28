@@ -1275,6 +1275,19 @@ TEST_CASE("The selected clip pans the piano roll without editing or seeking", "[
     REQUIRE(session.audiblePosition().beat == beat);
 }
 
+TEST_CASE("Long track tips keep the channel suffix on one line", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" },
+            { "name", "Orchestral strings\tfrom the main stage channel 12" } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setSize(980, 660);
+    window.mouseMove(pointer(window, { 25.f, 158.f }));
+    REQUIRE(window.getTooltip() == "Orchestral strings from... channel 12");
+}
+
 TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");

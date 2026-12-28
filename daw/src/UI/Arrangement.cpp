@@ -238,6 +238,19 @@ String clippedName(const String& name, const Font& font, Rectangle<int> bounds) 
     return GlyphArrangement::getStringWidthInt(font, name) > bounds.getWidth() ? name : String();
 }
 
+String hoverLabel(const String& hint) {
+    if (hint.isEmpty()) {
+        return {};
+    }
+    auto words = StringArray::fromTokens(hint, false);
+    words.removeEmptyStrings();
+    if (words.size() > 5) {
+        // Keep identifying suffixes such as channel numbers.
+        return words.joinIntoString(" ", 0, 3) + "... " + words.joinIntoString(" ", words.size() - 2);
+    }
+    return words.joinIntoString(" ");
+}
+
 void paintTrackName(Graphics& g, const TrackHeader& controls, Tree track, Tree instrument, const Theme& palette) {
     g.setFont(trackLabelFont());
     g.setColour(palette.text);
@@ -259,7 +272,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
     if (divider.contains(event.getPosition())) {
         target = divider;
         cursor = MouseCursor::UpDownResizeCursor;
-        hint = "Drag to resize, double-click to reset";
+        hint = "Double-click to reset split";
     } else if (auto selector = masterSelector(); selector.bounds.contains(event.getPosition())) {
         target = selector.hover(event.getPosition(), hint);
         cursor = MouseCursor::PointingHandCursor;
@@ -303,7 +316,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
             cursor = MouseCursor::PointingHandCursor;
         }
     }
-    updateHover(target, hint);
+    updateHover(target, hoverLabel(hint));
     setMouseCursor(cursor);
 }
 

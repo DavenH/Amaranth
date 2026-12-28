@@ -29,7 +29,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     steps.send = [this](var command) { send(command); };
     steps.chooseSample = [this](int row) { chooseKitSample(row); };
     steps.duplicate = [this] { duplicateClip(boundId); };
-    addSteps.setTooltip("New Steps track with a one-bar drum pattern");
+    addSteps.setTooltip("Add a drum track");
     addSteps.onClick = [this] { createStepsTrack(); };
     stepMode.onClick = [this] { toggleSteps(boundClip.getParent()); };
     addChildComponent(pad);
@@ -63,7 +63,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     recent.setMaxNumberOfItems(10);
     recent.restoreFromString(recentFile.loadFileAsString());
     session.fileChanged = [this](const File& file) { remember(file); };
-    samples.setTooltip("Sample browser (B)");
+    samples.setTooltip("Sample browser\tB");
     samples.onClick = [this] { toggleSamples(); };
     project.setTooltip("File menu and recent projects");
     zoomIn.onClick = [this] { zoomTimeline(2., 0.5); };

@@ -311,6 +311,12 @@ Verify selection, caret and button contrast in each theme, including dialogs.
   agree. Test the real routed event, not only a classification helper.
 - Skip popups for obvious controls and fully visible labels. Use tooltips
   when they reveal a truncated name, a shortcut or a non-obvious action.
+- Keep every tooltip readable in one second or less. Use a single phrase
+  of at most five words. No sentence breaks or line breaks. Check the
+  rendered phrase including dynamic values. Put longer explanations in help.
+- A keyboard shortcut may sit separately on the right, outside the five-word
+  limit. Leave a clear gap, use quieter ink and follow platform key notation.
+  Align shortcuts to a common right edge in menus.
 - Keep selection stable while manipulating a selected object.
 - Give every completed action immediate, proportional feedback.
 - Support expected keyboard traversal and shortcuts. Escape dismisses a modal,

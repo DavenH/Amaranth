@@ -54,7 +54,7 @@ void XYRecorder::bind(Tree target, Tree selection) {
     clip = selection;
     if (changed) {
         arm.setToggleState(false, dontSendNotification);
-        arm.setTooltip("Arm XY recording (R)");
+        arm.setTooltip("Arm XY recording\tR");
     }
     if (!track.isValid()) {
         revision = session.revision();
@@ -119,7 +119,7 @@ void XYRecorder::choose(int i) {
 void XYRecorder::toggleArm() {
     finish();
     arm.setToggleState(!arm.getToggleState(), dontSendNotification);
-    arm.setTooltip(arm.getToggleState() ? "Disarm XY recording (R)" : "Arm XY recording (R)");
+    arm.setTooltip(arm.getToggleState() ? "Disarm XY recording\tR" : "Arm XY recording\tR");
     repaint();
 }
 

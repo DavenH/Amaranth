@@ -51,6 +51,7 @@ void Workspace::shortcuts() {
             "Shift Left or Right   Nudge clip      Cmd E   Split\n"
             "Cmd D   Duplicate linked clip      Cmd U   Make unique\n\n"
             "Steps   Drag across to paint or erase, vertically for velocity\n"
+            "Swing and Humanize   Shift-drag to fine-tune, double-click to reset\n"
             "Left or Right   Change bar      Up or Down   Adjust velocity\n\n"
             "Piano roll (select all and transpose also work from the arrangement)\n"
             "Vertical pinch or Shift-pinch   Zoom in pitch\n"
