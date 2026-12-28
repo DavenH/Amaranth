@@ -143,6 +143,18 @@ std::optional<InlinePanRoute> inlinePanRoute(
     };
 }
 
+std::optional<InlinePanRoute> visibleInlinePanRoute(
+        const NodeGraph& graph,
+        const GraphEdgeIndex& edgeIndex,
+        const Node& pan) {
+    auto route = inlinePanRoute(graph, edgeIndex, pan);
+    if (route && graph.isNodeVisible(route->sourceNode->id)
+            && graph.isNodeVisible(route->destinationNode->id)) {
+        return route;
+    }
+    return std::nullopt;
+}
+
 juce::Point<float> outwardNormal(PortSide side) {
     switch (side) {
         case PortSide::Top:    return { 0.f, -1.f };
@@ -653,7 +665,7 @@ const NodeCanvasSceneSnapshot& NodeCanvasScene::build(
 
         if (!sourceCollapsed && !destinationCollapsed
                 && sourceNode->kind == NodeKind::SpectralLayer) {
-            const std::optional<InlinePanRoute> route = inlinePanRoute(
+            const std::optional<InlinePanRoute> route = visibleInlinePanRoute(
                     graph, indexedEdges, *sourceNode);
             if (route.has_value() && route->outgoingIndex == edgeIndex) {
                 continue;
@@ -661,7 +673,7 @@ const NodeCanvasSceneSnapshot& NodeCanvasScene::build(
         }
         if (!sourceCollapsed && !destinationCollapsed
                 && destinationNode->kind == NodeKind::SpectralLayer) {
-            const std::optional<InlinePanRoute> route = inlinePanRoute(
+            const std::optional<InlinePanRoute> route = visibleInlinePanRoute(
                     graph, indexedEdges, *destinationNode);
             if (route.has_value() && route->incomingIndex == edgeIndex) {
                 current.edges.push_back(inlinePanSceneEdge(*route, viewport));

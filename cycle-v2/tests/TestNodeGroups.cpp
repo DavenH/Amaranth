@@ -179,6 +179,46 @@ TEST_CASE("Collapsed group geometry follows an inline pan on its cable",
     REQUIRE(snapshot.edges.front().source.x == Catch::Approx(groupBounds.getRight()));
 }
 
+TEST_CASE("Inline pan retains both cable segments at a collapsed group boundary",
+        "[cycle-v2][ui][groups][pan]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    GraphNodeFactory factory;
+    NodeGraph graph;
+    graph.addNode(factory.createNode(NodeKind::TrilinearMesh, "mesh", { 0.f, 80.f }));
+    graph.addNode(factory.createNode(NodeKind::Ifft, "ifft", { 180.f, 80.f }));
+    graph.addNode(factory.createNode(NodeKind::SpectralLayer, "pan", { 420.f, 80.f }));
+    graph.addNode(factory.createNode(NodeKind::Add, "mix", { 720.f, 80.f }));
+    graph.addNode(factory.createNode(NodeKind::GlobalOutput, "out", { 960.f, 80.f }));
+    const auto& source = graph.findNode("ifft")->outputs.front();
+    const auto& destination = graph.findNode("mix")->inputs.front();
+    graph.addEdge({ "ifft", source.id, "pan", "in", source.domain, ConnectionKind::Signal });
+    graph.addEdge({ "pan", "out", "mix", destination.id, source.domain, ConnectionKind::Signal });
+
+    NodeCanvasViewport viewport;
+    viewport.setBounds({ 0.f, 0.f, 1200.f, 500.f });
+    viewport.setTransform({}, 1.f);
+    NodeCanvasScene scene;
+    const auto& expanded = scene.build(graph, viewport);
+    REQUIRE(expanded.edges.size() == 1);
+    REQUIRE(expanded.edges.front().inlinePan);
+
+    SECTION("Source hidden") {
+        REQUIRE(graph.addNodeGroup({ "group", "Tone", { "mesh", "ifft" }, true }));
+    }
+    SECTION("Destination hidden") {
+        REQUIRE(graph.addNodeGroup({ "group", "Mix", { "mix", "out" }, true }));
+    }
+    const auto& compact = scene.build(graph, viewport);
+    REQUIRE(compact.edges.size() == 2);
+    CHECK(compact.edges.front().edgeIndex == 0);
+    CHECK(compact.edges.back().edgeIndex == 1);
+    for (const auto& edge : compact.edges) {
+        CHECK_FALSE(edge.inlinePan);
+        CHECK_FALSE(edge.cablePath.isEmpty());
+        CHECK_FALSE(edge.hitPath.isEmpty());
+    }
+}
+
 TEST_CASE("Expanded group header clears endpoint nodes and their captions",
         "[cycle-v2][ui][groups]") {
     juce::ScopedJuceInitialiser_GUI gui;
