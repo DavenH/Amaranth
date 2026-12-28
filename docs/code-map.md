@@ -183,7 +183,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `scripts/capture_cycle_ui.sh`, `scripts/capture_cycle_v2_ui.sh`, `scripts/export_cycle_v2_spy_sequence.py` — Screenshot aliases; Spy PNG/audio/MP4 exports with preset consistency checks and saturation cursors.
 - `scripts/cycle_v2_architecture_audit.py` — Report CycleV2 file-size review triggers for touched production code.
 - `scripts/check_code_map.py` — Validate semantic-map paths, description lengths, and fixed size budgets.
-- `scripts/compare_cycle_audio.py` — Render declared-equivalent Cycle 1/2 presets and compare audio output.
+- `scripts/compare_cycle_audio.py`, `scripts/analyze_cycle_curves.py` — Compare Cycle 1/2 presets or study oscillator curves and sampling offline.
 - `scripts/fixtures/` — Stable automation scenarios; reuse a focused fixture before running broad smoke suites.
 
 ## Feature Routes

@@ -1,6 +1,6 @@
 # Cycle oscillator sampling and spectral frames
 
-These experiments leave production settings and signal paths unchanged.
+The original experiments left production settings and signal paths unchanged.
 Measurements used a Release build on an Apple M3 Pro with the oscillator
 and decimator code from the [shared oversampler change](https://github.com/DavenH/Amaranth/pull/242).
 The proposed FFT and curve experiments remain separate from the effects work.
@@ -217,3 +217,147 @@ increases. Evaluate filter quality separately from the cost of decimation.
 2. Isolate shape, knot placement and sampling for the four-control wave and
    the two-control ramp. Prototype sine compensation offline. Changing the
    sound of existing presets or non-oscillator curves needs a separate decision.
+
+### Shared projection change
+
+[Curve::recalculateCurve](../../lib/src/Curve/Curve.cpp) now projects a table
+point `(u,v)` directly to `A + u(C−A) + v(B−(A+C)/2)`. The previous
+implementation reconstructed shear from the difference of two squared
+distances. For A=(0,−1), B=(0.5001,1), C=(1,−1), both round to 4 in float.
+The small horizontal edit disappeared. The same cancellation affected the
+opposite direction. The shared test covers both. Gesture scaling uses the
+absolute cross product divided by chord length.
+
+This affects both Cycle versions, including other shared curve consumers.
+It preserves the intended affine map with different rounding. The rest of
+this section describes experiments. **Neither version changes its table,
+transfer, resolution or sampler selection.**
+
+### Separating the blend from the polygon
+
+Run `python3 scripts/analyze_cycle_curves.py` with NumPy. The
+[offline reference](../../scripts/analyze_cycle_curves.py) evaluates each
+continuous half at arbitrary positions, with the same 128-entry sharpness
+quantization. The reference uses 8,192 chords per span and a 131,072-point
+FFT. It excludes guides, mixed resolutions and modulation.
+
+Here heights are bipolar. The four-control case uses (0,0), (.25,1),
+(.5,0), (.75,−1). Two controls use (.25,1), (.75,−1). The descending
+ramp uses (.004,1), (.996,−1), with an optional collinear (.5,0).
+All use zero sharpness. Rounded and sharp are the two fixtures above.
+
+For each span of 32 knots, [the bake](../../lib/src/Curve/Rasterization/Policies/Curves/WaveformBakePolicy.h)
+reads the transfer at i/32. In the current table the incoming half uses
+2i/63.0001 and the outgoing half uses 2(31−i)/63.0001 measured from its
+outer end. Neither hits the exact centre. Aligning them to i/32 and
+1−i/32 respectively restores reflection symmetry. A table implementation
+can store the centre explicitly and mirror j to 64−j for 1 ≤ j < 32.
+
+The first column measures actual harmonic content of the dense blend.
+The other columns measure **error against that blend**, including phase
+and gain at the fundamental. Sum squared complex differences from bin 1
+through 65,535 and divide by reference fundamental power. All values in dBc.
+
+| Shape | Dense THD | Current grid | Aligned | Adaptive | Aligned, twice the knots |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four | −36.20 | −50.74 | −71.45 | −76.61 | −83.49 |
+| Two | −43.66 | −32.79 | −61.99 | −62.68 | −74.03 |
+| Ramp | −13.45 | −31.90 | −61.53 | −62.37 | −73.57 |
+| Ramp + midpoint | −10.95 | −40.99 | −66.67 | −70.38 | −78.71 |
+| Rounded | −23.87 | −65.79 | −76.05 | −79.66 | −88.09 |
+| Sharp | −4.29 | −86.36 | −89.74 | −105.34 | −101.82 |
+
+Adaptive redistributes the original knot count across the whole cycle.
+Squared chord error integrated over one short interval scales as
+`y″² Δx⁵`. Equidistributing that estimate gives density proportional to
+`|y″|^(2/5)`. This offline calculation requires the dense reference and
+doesn't pin corners. The sharp case justifies testing a local estimator
+with explicit corner knots. The two-control cases gain less than 1 dB
+over simple alignment.
+
+A Release C++ probe used the point-list protocol above and both samplers
+on identical buffers. An isolated build used the aligned coordinates,
+double precision during table generation and explicit centre values.
+Across all six cases, both grids and N=64, 256, 1024, maximum sample
+difference from the offline reference for the corresponding polygon was
+below 7 × 10⁻⁶. For two controls, alignment removed a 0.0221 radian
+fundamental phase shift while polygon THD moved only from −41.39 to
+−43.72 dBc. For the soft ramp it changed individual samples by up to
+0.01283 at N=1024. Before deploying alignment, check cancellation in
+layered presets and behaviour in the envelope, waveshaper and IR users.
+Keep table generation shared if adopted.
+
+### A sine after transfer
+
+For a soft curvelet the peak height is g = 2/π. In the four-control case
+the triplet centred at the zero crossing is collinear. With a common phase
+t from peak to zero, that triplet supplies the straight line 1−t. Let
+the peak triplet supply V(t) and w be the transfer. Solve
+
+    (1−w) V(t) + w (1−t) = g cos(πt/2).
+
+Direct inversion with today's w and equal spacing drives V negative near
+the end. Instead choose w = t²(3−2t). With h = 1−t measured from the
+outer end, the table's left half becomes
+
+    u = h/2
+    v = h + (sinc(h/2)−1) / (h (3−2h)),   v(0) = 0.
+
+Mirror u for the right half. Symmetry supplies the other quarters. The
+continuous output is exactly g sin(2πx). The script verifies every knot.
+To **retain the existing transfer** W, use
+`q = 1/2 − sin(asin(1−2W)/3)` in place of t in both halves. This solves
+`q²(3−2q) = W`, so the same inverse works but knots bunch up near the ends.
+
+| Four controls, N=256 | Polygon THD | Point THD | Centred area THD |
+| --- | ---: | ---: | ---: |
+| Current C++ | −35.65 | −35.65 | −35.66 |
+| Aligned C++ | −36.25 | −36.25 | −36.26 |
+| Inverse with cubic transfer | −80.93 | −76.44 | −82.46 |
+
+With the original transfer and warped spacing the polygon reaches −70.02
+dBc, dominated by H3. Uniform spacing moves the largest image to H127.
+At N=64 the uniform polygon reads as a sine to numerical precision because
+each point lands on every other knot and all integration windows see the
+same relative pattern. At N=1024 point and area give −80.31 and −81.19
+dBc. A single phase-locked frame can therefore hide segmentation error.
+
+The inverse assumes equally spaced controls and a common zero sharpness.
+It would change other shapes if installed globally. A future search could
+optimize intermediate sharpness and mixed neighbours subject to ordered
+phase, bounded height and smooth transitions. The endpoint already has an
+analytic solution.
+
+### What integration buys
+
+For N=256 the current four-control polygon gives −85.23 dBc point error
+and −87.06 dBc area error against its unfiltered coefficients. Relative
+to the sinc-filtered target the area error is −91.28 dBc. For the sharp
+fixture at N=64 those numbers are −24.70, −34.60 and −30.27. This
+comparison includes the fundamental, unlike the earlier study. The script
+uses a piecewise quadratic antiderivative as an independent check. Box
+averaging helps with a sharp reset but leaves the low harmonics created
+by the transfer. Keep sampler choice independent of the shape correction.
+
+### A descending saw with a controllable sine endpoint
+
+The two-control ramp still has H2 at −13.87 dBc in the current soft bake.
+Adding a midpoint increases H2 to −11.68. The four-control inverse assumes
+a straight zero-crossing triplet and quarter-cycle spacing, which neither
+ramp supplies. For a dedicated oscillator shape, a different construction
+keeps phase and fundamental level fixed throughout the sweep.
+
+For a descending ±1 ramp with a linear reset of width e centred on phase
+zero, integrate its two slopes to obtain sine amplitudes
+
+    Aₙ = (2/π) sinc(ne) r^(n−1) / ((1−e)n),    0 ≤ r ≤ 1.
+
+At e=0, r=1 this is the ideal descending saw series. Use the midpoint
+value at the jump. At r=0 only H1 remains. With e=.008, H1 stays at
+0.64169. Retaining H1–H127 gives THD of −2.08, −7.14, −11.51, −17.94 and
+−26.00 dBc at r=1, .75, .5, .25 and .1 respectively. A finite cutoff
+rounds the discontinuity and can produce overshoot. Reduce the harmonic
+limit with pitch to keep partials below Nyquist. A shared spectral source
+could generate coefficients by recurrence, with a periodic table for
+time-domain consumers. This is an oscillator design option, separate from
+the general mesh sharpness control.
