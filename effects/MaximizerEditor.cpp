@@ -15,7 +15,7 @@ namespace Chrome = Amaranth::CanvasChromePalette;
 struct Geometry {
     explicit Geometry(Rectangle<float> cell, const Band& band) :
             area(cell.reduced(4).withTrimmedRight(5))
-        ,   widthLabel(area.reduced(6, 4).removeFromBottom(19).removeFromRight(82))
+        ,   sharpnessLabel(area.reduced(6, 4).removeFromBottom(19).removeFromRight(82))
         ,   transfer(area, band.value(Band::Threshold), band.value(Band::Ratio),
                     band.value(Band::Makeup), band.value(Band::Width), band.bend()) {
         // Expand only when makeup would move a handle off the graph.
@@ -24,8 +24,8 @@ struct Geometry {
         const float high = jmax(0.f, transfer.makeup - transfer.curve.reduction(0));
         const float scale = b.getHeight() / (high - low);
         b = b.withY(b.getY() + high * scale).withHeight(60 * scale);
-        if (transfer.responseAt(input(widthLabel.getX())).y > widthLabel.getY() - 6) {
-            widthLabel.setY(area.getY() + 4);
+        if (transfer.responseAt(input(sharpnessLabel.getX())).y > sharpnessLabel.getY() - 6) {
+            sharpnessLabel.setY(area.getY() + 4);
         }
     }
 
@@ -55,9 +55,6 @@ struct Geometry {
         if (hasGrip() && p.getDistanceFrom(grip()) <= 9) {
             return Band::BendX;
         }
-        if (widthLabel.contains(p)) {
-            return Band::Width;
-        }
         const float x = jlimit(transfer.bounds.getX(), transfer.bounds.getRight(), p.x);
         if (std::abs(transfer.responseAt(input(x)).y - p.y) <= 9) {
             if (x < transfer.knee().x) {
@@ -69,7 +66,7 @@ struct Geometry {
     }
 
     Rectangle<float> area;
-    Rectangle<float> widthLabel;
+    Rectangle<float> sharpnessLabel;
     Transfer transfer;
 };
 
@@ -102,7 +99,7 @@ public:
             g.reduceClipRegion(area.expanded(4).toNearestInt());
             g.setColour(Colour(0xff566272));
             g.drawLine({ curve.point(-60, -60), curve.point(0, 0) });
-            if (target == Band::Width || target == Band::Threshold) {
+            if (target == Band::Threshold) {
                 const auto centre = curve.knee().x;
                 const float width = curve.bounds.getWidth() * curve.curve.width() / 60;
                 g.setColour(plot.accent(0.6f).withAlpha(0.09f));
@@ -131,12 +128,12 @@ public:
         g.drawText(String(0.f - reduction, 1) + " dB", cell.reduced(10, 8).withTrimmedTop(20),
                 Justification::topLeft);
         g.fillRect(area.withX(area.getRight() + 3).withWidth(4).withHeight(area.getHeight() * jmin(1.f, reduction / 30)));
-        g.setFont(FontOptions(11.f));
-        const auto text = target == Band::BendX
-                ? "Sharpness " + String(roundToInt(100 * band.value(Band::Sharpness))) + "%"
-                : "Knee " + String(curve.curve.width(), 1) + " dB";
-        g.setColour(target == Band::Width || target == Band::BendX ? Chrome::text : Chrome::mutedText);
-        g.drawText(text, geometry.widthLabel, Justification::centredRight);
+        if (target == Band::BendX) {
+            g.setFont(FontOptions(11.f));
+            g.setColour(Chrome::text);
+            const auto text = "Sharpness " + String(roundToInt(100 * band.value(Band::Sharpness))) + "%";
+            g.drawText(text, geometry.sharpnessLabel, Justification::centredRight);
+        }
     }
 
     void mouseMove(const MouseEvent& e) override {
@@ -179,7 +176,6 @@ public:
         switch (active) {
             case Band::Threshold: set(active, curve.threshold() + dx); break;
             case Band::Makeup: set(active, graph.makeup + dy); break;
-            case Band::Width: set(active, curve.width() + dx); break;
             case Band::Ratio: {
                 const float span = jmax(6.f, -curve.threshold());
                 const float slope = jlimit(0.05f, 1.f, 1 / curve.ratio() + dy / span);
@@ -211,7 +207,7 @@ public:
         if (target == Band::BendX) {
             const auto next = Curve::scrollBend(band.bend(), wheel.deltaY);
             attachments[Band::Sharpness]->setValueAsCompleteGesture((float) next.sharpness);
-        } else if (active == Band::Count && (target == Band::Threshold || target == Band::Width)) {
+        } else if (active == Band::Count && target == Band::Threshold) {
             attachments[Band::Width]->setValueAsCompleteGesture(band.value(Band::Width) + wheel.deltaY * 12.f);
         }
     }
@@ -229,7 +225,7 @@ private:
             return;
         }
         hot = next;
-        if (hot == Band::Threshold || hot == Band::Width) {
+        if (hot == Band::Threshold) {
             setMouseCursor(MouseCursor::LeftRightResizeCursor);
         } else if (hot == Band::Ratio || hot == Band::Makeup) {
             setMouseCursor(MouseCursor::UpDownResizeCursor);

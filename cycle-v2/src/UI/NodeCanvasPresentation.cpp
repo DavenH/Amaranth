@@ -1389,7 +1389,8 @@ void NodeCanvasPresentation::paintNode(
 
     if (node.kind != NodeKind::SpectralLayer) {
         for (const auto& port : node.inputs) {
-            if (!ModulationCableBundle::hidesIndividualPort(node, port)
+            if (!NodeCanvasScene::snapOnlyInput(node, port, frame.facts.edgeIndex())
+                    && !ModulationCableBundle::hidesIndividualPort(node, port)
                     && (MeshDimensionality::inputActive(node, port.id)
                         || !frame.facts.edgeIndex().edgesToInput(node.id, port.id).empty())) {
                 paintPort(port);

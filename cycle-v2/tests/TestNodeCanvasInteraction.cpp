@@ -32,6 +32,41 @@ bool sameAddress(const PortAddress& left, const PortAddress& right) {
 
 }
 
+TEST_CASE("Trimesh centres its output and reveals context only for a direct cable",
+        "[cycle-v2][canvas][ports][trimesh]") {
+    GraphNodeFactory factory;
+    NodeGraph graph;
+    graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
+    Node mesh = factory.createNode(NodeKind::TrilinearMesh, "mesh", { 500.f, 100.f });
+    auto& output = mesh.outputs.front();
+    REQUIRE(NodeCanvasScene::portWorldCentre(mesh, output).y == mesh.bounds.getCentreY());
+    output.side = PortSide::Bottom;
+    graph.addNode(mesh);
+    NodeCanvasScene builder;
+    NodeCanvasViewport viewport;
+    viewport.setTransform({ 20.f, 40.f }, 0.58f);
+    NodeCanvasInteraction interaction;
+    const auto destination = viewport.toScreen(NodeCanvasScene::portWorldCentre(mesh, mesh.inputs.front()));
+    const auto bottom = viewport.toScreen(Point<float> { mesh.bounds.getCentreX(), mesh.bounds.getBottom() });
+    const auto& before = builder.build(graph, viewport);
+    REQUIRE_FALSE(interaction.portAt(before, destination));
+    const auto snap = interaction.connectionTargetAt(graph, before, { "voice", "context", false }, destination);
+    REQUIRE(snap.has_value());
+    REQUIRE(sameAddress(*snap, { "mesh", "context", true }));
+
+    graph.addEdge({ "voice", "context", "mesh", "context", PortDomain::DomainContext });
+    const auto& connected = builder.build(graph, viewport);
+    REQUIRE(connected.edges.size() == 1);
+    REQUIRE(connected.edges.front().destination == destination);
+    const auto input = interaction.portAt(connected, destination);
+    REQUIRE(input.has_value());
+    REQUIRE(sameAddress(*input, *snap));
+    REQUIRE(viewport.toScreen(NodeCanvasScene::portWorldCentre(mesh, output)) == bottom);
+
+    graph.removeEdgesToInput("mesh", "context");
+    REQUIRE_FALSE(interaction.portAt(builder.build(graph, viewport), destination));
+}
+
 TEST_CASE("Node canvas interaction resolves compatible connection targets by proximity",
         "[cycle-v2][ui][interaction]") {
     GraphNodeFactory factory;
