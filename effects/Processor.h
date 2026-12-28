@@ -57,6 +57,8 @@ public:
     void setStateInformation(const void*, int) override;
     bool isBusesLayoutSupported(const BusesLayout&) const override;
     void processBlock(AudioBuffer<float>&, MidiBuffer&) final;
+    void processBlockBypassed(AudioBuffer<float>&, MidiBuffer&) override;
+    void reset() override { hostDelay.reset(); }
     void releaseResources() override {}
     AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -72,6 +74,7 @@ public:
     std::atomic<float> peak {};
 
 protected:
+    void prepareLatency(double rate, int frames, int latency);
     using SettingsList = std::initializer_list<std::pair<const char*, float>>;
     void program(String name, SettingsList values, std::initializer_list<ValueTree> models = {});
     virtual void appendState(ValueTree&) const {}
@@ -81,6 +84,8 @@ protected:
 
 private:
     void parameterChanged(const String&, float) override { modified = true; }
+    dsp::DelayLine<float, dsp::DelayLineInterpolationTypes::None> hostDelay;
+    AudioBuffer<float> delayed;
     ValueTree snapshot();
     void recall(ValueTree tree);
     std::vector<ValueTree> programs;

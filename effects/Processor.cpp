@@ -34,11 +34,32 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
             && buses.getMainOutputChannelSet() == AudioChannelSet::stereo();
 }
 
+void Processor::prepareLatency(double rate, int frames, int latency) {
+    hostDelay.setMaximumDelayInSamples(latency);
+    hostDelay.prepare({ rate, (uint32) frames, 2 });
+    hostDelay.setDelay((float) latency);
+    delayed.setSize(2, latency);
+    setLatencySamples(latency);
+}
+
+void Processor::processBlockBypassed(AudioBuffer<float>& audio, MidiBuffer&) {
+    if (getLatencySamples() > 0) {
+        dsp::AudioBlock<float> block(audio);
+        hostDelay.process(dsp::ProcessContextReplacing<float>(block));
+    }
+}
+
 void Processor::processBlock(AudioBuffer<float>& audio, MidiBuffer&) {
     ScopedNoDenormals guard;
     const int frames = audio.getNumSamples();
     if (frames == 0) {
         return;
+    }
+    // Keep enough dry history for a host bypass at the next block boundary.
+    if (const int count = jmin(frames, getLatencySamples()); count > 0) {
+        const auto input = dsp::AudioBlock<const float>(audio).getSubBlock(frames - count);
+        auto output = dsp::AudioBlock<float>(delayed).getSubBlock(0, count);
+        hostDelay.process(dsp::ProcessContextNonReplacing<float>(input, output));
     }
     const int capacity = jmax(1, getBlockSize());
     for (int offset = 0; offset < frames; offset += capacity) {
@@ -105,10 +126,14 @@ void Processor::setCurrentProgram(int index) {
 }
 
 void Processor::compare() {
-    auto previous = snapshot();
+    auto target = other;
+    other = snapshot();
     sideB = !sideB;
-    recall(other.isValid() ? other : programs.front().createCopy());
-    other = previous;
+    if (target.isValid()) {
+        recall(target);
+    } else {
+        updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    }
 }
 
 bool Processor::savePreset(const File& file) {
@@ -140,15 +165,24 @@ bool Processor::loadPreset(const File& file) {
 }
 
 void Processor::getStateInformation(MemoryBlock& data) {
-    copyXmlToBinary(*snapshot().createXml(), data);
+    auto tree = snapshot();
+    if (other.isValid()) {
+        ValueTree comparison("Comparison", { {"sideB", sideB} });
+        comparison.appendChild(other.createCopy(), nullptr);
+        tree.appendChild(comparison, nullptr);
+    }
+    copyXmlToBinary(*tree.createXml(), data);
 }
 
 void Processor::setStateInformation(const void* data, int length) {
     auto xml = getXmlFromBinary(data, length);
     if (xml && xml->hasTagName(state.state.getType())) {
-        other = {};
-        sideB = false;
-        recall(ValueTree::fromXml(*xml));
+        auto tree = ValueTree::fromXml(*xml);
+        auto comparison = tree.getChildWithName("Comparison");
+        other = comparison.getChildWithName(tree.getType()).createCopy();
+        sideB = other.isValid() && (bool) comparison["sideB"];
+        tree.removeChild(comparison, nullptr);
+        recall(tree);
     }
 }
 

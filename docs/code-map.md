@@ -43,8 +43,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Stereo Effects
 
-- `effects/`, `effects/MaximizerEditor.cpp`, `scripts/check_effects.py` — VST3 inserts, direct curve editing, tempo sync and Strata audio checks.
-- `effects/TailMesh.cpp`, `effects/TailMeshEditor.cpp` — Cycle mesh editing and time-varying spectral gain on the impulse worker.
+- `effects/`, `effects/Processor.cpp`, `scripts/check_effects.py` — Five stereo VST3 inserts, shared program banks, A/B state and hosted Strata checks.
+- `effects/DistortionModel.cpp`, `effects/TailMesh.cpp`, `effects/PreparedSlots.h` — Cycle shaper tables, modelled or imported impulses and spectral tail edits prepared off the audio thread.
 
 ## Shared Library
 
@@ -61,7 +61,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h`, `lib/src/UI/SignalPreview.h` — Live and offline waveform density and STFT views.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
-- `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
+- `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Cycle effect kernels, linked compression and transfer laws shared with the plugin editors.
 - `lib/src/Audio/Filters/` — Filters, convolution, oversampling, and delay primitives; reuse in node processors.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.

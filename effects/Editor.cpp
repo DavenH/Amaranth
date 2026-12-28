@@ -2,6 +2,7 @@
 #include <UI/GrainWash.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
+#include <UI/Properties/PropertySegmentedSelector.h>
 #include <UI/Properties/CanvasChromeMetrics.h>
 
 #include "Processor.h"
@@ -136,16 +137,26 @@ public:
         setup(previous, String::charToString(0x2039), "Previous preset", 0, 24);
         setup(name, effect.presetTitle(), "Preset menu", 26, 142);
         setup(next, String::charToString(0x203a), "Next preset", 170, 24);
-        setup(side, "A", "Compare A and B", 202, 30);
+        addAndMakeVisible(side);
+        side.setBounds(201, 0, 46, 24);
+        refresh();
         previous.onClick = [this] { step(-1); };
         next.onClick = [this] { step(1); };
         name.onClick = [this] { menu(); };
-        side.onClick = [this] { effect.compare(); };
+        side.onChange = [this](const String& value) {
+            if ((value == "B") != effect.comparing()) {
+                effect.compare();
+                refresh();
+            }
+        };
     }
 
     void refresh() {
         name.setButtonText(effect.presetTitle());
-        side.setButtonText(effect.comparing() ? "B" : "A");
+        const String target = effect.comparing() ? "B" : "A";
+        if (target != side.selectedValue()) {
+            side.setSelectedValue(target);
+        }
     }
 
 private:
@@ -208,7 +219,10 @@ private:
     TextButton previous;
     TextButton name;
     TextButton next;
-    TextButton side;
+    PropertySegmentedSelector side {{
+        { "A", "A", "compareA", "Compare A" },
+        { "B", "B", "compareB", "Compare B" }
+    }};
     std::unique_ptr<FileChooser> chooser;
 };
 
@@ -236,7 +250,7 @@ public:
     }
 
     void resized() override {
-        presets.setBounds(getWidth() - 399, 10, 232, 24);
+        presets.setBounds(getWidth() - 411, 10, 247, 24);
         if (overlay) {
             overlay->setBounds(graph());
         }

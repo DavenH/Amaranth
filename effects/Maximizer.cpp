@@ -127,10 +127,11 @@ public:
             bands[i].setSize(2, frames);
             compressors[i].prepare(rate, frames);
         }
-        setLatencySamples(limiter.prepare(rate));
+        prepareLatency(rate, frames, limiter.prepare(rate));
     }
 
     void reset() override {
+        Processor::reset();
         for (auto& compressor : compressors) {
             compressor.reset();
         }

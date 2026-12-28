@@ -1,6 +1,6 @@
 # Dedicated VST3 effects
 
-Implemented. Build four independent stereo inserts with JUCE's VST3 client.
+Implemented. Build five independent stereo inserts with JUCE's VST3 client.
 Keep CycleDelay's additive repeats and spin, EqualizerCore's five Butterworth
 bands, ReverbKernel's stereo noise and the Cycle 2 linked peak detector.
 Share the detector in lib and remove the graph-local implementation. Reserve
@@ -10,8 +10,8 @@ Use three phase-compensated Linkwitz-Riley bands followed by linked sample
 peak limiting. Keep product parameters and plots outside graph and host code.
 
 Use Cycle 2 property controls and Burnt Alum for response data. Use 680 px
-width for the standard editor and 1020 px for Reverb. Keep 18 px margins,
-a dominant response view, aligned 46 px rows and editable values.
+width for the standard editor and 1020 px for Reverb and Distortion.
+Keep 18 px margins, a dominant response view, aligned 46 px rows and editable values.
 Use a 300 px relative drag, Shift for fine movement, arrows and numeric entry
 for values finer than one pixel. Restore state through host parameters.
 
@@ -23,7 +23,9 @@ implementations or installed global bundles are required.
 
 The Strata probe checks quarter-second repeats, centred bell gain, repeatable
 noise edits, late energy, linked stereo gain and the driven ceiling. The chain
-test reloads the project and renders a single Cycle note at 44.1 and 48 kHz.
+test reloads two Cycle SimpleBass notes and renders at 44.1 and 48 kHz.
+It compares the 48 kHz RMS with all five inserts bypassed. Distortion
+and Maximizer retain dry audio across host bypass to preserve latency.
 EffectEditorTest delivers JUCE mouse events to the component at the fader
 coordinates and checks host parameter movement, endpoints and keyboard steps.
 See effects/README.md for the build and usage. Cycle retains first-order
@@ -158,7 +160,7 @@ sharpness, the two-endpoint case, state recall and ping playback.
 
 ## Distortion and presets
 
-In progress. Keep one VST program bank and preset browser across the five
+Implemented. Share the VST program and preset browser code across the five
 effects. Give each bank an initial setting and six to eight distinct sounds.
 Recall complete APVTS values plus editable models, including imported samples.
 Use a compact previous/name/next and A/B group in the existing 44 px header.
@@ -173,3 +175,18 @@ Put the shaper and short impulse side by side with the frequency response
 below the impulse. Keep hit radii larger than the three-pixel points.
 Check editing, imports, routing, bypass, sample rates, preset comparison
 and persistence through hosted save, reload and render.
+
+The shaper uses the positive half of Cycle's mirrored table. Bias and
+asymmetric drive precede lookup. A DC blocker follows downsampling.
+The modelled impulse is 128 samples at 48 kHz. File imports use up to
+16,384 mono samples at the source rate. A sample envelope replaces the
+raw contour for imports. Use the same Cycle prefilter for both. Reverb
+and Distortion exchange completed kernels through PreparedSlots.
+
+DistortionEditorTest exercises all ten programs, compares routing orders,
+checks the neutral signal at reported latency and verifies the editable
+curves, A/B recall and a portable preset with embedded audio. The eight
+named distortion sounds produced 0.129–0.150 RMS for a 0.145 RMS multitone.
+This is a reference-level comparison. Loudness depends on the source.
+Strata restored Tube Preamp on A and Guitar Cabinet on B. All ten programs
+rendered audible audio from the test ping through the full insert chain.

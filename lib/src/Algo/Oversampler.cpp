@@ -1,7 +1,4 @@
 #include "Oversampler.h"
-#include "../App/SingletonRepo.h"
-#include "../App/MemoryPool.h"
-#include "../Definitions.h"
 
 #ifdef USE_ACCELERATE
 #define VIMAGE_H
@@ -21,11 +18,6 @@ Oversampler::Oversampler(int kernelSize) :
     ,   oversampBuf      (nullptr)
     ,   phase            (0) {
     setKernelSize(2 * kernelSize);
-}
-
-Oversampler::Oversampler(SingletonRepo* repo, int kernelSize) :
-        Oversampler(kernelSize) {
-    memoryBuf = getObj(MemoryPool).getAudioPool();
 }
 
 Oversampler::~Oversampler() {

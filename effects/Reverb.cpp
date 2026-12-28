@@ -2,6 +2,7 @@
 
 #include <ReverbAssets.h>
 
+#include "PreparedSlots.h"
 #include "TailEditor.h"
 
 namespace Effects {
@@ -47,16 +48,14 @@ public:
 
     void prepareToPlay(double hz, int frames) override {
         stopThread(-1);
-        reading = 0;
-        writing = 1;
-        published = 2;
+        slots.reset();
         rate = hz;
         dry.setSize(2, frames);
         preparePing(hz);
         last = settings();
         edit = tail.edits.load();
-        build(slots[reading], last);
-        install(slots[reading]);
+        build(slots.current(), last);
+        install(slots.current());
         analyzed = false;
         convolution.prepare({ hz, (uint32) frames, 2 });
         reset();
@@ -74,9 +73,8 @@ public:
 
     void process(AudioBuffer<float>& audio) override {
         const bool trigger = pingReady.exchange(false);
-        if (published.load() & ready) {
-            reading = published.exchange(reading) & ~ready;
-            install(slots[reading]);
+        if (slots.consume()) {
+            install(slots.current());
             // Allow JUCE's asynchronous IR swap and 50 ms transition to start.
             settleFrames = roundToInt(rate.load() * 0.05);
         }
@@ -183,7 +181,7 @@ private:
             const bool changed = next != last || revision != edit;
             const bool show = tail.visible.load();
             if (changed || (show && !analyzed)) {
-                auto& impulse = slots[writing];
+                auto& impulse = slots.next();
                 build(impulse, next);
                 if (show) {
                     tail.publish(Amaranth::SignalPreview::render(impulse, rate.load(), 1200, 200));
@@ -192,7 +190,7 @@ private:
                 if (changed) {
                     last = next;
                     edit = revision;
-                    writing = published.exchange(writing | ready) & ~ready;
+                    slots.publish();
                 }
             }
             if (audition) {
@@ -236,13 +234,7 @@ private:
     int edit {};
     bool analyzed {};
 
-    // Worker and callback each own a slot. Exchange the third so edits can
-    // replace an unconsumed kernel while the host transport is stopped.
-    static constexpr int ready = 4;
-    AudioBuffer<float> slots[3];
-    int reading {};
-    int writing { 1 };
-    std::atomic<int> published { 2 };
+    PreparedSlots<AudioBuffer<float>> slots;
 };
 
 }

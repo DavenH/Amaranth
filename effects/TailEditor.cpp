@@ -84,6 +84,7 @@ public:
         editor.addAndMakeVisible(mode);
         editor.addAndMakeVisible(play);
         Amaranth::Properties::stylePropertyButton(play, "Play ping");
+        play.setTitle("Play ping");
         play.setComponentID("ping");
         play.onClick = [this] { tail.audition = true; };
         setComponentID("tail");
@@ -110,7 +111,7 @@ public:
         view.setBounds(94, 10, 64, 24);
         tool.setBounds(166, 10, 84, 24);
         mode.setBounds(258, 10, 141, 24);
-        play.setBounds(getRight() - 457, 10, 66, 24);
+        play.setBounds(getRight() - 454, 10, 55, 24);
         mesh->setBounds(getLocalBounds());
     }
 

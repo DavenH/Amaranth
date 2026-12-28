@@ -26,7 +26,7 @@ public:
         sharpness.setDoubleClickReturnValue(true, TailMesh::defaultSharpness);
         stylePropertyLabel(label, "Sharpness");
         label.setBounds(264, 10, 102, 24);
-        sharpness.setBounds(368, 7, 174, 30);
+        sharpness.setBounds(368, 7, 164, 30);
         sharpness.onValueChange = [this] {
             auto mesh = snapshot();
             mesh.slices[selected].points[focus].sharpness = (float) sharpness.getValue();

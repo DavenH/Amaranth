@@ -1,0 +1,52 @@
+#pragma once
+
+#include <Audio/WaveshaperTransfer.h>
+
+#include "Processor.h"
+
+namespace Effects {
+
+struct Knot {
+    float x;
+    float y;
+    float sharpness = 0.6f;
+
+    bool operator==(const Knot& other) const {
+        return x == other.x && y == other.y && sharpness == other.sharpness;
+    }
+};
+
+using Contour = std::vector<Knot>;
+
+struct Impulse {
+    AudioBuffer<float> audio;
+    double rate {};
+};
+
+struct DistortionModel {
+    Contour shape { { 0, 0 }, { 0.26f, 0.38f }, { 0.58f, 0.8f }, { 1, 1 } };
+    Contour body { { 0, 1 }, { 0.035f, 0.42f }, { 0.08f, -0.22f }, { 0.17f, 0.1f },
+            { 0.32f, -0.04f }, { 0.62f, 0.012f }, { 1, 0 } };
+    std::shared_ptr<const Impulse> imported;
+
+    int length() const;
+    bool importFile(const File& file);
+    ValueTree save() const;
+    static DistortionModel load(const ValueTree& state);
+    void bodyPreview(Buffer<float> samples) const;
+    void transfer(WaveshaperTransfer& table) const;
+    void impulse(Impulse& result, float cut, std::vector<float>* responseDb = nullptr) const;
+};
+
+struct DistortionState {
+    DistortionModel snapshot() const;
+    void replace(DistortionModel model);
+
+    mutable CriticalSection lock;
+    DistortionModel model;
+    std::atomic<int> edits {};
+};
+
+std::unique_ptr<Component> createDistortionEditor(Processor&, DistortionState&, Component&);
+
+}
