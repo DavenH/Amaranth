@@ -277,7 +277,7 @@ void Workspace::mouseMove(const MouseEvent& event) {
         const bool edge = oppositeLoopEdge(event.x).has_value() && !event.mods.isShiftDown();
         cursor = edge ? MouseCursor::LeftRightResizeCursor : MouseCursor::CrosshairCursor;
         hint = edge ? "Drag loop boundary" : "Drag to set loop";
-        target = loopStrip().withX(event.x - 6).withWidth(12);
+        target = loopStrip();
     } else if (divider.contains(event.getPosition())) {
         target = divider;
         cursor = MouseCursor::UpDownResizeCursor;

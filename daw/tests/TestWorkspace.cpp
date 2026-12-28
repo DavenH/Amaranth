@@ -1415,6 +1415,56 @@ TEST_CASE("Long track tips keep the channel suffix on one line", "[daw][ui]") {
     REQUIRE(window.getTooltip() == "Orchestral strings from... channel 12");
 }
 
+TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    TooltipWindow* tip = nullptr;
+    Slider* slider = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (auto* popup = dynamic_cast<TooltipWindow*>(child)) {
+            tip = popup;
+        }
+        if (child->getName() == "Global pitch") {
+            slider = dynamic_cast<Slider*>(child);
+        }
+    }
+    REQUIRE(tip);
+    REQUIRE(slider);
+    REQUIRE(slider->getTooltip() == "Transpose");
+    for (int width : { 980, 1392 }) {
+        window.setSize(width, 660);
+        const auto control = slider->getBounds();
+        Rectangle<int> placement;
+        for (int x : { control.getX() + 8, control.getRight() - 12 }) {
+            for (int y : { control.getY() + 1, control.getCentreY(), control.getBottom() - 2 }) {
+                const Point<int> point(x, y);
+                auto* hit = dynamic_cast<TooltipClient*>(window.getComponentAt(point));
+                REQUIRE(hit);
+                REQUIRE(hit->getTooltip() == "Transpose");
+                tip->displayTip(window.localPointToGlobal(point), hit->getTooltip());
+                REQUIRE(tip->isVisible());
+                REQUIRE(tip->getY() > control.getBottom());
+                REQUIRE(window.getLocalBounds().contains(tip->getBounds()));
+                if (!placement.isEmpty()) {
+                    REQUIRE(tip->getBounds() == placement);
+                }
+                placement = tip->getBounds();
+            }
+        }
+    }
+    if (auto path = SystemStats::getEnvironmentVariable("DAW_PITCH_TIP_REVIEW", {}); path.isNotEmpty()) {
+        FileOutputStream out { File(path) };
+        REQUIRE(out.setPosition(0));
+        REQUIRE(out.truncate().wasOk());
+        auto region = slider->getBounds().expanded(110, 60).getIntersection(window.getLocalBounds());
+        REQUIRE(PNGImageFormat().writeImageToStream(window.createComponentSnapshot(region, true, 2.f), out));
+    }
+}
+
 TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");

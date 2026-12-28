@@ -323,20 +323,20 @@ void StepEditor::mouseUp(const MouseEvent&) {
     repaint();
 }
 
-String StepEditor::getTooltip() {
+StepEditor::HoverTip StepEditor::hoverTip() const {
     if (slider.contains(hover)) {
-        return "Straight timing at 50%";
+        return { slider, "Straight timing at 50%" };
     }
     if (variation.contains(hover)) {
-        return "Timing spread per hit";
+        return { variation, "Timing spread per hit" };
     }
     if (reroll.contains(hover)) {
-        return "Reroll linked pattern timing";
+        return { reroll, "Reroll linked pattern timing" };
     }
     if (studio) {
         for (int row = 0; row < Kit::size; ++row) {
             if (waveform(row).contains(hover)) {
-                return "Choose lane sample";
+                return { waveform(row), "Choose lane sample" };
             }
         }
     }

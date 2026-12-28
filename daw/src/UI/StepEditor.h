@@ -12,11 +12,17 @@ class StepEditor final :
     ,   public juce::TooltipClient
     ,   private juce::Timer {
 public:
+    struct HoverTip {
+        juce::Rectangle<int> bounds;
+        juce::String text;
+    };
+
     StepEditor(const Theme& theme, const juce::Image& grain, AudioPreview& preview);
 
     void bind(Tree selected);
     void setPosition(double beat, bool playing);
-    juce::String getTooltip() override;
+    HoverTip hoverTip() const;
+    juce::String getTooltip() override { return hoverTip().text; }
     void resized() override;
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;

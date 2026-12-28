@@ -27,15 +27,15 @@ void Workspace::configurePitch() {
     addAndMakeVisible(pitchSlider);
     pitchSlider.setName("Global pitch");
     pitchSlider.setSliderStyle(Slider::LinearHorizontal);
-    pitchSlider.setRange(-pitchOffsetLimit, pitchOffsetLimit, 1.);
-    pitchSlider.setTextBoxStyle(Slider::TextBoxLeft, true, 64, 24);
+    pitchSlider.setTooltip("Transpose");
     pitchSlider.textFromValueFunction = [](double value) {
         return String("Pitch ") + (value > 0 ? "+" : "") + String((int) value);
     };
+    pitchSlider.setRange(-pitchOffsetLimit, pitchOffsetLimit, 1.);
+    pitchSlider.setTextBoxStyle(Slider::TextBoxLeft, true, 64, 24);
     pitchSlider.setDoubleClickReturnValue(true, 0.);
     pitchSlider.setScrollWheelEnabled(false);
     pitchSlider.setMouseClickGrabsKeyboardFocus(false);
-    pitchSlider.setTooltip("Transpose melodic MIDI in semitones\tDouble-click to reset");
     pitchSlider.onValueChange = [this] {
         if (pitchSlider.getThumbBeingDragged() >= 0) {
             session.audio().previewPitch((int) pitchSlider.getValue());

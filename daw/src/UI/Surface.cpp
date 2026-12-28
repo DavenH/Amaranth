@@ -29,15 +29,22 @@ Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int
             + (tip.shortcutWidth ? shortcutGap + tip.shortcutWidth : 0);
     constexpr int height = 26 + 2 * shadowMargin;
     constexpr int gap = 6 - shadowMargin;
-    Area target(anchor.x, anchor.y, 1, 1);
-    if (owner.controlHover.contains(anchor) && owner.getTooltip() == text) {
-        target = owner.controlHover;
-    } else if (auto* button = dynamic_cast<Button*>(owner.getComponentAt(anchor))) {
-        target = owner.getLocalArea(button, button->getLocalBounds());
-        if (owner.rail.contains(target)) {
-            return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)
-                    .constrainedWithin(parent);
+    auto target = owner.controlHover;
+    if (target.isEmpty() || owner.getTooltip() != text) {
+        auto* control = owner.getComponentAt(anchor);
+        if (!control || control == &owner) {
+            return {};
         }
+        // A slider's value label shares its tooltip with the full control.
+        if (auto* slider = control->findParentComponentOfClass<Slider>()) {
+            control = slider;
+        }
+        const auto bounds = control == &owner.steps ? owner.steps.hoverTip().bounds : control->getLocalBounds();
+        target = owner.getLocalArea(control, bounds);
+    }
+    if (owner.rail.contains(target)) {
+        return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)
+                .constrainedWithin(parent);
     }
     const int above = target.getY() - height - gap;
     const int y = above >= parent.getY() ? above : target.getBottom() + gap;
