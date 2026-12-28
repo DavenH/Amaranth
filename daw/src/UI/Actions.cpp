@@ -69,18 +69,17 @@ void Workspace::confirmDiscard(std::function<void()> proceed) {
     const auto revision = session.revision();
     auto* dialog = prompt("Save changes?", "Save changes to " + session.project()["name"].toString() + " before continuing?");
     dialog->addButton("Save", 1, KeyPress(KeyPress::returnKey));
-    dialog->addButton("Save As...", 2);
-    dialog->addButton("Discard", 3);
+    dialog->addButton("Discard", 2);
     dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
     dialog->enterModalState(true, ModalCallbackFunction::create(
             [safe = SafePointer<Workspace>(this), proceed = std::move(proceed), revision](int choice) {
         if (!safe || safe->session.revision() != revision) {
             return;
         }
-        switch (choice) {
-            case 1: safe->save(proceed); break;
-            case 2: safe->choose("saveProject", proceed); break;
-            case 3: proceed(); break;
+        if (choice == 1) {
+            safe->save(proceed);
+        } else if (choice == 2) {
+            proceed();
         }
     }), true);
 }

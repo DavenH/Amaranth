@@ -2230,7 +2230,7 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
         REQUIRE(alert->getButton("Cancel"));
         REQUIRE(alert->getButton("Discard"));
         REQUIRE(alert->getButton("Save"));
-        REQUIRE(alert->getButton("Save As..."));
+        REQUIRE(alert->getNumButtons() == 3);
         REQUIRE(alert->getButton("Save")->getHeight() == 28);
         REQUIRE(alert->findColour(AlertWindow::backgroundColourId) == palette.surface);
         REQUIRE(alert->findColour(AlertWindow::textColourId) == palette.text);
