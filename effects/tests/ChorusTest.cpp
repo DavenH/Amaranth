@@ -10,7 +10,7 @@ static void render(AudioProcessor& effect, AudioBuffer<float>& audio, int blockS
     effect.releaseResources();
 }
 
-static bool checkWidth(AudioProcessor& effect, double rate) {
+static bool checkWidth(Effects::Processor& effect, double rate, float feedback) {
     const int count = (int) rate;
     AudioBuffer<float> input(2, count);
     Random random(134);
@@ -20,6 +20,7 @@ static bool checkWidth(AudioProcessor& effect, double rate) {
         input.setSample(1, i, sample);
     }
     effect.setCurrentProgram(2); // Pure Width
+    effect.state.getParameter("feedback")->setValueNotifyingHost(feedback);
     auto a = input;
     auto b = input;
     render(effect, a, 511, rate);
@@ -91,6 +92,34 @@ static float attackReturn(Effects::Processor& effect, float protect) {
     return audio.getMagnitude(1, 1999);
 }
 
+static bool checkFeedback(Effects::Processor& effect, double rate) {
+    effect.setCurrentProgram(0);
+    effect.state.getParameter("depth")->setValueNotifyingHost(0);
+    effect.state.getParameter("protect")->setValueNotifyingHost(0);
+    effect.state.getParameter("body")->setValueNotifyingHost(1);
+    effect.state.getParameter("feedback")->setValueNotifyingHost(1);
+    const int tail = roundToInt(rate * effect.getTailLengthSeconds());
+    auto impulse = [&](float damping) {
+        effect.state.getParameter("damping")->setValueNotifyingHost(damping);
+        AudioBuffer<float> audio(2, tail + 4096);
+        audio.clear();
+        audio.setSample(0, 0, 1);
+        render(effect, audio, 257, rate);
+        return audio;
+    };
+    const auto bright = impulse(1);
+    const auto dark = impulse(0);
+    // With Mono body at unity there is no direct crosstalk. The first
+    // crossing from left to right travels through 9.5 and 14.25 ms taps.
+    const int start = roundToInt(rate * 0.023);
+    const int width = roundToInt(rate * 0.002);
+    const float first = bright.getMagnitude(1, start, width);
+    return bright.getMagnitude(1, 0, start) < 1.e-6f && first > 0.02f
+            && dark.getMagnitude(1, start, width) < first * 0.5f
+            && bright.getMagnitude(0, roundToInt(rate * 0.05), roundToInt(rate * 0.08)) > 1.e-4f
+            && bright.getMagnitude(tail, 4096) < 1.e-5f && dark.getMagnitude(tail, 4096) < 1.e-5f;
+}
+
 static bool checkGesture(Effects::Processor& effect, Component& editor) {
     auto* graph = editor.getComponentAt(320, 150);
     if (!graph || graph->getX() != editor.getWidth() - graph->getRight()) {
@@ -105,12 +134,12 @@ static bool checkGesture(Effects::Processor& effect, Component& editor) {
         return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(buttons),
                 1, 0, 0, 0, 0, graph, graph, Time(100), start, Time(0), 1, point != start);
     };
-    const auto end = start.translated(60, -30);
+    const auto end = start.translated(60, 30);
     graph->mouseDown(gesture(start, ModifierKeys::leftButtonModifier));
     graph->mouseDrag(gesture(end, ModifierKeys::leftButtonModifier));
     graph->mouseUp(gesture(end, 0));
     return std::abs(rate->getValue() - before - 0.2f) < 0.01f
-            && std::abs(depth->getValue() - initial - 0.2f) < 0.01f;
+            && std::abs(depth->getValue() - initial + 0.2f) < 0.01f;
 }
 
 int main(int argc, char** argv) {
@@ -118,7 +147,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<AudioProcessor> owner(createPluginFilter());
     auto& effect = static_cast<Effects::Processor&>(*owner);
     for (double rate : { 44100., 48000., 96000. }) {
-        if (!checkWidth(effect, rate)) {
+        if (!checkFeedback(effect, rate)) {
+            return 6;
+        }
+        if (!checkWidth(effect, rate, 0) || !checkWidth(effect, rate, 1)) {
             return 1;
         }
     }
@@ -131,7 +163,7 @@ int main(int argc, char** argv) {
     if (open < 0.05f || protectedPeak < 0 || protectedPeak > open * 0.1f) {
         return 2;
     }
-    effect.setCurrentProgram(0);
+    effect.setCurrentProgram(7); // Dense Ensemble
     std::unique_ptr<AudioProcessorEditor> editor(effect.createEditor());
     editor->setVisible(true);
     if (argc > 1) {

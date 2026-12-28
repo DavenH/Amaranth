@@ -46,7 +46,15 @@ and any imported impulse. Preset files are specific to each plugin.
 The graph previews six seconds of delay movement from the start of the
 effect. L1 and L2 read the left input, R1 and R2 the right. Drag horizontally
 for Rate and vertically for Drift. Steeper slopes give larger pitch changes.
-The four centre delays stay between 9.5 and 24.5 ms. There is no feedback.
+The four centre delays stay between 9.5 and 24.5 ms. Each voice reads from
+continuous history. Shortening the delay raises its pitch until the motion
+reverses. Lengthening the delay lowers its pitch and restores that history.
+
+Feedback sends each voice through both moving delays on the opposite
+channel. Loop high cut softens the highs each time around. Start with Slow
+Ensemble and switch to Dense Ensemble to hear 58% feedback at the same
+settings. Velvet Swell goes further with 73% feedback and a 3.4 kHz loop
+filter. At high settings listen for ringing on sustained notes.
 
 Wet level adds to the original signal, so leave headroom. Low cut keeps
 bass out of the extra voices. Attack protect turns down the send at the

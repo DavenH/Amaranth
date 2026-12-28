@@ -41,13 +41,15 @@ private:
 
 class Chorus final : public Processor {
 public:
-    Chorus() : Processor(3, {
+    Chorus() : Processor(4, {
         { "rate", "Rate", " Hz", 0.05f, 1.6f, 0.37f, 0.01f, 0.65f },
         { "depth", "Drift", " ms", 0, 4, 1.6f, 0.01f },
         { "level", "Wet level", "%", 0, 100, 32, 1 },
         { "cutoff", "Low cut", " Hz", 30, 1200, 180, 1, 0.5f },
         { "protect", "Attack protect", "%", 0, 100, 75, 1 },
-        { "body", "Mono body", "%", 0, 100, 30, 1 }
+        { "body", "Mono body", "%", 0, 100, 30, 1 },
+        { "feedback", "Feedback", "%", 0, 75, 0, 1 },
+        { "damping", "Loop high cut", " Hz", 1000, 16000, 6000, 1, 0.5f }
     }) {
         program("Default", {});
         program("Subtle Double", { {"rate", 0.23f}, {"depth", 1.1f}, {"level", 23}, {"body", 48} });
@@ -56,11 +58,16 @@ public:
         program("Plucked Strings", { {"rate", 0.55f}, {"protect", 98}, {"depth", 1.1f}, {"level", 39} });
         program("Slow Ensemble", { {"rate", 0.19f}, {"depth", 3.8f}, {"protect", 25}, {"body", 62}, {"level", 42} });
         program("Rotating Keys", { {"rate", 1.18f}, {"depth", 1.3f}, {"level", 48}, {"body", 52} });
+        program("Dense Ensemble", { {"rate", 0.19f}, {"depth", 3.8f}, {"protect", 25}, {"body", 62},
+                {"level", 42}, {"feedback", 58} });
+        program("Velvet Swell", { {"rate", 0.31f}, {"depth", 2.8f}, {"protect", 80}, {"body", 65},
+                {"level", 57}, {"feedback", 73}, {"damping", 3400} });
         program("Neutral", { {"level", 0} });
     }
 
+    int editorWidth() const override { return 800; }
     int plotHeight() const override { return 230; }
-    double getTailLengthSeconds() const override { return 0.1; }
+    double getTailLengthSeconds() const override { return 1.3; }
 
     void prepareToPlay(double rate, int frames) override {
         engine.prepare(rate, frames);
@@ -72,7 +79,7 @@ public:
 
     void process(AudioBuffer<float>& audio) override {
         engine.process(audio, { value(0), value(1), value(2) * 0.01f, value(3),
-                value(4) * 0.01f, value(5) * 0.01f });
+                value(4) * 0.01f, value(5) * 0.01f, value(6) * 0.01f, value(7) });
     }
 
     std::unique_ptr<Component> createOverlay(Component&) override {

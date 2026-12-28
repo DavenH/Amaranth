@@ -10,7 +10,8 @@ Use three phase-compensated Linkwitz-Riley bands followed by linked sample
 peak limiting. Keep product parameters and plots outside graph and host code.
 
 Use Cycle 2 property controls and Burnt Alum for response data. Use 680 px
-width for the standard editor and 1020 px for Reverb and Distortion.
+for the standard editor, 800 px for Chorus, 820 px for Delay and 1020 px
+for Reverb and Distortion.
 Keep 18 px margins, a dominant response view, aligned 46 px rows and editable values.
 Use a 300 px relative drag, Shift for fine movement, arrows and numeric entry
 for values finer than one pixel. Restore state through host parameters.
@@ -328,7 +329,7 @@ Preserve the direct stereo input. Compare a side-only return with a smaller
 mid-channel return that also survives mono summing. Cycle's disabled Chorus
 uses an integer feedback delay. CycleDelay schedules discrete echoes. Neither
 supports a continuously moving fractional tap. Use JUCE Lagrange delay reads
-with four independent smooth trajectories and no feedback. Protect attacks
+with four independent smooth trajectories. Protect attacks
 before the delay and high-pass only the wet signal. Allocate in prepare.
 
 Use the shared insert shell, presets, meter and faders. Let the graph show
@@ -337,3 +338,21 @@ and vertical drift gestures. Check mono cancellation, stereo motion,
 transient suppression, reset and block boundaries, then listen in Strata.
 Keep spectral resynthesis out of this prototype. StreamingStft exposes power
 for analysis and discards the phase needed for overlap-add synthesis.
+
+### Optional feedback
+
+Keep the first pass and existing presets unchanged at zero feedback.
+Give each tap independent history. Mix pairs of delayed voices across
+channels with orthogonal transforms, damp the highs on every pass and
+limit the return gain to 75%. Inject the dry signal only through the
+existing attack protection and low cut. Apply Wet level and Mono body
+after the loop so neither control changes its decay. Check decay at the
+maximum setting, repeatable reset, arbitrary host blocks and the mono
+sum. Compare identical inputs and modulation settings in Strata.
+
+At 75% feedback the 28.5 ms maximum delay takes about 40 passes to
+attenuate by 100 dB at a constant read rate. Allow 1.3 s of host tail.
+The impulse check covers 44.1, 48 and 96 kHz. On the 48 kHz Strata
+pluck and sustain comparison, the four 0% renders matched their earlier
+WAVs byte for byte. Pure Width at maximum feedback folded to within
+8 × 10⁻⁹ of the dry input before audition level matching.

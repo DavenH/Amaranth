@@ -113,6 +113,9 @@ def render_chain(session, directory):
     params = call("listParameters", slotId="Equalizer")
     index = next(p["index"] for p in params if p["name"] == "Gain 2")
     call("setParameter", slotId="Equalizer", index=index, value=2 / 3)
+    chorus = call("listPrograms", slotId="Chorus").index("Dense Ensemble")
+    call("selectProgram", slotId="Chorus", index=chorus)
+    expected_chorus = values("Chorus")
     call("selectProgram", slotId="Distortion", index=5)
     call("setParameter", slotId="Distortion", index=0, value=0.4)
     expected = values("Distortion")
@@ -122,6 +125,7 @@ def render_chain(session, directory):
     wait()
     assert abs(call("listParameters", slotId="Equalizer")[index]["value"] - 2 / 3) < 0.001
     assert all(abs(a - b) < 0.001 for a, b in zip(expected, values("Distortion")))
+    assert values("Chorus") == expected_chorus
     assert call("inspectPlugin", slotId="Distortion")["latency"] == 65
 
     def render(rate, block, label):
