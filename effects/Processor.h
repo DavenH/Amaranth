@@ -6,6 +6,8 @@ namespace Effects {
 
 using namespace juce;
 
+constexpr int sliderDragPixels = 150;
+
 struct Control {
     String id;
     String name;
@@ -18,6 +20,7 @@ struct Control {
     bool plotOnly {};
     StringArray choices;
     int span = 1;
+    bool rotary {};
 };
 
 struct Plot {

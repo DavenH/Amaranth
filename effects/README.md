@@ -1,9 +1,9 @@
 # Amaranth Effects
 
-Six stereo VST3 inserts share a compact editor. Drag a track
-horizontally or hold Shift before dragging for ten times finer adjustment.
+Six stereo VST3 inserts share a compact editor. Drag knobs vertically and
+sliders horizontally. Hold Shift before dragging for ten times finer adjustment.
 Arrow keys step a focused control. Return edits its number. Double-click a
-track to restore the default.
+knob or slider to restore the default.
 
 - **Equalizer** has two shelves and three bells. Positive Q selects the
   parametric response in EqualizerCore. The frequency and Q controls refer
@@ -60,7 +60,9 @@ the first pair on each side adds about ±6 cents, the second ±12, the
 third ±18 and the fourth ±24. Each pair glides through a reversal before
 it runs out of delay. Rate and Drift still contribute their own pitch
 movement. A zero step restores the original motion. Slow Ensemble and
-Dense Ensemble use 6 ct. Velvet Swell uses 8 ct.
+Dense Ensemble use 6 ct. Velvet Swell uses 8 ct. To soften the beating
+on sustained notes, try 2–3 ct with 20% feedback. Rate controls the base
+drift. The extra detuned pairs reverse independently of Rate.
 
 Feedback sends each voice through two moving delays on the opposite
 channel. Loop high cut softens the highs each time around. Start with Slow

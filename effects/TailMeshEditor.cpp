@@ -22,7 +22,7 @@ public:
         editor.addChildComponent(label);
         sharpness.setName("Sharpness");
         sharpness.setIndicatorHeight(12);
-        sharpness.setRelativeDragDistance(300);
+        sharpness.setRelativeDragDistance(sliderDragPixels);
         sharpness.setDoubleClickReturnValue(true, TailMesh::defaultSharpness);
         stylePropertyLabel(label, "Sharpness");
         label.setBounds(264, 10, 102, 24);

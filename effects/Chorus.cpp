@@ -5,6 +5,11 @@ namespace Effects {
 
 namespace {
 
+Control knob(Control control) {
+    control.rotary = true;
+    return control;
+}
+
 class MotionEditor final : public Component {
 public:
     explicit MotionEditor(AudioProcessorValueTreeState& state) :
@@ -42,15 +47,15 @@ private:
 class Chorus final : public Processor {
 public:
     Chorus() : Processor(3, {
-        { "rate", "Rate", " Hz", 0.05f, 1.6f, 0.37f, 0.01f, 0.65f },
-        { "depth", "Drift", " ms", 0, 4, 1.6f, 0.01f },
-        { "detune", "Detune step", " ct", 0, 8, 0, 0.1f },
-        { "cutoff", "Low cut", " Hz", 30, 1200, 180, 1, 0.5f },
+        knob({ "rate", "Rate", " Hz", 0.05f, 1.6f, 0.37f, 0.01f, 0.65f }),
+        knob({ "depth", "Drift", " ms", 0, 4, 1.6f, 0.01f }),
+        knob({ "detune", "Detune step", " ct", 0, 8, 0, 0.1f }),
+        knob({ "cutoff", "Low cut", " Hz", 30, 1200, 180, 1, 0.5f }),
         { "protect", "Attack protect", "%", 0, 100, 75, 1 },
         { "body", "Mono body", "%", 0, 100, 30, 1 },
         { "level", "Wet level", "%", 0, 100, 32, 1 },
-        { "feedback", "Feedback", "%", 0, 75, 0, 1 },
-        { "damping", "Loop high cut", " Hz", 1000, 16000, 6000, 1, 0.5f },
+        knob({ "feedback", "Feedback", "%", 0, 75, 0, 1 }),
+        knob({ "damping", "Loop high cut", " Hz", 1000, 16000, 6000, 1, 0.5f }),
         { "voices", "Voices per side", "", 0, 3, 1, 1, 1, true, { "2", "4", "6", "8" } }
     }) {
         program("Default", {});

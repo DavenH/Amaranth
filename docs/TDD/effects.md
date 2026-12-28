@@ -13,7 +13,7 @@ Use Cycle 2 property controls and Burnt Alum for response data. Use 680 px
 for the standard editor, 800 px for Chorus, 820 px for Delay and 1020 px
 for Reverb and Distortion.
 Keep 18 px margins, a dominant response view, aligned 46 px rows and editable values.
-Use a 300 px relative drag, Shift for fine movement, arrows and numeric entry
+Use a 150 px relative slider drag, Shift for fine movement, arrows and numeric entry
 for values finer than one pixel. Restore state through host parameters.
 
 Verify the actual bundles in Strata with stereo stimulus, editor creation,
@@ -165,7 +165,7 @@ Implemented. Share the VST program and preset browser code across the six
 effects. Give each bank an initial setting and six to eight distinct sounds.
 Recall complete APVTS values plus editable models, including imported samples.
 Use a compact previous/name/next and A/B group in the existing 44 px header.
-Keep the 46 px rows, 300 px slider drag and 10x precision modifier. Check for
+Keep the 46 px rows, 150 px slider drag and 10x precision modifier. Check for
 header collisions in all views and test host program selection in Strata.
 
 Use Cycle's PointListWaveformRasterizer, WaveshaperTransfer and IrModel in
@@ -200,8 +200,8 @@ working copy, leaving all embedded samples available for later extension.
 Keep the 1020 px window and split the plots equally. Use two 46 px rows
 below, with pre-gain above offset and balance under the waveshaper, length
 and high-pass under the impulse and wet mix above output on the far right.
-Keep the shared 300 px drag and 10x fine adjustment. Length has seven
-intervals, around 43 px each, and supports sample entry and arrows.
+Keep the shared 150 px drag and 10x fine adjustment. Length has seven
+intervals, around 21 px each, and supports sample entry and arrows.
 
 Use 30 × 28 toolbar targets around a 22 px canvas with 4 px horizontal and
 3 px vertical margins. Use the 48-unit Cycle 2 symbols for the S curve and
@@ -414,3 +414,13 @@ The zero-step Strata renders matched the earlier files byte for byte.
 At 44.1, 48 and 96 kHz, the processor produced identical samples for
 fixed 64-frame blocks and a repeating sequence of 1, 31, 511, 7, 2049,
 8192, 17, 32 and 65 frames with maximum modulation and feedback.
+
+### Chorus controls
+
+Reuse Strata's clip gain dial in the shared properties library. Keep its
+arc, pointer, reset tick, focus and hover states. Strata provides its own
+palette and unity marker. Pilot knobs in Chorus with six controls for
+modulation, filtering and feedback. Retain faders for the three blend
+controls. Keep the property row's numeric entry, reset and host gestures.
+Use 120 px per full vertical turn and 150 px per horizontal slider range
+in the effects, with Shift giving 10× finer motion.

@@ -257,6 +257,32 @@ static bool checkLiveSwitch(Effects::Processor& effect) {
     return true;
 }
 
+static void drag(Component& target, Point<float> delta, int modifiers = 0) {
+    const auto start = target.getLocalBounds().toFloat().getCentre();
+    const auto end = start + delta;
+    auto gesture = [&](Point<float> point, int buttons) {
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(buttons | modifiers),
+                1, 0, 0, 0, 0, &target, &target, Time(100), start, Time(0), 1, point != start);
+    };
+    target.mouseDown(gesture(start, ModifierKeys::leftButtonModifier));
+    target.mouseDrag(gesture(end, ModifierKeys::leftButtonModifier));
+    target.mouseUp(gesture(end, 0));
+}
+
+static bool checkDial(Effects::Processor& effect, Component& editor) {
+    auto* dial = dynamic_cast<Slider*>(editor.getComponentAt(297, 313));
+    if (!dial || dial->getName() != "Detune step" || dial->getSliderStyle() != Slider::RotaryVerticalDrag) {
+        return false;
+    }
+    auto* detune = effect.state.getParameter("detune");
+    const float initial = detune->getValue();
+    drag(*dial, { 0, 30 });
+    const float ordinary = detune->getValue();
+    drag(*dial, { 0, 30 }, ModifierKeys::shiftModifier);
+    return std::abs(initial - ordinary - 0.25f) < 0.001f
+            && std::abs(ordinary - detune->getValue() - 0.025f) < 0.001f;
+}
+
 static bool checkGesture(Effects::Processor& effect, Component& editor) {
     auto* graph = editor.getComponentAt(320, 150);
     if (!graph || graph->getX() != editor.getWidth() - graph->getRight()) {
@@ -266,15 +292,7 @@ static bool checkGesture(Effects::Processor& effect, Component& editor) {
     auto* depth = effect.state.getParameter("depth");
     const float before = rate->getValue();
     const float initial = depth->getValue();
-    const Point<float> start(160, 100);
-    auto gesture = [&](Point<float> point, int buttons) {
-        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(buttons),
-                1, 0, 0, 0, 0, graph, graph, Time(100), start, Time(0), 1, point != start);
-    };
-    const auto end = start.translated(60, 30);
-    graph->mouseDown(gesture(start, ModifierKeys::leftButtonModifier));
-    graph->mouseDrag(gesture(end, ModifierKeys::leftButtonModifier));
-    graph->mouseUp(gesture(end, 0));
+    drag(*graph, { 60, 30 });
     return std::abs(rate->getValue() - before - 0.2f) < 0.01f
             && std::abs(depth->getValue() - initial + 0.2f) < 0.01f;
 }
@@ -308,6 +326,7 @@ int main(int argc, char** argv) {
     }
     effect.setCurrentProgram(7); // Dense Ensemble
     std::unique_ptr<AudioProcessorEditor> editor(effect.createEditor());
+    editor->addToDesktop(0);
     editor->setVisible(true);
     if (argc > 1) {
         FileOutputStream stream { File(argv[1]) };
@@ -317,6 +336,9 @@ int main(int argc, char** argv) {
         if (!PNGImageFormat().writeImageToStream(image, stream)) {
             return 3;
         }
+    }
+    if (!checkDial(effect, *editor)) {
+        return 11;
     }
     if (!checkGesture(effect, *editor)) {
         return 4;

@@ -15,6 +15,7 @@ namespace Chrome = Amaranth::CanvasChromePalette;
 static const Colour copper(0xffff945e);
 
 static constexpr int rowStride = 46;
+static constexpr int dialHeight = 50;
 
 Rectangle<float> Plot::axes(Rectangle<float> bounds, float sideInset) {
     return bounds.reduced(sideInset, 0).withTrimmedTop(8).withTrimmedBottom(16);
@@ -130,7 +131,10 @@ public:
         ,   span(c.span)
         ,   attachment(state, c.id, slider) {
         slider.setName(c.name);
-        slider.setRelativeDragDistance(300);
+        if (c.rotary) {
+            slider.setSliderStyle(Slider::RotaryVerticalDrag);
+        }
+        slider.setRelativeDragDistance(c.rotary ? 120 : sliderDragPixels);
         slider.setKeyboardShortcutHandler([this](const KeyPress& key) {
             if (key != KeyPress::returnKey) {
                 return false;
@@ -378,12 +382,14 @@ public:
                 }
                 continue;
             }
-            auto* fader = faders.add(new Fader(*this, c, effect.state));
-            cells += fader->span;
+            auto* fader = (c.rotary ? knobs : faders).add(new Fader(*this, c, effect.state));
+            if (!c.rotary) {
+                cells += fader->span;
+            }
             fader->slider.onValueChange = [this] { repaint(); };
         }
         const int rows = (cells + effect.columns - 1) / effect.columns;
-        setSize(effect.editorWidth(), controlsTop() + rows * rowStride + 4);
+        setSize(effect.editorWidth(), faderTop() + rows * rowStride + 4);
         startTimerHz(24);
     }
 
@@ -396,11 +402,16 @@ public:
         if (overlay) {
             overlay->setBounds(graph());
         }
+        for (int i = 0; i < knobs.size(); ++i) {
+            const int x = graph().getWidth() * i / knobs.size();
+            const int right = graph().getWidth() * (i + 1) / knobs.size();
+            knobs[i]->setBounds({ graph().getX() + x, controlsTop(), right - x, dialHeight });
+        }
         const int stride = (graph().getWidth() + 16) / effect.columns;
         int cell = 0;
         for (auto* fader : faders) {
             fader->setBounds({ graph().getX() + stride * (cell % effect.columns),
-                    controlsTop() + rowStride * (cell / effect.columns), stride * fader->span - 16, rowStride });
+                    faderTop() + rowStride * (cell / effect.columns), stride * fader->span - 16, rowStride });
             cell += fader->span;
         }
     }
@@ -441,6 +452,8 @@ private:
         return { inset, CanvasChromeMetrics::fullEditorHeaderHeight, getWidth() - 2 * inset, effect.plotHeight() };
     }
 
+    int faderTop() const { return controlsTop() + (knobs.isEmpty() ? 0 : dialHeight + 12); }
+
     int controlsTop() const { return graph().getBottom() + 14; }
 
     void timerCallback() override {
@@ -472,6 +485,7 @@ private:
     std::unique_ptr<Component> overlay;
     PresetBar presets;
     std::unique_ptr<HeaderChoice> headerChoice;
+    OwnedArray<Fader> knobs;
     OwnedArray<Fader> faders;
     int revision {};
     float level = -60;
