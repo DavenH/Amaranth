@@ -732,3 +732,57 @@ bit for bit. Nine alternating Release graph pairs per preset (eight voices,
 and Padder from 223 to 219 µs. Other medians changed by at most 1.1%.
 The independent Acid Stab processes still differed by up to 2.86e-6
 as recorded in the [replay notes](audio-bugs.md).
+
+## Sharing spectral transform storage across voices
+
+Cycle 1 shares a transform bank between serial filter voices. In Cycle 2
+GraphAudioExecutor already serializes work through its own block arena.
+Give it a single bank with stable lifetime across executor moves. Grow it
+only during preparation, retaining transforms needed by earlier regions.
+Destroy it after the voices on execution reset. Remove renderer-owned banks.
+Keep per-renderer frame limits, held slots, capture, phase and random state.
+Independent executors must remain safe to run concurrently. Validate with
+mixed frame sizes, interleaved held frames, independent concurrent renders,
+whole-graph setup time, memory, callback tails and PCM comparisons.
+
+GraphAudioExecutor.cpp grew from 1,327 to 1,332 lines. The extra lines
+manage lifetime alongside the existing arena and voice map. The prepared
+region factory still selects the strategy. SpectralFrameTransformStage
+owns size selection and transform allocation. A chained-only executor can
+own an empty stage. No transform is allocated on a note or frame boundary.
+Parallel voice execution would require separate scratch for each worker.
+
+### Release measurements against 576fde74
+
+On Apple Silicon with Accelerate, alternate 15 fresh launches of each
+build at 48 kHz. Time initial graph preparation after compilation and
+record process peak RSS immediately afterwards. After 16 idle blocks,
+play 81 eight-note chords at velocity 0.8, with four callbacks each and a
+hard reset outside timing. Alternate roots 37 and 38 in pairs for 41 starts,
+then step by fifths through 12 roots. Measure the first callback per start.
+The setup, memory and cold first chord columns are medians. The remaining
+columns cover all 1,215 starts in each build.
+
+| Preset / frames | Setup ms | Peak MiB | First µs | p99 µs | Max µs | Misses |
+| --- | --- | --- | --- | --- | --- | --- |
+| Saxophone 3 / 16 | 17.71 → 4.82 | 73.9 → 56.4 | 539 → 476 | 520 → 504 | 783 → 826 | 144 → 91 |
+| Saxophone 3 / 64 | 18.78 → 5.71 | 75.7 → 58.1 | 593 → 523 | 570 → 526 | 787 → 773 | 0 → 0 |
+| Saxophone 3 / 256 | 22.22 → 9.45 | 82.5 → 64.8 | 885 → 914 | 874 → 1,039 | 1,227 → 5,110 | 0 → 0 |
+| Acoustic 2 / 16 | 18.00 → 5.08 | 70.6 → 53.0 | 370 → 350 | 428 → 347 | 747 → 563 | 30 → 13 |
+| Bright Lead / 16 | 19.93 → 6.52 | 91.0 → 73.3 | 381 → 406 | 431 → 474 | 794 → 824 | 52 → 66 |
+
+Peak RSS includes backend storage and the rest of the process. All 15 cold
+Saxophone 3 chords still missed the 333 µs deadline at 16 samples. At 32
+samples after a graph replacement, misses rose from 1 to 4 with a 2,602 µs
+maximum. A separate 31-pair check gave 5 → 0 misses after replacement and
+16 → 16 for Bright Lead at 16. Saxophone 3 at 64 and 256 had no misses in
+2,511 starts each, with maxima of 877 → 693 and 1,706 → 1,297 µs.
+These offline wall times do not establish a live polyphony limit.
+
+Five CycleBench graph repetitions per preset at 256 samples passed the
+default audio tolerance on Saxophone 3, Acoustic 2, Bright Lead, Padder,
+Baroque Flute and African Horn. Work counts matched and callback diagnostics
+reported zero allocations, frees, locks or waits. In nine separate timing
+pairs, median block time changed by −8.5% to +4.6% across presets. The
+reliable gains are in preparation and memory. The repeated hard-reset
+workload exposed [small PCM differences](audio-bugs.md#cycle-2-repeated-chord-replay).

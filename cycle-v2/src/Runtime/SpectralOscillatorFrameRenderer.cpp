@@ -301,6 +301,7 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
         bool refreshTimeSources) {
     Transform* transform = transformStage.transformFor(frameSize);
     if (transform == nullptr
+            || frameSize > maximumFrameSize
             || left.size() != frameSize
             || right.size() != frameSize
             || outputSlot < 0) {

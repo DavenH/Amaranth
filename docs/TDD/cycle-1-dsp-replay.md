@@ -112,14 +112,13 @@ Measured the Release SpectralFrameTransformStage in isolation with the same
 Accelerate backend. At 48 kHz with zero detune the lowest supported pitch
 requires a 16,384-sample maximum. Across 15 batches the median preparation
 time was 1.62 ms for one bank and 13.19 ms for eight. Each bank reserves
-393,416 bytes in float buffers before vDSP setup storage. Sharing one could
-save 2.63 MiB per eight-voice region. The full graph saving is unmeasured.
+393,416 bytes in float buffers before vDSP setup storage. Sharing one saves
+2.63 MiB of these buffers per eight-voice region.
 
 RealtimeGraphRenderer mixes voices sequentially. The executor also creates
-offline and traversal renderers. A future change should scope scratch to a
-serial execution owner, preserve per-voice held spectra and isolate concurrent
-graphs. Measure whole-graph preparation and independent simultaneous renders
-before adopting it. No Cycle 2 runtime change in this slice.
+offline and traversal renderers. The [Cycle 2 follow-up](cycle-v2-oscillator-region-performance.md#sharing-spectral-transform-storage-across-voices)
+scopes scratch to the executor, preserves per-voice held spectra and measures
+whole-graph preparation and peak process memory.
 
 For equal buffers the existing identicalSpectrum check took 95 ns per
 512-bin magnitude/phase pair and 339 ns at 2,048 bins (15 batches of

@@ -424,7 +424,8 @@ std::array<std::vector<float>, 2> renderPreparedPresetFrames(
             });
     REQUIRE(region != compiled.plan.oscillatorRegions.end());
 
-    SpectralOscillatorFrameRenderer renderer;
+    SpectralFrameTransformStage rendererTransforms;
+    SpectralOscillatorFrameRenderer renderer(rendererTransforms);
     REQUIRE(renderer.prepare(compiled.plan, *region, 4096));
     std::vector<SignalPayload> signals(compiled.plan.buffers.size());
     for (auto& signal : signals) {
@@ -682,7 +683,8 @@ TEST_CASE("Spectral oscillator recipes preserve a fixed Trimesh frame through FF
     const auto& region = compiled.plan.oscillatorRegions.front();
     REQUIRE(region.strategy == OscillatorExecutionStrategy::SharedSpectralFrame);
 
-    SpectralOscillatorFrameRenderer renderer;
+    SpectralFrameTransformStage rendererTransforms;
+    SpectralOscillatorFrameRenderer renderer(rendererTransforms);
     REQUIRE(renderer.prepare(compiled.plan, region, 16384));
     constexpr int frameSize = 256;
     std::array<float, frameSize> left {};
@@ -781,7 +783,8 @@ TEST_CASE("Stengah phase layer pans survive spectral materialization",
         REQUIRE(compiled.succeeded());
         REQUIRE(compiled.plan.oscillatorRegions.size() == 1);
 
-        SpectralOscillatorFrameRenderer renderer;
+        SpectralFrameTransformStage rendererTransforms;
+        SpectralOscillatorFrameRenderer renderer(rendererTransforms);
         REQUIRE(renderer.prepare(
                 compiled.plan,
                 compiled.plan.oscillatorRegions.front(),
@@ -869,8 +872,10 @@ TEST_CASE("Spectral oscillator runtime reconstructs one shared frame across Unis
     unison.phaseCycles[2] = 0.3f;
     const auto layout = CycleDsp::UnisonCore::makeIndividualLayout(unison);
 
-    SpectralOscillatorFrameRenderer wholeRenderer;
-    SpectralOscillatorFrameRenderer splitRenderer;
+    SpectralFrameTransformStage wholeRendererTransforms;
+    SpectralOscillatorFrameRenderer wholeRenderer(wholeRendererTransforms);
+    SpectralFrameTransformStage splitRendererTransforms;
+    SpectralOscillatorFrameRenderer splitRenderer(splitRendererTransforms);
     REQUIRE(wholeRenderer.prepare(compiled.plan, region, 16384));
     REQUIRE(splitRenderer.prepare(compiled.plan, region, 16384));
     SpectralOscillatorRegionRuntime wholeRuntime;
@@ -1151,7 +1156,8 @@ TEST_CASE("Fixed-time Unison follows pitch changes between spectral frames",
     std::fill(envelope + 27, envelope + 85, 0.6f);
 
     auto render = [&](int blockSize) {
-        SpectralOscillatorFrameRenderer renderer;
+        SpectralFrameTransformStage rendererTransforms;
+        SpectralOscillatorFrameRenderer renderer(rendererTransforms);
         REQUIRE(renderer.prepare(plan, plan.oscillatorRegions.front(), 16384));
         REQUIRE_FALSE(renderer.hasPitchEnvelope());
         SpectralOscillatorRegionRuntime runtime;
@@ -1205,8 +1211,10 @@ TEST_CASE("Fixed-time Unison retains the stereo sum of a static filtered frame",
     configuration.panSpread = 1.f;
     configuration.phaseSpread = 1.f;
     const auto layout = CycleDsp::UnisonCore::makeGroupLayout(configuration);
-    SpectralOscillatorFrameRenderer legacyRenderer;
-    SpectralOscillatorFrameRenderer fixedRenderer;
+    SpectralFrameTransformStage legacyRendererTransforms;
+    SpectralOscillatorFrameRenderer legacyRenderer(legacyRendererTransforms);
+    SpectralFrameTransformStage fixedRendererTransforms;
+    SpectralOscillatorFrameRenderer fixedRenderer(fixedRendererTransforms);
     const auto& region = compiled.plan.oscillatorRegions.front();
     REQUIRE(legacyRenderer.prepare(compiled.plan, region, 16384));
     REQUIRE(fixedRenderer.prepare(compiled.plan, region, 16384));

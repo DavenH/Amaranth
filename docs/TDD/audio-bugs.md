@@ -1564,3 +1564,19 @@ reference variant and failed the comparison. Across 25 pairs both binaries
 produced both variants and every candidate matched a complete reference.
 The source of variation is unresolved. Retain the within-build differences
 and use independent launches when testing for new output differences.
+
+### Cycle 2 repeated chord replay
+
+Across 32 launches per build of the [eight-note stress workload](cycle-v2-oscillator-region-performance.md#release-measurements-against-576fde74),
+peak absolute differences against 576fde74 reached 1.55e-6 on Saxophone 3
+at 256 frames and 1.34e-6 on Bright Lead at 16, above the ordinary graph
+check's 1e-6 tolerance. Both peaks also occurred between repeated launches
+of the shared FFT build. The corresponding baseline spreads were 5.96e-7
+and 4.77e-7. Some complete captures had no identical baseline counterpart.
+Setting VECLIB_MAXIMUM_THREADS=1 or MallocNanoZone=0 did not eliminate it.
+
+A diagnostic binary prepared both private and common banks in the same
+order and varied only which bank handled transforms. For Saxophone 3
+(16/64/256), Bright Lead and Acoustic 2 (16), every shared render matched
+a complete private render byte for byte across 20 pairs per case. This
+points to allocation layout as a factor. The exact cause remains open.
