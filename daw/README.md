@@ -250,6 +250,8 @@ Drag the gain knob vertically, hold Shift for fine control or double-click
 to reset to 0 dB. Click the instrument name to open its editor. The two
 connected dots beside the signal button open the automation menu.
 
+<img src="images/track-headers.png" width="408" alt="Compact track headers with gain knobs, named effects and MIDI controller lanes in Fold">
+
 Click **+ FX** to add an effect. Click its name to open the editor or its
 power icon to bypass or enable it. Right-click for the editor and removal
 options. Drag an effect within its row to move it. Empty destinations appear
