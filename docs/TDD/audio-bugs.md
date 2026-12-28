@@ -23,6 +23,13 @@ look for presets now under `content/presets/old`. Icycle reports frontier
 fail their nonzero output checks in `TestGraphAudioExecutor.cpp:382` and
 `TestChainedOscillatorRegionRuntime.cpp:901`.
 
+Update 2026-12-25. Frozen fixtures restore Blinding, Organ 2 and Icycle
+without changing render code or expectations. The two synthetic nonzero
+checks still fail. In the broader oscillator run, `Voice Context scratch
+matches direct attachments across spectral branches` also logged two
+`jassert(rendered)` failures at `GraphAudioExecutor.cpp:1231` despite passing
+its comparisons. This case constructs its own graph.
+
 ### Prepared IR FFT locks
 
 The Acoustic 2 fixture at 48 kHz reached pthread_mutex_lock eight times in
@@ -366,6 +373,10 @@ In `TestTrimeshPhaseVelocity.cpp`, the Bright Lead 6 C traversal produced
 line 311 could not load `phase-velocity-test.cyclegraph`, removed in
 `9368dacf`. Check the traversal timing and replace the missing test fixture
 separately from audio rendering optimizations.
+
+Update 2026-12-25. Restoring the deleted graph as a test fixture fixes the
+inverse FFT case. The same Bright Lead discrepancy persists with the graph
+from the phase velocity implementation at `91615f4c`.
 
 ## Open: broad Cycle V2 spectral test filter has unrelated fixture failures
 
@@ -1521,3 +1532,14 @@ The supplied terminal trace finished loading BrightLead6c and continued
 logging modulation. It contained no assertion. Live changes to BrightLead6c
 and BrightLead7 kept the transport and master signal active in both sections
 of the revised project. The reported full dropout remains unconfirmed.
+
+## Strata effect chain verification on macOS
+
+- The existing Cycle visual NaN assertion also occurred in a debug Strata run
+  of `python3 scripts/check_effects.py --chain`. VisualDsp.cpp:75 reported
+  `calcSpectrogram input postEnvCols`, column 33, row 178, key 60. Both WAV
+  renders had zero non-finite samples.
+- Resolved during EQ extraction. Second-order Butterworth shelves passed
+  negative radii to std::polar on Apple libc++, causing Layout.h:102 and
+  Biquad.cpp:169 assertions and non-finite output in the flat EQ probe.
+  Negate the complex result instead. Covered by the flat impulse test.

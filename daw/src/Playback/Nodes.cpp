@@ -1,18 +1,43 @@
 #include "Playback/Nodes.h"
-#include "Midi/PatternPlaybackSchedule.h"
+#include "Algo/StreamingStft.h"
 
 namespace Daw {
 
 using namespace juce;
 using namespace Amaranth;
 
-Level::Level() :
+void ChannelRevision::advance() {
+    ++value;
+    if (downstream) {
+        ++*downstream;
+    }
+}
+
+void ChannelRevision::audioProcessorParameterChangeGestureEnd(AudioProcessor*, int) {
+    advance();
+}
+
+void ChannelRevision::audioProcessorChanged(AudioProcessor*, const ChangeDetails& details) {
+    if (details.latencyChanged && latencyChanged) {
+        *latencyChanged = true;
+    }
+    if (details.programChanged || details.nonParameterStateChanged) {
+        advance();
+    }
+}
+
+Level::Level(const Timeline* timeline) :
         InternalNode(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true)
-                .withOutput("Output", AudioChannelSet::stereo(), true)) {}
+                .withOutput("Output", AudioChannelSet::stereo(), true))
+    ,   clock(timeline) {}
 
 void Level::set(Tree track, bool silenced) {
+    const bool wasMuted = muted;
     muted = silenced || (bool) track["mute"];
     setMix(track["gain"], track["pan"]);
+    if (muted != wasMuted) {
+        revision.advance();
+    }
 }
 
 void Level::setMix(float gainDb, float pan) {
@@ -25,6 +50,9 @@ void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
     for (int ch = 0; ch < 2; ++ch) {
         buffer.applyGain(ch, 0, buffer.getNumSamples(), scale[ch].load());
         peak[ch] = buffer.getMagnitude(ch, 0, buffer.getNumSamples());
+    }
+    if (spectrum && clock && clock->playing) {
+        spectrum->push(buffer, clock->sample, clock->reset, revision.value.load(), clock->outputPass);
     }
 }
 
@@ -48,8 +76,25 @@ public:
     std::vector<PatternPlaybackEvent> events;
 };
 
-std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate) {
+bool SequenceNode::ClipEvents::matches(Tree clip, double bpm) const {
+    return tempo == bpm && offset == (double) clip["offset"] && length == (double) clip["lengthBeats"]
+            && notes.getArray() == clip["notes"].getArray() && controls.getArray() == clip["cc"].getArray();
+}
+
+static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
+    const auto sequence = phrase(clip, tempo);
+    auto pattern = PatternPlaybackSchedule::prepare(sequence);
     ControlEvents queue;
+    queue.events = std::move(pattern.notes);
+    for (auto& lane : pattern.controls) {
+        lane.scheduleUntil(sequence.durationSeconds, 0., queue);
+    }
+    return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, std::move(queue.events) };
+}
+
+std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate, ClipCache* cache) {
+    std::vector<PatternPlaybackEvent> events;
+    ClipCache next;
     std::vector<Tree> clips;
     for (auto clip : track) {
         if (clip.hasType("clip")) {
@@ -61,28 +106,36 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
         return (double) a["startBeat"] < (double) b["startBeat"];
     });
     for (auto clip : clips) {
-        const auto sequence = phrase(clip, tempo);
+        // Arrays are immutable. Moving a placement only shifts its local
+        // events, while trim, tempo or an edited pattern require expansion.
+        const String id = clip["id"];
+        auto cached = cache ? cache->extract(id) : ClipCache::node_type();
+        auto local = cached && cached.mapped().matches(clip, tempo)
+                ? std::move(cached.mapped()) : expandClip(clip, tempo);
         const auto start = (double) clip["startBeat"] * 60 / tempo;
-        auto pattern = PatternPlaybackSchedule::prepare(sequence);
-        for (auto event : pattern.notes) {
-            event.timeSeconds += start;
-            queue.events.push_back(event);
+        for (const auto& event : local.events) {
+            events.push_back({ event.timeSeconds + start, event.message });
         }
-        for (auto& lane : pattern.controls) {
-            lane.scheduleUntil(sequence.durationSeconds, start, queue);
+        if (cache) {
+            next.emplace(id, std::move(local));
         }
     }
-    std::stable_sort(queue.events.begin(), queue.events.end(), PatternPlaybackSchedule::precedes);
+    if (cache) {
+        cache->swap(next);
+    }
+    std::stable_sort(events.begin(), events.end(), PatternPlaybackSchedule::precedes);
     std::vector<Event> result;
+    result.reserve(events.size());
+    const int channel = track.getProperty("channel", 1);
     std::array<int, 128> held {};
-    for (const auto& event : queue.events) {
+    for (const auto& event : events) {
         const auto& m = event.message;
         if ((m.isNoteOn() && held[m.getNoteNumber()]++ > 0)
                 || (m.isNoteOff() && --held[m.getNoteNumber()] > 0)) {
             continue;
         }
         auto mapped = m;
-        mapped.setChannel(track.getProperty("channel", 1));
+        mapped.setChannel(channel);
         result.push_back({ std::llround(event.timeSeconds * rate), mapped });
     }
     return result;

@@ -1,5 +1,4 @@
 #include "UI/XYRecorder.h"
-#include "UI/Palette.h"
 
 namespace Daw {
 
@@ -10,8 +9,7 @@ XYRecorder::XYRecorder(Session& owner, Image wash) :
     ,   texture(wash) {
     setName("XY automation");
     setMouseClickGrabsKeyboardFocus(false);
-    arm.setColour(TextButton::textColourOffId, Palette::destructive);
-    arm.setColour(TextButton::buttonOnColourId, Palette::meterPlum);
+    setTheme(fold);
     arm.onClick = [this] { toggleArm(); };
     for (auto* button : std::initializer_list<TextButton*> { &arm, &axes[0].selector, &axes[1].selector }) {
         addAndMakeVisible(button);
@@ -21,13 +19,22 @@ XYRecorder::XYRecorder(Session& owner, Image wash) :
     for (int i = 0; i < 2; ++i) {
         auto& button = axes[i].selector;
         button.setName(i == 0 ? "X controller" : "Y controller");
-        button.setColour(TextButton::textColourOffId, i == 0 ? Palette::copper : Palette::focus);
         button.onClick = [this, i] { choose(i); };
     }
 }
 
 XYRecorder::~XYRecorder() {
     cancel();
+}
+
+void XYRecorder::setTheme(const Theme& theme) {
+    palette = theme;
+    arm.setColour(TextButton::textColourOffId, palette.destructive);
+    arm.setColour(TextButton::buttonOnColourId, palette.meterPlum);
+    axes[0].selector.setColour(TextButton::textColourOffId, palette.copper);
+    axes[1].selector.setColour(TextButton::textColourOffId, palette.focus);
+    curves = {};
+    repaint();
 }
 
 void XYRecorder::bind(Tree target, Tree selection) {
@@ -72,7 +79,7 @@ void XYRecorder::bind(Tree target, Tree selection) {
     const auto extent = Range<double>::withStartAndLength((double) clip["startBeat"], (double) clip["lengthBeats"]);
     if (changed || extent != clipWindow) {
         clipWindow = extent;
-        const double bar = std::floor(session.audio().position / 4.) * 4.;
+        const double bar = std::floor(session.audibleBeat() / 4.) * 4.;
         window = clip.isValid() ? extent : Range<double>::withStartAndLength(bar, 16.);
     }
     reload();
@@ -88,7 +95,6 @@ void XYRecorder::reload() {
         axis.lane.bind(track, cc[i]);
         const auto label = controllerLabel(cc[i]);
         axis.selector.setButtonText((i == 0 ? "X    " : "Y    ") + label + String::fromUTF8("   ▾"));
-        axis.selector.setTooltip(label);
     }
     curves = {};
     lastBeat = -1.;
@@ -105,6 +111,7 @@ void XYRecorder::choose(int i) {
         }
     }, cc[i], cc[1 - i]);
     auto& button = axes[i].selector;
+    menu.setLookAndFeel(&button.getLookAndFeel());
     menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&button)
             .withTargetScreenArea(button.getScreenBounds()).withDeletionCheck(*this));
 }
@@ -136,7 +143,7 @@ void XYRecorder::timerCallback() {
             sample(seconds());
         }
     }
-    const double beat = audio.position;
+    const double beat = session.audibleBeat();
     if (!active && !audio.playing && beat == lastBeat) {
         return;
     }

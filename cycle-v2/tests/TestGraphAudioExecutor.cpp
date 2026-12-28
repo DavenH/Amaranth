@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
+#include "AudioPresetFixture.h"
 #include "NodeGraphTestAccess.h"
 #include "../bench/RealtimeDiagnostics.h"
 
@@ -1081,12 +1082,7 @@ TEST_CASE("Graph control edges drive absolute Envelope morph without graph edits
 TEST_CASE("Guitar 3 G uses implicit Voice Context Envelope modulation",
         "[cycle-v2][runtime][envelope][note-start][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("guitar-3-g.cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    NodeGraph graph = GraphSerializer().fromJsonString(preset.loadFileAsString());
+    NodeGraph graph = loadAudioPreset("guitar-3-g");
     const auto compiled = GraphCompiler().compile(graph);
     REQUIRE(compiled.succeeded());
     REQUIRE(graph.findNode("legacyEnvelopeMorph") == nullptr);
@@ -1122,12 +1118,7 @@ TEST_CASE("Guitar 3 G uses implicit Voice Context Envelope modulation",
 TEST_CASE("Icycle advances pitch from the prepared Envelope instead of its preview",
         "[cycle-v2][runtime][envelope][pitch][unison][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("Icycle.cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    NodeGraph graph = GraphSerializer().fromJsonString(preset.loadFileAsString());
+    NodeGraph graph = loadAudioPreset("icycle");
     auto compiled = GraphCompiler().compile(graph);
     REQUIRE(compiled.succeeded());
     REQUIRE(compiled.plan.voiceContexts.size() == 1);
@@ -1175,12 +1166,7 @@ TEST_CASE("Icycle advances pitch from the prepared Envelope instead of its previ
 TEST_CASE("Organ 2 schedules a non-primary Unison lane under the Cycle 1 frame",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][unison][parity][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("organ-2.cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    NodeGraph graph = GraphSerializer().fromJsonString(preset.loadFileAsString());
+    NodeGraph graph = loadAudioPreset("organ-2");
     auto compiled = GraphCompiler().compile(graph);
     REQUIRE(compiled.succeeded());
 
@@ -1223,11 +1209,7 @@ TEST_CASE("Organ 2 schedules a non-primary Unison lane under the Cycle 1 frame",
 TEST_CASE("Icycle scratch Envelope loop timing is host-block invariant",
         "[cycle-v2][runtime][envelope][scratch][loop][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("Icycle.cyclegraph");
-    REQUIRE(preset.existsAsFile());
+    const File preset = audioPresetFile("icycle");
     const auto aligned = captureIcycleTimeRaster(preset, 64, 256, 24'500);
     const auto partitioned = captureIcycleTimeRaster(preset, 64, 193, 24'500);
     REQUIRE(aligned.frontier == 21'575);
@@ -1239,11 +1221,7 @@ TEST_CASE("Icycle scratch Envelope loop timing is host-block invariant",
 TEST_CASE("Icycle Note Off leaves its no-release scratch Envelope advancing",
         "[cycle-v2][runtime][envelope][scratch][release][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("Icycle.cyclegraph");
-    REQUIRE(preset.existsAsFile());
+    const File preset = audioPresetFile("icycle");
     const auto held = captureIcycleTimeRaster(preset, 80, 256, 31'000);
     const auto released = captureIcycleTimeRaster(
             preset, 80, 256, 31'000, 21'600);
@@ -2195,13 +2173,7 @@ TEST_CASE("Voice Context scratch matches direct attachments across spectral bran
 TEST_CASE("Stengah scratch topology changes every authored source-layer traversal",
         "[cycle-v2][runtime][envelope][scratch][trimesh][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("stengah.cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    NodeGraph attachedGraph = GraphSerializer().fromJsonString(
-            preset.loadFileAsString());
+    NodeGraph attachedGraph = loadAudioPreset("stengah");
     String phaseProbeId;
     if (const auto* existing = attachedGraph.findSignalProbeForSource(
             "phaseLayer2Process", "out")) {
@@ -2305,13 +2277,7 @@ TEST_CASE("Stengah scratch topology changes every authored source-layer traversa
 TEST_CASE("Baroque Flute guide topology changes the phase-layer traversal",
         "[cycle-v2][runtime][guide][trimesh][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("baroque-flute.cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    const NodeGraph guidedGraph = GraphSerializer().fromJsonString(
-            preset.loadFileAsString());
+    const NodeGraph guidedGraph = loadAudioPreset("baroque-flute");
     NodeGraph plainGraph = guidedGraph;
     REQUIRE(plainGraph.removeGuideCurve("guide1"));
     const auto guidedPlan = GraphCompiler().compile(guidedGraph);
@@ -2362,12 +2328,7 @@ TEST_CASE("Baroque Flute guide topology changes the phase-layer traversal",
 TEST_CASE("Stengah Waveshaper post gain changes stereo traversal and downstream audio",
         "[cycle-v2][runtime][waveshaper][grid][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("stengah.cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    NodeGraph lowGraph = GraphSerializer().fromJsonString(preset.loadFileAsString());
+    NodeGraph lowGraph = loadAudioPreset("stengah");
     NodeGraph highGraph = lowGraph;
     REQUIRE(GraphNodeStateEditor().setNodeParameter(
             lowGraph, "waveshaper", "post", "Post", "0").succeeded());
@@ -2493,14 +2454,7 @@ TEST_CASE("Prepared graph audio processing performs no allocations or locks",
 TEST_CASE("Pitch-independent spectral control performs no realtime allocations or locks",
         "[cycle-v2][runtime][realtime][spectral][fixed-time-control]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("acoustic-2.cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    const auto compiled = GraphCompiler().compile(loaded.graph);
+    const auto compiled = GraphCompiler().compile(loadAudioPreset("acoustic-2"));
     REQUIRE(compiled.succeeded());
 
     REQUIRE(std::any_of(compiled.plan.voiceContexts.begin(), compiled.plan.voiceContexts.end(),
@@ -2816,7 +2770,7 @@ TEST_CASE("Eight live Envelope voices prepare without allocation or locks",
     };
 #if defined(CYCLE_V2_SOURCE_DIR)
     const auto loaded = GraphSerializer().loadJsonString(
-            File(String(CYCLE_V2_SOURCE_DIR)).getChildFile("content/presets/saxophone-3.cyclegraph")
+            audioPresetFile("saxophone-3")
                     .loadFileAsString());
     REQUIRE(loaded.succeeded());
     const Node* pitch = loaded.graph.findNode("pitchEnvelope1");
@@ -2996,11 +2950,7 @@ TEST_CASE("Eight connected voices report bounded declared-frame recipe costs",
             }
           #if defined(CYCLE_V2_SOURCE_DIR)
             if (factory) {
-                const auto loaded = GraphSerializer().loadJsonString(
-                        juce::File(juce::String(CYCLE_V2_SOURCE_DIR))
-                                .getChildFile("content/presets/saxophone-3.cyclegraph").loadFileAsString());
-                REQUIRE(loaded.succeeded());
-                graph = loaded.graph;
+                graph = loadAudioPreset("saxophone-3");
                 REQUIRE(GraphNodeStateEditor().setNodeParameter(
                         graph, "pitchEnvelope1", "enabled", "Enabled", "false").succeeded());
             }

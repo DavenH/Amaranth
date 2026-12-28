@@ -1,3 +1,5 @@
+#include <UI/CompressorTransfer.h>
+
 #include "Nodes/Compressor/CompressorPreviewPainter.h"
 
 #include "Graph/NodeParameterMap.h"
@@ -10,30 +12,7 @@ namespace {
 const Colour responseColour { 0xffedc78f };
 const Colour reductionColour { 0xffb97a45 };
 
-struct TransferPlot {
-    Rectangle<float> bounds;
-    float threshold;
-    float ratio;
-    float makeup;
-
-    Point<float> point(float input, float output) const {
-        return {
-                bounds.getX() + (input + 60.f) / 60.f * bounds.getWidth(),
-                bounds.getBottom() - (output + 60.f) / 60.f * bounds.getHeight()
-        };
-    }
-
-    Point<float> knee() const { return point(threshold, threshold + makeup); }
-    Point<float> end() const { return point(0.f, threshold - threshold / ratio + makeup); }
-
-    Path response() const {
-        Path path;
-        path.startNewSubPath(point(-60.f, -60.f + makeup));
-        path.lineTo(knee());
-        path.lineTo(end());
-        return path;
-    }
-};
+using TransferPlot = Amaranth::CompressorTransfer;
 
 void paintGrid(Graphics& graphics, const TransferPlot& plot, bool enabled, bool labels) {
     graphics.setFont(FontOptions(10.f));

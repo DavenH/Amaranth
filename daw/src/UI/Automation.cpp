@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "Midi/ControlCurveView.h"
 
 namespace Daw {
 
@@ -6,21 +7,40 @@ using namespace juce;
 using Control = Amaranth::PresetMidiControl;
 using Region = Amaranth::PresetMidiEditor::ControlRegion;
 
-void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
-    const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(left));
+void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
+    const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(laneStart()));
     const auto it = previews.find(clip["id"]);
     if (visible.isEmpty() || bounds.getWidth() <= 2 || it == previews.end()) {
         return;
     }
     auto& preview = it->second;
     const auto relative = bounds - visible.getPosition();
-    if (preview.imageBounds != relative || preview.automationImage.getBounds() != visible.withZeroOrigin()) {
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto pixels = (visible.withZeroOrigin().toFloat() * scale).toNearestInt();
+    if (preview.imageBounds != relative || preview.imageScale != scale || preview.automationImage.getBounds() != pixels) {
         preview.imageBounds = relative;
-        preview.automationImage = Image(Image::ARGB, visible.getWidth(), visible.getHeight(), true);
-        Graphics layer(preview.automationImage);
-        Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip));
+        preview.imageScale = scale;
+        preview.automationImage = Image(Image::ARGB, pixels.getWidth(), pixels.getHeight(), true);
+        preview.dirtyColumns = { 0, visible.getWidth() };
     }
-    g.drawImageAt(preview.automationImage, visible.getX(), visible.getY());
+    if (preview.automationTint != tint) {
+        preview.automationTint = tint;
+        preview.dirtyColumns = { 0, visible.getWidth() };
+    }
+    // Match the roll's logical tessellation strips, then clear just those device pixels.
+    const auto columns = Amaranth::ControlCurve::paintColumns(preview.dirtyColumns, visible.getWidth());
+    preview.dirtyColumns = {};
+    if (!columns.isEmpty()) {
+        const auto dirty = pixels.withLeft(roundToInt(columns.getStart() * scale))
+                .withRight(roundToInt(columns.getEnd() * scale));
+        preview.automationImage.clear(dirty);
+        Graphics layer(preview.automationImage);
+        layer.reduceClipRegion(dirty);
+        layer.addTransform(AffineTransform::scale(scale));
+        Amaranth::MidiPatternMiniMap::paintControls(layer, preview.phrase, relative.toFloat(), laneOf(clip), tint);
+    }
+    g.drawImageTransformed(preview.automationImage, AffineTransform::scale(1.f / scale)
+            .translated((float) visible.getX(), (float) visible.getY()));
     const auto& take = recorder.preview();
     if (clip != boundClip || take.empty()) {
         return;
@@ -30,7 +50,7 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds) {
     const auto seconds = Range<double>::withStartAndLength(from, visible.getWidth() * perPixel);
     Graphics::ScopedSaveState clipTrace(g);
     g.reduceClipRegion(visible);
-    g.setColour(Palette::border);
+    g.setColour(palette.border);
     g.fillRect(visible.toFloat().withX((float) (bounds.getX() + take.front().timeSeconds / perPixel))
             .withRight((float) (bounds.getX() + take.back().timeSeconds / perPixel)));
     trace.paint(g, take, visible.toFloat(), seconds, false);
@@ -54,10 +74,6 @@ void Workspace::refreshAutomation(bool force) {
     if (!force && sources == automation) {
         return;
     }
-    if (lane >= 0) {
-        recorder.bind(boundClip);
-        trace = {};
-    }
     automation = std::move(sources);
     owners.clear();
     std::vector<Control> points;
@@ -65,38 +81,55 @@ void Workspace::refreshAutomation(bool force) {
     const double scale = 60. / boundTempo;
     for (size_t i = 0; i < automation.size(); ++i) {
         auto& source = automation[i];
+        // A mouse edit refreshes the roll before the asynchronous arrangement
+        // update. Both paths must see the same immutable event array.
+        auto& preview = previews[source.clip["id"]];
+        preview.refresh(source.clip, boundTempo);
+        const auto& sequence = preview.phrase;
+        if (lane >= 0) {
+            recorder.bind(boundClip, sequence);
+            recorder.setPlaybackPosition((displayPosition.beat - start) * scale);
+            trace = {};
+        }
         const auto bounds = source.beats;
         Region region { laneOf(source.clip), { bounds.getStart() * scale, bounds.getEnd() * scale },
                 points.size(), 0, {}, {} };
-        for (int j = 0; j < source.events.size(); ++j) {
-            const auto& event = source.events[j];
-            const double beat = source.origin + (double) event["beat"];
-            Control point { region.controller, event["value"], beat * scale, event["curve"] };
-            if (beat < bounds.getStart() - 1.e-9) {
+        const double shift = ((double) source.clip["startBeat"] - start) * scale;
+        for (size_t j = 0; j < sequence.controls.size(); ++j) {
+            auto point = sequence.controls[j];
+            point.timeSeconds += shift;
+            if (point.timeSeconds < region.seconds.getStart() - 1.e-9 * scale) {
                 if (!region.before || point.timeSeconds > region.before->timeSeconds) {
                     region.before = point;
-                    source.precedingIndex = j;
+                    source.precedingIndex = (int) j;
                 }
-            } else if (beat > bounds.getEnd() + 1.e-9) {
+            } else if (point.timeSeconds > region.seconds.getEnd() + 1.e-9 * scale) {
                 if (!region.after || point.timeSeconds < region.after->timeSeconds) {
                     region.after = point;
                 }
             } else {
                 point.timeSeconds = region.seconds.clipValue(point.timeSeconds);
                 points.push_back(point);
-                owners.emplace_back(i, j);
+                owners.emplace_back(i, (int) j);
                 ++region.count;
             }
         }
         regions.push_back(region);
     }
     roll->setControlRegions(std::move(points), std::move(regions), lane);
+    if (!automation.empty() && editEmptyModulation) {
+        // Keep the lane open after drawing the first point.
+        showAutomation = true;
+        editEmptyModulation = false;
+    }
+    controllers.setToggleState(automation.empty() ? editEmptyModulation : showAutomation, dontSendNotification);
+    roll->setLaneVisibility(velocity.getToggleState(), controllers.getToggleState());
 }
 
-void Workspace::bendControl(size_t source, int index, double curve) {
+void Workspace::bendControl(size_t source, int index, const Amaranth::ControlBend& bend) {
     const auto& lane = automation[source];
     const int event = index < 0 ? lane.precedingIndex : owners[(size_t) index].second;
-    auto patch = object({ { "index", event }, { "curve", curve } });
+    auto patch = object({ { "index", event }, { "bend", writeBend(bend) } });
     send(object({ { "type", "editCCPoints" }, { "clipId", lane.clip["id"] },
             { "edits", Array<var> { patch } }, { "keepSelection", true } }));
     refreshAutomation(true);
@@ -106,25 +139,46 @@ void Workspace::removeControls(const std::set<int>& indices) {
     // Linked placements publish to the same pattern. Remove their union once.
     struct Removal {
         Tree clip;
-        std::set<int> points;
+        std::vector<bool> points;
     };
     std::map<std::pair<bool, String>, Removal> removals;
-    for (int index : indices) {
-        const auto [source, point] = owners[(size_t) index];
+    // The editor lists points by source. Resolve each placement once.
+    for (auto it = indices.begin(); it != indices.end();) {
+        const auto source = owners[(size_t) *it].first;
         const auto clip = automation[source].clip;
+        // Another edit can publish a new array before the UI refreshes.
+        if (clip["cc"].getArray() != automation[source].events.getArray()) {
+            refreshAutomation(true);
+            return;
+        }
         const bool linked = clip.hasProperty("patternId");
         auto& removal = removals[{ linked, clip[linked ? "patternId" : "id"].toString() }];
-        removal.clip = clip;
-        removal.points.insert(point);
+        if (!removal.clip.isValid()) {
+            removal.clip = clip;
+            removal.points.resize((size_t) clip["cc"].size());
+        }
+        while (it != indices.end()) {
+            const auto [placement, point] = owners[(size_t) *it];
+            if (placement != source) {
+                break;
+            }
+            removal.points[(size_t) point] = true;
+            ++it;
+        }
     }
     Array<var> commands;
     for (const auto& entry : removals) {
         const auto& removal = entry.second;
-        auto events = *removal.clip["cc"].getArray();
-        for (auto it = removal.points.rbegin(); it != removal.points.rend(); ++it) {
-            events.remove(*it);
+        const auto& events = *removal.clip["cc"].getArray();
+        Array<var> retained;
+        retained.ensureStorageAllocated(events.size());
+        for (int i = 0; i < events.size(); ++i) {
+            if (!removal.points[(size_t) i]) {
+                retained.add(events.getReference(i));
+            }
         }
-        commands.add(object({ { "type", "setCCLane" }, { "clipId", removal.clip["id"] }, { "cc", events } }));
+        commands.add(object({ { "type", "setCCLane" }, { "clipId", removal.clip["id"] },
+                { "cc", std::move(retained) } }));
     }
     send(object({ { "type", "batch" }, { "commands", commands }, { "keepSelection", true } }));
     refreshAutomation(true);
@@ -164,11 +218,7 @@ void Workspace::editControl(int index, const Control* point) {
         events = *target->events.getArray();
     }
     if (point) {
-        auto value = object({ { "beat", jmax(0., beat - origin) }, { "controller", point->controller },
-                { "value", point->value } });
-        if (point->curve != 0.) {
-            value.getDynamicObject()->setProperty("curve", point->curve);
-        }
+        auto value = controlEvent(*point, jmax(0., beat - origin));
         events.set(eventIndex < 0 ? events.size() : eventIndex, value);
     } else {
         events.remove(eventIndex);

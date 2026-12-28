@@ -24,7 +24,7 @@ void Workspace::simple(const String& op) {
 }
 
 void Workspace::togglePlay() {
-    simple(session.audio().playing ? "stop" : "play");
+    simple(session.playRequested() ? "stop" : "play");
 }
 
 void Workspace::toggleLoop() {
@@ -39,12 +39,15 @@ void Workspace::toggleLoop() {
 }
 
 void Workspace::menu(PopupMenu& items, Point<int> at) {
+    items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this));
 }
 
 AlertWindow* Workspace::prompt(const String& title, const String& body) {
-    return new Amaranth::StyledAlertWindow(title, body, this, Palette::areaSelection);
+    return new Amaranth::StyledAlertWindow(title, body, this, {
+            palette.surface, palette.insetBackground, palette.text, palette.border,
+            palette.copper, palette.areaSelection, palette.raisedSurface });
 }
 
 void Workspace::showReport(const String& title, const String& body) {
@@ -124,6 +127,8 @@ PopupMenu Workspace::fileMenu() {
     items.addItem("Save", [this] { save(); });
     items.addItem("Save as...", [this] { choose("saveProject"); });
     items.addSeparator();
+    items.addItem("Sample browser", true, samples.getToggleState(), [this] { toggleSamples(); });
+    items.addItem("Import audio...", [this] { choose("createAudioClip"); });
     items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
   #if JUCE_MAC
     for (auto* format : session.catalog.formats.getFormats()) {
@@ -143,17 +148,37 @@ PopupMenu Workspace::fileMenu() {
     }
   #endif
     items.addSeparator();
+    items.addItem("Audio settings...", [this] { audioSettings(); });
+    items.addItem("Low-latency monitoring", true, session.audio().lowLatency(), [this] {
+        auto& audio = session.audio();
+        audio.setLowLatency(!audio.lowLatency());
+        notice(audio.lowLatency() ? "Low-latency monitoring on" : "Full insert chain restored");
+    });
+    items.addSeparator();
+    PopupMenu themes;
+    for (bool light : { false, true }) {
+        themes.addItem(light ? "Mesa (light)" : "Fold (dark)", true, palette.mesa == light, [this, light] {
+            applyTheme(light);
+            recentFile.getParentDirectory().createDirectory();
+            recentFile.withFileExtension("theme").replaceWithText(light ? "Mesa" : "Fold");
+        });
+    }
+    items.addSubMenu("Appearance", themes);
     items.addItem("Keyboard shortcuts...", [this] { shortcuts(); });
     return items;
 }
 
-void Workspace::pluginMenu(Tree track, bool effect, Point<int> at) {
+void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     PopupMenu items;
     for (const auto& plugin : session.catalog.plugins.getTypes()) {
         if (plugin.isInstrument != effect) {
-            items.addItem(plugin.name + "   /   " + plugin.pluginFormatName, [this, track, plugin, effect] {
-                send(object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
-                        { "plugin", plugin.createIdentifierString() } }));
+            items.addItem(plugin.name + "      " + plugin.pluginFormatName, [this, track, plugin, effect, insert] {
+                auto cmd = object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
+                        { "plugin", plugin.createIdentifierString() } });
+                if (insert >= 0) {
+                    cmd.getDynamicObject()->setProperty("insertIndex", insert);
+                }
+                send(cmd);
             });
         }
     }
@@ -183,7 +208,7 @@ String controllerLabel(int controller, bool compact) {
         return number;
     }
     if (const auto* name = MidiMessage::getControllerName(controller)) {
-        return number + "   /   " + String(name);
+        return number + "      " + String(name);
     }
     return number;
 }
@@ -216,16 +241,21 @@ PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disab
 void Workspace::automate(Tree track, Area button) {
     const auto clip = locate(session.project(), session.selection());
     const bool sameTrack = clip.getParent() == track;
-    auto items = automationMenu(track, sameTrack ? (double) clip["startBeat"] : session.audio().position.load(),
+    auto items = automationMenu(track, sameTrack ? (double) clip["startBeat"] : session.audibleBeat(),
             sameTrack ? (double) clip["lengthBeats"] : 16.);
+    items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(localAreaToGlobal(button)).withDeletionCheck(*this));
 }
 
 void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
-    items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
-    items.addSubMenu("Automation clip", automationMenu(track, session.audio().position.load(), 16.));
+    if ((bool) track["audio"]) {
+        items.addItem("Import audio...", [this] { choose("createAudioClip"); });
+    } else {
+        items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
+        items.addSubMenu("Automation clip", automationMenu(track, session.audibleBeat(), 16.));
+    }
     items.addItem("Rename...", [this, track] {
         auto* dialog = prompt("Track name", {});
         dialog->addTextEditor("name", track["name"]);
@@ -239,16 +269,17 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         }), true);
     });
     PopupMenu colours;
-    for (auto tint : Palette::tracks) {
+    for (auto tint : palette.tracks) {
         colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
     }
     items.addSubMenu("Colour", colours);
+    items.setLookAndFeel(&style);
     items.showMenuAsync(PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(Area(1, 1).withPosition(localPointToGlobal(at))).withDeletionCheck(*this),
             [safe = SafePointer<Workspace>(this), track](int choice) {
-                if (safe && choice >= 1 && choice <= (int) std::size(Palette::tracks)) {
+                if (safe && choice >= 1 && choice <= (int) std::size(safe->palette.tracks)) {
                     safe->send(object({ { "type", "setTrackColour" }, { "trackId", track["id"] },
-                            { "colour", Palette::tracks[choice - 1].toString() } }));
+                            { "colour", safe->palette.tracks[choice - 1].toString() } }));
                 }
             });
 }
@@ -267,26 +298,47 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     PopupMenu items;
     const auto id = clip["id"];
     items.addItem("Duplicate", [this, id] { duplicateClip(id); });
-    items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
-        send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
-    });
-    if (laneOf(clip) < 0) {
+    if (isAudioClip(clip)) {
+        items.addItem("Edit sample", [this, clip] {
+            if (samples.getToggleState()) {
+                toggleSamples();
+            }
+            selectPrimary(clip);
+            if (audioEditor.isShowing()) {
+                audioEditor.grabKeyboardFocus();
+            }
+        });
+    } else {
+        items.addItem("Make Unique", clip.hasProperty("patternId"), false, [this, id] {
+            send(object({ { "type", "makeClipUnique" }, { "clipId", id } }));
+        });
+    }
+    if (!isAudioClip(clip) && laneOf(clip) < 0) {
         items.addSubMenu("Automation clip", automationMenu(clip.getParent(), clip["startBeat"], clip["lengthBeats"]));
     }
-    items.addItem("Split here", [this, id, at] {
-        send(object({ { "type", "splitClip" }, { "clipId", id },
-                { "startBeat", std::round(beatAt(at.x) * 4) / 4 } }));
+    const double split = isAudioClip(clip) ? beatAt(at.x) : std::round(beatAt(at.x) * 4) / 4;
+    items.addItem("Split here", [this, id, split] {
+        send(object({ { "type", "splitClip" }, { "clipId", id }, { "startBeat", split } }));
     });
     items.addItem("Delete", [this, id] { send(object({ { "type", "deleteClip" }, { "clipId", id } })); });
     menu(items, at);
 }
 
 bool Workspace::isInterestedInFileDrag(const StringArray& files) {
-    return files.size() == 1 && (isProjectFile(File(files[0])) || File(files[0]).hasFileExtension("vst3"));
+    if (files.size() != 1) {
+        return false;
+    }
+    const File file(files[0]);
+    return isProjectFile(file) || file.hasFileExtension("vst3") || AudioAsset::accepts(file);
 }
 
-void Workspace::filesDropped(const StringArray& files, int, int) {
-    if (File(files[0]).hasFileExtension("vst3")) {
+void Workspace::filesDropped(const StringArray& files, int x, int y) {
+    if (!isInterestedInFileDrag(files)) {
+        return;
+    }
+    if (AudioAsset::accepts(File(files[0]))) {
+        audioDrop(File(files[0]), x, y);
+    } else if (File(files[0]).hasFileExtension("vst3")) {
         scan = send(object({ { "type", "scanPlugins" }, { "path", files[0] } }))["jobId"].toString();
         notice("Scanning plugin...");
     } else {
@@ -299,7 +351,8 @@ void Workspace::filesDropped(const StringArray& files, int, int) {
 void Workspace::choose(const String& op) {
     const bool saving = op == "saveProject" || op == "renderAudio";
     const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : projectExtension;
-    const String filter = op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
+    const String filter = op == "createAudioClip" ? AudioAsset::extensions
+            : op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
     const auto base = File::getSpecialLocation(File::userDocumentsDirectory);
     chooser = std::make_unique<FileChooser>(saving ? "Save" : "Open",
             saving ? base.getChildFile(project.getButtonText() + extension) : base, filter);

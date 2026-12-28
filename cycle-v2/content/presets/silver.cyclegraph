@@ -1,0 +1,774 @@
+{
+    "format": "cycle-v2-graph",
+    "formatVersion": 10,
+    "unisonWidthLayoutVersion": 1,
+    "nodes": [
+        {
+            "id": "voice",
+            "kind": "voiceContext",
+            "definitionVersion": 1,
+            "position": { "x": 945.59998, "y": 826.0 },
+            "parameters": {
+                "octave": 1,
+                "voiceLength": 0.404580153,
+                "pitch": 0.0,
+                "noteMode": "polyphonic",
+                "portamento": false,
+                "portamentoSeconds": 0.06,
+                "envelopeModulation": "latched",
+                "pitchIndependentSpectralControl": false,
+                "oversampling": "1x",
+                "controlInterval": "64"
+            }
+        },
+        {
+            "id": "morph",
+            "kind": "modulationTriple",
+            "definitionVersion": 1,
+            "position": { "x": 570.40002, "y": 734.5 },
+            "parameters": {
+                "yellowSource": "voiceTime",
+                "yellowController": 1,
+                "yellowConstant": 0.5,
+                "redSource": "keyScale",
+                "redController": 1,
+                "redConstant": 0.5,
+                "blueSource": "modWheel",
+                "blueController": 1,
+                "blueConstant": 0.5,
+                "envelopeYellowSource": "unmapped",
+                "envelopeYellowController": 1,
+                "envelopeYellowConstant": 0.5,
+                "envelopeRedSource": "keyScale",
+                "envelopeRedController": 1,
+                "envelopeRedConstant": 0.5,
+                "envelopeBlueSource": "modWheel",
+                "envelopeBlueController": 1,
+                "envelopeBlueConstant": 0.5
+            }
+        },
+        {
+            "id": "fft",
+            "kind": "fft",
+            "definitionVersion": 1,
+            "position": { "x": 1731.59998, "y": 886.0 },
+            "parameters": { "cycleFrames": 2048, "mode": "cycle" }
+        },
+        {
+            "id": "ifft",
+            "kind": "ifft",
+            "definitionVersion": 1,
+            "position": { "x": 2389.6001, "y": 886.0 },
+            "parameters": { "cycleFrames": 2048, "mode": "cyclic" }
+        },
+        {
+            "id": "unison",
+            "kind": "unison",
+            "definitionVersion": 1,
+            "position": { "x": 570.40002, "y": 904.5 },
+            "parameters": { "enabled": true, "mode": "individual", "order": 10, "width": 21.84, "panSpread": 1.0, "phase": 0.667950332, "jitter": 0.5 },
+            "model": {
+                "schema": "unisonVoices",
+                "version": 1,
+                "revision": 1,
+                "voices": [
+                    { "detune": 0.09162, "pan": 0.0, "phase": 0.66795 },
+                    { "detune": 0.16525, "pan": 1.0, "phase": 0.83913 },
+                    { "detune": 0.324, "pan": 0.0, "phase": 0.58999 },
+                    { "detune": 0.432, "pan": 1.0, "phase": 0.0 },
+                    { "detune": 0.564, "pan": 0.0, "phase": 0.924 },
+                    { "detune": 0.624, "pan": 1.0, "phase": 0.876 },
+                    { "detune": 0.764, "pan": 0.0, "phase": 0.0 },
+                    { "detune": 0.864, "pan": 1.0, "phase": 0.304 },
+                    { "detune": 0.908, "pan": 0.0, "phase": 0.824 },
+                    { "detune": 0.796, "pan": 1.0, "phase": 0.46 },
+                    { "detune": 0.752, "pan": 0.0, "phase": 0.892 },
+                    { "detune": 0.66, "pan": 1.0, "phase": 0.648 },
+                    { "detune": 0.616, "pan": 0.0, "phase": 0.504 },
+                    { "detune": 0.516, "pan": 1.0, "phase": 0.148 },
+                    { "detune": 0.468, "pan": 0.0, "phase": 0.22 },
+                    { "detune": 0.336, "pan": 1.0, "phase": 0.424 },
+                    { "detune": 0.272, "pan": 0.0, "phase": 0.596 },
+                    { "detune": 0.152, "pan": 1.0, "phase": 0.192 },
+                    { "detune": 0.1, "pan": 0.0, "phase": 0.812 }
+                ]
+            }
+        },
+        {
+            "id": "timeLayer1",
+            "kind": "trilinearMesh",
+            "definitionVersion": 1,
+            "position": { "x": 1325.59998, "y": 886.0 },
+            "parameters": {
+                "dimensionCount": 3,
+                "enabled": true,
+                "gain": 0.5,
+                "range": 0.5,
+                "signalType": "time",
+                "phaseMode": "absolute",
+                "polarity": "bipolar",
+                "yellow": 0.5,
+                "red": 0.5,
+                "blue": 0.5,
+                "primaryAxis": "yellow",
+                "link.yellow": true,
+                "link.red": true,
+                "link.blue": true
+            },
+            "model": {
+                "schema": "trimesh",
+                "version": 2,
+                "revision": 1,
+                "mesh": {
+                    "name": "TimeLayer",
+                    "version": 1,
+                    "vertices": [
+                        { "time": 0.0, "phase": 0.74975127, "amp": 1.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 0 },
+                        { "time": 0.0, "phase": 0.74975127, "amp": 1.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 1 },
+                        { "time": 0.0, "phase": 0.74975127, "amp": 1.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 2 },
+                        { "time": 0.0, "phase": 0.74975127, "amp": 1.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 3 },
+                        { "time": 1.0, "phase": 0.7498527, "amp": 0.99529415, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 4 },
+                        { "time": 1.0, "phase": 0.7498527, "amp": 0.99529415, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 5 },
+                        { "time": 1.0, "phase": 0.7498527, "amp": 0.99529415, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 6 },
+                        { "time": 1.0, "phase": 0.7498527, "amp": 0.99529415, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 7 },
+                        { "time": 0.0, "phase": 0.74970865, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 8 },
+                        { "time": 0.0, "phase": 0.74970865, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 9 },
+                        { "time": 0.0, "phase": 0.74970865, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 10 },
+                        { "time": 0.0, "phase": 0.74970865, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 11 },
+                        { "time": 1.0, "phase": 0.7498101, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 12 },
+                        { "time": 1.0, "phase": 0.7498101, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 13 },
+                        { "time": 1.0, "phase": 0.7498101, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 14 },
+                        { "time": 1.0, "phase": 0.7498101, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 15 },
+                        { "time": 0.0, "phase": 0.25010258, "amp": 0.8204949, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 16 },
+                        { "time": 0.0, "phase": 0.25010258, "amp": 0.8204949, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 17 },
+                        { "time": 0.0, "phase": 0.25010258, "amp": 0.8204949, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 18 },
+                        { "time": 0.0, "phase": 0.25010258, "amp": 0.8204949, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 19 },
+                        { "time": 1.0, "phase": 0.25459683, "amp": 0.8132718, "key": 0.0, "mod": 0.0, "weight": 0.93592954, "id": 20 },
+                        { "time": 1.0, "phase": 0.25459683, "amp": 0.8132718, "key": 0.0, "mod": 1.0, "weight": 0.93592954, "id": 21 },
+                        { "time": 1.0, "phase": 0.25459683, "amp": 0.8132718, "key": 1.0, "mod": 0.0, "weight": 0.93592954, "id": 22 },
+                        { "time": 1.0, "phase": 0.25459683, "amp": 0.8132718, "key": 1.0, "mod": 1.0, "weight": 0.93592954, "id": 23 },
+                        { "time": 0.0, "phase": 0.24785252, "amp": 0.06397306, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 24 },
+                        { "time": 0.0, "phase": 0.24785252, "amp": 0.06397306, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 25 },
+                        { "time": 0.0, "phase": 0.24785252, "amp": 0.06397306, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 26 },
+                        { "time": 0.0, "phase": 0.24785252, "amp": 0.06397306, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 27 },
+                        { "time": 1.0, "phase": 0.25234675, "amp": 0.06397306, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 28 },
+                        { "time": 1.0, "phase": 0.25234675, "amp": 0.06397306, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 29 },
+                        { "time": 1.0, "phase": 0.25234675, "amp": 0.06397306, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 30 },
+                        { "time": 1.0, "phase": 0.25234675, "amp": 0.06397306, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 31 }
+                    ],
+                    "cubes": [
+                        {
+                            "vertexIds": [ 0, 1, 2, 3, 4, 5, 6, 7 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        },
+                        {
+                            "vertexIds": [ 8, 9, 10, 11, 12, 13, 14, 15 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        },
+                        {
+                            "vertexIds": [ 16, 17, 18, 19, 20, 21, 22, 23 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": 0, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        },
+                        {
+                            "vertexIds": [ 24, 25, 26, 27, 28, 29, 30, 31 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": 0, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "id": "magnitudeLayer1",
+            "kind": "trilinearMesh",
+            "definitionVersion": 1,
+            "position": { "x": 2061.6001, "y": 387.0 },
+            "portSides": {
+                "outputs": { "out": "bottom" }
+            },
+            "parameters": {
+                "dimensionCount": 3,
+                "enabled": true,
+                "gain": 0.5,
+                "range": 0.625,
+                "signalType": "spectralMagnitude",
+                "phaseMode": "absolute",
+                "polarity": "bipolar",
+                "yellow": 0.5,
+                "red": 0.5,
+                "blue": 0.5,
+                "primaryAxis": "yellow",
+                "link.yellow": true,
+                "link.red": true,
+                "link.blue": true
+            },
+            "model": {
+                "schema": "trimesh",
+                "version": 2,
+                "revision": 1,
+                "mesh": {
+                    "name": "FreqMesh0",
+                    "version": 1,
+                    "vertices": [
+                        { "time": 0.0, "phase": 0.5517455, "amp": 0.49812734, "key": 0.0, "mod": 0.0, "weight": 0.3942966, "id": 0 },
+                        { "time": 0.0, "phase": 0.10349097, "amp": 0.659176, "key": 0.0, "mod": 1.0, "weight": 0.3942966, "id": 1 },
+                        { "time": 0.0, "phase": 0.5517455, "amp": 0.49812734, "key": 1.0, "mod": 0.0, "weight": 0.3942966, "id": 2 },
+                        { "time": 0.0, "phase": 0.10349097, "amp": 0.659176, "key": 1.0, "mod": 1.0, "weight": 0.3942966, "id": 3 },
+                        { "time": 1.0, "phase": 0.5506757, "amp": 0.505618, "key": 0.0, "mod": 0.0, "weight": 0.1717639, "id": 4 },
+                        { "time": 1.0, "phase": 0.10242119, "amp": 0.6666666, "key": 0.0, "mod": 1.0, "weight": 0.1717639, "id": 5 },
+                        { "time": 1.0, "phase": 0.5506757, "amp": 0.505618, "key": 1.0, "mod": 0.0, "weight": 0.1717639, "id": 6 },
+                        { "time": 1.0, "phase": 0.10242119, "amp": 0.6666666, "key": 1.0, "mod": 1.0, "weight": 0.1717639, "id": 7 },
+                        { "time": 0.0, "phase": 0.8703462, "amp": 0.53932583, "key": 0.0, "mod": 0.0, "weight": 0.27481788, "id": 8 },
+                        { "time": 0.0, "phase": 0.6114498, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.27481788, "id": 9 },
+                        { "time": 0.0, "phase": 0.8703462, "amp": 0.53932583, "key": 1.0, "mod": 0.0, "weight": 0.27481788, "id": 10 },
+                        { "time": 0.0, "phase": 0.6114498, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.27481788, "id": 11 },
+                        { "time": 1.0, "phase": 0.77299255, "amp": 0.59176016, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 12 },
+                        { "time": 1.0, "phase": 0.5140962, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 13 },
+                        { "time": 1.0, "phase": 0.77299255, "amp": 0.59176016, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 14 },
+                        { "time": 1.0, "phase": 0.5140962, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 15 },
+                        { "time": 0.0, "phase": 1.0438886, "amp": 0.59925103, "key": 0.0, "mod": 0.0, "weight": 0.48490894, "id": 16 },
+                        { "time": 0.0, "phase": 1.041749, "amp": 0.47940072, "key": 0.0, "mod": 1.0, "weight": 0.48490894, "id": 17 },
+                        { "time": 0.0, "phase": 1.0544181, "amp": 0.3820226, "key": 1.0, "mod": 0.0, "weight": 0.48490894, "id": 18 },
+                        { "time": 0.0, "phase": 1.0522785, "amp": 0.26217228, "key": 1.0, "mod": 1.0, "weight": 0.48490894, "id": 19 },
+                        { "time": 1.0, "phase": 1.0438886, "amp": 0.47940072, "key": 0.0, "mod": 0.0, "weight": 0.48490894, "id": 20 },
+                        { "time": 1.0, "phase": 1.041749, "amp": 0.47940072, "key": 0.0, "mod": 1.0, "weight": 0.48490894, "id": 21 },
+                        { "time": 1.0, "phase": 1.0544181, "amp": 0.26217228, "key": 1.0, "mod": 0.0, "weight": 0.48490894, "id": 22 },
+                        { "time": 1.0, "phase": 1.0522785, "amp": 0.26217228, "key": 1.0, "mod": 1.0, "weight": 0.48490894, "id": 23 },
+                        { "time": 0.0, "phase": 0.06532264, "amp": 0.49812734, "key": 0.0, "mod": 0.0, "weight": 0.3942966, "id": 24 },
+                        { "time": 0.0, "phase": -0.38293186, "amp": 0.659176, "key": 0.0, "mod": 1.0, "weight": 0.3942966, "id": 25 },
+                        { "time": 0.0, "phase": 0.06532264, "amp": 0.49812734, "key": 1.0, "mod": 0.0, "weight": 0.3942966, "id": 26 },
+                        { "time": 0.0, "phase": -0.38293186, "amp": 0.659176, "key": 1.0, "mod": 1.0, "weight": 0.3942966, "id": 27 },
+                        { "time": 1.0, "phase": 0.06425285, "amp": 0.505618, "key": 0.0, "mod": 0.0, "weight": 0.1717639, "id": 28 },
+                        { "time": 1.0, "phase": -0.38400164, "amp": 0.6666666, "key": 0.0, "mod": 1.0, "weight": 0.1717639, "id": 29 },
+                        { "time": 1.0, "phase": 0.06425285, "amp": 0.505618, "key": 1.0, "mod": 0.0, "weight": 0.1717639, "id": 30 },
+                        { "time": 1.0, "phase": -0.38400164, "amp": 0.6666666, "key": 1.0, "mod": 1.0, "weight": 0.1717639, "id": 31 }
+                    ],
+                    "cubes": [
+                        {
+                            "vertexIds": [ 0, 1, 2, 3, 4, 5, 6, 7 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        },
+                        {
+                            "vertexIds": [ 8, 9, 10, 11, 12, 13, 14, 15 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        },
+                        {
+                            "vertexIds": [ 16, 17, 18, 19, 20, 21, 22, 23 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        },
+                        {
+                            "vertexIds": [ 24, 25, 26, 27, 28, 29, 30, 31 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "id": "magnitudeOp1",
+            "kind": "multiply",
+            "definitionVersion": 1,
+            "position": { "x": 2129.6001, "y": 736.0 },
+            "portSides": {
+                "inputs": { "right": "top" }
+            },
+            "parameters": {}
+        },
+        {
+            "id": "phaseLayer1",
+            "kind": "trilinearMesh",
+            "definitionVersion": 1,
+            "position": { "x": 2061.6001, "y": 1254.0 },
+            "portSides": {
+                "outputs": { "out": "top" }
+            },
+            "parameters": {
+                "dimensionCount": 3,
+                "enabled": false,
+                "gain": 0.5,
+                "range": 0.375,
+                "signalType": "spectralPhase",
+                "phaseMode": "absolute",
+                "polarity": "unipolar",
+                "yellow": 0.5,
+                "red": 0.5,
+                "blue": 0.5,
+                "primaryAxis": "yellow",
+                "link.yellow": true,
+                "link.red": true,
+                "link.blue": true
+            },
+            "model": {
+                "schema": "trimesh",
+                "version": 2,
+                "revision": 1,
+                "mesh": {
+                    "name": "PhaseMesh0",
+                    "version": 1,
+                    "vertices": [
+                        { "time": 0.0, "phase": 0.80422294, "amp": 0.505618, "key": 0.0, "mod": 0.0, "weight": 0.5196181, "id": 0 },
+                        { "time": 0.0, "phase": 0.80422294, "amp": 0.505618, "key": 0.0, "mod": 1.0, "weight": 0.5196181, "id": 1 },
+                        { "time": 0.0, "phase": 0.80422294, "amp": 0.505618, "key": 1.0, "mod": 0.0, "weight": 0.5196181, "id": 2 },
+                        { "time": 0.0, "phase": 0.80422294, "amp": 0.505618, "key": 1.0, "mod": 1.0, "weight": 0.5196181, "id": 3 },
+                        { "time": 1.0, "phase": 0.80422294, "amp": 0.5093633, "key": 0.0, "mod": 0.0, "weight": 0.5196181, "id": 4 },
+                        { "time": 1.0, "phase": 0.80422294, "amp": 0.5093633, "key": 0.0, "mod": 1.0, "weight": 0.5196181, "id": 5 },
+                        { "time": 1.0, "phase": 0.80422294, "amp": 0.5093633, "key": 1.0, "mod": 0.0, "weight": 0.5196181, "id": 6 },
+                        { "time": 1.0, "phase": 0.80422294, "amp": 0.5093633, "key": 1.0, "mod": 1.0, "weight": 0.5196181, "id": 7 },
+                        { "time": 0.0, "phase": 0.98823196, "amp": 0.44943824, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 8 },
+                        { "time": 0.0, "phase": 0.98823196, "amp": 0.44943824, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 9 },
+                        { "time": 0.0, "phase": 0.98823196, "amp": 0.44943824, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 10 },
+                        { "time": 0.0, "phase": 0.98823196, "amp": 0.44943824, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 11 },
+                        { "time": 1.0, "phase": 0.98930174, "amp": 0.4419476, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 12 },
+                        { "time": 1.0, "phase": 0.98930174, "amp": 0.4419476, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 13 },
+                        { "time": 1.0, "phase": 0.98930174, "amp": 0.4419476, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 14 },
+                        { "time": 1.0, "phase": 0.98930174, "amp": 0.4419476, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 15 }
+                    ],
+                    "cubes": [
+                        {
+                            "vertexIds": [ 0, 1, 2, 3, 4, 5, 6, 7 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        },
+                        {
+                            "vertexIds": [ 8, 9, 10, 11, 12, 13, 14, 15 ],
+                            "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                            "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "id": "phaseOp1",
+            "kind": "add",
+            "definitionVersion": 1,
+            "position": { "x": 2129.6001, "y": 1056.0 },
+            "portSides": {
+                "inputs": { "right": "bottom" }
+            },
+            "parameters": {}
+        },
+        {
+            "id": "volumeEnvelope1",
+            "kind": "envelope",
+            "definitionVersion": 1,
+            "position": { "x": 2372.3999, "y": 1084.0 },
+            "parameters": {
+                "dimensionCount": 2,
+                "yellow": 0.0,
+                "enabled": true,
+                "purpose": "volume",
+                "logarithmic": false,
+                "declick": true,
+                "red": 0.5,
+                "blue": 0.5,
+                "level": 1.0
+            },
+            "model": {
+                "schema": "envelope",
+                "version": 2,
+                "revision": 2,
+                "state": {
+                    "version": 2,
+                    "type": "envelope",
+                    "revision": 2,
+                    "mesh": {
+                        "name": "Mesh",
+                        "mainMesh": {
+                            "name": "Mesh",
+                            "version": 2,
+                            "vertices": [
+                                { "time": 0.0, "phase": 0.0, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 0 },
+                                { "time": 0.0, "phase": 0.0, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 1 },
+                                { "time": 0.0, "phase": 0.0, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 2 },
+                                { "time": 0.0, "phase": 0.0, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 3 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 4 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 5 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 6 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 7 },
+                                { "time": 0.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 0.0, "mod": 0.0, "weight": 0.77590877, "id": 8 },
+                                { "time": 0.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 0.0, "mod": 1.0, "weight": 0.77590877, "id": 9 },
+                                { "time": 0.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 1.0, "mod": 0.0, "weight": 0.77590877, "id": 10 },
+                                { "time": 0.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 1.0, "mod": 1.0, "weight": 0.77590877, "id": 11 },
+                                { "time": 1.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 0.0, "mod": 0.0, "weight": 0.77590877, "id": 12 },
+                                { "time": 1.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 0.0, "mod": 1.0, "weight": 0.77590877, "id": 13 },
+                                { "time": 1.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 1.0, "mod": 0.0, "weight": 0.77590877, "id": 14 },
+                                { "time": 1.0, "phase": 0.0021569538, "amp": 0.98214287, "key": 1.0, "mod": 1.0, "weight": 0.77590877, "id": 15 },
+                                { "time": 0.0, "phase": 0.15239426, "amp": 0.7821429, "key": 0.0, "mod": 0.0, "weight": 0.3, "id": 16 },
+                                { "time": 0.0, "phase": 0.15239426, "amp": 0.7821429, "key": 0.0, "mod": 1.0, "weight": 0.3, "id": 17 },
+                                { "time": 0.0, "phase": 0.15239426, "amp": 0.7821429, "key": 1.0, "mod": 0.0, "weight": 0.3, "id": 18 },
+                                { "time": 0.0, "phase": 0.15239426, "amp": 0.7821429, "key": 1.0, "mod": 1.0, "weight": 0.3, "id": 19 },
+                                { "time": 1.0, "phase": 0.15239426, "amp": 0.7821429, "key": 0.0, "mod": 0.0, "weight": 0.3, "id": 20 },
+                                { "time": 1.0, "phase": 0.15239426, "amp": 0.7821429, "key": 0.0, "mod": 1.0, "weight": 0.3, "id": 21 },
+                                { "time": 1.0, "phase": 0.15239426, "amp": 0.7821429, "key": 1.0, "mod": 0.0, "weight": 0.3, "id": 22 },
+                                { "time": 1.0, "phase": 0.15239426, "amp": 0.7821429, "key": 1.0, "mod": 1.0, "weight": 0.3, "id": 23 },
+                                { "time": 0.0, "phase": 0.999, "amp": 0.8, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 24 },
+                                { "time": 0.0, "phase": 0.999, "amp": 0.8, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 25 },
+                                { "time": 0.0, "phase": 0.999, "amp": 0.8, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 26 },
+                                { "time": 0.0, "phase": 0.999, "amp": 0.8, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 27 },
+                                { "time": 1.0, "phase": 0.999, "amp": 0.8, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 28 },
+                                { "time": 1.0, "phase": 0.999, "amp": 0.8, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 29 },
+                                { "time": 1.0, "phase": 0.999, "amp": 0.8, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 30 },
+                                { "time": 1.0, "phase": 0.999, "amp": 0.8, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 31 },
+                                { "time": 0.0, "phase": 1.082377, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 32 },
+                                { "time": 0.0, "phase": 1.082377, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 33 },
+                                { "time": 0.0, "phase": 1.082377, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 34 },
+                                { "time": 0.0, "phase": 1.082377, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 35 },
+                                { "time": 1.0, "phase": 1.082377, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 36 },
+                                { "time": 1.0, "phase": 1.082377, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 37 },
+                                { "time": 1.0, "phase": 1.082377, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 38 },
+                                { "time": 1.0, "phase": 1.082377, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 39 },
+                                { "time": 0.0, "phase": 1.0139261, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 40 },
+                                { "time": 0.0, "phase": 1.0139261, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 41 },
+                                { "time": 0.0, "phase": 1.0139261, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 42 },
+                                { "time": 0.0, "phase": 1.0139261, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 43 },
+                                { "time": 1.0, "phase": 1.0139261, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 44 },
+                                { "time": 1.0, "phase": 1.0139261, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 45 },
+                                { "time": 1.0, "phase": 1.0139261, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 46 },
+                                { "time": 1.0, "phase": 1.0139261, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 47 }
+                            ],
+                            "cubes": [
+                                {
+                                    "vertexIds": [ 0, 1, 2, 3, 4, 5, 6, 7 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 8, 9, 10, 11, 12, 13, 14, 15 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 16, 17, 18, 19, 20, 21, 22, 23 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 24, 25, 26, 27, 28, 29, 30, 31 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 32, 33, 34, 35, 36, 37, 38, 39 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 40, 41, 42, 43, 44, 45, 46, 47 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                }
+                            ]
+                        },
+                        "loopIndices": [],
+                        "sustainIndices": [ 3 ]
+                    },
+                    "logarithmic": false,
+                    "red": 0.5,
+                    "blue": 0.5,
+                    "cubeIds": [ 1, 2, 3, 4, 5, 6 ],
+                    "nextCubeIdentity": 7
+                }
+            }
+        },
+        {
+            "id": "scratchEnvelope1",
+            "kind": "envelope",
+            "definitionVersion": 1,
+            "position": { "x": 100.0, "y": 649.0 },
+            "parameters": {
+                "dimensionCount": 2,
+                "yellow": 0.0,
+                "enabled": true,
+                "purpose": "scratch",
+                "logarithmic": false,
+                "declick": false,
+                "red": 0.5,
+                "blue": 0.5,
+                "level": 1.0
+            },
+            "model": {
+                "schema": "envelope",
+                "version": 2,
+                "revision": 2,
+                "state": {
+                    "version": 2,
+                    "type": "envelope",
+                    "revision": 2,
+                    "mesh": {
+                        "name": "ScratchMesh0",
+                        "mainMesh": {
+                            "name": "ScratchMesh0",
+                            "version": 2,
+                            "vertices": [
+                                { "time": 0.0, "phase": 0.0, "amp": 0.22023809, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 0 },
+                                { "time": 0.0, "phase": 0.0, "amp": 0.22023809, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 1 },
+                                { "time": 0.0, "phase": 0.0, "amp": 0.22023809, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 2 },
+                                { "time": 0.0, "phase": 0.0, "amp": 0.22023809, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 3 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.22023809, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 4 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.22023809, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 5 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.22023809, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 6 },
+                                { "time": 1.0, "phase": 0.0, "amp": 0.22023809, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 7 },
+                                { "time": 0.0, "phase": 0.3631017, "amp": 1.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 8 },
+                                { "time": 0.0, "phase": 0.3631017, "amp": 1.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 9 },
+                                { "time": 0.0, "phase": 0.3631017, "amp": 1.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 10 },
+                                { "time": 0.0, "phase": 0.3631017, "amp": 1.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 11 },
+                                { "time": 1.0, "phase": 0.3631017, "amp": 1.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 12 },
+                                { "time": 1.0, "phase": 0.3631017, "amp": 1.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 13 },
+                                { "time": 1.0, "phase": 0.3631017, "amp": 1.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 14 },
+                                { "time": 1.0, "phase": 0.3631017, "amp": 1.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 15 },
+                                { "time": 0.0, "phase": 0.13515766, "amp": 1.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 16 },
+                                { "time": 0.0, "phase": 0.13515766, "amp": 1.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 17 },
+                                { "time": 0.0, "phase": 0.13515766, "amp": 1.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 18 },
+                                { "time": 0.0, "phase": 0.13515766, "amp": 1.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 19 },
+                                { "time": 1.0, "phase": 0.13515766, "amp": 1.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 20 },
+                                { "time": 1.0, "phase": 0.13515766, "amp": 1.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 21 },
+                                { "time": 1.0, "phase": 0.13515766, "amp": 1.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 22 },
+                                { "time": 1.0, "phase": 0.13515766, "amp": 1.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 23 },
+                                { "time": 0.0, "phase": 0.20243083, "amp": 0.3035714, "key": 0.0, "mod": 0.0, "weight": 0.06831725, "id": 24 },
+                                { "time": 0.0, "phase": 0.2054115, "amp": 0.28571427, "key": 0.0, "mod": 1.0, "weight": 0.06831725, "id": 25 },
+                                { "time": 0.0, "phase": 0.2054115, "amp": 0.28571427, "key": 1.0, "mod": 0.0, "weight": 0.06831725, "id": 26 },
+                                { "time": 0.0, "phase": 0.2054115, "amp": 0.28571427, "key": 1.0, "mod": 1.0, "weight": 0.06831725, "id": 27 },
+                                { "time": 1.0, "phase": 0.20243083, "amp": 0.3035714, "key": 0.0, "mod": 0.0, "weight": 0.06831725, "id": 28 },
+                                { "time": 1.0, "phase": 0.2054115, "amp": 0.28571427, "key": 0.0, "mod": 1.0, "weight": 0.06831725, "id": 29 },
+                                { "time": 1.0, "phase": 0.2054115, "amp": 0.28571427, "key": 1.0, "mod": 0.0, "weight": 0.06831725, "id": 30 },
+                                { "time": 1.0, "phase": 0.2054115, "amp": 0.28571427, "key": 1.0, "mod": 1.0, "weight": 0.06831725, "id": 31 },
+                                { "time": 0.0, "phase": 0.06772338, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 32 },
+                                { "time": 0.0, "phase": 0.06550853, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 33 },
+                                { "time": 0.0, "phase": 0.06772338, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 34 },
+                                { "time": 0.0, "phase": 0.06550853, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 35 },
+                                { "time": 1.0, "phase": 0.06772338, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 36 },
+                                { "time": 1.0, "phase": 0.06550853, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 37 },
+                                { "time": 1.0, "phase": 0.06772338, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 38 },
+                                { "time": 1.0, "phase": 0.06550853, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 39 },
+                                { "time": 0.0, "phase": 0.17276894, "amp": 0.92857134, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 40 },
+                                { "time": 0.0, "phase": 0.17276894, "amp": 0.92857134, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 41 },
+                                { "time": 0.0, "phase": 0.17276894, "amp": 0.92857134, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 42 },
+                                { "time": 0.0, "phase": 0.17276894, "amp": 0.92857134, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 43 },
+                                { "time": 1.0, "phase": 0.17276894, "amp": 0.92857134, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 44 },
+                                { "time": 1.0, "phase": 0.17276894, "amp": 0.92857134, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 45 },
+                                { "time": 1.0, "phase": 0.17276894, "amp": 0.92857134, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 46 },
+                                { "time": 1.0, "phase": 0.17276894, "amp": 0.92857134, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 47 },
+                                { "time": 0.0, "phase": 0.31486222, "amp": 0.89285713, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 48 },
+                                { "time": 0.0, "phase": 0.31486222, "amp": 0.89285713, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 49 },
+                                { "time": 0.0, "phase": 0.31486222, "amp": 0.89285713, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 50 },
+                                { "time": 0.0, "phase": 0.31486222, "amp": 0.89285713, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 51 },
+                                { "time": 1.0, "phase": 0.31486222, "amp": 0.89285713, "key": 0.0, "mod": 0.0, "weight": 0.0, "id": 52 },
+                                { "time": 1.0, "phase": 0.31486222, "amp": 0.89285713, "key": 0.0, "mod": 1.0, "weight": 0.0, "id": 53 },
+                                { "time": 1.0, "phase": 0.31486222, "amp": 0.89285713, "key": 1.0, "mod": 0.0, "weight": 0.0, "id": 54 },
+                                { "time": 1.0, "phase": 0.31486222, "amp": 0.89285713, "key": 1.0, "mod": 1.0, "weight": 0.0, "id": 55 },
+                                { "time": 0.0, "phase": 0.2830979, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.03331242, "id": 56 },
+                                { "time": 0.0, "phase": 0.28458825, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.03331242, "id": 57 },
+                                { "time": 0.0, "phase": 0.28458825, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.03331242, "id": 58 },
+                                { "time": 0.0, "phase": 0.28458825, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.03331242, "id": 59 },
+                                { "time": 1.0, "phase": 0.2830979, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 0.03331242, "id": 60 },
+                                { "time": 1.0, "phase": 0.28458825, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 0.03331242, "id": 61 },
+                                { "time": 1.0, "phase": 0.28458825, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 0.03331242, "id": 62 },
+                                { "time": 1.0, "phase": 0.28458825, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 0.03331242, "id": 63 },
+                                { "time": 0.0, "phase": 0.0036914195, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 64 },
+                                { "time": 0.0, "phase": 0.0036914195, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 65 },
+                                { "time": 0.0, "phase": 0.0036914195, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 66 },
+                                { "time": 0.0, "phase": 0.0036914195, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 67 },
+                                { "time": 1.0, "phase": 0.0036914195, "amp": 0.0, "key": 0.0, "mod": 0.0, "weight": 1.0, "id": 68 },
+                                { "time": 1.0, "phase": 0.0036914195, "amp": 0.0, "key": 0.0, "mod": 1.0, "weight": 1.0, "id": 69 },
+                                { "time": 1.0, "phase": 0.0036914195, "amp": 0.0, "key": 1.0, "mod": 0.0, "weight": 1.0, "id": 70 },
+                                { "time": 1.0, "phase": 0.0036914195, "amp": 0.0, "key": 1.0, "mod": 1.0, "weight": 1.0, "id": 71 }
+                            ],
+                            "cubes": [
+                                {
+                                    "vertexIds": [ 0, 1, 2, 3, 4, 5, 6, 7 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 8, 9, 10, 11, 12, 13, 14, 15 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 16, 17, 18, 19, 20, 21, 22, 23 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 24, 25, 26, 27, 28, 29, 30, 31 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 32, 33, 34, 35, 36, 37, 38, 39 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 40, 41, 42, 43, 44, 45, 46, 47 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 48, 49, 50, 51, 52, 53, 54, 55 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 56, 57, 58, 59, 60, 61, 62, 63 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                },
+                                {
+                                    "vertexIds": [ 64, 65, 66, 67, 68, 69, 70, 71 ],
+                                    "guides": { "time": -1, "key": -1, "mod": -1, "phase": -1, "amp": -1, "curve": -1 },
+                                    "gains": { "time": 0.5585, "key": 0.5, "mod": 0.5, "phase": 0.5, "amp": 0.5, "curve": 0.5 }
+                                }
+                            ]
+                        },
+                        "loopIndices": [ 2 ],
+                        "sustainIndices": [ 1 ]
+                    },
+                    "logarithmic": false,
+                    "red": 0.5,
+                    "blue": 0.5,
+                    "cubeIds": [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ],
+                    "nextCubeIdentity": 10
+                }
+            }
+        },
+        {
+            "id": "volumeMultiply",
+            "kind": "multiply",
+            "definitionVersion": 1,
+            "position": { "x": 2747.6001, "y": 886.0 },
+            "parameters": {}
+        },
+        {
+            "id": "delay",
+            "kind": "delay",
+            "definitionVersion": 1,
+            "position": { "x": 1395.59998, "y": 1571.0 },
+            "parameters": { "enabled": true, "time": 0.5, "feedback": 0.5, "wet": 0.632, "spin": 1.0, "spinIters": 0.636 }
+        },
+        {
+            "id": "output",
+            "kind": "gain",
+            "definitionVersion": 1,
+            "position": { "x": 1157.59998, "y": 1571.0 },
+            "parameters": { "gain": 0.535211268 }
+        },
+        {
+            "id": "globalInput",
+            "kind": "globalInput",
+            "definitionVersion": 1,
+            "position": { "x": 993.59998, "y": 1571.0 },
+            "parameters": {}
+        },
+        {
+            "id": "voiceOutput",
+            "kind": "voiceOutput",
+            "definitionVersion": 1,
+            "position": { "x": 2945.6001, "y": 886.0 },
+            "parameters": {}
+        },
+        {
+            "id": "globalOutput",
+            "kind": "globalOutput",
+            "definitionVersion": 1,
+            "position": { "x": 1659.59998, "y": 1571.0 },
+            "parameters": {}
+        }
+    ],
+    "guides": [
+        {
+            "id": "guide1",
+            "shortLabel": "G1",
+            "name": "",
+            "colourIndex": 0,
+            "shelfOrder": 0,
+            "enabled": true,
+            "noise": 0.0,
+            "dcOffset": 0.0,
+            "phase": 0.0,
+            "noiseSeed": 5897,
+            "revision": 1,
+            "model": {
+                "schema": "flatCurve",
+                "version": 1,
+                "revision": 1,
+                "state": {
+                    "version": 1,
+                    "type": "flatCurve",
+                    "revision": 1,
+                    "vertices": [
+                        { "id": 1, "x": 0.04075, "y": 0.44186, "curve": 0.0 },
+                        { "id": 2, "x": 0.05545, "y": 0.21512, "curve": 1.0 },
+                        { "id": 3, "x": 0.9375, "y": 0.62791, "curve": 1.0 },
+                        { "id": 4, "x": 0.9475, "y": 0.5, "curve": 0.0 },
+                        { "id": 5, "x": 0.46593, "y": 0.52907, "curve": 0.0 },
+                        { "id": 6, "x": 0.10879, "y": 0.56977, "curve": 0.17253 },
+                        { "id": 7, "x": 0.06237, "y": 0.21512, "curve": 0.0 },
+                        { "id": 8, "x": 0.06487, "y": 0.4593, "curve": 0.0 },
+                        { "id": 9, "x": 0.06816, "y": 0.15116, "curve": 0.0 },
+                        { "id": 10, "x": 0.07109, "y": 0.5814, "curve": 0.0 },
+                        { "id": 11, "x": 0.07474, "y": 0.24419, "curve": 0.0 },
+                        { "id": 12, "x": 0.0773, "y": 0.55233, "curve": 0.0 },
+                        { "id": 13, "x": 0.08241, "y": 0.3314, "curve": 0.0 },
+                        { "id": 14, "x": 0.08278, "y": 0.54651, "curve": 0.0 },
+                        { "id": 15, "x": 0.08863, "y": 0.4186, "curve": 0.0 },
+                        { "id": 16, "x": 0.09338, "y": 0.55233, "curve": 0.0 }
+                    ]
+                }
+            }
+        }
+    ],
+    "guideHeatmaps": [],
+    "guideAssignments": [
+        {
+            "guideId": "guide1",
+            "targetNodeId": "timeLayer1",
+            "target": { "kind": "trimeshCubeComponent", "cubeIndex": 2, "field": "phase" }
+        },
+        {
+            "guideId": "guide1",
+            "targetNodeId": "timeLayer1",
+            "target": { "kind": "trimeshCubeComponent", "cubeIndex": 3, "field": "phase" }
+        }
+    ],
+    "edges": [
+        { "sourceNodeId": "morph", "sourcePortId": "modulation", "destNodeId": "voice", "destPortId": "modulation", "connectionKind": "configurationAttachment", "attachmentType": "modulationTriple" },
+        { "sourceNodeId": "unison", "sourcePortId": "unison", "destNodeId": "voice", "destPortId": "unison", "connectionKind": "configurationAttachment", "attachmentType": "unison" },
+        { "sourceNodeId": "timeLayer1", "sourcePortId": "out", "destNodeId": "fft", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "fft", "sourcePortId": "mag", "destNodeId": "magnitudeOp1", "destPortId": "left", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "magnitudeLayer1", "sourcePortId": "out", "destNodeId": "magnitudeOp1", "destPortId": "right", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "magnitudeOp1", "sourcePortId": "out", "destNodeId": "ifft", "destPortId": "mag", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "fft", "sourcePortId": "phase", "destNodeId": "phaseOp1", "destPortId": "left", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "phaseLayer1", "sourcePortId": "out", "destNodeId": "phaseOp1", "destPortId": "right", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "phaseOp1", "sourcePortId": "out", "destNodeId": "ifft", "destPortId": "phase", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "ifft", "sourcePortId": "time", "destNodeId": "volumeMultiply", "destPortId": "left", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "volumeEnvelope1", "sourcePortId": "env", "destNodeId": "volumeMultiply", "destPortId": "right", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "scratchEnvelope1", "sourcePortId": "env", "destNodeId": "timeLayer1", "destPortId": "scratch", "connectionKind": "processingAttachment", "attachmentType": "scratchEnvelope" },
+        { "sourceNodeId": "scratchEnvelope1", "sourcePortId": "env", "destNodeId": "magnitudeLayer1", "destPortId": "scratch", "connectionKind": "processingAttachment", "attachmentType": "scratchEnvelope" },
+        { "sourceNodeId": "delay", "sourcePortId": "time", "destNodeId": "globalOutput", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "globalInput", "sourcePortId": "time", "destNodeId": "output", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "volumeMultiply", "sourcePortId": "out", "destNodeId": "voiceOutput", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
+        { "sourceNodeId": "output", "sourcePortId": "time", "destNodeId": "delay", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" }
+    ],
+    "probes": [],
+    "presetPresentation": {
+        "version": 1,
+        "tags": [ "Lead" ],
+        "preview": {
+            "mediaType": "image/jpeg",
+            "width": 320,
+            "height": 180,
+            "view": "spectrum",
+            "data": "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"
+        },
+        "patternId": "factory-basic-lead"
+    }
+}

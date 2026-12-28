@@ -1,25 +1,36 @@
 #pragma once
 
+#include <optional>
+
 #include "Commands/Edits.h"
 #include "Playback/Render.h"
+#include "Playback/SampleAudition.h"
 
 namespace Daw {
 
 class Session final : public juce::AudioSource {
 public:
-    explicit Session(Catalog& registry);
+    explicit Session(Catalog& registry, juce::File preferences = {});
     ~Session() override;
 
     juce::String startDevice();
+    double displayTime(double frameSeconds = 0.) const;
+    OutputClock::Position audiblePosition(double frameSeconds = 0.) const;
+    double audibleBeat() const { return audiblePosition().beat; }
+    const juce::AudioDeviceManager& devices() const { return *device; }
+    int displayDelay() const { return displayDelayMs; }
+    juce::String configureOutput(const juce::AudioDeviceManager::AudioDeviceSetup&, int delayMs);
     juce::var dispatch(const juce::var& command);
     Tree project() const { return root; }
     Engine& audio() const { return *live; }
+    bool playRequested() const { return queuedPlay.has_value() || live->playing.load(); }
     bool busy() const { return pending != nullptr; }
     const juce::String& selection() const { return selected; }
     int revision() const { return version; }
     bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
 
     Catalog& catalog;
+    SampleAudition audition;
     std::function<void()> changed;
     std::function<void(const juce::File&)> fileChanged;
     std::function<bool(const juce::File&)> screenshot;
@@ -31,7 +42,9 @@ private:
     juce::var files(const juce::var& command);
     juce::var jobs(const juce::var& command);
     juce::var inspect(const juce::var& command);
-    void reload();
+    using Prepared = std::vector<std::shared_ptr<const AudioAsset::Samples>>;
+    static bool prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes = nullptr);
+    void reload(Prepared buffers);
     void matchOutput();
     void publish();
     void prepareToPlay(int size, double rate) override;
@@ -45,17 +58,21 @@ private:
     bool mayHavePluginEdits = false;
     juce::String selected;
     juce::String job;
+    juce::var lastRender;
     juce::String scanStatus;
     juce::String scanError;
     juce::String scanId;
     std::unique_ptr<juce::AudioDeviceManager> device;
-    juce::AudioSourcePlayer player;
+    juce::File outputPreferences;
+    int displayDelayMs = 0;
+    OutputPlayer player;
     juce::SpinLock lock;
     double outputRate = 48000.;
     int outputBlock = 512;
     bool outputReady = true;
     std::shared_ptr<Engine> live;
     std::shared_ptr<Engine> pending;
+    std::optional<double> queuedPlay;
     std::map<juce::String, std::unique_ptr<EditorWindow>> windows;
     std::unique_ptr<Render> render;
     std::shared_ptr<bool> alive { std::make_shared<bool>(true) };

@@ -1,7 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "UI/Workspace.h"
+#include "Midi/ControlCurveView.h"
 #include "Midi/PatternPlaybackSchedule.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace {
 using namespace juce;
@@ -11,6 +14,246 @@ MouseEvent pointer(Component& target, Point<float> position, int modifiers = 0, 
     const auto now = Time::getCurrentTime();
     return { Desktop::getInstance().getMainMouseSource(), position, ModifierKeys::leftButtonModifier | modifiers,
             1.f, 0.f, 0.f, 0.f, 0.f, &target, &target, now, position, now, clicks, false };
+}
+
+bool samePixels(const Image& first, const Image& second) {
+    if (first.getBounds() != second.getBounds() || first.getFormat() != second.getFormat()) {
+        return false;
+    }
+    Image::BitmapData a(first, Image::BitmapData::readOnly);
+    Image::BitmapData b(second, Image::BitmapData::readOnly);
+    for (int row = 0; row < a.height; ++row) {
+        if (std::memcmp(a.getLinePointer(row), b.getLinePointer(row), (size_t) a.width * a.pixelStride) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+TEST_CASE("Output clock follows audible frames across delayed blocks and transport jumps", "[daw][ui]") {
+    const double block = 512. / 44100.;
+    OutputClock clock;
+    double next = 0.;
+    for (int i = 0; i < 240; ++i) {
+        const double now = i / 120.;
+        while (next <= now) {
+            clock.publish(next + 0.245, 2. * next, block, 120.);
+            next += block;
+        }
+        REQUIRE(std::abs(clock.at(now, 99.) - 2. * jmax(0., now - 0.245)) < 1.e-8);
+    }
+    clock.reset();
+    REQUIRE(clock.at(3., 7.) == 7.);
+    clock.publish(3.25, 7., 0.5, 120.);
+    clock.publish(3.75, 2., 0.5, 60.);
+    REQUIRE(clock.at(3., 9.) == 7.);
+    REQUIRE(clock.at(3.5, 9.) == 7.5);
+    REQUIRE(clock.at(3.75, 9.) == 2.);
+    REQUIRE(clock.at(4.5, 9.) == 2.5);
+}
+
+TEST_CASE("Fractional playhead motion repaints cleanly inside the two cursor strips", "[daw][ui]") {
+    using namespace Amaranth::PlaybackCursor;
+    ScopedJuceInitialiser_GUI gui;
+    auto draw = [](Image image, float x, RectangleList<int> region) {
+        Graphics g(image);
+        g.reduceClipRegion(region);
+        g.fillAll(Colours::black);
+        g.setColour(Colours::white);
+        paint(g, x, 0.f, 64.f, 15.f);
+    };
+    Image partial(Image::RGB, 80, 64, true);
+    const auto full = partial.getBounds();
+    float previous = 12.5f;
+    draw(partial, previous, RectangleList<int>(full));
+    REQUIRE(partial.getPixelAt(12, 35) == Colours::white);
+    REQUIRE(partial.getPixelAt(8, 3) == partial.getPixelAt(16, 3));
+    for (auto x : { 12.75f, 13.1f, 56.75f, 0.5f }) {
+        auto before = partial.createCopy();
+        RectangleList<int> dirty(bounds(previous, 64));
+        dirty.add(bounds(x, 64));
+        draw(partial, x, dirty);
+        Image fresh(Image::RGB, 80, 64, true);
+        draw(fresh, x, RectangleList<int>(full));
+        REQUIRE_FALSE(samePixels(before, partial));
+        REQUIRE(samePixels(partial, fresh));
+        previous = x;
+    }
+}
+
+TEST_CASE("A grip stops continuously on the endpoint circle on steep legs", "[daw][ui]") {
+    using Amaranth::ControlCurve::grip;
+    Amaranth::PresetMidiControl control;
+    for (const bool reverse : { true, false }) {
+        const Point<float> start { 0.f, 0.f };
+        const Point<float> end { 48.f, 360.f };
+        const auto endpoint = reverse ? end : start;
+        auto previous = endpoint;
+        for (int i = 0; i <= 100; ++i) {
+            const double y = i * 0.001;
+            control.bend = Amaranth::ControlBend({ reverse ? 1. : 0., reverse ? 1. - y : y }, 0.12);
+            const auto mark = grip(start, end, control);
+            REQUIRE(mark.getDistanceFrom(endpoint) >= 11.99f);
+            if (i > 0) {
+                REQUIRE(mark.getDistanceFrom(previous) < 1.f);
+            }
+            previous = mark;
+        }
+    }
+}
+
+TEST_CASE("Automation insertions and removals only affect neighbouring segments", "[daw][ui]") {
+    using Amaranth::ControlCurve::changedSpan;
+    for (int count : { 16, 4096 }) {
+        CAPTURE(count);
+        const Range<double> window(0., count);
+        std::vector<Amaranth::PresetMidiControl> points;
+        for (int i = 0; i < count; ++i) {
+            points.push_back({ 1, i % 128, (double) i });
+        }
+        std::swap(points[2], points[8]);
+        auto edited = points;
+        edited.erase(edited.begin() + 2);
+        REQUIRE(changedSpan(points, edited, window) == Range<double>(7., 9.));
+        REQUIRE(changedSpan(edited, points, window) == Range<double>(7., 9.));
+        edited = points;
+        edited.push_back({ 1, 123, 3.5 });
+        REQUIRE(changedSpan(points, edited, window) == Range<double>(3., 4.));
+        REQUIRE(changedSpan(edited, points, window) == Range<double>(3., 4.));
+    }
+}
+
+TEST_CASE("Automation point edits and drags repaint like a fresh lane", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.durationSeconds = 8.;
+    Amaranth::PresetMidiEditor roll(phrase, {}, {}, {}, {}, { 1 }, {}, 0., true);
+    roll.onControlEdit = [](int, const Amaranth::PresetMidiControl*) {};
+    roll.onCurveEdit = [](size_t, int, const Amaranth::ControlBend&) {};
+    roll.setSize(960, 400);
+    std::vector<Amaranth::PresetMidiControl> source;
+    for (int i = 0; i <= 128; ++i) {
+        const double x = i % 2 ? 0.2 : 0.75;
+        source.push_back({ 1, (i * 37) % 128, i / 16., { { x, 1. - x }, 0.12 } });
+    }
+    std::swap(source[33], source[95]);
+    auto points = source;
+    const auto publish = [&] {
+        roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), {}, {} } }, 1);
+    };
+    for (float scale : { 1.f, 2.f }) {
+        CAPTURE(scale);
+        points = source;
+        const auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds(), true, scale); };
+        const auto check = [&] {
+            const auto partial = snapshot();
+            roll.resized();
+            REQUIRE(samePixels(partial, snapshot()));
+        };
+        publish();
+        const auto original = snapshot();
+        points[33].value = 127 - points[33].value;
+        publish();
+        REQUIRE_FALSE(samePixels(original, snapshot()));
+        check();
+        points[20].timeSeconds += 0.17;
+        publish();
+        points[87].bend = Amaranth::ControlBend({ 0.8, 0.2 }, 0.12);
+        publish();
+        check();
+        const auto grid = roll.controlGrid(1);
+        const auto down = pointer(roll, grid.getRelativePoint(0.5f, 1.f - points[64].value / 127.f));
+        roll.mouseMove(down);
+        roll.mouseDown(down);
+        check();
+        roll.mouseDrag(down.withNewPosition(down.position.translated(20.f, -38.f)));
+        check();
+        roll.mouseUp(down);
+        check();
+
+        points[0].value = 120;
+        points.back().value = 12;
+        publish();
+        check();
+
+        points.erase(points.begin() + 24, points.begin() + 30);
+        publish();
+        check();
+        points.push_back({ 1, 111, 1.6, { { 0.2, 0.8 }, 0.12 } });
+        publish();
+        check();
+
+        // A trimmed clip still interpolates from the point left of its window.
+        points.erase(points.begin());
+        auto trimmed = [&] {
+            Amaranth::PresetMidiControl before { 1, 63, -0.5, { { 0.8, 0.2 }, 0.12 } };
+            roll.setControlRegions(points, { { 1, { 0., 8. }, 0, points.size(), before, {} } }, 1);
+        };
+        trimmed();
+        snapshot();
+        points.erase(points.begin());
+        trimmed();
+        check();
+
+        // Use a long linear segment so the pointer is clear of both handles.
+        points = { { 1, 20, 1. }, { 1, 100, 7. } };
+        publish();
+        snapshot();
+        const auto bend = pointer(roll, grid.getRelativePoint(0.5f, 1.f - 60.f / 127.f));
+        roll.mouseMove(bend);
+        check();
+        roll.mouseDown(bend);
+        roll.mouseDrag(bend.withNewPosition(bend.position.translated(0.f, 36.f)));
+        check();
+        roll.mouseUp(bend);
+        check();
+    }
+}
+
+TEST_CASE("Piano roll white keys shade the playing surface inside the rim", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Amaranth::PresetMidiEditor editor({}, {}, {}, {}, {}, {}, {}, 0., true);
+    const bool mesa = GENERATE(false, true);
+    editor.setPalette(Theme(mesa));
+    editor.setSize(908, 403);
+    const auto keys = editor.createComponentSnapshot(editor.getLocalBounds().withWidth(78), true, 2.f);
+    // Compare the middle of D with the three exposed edges, away from the C label.
+    const float bottom = editor.pitchRow(60).getBottom();
+    const float width = (bottom - editor.pitchRow(72).getBottom()) / 7.f;
+    const int middle = roundToInt(2.f * (bottom - 1.5f * width));
+    const auto centre = keys.getPixelAt(118, middle).getBrightness();
+    REQUIRE(centre < keys.getPixelAt(118, middle - roundToInt(width * 0.65f)).getBrightness());
+    REQUIRE(centre < keys.getPixelAt(118, middle + roundToInt(width * 0.65f)).getBrightness());
+    REQUIRE(centre < keys.getPixelAt(144, middle).getBrightness());
+    REQUIRE(centre > keys.getPixelAt(149, middle).getBrightness());
+    const int seam = roundToInt(2.f * (bottom - width));
+    REQUIRE(keys.getPixelAt(149, seam) == keys.getPixelAt(152, seam));
+    if (mesa) {
+        editor.setPalette(fold);
+        const auto dark = editor.createComponentSnapshot(editor.getLocalBounds().withWidth(78), true, 2.f);
+        const auto darkCentre = dark.getPixelAt(118, middle).getBrightness();
+        REQUIRE(darkCentre < centre);
+        REQUIRE(darkCentre / dark.getPixelAt(144, middle).getBrightness()
+                < centre / keys.getPixelAt(144, middle).getBrightness());
+    }
+}
+
+TEST_CASE("Piano roll divides each octave into seven equal white keys", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    Amaranth::PresetMidiEditor editor({}, {}, {}, {}, {}, {}, {}, 0., true);
+    editor.setPalette(Theme(true));
+    for (int height : { 403, 557 }) {
+        editor.setSize(908, height);
+        const auto keys = editor.createComponentSnapshot(editor.getLocalBounds().withWidth(78), true, 2.f);
+        const float bottom = editor.pitchRow(60).getBottom();
+        const float width = (bottom - editor.pitchRow(72).getBottom()) / 7.f;
+        // Sample the exposed ivory beyond the accidentals, clear of the C label.
+        for (int i = 0; i < 7; ++i) {
+            const int seam = roundToInt(2.f * (bottom - i * width));
+            REQUIRE(keys.getPixelAt(100, seam).getBrightness() < 0.5f);
+            REQUIRE(keys.getPixelAt(100, seam - roundToInt(width)).getBrightness() > 0.5f);
+        }
+    }
 }
 
 TEST_CASE("DAW piano roll arrow edits, duplication and Backspace stay inside the clip", "[daw][ui]") {
@@ -221,6 +464,23 @@ TEST_CASE("Pitch pinch stays anchored, bounded and independent of time zoom", "[
     REQUIRE(rows() == 24);
 }
 
+TEST_CASE("The full playhead tab straddles beat zero and clears on seek", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, recent.getFile());
+    const auto tab = [&] { return window.createComponentSnapshot({ 356, 44, 9, 10 }); };
+    const auto start = tab();
+    for (int x = 0; x < start.getWidth(); ++x) {
+        REQUIRE(start.getPixelAt(x, 5) == fold.text);
+    }
+    auto seek = pointer(window, { 520.f, 52.f });
+    window.mouseDown(seek);
+    window.mouseUp(seek);
+    REQUIRE(tab().getPixelAt(0, 5) != fold.text);
+}
+
 TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect track selection", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -232,25 +492,77 @@ TEST_CASE("Workspace pinch centres on the pointer and keyboard edits respect tra
                 { "trackId", track }, { "startBeat", 0 }, { "lengthBeats", 8 } }));
     }
     Workspace window(session);
-    window.setSize(1488, 780);
-    auto at = pointer(window, { 472.f, 52.f });
+    window.setSize(1512, 780);
+    auto at = pointer(window, { 648.f, 52.f });
     window.mouseMagnify(at, 2.f);
     window.mouseDown(at);
     REQUIRE(session.audio().position.load() == 24.);
-    auto dragged = at.withNewPosition(Point<float>(496.f, 150.f));
+    auto dragged = at.withNewPosition(Point<float>(672.f, 150.f));
     window.mouseDrag(dragged);
     window.mouseUp(dragged);
     REQUIRE(session.audio().position.load() == 25.);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
     REQUIRE(session.audio().position.load() == 29.);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::upKey)));
-    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    const bool waitForRoll = GENERATE(false, true);
+    if (waitForRoll) {
+        MessageManager::getInstance()->runDispatchLoopUntil(30);
+    }
     REQUIRE(session.selection() == "clip-a");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::backspaceKey)));
-    REQUIRE_FALSE(locate(session.project(), "clip-a").isValid());
     REQUIRE(locate(session.project(), "clip-b").isValid());
+    REQUIRE_FALSE(locate(session.project(), "clip-a").isValid());
     REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
     REQUIRE(locate(session.project(), "clip-a").isValid());
+}
+
+TEST_CASE("Workspace routes note shortcuts and Return through the focused component", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    const auto note = object({ { "beat", 1. }, { "duration", 0.5 }, { "pitch", 60 } });
+    session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 8 }, { "lengthBeats", 4 }, { "notes", Array<var> { note } } }));
+    const auto clip = locate(session.project(), "riff");
+    REQUIRE(clip.isValid());
+
+    Workspace window(session);
+    window.addToDesktop(ComponentPeer::windowIsTemporary);
+    window.setTopLeftPosition(-2000, -2000);
+    window.setVisible(true);
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    window.grabKeyboardFocus();
+    auto press = [&](int code, int modifiers = 0) {
+        CAPTURE(code, modifiers);
+        REQUIRE(window.getPeer()->handleKeyPress(KeyPress(code, modifiers, 0)));
+    };
+    REQUIRE(window.hasKeyboardFocus(false));
+    press(KeyPress::upKey, ModifierKeys::commandModifier);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 72);
+    press(KeyPress::downKey, ModifierKeys::shiftModifier);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 71);
+    press('B');
+    press(KeyPress::upKey, ModifierKeys::commandModifier);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 71);
+    press(KeyPress::escapeKey);
+    REQUIRE(window.hasKeyboardFocus(false));
+    press('A', ModifierKeys::commandModifier);
+    REQUIRE(dynamic_cast<Amaranth::PresetMidiEditor*>(Component::getCurrentlyFocusedComponent()));
+    press(KeyPress::upKey);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 72);
+
+    session.audio().seek(10., true);
+    press(KeyPress::returnKey);
+    REQUIRE(session.audio().position.load() == 0.);
+    REQUIRE(session.playRequested());
+    press(KeyPress::deleteKey);
+    press(KeyPress::deleteKey);
+    press(KeyPress::backspaceKey);
+    REQUIRE(session.audio().position.load() == 0.);
+    REQUIRE(clip["notes"].size() == 0);
+    REQUIRE(locate(session.project(), "riff").isValid());
 }
 
 TEST_CASE("Arrangement duplicate links clips and Make Unique detaches the selection", "[daw][ui]") {
@@ -287,7 +599,7 @@ TEST_CASE("Opening a long arrangement and duplicating its last clip keeps the en
             { "trackId", "a" }, { "startBeat", 112 }, { "lengthBeats", 16 } }));
     Workspace window(session);
     auto rightEdge = [&] {
-        auto event = pointer(window, { (float) window.getWidth() - 153.f, 52.f });
+        auto event = pointer(window, { (float) window.getWidth() - 1.f, 52.f });
         window.mouseDown(event);
         window.mouseUp(event);
         return session.audio().position.load();
@@ -322,11 +634,34 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
         window.mouseDown(click);
         window.mouseUp(click);
     };
+    SECTION("The gain mark is continuous and centred at unity and both limits") {
+        auto checkMark = [&](int x) {
+            for (int scale : { 1, 2 }) {
+                const auto thumb = window.createComponentSnapshot({ x - 7, 162, 14, 11 }, true, (float) scale);
+                const int centre = thumb.getWidth() / 2;
+                const auto face = thumb.getPixelAt(centre, 0);
+                for (int y = 0; y < thumb.getHeight(); ++y) {
+                    const auto left = thumb.getPixelAt(centre - 1, y);
+                    REQUIRE(left == thumb.getPixelAt(centre, y));
+                    REQUIRE((left != face) == (y >= 2 * scale && y < 9 * scale));
+                    if (left != face) {
+                        REQUIRE(thumb.getPixelAt(centre + 2 * scale, y) == face);
+                    }
+                }
+            }
+        };
+        window.mouseMove(pointer(window, { 302.f, 168.f }));
+        checkMark(343);
+        drag(pointer(window, { 302.f, 168.f }), -100.f, 0.f);
+        checkMark(252);
+        drag(pointer(window, { 302.f, 168.f }), 100.f, 0.f);
+        checkMark(352);
+    }
     SECTION("Dragging 40 percent of the meter changes only the selected gain") {
         REQUIRE((bool) session.dispatch(object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", 0.5 } }))["ok"]);
-        const Point<float> meter(1278.f, 200.f);
-        drag(pointer(window, meter), 0.f, 82.f);
-        REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+        const Point<float> meter(302.f, 168.f);
+        drag(pointer(window, meter), -40.f, 0.f);
+        REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
         REQUIRE(std::abs((double) track["gain"] + 26.4) < 0.001);
         REQUIRE((double) master["gain"] == 0.);
         REQUIRE((double) track["pan"] == 0.5);
@@ -335,10 +670,169 @@ TEST_CASE("Compact mixer meters control gain without changing stored pan", "[daw
     }
     SECTION("Master fine gain remains accessible at minimum size") {
         window.setSize(980, 660);
-        drag(pointer(window, { 942.f, 165.f }, ModifierKeys::shiftModifier), 0.f, 119.f);
+        drag(pointer(window, { 302.f, 98.f }, ModifierKeys::shiftModifier), -100.f, 0.f);
         REQUIRE(std::abs((double) master["gain"] + 6.6) < 0.001);
         REQUIRE((double) track["gain"] == 0.);
     }
+}
+
+TEST_CASE("Arrangement groups square clips with finer rules inside a track", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    for (int cc : { 1, 11 }) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+                { "controller", cc }, { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    }
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 872);
+    const auto image = window.createComponentSnapshot({ 0, 0, 920, 298 }, true, 2.f);
+    constexpr int right = 531 * 2 - 1;
+    constexpr int emptyLaneX = 900 * 2;
+    for (int top : { 122, 214, 254 }) {
+        REQUIRE(image.getPixelAt(right, top * 2) == image.getPixelAt(right - 12, top * 2));
+    }
+    for (int bottom : { 214, 254 }) {
+        const auto background = image.getPixelAt(emptyLaneX, bottom * 2 - 3);
+        REQUIRE(image.getPixelAt(emptyLaneX, bottom * 2 - 2) == background);
+        REQUIRE(image.getPixelAt(emptyLaneX, bottom * 2 - 1) != background);
+        REQUIRE(image.getPixelAt(emptyLaneX, bottom * 2 - 1) != fold.border);
+    }
+    REQUIRE(image.getPixelAt(emptyLaneX, 294 * 2 - 2) == fold.border);
+    REQUIRE(image.getPixelAt(emptyLaneX, 294 * 2 - 1) == fold.border);
+}
+
+TEST_CASE("Track, signal and automation share a band independent of selection", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    for (auto id : { "a", "b" }) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", id } }))["ok"]);
+    }
+    REQUIRE((bool) session.dispatch(object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+            { "controller", 1 }, { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    theme.getFile().replaceWithText(GENERATE("Mesa", "Fold"));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1392, 1100);
+    auto click = [&](Point<float> at) {
+        auto event = pointer(window, at);
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    click({ 122, 179 });
+    auto snapshot = [&] { return window.createComponentSnapshot({ 0, 0, 920, 370 }, true, 2.f); };
+    const auto first = snapshot();
+    click({ 25, 351 });
+    const auto second = snapshot();
+    const int x = 900 * 2;
+    for (const auto& image : { first, second }) {
+        const auto band = image.getPixelAt(x, 140 * 2);
+        REQUIRE(image.getPixelAt(x, 214 * 2 - 1) == band);
+        REQUIRE(image.getPixelAt(x, 230 * 2) == band);
+        REQUIRE(image.getPixelAt(x, 310 * 2) == band);
+        REQUIRE(image.getPixelAt(x, 350 * 2) != band);
+        REQUIRE(image.getPixelAt(2, 286 * 2 - 1) == image.getPixelAt(2, 140 * 2));
+        REQUIRE(image.getPixelAt(2, 310 * 2) == image.getPixelAt(2, 140 * 2));
+    }
+    for (int y : { 140, 310, 350 }) {
+        REQUIRE(first.getPixelAt(8, y * 2) != second.getPixelAt(8, y * 2));
+        REQUIRE(first.getPixelAt(x, y * 2) == second.getPixelAt(x, y * 2));
+    }
+}
+
+TEST_CASE("Active plot symbols use theme ink across track colors", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    const Theme palette(GENERATE(true, false));
+    const SignalSelector selector({ 0, 0, 164, 92 }, false);
+    Image image(Image::RGB, 328, 184, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(2.f));
+    for (auto mode : { SignalMode::Waveform, SignalMode::Spectrum }) {
+        const auto centre = selector.segment(mode).toFloat().getCentre() * 2.f;
+        for (auto tint : palette.tracks) {
+            selector.paint(g, palette, mode, {}, tint);
+            const auto ink = image.getPixelAt((int) centre.x, (int) centre.y);
+            REQUIRE(ink == palette.surface);
+        }
+    }
+}
+
+TEST_CASE("Retina automation clips resolve thin lines and keep edited strips aligned", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    auto points = [](int middle) {
+        Array<var> events;
+        for (int beat = 0; beat <= 16; beat += 2) {
+            events.add(object({ { "beat", beat }, { "controller", 1 }, { "value", beat == 8 ? middle : 62 } }));
+        }
+        return events;
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "cc" },
+            { "startBeat", 0. }, { "lengthBeats", 16. }, { "cc", points(62) } }));
+    Workspace window(session, recent.getFile());
+    window.setSize(1512, 780);
+    const auto snapshot = [&](float scale) {
+        return window.createComponentSnapshot({ 365, 218, 182, 31 }, true, scale);
+    };
+    auto contrast = [](const Image& image) {
+        int red = 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            red = jmax(red, (int) image.getPixelAt(16, y).getRed());
+        }
+        return red - image.getPixelAt(16, 0).getRed();
+    };
+    const auto logical = snapshot(1.f);
+    const auto retina = snapshot(2.f);
+    // A line centred between two logical rows covers two full physical rows at 2×.
+    REQUIRE(contrast(retina) > 1.4f * contrast(logical));
+    run(object({ { "type", "setCCLane" }, { "clipId", "cc" }, { "cc", points(108) } }));
+    const auto edited = snapshot(2.f);
+    REQUIRE_FALSE(samePixels(edited, retina));
+    snapshot(1.f);
+    REQUIRE(samePixels(edited, snapshot(2.f)));
+    run(object({ { "type", "undo" } }));
+    REQUIRE(samePixels(retina, snapshot(2.f)));
+}
+
+TEST_CASE("Automation header follows the playhead and ignores clip hover", "[daw][ui][mix]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    const Array<var> points {
+        object({ { "beat", 0. }, { "value", 10 }, { "controller", 1 } }),
+        object({ { "beat", 12. }, { "value", 110 }, { "controller", 1 } })
+    };
+    REQUIRE((bool) session.dispatch(object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 16. }, { "cc", points } }))["ok"]);
+    Workspace window(session);
+    window.setSize(1512, 780);
+    const auto readout = [&] {
+        MessageManager::getInstance()->runDispatchLoopUntil(90);
+        return window.createComponentSnapshot({ 210, 214, 148, 40 });
+    };
+    const auto initial = readout();
+    window.mouseMove(pointer(window, { 504.f, 234.f }));
+    REQUIRE(samePixels(initial, readout()));
+    REQUIRE((bool) session.dispatch(object({ { "type", "seek" }, { "beat", 12. } }))["ok"]);
+    const auto afterSeek = readout();
+    REQUIRE_FALSE(samePixels(initial, afterSeek));
+    window.mouseMove(pointer(window, { 372.f, 234.f }));
+    REQUIRE(samePixels(afterSeek, readout()));
 }
 
 TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw][ui]") {
@@ -349,37 +843,38 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     session.dispatch(object({ { "type", "createClip" }, { "clipId", "riff" },
             { "trackId", "a" }, { "startBeat", 0 }, { "lengthBeats", 16 } }));
-    Workspace window(session);
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
     window.setSize(1392, 872);
     const auto header = window.createComponentSnapshot(window.getLocalBounds());
-    REQUIRE(header.getPixelAt(111, 122) == Palette::raisedSurface);
-    REQUIRE(header.getPixelAt(111, 122) == header.getPixelAt(111, 99));
-    window.mouseMove(pointer(window, { 20.f, 110.f }));
+    REQUIRE(header.getPixelAt(14, 172) == fold.raisedSurface);
+    REQUIRE(header.getPixelAt(14, 172) == header.getPixelAt(90, 149));
+    window.mouseMove(pointer(window, { 20.f, 158.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    REQUIRE(window.getTooltip() == "Track");
-    window.mouseMove(pointer(window, { 20.f, 128.f }));
+    REQUIRE(window.getTooltip().isEmpty());
+    window.mouseMove(pointer(window, { 42.f, 176.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    window.mouseMove(pointer(window, { 118.f, 132.f }));
+    window.mouseMove(pointer(window, { 21.f, 180.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
     REQUIRE(window.getTooltip() == "Add instrument");
-    window.mouseMove(pointer(window, { 20.f, 151.f }));
+    window.mouseMove(pointer(window, { 20.f, 199.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
 
-    window.mouseMove(pointer(window, { 118.f, 109.f }));
+    window.mouseMove(pointer(window, { 97.f, 157.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
     REQUIRE(window.getTooltip().contains("Automate"));
-    window.mouseMove(pointer(window, { 105.f, 128.f }));
+    window.mouseMove(pointer(window, { 84.f, 176.f }));
     REQUIRE(window.getTooltip().isEmpty());
     REQUIRE(window.getMouseCursor() == MouseCursor::NormalCursor);
-    auto press = [&](float y) {
-        auto event = pointer(window, { 144.f, y });
+    auto press = [&](float x) {
+        auto event = pointer(window, { x, 157.f });
         window.mouseDown(event);
         window.mouseUp(event);
     };
-    press(109.f);
+    press(122.f);
     REQUIRE((bool) find(session.project(), "a")["mute"]);
     REQUIRE_FALSE((bool) find(session.project(), "a")["solo"]);
-    press(132.f);
+    press(147.f);
     REQUIRE((bool) find(session.project(), "a")["solo"]);
 
     auto visibleRows = [&] {
@@ -414,17 +909,51 @@ TEST_CASE("Track colours respect overrides and pressing a clip keeps its add gho
     session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 0. }, { "lengthBeats", 16. } }));
     session.dispatch(object({ { "type", "addTrack" }, { "trackId", "b" }, { "colour", "ff30a299" } }));
     Workspace window(session, recent.getFile());
-    window.setSize(1488, 780);
+    window.setSize(1472, 780);
     const auto snap = [&] { return window.createComponentSnapshot(window.getLocalBounds()); };
     const auto before = snap();
-    REQUIRE(before.getPixelAt(1, 110) == Palette::vermilion);
-    REQUIRE(before.getPixelAt(1, 202) == Colour(0xff30a299));
-    auto down = pointer(window, { 255.f, 110.f });
+    REQUIRE(before.getPixelAt(1, 158) == fold.copper);
+    REQUIRE(before.getPixelAt(1, 250) == Colour(0xff30a299));
+    auto down = pointer(window, { 431.f, 158.f });
     window.mouseDown(down);
     const auto during = snap();
-    REQUIRE(before.getPixelAt(472, 120) != before.getPixelAt(462, 120));
-    REQUIRE(during.getPixelAt(472, 120) == before.getPixelAt(472, 120));
+    REQUIRE(before.getPixelAt(648, 168) != before.getPixelAt(638, 168));
+    REQUIRE(during.getPixelAt(648, 168) == before.getPixelAt(648, 168));
     window.mouseUp(down);
+}
+
+TEST_CASE("Signal selectors reserve space without changing clips or session history", "[daw][ui][spectrum]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    MessageManager::getInstance()->runDispatchLoopUntil(15);
+    Workspace window(session);
+    window.setSize(1472, 780);
+    const auto revision = session.revision();
+    auto select = [&](float x, float y, const String& hint) {
+        auto click = pointer(window, { x, y });
+        window.mouseMove(click);
+        REQUIRE(window.getTooltip() == hint);
+        REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
+        window.mouseDown(click);
+        window.mouseUp(click);
+    };
+    select(146.f, 98.f, "Live spectrum");
+    window.mouseDoubleClick(pointer(window, { 456.f, 98.f }, 0, 2));
+    REQUIRE(session.revision() == revision);
+    select(98.f, 98.f, "Hide signal");
+    select(122.f, 98.f, "Waveform density");
+    select(122.f, 179.f, "Waveform density");
+    select(122.f, 179.f, "Waveform density");
+    window.mouseDoubleClick(pointer(window, { 456.f, 233.f }, 0, 2));
+    REQUIRE(session.revision() == revision);
+    select(146.f, 179.f, "Live spectrum");
+    select(98.f, 179.f, "Hide signal");
+    REQUIRE(session.revision() == revision);
+    window.mouseDoubleClick(pointer(window, { 456.f, 168.f }, 0, 2));
+    REQUIRE(session.revision() == revision + 1);
 }
 
 TEST_CASE("A lane plus appends four empty bars after its latest end and still allows marquee drags", "[daw][ui]") {
@@ -438,11 +967,12 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
     };
     run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     Workspace window(session);
-    window.setSize(1488, 780);
+    window.setSize(1472, 780);
     auto append = [&](float x, float y, double start, int lane) {
         auto click = pointer(window, { x, y });
         window.mouseMove(click);
         REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
+        REQUIRE(window.getTooltip().isEmpty());
         const int revision = session.revision();
         window.mouseDown(click);
         REQUIRE(session.revision() == revision);
@@ -456,10 +986,10 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
         REQUIRE(laneOf(clip) == lane);
         REQUIRE_FALSE(clip.hasProperty("patternId"));
     };
-    append(280.f, 120.f, 0., -1);
+    append(456.f, 168.f, 0., -1);
     SECTION("Repeated appends keep the next target visible at the edge of the viewport") {
         for (int i = 1; i <= 7; ++i) {
-            append(jmin(1240.f, 280.f + i * 192.f), 120.f, i * 16., -1);
+            append(jmin(1416.f, 456.f + i * 192.f), 168.f, i * 16., -1);
         }
     }
     SECTION("MIDI and controller lanes append independently regardless of insertion order") {
@@ -467,18 +997,225 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
         run(object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 18. }, { "lengthBeats", 2. } }));
         run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "controller", 7 },
                 { "startBeat", 2. }, { "lengthBeats", 4. } }));
-        auto down = pointer(window, { 583.f, 120.f });
-        auto drag = down.withNewPosition(Point<float>(420.f, 120.f));
+        auto down = pointer(window, { 759.f, 168.f });
+        auto drag = down.withNewPosition(Point<float>(596.f, 168.f));
         const int revision = session.revision();
         window.mouseDown(down);
         window.mouseDrag(drag);
         window.mouseUp(drag);
         REQUIRE(session.revision() == revision);
-        append(583.f, 120.f, 25.25, -1);
-        append(352.f, 185.f, 6., 7);
+        append(759.f, 168.f, 25.25, -1);
+        append(528.f, 233.f, 6., 7);
         run(object({ { "type", "undo" } }));
         REQUIRE(find(session.project(), "a").getNumChildren() == 5);
     }
+}
+
+void toggleLane(Workspace& window, String name) {
+    for (auto* child : window.getChildren()) {
+        if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == name) {
+            REQUIRE(button->isVisible());
+            button->triggerClick();
+            MessageManager::getInstance()->runDispatchLoopUntil(90);
+            return;
+        }
+    }
+    FAIL("Missing lane toggle");
+}
+
+static Amaranth::PresetMidiEditor& activeRoll(Workspace& window) {
+    for (auto* child : window.getChildren()) {
+        if (auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child); roll && roll->isEnabled()) {
+            return *roll;
+        }
+    }
+    throw String("Missing roll");
+}
+
+TEST_CASE("A selected MIDI clip maps the visible roll and remembers both axes", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    for (int i : { 1, 0 }) {
+        Array<var> notes;
+        notes.add(object({ { "beat", 0. }, { "duration", 0.25 }, { "pitch", i ? 84 : 40 } }));
+        if (i == 0) {
+            notes.add(object({ { "beat", 15. }, { "duration", 0.25 }, { "pitch", 80 } }));
+        }
+        run(object({ { "type", "createClip" }, { "clipId", i ? "b" : "riff" }, { "trackId", "a" },
+                { "startBeat", i * 16. }, { "lengthBeats", 16. }, { "notes", notes } }));
+    }
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 940);
+    const int revision = session.revision();
+    const auto clip = [&] { return window.createComponentSnapshot({ 360, 122, 172, 90 }); };
+    auto& first = activeRoll(window);
+    const auto keys = pointer(first, { 20.f, first.noteGrid().getCentreY() });
+    const int initialRows = first.visiblePitchRange().getLength();
+    first.mouseMagnify(keys, 2.f);
+    first.zoom(2.);
+    const auto view = clip();
+    const auto centre = view.getPixelAt(86, 54).getBrightness();
+    REQUIRE(view.getPixelAt(18, 54).getBrightness() < centre);
+    REQUIRE(view.getPixelAt(86, 27).getBrightness() < centre);
+    REQUIRE(view.getPixelAt(86, 81).getBrightness() < centre);
+    MouseWheelDetails pan {};
+    pan.deltaX = -0.25f;
+    pan.deltaY = 0.12f;
+    first.mouseWheelMove(keys, pan);
+    const auto pitches = first.visiblePitchRange();
+    const auto seconds = first.visibleTime();
+    REQUIRE(pitches.getLength() < initialRows);
+    const auto shifted = clip();
+    REQUIRE_FALSE(samePixels(view, shifted));
+    REQUIRE(shifted.getPixelAt(52, 54).getBrightness() < centre);
+    run(object({ { "type", "selectClip" }, { "clipId", "b" } }));
+    auto& second = activeRoll(window);
+    REQUIRE(second.visiblePitchRange().getLength() == pitches.getLength());
+    REQUIRE(second.visiblePitchRange().contains(84));
+    REQUIRE(second.visibleTime().getStart() == 0.);
+    const auto overview = second.overviewPitches();
+    second.mouseMagnify(pointer(second, { 20.f, second.noteGrid().getCentreY() }), 0.8f);
+    const auto other = second.visiblePitchRange();
+    REQUIRE(other.getLength() > pitches.getLength());
+    REQUIRE(second.overviewPitches() == overview);
+    run(object({ { "type", "selectClip" }, { "clipId", "" } }));
+    run(object({ { "type", "selectClip" }, { "clipId", "riff" } }));
+    REQUIRE(activeRoll(window).visiblePitchRange() == pitches);
+    REQUIRE(activeRoll(window).visibleTime() == seconds);
+    REQUIRE(samePixels(clip(), shifted));
+    run(object({ { "type", "selectClip" }, { "clipId", "b" } }));
+    REQUIRE(activeRoll(window).visiblePitchRange() == other);
+    REQUIRE(session.revision() == revision);
+}
+
+TEST_CASE("The selected clip pans the piano roll without editing or seeking", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "keys" } }))["ok"]);
+    Array<var> notes;
+    for (int pitch : { 40, 80 }) {
+        notes.add(object({ { "beat", 2. }, { "duration", 0.25 }, { "pitch", pitch } }));
+    }
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "clipId", "riff" }, { "trackId", "keys" },
+            { "startBeat", 0. }, { "lengthBeats", 16. }, { "notes", notes } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 940);
+    auto& roll = activeRoll(window);
+    const auto duration = roll.visibleTime().getLength();
+    roll.zoom(2.);
+    roll.mouseMagnify(pointer(roll, { 20.f, roll.noteGrid().getCentreY() }), 2.f);
+    const auto time = roll.visibleTime();
+    const auto pitches = roll.visiblePitchRange();
+    const auto map = roll.overviewPitches();
+    const int revision = session.revision();
+    const auto beat = session.audiblePosition().beat;
+    const Rectangle<int> preview(365, 145, 162, 64);
+    const auto down = pointer(window, { 420.f, 176.f });
+    SECTION("The initial grab point follows the pointer along both axes") {
+        window.mouseDown(down);
+        REQUIRE(roll.visibleTime() == time);
+        REQUIRE(roll.visiblePitchRange() == pitches);
+        const auto move = down.withNewPosition(down.position.translated(20.f, -6.f));
+        window.mouseDrag(move);
+        REQUIRE(std::abs(roll.visibleTime().getStart() - time.getStart() - duration * 20. / preview.getWidth()) < 0.001);
+        REQUIRE(roll.visiblePitchRange().getStart() == pitches.getStart() + roundToInt(6. * map.getLength() / preview.getHeight()));
+        const auto edge = down.withNewPosition(Point<float> { 950.f, 555.f });
+        window.mouseDrag(edge);
+        REQUIRE(roll.visibleTime().getEnd() == duration);
+        REQUIRE(roll.visiblePitchRange().getStart() == map.getStart());
+        window.mouseDrag(down);
+        window.mouseUp(down);
+        REQUIRE(roll.visibleTime() == time);
+        REQUIRE(roll.visiblePitchRange() == pitches);
+    }
+    SECTION("Clicking the shade recentres and can continue into a drag") {
+        const auto jump = pointer(window, { 466.f, 148.f });
+        window.mouseDown(jump);
+        const double target = duration * (jump.x - preview.getX()) / preview.getWidth();
+        REQUIRE(std::abs(roll.visibleTime().getStart() + time.getLength() / 2. - target) < 0.001);
+        REQUIRE(roll.visiblePitchRange().getEnd() == map.getEnd());
+        const auto move = jump.withNewPosition(Point<float> { 200.f, 156.f });
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE(roll.visibleTime().getStart() == 0.);
+        REQUIRE(roll.visiblePitchRange().getEnd() < map.getEnd());
+    }
+    SECTION("When the whole clip fits horizontally only pitch moves") {
+        roll.zoom(0.5);
+        window.mouseDown(down);
+        const auto move = down.withNewPosition(down.position.translated(60.f, 8.f));
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE(roll.visibleTime() == Range<double>(0., duration));
+        REQUIRE(roll.visiblePitchRange().getStart() < pitches.getStart());
+        REQUIRE(session.revision() == revision);
+        return;
+    }
+    SECTION("The trim edge takes priority over the dimmed preview") {
+        const auto edge = pointer(window, { 526.f, 176.f });
+        const auto move = edge.withNewPosition(Point<float> { 483.f, 176.f });
+        window.mouseDown(edge);
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE((double) locate(session.project(), "riff")["lengthBeats"] == 12.);
+        return;
+    }
+    SECTION("The title still moves the clip") {
+        const auto title = pointer(window, { 420.f, 130.f });
+        const auto move = title.withNewPosition(Point<float> { 463.f, 130.f });
+        window.mouseDown(title);
+        window.mouseDrag(move);
+        window.mouseUp(move);
+        REQUIRE((double) locate(session.project(), "riff")["startBeat"] == 4.);
+        return;
+    }
+    REQUIRE(roll.visibleTime().getLength() == time.getLength());
+    REQUIRE(roll.visiblePitchRange().getLength() == pitches.getLength());
+    REQUIRE(session.selection() == "riff");
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.audiblePosition().beat == beat);
+}
+
+TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 16. } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    int checked = 0;
+    for (auto* child : window.getChildren()) {
+        auto* button = dynamic_cast<IconButton*>(child);
+        if (!button || !button->isVisible() || !button->getName().startsWith("Zoom")) {
+            continue;
+        }
+        const auto icon = button->getBounds();
+        auto tipAt = [&](int y) {
+            return window.getLookAndFeel().getTooltipBounds(button->getTooltip(), { icon.getCentreX(), y },
+                    window.getLocalBounds());
+        };
+        const auto tip = tipAt(icon.getY() + 1);
+        REQUIRE(tip == tipAt(icon.getBottom() - 2));
+        REQUIRE_FALSE(icon.intersects(tip));
+        REQUIRE(window.getLocalBounds().contains(tip));
+        if (icon.getX() > window.getWidth() / 2) {
+            REQUIRE(tip.getRight() <= icon.getX());
+        }
+        ++checked;
+    }
+    REQUIRE(checked == 4);
 }
 
 TEST_CASE("Divider and independent roll lanes return space without editing clips", "[daw][ui]") {
@@ -497,34 +1234,15 @@ TEST_CASE("Divider and independent roll lanes return space without editing clips
             { "startBeat", 0. }, { "lengthBeats", 16. } }));
     Workspace window(session);
     window.setSize(1392, 872);
-    auto editor = [&]() -> Amaranth::PresetMidiEditor& {
-        for (auto* child : window.getChildren()) {
-            auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
-            if (roll && roll->isEnabled()) {
-                return *roll;
-            }
-        }
-        throw String("Missing roll");
-    };
-    auto toggle = [&](String name) {
-        for (auto* child : window.getChildren()) {
-            if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == name) {
-                REQUIRE(button->isVisible());
-                button->triggerClick();
-                MessageManager::getInstance()->runDispatchLoopUntil(90);
-                return;
-            }
-        }
-        FAIL("Missing lane toggle");
-    };
+    auto editor = [&]() -> auto& { return activeRoll(window); };
     const int revision = session.revision();
     const auto grid = editor().noteGrid();
     REQUIRE(editor().getWidth() == window.getWidth() - 34);
-    toggle("Show velocity");
+    toggleLane(window, "Show velocity");
     REQUIRE(editor().velocityGrid().isEmpty());
     REQUIRE_FALSE(editor().controlGrid().isEmpty());
     REQUIRE(editor().noteGrid().getHeight() == grid.getHeight() + 52.f);
-    toggle("Show modulation and controllers");
+    toggleLane(window, "Show modulation and controllers");
     REQUIRE(editor().controlGrid().isEmpty());
     REQUIRE(editor().noteGrid().getBottom() == editor().getHeight() - 4);
     auto split = pointer(window, { 1200.f, editor().getY() - 4.f });
@@ -543,10 +1261,10 @@ TEST_CASE("Divider and independent roll lanes return space without editing clips
     run(object({ { "type", "selectClip" }, { "clipId", "notes" } }));
     REQUIRE(editor().controlGrid().isEmpty());
     REQUIRE(editor().velocityGrid().isEmpty());
-    toggle("Show velocity");
-    REQUIRE_FALSE(editor().velocityGrid().isEmpty());
+    toggleLane(window, "Show velocity");
+    REQUIRE(editor().velocityGrid().getHeight() == 96.f);
     REQUIRE(editor().controlGrid().isEmpty());
-    toggle("Show modulation and controllers");
+    toggleLane(window, "Show modulation and controllers");
     REQUIRE(editor().noteGrid().getHeight() == grid.getHeight() + 80.f);
     auto reset = pointer(window, drag.position, 0, 2);
     window.mouseDown(reset);
@@ -570,12 +1288,14 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
     Session session(catalog);
+    // Truncated names expose the complete channel in a tooltip.
+    const auto channel = [](int n) { return "Orchestral strings channel " + String(n); };
     for (int i = 0; i < 10; ++i) {
-        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", "Channel " + String(i + 1) } }))["ok"]);
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", channel(i + 1) } }))["ok"]);
     }
     Workspace window(session);
     window.setSize(980, 660);
-    const auto row = pointer(window, { 25.f, 94.f });
+    const auto row = pointer(window, { 25.f, 142.f });
     auto top = [&] {
         window.mouseMove(row);
         return window.getTooltip();
@@ -587,13 +1307,24 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
         window.mouseWheelMove(position, motion);
     };
     wheel(row, -1.f);
-    REQUIRE(top() == "Channel 2");
+    REQUIRE(top() == channel(2));
     wheel(row, 1.f);
-    REQUIRE(top() == "Channel 1");
+    REQUIRE(top() == channel(1));
     wheel(row, 0.f);
     wheel(row, -0.0001f, true);
     MessageManager::getInstance()->runDispatchLoopUntil(100);
-    REQUIRE(top() == "Channel 1");
+    REQUIRE(top() == channel(1));
+
+    MouseWheelDetails smooth {};
+    smooth.isSmooth = true;
+    smooth.deltaY = -24.f / 512.f;
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == channel(1));
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == channel(2));
+    smooth.deltaY = 48.f / 512.f;
+    window.mouseWheelMove(row, smooth);
+    REQUIRE(top() == channel(1));
     auto button = [&](String name) -> IconButton& {
         for (auto* child : window.getChildren()) {
             if (auto* icon = dynamic_cast<IconButton*>(child); icon && icon->getName() == name) {
@@ -602,30 +1333,27 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
         }
         throw String("Missing button ") + name;
     };
-    button("Show more mixer tracks").triggerClick();
+    button("Expand mixer").triggerClick();
     MessageManager::getInstance()->runDispatchLoopUntil(100);
-    auto& next = button("Next mixer channels");
-    REQUIRE(next.isVisible());
-    const auto mixer = pointer(window, { 714.f, 189.f });
+    const int boundary = button("Compact mixer").getRight() + 10;
+    REQUIRE(boundary >= window.getWidth() / 2);
+    REQUIRE(boundary <= window.getWidth() * 2 / 3);
+    const auto mixer = pointer(window, { boundary - 58.f, 158.f });
     for (int i = 0; i < 7; ++i) {
-        REQUIRE(next.isEnabled());
         wheel(mixer, -1.f);
     }
-    REQUIRE_FALSE(next.isEnabled());
-    auto drag = mixer.withNewPosition(mixer.position.translated(0, 20));
+    REQUIRE(top() == channel(8));
+    auto drag = mixer.withNewPosition(mixer.position.translated(-20, 0));
     window.mouseDown(mixer);
     window.mouseDrag(drag);
     window.mouseUp(drag);
-    REQUIRE((double) session.project().getChildWithProperty("name", "Channel 8")["gain"] < 0.);
-    REQUIRE((double) session.project().getChildWithProperty("name", "Channel 1")["gain"] == 0.);
-    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "name", "Eleven" } }))["ok"]);
-    MessageManager::getInstance()->runDispatchLoopUntil(20);
-    REQUIRE(next.isEnabled());
+    REQUIRE((double) session.project().getChildWithProperty("name", channel(8))["gain"] < 0.);
+    REQUIRE((double) session.project().getChildWithProperty("name", channel(1))["gain"] == 0.);
     window.mouseMove(mixer);
-    REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
 }
 
-TEST_CASE("Automation selection and exponential bends publish one undoable change", "[daw][ui]") {
+TEST_CASE("Automation selection and segment bends publish one undoable change", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
@@ -646,7 +1374,8 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
             { "startBeat", 0. }, { "lengthBeats", 8. } }));
     auto a = locate(session.project(), "a");
     auto b = locate(session.project(), "b");
-    Workspace window(session);
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
     auto editor = [&]() -> Amaranth::PresetMidiEditor& {
         for (auto* child : window.getChildren()) {
             auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
@@ -681,16 +1410,48 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         roll.setLaneVisibility(false, true);
         REQUIRE(peak() == withVelocity);
     }
-    SECTION("An armed touch replaces only the played span and detaches the recorded copy in one commit") {
-        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+    SECTION("Shift-drag highlights the cached handles and Escape restores the lane") {
         auto& roll = editor();
-        AutomationRecorder* fader = nullptr;
-        for (auto* child : roll.getChildren()) {
-            if (auto* candidate = dynamic_cast<AutomationRecorder*>(child)) {
-                fader = candidate;
+        const auto grid = roll.controlGrid();
+        const auto handle = grid.getRelativePoint(0.125f, 107.f / 127.f).roundToInt();
+        auto colour = [&] {
+            return roll.createComponentSnapshot(roll.getLocalBounds()).getPixelAt(handle.x, handle.y);
+        };
+        const auto before = colour();
+        auto down = pointer(roll, grid.getRelativePoint(0.05f, 0.7f), ModifierKeys::shiftModifier);
+        auto move = down.withNewPosition(grid.getRelativePoint(0.2f, 0.95f));
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        REQUIRE(colour() != before);
+        roll.mouseUp(move);
+        REQUIRE(colour() == fold.grid);
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        REQUIRE(colour() == before);
+    }
+    auto automationFader = [&]() -> AutomationRecorder& {
+        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+        for (auto* child : editor().getChildren()) {
+            if (auto* fader = dynamic_cast<AutomationRecorder*>(child)) {
+                return *fader;
             }
         }
-        REQUIRE(fader != nullptr);
+        throw String("Missing automation fader");
+    };
+    SECTION("The fader follows fractional cursor positions between MIDI steps") {
+        auto& fader = automationFader();
+        const auto snap = [&] { return fader.createComponentSnapshot(fader.getLocalBounds(), true, 2.f); };
+        session.audio().seek(2., false);
+        MessageManager::getInstance()->runDispatchLoopUntil(85);
+        const auto atCursor = snap();
+        // The ramp moves from 20 to 108 in a second. Both times round to CC 64.
+        fader.setPlaybackPosition(1.004);
+        REQUIRE_FALSE(samePixels(atCursor, snap()));
+        fader.setPlaybackPosition(1.);
+        REQUIRE(samePixels(atCursor, snap()));
+    }
+    SECTION("An armed touch replaces only the played span and detaches the recorded copy in one commit") {
+        auto* fader = &automationFader();
+        auto& roll = editor();
         const auto down = pointer(*fader, { 24.f, 48.f });
         const auto low = down.withNewPosition(Point<float> { 24.f, (float) fader->getHeight() - 14.f });
         const int before = session.revision();
@@ -702,6 +1463,9 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         const auto snap = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
         const auto original = snap();
         fader->mouseDown(down);
+        const auto touched = fader->createComponentSnapshot(fader->getLocalBounds());
+        fader->setPlaybackPosition(1.);
+        REQUIRE(samePixels(touched, fader->createComponentSnapshot(fader->getLocalBounds())));
         auto motion = [&](float y, int milliseconds) {
             fader->mouseDrag(MouseEvent(down.source, { 24.f, y }, down.mods, 1.f, 0.f, 0.f, 0.f, 0.f,
                     fader, fader, down.eventTime + RelativeTime::milliseconds(milliseconds),
@@ -778,6 +1542,69 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(background < brightness(0.125f, 96));
         REQUIRE(brightness(0.125f, 96) < brightness(0.125f, 64));
     }
+    SECTION("A provisional point can cross linked clips and be removed by Backspace") {
+        auto& roll = editor();
+        auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
+        const auto check = [&] {
+            const auto partial = snapshot();
+            roll.resized();
+            REQUIRE(samePixels(partial, snapshot()));
+        };
+        const auto original = snapshot();
+        const auto grid = roll.controlGrid();
+        const auto down = pointer(roll, grid.getRelativePoint(0.25f, 0.1f));
+        const auto move = down.withNewPosition(grid.getRelativePoint(0.75f, 0.85f));
+        roll.mouseDown(down);
+        REQUIRE_FALSE(samePixels(original, snapshot()));
+        check();
+        roll.mouseDrag(move);
+        check();
+        REQUIRE(a["cc"].size() == 2);
+        roll.mouseUp(move);
+        REQUIRE(a["cc"].size() == 3);
+        REQUIRE(b["cc"].size() == 3);
+        check();
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::upKey)));
+        check();
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::backspaceKey)));
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE(b["cc"].size() == 2);
+        REQUIRE(samePixels(original, snapshot()));
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 3);
+        check();
+    }
+    SECTION("A stale box selection cannot erase a replacement lane before the next UI update") {
+        drag(0.05f, 0.05f, 0.45f, 0.95f, true);
+        REQUIRE(editor().controlSelection().size() == 2);
+        const auto replaced = session.dispatch(object({ { "type", "setCCLane" }, { "clipId", "a" },
+                { "cc", Array<var> { point(1., 88) } }, { "keepSelection", true } }));
+        REQUIRE((bool) replaced["ok"]);
+        const int revision = session.revision();
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
+        REQUIRE(session.revision() == revision);
+        REQUIRE(a["cc"].size() == 1);
+        REQUIRE((int) a["cc"][0]["value"] == 88);
+        REQUIRE(editor().controlSelection().empty());
+    }
+    SECTION("Box deletion combines linked selections and preserves unsorted survivors") {
+        const Array<var> source { point(3., 20), point(2.75, 112), point(1.5, 24),
+                point(2., 116), point(1.75, 28), point(1., 106) };
+        run(object({ { "type", "setCCLane" }, { "clipId", "a" }, { "cc", source }, { "keepSelection", true } }));
+        // The box catches index 0 in the first placement and 2 and 4 in the second.
+        drag(0.30f, 0.70f, 0.76f, 0.95f, true);
+        REQUIRE(editor().controlSelection().size() == 3);
+        REQUIRE(editor().keyPressed(KeyPress(KeyPress::deleteKey)));
+        for (auto clip : { a, b }) {
+            REQUIRE(clip["cc"].size() == 3);
+            REQUIRE((int) clip["cc"][0]["value"] == 112);
+            REQUIRE((int) clip["cc"][1]["value"] == 116);
+            REQUIRE((int) clip["cc"][2]["value"] == 106);
+        }
+        run(object({ { "type", "undo" } }));
+        REQUIRE(a["cc"].size() == 6);
+        REQUIRE(b["cc"].size() == 6);
+    }
     SECTION("Shift boxes start on points or empty space and delete linked source indices once") {
         const int revision = session.revision();
         drag(0.25f, 0.5f, 0.25f, 0.5f, true);
@@ -798,24 +1625,91 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         REQUIRE(a["cc"].size() == 1);
         REQUIRE((int) a["cc"][0]["value"] == 20);
     }
-    SECTION("Hover, bend, schedule, save, reopen and undo") {
-        const auto grid = editor().controlGrid();
-        editor().mouseMove(pointer(editor(), grid.getRelativePoint(0.25f, 0.5f)));
-        REQUIRE(editor().getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    SECTION("Reflected drags mirror the grip and scheduled levels across the neutral line") {
+        auto start = point(1., 20);
+        start.getDynamicObject()->setProperty("bend", writeBend({ { 1., 0.5 }, 0.12 }));
+        run(object({ { "type", "setCCLane" }, { "clipId", "a" },
+                { "cc", Array<var> { start, point(3., 108) } }, { "keepSelection", true } }));
+        const auto first = phrase(a, 120.).controls;
+        const auto mark = first.front().bend.grip();
+        const float x = (float) (0.125 + mark.x * 0.25);
+        const float y = (float) ((107. - mark.y * 88.) / 127.);
+        drag(x, y, x - 0.125f, y - 44.f / 127.f, false);
+        REQUIRE(a["cc"].size() == 2);
+        const auto second = phrase(a, 120.).controls;
+        const auto reflected = second.front().bend.grip();
+        REQUIRE(std::abs(reflected.x - mark.y) < 1.e-5);
+        REQUIRE(std::abs(reflected.y - mark.x) < 1.e-5);
+        for (int i = 0; i <= 64; ++i) {
+            const auto p = first.front().bend.at(i / 64.);
+            const int level = AutomationTake::valueAt(first, 0.5 + p.x);
+            const int mirror = AutomationTake::valueAt(second, 0.5 + p.y);
+            REQUIRE(std::abs(level - (20. + 88. * p.y)) <= 0.501);
+            REQUIRE(std::abs(mirror - (20. + 88. * p.x)) <= 0.501);
+        }
+    }
+    SECTION("Grip and off-centre drags are relative and return exactly to their starting shape") {
         const int revision = session.revision();
-        drag(0.25f, 0.5f, 0.25f, 0.25f, false);
+        drag(0.25f, 0.5f, 0.3125f, 0.5f, false);
         REQUIRE(session.revision() == revision + 1);
         REQUIRE(a["cc"].size() == 2);
-        const double bend = a["cc"][0]["curve"];
-        REQUIRE(bend < -1.);
-        REQUIRE((double) b["cc"][0]["curve"] == bend);
-        REQUIRE((int) b["cc"][1]["value"] == 108);
+        const auto points = phrase(b, 120.).controls;
+        const auto& bend = points.front().bend;
+        REQUIRE(std::abs(bend.elbow.x - 0.75) < 0.001);
+        REQUIRE(bend.elbow.y == 0.5);
+        REQUIRE(bend.sharpness == 0.12);
+        REQUIRE(AutomationTake::valueAt(points, 0.5) == 20);
+        REQUIRE(AutomationTake::valueAt(points, 1.) < 60);
+        REQUIRE(AutomationTake::valueAt(points, 1.5) == 108);
+
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto at = [&](double x) {
+            return grid.getRelativePoint((float) (0.125 + x * 0.25), (float) ((107. - 88. * bend.value(x)) / 127.));
+        };
+        const auto down = pointer(roll, at(0.25));
+        const auto move = down.withNewPosition(down.position.translated(-grid.getWidth() / 8.f, -grid.getHeight() / 8.f));
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        roll.mouseDrag(down);
+        roll.mouseUp(down);
+        REQUIRE(session.revision() == revision + 1);
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        roll.mouseUp(move);
+        REQUIRE(session.revision() == revision + 2);
+        const auto changed = phrase(a, 120.).controls.front().bend;
+        REQUIRE(std::abs(changed.elbow.x - 0.25) < 0.001);
+        REQUIRE(std::abs(changed.elbow.y - (0.5 + 127. / 704.)) < 0.001);
+        run(object({ { "type", "undo" } }));
+        REQUIRE(phrase(a, 120.).controls.front().bend == bend);
+    }
+    SECTION("Hover, wheel during drag, schedule, save, reopen and undo") {
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto down = pointer(roll, grid.getRelativePoint(0.25f, 0.5f));
+        roll.mouseMove(down);
+        REQUIRE(roll.getMouseCursor() == MouseCursor::DraggingHandCursor);
+        const int revision = session.revision();
+        const auto move = down.withNewPosition(grid.getRelativePoint(0.25f, 0.25f));
+        roll.mouseDown(down);
+        roll.mouseDrag(move);
+        MouseWheelDetails wheel {};
+        wheel.deltaY = 0.25f;
+        roll.mouseWheelMove(move, wheel);
+        roll.mouseDrag(move);
+        REQUIRE(session.revision() == revision);
+        roll.mouseUp(move);
+        REQUIRE(session.revision() == revision + 1);
+        const auto bend = phrase(a, 120.).controls.front().bend;
+        REQUIRE(bend.elbow.y > 0.85);
+        REQUIRE(bend.sharpness == 0.22);
+        REQUIRE(phrase(b, 120.).controls.front().bend == bend);
         TemporaryFile archive(".amr");
         REQUIRE(saveProject(session.project(), archive.getFile(), "m").wasOk());
         Tree saved;
         REQUIRE(readProject(archive.getFile(), saved).wasOk());
         auto sequence = phrase(locate(saved, "a"), 120.);
-        REQUIRE(std::abs(sequence.controls[0].curve - bend) < 1.e-6);
         String error;
         auto expanded = Amaranth::PatternPlaybackSchedule::expand(sequence, error);
         REQUIRE(expanded.has_value());
@@ -825,11 +1719,25 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
                 midpoint = event.message.getControllerValue();
             }
         }
-        REQUIRE(midpoint >= 94);
-        REQUIRE(midpoint <= 97);
+        REQUIRE(midpoint == roundToInt(20. + 88. * bend.at(0.5).y));
+        REQUIRE(midpoint > 80);
         run(object({ { "type", "undo" } }));
-        REQUIRE((double) a["cc"][0]["curve"] == 0.);
-        REQUIRE((double) b["cc"][0]["curve"] == 0.);
+        REQUIRE(phrase(a, 120.).controls.front().bend.straight());
+        REQUIRE(phrase(b, 120.).controls.front().bend.straight());
+    }
+    SECTION("Wheel on a grip adjusts sharpness without inserting points or stealing adjacent scrolling") {
+        auto& roll = editor();
+        const auto grid = roll.controlGrid();
+        const auto grip = pointer(roll, grid.getRelativePoint(0.25f, 63.f / 127.f));
+        const int revision = session.revision();
+        MouseWheelDetails wheel {};
+        wheel.deltaY = -0.1f;
+        roll.mouseWheelMove(grip.withNewPosition(grid.getRelativePoint(0.1f, 0.5f)), wheel);
+        REQUIRE(session.revision() == revision);
+        roll.mouseWheelMove(grip, wheel);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE(a["cc"].size() == 2);
+        REQUIRE(std::abs(phrase(a, 120.).controls.front().bend.sharpness - 0.08) < 1.e-6);
     }
     SECTION("A visible slice bends the segment whose endpoints are both outside") {
         run(object({ { "type", "createClip" }, { "trackId", "s" }, { "clipId", "tail" },
@@ -837,7 +1745,7 @@ TEST_CASE("Automation selection and exponential bends publish one undoable chang
         run(object({ { "type", "moveClip" }, { "clipId", "a" }, { "startBeat", 8.5 } }));
         run(object({ { "type", "selectClip" }, { "clipId", "tail" } }));
         drag(0.5f, 0.5f, 0.5f, 0.8f, false);
-        REQUIRE((double) a["cc"][0]["curve"] > 0.);
+        REQUIRE(phrase(a, 120.).controls.front().bend.elbow.y < 0.5);
         REQUIRE(a["cc"].size() == 2);
     }
 }
@@ -961,10 +1869,10 @@ TEST_CASE("Every DAW action icon has an accessible title and legible native size
     constexpr int count = (int) Icon::Count;
     Image strip(Image::ARGB, count * 30, 56, true);
     Graphics g(strip);
-    g.fillAll(Palette::surface);
+    g.fillAll(fold.surface);
     for (int i = 0; i < count; ++i) {
         IconButton button((Icon) i);
-        button.setColour(TextButton::textColourOffId, Palette::text);
+        button.setColour(TextButton::textColourOffId, fold.text);
         button.setSize(30, 28);
         REQUIRE(button.getTitle().isNotEmpty());
         auto image = button.createComponentSnapshot(button.getLocalBounds());
@@ -993,13 +1901,55 @@ TEST_CASE("Every DAW action icon has an accessible title and legible native size
     }
 }
 
+TEST_CASE("Tempo edits keep the numeric selection separate from BPM", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    theme.getFile().replaceWithText("Mesa");
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.addToDesktop(ComponentPeer::windowIsTemporary);
+    window.setTopLeftPosition(-2000, -2000);
+    window.setVisible(true);
+    MessageManager::getInstance()->runDispatchLoopUntil(100);
+    window.grabKeyboardFocus();
+    TextEditor* editor = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (child->getName() == "Tempo") {
+            editor = dynamic_cast<TextEditor*>(child);
+        }
+    }
+    REQUIRE(editor);
+    const auto digits = [&] { return editor->getTextBounds({ 0, 3 }).getBounds(); };
+    const auto resting = digits();
+    REQUIRE_FALSE(resting.isEmpty());
+    editor->grabKeyboardFocus();
+    REQUIRE(editor->getHighlightedText() == "120");
+    REQUIRE(digits() == resting);
+    editor->insertTextAtCaret("135.5 BPM");
+    REQUIRE(editor->getText() == "135.5");
+    REQUIRE(editor->keyPressed(KeyPress(KeyPress::returnKey)));
+    MessageManager::getInstance()->runDispatchLoopUntil(120);
+    REQUIRE((double) session.project()["tempo"] == 135.5);
+    editor->grabKeyboardFocus();
+    editor->setText("90");
+    editor->keyPressed(KeyPress(KeyPress::escapeKey));
+    MessageManager::getInstance()->runDispatchLoopUntil(120);
+    REQUIRE(editor->getText() == "135.5");
+    REQUIRE((double) session.project()["tempo"] == 135.5);
+}
+
 TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revision", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
     Session session(catalog);
     session.dispatch(object({ { "type", "renameProject" }, { "name", "Low Orbit" } }));
-    Workspace window(session);
+    TemporaryFile theme(".theme");
+    const bool mesa = GENERATE(false, true);
+    theme.getFile().replaceWithText(mesa ? "Mesa" : "Fold");
+    const Theme palette(mesa);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
     bool proceeded = false;
     auto open = [&] {
         window.confirmDiscard([&] { proceeded = true; });
@@ -1009,11 +1959,18 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
         REQUIRE(alert->getAlertType() == MessageBoxIconType::NoIcon);
         REQUIRE(alert->getButton("Cancel"));
         REQUIRE(alert->getButton("Discard"));
+        REQUIRE(alert->findColour(AlertWindow::backgroundColourId) == palette.surface);
+        REQUIRE(alert->findColour(AlertWindow::textColourId) == palette.text);
+        REQUIRE(alert->getButton("Cancel")->findColour(TextButton::textColourOffId) == palette.text);
         return alert;
     };
     auto* first = open();
     if (auto path = SystemStats::getEnvironmentVariable("DAW_DIALOG_REVIEW", {}); path.isNotEmpty()) {
-        FileOutputStream out { File(path) };
+        const File target(path);
+        const auto file = mesa ? target.getSiblingFile(target.getFileNameWithoutExtension() + "-mesa.png") : target;
+        FileOutputStream out(file);
+        REQUIRE(out.setPosition(0));
+        REQUIRE(out.truncate().wasOk());
         auto image = first->createComponentSnapshot(first->getLocalBounds(), true, 2.f);
         REQUIRE(PNGImageFormat().writeImageToStream(image, out));
     }
@@ -1028,6 +1985,45 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
     open()->triggerButtonClick("Discard");
     MessageManager::getInstance()->runDispatchLoopUntil(80);
     REQUIRE(proceeded);
+}
+
+TEST_CASE("Appearance follows the workspace across launches without changing the project", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const auto recent = theme.getFile().withFileExtension("txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    const auto revision = session.revision();
+    const auto checkMenu = [](Workspace& window, const Theme& theme) {
+        auto& style = window.getLookAndFeel();
+        REQUIRE(style.findColour(PopupMenu::backgroundColourId) == theme.surface);
+        REQUIRE(style.findColour(PopupMenu::textColourId) == theme.text);
+        REQUIRE(style.findColour(PopupMenu::highlightedBackgroundColourId) == theme.areaSelection);
+        REQUIRE(style.findColour(PopupMenu::highlightedTextColourId) == theme.text);
+    };
+    const auto accent = [](Workspace& window) {
+        window.setSize(1280, 780);
+        return window.createComponentSnapshot(window.getLocalBounds()).getPixelAt(1, 158);
+    };
+    {
+        Workspace window(session, recent);
+        REQUIRE(accent(window) == fold.copper);
+        checkMenu(window, fold);
+        auto menu = window.fileMenu();
+        PopupMenu::MenuItemIterator it(menu, true);
+        while (it.next()) {
+            if (it.getItem().text == "Mesa (light)") {
+                it.getItem().action();
+                break;
+            }
+        }
+        REQUIRE(accent(window) == Theme(true).copper);
+        checkMenu(window, Theme(true));
+        REQUIRE(session.revision() == revision);
+    }
+    Workspace restored(session, recent);
+    REQUIRE(accent(restored) == Theme(true).copper);
 }
 
 TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "[daw][ui]") {
@@ -1123,6 +2119,10 @@ TEST_CASE("A MIDI clip edits its track's automation window without moving hidden
     };
     const auto owner = locate(session.project(), "synth-cc");
     const auto grid = editor().controlGrid(1);
+    run(object({ { "type", "moveClip" }, { "clipId", "midi" }, { "startBeat", 10. } }));
+    REQUIRE(editor().controlGrid().isEmpty());
+    run(object({ { "type", "undo" } }));
+    REQUIRE(editor().controlGrid(1) == grid);
     auto down = pointer(editor(), grid.getCentre());
     editor().mouseDown(down);
     auto drag = down.withNewPosition(grid.getRelativePoint(0.75f, 0.25f));
@@ -1191,14 +2191,21 @@ TEST_CASE("Drawing modulation creates a movable lane independent from linked not
             { "startBeat", 0. }, { "lengthBeats", 4. } }));
     session.dispatch(object({ { "type", "duplicateClip" }, { "clipId", "one" }, { "newId", "two" } }));
     Workspace window(session);
-    window.setSize(1488, 780);
+    window.setSize(1472, 780);
     auto track = find(session.project(), "s");
     for (auto* child : window.getChildren()) {
         auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
         if (roll && roll->isEnabled()) {
+            REQUIRE(roll->controlGrid().isEmpty());
+            const auto notesHeight = roll->noteGrid().getHeight();
+            REQUIRE(roll->velocityGrid().getHeight() > 48.f);
+            toggleLane(window, "Show modulation and controllers");
+            REQUIRE(roll->velocityGrid().getHeight() == 48.f);
+            REQUIRE(roll->noteGrid().getHeight() < notesHeight);
             auto add = pointer(*roll, roll->controlGrid().getCentre());
             roll->mouseDown(add);
             roll->mouseUp(add);
+            REQUIRE_FALSE(roll->controlGrid().isEmpty());
         }
     }
     MessageManager::getInstance()->runDispatchLoopUntil(30);
@@ -1208,7 +2215,7 @@ TEST_CASE("Drawing modulation creates a movable lane independent from linked not
     REQUIRE((double) mod["cc"][0]["beat"] == 2.);
     REQUIRE(session.selection() == "two");
     REQUIRE_FALSE(find(track, "one").hasProperty("cc"));
-    auto down = pointer(window, { 256.f, 184.f });
+    auto down = pointer(window, { 432.f, 232.f });
     window.mouseDown(down);
     auto drag = down.withNewPosition(down.position.translated(-48.f, 0.f));
     window.mouseDrag(drag);
@@ -1239,7 +2246,7 @@ TEST_CASE("Marquee drags MIDI and automation by one legal offset and undoes toge
     auto blocker = add("blocker", "two", 14.);
     auto outside = add("other", "one", 20., true);
     Workspace window(session);
-    window.setSize(1488, 780);
+    window.setSize(1472, 780);
     auto drag = [&](Point<float> start, Point<float> end) {
         auto down = pointer(window, start);
         window.mouseDown(down);
@@ -1250,8 +2257,8 @@ TEST_CASE("Marquee drags MIDI and automation by one legal offset and undoes toge
         MessageManager::getInstance()->runDispatchLoopUntil(15);
         return session.revision() - before;
     };
-    REQUIRE(drag({ 310.f, 210.f }, { 230.f, 110.f }) == 0);
-    REQUIRE(drag({ 250.f, 110.f }, { 350.f, 110.f }) == 1);
+    REQUIRE(drag({ 486.f, 258.f }, { 406.f, 158.f }) == 0);
+    REQUIRE(drag({ 426.f, 158.f }, { 526.f, 158.f }) == 1);
     REQUIRE((double) a["startBeat"] == 10.);
     REQUIRE((double) mod["startBeat"] == 12.);
     REQUIRE((double) b["startBeat"] == 10.);
@@ -1261,7 +2268,7 @@ TEST_CASE("Marquee drags MIDI and automation by one legal offset and undoes toge
     REQUIRE((double) a["startBeat"] == 4.);
     REQUIRE((double) mod["startBeat"] == 6.);
     REQUIRE((double) b["startBeat"] == 4.);
-    REQUIRE(drag({ 275.f, 180.f }, { 145.f, 180.f }) == 1);
+    REQUIRE(drag({ 451.f, 228.f }, { 321.f, 228.f }) == 1);
     REQUIRE((double) mod["startBeat"] == 2.);
     REQUIRE((double) a["startBeat"] == 0.);
     REQUIRE((double) b["startBeat"] == 0.);
@@ -1302,12 +2309,12 @@ TEST_CASE("Shift-drag previews linked copies and commits a selection only on dro
     run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "mod" },
             { "startBeat", 6. }, { "lengthBeats", 4. } }));
     Workspace window(session);
-    window.setSize(1488, 780);
+    window.setSize(1472, 780);
     auto lane = find(session.project(), "a");
     auto riff = find(lane, "riff");
     auto mod = find(lane, "mod");
-    auto down = pointer(window, { 250.f, 110.f }, ModifierKeys::shiftModifier);
-    auto moved = down.withNewPosition(Point<float> { 292.f, 110.f });
+    auto down = pointer(window, { 426.f, 158.f }, ModifierKeys::shiftModifier);
+    auto moved = down.withNewPosition(Point<float> { 468.f, 158.f });
     const int revision = session.revision();
     window.mouseDown(down);
     window.mouseDrag(moved);
@@ -1329,13 +2336,13 @@ TEST_CASE("Shift-drag previews linked copies and commits a selection only on dro
         REQUIRE_FALSE(mod.hasProperty("patternId"));
     }
     SECTION("Selected MIDI and automation keep spacing and become the moving group") {
-        auto box = pointer(window, { 220.f, 110.f });
+        auto box = pointer(window, { 396.f, 158.f });
         window.mouseDown(box);
-        auto end = box.withNewPosition(Point<float> { 330.f, 188.f });
+        auto end = box.withNewPosition(Point<float> { 506.f, 236.f });
         window.mouseDrag(end);
         window.mouseUp(end);
         window.mouseDown(down);
-        auto far = down.withNewPosition(Point<float> { 346.f, 110.f });
+        auto far = down.withNewPosition(Point<float> { 522.f, 158.f });
         window.mouseDrag(far);
         window.mouseUp(far);
         MessageManager::getInstance()->runDispatchLoopUntil(20);

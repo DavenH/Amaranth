@@ -26,10 +26,8 @@ constexpr Glyph glyphs[] {
     { "Restore arrangement (F)", "M8 3 V8 H3 M17 8 H12 V3 M12 17 V12 H17 M3 12 H8 V17" },
     { "Show velocity", "M4 17 V9 M2 9 H6 M10 17 V3 M8 3 H12 M16 17 V6 M14 6 H18" },
     { "Show modulation and controllers", "M2 14 L7 6 L13 13 L18 5 M5.5 6 H8.5 M11.5 13 H14.5" },
-    { "Show more mixer tracks", "M4 3 V17 M10 3 V17 M16 3 V17 M2 7 H6 M8 13 H12 M14 8 H18" },
-    { "Show selected mixer track", "M2 3 H18 V17 H2 Z M12 3 V17 M3 10 H11" },
-    { "Previous mixer channels", "M14 3 L6 10 L14 17 M6 10 H17" },
-    { "Next mixer channels", "M6 3 L14 10 L6 17 M3 10 H14" },
+    { "Expand mixer", "M2 3 V17 M6 5 L11 10 L6 15 M12 5 L17 10 L12 15" },
+    { "Compact mixer", "M18 3 V17 M14 5 L9 10 L14 15 M8 5 L3 10 L8 15" },
     { "Snap to sixteenths", "M3 3 V11 A7 7 0 0 0 17 11 V3 H13 V11 A3 3 0 0 1 7 11 V3 Z M3 7 H7 M13 7 H17" },
     { "Clear notes and controllers", "M12 17 H7 L2 12 L12 2 L18 8 L9 17 M7 7 L13 13 M10 17 H18" },
     { "Arm automation (R)", "M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 Z", true },
@@ -52,6 +50,17 @@ const Path& artwork(Icon icon) {
 
 }
 
+void paintFaderThumb(Graphics& g, Point<float> centre, FaderAxis axis, const Theme& palette, Colour fill) {
+    const auto bounds = [=](float along, float across) {
+        const bool horizontal = axis == FaderAxis::Horizontal;
+        return Rectangle<float>(horizontal ? along : across, horizontal ? across : along).withCentre(centre);
+    };
+    g.setColour(fill);
+    g.fillRoundedRectangle(bounds(14.f, 11.f), 5.5f);
+    g.setColour(palette.surface);
+    g.fillRect(bounds(1.5f, 7.f));
+}
+
 IconButton::IconButton(Icon icon) {
     show(icon);
 }
@@ -62,15 +71,17 @@ void IconButton::show(Icon icon) {
         const String label = glyphs[(size_t) symbol].label;
         setName(label.upToFirstOccurrenceOf(" (", false, false));
         setTitle(getName());
-        setTooltip(label);
+        setTooltip(icon == Icon::Stop ? String() : label);
         repaint();
     }
 }
 
 void IconButton::paintButton(Graphics& g, bool over, bool down) {
     const bool active = getToggleState();
-    if (active || over || down) {
-        g.setColour(active ? findColour(buttonOnColourId) : down ? Palette::strongBorder : Palette::raisedSurface);
+    if (isColourSpecified(buttonColourId)) {
+        getLookAndFeel().drawButtonBackground(g, *this, findColour(active ? buttonOnColourId : buttonColourId), over, down);
+    } else if (active || over || down) {
+        g.setColour(active ? findColour(buttonOnColourId) : findColour(textColourOffId).withAlpha(down ? 0.22f : 0.12f));
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));
@@ -79,6 +90,55 @@ void IconButton::paintButton(Graphics& g, bool over, bool down) {
         g.fillPath(artwork(symbol), origin);
     } else {
         g.strokePath(artwork(symbol), PathStrokeType(1.65f, PathStrokeType::curved, PathStrokeType::rounded), origin);
+    }
+}
+
+SignalSelector::SignalSelector(Rectangle<int> header, bool master) {
+    if (!header.isEmpty()) {
+        bounds = { header.getRight() - 6 - width, header.getCentreY() + (master ? -10 : 1), width, 21 };
+    }
+}
+
+SignalMode SignalSelector::at(Point<int> point) const {
+    jassert(bounds.contains(point));
+    return (SignalMode) ((point.x - bounds.getX()) / (width / 3));
+}
+
+Rectangle<int> SignalSelector::segment(SignalMode mode) const {
+    return bounds.withWidth(width / 3).translated((int) mode * (width / 3), 0);
+}
+
+Rectangle<int> SignalSelector::hover(Point<int> point, String& hint) const {
+    const auto mode = at(point);
+    switch (mode) {
+        case SignalMode::Off:      hint = "Hide signal"; break;
+        case SignalMode::Waveform: hint = "Waveform density"; break;
+        case SignalMode::Spectrum: hint = "Live spectrum"; break;
+    }
+    return segment(mode);
+}
+
+void SignalSelector::paint(Graphics& g, const Theme& palette, SignalMode active, Rectangle<int> hovered,
+        Colour tint) const {
+    static const Path icons[] {
+        Drawable::parseSVGPath("M3.5 8 H12.5"),
+        Drawable::parseSVGPath("M2 7 V9 M5 5 V11 M8 2 V14 M11 4 V12 M14 6.5 V9.5"),
+        Drawable::parseSVGPath("M2 8 V13 M5 3 V13 M8 6 V13 M11 10 V13 M14 7 V13")
+    };
+    g.setColour(palette.insetBackground);
+    g.fillRoundedRectangle(bounds.toFloat(), 3.f);
+    for (auto mode : { SignalMode::Off, SignalMode::Waveform, SignalMode::Spectrum }) {
+        const auto cell = segment(mode);
+        const bool selected = active == mode;
+        const auto fill = mode == SignalMode::Off ? palette.border : tint;
+        if (selected || cell == hovered) {
+            g.setColour(selected ? fill : palette.text.withAlpha(0.12f));
+            g.fillRoundedRectangle(cell.toFloat().reduced(1.f), 3.f);
+        }
+        g.setColour(!selected ? palette.mutedText : mode == SignalMode::Off ? palette.text : palette.inkOn(fill));
+        const auto centre = cell.toFloat().getCentre();
+        g.strokePath(icons[(int) mode], PathStrokeType(1.7f, PathStrokeType::curved, PathStrokeType::rounded),
+                AffineTransform::translation(centre.x - 8.f, centre.y - 8.f));
     }
 }
 

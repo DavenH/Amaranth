@@ -1,5 +1,4 @@
 #include "UI/AutomationRecorder.h"
-#include "UI/Palette.h"
 
 namespace Daw {
 
@@ -22,10 +21,16 @@ AutomationRecorder::~AutomationRecorder() {
     stopTimer();
 }
 
+void AutomationRecorder::setTheme(const Theme& theme) {
+    palette = theme;
+    updateArm();
+    repaint();
+}
+
 void AutomationRecorder::updateArm() {
     const bool armed = arm.getToggleState();
-    arm.setColour(TextButton::textColourOffId, armed ? Palette::destructive : Palette::meterRose);
-    arm.setColour(TextButton::buttonOnColourId, Palette::meterPlum);
+    arm.setColour(TextButton::textColourOffId, armed ? palette.destructive : palette.meterRose);
+    arm.setColour(TextButton::buttonOnColourId, palette.meterPlum);
     arm.setTooltip(armed ? "Disarm automation (R)" : "Arm automation (R)");
     setMouseCursor(armed ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
     setTooltip(armed ? "Drag during playback to overwrite CC " + String(controller)
@@ -43,7 +48,7 @@ void AutomationRecorder::toggleArm() {
     updateArm();
 }
 
-void AutomationRecorder::bind(Tree target) {
+void AutomationRecorder::bind(Tree target, Phrase sequence) {
     cancel();
     if (clip != target) {
         arm.setToggleState(false, dontSendNotification);
@@ -53,7 +58,6 @@ void AutomationRecorder::bind(Tree target) {
     setVisible(controller >= 0);
     updateArm();
     if (controller < 0) {
-        stopTimer();
         source = {};
         original = var();
         return;
@@ -61,38 +65,38 @@ void AutomationRecorder::bind(Tree target) {
     track = clip.getParent()["id"].toString();
     offset = clip["offset"];
     original = clip["cc"];
-    source = phrase(clip, session.project()["tempo"]);
+    source = std::move(sequence);
     AutomationTake::sort(source.controls);
-    timerCallback();
-    startTimerHz(30);
+}
+
+void AutomationRecorder::setPlaybackPosition(double time) {
+    if (controller < 0 || writing()) {
+        return;
+    }
+    const auto current = AutomationTake::interpolatedValueAt(source.controls, jlimit(0., source.durationSeconds, time));
+    if (current != value) {
+        value = current;
+        repaint(getLocalBounds().withSizeKeepingCentre(14, getHeight()));
+    }
 }
 
 double AutomationRecorder::seconds() const {
-    const double origin = writing() ? start : (double) clip["startBeat"];
-    return (session.audio().position.load() - origin) * 60. / source.tempoBpm;
+    return (session.audio().position.load() - start) * 60. / source.tempoBpm;
 }
 
 void AutomationRecorder::timerCallback() {
+    if (!session.audio().playing || pass != session.audio().transportPass) {
+        finish();
+        return;
+    }
+    // Mouse positions define the ramp. Polling the previous value between
+    // events would turn each drag into a staircase.
     const auto time = seconds();
-    if (writing()) {
-        if (!session.audio().playing || pass != session.audio().transportPass) {
-            finish();
-            return;
-        }
-        // Mouse positions define the ramp. Polling the previous value between
-        // events would turn each drag into a staircase.
-        if (time >= source.durationSeconds) {
-            take.sample({ controller, value, source.durationSeconds });
-            finish();
-        } else if (time - lastMotion >= AutomationTake::holdSeconds) {
-            take.sample({ controller, value, time });
-        }
-    } else {
-        const int current = AutomationTake::valueAt(source.controls, jlimit(0., source.durationSeconds, time));
-        if (current != value) {
-            value = current;
-            repaint();
-        }
+    if (time >= source.durationSeconds) {
+        take.sample({ controller, roundToInt(value), source.durationSeconds });
+        finish();
+    } else if (time - lastMotion >= AutomationTake::holdSeconds) {
+        take.sample({ controller, roundToInt(value), time });
     }
 }
 
@@ -116,9 +120,10 @@ void AutomationRecorder::update(const MouseEvent& event) {
     const double block = session.audio().blockSize() / session.audio().sampleRate();
     const double time = take.timestamp(seconds(), event.getLengthOfMousePress() * 0.001, block);
     lastMotion = jlimit(0., source.durationSeconds, time);
-    value = jlimit(0, 127, roundToInt(127.f * (getHeight() - 8.f - event.position.y) / (getHeight() - 44.f)));
-    take.sample({ controller, value, lastMotion });
-    session.audio().monitor(track, controller, value);
+    value = jlimit(0.f, 127.f, 127.f * (getHeight() - 8.f - event.position.y) / (getHeight() - 44.f));
+    const int midiValue = roundToInt(value);
+    take.sample({ controller, midiValue, lastMotion });
+    session.audio().monitor(track, controller, midiValue);
     if (auto* editor = getParentComponent()) {
         editor->repaint();
     }
@@ -143,7 +148,7 @@ void AutomationRecorder::cancel() {
     if (writing()) {
         session.audio().monitor(track, controller, -1);
         take = {};
-        startTimerHz(30);
+        stopTimer();
         repaint();
     }
 }
@@ -168,18 +173,13 @@ void AutomationRecorder::finish() {
 }
 
 void AutomationRecorder::paint(Graphics& g) {
-    const auto tint = writing() ? Palette::destructive : arm.getToggleState() ? Palette::meterRose : Palette::mutedText;
+    const auto tint = writing() ? palette.destructive : arm.getToggleState() ? palette.meterRose : palette.mutedText;
     const float y = getHeight() - 8.f - (getHeight() - 44.f) * value / 127.f;
-    g.setColour(Palette::canvasBackground);
+    g.setColour(palette.canvasBackground);
     g.fillRoundedRectangle(22.f, 34.f, 8.f, getHeight() - 40.f, 4.f);
     g.setColour(tint);
     g.fillRoundedRectangle(24.f, y, 4.f, getHeight() - 6.f - y, 2.f);
-    g.setColour(Palette::divider);
-    g.fillRoundedRectangle(10.f, y - 6.f, 32.f, 12.f, 3.f);
-    g.setColour(tint);
-    g.fillRoundedRectangle(11.f, y - 5.f, 30.f, 10.f, 2.f);
-    g.setColour(Palette::canvasBackground);
-    g.drawHorizontalLine(roundToInt(y), 13.f, 39.f);
+    paintFaderThumb(g, { 26.f, y }, FaderAxis::Vertical, palette, arm.getToggleState() ? tint : palette.text);
 }
 
 }

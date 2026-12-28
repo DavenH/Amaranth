@@ -2,12 +2,11 @@
     "schema": "cycle-v1-v2-audio-equivalence.v1",
     "status": "diagnostic",
     "v1": {
-        "factoryPreset": "fallout",
-        "sourceDocument": "cycle/content/presets/fallout.cyc",
+        "sourceDocument": "cycle-v2/tests/fixtures/presets/fallout.cyc",
         "sha256": "7aebb2c34cdf311be99399438ee4c8e62349fa89a22f3591287060913aa6505e"
     },
     "v2": {
-        "graph": "cycle-v2/content/presets/old/fallout.cyclegraph",
+        "graph": "cycle-v2/tests/fixtures/presets/fallout.cyclegraph",
         "sha256": "30aa5effb12049ea135aa9d899a62fd2a80866b44a4d3a45c24a9fef79d76a1a",
         "renderOverrides": {
             "voiceDurationSeconds": 1.26698637008667

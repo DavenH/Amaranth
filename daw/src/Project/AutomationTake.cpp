@@ -56,12 +56,16 @@ static auto after(const AutomationTake::Points& points, double seconds) {
 }
 
 int AutomationTake::valueAt(const Points& source, double seconds) {
+    return roundToInt(interpolatedValueAt(source, seconds));
+}
+
+double AutomationTake::interpolatedValueAt(const Points& source, double seconds) {
     const auto right = after(source, seconds);
     if (right == source.begin()) {
         return source.empty() ? 0 : source.front().value;
     }
     const auto& left = *std::prev(right);
-    return right == source.end() ? left.value : Amaranth::ControlCurve::value(left, *right, seconds);
+    return right == source.end() ? left.value : Amaranth::ControlCurve::interpolatedValue(left, *right, seconds);
 }
 
 AutomationTake AutomationTake::slice(Range<double> seconds) const {
@@ -113,27 +117,28 @@ AutomationTake::Points AutomationTake::splice(const Points& source, double durat
     const auto last = after(source, end);
     Points result(source.begin(), first);
 
-    // Return to the old curve within one scheduler tick. Restricting an
-    // exponential to a subinterval scales its exponent by the retained span.
+    // Return to the old curve within one scheduler tick.
     constexpr double tick = Amaranth::PatternControlScheduler::stepSeconds;
     const int cc = kept.front().controller;
     const double left = jmax(0., start - tick);
     if (left < start && (result.empty() || result.back().timeSeconds < left)) {
         if (!result.empty() && first != source.end()) {
             auto& previous = result.back();
-            previous.curve *= (left - previous.timeSeconds) / (first->timeSeconds - previous.timeSeconds);
+            const double to = (left - previous.timeSeconds) / (first->timeSeconds - previous.timeSeconds);
+            previous.bend = previous.bend.retained(0., to);
         }
         result.push_back({ cc, valueAt(source, left), left });
     }
     result.insert(result.end(), kept.begin(), kept.end());
     const double right = jmin(duration, end + tick);
     if (right > end && (last == source.end() || last->timeSeconds > right)) {
-        double bend = 0.;
+        Point resume { cc, valueAt(source, right), right };
         if (last != source.begin() && last != source.end()) {
             const auto& previous = *std::prev(last);
-            bend = previous.curve * (last->timeSeconds - right) / (last->timeSeconds - previous.timeSeconds);
+            const double from = (right - previous.timeSeconds) / (last->timeSeconds - previous.timeSeconds);
+            resume.bend = previous.bend.retained(from, 1.);
         }
-        result.push_back({ cc, valueAt(source, right), right, bend });
+        result.push_back(resume);
     }
     result.insert(result.end(), last, source.end());
     return result;

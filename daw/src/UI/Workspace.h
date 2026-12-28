@@ -1,7 +1,10 @@
 #pragma once
 
+#include <optional>
+
 #include "Commands/Session.h"
 #include "Project/ClipPlacement.h"
+#include "UI/ClipEditor.h"
 #include "UI/AutomationRecorder.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
@@ -11,11 +14,16 @@
 
 namespace Daw {
 
+class SampleBrowser;
+class SpectrumLane;
+
 class Workspace final :
         public juce::Component
     ,   public juce::SettableTooltipClient
     ,   private juce::Timer
     ,   private juce::AsyncUpdater
+    ,   public juce::DragAndDropContainer
+    ,   public juce::DragAndDropTarget
     ,   public juce::FileDragAndDropTarget {
 public:
     explicit Workspace(Session& owner, juce::File recentStore = {});
@@ -38,28 +46,53 @@ public:
     void mouseMagnify(const juce::MouseEvent&, float factor) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    bool isInterestedInDragSource(const SourceDetails&) override;
+    void itemDragMove(const SourceDetails&) override;
+    void itemDragExit(const SourceDetails&) override;
+    void itemDropped(const SourceDetails&) override;
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
 
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Mixer, Roll };
-    enum class Gesture { None, Scrub, Marquee, Move, Duplicate, Left, Right, Split, Gain };
+    enum class Gesture { None, Scrub, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
 
+    Theme palette;
+    void applyTheme(bool light);
+    void updateHover(Area target, const juce::String& hint);
+    void paintBrand(juce::Graphics&) const;
     static juce::Image makeTexture();
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
+    void updateTransport();
+    void updatePlayhead(OutputClock::Position position);
+    void startDisplay();
+    void displayFrame(double seconds);
     void handleAsyncUpdate() override;
     juce::var send(juce::var command);
     void simple(const juce::String& op);
     void togglePlay();
     void toggleLoop();
     void bindRoll(Tree clip);
+    void repaintRollPreview();
+    struct RollMap {
+        Area bounds;
+        juce::Range<int> pitches;
+        double duration;
+        Area viewport(const Amaranth::PresetMidiEditor& editor) const;
+        double seconds(float pixels) const { return pixels * duration / bounds.getWidth(); }
+        double rows(float pixels) const { return pixels * (double) pitches.getLength() / bounds.getHeight(); }
+    };
+    std::optional<RollMap> rollMapAt(int index, const juce::MouseEvent& event) const;
+    void beginRollPan(RollMap map, const juce::MouseEvent& event);
+    void panRoll(double seconds, int firstPitch);
+    void audioSettings();
     void simplifyAutomation();
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
     void removeControls(const std::set<int>& indices);
-    void bendControl(size_t source, int index, double curve);
+    void bendControl(size_t source, int index, const Amaranth::ControlBend& bend);
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
@@ -69,15 +102,18 @@ private:
     void remember(const juce::File& file);
     void save();
     void newProjectPrompt();
+    bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);
+    bool arrangementNavigation(const juce::KeyPress& key);
+    void seekTimeline(double beat);
     void stepTrack(int direction);
-    void clipboardAction(int key);
+    void clipboardAction(int key, bool editing);
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
     void automate(Tree track, Area button);
     Area mixerControlAt(juce::Point<int> point, juce::String& hint, juce::MouseCursor& cursor) const;
     void insertClip(Tree track, int controller, double start, double length);
     void trackMenu(Tree track, juce::Point<int> at);
-    void pluginMenu(Tree track, bool effect, juce::Point<int> at);
+    void pluginMenu(Tree track, bool effect, juce::Point<int> at, int insert = -1);
     void duplicateClip(const juce::String& id);
     void clipMenu(Tree clip, juce::Point<int> at);
     void renderOptions();
@@ -85,11 +121,40 @@ private:
     void paintTimeline(juce::Graphics&);
     void paintTrack(juce::Graphics&, int index, Area row);
     void paintClip(juce::Graphics&, Tree clip, Area bounds, bool selected);
-    void paintAutomationPreview(juce::Graphics&, Tree clip, Area bounds);
-    void paintMixer(juce::Graphics&);
-    void paintStrip(juce::Graphics&, Tree track, Area bounds);
-    void meter(juce::Graphics&, Tree track, Area bounds, const juce::FillType& fill);
-    void mixerDown(const juce::MouseEvent&);
+    void paintAutomationPreview(juce::Graphics&, Tree clip, Area bounds, juce::Colour tint);
+    struct MixRow {
+        Tree track;
+        Area bounds;
+        std::vector<Tree> slots;
+        bool populated = !slots.empty();
+        std::array<float, 2> peaks {};
+
+        int firstEmpty(int requested) const {
+            const int first = offset(requested);
+            for (int i = first; i < first + effectSlotCount; ++i) {
+                if (!slots[i].isValid()) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        int offset(int requested) const {
+            return juce::jmin(requested, (int) slots.size() - effectSlotCount);
+        }
+    };
+    juce::PopupMenu effectMenu(Tree slot);
+    const MixRow* mixRowAt(juce::Point<int>) const;
+    void paintStrip(juce::Graphics&, const MixRow&);
+    void paintController(juce::Graphics&, int index);
+    void paintMaster(juce::Graphics&);
+    SignalSelector masterSelector() const;
+    SignalMode signalMode(const juce::String& id) const;
+    void selectSignal(int index, SignalMode mode);
+    void finishEffect(const juce::MouseEvent&);
+    int destination(juce::Point<int>) const;
+    void updateMixer();
+    bool mixerDown(const juce::MouseEvent&);
     void dragGain(const juce::MouseEvent&);
     void trackDown(int index, Area row, const juce::MouseEvent&);
     void scrub(int x);
@@ -102,15 +167,26 @@ private:
     void layoutMixer();
     juce::Colour colour(Tree track) const;
     Tree selectedTrack() const;
+    Area signalBounds(int index) const;
+    Area clipRow(int index) const;
+    void updateSignals();
+    Area trackViewport() const { return timeline.withTop(masterLane.getBottom()); }
     Area trackBounds(int index) const;
     Area clipBounds(Tree clip, Area row) const;
     double beatAt(int x) const;
+    int laneStart() const { return mixer.getRight(); }
     int xAt(double beat) const;
+    float playheadX(double beat) const;
     void layoutTimeline();
     int rowAt(int y) const;
     bool snapshot(const juce::File& path);
 
+    void toggleSamples();
+    void audioDrop(const juce::File& file, int x, int y, juce::Range<int> range = {});
+    Area sampleTarget;
+    AudioPreview waveforms;
     Session& session;
+    ClipEditor audioEditor { session, waveforms };
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;
     const juce::File recentFile;
@@ -125,6 +201,10 @@ private:
     juce::String scan;
     juce::StringArray activity;
     juce::uint32 expires = 0;
+    OutputClock::Position displayPosition;
+    double lastDisplayTime = 0.;
+    juce::VBlankAttachment display;
+    juce::uint32 lastFrameMs = 0;
     double firstBeat = 0;
     double span = 96;
     double dragValue = 0;
@@ -133,12 +213,12 @@ private:
     double boundLength = 0;
     double boundOffset = 0;
     int firstRow = 0;
-    int firstStrip = 0;
+    int effectTarget = -1;
+    std::optional<int> effectDelta;
     float rowWheel = 0.f;
     float stripWheel = 0.f;
     int insertOffset = 0;
-    int insertRows = 0;
-    double gainPerPixel = 0.;
+    int maxOffset = 0;
     double splitRatio = defaultSplit;
     juce::var options;
     ClipSelection selection;
@@ -163,27 +243,49 @@ private:
         }
     };
     std::vector<Source> automation;
+    bool showAutomation = true;
+    bool editEmptyModulation = false;
     std::vector<std::pair<size_t, int>> owners;
+    Area masterLane;
     Area timeline, detail, mixer, rail, divider, controlHover;
     std::vector<Tree> tracks;
     struct Lane {
+        Lane(Tree owner, int cc) : track(owner), controller(cc) {}
+
         Tree track;
         int controller;
         double end = 0.;
         int top = 0;
         int height = 0;
+        std::vector<Source> sources;
+        double tempo = 0.;
+        std::optional<AutomationLane> values;
+        int value = -1;
     };
     std::vector<Lane> rows;
+    static constexpr int signalHeight = 72;
+    struct Signal {
+        SignalMode mode = SignalMode::Waveform;
+        int index = -1;
+        std::shared_ptr<SpectrumLane> view;
+    };
+    std::map<juce::String, Signal> signals;
     Area nextClipBounds(int index) const;
     int lastFirstRow = 0;
-    std::vector<std::pair<Tree, Area>> strips;
+    std::vector<MixRow> strips;
     struct Preview {
+        void refresh(Tree clip, double bpm);
+
         Phrase phrase;
+        std::optional<Amaranth::PresetMidiEditor::ViewState> rollView;
         juce::var events;
-        double offset;
-        double length;
+        double offset = 0.;
+        double length = 0.;
         juce::Image automationImage;
+        juce::Colour automationTint;
         Area imageBounds;
+        float imageScale = 1.f;
+        juce::Range<int> dirtyColumns;
     };
 
     std::map<juce::String, Preview> previews;
@@ -193,27 +295,40 @@ private:
     XYRecorder pad { session, texture };
     AutomationRecorder recorder { session };
     Amaranth::MidiPatternMiniMap::RecordingTrace trace;
+    RollMap panMap {};
+    double panStart = 0.;
+    int panPitch = 0;
+    std::optional<double> lastPitchHeight;
     std::unique_ptr<Amaranth::PresetMidiEditor> roll;
     Amaranth::PresetMidiEditor idleRoll { {}, {}, {}, {}, {}, {}, {}, 0., true };
-    juce::TooltipWindow tooltips { this, 450 };
+    struct Style final : juce::LookAndFeel_V4 {
+        explicit Style(Workspace& workspace) : owner(workspace) {}
+        Workspace& owner;
+        Area getTooltipBounds(const juce::String&, juce::Point<int>, Area) override;
+        void drawTooltip(juce::Graphics&, const juce::String&, int width, int height) override;
+
+        const juce::Font tipFont { juce::FontOptions("Helvetica Neue", 16.f, juce::Font::plain) };
+    };
+    Style style { *this };
+    juce::TooltipWindow tooltips { this, 0 };
     juce::TextButton project, agent { "Agent activity" }, render { "Render" }, add { "+ Track" };
+    juce::TextButton samples { "Samples" };
+    std::unique_ptr<SampleBrowser> browser;
     IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
-    IconButton previousStrip { Icon::Previous }, nextStrip { Icon::Next };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, home { Icon::Home },
             play { Icon::Play }, stop { Icon::Stop }, loop { Icon::Loop },
             expand { Icon::Mixer }, focus { Icon::Expand },
             zoomIn { Icon::ZoomIn }, zoomOut { Icon::ZoomOut },
             rollIn { Icon::ZoomIn }, rollOut { Icon::ZoomOut };
-    juce::Label tempo;
-    juce::LookAndFeel_V4 style;
+    juce::TextEditor tempo { "Tempo" };
+    juce::String displayedTempo;
     static constexpr int header = 44;
-    static constexpr int left = 184;
+    static constexpr int trackInfoWidth = 164;
     static constexpr int ruler = 30;
-    static constexpr int bar = ruler;
-    static constexpr int stripWidth = 76;
-    static constexpr int mixerTracks = 3;
+    static constexpr int compactHeaderWidth = 360;
+    static constexpr int minExpandedWidth = 620;
     static constexpr double defaultSplit = 0.41;
     static constexpr int splitHeight = 8;
     static constexpr int minTracks = 218;

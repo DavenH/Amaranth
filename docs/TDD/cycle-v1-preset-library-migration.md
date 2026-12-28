@@ -3,8 +3,8 @@
 ## Status
 
 Complete for every representable preset in the expanded 276-source inventory.
-Thirty presets remain explicitly blocked by Cycle V2 normalized model or
-individual-Unison limits; no partial graph is emitted for them. Generated
+Twenty presets remain blocked by Cycle V2 normalized model limits. The
+converter emits no partial graphs for them. Generated
 graphs omit structural no-ops, preserve authored modulation and spectral state,
 and use compact, authorable, non-overlapping layouts.
 
@@ -184,7 +184,7 @@ Layer stacks remain in monotonic lanes because the operation rotator always
 keeps its output on the right; a generated switchback would otherwise persist a
 layout the user could not reproduce. Voice Context configuration sources occupy
 one ordered column to its left, matching the destination-port order: Modulation
-Triple, pitch Envelope, Unison, and the inherited scratch Envelope when present.
+Triple, Unison, pitch Envelope, and the inherited scratch Envelope when present.
 Voice Context is vertically centred against that compact stack, and the audio
 mesh chain continues to its right. Scratch Envelopes assigned to individual
 Cycle 1 mesh channels remain local attachments in a separate auxiliary lane.
@@ -312,6 +312,28 @@ FFT-to-IFFT magnitude/phase pair is bypassed only when neither transform has
 another branch or external reference. Legacy range stored on a centred Pan is
 transferred to its upstream Trimesh before the Pan is removed.
 
+### Large individual Unison layouts
+
+Cycle 1 stores individual voices independently of its ten-position group
+order control. Keep the group control, knob mapping and jitter table unchanged.
+Use the ordered voice model as the sole individual count, allowing all 36
+voices in Angry Lead. Replace the group bound in individual decoding, editing,
+layout and rendering. Size oscillator state during preparation for the actual
+lane count, with no allocation during playback. Verify every converted voice
+against canonical export and exercise rendering past the tenth lane. Reject
+oversized or non-normalized models without writing partial presets.
+
+### Individual detune outside the knob range
+
+Group jitter in `UnisonCore::makeGroupLayout` can push an outer voice
+past either endpoint. Cycle 1 stores the resulting `finePct` as `fine`
+and in individual mode computes cents as `width * (2 * fine - 1)`.
+The nine remaining Unison sources span −0.013542 to 1.030008. Their actual
+tuning spans −28.7495 to +32.4728 cents across the authored widths. Cycle V2
+validates individual positions in [0, 1] and clamps them again in DSP.
+Clipping to the knob range would change the outer voices. Group jitter is
+already supported independently of the individual model.
+
 ## Lifecycle And Ownership
 
 - Cycle 1 owns `.cyc` loading and canonical export on its GUI/message thread.
@@ -376,8 +398,7 @@ transferred to its upstream Trimesh before the Pan is removed.
 16. Restored individual-mode Unison conversion as structured voice state. The
    Blinding migration now carries all ten authored detune, phase, and alternating
    hard-pan values into the shared Cycle DSP layout instead of substituting the
-   default group layout. Legacy presets above Cycle V2's ten-voice capacity are
-   rejected explicitly rather than truncated.
+   default group layout. The initial migration rejected presets above ten voices.
 17. Rebuilt Cycle 1 after the v1.8 envelope/effect compatibility changes and
    regenerated a five-preset review batch. Removed the invented default scratch
    model, preserved per-mesh `scratchChannel` routing including two-channel
@@ -404,6 +425,10 @@ transferred to its upstream Trimesh before the Pan is removed.
     Modulation Triple inputs, a collision-safe lowercase kebab-case batch tool,
     explicit normalized-model diagnostics, and the remaining 236 representable
     expanded-library graphs. The ten reviewed graphs were preserved unchanged.
+22. Separated individual voice capacity from group order and converted the ten
+    large layouts. Updated the converter for current Unison geometry and port
+    order. The converter follows the signal path when placing Gain, wet effects
+    and Global Out. Preview generation now recognizes Global Out.
 
 ## Verification
 
@@ -479,26 +504,20 @@ transferred to its upstream Trimesh before the Pan is removed.
   an open prepared-oscillator bit-exactness regression recorded in
   `audio-bugs.md`; its magnitude is below `3.1e-8`, but the exact host-partition
   contract remains intentionally failing until the runtime boundary is fixed.
-- Expanded-library individual-mode Unison presets with more than ten stored
-  voices remain blocked on a product decision about raising the shared maximum
-  or defining a lossless legacy reduction. The converter reports these presets
-  explicitly and does not emit a truncated graph.
+- All ten large individual Unison presets now have factory graphs. The
+  177 voice records include `angry-lead` (36), `octave-lead` (12),
+  `saw-lead-3` (13), `silver` (19), `silver-2` (26), `snappy-saw` (12),
+  `squishy-saw` (12), `string` (18), `string-2` (18), and `supersaw` (11).
+  The inactive group order stays within 1–10. Individual playback uses all
+  stored voices.
 - The replacement `Blinding.cyc` is emitted as `blinding.cyclegraph`. Its v1.3
   matrix uses the obsolete pitch-envelope output ID 401; the converter
   canonicalizes that representation to ID 450 before recognizing its standard
   ModWheel-based Modulation Triple mapping.
-- Expanded-library accounting: all 276 sources export through the rebuilt Cycle
-  1 application. Cycle V2 now contains 246 current factory graphs: ten reviewed
-  destinations retained unchanged and 236 newly generated lowercase kebab-case
-  destinations. Thirty sources are withheld rather than approximated: ten have
-  11--36 individual Unison voices, nine contain individual Unison values outside
-  Cycle V2's normalized state domain, five contain IR curve coordinates above
-  one, and six contain a negative Guide sharpness. Batch conversion reports zero
-  collisions and zero unexpected failures.
-- Exact blocker inventory:
-  - individual Unison above ten voices: `angry-lead`, `octave-lead`,
-    `saw-lead-3`, `silver`, `silver-2`, `snappy-saw`, `squishy-saw`, `string`,
-    `string-2`, and `supersaw`;
+- Of the 276 sources decoded by the Cycle 1 document reader, 256 now pass
+  conversion validation. The original expanded migration covered 246.
+  These counts track source compatibility across library revisions, including
+  archived graphs. Twenty sources still have values outside normalized ranges.
   - individual Unison values outside Cycle V2's normalized model:
     `aah`, `calming-keys`, `esurience`, `esurience-2`, `ping`, `pwm-lead-2`,
     `syn-brass-2`, `trance-stab-4-b`, and `trance-stab-6`;
@@ -514,6 +533,17 @@ transferred to its upstream Trimesh before the Pan is removed.
   library is in the protected reviewed `acid-loop.cyclegraph`.
 
 ## Final Verification
+
+- For the large layouts, all 177 ordered detune, pan and phase triples agree
+  with canonical Cycle 1 export to the graph serializer's five decimal places.
+  Re-serialization is byte-stable for all ten graphs. The standalone app
+  generated spectrum thumbnails and reopened and compiled every graph. Each
+  offline render produced finite, non-silent audio on both channels. A separate
+  isolation test confirms voice 36 reaches the right channel with its own phase.
+- Converter and batch migration tests passed all 69 cases. The shared DSP and
+  focused Cycle V2 Unison suites passed 11 and 18 cases respectively.
+
+### Earlier library verification
 
 - Converter unit tests: 66 passed, including legacy pitch-envelope modulation,
   reordered and sparse matrices, MIDI CC, Utility, channel-pressure overrides,

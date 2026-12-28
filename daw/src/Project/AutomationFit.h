@@ -9,9 +9,9 @@ namespace Daw::AutomationFit {
 struct Point {
     double beat;
     int value;
-    double curve;
     int event;
     bool selected;
+    Amaranth::ControlBend bend;
 };
 
 using Points = std::vector<Point>;

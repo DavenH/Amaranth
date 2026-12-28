@@ -3,6 +3,7 @@
 
 #include "Midi/PresetMidiEditor.h"
 #include "Midi/CanvasChromePalette.h"
+#include "Midi/PlaybackCursor.h"
 
 namespace Amaranth {
 
@@ -95,14 +96,9 @@ PresetMidiEditor::PresetMidiEditor(
     if (fixedClip) {
         pitchCentre = 60;
     }
+    notePitches = MidiPatternMiniMap::pitchRange(sequence, 1, 0);
     if (!sequence.notes.empty()) {
-        int lowest = 127;
-        int highest = 0;
-        for (const auto& note : sequence.notes) {
-            lowest = jmin(lowest, note.pitch);
-            highest = jmax(highest, note.pitch);
-        }
-        pitchCentre = (lowest + highest + 1) / 2;
+        pitchCentre = (notePitches.getStart() + notePitches.getEnd()) / 2;
     }
     revealPlaybackCursor(cursorSeconds);
     if (playbackTime) {
@@ -131,6 +127,13 @@ void PresetMidiEditor::clearEvents() {
 
 void PresetMidiEditor::setSnapEnabled(bool enabled) {
     snapButton.setToggleState(enabled, dontSendNotification);
+}
+
+void PresetMidiEditor::setPalette(const MidiEditorPalette& colours) {
+    palette = colours;
+    controlScale = 0.f;
+    automationScroll.setColour(ScrollBar::thumbColourId, palette.mutedText);
+    repaint();
 }
 
 void PresetMidiEditor::setNoteColour(Colour colour) {
@@ -169,7 +172,7 @@ void PresetMidiEditor::setLaneVisibility(bool velocity, bool controllersVisible)
         activeControl = selectedControl = hoveredControl = -1;
     }
     resized();
-    repaint();
+    viewChanged();
 }
 
 void PresetMidiEditor::resized() {
@@ -218,15 +221,26 @@ void PresetMidiEditor::configureControllers(std::vector<int> mappedControllers) 
 void PresetMidiEditor::timerCallback() {
     const auto position = playbackTime ? playbackTime() : std::optional<double> {};
     if (position.has_value()) {
-        cursorSeconds = jlimit(0.0, sequence.durationSeconds, *position);
-        if (!draggingPlayback && !fixedClip) {
-            revealPlaybackCursor(cursorSeconds);
-        }
-        repaint();
+        setPlaybackPosition(*position);
     } else if (wasPlaybackActive) {
         repaint();
     }
     wasPlaybackActive = position.has_value();
+}
+
+void PresetMidiEditor::setPlaybackPosition(double seconds) {
+    const double previous = cursorSeconds;
+    cursorSeconds = jlimit(0.0, sequence.durationSeconds, seconds);
+    if (!fixedClip) {
+        if (!draggingPlayback) {
+            revealPlaybackCursor(cursorSeconds);
+        }
+        repaint();
+    } else if (previous != cursorSeconds) {
+        for (auto time : { previous, cursorSeconds }) {
+            repaint(PlaybackCursor::bounds(xForTime(time) + 0.5f, getHeight()));
+        }
+    }
 }
 
 double PresetMidiEditor::cursorPosition() const {
@@ -236,6 +250,7 @@ double PresetMidiEditor::cursorPosition() const {
 
 void PresetMidiEditor::revealPlaybackCursor(double seconds) {
     if (seconds < timeOffset() || seconds >= timeOffset() + visibleDuration()) {
+        controlLayer = {};
         if (fixedClip) {
             const auto limit = jmax(0., sequence.durationSeconds - visibleDuration());
             timeOffsetSteps = jlimit(0., limit, seconds - visibleDuration() * 0.5) / gridStep();
@@ -362,7 +377,10 @@ int PresetMidiEditor::controlAt(Point<float> point) const {
 }
 
 void PresetMidiEditor::mouseExit(const MouseEvent&) {
-    controlLayer = {};
+    if (hoveredSegment) {
+        invalidateControls(hoveredSegment->seconds);
+    }
+    invalidateHandle(hoveredControl);
     hoveredSegment.reset();
     hoveredControl = -1;
     repaint();
@@ -371,15 +389,25 @@ void PresetMidiEditor::mouseExit(const MouseEvent&) {
 void PresetMidiEditor::mouseMove(const MouseEvent& event) {
     const bool selecting = onRemoveControls && event.mods.isShiftDown() && controllerAt(event.position) >= 0;
     const int hovered = selecting ? -1 : controlAt(event.position);
-    const bool hadSegment = hoveredSegment.has_value();
-    hoveredSegment = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
-    if (hovered != hoveredControl || hadSegment || hoveredSegment) {
-        controlLayer = {};
+    const auto next = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
+    const bool changed = next.has_value() != hoveredSegment.has_value() || (next && hoveredSegment
+            && (next->region != hoveredSegment->region || next->index != hoveredSegment->index
+                    || next->onGrip != hoveredSegment->onGrip));
+    if (hovered != hoveredControl || changed) {
+        if (hoveredSegment) {
+            invalidateControls(hoveredSegment->seconds);
+        }
+        hoveredSegment = next;
+        if (hoveredSegment) {
+            invalidateControls(hoveredSegment->seconds);
+        }
+        invalidateHandle(hoveredControl);
+        invalidateHandle(hovered);
         hoveredControl = hovered;
         repaint();
     }
     if (selecting || hoveredSegment) {
-        setMouseCursor(selecting ? MouseCursor::CrosshairCursor : MouseCursor::UpDownResizeCursor);
+        setMouseCursor(selecting ? MouseCursor::CrosshairCursor : MouseCursor::DraggingHandCursor);
         return;
     }
     if (hoveredControl >= 0) {
@@ -408,7 +436,8 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDown(const MouseEvent& event) {
-    controlLayer = {};
+    invalidateHandle(hoveredControl);
+    invalidateHandle(selectedControl);
     if (isShowing()) {
         grabKeyboardFocus();
     }
@@ -460,6 +489,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
                 publishControl(selectedControl, true);
             } else {
                 activeControl = selectedControl;
+                invalidateHandle(activeControl);
                 repaint();
             }
             return;
@@ -469,6 +499,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         }
         activeSegment = segmentAt(event.position);
         if (activeSegment) {
+            invalidateControls(activeSegment->seconds);
             repaint();
             return;
         }
@@ -550,7 +581,7 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
         return;
     }
     if (activeSegment) {
-        bendSegment(event.position.y);
+        bendSegment(event.position);
         return;
     }
     if (selectionBox.has_value()) {
@@ -577,7 +608,9 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
         control.value = jlimit(0, 127, roundToInt(127.f
                 * (grid.getBottom() - event.position.y)
                 / grid.getHeight()));
+        const double previousTime = control.timeSeconds;
         control.timeSeconds = limitControlTime(activeControl, timeAt(event.position.x));
+        invalidateMove(activeControl, previousTime);
         pendingChange = true;
         repaint();
         return;
@@ -609,7 +642,7 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseUp(const MouseEvent&) {
-    controlLayer = {};
+    invalidateHandle(activeControl);
     controlBox.reset();
     if (activeSegment) {
         finishSegment();
@@ -674,12 +707,12 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
     }
     selectNote(-1);
     activeControl = selectedControl;
+    invalidateMove(activeControl, time);
     pendingChange = true;
     repaint();
 }
 
 bool PresetMidiEditor::keyPressed(const KeyPress& key) {
-    controlLayer = {};
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode());
     const bool command = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
     if (activeSegment || controlBox) {
@@ -803,13 +836,48 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
     return false;
 }
 
-void PresetMidiEditor::retainView(const PresetMidiEditor& previous) {
-    viewSteps = previous.viewSteps;
-    pitchCentre = previous.pitchCentre;
-    pitchRowHeight = previous.pitchRowHeight;
+void PresetMidiEditor::restoreView(ViewState state) {
+    viewSteps = state.steps;
+    pitchCentre = state.centre;
+    pitchRowHeight = state.rowHeight;
     updatePitchRange();
-    timeOffsetSteps = jmin(previous.timeOffsetSteps,
-            jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep());
+    timeOffsetSteps = jlimit(0., jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep(), state.offsetSteps);
+    controlLayer = {};
+    viewChanged();
+}
+
+Range<double> PresetMidiEditor::visibleTime() const {
+    return Range<double>::withStartAndLength(timeOffset(), visibleDuration());
+}
+
+Range<int> PresetMidiEditor::visiblePitchRange() const {
+    return Range<int>::withStartAndLength(lowestPitch(), visiblePitches);
+}
+
+void PresetMidiEditor::viewChanged() {
+    repaint();
+    if (onViewChange) {
+        onViewChange();
+    }
+}
+
+void PresetMidiEditor::panTo(double startSeconds, int firstPitch) {
+    if (fixedClip) {
+        const double end = jmax(0., sequence.durationSeconds - visibleDuration());
+        panToSteps(jlimit(0., end, startSeconds) / gridStep(), jlimit(0, 128 - visiblePitches, firstPitch));
+    }
+}
+
+void PresetMidiEditor::panToSteps(double steps, int firstPitch) {
+    if (steps == timeOffsetSteps && firstPitch == lowestPitch()) {
+        return;
+    }
+    controlLayer = {};
+    timeOffsetSteps = steps;
+    if (firstPitch != lowestPitch()) {
+        pitchCentre = firstPitch + visiblePitches / 2;
+    }
+    viewChanged();
 }
 
 void PresetMidiEditor::zoom(double factor, double anchor) {
@@ -822,12 +890,16 @@ void PresetMidiEditor::zoom(double factor, double anchor) {
     viewSteps = jlimit(jmin(4., steps), jmin(256., steps), previous / factor);
     timeOffsetSteps = jlimit(0., jmax(0., steps - viewSteps),
             timeOffsetSteps + (previous - viewSteps) * jlimit(0., 1., anchor));
-    repaint();
+    viewChanged();
+}
+
+int PresetMidiEditor::pitchSpan(double height) const {
+    return jlimit(24, 128, roundToInt(noteGrid().getHeight() / height));
 }
 
 void PresetMidiEditor::updatePitchRange() {
     if (fixedClip && getHeight() > 0) {
-        visiblePitches = jlimit(24, 128, roundToInt(noteGrid().getHeight() / pitchRowHeight));
+        visiblePitches = pitchSpan(pitchRowHeight);
     }
 }
 
@@ -847,7 +919,7 @@ void PresetMidiEditor::zoomPitch(double factor, float y) {
         const int first = lowestPitch() + anchor - pitchAt(y);
         pitchCentre = jlimit(0, 128 - visiblePitches, first) + visiblePitches / 2;
         verticalWheelRemainder = 0.f;
-        repaint();
+        viewChanged();
     }
 }
 
@@ -877,6 +949,9 @@ void PresetMidiEditor::mouseWheelMove(
         zoomAt(event, std::exp(wheel.deltaY * 2.f), false);
         return;
     }
+    if (adjustSharpness(event, wheel)) {
+        return;
+    }
     if (automationScroll.isVisible() && automationBounds().contains(event.position)
             && std::abs(wheel.deltaY) > std::abs(wheel.deltaX)) {
         automationScroll.mouseWheelMove(event.getEventRelativeTo(&automationScroll), wheel);
@@ -898,14 +973,7 @@ void PresetMidiEditor::mouseWheelMove(
     const double nextTime = jlimit(0., limit, timeOffsetSteps + (fixedClip
             ? -dx * visibleDuration() / gridStep() : horizontalSteps));
     const int nextPitch = jlimit(0, 128 - visiblePitches, lowestPitch() + verticalRows);
-    if (nextTime != timeOffsetSteps || nextPitch != lowestPitch()) {
-        controlLayer = {};
-        timeOffsetSteps = nextTime;
-        if (nextPitch != lowestPitch()) {
-            pitchCentre = nextPitch + visiblePitches / 2;
-        }
-        repaint();
-    }
+    panToSteps(nextTime, nextPitch);
     if ((nextTime == 0 && horizontalWheelRemainder < 0.f)
             || (nextTime == limit
                     && horizontalWheelRemainder > 0.f)) {
@@ -919,7 +987,9 @@ void PresetMidiEditor::mouseWheelMove(
 
 void PresetMidiEditor::publish() {
     updateDurationRange();
-    if (!fixedClip) {
+    if (fixedClip) {
+        notePitches = MidiPatternMiniMap::pitchRange(sequence, 1, 0);
+    } else {
         history.commit(sequence);
     }
     cursorSeconds = cursorPosition();

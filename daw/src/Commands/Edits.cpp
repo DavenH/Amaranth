@@ -1,3 +1,4 @@
+#include "Project/AudioAsset.h"
 #include "Commands/Edits.h"
 
 namespace Daw {
@@ -22,7 +23,29 @@ static String identity(const var& command, const Identifier& key) {
     return command.getProperty(key, Uuid().toString()).toString();
 }
 
-static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, Changes& changes) {
+static Result placeEffect(Tree track, Tree slot, int target, UndoManager& undo) {
+    auto slots = effectSlots(track);
+    const auto source = std::find(slots.begin(), slots.end(), slot) - slots.begin();
+    if (target < 0 || target >= jmax(effectSlotCount, (int) slots.size()) || source == (int) slots.size()) {
+        return Result::fail("Invalid insert position");
+    }
+    slots.resize(jmax(size_t(effectSlotCount), slots.size()));
+    reorderEffects(slots, (int) source, target);
+    int before = track.getNumChildren();
+    for (int i = (int) slots.size() - 1; i >= 0; --i) {
+        if (slots[i].isValid()) {
+            slots[i].setProperty("insertIndex", i, &undo);
+            if (i > target) {
+                before = track.indexOf(slots[i]);
+            }
+        }
+    }
+    const int from = track.indexOf(slot);
+    track.moveChild(from, before - (from < before ? 1 : 0), &undo);
+    return Result::ok();
+}
+
+static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
     const bool synth = action(cmd) == "loadInstrument";
     auto type = catalog.plugins.getTypeForIdentifierString(cmd["plugin"].toString());
     if (!type) {
@@ -42,6 +65,9 @@ static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
             { "plugin", type->createIdentifierString() }, { "description", type->createXml()->toString() } });
     track.appendChild(slot, &undo);
     changes.topology = true;
+    if (!synth && cmd.hasProperty("insertIndex")) {
+        return placeEffect(track, slot, cmd["insertIndex"], undo);
+    }
     return Result::ok();
 }
 
@@ -154,7 +180,7 @@ static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoM
         for (auto& field : patch.getDynamicObject()->getProperties()) {
             if (field.name != Identifier("index")) {
                 const bool optional = key == Identifier("notes") ? field.name == Identifier("velocity")
-                        : field.name == Identifier("curve");
+                        : field.name == Identifier("bend");
                 if (!event.hasProperty(field.name) && !optional) {
                     return Result::fail("Invalid event field");
                 }
@@ -167,14 +193,18 @@ static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoM
     return Result::ok();
 }
 
-static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& changes) {
+static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult& changes) {
     const auto op = action(cmd);
     auto track = clip.getParent();
-    changes.sequence = changes.sequence || op != "makeClipUnique";
-    changes.track = track["id"].toString();
     changes.id = clip["id"].toString();
+    const bool audio = isAudioClip(clip);
+    if (audio && (op == "moveClip" || op == "resizeClip" || op == "setAudioClip")) {
+        return editAudio(clip, cmd, undo);
+    }
+    if (audio && op != "duplicateClip" && op != "splitClip" && op != "deleteClip") {
+        return Result::fail("Expected an audio clip edit");
+    }
     const bool automation = laneOf(clip) >= 0;
-    changes.controllersOnly &= automation;
     if ((automation && (op == "editNotes" || op == "setNotes" || cmd.hasProperty("notes")))
             || (!automation && (op == "editCCPoints" || op == "setCCLane" || cmd.hasProperty("cc")))) {
         return Result::fail("Target the clip in the corresponding note or automation lane");
@@ -194,7 +224,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
             }
         }
     } else if (op == "duplicateClip" || op == "splitClip") {
-        if (op == "duplicateClip" && !clip.hasProperty("patternId")) {
+        if (!audio && op == "duplicateClip" && !clip.hasProperty("patternId")) {
             clip.setProperty("patternId", Uuid().toString(), &undo);
         }
         auto copy = clip.createCopy();
@@ -203,9 +233,23 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
         const double start = clip["startBeat"];
         const double length = clip["lengthBeats"];
         const double beat = cmd.hasProperty("startBeat") ? (double) cmd["startBeat"]
-                : nextSpace(track, laneOf(clip), start + length, length);
+                : audio ? start + length : nextSpace(track, laneOf(clip), start + length, length);
         copy.setProperty("startBeat", beat, nullptr);
-        if (op == "splitClip") {
+        if (audio && op == "splitClip") {
+            const double bpm = track.getParent()["tempo"];
+            const int count = clip["durationFrames"];
+            if (!(beat > start && beat < start + length)) {
+                return Result::fail("Split outside clip");
+            }
+            const int left = roundToInt((beat - start) * framesPerBeat(clip, bpm));
+            if (left <= 0 || left >= count) {
+                return Result::fail("Split must leave audio on both sides");
+            }
+            const int offset = clip["offsetFrames"];
+            setAudioWindow(clip, bpm, offset, left, &undo);
+            setAudioWindow(copy, bpm, offset + left, count - left, nullptr);
+            copy.setProperty("startBeat", start + (double) clip["lengthBeats"], nullptr);
+        } else if (op == "splitClip") {
             const double left = beat - start;
             clip.setProperty("lengthBeats", left, &undo);
             copy.setProperty("lengthBeats", length - left, nullptr);
@@ -240,7 +284,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, Changes& ch
     return Result::ok();
 }
 
-Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Changes& changes) {
+Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
     const auto op = action(cmd);
     if (op == "batch") {
         auto* commands = cmd["commands"].getArray();
@@ -248,22 +292,13 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
             return Result::fail("Expected commands");
         }
         for (auto& child : *commands) {
-            Changes part;
+            EditResult part;
             auto result = edit(root, child, undo, catalog, part);
             if (result.failed()) {
                 return result;
             }
             changes.id = part.id;
             changes.topology |= part.topology;
-            if (part.sequence) {
-                if (!changes.sequence) {
-                    changes.track = part.track;
-                } else if (changes.track != part.track) {
-                    changes.track.clear();
-                }
-                changes.sequence = true;
-                changes.controllersOnly &= part.controllersOnly;
-            }
         }
         return Result::ok();
     }
@@ -272,9 +307,17 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         return Result::ok();
     }
     if (op == "setTempo") {
-        changes.controllersOnly = false;
         root.setProperty("tempo", cmd["tempo"], &undo);
-        changes.sequence = true;
+        const double tempo = cmd["tempo"];
+        if (tempo >= 20 && tempo <= 300) {
+            for (auto track : root) {
+                for (auto clip : track) {
+                    if (isAudioClip(clip)) {
+                        setAudioWindow(clip, tempo, clip["offsetFrames"], clip["durationFrames"], &undo);
+                    }
+                }
+            }
+        }
         return Result::ok();
     }
     if (op == "setLoop") {
@@ -289,6 +332,17 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
                 { "channel", cmd.getProperty("channel", 1) }, { "colour", cmd.getProperty("colour", "") } }), &undo);
         return Result::ok();
     }
+    if (op == "createAudioClip") {
+        auto track = find(root, cmd["trackId"]);
+        if (track.getChildWithName("instrument").isValid()
+                || (!(bool) track["audio"] && track.getChildWithName("clip").isValid())) {
+            return Result::fail("Choose an empty or audio track");
+        }
+        changes.topology = !(bool) track["audio"];
+        changes.id = identity(cmd, "clipId");
+        Tree clip("clip", { { "id", changes.id }, { "startBeat", cmd.getProperty("startBeat", 0.) } });
+        return importAudio(track, clip, cmd, undo);
+    }
     if (op != "createClip" && op != "createAutomationClip" && cmd.hasProperty("clipId")) {
         auto clip = locate(root, cmd["clipId"]);
         return clip.hasType("clip") ? editClip(clip, cmd, undo, changes) : Result::fail("Clip not found");
@@ -301,11 +355,8 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
         return insertPlugin(track, cmd, undo, catalog, changes);
     }
     if (op == "createClip" || op == "createAutomationClip") {
-        changes.track = track["id"].toString();
         changes.id = identity(cmd, "clipId");
-        changes.sequence = true;
         const bool automation = op == "createAutomationClip";
-        changes.controllersOnly &= automation;
         const auto controller = cmd.getProperty("controller", 1);
         if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, 128) || cmd.hasProperty("notes")))
                 || (cmd.hasProperty("cc") && !cmd["cc"].isArray())) {
@@ -339,9 +390,18 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Chan
             changes.topology = true;
             if (op == "removeEffect") {
                 track.removeChild(slot, &undo);
+            } else if (cmd.hasProperty("insertIndex")) {
+                return placeEffect(track, slot, cmd["insertIndex"], undo);
             } else {
                 auto before = find(track, cmd["before"]);
-                track.moveChild(track.indexOf(slot), track.indexOf(before), &undo);
+                const int from = track.indexOf(slot);
+                const int to = track.indexOf(before);
+                track.moveChild(from, to > from ? to - 1 : to, &undo);
+                for (auto child : track) {
+                    if (child.hasType("effect")) {
+                        child.removeProperty("insertIndex", &undo);
+                    }
+                }
             }
         }
         return Result::ok();

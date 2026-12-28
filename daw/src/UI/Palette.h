@@ -1,25 +1,32 @@
 #pragma once
 
-#include "Midi/CanvasChromePalette.h"
+#include "Midi/PresetMidiEditor.h"
 
-namespace Daw::Palette {
-using namespace Amaranth::CanvasChromePalette;
+namespace Daw {
 
-// Burnt Alum accents for clip headers and controls.
-inline const juce::Colour vermilion { 0xffeb7553 };
-inline const juce::Colour periwinkle { 0xff97aee2 };
-inline const juce::Colour copper { 0xffe5a565 };
-inline const juce::Colour tracks[] {
-    vermilion, juce::Colour(0xff6a9ff3), copper, juce::Colour(0xffc4a1d6), juce::Colour(0xffe38990),
-    juce::Colour(0xffddc294)
+struct Theme : Amaranth::MidiEditorPalette {
+    explicit Theme(bool light = false);
+
+    juce::Colour inkOn(juce::Colour fill) const;
+
+    bool mesa;
+    juce::Colour surface;
+    juce::Colour insetBackground;
+    juce::Colour rulerSurface;
+    juce::Colour border;
+    juce::Colour strongBorder;
+    juce::Colour selectionOutline;
+    juce::Colour areaSelection;
+    juce::Colour divider;
+    juce::Colour destructive;
+    juce::Colour copper;
+    juce::Colour periwinkle;
+    juce::Colour meterRose;
+    juce::Colour meterPlum;
+    juce::Colour master;
+    std::array<juce::Colour, 6> tracks;
 };
-inline const juce::Colour focus { 0xff8aaef0 };
-inline const juce::Colour areaSelection { 0xff395578 };
-inline const juce::Colour note { 0xffffeb99 };
-inline const juce::Colour meterRose { 0xffca6c70 };
-inline const juce::Colour meterPlum { 0xff82465e };
-inline const juce::Colour master { 0xffdad4c8 };
-inline const juce::Colour masterSurface { 0xff282631 };
-inline const juce::Colour divider { 0xff080b10 };
-inline const juce::Colour rulerSurface { 0xff252b36 };
+
+inline const Theme fold;
+
 }

@@ -1,49 +1,141 @@
+#include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
 
 namespace Daw {
+
 using namespace juce;
 
 namespace {
-
-// Wrap the outer samples so interpolation crosses the tile boundary.
-void wash(Graphics& g, Random& random, int size, int spacing, int strength) {
-    const int count = size / spacing;
-    Image samples(Image::ARGB, count + 2, count + 2, true);
-    for (int y = 1; y <= count; ++y) {
-        for (int x = 1; x <= count; ++x) {
-            const auto pigment = random.nextBool() ? Colour(0xff84344f) : Colour(0xff384564);
-            samples.setPixelAt(x, y, pigment.withAlpha((uint8) random.nextInt(strength)));
-        }
-        samples.setPixelAt(0, y, samples.getPixelAt(count, y));
-        samples.setPixelAt(count + 1, y, samples.getPixelAt(1, y));
-    }
-    for (int x = 0; x <= count + 1; ++x) {
-        samples.setPixelAt(x, 0, samples.getPixelAt(x, count));
-        samples.setPixelAt(x, count + 1, samples.getPixelAt(x, 1));
-    }
-    g.drawImageTransformed(samples, AffineTransform::scale((float) spacing)
-            .translated((float) -spacing, (float) -spacing));
+constexpr int shadowMargin = 5;
+constexpr int tipPadding = 9;
 }
 
+Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int> anchor, Area parent) {
+    const int width = GlyphArrangement::getStringWidthInt(tipFont, text) + 2 * (tipPadding + shadowMargin);
+    constexpr int height = 26 + 2 * shadowMargin;
+    constexpr int gap = 6 - shadowMargin;
+    Area target(anchor.x, anchor.y, 1, 1);
+    if (owner.controlHover.contains(anchor) && owner.getTooltip() == text) {
+        target = owner.controlHover;
+    } else if (auto* button = dynamic_cast<Button*>(owner.getComponentAt(anchor))) {
+        target = owner.getLocalArea(button, button->getLocalBounds());
+        if (owner.rail.contains(target)) {
+            return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)
+                    .constrainedWithin(parent);
+        }
+    }
+    const int above = target.getY() - height - gap;
+    const int y = above >= parent.getY() ? above : target.getBottom() + gap;
+    return Area(target.getCentreX() - width / 2, y, width, height).constrainedWithin(parent);
+}
+
+void Workspace::Style::drawTooltip(Graphics& g, const String& text, int width, int height) {
+    const auto face = Area(width, height).reduced(shadowMargin);
+    DropShadow(Colours::black.withAlpha(0.2f), 4, { 0, 1 }).drawForRectangle(g, face);
+    g.setColour(Colour(0xff111923));
+    g.fillRoundedRectangle(face.toFloat(), 4.f);
+    g.setColour(Colours::white);
+    g.setFont(tipFont);
+    g.drawText(text, face.reduced(tipPadding, 0), Justification::centred);
+}
+
+Theme::Theme(bool light) :
+        mesa(light) {
+    auto pair = [light](uint32 dark, uint32 pale) { return Colour(light ? pale : dark); };
+    surface = pair(0xff192530, 0xfff8eedc);
+    canvasBackground = pair(0xff101923, 0xffded2bf);
+    insetBackground = pair(0xff101923, 0xffdbccb3);
+    rulerSurface = pair(0xff223340, 0xffe9dbc3);
+    raisedSurface = pair(0xff223340, 0xfff4ebda);
+    dockSurface = surface;
+    restingControlSurface = insetBackground;
+    text = pair(0xfff3e9d9, 0xff362922);
+    mutedText = pair(0xffa3b2bf, 0xff746453);
+    border = pair(0xff455463, 0xffbba98f);
+    strongBorder = pair(0xff8295a4, 0xff958269);
+    selectionOutline = pair(0xffc6d6df, 0xff634632);
+    navigationAccent = pair(0xffc4d0d8, 0xff68533f);
+    grid = text;
+    areaSelection = pair(0xff435d70, 0xffdfb394);
+    divider = pair(0xff090f15, 0xff907e67);
+    destructive = pair(0xffff7766, 0xffb72a17);
+    meterRose = pair(0xffdc8483, 0xffa54844);
+    meterPlum = pair(0xff82465e, 0xffd49491);
+    master = pair(0xff64dfcc, 0xff00675f);
+    periwinkle = pair(0xff96bcd9, 0xff536877);
+    focus = periwinkle;
+    copper = pair(0xffed895f, 0xffad4327);
+    patternAutomation = copper;
+    rollKeys = light ? Amaranth::VectorKeyPalette::Ivory : Amaranth::VectorKeyPalette::Silver;
+    bendGrip = pair(0xff68cfca, 0xff006d6b);
+    tracks = { copper, periwinkle, pair(0xffeac18b, 0xffaa6d1f), pair(0xff80bab4, 0xff855747),
+            pair(0xffd59abc, 0xff88506b), pair(0xffc7c9a2, 0xff4a6665) };
+    pitches = std::array<Colour, 12> {
+        pair(0xffff976e, 0xff9a3920), pair(0xfff59c76, 0xffaa4726), pair(0xffffb685, 0xffae5523),
+        pair(0xfff7bf91, 0xffa46221), pair(0xfff6d7a5, 0xff935e1d), pair(0xffacccda, 0xff73503a),
+        pair(0xff99bed5, 0xff695344), pair(0xff85b4e1, 0xff375775), pair(0xff87bfc8, 0xff476579),
+        pair(0xff95d2bd, 0xff4a6665), pair(0xffb6d9c2, 0xff62534a), pair(0xffe9dfbf, 0xff783e2e)
+    };
+}
+
+Colour Theme::inkOn(Colour fill) const {
+    const bool darkInk = fill.getPerceivedBrightness() > 0.53f;
+    return darkInk == mesa ? text : surface;
+}
+
+void Workspace::applyTheme(bool light) {
+    palette = Theme(light);
+    using ColourRole = LookAndFeel_V4::ColourScheme::UIColour;
+    style.getCurrentColourScheme().setUIColour(ColourRole::widgetBackground, palette.surface);
+    style.getCurrentColourScheme().setUIColour(ColourRole::outline, palette.border);
+    style.setColour(TextButton::buttonColourId, palette.surface);
+    style.setColour(TextButton::buttonOnColourId, palette.areaSelection);
+    style.setColour(TextButton::textColourOffId, palette.text);
+    style.setColour(TextButton::textColourOnId, palette.text);
+    style.setColour(Label::textColourId, palette.text);
+    style.setColour(PopupMenu::backgroundColourId, palette.surface);
+    style.setColour(PopupMenu::textColourId, palette.text);
+    style.setColour(PopupMenu::headerTextColourId, palette.copper);
+    style.setColour(PopupMenu::highlightedBackgroundColourId, palette.areaSelection);
+    style.setColour(PopupMenu::highlightedTextColourId, palette.text);
+    tempo.setColour(TextEditor::textColourId, palette.text);
+    tempo.setColour(TextEditor::backgroundColourId, palette.insetBackground);
+    tempo.setColour(TextEditor::focusedOutlineColourId, palette.copper);
+    tempo.setColour(TextEditor::highlightColourId, palette.areaSelection);
+    tempo.setColour(TextEditor::highlightedTextColourId, palette.text);
+    tempo.setColour(CaretComponent::caretColourId, palette.text);
+    tempo.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
+    tempo.applyFontToAllText(tempo.getFont());
+    render.setColour(TextButton::buttonColourId, palette.areaSelection);
+    play.setColour(TextButton::textColourOffId, palette.copper);
+    if (browser) {
+        browser->setTheme(palette);
+    }
+    idleRoll.setPalette(palette);
+    pad.setTheme(palette);
+    recorder.setTheme(palette);
+    if (roll) {
+        roll->setPalette(palette);
+    }
+    updateSignals();
+    sendLookAndFeelChange();
+    resized();
 }
 
 Image Workspace::makeTexture() {
-    constexpr int size = 768;
+    constexpr int size = 512;
     Random random(0xa17a);
     Image tile(Image::ARGB, size, size, true);
-    {
-        Graphics g(tile);
-        wash(g, random, size, 128, 26);
-        wash(g, random, size, 48, 15);
-        wash(g, random, size, 12, 9);
-        wash(g, random, size, 4, 6);
-    }
-    Image::BitmapData pixels(tile, Image::BitmapData::readWrite);
-    for (int y = 0; y < size; ++y) {
-        for (int x = 0; x < size; ++x) {
-            const auto grain = random.nextBool() ? Colours::black.withAlpha((uint8) random.nextInt(36))
-                                                 : Colours::white.withAlpha((uint8) random.nextInt(6));
-            pixels.setPixelColour(x, y, pixels.getPixelColour(x, y).overlaidWith(grain));
+    Image::BitmapData pixels(tile, Image::BitmapData::writeOnly);
+    // Sparse clusters of dark grains and lighter flecks on transparent stone.
+    for (int i = 0; i < 6200; ++i) {
+        const int x = random.nextInt(size);
+        const int y = random.nextInt(size);
+        const auto mineral = random.nextBool() ? Colour(0xff21170f) : Colour(0xffffeed2);
+        const int strength = random.nextInt(10) == 0 ? 85 : 36;
+        for (int j = 0; j < 9; ++j) {
+            pixels.setPixelColour((x + random.nextInt(13)) % size, (y + random.nextInt(5)) % size,
+                    mineral.withAlpha((uint8) random.nextInt(strength)));
         }
     }
     return tile;
@@ -51,8 +143,27 @@ Image Workspace::makeTexture() {
 
 void Workspace::paintTexture(Graphics& g, Area area) const {
     Graphics::ScopedSaveState save(g);
-    g.setTiledImageFill(texture, 0, 0, 1.f);
+    g.setTiledImageFill(texture, 0, 0, 0.76f);
     g.fillRect(area);
+}
+
+void Workspace::paintBrand(Graphics& g) const {
+    static const auto folded = std::array {
+        Drawable::parseSVGPath("M4 45C4 22 20 6 43 6H97L87 23H43Q21 23 4 45Z"),
+        Drawable::parseSVGPath("M4 53Q18 29 44 29H84L76 42H38L96 52Q82 76 56 76H16L24 63H62Z"),
+        Drawable::parseSVGPath("M96 60C96 83 80 99 57 99H3L13 82H57Q79 82 96 60Z")
+    };
+    static const auto mesa = std::array {
+        Drawable::parseSVGPath("M1 8 L5 2 H24 L20 8 Z"),
+        Drawable::parseSVGPath("M1 10 H14 L24 16 H11 Z"),
+        Drawable::parseSVGPath("M1 24 L5 18 H24 L20 24 Z")
+    };
+    const auto& mark = palette.mesa ? mesa : folded;
+    const auto position = AffineTransform::scale(palette.mesa ? 1.f : 0.25f).translated(12.f, 9.f);
+    for (int i = 0; i < 3; ++i) {
+        g.setColour(palette.tracks[i == 0 ? 0 : 3 - i]);
+        g.fillPath(mark[i], position);
+    }
 }
 
 }

@@ -1,8 +1,15 @@
 #pragma once
 
+#include "Midi/PatternPlaybackSchedule.h"
 #include "Project/Project.h"
 
+namespace Amaranth {
+class StftInput;
+}
+
 namespace Daw {
+
+struct Timeline;
 
 class InternalNode : public juce::AudioProcessor {
 public:
@@ -24,15 +31,32 @@ public:
     void setStateInformation(const void*, int) override {}
 };
 
+// Plugin notifications can arrive on the audio thread. Count committed gestures,
+// not the stream of parameter values produced by playback automation.
+class ChannelRevision final : public juce::AudioProcessorListener {
+public:
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override;
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override;
+
+    void advance();
+    std::atomic<juce::uint64> value { 0 };
+    std::atomic<bool>* latencyChanged = nullptr;
+    std::atomic<juce::uint64>* downstream = nullptr;
+};
+
 class Level final : public InternalNode {
 public:
-    Level();
+    explicit Level(const Timeline* timeline = nullptr);
+    std::shared_ptr<Amaranth::StftInput> spectrum;
+    ChannelRevision revision;
     void set(Tree track, bool silenced);
     void setMix(float gainDb, float pan);
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     std::atomic<float> peak[2] {};
 
 private:
+    const Timeline* clock;
     bool muted = false;
     std::atomic<float> scale[2] {};
 };
@@ -42,6 +66,7 @@ struct Timeline {
     int frames {};
     bool playing {};
     bool reset {};
+    juce::uint64 outputPass {};
 };
 
 class SequenceNode final : public InternalNode {
@@ -52,7 +77,22 @@ public:
     };
 
     SequenceNode(const Timeline& clock, int midiChannel);
-    static std::vector<Event> prepare(Tree track, double tempo, double rate);
+
+    // Prepared on the message thread. The audio callback only sees Schedule.
+    struct ClipEvents {
+        bool matches(Tree clip, double bpm) const;
+
+        juce::var notes;
+        juce::var controls;
+        double offset;
+        double length;
+        double tempo;
+        std::vector<Amaranth::PatternPlaybackEvent> events;
+    };
+    using ClipCache = std::map<juce::String, ClipEvents>;
+    static std::vector<Event> prepare(Tree track, double tempo, double rate, ClipCache* cache = nullptr);
+    ClipCache clips;
+
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return true; }

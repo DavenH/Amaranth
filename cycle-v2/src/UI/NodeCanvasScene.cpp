@@ -397,12 +397,25 @@ NodeSceneEdge inlinePanSceneEdge(
 
 }
 
+bool NodeCanvasScene::snapOnlyInput(const Node& node, const Port& port, const GraphEdgeIndex& edges) {
+    return node.kind == NodeKind::TrilinearMesh
+            && port.input && port.domain == PortDomain::DomainContext
+            && edges.edgesToInput(node.id, port.id).empty();
+}
+
 juce::Point<float> NodeCanvasScene::portWorldCentre(const Node& node, const Port& port) {
     if (node.kind == NodeKind::ModulationSource || node.kind == NodeKind::SpectralLayer) {
         return {
                 port.input ? node.bounds.getX() : node.bounds.getRight(),
                 node.bounds.getCentreY()
         };
+    }
+
+    if (node.kind == NodeKind::TrilinearMesh && !port.input) {
+        const auto normal = outwardNormal(port.side);
+        return node.bounds.getCentre().translated(
+                normal.x * node.bounds.getWidth() * 0.5f,
+                normal.y * node.bounds.getHeight() * 0.5f);
     }
 
     if (port.side == PortSide::Top || port.side == PortSide::Bottom) {
@@ -581,7 +594,8 @@ const NodeCanvasSceneSnapshot& NodeCanvasScene::build(
                         {},
                         hitBounds,
                         -1,
-                        10000 + zOrder++
+                        10000 + zOrder++,
+                        snapOnlyInput(node, port, indexedEdges)
                 });
             }
         };
@@ -759,7 +773,7 @@ std::optional<NodeSceneTarget> NodeCanvasHitTester::hitTest(
         juce::Point<float> screenPosition) const {
     const NodeSceneTarget* bestTarget = nullptr;
     for (const auto& target : scene.targets) {
-        if (target.bounds.contains(screenPosition)
+        if (!target.snapOnly && target.bounds.contains(screenPosition)
                 && (bestTarget == nullptr || target.zOrder >= bestTarget->zOrder)) {
             bestTarget = &target;
         }

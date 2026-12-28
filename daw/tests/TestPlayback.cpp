@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/Workspace.h"
+#include "UI/SpectrumLane.h"
 
 namespace {
 using namespace juce;
@@ -34,6 +35,7 @@ public:
                     if (event.isAllNotesOff()) {
                         held = 0;
                     } else if (event.isNoteOn()) {
+                        ++starts;
                         ++held;
                     } else if (event.isNoteOff() && held > 0) {
                         --held;
@@ -51,6 +53,11 @@ public:
                 }
                 cursor = (cursor + 1) % 7;
             }
+        } else if (description.name == "Overload") {
+            block.setSample(0, 0, std::numeric_limits<float>::quiet_NaN());
+            block.setSample(0, 1, std::numeric_limits<float>::infinity());
+            block.setSample(1, 0, 2.f);
+            block.setSample(1, 1, -2.f);
         } else if (description.name == "Double") {
             block.applyGain(2.f);
         } else {
@@ -59,6 +66,8 @@ public:
             }
         }
     }
+
+    int starts = 0;
 
     void fillInPluginDescription(PluginDescription& desc) const override { desc = description; }
     const String getName() const override { return description.name; }
@@ -159,6 +168,161 @@ var note(double beat, double duration) {
     return object({ { "beat", beat }, { "duration", duration }, { "pitch", 48 } });
 }
 
+TEST_CASE_METHOD(Fixture, "Effect drops preserve sparse positions, signal order and undo", "[daw][mix]") {
+    const auto lane = track("a", {});
+    const auto first = append(lane, "Delay");
+    const auto second = append(lane, "Filter");
+    const auto third = append(lane, "EQ");
+    UndoManager undo;
+    EditResult changes;
+    auto move = [&](Tree slot, int index) {
+        undo.beginNewTransaction();
+        auto cmd = object({ { "type", "moveEffect" }, { "trackId", "a" },
+                { "slotId", slot["id"] }, { "insertIndex", index } });
+        REQUIRE(edit(project, cmd, undo, catalog, changes).wasOk());
+        REQUIRE(changes.topology);
+    };
+    move(first, 2);
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { second, third, first });
+    move(second, 4);
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { {}, third, first, {}, second });
+    REQUIRE(lane.indexOf(first) < lane.indexOf(second));
+    TemporaryFile saved(".amr");
+    REQUIRE(saveProject(project, saved.getFile(), {}).wasOk());
+    Tree restored;
+    REQUIRE(readProject(saved.getFile(), restored).wasOk());
+    const auto chain = effectSlots(find(restored, "a"));
+    REQUIRE(chain.size() == 5);
+    REQUIRE_FALSE(chain.front().isValid());
+    REQUIRE(chain.back()["id"] == second["id"]);
+    REQUIRE(undo.undo());
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { second, third, first });
+    REQUIRE(undo.undo());
+    REQUIRE(effectSlots(lane) == std::vector<Tree> { first, second, third });
+}
+
+TEST_CASE_METHOD(Fixture, "Waveform pixels follow the display scale and invalidate logical strips", "[daw][spectrum]") {
+    track("a", { note(0., 1.) });
+    load();
+    SpectrumLane lane(*engine, "master", 120.);
+    lane.setView(SignalMode::Waveform, false);
+    Image image(Image::ARGB, 32, 94, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(2.f));
+    constexpr double pixel = 2048. / 24000.;
+    lane.paint(g, { 0, 0, 16, 47 }, 0., pixel * 16);
+    REQUIRE(lane.image(0., pixel, 16).getWidth() == 32);
+    process(3072);
+    lane.update();
+    REQUIRE(lane.rasterize(0., pixel, 16).getBounds() == Rectangle<int>(0, 0, 1, 47));
+    REQUIRE(lane.rasterize(0., pixel, 16).isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Live signal history reveals only the audible part of each pass", "[daw][spectrum]") {
+    track("a", { note(0., 2.) });
+    project.setProperty("loop", true, nullptr);
+    project.setProperty("loopEnd", 0.5, nullptr);
+    load(48000, 256);
+    SpectrumLane master(*engine, "master", 120.);
+    SpectrumLane channel(*engine, "a", 120.);
+    master.setView(SignalMode::Waveform, false);
+    channel.setView(SignalMode::Spectrum, false);
+
+    auto advance = [&](int frames) {
+        const auto position = engine->outputClock.positionAt(10. + frames / 48000., engine->position);
+        master.update(position);
+        channel.update(position);
+    };
+    auto visible = [](SpectrumLane& lane, int sample) {
+        const auto& image = lane.image(0., 16. / 24000., 800);
+        for (int y = 0; y < image.getHeight(); ++y) {
+            if (image.getPixelAt(sample / 16, y).getAlpha() != 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // Queue the next loop while the first pass is still waiting for output.
+    engine->seek(0.25, true);
+    AudioBuffer<float> block(2, 12000);
+    engine->process(block, 10.);
+    advance(-1);
+    REQUIRE_FALSE(visible(master, 6000));
+    advance(512);
+    for (auto* lane : { &master, &channel }) {
+        REQUIRE(visible(*lane, 6496));
+        REQUIRE_FALSE(visible(*lane, 6512));
+        REQUIRE_FALSE(visible(*lane, 0));
+    }
+    master.releaseImage();
+    advance(800);
+    REQUIRE(visible(master, 6784));
+    REQUIRE_FALSE(visible(master, 6800));
+    advance(6256);
+    REQUIRE(visible(master, 9008));
+    REQUIRE(visible(master, 240));
+    REQUIRE_FALSE(visible(master, 256));
+    engine->seek(0.45, false);
+    advance(12000);
+    REQUIRE(visible(master, 240));
+    REQUIRE_FALSE(visible(master, 256));
+    REQUIRE_FALSE(visible(master, 2048));
+    REQUIRE(visible(master, 9008));
+}
+
+TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
+    auto a = track("a", { note(0., 1.) });
+    track("b", { note(0., 1.) });
+    load();
+    SpectrumLane master(*engine, "master", 120.);
+    SpectrumLane first(*engine, "a", 120.);
+    SpectrumLane second(*engine, "b", 120.);
+    constexpr double pixel = 1024. / 24000.;
+    auto opacity = [&](SpectrumLane& lane, int x) {
+        lane.update();
+        const auto& image = lane.image(0., pixel, 16);
+        int result = 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            result = jmax(result, (int) image.getPixelAt(x, y).getAlpha());
+        }
+        return result;
+    };
+    process(8192);
+    const int mixed = opacity(master, 0);
+    REQUIRE(mixed > 0);
+    {
+        ProjectChanges edit(project);
+        a.setProperty("pan", 0.25, nullptr);
+        engine->refresh(project, &edit);
+    }
+    const int fresh = opacity(second, 0);
+    REQUIRE(fresh > 0);
+    const int stale = opacity(first, 0);
+    REQUIRE(opacity(master, 0) < mixed / 2);
+    REQUIRE(stale > 0);
+    REQUIRE(stale < fresh / 2);
+    first.releaseImage();
+    REQUIRE(opacity(first, 0) == stale);
+    engine->seek(0., true);
+    process(3072);
+    REQUIRE(opacity(first, 0) > stale);
+    {
+        ProjectChanges edit(project);
+        a.setProperty("name", "Rename", nullptr);
+        a.setProperty("colour", "ff335588", nullptr);
+        engine->refresh(project, &edit);
+    }
+    REQUIRE(opacity(first, 0) > stale);
+    {
+        ProjectChanges edit(project);
+        a.getChildWithName("clip").setProperty("notes", Array<var> { note(1., 1.) }, nullptr);
+        engine->refresh(project, &edit);
+    }
+    REQUIRE(opacity(first, 0) <= stale);
+    REQUIRE(opacity(second, 0) == fresh);
+}
+
 TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sample offsets", "[daw]") {
     track("a", { note(0.25, 0.5), note(0.5, 0.5) });
     load(44100, 127);
@@ -171,7 +335,7 @@ TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sam
     engine->seek(0.8, true);
     REQUIRE(process(1).getSample(0, 0) == 1.f);
     project.setProperty("tempo", 60., nullptr);
-    engine->refresh(project, {}, true);
+    engine->refresh(project);
     engine->seek(0., true);
     auto slower = process(11026);
     REQUIRE(slower.getSample(0, 11024) == 0.f);
@@ -184,12 +348,35 @@ TEST_CASE_METHOD(Fixture, "A loop wraps mid-block without hanging or doubling no
     project.setProperty("loopEnd", 0.5, nullptr);
     load();
     engine->seek(0.499, true);
-    auto output = process(3200);
+    AudioBuffer<float> output(2, 3200);
+    engine->process(output, 5.);
+    REQUIRE(engine->outputClock.at(5. + 23. / 48000., -1.) > 0.499);
+    REQUIRE(engine->outputClock.at(5. + 25. / 48000., -1.) < 0.001);
     REQUIRE(output.getMagnitude(0, 3200) == 1.f);
     REQUIRE(output.getSample(0, 3023) == 1.f);
     REQUIRE(output.getSample(0, 3024) == 0.f);
     engine->seek(0.05, false);
     REQUIRE(process(128).getMagnitude(0, 128) == 0.f);
+}
+
+TEST_CASE_METHOD(Fixture, "Render reports count corrupt and clipped samples before writing", "[daw]") {
+    auto lane = track("a", { note(0., 2.) });
+    append(lane, "Overload");
+    TemporaryFile file(".wav");
+    // One full block and a short final block. Both channels otherwise contain unity.
+    Render render(project, object({ { "path", file.getFile().getFullPathName() },
+            { "endBeat", 150. / 24000. }, { "tailSeconds", 0. }, { "blockSize", 128 } }));
+    render.begin(catalog);
+    for (int i = 0; !render.finished() && i < 200; ++i) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+    }
+    const auto status = render.status();
+    REQUIRE(status["status"].toString() == "done");
+    const auto report = status["report"];
+    REQUIRE((int) report["nonFinite"] == 4);
+    REQUIRE((int) report["clipped"] == 4);
+    REQUIRE((double) report["peak"] == 2.);
+    REQUIRE(std::abs((double) report["rms"] - std::sqrt(308. / 300.)) < 1.e-8);
 }
 
 TEST_CASE_METHOD(Fixture, "Parallel tracks align with reported insert latency", "[daw]") {
@@ -203,6 +390,38 @@ TEST_CASE_METHOD(Fixture, "Parallel tracks align with reported insert latency", 
     REQUIRE(output.getSample(0, 7) == 2.f);
 }
 
+TEST_CASE_METHOD(Fixture, "Monitoring removes insert compensation only from live playback", "[daw]") {
+    auto a = track("a", { note(0, 1.) });
+    auto delay = append(a, "Delay");
+    append(a, "Double");
+    append(find(project, "master"), "Delay");
+    track("b", { note(0, 1.) });
+    load();
+    REQUIRE(engine->latency() == 14);
+    AudioBuffer<float> buffer(2, 128);
+    engine->process(buffer, 1.);
+    REQUIRE(engine->outputClock.at(1. + 7. / 48000., -1.) == 0.);
+    REQUIRE(engine->outputClock.at(1. + 20. / 48000., -1.) > 0.);
+    auto* original = engine->plugin(delay["id"]);
+    engine->setLowLatency(true);
+    REQUIRE(engine->latency() == 0);
+    REQUIRE(engine->skippedEffects() == 2);
+    REQUIRE(process(128).getSample(0, 0) == 3.f);
+    REQUIRE_FALSE((bool) delay["bypass"]);
+    REQUIRE(engine->plugin(delay["id"]) == original);
+    original->setLatencySamples(0);
+    engine->refreshLatency();
+    REQUIRE(engine->skippedEffects() == 1);
+    original->setLatencySamples(7);
+    engine->setLowLatency(false);
+    REQUIRE(engine->latency() == 14);
+    REQUIRE(process(128).getSample(0, 64) == 3.f);
+    load(48000, 128, true);
+    engine->setLowLatency(true);
+    REQUIRE(engine->latency() == 14);
+    REQUIRE(process(128).getMagnitude(0, 14) == 0.f);
+}
+
 TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the final mix", "[daw]") {
     auto a = track("a", { note(0, 1.) });
     append(a, "Add");
@@ -213,17 +432,18 @@ TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the f
     engine->previewMix("a", 0.f, 1.f);
     REQUIRE(process(64).getSample(0, 0) == 1.f);
     REQUIRE_FALSE(a.hasProperty("pan"));
+    ProjectChanges changes(project);
     twice.setProperty("bypass", true, nullptr);
     a.setProperty("pan", 1., nullptr);
-    engine->refresh(project, {}, false);
+    engine->refresh(project, &changes);
     auto panned = process(64);
     REQUIRE(panned.getSample(0, 0) == 1.f);
     REQUIRE(panned.getSample(1, 0) == 3.f);
     b.setProperty("solo", true, nullptr);
-    engine->refresh(project, {}, false);
+    engine->refresh(project, &changes);
     REQUIRE(process(64).getSample(1, 0) == 1.f);
     b.setProperty("mute", true, nullptr);
-    engine->refresh(project, {}, false);
+    engine->refresh(project, &changes);
     REQUIRE(process(64).getMagnitude(0, 64) == 0.f);
 }
 
@@ -240,6 +460,185 @@ static void waitForGraph(Session& session) {
     }
     REQUIRE_FALSE(session.busy());
     REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Header tips skip visible names and faders but follow neighbouring insert slots", "[daw][ui][mix]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    Workspace view(session);
+    TooltipWindow* tip = nullptr;
+    for (auto* child : view.getChildren()) {
+        if (auto* popup = dynamic_cast<TooltipWindow*>(child)) {
+            tip = popup;
+        }
+    }
+    REQUIRE(tip != nullptr);
+    const auto hover = [&](Point<float> point) {
+        const auto now = Time::getCurrentTime();
+        MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, {}, 0.f, 0.f, 0.f, 0.f, 0.f,
+                &view, &view, now, point, now, 0, false);
+        view.mouseMove(event);
+        REQUIRE(tip->isVisible() == view.getTooltip().isNotEmpty());
+        if (tip->isVisible()) {
+            REQUIRE(tip->getBottom() <= point.y);
+        }
+        return view.getTooltip();
+    };
+    REQUIRE(hover({ 20.f, 156.f }).isEmpty());
+    REQUIRE(hover({ 42.f, 179.f }).isEmpty());
+    REQUIRE(hover({ 20.f, 179.f }) == "Open Step");
+    REQUIRE(hover({ 173.f, 168.f }) == "Add an effect");
+    const auto first = tip->getBounds();
+    REQUIRE(hover({ 184.f, 168.f }) == "Add an effect");
+    REQUIRE(tip->getX() > first.getX());
+    REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
+    REQUIRE(hover({ 302.f, 168.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(hover({ 302.f, 98.f }).isEmpty());
+    REQUIRE(view.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(hover({ 226.f, 168.f }).isEmpty());
+}
+
+static bool editorVisible(const String& name) {
+    auto& desktop = Desktop::getInstance();
+    for (int i = 0; i < desktop.getNumComponents(); ++i) {
+        if (auto* editor = dynamic_cast<EditorWindow*>(desktop.getComponent(i))) {
+            if (editor->isVisible() && editor->getName() == name) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their dots toggle bypass", "[daw][ui][mix]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    for (String id : { "a", "master" }) {
+        const auto plugin = append(source, id == "a" ? "Delay" : "Double")["plugin"];
+        run(session, object({ { "type", "addEffect" }, { "trackId", id },
+                { "slotId", id + "-fx" }, { "plugin", plugin } }));
+        waitForGraph(session);
+    }
+    Workspace view(session);
+    view.setSize(1280, 872);
+    const auto event = [&](float x, float y) {
+        const Point<float> point(x, y);
+        const auto now = Time::getCurrentTime();
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
+    };
+    auto check = [&](String id, float x, float y, float dotY) {
+        auto slot = effectSlots(find(session.project(), id)).front();
+        const String name = slot["name"];
+        const auto body = event(x, y);
+        const auto dot = event(x, dotY);
+        const int revision = session.revision();
+        view.mouseDown(body);
+        view.mouseUp(body);
+        REQUIRE(editorVisible(name));
+        REQUIRE_FALSE((bool) slot["bypass"]);
+        REQUIRE(session.revision() == revision);
+        run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
+        view.mouseMove(dot);
+        REQUIRE(view.getTooltip() == "Bypass " + name);
+        view.mouseDown(dot);
+        view.mouseDrag(body);
+        view.mouseUp(body);
+        REQUIRE(session.revision() == revision);
+        REQUIRE_FALSE(editorVisible(name));
+        view.mouseDown(dot);
+        view.mouseUp(dot);
+        REQUIRE((bool) slot["bypass"]);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE_FALSE(editorVisible(name));
+        view.mouseMove(dot);
+        REQUIRE(view.getTooltip() == "Enable " + name);
+        view.mouseMove(body);
+        REQUIRE(view.getTooltip() == "Open " + name);
+        view.mouseDown(body);
+        view.mouseUp(body);
+        REQUIRE(editorVisible(name));
+        REQUIRE((bool) slot["bypass"]);
+        REQUIRE(session.revision() == revision + 1);
+        run(session, object({ { "type", "closePluginEditor" }, { "slotId", slot["id"] } }));
+        view.mouseDown(dot);
+        view.mouseUp(dot);
+        REQUIRE_FALSE((bool) slot["bypass"]);
+        REQUIRE_FALSE(editorVisible(name));
+        run(session, object({ { "type", "undo" } }));
+        REQUIRE((bool) slot["bypass"]);
+        run(session, object({ { "type", "undo" } }));
+        REQUIRE_FALSE((bool) slot["bypass"]);
+    };
+    check("a", 173.f, 168.f, 186.f);
+    for (auto* child : view.getChildren()) {
+        if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
+            button->onClick();
+            break;
+        }
+    }
+    check("master", 201.f, 98.f, 112.f);
+}
+
+TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automation and undo once", "[daw][ui][mix]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 16 } }));
+    run(session, object({ { "type", "addTrack" }, { "trackId", "b" } }));
+    for (String name : { "Delay", "Double" }) {
+        const auto plugin = append(source, name)["plugin"];
+        run(session, object({ { "type", "addEffect" }, { "trackId", "b" },
+                { "slotId", name }, { "plugin", plugin } }));
+        waitForGraph(session);
+    }
+    Workspace view(session);
+    view.setSize(1280, 872);
+    for (auto* child : view.getChildren()) {
+        if (auto* button = dynamic_cast<IconButton*>(child); button && button->getName() == "Expand mixer") {
+            button->onClick();
+            break;
+        }
+    }
+    const auto event = [&](Point<float> point) {
+        const auto now = Time::getCurrentTime();
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, &view, &view, now, point, now, 1, false);
+    };
+    const auto revision = session.revision();
+    const auto down = event({ 201.f, 300.f });
+    view.mouseMove(down);
+    REQUIRE(view.getTooltip() == "Open Delay");
+    view.mouseDown(down);
+    REQUIRE(view.getTooltip().isEmpty());
+    const auto outside = down.withNewPosition(Point<float> { 268.f, 233.f });
+    view.mouseDrag(outside);
+    view.mouseUp(outside);
+    REQUIRE(session.revision() == revision);
+    view.mouseDown(down);
+    view.mouseDrag(outside);
+    view.mouseDrag(down);
+    view.mouseUp(down);
+    REQUIRE(session.revision() == revision);
+    REQUIRE_FALSE(editorVisible("Delay"));
+    view.mouseDown(down);
+    const auto drop = down.withNewPosition(Point<float> { 268.f, 300.f });
+    view.mouseDrag(drop);
+    REQUIRE(session.revision() == revision);
+    view.mouseUp(drop);
+    waitForGraph(session);
+    REQUIRE(session.revision() == revision + 1);
+    const auto lane = find(session.project(), "b");
+    REQUIRE(effectSlots(lane).front()["id"].toString() == "Double");
+    run(session, object({ { "type", "undo" } }));
+    waitForGraph(session);
+    REQUIRE(effectSlots(lane).front()["id"].toString() == "Delay");
 }
 
 TEST_CASE_METHOD(Fixture, "Resaving with a missing instrument preserves its opaque state", "[daw]") {
@@ -295,6 +694,87 @@ TEST_CASE_METHOD(Fixture, "Batches roll back on overlap and undo partial edits t
     REQUIRE((double) locate(session.project(), "b")["offset"] == 2.);
 }
 
+TEST_CASE_METHOD(Fixture, "Editing and history leave unrelated sustained voices alone", "[daw]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    for (String id : { "a", "b" }) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", id } }));
+        run(session, object({ { "type", "createClip" }, { "trackId", id }, { "clipId", id + "-notes" },
+                { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+        run(session, object({ { "type", "loadInstrument" }, { "trackId", id }, { "slotId", id + "-step" },
+                { "plugin", plugin } }));
+        waitForGraph(session);
+    }
+    auto& engine = session.audio();
+    auto* a = dynamic_cast<Probe*>(engine.plugin("a-step"));
+    auto* b = dynamic_cast<Probe*>(engine.plugin("b-step"));
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    AudioBuffer<float> buffer(2, 128);
+    engine.seek(1., true);
+    engine.process(buffer);
+    REQUIRE(a->starts == 1);
+    REQUIRE(b->starts == 1);
+
+    run(session, object({ { "type", "editNotes" }, { "clipId", "a-notes" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "beat", 2. } }) } } }));
+    engine.process(buffer);
+    REQUIRE(buffer.getSample(0, 0) == 1.f);
+    run(session, object({ { "type", "undo" } }));
+    engine.process(buffer);
+    REQUIRE(buffer.getSample(0, 0) == 2.f);
+    REQUIRE(a->starts == 2);
+    run(session, object({ { "type", "redo" } }));
+    engine.process(buffer);
+    REQUIRE(buffer.getSample(0, 0) == 1.f);
+    REQUIRE(b->starts == 1);
+}
+
+TEST_CASE_METHOD(Fixture, "Local validation rolls back bad content and mixer changes together", "[daw]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "notes" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    const auto before = JSON::toString(describe(session.project()));
+    for (const bool badGain : { true, false }) {
+        auto gain = object({ { "type", "setTrackGain" }, { "trackId", "a" }, { "gain", badGain ? 13 : -3 } });
+        auto notes = object({ { "type", "setNotes" }, { "clipId", "notes" },
+                { "notes", Array<var> { note(0., badGain ? 1. : -1.) } } });
+        auto reply = session.dispatch(object({ { "type", "batch" }, { "commands", Array<var> { gain, notes } } }));
+        REQUIRE_FALSE((bool) reply["ok"]);
+        REQUIRE(JSON::toString(describe(session.project())) == before);
+    }
+}
+
+// Opt in on machines with a real audio output. The test instrument has no notes.
+TEST_CASE_METHOD(Fixture, "Space during plugin loading starts the new graph or cancels on a second press",
+        "[daw][.device]") {
+    Session session(catalog);
+    TemporaryFile recent(".txt");
+    Workspace window(session, recent.getFile());
+    REQUIRE(session.startDevice().isEmpty());
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", plugin } }));
+    REQUIRE(session.busy());
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::spaceKey)));
+    REQUIRE(session.playRequested());
+    REQUIRE_FALSE(session.audio().playing.load());
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "addTrack" } }))["ok"]);
+    SECTION("The queued request follows a seek and starts without a second press") {
+        run(session, object({ { "type", "seek" }, { "beat", 4. } }));
+        waitForGraph(session);
+        REQUIRE(session.audio().playing.load());
+        REQUIRE(session.audio().position.load() >= 4.);
+    }
+    SECTION("Space again cancels playback before publication") {
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::spaceKey)));
+        waitForGraph(session);
+        REQUIRE_FALSE(session.playRequested());
+        REQUIRE_FALSE(session.audio().playing.load());
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardware rate without replacing plugins", "[daw]") {
     auto pluginId = track("seed", {}).getChildWithName("instrument")["plugin"];
     Session session(catalog);
@@ -342,6 +822,107 @@ TEST_CASE_METHOD(Fixture, "Device startup prepares the first buffer at the hardw
     }
 }
 
+TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the track was offscreen", "[daw][ui][spectrum]") {
+    Session session(catalog);
+    const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
+    for (int i = 0; i < 6; ++i) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", "t" + String(i) },
+                { "name", "Channel " + String(i) } }));
+    }
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "t0" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "t0" }, { "startBeat", 0 },
+            { "lengthBeats", 4 }, { "notes", Array<var> { note(2., 0.125) } } }));
+    Workspace window(session);
+    window.setSize(1392, 640);
+    const Point<float> button(146.f, 158.f);
+    const auto now = Time::getCurrentTime();
+    MouseEvent click(Desktop::getInstance().getMainMouseSource(), button, ModifierKeys::leftButtonModifier,
+            1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, button, now, 1, false);
+    window.mouseDown(click);
+    window.mouseUp(click);
+    const Rectangle<int> strip(366, 172, 42, 72);
+    const auto before = window.createComponentSnapshot(strip);
+    const auto master = [&] { return window.createComponentSnapshot({ 366, 74, 42, 47 }); };
+    const auto silent = master();
+    auto scroll = [&](float points) {
+        MouseWheelDetails wheel {};
+        wheel.deltaY = points / 512.f;
+        wheel.isSmooth = true;
+        window.mouseWheelMove(click, wheel);
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+    };
+    scroll(-48.f);
+    window.mouseMove(click.withNewPosition(Point<float>(21.f, 158.f)));
+    REQUIRE(window.getTooltip() == "Add instrument");
+
+    // The note starts after more audio than the queue can hold without a consumer.
+    session.audio().seek(0., true);
+    AudioBuffer<float> block(2, 256);
+    for (int i = 0; i < 224; ++i) {
+        session.audio().process(block);
+        if (i % 48 == 47) {
+            MessageManager::getInstance()->runDispatchLoopUntil(60);
+        }
+    }
+    session.audio().seek(0., false);
+    scroll(48.f);
+    const auto after = window.createComponentSnapshot(strip);
+    auto changed = [&](int x) {
+        for (int y = 0; y < strip.getHeight(); ++y) {
+            if (before.getPixelAt(x, y) != after.getPixelAt(x, y)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    REQUIRE_FALSE(changed(5));
+    REQUIRE(changed(16));
+
+    auto select = [&](float x, float y) {
+        const auto event = click.withNewPosition(Point<float>(x, y));
+        window.mouseDown(event);
+        window.mouseUp(event);
+    };
+    select(122.f, 158.f);
+    const auto trace = window.createComponentSnapshot(strip);
+    select(146.f, 158.f);
+    const auto bands = window.createComponentSnapshot(strip);
+    bool distinct = false;
+    bool visible = false;
+    for (int y = 0; y < strip.getHeight(); ++y) {
+        visible |= trace.getPixelAt(16, y) != before.getPixelAt(16, y);
+        distinct |= trace.getPixelAt(16, y) != after.getPixelAt(16, y);
+        REQUIRE(bands.getPixelAt(16, y) == after.getPixelAt(16, y));
+    }
+    REQUIRE(visible);
+    REQUIRE(distinct);
+
+    const auto waveform = master();
+    select(146.f, 98.f);
+    const auto spectrum = master();
+    select(122.f, 98.f);
+    const auto restored = master();
+    bool heard = false;
+    bool different = false;
+    for (int y = 0; y < waveform.getHeight(); ++y) {
+        heard |= waveform.getPixelAt(16, y) != silent.getPixelAt(16, y);
+        different |= waveform.getPixelAt(16, y) != spectrum.getPixelAt(16, y);
+        REQUIRE(waveform.getPixelAt(16, y) == restored.getPixelAt(16, y));
+    }
+    REQUIRE(heard);
+    REQUIRE(different);
+    select(98.f, 98.f);
+    select(98.f, 158.f);
+    select(146.f, 158.f);
+    const auto cleared = window.createComponentSnapshot(strip);
+    const auto off = master();
+    for (int y = 0; y < off.getHeight(); ++y) {
+        REQUIRE(off.getPixelAt(16, y) == silent.getPixelAt(16, y));
+        REQUIRE(cleared.getPixelAt(16, y) == before.getPixelAt(16, y));
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events and audio", "[daw][ui]") {
     auto lane = track("seed", {});
     auto pluginId = lane.getChildWithName("instrument")["plugin"];
@@ -355,7 +936,7 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     }
     Workspace window(manual);
     window.setSize(1336, 780);
-    const Point<float> start(206, 110);
+    const Point<float> start(382, 158);
     const auto now = Time::getCurrentTime();
     MouseEvent down(Desktop::getInstance().getMainMouseSource(), start, ModifierKeys::leftButtonModifier,
             1.f, 0.f, 0.f, 0.f, 0.f, &window, &window, now, start, now, 1, false);
@@ -438,6 +1019,11 @@ TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent t
             { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
     run(session, cc);
     REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
+    const auto malformed = object({ { "x", 0.2 }, { "y", 1.1 }, { "sharpness", 0.12 } });
+    const auto badEdit = object({ { "index", 0 }, { "bend", malformed } });
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "editCCPoints" }, { "clipId", mod },
+            { "edits", Array<var> { badEdit } } }))["ok"]);
+    REQUIRE(phrase(clip(mod), 120.).controls.front().bend.straight());
     REQUIRE(phrase(clip("b"), 120.).controls.empty());
     run(session, object({ { "type", "makeClipUnique" }, { "clipId", "a" } }));
     REQUIRE_FALSE(clip("a").hasProperty("patternId"));
@@ -501,11 +1087,26 @@ TEST_CASE_METHOD(Fixture, "Controller clips have separate overlap, linking, trim
     other.getDynamicObject()->setProperty("controller", 11);
     run(session, other);
     const auto lane = find(session.project(), "a");
-    auto scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    SequenceNode::ClipCache cache;
+    auto prepare = [&](double tempo = 120.) {
+        auto events = SequenceNode::prepare(lane, tempo, 48000., &cache);
+        const auto cold = SequenceNode::prepare(lane, tempo, 48000.);
+        REQUIRE(events.size() == cold.size());
+        for (size_t i = 0; i < events.size(); ++i) {
+            REQUIRE(events[i].at == cold[i].at);
+            const auto& a = events[i].message;
+            const auto& b = cold[i].message;
+            REQUIRE(a.getRawDataSize() == b.getRawDataSize());
+            REQUIRE(std::equal(a.getRawData(), a.getRawData() + a.getRawDataSize(), b.getRawData()));
+        }
+        return events;
+    };
+    auto scheduled = prepare();
     REQUIRE(scheduled.front().at == 48000);
     REQUIRE(scheduled.front().message.isControllerOfType(1));
     REQUIRE(scheduled.front().message.getControllerValue() == 30);
     REQUIRE(scheduled[1].message.isNoteOn());
+    REQUIRE(prepare(60.).front().at == 96000);
     REQUIRE(scheduled.back().message.getControllerValue() == 90);
     run(session, object({ { "type", "duplicateClip" }, { "clipId", "mod" }, { "newId", "copy" } }));
     REQUIRE((double) find(lane, "copy")["startBeat"] == 6.);
@@ -515,12 +1116,12 @@ TEST_CASE_METHOD(Fixture, "Controller clips have separate overlap, linking, trim
     run(session, object({ { "type", "setCCLane" }, { "clipId", "copy" }, { "cc", Array<var>() } }));
     REQUIRE((int) find(lane, "mod")["cc"][0]["value"] == 56);
     run(session, object({ { "type", "deleteClip" }, { "clipId", "notes" } }));
-    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().message.isControllerOfType(1));
+    REQUIRE(prepare().front().message.isControllerOfType(1));
     run(session, object({ { "type", "moveClip" }, { "clipId", "mod" }, { "startBeat", 1. } }));
-    REQUIRE(SequenceNode::prepare(lane, 120., 48000.).front().at == 24000);
+    REQUIRE(prepare().front().at == 24000);
     run(session, object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "intro" },
             { "startBeat", 0. }, { "lengthBeats", 1. }, { "cc", Array<var> { point(0, 0), point(1, 100) } } }));
-    scheduled = SequenceNode::prepare(lane, 120., 48000.);
+    scheduled = prepare();
     REQUIRE(scheduled.back().at == 24000);
     REQUIRE(scheduled.back().message.getControllerValue() == 56);
 }
@@ -561,18 +1162,49 @@ TEST_CASE("Touch reduction bounds vertical CC error even with jitter and an abru
     }
 }
 
-TEST_CASE("Touch preserves trimmed points and the exponential shape outside the punch", "[daw]") {
-    const AutomationTake::Points original { { 7, 12, -1., -3. }, { 7, 103, 2., 2. }, { 7, 0, 5. } };
-    AutomationTake take;
-    take.sample({ 7, 90, 1. });
-    take.sample({ 7, 20, 3. });
-    const auto result = take.splice(original, 4.);
-    REQUIRE(result.size() == 6);
-    REQUIRE(result.front().timeSeconds == -1.);
-    REQUIRE(result.back().timeSeconds == 5.);
-    REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
-    for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
-        REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+TEST_CASE("Bends reflect across the diagonal and playback follows the drawn conic", "[daw]") {
+    using Amaranth::ControlBend;
+    const ControlBend centre;
+    const auto projected = centre.moved({ 1., 0.25 });
+    REQUIRE(projected.elbow == Point<double>(1., 0.5));
+    for (double sharpness : { 0., 0.12, 1. }) {
+        for (double x : { 0., 0.1, 0.6, 1. }) {
+            for (double y : { 0., 0.3, 0.8, 1. }) {
+                const ControlBend bend({ x, y }, sharpness);
+                const ControlBend reflected({ y, x }, sharpness);
+                double previous = 0.;
+                for (int i = 0; i <= 64; ++i) {
+                    const auto p = bend.at(i / 64.);
+                    REQUIRE(p.y >= previous);
+                    REQUIRE(std::abs(bend.value(p.x) - p.y) < 1.e-8);
+                    REQUIRE(std::abs(reflected.value(p.y) - p.x) < 1.e-8);
+                    previous = p.y;
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Touch preserves trimmed points and curve shape outside the punch", "[daw]") {
+    for (const bool shaped : { false, true }) {
+        CAPTURE(shaped);
+        AutomationTake::Points original { { 7, 12, -1. }, { 7, 103, 2. }, { 7, 0, 5. } };
+        if (shaped) {
+            original[0].bend = Amaranth::ControlBend({ 0.7, 0.1 }, 0.5);
+            original[1].bend = Amaranth::ControlBend({ 0.15, 0.95 }, 0.75);
+        }
+        AutomationTake take;
+        take.sample({ 7, 90, 1. });
+        take.sample({ 7, 20, 3. });
+        const auto result = take.splice(original, 4.);
+        REQUIRE(result.size() == 6);
+        REQUIRE(result.front().timeSeconds == -1.);
+        REQUIRE(result.back().timeSeconds == 5.);
+        REQUIRE(readBend(writeBend(result.front().bend)) == result.front().bend);
+        REQUIRE(AutomationTake::valueAt(result, 2.) == 55);
+        for (double t : { -0.9, -0.25, 0., 0.7, 0.99, 3.01, 3.5, 3.7, 4.1, 4.9 }) {
+            REQUIRE(std::abs(AutomationTake::valueAt(original, t) - AutomationTake::valueAt(result, t)) <= 1);
+        }
     }
 }
 

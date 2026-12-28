@@ -13,10 +13,12 @@ void PatternControlScheduler::reset(
         int nextController,
         double nextDurationSeconds) {
     points = std::move(nextPoints);
-    std::stable_sort(points.begin(), points.end(),
-            [](const PresetMidiControl& first, const PresetMidiControl& second) {
-                return first.timeSeconds < second.timeSeconds;
-            });
+    const auto earlier = [](const PresetMidiControl& first, const PresetMidiControl& second) {
+        return first.timeSeconds < second.timeSeconds;
+    };
+    if (!std::is_sorted(points.begin(), points.end(), earlier)) {
+        std::stable_sort(points.begin(), points.end(), earlier);
+    }
     controller = nextController;
     durationSeconds = nextDurationSeconds;
     seekTo(0.0);

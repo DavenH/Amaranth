@@ -1,9 +1,8 @@
 #include <algorithm>
 
 #include "Midi/MidiPatternMiniMap.h"
-#include "Midi/CanvasChromePalette.h"
 
-#include "Midi/ControlCurve.h"
+#include "Midi/ControlCurveView.h"
 
 namespace Amaranth::MidiPatternMiniMap {
 
@@ -32,7 +31,8 @@ void paintNotes(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        juce::Range<int> pitches, juce::Colour colour) {
+        juce::Range<int> pitches, juce::Colour colour,
+        const std::array<juce::Colour, 12>* pitchesByClass) {
     juce::Graphics::ScopedSaveState save(graphics);
     graphics.reduceClipRegion(bounds.toNearestInt());
     for (const auto& note : sequence.notes) {
@@ -43,7 +43,8 @@ void paintNotes(
         const float y = bounds.getBottom() - bounds.getHeight()
                 * ((float) (note.pitch - pitches.getStart()) + 0.5f)
                 / (float) pitches.getLength();
-        graphics.setColour(colour.withAlpha(
+        const auto tint = pitchesByClass ? (*pitchesByClass)[note.pitch % 12] : colour;
+        graphics.setColour(tint.withAlpha(
                 0.55f + 0.42f * note.velocity / 127.f));
         graphics.fillRoundedRectangle({ x, y - 1.5f, width, 3.f }, 1.5f);
     }
@@ -53,39 +54,51 @@ void paintControls(
         juce::Graphics& graphics,
         const PresetMidiSequence& sequence,
         juce::Rectangle<float> bounds,
-        int controller) {
-    if (sequence.controls.empty()) {
+        int controller, juce::Colour colour) {
+    juce::Graphics::ScopedSaveState save(graphics);
+    if (sequence.controls.empty() || sequence.durationSeconds <= 0. || bounds.isEmpty()
+            || !graphics.reduceClipRegion(bounds.toNearestInt())) {
         return;
     }
     std::vector<const PresetMidiControl*> points;
+    points.reserve(sequence.controls.size());
     for (const auto& control : sequence.controls) {
         if (control.controller == controller) {
             points.push_back(&control);
         }
     }
-    std::stable_sort(points.begin(), points.end(),
-            [](const auto* first, const auto* second) {
-                return first->timeSeconds < second->timeSeconds;
-            });
-    juce::Path path;
-    for (size_t index = 0; index < points.size(); ++index) {
-        const auto& point = *points[index];
-        const float x = bounds.getX() + bounds.getWidth()
-                * (float) (point.timeSeconds / sequence.durationSeconds);
-        const float y = bounds.getBottom() - bounds.getHeight()
-                * point.value / 127.f;
-        if (index == 0) {
-            path.startNewSubPath(juce::jmin(bounds.getX(), x), y);
-        }
-        ControlCurve::append(path, { x, y }, index == 0 ? 0. : points[index - 1]->curve);
-        if (index + 1 == points.size() && x < bounds.getRight()) {
-            path.lineTo(bounds.getRight(), y);
-        }
+    const auto earlier = [](const auto* first, const auto* second) {
+        return first->timeSeconds < second->timeSeconds;
+    };
+    if (!std::is_sorted(points.begin(), points.end(), earlier)) {
+        std::stable_sort(points.begin(), points.end(), earlier);
     }
-    juce::Graphics::ScopedSaveState save(graphics);
-    graphics.reduceClipRegion(bounds.toNearestInt());
-    graphics.setColour(CanvasChromePalette::patternAutomation.withAlpha(0.84f));
-    graphics.strokePath(path, juce::PathStrokeType(1.1f));
+    const auto seconds = [&](int x) {
+        return (x - bounds.getX()) * sequence.durationSeconds / bounds.getWidth();
+    };
+    graphics.setColour(colour.withAlpha(0.84f));
+    ControlCurve::paintStrips(graphics, [&](int from, int to) {
+        const auto range = ControlCurve::visibleVertices(points, seconds(from - 2), seconds(to + 2),
+                [](const auto* point) { return point->timeSeconds; });
+        juce::Path path;
+        for (size_t index = range.getStart(); index < range.getEnd(); ++index) {
+            const auto& point = *points[index];
+            const float x = bounds.getX() + bounds.getWidth()
+                    * (float) (point.timeSeconds / sequence.durationSeconds);
+            const float y = bounds.getBottom() - bounds.getHeight()
+                    * point.value / 127.f;
+            if (index == range.getStart()) {
+                path.startNewSubPath(index == 0 ? juce::jmin(bounds.getX(), x) : x, y);
+                path.lineTo(x, y);
+            } else {
+                ControlCurve::append(path, { x, y }, *points[index - 1]);
+            }
+            if (index + 1 == points.size() && x < bounds.getRight()) {
+                path.lineTo(bounds.getRight(), y);
+            }
+        }
+        graphics.strokePath(path, juce::PathStrokeType(1.1f));
+    });
     if (points.size() == 1) {
         const auto& point = *points.front();
         const float x = bounds.getX() + bounds.getWidth()

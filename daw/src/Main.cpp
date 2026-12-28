@@ -1,3 +1,4 @@
+#include "Hosting/EffectProbe.h"
 #include "Automation/SessionTransport.h"
 #include "UI/Workspace.h"
 
@@ -8,7 +9,7 @@ using namespace juce;
 class MainWindow final : public DocumentWindow, private MenuBarModel {
 public:
     explicit MainWindow(Session& session) :
-            DocumentWindow(ProjectInfo::projectName, Palette::canvasBackground, allButtons) {
+            DocumentWindow(ProjectInfo::projectName, fold.canvasBackground, allButtons) {
         setUsingNativeTitleBar(true);
         setWantsKeyboardFocus(false);
         setResizable(true, false);
@@ -62,13 +63,18 @@ public:
             cache = temporaryCatalog->getFile();
         }
         catalog = std::make_unique<Catalog>(cache);
-        if (args[0] == "--probe" && args.size() == 2) {
+        if ((args[0] == "--probe" && args.size() == 2) || (args[0] == "--probe-effect" && args.size() >= 2)) {
             probe(args[1]);
             return;
         }
-        session = std::make_unique<Session>(*catalog);
+        const auto preferences = args.contains("--headless") || temporaryCatalog ? File()
+                : cache.getSiblingFile("audio.xml");
+        session = std::make_unique<Session>(*catalog, preferences);
         if (!args.contains("--headless")) {
             window = std::make_unique<MainWindow>(*session);
+            // Open the output before loading plugins so they prepare once, at the device rate.
+            // Play retries and reports the error if no device was available at launch.
+            session->startDevice();
         }
         if (args.contains("--agent-session")) {
             const auto path = args[args.indexOf("--agent-session") + 1];
@@ -136,7 +142,20 @@ private:
                             return;
                         }
                         instance = std::move(plugin);
-                        testInstrument();
+                        auto args = getCommandLineParameterArray();
+                        if (args[0] == "--probe-effect") {
+                            args.removeRange(0, 2);
+                            args.removeString("--temporary-catalog");
+                            auto error = probeEffect(*instance, args);
+                            if (error.isNotEmpty()) {
+                                finish(error);
+                                return;
+                            }
+                            editor = std::make_unique<EditorWindow>(*instance);
+                            Timer::callAfterDelay(1200, [this] { finish({}); });
+                        } else {
+                            testInstrument();
+                        }
                     });
         });
     }

@@ -1,5 +1,7 @@
+#include "Project/AudioAsset.h"
+#include <set>
+
 #include "Project/Project.h"
-#include "Midi/ControlCurve.h"
 
 namespace Daw {
 
@@ -59,6 +61,17 @@ Tree automationClip(int controller, double start, double length) {
             { "lengthBeats", length }, { "cc", Array<var>() } });
 }
 
+// Reuse JUCE's interned keys across the entire event array.
+namespace EventKey {
+    const Identifier beat("beat");
+    const Identifier pitch("pitch");
+    const Identifier duration("duration");
+    const Identifier velocity("velocity");
+    const Identifier controller("controller");
+    const Identifier value("value");
+    const Identifier bend("bend");
+}
+
 void separateControllers(Tree clip, UndoManager* undo) {
     if (clip.hasProperty("controller") || !clip.hasProperty("cc")) {
         return;
@@ -66,7 +79,7 @@ void separateControllers(Tree clip, UndoManager* undo) {
     std::map<int, Array<var>> lanes;
     if (auto* points = clip["cc"].getArray()) {
         for (const auto& point : *points) {
-            lanes[(int) point["controller"]].add(point);
+            lanes[(int) point[EventKey::controller]].add(point);
         }
     }
     clip.removeProperty("cc", undo);
@@ -86,23 +99,54 @@ Phrase phrase(Tree clip, double tempo) {
     result.tempoBpm = tempo;
     result.durationSeconds = length * scale;
     if (auto* notes = clip["notes"].getArray()) {
-        for (auto& note : *notes) {
-            const double from = (double) note["beat"] - offset;
-            const double to = jmin(length, from + (double) note["duration"]);
+        result.notes.reserve((size_t) notes->size());
+        for (const auto& note : *notes) {
+            const double from = (double) note[EventKey::beat] - offset;
+            const double to = jmin(length, from + (double) note[EventKey::duration]);
             if (to > jmax(0.0, from)) {
-                result.notes.push_back({ note["pitch"], note.getProperty("velocity", 100),
+                result.notes.push_back({ note[EventKey::pitch], note.getProperty(EventKey::velocity, 100),
                         jmax(0.0, from) * scale, (to - jmax(0.0, from)) * scale });
             }
         }
     }
     if (auto* controls = clip["cc"].getArray()) {
-        for (auto& point : *controls) {
-            const double beat = (double) point["beat"] - offset;
+        result.controls.reserve((size_t) controls->size());
+        for (const auto& point : *controls) {
+            const double beat = (double) point[EventKey::beat] - offset;
             // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
-            result.controls.push_back({ point["controller"], point["value"], beat * scale, point["curve"] });
+            result.controls.push_back({ point[EventKey::controller], point[EventKey::value],
+                    beat * scale, readBend(point[EventKey::bend]) });
         }
     }
     return result;
+}
+
+Amaranth::ControlBend readBend(const var& value) {
+    if (value.isVoid()) {
+        return {};
+    }
+    Amaranth::ControlBend result({ value["x"], value["y"] }, value["sharpness"]);
+    if (value.hasProperty("weight")) {
+        result.weight = value["weight"];
+    }
+    return result;
+}
+
+var writeBend(const Amaranth::ControlBend& bend) {
+    auto result = object({ { "x", bend.elbow.x }, { "y", bend.elbow.y }, { "sharpness", bend.sharpness } });
+    // A punch can leave an exact subcurve with a different middle weight.
+    if (bend.weight != Amaranth::ControlBend(bend.elbow, bend.sharpness).weight) {
+        result.getDynamicObject()->setProperty("weight", bend.weight);
+    }
+    return result;
+}
+
+var controlEvent(const Amaranth::PresetMidiControl& point, double beat) {
+    auto event = object({ { "controller", point.controller }, { "value", point.value }, { "beat", beat } });
+    if (!(point.bend == Amaranth::ControlBend())) {
+        event.getDynamicObject()->setProperty(EventKey::bend, writeBend(point.bend));
+    }
+    return event;
 }
 
 var events(const Phrase& sequence) {
@@ -113,12 +157,7 @@ var events(const Phrase& sequence) {
                 { "beat", note.startSeconds * scale }, { "duration", note.durationSeconds * scale } }));
     }
     for (auto& point : sequence.controls) {
-        auto event = object({ { "controller", point.controller }, { "value", point.value },
-                { "beat", point.timeSeconds * scale } });
-        if (point.curve != 0.) {
-            event.getDynamicObject()->setProperty("curve", point.curve);
-        }
-        cc.add(event);
+        cc.add(controlEvent(point, point.timeSeconds * scale));
     }
     return object({ { "notes", notes }, { "cc", cc } });
 }
@@ -131,80 +170,226 @@ static bool number(const var& value, double low, double high, bool integer = fal
     return v >= low && v <= high && (!integer || v == (int) v);
 }
 
+static bool validBend(const var& value) {
+    return value.isVoid() || (value.isObject() && number(value["x"], 0., 1.) && number(value["y"], 0., 1.)
+            && number(value["sharpness"], 0., 1.)
+            && number(value.getProperty("weight", 1.), 1., Amaranth::ControlBend::maximumWeight));
+}
+
 static bool validEvents(Tree clip, bool notes) {
     const auto& lane = clip[notes ? "notes" : "cc"];
     if (!lane.isArray()) {
         return lane.isVoid();
     }
+    const int controller = laneOf(clip);
     for (const auto& event : *lane.getArray()) {
-        if (!number(event["beat"], 0, 1000000)) {
+        if (!number(event[EventKey::beat], 0, 1000000)) {
             return false;
         }
         if (notes) {
-            if (!number(event["duration"], 0.0001, 1000000)
-                    || !number(event["pitch"], 0, 127, true)
-                    || !number(event.getProperty("velocity", 100), 1, 127, true)) {
+            if (!number(event[EventKey::duration], 0.0001, 1000000)
+                    || !number(event[EventKey::pitch], 0, 127, true)
+                    || !number(event.getProperty(EventKey::velocity, 100), 1, 127, true)) {
                 return false;
             }
-        } else if (!number(event["controller"], 0, 127, true) || !number(event["value"], 0, 127, true)
-                || !number(event.getProperty("curve", 0.), -Amaranth::ControlCurve::limit, Amaranth::ControlCurve::limit)
-                || (clip.hasProperty("controller") && (int) event["controller"] != laneOf(clip))) {
+        } else if (!number(event[EventKey::controller], 0, 127, true) || !number(event[EventKey::value], 0, 127, true)
+                || !validBend(event[EventKey::bend])
+                || (controller >= 0 && (int) event[EventKey::controller] != controller)) {
             return false;
         }
     }
     return true;
 }
 
-Result validate(Tree project) {
+static Result validateHeader(Tree project) {
     if (!project.hasType("project") || (int) project["version"] != 1
             || !number(project["tempo"], 20, 300) || !find(project, "master").hasType("master")
             || !number(project["loopStart"], 0, 1000000) || !number(project["loopEnd"], 0, 1000000)
             || (double) project["loopEnd"] - (double) project["loopStart"] < 0.0625) {
         return Result::fail("Invalid project, tempo or loop range");
     }
-    StringArray ids;
+    return Result::ok();
+}
+
+// Child order is signal order. Older sessions have densely packed inserts.
+// Never allocate a sparse array based solely on an imported property.
+std::vector<Tree> effectSlots(Tree track) {
+    std::vector<Tree> result;
+    for (auto child : track) {
+        if (child.hasType("effect")) {
+            const int index = child.getProperty("insertIndex", -1);
+            if (index > (int) result.size() && index < track.getNumChildren() + effectSlotCount) {
+                result.resize((size_t) index);
+            }
+            result.push_back(child);
+        }
+    }
+    return result;
+}
+
+void reorderEffects(Span<Tree> slots, int source, int target) {
+    if (!slots[target].isValid()) {
+        std::swap(slots[source], slots[target]);
+    } else if (source < target) {
+        std::rotate(slots.begin() + source, slots.begin() + source + 1, slots.begin() + target + 1);
+    } else if (source > target) {
+        std::rotate(slots.begin() + target, slots.begin() + source, slots.begin() + source + 1);
+    }
+}
+
+static bool validTrack(Tree track) {
+    return (track.hasType("track") || track.hasType("master"))
+            && track.hasType("master") == (track["id"].toString() == "master")
+            && number(track.getProperty("channel", 1), 1, 16, true)
+            && number(track.getProperty("gain", 0), -96, 12)
+            && number(track.getProperty("pan", 0), -1, 1);
+}
+
+static bool validContent(Tree clip) {
+    return (!clip.hasProperty("controller") || (number(clip["controller"], 0, 127, true)
+            && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
+}
+
+static bool validAudio(Tree clip, double tempo) {
+    const double scale = framesPerBeat(clip, tempo);
+    return clip["audioPath"].isString() && File::isAbsolutePath(clip["audioPath"].toString())
+            && number(clip["sourceRate"], 8000, 192000)
+            && number(clip["sourceChannels"], 1, 2, true)
+            && number(clip["sourceFrames"], 1, 32000000, true)
+            && number(clip["offsetFrames"], 0, clip["sourceFrames"], true)
+            && number(clip["durationFrames"], 1, (int) clip["sourceFrames"] - (int) clip["offsetFrames"], true)
+            && number(clip["gain"], -96, 12) && number(clip["rootNote"], 0, 127, true)
+            && !clip.hasProperty("notes") && !clip.hasProperty("cc") && !clip.hasProperty("patternId")
+            && !clip.hasProperty("controller") && number(clip["offset"], 0, 1000000)
+            && std::abs((double) clip["offset"] * scale - (int) clip["offsetFrames"]) < 0.0001
+            && std::abs((double) clip["lengthBeats"] * scale - (int) clip["durationFrames"]) < 0.0001;
+}
+
+Result validate(Tree project) {
+    if (auto result = validateHeader(project); result.failed()) {
+        return result;
+    }
+    std::set<String> ids;
+    const auto unique = [&](Tree node) {
+        const auto id = node["id"].toString();
+        return id.isNotEmpty() && ids.insert(id).second;
+    };
     for (auto track : project) {
-        if ((!track.hasType("track") && !track.hasType("master"))
-                || track.hasType("master") != (track["id"].toString() == "master")
-                || !number(track.getProperty("channel", 1), 1, 16, true)
-                || !number(track.getProperty("gain", 0), -96, 12)
-                || !number(track.getProperty("pan", 0), -1, 1)) {
+        if (!validTrack(track) || (track.hasProperty("audio") && (!track["audio"].isBool() || !track.hasType("track")))) {
             return Result::fail("Invalid track or mixer value");
         }
-        ids.add(track["id"]);
-        std::map<int, Array<Range<double>>> lanes;
+        if (!unique(track)) {
+            return Result::fail("Missing or duplicate ID");
+        }
+        std::map<int, std::vector<Range<double>>> lanes;
         int instruments = 0;
         for (auto child : track) {
-            ids.add(child["id"]);
+            if (!unique(child)) {
+                return Result::fail("Missing or duplicate ID");
+            }
             if (child.hasType("instrument") || child.hasType("effect")) {
                 if (child["plugin"].toString().isEmpty() || child.getNumChildren() > 0
-                        || (child.hasType("instrument") && (++instruments > 1 || track.hasType("master")))) {
+                        || (child.hasType("instrument") && (++instruments > 1 || (bool) track["audio"] || track.hasType("master")))) {
                     return Result::fail("Invalid plugin slot");
                 }
                 continue;
             }
             if (!child.hasType("clip") || track.hasType("master") || child.getNumChildren() > 0
-                    || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], 0.001, 1000000)
+                    || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], isAudioClip(child) ? 0. : 0.001, 1000000)
+                    || isAudioClip(child) != (bool) track["audio"]
                     || !number(child.getProperty("offset", 0), 0, 1000000)
-                    || (child.hasProperty("controller") && (!number(child["controller"], 0, 127, true)
-                            || child["notes"].size() > 0))
-                    || !validEvents(child, true) || !validEvents(child, false)) {
+                    || !validContent(child)) {
                 return Result::fail("Invalid clip, note or CC point");
             }
-            auto range = Range<double>::withStartAndLength(child["startBeat"], child["lengthBeats"]);
-            auto& spans = lanes[laneOf(child)];
-            for (auto span : spans) {
+            if (isAudioClip(child)) {
+                if (!validAudio(child, project["tempo"])) {
+                    return Result::fail("Invalid audio clip or source range");
+                }
+                continue;
+            }
+            lanes[laneOf(child)].push_back(Range<double>::withStartAndLength(child["startBeat"], child["lengthBeats"]));
+        }
+        for (auto& [lane, spans] : lanes) {
+            std::sort(spans.begin(), spans.end(), [](auto a, auto b) { return a.getStart() < b.getStart(); });
+            for (size_t i = 1; i < spans.size(); ++i) {
                 // A translated endpoint can differ from its neighbour by a rounding error.
-                if (range.getIntersectionWith(span).getLength() > 1.e-9) {
+                if (spans[i - 1].getIntersectionWith(spans[i]).getLength() > 1.e-9) {
                     return Result::fail("Clips in the same lane cannot overlap");
                 }
             }
-            spans.add(range);
         }
     }
-    const int count = ids.size();
-    ids.removeDuplicates(false);
-    return ids.contains("") || ids.size() != count ? Result::fail("Missing or duplicate ID") : Result::ok();
+    return Result::ok();
+}
+
+ProjectChanges::ProjectChanges(Tree root) : project(root) {
+    project.addListener(this);
+}
+
+ProjectChanges::~ProjectChanges() {
+    project.removeListener(this);
+}
+
+void ProjectChanges::changedClip(Tree track, Tree clip) {
+    auto& update = tracks[track["id"]];
+    update.node = track;
+    update.sequence = true;
+    update.controllersOnly &= laneOf(clip) >= 0;
+}
+
+void ProjectChanges::childChanged(Tree parent, Tree child) {
+    structural = true;
+    if (child.hasType("clip")) {
+        changedClip(parent, child);
+    }
+    solo |= (bool) child["solo"];
+}
+
+void ProjectChanges::valueTreeChildAdded(Tree& parent, Tree& child) {
+    childChanged(parent, child);
+}
+
+void ProjectChanges::valueTreeChildRemoved(Tree& parent, Tree& child, int) {
+    childChanged(parent, child);
+}
+
+void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key) {
+    if (node == project) {
+        tempo |= key == Identifier("tempo");
+    } else if (node.hasType("clip")) {
+        if (key == Identifier("patternId")) {
+            return;
+        }
+        changedClip(node.getParent(), node);
+        if (key == Identifier("notes") || key == Identifier("cc")) {
+            events.push_back(node);
+        } else {
+            structural = true;
+        }
+    } else {
+        auto track = node.hasType("effect") ? node.getParent() : node;
+        auto& update = tracks[track["id"]];
+        update.node = track;
+        update.mix |= key == Identifier("gain") || key == Identifier("pan") || key == Identifier("bypass");
+        solo |= key == Identifier("solo");
+    }
+}
+
+Result ProjectChanges::validate() const {
+    if (structural) {
+        return Daw::validate(project);
+    }
+    for (const auto& entry : tracks) {
+        if (!validTrack(entry.second.node)) {
+            return Result::fail("Invalid track or mixer value");
+        }
+    }
+    for (auto clip : events) {
+        if (!validContent(clip)) {
+            return Result::fail("Invalid clip, note or CC point");
+        }
+    }
+    return validateHeader(project);
 }
 
 }

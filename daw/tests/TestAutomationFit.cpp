@@ -1,6 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "Midi/ControlCurve.h"
 #include "Project/AutomationFit.h"
 #include "UI/Workspace.h"
 
@@ -15,27 +14,87 @@ double level(const Points& points, double beat) {
             [](const auto& point, double time) { return point.beat < time; });
     const auto& left = *std::prev(it);
     const double t = (beat - left.beat) / (it->beat - left.beat);
-    return left.value + (it->value - left.value) * Amaranth::ControlCurve::fraction(t, left.curve);
+    return left.value + (it->value - left.value) * left.bend.value(t);
 }
 
 TEST_CASE("Simplify bounds continuous CC error between samples, including previous bends", "[daw][simplify]") {
+    // A bend can pass through all three handles, but misses the straight
+    // legs by more than two CC units between them.
+    Points corner { { 0., 0, 0, true }, { 0.5, 30, 1, true }, { 1., 120, 2, true } };
+    REQUIRE(AutomationFit::simplify(corner, 2.).size() == 3);
+
     // Three collinear handles disguise two steep curves with opposite bends.
-    Points curved { { 0., 0, 6., 0, true }, { 1., 60, -6., 1, true }, { 2., 120, 0., 2, true } };
+    Points curved { { 0., 0, 0, true, { { 1., 0. }, 0.5 } }, { 1., 60, 1, true, { { 0., 1. }, 0.5 } },
+            { 2., 120, 2, true } };
     REQUIRE(AutomationFit::simplify(curved, 2.).size() == 3);
 
+    Points shaped { { 0., 0, 0, true, { { 0.1, 0.8 }, 0.12 } }, { 1., 40, 1, true },
+            { 2., 80, 2, true }, { 3., 120, 3, true } };
+    const auto retained = AutomationFit::simplify(shaped, 2.);
+    REQUIRE(retained.size() == 3);
+    REQUIRE(level(retained, 0.5) == level(shaped, 0.5));
+
     Points rise;
+    const Amaranth::ControlBend target({ 0.85, 0.15 }, 0.12);
     for (int i = 0; i <= 32; ++i) {
-        const int value = roundToInt(120. * Amaranth::ControlCurve::fraction(i / 32., 4.));
-        rise.push_back({ i / 32., value, 0., i, true });
+        const int value = roundToInt(120. * target.value(i / 32.));
+        rise.push_back({ i / 32., value, i, true });
     }
-    auto fit = AutomationFit::simplify(rise, 2.);
-    // Quantisation creates a short hold at the start of the rise.
-    REQUIRE(fit.size() == 3);
-    REQUIRE(fit[1].beat == rise[1].beat);
-    REQUIRE(fit[1].curve > 3.7);
+    const auto fit = AutomationFit::simplify(rise, 2.);
+    REQUIRE(fit.size() == 2);
+    REQUIRE(std::abs(fit.front().bend.elbow.x - 0.85) < 0.02);
     for (int i = 0; i <= 1024; ++i) {
         const double beat = i / 1024.;
         REQUIRE(std::abs(level(fit, beat) - level(rise, beat)) <= 2.);
+    }
+}
+
+TEST_CASE("Simplify recovers off-centre and sharp bends with just the endpoints", "[daw][simplify]") {
+    using Amaranth::ControlBend;
+    for (const ControlBend target : { ControlBend({ 0.85, 0.45 }, 0.12), ControlBend({ 0.45, 0.85 }, 0.12),
+            ControlBend({ 0.81, 0.40 }, 0.82), ControlBend({ 0.15, 0.05 }, 1.) }) {
+        for (bool rising : { true, false }) {
+            CAPTURE(target.elbow.x, target.elbow.y, target.sharpness, rising);
+            Points source;
+            for (int i = 0; i <= 32; ++i) {
+                const int value = roundToInt(127. * target.value(i / 32.));
+                source.push_back({ i / 32., rising ? value : 127 - value, i, true });
+            }
+            const auto fit = AutomationFit::simplify(source, 2.);
+            REQUIRE(fit.size() == 2);
+            REQUIRE(fit.front().event == 0);
+            REQUIRE(fit.back().event == 32);
+            double peak = 0.;
+            for (int i = 0; i <= 8192; ++i) {
+                const double beat = i / 8192.;
+                peak = jmax(peak, std::abs(level(fit, beat) - level(source, beat)));
+            }
+            REQUIRE(peak <= 2.);
+        }
+    }
+}
+
+TEST_CASE("Dense rises and falls keep the shortest bounded fit across short holds", "[daw][simplify]") {
+    for (const bool rising : { true, false }) {
+        Points source;
+        for (int i = 0; i < 256; ++i) {
+            const double t = i / 255.;
+            const int value = roundToInt(63.5 * (1. - std::cos(MathConstants<double>::pi * t)));
+            source.push_back({ 8. * t, rising ? value : 127 - value, i, true });
+        }
+        const auto fit = AutomationFit::simplify(source, 2.);
+        // Two end holds and two bends meeting at the change of curvature.
+        REQUIRE(fit.size() == 5);
+        REQUIRE(fit[1].event == 10);
+        REQUIRE(fit[3].event == 245);
+        double peak = 0.;
+        for (int i = 0; i <= 8192; ++i) {
+            const double beat = i / 1024.;
+            peak = jmax(peak, std::abs(level(fit, beat) - level(source, beat)));
+        }
+        REQUIRE(peak <= 2.);
+        int polls = 0;
+        REQUIRE(AutomationFit::simplify(source, 2., [&] { return ++polls > 10; }).empty());
     }
 }
 
@@ -43,7 +102,7 @@ TEST_CASE("A held minimum, equal-time jumps and unselected points constrain the 
     Points source;
     for (int value : { 80, 60, 40, 20, 20, 20, 40, 60, 80 }) {
         const int index = (int) source.size();
-        source.push_back({ index * 0.25, value, 0., index, true });
+        source.push_back({ index * 0.25, value, index, true });
     }
     auto fit = AutomationFit::simplify(source, 2.);
     REQUIRE(fit.size() == 4);
@@ -83,8 +142,11 @@ TEST_CASE("Simplify previews the visible source only and publishes once to linke
     Array<var> events;
     // Event order is independent of time order. The two neighbours lie outside the MIDI window.
     for (int beat : { 0, 1, 3, 4, 5, 6, 2 }) {
-        events.add(object({ { "beat", beat }, { "value", beat * 15 }, { "controller", 1 },
-                { "curve", beat == 5 ? -2. : 0. } }));
+        auto event = object({ { "beat", beat }, { "value", beat * 15 }, { "controller", 1 } });
+        if (beat == 5) {
+            event.getDynamicObject()->setProperty("bend", writeBend({ { 0.25, 0.9 }, 0.12 }));
+        }
+        events.add(event);
     }
     run(object({ { "type", "createAutomationClip" }, { "trackId", "t" }, { "clipId", "a" },
             { "startBeat", 0 }, { "lengthBeats", 6 }, { "cc", events } }));
@@ -171,7 +233,7 @@ TEST_CASE("Simplify previews the visible source only and publishes once to linke
         REQUIRE(session.selection() == "notes");
         REQUIRE(clip["cc"].size() == 4);
         REQUIRE((int) clip["cc"][0]["beat"] == 0);
-        REQUIRE((double) clip["cc"][2]["curve"] == -2.);
+        REQUIRE(readBend(clip["cc"][2]["bend"]).elbow == juce::Point<double>(0.25, 0.9));
         REQUIRE((int) clip["cc"][3]["beat"] == 6);
         REQUIRE(locate(session.project(), "b")["cc"].size() == 4);
         run(object({ { "type", "undo" } }));

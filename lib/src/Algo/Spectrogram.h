@@ -10,10 +10,6 @@ using std::vector;
 class PitchedSample;
 class IterableBuffer;
 
-class ShortTimeFT {
-public:
-};
-
 class Spectrogram : public SingletonAccessor {
 public:
     enum {

@@ -12,7 +12,7 @@ var Session::inspect(const var& command) {
                 "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
-                "createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
+                "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
                 "setNotes editNotes setCCLane editCCPoints inspectCCLane setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
     }
@@ -105,6 +105,7 @@ var Session::pluginCommand(const var& command) {
     const int index = command.getProperty("index", -1);
     if (op == "selectProgram" && isPositiveAndBelow(index, instance->getNumPrograms())) {
         instance->setCurrentProgram(index);
+        live->programChanged(id);
     } else if (op == "setParameter" && isPositiveAndBelow(index, parameters.size())
             && isPositiveAndNotGreaterThan((float) command.getProperty("value", -1), 1.f)) {
         auto* parameter = parameters[index];

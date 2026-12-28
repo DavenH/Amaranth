@@ -365,7 +365,7 @@ private:
         voiceSelectionGroup.setVisible(individual);
         addVoiceButton.setVisible(individual);
         removeVoiceButton.setVisible(individual);
-        addVoiceButton.setEnabled(individualVoiceCount() < CycleDsp::maximumUnisonOrder);
+        addVoiceButton.setEnabled(individualVoiceCount() < CycleDsp::maximumUnisonVoices);
         removeVoiceButton.setEnabled(individualVoiceCount() > 1);
         for (auto& control : controls) {
             const bool visible = control->kind == ControlKind::SharedParameter
@@ -475,7 +475,7 @@ private:
         auto voices = model != nullptr
                 ? model->voices()
                 : std::vector<UnisonIndividualVoice> { {} };
-        if (voices.size() >= (size_t) CycleDsp::maximumUnisonOrder) {
+        if (voices.size() >= (size_t) CycleDsp::maximumUnisonVoices) {
             return;
         }
         voices.push_back({});

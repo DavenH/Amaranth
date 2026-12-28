@@ -1,10 +1,12 @@
 # Strata
 
-Strata is Amaranth’s MIDI composition studio. Arrange clips, edit notes in
+Strata is Amaranth’s composition studio. Arrange audio and MIDI clips, edit notes in
 the piano roll and record automation for hosted instruments. The app and the
 scripting interface share a project so you can switch between them as you work.
 
-![Happy Arp with linked clips, a piano roll and modulation automation](images/arrangement.png)
+![Strata in Fold with track mixers, modulation and the Strings piano roll](images/arrangement.png)
+
+[View the same arrangement in Mesa](images/arrangement-mesa.png)
 
 ## Build on macOS
 
@@ -27,6 +29,23 @@ the development build of Cycle finds its factory content. Scans update
 the per-user plugin cache. Repeating an explicit scan retries
 a failed candidate. Live plugin code runs in the host process.
 
+## Audio settings
+
+Open File → Audio settings or press Cmd+, to select the output, rate and
+buffer. Strata requests 128 frames by default and remembers explicit choices
+on this Mac. Increase the buffer if underruns accumulate. A wired output
+reduces the delay when playing an instrument.
+
+The playhead follows the estimated output time, including plugin delay.
+If it still leads what you hear, add positive playhead delay in milliseconds.
+Use a negative value if the cursor lags. The adjustment changes only the
+display and resets when you select another output.
+
+Low-latency monitoring skips track and master effects that report latency.
+Instruments and zero-latency effects stay in the live path. Disable monitoring
+to hear the full mix. The option starts off each launch and leaves exports
+and project settings unchanged.
+
 ## Scripted session
 
 Use `python3 scripts/cycle_automation.py repl --product daw` or start the
@@ -47,14 +66,93 @@ listPlugins ID). Poll inspectProject until loading is false and check errors.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
 normalized. For multiple edits send batch with a commands array.
+Use the optional zero-based insertIndex on addEffect or moveEffect to place
+an effect in a specific slot. Empty positions are saved with the project.
 
 The app prompts before discarding edits on New, Open or Quit.
 Scripted commands perform those actions immediately.
 
+To import a recording, use an empty or audio track. Start times use beats.
+Source offsets and durations count samples at the file's native rate.
+
+```json
+{"id":4,"command":{"type":"addTrack","trackId":"hits","name":"Hits"}}
+{"id":5,"command":{"type":"createAudioClip","trackId":"hits","clipId":"hit","path":"/absolute/path/to/hit.wav","startBeat":4}}
+{"id":6,"command":{"type":"setAudioClip","clipId":"hit","gain":-3,"rootNote":48,"offsetFrames":0,"durationFrames":2400}}
+```
+
+## Sample browser
+
+Press **B** or click **Samples** beside **+ Track** to open the browser below
+the arrangement. On macOS, Strata starts with FL Studio’s Packs folder if
+available. **Choose folder** switches libraries and **Refresh** rescans the
+current folder. The folder and favorites are saved locally. **In project**
+lists recordings in use, including those outside the library. **Type** comes
+from the audio reader, so a WAV container with Vorbis audio shows OGG.
+The location bar retains the original filename. Each folder shows how many
+samples have been indexed in it and its subfolders. Searching leaves those
+totals unchanged.
+
+The header shows how many samples the scanner has found. **Cancel** stops
+the current scan. With more than 100,000 matches, you can use the first
+100,000 immediately. **Continue** adds another 100,000 at a time. Cancelling
+a continuation keeps the completed pages. **Refresh** starts over.
+
+- Press **/** to search file and folder names. Return in the search field
+  moves to the results and previews the selection.
+- Click a result or use the arrow keys to audition. **Auto off** disables
+  automatic playback. **Space** previews or stops while the results have focus.
+  The preview level is independent of the master and starts at −12 dB.
+  Preview audio stays out of renders.
+- Click the waveform to listen from that point or drag across it to mark a
+  range. Click again to clear the range.
+- Drag the sample row onto the timeline to place the whole file or marked
+  range on a quarter-beat grid. **Return** in the results inserts at the
+  playhead. Press **Esc** to close the browser and stop previewing.
+
+## Audio clips
+
+Drop a WAV, AIFF, Ogg Vorbis or FLAC file onto the arrangement or choose
+**Import audio** in the project menu to insert at the playhead. Dropping on
+an occupied MIDI track creates a new track. Drop on an audio track to layer clips through its shared
+inserts and fader. Overlapping recordings play together on separate rows.
+
+Select a clip to edit it below the arrangement. If the sample browser is open,
+press B to close it or right-click the clip and choose **Edit sample**.
+
+- Drag the highlighted window to play a different part of the recording at
+  the same beat. Drag either edge to trim. Hold Option for one sample per
+  pixel, or enter exact **Start** and **End** positions in smp. End is the
+  first excluded sample. The duration in seconds follows the window.
+- Press the triangle beside the name to preview the trimmed audio. Turn
+  **Gain** to hear the level change, type a dB value or double-click the knob
+  for unity. The waveform shows the original recording.
+- Click a piano key to label the root note. Arrow keys move by semitone and
+  Shift moves by octave. The label leaves playback pitch unchanged.
+
+Tempo changes preserve the starting beat and natural playback speed.
+Press Command-E to split at the playhead. Copies share the recording with
+independent settings.
+
+Keep the source files in place. Projects store absolute paths. Missing sources
+and incompatible file geometry yield silent clips. Restore the file and reopen
+the project to recover playback. Import loads mono or stereo files into memory
+at 8–192 kHz, up to 10 minutes and 32 million samples per channel.
+
+Decoded recordings and their playback-rate copies share a 1 GiB limit across
+Strata. Inserting a browser preview reuses its audio. Marking a short range
+still loads the full recording. Undo history, previews and renders can keep
+audio in memory. If the limit is reached, close the browser or use a shorter
+source. When switching large projects, save your work and start a blank project
+first to release the current project and its undo history.
+
 ## Working in the app
 
 Run the binary without arguments for a blank arrangement. Click the project
-name for file commands and plugin scans. Drop a VST3 bundle to scan it.
+name for file commands and plugin scans. Under **Appearance**, choose **Fold**
+(dark, the default) or **Mesa** (light). Strata remembers this choice across
+projects. Piano roll colours follow pitch class, and notes show pitch labels
+when there is room. Drop a VST3 bundle to scan it.
 Right-click a track to load an instrument, rename it or change its colour.
 Click the track or instrument name to select the track. Click ↗ beside
 Solo to open the instrument editor, or + in an empty slot to load one.
@@ -74,7 +172,7 @@ ten projects. New projects use `.amr`. Command-S saves to the current file,
 including older `.amaranthdaw` files. Shift-Command-S opens Save As to make
 an `.amr` copy. Press **?** for the shortcut reference.
 
-In the arrangement, Command-D or **Duplicate** creates a linked copy in
+For MIDI and automation, Command-D or **Duplicate** creates a linked copy in
 the next free space in the same lane. The chain marks linked clips. Selecting
 one highlights the others in its group. MIDI copies share notes and velocity.
 Automation copies share controller points. Moving, trimming or duplicating
@@ -83,17 +181,43 @@ or press Command-U to detach the selected clip before writing a variation.
 Copy and paste makes an independent clip. In the piano roll, Command-D
 duplicates the selected notes within the current pattern.
 
-The mixer sits beside the arrangement. Drag vertically on the stereo meter
-to adjust gain. Hold Shift for fine control or double-click to reset to 0 dB.
-Use + FX to add effects, including panning plugins. Existing projects retain
-their saved pan values. The mixer icon shows up to three channels beside
-the master. Use the arrows or scroll horizontally or vertically to see other
-channels. Shift-scroll to reach more inserts.
+Each track header on the left holds five effect slots and a horizontal fader.
+Drag the fader to change gain, hold Shift for fine control or double-click
+to reset to 0 dB. Use the + button or an empty slot to add an effect.
+Click an effect to open its editor. Click the dot beneath it to bypass or
+enable it. A filled dot means enabled and a hollow dot means bypassed.
+Right-click for the editor and removal options. When all five slots are
+occupied, the + becomes a menu for managing the chain. Click the chevrons
+beside the zoom buttons to widen the headers and see effect names. Drag an
+effect within its row to move it. Shift-scroll over the inserts to reach
+longer chains.
+
+Automation headers show the controller value at the playhead. Move the
+playhead to read a different point on the curve. The master stays pinned below the ruler
+with its own inserts and fader.
+
+Use the three-part control in each channel header to turn the display off,
+show waveform density or show the spectrum. Master starts on waveform.
+Tracks start with the display off and show the signal below their clips
+when enabled. The arrow beside an instrument name opens its editor.
+
+Both views follow the post-fader stereo output. Switch between them even
+while stopped. Every enabled lane keeps recording during
+playback, even when scrolled out of view. Stop freezes the display. Replaying a
+section replaces just that section, including silence. After a note, automation or mix edit, older audio
+on the affected track dims until you replay it. The same applies to plugin
+edits reported to Strata. Renaming or recoloring a track keeps its brightness.
+Each lane retains up to about 87 seconds at 48 kHz. Turning the lane off clears
+its history. Display choices are local to the window.
+
+![Bass spectrum after an edit, with the replayed section at full brightness](images/channel-spectrum.png)
 
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle
-velocity and controller lanes independently. Selecting an automation clip
-always shows its curve.
+velocity and controller lanes independently. When no automation overlaps
+the selected MIDI clip on its track, the controller lane collapses to give
+velocity and notes more room. Use the controller button to draw the first
+modulation point. Selecting an automation clip always shows its curve.
 
 Click the rising line beside M/S on a track to choose a MIDI
 controller. The new lane uses the selected clip’s range on that track, or
@@ -106,8 +230,12 @@ span several MIDI clips or play on its own.
 Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
 remove it. Shift-drag to box select points, then press Delete or Backspace.
-Hover over a sloping segment to highlight it. Drag up or down to bend the
-curve while keeping its endpoints fixed. Click to insert a point.
+Drag the teal grip or anywhere on a sloping segment to shape the bend.
+Every drag starts from the current shape. The endpoints stay fixed. Pull
+farther from the centre for a tighter corner, or past an edge to follow
+the boundary. Scroll over the grip or during a drag to adjust **Sharpness**
+(default 12%). Narrow segments hide the grip to keep points accessible.
+Click without dragging to insert a point.
 
 Click **Simplify automation** below the eraser to preview a curve with fewer
 points. Shift-drag a box first to limit the edit to selected points. With
@@ -120,6 +248,7 @@ The copper curve previews the fit over the original. **Max error** limits
 how far it can move from the original at any time, including between points.
 The default is about **1.6%** of the controller’s full range. Simplify keeps
 endpoints, turning points and holds of a sixteenth note or longer fixed.
+It also preserves both ends of shaped segments.
 **Apply** updates linked copies together in one undo step. Use **Make Unique**
 first for a local edit. Cancel or Escape leaves the automation untouched.
 
@@ -158,10 +287,21 @@ clips for each placement and controller. Use Save As to keep the original.
 Pinch horizontally to zoom in time. In the piano roll, pinch vertically or
 pinch over the keys to zoom in pitch. At least two octaves stay visible.
 Shift-pinch and Shift-Command-scroll also zoom in pitch. Two-finger scroll
-pans the view. Command-scroll, the magnifier buttons and + / - zoom in
-time. Manual navigation stays put during playback. On the right of the roll,
-the magnet toggles snap and the eraser clears events. New notes start in the
-clicked cell. Drag a note's right edge to resize in quarter-cell increments.
+pans the view. Command-scroll, the magnifier buttons and the plus and minus
+keys zoom in time. Manual navigation stays put during playback.
+
+The selected clip outlines the time and pitch range visible in the piano roll.
+Drag the outline or its contents to pan in time and pitch. Click a dimmed area
+to centre the roll there. Neither gesture moves the playhead. To move the clip
+itself, drag its title. The left and right edges still trim the clip.
+
+Each clip remembers its zoom and scroll position until you close the project.
+A clip opened for the first time uses the previous pitch zoom and centres on
+its own notes.
+
+On the right of the roll, the magnet toggles snap and the eraser clears
+events. New notes start in the clicked cell. Drag a note's right edge to
+resize in quarter-cell increments.
 
 | Keys | Action |
 | --- | --- |
@@ -171,14 +311,18 @@ clicked cell. Drag a note's right edge to resize in quarter-cell increments.
 | Left / Right, Up / Down in arrangement | Seek by bar, select adjacent track |
 | Shift Left / Right in arrangement | Move selected clip by one sixteenth |
 | Arrows on notes | Move by a sixteenth or semitone. Shift-Left/Right moves by a beat |
-| Shift-Up/Down in piano roll | Transpose selected notes or the entire clip by a semitone |
-| Command-Up/Down in piano roll | Transpose selected notes or the entire clip by an octave |
-| Command-A in piano roll | Select all notes |
+| Shift-Up/Down | Transpose selected notes or the entire clip by a semitone |
+| Command-Up/Down | Transpose selected notes or the entire clip by an octave |
+| Command-A | Select all notes and focus the piano roll |
 | Command-C, X, V, D | Copy, cut, paste at playhead, duplicate clips or notes |
 | Command-U in arrangement | Make the selected clip unique |
 | Backspace or Delete | Delete the focused selection |
 | Command-E, T, R | Split at playhead, add track, render |
 | Command-Z, Shift-Command-Z | Undo, redo |
+
+Select all and transpose work from the arrangement whenever a MIDI clip is
+visible in the piano roll. Enter returns to the start of the project even
+while editing notes. Playback continues if it was already running.
 
 ### Happy Arp demo
 
@@ -209,9 +353,10 @@ Linked clips returned by `inspectClip` have a common `patternId`. Send
 
 Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
 `controller` (0–127, default 1). Optional `cc` points each have a source
-`beat`, matching `controller` and `value`. An optional `curve` from −8 to 8 shapes
-the outgoing segment. Negative values change faster at the start, positive
-values change faster at the end and zero is linear. Use the automation clip ID for
+`beat`, matching `controller` and `value`. An optional `bend` object sets the outgoing
+rational quadratic control point with `x`, `y` and `sharpness`, each from 0 to 1.
+For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.
+Segments without a bend are straight. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
 
@@ -246,3 +391,11 @@ switches presets with the Cycle editor open, saves and reloads two instances,
 renders at 48 and 44.1 kHz and checks that the host exits cleanly. Set
 `DAW_PLUGIN` to another instrument's VST3 path to skip the Cycle-specific
 preset and low-note checks.
+
+### Stereo effect probe
+
+Run `"$daw" --probe-effect /absolute/plugin.vst3 --temporary-catalog "Parameter name=0.75"`.
+Optional assignments use normalized values. The probe checks their state recall,
+processes an impulse and a 1 kHz tone at 48 kHz in 511-frame blocks, reports
+per-channel peaks, RMS windows and quarter/half-second taps, then opens the editor.
+Use the temporary catalog flag to avoid changing the user's plugin list.

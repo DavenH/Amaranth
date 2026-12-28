@@ -24,13 +24,33 @@ if(APPLE)
     target_link_options(AmaranthDaw PRIVATE "-Wl,-no_exported_symbols")
 endif()
 
+# Use the shared vector kernels without linking a second JUCE runtime.
+if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+    target_sources(AmaranthDaw PRIVATE ../lib/src/Array/BufferMac.cpp)
+    target_link_libraries(AmaranthDaw PRIVATE ${ACCELERATE_FRAMEWORK})
+else()
+    target_sources(AmaranthDaw PRIVATE ../lib/src/Array/Buffer.cpp)
+    target_link_libraries(AmaranthDaw PRIVATE IPP::ipps IPP::ippvm IPP::ippcore)
+endif()
+
 target_sources(AmaranthDaw PRIVATE
+    ../lib/src/Algo/FFT.cpp
+    ../lib/src/Algo/Resampling.cpp
+    ../lib/src/Algo/WaveformDensity.cpp
+    ../lib/src/Algo/StreamingStft.cpp
+    ../lib/src/Binary/Gradients.cpp
+    ../lib/src/UI/SpectrumHistory.cpp
+    ../lib/src/Array/ScopedAlloc.cpp
+    ../lib/src/Array/VecOps.cpp
     ../lib/src/UI/DialogLookAndFeel.cpp
+    ../lib/src/UI/GrainWash.cpp
+    ../lib/src/Midi/VectorKey.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp
     ../lib/src/Midi/PresetMidiEditorAutomation.cpp
     ../lib/src/Midi/PresetMidiEditorView.cpp
     ../lib/src/Midi/PatternPlaybackSchedule.cpp
+    ../lib/src/Midi/ControlBend.cpp
     ../lib/src/Midi/PatternControlScheduler.cpp
     ../lib/src/Midi/MidiPatternMiniMap.cpp
     ../lib/src/Midi/MidiEditHistory.cpp

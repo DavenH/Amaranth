@@ -1,23 +1,40 @@
 add_executable(AmaranthDaw_tests
+    TestAudioClips.cpp
+    TestOutput.cpp
     TestPlayback.cpp
+    TestSpectrum.cpp
+    ../src/UI/SpectrumLane.cpp
     TestAutomationFit.cpp
+    TestAutomationPerformance.cpp
     TestPluginHost.cpp
     TestWorkspace.cpp
+    ../src/Playback/SampleAudition.cpp
+    ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
+    ../src/Playback/OutputClock.cpp
     ../src/Playback/Nodes.cpp
     ../src/Hosting/Catalog.cpp
     ../src/Project/AutomationTake.cpp
     ../src/Project/AutomationFit.cpp
     ../src/Project/AutomationLane.cpp
     ../src/Project/ClipPlacement.cpp
+    ../src/Project/AudioAsset.cpp
     ../src/Project/Project.cpp
     ../src/Project/Archive.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp
     ../src/Commands/Inspection.cpp
+    ../src/UI/SampleLibrary.cpp
+    ../src/UI/SampleBrowser.cpp
+    ../src/UI/SampleBrowserView.cpp
+    ../src/UI/AudioPreview.cpp
+    ../src/UI/AudioEditing.cpp
+    ../src/UI/ClipEditor.cpp
+    ../src/UI/ClipEditorView.cpp
     ../src/UI/ClipSelection.cpp
     ../src/UI/Automation.cpp
+    ../src/UI/AudioSettings.cpp
     ../src/UI/Simplify.cpp
     ../src/UI/AutomationRecorder.cpp
     ../src/UI/XYRecorder.cpp

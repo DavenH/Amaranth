@@ -38,8 +38,8 @@ std::shared_ptr<const UnisonNodeModelState> UnisonNodeModelState::create(
     if (voices.empty()) {
         voices.push_back({});
     }
-    if (voices.size() > (size_t) CycleDsp::maximumUnisonOrder) {
-        voices.resize(CycleDsp::maximumUnisonOrder);
+    if (voices.size() > (size_t) CycleDsp::maximumUnisonVoices) {
+        voices.resize(CycleDsp::maximumUnisonVoices);
     }
     return std::shared_ptr<const UnisonNodeModelState>(
             new UnisonNodeModelState(std::move(voices), revision));
@@ -110,7 +110,7 @@ NodeModelStatePtr UnisonNodeModelCodec::readJSON(const var& value, String& error
     }
     const auto* encodedVoices = envelope->payload.getArray();
     if (encodedVoices == nullptr || encodedVoices->isEmpty()
-            || encodedVoices->size() > CycleDsp::maximumUnisonOrder) {
+            || encodedVoices->size() > CycleDsp::maximumUnisonVoices) {
         error = "Unison voice state is incomplete";
         return nullptr;
     }

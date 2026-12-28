@@ -1,5 +1,7 @@
 #pragma once
 
+#include <map>
+
 #include <JuceHeader.h>
 
 #include "Midi/Sequence.h"
@@ -22,13 +24,53 @@ Tree newProject();
 Tree find(Tree parent, const juce::String& id);
 double endBeat(Tree project);
 int laneOf(Tree clip);
+inline constexpr int effectSlotCount = 5;
+std::vector<Tree> effectSlots(Tree track);
+void reorderEffects(juce::Span<Tree> slots, int source, int target);
 int controllerDefault(int controller);
 juce::String controllerName(int controller);
 Tree automationClip(int controller, double start, double length);
 void separateControllers(Tree clip, juce::UndoManager* undo);
 Phrase phrase(Tree clip, double tempo);
+Amaranth::ControlBend readBend(const juce::var& value);
+juce::var writeBend(const Amaranth::ControlBend& bend);
+juce::var controlEvent(const Amaranth::PresetMidiControl& point, double beat);
 juce::var events(const Phrase& sequence);
 juce::Result validate(Tree project);
+
+// Observe the actual mutations, including linked patterns and undo/redo.
+// Lives only for the duration of one command on the message thread.
+class ProjectChanges final : private Tree::Listener {
+public:
+    struct Track {
+        Tree node;
+        bool sequence = false;
+        bool mix = false;
+        bool controllersOnly = true;
+    };
+
+    explicit ProjectChanges(Tree root);
+    ~ProjectChanges() override;
+    juce::Result validate() const;
+
+    std::map<juce::String, Track> tracks;
+    bool tempo = false;
+    bool solo = false;
+
+private:
+    void valueTreePropertyChanged(Tree& node, const juce::Identifier& key) override;
+    void valueTreeChildAdded(Tree& parent, Tree& child) override;
+    void valueTreeChildRemoved(Tree& parent, Tree& child, int) override;
+    void childChanged(Tree parent, Tree child);
+    void changedClip(Tree track, Tree clip);
+
+    Tree project;
+    bool structural = false;
+    std::vector<Tree> events;
+
+    JUCE_DECLARE_NON_COPYABLE(ProjectChanges)
+};
+
 juce::Result saveProject(Tree project, const juce::File& file, const juce::String& selection);
 juce::Result readProject(const juce::File& file, Tree& project);
 

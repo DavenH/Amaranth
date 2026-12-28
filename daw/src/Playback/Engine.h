@@ -4,8 +4,11 @@
 
 #include "Hosting/Catalog.h"
 #include "Playback/Nodes.h"
+#include "Playback/OutputClock.h"
 
 namespace Daw {
+
+class AudioClips;
 
 class Engine final :
         public juce::AudioPlayHead
@@ -18,14 +21,21 @@ public:
 
     void load(Tree root, Catalog& catalog, Ready ready);
     void prepareOutput(Tree root, double sampleRate, int blockSize);
-    void refresh(Tree root, const juce::String& trackId, bool reschedule, bool controllersOnly = false);
+    void refresh(Tree root, const ProjectChanges* changes = nullptr);
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
     void seek(double beat, bool start);
-    void process(juce::AudioBuffer<float>& buffer);
+    void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
+    void setLowLatency(bool enabled);
+    void refreshLatency();
+    bool lowLatency() const { return monitoring; }
+    int skippedEffects() const { return skipped; }
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
+    juce::uint64 channelRevision(const juce::String& id) const;
+    void programChanged(const juce::String& slot);
+    void monitorSpectrum(const juce::String& id, std::shared_ptr<Amaranth::StftInput> input);
     float peak(const juce::String& id, int channel) const;
     juce::Optional<PositionInfo> getPosition() const override;
     int latency() const { return graph.getLatencySamples(); }
@@ -33,6 +43,7 @@ public:
     double sampleRate() const { return rate; }
     int blockSize() const { return block; }
 
+    OutputClock outputClock;
     std::atomic<juce::uint64> transportPass { 0 };
     std::atomic<double> position { 0 };
     std::atomic<bool> playing { false };
@@ -42,6 +53,12 @@ private:
     using Graph = juce::AudioProcessorGraph;
     using Node = Graph::Node::Ptr;
 
+    struct Chain {
+        Node input, output;
+        std::vector<Node> effects;
+    };
+
+    void route(Chain& chain);
     void loadNext();
     void connect(Tree root);
     void stereo(Node from, Node to);
@@ -59,10 +76,17 @@ private:
     juce::int64 loopEnd = 0;
     bool loop = false;
     juce::MidiBuffer midi;
+    bool monitoring = false;
+    int skipped = 0;
+    std::atomic<bool> latencyChanged { false };
+    std::atomic<int> graphDelay { 0 };
     Graph graph;
+    std::vector<Chain> chains;
     std::map<juce::String, Node> slots;
     std::map<juce::String, SequenceNode*> sources;
+    std::map<juce::String, AudioClips*> audioSources;
     std::map<juce::String, Level*> levels;
+    std::map<juce::String, ChannelRevision*> pluginRevisions;
     std::vector<Tree> pending;
     Tree loading;
     Catalog* catalog = nullptr;

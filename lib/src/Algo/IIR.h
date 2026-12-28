@@ -211,14 +211,14 @@ private:
 
         for (int stage = 0; stage < numStages; ++stage) {
             const auto& stageData = cascade[stage];
-            juce::dsp::IIR::Coefficients<Float32> coeffs(
+            const std::array<Float32, tapsPerBiquad> coeffs {
                 (Float32) stageData.m_b0,
                 (Float32) stageData.m_b1,
                 (Float32) stageData.m_b2,
                 (Float32) stageData.m_a0,
                 (Float32) stageData.m_a1,
                 (Float32) stageData.m_a2
-            );
+            };
 
             for (auto& channelStages : juceStages) {
                 *channelStages[(size_t) stage].coefficients = coeffs;

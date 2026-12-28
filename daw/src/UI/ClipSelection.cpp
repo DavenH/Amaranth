@@ -12,7 +12,7 @@ void Workspace::selectPrimary(Tree clip) {
 }
 
 void Workspace::updateMarquee(const MouseEvent& e) {
-    const auto lanes = timeline.withTrimmedTop(ruler).withTrimmedLeft(left);
+    const auto lanes = trackViewport().withTrimmedLeft(laneStart());
     auto box = Area(e.getMouseDownPosition(), e.getPosition());
     if (box.getWidth() == 0) {
         box.setWidth(1);
@@ -33,7 +33,7 @@ void Workspace::updateMarquee(const MouseEvent& e) {
         for (int i = first; i <= finalRow; ++i) {
             for (auto clip : rows[i].track) {
                 if (clip.hasType("clip") && laneOf(clip) == rows[i].controller
-                        && marquee.intersects(clipBounds(clip, trackBounds(i)))) {
+                        && marquee.intersects(clipBounds(clip, clipRow(i)))) {
                     selection.emplace(clip["id"].toString(), clip);
                     if (!marqueePrimary.isValid() || (marqueePrimary.getParent() == clip.getParent()
                             && (double) clip["startBeat"] < (double) marqueePrimary["startBeat"])) {
@@ -48,7 +48,7 @@ void Workspace::updateMarquee(const MouseEvent& e) {
 
 double Workspace::snapDrag(const MouseEvent& e) const {
     const double delta = beatAt(e.x) - beatAt(e.getMouseDownX());
-    const double pixels = (timeline.getWidth() - left) / span;
+    const double pixels = (timeline.getWidth() - laneStart()) / span;
     const double step = pixels < 18. ? 4. : pixels < 48. ? 1. : pixels < 96. ? 0.5 : 0.25;
     const bool moving = gesture == Gesture::Move || gesture == Gesture::Duplicate;
     const double start = dragging["startBeat"];
@@ -63,6 +63,13 @@ double Workspace::snapDrag(const MouseEvent& e) const {
     const bool trimLeft = gesture == Gesture::Left;
     double low = trimLeft ? jmax(0., start - (double) dragging["offset"]) : start + shortest;
     double high = trimLeft ? end - shortest : 1000000.;
+    if (isAudioClip(dragging)) {
+        if (!trimLeft) {
+            const auto available = (int) dragging["sourceFrames"] - (int) dragging["offsetFrames"];
+            high = start + available / framesPerBeat(dragging, session.project()["tempo"]);
+        }
+        return jlimit(low, jmax(low, high), target);
+    }
     for (auto clip : dragging.getParent()) {
         if (clip != dragging && clip.hasType("clip") && laneOf(clip) == laneOf(dragging)) {
             const double beat = clip["startBeat"];

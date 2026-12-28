@@ -19,14 +19,15 @@ class SimplifyPanel final : public Component {
 public:
     using Commit = std::function<void(const Target&, const Points&)>;
 
-    SimplifyPanel(std::vector<Target> lanes, Commit commit) :
-            targets(std::move(lanes)) {
+    SimplifyPanel(std::vector<Target> lanes, Commit commit, const Theme& theme) :
+            palette(theme)
+        ,   targets(std::move(lanes)) {
         setSize(358, 220);
         for (const auto& target : targets) {
             const auto clip = target.clip;
             String name = controllerName(laneOf(clip));
             if (targets.size() > 1) {
-                name += "  /  Bar " + String(1. + (double) clip["startBeat"] / 4., 2);
+                name += "      Bar " + String(1. + (double) clip["startBeat"] / 4., 2);
             }
             if (clip.hasProperty("patternId")) {
                 name += "  (linked)";
@@ -50,22 +51,22 @@ public:
     }
 
     void paint(Graphics& g) override {
-        g.fillAll(Palette::surface);
+        g.fillAll(palette.surface);
         g.setFont(FontOptions(15.f, Font::bold));
-        g.setColour(Palette::text);
+        g.setColour(palette.text);
         g.drawText("Simplify automation", 12, 8, 136, 25, Justification::centredLeft);
         g.setFont(FontOptions(13.f));
-        g.setColour(Palette::navigationAccent);
+        g.setColour(palette.navigationAccent);
         if (!lane.isVisible()) {
             g.drawText(lane.getText(), 150, 8, 196, 25, Justification::centredRight);
         }
         g.drawText("Max error", 12, 150, 76, 26, Justification::centredLeft);
         g.drawText(slider.getTextFromValue(slider.getValue()), 294, 150, 52, 26, Justification::centredRight);
-        g.setColour(Palette::insetBackground);
+        g.setColour(palette.insetBackground);
         g.fillRoundedRectangle(10.f, 40.f, 338.f, 102.f, 5.f);
-        drawCurve(g, *current().source, Palette::periwinkle.withAlpha(0.6f), false);
+        drawCurve(g, *current().source, palette.periwinkle.withAlpha(0.6f), false);
         if (!fit.empty()) {
-            drawCurve(g, fit, Palette::copper, true);
+            drawCurve(g, fit, palette.copper, true);
         }
     }
 
@@ -89,12 +90,12 @@ private:
         slider.setRange(1., 8., 1.);
         slider.setValue(2., dontSendNotification);
         slider.setTextBoxStyle(Slider::NoTextBox, true, 0, 0);
-        slider.setColour(Slider::trackColourId, Palette::copper);
-        slider.setColour(Slider::thumbColourId, Palette::text);
+        slider.setColour(Slider::trackColourId, palette.copper);
+        slider.setColour(Slider::thumbColourId, palette.text);
         slider.setBounds(82, 150, 210, 26);
         slider.onValueChange = [this] { update(); };
         apply.setBounds(268, 180, 80, 28);
-        apply.setColour(TextButton::buttonColourId, Palette::areaSelection);
+        apply.setColour(TextButton::buttonColourId, palette.areaSelection);
         cancel.setBounds(182, 180, 80, 28);
     }
 
@@ -104,15 +105,14 @@ private:
         const double span = source.back().beat - start;
         Path path;
         g.setColour(colour);
-        double bend = 0.;
-        for (const auto& point : points) {
+        for (size_t i = 0; i < points.size(); ++i) {
+            const auto& point = points[i];
             Point<float> p { 18.f + (float) ((point.beat - start) / span * 322.), 134.f - point.value * 86.f / 127.f };
-            if (&point == &points.front()) {
+            if (i == 0) {
                 path.startNewSubPath(p);
             } else {
-                Amaranth::ControlCurve::append(path, p, bend);
+                Amaranth::ControlCurve::append(path, p, points[i - 1].bend);
             }
-            bend = point.curve;
             const float radius = handles ? 2.6f : 1.7f;
             g.fillEllipse(p.x - radius, p.y - radius, 2 * radius, 2 * radius);
         }
@@ -144,6 +144,7 @@ private:
         repaint();
     }
 
+    const Theme palette;
     std::vector<Target> targets;
     Points fit;
     int generation = 0;
@@ -192,7 +193,7 @@ void Workspace::simplifyAutomation() {
         owner->send(object({ { "type", "setCCLane" }, { "clipId", target.clip["id"] }, { "keepSelection", true },
                 { "cc", AutomationFit::replace(target.events, *target.source, fit) } }));
     };
-    auto panel = std::make_unique<SimplifyPanel>(std::move(targets), std::move(commit));
+    auto panel = std::make_unique<SimplifyPanel>(std::move(targets), std::move(commit), palette);
     auto& box = CallOutBox::launchAsynchronously(std::move(panel), simplify.getBounds(), this);
     box.setDismissalMouseClicksAreAlwaysConsumed(true);
 }

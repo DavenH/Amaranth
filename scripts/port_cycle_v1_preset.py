@@ -43,7 +43,8 @@ ENVELOPE_GROUPS = {
 LEGACY_MIDI_REFERENCE_OFFSET = -12
 LEGACY_PITCH_ENVELOPE_OUTPUT_ID = 401
 PITCH_ENVELOPE_OUTPUT_ID = 450
-MAXIMUM_UNISON_VOICES = 10
+MAXIMUM_GROUP_ORDER = 10
+MAXIMUM_UNISON_VOICES = 36
 
 MODULATION_SOURCE_NAMES = {
     1: "voiceTime",
@@ -107,12 +108,14 @@ NODE_FOOTPRINTS = {
     "multiply": (150.0, 118.0),
     "impulseResponse": (256.0, 210.0),
     "waveshaper": (241.0, 292.0),
-    "unison": (256.0, 230.0),
+    "unison": (295.2, 161.0),
     "reverb": (216.0, 194.0),
     "delay": (216.0, 194.0),
     "equalizer": (256.0, 230.0),
     "output": (190.0, 160.0),
-    "globalInput": (190.0, 160.0),
+    "globalInput": (116.0, 116.0),
+    "gain": (190.0, 194.0),
+    "globalOutput": (116.0, 116.0),
 }
 
 
@@ -327,7 +330,7 @@ def apply_compact_layout(nodes, edges):
                 graph_edge["sourceNodeId"]
     attachment_ids = [
         voice_attachments[port_id]
-        for port_id in ("modulation", "pitch", "unison", "scratch")
+        for port_id in ("modulation", "unison", "pitch", "scratch")
         if port_id in voice_attachments
     ]
     attachment_gap = 44.0
@@ -532,45 +535,42 @@ def apply_compact_layout(nodes, edges):
         entry["position"]["y"] += offset_y
 
 
-def tighten_global_audio_layout(nodes):
+def tighten_global_audio_layout(nodes, edges):
     nodes_by_id = {entry["id"]: entry for entry in nodes}
-    voice = nodes_by_id.get("voice")
     if "globalInput" not in nodes_by_id:
         return
 
+    # Migration inserts Gain before wet effects. Follow the resulting serial path.
+    downstream = {
+        entry["sourceNodeId"]: entry["destNodeId"]
+        for entry in edges if entry["connectionKind"] == "signal"
+    }
+    global_node_ids = []
+    node_id = "globalInput"
+    while node_id is not None:
+        if node_id in global_node_ids:
+            raise ValueError("cycle in migrated global audio path")
+        global_node_ids.append(node_id)
+        node_id = downstream.get(node_id)
+
+    voice = nodes_by_id.get("voice")
     if voice is None:
-        global_y = LAYOUT_MARGIN
+        x = global_y = LAYOUT_MARGIN
         if "voiceOutput" in nodes_by_id:
             set_node_position(
                 nodes_by_id, "voiceOutput", LAYOUT_MARGIN, LAYOUT_MARGIN)
             global_y += node_footprint(nodes_by_id["voiceOutput"])[1] \
                 + LAYOUT_GLOBAL_NODE_GAP
-        x = LAYOUT_MARGIN
-        for node_id in (
-                "globalInput", "waveshaper", "impulseResponse", "equalizer",
-                "delay", "reverb", "output"):
-            if node_id not in nodes_by_id:
-                continue
-            set_node_position(nodes_by_id, node_id, x, global_y)
-            x += node_footprint(nodes_by_id[node_id])[0] + LAYOUT_GLOBAL_NODE_GAP
-        return
+    else:
+        voice_bottom = max(
+            entry["position"]["y"] + node_footprint(entry)[1]
+            for entry in nodes
+            if entry["id"] not in global_node_ids
+            and entry["kind"] != "spectralLayer")
+        global_y = max(LAYOUT_GLOBAL_LANE_Y, voice_bottom + LAYOUT_GLOBAL_NODE_GAP)
+        x = voice["position"]["x"] + LAYOUT_GLOBAL_NODE_GAP
 
-    global_node_ids = {
-        "globalInput", "waveshaper", "impulseResponse", "equalizer",
-        "delay", "reverb", "output",
-    }
-    voice_bottom = max(
-        entry["position"]["y"] + node_footprint(entry)[1]
-        for entry in nodes
-        if entry["id"] not in global_node_ids
-        and entry["kind"] != "spectralLayer")
-    global_y = max(LAYOUT_GLOBAL_LANE_Y, voice_bottom + LAYOUT_GLOBAL_NODE_GAP)
-    x = voice["position"]["x"] + LAYOUT_GLOBAL_NODE_GAP
-    for node_id in (
-            "globalInput", "waveshaper", "impulseResponse", "equalizer",
-            "delay", "reverb", "output"):
-        if node_id not in nodes_by_id:
-            continue
+    for node_id in global_node_ids:
         set_node_position(nodes_by_id, node_id, x, global_y)
         x += node_footprint(nodes_by_id[node_id])[0] + LAYOUT_GLOBAL_NODE_GAP
 
@@ -1011,8 +1011,9 @@ def convert(source):
         knobs = unison["knobs"]
         group_mode = unison.get("groupMode", True)
         individual_voices = unison.get("voices", [])
-        order = min(MAXIMUM_UNISON_VOICES, int(10 * knobs[3] + 1)) \
-            if group_mode else len(individual_voices)
+        # Order is the group control. Individual playback uses the entire model.
+        order = int(MAXIMUM_GROUP_ORDER * knobs[3] + 1) if group_mode else len(individual_voices)
+        order = min(MAXIMUM_GROUP_ORDER, order)
         voices = [{"detune": 0.5, "pan": 0.5, "phase": 0.0}]
         if not group_mode:
             voices = [
@@ -1305,6 +1306,7 @@ def convert(source):
     graph = {
         "format": "cycle-v2-graph",
         "formatVersion": 4,
+        "unisonWidthLayoutVersion": 1,
         "nodes": nodes,
         "guides": guides,
         "guideHeatmaps": [],
@@ -1315,7 +1317,7 @@ def convert(source):
     simplify_graph(graph)
     apply_compact_layout(graph["nodes"], graph["edges"])
     migrated = migrate_global_audio_graph(graph)
-    tighten_global_audio_layout(migrated["nodes"])
+    tighten_global_audio_layout(migrated["nodes"], migrated["edges"])
     return migrated
 
 

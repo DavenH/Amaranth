@@ -4,6 +4,8 @@
 
 #include <vector>
 
+#include "Midi/ControlBend.h"
+
 namespace Amaranth {
 
 struct PresetMidiNote {
@@ -17,7 +19,7 @@ struct PresetMidiControl {
     int controller { 1 };
     int value {};
     double timeSeconds {};
-    double curve {};
+    ControlBend bend;
 };
 
 struct PresetMidiSequence {
