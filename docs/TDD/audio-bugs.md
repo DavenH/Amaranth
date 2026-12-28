@@ -1553,3 +1553,14 @@ differed by up to 0.046. Dry voices at gain 0.1 were repeatable. Cause and
 live applicability unknown. A prototype harness also crashed when it treated
 the IR and waveshaper panels as GuilessEffect. The driver now uses their actual
 panel types.
+
+### Cycle 1 dry replay has two repeatable variants
+
+The unoptimized 1e067d97 Cycle1Bench produced two distinct complete Acoustic2
+renders over 16 fresh processes with identical seeds, 256 frames and eight
+voices. The largest difference was 0.0007281. Both versions reproduced both
+outputs in the 11-pair run. At one voice the first 11 pairs missed one
+reference variant and failed the comparison. Across 25 pairs both binaries
+produced both variants and every candidate matched a complete reference.
+The source of variation is unresolved. Retain the within-build differences
+and use independent launches when testing for new output differences.

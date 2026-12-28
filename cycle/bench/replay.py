@@ -35,6 +35,12 @@ def summarize(runs, block):
     return summary
 
 
+def peak_error(audio, reference):
+    if audio == reference:
+        return 0
+    return max(abs(x - y) for x, y in zip(array.array("f", audio), array.array("f", reference)))
+
+
 def compare(args):
     binaries = {"current": args.binary}
     if args.reference:
@@ -44,26 +50,30 @@ def compare(args):
                   preset_sha256=hashlib.sha256(args.preset.read_bytes()).hexdigest())
     with tempfile.TemporaryDirectory() as folder:
         pcm = Path(folder) / "audio.f32"
-        baseline = None
+        variants = {name: {} for name in binaries}
         for index in range(args.pairs + 1):
             probe = index == 0
             for name in list(binaries)[::1 if index % 2 else -1]:
                 rows = run(binaries[name], args, "probe" if probe else "timing", pcm)
                 if probe:
-                    report[name] = dict(binary=str(binaries[name]), peak_error=0,
+                    report[name] = dict(binary=str(binaries[name]),
                                         sha256=hashlib.sha256(binaries[name].read_bytes()).hexdigest())
                     report[name]["operations"] = {
                         key: sum(int(row[key]) for row in rows) for key in rows[0] if key not in ("us", "phase")}
                 else:
                     runs[name].append(rows)
-                audio = pcm.read_bytes()
-                if baseline is None:
-                    baseline = audio
-                if audio != baseline:
-                    peak = max(abs(x - y) for x, y in zip(array.array("f", baseline), array.array("f", audio)))
-                    report[name]["peak_error"] = max(report[name]["peak_error"], peak)
-    for name in runs:
+                variants[name].setdefault(pcm.read_bytes(), None)
+    for name, samples in variants.items():
+        first = next(iter(samples))
+        report[name]["distinct_renders"] = len(samples)
+        report[name]["repeat_peak_error"] = max(peak_error(first, sample) for sample in samples)
         report[name]["times"] = summarize(runs[name], args.block)
+    if args.reference:
+        # Some presets give distinct outputs on repeated fresh launches.
+        # Match each candidate against one whole unmodified reference render.
+        report["peak_error"] = max(
+            0 if sample in variants["reference"] else min(peak_error(sample, ref) for ref in variants["reference"])
+            for sample in variants["current"])
     return report
 
 
@@ -80,5 +90,12 @@ if __name__ == "__main__":
         parser.error("At least one measurement is required")
     result = compare(options)
     print(json.dumps(result, indent=2))
-    if any(entry.get("peak_error", 0) > 1e-6 for entry in result.values() if isinstance(entry, dict)):
-        raise SystemExit("PCM comparison failed (includes repeatability checks)")
+    if options.reference:
+        before = result["reference"]["operations"]
+        after = result["current"]["operations"]
+        if any(after[key] != before[key] for key in ("frames", "rasters")):
+            raise SystemExit("Spectral workload changed")
+        if any(after[key] > before[key] for key in ("allocations", "frees", "locks", "waits")):
+            raise SystemExit("Realtime operation count increased")
+    if result.get("peak_error", result["current"]["repeat_peak_error"]) > 1e-6:
+        raise SystemExit("PCM comparison failed")

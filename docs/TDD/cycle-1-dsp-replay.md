@@ -33,8 +33,12 @@ velocity 0.8. The chord lasts 256 callbacks. Then 16 repeats and 48 changing
 chords last eight callbacks each. The hard voice stop occurs outside timing.
 The first callback after each start includes MIDI processing. Sustain includes
 all other active blocks. The JSON pools callback times by phase and counts
-elapsed times above the block budget. Compare repeatability against the first
-probe, including every timed process. A separate run counts left-channel
+elapsed times above the block budget. Report variation against each build's
+first probe, including every timed process. With a reference, require every
+candidate to match a complete reference capture within 1e-6, identical frame
+and raster counts, and no increase in measured realtime operations. Without a
+reference the audio check tests repeatability alone. See the [two observed
+variants](audio-bugs.md#cycle-1-dry-replay-has-two-repeatable-variants). A separate run counts left-channel
 spectral stage events, C++ new/delete and on macOS pthread mutex locks and
 condition waits. Counts exclude idle and setup. These probes cannot establish
 freedom from all allocation or contention. The executable also emits raw CSV
