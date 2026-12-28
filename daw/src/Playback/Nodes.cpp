@@ -170,7 +170,11 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
     result.reserve(events.size());
     const int channel = track.getProperty("channel", 1);
     const Kit kit(track);
-    std::array<int, 128> held {};
+    struct Pitch {
+        int held = 0;
+        int64 onset = -1;
+    };
+    std::array<Pitch, 128> pitches {};
     for (const auto& event : events) {
         const auto& m = event.message;
         if ((kit.muted || kit.solo) && m.isNoteOnOrOff()) {
@@ -179,13 +183,24 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
                 continue;
             }
         }
-        if ((m.isNoteOn() && held[m.getNoteNumber()]++ > 0)
-                || (m.isNoteOff() && --held[m.getNoteNumber()] > 0)) {
+        const auto at = std::llround(event.timeSeconds * rate);
+        if (m.isNoteOn()) {
+            auto& pitch = pitches[m.getNoteNumber()];
+            // A touching release can sort just after this attack in floating-point seconds.
+            // Retrigger once per sample and let the final overlapping release close the gate.
+            if (pitch.held++ > 0) {
+                if (pitch.onset == at) {
+                    continue;
+                }
+                result.push_back({ at, MidiMessage::noteOff(channel, m.getNoteNumber()) });
+            }
+            pitch.onset = at;
+        } else if (m.isNoteOff() && --pitches[m.getNoteNumber()].held > 0) {
             continue;
         }
         auto mapped = m;
         mapped.setChannel(channel);
-        result.push_back({ std::llround(event.timeSeconds * rate), mapped });
+        result.push_back({ at, mapped });
     }
     return result;
 }

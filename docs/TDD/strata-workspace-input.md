@@ -20,3 +20,19 @@ shortcuts to the visible MIDI clip through the existing editor handler. Keep
 shared editing operations scoped to their target and let text fields and
 modal controls handle input first. Remove the focus guard that loses Return.
 Check selection, transpose, empty selections and seek during playback.
+
+## Repeated attacks, clip ends and loop range
+
+Keep the shared pattern scheduler and clip cache. Replace Strata's suppression
+of repeated attacks with a release and new attack at the new onset. Retain
+the last release across overlaps and verify adjacent notes at 140 BPM.
+All preparation stays off the audio thread.
+
+Reuse resizeClip for a placement-only trim to the last visible note. Leave
+rests, automation and linked placements alone on ordinary note deletion.
+Use the arrangement ruler's upper strip to draw a loop or adjust either
+end, with the same grid and Option bypass as clip edits. Preserve scrubbing
+below it. Preview locally and commit one undoable setLoop on release.
+Check both drag directions, undo, clip offsets and the hosted PWM Lead
+project. Keep ruler input and painting together outside Arrangement.cpp,
+which already mixes timeline drawing, roll navigation and drag routing.

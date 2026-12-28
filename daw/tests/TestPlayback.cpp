@@ -512,6 +512,29 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
     REQUIRE(opacity(second, 0) == fresh);
 }
 
+TEST_CASE_METHOD(Fixture, "Touching and overlapping notes retrigger at each distinct onset", "[daw][retrigger]") {
+    auto second = note(5.75, .5);
+    second.getDynamicObject()->setProperty("velocity", 73);
+    auto lane = track("a", { note(5., .75), second, note(6.125, .5) });
+    lane.getChildWithName("clip").setProperty("lengthBeats", 8., nullptr);
+    SequenceNode::ClipCache cache;
+    for (double rate : { 44100., 48000. }) {
+        const auto events = SequenceNode::prepare(lane, 140., rate, &cache);
+        REQUIRE(events.size() == 6);
+        REQUIRE(events[0].message.isNoteOn());
+        REQUIRE(events[2].message.getVelocity() == 73);
+        for (int i : { 1, 3 }) {
+            const auto onset = std::llround((i == 1 ? 5.75 : 6.125) * rate * 60 / 140);
+            REQUIRE(events[i].at == onset);
+            REQUIRE(events[i].message.isNoteOff());
+            REQUIRE(events[i + 1].at == onset);
+            REQUIRE(events[i + 1].message.isNoteOn());
+        }
+        REQUIRE(events.back().at == std::llround(6.625 * rate * 60 / 140));
+        REQUIRE(events.back().message.isNoteOff());
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Seeks, overlapping pitches and tempo changes keep sample offsets", "[daw]") {
     track("a", { note(0.25, 0.5), note(0.5, 0.5) });
     load(44100, 127);
