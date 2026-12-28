@@ -119,6 +119,7 @@ def render_chain(session, directory):
     wait()
     assert abs(call("listParameters", slotId="Equalizer")[index]["value"] - 2 / 3) < 0.001
     assert all(abs(a - b) < 0.001 for a, b in zip(expected, values("Distortion")))
+    assert call("inspectPlugin", slotId="Distortion")["latency"] == 65
 
     def render(rate, block, label):
         job = call("renderAudio", path=str(directory / f"{label}.wav"), sampleRate=rate,
@@ -135,6 +136,18 @@ def render_chain(session, directory):
         call("bypassEffect", trackId="test", slotId=name, bypass=True)
     dry = render(48000, 511, "bypassed")
     assert not math.isclose(dry, wet, rel_tol=0.01)
+
+    # VST3 latency notifications arrive asynchronously after a patch change.
+    programs = call("listPrograms", trackId="test")
+    for patch, frames in (("AcidStab", 54), ("Omnius", 62), ("FilterSquare", 0)):
+        call("selectProgram", trackId="test", index=programs.index(patch))
+        for _ in range(100):
+            state = call("inspectPlugin", trackId="test")
+            if state["latency"] == frames:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError((patch, frames, state))
 
 
 def chain():

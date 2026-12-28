@@ -14,18 +14,15 @@ Waveshaper::Waveshaper(SingletonRepo* repo) : Effect(repo, "Waveshaper")
 }
 
 void Waveshaper::init() {
-    rampBuffer.resize(getConstant(MaxBufferSize));
+    rampBuffer.resize(getConstant(MaxBufferSize) * maxOversampleFactor);
+    oversampleBuffers.resize(rampBuffer.size());
     graphicOversampleBuf.resize(getConstant(MaxCyclePeriod) / 2 * maxOversampleFactor);
 
     // 2 for stereo + 1 for graphics, separate for threading
-    for(int i = 0; i < 3; ++i) {
-        auto* oversampler = new Oversampler(repo, 16);
-        oversampler->setOversampleFactor(1);
-        oversamplers.add(oversampler);
+    for (int i = 0; i < 3; ++i) {
+        auto* oversampler = oversamplers.add(new Oversampler());
+        oversampler->setMemoryBuffer(i == graphicOvspIndex ? graphicOversampleBuf : oversampleBuffers);
     }
-
-    // prevent audio thread contention with graphic processing
-    oversamplers[graphicOvspIndex]->setMemoryBuf(graphicOversampleBuf);
 }
 
 void Waveshaper::setRasterizer(Rasterization::Rasterizer* rasterizer) {
@@ -57,7 +54,6 @@ void Waveshaper::processBuffer(AudioSampleBuffer& audioBuffer) {
 
         preamp.maybeApplyRamp(rampBuffer.withSize(buffer.size()), buffer, 0.5);
         buffer.add(0.5f);
-        buffer.clip(0.f, 1.f);
 
         transfer.applyLookup(buffer);
 
@@ -76,7 +72,6 @@ void Waveshaper::processVertexBuffer(Buffer<Float32> outputBuffer) {
     int oversampSize = outputBuffer.size();
 
     outputBuffer.mul((float) preamp.getTargetValue()).add(0.5f);
-    outputBuffer.clip(0.f, 1.f);
 
     transfer.applyLookup(outputBuffer.withSize(oversampSize));
 

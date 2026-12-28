@@ -8,6 +8,8 @@
 #include "App/FileManager.h"
 #include "App/Initializer.h"
 #include "Audio/AudioSourceRepo.h"
+#include "Audio/Effects/WaveShaper.h"
+#include "Audio/SynthAudioSource.h"
 #include "../CycleDefs.h"
 
 PluginProcessor::PluginProcessor() :
@@ -19,6 +21,7 @@ PluginProcessor::PluginProcessor() :
     repo->setPluginProcessor(this);
     initializer->init();
     audioHub = &getObj(AudioHub);
+    latencies.add(&getObj(SynthAudioSource).getWaveshaper());
     auto& files = getObj(FileManager);
     files.openDefaultPreset();
     getObj(DocumentLibrary).bindPrograms(File(files.getCurrentPresetName()), [&files](const File& file) {

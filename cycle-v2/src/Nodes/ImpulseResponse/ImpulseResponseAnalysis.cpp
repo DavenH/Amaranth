@@ -4,7 +4,7 @@
 #include "Nodes/Curve/Panel/FlatCurvePreparation.h"
 
 #include <Algo/FFT.h>
-#include <Algo/Oversampler.h>
+#include <Algo/FirDecimator.h>
 #include <Array/ScopedAlloc.h>
 #include <Audio/CycleDsp/IrModel.h>
 #include <Curve/Rasterization/Rasterizer/FXRasterizer.h>
@@ -103,7 +103,7 @@ std::optional<ImpulseResponseSource> prepareImpulseResponseSource(
         result.displayImpulse.resize((size_t) impulseLength);
         Buffer<float> rawImpulseBuffer(result.rawImpulse.data(), impulseLength);
         std::vector<float> oversampledImpulse((size_t) impulseLength * 2);
-        Oversampler oversampler(8);
+        FirDecimator oversampler(8);
         oversampler.setOversampleFactor(2);
         oversampler.setMemoryBuffer({
             oversampledImpulse.data(), (int) oversampledImpulse.size()

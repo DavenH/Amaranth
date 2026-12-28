@@ -1,9 +1,12 @@
+#include <Algo/Oversampler.h>
+
 #include "DistortionModel.h"
 #include "PreparedSlots.h"
 
 namespace Effects {
 
 class Distortion final : public Processor, private Thread {
+    static constexpr int factor = 8;
     enum Parameter { PreGain, Length, Wet, Offset, Balance, HighPass, Output, Shape, IR, First, Auto };
 
 public:
@@ -39,8 +42,13 @@ public:
     void prepareToPlay(double hz, int frames) override {
         stopThread(-1);
         const dsp::ProcessSpec spec { hz, (uint32) frames, 2 };
-        oversampling.initProcessing(frames);
-        const int latency = roundToInt(oversampling.getLatencyInSamples());
+        // Channels run sequentially. Only the filter histories need separate storage.
+        scratch.setSize(2, frames * factor);
+        for (auto& channel : oversampling) {
+            channel.setMemoryBuffer(Buffer<float>(scratch, 1));
+            channel.setOversampleFactor(factor);
+        }
+        const int latency = oversampling.front().getLatencySamples();
         prepareLatency(hz, frames, latency);
         dry.prepare(spec);
         dry.setWetLatency((float) latency);
@@ -49,7 +57,6 @@ public:
         dc.prepare(spec);
         dc.setType(dsp::StateVariableTPTFilterType::highpass);
         dc.setCutoffFrequency(12);
-        scratch.setSize(1, frames * 8);
         tables.reset();
         impulses.reset();
         edit = revision();
@@ -69,7 +76,9 @@ public:
     void reset() override {
         Processor::reset();
         convolution.reset();
-        oversampling.reset();
+        for (auto& channel : oversampling) {
+            channel.resetDelayLine();
+        }
         bypass.reset();
         dc.reset();
         dry.setWetMixProportion(value(Wet) * 0.01f);
@@ -160,9 +169,9 @@ private:
         const float positive = table.lookup(0.5f + 0.5f * bias + 0.125f * drive * (1 + asymmetry)) - centre;
         const float negative = table.lookup(0.5f + 0.5f * bias - 0.125f * drive * (1 - asymmetry)) - centre;
         const float gain = value(Auto) ? 0.5f / jmax(0.5f, std::abs(positive) + std::abs(negative)) : 1.f;
-        auto high = oversampling.processSamplesUp(block);
         for (int ch = 0; ch < 2; ++ch) {
-            Buffer<float> samples(high.getChannelPointer(ch), (int) high.getNumSamples());
+            Buffer<float> samples(block.getChannelPointer(ch), (int) block.getNumSamples());
+            oversampling[ch].startOversamplingBlock(samples);
             if (asymmetry != 0) {
                 auto magnitude = Buffer<float>(scratch, 0).withSize(samples.size());
                 FloatVectorOperations::abs(magnitude.get(), samples.get(), samples.size());
@@ -171,8 +180,8 @@ private:
             samples.mul(drive).add(bias);
             table.process(samples, 1, 1);
             samples.add(-centre).mul(gain);
+            oversampling[ch].stopOversamplingBlock();
         }
-        oversampling.processSamplesDown(block);
         dc.process(context);
     }
 
@@ -206,7 +215,7 @@ private:
     int length {};
     float cut {};
     dsp::Convolution convolution;
-    dsp::Oversampling<float> oversampling { 2, 3, dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true };
+    std::array<Oversampler, 2> oversampling;
     dsp::DelayLine<float, dsp::DelayLineInterpolationTypes::None> bypass { 512 };
     dsp::DryWetMixer<float> dry { 512 };
     dsp::StateVariableTPTFilter<float> dc;
