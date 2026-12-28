@@ -1335,7 +1335,7 @@ TEST_CASE("The selected clip pans the piano roll without editing or seeking", "[
     const auto map = roll.overviewPitches();
     const int revision = session.revision();
     const auto beat = session.audiblePosition().beat;
-    const Rectangle<int> preview(365, 145, 162, 64);
+    const Rectangle<int> preview(365, 139, 162, 71);
     const auto down = pointer(window, { 420.f, 176.f });
     SECTION("The initial grab point follows the pointer along both axes") {
         window.mouseDown(down);
@@ -1442,6 +1442,7 @@ TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewpor
         REQUIRE(window.getLocalBounds().contains(tip));
         if (icon.getX() > window.getWidth() / 2) {
             REQUIRE(tip.getRight() <= icon.getX());
+            REQUIRE(icon.getY() >= window.getHeight() - 64);
         }
         ++checked;
     }

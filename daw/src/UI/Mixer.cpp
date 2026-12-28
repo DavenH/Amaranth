@@ -189,7 +189,7 @@ void Workspace::paintController(Graphics& g, int i) {
     g.setColour(palette.text);
     g.drawText(String(lane.value), area.removeFromRight(26), Justification::centredRight);
     g.setColour(tint);
-    g.drawText(controllerLabel(lane.controller), area.withTrimmedLeft(45).withTrimmedRight(8), Justification::centredLeft);
+    g.drawText(controllerLabel(lane.controller), area.withTrimmedLeft(50).withTrimmedRight(8), Justification::centredLeft);
     g.setColour(palette.border);
     g.fillRect(barArea);
     g.setColour(tint);

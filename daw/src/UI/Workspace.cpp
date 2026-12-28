@@ -583,14 +583,20 @@ void Workspace::resized() {
         stepMode.setBounds(tools.removeFromTop(size));
         tools.removeFromTop(2);
     }
-    for (auto* button : { &rollIn, &rollOut, &snap, &clear }) {
+    for (auto* button : { &snap, &clear }) {
         button->setVisible(!browsing && !showPad && roll != nullptr);
         button->setBounds(tools.removeFromTop(size));
-        tools.removeFromTop(button == &rollOut ? 6 : 2);
+        tools.removeFromTop(2);
     }
     simplify.setVisible(!browsing && !showPad && roll && !automation.empty()
             && (laneOf(boundClip) >= 0 || controllers.getToggleState()));
     simplify.setBounds(tools.removeFromTop(size));
+    for (auto* button : { &rollOut, &rollIn }) {
+        button->setVisible(!browsing && !showPad && roll != nullptr);
+        button->setBounds(tools.removeFromBottom(size));
+        tools.removeFromBottom(2);
+    }
+    tools.removeFromBottom(4);
     for (auto* button : { &controllers, &velocity }) {
         button->setVisible(!browsing && !showPad && roll != nullptr && laneOf(boundClip) < 0);
         button->setBounds(tools.removeFromBottom(size));

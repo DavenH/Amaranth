@@ -8,6 +8,7 @@ using namespace juce;
 
 namespace {
 constexpr int trackButtonRow = 40;
+constexpr int midiTitleHeight = 14;
 
 void paintAddTarget(Graphics& g, Rectangle<float> box, const Theme& palette, bool hover, float plusX) {
     g.setColour(palette.strongBorder.withAlpha(hover ? 0.24f : 0.12f));
@@ -136,10 +137,10 @@ Workspace::Area Workspace::nextClipBounds(int index) const {
     }
     const auto start = rows[index].end;
     const int x = xAt(start);
-    auto row = clipRow(index).reduced(0, 3);
+    const auto row = clipRow(index).withTrimmedBottom(1);
     const auto length = appendLength(rows[index].track, rows[index].controller, newClipLength);
-    const auto ghost = row.withX(x + 2).withWidth(jmax(24, xAt(start + length) - x - 4))
-            .getIntersection(trackViewport().withTrimmedLeft(laneStart()));
+    const auto ghost = row.withX(x).withWidth(jmax(30, xAt(start + length) - x))
+            .getIntersection(trackViewport().withTrimmedLeft(laneStart())).reduced(3);
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
 }
 
@@ -377,8 +378,7 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     g.setColour(tint);
     g.fillRect(row.withWidth(selected ? 6 : 3));
     if (lane.controller >= 0) {
-        g.fillRect(3, row.getCentreY(), 14, 1);
-        automationGlyph(g, { 29.f, (float) row.getCentreY() });
+        automationGlyph(g, { 35.f, (float) row.getCentreY() });
         paintController(g, index);
         return;
     }
@@ -430,7 +430,7 @@ void Workspace::repaintRollPreview() {
 }
 
 static Rectangle<int> notePreviewBounds(Rectangle<int> clip) {
-    return clip.withTrimmedTop(19).reduced(4, 4);
+    return clip.withTrimmedTop(midiTitleHeight).reduced(4, 3);
 }
 
 static int trimWidth(Rectangle<int> clip) {
@@ -534,9 +534,10 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     g.fillRect(area);
     const bool automation = laneOf(clip) >= 0;
     const bool audio = isAudioClip(clip);
+    const int titleHeight = audio ? 19 : midiTitleHeight;
     const bool compact = audio && (area.getHeight() < 38 || area.getWidth() < 40);
     if (!automation && !compact) {
-        const auto title = area.withHeight(19).reduced(1, 1);
+        const auto title = area.withHeight(titleHeight).reduced(1, 1);
         g.setColour(selected ? tint : tint.withAlpha(related ? 0.33f : 0.16f));
         g.fillRect(title);
         paintTexture(g, title);
@@ -551,7 +552,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
         if (gesture == Gesture::Left && clip == dragging) {
             offset += (dragValue - original) * scale;
         }
-        auto body = area.withTrimmedTop(compact ? 0 : 19).reduced(0, 1);
+        auto body = area.withTrimmedTop(compact ? 0 : titleHeight).reduced(0, 1);
         waveforms.paint(g, clip, body, tint, offset, scale * span / (timeline.getWidth() - laneStart()));
         if (compact) {
             return;
@@ -564,13 +565,13 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
         }
     }
     g.setColour(selected && !automation ? palette.inkOn(tint) : palette.text);
-    g.setFont(FontOptions(13.f, Font::bold));
-    auto title = area.withHeight(19).reduced(6, 0);
+    g.setFont(FontOptions(audio ? 13.f : 12.f, Font::bold));
+    auto title = area.withHeight(titleHeight).reduced(6, 0);
     if (linked && title.getWidth() >= 16) {
         static const auto chain = Drawable::parseSVGPath(
                 "M5 3 H3.5 A3.5 3.5 0 0 0 3.5 10 H5 M9 3 H10.5 A3.5 3.5 0 0 1 10.5 10 H9 M4 6.5 H10");
         g.strokePath(chain, PathStrokeType(1.4f, PathStrokeType::curved, PathStrokeType::rounded),
-                AffineTransform::translation((float) title.getRight() - 14.f, (float) title.getY() + 3.f));
+                AffineTransform::translation((float) title.getRight() - 14.f, (float) title.getCentreY() - 6.5f));
         title.removeFromRight(19);
     }
     if (automation) {
