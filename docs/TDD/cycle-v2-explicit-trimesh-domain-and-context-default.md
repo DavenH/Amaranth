@@ -4,22 +4,12 @@ Status: Complete
 
 ## Scope
 
-Make Trimesh signal semantics authored and visible without committing Cycle V2
-to undefined multiple-oscillator behavior:
-
-- persist each Trimesh signal type as Time, Magnitude, or Phase;
-- persist magnitude polarity independently as Unipolar or Bipolar;
-- remove Trimesh and Pan `auto`/`additive`/`multiplicative` mode parameters;
-- let explicit Add and Multiply nodes determine arithmetic independently of
-  magnitude polarity;
-- infer one graph-wide Voice Context for cycle generators when exactly one
-  Voice Context exists, without durable context edges;
-- require explicit context assignment when more than one Voice Context exists,
-  while rejecting graphs that activate more than one context;
-- stop Cycle 1 conversion from creating redundant single-context source edges;
-  and
-- migrate existing graphs to explicit equivalents of their legacy authored
-  combinations.
+Each Trimesh declares its signal type. Magnitude meshes also declare how
+to shape harmonic values and which polarity to display. The expanded editor
+exposes the choices as undoable header pills. Graph arithmetic is independent
+of those choices. A single Voice Context applies to the graph without extra
+edges. Multiple contexts require explicit assignment and at most one can
+be active.
 
 ## Parked Proposal: Multiple Oscillators
 
@@ -52,64 +42,31 @@ The shared three-segment pill edits this durable parameter through
 validation can identify incompatible destinations; it does not silently rewire
 the graph.
 
-### Magnitude polarity and arithmetic
+### Magnitude mode and polarity
 
-`polarity` is visible only for spectral-magnitude Trimeshes and is independent
-of downstream arithmetic. It controls the authored transfer semantics and the
-compact and expanded render scale. Add and Multiply remain explicit graph
-operations.
+The Mode pill on a magnitude Trimesh edits `magnitudeMode`. Spectrum
+(`spectrum`, the default) produces harmonic amplitudes. Filter (`filter`)
+produces gain factors. Both support Unipolar and Bipolar. Phase meshes keep
+their Absolute and Velocity choices. Time meshes hide Mode.
 
-The mature audio raster remains unipolar for spectral magnitude, irrespective
-of the authored polarity. Time and phase rasters remain bipolar. Applying
-`polarity` directly to the magnitude raster before `SpectralLayerCore` range
-shaping maps stored mesh values from `[0, 1]` to `[-1, 1]`; the established
-multiplicative transfer then clips the negative half and can compound into
-near-silence across several layers. Operation-specific polarity transfer is a
-consumer-edge concern and is intentionally not approximated at the source.
+The audio raster stays in the Cycle 1 range of zero to one. Applying
+polarity before the range curve would clip the negative half of a filter.
+The compiler records the source and any intervening Pan nodes through
+single-input arithmetic. The prepared source configuration supplies the mode,
+range, polarity and enabled state. All branches read the same shape, including
+a mesh connected to both Add and Multiply. Each branch retains its own pans.
 
-Operation-specific spectral range normalization, disabled identity, and stereo
-pan neutral handling are derived from the downstream Add or Multiply node, not
-from polarity. All four combinations are legal:
+For canonical magnitude `x`, let `d` be `magnitudeDynamicRange(range)`,
+`q = x^d`, `s = 2^d` and `a` be the harmonic-count additive scale.
 
-- unipolar Add;
-- unipolar Multiply;
-- bipolar Add; and
-- bipolar Multiply.
+| Mode | Unipolar | Bipolar | Disabled or fully panned away |
+| --- | --- | --- | --- |
+| Spectrum | `q * s * a` | `(q * s - 1) * a` | 0 |
+| Filter | `q` | `q * s` | 1 |
 
-The compiler authors a transfer on each consumer edge. It combines source
-polarity with the receiving Add or Multiply operation without mutating or
-rescaling the source grid. This permits one Trimesh to feed multiple arithmetic
-consumers while each receives the correct operand range. Audio keeps the mature
-Cycle 1 unipolar magnitude raster and applies operation-derived range shaping
-at the consumer boundary.
-
-Let `x` be the canonical Trimesh magnitude in `[0, 1]`, `d` the mature
-`magnitudeDynamicRange(range)`, `q = x^d`, `s = 2^d`, and `a` the mature
-harmonic-count additive scale. The compiled input transfer is:
-
-| Consumer | Polarity | Operand transfer |
-| --- | --- | --- |
-| Add | Unipolar | `q * s * a` |
-| Add | Bipolar | `(q * s - 1) * a` |
-| Multiply | Unipolar | `q` |
-| Multiply | Bipolar | `q * s` |
-
-This preserves both Cycle 1 combinations exactly. Bipolar transfers place the
-authored midpoint at the receiving operation's identity: zero for Add and one
-for Multiply. A disabled source is resolved at the same boundary to zero for
-Add or one for Multiply, so one disabled source can safely feed unlike
-consumers. Spectral pan is applied after the transfer, using additive gain or
-multiplicative interpolation toward one as appropriate.
-
-The compiled input retains graph provenance while optionally reading the
-canonical Trimesh buffer through transparent Pan and single-input arithmetic
-nodes. That lets divergent consumers receive independent transfer and pan
-semantics without cloning the source mesh, mutating its buffer, or adding
-durable graph nodes.
-
-Cycle 1 migration emits only its authored combinations: additive layers become
-Unipolar feeding Add, and filtering layers become Bipolar feeding Multiply.
-Phase layers are Bipolar and feed Add. Time layers are Bipolar.
+The bipolar midpoint is zero in Spectrum and unity in Filter. Pan follows
+the same mode when interpolating toward the neutral value. The preview and
+audio paths share the source setting.
 
 ### Voice Context assignment
 
@@ -130,22 +87,24 @@ Voice Context parameters or traverse downstream consumers for Trimesh type.
 
 ## Migration
 
-`GraphSerializer` accepts legacy graphs and translates before normalization:
+`GraphSerializer` preserves an explicit `magnitudeMode` even when the graph
+changes. Legacy resolution happens once on load.
 
-- infer a missing Trimesh `signalType` from its legacy context/downstream
-  resolved domain;
-- translate Trimesh `spectralMode=additive` to `polarity=unipolar` and
-  `spectralMode=multiplicative` to `polarity=bipolar`;
-- resolve legacy `auto` from its downstream Add/Multiply operation;
-- discard legacy Voice Context `domain`, Trimesh `spectralMode`, and Pan `mode`;
-  and
-- remove redundant Voice Context-to-cycle-generator edges when the graph has
-  exactly one Voice Context.
-
-The Cycle 1 converter emits the stable representation directly. An in-place
-factory migration uses the serializer/converter-owned rules rather than a
-second semantic implementation. User-modified preset files are not overwritten
-by an automated batch.
+- Format 6 derives missing signal types from context and wiring. Additive
+  becomes Spectrum and multiplicative becomes Filter. Missing polarity uses
+  the original Unipolar and Bipolar defaults respectively. The loader removes
+  obsolete mode, domain and redundant single-context edges.
+- For an old automatic choice or a missing magnitude mode, follow Pan and
+  single-input arithmetic. Only Multiply consumers select Filter. Mixed
+  legacy branches had different shapes per consumer. One node cannot express
+  both, so Spectrum wins independently of edge order.
+- The Cycle 1 converter writes the layer mode before simplifying the graph.
+  Removing a silent FFT and initial Add therefore leaves a Spectrum mesh
+  even if it next feeds Multiply.
+- Refresh clean factory graphs only when the entire diff consists of adding
+  `magnitudeMode` fields. Older graphs keep their existing sound on load
+  where it can be represented. Changing previously ported layers to recover
+  Cycle 1 levels needs a separate review of gain and polarity.
 
 ## Authoritative Implementations
 
@@ -156,8 +115,8 @@ by an automated batch.
   assignment.
 - `TrimeshBlockwiseDsp` owns mature mesh point scaling. Preview renderers pass
   authored polarity for semantic display; audio renderers retain its native
-  unipolar magnitude raster and consume it through the compiled operation
-  transfer boundary.
+  unipolar magnitude raster. `SpectralMagnitudeTransfer` reads the prepared
+  mesh configuration and applies the shape to each operand.
 - `SpectralLayerCore` retains the mature range, pan, and neutral-identity math.
 - `GraphRenderSemanticResolver` and `TrimeshRenderProfile` remain the shared
   compact/expanded visual contract.
@@ -179,7 +138,7 @@ behavior.
 - Voice Context `domain` parameter and domain selector.
 - downstream spectral-domain inference for Trimesh.
 - Trimesh `spectralMode` and its Auto/Add/Multiply selector.
-- Pan `mode` persistence and configuration inference.
+- Pan `mode` persistence and downstream mode inference in compilation and DSP.
 - converter-authored single-context source edges.
 
 ## Completion Criteria
@@ -190,9 +149,9 @@ behavior.
   cables remain visible and fail validation.
 - [x] Polarity and Add/Multiply are independently represented in all four
   combinations without changing the mature magnitude-raster input range.
-- [x] The compiler emits a per-consumer magnitude transfer for every
-  polarity/arithmetic combination, including divergent consumers of one
-  Trimesh source.
+- [x] Mode changes survive save and undo. One mode applies across divergent
+  consumers. The compiler and Pan configuration no longer infer shaping from
+  Add or Multiply.
 - [x] One Voice Context is inferred without durable source edges.
 - [x] Multi-context graphs require explicit assignment and reject a second
   active context.
@@ -205,16 +164,22 @@ behavior.
 
 ## Verification
 
-- `[graph]`: 177 cases, 3778 assertions.
-- `[presets]`: 16 cases, 485 assertions.
-- Cycle 1 converter and simplifier: 59 Python tests.
-- The focused signal-semantics automation fixture completed 17 commands with
-  no failures and captured the production-size expanded editor.
-- The standalone Debug target builds successfully. The direct macOS native
-  smoke retry was blocked by the existing System Events focus error `-10006`;
-  the application-hosted pointer/undo fixture passed.
-- The Baroque Flute live-audio regression capture passes at 0.092 peak and
-  0.040 RMS; its fixture rejects output below 0.01 peak or 0.005 RMS.
-- The Mind Blinding regression verifies two compiled bipolar Multiply inputs
-  and a finite, non-silent render.
-- The complete CTest matrix passes all 1,048 discovered tests in 198.23 seconds.
+- All 63 focused C++ cases passed with 13,091 assertions. The fixed-frame
+  test verifies Spectrum scaling through Multiply after a save and reload,
+  then checks that undo restores the previous Filter render.
+- All 82 Cycle 1 converter and graph simplifier tests passed.
+- The standalone Debug app completed 27 steps in the signal-semantics
+  automation fixture, including a Filter click, Phase visibility and undo.
+- The graph, preset and spectral selection passed 233 of 254 cases. A clean
+  build of `bacd4ce1` reproduced the same 21 failures in 252 cases.
+- All 219 active factory presets loaded through CycleV2GraphMigrator. In
+  109 files the only changes were 380 mode fields. The other 110 files
+  also had unrelated differences and were left intact.
+
+## Magnitude mode review
+
+Sharing the selector bindings and layout reduced the expanded editor from
+735 to 685 lines. Removing operation-based transfer selection reduced
+GraphCompiler from 1568 to 1555 lines. The source lookup through Pan is
+shared by render semantics and Pan configuration. No additional graph node,
+audio-thread allocation or per-sample parameter lookup is needed.

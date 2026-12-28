@@ -18,7 +18,9 @@
 #include "AudioPresetFixture.h"
 #include "NodeGraphTestAccess.h"
 
+#include "Graph/GraphCommandDispatcher.h"
 #include "Graph/GraphCompiler.h"
+#include "Graph/GraphDocument.h"
 #include "Graph/GraphSerializer.h"
 #include "Runtime/GraphAudioExecutor.h"
 #include "Runtime/SpectralFrameSourceRenderer.h"
@@ -441,6 +443,38 @@ TEST_CASE("Baroque Flute retains audible output through bipolar magnitude layers
   #endif
 }
 
+TEST_CASE("Spectrum mode keeps additive scaling through Multiply and save/load",
+        "[cycle-v2][spectral-frame][transfer]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    GraphDocument document(loadAudioPreset("filter-saw"));
+    GraphCommandDispatcher commands(document);
+    const auto* source = document.graph().findNode("magnitudeLayer1");
+    REQUIRE(source != nullptr);
+    REQUIRE(parameterValueForNode(*source, "magnitudeMode") == "filter");
+    REQUIRE(commands.setNodeParameter(
+            "magnitudeLayer1", "polarity", "Polarity", "unipolar").succeeded());
+    const auto filter = renderFixedFrame(compilePresetGraph(document.graph()), 60);
+    REQUIRE(commands.setNodeParameter(
+            "magnitudeLayer1", "magnitudeMode", "Magnitude Mode", "spectrum").succeeded());
+    GraphSerializer serializer;
+    const auto loaded = serializer.readJSON(serializer.writeJSON(document.graph()));
+    REQUIRE(loaded.succeeded());
+    const auto spectrum = renderFixedFrame(compilePresetGraph(loaded.graph), 60);
+    REQUIRE(spectrum.size() == filter.size());
+    const int harmonics = LogRegionMapping(60 + LogRegionMapping::legacyMidiNoteBias).regionSize();
+    const float factor = std::exp2(CycleDsp::SpectralLayerCore::magnitudeDynamicRange(0.6f))
+            * Arithmetic::calcAdditiveScaling(harmonics);
+    REQUIRE(*std::max_element(filter.begin(), filter.end()) > 0.001f);
+    for (size_t i = 0; i < filter.size(); ++i) {
+        REQUIRE(spectrum[i] == Catch::Approx(filter[i] * factor).margin(1.e-5f));
+    }
+    REQUIRE(document.undo());
+    REQUIRE(renderFixedFrame(compilePresetGraph(document.graph()), 60) == filter);
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
 TEST_CASE("Prepared spectral reconstruction retains the final active harmonic",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][parity]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
@@ -609,8 +643,9 @@ TEST_CASE("Mind Blinding multiplies both bipolar magnitude operands",
     REQUIRE(operation != plan.steps.end());
     REQUIRE(operation->inputs.size() == 2);
     for (const auto& input : operation->inputs) {
-        REQUIRE(input.magnitudeTransfer.mode
-                == SpectralMagnitudeTransferMode::MultiplyBipolar);
+        const auto transfer = resolveSpectralMagnitudeTransfer(plan, input.magnitudeTransfer);
+        REQUIRE(transfer.mode == SpectralMagnitudeTransferMode::Filter);
+        REQUIRE(transfer.bipolar);
     }
 
     const auto frame = renderFixedFrame(plan, 60);

@@ -85,13 +85,33 @@ String downstreamSpectralType(
     return "spectralMagnitude";
 }
 
+bool isPassThroughOperation(const Array<var>& edges, const String& nodeId) {
+    int inputs = 0;
+    bool connected = false;
+    for (const auto& encoded : edges) {
+        const auto* edge = encoded.getDynamicObject();
+        if (edge == nullptr || !isSignalEdge(*edge)) {
+            continue;
+        }
+        if (edge->getProperty("destNodeId").toString() == nodeId) {
+            ++inputs;
+        }
+        connected |= edge->getProperty("sourceNodeId").toString() == nodeId;
+    }
+    return inputs == 1 && connected;
+}
+
 bool feedsMultiply(
         const NodeMap& nodes,
         const Array<var>& edges,
         const String& meshId) {
-    String sourceId = meshId;
-    for (int depth = 0; depth < 2; ++depth) {
-        bool followedPan {};
+    // Old files shaped each branch separately. Prefer Spectrum for mixed fan-out.
+    bool multiply = false;
+    std::deque<String> pending { meshId };
+    std::unordered_set<String, StringHash> visited { meshId };
+    while (!pending.empty()) {
+        const String sourceId = pending.front();
+        pending.pop_front();
         for (const auto& encoded : edges) {
             const auto* edge = encoded.getDynamicObject();
             if (edge == nullptr || !isSignalEdge(*edge)
@@ -101,24 +121,24 @@ bool feedsMultiply(
             const String destinationId = edge->getProperty("destNodeId").toString();
             const auto destination = nodes.find(destinationId);
             if (destination == nodes.end()) {
-                return false;
+                continue;
             }
             const String kind = destination->second->getProperty("kind").toString();
-            if (kind == "multiply") {
-                return true;
+            const bool transparent = kind == "spectralLayer"
+                    || ((kind == "add" || kind == "multiply")
+                            && isPassThroughOperation(edges, destinationId));
+            if (transparent) {
+                if (visited.emplace(destinationId).second) {
+                    pending.push_back(destinationId);
+                }
+            } else if (kind == "add" || kind == "ifft") {
+                return false;
+            } else if (kind == "multiply") {
+                multiply = true;
             }
-            if (kind == "spectralLayer") {
-                sourceId = destinationId;
-                followedPan = true;
-                break;
-            }
-            return false;
-        }
-        if (!followedPan) {
-            return false;
         }
     }
-    return false;
+    return multiply;
 }
 
 bool isImplicitContextDestination(const String& kind) {
@@ -139,10 +159,7 @@ TrimeshSemanticRepresentationMigration::migrate(var& graph) const {
         return result;
     }
     const int version = (int) root->getProperty("formatVersion");
-    if (version == 7 || version == 8 || version == 9 || version == 10) {
-        return result;
-    }
-    if (version != 6) {
+    if (version < 6 || version > 10) {
         result.error = "Unsupported Cycle V2 graph format version";
         return result;
     }
@@ -173,10 +190,24 @@ TrimeshSemanticRepresentationMigration::migrate(var& graph) const {
             return result;
         }
         const String kind = node->getProperty("kind").toString();
-        if (kind == "spectralLayer") {
+        if (version > 6) {
+            if (kind == "trilinearMesh"
+                    && parameters->getProperty("signalType").toString() == "spectralMagnitude"
+                    && !parameters->hasProperty("magnitudeMode")) {
+                const bool filter = feedsMultiply(nodes, *edges, node->getProperty("id").toString());
+                parameters->setProperty("magnitudeMode", filter ? "filter" : "spectrum");
+                result.migrated = true;
+            }
+        } else if (kind == "spectralLayer") {
             parameters->removeProperty("mode");
         } else if (kind == "trilinearMesh") {
             const String nodeId = node->getProperty("id").toString();
+            const String legacyMode = parameters->getProperty("spectralMode").toString();
+            const bool filter = legacyMode == "multiplicative"
+                    || (legacyMode != "additive" && feedsMultiply(nodes, *edges, nodeId));
+            if (!parameters->hasProperty("magnitudeMode")) {
+                parameters->setProperty("magnitudeMode", filter ? "filter" : "spectrum");
+            }
             if (parameters->hasProperty("signalType")
                     && parameters->hasProperty("polarity")) {
                 parameters->removeProperty("spectralMode");
@@ -190,14 +221,18 @@ TrimeshSemanticRepresentationMigration::migrate(var& graph) const {
                                     || legacyDomain == "spectralMagnitude"
                             ? downstreamSpectralType(nodes, *edges, nodeId)
                             : String("time"));
-            const String legacyMode = parameters->getProperty("spectralMode").toString();
-            const bool bipolar = signalType != "spectralMagnitude"
-                    || legacyMode == "multiplicative"
-                    || (legacyMode != "additive" && feedsMultiply(nodes, *edges, nodeId));
+            const bool bipolar = signalType != "spectralMagnitude" || filter;
             parameters->removeProperty("spectralMode");
             parameters->setProperty("signalType", signalType);
             parameters->setProperty("polarity", bipolar ? "bipolar" : "unipolar");
         }
+    }
+
+    if (version > 6) {
+        if (result.migrated) {
+            graph = std::move(candidate);
+        }
+        return result;
     }
 
     for (auto& encoded : *encodedNodes) {

@@ -48,10 +48,6 @@ public:
 private:
     GraphDomainResolver domainResolver;
 
-    bool isBipolarMagnitudeSource(
-            const NodeGraph& graph,
-            const String& nodeId,
-            const GraphEdgeIndex* edgeIndex = nullptr) const;
     NodeRenderSemantic semanticForEdge(
             const NodeGraph& graph,
             const Edge& edge,

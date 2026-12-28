@@ -250,6 +250,10 @@ Check retained processor/global state before adding a same-process parity gate.
 
 The September 2026 full CTest run had 40 failures in 1,065 cases, including
 the African Horn canonical graph mismatch and Organ 2 spectral expectations.
+The magnitude mode review reproduced the same 21 failures as `bacd4ce1` in
+the graph, preset and spectral selection. These include guide and scratch
+routing, stale port counts and preset fixtures. The canonical JSON check now
+reaches `default.cyclegraph` before failing on both revisions.
 Recheck the full suite after the move to frozen audio inputs. The narrower
 [replay and authoring checks](playback-and-authoring-reliability.md#verification)
 cover selected runtime paths.
@@ -425,11 +429,12 @@ copy reduced the node peak to 3.17. This changes spectral shape. The
 [paired frame audit](cycle-v1-v2-audio-parity.md#factory-magnitude-transfer-and-reconstruction-audit)
 confirmed high reconstruction levels in both versions for this patch.
 
-For Astral 2b and related ports, preserve additive magnitude shaping when
-removing the first Add against silence. On MIDI 60, the Cycle 2 reconstructed
-frame peak fell from 26.73 to 1.92 in a temporary transfer test, close to
-Cycle 1's 1.88. Review saved Gain and later polarity edits per preset before
-shipping a migration. Piano 3 and Cerebrate still have large output residuals.
+New Cycle 1 imports preserve Spectrum mode when removing the first Add
+against silence. Previously ported patches retain their saved sound. Review
+the 13 affected presets for gain and polarity before changing their first
+magnitude layer to Spectrum. On Astral 2b at MIDI 60, the reconstructed peak
+fell from 26.73 to 1.92 in a temporary transfer test, close to Cycle 1's
+1.88. Piano 3 and Cerebrate still have large output residuals.
 
 ### Cycle 2 output preview and final peak can disagree
 

@@ -28,6 +28,7 @@ struct TrimeshConfiguration final : public INodeDspConfiguration {
     std::shared_ptr<const Rasterization::PreparedMeshSlice> staticSlice;
     float gain { 1.f };
     float range { 0.5f };
+    bool magnitudeFilter {};
     bool phaseVelocity {};
     bool enabled { true };
     bool bipolar {};

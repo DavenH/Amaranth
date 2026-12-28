@@ -215,6 +215,8 @@ public:
         state.setProperty("signalType", editor->signalTypeValue());
         state.setProperty("polarity", editor->polarityValue());
         state.setProperty("polarityVisible", editor->polarityVisible());
+        state.setProperty("magnitudeMode", editor->magnitudeModeValue());
+        state.setProperty("magnitudeModeVisible", editor->magnitudeModeVisible());
         state.setProperty("phaseMode", editor->phaseModeValue());
         state.setProperty("phaseModeVisible", editor->phaseModeVisible());
         state.setProperty("focusedMorphAxis", editor->focusedMorphAxis());
@@ -378,28 +380,9 @@ private:
         return commands.setNodeParameterText(nodeId, "dimensionCount", "Dimensions", String(count));
     }
 
-    bool setTrimeshSignalTypeValue(const String& signalType) override {
-        return commands.setNodeParameterText(
-                nodeId,
-                "signalType",
-                "Signal Type",
-                signalType);
-    }
-
-    bool setTrimeshPolarityValue(const String& polarity) override {
-        return commands.setNodeParameterText(
-                nodeId,
-                "polarity",
-                "Polarity",
-                polarity);
-    }
-
-    bool setTrimeshPhaseModeValue(const String& phaseMode) override {
-        return commands.setNodeParameterText(
-                nodeId,
-                "phaseMode",
-                "Phase Mode",
-                phaseMode);
+    bool setTrimeshSignalChoice(
+            const String& id, const String& label, const String& value) override {
+        return commands.setNodeParameterText(nodeId, id, label, value);
     }
 
     void setTrimeshPrimaryAxisValue(const String& axis) override {

@@ -24,7 +24,10 @@ SpectralMagnitudeTransfer resolveSpectralMagnitudeTransfer(
         return transfer;
     }
 
-    transfer.mode = compiled.mode;
+    transfer.mode = configuration->magnitudeFilter
+            ? SpectralMagnitudeTransferMode::Filter
+            : SpectralMagnitudeTransferMode::Spectrum;
+    transfer.bipolar = configuration->bipolar;
     transfer.range = configuration->range;
     transfer.enabled = configuration->enabled;
     for (const int panStepIndex : compiled.panStepIndices) {

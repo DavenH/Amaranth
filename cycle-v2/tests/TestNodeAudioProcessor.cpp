@@ -389,42 +389,32 @@ TEST_CASE("Spectral Trimesh publishes a canonical zero raster when disabled",
     REQUIRE(output(context).block.samples == std::vector<float>(4, 0.f));
 }
 
-TEST_CASE("Pan configuration key follows spectral operation topology",
+TEST_CASE("Pan configuration follows the upstream magnitude mode through other pans",
         "[cycle-v2][runtime][layers][pan]") {
-    GraphNodeFactory nodeFactory;
-    NodeGraph additive;
-    additive.addNode(nodeFactory.createNode(NodeKind::SpectralLayer, "pan", {}));
-    additive.addNode(nodeFactory.createNode(NodeKind::Add, "operation", {}));
-    additive.addEdge({
-            "pan", "out", "operation", "right", PortDomain::ControlSignal
-    });
+    const auto keyFor = [](NodeKind operation, const String& mode) {
+        GraphNodeFactory nodeFactory;
+        NodeGraph graph;
+        Node mesh = nodeFactory.createNode(NodeKind::TrilinearMesh, "mesh", {});
+        mesh.parameters = {
+                { "signalType", "Type", "spectralMagnitude" },
+                { "magnitudeMode", "Mode", mode }
+        };
+        graph.addNode(mesh);
+        graph.addNode(nodeFactory.createNode(NodeKind::SpectralLayer, "first", {}));
+        graph.addNode(nodeFactory.createNode(NodeKind::SpectralLayer, "pan", {}));
+        graph.addNode(nodeFactory.createNode(operation, "operation", {}));
+        const auto domain = PortDomain::SpectralMagnitudeSignal;
+        graph.addEdge({ "mesh", "out", "first", "in", domain });
+        graph.addEdge({ "first", "out", "pan", "in", domain });
+        graph.addEdge({ "pan", "out", "operation", "right", domain });
 
-    NodeGraph multiplicative;
-    multiplicative.addNode(nodeFactory.createNode(NodeKind::SpectralLayer, "pan", {}));
-    multiplicative.addNode(nodeFactory.createNode(NodeKind::Multiply, "operation", {}));
-    multiplicative.addEdge({
-            "pan", "out", "operation", "right", PortDomain::ControlSignal
-    });
+        return NodeDspConfigurationFactory().keyFor(
+                AudioModuleRole::SpectralLayer, {}, {}, {}, &graph, "pan");
+    };
 
-    const Node* pan = additive.findNode("pan");
-    REQUIRE(pan != nullptr);
-    NodeDspConfigurationFactory factory;
-    const String additiveKey = factory.keyFor(
-            AudioModuleRole::SpectralLayer,
-            pan->parameters,
-            {},
-            {},
-            &additive,
-            pan->id);
-    const String multiplicativeKey = factory.keyFor(
-            AudioModuleRole::SpectralLayer,
-            pan->parameters,
-            {},
-            {},
-            &multiplicative,
-            pan->id);
-
-    REQUIRE(additiveKey != multiplicativeKey);
+    REQUIRE(keyFor(NodeKind::Add, "spectrum") == keyFor(NodeKind::Multiply, "spectrum"));
+    REQUIRE(keyFor(NodeKind::Add, "filter") == keyFor(NodeKind::Multiply, "filter"));
+    REQUIRE(keyFor(NodeKind::Add, "spectrum") != keyFor(NodeKind::Add, "filter"));
 }
 
 TEST_CASE("Pan places time signals with the mature layer gain law",
@@ -1148,7 +1138,7 @@ TEST_CASE("Utility audio processors add and multiply inputs", "[cycle-v2][runtim
     REQUIRE(output(multiplyContext).block.samples == std::vector<float> { 0.5f, 2.f, 4.5f, 8.f });
 }
 
-TEST_CASE("Spectral arithmetic applies polarity at each consumer input",
+TEST_CASE("Spectral arithmetic applies the prepared source transfers",
         "[cycle-v2][runtime][spectral][transfer]") {
     NodeAudioProcessorFactory factory;
     SignalPayload positive = payload({ 10.f, 10.f, 10.f });
@@ -1161,7 +1151,7 @@ TEST_CASE("Spectral arithmetic applies polarity at each consumer input",
     addContext.inputs = { positive, canonical };
     addContext.magnitudeTransfers = {
             {},
-            { SpectralMagnitudeTransferMode::AddBipolar, 1.f / 3.f }
+            { SpectralMagnitudeTransferMode::Spectrum, 1.f / 3.f, 1.f, 1.f, true, true }
     };
     factory.create(AudioModuleRole::Add)->process(addContext);
 
@@ -1170,7 +1160,7 @@ TEST_CASE("Spectral arithmetic applies polarity at each consumer input",
     multiplyContext.inputs = { positive, canonical };
     multiplyContext.magnitudeTransfers = {
             {},
-            { SpectralMagnitudeTransferMode::MultiplyBipolar, 1.f / 3.f }
+            { SpectralMagnitudeTransferMode::Filter, 1.f / 3.f, 1.f, 1.f, true, true }
     };
     factory.create(AudioModuleRole::Multiply)->process(multiplyContext);
 

@@ -24,6 +24,16 @@
     },
     {
       "command": "assertState",
+      "path": "expandedNodeControls.magnitudeModeVisible",
+      "equals": true
+    },
+    {
+      "command": "assertState",
+      "path": "expandedNodeControls.magnitudeMode",
+      "equals": "spectrum"
+    },
+    {
+      "command": "assertState",
       "path": "expandedNodeControls.polarityVisible",
       "equals": true
     },
@@ -31,6 +41,31 @@
       "command": "screenshot",
       "area": "canvas",
       "path": "/private/tmp/cycle-v2-trimesh-signal-semantics.png"
+    },
+    {
+      "command": "pointer",
+      "event": "click",
+      "targetId": "trimeshEditor.magnitudeMode.filter",
+      "targetX": 0.5,
+      "targetY": 0.5,
+      "waitForIdle": true,
+      "idleDelayMs": 200
+    },
+    {
+      "command": "assertNodeParameter",
+      "nodeId": "magnitudeLayer1",
+      "parameterId": "magnitudeMode",
+      "equals": "filter"
+    },
+    {
+      "command": "assertState",
+      "path": "expandedNodeControls.magnitudeMode",
+      "equals": "filter"
+    },
+    {
+      "command": "assertState",
+      "path": "expandedNodeControls.polarity",
+      "equals": "unipolar"
     },
     {
       "command": "pointer",
@@ -64,6 +99,11 @@
     },
     {
       "command": "assertState",
+      "path": "expandedNodeControls.magnitudeModeVisible",
+      "equals": false
+    },
+    {
+      "command": "assertState",
       "path": "expandedNodeControls.polarityVisible",
       "equals": false
     },
@@ -81,6 +121,17 @@
       "command": "undo",
       "waitForIdle": true,
       "idleDelayMs": 150
+    },
+    {
+      "command": "undo",
+      "waitForIdle": true,
+      "idleDelayMs": 150
+    },
+    {
+      "command": "assertNodeParameter",
+      "nodeId": "magnitudeLayer1",
+      "parameterId": "magnitudeMode",
+      "equals": "spectrum"
     },
     {
       "command": "assertNodeParameter",

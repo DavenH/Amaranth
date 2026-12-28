@@ -384,6 +384,9 @@ class PortCycleV1PresetTest(unittest.TestCase):
         operation = nodes["magnitudeOp2"]
         scratch = nodes["scratchEnvelope1"]
 
+        self.assertEqual(first["parameters"]["magnitudeMode"], "spectrum")
+        self.assertEqual(second["parameters"]["magnitudeMode"], "filter")
+        self.assertNotIn("magnitudeOp1", nodes)
         self.assertEqual(first["position"]["x"], second["position"]["x"])
         self.assertLess(first["position"]["y"], second["position"]["y"])
         self.assertGreater(

@@ -1,59 +1,7 @@
-#include <algorithm>
-
 #include "Graph/GraphRenderSemanticResolver.h"
 #include "Graph/TrimeshSignalSemantics.h"
 
 namespace CycleV2 {
-
-bool GraphRenderSemanticResolver::isBipolarMagnitudeSource(
-        const NodeGraph& graph,
-        const String& nodeId,
-        const GraphEdgeIndex* edgeIndex) const {
-    String currentId = nodeId;
-    StringArray visited;
-    while (currentId.isNotEmpty() && !visited.contains(currentId)) {
-        visited.add(currentId);
-        const Node* node = graph.findNode(currentId);
-        if (node == nullptr) {
-            return false;
-        }
-        if (node->kind == NodeKind::TrilinearMesh) {
-            return TrimeshSignalSemantics::isBipolar(*node);
-        }
-        if (node->kind != NodeKind::SpectralLayer) {
-            return false;
-        }
-
-        const Edge* input = nullptr;
-        if (edgeIndex != nullptr) {
-            for (const size_t candidate : edgeIndex->edgesToInput(currentId, "in")) {
-                const Edge& edge = graph.getEdges()[candidate];
-                if (!edge.isAttachment()) {
-                    input = &edge;
-                    break;
-                }
-            }
-        } else {
-            const auto found = std::find_if(
-                    graph.getEdges().begin(),
-                    graph.getEdges().end(),
-                    [&](const Edge& edge) {
-                        return !edge.isAttachment()
-                                && edge.destNodeId == currentId
-                                && edge.destPortId == "in";
-                    });
-            if (found != graph.getEdges().end()) {
-                input = &*found;
-            }
-        }
-        if (input == nullptr) {
-            return false;
-        }
-        currentId = input->sourceNodeId;
-    }
-
-    return false;
-}
 
 NodeRenderSemantic GraphRenderSemanticResolver::semanticForNodeOutput(
         const NodeGraph& graph,
@@ -129,7 +77,9 @@ NodeRenderSemantic GraphRenderSemanticResolver::semanticForEdge(
     const Node* destNode = graph.findNode(edge.destNodeId);
 
     if (domain == PortDomain::SpectralMagnitudeSignal) {
-        if (isBipolarMagnitudeSource(graph, edge.sourceNodeId, edgeIndex)) {
+        const Node* source = TrimeshSignalSemantics::sourceThroughPan(
+                graph, edge.sourceNodeId, edgeIndex);
+        if (source != nullptr && TrimeshSignalSemantics::isBipolar(*source)) {
             semantic.scalePolicy = RenderScalePolicy::Bipolar;
             semantic.role = RenderSemanticRole::SpectralMagnitudeBipolar;
         }

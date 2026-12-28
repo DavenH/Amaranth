@@ -4782,10 +4782,20 @@ TEST_CASE("Trimesh signal type and polarity use shared segmented selectors",
             host.component()->findChildWithID("trimeshEditor.polarity"));
     REQUIRE(polaritySelector != nullptr);
     REQUIRE(polaritySelector->isVisible());
+    auto* mode = dynamic_cast<PropertySegmentedSelector*>(
+            host.component()->findChildWithID("trimeshEditor.magnitudeMode"));
+    REQUIRE(mode != nullptr);
+    REQUIRE(mode->isVisible());
+    REQUIRE(mode->selectedValue() == "spectrum");
+    REQUIRE(mode->getRight() < polaritySelector->getX());
+    auto* dimensions = host.component()->findChildWithID("trimeshEditor.dimensions");
+    REQUIRE(dimensions != nullptr);
+    REQUIRE(mode->getX() > dimensions->getRight());
     const Rectangle<int> magnitudeTypeBounds = typeSelector->getBounds();
     REQUIRE(polaritySelector->getRight() < magnitudeTypeBounds.getX());
 
     time->onClick();
+    REQUIRE_FALSE(mode->isVisible());
     REQUIRE_FALSE(polaritySelector->isVisible());
     REQUIRE(typeSelector->getBounds() == magnitudeTypeBounds);
 

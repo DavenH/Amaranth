@@ -1114,6 +1114,8 @@ def convert(source):
                 if group_name == "phase" else "spectralMagnitude"
             parameters["polarity"] = "unipolar" \
                 if mode == "additive" else "bipolar"
+            if group_name == "magnitude":
+                parameters["magnitudeMode"] = "spectrum" if mode == "additive" else "filter"
             operation = "add" if mode == "additive" else "multiply"
             nodes.append(node(
                 layer_id, "trilinearMesh", 1150, y + 170 * (index - 1),
