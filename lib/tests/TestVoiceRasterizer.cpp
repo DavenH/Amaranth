@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <Curve/Curve.h>
-#include <Curve/HarmonicCurveTable.h>
 #include <Curve/Mesh/Mesh.h>
 #include <Curve/Mesh/VertCube.h>
 #include <Curve/Rasterization/Rasterizer/VoiceRasterizer.h>
@@ -255,7 +254,6 @@ TEST_CASE("Harmonic oscillator lanes preserve the soft sine on both render paths
     Rasterization::VoiceCycleState state;
     Rasterization::VoiceRasterizer rasterizer;
     rasterizer.prepare(Rasterization::VoiceRasterizerPreparation::forMesh(mesh), { &state });
-    rasterizer.setHarmonicCurves(&HarmonicCurveTable::get());
     constexpr int size = 128;
     float samples[size] {};
     size_t count = 0;

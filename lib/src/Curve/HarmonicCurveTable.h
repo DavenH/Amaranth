@@ -2,7 +2,7 @@
 
 #include "Curve.h"
 
-// Opt-in oscillator experiment. Acquire once during setup, before rendering.
+// Shared by time-domain oscillators and their editors. Prepare before rendering.
 class HarmonicCurveTable {
 public:
     static const HarmonicCurveTable& get();

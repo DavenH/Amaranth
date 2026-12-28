@@ -64,7 +64,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
 - `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
 - `lib/src/Audio/Filters/` — Filters, convolution and delay primitives; reuse in node processors.
-- `lib/src/Curve/HarmonicCurveTable.h` — Opt-in oscillator curvelets and matching smoothstep transfer for both Cycle versions.
+- `lib/src/Curve/HarmonicCurveTable.h` — Time-domain oscillator curvelets and matching smoothstep transfer for both Cycle versions.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
 - `lib/src/Curve/Rasterization/Rasterizer/` — Authoritative rasterizer interfaces and implementations.

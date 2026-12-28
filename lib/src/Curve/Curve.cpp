@@ -85,6 +85,8 @@ void Curve::calcTable() {
         return;
     }
 
+    // Prewarm the immutable oscillator family alongside the general-purpose tables.
+    HarmonicCurveTable::get();
     table = new float** [resolutions];
     for (int r = 0; r < resolutions; ++r) {
         table[r] = new float* [numCurvelets];

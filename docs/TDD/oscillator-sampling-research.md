@@ -1,9 +1,34 @@
 # Cycle oscillator sampling and spectral frames
 
-The original experiments left production settings and signal paths unchanged.
-Measurements used a Release build on an Apple M3 Pro with the oscillator
-and decimator code from the [shared oversampler change](https://github.com/DavenH/Amaranth/pull/242).
-The proposed FFT and curve experiments remain separate from the effects work.
+## Production behaviour
+
+Cycle 1 and Cycle 2 use the direct **Harmonic** sharpness response for
+time-domain oscillators, including existing presets. A sharpness value of
+0.5 selects the middle of the harmonic family. The Gentle and Cubic slider
+remappings are excluded. Stored control points, authoring range and preset
+formats are unchanged. Intermediate settings can sound softer, particularly
+on layers that previously retained strong upper partials near full sharpness.
+
+- The shared [VoiceRasterizer](../../lib/src/Curve/Rasterization/Rasterizer/VoiceRasterizer.cpp)
+  selects the family for fixed and chained cycles. This includes a time
+  layer rendered into a spectral frame.
+- Cycle 1 selects it for GroupTime in the waveform editor and analysis
+  columns. Cycle 2 selects it for TimeSignal Trimesh rendering, including
+  the panel, slices and surface grids.
+- Authored spectral magnitude and phase, envelopes, effects and IRs keep
+  their existing tables. The separate two-control saw phase correction
+  remains offline. Sampling and resolution policies are unchanged.
+
+The Icycle and Organ 2 regressions in `TestGraphAudioExecutor.cpp` use
+frame 32 of the frozen graphs with 512-sample host blocks. Their expected
+sample values come from the new Cycle 2 render. The frame timing, lane,
+length and tolerance checks are unchanged. These two captures alone do
+not establish end-to-end parity with Cycle 1.
+
+The initial measurements below used the original tables on an Apple M3 Pro
+in Release with the [shared oversampler change](https://github.com/DavenH/Amaranth/pull/242).
+The [C++ listening experiment](#shared-c-listening-experiment) compares the
+original and production families.
 
 ## What the sampling choice changes
 
@@ -101,7 +126,7 @@ repeat the bake with only Curve::resolution changed from 64 to 256 and
 per cycle respectively. The sharp shape has 192, 768 and 1,536.
 
 Values below are the norm of complex coefficient differences for harmonics
-2 through N/2 − 1, in dB relative to the fundamental of the production
+2 through N/2 − 1, in dB relative to the fundamental of the original
 polygon. More negative means closer. The area column includes its
 intentional high-frequency attenuation. The last column removes that
 attenuation from the error by applying the same sinc to the reference.
@@ -215,8 +240,8 @@ increases. Evaluate filter quality separately from the cost of decimation.
    of the shear while retaining the midpoint and perpendicular distance for
    panel tags and reshape gestures. Keep table selection and transfer unchanged.
 2. Isolate shape, knot placement and sampling for the four-control wave and
-   the two-control ramp. Prototype sine compensation offline. Changing the
-   sound of existing presets or non-oscillator curves needs a separate decision.
+   the two-control ramp. Prototype sine compensation offline before selecting
+   the oscillator response.
 
 ### Shared projection change
 
@@ -229,9 +254,8 @@ opposite direction. The shared test covers both. Gesture scaling uses the
 absolute cross product divided by chord length.
 
 This affects both Cycle versions, including other shared curve consumers.
-It preserves the intended affine map with different rounding. The rest of
-this section describes experiments. **Neither version changes its table,
-transfer, resolution or sampler selection.**
+It preserves the intended affine map with different rounding. The measurements
+in the following sections isolate the projection, table and transfer changes.
 
 ### Separating the blend from the polygon
 
@@ -247,7 +271,7 @@ ramp uses (.004,1), (.996,−1), with an optional collinear (.5,0).
 All use zero sharpness. Rounded and sharp are the two fixtures above.
 
 For each span of 32 knots, [the bake](../../lib/src/Curve/Rasterization/Policies/Curves/WaveformBakePolicy.h)
-reads the transfer at i/32. In the current table the incoming half uses
+reads the transfer at i/32. In the original table the incoming half uses
 2i/63.0001 and the outgoing half uses 2(31−i)/63.0001 measured from its
 outer end. Neither hits the exact centre. Aligning them to i/32 and
 1−i/32 respectively restores reflection symmetry. A table implementation
@@ -258,7 +282,7 @@ The other columns measure **error against that blend**, including phase
 and gain at the fundamental. Sum squared complex differences from bin 1
 through 65,535 and divide by reference fundamental power. All values in dBc.
 
-| Shape | Dense THD | Current grid | Aligned | Adaptive | Aligned, twice the knots |
+| Shape | Dense THD | Original grid | Aligned | Adaptive | Aligned, twice the knots |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Four | −36.20 | −50.74 | −71.45 | −76.61 | −83.49 |
 | Two | −43.66 | −32.79 | −61.99 | −62.68 | −74.03 |
@@ -283,9 +307,8 @@ difference from the offline reference for the corresponding polygon was
 below 7 × 10⁻⁶. For two controls, alignment removed a 0.0221 radian
 fundamental phase shift while polygon THD moved only from −41.39 to
 −43.72 dBc. For the soft ramp it changed individual samples by up to
-0.01283 at N=1024. Before deploying alignment, check cancellation in
-layered presets and behaviour in the envelope, waveshaper and IR users.
-Keep table generation shared if adopted.
+0.01283 at N=1024. The oscillator family uses the aligned grid.
+Envelope, waveshaper and IR users retain their original grid.
 
 ### A sine after transfer
 
@@ -296,7 +319,7 @@ the peak triplet supply V(t) and w be the transfer. Solve
 
     (1−w) V(t) + w (1−t) = g cos(πt/2).
 
-Direct inversion with today's w and equal spacing drives V negative near
+Direct inversion with the original w and equal spacing drives V negative near
 the end. Instead choose w = t²(3−2t). With h = 1−t measured from the
 outer end, the table's left half becomes
 
@@ -311,7 +334,7 @@ To **retain the existing transfer** W, use
 
 | Four controls, N=256 | Polygon THD | Point THD | Centred area THD |
 | --- | ---: | ---: | ---: |
-| Current C++ | −35.65 | −35.65 | −35.66 |
+| Original C++ | −35.65 | −35.65 | −35.66 |
 | Aligned C++ | −36.25 | −36.25 | −36.26 |
 | Inverse with cubic transfer | −80.93 | −76.44 | −82.46 |
 
@@ -326,8 +349,8 @@ dBc. A single phase-locked frame can therefore hide segmentation error.
 
 The first compensated experiment defined only the soft endpoint. Replacing
 one entry in the old table would introduce a step. Instead, derive all
-intermediates from one spectral law. These initial results use the offline model. The default
-table still uses its original sharpness mapping.
+intermediates from one spectral law. These initial results use the offline
+model. The production implementation follows below.
 
 Let r run from 0 (sine) to 1 (sharp). Apply the same factor r^(n−1) to
 harmonic n of either ideal polygon. For the four equally spaced controls,
@@ -411,7 +434,7 @@ relax the shared phase assumption for a mesh-based solution.
 
 ### What integration buys
 
-For N=256 the current four-control polygon gives −85.23 dBc point error
+For N=256 the original four-control polygon gives −85.23 dBc point error
 and −87.06 dBc area error against its unfiltered coefficients. Relative
 to the sinc-filtered target the area error is −91.28 dBc. For the sharp
 fixture at N=64 those numbers are −24.70, −34.60 and −30.27. This
@@ -422,7 +445,7 @@ by the transfer. Keep sampler choice independent of the shape correction.
 
 ### A descending saw with a controllable sine endpoint
 
-The two-control ramp still has H2 at −13.87 dBc in the current soft bake.
+The two-control ramp still has H2 at −13.87 dBc in the original soft bake.
 Adding a midpoint increases H2 to −11.68. The four-control inverse assumes
 a straight zero-crossing triplet and quarter-cycle spacing, which neither
 ramp supplies. For a dedicated oscillator shape, a different construction
@@ -454,13 +477,11 @@ can still affect the rendered spectrum.
 ## Shared C++ listening experiment
 
 The shared [harmonic table](../../lib/src/Curve/HarmonicCurveTable.cpp)
-is opt-in. Existing presets and application defaults retain their curves.
-Acquire `&HarmonicCurveTable::get()` during setup, outside audio rendering.
-Pass it to `VoiceRasterizer::setHarmonicCurves` for fixed and chained
-playback or set `RasterizationRequest::harmonicCurves` for point lists.
-Pass nullptr to restore the original family. The experiment has no preset
-field or app switch. Only the isolated oscillator was auditioned in the
-demo. No full synth, host or polyphony comparison was made.
+is precomputed during curve setup. For isolated comparisons, use
+`RasterizationRequest::harmonicCurves` on point lists or
+`VoiceRasterizer::setHarmonicCurves` on voices. Pass the address of
+`HarmonicCurveTable::get()` for Harmonic or nullptr for the original family.
+Only isolated oscillators were auditioned in the demo.
 
 The immutable table holds the three existing resolutions and their shared
 smoothstep transfer. Setup integrates the analytic slope with Simpson's
