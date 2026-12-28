@@ -66,6 +66,37 @@ const FlatCurveModel& curveFor(const GraphDocument& document) {
 
 }
 
+TEST_CASE("Creating a Guide and attaching it is one atomic edit",
+        "[cycle-v2][guide-authoring]") {
+    GraphDocument document(guidedGraph());
+    GraphCommandDispatcher commands(document);
+    const auto baseline = document.toJson();
+    const auto revision = document.graph().getRevision();
+    const auto dirty = document.isDirty();
+    int publications {};
+    document.setListener([&](uint64_t, const GraphChangeSet&) { ++publications; });
+
+    CHECK_FALSE(commands.createAndAssignGuideCurve("missing", 0, "amp").succeeded());
+    CHECK_FALSE(commands.createAndAssignGuideCurve("mesh", 9999, "amp").succeeded());
+    CHECK_FALSE(commands.createAndAssignGuideCurve("mesh", 0, "unknown").succeeded());
+    CHECK(document.graph().getRevision() == revision);
+    CHECK(document.graph().getGuideCurves().size() == 1);
+    CHECK(document.toJson() == baseline);
+    CHECK(document.isDirty() == dirty);
+    CHECK(publications == 0);
+
+    const auto created = commands.createAndAssignGuideCurve("mesh", 0, "amp");
+    REQUIRE(created.succeeded());
+    REQUIRE(publications == 1);
+    const auto* assignment = document.graph().guideAssignmentForTarget(
+            "mesh", { 0, GuideCurveField::Amplitude });
+    REQUIRE(assignment != nullptr);
+    CHECK(assignment->guideId == created.nodeId);
+    CHECK(created.nodeId == "guide2");
+    REQUIRE(document.undo());
+    CHECK(document.toJson() == baseline);
+}
+
 TEST_CASE("Targeted Guide points publish one undoable edit without replacing resource state",
         "[cycle-v2][guide-authoring]") {
     GraphDocument document(guidedGraph());

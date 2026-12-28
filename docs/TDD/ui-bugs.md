@@ -101,13 +101,6 @@ initialization contract unresolved; no production change in live authoring.
 Evidence: `.context/live-authoring-cursor-repro.log`,
 `.context/live-authoring-full-tests.log`.
 
-## P2: Failed create-and-assign Guide command leaves a new resource
-
-Source review found that the combined Guide command creates its resource before
-validating the attachment. Failure can leave an unpublished resource. Separate
-create and assign socket operations avoid this path. Validate or roll back the
-combined domain operation before exposing it as an atomic command.
-
 ## P3: Native verification intermittently fails exact-PID foreground activation
 
 On 2026-10-20, the first vertex-slider native review stopped before dispatching

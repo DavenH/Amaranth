@@ -1,4 +1,4 @@
-#include <algorithm>
+#include <utility>
 
 #include "Nodes/Guide/GuideGraphEditor.h"
 #include "Nodes/Curve/Model/CurveNodeModels.h"
@@ -183,37 +183,40 @@ GraphEditResult GuideGraphEditor::clearGuideHeatmap(NodeGraph& graph, const Stri
     return result;
 }
 
-GraphEditResult GuideGraphEditor::assignGuideCurveToMeshComponent(
+static GraphEditResult attachGuide(
         NodeGraph& graph,
-        const String& guideId,
+        const String* existingGuideId,
         const String& meshNodeId,
         int vertexIndex,
-        const String& parameterField) const {
-    const GuideCurveResource* guide = graph.findGuideCurve(guideId);
+        const String& parameterField) {
     const Node* meshNode = graph.findNode(meshNodeId);
-    if (guide == nullptr || meshNode == nullptr) {
+    if (meshNode == nullptr
+            || (existingGuideId != nullptr && graph.findGuideCurve(*existingGuideId) == nullptr)) {
         return { GraphEditCode::MissingNode, {}, {} };
     }
-    if ((meshNode->kind != NodeKind::TrilinearMesh
-                    && meshNode->kind != NodeKind::Envelope)
-            || std::find(
-                    TrimeshGuideAttachmentTarget::fields().begin(),
-                    TrimeshGuideAttachmentTarget::fields().end(),
-                    parameterField) == TrimeshGuideAttachmentTarget::fields().end()) {
-        return { GraphEditCode::ValidationRejected, {}, {} };
-    }
-
     const auto targets = MeshGuideAttachmentTarget::cubeTargetsForSelection(
             *meshNode, vertexIndex, parameterField);
     if (targets.empty()) {
         return { GraphEditCode::ValidationRejected, {}, {} };
     }
+
+    String guideId;
+    if (existingGuideId != nullptr) {
+        guideId = *existingGuideId;
+    } else {
+        const auto created = GuideGraphEditor().createGuideCurve(graph);
+        if (!created.succeeded()) {
+            return created;
+        }
+        guideId = created.nodeId;
+    }
+
+    const GuideCurveTargetKind targetKind = meshNode->kind == NodeKind::Envelope
+            ? GuideCurveTargetKind::EnvelopeCubeComponent
+            : GuideCurveTargetKind::TrimeshCubeComponent;
     for (const auto& componentTarget : targets) {
         const GuideCurveAssignment* existing = graph.guideAssignmentForTarget(
                 meshNodeId, componentTarget);
-        const GuideCurveTargetKind targetKind = meshNode->kind == NodeKind::Envelope
-                ? GuideCurveTargetKind::EnvelopeCubeComponent
-                : GuideCurveTargetKind::TrimeshCubeComponent;
         if ((existing == nullptr || existing->guideId != guideId)
                 && !graph.assignGuideCurve({ guideId, meshNodeId, componentTarget, targetKind })) {
             return { GraphEditCode::ValidationRejected, {}, {} };
@@ -224,6 +227,15 @@ GraphEditResult GuideGraphEditor::assignGuideCurveToMeshComponent(
     result.changes.guidesChanged = true;
     result.changes.guidePresentationChanged = true;
     return result;
+}
+
+GraphEditResult GuideGraphEditor::assignGuideCurveToMeshComponent(
+        NodeGraph& graph,
+        const String& guideId,
+        const String& meshNodeId,
+        int vertexIndex,
+        const String& parameterField) const {
+    return attachGuide(graph, &guideId, meshNodeId, vertexIndex, parameterField);
 }
 
 GraphEditResult GuideGraphEditor::detachGuideCurveFromMeshComponent(
@@ -265,14 +277,7 @@ GraphEditResult GuideGraphEditor::createGuideCurveAndAssignToMeshComponent(
         const String& meshNodeId,
         int vertexIndex,
         const String& parameterField) const {
-    const auto created = createGuideCurve(graph);
-    if (!created.succeeded()) {
-        return created;
-    }
-    GraphEditResult result = assignGuideCurveToMeshComponent(
-            graph, created.nodeId, meshNodeId, vertexIndex, parameterField);
-    result.changes.guidePresentationChanged = result.succeeded();
-    return result;
+    return attachGuide(graph, nullptr, meshNodeId, vertexIndex, parameterField);
 }
 
 }
