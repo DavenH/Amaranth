@@ -993,7 +993,7 @@
             "kind": "gain",
             "definitionVersion": 1,
             "position": { "x": 127.23331, "y": 1081.54846 },
-            "parameters": { "gain": 0.529517 }
+            "parameters": { "gain": 0.36285 }
         },
         {
             "id": "globalInput",
