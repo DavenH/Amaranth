@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include <Curve/HarmonicCurveTable.h>
 #include <Curve/Mesh/Intercept.h>
 #include <Curve/Mesh/Mesh.h>
 #include <Curve/Rasterization/Policies/Core/InterceptPolicies.h>
@@ -31,6 +32,7 @@ VoiceRasterizer::VoiceRasterizer(float minimumLineLength) :
     ,   chainReduction()
     ,   initialAdvancement(minimumLineLength * 1.1f) {
     auto& request = compatibilityRequest();
+    request.harmonicCurves = &HarmonicCurveTable::get();
     request.overrideDimension = true;
     request.scalingMode = Rasterization::PointScalingMode::Bipolar;
     request.calcDepthDimensions = false;
@@ -179,7 +181,7 @@ bool VoiceRasterizer::bakeChainedWaveform(WaveformBakeWork* work) {
     }
 
     Rasterization::VoiceCurveResolutionPolicy().apply(chainResult.curves);
-    Rasterization::CurveWaveformPreparationPolicy().apply(chainResult.curves);
+    Rasterization::CurveWaveformPreparationPolicy().apply(chainResult.curves, getRequest().harmonicCurves);
 
     Rasterization::WaveformBakePolicy::Context context;
     context.lowResCurves = getRequest().lowResCurves;

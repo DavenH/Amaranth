@@ -110,10 +110,11 @@ namespace Rasterization {
 
     class CurveWaveformPreparationPolicy {
     public:
-        void apply(std::vector<Curve>& curves) const {
+        void apply(std::vector<Curve>& curves, const HarmonicCurveTable* harmonicCurves = nullptr) const {
             preserveComponentGuideContinuity(curves);
 
             for (auto& curve : curves) {
+                curve.harmonicCurves = harmonicCurves;
                 curve.recalculateCurve();
             }
         }

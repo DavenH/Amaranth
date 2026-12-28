@@ -117,6 +117,31 @@ TEST_CASE("CurveResolutionPolicy applies low-resolution shortcut", "[rasterizati
     }
 }
 
+TEST_CASE("Harmonic spans blend a stationary guide endpoint at the coarser resolution",
+        "[rasterization][waveform][harmonic]") {
+    std::vector<Curve> curves;
+    curves.emplace_back(Intercept(-1.f, 1.f), Intercept(0.f, 0.f), Intercept(1.f, 1.f));
+    curves.emplace_back(Intercept(0.f, 0.f), Intercept(1.f, 1.f), Intercept(2.f, 0.f));
+    curves.front().b.padAfter = true;
+    curves.back().setResIndex(2);
+    Rasterization::CurveWaveformPreparationPolicy().apply(curves, &HarmonicCurveTable::get());
+    Rasterization::WaveformBakePolicy::Context context;
+    Rasterization::WaveformBuffers waveform;
+    ScopedAlloc<float> memory;
+    REQUIRE(Rasterization::WaveformBakePolicy().build(curves, context, [&](int size) {
+        waveform.place(memory, size);
+        return Rasterization::WaveformBufferRefs(waveform);
+    }));
+    REQUIRE(waveform.waveX.size() == 8);
+    for (int i = 0; i < waveform.waveX.size(); ++i) {
+        const double h = double(i) / waveform.waveX.size();
+        const double weight = h * h * (3. - 2. * h);
+        const double height = std::sin(MathConstants<double>::halfPi * h) / MathConstants<double>::halfPi;
+        REQUIRE(std::abs(waveform.waveX[i] - h * weight) < 1.e-6);
+        REQUIRE(std::abs(waveform.waveY[i] - (h * weight + height - h)) < 1.e-6);
+    }
+}
+
 TEST_CASE("Waveform baking aligns both curve halves at the coarser resolution", "[rasterization][waveform]") {
     std::vector<Curve> curves;
     curves.reserve(2);

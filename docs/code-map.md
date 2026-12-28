@@ -72,6 +72,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
 - `lib/src/Audio/CycleHostControls.h`, `lib/src/Audio/HostParameters.h` — Shared JUCE controls, gestures and block delivery.
 - `lib/src/Audio/Filters/` — Filters, convolution and delay primitives; reuse in node processors.
+- `lib/src/Curve/HarmonicCurveTable.h` — Time-domain oscillator projection and sharpness-dependent knot spacing for both Cycle versions.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
 - `lib/src/Curve/Rasterization/Rasterizer/` — Authoritative rasterizer interfaces and implementations.
@@ -192,7 +193,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `scripts/capture_cycle_ui.sh`, `scripts/capture_cycle_v2_ui.sh`, `scripts/export_cycle_v2_spy_sequence.py` — Screenshot aliases; Spy PNG/audio/MP4 exports with preset consistency checks and saturation cursors.
 - `scripts/cycle_v2_architecture_audit.py` — Report CycleV2 file-size review triggers for touched production code.
 - `scripts/check_code_map.py` — Validate semantic-map paths, description lengths, and fixed size budgets.
-- `scripts/compare_cycle_audio.py` — Render declared-equivalent Cycle 1/2 presets and compare audio output.
+- `scripts/compare_cycle_audio.py`, `scripts/analyze_cycle_curves.py` — Compare Cycle 1/2 presets or study oscillator curves and sampling offline.
 - `scripts/fixtures/` — Stable automation scenarios; reuse a focused fixture before running broad smoke suites.
 
 ## Feature Routes

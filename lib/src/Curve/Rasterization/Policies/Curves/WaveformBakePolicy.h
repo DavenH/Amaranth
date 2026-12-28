@@ -6,6 +6,7 @@
 #include <App/AppConstants.h>
 #include <Array/VecOps.h>
 #include <Curve/GuideCurveTableDsp.h>
+#include <Curve/HarmonicCurveTable.h>
 
 #include "../../WaveformBuffers.h"
 #include "../../WaveformBakeWork.h"
@@ -223,10 +224,16 @@ namespace Rasterization {
             constexpr int halfResolution = Curve::resolution / 2;
             const int curveRes = thisCurve.curveRes;
             const int offset = halfResolution >> thisCurve.resIndex;
-            const float* transfer = TransferTable::values();
             float* waveX = context.waveform.waveX->get() + waveIdx;
             float* waveY = context.waveform.waveY->get() + waveIdx;
 
+            if (thisCurve.harmonicCurves != nullptr) {
+                thisCurve.harmonicCurves->bakeSpan(thisCurve, nextCurve, waveX, waveY);
+                waveIdx += curveRes;
+                return;
+            }
+
+            const float* transfer = TransferTable::values();
             const auto blend = [&](int count, int thisShift, int nextShift) {
                 const int step = Curve::resolution / count;
                 for (int i = 0; i < count; ++i) {

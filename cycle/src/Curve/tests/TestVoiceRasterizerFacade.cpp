@@ -1,7 +1,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <App/SingletonRepo.h>
+
 #include "../CycleState.h"
+#include "../Rasterization/Rasterizer/GraphicRasterizer.h"
 #include "../Rasterization/Rasterizer/VoiceMeshRasterizer.h"
 #include <Curve/Rasterization/Policies/Voice/VoicePolicies.h>
 #include <Curve/Curve.h>
@@ -213,5 +216,30 @@ TEST_CASE("VoiceMeshRasterizer builds chained voice slice intercepts", "[cycle][
     REQUIRE(intercepts[1].y == Approx(0.f));
     REQUIRE(intercepts[1].shp == Approx(0.35f));
 
+    mesh.destroy();
+}
+
+TEST_CASE("Time editor follows the oscillator's harmonic response", "[cycle][rasterization][voice][graphic]") {
+    CurveTableScope curveTable;
+    SingletonRepo repo;
+    repo.instantiate();
+    Mesh mesh("TimePreview");
+    addVoiceCube(mesh, 0.125f, 0.125f, 0.5f, 0.5f, 0.1f);
+    addVoiceCube(mesh, 0.375f, 0.375f, 1.f, 1.f, 0.5f);
+    addVoiceCube(mesh, 0.625f, 0.625f, 0.5f, 0.5f, 0.7f);
+    addVoiceCube(mesh, 0.875f, 0.875f, 0.f, 0.f, 0.9f);
+
+    VoiceMeshRasterizer voice(nullptr);
+    voice.prepare(Rasterization::VoiceRasterizerPreparation::forMesh(mesh), {});
+    voice.renderOrdinary(&mesh, 0.f);
+    GraphicRasterizer editor(&repo, nullptr, "TimePreview", LayerGroups::GroupTime, true, 0.f);
+    editor.setScalingMode(Rasterization::PointScalingMode::Bipolar);
+    editor.renderWaveformOnly(&mesh);
+    REQUIRE(voice.sampler().isSampleable());
+    REQUIRE(editor.sampler().isSampleable());
+    for (int i = 0; i < 128; ++i) {
+        const double phase = i / 128.;
+        REQUIRE(editor.sampler().sampleAt(phase) == Approx(voice.sampler().sampleAt(phase)).margin(1.e-6));
+    }
     mesh.destroy();
 }

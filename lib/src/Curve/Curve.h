@@ -13,17 +13,11 @@ using std::cout;
 using std::endl;
 using std::ostream;
 
-class TransformParameters {
-public:
-    float theta;
-    float scaleX;
-    float scaleY;
-    float shear;
-    float sinrot;
-    float cosrot;
-    int dpole, ypole;
+class HarmonicCurveTable;
+
+struct TransformParameters {
+    float scaleY {};
     Vertex2 d;
-    friend ostream& operator<<(ostream& stream, TransformParameters t);
 };
 
 #ifndef _USE_IPP_AFFINE_TRANSFORM
@@ -46,6 +40,7 @@ public:
     int resIndex;
     int curveRes;
     int waveIdx;
+    const HarmonicCurveTable* harmonicCurves {};
 
     Curve(const Intercept& one, Intercept two, Intercept thr);
     Curve(Vertex2& one, Vertex2& two, Vertex2& thr);

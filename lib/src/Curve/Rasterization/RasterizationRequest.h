@@ -8,6 +8,7 @@
 #include "../../Obj/MorphPosition.h"
 
 class Mesh;
+class HarmonicCurveTable;
 
 namespace Rasterization {
     struct PreparedMeshSlice;
@@ -38,6 +39,7 @@ namespace Rasterization {
         float xMinimum {};
         float xMaximum { 1.f };
         WaveformBakeWork* waveformWork {};
+        const HarmonicCurveTable* harmonicCurves {};
     };
 
     struct GeometryRenderCommand {
