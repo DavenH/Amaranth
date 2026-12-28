@@ -1,11 +1,4 @@
-# Cycle V2 UI Bug Notes
-
-## Resolved. Triple cable test required three active morph axes
-
-On 2026-12-28, `Matching triple routes coalesce into one canvas cable`
-failed at TestModulationSource.cpp:579. It asked a default zero-dimensional
-Trimesh to accept three modulation routes. Explicitly enabling all three
-axes restores the fixture and its existing connection and display assertions.
+# UI bug notes
 
 ## Cycle 1 keyboard automation needs a foreground window
 
@@ -59,51 +52,6 @@ the user's currently modified factory preset. GraphAudioExecutor and the selecte
 capture/extraction path are unchanged by the refresh fixes. Evidence:
 `.context/spy-refresh-broad-initial-tests.log` (initial broad run).
 
-## Fixed: Root-note Spy refreshes flashed twice and pinned views stayed stale
-
-On 2026-11-01, old/stengah, expanded and pinned probe2 Waveform, root note59→49:
-`.context/spy-refresh-before.json` reports two expanded captures and two source
-builds, with a zero-width displayed image during replacement. The key-scale edit
-queued a delayed refresh after the synchronous note preview; that first preview
-also used the old mapped configurations. The tray capture count stayed1.
-One combined configuration/note refresh now produces one opened capture and
-one pinned refresh. The waveform retains its completed image through replacement
-and invalidates geometry by source identity. Committed sync/async publication
-refreshes pinned views, including node edits and undo/redo. Expanded spectrum
-capture sizes its time grid from the shared harmonic range and retains it until
-FFT, eliminating the unrepresented upper bands. Regression:
-`scripts/test_cycle_v2_spy_refresh.py`, `.context/spy-refresh-accepted.json`.
-
-The new waveform component unit test initially omitted ScopedJuceInitialiser_GUI,
-leaving Desktop/Timer assertions at process shutdown. The harness now owns GUI
-initialization explicitly; the accepted focused run exits cleanly.
-
-## Fixed: Expanded waveform plot swallowed release-line input
-
-On 2026-11-01, `cycle-v2-agent-spy-popup-controls.json` selected Waveform on
-the default output Spy, restored the full view and pressed the release line
-inside the plot. The routed target was `CycleV2TrimeshPanel3D` and
-`probeDetailReleaseDragging` stayed false. The comparison host declined mesh
-pointer-down but still intercepted it, preventing the canvas release handler.
-The Spy popup now disables interception on the host plot and its ZoomPanel
-container while preserving interactive scrollbars. Wheel/pinch continue through
-the existing canvas forwarding; comparison cards retain their own click handlers.
-The fixture verifies that release-line down/up starts and ends the Spy gesture.
-
-## P2: Pinned comparison Spies remain stale after direct Guide edits
-
-Confirmed in a native Cycle V2 socket session on 2026-10-22: open the reed
-preset, select a wave reference, pin the output Spy and open the reed editor.
-Change `reedOnsetPhase` point 1 through `editGuideCurve`. Audio capture changes,
-but `comparison.captureCount` stays at 1 through the edit and its undo, even
-with Live refresh selected. The existing comparison callback was reached by
-Trimesh gestures, but not synchronous semantic edits or automation undo/redo.
-
-The fix reuses that callback after the canonical synchronous refresh and
-successful audio undo/redo. The workspace continues to suppress captures for a
-hidden shelf. `cycle-v2-agent-live-guide-authoring.json` covers commit/undo/redo;
-the raw trial and seeded audio proof are in `.context/sax-wave-comparison/`.
-
 ## P2: Collapsing a tone group hides the cable segment after its inline pan
 
 On 2026-10-21, native review of the saxophone graph on exact app PID 27415
@@ -153,143 +101,12 @@ initialization contract unresolved; no production change in live authoring.
 Evidence: `.context/live-authoring-cursor-repro.log`,
 `.context/live-authoring-full-tests.log`.
 
-## Resolved: Trimesh drag unit fixture dereferenced an empty factory mesh
-
-On 2026-10-22, the full suite and a narrow run crashed with SIGSEGV at
-TestNodeEditorHost.cpp in "Trimesh drag keeps movement local and publishes one
-commit snapshot". The test was unchanged from origin/master and assumed a
-populated GraphNodeFactory model; origin/master's TrimeshNodeModelCodec creates
-an empty mesh. The fixture now explicitly authors its populated mesh and checks
-it is nonempty before accessing its first vertex. Its local-update, one-copy,
-one-undo contracts remain intact. Before evidence:
-`.context/live-authoring-drag-repro.log`. The updated fixture passes all 25
-assertions in `.context/live-authoring-drag-fixed.log`; the separate cursor
-initialization failure still prevents a green aggregate gate.
-
-## Resolved: Pinned comparison Spies remain stale after direct Guide edits
-
-The prior live Guide audit confirmed that addressed Guide commits changed audio
-but left pinned comparison Spies stale, including through undo. Synchronous
-semantic refresh and successful audio undo/redo now invoke the existing
-comparison callback. Hidden shelves retain their no-capture behavior. Native
-Guide and comparison fixtures protect the refresh sequence.
-
 ## P2: Failed create-and-assign Guide command leaves a new resource
 
 Source review found that the combined Guide command creates its resource before
 validating the attachment. Failure can leave an unpublished resource. Separate
 create and assign socket operations avoid this path. Validate or roll back the
 combined domain operation before exposing it as an atomic command.
-
-## Resolved: Cube drags focus the Blue lock and draw its focus ring
-
-On 2026-10-21, native Trimesh cube dragging showed a cyan outline around the
-Blue lock. The cube mouse target did not accept focus, so JUCE climbed to the
-controls parent and chose its first focusable child, the Blue lock. The host
-regression reproduced `trimesh.link.blue` instead of `trimesh.morphSpace`.
-The existing cube target now accepts focus. Native before/after held-drag
-captures confirm that the lock ring disappears while both axes continue moving;
-genuine lock focus and keyboard/link behavior remain covered by focused tests.
-Evidence: `.context/cube-lock-{before,after}/cube-lock-during-drag.png`,
-`.context/cube-lock-{before-tests,tests,after-native}.log`. Native fixed run:
-`189238dc84d0`; five focused cases / 405 assertions pass.
-
-## P2: Envelope overlay hover can retain the curve's native crosshair
-
-On 2026-10-21, hovering Linear/Logarithmic over a Pitch or Scratch curve showed
-its edit crosshair. These purposes intentionally disable logarithmic scaling,
-but the tooltip did not explain that restriction. `showNativeCursorForPanel`
-queued a native cursor update based only on the underlying panel's screen bounds;
-overlay buttons lie inside those bounds. The callback now checks the actual
-hit component and resolves an overlay's cursor instead of forcing the panel cursor. Scale buttons use a hand when
-available and an arrow with an explanatory tooltip when disabled. The selected
-underline is removed and response-curve SVGs replace ambiguous tiny grid bars.
-
-## P2: Cube input fixes Yellow at zero and ignores visible faces
-
-On 2026-10-21, Envelope's entire 3D diagram used its reduced rectangular
-Red/Blue mapping, so dragging could not change Yellow. Trimesh's cube had no
-input mapping. Shared MorphSpaceLayout now owns face hit-testing and inverse
-projection. Editors latch one face and initial position on press, update only
-that face's two axes, and retain their existing transaction owners. Three
-focused cases / 416 assertions cover all faces, both editors, exact endpoints,
-no initial jump, unchanged third coordinate, one Undo, and zero live graph/mesh
-copies or model serialization. Native verification is recorded in the active
-mesh dimensionality TDD.
-
-## P2: Envelope marker actions target a hovered cube after leaving the curve
-
-On 2026-10-21, native selection of the attack point followed by moving to Loop
-left that point highlighted, but the marker action targeted the last hovered
-release cube. Validation then removed the invalid loop, making the click appear
-ineffective. The marker lookup used `currentVertex/currentCube` instead of the
-stable selection used by the inspector and model publication. Status: resolved
-by reusing `selectedEnvelopeCubeForModel()` for eligibility, state and toggles;
-the duplicate hover-based scan is deleted. Native regression sequence
-`envelope-markers` checks selection, pointer departure, both markers, publication
-and full model restoration by Undo. Evidence: `.context/marker-overlay-native.log`.
-
-## P2: Envelope surface rebuilds during dragging, uses centred colour data and omits zoom hosts
-
-On 2026-10-21, Envelope editing visibly stalled while its morph surface rebuilt
-48 cross-sections for every transient content revision in paint. Its shared E3
-rasterizer emits HalfBipolar values (authored value minus 0.5), but the preview
-passed these directly to a normalized scalar material. The curve editor mounted
-its inner input host instead of its existing ZoomPanel; the software surface had
-no zoom wrapper. Envelope also retained a keyboard morph hint after its axis
-became inactive. Status: resolved. Surface preparation now follows the existing
-editor transaction boundary; its columns use normalized amplitudes and mature
-panel/zoom hosts. Framing also refreshes scrollbar ranges without extra slicing.
-58 focused cases and native held curve/parameter/morph drags, exact one-rebuild
-commit, Undo, zoom/pan and keyboard-focus transitions pass. Evidence:
-`.context/envelope-surface-tests.log`, `envelope-surface-native.log`, native run
-3e82760a206f and the surface-interaction fixture run 66f767096447.
-
-## P2: Static spectral Trimesh loses harmonic partials
-
-On 2026-10-21, switching a spectral Trimesh to Static removes its partial bars.
-TrimeshGridRenderService returns zero columns for Static; TrimeshPanel2D's
-existing partial painter consequently cannot obtain a column from the data
-source. Prepare one equivalent zero-morph column without a drawable surface.
-Status: resolved by one grid-equivalent spectral column at morph zero, without
-making a drawable surface. Magnitude/phase parity, guide refresh and fixed/pitch
-sampling tests pass, as does the focused Static/3D/Undo fixture. Evidence:
-`.context/shared-mesh-layout-tests.log`,
-`shared-mesh-static-partials-ui-run.json` and `shared-mesh-static-partials.png`.
-
-## P2: Modulation Triple split profiles hide Constant and MIDI CC controls
-
-On 2026-10-20, UX review reproduced a missing Constant value control and MIDI
-controller-number control in the expanded Modulation Triple. Add `modTriple`,
-set `yellowSource=constant` and `envelopeYellowSource=midiCC`, then open its
-editor. Both source menus render, but their associated value controls are absent.
-The exported editor state confirms Constant 0.5 and controller 1 remain selected.
-
-`ModulationSourceRow::resized()` spends each 161 px profile row on the 30 px axis
-label and remaining 131 px source menu. The conditional control receives zero
-remaining width. Reflow source-specific controls below their selector using the
-shared compact property grammar and its usable-travel minimum; verify both
-profiles and all conditional source types. Status: resolved by composing
-NodePropertySliderRow below the source menu, with compact paired row heights.
-Focused tests exercise both profiles and source types, multi-update drags,
-keyboard editing and Undo; native Constant drag and CC numeric entry/Undo pass.
-Current proof: `.context/inspector-usability-tests.log` and
-`inspector-usability-native.log`. Original review artifacts:
-`.context/ux-review-modulation-conditional.png`,
-`.context/ux-review-modulation-controls.json`, and
-`.context/ux-modulation-review.log`.
-
-## Resolved: Vertex property values missed first native hover
-
-On 2026-10-20, the inspector feedback follow-up passed synthetic enter events
-but failed its first real macOS hover assertion. The OpenGL-attached peer can
-miss mouse-enter notifications, as previously observed for morph shortcut help.
-The shared PropertyHoverTracker reconciles pointer position using a 30 Hz JUCE
-Timer for visible editors in the foreground process. Trimesh and Envelope reuse
-it; drag events retain their original owners. A fresh native run confirms both
-editors display values before any property click. Artifacts:
-`.context/inspector-usability-native-hover-failure.log` and
-`.context/inspector-usability-native.log`. Status: resolved.
 
 ## P3: Native verification intermittently fails exact-PID foreground activation
 
@@ -330,59 +147,6 @@ evidence that the information-card change introduced the behavior. Status:
 open; compare expanded/collapsed routes and constrain the detour to relevant
 obstacles while preserving shared painting/hit-test geometry.
 
-## Resolved: Information-card text lost style and clipped its last line
-
-On 2026-10-20, the group-card app-render regression showed default black text
-because font/colour were applied to an empty JUCE AttributedString before text
-was appended. A long note also exposed a partial final line and malformed raw
-UTF-8 continuation glyphs in the card and existing console. The card now appends
-text with its 14-pixel font/palette colour, clips at complete TextLayout line
-bounds, and constructs the continuation through JUCE Unicode conversion; the
-console uses the same conversion. Glyph-style/eight-line geometry regressions
-pass in the 21-case annotation group (588 assertions). Final app-render proof is
-`.context/group-information-{normal,long,narrow}.png` in the group-cards worktree.
-Native delivery remains separately pending the locked Mac session; no native
-claim is inferred from these app renders.
-
-## Resolved: Shipped graph fixtures drifted from canonical serialization
-
-On 2026-10-20, the merged authoring-tools run stopped in "Every shipped graph
-is canonical JSON and compiles" at `african-horn.cyclegraph`: one canvas Y
-coordinate spelled `422.12049` canonicalized to `422.12048` after float decoding.
-The subsequent fixture audit found missing `unisonWidthLayoutVersion` markers
-in `alto-sax`, `baroque-flute`, and resources `default`, `fft-sawtooth`,
-`with-spies`; the three resources also omitted their existing default
-`phaseMode: absolute` fields. Four small `baroque-flute` phase literals needed
-canonical scientific notation without changing their numeric values.
-Minimal content-only repairs preserve every previously decoded graph/model
-value and file layout. The existing GraphMigrator loads and validates all seven
-fixtures and emits byte-identical output on the next pass. No test or synthesis
-behavior was changed. Evidence: `.context/canonical-content-check/repaired-results.json`
-in the exemplar worktree; original test log `.context/merged-next-wave-tests.log`
-in the group worktree. Current status: resolved.
-
-## Resolved: Envelope equality depended on allocation order
-
-On 2026-10-20, strict candidate-authoring compatibility tests independently
-loaded `electric-1.cyclegraph` / `volumeEnvelope1` twice and found unequal models
-with identical loop/sustain membership. `EnvelopeMesh::equals` compared unsorted
-logical-cube-index vectors produced by pointer-ordered sets, causing spurious
-same-revision model conflicts. The canonical equality owner now sorts the index
-vectors. A direct independent-decode/membership regression and all-factory model
-comparison pass (`.context/semantic-tests-final.log` in the PR4 worktree; 35 cases,
-9078 assertions). No UI overlay or persistence-reader change was used.
-
-## Resolved: Explanation editor test omitted GUI initialization
-
-On 2026-10-20, the combined authoring-tools test run passed its assertions but
-printed Component/Timer assertions and GUI singleton leaks. The new editor
-draft test constructed JUCE components without `ScopedJuceInitialiser_GUI`.
-The test now initializes and shuts down JUCE around its component lifetime.
-The seven explanation cases now pass with no JUCE assertions or leak warnings
-(`.context/explanation-gui-lifetime-tests.log`). This was a test-harness defect;
-native app editing passed independently. Repro log:
-`.context/integration-tests.log` in the parent workspace.
-
 ## P2: Preset sidebar overlaps expanded Spy detail
 
 On 2026-10-19, open Stengah at 1400 × 950 with the Presets sidebar visible,
@@ -393,24 +157,6 @@ recipe 21; no Spy layout code changed. App-side capture:
 `.context/icy-hot-raw-canvas.png`; passing fixture/report:
 `scripts/fixtures/cycle-v2-agent-raw-surface.json`, `.context/icy-hot-raw-report.json`.
 Status: open; detail/sidebar overlay visibility needs coordinated ownership.
-
-## Resolved: Morph shortcut help required clicks before hover
-
-On 2026-10-19, the morph shortcut card failed on a fresh native hover and began
-working only after mouse clicks. The helper used a zero-delay JUCE
-`TooltipWindow`, but that class still polls every 123 ms, suppresses display at
-the last mouse-down position, and retains post-dismissal state. Cycle V2 also
-had multiple tooltip windows listening over the same editor area, while its
-synthetic pointer fixture bypassed the real `MouseInputSource` entirely.
-
-The shortcut card now uses native component enter/exit events with a passive
-JUCE `BubbleComponent` plus a target-local 60 Hz reconciliation timer for the
-OpenGL-attached peer's missed entry event. The redundant Envelope-local tooltip
-window was removed, and `NodeCanvas` remains the single owner of conventional
-delayed tooltips. The broader findings and validation rules are recorded in
-`docs/TDD/cycle-v2-hover-interaction-audit.md`. Status: resolved; native
-pre-click hover and pointer-leave dismissal were verified from a fresh process.
-Artifact: `.context/native-morph-hover-final-crop.png`.
 
 ## P2: Empty Trimesh test fixture dereferences its first vertex
 
@@ -581,12 +327,6 @@ crashed with SIGSEGV at `TestNodeEditorHost.cpp:4171`, before the gesture.
 Neither test uses the new phase mode. Status: open; reproduce and diagnose
 their fixture setup separately.
 
-The 2026-10-07 focused `Hosted Trimesh point drag defers mesh replacement
-across publications` test also initially failed before its drag because a
-factory node with an empty default mesh produced zero intercepts
-(`TestTrimeshNodeDsp.cpp:2145`). Its fixture now seeds the intended default
-voice mesh; the hosted test and collision tests pass together (73 assertions).
-
 ## P3: Trimesh primary morph test has no selected vertex parameters
 
 During the 2026-10-06 master merge, the focused
@@ -612,14 +352,6 @@ yet been measured. Reproduce with canvas performance counters and compare
 per-move work across zoom levels before changing rendering or interaction code.
 Status: open.
 
-## Resolved: Relative agent script path asserted in JUCE File
-
-On 2026-10-01, a direct Cycle V2 automation launch passed a relative
-`--agent-script` path and logged `JUCE Assertion failure in juce_File.cpp:219`
-at `/private/tmp/cycle-v2-pattern-isolation-logs.txt`. JUCE requires an
-absolute path in that constructor. The run was repeated with an absolute
-script path at `/private/tmp/cycle-v2-pattern-isolation-logs-2.txt`; it passed
-24/24 commands without the assertion. No product failure remains.
 ## P3: File assertion during Unison automation startup
 
 On 2026-10-05, both recovered Unison gesture fixtures passed all 33 commands
@@ -639,42 +371,6 @@ sampling; its test now checks shared source data at their respective resolutions
 The control-region expectation remains open; log:
 `/tmp/cycle-v2-trimesh-tests.txt`.
 
-## Resolved P2: Mod Wheel release published duplicate graph/Spy updates
-
-Reported 2026-09-17. While moving the MIDI keyboard Mod Wheel, the Spy appears
-to refresh twice after release, suggesting two graph updates for one movement
-or gesture commit. A graph update also appears to cancel a running audition
-note. These are observations, not yet an established shared cause; the preview
-audio failing to follow the wheel on `filter-saw-2` is tracked separately in
-`docs/TDD/audio-bugs.md`.
-
-Current status: focused On Release path resolved 2026-09-17. The Honerism 3
-fixture reproduced two preview requests and a canceled held note before the
-repair, then one asynchronous request/publication with the held note preserved.
-The workspace now skips unchanged audio-plan copies and defers compatible plan
-adoption until the current note ends. Live-mode commit deduplication remains in
-`docs/TDD/cycle-v2-mod-wheel-refresh-audit.md` and the causal-policy cleanup.
-
-## Resolved: Linux Acidic preset load could corrupt UI and envelope state
-
-Loading the legacy `Acidic1.cyc` preset in the standalone Release app could
-crash while the preset browser or post-load UI was settling. AddressSanitizer
-found three independent lifetime errors on the load path: `GLPanelRenderer`
-stored a pointer to a temporary render context, `SynthesizerVoice` retained
-pointers into an envelope vector while that vector grew, and legacy document
-loading left the shared envelope rasterizers bound to meshes destroyed by
-`MeshLibrary` replacement.
-
-The renderer now owns its active context value, envelope voice contexts reserve
-their final capacity before pointers are retained, and `EnvelopeInter2D`
-rebinding runs after every document load. The focused fixture
-`scripts/fixtures/cycle-agent-acidic-preset-load.json` opens Acidic1, waits for
-idle, and verifies the loaded document.
-
-Status: resolved 2026-09-18. ASan direct load and fixture runs completed with no
-sanitizer report; Release validation is recorded with the implementation
-change.
-
 ## Open: Linux automation startup logs a JUCE absolute path assertion
 
 The Acidic ASan fixture completed successfully but also logged
@@ -689,10 +385,6 @@ and use the existing context-aware JUCE path construction.
 ## P1: Empty trimesh vertex problem
 
 Adding vertices to an empty trimesh node adds them at phase=0 regardless of where is clicked
-
-## P1: the preset page overlays the trilinear mesh 2d editor
-
-let's just hide it along with the rest of the elements that get hidden/dimmed on expand
 
 ## P2: Spy tiles remain muted compared with node previews
 
@@ -714,12 +406,6 @@ model path, while Spies paint runtime traversal grids, so matching the runtime
 role alone does not establish visual parity. A specific current graph and Spy
 label would help isolate the remaining case.
 
-## Resolved: The 'out' Spy cannot be expanded
-
-Checked 2026-10-07 on the default graph. Double-clicking
-`spy:default-output` opened `probeDetailId=default-output`; double-clicking
-the detail closed it. Status: no longer reproducible.
-
 ## P3: vertex selection rect doesn't have appropriate hover cursors on edges or center
 
 ## P2: Spy node preview content often doesn't agree with its expanded content
@@ -736,8 +422,6 @@ the detail closed it. Status: no longer reproducible.
 
 But the grid content cannot change moving this slider - only the 2d editor should be updated.
 
-##  P3: An 'empty' trimesh node starts with a default mesh.
-
 ## P3: Cycle 1 emits leaked-object assertions after preset-churn shutdown
 
 The 2026-09-20 scalar-surface preset-churn fixture completed all seven
@@ -747,21 +431,6 @@ assertions during application shutdown. No crash report was produced. Log:
 
 Current status: open; the shutdown assertions are separate from
 the repaired unison scratch-buffer overrun during preset rasterization.
-
-## P1: Opening a graph can discard unsaved edits without confirmation
-
-Context:
-
-- Moving a node now publishes the normal dirty-document presentation, exposing
-  the same unsaved state as other semantic graph edits.
-- Opening another preset while the current graph is dirty replaces the document
-  without a save/discard/cancel decision.
-- This branch intentionally fixes dirty-state publication only; the document-open
-  confirmation is separate window/document-lifecycle work.
-
-Current status: open; prompt to save, discard, or cancel before replacing a dirty
-graph, and clear the dirty state only after a successful save or confirmed
-discard.
 
 ## P2: Intermittent CoreMIDI endpoint assertion during automation startup
 
@@ -871,22 +540,6 @@ Current status: open; inspect rasterizer snapshot/intercept ownership while
 replacing a loaded mesh. This is separate from the repaired Visual DSP
 render-only primary-axis selection.
 
-## P3: Native authoring smoke inserts a global Delay into the voice graph
-
-Context:
-
-- The 2026-09-13 `authoring` native smoke creates a Delay from the FX palette
-  and inserts it between `waveMesh` and `fft` in the per-voice oscillator path.
-- The gesture succeeds, but graph validation correctly reports that the global
-  Delay is neither reachable from Global Input nor connected to Output, so the
-  fixture's `compileSucceeded` assertion fails.
-- This is independent of explicit Trimesh signal types and single Voice Context
-  inference; the focused Trimesh semantic fixture passes.
-
-Current status: resolved 2026-10-19. The native authoring smoke inserts Delay
-between Global Input and Waveshaper, a legal global signal path. The focused
-`authoring` sequence passes with graph compilation enabled.
-
 ## P3: Archived preset tests still target moved fixtures
 
 Context:
@@ -919,32 +572,6 @@ Current status: open fixture maintenance; explicitly author the mesh topology
 needed by the selection-preservation assertions rather than restoring implicit
 content to newly added Trimesh nodes.
 
-## P3: Opening an Envelope editor marks the document dirty
-
-The 2026-09-17 `cycle-v2-agent-envelope-link-toggle.json` run opens the saved
-`old/vox-1.cyclegraph` clean, but `documentDirty` is already true immediately
-after opening the expanded pitch Envelope, before any link click. The focused
-link fixture therefore checks session state and reopen behavior, not dirty
-state. Report: `/private/tmp/cycle-v2-envelope-link-session2`.
-
-Current status: open; distinguish selection/editor-state publication from a
-durable document edit. Envelope link toggles themselves remain session-only.
-
-Incidental 2026-10-24 hosted-test setup failure: the new Envelope selection
-fixture accessed null `Panel::grabTex` in `Interactor::resizeFinalBoxSelection`
-(`Interactor.cpp:949`) before graphics initialization; its initial pointer also
-fell above the fitted viewport. LLDB evidence is in
-`.context/envelope-interaction-regression/focused-tests-crash-lldb.log`. The
-actual-app selection fixture passes. Keep texture-dependent enclosed-selection
-checks in the actual/native app, and hosted pointer checks inside the viewport;
-this was not an observed production crash.
-
-The same follow-up's prepared-surface tests also caught `Mesh.cpp:186` assertions
-and empty scalar/rail data when plain `Mesh` tried to read an `EnvelopeMesh` XML
-container. The surface now preserves the source mesh type through the mature
-copy path. Numerical full-range and source-replacement tests retain coverage;
-see `cycle-v2-envelope-interaction-feedback.md`.
-
 ## P3: With-spies Trimesh morph fixture expects a value absent after load
 
 On 2026-09-18, `cycle-v2-agent-trimesh-morph-selection.json` failed its undo
@@ -956,17 +583,6 @@ source `with-spies.cyclegraph` contains `yellow: 0.317`. Diagnostic reports:
 
 Current status: open; inspect graph load or parameter normalization. The
 fixture's undo value should not be changed until that discrepancy is resolved.
-
-## P3: Reverb preview can remain changed after a second no-op gesture
-
-On 2026-09-18, a diagnostic native sequence dragged Reverb size, committed,
-undid, reopened the editor, then dragged damping. The second drag changed the
-local spectrogram, but the durable Reverb parameters stayed at their initial
-values and a subsequent undo left the changed preview visible. A separate
-fresh-graph damping drag/commit/undo fixture passes. Report:
-`/private/tmp/causal-reverb-kernel-size-damp.json`.
-
-Current status: open; inspect gesture lifecycle and editor rebind after undo.
 
 ## P3: Trimesh expanded control-region count test expects an old layout
 
@@ -1016,21 +632,6 @@ remained attached, and the expanded surface rendered. Log:
 
 Current status: open; unrelated to scalar-surface shader compilation or GL
 resource lifetime.
-
-## Resolved P1: Cycle 1 crashed displaying presets with more than ten unison voices
-
-On 2026-12-24, double-clicking SnappySaw in Cycle VST3 crashed Amaranth DAW.
-The 21:32:54 report and the isolated 21:35:50 reproduction both show
-`EXC_BAD_ACCESS` in the main-thread spectrogram refresh at
-`UnisonPhaseColumnRenderer.h:144` (Cycle build 4792). Five earlier Cycle
-reports on 2026-09-29 and 2026-09-30 had similar stacks, with unknown presets.
-
-SnappySaw has 12 individual voices. The renderer wrote each voice's phase
-and gain into arrays sized for the group slider's maximum of 10. Both views
-now use the actual voice count in the existing render allocation. All ten
-factory presets with 11–36 individual voices loaded in the release DAW and
-standalone Cycle. The editor-open check in `daw/tests/TestPluginHost.cpp`
-switches between SnappySaw, AngryLead and Plucked, then back to SnappySaw.
 
 ## DAW test harness quit timeout
 
@@ -1118,14 +719,6 @@ zero validation issues. Repro artifacts are
 `/private/tmp/cycle-v2-astral3-fixed-log.txt`. Current status: open; investigate
 MIDI device initialization separately from preset loading.
 
-## P3: Focused compact-node paint test needed JUCE GUI initialization (addressed)
-
-On 2026-10-12, running the isolated zero-octave paint test produced JUCE
-`Leaked objects detected` and `juce_Singleton.h:62` assertions at process exit
-after the assertion itself passed. The test now uses
-`ScopedJuceInitialiser_GUI`; rerunning the compact-editor test group passed
-without shutdown assertions. Current status: addressed.
-
 ## P3: Trimesh pointer-ownership test cannot resolve its centre vertex
 
 On 2026-10-18, the focused `CycleV2_tests` case "Trimesh controls own expanded
@@ -1146,16 +739,6 @@ frontmost OS capture then rendered both sample and Spy surfaces correctly
 (`.context/shelf-os.png`). The app-side screenshot was black in the background
 run. Current status: open as an automation timing/focus issue; no surface
 rendering change was made for the elective shelf correction.
-
-## P2: Envelope morph gestures did not publish after dimensionality was introduced (resolved)
-
-On 2026-10-20, native keyboard focus selected Red and the Left key changed the
-Envelope editor's Red value to 0, while the graph retained 0.5. The complete
-curve control publication omitted `dimensionCount`, so graph validation rejected
-it. Envelope publications now retain that setting; the editor transaction test
-checks the durable morph value, dimensionality, and Undo. Evidence:
-`.context/native-keyboard-diagnostic.log`. Current status: resolved in the
-mesh dimensionality refinement.
 
 ## P3: Extended native morph screenshot scenario has intermittent drag delivery
 
@@ -1197,22 +780,6 @@ marker attempt clicked its disabled control after Undo cleared the session
 selection; the corrected gesture explicitly reselects the original point and
 asserts marker availability before testing it. This is a precondition for the
 native check, not a change to marker or selection policy.
-
-Incidental 2026-10-21 focused-test failure: the Envelope preview initialization
-case expected four logical moving points for a newly created node. New nodes
-are Static, so selection contains one logical point and eight replicated physical
-corners. Updated that stale expectation; the 27-case suite passes. Native cube
-checks also initially read committed Trimesh parameters during a transient drag
-and used Envelope's mesh serialization path for Trimesh. The fixture now checks
-committed paired coordinates on release, with live child-target movement covered
-by the host test, and uses each model's established serialization accessor.
-
-The final cube/scale combined native run (59a695d3392a) completed all six cube
-gestures but initially retained the curve hover target on entry to a scale icon.
-The scale fixture now settles hover with native movement before its cursor
-assertion; the complete four-purpose replay passes (220204b8f788). Actions are
-not retried. Actual screenshots confirm hand cursors for available controls and
-arrow cursors plus the explanatory tooltip for Pitch/Scratch.
 
 The 2026-10-21 Volume-only scale review reproduced a false cursor-inspection
 failure: `inspectPointerCursor` reported the cached curve/NodeCanvas component
@@ -1279,24 +846,6 @@ Evidence: `.context/trimesh-keyboard-diamonds-red.png` versus
 use native capture for Trimesh visual verification. No app assertion or crash.
 
 
-## Envelope direct GL surface covered by editor background (fixed)
-
-2026-10-27: removing Envelope 3D snapshot readbacks initially left the editor's
-opaque background over the direct GL surface. The user reported invisibility;
-an isolated native capture confirmed valid sampled data/texture counters with
-no visible surface. The editor now excludes both GL panel regions from its
-background. An actual editor paint test protects the transparent 3D region;
-normal/compact native captures after zoom/context reload verify visibility.
-Evidence: `.context/playback-render-envelope-native.png`,
-`.context/playback-render-envelope-compact-reload-native.png` and
-`cycle-v2-playback-overlay-render-cost.md`.
-
-The same audit's broader `Spectral Trimesh panels share pitch-dependent
-LogRegions coordinates` test expects three columns for a dimension-zero node
-and gets one (338 values vs 1,014). This reproduces in the pre-existing baseline
-binary. Evidence: `.context/playback-render-existing-test-baseline.log`. The
-focused cache, Guide, viewport and playback checks pass.
-
 ## P3: Expanded Trimesh top pane crowds out its surface at 1000x700
 
 On 2026-10-23, `cycle-v2-agent-reference-surface-click.json` opened `timeLayer1`
@@ -1322,17 +871,6 @@ thumb dragging passes. Resolved 2026-10-27: pointer modifiers accept the boolean
 waveform fixture verifies amplitude wheel zoom through this encoding. Production
 zoom semantics remain unchanged.
 
-## P2: Reference rendering could overwrite pending scrollbar movement
-
-During the 2026-10-24 linked-navigation checks, repeated horizontal scrollbar
-movement intermittently kept its old position. The GL preparation hook refreshed
-the pitch rasterizer and scrollbar ranges before JUCE delivered the range change.
-Reference preparation now runs on loading/history restoration and interaction;
-the render hook consumes the already-prepared curve. The focused reference-views
-check covers two surface pans, two pitch thumb-drag updates and wheel zoom from
-either plot. Evidence: `.context/reference-views/result.json`. Status: resolved.
-
-
 ## Spy waveform verification: existing fixture failures reproduced
 
 2026-10-27: the broader `[probe],[waveform],[canvas][performance][cache]` run
@@ -1343,19 +881,6 @@ verification: existing UI fixture failures”: unchanged comparison morph captur
 (`TestNodeCanvasArchitecture.cpp:177`). Evidence:
 `.context/spy-waveform-focused-tests.log`. The new waveform and release/cache
 cases pass in `.context/spy-waveform-verified-tests.log`.
-
-
-## Output Spy view selection could retain the previous presentation
-
-2026-10-28: switching the default output Spy Spectrum → Cyclogram → Waveform
-could retain cyclogram pixels while the Waveform menu item was checked. The
-selected output view is presentation metadata, so these changes share a graph
-revision. Refresh deduplication omitted that view and skipped the new capture.
-Before-fix evidence: `.context/waveform-mode-reproduced-report.json` records
-`outputSpyView: waveform` with `waveformSamples: 0`. Resolved: the presentation
-request fingerprint includes the output view. The 85-command Spy waveform
-fixture verifies repeated changes and actual waveform presence/absence without
-a graph edit. Evidence: `.context/spy-waveform-contrast-ui-report.json`.
 
 
 ## Surface appearance verification: inactive native popup menus
@@ -1371,16 +896,6 @@ checks routed dismissal, saved state, screenshots and unchanged rendering work.
 Native menu focus verification remains session-dependent.
 
 
-## Spy waveform on Global Input falls through to cyclogram (resolved)
-
-2026-11-01: Baroque Flute's authored Spy taps Global Input. Repeated Time /
-Waveform / Spectrum switches retain zero raw waveform samples while Waveform is
-selected (`.context/waveform-authored-before.json`). Global Input exposes the
-mixed signal through prepared output views, which the waveform observer did not
-read. Capture now uses that buffer when newly produced outputs are absent; the
-continuous-capture test covers nonzero direct and global samples. The focused
-actual-app regression is `cycle-v2-agent-global-input-waveform.json`.
-
 ## Spy reuse verification: existing broader-test failures
 
 2026-11-02: the broader Spy/presentation selection reproduces the previously
@@ -1393,25 +908,6 @@ plot offset, predating the 32 px mode-selector header; that assertion now checks
 76 px. The focused 58-case waveform/presentation selection passes. The same
 three incidental empty-Guide `SignalBuffer.h:123` assertions recur in the broader
 selection; their existing investigation remains in `audio-bugs.md`.
-
-## Resolved: Hover checks encountered stale native component targets
-
-2026-11-02: native movement over the performance MOD wheel reported the correct
-screen coordinates but retained `NodeCanvas` as the component under the pointer.
-Console help was empty or retained the previous control. Console lookup now uses
-JUCE component hit-testing at the current screen position in the active window.
-The same run exposed a stale Trimesh control test fixture: it expected all morph
-rows while omitting `dimensionCount`; that fixture now explicitly selects 3D.
-Evidence: `.context/check_console_hover.py`, `.context/console-hover-tests.log`.
-
-## Resolved: Startup during an in-progress rebuild used inconsistent layouts
-
-2026-11-02: a first automation build launched after a header changed while that
-build was compiling. `MainWindow::updateDocumentPresentation` crashed copying
-`workspace->graphFile()` before socket readiness. Completing an incremental
-rebuild after the header edit resolved startup; the read-only fixture then passed
-all seven commands. Crash: `CycleV2-2026-11-02-121909.ips`; fixture evidence:
-`.context/topbar-current-report.json`.
 
 ## P3: Old canvas hover fixture addresses a removed node
 
@@ -1446,54 +942,6 @@ durations pass in `.context/bright-lead-7-release-1080p/verification.json`.
 The original dispatch failure remains intermittent and unexplained; no transport
 code was changed based on this single occurrence.
 
-
-## Resolved: editable export window could mix presets into a Spy movie
-
-2026-11-04: Mysterie-2's batch movie visually switched among presets while its
-source snapshots and media checks remained valid. A hidden-window rerender from
-identical snapshots matched the first nine frames, then differed for 381 of 390;
-WAV bytes matched exactly. This supports the user's report of interacting with
-the editable render instance, though the old export had no revision journal.
-
-Export now pins the monotonic document revision returned by openGraph and checks
-it on each renderSpyFrame before capture/write. A real preset-switch test rejects
-the changed document without writing a PNG (`.context/mysterie-guard-proof.json`).
-The clean copy `.context/mysterie-2-clean-1080p/sequence.mp4` ran with its owned
-PID hidden and revision 2 checked throughout. The original montage is preserved.
-
-## Resolved: MIDI playhead fixture assumed a short pattern library
-
-2026-11-07: after merging #202's 25 saved patterns, the playhead fixture could
-not resolve `workspace.sidebar.pattern.factory-basic-keys`: the row was below
-the visible list. The fixture now selects the existing Keys tag before choosing
-that pattern. Editor scrubbing and Space commands themselves passed in the
-initial run. Evidence: `.context/cycle-automation/cycle-v2/e02dcf995ed5/report.json`.
-
-The same merge changes clean exec to own a scoped app session. The waveform
-check's persistent-instance lookup returned no identity; it now looks up the
-coordinator record by the supplied exact PID and socket, retaining the existing
-native helper's identity validation. No application crash occurred.
-
-## Resolved: console partial repaints left a dark rectangular fringe
-
-2026-11-07: the user's crop in `.context/attachments/tLWZUI/` shows dark edges
-around the console text region. Status repaint invalidated an expanded two-pixel
-margin while filling only the inner rectangle. Both now use the same integer
-bounds. The native hover check passes and `.context/console-seam/footer.png`
-shows a continuous grey footer without the inset rectangle.
-
-
-## MIDI editor tempo-entry test focus (2026-11-07, resolved)
-
-The direct-entry unit fixture initially called `Label::showEditor()` without a
-visible peer, producing JUCE `Component.cpp:2694` focus assertions. Mounting the
-fixture on a temporary desktop peer before editing resolves them; 1,632 focused
-assertions and native tempo-entry/cancel verification pass without assertions.
-No production focus workaround was added.
-
-The Strata transport test reproduced the same assertion on 2026-12-27
-during an offscreen label capture. The final test mounts the workspace on a
-temporary peer and exercises Return and Escape without assertions.
 
 ## Open: pre-existing empty demo-model graph fixtures fail and one serializer test crashes
 
@@ -1557,13 +1005,7 @@ to be referenced. Content and PatternLibrary are unchanged by the MIDI editing
 fix. Evidence: `.context/midi-tests.log`. The focused editor/history/browser
 run passes 873 assertions in 36 cases.
 
-The initial pattern-sidebar app fixture also expected `guide1` hover on the
-current sitar-pad-2 graph (actual empty), and attempted a Basic Keys row now
-below the visible viewport. Evidence: `.context/midi-pattern-sidebar-report.json`
-from the first run. The pattern fixture now focuses on visible Basic Bass
-assignment; Guide interaction is outside this change.
-
-### Hosted Cycle visual analysis
+## Hosted Cycle visual analysis
 
 One debug run of the DAW host test logged VisualDsp.cpp:75 during
 post-preset updates for two Cycle VST3s. Spectrogram input postEnvCols had a
@@ -1587,7 +1029,7 @@ samples back from both mix WAVs and low.wav found no non-finite values.
 The 2026-12-24 device-rate regression run logged column 0, row 24 once
 in the debug host fixture. Both mix renders and the low note passed.
 
-### DAW timeline focus in an offscreen test
+## DAW timeline focus in an offscreen test
 
 Calling Workspace::mouseDown on an offscreen component asserted at
 juce_Component.cpp:2694. Guarded the focus request with isShowing().
@@ -1605,46 +1047,11 @@ sequential rerun passed. Seed 2466607226 reproduced the selection failure
 at line 181 during a standalone build. The isolated test and full suite
 both passed on rerun.
 
-### Synthetic macOS touch events
-
-A standalone test harness passed mock touches through NSWindow routing
-and raised an AppKit exception on missing native event fields. Consuming
-the simulated event in a second local monitor after the DAW observer
-verified direction, axis lock, lift and teardown. The release app ran cleanly.
-
-### Strata audio settings test harness
+## Strata audio settings test harness
 
 A background test waited through JUCE's 200 ms callout dismissal timer and
 then called Slider::setValue on a deleted control (SIGSEGV). Check the
 callout lifetime and exercise controls before background dismissal.
-
-### Strata shutdown waits for an active sample library scan
-
-Release 3e63a0e5, M3 Pro. Point the browser at 100,000 local WAV files,
-open it, wait 100 ms, hide it and destroy the workspace. Hiding took about
-0.03 ms. Destruction took 5,019 and 5,017 ms on two runs, compared with
-20 ms after scanning finished. SampleLibrary owns the pending index past
-worker pool destruction. The loop checks thread exit, while JUCE first
-requests job exit and waits up to five seconds before stopping threads.
-Cancel the pending index before pool teardown and check job cancellation
-during traversal. Sorting also needs a cancellation strategy.
-
-Resolved by cancelling the scan before pool teardown, checking every entry
-and sorting in bounded runs. Repeating the release probe took 12 ms.
-
-### Strata Backspace after a track change
-
-On 2026-12-27 the workspace navigation test failed at TestWorkspace.cpp:502
-with seed 4065952396. Pressing Up and then Backspace before the pending UI
-update deleted clip B even though the session had selected clip A. The
-shortcut used the clip still bound to the piano roll. It now uses the session
-selection. The fixture exercises both immediate and delayed Backspace.
-
-### Distortion toolbar
-
-Resolved while testing Distortion. Constructing the icon title with
-  an 8× narrow string triggered juce_String.cpp:327. The accessible title
-  now uses ASCII and the debug editor test runs cleanly.
 
 ## Strata • FL Studio AU native editor teardown
 
