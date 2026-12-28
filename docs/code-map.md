@@ -26,7 +26,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
-- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated plugin discovery and editor ownership.
+- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated scans, editor ownership and instrument/effect probes.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
@@ -39,12 +39,18 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition and insertion.
-- `daw/src/Playback/Nodes.cpp` — Clip event cache, stable track schedules and checkpointed MIDI chase.
-- `daw/src/Playback/`, `daw/tests/` — Live graph, WAV jobs, timing and editing tests, and standalone VST3 integration tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, MIDI chase, WAV export, timing and VST3 tests.
+
+## Stereo Effects
+
+- `effects/`, `effects/MaximizerEditor.cpp`, `scripts/check_effects.py` — VST3 inserts, direct curve editing, tempo sync and Strata audio checks.
+- `effects/TailMesh.cpp`, `effects/TailMeshEditor.cpp` — Cycle mesh editing and time-varying spectral gain on the impulse worker.
 
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h`, `lib/tests/Support/SocketClient.h` — Local JSON-lines server and test client for Cycle 2 and DAW.
+- `lib/src/UI/GrainWash.h` — Seeded grain and colour wash shared by the keyboard and effect plots.
+- `lib/src/UI/Properties/` — Shared Cycle 2 and VST3 property rows, precise sliders, value editing and segmented selectors.
 - `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Amaranth dialogs, buttons and Cycle 2 pan display.
 - `lib/src/Midi/` — Shared MIDI editor, vector keyboard, edit history, palette, playback order and controller interpolation.
 
@@ -52,10 +58,10 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.
 - `lib/src/Array/VecOps.h` — Platform-vectorized primitives; reuse for bulk math and normalization.
 - `lib/src/Algo/` — Shared algorithms, FFT helpers, resampling, and pitch analysis; reuse outside product UI.
-- `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h` — Bounded capture and time-aligned waveform and spectrum histories.
+- `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h`, `lib/src/UI/SignalPreview.h` — Live and offline waveform density and STFT views.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
-- `lib/src/Audio/CycleDsp/` — Cycle DSP kernels and state; reuse for Cycle 1/2 audio parity.
+- `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
 - `lib/src/Audio/Filters/` — Filters, convolution, oversampling, and delay primitives; reuse in node processors.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
@@ -136,7 +142,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
 - `cycle-v2/src/UI/MidiPatternEditorWindow.h`, `lib/src/Midi/PresetMidiEditorSelection.cpp` — Preset-owned pattern drafts, explicit copy saves and MIDI group resizing.
 - `lib/src/Midi/MidiPatternMiniMap.h` — Clip previews and incremental recording traces for the roll and arrangement.
-- `lib/src/Midi/ControlBend.h`, `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — Rational bends, CC interpolation and gestures, incremental lane and preview rendering.
+- `lib/src/Automation/CurveSegment.h`, `lib/src/Midi/ControlBend.h`, `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — Shared rational bend geometry, grip gestures, MIDI editing and incremental previews.
 - `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Compact MIDI authoring, aligned timelines, notes-only overview and scrollable CC lanes.
 - `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py`, `scripts/fixtures/cycle-v2-agent-midi-playhead.json`, `scripts/fixtures/cycle-v2-agent-midi-scroll-tail.json` — MIDI authoring/transport, keys, CC dials, cached waveform/cursors, playhead seeking and two-bar scroll padding.
 - `cycle-v2/tests/` — Graph, runtime, node, UI, serialization, operation-count, and automation contracts.

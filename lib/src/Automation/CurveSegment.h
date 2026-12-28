@@ -1,0 +1,79 @@
+#pragma once
+
+#include "Midi/ControlBend.h"
+
+namespace Amaranth::ControlCurve {
+
+inline void append(juce::Path& path, juce::Point<float> end, const ControlBend& shape) {
+    const auto start = path.getCurrentPosition();
+    const auto delta = end - start;
+    if (!shape.straight() && delta.x > 0.f && delta.y != 0.f) {
+        // Parametric drawing avoids an inverse per vertex. A subpixel-wide
+        // segment is already within one pixel of its chord.
+        const float span = juce::jmin(delta.x, std::abs(delta.y));
+        const int steps = span < 1.f ? 1 : juce::jlimit(8, 96, juce::roundToInt(span * 0.5f));
+        for (int i = 1; i < steps; ++i) {
+            const auto p = shape.at((double) i / steps);
+            path.lineTo(start.x + delta.x * (float) p.x, start.y + delta.y * (float) p.y);
+        }
+    }
+    path.lineTo(end);
+}
+
+constexpr float gripWidth = 32.f;
+
+inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end, const ControlBend& bend) {
+    const auto span = end - start;
+    const auto position = [&](ControlBend::Point p) {
+        return start + span * juce::Point<float>((float) p.x, (float) p.y);
+    };
+    const auto mark = position(bend.grip());
+    const bool nearStart = mark.getDistanceSquaredFrom(start) < 144.f;
+    if (!nearStart && mark.getDistanceSquaredFrom(end) >= 144.f) {
+        return mark;
+    }
+    // Stop on the 12 px endpoint circle. Clamping just x here made the
+    // grip jump along steep legs when it crossed the circle.
+    const auto endpoint = nearStart ? start : end;
+    double low = 0.;
+    double high = 1.;
+    for (int i = 0; i < 20; ++i) {
+        const double t = (low + high) * 0.5;
+        const bool inside = position(bend.at(t)).getDistanceSquaredFrom(endpoint) < 144.f;
+        if (inside == nearStart) {
+            low = t;
+        } else {
+            high = t;
+        }
+    }
+    return position(bend.at((low + high) * 0.5));
+}
+
+enum class Hit { None, Curve, Grip };
+
+inline Hit hitSegment(juce::Point<float> a, juce::Point<float> b, const ControlBend& bend, juce::Point<float> position) {
+    if (a.y == b.y || a.x >= b.x || position.x < a.x || position.x > b.x) {
+        return Hit::None;
+    }
+    if (b.x - a.x >= gripWidth && position.getDistanceFrom(grip(a, b, bend)) <= 10.f) {
+        return Hit::Grip;
+    }
+    juce::Path path;
+    path.startNewSubPath(a);
+    append(path, b, bend);
+    juce::Point<float> nearest;
+    path.getNearestPoint(position, nearest);
+    return nearest.getDistanceFrom(position) <= 5.f ? Hit::Curve : Hit::None;
+}
+
+inline ControlBend dragBend(const ControlBend& original, juce::Point<double> span,
+        juce::Point<float> delta, double sharpness) {
+    const auto moved = original.moved({ delta.x / span.x, delta.y / span.y });
+    return moved.sharpness == sharpness ? moved : moved.withSharpness(sharpness);
+}
+
+inline ControlBend scrollBend(const ControlBend& bend, float delta) {
+    return bend.withSharpness(bend.sharpness + 0.4 * delta);
+}
+
+}

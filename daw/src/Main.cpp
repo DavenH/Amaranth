@@ -1,3 +1,4 @@
+#include "Hosting/EffectProbe.h"
 #include "Automation/SessionTransport.h"
 #include "UI/Workspace.h"
 
@@ -62,7 +63,7 @@ public:
             cache = temporaryCatalog->getFile();
         }
         catalog = std::make_unique<Catalog>(cache);
-        if (args[0] == "--probe" && args.size() == 2) {
+        if ((args[0] == "--probe" && args.size() == 2) || (args[0] == "--probe-effect" && args.size() >= 2)) {
             probe(args[1]);
             return;
         }
@@ -141,7 +142,20 @@ private:
                             return;
                         }
                         instance = std::move(plugin);
-                        testInstrument();
+                        auto args = getCommandLineParameterArray();
+                        if (args[0] == "--probe-effect") {
+                            args.removeRange(0, 2);
+                            args.removeString("--temporary-catalog");
+                            auto error = probeEffect(*instance, args);
+                            if (error.isNotEmpty()) {
+                                finish(error);
+                                return;
+                            }
+                            editor = std::make_unique<EditorWindow>(*instance);
+                            Timer::callAfterDelay(1200, [this] { finish({}); });
+                        } else {
+                            testInstrument();
+                        }
                     });
         });
     }

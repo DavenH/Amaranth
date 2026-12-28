@@ -2,11 +2,11 @@
 
 #include "Nodes/Curve/Editor/CurveExpandedEditorComponent.h"
 
+#include "UI/Editors/PropertyControls.h"
+
 #include <memory>
 
 namespace CycleV2 {
-
-class PrecisionSlider;
 
 class EnvelopeEditorComponent final : public CurveExpandedEditorComponent,
                                       public TooltipClient {

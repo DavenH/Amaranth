@@ -155,3 +155,15 @@ TEST_CASE("CycleDelay preserves stereo spin panning", "[CycleDelay]") {
     REQUIRE(right[4] == Catch::Approx(0.5f).margin(0.0001f));
     REQUIRE(left != right);
 }
+
+TEST_CASE("CycleDelay retains pending taps during live level changes", "[CycleDelay]") {
+    CycleDelay delay;
+    delay.configure(testConfiguration());
+    float input[] { 1.f, 0.f };
+    delay.process({ input, 2 });
+    delay.updateTaps(0.2, 0.5f, 0.f, 0.3f);
+    float next[5] {};
+    delay.process({ next, 5 });
+    REQUIRE(next[1] == Catch::Approx(0.3f));
+    REQUIRE(next[4] == Catch::Approx(0.15f));
+}

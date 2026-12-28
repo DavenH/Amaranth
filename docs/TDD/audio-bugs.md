@@ -1521,3 +1521,14 @@ The supplied terminal trace finished loading BrightLead6c and continued
 logging modulation. It contained no assertion. Live changes to BrightLead6c
 and BrightLead7 kept the transport and master signal active in both sections
 of the revised project. The reported full dropout remains unconfirmed.
+
+## Strata effect chain verification on macOS
+
+- The existing Cycle visual NaN assertion also occurred in a debug Strata run
+  of `python3 scripts/check_effects.py --chain`. VisualDsp.cpp:75 reported
+  `calcSpectrogram input postEnvCols`, column 33, row 178, key 60. Both WAV
+  renders had zero non-finite samples.
+- Resolved during EQ extraction. Second-order Butterworth shelves passed
+  negative radii to std::polar on Apple libc++, causing Layout.h:102 and
+  Biquad.cpp:169 assertions and non-finite output in the flat EQ probe.
+  Negate the complex result instead. Covered by the flat impulse test.
