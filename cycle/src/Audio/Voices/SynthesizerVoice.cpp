@@ -602,6 +602,7 @@ void SynthesizerVoice::prepareUnisonVoiceCount(int voiceCount) {
 
 void SynthesizerVoice::prepareVoiceRasterizer() {
     filterVoice.prepareVoiceRasterizer();
+    filterVoice.prepareSpectralLayers();
     unisonVoice.prepareVoiceRasterizer();
 }
 
