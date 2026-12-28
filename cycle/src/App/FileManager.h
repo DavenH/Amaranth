@@ -17,7 +17,7 @@ public:
 	void openDefaultPreset();
 	File findFactoryPresetFile(const String& presetName) const;
 	void openFactoryPreset(const String& presetName);
-	void openPreset(const File& file);
+	bool openPreset(const File& file);
 	void doPostPresetLoad();
 	void revertCurrentPreset();
 	bool canSaveOverCurrentPreset();

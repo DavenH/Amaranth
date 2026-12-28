@@ -2876,14 +2876,14 @@ bool CycleAutomation::openPreset(const var& command, String& message, var& data)
         return false;
     }
 
-    File file(path);
+    const File file = File(String(CYCLE_SOURCE_DIR)).getChildFile(path);
 
     if (!file.existsAsFile()) {
         message = "Preset file does not exist: " + path;
         return false;
     }
 
-    bool opened = getObj(Document).open(path);
+    const bool opened = getObj(FileManager).openPreset(file);
 
     auto json = PresetJson::object();
     json->setProperty("path", path);

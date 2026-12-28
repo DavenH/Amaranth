@@ -264,18 +264,9 @@ the changed flag within 500 ms without retrying input; it passes all lock and
 reduced-diagram gestures. Evidence: `.context/axis-lock-native-final.log`, run
 f1f8573cca9a. The amplitude-rail report above remains open.
 
-## P2: Cycle 1 Organ4 preset crashes during visual DSP update
+## P2: Repeated BaroqueFlute morph controls stall
 
-On 2026-10-07, a Cycle 1 `openPreset` automation run for
-`cycle/content/presets/Organ4.cyc` crashed with `EXC_BAD_ACCESS` in
-`EnvRasterizer::renderWaveformOnly` (`EnvRasterizer.cpp:212`). The stack runs
-through `UnisonPhaseColumnRenderer::render`,
-`VisualDsp::processFrequency`, and `VisualDsp::calcSpectrogram`.
-Artifacts: `/private/tmp/cycle1-grid-organ-log.txt` and its `.ips` file.
-Status: open. This occurred during a grid-timing investigation; no visual DSP
-behavior was changed.
-
-The same investigation's repeated BaroqueFlute morph-control fixture logged
+The 2026-10-07 repeated BaroqueFlute morph-control fixture logged
 `JUCE Assertion failure in EnvRasterizer.cpp:217` and
 `EnvelopePlaybackEngine.cpp:263`, then did not produce its report within 20 s.
 Artifact: `/private/tmp/cycle1-expanded-grid-edits-v2-log.txt.raw`. Status:
@@ -535,6 +526,10 @@ Context:
   stopped.
 - Repro artifacts are `/private/tmp/cycle-agent-cello-red-guide-logs.txt` and
   `/private/tmp/cycle-agent-cello-red-guide-logs.txt.raw`.
+
+Recheck 2026-12-28. Isolated Cello and three rounds of Organ4, Cello and
+BaroqueFlute passed after routing automation through FileManager. Cello
+also passed before that change. Keep the original failure unconfirmed.
 
 Current status: open; inspect rasterizer snapshot/intercept ownership while
 replacing a loaded mesh. This is separate from the repaired Visual DSP

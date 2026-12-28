@@ -20,3 +20,18 @@ In progress. Keep unresolved observations in the [audio](audio-bugs.md) and
 4. Replace empty test inputs where the assertion requires authored audio or
    vertices. Preserve empty defaults and existing signal assertions. Run the
    focused regressions and record any outstanding broad-suite failures.
+
+## Cycle 1 file replacement
+
+Two clean runs crashed on Organ4 in the deferred Unison phase rendering
+pass when the pitch rasterizer read a freed mesh. The automation command
+called Document directly. FileManager already suspends audio, rebinds
+rasterizers and completes the post-load update. Route the existing command
+through that owner and propagate its result. CycleAutomation remains the
+command adapter with no added lifecycle policy or growth. Relative fixture
+paths use the Cycle source root. Absolute paths still work.
+
+After rebuilding, isolated Organ4 and Cello, nine successive loads including
+BaroqueFlute and the committed Organ4 → Cello → Organ4 fixture completed
+without crashes or logged assertions. Cello's older assertion did not
+reproduce in isolation before the fix.

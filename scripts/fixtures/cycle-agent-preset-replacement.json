@@ -1,0 +1,14 @@
+{
+  "commands": [
+    { "command": "openPreset", "path": "content/presets/Organ4.cyc" },
+    { "command": "waitForIdle", "delayMs": 350 },
+    { "command": "assertState", "path": "document", "equals": "Organ4" },
+    { "command": "openPreset", "path": "content/presets/Cello.cyc" },
+    { "command": "waitForIdle", "delayMs": 350 },
+    { "command": "assertState", "path": "document", "equals": "Cello" },
+    { "command": "openPreset", "path": "content/presets/Organ4.cyc" },
+    { "command": "waitForIdle", "delayMs": 350 },
+    { "command": "assertState", "path": "document", "equals": "Organ4" }
+  ],
+  "quit": true
+}
