@@ -421,10 +421,15 @@ separately from spectral coefficients.
 In a diagnostic Release render of bright-lead-6-b, the time frame before
 FFT peaked at 1.00, the reconstructed frame at 23.48 and the rendered IFFT
 node at 21.42. Changing only magnitudeLayer1 range from 0.8 to 0.5 on a
-copy reduced the node peak to 3.17. This changes spectral shape. Check
-the transfer and reconstruction against Cycle 1 before changing gains.
-Astral 2b uses a direct spectral source and peaks at 23.70 at the IFFT node
-on MIDI 60 despite the downstream Gain control being at its minimum.
+copy reduced the node peak to 3.17. This changes spectral shape. The
+[paired frame audit](cycle-v1-v2-audio-parity.md#factory-magnitude-transfer-and-reconstruction-audit)
+confirmed high reconstruction levels in both versions for this patch.
+
+For Astral 2b and related ports, preserve additive magnitude shaping when
+removing the first Add against silence. On MIDI 60, the Cycle 2 reconstructed
+frame peak fell from 26.73 to 1.92 in a temporary transfer test, close to
+Cycle 1's 1.88. Review saved Gain and later polarity edits per preset before
+shipping a migration. Piano 3 and Cerebrate still have large output residuals.
 
 ### Cycle 2 output preview and final peak can disagree
 
