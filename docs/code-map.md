@@ -197,6 +197,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 | Cycle 2 semantic edit | `GraphCommandDispatcher.h`, `scripts/create_cycle_v2_candidates.py` | `applyNodeEdits` authors atomic candidates; dispatcher owns validation, undo, and publication. |
 | Synthesis discovery | `Graph/SynthesisCapabilities.h` | Export metadata, physical conversions and canonical spectral authoring coordinates. |
 | Cycle 2 audio execution | `cycle-v2/src/Runtime/GraphAudioExecutor.h`, `cycle-v2/src/Runtime/RealtimeGraphRenderer.h`, `cycle-v2/src/Runtime/VoiceNoteState.h`, `cycle-v2/src/Runtime/OfflineGraphAudioRenderer.h`, `cycle-v2/src/Runtime/VoicePlayback.h` | Graph execution, timed voices, offline PCM and bounded sample-time voice observation. |
+| Cycle 1 DSP replay | `cycle/bench/` | Release voice replay, safety counters and paired PCM comparisons. |
 | DSP benchmarks | `scripts/cycle-bench`, `cycle-v2/bench/` | Release processor replay, safety probes, audio comparisons and JSON history. |
 | Performance suites | `scripts/render_cycle_v2_performance_suite.py` | Reuse captureAudio and coordinator; keep scheduling outside DSP. |
 | Cycle 2 node feature | matching `cycle-v2/src/Nodes/<Domain>/` | Keep model, DSP, editor, panel, and rendering responsibilities local. |

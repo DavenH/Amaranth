@@ -68,6 +68,7 @@ public:
     int& getDocumentSetting(int setting) { return documentSettingsMap[setting].value;   }
     [[nodiscard]] int getGlobalSettingValue(int setting) const { return globalSettingsMap.at(setting).value; }
     [[nodiscard]] int getDocumentSettingValue(int setting) const { return documentSettingsMap.at(setting).value; }
+    void useInMemorySettings() { inMemoryOnly = true; }
     void setPropertiesPath(const String& path) { this->propertiesPath = path; }
     void addDocumentSetting(int setting, const String& key, int defaultValue, bool resetWhenMissing = false);
 
@@ -86,6 +87,7 @@ protected:
 
     String propertiesPath;
 
+    bool inMemoryOnly {};
     File settingsFile, propertiesFile;
     std::map<int, Setting> globalSettingsMap, documentSettingsMap;
 

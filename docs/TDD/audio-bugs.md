@@ -1543,3 +1543,13 @@ of the revised project. The reported full dropout remains unconfirmed.
   negative radii to std::polar on Apple libc++, causing Layout.h:102 and
   Biquad.cpp:169 assertions and non-finite output in the flat EQ probe.
   Negate the complex result instead. Covered by the flat impulse test.
+
+### Cycle 1 offline Acoustic2 repeated stops
+
+On f46c1513 with the new Cycle1Bench workload, retaining all preset effects
+and the preset gain instead of the dry setup gave minima below -600 after 64
+hard chord resets (48 kHz, 256 frames, eight notes). Two seeded launches
+differed by up to 0.046. Dry voices at gain 0.1 were repeatable. Cause and
+live applicability unknown. A prototype harness also crashed when it treated
+the IR and waveshaper panels as GuilessEffect. The driver now uses their actual
+panel types.
