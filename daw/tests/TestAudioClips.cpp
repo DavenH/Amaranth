@@ -56,6 +56,22 @@ struct AudioFixture {
     }
 };
 
+TEST_CASE_METHOD(AudioFixture, "Track volume mutes audio across save, undo and reload", "[daw][clips][mix]") {
+    write();
+    add();
+    TemporaryFile file(".amr");
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "audio" }, { "controller", trackVolume },
+            { "startBeat", 0. }, { "lengthBeats", 2. },
+            { "cc", Array<var> { controlEvent({ trackVolume, 0, 0. }, 0.) } } }));
+    REQUIRE(play(0).getMagnitude(0, 64) == 0.f);
+    run(object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    run(object({ { "type", "undo" } }));
+    REQUIRE(play(0).getMagnitude(0, 64) > 0.f);
+    run(object({ { "type", "openProject" }, { "path", file.getFile().getFullPathName() } }));
+    REQUIRE(play(0).getMagnitude(0, 64) == 0.f);
+    REQUIRE(play(0).getSample(1, 0) == 0.f);
+}
+
 TEST_CASE_METHOD(AudioFixture, "Decoded audio is budgeted until the last playback reference goes away", "[daw][clips]") {
     write(1, 44100);
     auto budget = std::make_shared<AudioAsset::Budget>((44100 + 48000) * sizeof(float));

@@ -394,7 +394,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         changes.id = identity(cmd, "clipId");
         const bool automation = op == "createAutomationClip";
         const auto controller = cmd.getProperty("controller", 1);
-        if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, 128) || cmd.hasProperty("notes")))
+        if ((automation && (!controller.isInt() || !isPositiveAndBelow((int) controller, trackPan + 1) || cmd.hasProperty("notes")))
                 || (cmd.hasProperty("cc") && !cmd["cc"].isArray())) {
             return Result::fail("Invalid automation clip");
         }

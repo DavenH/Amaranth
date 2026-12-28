@@ -12,10 +12,15 @@ public:
         Tree clip;
         juce::Range<double> seconds;
         AutomationTake::Points points;
-        int held = 0;
+        double held = 0.;
     };
 
     void bind(Tree track, int controller);
+    struct Reading {
+        double value;
+        double nextStart;
+    };
+    Reading read(double seconds) const;
     int valueAt(double seconds) const;
     void appendEdits(juce::Array<juce::var>& commands, const AutomationTake& take) const;
     const std::vector<Region>& regions() const { return clips; }

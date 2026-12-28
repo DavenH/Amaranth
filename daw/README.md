@@ -285,8 +285,15 @@ the selected MIDI clip on its track, the controller lane collapses to give
 velocity and notes more room. Use the controller button to draw the first
 modulation point. Selecting an automation clip always shows its curve.
 
-Click the rising line beside M/S on a track to choose a MIDI
-controller. The new lane uses the selected clip’s range on that track, or
+Click the rising line beside M/S to choose **Track Volume** or **Track Pan**.
+Strata applies these after the inserts on audio and instrument tracks, including
+during export. Volume scales the fader from silence (0) to its full setting (127).
+Pan balances the stereo signal from left (0) through centre (64) to right (127).
+Both hold their last value between clips. On instrument tracks you can also
+send MIDI controllers such as CC 7 and CC 10 directly to the instrument.
+Those depend on the instrument's controller mappings.
+
+The new lane uses the selected clip’s range on that track, or
 starts at the playhead if no clip on that track is selected.
 You can also right-click a track or MIDI clip and choose **Automation clip → Modulation**
 or another MIDI controller. Each controller gets a compact lane beneath the
@@ -418,7 +425,7 @@ Linked clips returned by `inspectClip` have a common `patternId`. Send
 `makeClipUnique` with `clipId` to detach. No pattern assignment is needed.
 
 Use `createAutomationClip` with `trackId`, `startBeat`, `lengthBeats` and
-`controller` (0–127, default 1). Optional `cc` points each have a source
+`controller` (MIDI 0–127, default 1, Track Volume 128, Track Pan 129). Optional `cc` points each have a source
 `beat`, matching `controller` and `value`. An optional `bend` object sets the outgoing
 rational quadratic control point with `x`, `y` and `sharpness`, each from 0 to 1.
 For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.

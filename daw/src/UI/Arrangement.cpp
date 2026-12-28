@@ -132,7 +132,7 @@ static double appendLength(Tree track, int controller, double length) {
 }
 
 Workspace::Area Workspace::nextClipBounds(int index) const {
-    if ((bool) rows[index].track["audio"]) {
+    if ((bool) rows[index].track["audio"] && rows[index].controller < 0) {
         return {};
     }
     const auto start = rows[index].end;
@@ -302,9 +302,9 @@ void Workspace::mouseMove(const MouseEvent& event) {
             } else if (controls.plugin.contains(point) && slot.isValid()) {
                 target = controls.plugin;
                 hint = clippedName(slot["name"].toString(), pluginLabelFont(), target);
-            } else if (!(bool) track["audio"] && controls.automate.contains(point)) {
+            } else if (controls.automate.contains(point)) {
                 target = controls.automate;
-                hint = "Automate MIDI controller";
+                hint = (bool) track["audio"] ? "Automate track" : "Automate track or MIDI controller";
             } else if (controls.instrument.contains(point)) {
                 target = controls.instrument;
                 hint = (bool) track["audio"] ? String("Import audio") : slot.isValid() ? "Open " + slot["name"].toString() : String("Add instrument");
@@ -387,16 +387,11 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     paintTrackName(g, controls, track, instrument, palette);
     controls.selector.paint(g, palette, signalMode(track["id"].toString()), controlHover, tint);
     for (auto button : { controls.automate, controls.instrument }) {
-        if (button == controls.automate && (bool) track["audio"]) {
-            continue;
-        }
         g.setColour(button == controlHover ? tint.withAlpha(0.22f) : palette.raisedSurface);
         g.fillRoundedRectangle(button.toFloat(), 3.f);
     }
     g.setColour(controls.automate == controlHover ? palette.text : tint);
-    if (!(bool) track["audio"]) {
-        automationGlyph(g, controls.automate.toFloat().getCentre());
-    }
+    automationGlyph(g, controls.automate.toFloat().getCentre());
     const auto slot = controls.instrument;
     const bool missing = instrument.isValid() && !session.busy() && !session.audio().plugin(instrument["id"]);
     g.setColour(missing ? palette.destructive : slot == controlHover ? palette.text : tint);
@@ -671,7 +666,7 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
             trackMenu(track, e.getPosition());
         } else if (controller >= 0) {
             return;
-        } else if (!(bool) track["audio"] && controls.automate.contains(e.getPosition())) {
+        } else if (controls.automate.contains(e.getPosition())) {
             automate(track, controls.automate);
         } else if (controls.mute.contains(e.getPosition()) || controls.solo.contains(e.getPosition())) {
             const String key = controls.mute.contains(e.getPosition()) ? "mute" : "solo";
@@ -866,7 +861,7 @@ void Workspace::mouseDoubleClick(const MouseEvent& e) {
 }
 
 void Workspace::insertClip(Tree track, int controller, double start, double length) {
-    if ((bool) track["audio"]) {
+    if ((bool) track["audio"] && !isMixLane(controller)) {
         return;
     }
     length = appendLength(track, controller, length);

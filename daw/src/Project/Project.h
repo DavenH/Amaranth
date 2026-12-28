@@ -24,6 +24,11 @@ Tree newProject();
 Tree find(Tree parent, const juce::String& id);
 double endBeat(Tree project);
 int laneOf(Tree clip);
+// Track automation shares the editor's value range but never enters MIDI.
+inline constexpr int trackVolume = 128;
+inline constexpr int trackPan = 129;
+inline bool isMixLane(int lane) { return lane == trackVolume || lane == trackPan; }
+
 inline constexpr int effectSlotCount = 5;
 std::vector<Tree> effectSlots(Tree track);
 void reorderEffects(juce::Span<Tree> slots, int source, int target);
@@ -45,6 +50,7 @@ public:
     struct Track {
         Tree node;
         bool sequence = false;
+        bool mixAutomation = false;
         bool mix = false;
         bool samples = false;
         bool controllersOnly = true;

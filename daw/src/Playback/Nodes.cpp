@@ -43,15 +43,76 @@ void Level::set(Tree track, bool silenced) {
     }
 }
 
+static std::array<float, 2> stereoGain(float gain, float pan) {
+    return { gain * jmin(1.f, 1.f - pan), gain * jmin(1.f, 1.f + pan) };
+}
+
 void Level::setMix(float gainDb, float pan) {
     const float gain = muted ? 0.f : Decibels::decibelsToGain(gainDb);
-    scale[0] = gain * jmin(1.f, 1.f - pan);
-    scale[1] = gain * jmin(1.f, 1.f + pan);
+    const auto gains = stereoGain(gain, pan);
+    scale[0] = gains[0];
+    scale[1] = gains[1];
+}
+
+void Level::scheduleMix(Tree track, SpinLock& lock) {
+    Mix prepared;
+    prepared.volume.bind(track, trackVolume);
+    prepared.pan.bind(track, trackPan);
+    const SpinLock::ScopedLockType guard(lock);
+    std::swap(mix, prepared);
+}
+
+void Level::monitorMix(int controller, int value, int second, int otherValue) {
+    auto axis = [&](int lane) {
+        return controller == lane ? value : second == lane ? otherValue : -1;
+    };
+    touch.store({ axis(trackVolume), axis(trackPan) });
+}
+
+void Level::applyMix(AudioBuffer<float>& buffer, Touch live) const {
+    const float left = scale[0].load();
+    const float right = scale[1].load();
+    const int frames = buffer.getNumSamples();
+    if (live.volume < 0 && live.pan < 0 && mix.volume.regions().empty() && mix.pan.regions().empty()) {
+        buffer.applyGain(0, 0, frames, left);
+        buffer.applyGain(1, 0, frames, right);
+        return;
+    }
+
+    const double rate = getSampleRate();
+    struct Gains {
+        float left, right;
+        double next;
+    };
+    const auto gains = [&](int offset) {
+        const double time = (clock->sample + (clock->playing ? offset : 0)) / rate;
+        const auto volume = mix.volume.read(time);
+        const auto balance = mix.pan.read(time);
+        const float gain = (float) (live.volume >= 0 ? live.volume : volume.value) / 127.f;
+        const float pan = (float) (live.pan >= 0 ? live.pan : balance.value) - 64.f;
+        const double next = clock->playing ? jmin(volume.nextStart, balance.nextStart) * rate - clock->sample : frames + 1.;
+        const auto automation = stereoGain(gain, pan / (pan < 0.f ? 64.f : 63.f));
+        return Gains { left * automation[0], right * automation[1], next };
+    };
+    // Keep ramps short on bends and never interpolate into the next clip.
+    auto from = gains(0);
+    for (int offset = 0; offset < frames;) {
+        int count = jmin(16, frames - offset);
+        if (from.next <= offset + count) {
+            count = jmax(1, (int) std::ceil(from.next - offset) - 1);
+        }
+        const auto to = gains(offset + count);
+        const auto end = count == 1 ? from : to;
+        buffer.applyGainRamp(0, offset, count, from.left, end.left);
+        buffer.applyGainRamp(1, offset, count, from.right, end.right);
+        offset += count;
+        from = to;
+    }
 }
 
 void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
+    applyMix(buffer, touch.load());
     for (int ch = 0; ch < 2; ++ch) {
-        buffer.applyGain(ch, 0, buffer.getNumSamples(), scale[ch].load());
         peak[ch] = buffer.getMagnitude(ch, 0, buffer.getNumSamples());
     }
     if (spectrum && clock && clock->playing) {
@@ -139,7 +200,7 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
     ClipCache next;
     std::vector<Tree> clips;
     for (auto clip : track) {
-        if (clip.hasType("clip")) {
+        if (clip.hasType("clip") && !isMixLane(laneOf(clip))) {
             clips.push_back(clip);
         }
     }
@@ -246,8 +307,12 @@ void SequenceNode::monitor(int controller, int value, int second, int otherValue
     // Publish both axes together at the next block boundary.
     Pair nextTouch {};
     if (value >= 0) {
-        nextTouch[0] = { (short) controller, (short) value };
-        nextTouch[1] = { (short) second, (short) otherValue };
+        if (isPositiveAndBelow(controller, 128)) {
+            nextTouch[0] = { (short) controller, (short) value };
+        }
+        if (isPositiveAndBelow(second, 128)) {
+            nextTouch[nextTouch[0].cc < 0 ? 0 : 1] = { (short) second, (short) otherValue };
+        }
     }
     touch.store(nextTouch);
 }

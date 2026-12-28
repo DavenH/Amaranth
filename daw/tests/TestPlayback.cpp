@@ -634,6 +634,50 @@ TEST_CASE_METHOD(Fixture, "Monitoring removes insert compensation only from live
     REQUIRE(process(128).getMagnitude(0, 14) == 0.f);
 }
 
+TEST_CASE_METHOD(Fixture, "Track automation mixes a CC-blind instrument live and offline", "[daw][mix]") {
+    auto lane = track("a", { note(0, 4.) });
+    auto add = [&](int target, int first, int last) {
+        auto clip = automationClip(target, 1., 1.);
+        clip.setProperty("cc", Array<var> { controlEvent({ target, first, 0. }, 0.),
+                controlEvent({ target, last, 0. }, 1.) }, nullptr);
+        lane.appendChild(clip, nullptr);
+    };
+    add(trackVolume, 0, 127);
+    add(trackPan, 64, 127);
+    add(7, 32, 32);
+    bool sentVolumeCC = false;
+    for (auto& event : SequenceNode::prepare(lane, 120., 48000.)) {
+        if (event.message.isController()) {
+            REQUIRE(event.message.getControllerNumber() == 7);
+            sentVolumeCC = true;
+        }
+    }
+    REQUIRE(sentVolumeCC);
+    for (bool offline : { false, true }) {
+        load(48000, 128, offline);
+        REQUIRE(process(64).getSample(0, 0) == 1.f);
+        engine->seek(1. - 23. / 24000., true);
+        const auto entry = process(64);
+        REQUIRE(entry.getSample(1, 22) == 1.f);
+        REQUIRE(entry.getSample(1, 23) == 0.f);
+        engine->seek(1.5, true);
+        const auto middle = process(63);
+        REQUIRE(approximatelyEqual(middle.getSample(1, 0), 0.5f));
+        REQUIRE(approximatelyEqual(middle.getSample(0, 0), 0.25f));
+        REQUIRE(middle.getSample(1, 62) > middle.getSample(1, 0));
+        engine->seek(3., true);
+        const auto held = process(64);
+        REQUIRE(held.getSample(0, 0) == 0.f);
+        REQUIRE(held.getSample(1, 0) == 1.f);
+        engine->monitor("a", trackPan, 0, trackVolume, 64);
+        const auto touched = process(64);
+        REQUIRE(touched.getSample(0, 0) == 64.f / 127.f);
+        REQUIRE(touched.getSample(1, 0) == 0.f);
+        engine->monitor("a", trackPan, -1);
+        REQUIRE(process(64).getSample(1, 0) == 1.f);
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Insert order, bypass, pan, solo and mute affect the final mix", "[daw]") {
     auto a = track("a", { note(0, 1.) });
     append(a, "Add");

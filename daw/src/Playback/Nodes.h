@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Midi/PatternPlaybackSchedule.h"
-#include "Project/Project.h"
+#include "Project/AutomationLane.h"
 
 namespace Amaranth {
 class StftInput;
@@ -52,10 +52,24 @@ public:
     ChannelRevision revision;
     void set(Tree track, bool silenced);
     void setMix(float gainDb, float pan);
+    void scheduleMix(Tree track, juce::SpinLock& lock);
+    void monitorMix(int controller, int value, int second, int otherValue);
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     std::atomic<float> peak[2] {};
 
 private:
+    struct Mix {
+        AutomationLane volume, pan;
+    };
+    struct Touch {
+        int volume = -1;
+        int pan = -1;
+    };
+    static_assert(std::atomic<Touch>::is_always_lock_free);
+    void applyMix(juce::AudioBuffer<float>& buffer, Touch live) const;
+
+    Mix mix;
+    std::atomic<Touch> touch { Touch {} };
     const Timeline* clock;
     bool muted = false;
     std::atomic<float> scale[2] {};

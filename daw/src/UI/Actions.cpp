@@ -235,7 +235,7 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
 PopupMenu Workspace::automationMenu(Tree track, double start, double length) {
     return controllerMenu([this, track, start, length](int controller) {
         insertClip(track, controller, start, length);
-    });
+    }, -1, -1, track["audio"]);
 }
 
 static const std::map<int, String> commonControllers {
@@ -244,6 +244,9 @@ static const std::map<int, String> commonControllers {
 };
 
 String controllerLabel(int controller, bool compact) {
+    if (isMixLane(controller)) {
+        return controllerName(controller);
+    }
     const String number = "CC " + String(controller);
     const auto it = commonControllers.find(controller);
     if (it != commonControllers.end()) {
@@ -258,13 +261,20 @@ String controllerLabel(int controller, bool compact) {
     return number;
 }
 
-PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disabled) {
+PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disabled, bool mixOnly) {
     PopupMenu lanes;
     auto addLane = [&](PopupMenu& parent, int controller, const String& label) {
         parent.addItem(label, controller != disabled, controller == current, [choose, controller] {
             choose(controller);
         });
     };
+    for (int lane : { trackVolume, trackPan }) {
+        addLane(lanes, lane, controllerName(lane));
+    }
+    if (mixOnly) {
+        return lanes;
+    }
+    lanes.addSeparator();
     for (const auto& entry : commonControllers) {
         addLane(lanes, entry.first, controllerLabel(entry.first));
     }
@@ -330,8 +340,8 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
     } else {
         items.addItem("Steps", true, (bool) track["steps"], [this, track] { toggleSteps(track); });
         items.addItem("Instrument...", [this, track, at] { pluginMenu(track, false, at); });
-        items.addSubMenu("Automation clip", automationMenu(track, session.audibleBeat(), 16.));
     }
+    items.addSubMenu("Automation clip", automationMenu(track, session.audibleBeat(), 16.));
     items.addItem("Rename...", [this, track] {
         auto* dialog = prompt("Track name", {});
         dialog->addTextEditor("name", track["name"]);
@@ -392,6 +402,8 @@ void Workspace::clipMenu(Tree clip, Point<int> at) {
     }
     if (!isAudioClip(clip) && laneOf(clip) < 0) {
         items.addItem("Trim to last note", [this, clip] { trimToLastNote(clip); });
+    }
+    if (laneOf(clip) < 0) {
         items.addSubMenu("Automation clip", automationMenu(clip.getParent(), clip["startBeat"], clip["lengthBeats"]));
     }
     const double split = isAudioClip(clip) ? beatAt(at.x) : std::round(beatAt(at.x) * 4) / 4;

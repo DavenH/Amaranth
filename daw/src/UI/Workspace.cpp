@@ -399,6 +399,7 @@ void Workspace::bindRoll(Tree clip) {
             std::vector<int> { 1 }, seek, cursor, true);
     roll->setPalette(palette);
     roll->setOpaque(true);
+    roll->controlLabel = [](int lane) { return controllerLabel(lane, true); };
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, const Amaranth::ControlBend& bend) {

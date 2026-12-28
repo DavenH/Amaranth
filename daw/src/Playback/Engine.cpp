@@ -96,7 +96,7 @@ void Engine::stereo(Node from, Node to) {
 
 Engine::Node Engine::inserts(Tree track, Node from) {
     const bool liveTrack = !offline;
-    auto level = std::make_unique<Level>(liveTrack ? &clock : nullptr);
+    auto level = std::make_unique<Level>(&clock);
     if (liveTrack && track.hasType("track")) {
         level->revision.downstream = &levels.at("master")->revision.value;
     }
@@ -281,6 +281,9 @@ void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
 }
 
 void Engine::monitor(const String& track, int controller, int value, int second, int otherValue) {
+    if (auto it = levels.find(track); it != levels.end()) {
+        it->second->monitorMix(controller, value, second, otherValue);
+    }
     if (auto it = sources.find(track); it != sources.end()) {
         it->second->monitor(controller, value, second, otherValue);
     }
@@ -289,46 +292,56 @@ void Engine::monitor(const String& track, int controller, int value, int second,
 void Engine::refresh(Tree root, const ProjectChanges* changes) {
     const double tempo = root["tempo"];
     const bool solo = root.getChildWithProperty("solo", true).isValid();
-    auto update = [&](Tree track, bool reschedule, bool controllersOnly, bool samples = false) {
+    auto update = [&](const ProjectChanges::Track& change) {
+        const auto track = change.node;
         const String id = track["id"];
         if (levels.count(id)) {
-            levels.at(id)->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
+            auto* level = levels.at(id);
+            level->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
+            if (change.mixAutomation && track.hasType("track")) {
+                level->scheduleMix(track, lock);
+            }
         }
         for (auto slot : track) {
             if (slot.hasType("effect") && slots.count(slot["id"]) && slots.at(slot["id"])) {
                 slots.at(slot["id"])->setBypassed(slot["bypass"]);
             }
         }
-        if (samples && kits.count(id) && !kits.at(id)->updateSamples(track, rate, lock, errors)) {
+        if (change.samples && kits.count(id) && !kits.at(id)->updateSamples(track, rate, lock, errors)) {
             errors.addIfNotAlreadyThere(AudioAsset::memoryError);
         }
-        if (reschedule && audioSources.count(id)) {
+        if (change.sequence && audioSources.count(id)) {
             if (!audioSources.at(id)->schedule(track, tempo, rate, lock)) {
                 errors.addIfNotAlreadyThere(AudioAsset::memoryError);
             }
         }
-        if (reschedule && sources.count(id)) {
+        if (change.sequence && sources.count(id)) {
             auto& source = *sources.at(id);
             SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate, offline ? nullptr : &source.clips));
             const SpinLock::ScopedLockType guard(lock);
-            source.replace(prepared, controllersOnly);
+            source.replace(prepared, change.controllersOnly);
         }
     };
     if (!changes || changes->tempo) {
         for (auto track : root) {
-            update(track, true, false, true);
+            ProjectChanges::Track all { track };
+            all.sequence = true;
+            all.mixAutomation = true;
+            all.samples = true;
+            all.controllersOnly = false;
+            update(all);
         }
     } else {
         for (const auto& [id, track] : changes->tracks) {
-            update(track.node, track.sequence, track.controllersOnly, track.samples);
-            if ((track.sequence || track.mix || track.samples) && levels.count(id)) {
+            update(track);
+            if ((track.sequence || track.mix || track.samples || track.mixAutomation) && levels.count(id)) {
                 levels.at(id)->revision.advance();
             }
         }
         if (changes->solo) {
             for (auto track : root) {
                 if (!changes->tracks.count(track["id"])) {
-                    update(track, false, false);
+                    update({ track });
                 }
             }
         }
