@@ -1,4 +1,5 @@
 #include "Curve.h"
+#include "HarmonicCurveTable.h"
 
 #include <Array/VecOps.h>
 
@@ -33,6 +34,7 @@ Curve::Curve(const Curve& curve) :
     ,   resIndex        (curve.resIndex)
     ,   curveRes        (curve.curveRes)
     ,   waveIdx         (curve.waveIdx)
+    ,   harmonicCurves  (curve.harmonicCurves)
     ,   tableCurveIdx   (curve.tableCurveIdx)
     ,   tableCurvePos   (curve.tableCurvePos)
     ,   interpolate     (curve.interpolate) {
@@ -203,10 +205,17 @@ void Curve::recalculateCurve() {
     // Recovering the tangential component from squared lengths loses small offsets.
     const CurveletTransform transform { dx, b.x - tp.d.x, dy, b.y - tp.d.y };
     const int res = resolution >> resIndex;
-    const float alpha = interpolate ? 1.f - (tableCurvePos - tableCurveIdx) : 1.f;
-    const float* current = table[resIndex][tableCurveIdx];
-    const float* next = tableCurveIdx < numCurvelets - 1 && alpha < 1.f
-            ? table[resIndex][tableCurveIdx + 1] : nullptr;
+    const auto row = [this](int index) {
+        return harmonicCurves != nullptr ? harmonicCurves->row(resIndex, index) : table[resIndex][index];
+    };
+    const float position = harmonicCurves != nullptr
+            ? harmonicCurves->position(b.shp)
+            : tableCurvePos;
+    const int index = harmonicCurves != nullptr ? int(position) : tableCurveIdx;
+    const bool blend = interpolate || harmonicCurves != nullptr;
+    const float alpha = blend ? 1.f - (position - index) : 1.f;
+    const float* current = row(index);
+    const float* next = index < numCurvelets - 1 && alpha < 1.f ? row(index + 1) : nullptr;
 
     // Keep the origin loop-invariant so both coordinates vectorize in one pass.
     const float originX = a.x;

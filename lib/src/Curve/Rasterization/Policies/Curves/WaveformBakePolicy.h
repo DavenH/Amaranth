@@ -6,6 +6,7 @@
 #include <App/AppConstants.h>
 #include <Array/VecOps.h>
 #include <Curve/GuideCurveTableDsp.h>
+#include <Curve/HarmonicCurveTable.h>
 
 #include "../../WaveformBuffers.h"
 #include "../../WaveformBakeWork.h"
@@ -223,7 +224,8 @@ namespace Rasterization {
             constexpr int halfResolution = Curve::resolution / 2;
             const int curveRes = thisCurve.curveRes;
             const int offset = halfResolution >> thisCurve.resIndex;
-            const float* transfer = TransferTable::values();
+            const float* transfer = thisCurve.harmonicCurves != nullptr
+                    ? thisCurve.harmonicCurves->transfer() : TransferTable::values();
             float* waveX = context.waveform.waveX->get() + waveIdx;
             float* waveY = context.waveform.waveY->get() + waveIdx;
 

@@ -179,7 +179,7 @@ bool VoiceRasterizer::bakeChainedWaveform(WaveformBakeWork* work) {
     }
 
     Rasterization::VoiceCurveResolutionPolicy().apply(chainResult.curves);
-    Rasterization::CurveWaveformPreparationPolicy().apply(chainResult.curves);
+    Rasterization::CurveWaveformPreparationPolicy().apply(chainResult.curves, getRequest().harmonicCurves);
 
     Rasterization::WaveformBakePolicy::Context context;
     context.lowResCurves = getRequest().lowResCurves;

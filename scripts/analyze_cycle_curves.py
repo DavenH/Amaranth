@@ -147,6 +147,44 @@ def saw_harmonics(retention, gap, count):
     return GAIN * np.sinc(n * gap) * retention**(n-1) / ((1-gap)*n)
 
 
+def phase_corrected_ramp(r, count, gap=.008):
+    """Offline two-control experiment. Keep the blended heights and remap phase."""
+    points = [(gap/2, 1, r), (1-gap/2, -1, r)]
+    _, y = knots(points, count, correct=True)
+    v = np.clip(y.reshape(2, count) / y[0], -1, 1)
+    angle = np.pi * r / 2
+    ratio = v if r == 0 else np.sin(angle*v) / np.sin(angle)
+    beta = np.arcsin(np.clip(ratio, -1, 1))
+    beta[:, 0] = [np.pi/2, -np.pi/2]
+    centres = np.array([[.5], [1.]])
+    direction = np.array([[-1], [1]])
+    x = centres + (direction*beta - (1-2*gap)*angle*v) / (2*np.pi)
+    x = x.ravel()
+    assert np.all(np.diff(np.r_[x, x[0]+1]) > 0)
+    return x, y
+
+
+def sweep_metrics(frames):
+    """Soft to sharp. Exclude DC, the fundamental and Nyquist from the scan."""
+    bins = np.fft.rfft(frames, axis=1)
+    ratios = abs(bins[:, 2:-1] / bins[:, 1, None])
+    db = 20 * np.log10(np.maximum(ratios, 1e-15))
+    high = np.maximum.accumulate(db, axis=0)
+    dips = ((high > -80) & (db < high-1)).any(axis=0)
+    rises = ((db[:, 1:] > -80) & (db[:, 1:] > db[:, :-1]+1)).any(axis=0)
+    return 20 * np.log10(np.linalg.norm(ratios[0])), dips.sum(), rises.sum()
+
+
+def audit_ramp():
+    print("Ramp knots/span, read, soft THD, dipping harmonics, adjacent rises")
+    for count in [32, 64, 128]:
+        frames = np.array([sample(phase_corrected_ramp(r, count), 256)
+                           for r in np.linspace(0, 1, 509)])
+        for name, block in zip(["point", "area"], frames.transpose(1, 0, 2)):
+            thd, dips, rises = sweep_metrics(block)
+            print(f"{count:3} {name:5} {thd:7.2f} {dips:3} {rises:3}")
+
+
 def check_family():
     """Check the actual two-triplet blend against independent Fourier targets."""
     count = 256
@@ -172,6 +210,7 @@ def check_family():
 
 if __name__ == "__main__":
     check_family()
+    audit_ramp()
     print("Shape     THD     legacy   aligned  adaptive  aligned2x (dBc)")
     for name, points in CASES.items():
         compare(name, points)

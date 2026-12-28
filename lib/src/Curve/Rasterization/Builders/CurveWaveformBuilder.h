@@ -95,7 +95,8 @@ namespace Rasterization {
                 int endCurve,
                 GuideCurveProvider* guideCurveProvider = nullptr,
                 GuideCurveOffsetSeeds* offsetSeeds = nullptr) {
-            if ((request.prepareIntegrals && output.waveform.area.empty())
+            if ((!output.curves.empty() && output.curves.front().harmonicCurves != request.harmonicCurves)
+                    || (request.prepareIntegrals && output.waveform.area.empty())
                     || (output.waveform.slope.empty() && !WaveformBakePolicy::deferSlopes(
                             request.intervalSampleCount, output.waveform.waveX.size()))
                     || !output.waveform.isSampleable()) {
@@ -155,7 +156,7 @@ namespace Rasterization {
             context.paddingSize = paddingSize;
             CurveResolutionPolicy().apply(curves, context);
 
-            CurveWaveformPreparationPolicy().apply(curves);
+            CurveWaveformPreparationPolicy().apply(curves, request.harmonicCurves);
         }
 
         template<typename AllocateTarget>

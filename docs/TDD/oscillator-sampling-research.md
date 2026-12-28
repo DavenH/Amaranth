@@ -326,7 +326,7 @@ dBc. A single phase-locked frame can therefore hide segmentation error.
 
 The first compensated experiment defined only the soft endpoint. Replacing
 one entry in the old table would introduce a step. Instead, derive all
-intermediates from one spectral law. These are offline results. The shipped
+intermediates from one spectral law. These initial results use the offline model. The default
 table still uses its original sharpness mapping.
 
 Let r run from 0 (sine) to 1 (sharp). Apply the same factor r^(n−1) to
@@ -450,3 +450,91 @@ reset already has sinc nulls, including H125 at e=.008. That null comes
 from the reset geometry and is present throughout the sweep. The ideal
 law has no such null. Chord interpolation, aliasing and playback filters
 can still affect the rendered spectrum.
+
+## Shared C++ listening experiment
+
+The shared [harmonic table](../../lib/src/Curve/HarmonicCurveTable.cpp)
+is opt-in. Existing presets and application defaults retain their curves.
+Acquire `&HarmonicCurveTable::get()` during setup, outside audio rendering.
+Pass it to `VoiceRasterizer::setHarmonicCurves` for fixed and chained
+playback or set `RasterizationRequest::harmonicCurves` for point lists.
+Pass nullptr to restore the original family. The experiment has no preset
+field or app switch. Only the isolated oscillator was auditioned in the
+demo. No full synth, host or polyphony comparison was made.
+
+The immutable table holds the three existing resolutions and their shared
+smoothstep transfer. Setup integrates the analytic slope with Simpson's
+rule, concentrating samples near the corner. Playback uses the ordinary
+curve projection, blend, padding and samplers. Interpolating linearly
+between 128 equally spaced sharpness entries produced peak knot error
+0.001084 against the continuous four-point target. Clustering the same
+number of entries toward sharp with r = t(2−t) reduced this to 0.0000202.
+Intermediate rows always interpolate for this family.
+
+### Listening sweep
+
+Render the four-control case through PointListWaveformRasterizer in Release
+using the original protocol above, enabling adjacent-row interpolation for
+both tables. Use sharpness i/508 for i from 0 through 508 at every control,
+with point and area reads at 256 and 1,024 samples. For each harmonic from
+H2 up to but excluding Nyquist, track its highest level relative to H1 so
+far. Count the harmonic once if it drops over 1 dB below that high after
+reaching −80 dBc. This flags dips in a soft-to-sharp sweep. It doesn't
+measure perceptibility or guarantee monotonicity between frames.
+
+| 256 samples | Original | Harmonic |
+| --- | ---: | ---: |
+| Soft THD, point | −35.65 dBc | −76.44 dBc |
+| Soft THD, area | −35.66 dBc | −82.46 dBc |
+| Dipping harmonics, either read | H3, H5, H7, H9, H11, H13 | None |
+
+Both reads at 1,024 gave the same dip classification. With 256 point
+samples the original H3 dropped from −37.43 to −56.05 dBc at 2.36%
+sharpness before recovering. The harmonic version begins near numerical
+silence and increases steadily. At full sharpness both point reads reach
+−18.33 dBc THD, the expected strong odd harmonics of a triangle.
+
+The listening comparison uses 65 of the measured 256-point frames per
+setting, interpolating between frames for playback. The uneven shape uses
+the rounded fixture's phases and heights, with one common sharpness.
+Its sound changes too. A successful symmetric sine test does not imply
+timbre preservation on arbitrary meshes.
+
+### Moving phase for the two-point saw
+
+The harmonic table alone still gives −13.45 dBc at the soft end of the
+two-point ramp. In a separate offline prototype, keep the blended heights
+and move the horizontal coordinates. For a descending bipolar ramp centred
+at 0.5 with reset centred at 1, let v be the signed height divided by peak
+height, e the reset width, and r the common sharpness. The two branches use
+
+    a = πr/2
+    b = asin(sin(a v) / sin(a)), with b = asin(v) at r = 0
+    x_down = 0.5 + (−b − (1−2e) a v) / (2π)
+    x_up   = 1.0 + ( b − (1−2e) a v) / (2π).
+
+At zero both branches trace a sine. At one, b = πv/2, so the down and up
+spans are straight with widths 1−e and e. At zero reset width this inverts
+the phase of the exponentially weighted saw series with retention sin(a).
+The height comes from the mesh, so its raw fundamental changes through the
+sweep. The demo matches fundamentals for listening.
+
+Run `python3 scripts/analyze_cycle_curves.py` for the following independent
+double-precision experiment. Use e=.008, the same 509 sharpness settings,
+and 256 output samples. In addition to dips, count adjacent pairs where
+the upper harmonic exceeds the lower by over 1 dB and exceeds −80 dBc.
+
+| Knots per span | Read | Soft THD | Dipping harmonics | Adjacent rises |
+| ---: | --- | ---: | ---: | ---: |
+| 32 | Point | −68.33 | 85 | 43 |
+| 32 | Area | −69.39 | 29 | 14 |
+| 64 | Point | −80.45 | 13 | 0 |
+| 64 | Area | −84.08 | 0 | 0 |
+| 128 | Point | −93.86 | 0 | 0 |
+| 128 | Area | −109.51 | 0 | 0 |
+
+The demo uses the 128-knot point prototype. It requires four times the
+current span density. The lower-cost 64-knot area case also passed this
+scan. Neither result generalizes to arbitrary pitches or meshes. Keep this
+two-control phase law out of the general table until varying reset widths,
+independent sharpness, moving controls and realtime cost are understood.

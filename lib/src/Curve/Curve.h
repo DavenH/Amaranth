@@ -13,6 +13,8 @@ using std::cout;
 using std::endl;
 using std::ostream;
 
+class HarmonicCurveTable;
+
 struct TransformParameters {
     float scaleY {};
     Vertex2 d;
@@ -38,6 +40,7 @@ public:
     int resIndex;
     int curveRes;
     int waveIdx;
+    const HarmonicCurveTable* harmonicCurves {};
 
     Curve(const Intercept& one, Intercept two, Intercept thr);
     Curve(Vertex2& one, Vertex2& two, Vertex2& thr);

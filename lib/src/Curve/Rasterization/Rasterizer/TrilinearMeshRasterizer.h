@@ -217,6 +217,10 @@ namespace Rasterization {
             request.prepareIntegrals = prepare;
         }
 
+        void setHarmonicCurves(const HarmonicCurveTable* curves) {
+            request.harmonicCurves = curves;
+        }
+
         void setInterpolateCurves(bool interpolate) {
             request.interpolateCurves = interpolate;
         }
