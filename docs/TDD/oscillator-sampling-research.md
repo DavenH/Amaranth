@@ -207,3 +207,13 @@ increases. Evaluate filter quality separately from the cost of decimation.
   an independent continuous evaluator. Measure curvature-adaptive placement
   on smooth spans and explicit treatment of sharp intercepts.
 - Keep the effects' existing oversampler and IR controls unchanged.
+
+## Follow-up scope
+
+1. Check the projection shared by both Cycle versions against the affine
+   geometry, including nearly centred peaks. Remove unstable reconstruction
+   of the shear while retaining the midpoint and perpendicular distance for
+   panel tags and reshape gestures. Keep table selection and transfer unchanged.
+2. Isolate shape, knot placement and sampling for the four-control wave and
+   the two-control ramp. Prototype sine compensation offline. Changing the
+   sound of existing presets or non-oscillator curves needs a separate decision.

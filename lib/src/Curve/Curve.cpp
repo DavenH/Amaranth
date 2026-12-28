@@ -1,21 +1,10 @@
-#include <fstream>
 #include "Curve.h"
 
 #include <Array/VecOps.h>
 
 #include "../Util/NumberUtils.h"
 
-using std::fstream;
 float*** Curve::table = nullptr;
-
-ostream& operator<<(ostream& stream, TransformParameters t) {
-    stream.precision(3);
-    stream << "theta:\t" << t.theta * 180 / M_PI << "\n" << "scaleX:\t" << t.scaleX << "\n"
-            << "scaleY:\t" << t.scaleY << "\n" << "shear:\t" << t.shear << "\n" << "sinrot:\t"
-            << t.sinrot << "\n" << "cosrot:\t" << t.cosrot << "\n" << "dpole:\t" << t.dpole << "\n"
-            << "ypole:\t" << t.ypole << "\n" << "d:\t" << t.d.x << " " << t.d.y << "\n" << "\n";
-    return stream;
-}
 
 Curve::Curve(const Intercept& one, Intercept two, Intercept thr) :
         a(one)
@@ -200,57 +189,19 @@ void Curve::recalculateCurve() {
         return;
     }
 
-    float m, dx, dyca, distbi, distbd;
-    float diff;
+    const float dx = c.x - a.x;
+    const float dy = c.y - a.y;
+    tp.d.x = 0.5f * (a.x + c.x);
+    tp.d.y = 0.5f * (a.y + c.y);
 
-    Vertex2 icpt;
+    // Reshape gestures use the perpendicular distance to the chord.
+    const float cross = dx * (b.y - a.y) - dy * (b.x - a.x);
+    const float length = std::sqrt(dx * dx + dy * dy);
+    tp.scaleY = length > 0.f ? std::abs(cross) / length : 0.f;
 
-    dx   = (c.x - a.x);
-    dyca = (c.y - a.y);
-
-    Complex32 cvec = { dx, dyca };
-    // ippsPhase_32fc(&cvec, &tp.theta, 1);
-    tp.theta = std::atan2(dyca, dx);
-
-    float ntheta = -tp.theta;
-    tp.sinrot = std::sin(ntheta);
-    tp.cosrot = std::cos(ntheta);
-
-    // ippsSin_32f_A21(&ntheta, &tp.sinrot, 1);
-    // ippsCos_32f_A24(&ntheta, &tp.cosrot, 1);
-
-    float dist2 = dx * dx + dyca * dyca;
-    dist2 = std::sqrt(dist2);
-
-    // good luck understanding this
-    tp.scaleX   = dist2;
-    m           = dyca / dx;
-    icpt.x      = (m * m * a.x + b.y * m - a.y * m + b.x) / (1.f + m * m);      // not cheap, can improve?
-    icpt.y      = m * (icpt.x - a.x) + a.y;
-    tp.d.x      = 0.5f * (a.x + c.x);
-    tp.d.y      = 0.5f * (a.y + c.y);
-    tp.ypole    = a.y + m * (b.x - a.x) < b.y ? 1 : -1;
-    tp.dpole    = tp.d.x < icpt.x ? 1 : -1;
-    distbi      = (b.x - icpt.x) * (b.x - icpt.x) + (b.y - icpt.y) * (b.y - icpt.y);
-    distbd      = (b.x - tp.d.x) * (b.x - tp.d.x) + (b.y - tp.d.y) * (b.y - tp.d.y);
-    diff        = distbd - distbi;
-
-    if (diff < 0) {
-        diff = 0;
-    }
-
-    diff = std::sqrt(diff);
-    tp.shear = diff * tp.dpole * tp.ypole;
-
-    distbi = std::sqrt(distbi);
-    tp.scaleY = distbi;
-
-    const CurveletTransform transform {
-        tp.scaleX * tp.cosrot,
-        tp.ypole * (tp.cosrot * tp.shear + tp.sinrot * tp.scaleY),
-        tp.scaleX * tp.sinrot * -1,
-        tp.ypole * (-tp.sinrot * tp.shear + tp.cosrot * tp.scaleY)
-    };
+    // Table u follows the chord. Its v axis points from the midpoint to b.
+    // Recovering the tangential component from squared lengths loses small offsets.
+    const CurveletTransform transform { dx, b.x - tp.d.x, dy, b.y - tp.d.y };
     const int res = resolution >> resIndex;
     const float alpha = interpolate ? 1.f - (tableCurvePos - tableCurveIdx) : 1.f;
     const float* current = table[resIndex][tableCurveIdx];
