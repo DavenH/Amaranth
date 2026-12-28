@@ -1,174 +1,139 @@
 # Amaranth
 
-Amaranth is a JUCE/CMake monorepo for Amaranth Audio applications and their
-shared engine code. The root project builds four main areas:
+Design a synth patch in Cycle, arrange it in Strata, or tune a piano with Oscillo. These instruments, effects and apps share a C++ audio engine built with JUCE.
 
-- `lib/`: `AmaranthLib`, the shared application, DSP, mesh, UI, interaction,
-  audio, persistence, and utility code used by the apps.
-- `cycle/`: Cycle, the flagship synthesizer and plugin project.
-- `oscillo/`: Oscillo, a standalone piano tuner and pitch-analysis utility.
-- `installer/`: a general-use product installer that reads product manifests
-  such as `cycle/installer.json` and `oscillo/installer.json`.
+[Cycle 2](#cycle-2) · [Cycle](#cycle) · [Strata](#strata) · [Effects](#effects) · [Oscillo](#oscillo)
 
-![Cycle main UI](docs/media/images/cycle-master-ui.png)
+## Cycle 2
 
-## Projects
+Follow a sound through a graph of connected nodes. Open a waveform or spectrum to edit it, then probe the signal at different points to hear what each stage adds.
 
-### Cycle
+![Cycle 2 showing Buddha with the Nodes sidebar and four spectral layers](docs/media/tour/cycle-2.png)
 
-Cycle is Amaranth Audio's flagship synthesizer. It uses editable waveform,
-spectral, envelope, guide-curve, and effect meshes to model evolving timbre over
-time, pitch, and performance dimensions. It builds as a standalone app and, for
-plugin presets, as a plugin target.
+### Listen to Cycle 2
 
-Read more in [`cycle/README.md`](cycle/README.md).
+[Buddha](cycle-v2/content/presets/buddha.cyclegraph) holds two notes an octave apart for ten seconds. [Ping 2](cycle-v2/content/presets/ping-2.cyclegraph) plays the much busier *Arrival* sequence. [Icycle 3](cycle-v2/content/presets/icycle-3.cyclegraph) plays an eight-note pad pattern. Each clip uses the preset’s own MIDI pattern.
 
-### Oscillo
+Select a waveform to open or download the MP3.
 
-Oscillo is a standalone tuner and pitch-analysis tool for piano work. It listens
-to microphone input, tracks real-time pitch, and visualizes period, spectrum,
-phase, drift, and note history against a keyboard reference.
+| [Buddha · 0:15](docs/media/tour/buddha.mp3?raw=1) | [Ping 2 · 0:20](docs/media/tour/ping-2.mp3?raw=1) | [Icycle 3 · 0:12](docs/media/tour/icycle-3.mp3?raw=1) |
+| --- | --- | --- |
+| [![Listen to Buddha](docs/media/tour/buddha.svg)](docs/media/tour/buddha.mp3?raw=1) | [![Listen to Ping 2](docs/media/tour/ping-2.svg)](docs/media/tour/ping-2.mp3?raw=1) | [![Listen to Icycle 3](docs/media/tour/icycle-3.svg)](docs/media/tour/icycle-3.mp3?raw=1) |
 
-![Oscillo main UI](oscillo/media/screenshot.jpg)
+<details>
+<summary>9 more presets · leads, voices and plucked sounds</summary>
 
-Read more in [`oscillo/README.md`](oscillo/README.md).
+| [Bright Lead 7 · 0:15](docs/media/tour/bright-lead-7.mp3?raw=1) | [Vibra 2 · 0:16](docs/media/tour/vibra-2.mp3?raw=1) | [PWM Lead · 0:29](docs/media/tour/pwm-lead.mp3?raw=1) |
+| --- | --- | --- |
+| [![Listen to Bright Lead 7](docs/media/tour/bright-lead-7.svg)](docs/media/tour/bright-lead-7.mp3?raw=1) | [![Listen to Vibra 2](docs/media/tour/vibra-2.svg)](docs/media/tour/vibra-2.mp3?raw=1) | [![Listen to PWM Lead](docs/media/tour/pwm-lead.svg)](docs/media/tour/pwm-lead.mp3?raw=1) |
 
-### AmaranthLib
+| [Synsax 2 · 0:10](docs/media/tour/synsax-2.mp3?raw=1) | [Talker · 0:06](docs/media/tour/talker.mp3?raw=1) | [Bella · 0:19](docs/media/tour/bella.mp3?raw=1) |
+| --- | --- | --- |
+| [![Listen to Synsax 2](docs/media/tour/synsax-2.svg)](docs/media/tour/synsax-2.mp3?raw=1) | [![Listen to Talker](docs/media/tour/talker.svg)](docs/media/tour/talker.mp3?raw=1) | [![Listen to Bella](docs/media/tour/bella.svg)](docs/media/tour/bella.mp3?raw=1) |
 
-`AmaranthLib` is not a separate product. It is the common codebase for Amaranth
-apps: mesh geometry and rasterization, curve editing, vectorized buffers, FFT
-and convolution helpers, pitch tracking, UI panels/widgets, app settings,
-document persistence, undo/interaction infrastructure, and shared audio
-plumbing.
+| [Stengah 2 · 0:14](docs/media/tour/stengah-2.mp3?raw=1) | [Honerism 2 · 0:18](docs/media/tour/honerism-2.mp3?raw=1) | [Tjantie · 0:15](docs/media/tour/tjantie.mp3?raw=1) |
+| --- | --- | --- |
+| [![Listen to Stengah 2](docs/media/tour/stengah-2.svg)](docs/media/tour/stengah-2.mp3?raw=1) | [![Listen to Honerism 2](docs/media/tour/honerism-2.svg)](docs/media/tour/honerism-2.mp3?raw=1) | [![Listen to Tjantie](docs/media/tour/tjantie.svg)](docs/media/tour/tjantie.mp3?raw=1) |
 
-### Installer
+</details>
 
-The installer app is intentionally product-neutral. It owns the shared installer
-UI, EULA flow, manifest schema, saved field handling, and artifact-copy logic;
-each product owns its own manifest and package inputs.
+[Cycle 2 guide](cycle-v2/README.md) · [Factory patches](cycle-v2/content/presets) · [MIDI library](cycle-v2/content/midi)
 
-Read more in [`installer/README.md`](installer/README.md).
+## Cycle
 
-## Repository Layout
+Draw a waveform, then change its shape across time, pitch and velocity. Cycle interpolates between the shapes so a note can brighten as you play harder or soften as it fades. Run it standalone or as a plug-in.
 
-```text
-.
-├── CMakeLists.txt
-├── CMakePresets.json
-├── cycle/
-├── docs/
-├── installer/
-├── lib/
-├── oscillo/
-└── scripts/
-```
+![Astral 3 in Cycle’s waveform, spectrum and envelope editors](docs/media/tour/cycle.png)
 
-Use [`docs/code-map.md`](docs/code-map.md) to find subsystem ownership,
-reusable cores, key entry points, and focused discovery commands. It is kept
-as a bounded semantic index rather than an exhaustive file listing.
+[How Cycle synthesis works](cycle/README.md) · [Factory presets](cycle/content/presets)
 
-## Prerequisites
+## Strata
 
-For a normal developer checkout, do not install JUCE, the VST3 SDK, or Catch2 by
-hand first. Start from the repository root and use the scripts below.
+Arrange MIDI and audio clips, edit notes in the piano roll and record automation for hosted instruments. The same session is shown in [Fold](docs/media/tour/fold.png) with the piano roll open and in [Mesa](docs/media/tour/mesa.png) with the modulation curve expanded.
 
-Required up front:
+![Strata in Fold on the left and Mesa on the right](docs/media/tour/strata.png)
 
-- Git
-- CMake 3.29 or newer
-- A C++17 compiler
-- macOS: Xcode Command Line Tools; builds use Accelerate/vDSP
-- Linux: common desktop/audio development packages plus Intel IPP
+[Strata guide](daw/README.md) · [Script a session with Happy Arp](scripts/daw_happy_arp.py)
 
-The bootstrap script installs or updates the SDK-style dependencies under
-`$INSTALL_ROOT` or `~/SDKs` by default:
+## Effects
 
-- JUCE
-- VST3 SDK
-- Catch2
-- Intel IPP on Linux
+Four stereo VST3 plug-ins bring Cycle’s signal processing to a mixer.
 
-## Setup
+| Equalizer | Maximizer |
+| --- | --- |
+| ![Five-band equalizer response](docs/media/tour/equalizer.png) | ![Three compressor transfer curves](docs/media/tour/maximizer.png) |
+| Drag the dots to adjust frequency and gain across five bands. | Shape compression in three bands before the final peak limiter. |
 
-From the repository root:
+| Reverb | Delay |
+| --- | --- |
+| ![Reverb spectrogram and filter curve](effects/images/reverb-mesh.png) | ![Delay taps and stereo levels](docs/media/tour/delay.png) |
+| Draw how the tone of the reverb tail changes as it decays. | Sync echoes to the beat and alternate their stereo emphasis with Spin. |
+
+[Effects guide and build instructions](effects/README.md)
+
+## Oscillo
+
+Play a piano note and watch the pitch settle after the hammer strike. Oscillo tracks the fundamental and individual harmonics against a keyboard reference using microphone input.
+
+![Oscillo tracking pitch and harmonics alongside a spectrogram and keyboard](oscillo/media/screenshot.jpg)
+
+[Oscillo guide](oscillo/README.md)
+
+## Build from source
+
+Start at the repository root with Git, CMake 3.29 or newer and a C++17 compiler. On macOS install Xcode Command Line Tools. Linux builds need desktop and audio development packages and Intel IPP.
 
 ```sh
 git clone https://github.com/DavenH/Amaranth.git
 cd Amaranth
 ./scripts/install_deps.sh
 ./scripts/make_env.sh
-```
-
-`make_env.sh` writes the required root `.env` file with SDK paths such as:
-
-```sh
-JUCE_MODULES_DIR=...
-JUCE_ROOT=...
-VST3_SDK_DIR=...
-CATCH2_CMAKE_DIR=...
-AUDIO_PLUGIN_HOST_BUILD_DIR=...
-IPP_DIR=...
-```
-
-On macOS, `IPP_DIR` is intentionally empty because the build uses
-Accelerate/vDSP.
-
-## Build
-
-List available presets:
-
-```sh
-cmake --list-presets
-```
-
-Configure and build standalone debug apps:
-
-```sh
 cmake --preset standalone-debug
 cmake --build --preset standalone-debug --parallel 10
 ```
 
-Build the Cycle plugin target:
+The scripts set up JUCE, the VST3 SDK, Catch2 and Linux IPP under `$INSTALL_ROOT` (default `~/SDKs`) and write SDK paths to `.env`. macOS uses Accelerate.
+
+<details>
+<summary>Build Strata, Cycle VST3 and the effects on macOS</summary>
 
 ```sh
-cmake --preset plugin-debug
-cmake --build --preset plugin-debug --parallel 10
+cmake --preset standalone-debug -DBUILD_DAW=ON
+cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
+cmake --preset plugin-debug -DBUILD_EFFECTS=ON
+cmake --build --preset plugin-debug --target Cycle AmaranthEffects --parallel 10
 ```
 
-Build all test executables:
+</details>
+
+<details>
+<summary>Run the tests</summary>
 
 ```sh
 cmake --preset tests
 cmake --build --preset tests --parallel 10
-```
-
-## Test
-
-CTest is the canonical test entrypoint:
-
-```sh
 ctest --preset tests
 ```
 
-Useful focused examples:
+</details>
+
+<details>
+<summary>Package Cycle and Oscillo</summary>
+
+The [installer](installer/README.md) reads each product’s manifest to find the files to package and their install locations. Build both release configurations before packaging Cycle.
 
 ```sh
-cmake --build --preset tests --target AmaranthLib_tests --parallel 10
-ctest --preset tests -R "Buffer window functions"
+cmake --preset standalone-release
+cmake --build --preset standalone-release --parallel 10
+cmake --preset plugin-release
+cmake --build --preset plugin-release --parallel 10
+cmake --build --preset standalone-release --target Cycle_installer_zip Oscillo_installer_zip --parallel 10
 ```
 
-Catch2 is the underlying test framework, with tests discovered through
-`catch_discover_tests(...)`.
+![Installer with an example Oscillo package and application destination](docs/media/tour/installer.png)
 
-## Packaging
+</details>
 
-The installer packaging targets create product zips from product manifests:
+### Find your way around
 
-```sh
-cmake --build --preset standalone-release --target Oscillo_installer_zip --parallel 10
-cmake --build --preset standalone-release --target Cycle_installer_zip --parallel 10
-```
-
-`Cycle_installer_zip` expects both standalone and plugin release artifacts to
-exist. Build `standalone-release` and `plugin-release` first for a complete
-Cycle package.
+[AmaranthLib](lib/) contains the shared DSP, mesh geometry, editing tools, pitch tracking and UI components. The [code map](docs/code-map.md) points to the implementation behind each feature.

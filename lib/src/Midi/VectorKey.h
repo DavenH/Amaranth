@@ -20,8 +20,11 @@ inline const VectorKeyPalette performanceKeys { juce::Colour(0xff465361), juce::
             juce::Colour(0xff3296b5), juce::Colour(0xff12445e),
             juce::Colour(0xff27627d), juce::Colour(0xff142d40) };
 
+enum class VectorKeyStyle { Performance, PianoRoll };
+
 inline void paintVectorKey(juce::Graphics& g, juce::Rectangle<float> area,
-        const VectorKeyPalette& vectorKeyPalette, bool blackKey, bool isDown, bool isHighlighted) {
+        const VectorKeyPalette& vectorKeyPalette, bool blackKey, bool isDown, bool isHighlighted,
+        VectorKeyStyle style = VectorKeyStyle::Performance) {
     using namespace juce;
     const bool accented = isDown || isHighlighted;
     const Colour top = accented
@@ -31,15 +34,33 @@ inline void paintVectorKey(juce::Graphics& g, juce::Rectangle<float> area,
         ? (isDown ? vectorKeyPalette.pressedBottom : vectorKeyPalette.highlightedBottom)
         : (blackKey ? vectorKeyPalette.accidentalBottom : vectorKeyPalette.naturalBottom);
 
-    const float corner = blackKey ? jmin(2.5f, area.getWidth() * 0.18f) : 1.0f;
+    const bool roll = style == VectorKeyStyle::PianoRoll;
+    const float corner = blackKey ? jmin(2.5f, area.getWidth() * 0.18f)
+            : roll ? jmin(2.625f, area.getWidth() * 0.18f) : 1.f;
+    const auto face = area.reduced(0.5f);
     Path key;
-    key.addRoundedRectangle(area.reduced(0.5f), corner);
+    // The roll rotates the top of the key to the left edge of the keyboard.
+    key.addRoundedRectangle(face.getX(), face.getY(), face.getWidth(), face.getHeight(),
+            corner, corner, !roll, !roll, true, true);
 
     ColourGradient fill(top, area.getCentreX(), area.getY(),
-        bottom, area.getCentreX(), area.getBottom(), false);
-    fill.addColour(0.78, bottom.interpolatedWith(Colours::black, 0.18f));
+            bottom, area.getCentreX(), area.getBottom(), false);
+    if (!roll || blackKey) {
+        fill.addColour(0.78, bottom.interpolatedWith(Colours::black, 0.18f));
+    }
     g.setGradientFill(fill);
     g.fillPath(key);
+
+    if (roll && !blackKey) {
+        const float x = face.getCentreX();
+        const float y = face.getY() + face.getHeight() * 0.76f;
+        const float radius = area.getWidth() * 0.5f;
+        FillType shade(ColourGradient(Colours::black.withAlpha(0.16f), x, y,
+                Colours::transparentBlack, x + radius, y, true));
+        shade.transform = AffineTransform::scale(1.f, face.getHeight() * 0.41f / radius, x, y);
+        g.setFillType(shade);
+        g.fillPath(key);
+    }
 
     g.setColour(Colours::black.withAlpha(0.9f));
     g.strokePath(key, PathStrokeType(1.0f));

@@ -5,6 +5,7 @@
 #include <Audio/CycleDsp/SpectralStageCapture.h>
 #include <Util/LogRegionMapping.h>
 
+#include "AudioPresetFixture.h"
 #include "Runtime/ChainedOscillatorRecipeRenderer.h"
 #include "Runtime/ChainedOscillatorRegionRuntime.h"
 #include "Runtime/GraphAudioExecutor.h"
@@ -41,8 +42,8 @@ public:
         renderedPhases[(size_t) request.laneIndex] = request.voice.phaseCycles;
     }
 
-    std::array<int, CycleDsp::maximumUnisonOrder> renderCounts {};
-    std::array<float, CycleDsp::maximumUnisonOrder> renderedPhases {};
+    std::array<int, CycleDsp::maximumUnisonVoices> renderCounts {};
+    std::array<float, CycleDsp::maximumUnisonVoices> renderedPhases {};
 };
 
 struct PartitionedRender {
@@ -81,23 +82,8 @@ float maximumDifference(
     return result;
 }
 
-NodeGraph loadPresetGraph(const String& name) {
-#if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile(name + ".cyclegraph");
-    const GraphLoadResult loaded = GraphSerializer().loadJsonString(
-            preset.loadFileAsString());
-    REQUIRE(loaded.succeeded());
-    return loaded.graph;
-#else
-    return {};
-#endif
-}
-
 NodeGraph loadOscillatorPresetGraph(const String& name) {
-    NodeGraph graph = loadPresetGraph(name);
+    NodeGraph graph = loadAudioPreset(name);
     for (const auto& node : graph.getNodes()) {
         const bool downstreamEffect = node.kind == NodeKind::ImpulseResponse
                 || node.kind == NodeKind::Waveshaper
@@ -119,7 +105,7 @@ NodeGraph loadOscillatorPresetGraph(const String& name) {
 }
 
 NodeGraph loadFilterSawGraph() {
-    return loadPresetGraph("filter-saw");
+    return loadAudioPreset("filter-saw");
 }
 
 GraphExecutionPlan loadFilterSawPlan() {
@@ -164,7 +150,7 @@ TEST_CASE("Prepared trimesh morph binding preserves fractional voice position",
 TEST_CASE("Prepared Organ 2 time mesh inherits the attached Voice Time source",
         "[cycle-v2][runtime][oscillator-region][voice-time][organ-2][parity]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const auto compiled = GraphCompiler().compile(loadPresetGraph("old/organ-2"));
+    const auto compiled = GraphCompiler().compile(loadAudioPreset("organ-2"));
     REQUIRE(compiled.succeeded());
     const auto timeLayer = std::find_if(
             compiled.plan.steps.begin(),
@@ -363,7 +349,7 @@ TEST_CASE("Prepared chained Add preserves a lone connected operand",
 TEST_CASE("Factory spectral graphs support one-sided Add and optional IFFT phase",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][add][preset]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    for (const String& presetName : { String("old/dirty-guitar-2"), String("time"), String("trombone") }) {
+    for (const String& presetName : { String("dirty-guitar-2"), String("time"), String("trombone") }) {
         DYNAMIC_SECTION(presetName) {
             const auto compiled = GraphCompiler().compile(
                     loadOscillatorPresetGraph(presetName));
@@ -387,7 +373,7 @@ TEST_CASE("Factory spectral graphs support one-sided Add and optional IFFT phase
 TEST_CASE("Prepared Organ 2 does not use its pitch envelope as Time scratch",
         "[cycle-v2][runtime][oscillator-region][voice-time][organ-2][parity]") {
 #if defined(CYCLE_V2_SOURCE_DIR)
-    const auto compiled = GraphCompiler().compile(loadOscillatorPresetGraph("old/organ-2"));
+    const auto compiled = GraphCompiler().compile(loadOscillatorPresetGraph("organ-2"));
     REQUIRE(compiled.succeeded());
     CycleDsp::SpectralStageCaptureRecorder stages;
     REQUIRE(stages.prepare(4096, 16));
@@ -427,7 +413,7 @@ TEST_CASE("Prepared Organ 2 does not use its pitch envelope as Time scratch",
 
 std::array<std::vector<float>, 2> renderPreparedPresetFrames(
         const String& presetName) {
-    const auto compiled = GraphCompiler().compile(loadPresetGraph(presetName));
+    const auto compiled = GraphCompiler().compile(loadAudioPreset(presetName));
     REQUIRE(compiled.succeeded());
     const auto region = std::find_if(
             compiled.plan.oscillatorRegions.begin(),
@@ -487,7 +473,7 @@ std::array<std::vector<float>, 2> renderPreparedPresetFrames(
 }
 
 bool presetHasEvolvingSpectralRaster(const String& presetName) {
-    const auto compiled = GraphCompiler().compile(loadPresetGraph(presetName));
+    const auto compiled = GraphCompiler().compile(loadAudioPreset(presetName));
     REQUIRE(compiled.succeeded());
     for (const auto& step : compiled.plan.steps) {
         if (step.audioRole != AudioModuleRole::MeshSource
@@ -527,6 +513,31 @@ bool presetHasEvolvingSpectralRaster(const String& presetName) {
     return false;
 }
 
+}
+
+TEST_CASE("The last individual Unison voice reaches its own channel at full capacity",
+        "[cycle-v2][runtime][oscillator-region][unison]") {
+    CycleDsp::UnisonIndividualConfiguration configuration;
+    configuration.order = CycleDsp::maximumUnisonVoices;
+    configuration.pans.fill(0.f);
+    configuration.pans.back() = 1.f;
+    configuration.phaseCycles.back() = 0.375f;
+    const auto layout = CycleDsp::UnisonCore::makeIndividualLayout(configuration);
+    ChainedOscillatorRegionRuntime runtime;
+    REQUIRE(runtime.prepare(64, 2048, 48000.0, layout));
+
+    std::array<float, 64> left {};
+    std::array<float, 64> right {};
+    ConstantCycleRenderer renderer;
+    REQUIRE(runtime.process(
+            60, 1.f, {},
+            Buffer<float>(left.data(), (int) left.size()),
+            Buffer<float>(right.data(), (int) right.size()),
+            renderer));
+
+    REQUIRE(renderer.renderedPhases.back() == 0.375f);
+    const float scale = CycleDsp::UnisonCore::voiceLevelScale(configuration.order);
+    REQUIRE(right.front() == Catch::Approx(configuration.order * scale));
 }
 
 TEST_CASE("Chained oscillator runtime folds prepared lanes with Cycle 1 pan and level",
@@ -763,12 +774,7 @@ TEST_CASE("Spectral oscillator recipes preserve a fixed Trimesh frame through FF
 TEST_CASE("Stengah phase layer pans survive spectral materialization",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][pan][preset]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File preset = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets")
-            .getChildFile("stengah.cyclegraph");
-    REQUIRE(preset.existsAsFile());
-    NodeGraph graph = GraphSerializer().fromJsonString(preset.loadFileAsString());
+    NodeGraph graph = loadAudioPreset("stengah");
 
     const auto render = [](const NodeGraph& graphToRender) {
         const auto compiled = GraphCompiler().compile(graphToRender);

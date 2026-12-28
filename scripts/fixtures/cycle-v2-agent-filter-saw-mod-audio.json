@@ -1,6 +1,6 @@
 {
   "commands": [
-    { "command": "openGraph", "path": "../../cycle-v2/content/presets/filter-saw-2.cyclegraph" },
+    { "command": "openGraph", "path": "../../cycle-v2/tests/fixtures/presets/filter-saw-2.cyclegraph" },
     {
       "command": "captureAudio",
       "sampleRate": 48000,

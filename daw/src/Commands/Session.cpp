@@ -4,8 +4,9 @@ namespace Daw {
 
 using namespace juce;
 
-Session::Session(Catalog& registry) :
+Session::Session(Catalog& registry, File preferences) :
         catalog(registry)
+    ,   outputPreferences(std::move(preferences))
     ,   live(std::make_shared<Engine>(outputRate, outputBlock, false)) {
     live->load(root, catalog, [] {});
 }
@@ -22,16 +23,65 @@ Session::~Session() {
 String Session::startDevice() {
     if (!device) {
         device = std::make_unique<AudioDeviceManager>();
-    }
-    if (device->getCurrentAudioDevice()) {
-        return {};
-    }
-    const auto error = device->initialiseWithDefaultDevices(0, 2);
-    if (error.isEmpty()) {
         player.setSource(this);
         device->addAudioCallback(&player);
     }
-    return error;
+    if (device->getCurrentAudioDevice()) {
+        // Retry a device-rate conversion after the user has released audio.
+        matchOutput();
+        return live->errors.contains(AudioAsset::memoryError) ? AudioAsset::memoryError : String();
+    }
+    AudioDeviceManager::AudioDeviceSetup setup;
+    auto saved = outputPreferences.existsAsFile() ? parseXML(outputPreferences) : nullptr;
+    if (outputPreferences != File()) {
+        setup.bufferSize = 128;
+    }
+    auto error = device->initialise(0, 2, saved.get(), true, {}, &setup);
+    if (error.isNotEmpty()) {
+        error = device->initialiseWithDefaultDevices(0, 2);
+    }
+    const auto name = device->getAudioDeviceSetup().outputDeviceName;
+    displayDelayMs = saved && saved->getStringAttribute("audioOutputDeviceName") == name
+            ? jlimit(-500, 500, saved->getIntAttribute("displayDelayMs")) : 0;
+    return error.isEmpty() && live->errors.contains(AudioAsset::memoryError) ? AudioAsset::memoryError : error;
+}
+
+String Session::configureOutput(const AudioDeviceManager::AudioDeviceSetup& setup, int delayMs) {
+    Prepared buffers;
+    if (setup.sampleRate > 0. && setup.sampleRate != live->sampleRate()
+            && !prepareAudio(root, setup.sampleRate, buffers)) {
+        return AudioAsset::memoryError;
+    }
+    const auto previous = device->getAudioDeviceSetup();
+    auto error = device->setAudioDeviceSetup(setup, true);
+    if (error.isNotEmpty() || !device->getCurrentAudioDevice()) {
+        if (previous.outputDeviceName.isNotEmpty()) {
+            device->setAudioDeviceSetup(previous, false);
+        }
+        return error.isEmpty() ? "Output unavailable" : error;
+    }
+    displayDelayMs = jlimit(-500, 500, delayMs);
+    if (outputPreferences != File()) {
+        const auto active = device->getAudioDeviceSetup();
+        XmlElement saved("DEVICESETUP");
+        saved.setAttribute("deviceType", device->getCurrentAudioDeviceType());
+        saved.setAttribute("audioOutputDeviceName", active.outputDeviceName);
+        saved.setAttribute("audioDeviceRate", active.sampleRate);
+        saved.setAttribute("audioDeviceBufferSize", active.bufferSize);
+        saved.setAttribute("displayDelayMs", displayDelayMs);
+        outputPreferences.getParentDirectory().createDirectory();
+        if (!saved.writeTo(outputPreferences)) {
+            return "Could not save audio preferences";
+        }
+    }
+    return {};
+}
+
+OutputClock::Position Session::audiblePosition(double frameSeconds) const {
+    const double now = Time::getMillisecondCounterHiRes() * 0.001;
+    // Some display backends use a different epoch from the audio clock.
+    const double display = std::abs(frameSeconds - now) < 0.05 ? frameSeconds : now;
+    return live->outputClock.positionAt(display - displayDelayMs * 0.001, live->position.load());
 }
 
 void Session::prepareToPlay(int size, double rate) {
@@ -64,6 +114,16 @@ void Session::matchOutput() {
         size = outputBlock;
     }
     // The callback stays silent while plugins prepare, without holding the device lock.
+    Prepared buffers;
+    if (rate != live->sampleRate() && !prepareAudio(root, rate, buffers)) {
+        live->errors.addIfNotAlreadyThere(AudioAsset::memoryError);
+        if (changed) {
+            changed();
+        }
+        return;
+    }
+    live->errors.removeString(AudioAsset::memoryError);
+    live->outputClock.reset(live->transportPass.load());
     live->prepareOutput(root, rate, size);
     const SpinLock::ScopedLockType guard(lock);
     outputReady = rate == outputRate && size == outputBlock;
@@ -76,13 +136,48 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
         return;
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
-    live->process(view);
+    live->process(view, player.presentationTime());
+    audition.mix(view, outputRate);
 }
 
-void Session::reload() {
+// Keep conversions alive until the new schedule owns them, including asynchronous plugin loads.
+bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes) {
+    auto prepare = [&](Tree track) {
+        if (!(bool) track["audio"]) {
+            return true;
+        }
+        for (auto clip : track) {
+            if (auto asset = AudioAsset::from(clip); asset && asset->rate != rate) {
+                auto audio = asset->atRate(rate);
+                if (!audio) {
+                    return false;
+                }
+                buffers.push_back(std::move(audio));
+            }
+        }
+        return true;
+    };
+    if (changes) {
+        for (const auto& [id, track] : changes->tracks) {
+            if (track.sequence && track.node.getParent() == project && !prepare(track.node)) {
+                return false;
+            }
+        }
+    } else {
+        for (auto track : project) {
+            if (!prepare(track)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void Session::reload(Prepared buffers) {
     pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
-    pending->load(root, catalog, [this] {
+    pending->load(root, catalog, [this, buffers = std::move(buffers)] {
         windows.clear();
+        pending->setLowLatency(live->lowLatency());
         {
             const SpinLock::ScopedLockType guard(lock);
             pending->seek(queuedPlay.value_or(live->position.load()), playRequested());
@@ -105,6 +200,7 @@ void Session::publish() {
 }
 
 var Session::apply(const var& command) {
+    Prepared buffers;
     ProjectChanges scope(root);
     const auto op = action(command);
     if (op == "undo" || op == "redo") {
@@ -117,8 +213,16 @@ var Session::apply(const var& command) {
         if (!(undo ? history.undo() : history.redo())) {
             throw String("No history");
         }
+        if (!prepareAudio(root, live->sampleRate(), buffers, topology ? nullptr : &scope)) {
+            if (undo) {
+                history.redo();
+            } else {
+                history.undo();
+            }
+            throw String(AudioAsset::memoryError);
+        }
         if (topology) {
-            reload();
+            reload(std::move(buffers));
         } else {
             live->refresh(root, &scope);
         }
@@ -129,6 +233,9 @@ var Session::apply(const var& command) {
         if (result.wasOk()) {
             result = scope.validate();
         }
+        if (result.wasOk() && !prepareAudio(root, live->sampleRate(), buffers, &scope)) {
+            result = Result::fail(AudioAsset::memoryError);
+        }
         if (result.failed()) {
             history.undoCurrentTransactionOnly();
             throw result.getErrorMessage();
@@ -136,7 +243,7 @@ var Session::apply(const var& command) {
         if (changes.topology) {
             history.setCurrentTransactionName("Routing");
             live->capture(root);
-            reload();
+            reload(std::move(buffers));
         } else {
             live->refresh(root, &scope);
         }
@@ -176,6 +283,11 @@ var Session::files(const var& command) {
             throw read.getErrorMessage();
         }
     }
+    Prepared buffers;
+    if (!prepareAudio(next, live->sampleRate(), buffers)) {
+        throw String(AudioAsset::memoryError);
+    }
+    audition.stop();
     live->seek(0, false);
     root = next;
     if (fileChanged) {
@@ -189,7 +301,7 @@ var Session::files(const var& command) {
     savedVersion = version + 1;
     mayHavePluginEdits = false;
     history.clearUndoHistory();
-    reload();
+    reload(std::move(buffers));
     publish();
     return object({ { "loading", busy() } });
 }
@@ -227,8 +339,11 @@ var Session::jobs(const var& command) {
         render->begin(catalog);
         return object({ { "jobId", job } });
     }
-    if (!render || command["jobId"].toString() != job) {
+    if (job.isEmpty() || command["jobId"].toString() != job) {
         throw String("Unknown job");
+    }
+    if (!render) {
+        return lastRender;
     }
     if (op == "cancelRender" && !render->finished()) {
         render->cancel();
@@ -237,6 +352,11 @@ var Session::jobs(const var& command) {
 }
 
 var Session::dispatch(const var& command) {
+    // Keep the report, release the offline graph and its sample buffers on the message thread.
+    if (render && render->finished()) {
+        lastRender = render->status();
+        render.reset();
+    }
     try {
         auto data = execute(command);
         return object({ { "ok", true }, { "revision", version }, { "data", data } });
@@ -263,7 +383,7 @@ var Session::execute(const var& command) {
     }
     if (op == "stop") {
         queuedPlay.reset();
-        live->seek(live->position, false);
+        live->seek(audibleBeat(), false);
         return {};
     }
     if (busy() && op != "play" && op != "seek") {

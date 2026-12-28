@@ -5,7 +5,7 @@
 
 #include <Curve/Rasterization/Rasterizer/VoiceRasterizer.h>
 
-#include <array>
+#include <memory>
 
 namespace CycleV2 {
 
@@ -35,7 +35,7 @@ private:
     };
 
     int preparedLaneCount {};
-    std::array<LaneRasterizer, CycleDsp::maximumUnisonOrder> lanes;
+    std::unique_ptr<LaneRasterizer[]> lanes;
     std::shared_ptr<const TrimeshConfiguration> configuration;
     uint32_t lifecycleSeed {};
     bool lifecycleSeedReady {};

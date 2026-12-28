@@ -2,7 +2,7 @@
   "commands": [
     {
       "command": "openGraph",
-      "path": "../../cycle-v2/content/presets/phase-velocity-test.cyclegraph"
+      "path": "../../cycle-v2/tests/fixtures/presets/phase-velocity-test.cyclegraph"
     },
     { "command": "assertState", "path": "compileSucceeded", "equals": true },
     {

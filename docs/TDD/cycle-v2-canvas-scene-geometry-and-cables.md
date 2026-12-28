@@ -43,3 +43,22 @@ non-coordination code.
   splice-target styles without exact-pixel assertions.
 - Cycle V2 tests and standalone build pass; `NodeCanvas` no longer implements
   cable path construction or endpoint resolution.
+
+## Trimesh sockets
+
+Centre the output on its selected edge regardless of the bottom context
+input. The scene retains the unconnected Trimesh context socket for compatible
+cable drops only. Use the indexed incoming edge to reveal it for painting,
+ordinary hits and automation until disconnected. Inherited voice context
+does not count. Keep the graph, routing and saved positions unchanged.
+
+The scene owns socket geometry and visibility. Presentation consumes that
+decision in its existing socket pass, and the automation inspector filters
+the retained targets. Both large consumers stay focused on rendering and
+target export respectively. Verify connection, removal, snap and rotated
+output placement in the scene and inspect Buddha in the standalone app.
+
+Verified with the standalone Buddha capture and 12 focused CTest cases.
+The quick-create badge fixture now enables morph axes explicitly because a
+new static mesh has no Mod Triple socket. The direct-cable test uses the
+default static mesh and exercises the hidden, connected and removed states.

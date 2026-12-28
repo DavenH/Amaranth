@@ -13,7 +13,7 @@ bool TrimeshOscillatorCycleRenderer::prepare(
     if (configurationToUse == nullptr
             || configurationToUse->mesh == nullptr
             || laneCount < 1
-            || laneCount > CycleDsp::maximumUnisonOrder) {
+            || laneCount > CycleDsp::maximumUnisonVoices) {
         return false;
     }
     if (Curve::table == nullptr) {
@@ -22,6 +22,7 @@ bool TrimeshOscillatorCycleRenderer::prepare(
 
     configuration = std::move(configurationToUse);
     preparedLaneCount = laneCount;
+    lanes = std::make_unique<LaneRasterizer[]>((size_t) laneCount);
     auto* mesh = const_cast<Mesh*>(configuration->mesh.get());
     const auto preparation = Rasterization::VoiceRasterizerPreparation::forMesh(*mesh);
     for (int laneIndex = 0; laneIndex < preparedLaneCount; ++laneIndex) {

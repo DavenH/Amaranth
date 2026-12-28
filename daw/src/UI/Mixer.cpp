@@ -14,12 +14,12 @@ constexpr int volumeWidth = 116;
 struct Strip {
     using Box = Rectangle<int>;
 
-    explicit Strip(Box area) {
+    Strip(Box area, bool populated) : toggleHeight(populated ? 16 : 0) {
         fader = area.removeFromRight(volumeWidth);
         rail = fader.withSizeKeepingCentre(railWidth, 3);
         value = fader.withY(jmax(fader.getY() + 1, rail.getY() - 19)).withHeight(13);
-        const int height = jmin(36, area.getHeight() - 4);
-        add = area.removeFromRight(21).withSizeKeepingCentre(18, height);
+        const int height = jmin(36 + toggleHeight, area.getHeight() - 4);
+        add = body(area.removeFromRight(21).withSizeKeepingCentre(18, height));
         inserts = area.withTrimmedLeft(4).withSizeKeepingCentre(area.getWidth() - 4, height);
     }
 
@@ -27,6 +27,14 @@ struct Strip {
         const int x = inserts.getX() + inserts.getWidth() * index / effectSlotCount;
         const int end = inserts.getX() + inserts.getWidth() * (index + 1) / effectSlotCount;
         return inserts.withLeft(x).withRight(end);
+    }
+
+    Box body(Box bounds) const {
+        return bounds.withTrimmedBottom(toggleHeight);
+    }
+
+    Box toggle(Box bounds) const {
+        return bounds.removeFromBottom(toggleHeight).withSizeKeepingCentre(jmin(22, bounds.getWidth()), toggleHeight);
     }
 
     int indexAt(Point<int> point) const {
@@ -42,6 +50,7 @@ struct Strip {
         return rail.getX() + roundToInt(jmap(jlimit(floorDb, ceilingDb, db), floorDb, ceilingDb, 0., (double) railWidth));
     }
 
+    const int toggleHeight;
     Box inserts, add, fader, rail, value;
 };
 
@@ -63,11 +72,8 @@ void paintFader(Graphics& g, const Strip& strip, const Theme& palette, Colour ti
             g.fillRect(pixel, rail.getY() + 10 + 4 * ch, 3, 3);
         }
     }
-    const auto thumb = Rectangle<float>(14.f, 11.f).withCentre({ (float) x, rail.toFloat().getCentreY() });
-    g.setColour(active ? palette.copper : palette.text);
-    g.fillRoundedRectangle(thumb, thumb.getHeight() * 0.5f);
-    g.setColour(palette.surface);
-    g.fillRect(thumb.withSizeKeepingCentre(1.5f, 7.f));
+    paintFaderThumb(g, { (float) x, rail.toFloat().getCentreY() }, FaderAxis::Horizontal,
+            palette, active ? palette.copper : palette.text);
     g.setFont(FontOptions(12.f, Font::bold));
     g.setColour(palette.text);
     const bool right = strip.fader.getHeight() < 44 && x < rail.getCentreX();
@@ -82,6 +88,17 @@ void paintEmptySlot(Graphics& g, Rectangle<float> face, const Theme& palette, bo
     if (!palette.mesa || !add) {
         g.setColour(palette.mesa ? palette.border : palette.strongBorder.withAlpha(hover ? 1.f : 0.75f));
         g.drawRoundedRectangle(face.reduced(0.5f), 2.f, palette.mesa ? 0.8f : 1.f);
+    }
+}
+
+void paintToggle(Graphics& g, Rectangle<int> bounds, Colour ink, bool bypassed, bool hover) {
+    const float diameter = hover ? 9.f : 7.f;
+    const auto dot = bounds.toFloat().withSizeKeepingCentre(diameter, diameter);
+    g.setColour(ink);
+    if (bypassed) {
+        g.drawEllipse(dot.reduced(0.75f), 1.5f);
+    } else {
+        g.fillEllipse(dot);
     }
 }
 
@@ -102,17 +119,10 @@ void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palet
         stripe.setX(face.getX() + 3.f);
     }
     g.fillRoundedRectangle(stripe, 1.f);
-    if (bypassed) {
-        g.setColour(palette.surface);
-        g.fillRect(stripe.withSizeKeepingCentre(3.f, 5.f));
-    }
     if (expanded) {
         auto label = bounds.withTrimmedLeft(12).withTrimmedRight(13);
         g.setColour(missing || bypassed ? ink : palette.text);
         g.drawText(slot["name"].toString(), label, Justification::centredLeft);
-        if (bypassed) {
-            g.fillRect(label.withSizeKeepingCentre(label.getWidth(), 1));
-        }
         g.setColour(palette.mutedText);
         for (int j = 0; j < 6; ++j) {
             g.fillRect(bounds.getRight() - 11 + j % 2 * 4, bounds.getCentreY() - 5 + j / 2 * 4, 2, 2);
@@ -161,7 +171,7 @@ void Workspace::updateMixer() {
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
         auto& lane = rows[i];
         if (lane.values) {
-            const int value = lane.values->valueAt(displayBeat * 60. / lane.tempo);
+            const int value = lane.values->valueAt(displayPosition.beat * 60. / lane.tempo);
             if (value != lane.value) {
                 lane.value = value;
                 repaint(mixer.withY(trackBounds(i).getY()).withHeight(lane.height));
@@ -188,7 +198,7 @@ void Workspace::paintController(Graphics& g, int i) {
 
 void Workspace::paintStrip(Graphics& g, const MixRow& row) {
     auto track = row.track;
-    const Strip strip(row.bounds);
+    const Strip strip(row.bounds, row.populated);
     const auto tint = colour(track);
     g.setFont(FontOptions(12.f));
     const int offset = row.offset(insertOffset);
@@ -202,15 +212,21 @@ void Workspace::paintStrip(Graphics& g, const MixRow& row) {
         reorderEffects(cells, source, target);
     }
     auto draw = [&](Area cell, Tree slot, bool hover) {
-        paintCell(g, cell, slot, palette, tint, mode == Mode::Mixer, hover,
+        paintCell(g, strip.body(cell), slot, palette, tint, mode == Mode::Mixer, hover,
                 slot.isValid() && !session.busy() && !session.audio().plugin(slot["id"]));
+        if (slot.isValid()) {
+            const auto toggle = strip.toggle(cell);
+            const bool over = !lifting && controlHover == toggle;
+            const bool bypassed = slot["bypass"];
+            paintToggle(g, toggle, over ? palette.text : bypassed ? palette.mutedText : tint, bypassed, over);
+        }
     };
     for (int k = 0; k < effectSlotCount; ++k) {
         const auto cell = strip.cell(k);
         if (lifting && cells[k] == dragging) {
             draw(cell, {}, k == target);
         } else {
-            draw(cell, cells[k], !lifting && controlHover == cell);
+            draw(cell, cells[k], !lifting && controlHover == strip.body(cell));
         }
     }
     if (lifting) {
@@ -257,7 +273,7 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
     if (!row) {
         return {};
     }
-    const Strip strip(row->bounds);
+    const Strip strip(row->bounds, row->populated);
     if (strip.fader.contains(point)) {
         cursor = MouseCursor::LeftRightResizeCursor;
         return strip.fader;
@@ -267,9 +283,15 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, String& hint, MouseC
     if (k >= 0) {
         const int offset = row->offset(insertOffset);
         auto slot = row->slots[offset + k];
-        hint = slot.isValid() ? ((bool) slot["bypass"] ? "Enable " : "Bypass ") + slot["name"].toString()
-                              : "Add an effect";
-        return strip.cell(k);
+        const auto cell = strip.cell(k);
+        if (slot.isValid() && strip.toggle(cell).contains(point)) {
+            hint = ((bool) slot["bypass"] ? "Enable " : "Bypass ") + slot["name"].toString();
+            return strip.toggle(cell);
+        }
+        if (strip.body(cell).contains(point)) {
+            hint = slot.isValid() ? "Open " + slot["name"].toString() : String("Add an effect");
+            return strip.body(cell);
+        }
     }
     if (strip.add.contains(point)) {
         if (row->firstEmpty(insertOffset) < 0) {
@@ -286,23 +308,40 @@ int Workspace::destination(Point<int> point) const {
     if (!row || dragging.getParent() != row->track) {
         return -1;
     }
-    const Strip strip(row->bounds);
+    const Strip strip(row->bounds, row->populated);
     const int k = strip.indexAt(point);
     return k < 0 ? -1 : k + row->offset(insertOffset);
 }
 
 void Workspace::finishEffect(const MouseEvent& e) {
     const auto track = dragging.getParent();
-    const int index = destination(e.getPosition());
-    if (index < 0 || track.getParent() != session.project()) {
+    if (track.getParent() != session.project()) {
         return;
     }
-    if (!effectDelta && e.getDistanceFromDragStart() < 4 && index == original) {
+    const auto point = e.getPosition();
+    if (effectDelta) {
+        const int index = destination(point);
+        if (index >= 0 && index != original) {
+            send(object({ { "type", "moveEffect" }, { "trackId", track["id"] },
+                    { "slotId", dragging["id"] }, { "insertIndex", index } }));
+        }
+        return;
+    }
+    const auto* row = mixRowAt(point);
+    if (!row || row->track != track) {
+        return;
+    }
+    const Strip strip(row->bounds, row->populated);
+    const int k = strip.indexAt(point);
+    if (k < 0 || k + row->offset(insertOffset) != original || row->slots[(int) original] != dragging) {
+        return;
+    }
+    const auto cell = strip.cell(k);
+    if (gesture == Gesture::Bypass && strip.toggle(cell).contains(point)) {
         send(object({ { "type", "bypassEffect" }, { "trackId", track["id"] },
                 { "slotId", dragging["id"] }, { "bypass", !(bool) dragging["bypass"] } }));
-    } else if (index != original) {
-        send(object({ { "type", "moveEffect" }, { "trackId", track["id"] },
-                { "slotId", dragging["id"] }, { "insertIndex", index } }));
+    } else if (gesture == Gesture::Effect && e.getDistanceFromDragStart() < 4 && strip.body(cell).contains(point)) {
+        send(object({ { "type", "openPluginEditor" }, { "slotId", dragging["id"] } }));
     }
 }
 
@@ -326,7 +365,7 @@ bool Workspace::mixerDown(const MouseEvent& event) {
         return false;
     }
     auto track = row->track;
-    const Strip strip(row->bounds);
+    const Strip strip(row->bounds, row->populated);
     if (strip.fader.contains(p)) {
         if (event.getNumberOfClicks() == 2) {
             setMix(track, "gain", 0.);
@@ -359,6 +398,11 @@ bool Workspace::mixerDown(const MouseEvent& event) {
     }
     const int index = k + row->offset(insertOffset);
     auto slot = row->slots[index];
+    const auto cell = strip.cell(k);
+    const bool toggle = slot.isValid() && strip.toggle(cell).contains(p);
+    if (!toggle && !strip.body(cell).contains(p)) {
+        return false;
+    }
     if (!slot.isValid()) {
         pluginMenu(track, true, p, index);
     } else if (event.mods.isPopupMenu()) {
@@ -366,7 +410,7 @@ bool Workspace::mixerDown(const MouseEvent& event) {
         menu(items, p);
     } else {
         dragging = slot;
-        gesture = Gesture::Effect;
+        gesture = toggle ? Gesture::Bypass : Gesture::Effect;
         original = index;
         effectTarget = index;
         effectDelta.reset();

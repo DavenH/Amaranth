@@ -27,17 +27,19 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Strata (DAW)
 
 - `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated scans, editor ownership and instrument/effect probes.
-- `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — MIDI CC touch recording, reduction and curve splicing.
+- `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Dual CC audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
-- `daw/src/UI/Playhead.h`, `lib/src/Midi/PlaybackCursor.h` — Display timing and cursor drawing for the arrangement and piano roll.
+- `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp` — Arrangement, automation, roll split and live channel waveforms and spectra.
-- `daw/src/UI/Mixer.cpp`, `daw/src/UI/Surface.cpp` — Track header faders, insert slots, playhead CC values and Fold and Mesa themes.
+- `daw/src/UI/Mixer.cpp`, `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Track headers, shared fader thumbs, insert slots, playhead CC values and Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
-- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip cache, MIDI chase, WAV jobs and VST3 integration tests.
+- `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
+- `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition and insertion.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, MIDI chase, WAV export, timing and VST3 tests.
 
 ## Stereo Effects
 
@@ -144,6 +146,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Compact MIDI authoring, aligned timelines, notes-only overview and scrollable CC lanes.
 - `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py`, `scripts/fixtures/cycle-v2-agent-midi-playhead.json`, `scripts/fixtures/cycle-v2-agent-midi-scroll-tail.json` — MIDI authoring/transport, keys, CC dials, cached waveform/cursors, playhead seeking and two-bar scroll padding.
 - `cycle-v2/tests/` — Graph, runtime, node, UI, serialization, operation-count, and automation contracts.
+- `cycle-v2/tests/fixtures/presets/`, `cycle-v2/tests/AudioPresetFixture.h` — Frozen audio inputs shared by runtime tests, capture automation, and parity manifests.
 - `cycle-v2/content/`, `scripts/align_cycle_v2_scratch_envelopes.py` — Factory assets and single-consumer scratch alignment.
 
 - `lib/src/Midi/MidiEditHistory.h`, `lib/src/Midi/MidiEditHistory.cpp` — Local MIDI event deltas and JUCE undo transactions at edit commits.

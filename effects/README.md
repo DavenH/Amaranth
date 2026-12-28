@@ -31,8 +31,8 @@ final limiter. Its orange points share parameters with the sliders below.
 
 - Drag the middle orange point horizontally to set threshold.
 - Drag the lower line up or down for makeup gain, or the right point for ratio.
-- Drag the knee value horizontally or scroll over the threshold to set the
-  transition width from 0 dB (hard) to 36 dB. The default is 12 dB.
+- Scroll over the threshold point to set the transition width from 0 dB
+  (hard) to 36 dB. The default is 12 dB.
 - Drag the white grip or upper curve in two dimensions to bend the response.
   Scroll for sharpness. The grip appears when there is at least 32 px of
   horizontal travel above threshold and the ratio exceeds 1.

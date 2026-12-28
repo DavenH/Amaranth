@@ -16,6 +16,7 @@ public:
     ~AutomationRecorder() override;
     void setTheme(const Theme&);
     void bind(Tree target, Phrase sequence);
+    void setPlaybackPosition(double seconds);
     void toggleArm();
     void cancel();
     const AutomationTake::Points& preview() const { return take.points(); }
@@ -43,7 +44,7 @@ private:
     Phrase source;
     AutomationTake take;
     int controller = -1;
-    int value = 0;
+    double value = 0.;
     double lastMotion = 0.;
     double start = 0.;
     double offset = 0.;

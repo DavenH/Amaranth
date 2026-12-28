@@ -10,7 +10,7 @@ and looping. Replace replayed intervals, including silence.
   can drain its own input without a Strata clock or project. Reuse Transform and Buffer. Use a
   transparent floor and theme-specific colour tables. The offline pitched Spectrogram depends on a
   SingletonRepo and variable sample periods and cannot serve as a streaming analyzer.
-- The workspace timer drains active inputs. Preserve stereo power under phase cancellation.
+- Display frames drain active inputs, with a timer fallback. Preserve stereo power under phase cancellation.
   Cache bounded history, repaint only changed strips and measure zoom rebuilds before adding
   pyramid levels. No serialized analysis, session edits, second FFT implementation or audio
   callback instrumentation in shipping paths.
@@ -124,3 +124,13 @@ and expired intervals. With four channels the retained timeline increased p95
 zoom rebuild time from 0.31 to 0.45 ms and incremental raster from 1.13 to 1.79 µs.
 Revisit peak mipmaps for longer histories or if profiling identifies horizontal
 reduction as the bottleneck. The steady-state cost here is predominantly analysis.
+
+## Audible presentation
+
+Tag timed captures with the same transport pass as the output clock. Analyze
+the bounded FIFO promptly, then hold completed hops in bounded UI storage.
+Publish only the audible prefix on each display frame. Preserve heard history
+on both sides of a seek, discard unheard data from abandoned passes and
+finish earlier passes when the audible clock crosses a loop. Keep untimed
+analysis immediate. Test waveform and spectrum at sub-hop zoom, including
+a pending loop, stop, and redraw after a viewport change.

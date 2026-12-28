@@ -1,3 +1,4 @@
+#include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
 
 namespace Daw {
@@ -12,9 +13,20 @@ constexpr int tipPadding = 9;
 Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int> anchor, Area parent) {
     const int width = GlyphArrangement::getStringWidthInt(tipFont, text) + 2 * (tipPadding + shadowMargin);
     constexpr int height = 26 + 2 * shadowMargin;
-    const int above = anchor.y - height - 6 + shadowMargin;
-    const int y = above >= parent.getY() ? above : anchor.y + 16;
-    return Area(anchor.x - width / 2, y, width, height).constrainedWithin(parent);
+    constexpr int gap = 6 - shadowMargin;
+    Area target(anchor.x, anchor.y, 1, 1);
+    if (owner.controlHover.contains(anchor) && owner.getTooltip() == text) {
+        target = owner.controlHover;
+    } else if (auto* button = dynamic_cast<Button*>(owner.getComponentAt(anchor))) {
+        target = owner.getLocalArea(button, button->getLocalBounds());
+        if (owner.rail.contains(target)) {
+            return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)
+                    .constrainedWithin(parent);
+        }
+    }
+    const int above = target.getY() - height - gap;
+    const int y = above >= parent.getY() ? above : target.getBottom() + gap;
+    return Area(target.getCentreX() - width / 2, y, width, height).constrainedWithin(parent);
 }
 
 void Workspace::Style::drawTooltip(Graphics& g, const String& text, int width, int height) {
@@ -72,11 +84,19 @@ Colour Theme::inkOn(Colour fill) const {
 
 void Workspace::applyTheme(bool light) {
     palette = Theme(light);
+    using ColourRole = LookAndFeel_V4::ColourScheme::UIColour;
+    style.getCurrentColourScheme().setUIColour(ColourRole::widgetBackground, palette.surface);
+    style.getCurrentColourScheme().setUIColour(ColourRole::outline, palette.border);
     style.setColour(TextButton::buttonColourId, palette.surface);
     style.setColour(TextButton::buttonOnColourId, palette.areaSelection);
     style.setColour(TextButton::textColourOffId, palette.text);
     style.setColour(TextButton::textColourOnId, palette.text);
     style.setColour(Label::textColourId, palette.text);
+    style.setColour(PopupMenu::backgroundColourId, palette.surface);
+    style.setColour(PopupMenu::textColourId, palette.text);
+    style.setColour(PopupMenu::headerTextColourId, palette.copper);
+    style.setColour(PopupMenu::highlightedBackgroundColourId, palette.areaSelection);
+    style.setColour(PopupMenu::highlightedTextColourId, palette.text);
     tempo.setColour(TextEditor::textColourId, palette.text);
     tempo.setColour(TextEditor::backgroundColourId, palette.insetBackground);
     tempo.setColour(TextEditor::focusedOutlineColourId, palette.copper);
@@ -87,6 +107,9 @@ void Workspace::applyTheme(bool light) {
     tempo.applyFontToAllText(tempo.getFont());
     render.setColour(TextButton::buttonColourId, palette.areaSelection);
     play.setColour(TextButton::textColourOffId, palette.copper);
+    if (browser) {
+        browser->setTheme(palette);
+    }
     idleRoll.setPalette(palette);
     pad.setTheme(palette);
     recorder.setTheme(palette);

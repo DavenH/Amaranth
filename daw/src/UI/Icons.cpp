@@ -50,6 +50,17 @@ const Path& artwork(Icon icon) {
 
 }
 
+void paintFaderThumb(Graphics& g, Point<float> centre, FaderAxis axis, const Theme& palette, Colour fill) {
+    const auto bounds = [=](float along, float across) {
+        const bool horizontal = axis == FaderAxis::Horizontal;
+        return Rectangle<float>(horizontal ? along : across, horizontal ? across : along).withCentre(centre);
+    };
+    g.setColour(fill);
+    g.fillRoundedRectangle(bounds(14.f, 11.f), 5.5f);
+    g.setColour(palette.surface);
+    g.fillRect(bounds(1.5f, 7.f));
+}
+
 IconButton::IconButton(Icon icon) {
     show(icon);
 }
@@ -67,7 +78,9 @@ void IconButton::show(Icon icon) {
 
 void IconButton::paintButton(Graphics& g, bool over, bool down) {
     const bool active = getToggleState();
-    if (active || over || down) {
+    if (isColourSpecified(buttonColourId)) {
+        getLookAndFeel().drawButtonBackground(g, *this, findColour(active ? buttonOnColourId : buttonColourId), over, down);
+    } else if (active || over || down) {
         g.setColour(active ? findColour(buttonOnColourId) : findColour(textColourOffId).withAlpha(down ? 0.22f : 0.12f));
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }

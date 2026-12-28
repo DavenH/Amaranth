@@ -12,7 +12,7 @@ public:
     ~SpectrumLane();
 
     bool matches(Engine& engine, double bpm) const;
-    void update();
+    void update(OutputClock::Position position = {});
     void setView(SignalMode mode, bool light);
     void paint(juce::Graphics&, juce::Rectangle<int> area, double firstBeat, double span);
     void releaseImage() { display->releaseImage(); }

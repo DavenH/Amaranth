@@ -9,7 +9,11 @@ for post-master history. Keep the offline graph free of spectrum capture.
 The common transport clock, tempo and revision rules apply to all taps.
 
 Compact and expanded strips share five insert cells, bypass, editor, add and
-remove actions. Expanded headers use half the window with a 620 px minimum.
+remove actions. Click an occupied slot to open the editor, including while
+bypassed. A separate dot below the slot toggles bypass on release. Fill it
+when enabled and outline it when bypassed. Each gesture stays with its
+original target. A dot press cannot reorder inserts or open an editor.
+Expanded headers use half the window with a 620 px minimum.
 A drag previews a destination locally and dispatches one undoable edit on
 release. Existing long chains stay accessible. Gain previews use the existing
 engine path.
@@ -86,3 +90,25 @@ hairlines for sibling lanes and full rules for track boundaries. Mark the
 current header and selected objects locally so changing focus cannot recolour
 the timeline. Use theme ink on active signal controls. Compare both themes
 with adjacent groups, automation, plots and a selection change at 1× and 2×.
+
+## Piano roll viewport
+
+Keep the time and pitch view in each live clip preview for the current
+project. A first visit inherits the last MIDI row height and centres on the
+new notes. Revisiting restores both axes, constrained to the current duration
+and editor size. Keep navigation out of the project, undo and audio state.
+
+Map the visible time and pitch intervals into the active MIDI clip using
+the same bounds and pitch range as its note preview. Dim only the outside,
+leave the title and editing targets intact, and omit the overlay for a full
+view or hidden roll. Invalidate the bound clip on navigation. Check both
+axes, scrolling, clip changes, automation and the two palettes.
+
+Use the same projection for pointer input. Drag inside the outline to pan
+from the grabbed point. Press in the shade to centre both axes and continue
+dragging. Hold the pitch scale steady for the gesture and clamp to the map.
+Preserve title moves, edge trims, group moves and modified gestures.
+
+Position button tips from the target edges, using the left side of the
+vertical tool rail. Check pointer entry from both edges and preserve the
+manual track-header targets.

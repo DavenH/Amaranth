@@ -184,7 +184,7 @@ void XYRecorder::paintLane(Graphics& g, int i) {
         g.drawImageTransformed(curves, AffineTransform::scale(1.f / imageScale)
                 .translated((float) ruler.getX(), (float) ruler.getBottom()));
     }
-    const float now = x(session.audio().position);
+    const float now = x(session.audibleBeat());
     const float value = grid.getBottom() - axis.value * grid.getHeight() / 127.f;
     if (!points.empty()) {
         axis.trace.paint(g, points, grid, { window.getStart() * scale, window.getEnd() * scale }, true);
@@ -228,8 +228,9 @@ void XYRecorder::paint(Graphics& g) {
         g.drawText(label, x + 2, 0, 54, 25, Justification::centredLeft);
         g.drawVerticalLine(x, 24, 30);
     }
-    if (window.contains(session.audio().position.load())) {
-        const float x = ruler.getX() + (float) ((session.audio().position - window.getStart()) / window.getLength()) * ruler.getWidth();
+    const double beat = session.audibleBeat();
+    if (window.contains(beat)) {
+        const float x = ruler.getX() + (float) ((beat - window.getStart()) / window.getLength()) * ruler.getWidth();
         Path head;
         head.addTriangle(x - 5, 23, x + 5, 23, x, 31);
         g.setColour(palette.text);

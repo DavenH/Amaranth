@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
+#include "AudioPresetFixture.h"
 #include "NodeGraphTestAccess.h"
 
 #include <Audio/CycleDsp/EffectParameterMapping.h>
@@ -1267,13 +1268,8 @@ TEST_CASE("Stengah probes reflect an asynchronous Waveshaper curve edit at the c
 TEST_CASE("Preset transitions replace equal-revision Trimesh DSP content",
         "[cycle-v2][runtime][presets][configuration]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
-    const File presets = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("content")
-            .getChildFile("presets");
-    const NodeGraph african = GraphSerializer().fromJsonString(
-            presets.getChildFile("african-horn.cyclegraph").loadFileAsString());
-    NodeGraph baroque = GraphSerializer().fromJsonString(
-            presets.getChildFile("baroque-flute.cyclegraph").loadFileAsString());
+    const NodeGraph african = loadAudioPreset("african-horn");
+    NodeGraph baroque = loadAudioPreset("baroque-flute");
     baroque.addSignalProbe({
             "probe", "timeLayer1", "out", "timeOp1", "left", "Time layer", 0.5f, 0
     });

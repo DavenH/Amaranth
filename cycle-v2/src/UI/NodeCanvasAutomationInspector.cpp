@@ -1179,6 +1179,9 @@ var NodeCanvasAutomationInspector::inspectPointerTargets(const NodeCanvasAutomat
             edgeIndex);
 
     for (const auto& sceneTarget : sceneSnapshot.targets) {
+        if (sceneTarget.snapOnly) {
+            continue;
+        }
         if (sceneTarget.kind != NodeSceneTargetKind::Node
                 && sceneTarget.kind != NodeSceneTargetKind::NodeGroupToggle
                 && sceneTarget.kind != NodeSceneTargetKind::NodeGroupBackground

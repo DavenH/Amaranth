@@ -11,6 +11,9 @@ void ClipPlacement::prepare(const ClipSelection& moving, bool duplicate) {
         const double start = clip["startBeat"];
         const double end = start + (double) clip["lengthBeats"];
         minimum = jmax(minimum, -start);
+        if (clip.hasProperty("audioPath")) {
+            continue;
+        }
         for (auto other : clip.getParent()) {
             if (other.hasType("clip") && laneOf(other) == laneOf(clip)
                     && (duplicate || !moving.count(other["id"]))) {

@@ -94,16 +94,21 @@ bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File
                     target, target, Time(200), start, Time(100), 1, p != start);
         };
         const int button = reset ? ModifierKeys::rightButtonModifier : ModifierKeys::leftButtonModifier;
-        target->mouseDown(event(start, button));
-        if (!reset) {
-            target->mouseDrag(event(start + delta, button));
+        const bool scrollOnly = wheel && delta.isOrigin();
+        if (!scrollOnly) {
+            target->mouseDown(event(start, button));
+            if (!reset) {
+                target->mouseDrag(event(start + delta, button));
+            }
         }
         if (wheel) {
             MouseWheelDetails details {};
             details.deltaY = 0.6f;
-            target->mouseWheelMove(event(start + delta, button), details);
+            target->mouseWheelMove(event(start + delta, scrollOnly ? 0 : button), details);
         }
-        target->mouseUp(event(start + delta, 0));
+        if (!scrollOnly) {
+            target->mouseUp(event(start + delta, 0));
+        }
         target->mouseExit(event(start + delta, 0));
     };
 
@@ -122,8 +127,13 @@ bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File
     drag(1, { 64, 126 }, { 0, -12 });
     drag(2, { 195, 31 }, { 0, 11 });
     drag(0, { 155, 170 }, { 50, 0 });
+    if (value("lowKnee") != 12) {
+        return false;
+    }
+    drag(0, { 88, 105 }, {}, true);
     if (value("midBendX") < 0.68f || value("midBendY") > 0.22f || value("midSharpness") < 0.35f
-            || std::abs(value("midGain") - 4) > 0.1f || value("highRatio") < 3.2f || value("lowKnee") < 27) {
+            || std::abs(value("midGain") - 4) > 0.1f || value("highRatio") < 3.2f
+            || std::abs(value("lowKnee") - 19.2f) > 0.01f) {
         return false;
     }
 
@@ -141,7 +151,8 @@ bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File
         return false;
     }
     processor.setStateInformation(state.getData(), (int) state.getSize());
-    if (value("midBendX") <= 0.68f || value("midBendY") >= 0.22f || value("lowKnee") <= 27) {
+    if (value("midBendX") <= 0.68f || value("midBendY") >= 0.22f
+            || std::abs(value("lowKnee") - 19.2f) > 0.01f) {
         return false;
     }
 

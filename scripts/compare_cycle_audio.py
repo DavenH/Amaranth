@@ -17,6 +17,7 @@ REPO_ROOT = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import cycle_audio_diff
+from cycle_automation_support.profiles import PRODUCTS
 
 
 def load_manifest(path, allow_unverified):
@@ -51,14 +52,15 @@ def v1_open_command(configuration):
             "waitForIdle": True,
             "idleDelayMs": 300,
         }
-    if configuration.get("presetPath"):
+    path = configuration.get("presetPath") or configuration.get("sourceDocument")
+    if path:
         return {
             "command": "openPreset",
-            "path": str(Path(configuration["presetPath"]).resolve()),
+            "path": str((REPO_ROOT / path).resolve()),
             "waitForIdle": True,
             "idleDelayMs": 300,
         }
-    raise ValueError("Manifest v1 must declare factoryPreset or presetPath")
+    raise ValueError("Manifest v1 must declare a preset source")
 
 
 def capture_command(path, note, arguments, overrides=None):
@@ -378,8 +380,8 @@ def render_note(manifest, note, output_directory, arguments):
         capture_v2["stageCaptureOccurrenceIndex"] = arguments.stage_occurrence_index
         capture_v1["stageCaptureLaneIndex"] = arguments.stage_lane_index
         capture_v2["stageCaptureLaneIndex"] = arguments.stage_lane_index
-    v1_script = note_directory / "cycle-v1-automation.json"
-    v2_script = note_directory / "cycle-v2-automation.json"
+    v1_script = note_directory / (PRODUCTS["cycle1"].fixture_prefix + "compare.json")
+    v2_script = note_directory / (PRODUCTS["cycle-v2"].fixture_prefix + "compare.json")
 
     v1_open = v1_open_command(manifest["v1"])
     v2_open = {
@@ -445,9 +447,9 @@ def render_note(manifest, note, output_directory, arguments):
 
     repeat_wavs = {"v1": [], "v2": []}
     for repeat in range(2, arguments.determinism_renders + 1):
-        for engine, wrapper, open_command, capture in (
-                ("v1", "run_cycle_agent.sh", v1_open, capture_v1),
-                ("v2", "run_cycle_v2_agent.sh", v2_open, capture_v2)):
+        for engine, script, wrapper, open_command, capture in (
+                ("v1", v1_script, "run_cycle_agent.sh", v1_open, capture_v1),
+                ("v2", v2_script, "run_cycle_v2_agent.sh", v2_open, capture_v2)):
             repeat_wav = note_directory / f"cycle-{engine}-repeat-{repeat}.wav"
             repeat_wavs[engine].append(repeat_wav)
             repeat_capture = dict(capture)
@@ -463,7 +465,7 @@ def render_note(manifest, note, output_directory, arguments):
                 repeat_capture.pop("stageCaptureLaneIndex", None)
             render_capture(
                 SCRIPT_DIR / wrapper,
-                note_directory / f"cycle-{engine}-repeat-{repeat}-automation.json",
+                script.with_name(f"{script.stem}-repeat-{repeat}.json"),
                 note_directory / f"cycle-{engine}-repeat-{repeat}-report.json",
                 note_directory / f"cycle-{engine}-repeat-{repeat}.log",
                 repeat_wav,

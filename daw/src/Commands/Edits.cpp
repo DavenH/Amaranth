@@ -1,3 +1,4 @@
+#include "Project/AudioAsset.h"
 #include "Commands/Edits.h"
 
 namespace Daw {
@@ -196,6 +197,13 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult&
     const auto op = action(cmd);
     auto track = clip.getParent();
     changes.id = clip["id"].toString();
+    const bool audio = isAudioClip(clip);
+    if (audio && (op == "moveClip" || op == "resizeClip" || op == "setAudioClip")) {
+        return editAudio(clip, cmd, undo);
+    }
+    if (audio && op != "duplicateClip" && op != "splitClip" && op != "deleteClip") {
+        return Result::fail("Expected an audio clip edit");
+    }
     const bool automation = laneOf(clip) >= 0;
     if ((automation && (op == "editNotes" || op == "setNotes" || cmd.hasProperty("notes")))
             || (!automation && (op == "editCCPoints" || op == "setCCLane" || cmd.hasProperty("cc")))) {
@@ -216,7 +224,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult&
             }
         }
     } else if (op == "duplicateClip" || op == "splitClip") {
-        if (op == "duplicateClip" && !clip.hasProperty("patternId")) {
+        if (!audio && op == "duplicateClip" && !clip.hasProperty("patternId")) {
             clip.setProperty("patternId", Uuid().toString(), &undo);
         }
         auto copy = clip.createCopy();
@@ -225,9 +233,23 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult&
         const double start = clip["startBeat"];
         const double length = clip["lengthBeats"];
         const double beat = cmd.hasProperty("startBeat") ? (double) cmd["startBeat"]
-                : nextSpace(track, laneOf(clip), start + length, length);
+                : audio ? start + length : nextSpace(track, laneOf(clip), start + length, length);
         copy.setProperty("startBeat", beat, nullptr);
-        if (op == "splitClip") {
+        if (audio && op == "splitClip") {
+            const double bpm = track.getParent()["tempo"];
+            const int count = clip["durationFrames"];
+            if (!(beat > start && beat < start + length)) {
+                return Result::fail("Split outside clip");
+            }
+            const int left = roundToInt((beat - start) * framesPerBeat(clip, bpm));
+            if (left <= 0 || left >= count) {
+                return Result::fail("Split must leave audio on both sides");
+            }
+            const int offset = clip["offsetFrames"];
+            setAudioWindow(clip, bpm, offset, left, &undo);
+            setAudioWindow(copy, bpm, offset + left, count - left, nullptr);
+            copy.setProperty("startBeat", start + (double) clip["lengthBeats"], nullptr);
+        } else if (op == "splitClip") {
             const double left = beat - start;
             clip.setProperty("lengthBeats", left, &undo);
             copy.setProperty("lengthBeats", length - left, nullptr);
@@ -286,6 +308,16 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     }
     if (op == "setTempo") {
         root.setProperty("tempo", cmd["tempo"], &undo);
+        const double tempo = cmd["tempo"];
+        if (tempo >= 20 && tempo <= 300) {
+            for (auto track : root) {
+                for (auto clip : track) {
+                    if (isAudioClip(clip)) {
+                        setAudioWindow(clip, tempo, clip["offsetFrames"], clip["durationFrames"], &undo);
+                    }
+                }
+            }
+        }
         return Result::ok();
     }
     if (op == "setLoop") {
@@ -299,6 +331,17 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         root.appendChild(Tree("track", { { "id", changes.id }, { "name", cmd.getProperty("name", "Track") },
                 { "channel", cmd.getProperty("channel", 1) }, { "colour", cmd.getProperty("colour", "") } }), &undo);
         return Result::ok();
+    }
+    if (op == "createAudioClip") {
+        auto track = find(root, cmd["trackId"]);
+        if (track.getChildWithName("instrument").isValid()
+                || (!(bool) track["audio"] && track.getChildWithName("clip").isValid())) {
+            return Result::fail("Choose an empty or audio track");
+        }
+        changes.topology = !(bool) track["audio"];
+        changes.id = identity(cmd, "clipId");
+        Tree clip("clip", { { "id", changes.id }, { "startBeat", cmd.getProperty("startBeat", 0.) } });
+        return importAudio(track, clip, cmd, undo);
     }
     if (op != "createClip" && op != "createAutomationClip" && cmd.hasProperty("clipId")) {
         auto clip = locate(root, cmd["clipId"]);

@@ -1,3 +1,4 @@
+#include "Project/AudioAsset.h"
 #include <set>
 
 #include "Project/Project.h"
@@ -249,6 +250,21 @@ static bool validContent(Tree clip) {
             && clip["notes"].size() == 0)) && validEvents(clip, true) && validEvents(clip, false);
 }
 
+static bool validAudio(Tree clip, double tempo) {
+    const double scale = framesPerBeat(clip, tempo);
+    return clip["audioPath"].isString() && File::isAbsolutePath(clip["audioPath"].toString())
+            && number(clip["sourceRate"], 8000, 192000)
+            && number(clip["sourceChannels"], 1, 2, true)
+            && number(clip["sourceFrames"], 1, 32000000, true)
+            && number(clip["offsetFrames"], 0, clip["sourceFrames"], true)
+            && number(clip["durationFrames"], 1, (int) clip["sourceFrames"] - (int) clip["offsetFrames"], true)
+            && number(clip["gain"], -96, 12) && number(clip["rootNote"], 0, 127, true)
+            && !clip.hasProperty("notes") && !clip.hasProperty("cc") && !clip.hasProperty("patternId")
+            && !clip.hasProperty("controller") && number(clip["offset"], 0, 1000000)
+            && std::abs((double) clip["offset"] * scale - (int) clip["offsetFrames"]) < 0.0001
+            && std::abs((double) clip["lengthBeats"] * scale - (int) clip["durationFrames"]) < 0.0001;
+}
+
 Result validate(Tree project) {
     if (auto result = validateHeader(project); result.failed()) {
         return result;
@@ -259,7 +275,7 @@ Result validate(Tree project) {
         return id.isNotEmpty() && ids.insert(id).second;
     };
     for (auto track : project) {
-        if (!validTrack(track)) {
+        if (!validTrack(track) || (track.hasProperty("audio") && (!track["audio"].isBool() || !track.hasType("track")))) {
             return Result::fail("Invalid track or mixer value");
         }
         if (!unique(track)) {
@@ -273,16 +289,23 @@ Result validate(Tree project) {
             }
             if (child.hasType("instrument") || child.hasType("effect")) {
                 if (child["plugin"].toString().isEmpty() || child.getNumChildren() > 0
-                        || (child.hasType("instrument") && (++instruments > 1 || track.hasType("master")))) {
+                        || (child.hasType("instrument") && (++instruments > 1 || (bool) track["audio"] || track.hasType("master")))) {
                     return Result::fail("Invalid plugin slot");
                 }
                 continue;
             }
             if (!child.hasType("clip") || track.hasType("master") || child.getNumChildren() > 0
-                    || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], 0.001, 1000000)
+                    || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], isAudioClip(child) ? 0. : 0.001, 1000000)
+                    || isAudioClip(child) != (bool) track["audio"]
                     || !number(child.getProperty("offset", 0), 0, 1000000)
                     || !validContent(child)) {
                 return Result::fail("Invalid clip, note or CC point");
+            }
+            if (isAudioClip(child)) {
+                if (!validAudio(child, project["tempo"])) {
+                    return Result::fail("Invalid audio clip or source range");
+                }
+                continue;
             }
             lanes[laneOf(child)].push_back(Range<double>::withStartAndLength(child["startBeat"], child["lengthBeats"]));
         }

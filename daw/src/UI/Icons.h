@@ -6,6 +6,11 @@ namespace Daw {
 
 struct Theme;
 
+enum class FaderAxis { Horizontal, Vertical };
+
+void paintFaderThumb(juce::Graphics&, juce::Point<float> centre, FaderAxis axis,
+        const Theme&, juce::Colour fill);
+
 enum class SignalMode { Off, Waveform, Spectrum };
 
 struct SignalSelector {

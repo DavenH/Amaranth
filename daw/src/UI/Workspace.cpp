@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/SampleBrowser.h"
 #include "Midi/ControlCurveView.h"
 #include "Midi/PlaybackCursor.h"
 
@@ -16,12 +17,14 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &add, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
+            &add, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
     recorder.notice = [this](const String& text) { notice(text); };
+    addChildComponent(audioEditor);
+    audioEditor.notice = [this](const String& text) { notice(text); };
     addChildComponent(pad);
     pad.notice = recorder.notice;
     xy.setClickingTogglesState(true);
@@ -53,6 +56,8 @@ Workspace::Workspace(Session& owner, File recentStore) :
     recent.setMaxNumberOfItems(10);
     recent.restoreFromString(recentFile.loadFileAsString());
     session.fileChanged = [this](const File& file) { remember(file); };
+    samples.setTooltip("Sample browser (B)");
+    samples.onClick = [this] { toggleSamples(); };
     project.setTooltip("File menu and recent projects");
     zoomIn.onClick = [this] { zoomTimeline(2., 0.5); };
     zoomOut.onClick = [this] { zoomTimeline(0.5, 0.5); };
@@ -72,7 +77,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     };
     undo.onClick = [this] { simple("undo"); };
     redo.onClick = [this] { simple("redo"); };
-    home.onClick = [this] { send(object({ { "type", "seek" }, { "beat", 0 } })); };
+    home.onClick = [this] { seekTimeline(0.); };
     play.onClick = [this] { togglePlay(); };
     stop.onClick = [this] {
         simple("stop");
@@ -110,6 +115,9 @@ Workspace::Workspace(Session& owner, File recentStore) :
     focus.onClick = [this] {
         mode = mode == Mode::Roll ? Mode::Dock : Mode::Roll;
         resized();
+        if (mode == Mode::Roll && roll && roll->isShowing()) {
+            roll->grabKeyboardFocus();
+        }
     };
     addAndMakeVisible(tempo);
     tempo.setFont(FontOptions(15.f));
@@ -198,11 +206,13 @@ void Workspace::Preview::refresh(Tree clip, double bpm) {
 }
 
 void Workspace::handleAsyncUpdate() {
-    displayBeat = session.audio().position;
+    displayPosition = session.audiblePosition();
     const auto root = session.project();
     if (displayedProject != root) {
         signals.clear();
         signals.try_emplace("master");
+        previews.clear();
+        lastPitchHeight.reset();
         displayedProject = root;
         firstRow = insertOffset = 0;
         firstBeat = 0.;
@@ -223,6 +233,10 @@ void Workspace::handleAsyncUpdate() {
             }
         }
     }
+    if (browser && browser->isVisible()) {
+        browser->updateProject();
+    }
+    waveforms.refresh(root);
     tracks.clear();
     std::vector<Lane> previousRows;
     previousRows.swap(rows);
@@ -248,6 +262,9 @@ void Workspace::handleAsyncUpdate() {
                     lane.end = jmax(lane.end, beats.getEnd());
                     if (controller >= 0) {
                         lane.sources.push_back({ item, item["cc"], beats, item["offset"] });
+                    }
+                    if (isAudioClip(item)) {
+                        continue;
                     }
                     const String id = item["id"];
                     if (auto previous = old.extract(id)) {
@@ -295,17 +312,28 @@ void Workspace::handleAsyncUpdate() {
     }
     loop.setToggleState(root["loop"], dontSendNotification);
     if (!session.busy() && !session.audio().errors.isEmpty()) {
-        notice(session.audio().errors.joinIntoString(" / "));
+        notice(session.audio().errors.joinIntoString("    "));
     }
     resized();
     updateSignals();
 }
 
 void Workspace::bindRoll(Tree clip) {
+    if (gesture == Gesture::PanRoll) {
+        gesture = Gesture::None;
+    }
     const bool restoreFocus = roll && roll->hasKeyboardFocus(true);
-    auto previous = std::move(roll);
+    if (roll && boundId.isNotEmpty()) {
+        const auto view = roll->viewState();
+        if (auto it = previews.find(boundId); it != previews.end()) {
+            it->second.rollView = view;
+        }
+        if (laneOf(boundClip) < 0) {
+            lastPitchHeight = view.rowHeight;
+        }
+    }
+    roll.reset();
     if (clip != boundClip) {
-        previous.reset();
         editEmptyModulation = false;
     }
     recorder.bind({}, {});
@@ -317,7 +345,7 @@ void Workspace::bindRoll(Tree clip) {
     boundNotes = clip["notes"];
     automation.clear();
     owners.clear();
-    if (!clip.isValid()) {
+    if (!clip.isValid() || isAudioClip(clip)) {
         return;
     }
     const String track = clip.getParent()["id"];
@@ -338,11 +366,12 @@ void Workspace::bindRoll(Tree clip) {
     auto audition = [this, track](int pitch, int, bool down) {
         send(object({ { "type", "audition" }, { "trackId", track }, { "pitch", down ? pitch : -1 } }));
     };
-    const double cursor = (displayBeat - (double) clip["startBeat"]) * 60 / boundTempo;
+    const double cursor = (displayPosition.beat - (double) clip["startBeat"]) * 60 / boundTempo;
     auto seek = [this, clip](double seconds) {
         send(object({ { "type", "seek" }, { "beat", (double) clip["startBeat"] + seconds * boundTempo / 60 } }));
     };
-    auto sequence = previews.at(boundId).phrase;
+    const auto& preview = previews.at(boundId);
+    auto sequence = preview.phrase;
     sequence.controls.clear();
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, Amaranth::PresetMidiEditor::PlaybackTimeCallback {},
@@ -360,19 +389,47 @@ void Workspace::bindRoll(Tree clip) {
     }
     refreshAutomation(true);
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
-    if (previous) {
-        roll->retainView(*previous);
+    if (preview.rollView) {
+        roll->restoreView(*preview.rollView);
+    } else if (lastPitchHeight && laneOf(clip) < 0) {
+        auto view = roll->viewState();
+        view.rowHeight = *lastPitchHeight;
+        roll->restoreView(view);
     }
+    roll->onViewChange = [this] { repaintRollPreview(); };
     addAndMakeVisible(*roll);
     if (restoreFocus && isShowing()) {
         roll->grabKeyboardFocus();
     }
 }
 
+void Workspace::toggleSamples() {
+    if (!browser) {
+        browser = std::make_unique<SampleBrowser>(session, recentFile.withFileExtension("samples"));
+        browser->setTheme(palette);
+        browser->close = [this] { toggleSamples(); };
+        browser->insert = [this](const File& file, Range<int> range) { audioDrop(file, 0, 0, range); };
+        addChildComponent(*browser);
+    }
+    if (mode == Mode::Roll) {
+        mode = Mode::Dock;
+    }
+    samples.setToggleState(!samples.getToggleState(), dontSendNotification);
+    resized();
+    if (isShowing()) {
+        if (browser->isVisible()) {
+            browser->grabKeyboardFocus();
+        } else {
+            grabKeyboardFocus();
+        }
+    }
+}
+
 void Workspace::resized() {
     updateHover({}, {});
     const auto target = selectedTrack();
-    const bool available = target.hasType("track");
+    const bool browsing = samples.getToggleState();
+    const bool available = !browsing && target.hasType("track") && !(bool) target["audio"];
     const bool showPad = available && xy.getToggleState();
     if (!showPad && !roll && mode == Mode::Roll) {
         mode = Mode::Dock;
@@ -400,7 +457,11 @@ void Workspace::resized() {
     masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : 48);
     layoutTimeline();
     const auto lanes = trackViewport().withTrimmedLeft(laneStart());
-    add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : Area(6, header + 2, 78, 26));
+    auto toolbar = timeline.withHeight(ruler).withWidth(laneStart()).reduced(8, 2);
+    const auto trackAction = toolbar.removeFromLeft(90);
+    toolbar.removeFromLeft(8);
+    samples.setBounds(toolbar.removeFromLeft(90));
+    add.setBounds(tracks.empty() ? lanes.withSizeKeepingCentre(116, 34) : trackAction);
     add.setButtonText(tracks.empty() ? "+ Add track" : "+ Track");
     add.setColour(TextButton::buttonColourId, tracks.empty() ? palette.areaSelection : palette.surface);
     zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);
@@ -409,39 +470,48 @@ void Workspace::resized() {
     zoomIn.setVisible(!timeline.isEmpty());
     zoomOut.setVisible(!timeline.isEmpty());
     add.setVisible(!timeline.isEmpty());
-    rail = area.removeFromRight(34);
+    samples.setVisible(!timeline.isEmpty());
+    if (browser) {
+        browser->setBounds(area);
+        browser->setVisible(browsing);
+    }
+    const bool editingAudio = !browsing && isAudioClip(boundClip);
+    rail = area.removeFromRight(browsing || editingAudio ? 0 : 34);
     detail = area;
+    audioEditor.bind(editingAudio ? boundClip : Tree(), palette, editingAudio ? colour(boundClip.getParent()) : Colour());
+    audioEditor.setBounds(detail);
+    audioEditor.setVisible(editingAudio && !detail.isEmpty());
     xy.setVisible(available);
     pad.bind(showPad ? target : Tree(), showPad ? boundClip : Tree());
     pad.setBounds(detail);
     pad.setVisible(showPad);
-    idleRoll.setVisible(!showPad && !roll && !detail.isEmpty());
+    idleRoll.setVisible(!browsing && !showPad && !roll && !isAudioClip(boundClip) && !detail.isEmpty());
     idleRoll.setBounds(detail);
     if (roll) {
         roll->setBounds(detail);
         recorder.setBounds(0, 0, 52, detail.getHeight());
-        roll->setVisible(!showPad && !detail.isEmpty());
+        roll->setVisible(!browsing && !showPad && !detail.isEmpty());
     }
     expand.setVisible(!mixer.isEmpty());
     expand.show(mode == Mode::Mixer ? Icon::Compact : Icon::Mixer);
     focus.show(mode == Mode::Roll ? Icon::Restore : Icon::Expand);
     auto tools = rail.reduced(2, 3);
     const int size = jmin(28, (tools.getHeight() - 26) / 9);
-    focus.setVisible(showPad || roll != nullptr);
+    focus.setVisible(!browsing && (showPad || roll != nullptr));
     focus.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(2);
     xy.setBounds(tools.removeFromTop(size));
     tools.removeFromTop(6);
     for (auto* button : { &rollIn, &rollOut, &snap, &clear }) {
-        button->setVisible(!showPad && roll != nullptr);
+        button->setVisible(!browsing && !showPad && roll != nullptr);
         button->setBounds(tools.removeFromTop(size));
         tools.removeFromTop(button == &rollOut ? 6 : 2);
     }
-    simplify.setVisible(!showPad && roll && !automation.empty()
+    simplify.setVisible(!browsing && !showPad && roll && !automation.empty()
             && (laneOf(boundClip) >= 0 || controllers.getToggleState()));
     simplify.setBounds(tools.removeFromTop(size));
     for (auto* button : { &controllers, &velocity }) {
-        button->setVisible(!showPad && roll != nullptr && laneOf(boundClip) < 0);
+        button->setVisible(!browsing && !showPad && roll != nullptr && laneOf(boundClip) < 0);
         button->setBounds(tools.removeFromBottom(size));
         tools.removeFromBottom(2);
     }
@@ -450,12 +520,13 @@ void Workspace::resized() {
 }
 
 void Workspace::paint(Graphics& g) {
+    waveforms.beginPaint();
     g.fillAll(palette.canvasBackground);
     if (g.clipRegionIntersects(getLocalBounds().withHeight(header))) {
         g.setColour(palette.surface);
         g.fillRect(0, 0, getWidth(), header);
         paintBrand(g);
-        const int steps = (int) (displayBeat * 4);
+        const int steps = (int) (displayPosition.beat * 4);
         const auto time = String::formatted("%03d.%02d.%02d", steps / 16 + 1, steps / 4 % 4 + 1, steps % 4 + 1);
         g.setColour(palette.insetBackground);
         g.fillRoundedRectangle((float) loop.getRight() + 10, 6.f, 262.f, 32.f, 4.f);
@@ -469,9 +540,15 @@ void Workspace::paint(Graphics& g) {
     }
     if (g.clipRegionIntersects(timeline)) {
         paintTimeline(g);
-        if (displayBeat >= firstBeat) {
+        if (!sampleTarget.isEmpty()) {
+            g.setColour(palette.copper.withAlpha(0.18f));
+            g.fillRect(sampleTarget);
+            g.setColour(palette.copper);
+            g.fillRect(sampleTarget.withWidth(2));
+        }
+        if (displayPosition.beat >= firstBeat) {
             g.setColour(palette.text);
-            Amaranth::PlaybackCursor::paint(g, playheadX(displayBeat), (float) header, (float) timeline.getBottom(), 15.f);
+            Amaranth::PlaybackCursor::paint(g, playheadX(displayPosition.beat), (float) header, (float) timeline.getBottom(), 15.f);
         }
     }
     g.setColour(palette.surface);
@@ -480,7 +557,7 @@ void Workspace::paint(Graphics& g) {
         paintMaster(g);
     }
     g.setColour(palette.divider);
-    if (!detail.isEmpty()) {
+    if (!rail.isEmpty()) {
         g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
     }
     if (!divider.isEmpty()) {
@@ -530,6 +607,13 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    session.audio().refreshLatency();
+    if (waveforms.updated()) {
+        repaint(trackViewport().withTrimmedLeft(laneStart()));
+        if (isAudioClip(boundClip)) {
+            repaint(detail);
+        }
+    }
     if (Time::getMillisecondCounter() >= expires && message.isNotEmpty()) {
         message.clear();
         repaint();
@@ -547,9 +631,9 @@ void Workspace::timerCallback() {
                 if (result["status"].toString() == "cancelled") {
                     summary = "Render cancelled";
                 } else if (report.isObject()) {
-                    summary = String((double) report["duration"], 2) + " seconds   /   Peak "
+                    summary = String((double) report["duration"], 2) + " seconds      Peak "
                             + Decibels::toString(Decibels::gainToDecibels((float) report["peak"]), 1)
-                            + "   /   RMS " + Decibels::toString(Decibels::gainToDecibels((float) report["rms"]), 1)
+                            + "      RMS " + Decibels::toString(Decibels::gainToDecibels((float) report["rms"]), 1)
                             + "\nClipped samples  " + report["clipped"].toString()
                             + "     Non-finite samples  " + report["nonFinite"].toString();
                     if (auto* errors = report["errors"].getArray()) {
@@ -568,7 +652,6 @@ void Workspace::timerCallback() {
 }
 
 void Workspace::updateTransport() {
-    updateSignals();
     auto& audio = session.audio();
     const bool playing = audio.playing;
     play.show(session.playRequested() ? Icon::Pause : Icon::Play);
@@ -576,11 +659,11 @@ void Workspace::updateTransport() {
         display = VBlankAttachment(this, [this](double seconds) { displayFrame(seconds); });
     } else if (!playing && !display.isEmpty()) {
         display = {};
-        playhead = {};
+        lastDisplayTime = 0.;
     }
     // Keep detached editors and displays without frame callbacks up to date.
     if (!playing || Time::getMillisecondCounter() - lastFrameMs > 80) {
-        updatePlayhead(audio.position);
+        updatePlayhead(session.audiblePosition());
     }
     if (!recorder.preview().empty()) {
         repaint(timeline);
@@ -596,25 +679,32 @@ void Workspace::displayFrame(double seconds) {
     if (!audio.playing) {
         return;
     }
+    if (seconds > lastDisplayTime && seconds - lastDisplayTime < 1. / 96.) {
+        return;
+    }
+    lastDisplayTime = seconds;
     lastFrameMs = Time::getMillisecondCounter();
-    updatePlayhead(playhead.advance(seconds, audio.position, audio.transportPass, session.project()["tempo"],
-            audio.blockSize() / audio.sampleRate()));
+    updatePlayhead(session.audiblePosition(seconds));
 }
 
-void Workspace::updatePlayhead(double beat) {
-    if ((int) (displayBeat * 4) != (int) (beat * 4)) {
+void Workspace::updatePlayhead(OutputClock::Position position) {
+    const double beat = position.beat;
+    if ((int) (displayPosition.beat * 4) != (int) (beat * 4)) {
         repaint(loop.getRight() + 14, 0, 130, header);
     }
-    if (!timeline.isEmpty() && beat != displayBeat) {
-        for (auto x : { playheadX(displayBeat), playheadX(beat) }) {
+    if (!timeline.isEmpty() && beat != displayPosition.beat) {
+        for (auto x : { playheadX(displayPosition.beat), playheadX(beat) }) {
             if (x >= laneStart()) {
                 repaint(timeline.getIntersection(Amaranth::PlaybackCursor::bounds(x, timeline.getHeight()).withY(header)));
             }
         }
     }
-    displayBeat = beat;
+    displayPosition = position;
+    updateSignals();
     if (roll) {
-        roll->setPlaybackPosition((beat - (double) boundClip["startBeat"]) * 60 / boundTempo);
+        const double seconds = (beat - (double) boundClip["startBeat"]) * 60 / boundTempo;
+        roll->setPlaybackPosition(seconds);
+        recorder.setPlaybackPosition(seconds);
     }
 }
 
