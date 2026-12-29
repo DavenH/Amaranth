@@ -34,6 +34,7 @@ public:
     bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
 
     Catalog& catalog;
+    juce::File renderDirectory;
     SampleAudition audition;
     std::function<void()> changed;
     std::function<juce::PopupMenu(Tree)> parameterMenu;

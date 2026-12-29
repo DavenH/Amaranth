@@ -66,9 +66,14 @@ TrackHeader::Box TrackHeader::hover(Point<int> p, Tree track, SignalMode next, S
         if (title.contains(p)) {
             const auto plugin = instrument(track);
             if (plugin.contains(p)) {
-                auto slot = track.getChildWithName("instrument");
+                auto slot = instrumentSlot(track);
                 hint = (bool) track["audio"] ? String("Import audio")
                         : slot.isValid() ? "Open " + slot["name"].toString() : String("Add instrument");
+                if (track.hasProperty("instrumentId")) {
+                    const int pair = track["outputPair"];
+                    hint += "   MIDI " + track.getProperty("channel", 1).toString()
+                            + "   Out " + String(2 * pair - 1) + "/" + String(2 * pair);
+                }
                 return plugin;
             }
             const auto label = title.withRight(plugin.getX() - 10);
@@ -115,7 +120,7 @@ void TrackHeader::paint(Graphics& g, Tree track, const Theme& palette, Colour ti
     g.drawText(track["name"].toString(), title.withRight(plugin.getX() - 10), Justification::centredLeft);
     g.setColour(palette.strongBorder);
     g.fillRect(plugin.getX() - 6, plugin.getCentreY() - 6, 1, 12);
-    const auto slot = track.getChildWithName("instrument");
+    const auto slot = instrumentSlot(track);
     const String fallback = (bool) track["studioKit"] ? "Kit" : "+ Plugin";
     const String label = (bool) track["audio"] ? String("Audio") : slot.getProperty("name", fallback).toString();
     g.setFont(font(13.f));

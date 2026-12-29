@@ -8,6 +8,7 @@ add_executable(AmaranthDaw_tests
     TestAutomationFit.cpp
     TestAutomationPerformance.cpp
     TestPluginHost.cpp
+    TestPluginHosting.cpp
     TestWorkspace.cpp
     ../src/Playback/SampleAudition.cpp
     ../src/Playback/AudioClips.cpp
@@ -16,6 +17,9 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/Nodes.cpp
     ../src/Playback/StudioKit.cpp
     ../src/Hosting/Catalog.cpp
+    ../src/Hosting/BridgeTransport.cpp
+    ../src/Hosting/PluginHosting.cpp
+    ../src/Hosting/PluginLoader.cpp
     ../src/Hosting/EditorWindow.cpp
     ../src/UI/ParameterEditor.cpp
     ../src/UI/ParameterControl.cpp

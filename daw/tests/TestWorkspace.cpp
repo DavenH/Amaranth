@@ -2215,7 +2215,8 @@ TEST_CASE("Tempo edits keep the numeric selection separate from BPM", "[daw][ui]
     REQUIRE((double) session.project()["tempo"] == 135.5);
 }
 
-static void pressTrackMenu(Workspace& window, const String& action) {
+static void pressTrackMenu(Workspace& window, const String& action,
+        AccessibilityActionType type = AccessibilityActionType::press) {
     auto event = pointer(window, { 28.f, 148.f }, ModifierKeys::rightButtonModifier);
     window.mouseDown(event);
     window.mouseUp(event);
@@ -2223,11 +2224,56 @@ static void pressTrackMenu(Workspace& window, const String& action) {
     REQUIRE(menu);
     for (auto* child : menu->getChildren()) {
         if (auto* item = child->getAccessibilityHandler(); item && item->getTitle() == action) {
-            REQUIRE(item->getActions().invoke(AccessibilityActionType::press));
-            break;
+            REQUIRE(item->getActions().invoke(type));
+            if (type == AccessibilityActionType::press) {
+                MessageManager::getInstance()->runDispatchLoopUntil(100);
+            }
+            return;
         }
     }
-    MessageManager::getInstance()->runDispatchLoopUntil(100);
+    FAIL("Missing track menu item " << action.toStdString());
+}
+
+TEST_CASE("Relink instrument shows the current VST3 and only compatible paths", "[daw][ui][relink]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt"), missing(".vst3"), installed(".vst3"), unrelated(".vst3");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "lead" } }))["ok"]);
+    auto track = find(session.project(), "lead");
+    PluginDescription synth;
+    synth.pluginFormatName = "VST3";
+    synth.name = "Lead";
+    synth.uniqueId = 42;
+    synth.isInstrument = true;
+    synth.fileOrIdentifier = missing.getFile().getFullPathName();
+    track.appendChild(Tree("instrument", { { "id", "slot" }, { "plugin", synth.createIdentifierString() },
+            { "description", synth.createXml()->toString() } }), nullptr);
+    REQUIRE(installed.getFile().create().wasOk());
+    synth.fileOrIdentifier = installed.getFile().getFullPathName();
+    catalog.plugins.addType(synth);
+    REQUIRE(unrelated.getFile().create().wasOk());
+    synth.fileOrIdentifier = unrelated.getFile().getFullPathName();
+    synth.uniqueId = 43;
+    catalog.plugins.addType(synth);
+
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    pressTrackMenu(window, "Relink instrument", AccessibilityActionType::showMenu);
+    auto* menu = Component::getCurrentlyModalComponent();
+    REQUIRE(menu);
+    StringArray choices;
+    for (auto* child : menu->getChildren()) {
+        if (auto* item = child->getAccessibilityHandler()) {
+            choices.add(item->getTitle());
+        }
+    }
+    PopupMenu::dismissAllActiveMenus();
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    REQUIRE(choices.contains(missing.getFile().getFullPathName()));
+    REQUIRE(choices.contains(installed.getFile().getFullPathName()));
+    REQUIRE_FALSE(choices.contains(unrelated.getFile().getFullPathName()));
+    REQUIRE(choices.contains("Scan VST3..."));
 }
 
 TEST_CASE("Delete Track removes the last channel through its header and undo brings it back", "[daw][ui]") {

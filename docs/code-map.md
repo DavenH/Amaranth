@@ -26,7 +26,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
-- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, automatic agent sessions, recursive VST3 discovery, isolated scans and probes.
+- `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, discovery, relinking, scans, probes and shared-memory plugin helpers.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
@@ -45,7 +45,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Commands/`, `daw/src/Project/`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp` — Commands, archives, version history and MIDI differences.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
-- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, global MIDI transposition, note chase, WAV export, timing and VST3 tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Clip schedules, global MIDI transposition, note chase, timing and VST3 tests.
+- `daw/src/Playback/Engine.cpp`, `daw/src/Playback/Render.cpp` — Shared instruments, MIDI fan-in, stereo returns, insert chains and isolated WAV export.
 
 ## Stereo Effects
 

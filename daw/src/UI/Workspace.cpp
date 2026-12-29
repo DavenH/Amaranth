@@ -1,5 +1,6 @@
 #include "UI/Workspace.h"
 #include "UI/NoteReview.h"
+#include "UserSettings.h"
 #include "UI/SampleBrowser.h"
 #include "Midi/PlaybackCursor.h"
 
@@ -9,8 +10,7 @@ using namespace juce;
 
 Workspace::Workspace(Session& owner, File recentStore) :
         session(owner)
-    ,   recentFile(recentStore == File() ? File::getSpecialLocation(File::userApplicationDataDirectory)
-                .getChildFile("Amaranth DAW/recent.txt") : recentStore) {
+    ,   recentFile(recentStore == File() ? settingsDirectory().getChildFile("recent.txt") : recentStore) {
     style.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
     setLookAndFeel(&style);
     tooltips.setOpaque(false);
@@ -226,7 +226,7 @@ void Workspace::handleAsyncUpdate() {
         }
     }
     if (sampleLane >= 0 && (sampleTrack != clip.getParent() || !(bool) sampleTrack["steps"]
-            || sampleTrack.getChildWithName("instrument").isValid() || laneOf(clip) >= 0)) {
+            || instrumentSlot(sampleTrack).isValid() || laneOf(clip) >= 0)) {
         closeKitBrowser();
     }
     if (browser && browser->isVisible()) {
@@ -666,6 +666,12 @@ void Workspace::timerCallback() {
         updateProjectTitle();
     }
     session.audio().refreshLatency();
+    if (auto failure = session.audio().failedHelper(); failure != helperFailure) {
+        helperFailure = failure;
+        if (failure.isNotEmpty()) {
+            notice(failure);
+        }
+    }
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));
         if (isAudioClip(boundClip) || steps.isVisible()) {

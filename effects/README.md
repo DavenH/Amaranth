@@ -189,7 +189,7 @@ workspace. The component leaves Cycle and Strata's catalog alone.
 For first use in Strata, drag each installed bundle into the window one
 at a time, or choose **Scan VST3...** from an empty insert slot. Click an
 empty slot to pick an effect. Strata saves scanned paths in
-`~/Library/Amaranth DAW/plugins.xml` and reads the catalog at launch.
+`~/Library/Application Support/Strata/plugins.xml` and reads the catalog at launch.
 Install updates at the same paths to preserve saved plugin identifiers.
 Keep any older builds referenced by existing projects until those projects
 have been migrated.

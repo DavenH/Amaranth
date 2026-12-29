@@ -1,5 +1,6 @@
 #include "Commands/Session.h"
 #include "Project/History.h"
+#include "UserSettings.h"
 
 namespace Daw {
 
@@ -62,8 +63,7 @@ var Session::openVersion(const var& command) {
 var Session::versionCommand(const var& command) {
     const auto op = action(command);
     if (historyLibrary == File()) {
-        historyLibrary = File::getSpecialLocation(File::userApplicationDataDirectory)
-                .getChildFile("Amaranth DAW/History");
+        historyLibrary = settingsDirectory().getChildFile("History");
     }
     if (op == "listHistories") {
         return ProjectHistory::list(historyLibrary);

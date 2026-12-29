@@ -9,7 +9,7 @@ public:
     Render(Tree snapshot, const juce::var& options);
     ~Render() override;
 
-    void begin(Catalog& catalog);
+    void begin(Catalog& catalog, juce::File launchDirectory = {}, int settleMilliseconds = 0);
     void cancel() { cancelled = true; }
     juce::var status() const;
     bool finished() const { return complete.load(); }
@@ -17,6 +17,10 @@ public:
 private:
     void run() override;
     juce::String write();
+    juce::String isolate();
+
+    juce::File directory;
+    int settle = 0;
 
     Tree project;
     juce::File target;

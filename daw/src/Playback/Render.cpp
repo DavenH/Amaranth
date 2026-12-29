@@ -18,10 +18,47 @@ Render::Render(Tree snapshot, const var& options) :
 
 Render::~Render() {
     signalThreadShouldExit();
+    notify();
     waitForThreadToExit(-1);
 }
 
-void Render::begin(Catalog& catalog) {
+struct RenderPlan {
+    bool separateProcess = false;
+    bool hasHelpers = false;
+};
+
+static RenderPlan prepareWorker(Tree snapshot, Catalog& catalog) {
+    RenderPlan plan;
+    for (auto track : snapshot) {
+        for (auto slot : track) {
+            if (!slot.hasProperty("plugin")) {
+                continue;
+            }
+            // Freeze the same plugin resolution for the worker, including
+            // projects restored from a temporary catalog.
+            const bool shared = track.hasType("instruments");
+            if (auto type = catalog.resolve(slot)) {
+                // A bridged instrument already receives a fresh offline process.
+              #if JUCE_MAC
+                const auto rule = hostingRule(*type, hostingSettingsFile());
+                const bool helper = rule.isolated || rule.error.isNotEmpty();
+              #else
+                const bool helper = false;
+              #endif
+                plan.hasHelpers |= helper;
+                if (!helper && slot.hasType("instrument") && (shared || type->numOutputChannels > 2)) {
+                    plan.separateProcess = true;
+                }
+                slot.setProperty("description", type->createXml()->toString(), nullptr);
+            } else if (shared) {
+                plan.separateProcess = true;
+            }
+        }
+    }
+    return plan;
+}
+
+void Render::begin(Catalog& catalog, File launchDirectory, int settleMilliseconds) {
     if (!(start >= 0 && end > start && end <= 1000000 && tail >= 0 && tail <= 600
             && engine->sampleRate() >= 8000 && engine->sampleRate() <= 192000
             && engine->blockSize() >= 16 && engine->blockSize() <= 8192)
@@ -39,8 +76,21 @@ void Render::begin(Catalog& catalog) {
             }
         }
     }
-    engine->load(project, catalog, [this] {
-        if (engine->errors.contains(AudioAsset::memoryError)) {
+    settle = settleMilliseconds;
+    const auto plan = launchDirectory == File() ? RenderPlan() : prepareWorker(project, catalog);
+    if (plan.separateProcess) {
+        directory = launchDirectory;
+        if (!startThread()) {
+            failure = "Cannot start isolated render";
+            complete = true;
+        }
+        return;
+    }
+    engine->load(project, catalog, [this, plan] {
+        if ((settle > 0 || plan.hasHelpers) && !engine->errors.isEmpty()) {
+            failure = engine->errors.joinIntoString(", ");
+            complete = true;
+        } else if (engine->errors.contains(AudioAsset::memoryError)) {
             failure = AudioAsset::memoryError;
             complete = true;
         } else if (cancelled || !startThread()) {
@@ -59,8 +109,59 @@ var Render::status() const {
 }
 
 void Render::run() {
-    failure = write();
+    // Leave the message loop free for plugins that finish loading asynchronously.
+    if (settle > 0) {
+        wait(settle);
+    }
+    if (!threadShouldExit() && !cancelled) {
+        failure = directory == File() ? write() : isolate();
+    }
     complete = true;
+}
+
+String Render::isolate() {
+    TemporaryFile snapshot(".amr");
+    TemporaryFile request(".json");
+    TemporaryFile response(".json");
+    TemporaryFile output(target);
+    if (auto saved = saveProject(project, snapshot.getFile(), {}); saved.failed()) {
+        return saved.getErrorMessage();
+    }
+    auto options = object({ { "path", output.getFile().getFullPathName() }, { "startBeat", start }, { "endBeat", end },
+            { "tailSeconds", tail }, { "sampleRate", engine->sampleRate() }, { "blockSize", engine->blockSize() } });
+    if (!request.getFile().replaceWithText(JSON::toString(options))) {
+        return "Cannot write render request";
+    }
+    ChildProcess worker;
+    auto executable = File::getSpecialLocation(File::currentExecutableFile);
+    if (!worker.start(StringArray { executable.getFullPathName(), "--render-child", directory.getFullPathName(),
+            snapshot.getFile().getFullPathName(), request.getFile().getFullPathName(),
+            response.getFile().getFullPathName() }, 0)) {
+        return "Cannot start render worker";
+    }
+    while (!worker.waitForProcessToFinish(50)) {
+        if (threadShouldExit() || cancelled) {
+            // Give the worker a chance to close the writer and remove its partial WAV.
+            request.getFile().deleteFile();
+            if (!worker.waitForProcessToFinish(1000)) {
+                worker.kill();
+                worker.waitForProcessToFinish(2000);
+            }
+            return {};
+        }
+    }
+    auto result = JSON::parse(response.getFile());
+    if (result["status"].toString() != "done") {
+        return result.getProperty("error", "Render worker exited without a result").toString();
+    }
+    if (cancelled || threadShouldExit()) {
+        return {};
+    }
+    if (!output.overwriteTargetFileWithTemporary()) {
+        return "Cannot replace output";
+    }
+    report = result["report"];
+    return {};
 }
 
 String Render::write() {
@@ -102,6 +203,9 @@ String Render::write() {
         const int count = (int) jmin<int64>(engine->blockSize(), (cursor < music ? music : total) - cursor);
         audio.setSize(2, count, false, false, true);
         engine->process(audio);
+        if (auto failure = engine->failedHelper(); failure.isNotEmpty()) {
+            return failure;
+        }
         const int trim = (int) jlimit<int64>(0, count, latency - cursor);
         for (int ch = 0; ch < 2 && trim < count; ++ch) {
             Buffer<float> samples(audio.getWritePointer(ch) + trim, count - trim);

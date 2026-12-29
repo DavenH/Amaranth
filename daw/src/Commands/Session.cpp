@@ -182,6 +182,16 @@ bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const P
 
 void Session::reload(Prepared buffers) {
     pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
+    // Hand the existing graph to the loader while the device runs a silent
+    // transport. Do not construct a second copy of a shared instrument.
+    if (live->hasInstruments()) {
+        windows.clear();
+        pending->load(newProject(), catalog, [] {});
+        pending->setLowLatency(live->lowLatency());
+        const SpinLock::ScopedLockType guard(lock);
+        pending->seek(live->position.load(), live->playing.load());
+        live.swap(pending);
+    }
     pending->load(root, catalog, [this, buffers = std::move(buffers)] {
         windows.clear();
         pending->setLowLatency(live->lowLatency());
@@ -253,6 +263,11 @@ var Session::apply(const var& command) {
             // The undo transaction still owns these tracks, but capture(root) cannot reach them.
             for (auto track : scope.removedTracks) {
                 live->captureTrack(track);
+            }
+            for (auto slot : scope.removedSlots) {
+                if (!slot.isAChildOf(root)) {
+                    live->captureSlot(slot);
+                }
             }
             live->capture(root);
             reload(std::move(buffers));
@@ -357,7 +372,7 @@ var Session::jobs(const var& command) {
         live->capture(root);
         job = Uuid().toString();
         render = std::make_unique<Render>(root.createCopy(), command);
-        render->begin(catalog);
+        render->begin(catalog, renderDirectory);
         return object({ { "jobId", job } });
     }
     if (job.isEmpty() || command["jobId"].toString() != job) {

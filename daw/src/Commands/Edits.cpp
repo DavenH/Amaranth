@@ -45,20 +45,59 @@ static Result placeEffect(Tree track, Tree slot, int target, UndoManager& undo) 
     return Result::ok();
 }
 
+static void detachInstrument(Tree track, UndoManager& undo) {
+    auto slot = instrumentSlot(track);
+    if (!track.hasProperty("instrumentId")) {
+        if (slot.isValid()) {
+            track.removeChild(slot, &undo);
+        }
+        return;
+    }
+    auto project = track.getParent();
+    auto rack = slot.getParent();
+    track.removeProperty("instrumentId", &undo);
+    track.removeProperty("outputPair", &undo);
+    if (!project.getChildWithProperty("instrumentId", slot["id"]).isValid()) {
+        rack.removeChild(slot, &undo);
+        if (!rack.getNumChildren()) {
+            project.removeChild(rack, &undo);
+        }
+    }
+}
+
+static Result routeInstrument(Tree track, const var& cmd, UndoManager& undo, EditResult& changes) {
+    auto project = track.getParent();
+    auto slot = locate(project, cmd["slotId"]);
+    if (!slot.hasType("instrument") || !track.hasType("track") || (bool) track["audio"]) {
+        return Result::fail("Choose an instrument and a MIDI track");
+    }
+    auto owner = slot.getParent();
+    if (owner.hasType("track")) {
+        auto rack = project.getOrCreateChildWithName("instruments", &undo);
+        owner.removeChild(slot, &undo);
+        rack.appendChild(slot, &undo);
+        owner.setProperty("instrumentId", slot["id"], &undo);
+        owner.setProperty("outputPair", 1, &undo);
+    }
+    if (instrumentSlot(track) != slot) {
+        detachInstrument(track, undo);
+        track.setProperty("instrumentId", slot["id"], &undo);
+    }
+    track.setProperty("channel", cmd.getProperty("channel", track.getProperty("channel", 1)), &undo);
+    track.setProperty("outputPair", cmd.getProperty("outputPair", track.getProperty("outputPair", 1)), &undo);
+    changes.id = slot["id"].toString();
+    changes.topology = true;
+    return Result::ok();
+}
+
 static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
     const bool synth = action(cmd) == "loadInstrument";
-    auto type = catalog.plugins.getTypeForIdentifierString(cmd["plugin"].toString());
-    if (!type) {
-        type = catalog.plugins.getTypeForFile(cmd["plugin"].toString());
-    }
+    auto type = catalog.lookup(cmd["plugin"]);
     if (!type || synth != type->isInstrument || (synth && track.hasType("master"))) {
         return Result::fail("Scan a compatible plugin before loading");
     }
     if (synth) {
-        auto old = track.getChildWithName("instrument");
-        if (old.isValid()) {
-            track.removeChild(old, &undo);
-        }
+        detachInstrument(track, undo);
     }
     changes.id = identity(cmd, "slotId");
     Tree slot(synth ? "instrument" : "effect", { { "id", changes.id }, { "name", type->name },
@@ -68,6 +107,25 @@ static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
     if (!synth && cmd.hasProperty("insertIndex")) {
         return placeEffect(track, slot, cmd["insertIndex"], undo);
     }
+    return Result::ok();
+}
+
+static Result relinkPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
+    auto slot = pluginSlot(track, cmd["slotId"]);
+    if (!slot.hasType("instrument") && !slot.hasType("effect")) {
+        return Result::fail("Unknown plugin slot");
+    }
+    const auto current = catalog.resolve(slot);
+    const auto target = catalog.lookup(cmd["plugin"]);
+    if (!current || !target || target->isInstrument != slot.hasType("instrument")
+            || !Catalog::canRelink(*current, *target)) {
+        return Result::fail("Choose another scanned copy of the same VST3");
+    }
+    slot.setProperty("plugin", target->createIdentifierString(), &undo);
+    slot.setProperty("description", target->createXml()->toString(), &undo);
+    slot.setProperty("name", target->name, &undo);
+    changes.id = slot["id"].toString();
+    changes.topology = true;
     return Result::ok();
 }
 
@@ -355,7 +413,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     }
     if (op == "createAudioClip") {
         auto track = find(root, cmd["trackId"]);
-        if (track.getChildWithName("instrument").isValid() || (bool) track["studioKit"]
+        if (instrumentSlot(track).isValid() || (bool) track["studioKit"]
                 || (!(bool) track["audio"] && track.getChildWithName("clip").isValid())) {
             return Result::fail("Choose an empty or audio track");
         }
@@ -372,9 +430,15 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     if (!track.isValid()) {
         return Result::fail("Unknown command or track");
     }
+    if (op == "routeInstrument") {
+        return routeInstrument(track, cmd, undo, changes);
+    }
     if (op == "deleteTrack") {
         if (!track.hasType("track")) {
             return Result::fail("Cannot delete the master");
+        }
+        if (track.hasProperty("instrumentId")) {
+            detachInstrument(track, undo);
         }
         root.removeChild(track, &undo);
         changes.topology = true;
@@ -392,7 +456,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
                 return Result::fail("Expected steps flag");
             }
             track.setProperty("steps", cmd["steps"], &undo);
-            if ((bool) cmd["steps"] && !(bool) track["studioKit"] && !track.getChildWithName("instrument").isValid()) {
+            if ((bool) cmd["steps"] && !(bool) track["studioKit"] && !instrumentSlot(track).isValid()) {
                 track.setProperty("studioKit", true, &undo);
                 changes.topology = true;
             }
@@ -404,6 +468,9 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
             }
         }
         return Result::ok();
+    }
+    if (op == "relinkPlugin") {
+        return relinkPlugin(track, cmd, undo, catalog, changes);
     }
     if (op == "loadInstrument" || op == "addEffect") {
         return insertPlugin(track, cmd, undo, catalog, changes);
@@ -430,7 +497,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
             const auto prior = track.getChildWithProperty("controller", controller);
             const String slotId = cmd.getProperty("slotId", prior["slotId"]);
             const String parameter = cmd.getProperty("parameterId", prior["parameterId"]);
-            if (!find(track, slotId).hasProperty("plugin") || parameter.isEmpty()) {
+            if (!pluginSlot(track, slotId).hasProperty("plugin") || parameter.isEmpty()) {
                 return Result::fail("Choose a plugin parameter on this track");
             }
             clip.setProperty("slotId", slotId, nullptr);

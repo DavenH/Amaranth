@@ -1,6 +1,7 @@
 #include "Hosting/EffectProbe.h"
 #include "Automation/SessionTransport.h"
 #include "UI/Workspace.h"
+#include "UserSettings.h"
 
 #if JUCE_MAC || JUCE_LINUX
 #include <cstdlib>
@@ -50,24 +51,43 @@ private:
   #endif
 };
 
-class Application final : public JUCEApplication {
+class Application final : public JUCEApplication, private Timer {
 public:
     const String getApplicationName() override { return ProjectInfo::projectName; }
     const String getApplicationVersion() override { return "1.0"; }
 
     void initialise(const String&) override {
         const auto args = getCommandLineParameterArray();
+      #if JUCE_MAC
+        if (args[0] == "--plugin-child") {
+            if (args.size() == 2 && File::isAbsolutePath(args[1])) {
+                worker = PluginWorker::start(File(args[1]));
+            }
+            if (!worker) {
+                finish("Cannot open plugin transport");
+            }
+            return;
+        }
+      #endif
         if (args[0] == "--scan-child" && args.size() == 3) {
             finish(Catalog::scanChild(args[1], File(args[2])) ? "" : "No plugin found");
             return;
         }
-        auto cache = File::getSpecialLocation(File::userApplicationDataDirectory)
-                .getChildFile("Amaranth DAW/plugins.xml");
-        if (args.contains("--temporary-catalog")) {
+        initialiseHostingSettings();
+        auto cache = settingsDirectory().getChildFile("plugins.xml");
+        if (args.contains("--temporary-catalog") || args[0] == "--render-child") {
             temporaryCatalog = std::make_unique<TemporaryFile>(".xml");
             cache = temporaryCatalog->getFile();
         }
         catalog = std::make_unique<Catalog>(cache);
+        if (args[0] == "--render-child") {
+            if (args.size() != 5) {
+                finish("Invalid render worker arguments");
+                return;
+            }
+            beginRender(args);
+            return;
+        }
         if ((args[0] == "--probe" && args.size() == 2) || (args[0] == "--probe-effect" && args.size() >= 2)) {
             probe(args[1]);
             return;
@@ -75,6 +95,8 @@ public:
         const auto preferences = args.contains("--headless") || temporaryCatalog ? File()
                 : cache.getSiblingFile("audio.xml");
         session = std::make_unique<Session>(*catalog, preferences);
+        // A hosted plugin may later change the process working directory.
+        session->renderDirectory = File::getCurrentWorkingDirectory();
         if (!args.contains("--headless")) {
             window = std::make_unique<MainWindow>(*session);
             // Open the output before loading plugins so they prepare once, at the device rate.
@@ -93,6 +115,9 @@ public:
     }
 
     void shutdown() override {
+        stopTimer();
+        worker.reset();
+        bounce.reset();
         transport.reset();
         if (sessionDirectory != File()) {
             sessionDirectory.deleteFile();
@@ -108,6 +133,33 @@ public:
     }
 
 private:
+    void beginRender(const StringArray& args) {
+        renderResult = File(args[4]);
+        Tree project;
+        auto read = readProject(File(args[2]), project);
+        renderRequest = File(args[3]);
+        auto options = JSON::parse(renderRequest);
+        if (read.failed() || !options.isObject() || !File(args[1]).setAsCurrentWorkingDirectory()) {
+            auto error = read.failed() ? read.getErrorMessage() : String("Invalid render request or directory");
+            renderResult.replaceWithText(JSON::toString(object({ { "status", "failed" }, { "error", error } })));
+            finish(error);
+            return;
+        }
+        bounce = std::make_unique<Render>(project, options);
+        bounce->begin(*catalog, {}, 2000);
+        startTimer(40);
+    }
+
+    void timerCallback() override {
+        if (!renderRequest.existsAsFile()) {
+            bounce->cancel();
+        }
+        if (bounce->finished()) {
+            stopTimer();
+            finish(renderResult.replaceWithText(JSON::toString(bounce->status())) ? "" : "Cannot write render result");
+        }
+    }
+
     String createSessionPath() {
       #if JUCE_MAC || JUCE_LINUX
         auto pattern = ("/tmp/strata-" + String(::getuid()) + "-" + String(::getpid()) + "-XXXXXX").toStdString();
@@ -215,8 +267,12 @@ private:
         });
     }
 
+    std::unique_ptr<PluginWorker> worker;
     std::unique_ptr<TemporaryFile> temporaryCatalog;
     std::unique_ptr<Catalog> catalog;
+    File renderRequest;
+    File renderResult;
+    std::unique_ptr<Render> bounce;
     std::unique_ptr<Session> session;
     std::unique_ptr<MainWindow> window;
     File sessionDirectory;
