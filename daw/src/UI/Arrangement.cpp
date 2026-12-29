@@ -9,7 +9,7 @@ using namespace juce;
 
 namespace {
 constexpr int trackButtonRow = 40;
-constexpr int midiTitleHeight = 14;
+constexpr int midiTitleHeight = 18;
 
 void paintAddTarget(Graphics& g, Rectangle<float> box, const Theme& palette, bool hover, float plusX) {
     g.setColour(palette.strongBorder.withAlpha(hover ? 0.24f : 0.12f));
