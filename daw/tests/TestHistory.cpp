@@ -5,6 +5,7 @@
 #include "Project/History.h"
 #include "Project/NoteComparison.h"
 #include "UI/Workspace.h"
+#include "UI/NoteReview.h"
 
 namespace {
 
@@ -252,12 +253,35 @@ TEST_CASE_METHOD(HistoryFixture, "Note review groups linked edits and skips unch
     REQUIRE(review[0].modified == 2);
     REQUIRE(review[0].added == 0);
     REQUIRE(review[0].removed == 0);
+    REQUIRE(review[0].bars == 24);
     REQUIRE(review[0].passages.size() == 2);
+    REQUIRE(review[0].passages[0].changedBars == Range<int>(2, 3));
+    const auto& marks = review[0].passages[0].marks;
+    REQUIRE(std::count_if(marks.begin(), marks.end(), [](const auto& m) { return m.velocityChanged; }) == 2);
     REQUIRE(review[0].passages[0].firstBar == 1);
     REQUIRE(review[0].passages[1].lastBar == 22);
     REQUIRE(session.revision() == revision);
     run(object({ { "type", "undo" } }));
     REQUIRE(NoteComparison::compare(describe(session.project()), score).empty());
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Short fills stay whole around a single edit", "[daw][history]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "a" },
+            { "startBeat", 40 }, { "lengthBeats", 16 }, { "notes", Array<var> {
+                object({ { "beat", 0 }, { "duration", .5 }, { "pitch", 62 } }),
+                object({ { "beat", 15 }, { "duration", .5 }, { "pitch", 64 } }) } } }));
+    const auto before = describe(session.project());
+    run(object({ { "type", "editNotes" }, { "clipId", "a" },
+            { "edits", Array<var> { object({ { "index", 1 }, { "duration", .25 } }) } } }));
+    const auto review = NoteComparison::compare(before, describe(session.project()));
+    REQUIRE(review.size() == 1);
+    REQUIRE(review[0].passages.size() == 1);
+    const auto& page = review[0].passages.front();
+    REQUIRE(page.firstBar == 0);
+    REQUIRE(page.lastBar == 3);
+    REQUIRE(page.changedBars == Range<int>(3, 4));
+    REQUIRE(page.marks.size() == 3);
 }
 
 TEST_CASE_METHOD(HistoryFixture, "A dense chord is paged without omitting or repeating changed notes", "[daw][history]") {
@@ -285,5 +309,104 @@ TEST_CASE_METHOD(HistoryFixture, "A dense chord is paged without omitting or rep
     REQUIRE(NoteComparison::compare(after, before).front().removed == 150);
 }
 
+
+TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across passages and leaves the score live",
+        "[daw][history][ui]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    run(object({ { "type", "renameProject" }, { "name", "Low Orbit" } }));
+    for (const auto& track : StringArray { "Keys", "Bass" }) {
+        run(object({ { "type", "addTrack" }, { "trackId", track }, { "name", track } }));
+        Array<var> notes;
+        for (int i = 0; i < 96; ++i) {
+            notes.add(object({ { "beat", i * .5 }, { "duration", .375 },
+                    { "pitch", (track == "Keys" ? 60 : 36) + (i * 5 % 8) } }));
+        }
+        run(object({ { "type", "createClip" }, { "trackId", track }, { "clipId", track + "1" },
+                { "name", track == "Keys" ? "Glass" : "Root" },
+                { "startBeat", 0 }, { "lengthBeats", 48 }, { "notes", notes } }));
+        run(object({ { "type", "duplicateClip" }, { "clipId", track + "1" }, { "newId", track + "2" } }));
+    }
+    run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    for (const auto& track : StringArray { "Keys", "Bass" }) {
+        const int root = track == "Keys" ? 60 : 36;
+        run(object({ { "type", "editNotes" }, { "clipId", track + "1" }, { "edits", Array<var> {
+                object({ { "index", 16 }, { "velocity", 43 } }), object({ { "index", 18 }, { "pitch", root + 6 } }),
+                object({ { "index", 21 }, { "pitch", root + 8 } }), object({ { "index", 68 }, { "pitch", root + 12 } }) } } }));
+    }
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1392, 872);
+    const auto flush = [] { MessageManager::getInstance()->runDispatchLoopUntil(50); };
+    flush();
+    const auto open = [&] {
+        auto menu = window.fileMenu();
+        PopupMenu::MenuItemIterator items(menu, true);
+        while (items.next()) {
+            const auto& item = items.getItem();
+            if (item.text == "Compare notes") {
+                REQUIRE(item.subMenu);
+                PopupMenu::MenuItemIterator choices(*item.subMenu);
+                REQUIRE(choices.next());
+                REQUIRE(choices.getItem().text.startsWith("Sketch"));
+                choices.getItem().action();
+                flush();
+                break;
+            }
+        }
+        for (auto* child : window.getChildren()) {
+            if (auto* review = dynamic_cast<NoteReview*>(child)) {
+                REQUIRE(review->isVisible());
+                return review;
+            }
+        }
+        FAIL("No comparison");
+    };
+    const int revision = session.revision();
+    const auto selected = session.selection();
+    Component::SafePointer<NoteReview> panel(open());
+    if (const auto path = SystemStats::getEnvironmentVariable("STRATA_REVIEW", {}); path.isNotEmpty()) {
+        REQUIRE((bool) run(object({ { "type", "screenshot" },
+                { "path", light ? path.replace(".png", "-mesa.png") : path } })));
+    }
+    const auto button = [&](const String& label) {
+        for (auto* child : panel->getChildren()) {
+            if (auto* tab = dynamic_cast<TextButton*>(child); tab && tab->getButtonText() == label) {
+                return tab;
+            }
+        }
+        FAIL("Missing button " << label);
+    };
+    REQUIRE(button("Overlay")->getToggleState());
+    REQUIRE(button("Main")->getRight() == button("Overlay")->getX());
+    REQUIRE(button("Overlay")->getRight() == button("New  Sketch")->getX());
+    REQUIRE_FALSE(button("<")->isEnabled());
+    REQUIRE(window.keyPressed(KeyPress('3')));
+    REQUIRE(window.keyPressed(KeyPress(']')));
+    REQUIRE_FALSE(button(">")->isEnabled());
+    for (auto* child : panel->getChildren()) {
+        if (auto* patterns = dynamic_cast<ListBox*>(child)) {
+            patterns->selectRow(1);
+        }
+    }
+    REQUIRE_FALSE(button("<")->isEnabled());
+    REQUIRE(button("New  Sketch")->getToggleState());
+    window.setSize(980, 660);
+    REQUIRE(panel->getWidth() == 980);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::deleteKey)));
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE_FALSE(panel->isVisible());
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.selection() == selected);
+    const auto edited = describe(session.project());
+    run(object({ { "type", "undo" } }));
+    REQUIRE(JSON::toString(describe(session.project())) != JSON::toString(edited));
+    run(object({ { "type", "redo" } }));
+    REQUIRE(JSON::toString(describe(session.project())) == JSON::toString(edited));
+    panel = open();
+    tempo(99);
+    flush();
+    REQUIRE_FALSE(panel);
+}
 
 }

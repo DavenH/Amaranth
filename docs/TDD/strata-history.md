@@ -1,8 +1,9 @@
 # Strata project history
 
 In Progress. Project identity, local snapshot storage, named versions,
-variations, manual recovery and the selector are implemented. The comparison
-editor and selective transfer remain design studies.
+variations, manual recovery and read-only MIDI note review are implemented.
+Automatic recovery, plug-in semantic comparisons, audition and selective
+transfer remain open.
 
 ## Capture and recall
 
@@ -32,9 +33,9 @@ external recording can still prevent recall.
 The Strata playback suite covers capture isolation, tampered and absent
 blocks, empty captures, older projects and unavailable instruments. Verification
 does not cover corrupt manifests that lose the reference itself. Protecting
-the manifest belongs to the future revision store.
+the local manifest is handled by the revision store.
 
-## Next boundaries, subject to review
+## Architecture and remaining work
 
 1. Give projects a lineage and events IDs within their pattern or automation
    owner. Preserve IDs through edit, undo and branching. Migrate linked copies
@@ -129,7 +130,6 @@ points. Follow the existing themed rename prompt and reject stale callbacks
 after project changes. Verify both palettes, narrow and wide positions,
 keyboard dismissal, recovery and normal file save after a switch.
 
-
 ## Recovery without an archive
 
 The File menu can list local projects and reopen the active variation
@@ -156,3 +156,16 @@ adjacent changed bars and include quiet neighbours within the 64-mark
 budget. Split even a single dense chord if needed. Keep both versions of
 a velocity edit legible. Close the review on live edits and restore the
 existing editor on Escape. Leave selection, transport and undo intact.
+
+The first viewer compares two score states. Overlay is a combined view of
+the same pair. It does not infer conflicts or resolve ancestry. Use the
+arrangement order, followed by incoming-only clips. Show up to four bars
+whole if they fit. Limit longer passages to eight adjacent changed bars
+plus up to one neighbouring bar on either side. Keep all source bars in
+the overview. Building the comparison sorts marks per changed pattern
+on demand. The grid draws only the active passage.
+
+The history UI tests open the real File submenu at both theme settings,
+navigate, change patterns, resize, dismiss, and verify that undo still
+reaches the previous edit. Check that a live command invalidates the review.
+Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.

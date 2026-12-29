@@ -52,6 +52,7 @@ add_executable(AmaranthDaw_tests
     ../src/UI/StepView.cpp
     ../src/UI/Workspace.cpp
     ../src/UI/Versions.cpp
+    ../src/UI/NoteReview.cpp
     ../src/UI/Surface.cpp
     ../src/UI/Trackpad.cpp
     ../src/UI/Actions.cpp

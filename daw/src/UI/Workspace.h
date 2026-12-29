@@ -15,6 +15,7 @@
 
 namespace Daw {
 
+class NoteReview;
 class SampleBrowser;
 class SpectrumLane;
 
@@ -116,6 +117,8 @@ private:
     void openHistory();
     juce::PopupMenu versionMenu();
     void nameVersion(bool branching);
+    void compareNotes(const juce::String& id, const juce::String& name);
+    std::unique_ptr<NoteReview> review;
     bool showingDirty = false;
     void newProjectPrompt();
     bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);

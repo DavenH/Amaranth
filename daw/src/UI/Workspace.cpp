@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/NoteReview.h"
 #include "UI/SampleBrowser.h"
 #include "Midi/PlaybackCursor.h"
 
@@ -193,6 +194,9 @@ bool Workspace::snapshot(const File& path) {
 }
 
 void Workspace::handleAsyncUpdate() {
+    if (review && (!review->isVisible() || review->revision != session.revision())) {
+        review.reset();
+    }
     displayPosition = session.audiblePosition();
     const auto root = session.project();
     const bool opening = displayedProject != root;
@@ -496,6 +500,14 @@ void Workspace::resized() {
         browser->setBounds(sampleLane >= 0 ? popup : area);
         browser->setVisible(browsing || sampleLane >= 0);
     }
+    if (review && review->isVisible()) {
+        if (browsing || sampleLane >= 0 || review->revision != session.revision()) {
+            review->setVisible(false);
+        } else {
+            review->setBounds(area);
+            review->toFront(false);
+        }
+    }
     const bool editingAudio = !browsing && isAudioClip(boundClip);
     rail = area.removeFromRight(browsing || editingAudio ? 0 : 34);
     detail = area;
@@ -618,7 +630,7 @@ void Workspace::paint(Graphics& g) {
 }
 
 void Workspace::paintOverChildren(Graphics& g) {
-    if (idleRoll.isVisible()) {
+    if (idleRoll.isVisible() && !(review && review->isVisible())) {
         const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
         const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);
         g.setColour(palette.insetBackground);

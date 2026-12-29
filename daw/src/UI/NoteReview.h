@@ -1,0 +1,53 @@
+#pragma once
+
+#include "Project/NoteComparison.h"
+#include "UI/Palette.h"
+
+namespace Daw {
+
+class NoteReview final : public juce::Component, private juce::ListBoxModel, public juce::SettableTooltipClient {
+public:
+    NoteReview(const Theme&, int revision, const juce::String& current, const juce::String& source,
+            std::vector<NoteComparison> changes);
+    ~NoteReview() override;
+
+    void resized() override;
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+
+    const int revision;
+
+private:
+    using Area = juce::Rectangle<int>;
+    using Passage = NoteComparison::Passage;
+    struct Tab final : juce::TextButton {
+        Tab(const Theme&, int index, const juce::String& title);
+        void paintButton(juce::Graphics&, bool over, bool down) override;
+
+        const Theme& palette;
+        const int index;
+    };
+
+    int getNumRows() override;
+    void paintListBoxItem(int row, juce::Graphics&, int width, int height, bool selected) override;
+    void selectedRowsChanged(int row) override;
+    void selectView(int index);
+    void showPassage(int index);
+    void paintGrid(juce::Graphics&, const Passage&);
+    Area interval(const Passage&) const;
+
+    const Theme& palette;
+    const std::vector<NoteComparison> patterns;
+    juce::ListBox list;
+    Tab current, overlay, incoming;
+    juce::TextButton done { "Done" }, previous { "<" }, next { ">" };
+    Area title, counter, overview, grid;
+    int pattern = 0;
+    int passage = 0;
+    int view = 1;
+    std::vector<std::pair<Area, juce::String>> hints;
+};
+
+}

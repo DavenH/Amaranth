@@ -556,6 +556,15 @@ starts from the current state and accepts a blank name. Select another
 variation to switch, or use Restore version and Recovery points to revisit
 earlier work in the current variation.
 
+Choose Compare notes and a variation or named version to review MIDI changes
+in the lower editor. The list follows track order and groups linked clips.
+Use 1 for the current variation, 2 for the overlay and 3 for the selected
+source. Blue outlines show current notes, solid green marks show incoming
+notes and shared notes stay neutral. Bar numbers are local to the pattern.
+Click the overview or press `[` and `]` to move between passages. Each
+passage shows at most 64 marks across both sides. Hover for note details.
+Escape closes the review. Playback continues to use the current score.
+
 Use `createVersion` with a `name` to pin the current state. Use
 `createVariation` with an optional `name` to checkpoint and begin editing a
 copy. `switchVariation` takes a `name` and checkpoints the departing variation.

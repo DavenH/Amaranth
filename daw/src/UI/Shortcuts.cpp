@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/NoteReview.h"
 
 namespace Daw {
 
@@ -145,10 +146,15 @@ bool Workspace::keyPressed(const KeyPress& key) {
     const bool cmd = mods.isCommandDown() || mods.isCtrlDown();
     const auto code = key.getKeyCode();
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) code);
+    const bool reviewing = review && review->isVisible();
+    if (reviewing && key != KeyPress::spaceKey && !(cmd && (letter == 'S' || letter == 'O' || letter == 'N'))) {
+        review->keyPressed(key);
+        return true;
+    }
     const bool focused = roll && roll->hasKeyboardFocus(true);
     const bool expanded = mode == Mode::Roll && roll && roll->isVisible();
     const bool editing = focused || expanded;
-    if (rollShortcut(key, focused, expanded)) {
+    if (!reviewing && rollShortcut(key, focused, expanded)) {
         return true;
     }
     if (!cmd && letter == 'B' && !tempo.hasKeyboardFocus(false)) {

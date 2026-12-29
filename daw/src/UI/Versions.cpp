@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/NoteReview.h"
 
 namespace Daw {
 
@@ -56,6 +57,32 @@ void Workspace::nameVersion(bool branching) {
     editor->grabKeyboardFocus();
 }
 
+void Workspace::compareNotes(const String& id, const String& name) {
+    const auto score = send(object({ { "type", "inspectScore" }, { "revisionId", id } }));
+    if (!score.isObject()) {
+        return;
+    }
+    const auto root = session.project();
+    auto changes = NoteComparison::compare(describe(root), score);
+    if (changes.empty()) {
+        if (review) {
+            review->setVisible(false);
+        }
+        notice("No note changes");
+        return;
+    }
+    if (samples.getToggleState()) {
+        toggleSamples();
+    }
+    review = std::make_unique<NoteReview>(palette, session.revision(), root.getProperty("variation", "Main"),
+            name, std::move(changes));
+    addAndMakeVisible(*review);
+    resized();
+    if (review->isShowing()) {
+        review->grabKeyboardFocus();
+    }
+}
+
 PopupMenu Workspace::versionMenu() {
     PopupMenu items;
     const auto state = send(object({ { "type", "inspectHistory" } }));
@@ -72,16 +99,26 @@ PopupMenu Workspace::versionMenu() {
     items.addItem("New variation...", [this] { nameVersion(true); });
     items.addItem("Save version...", [this] { nameVersion(false); });
     items.addSeparator();
+    PopupMenu comparisons;
+    const auto compare = [safe = SafePointer<Workspace>(this), revision](const String& id, const String& name) {
+        return [safe, revision, id, name] {
+            if (safe && safe->session.revision() == revision) {
+                safe->compareNotes(id, name);
+            }
+        };
+    };
     const String active = state["active"];
     items.addItem(active, false, true, [] {});
     for (const auto& branch : *state["variations"].getArray()) {
         const String name = branch["name"];
         if (name != active) {
+            comparisons.addItem(name, compare(branch["head"], name));
             items.addItem(name, [apply, name] {
                 apply(object({ { "type", "switchVariation" }, { "name", name } }));
             });
         }
     }
+    comparisons.addSeparator();
     PopupMenu named, recovery;
     for (int i = state["revisions"].size(); --i >= 0;) {
         const auto& entry = state["revisions"][i];
@@ -89,6 +126,9 @@ PopupMenu Workspace::versionMenu() {
         const auto time = Time::fromISO8601(entry["created"].toString()).formatted("%d %b %Y  %H:%M:%S");
         const auto branch = entry["variation"].toString();
         const auto label = (name.isEmpty() ? branch : name + "    " + branch) + "    " + time;
+        if (name.isNotEmpty()) {
+            comparisons.addItem(label, compare(entry["id"], name));
+        }
         auto& list = name.isEmpty() ? recovery : named;
         list.addItem(label, [apply, id = entry["id"]] {
             apply(object({ { "type", "restoreVersion" }, { "revisionId", id } }));
@@ -98,6 +138,9 @@ PopupMenu Workspace::versionMenu() {
         items.addSeparator();
         items.addSubMenu("Restore version", named, named.getNumItems() > 0);
         items.addSubMenu("Recovery points", recovery, recovery.getNumItems() > 0);
+    }
+    if (comparisons.getNumItems()) {
+        items.addSubMenu("Compare notes", comparisons);
     }
     return items;
 }

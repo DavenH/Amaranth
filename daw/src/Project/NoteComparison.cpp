@@ -20,11 +20,12 @@ struct Lane {
     String pattern;
     String name;
     var notes;
+    double end = 0.;
 };
 
 using Lanes = std::map<String, Lane>;
 
-Lanes lanes(const var& document) {
+Lanes lanes(const var& document, StringArray& order, const Lanes& known) {
     Lanes result;
     for (int i = 0; i < document["children"].size(); ++i) {
         const auto& track = document["children"][i];
@@ -34,8 +35,12 @@ Lanes lanes(const var& document) {
                 continue;
             }
             const String id = clip["id"];
+            if (!known.count(id)) {
+                order.add(id);
+            }
             result.emplace(id, Lane { track["id"], track["name"], id,
-                    clip.getProperty("patternId", id), clip["name"], clip["notes"] });
+                    clip.getProperty("patternId", id), clip["name"], clip["notes"],
+                    (double) clip["offset"] + (double) clip["lengthBeats"] });
         }
     }
     return result;
@@ -67,6 +72,8 @@ std::vector<Mark> changes(const var& before, const var& after, NoteComparison& s
                 note.side = Side::Shared;
             } else {
                 ++summary.modified;
+                note.velocityChanged = note.velocity != prior->second.velocity;
+                prior->second.velocityChanged = note.velocityChanged;
                 result.push_back(prior->second);
             }
             old.erase(prior);
@@ -101,7 +108,7 @@ std::vector<Passage> changedPassages(std::vector<Mark>& notes) {
             if (result.empty() || current > result.back().lastBar + 1
                     || current - result.back().firstBar >= maxChangedBars
                     || result.back().marks.size() + end - start > limit) {
-                result.push_back({ current, current, {} });
+                result.push_back({ current, current, {}, {} });
             }
             auto& page = result.back();
             page.lastBar = current;
@@ -133,37 +140,50 @@ void addContext(Passage& page, const std::vector<Mark>& notes) {
 }
 
 std::vector<NoteComparison> NoteComparison::compare(const var& current, const var& incoming) {
-    auto before = lanes(current);
-    auto after = lanes(incoming);
+    StringArray order;
+    auto before = lanes(current, order, {});
+    auto after = lanes(incoming, order, before);
     using Owners = std::tuple<String, String, String, String>;
-    std::map<Owners, NoteComparison> groups;
-    for (const auto& [id, lane] : after) {
-        before.try_emplace(id);
-    }
-    for (const auto& [id, a] : before) {
+    std::map<Owners, size_t> groups;
+    std::vector<NoteComparison> patterns;
+    for (const auto& id : order) {
+        const auto& a = before[id];
         const auto& b = after[id];
-        auto [it, first] = groups.try_emplace({ a.trackId, a.pattern, b.trackId, b.pattern });
-        auto& diff = it->second;
-        diff.placements.add(id);
-        if (!first) {
-            continue;
+        auto [it, first] = groups.try_emplace({ a.trackId, a.pattern, b.trackId, b.pattern }, patterns.size());
+        if (first) {
+            patterns.emplace_back();
         }
+        auto& diff = patterns[it->second];
+        diff.placements.add(id);
+        diff.bars = jmax(diff.bars, (int) std::ceil(jmax(a.end, b.end) / 4.));
+    }
+    std::vector<NoteComparison> result;
+    for (auto& diff : patterns) {
+        const auto& id = diff.placements[0];
+        const auto& a = before.at(id);
+        const auto& b = after.at(id);
         const auto& label = a.id.isEmpty() ? b : a;
         diff.track = label.track;
         diff.pattern = label.name;
         auto notes = changes(a.notes, b.notes, diff);
-        if (diff.added || diff.removed || diff.modified) {
-            diff.passages = changedPassages(notes);
+        if (!(diff.added || diff.removed || diff.modified)) {
+            continue;
+        }
+        for (const auto& note : notes) {
+            diff.bars = jmax(diff.bars, (int) std::ceil((note.beat + note.duration) / 4.));
+        }
+        diff.passages = changedPassages(notes);
+        if (diff.bars <= 4 && notes.size() <= maximumMarks) {
+            const Range<int> changed(diff.passages.front().firstBar, diff.passages.back().lastBar + 1);
+            diff.passages.clear();
+            diff.passages.push_back({ 0, diff.bars - 1, std::move(notes), changed });
+        } else {
             for (auto& page : diff.passages) {
+                page.changedBars = { page.firstBar, page.lastBar + 1 };
                 addContext(page, notes);
             }
         }
-    }
-    std::vector<NoteComparison> result;
-    for (auto& entry : groups) {
-        if (!entry.second.passages.empty()) {
-            result.push_back(std::move(entry.second));
-        }
+        result.push_back(std::move(diff));
     }
     return result;
 }
