@@ -200,6 +200,77 @@ TEST_CASE("Expanded preset browser shares favorites and filters its cards",
   #endif
 }
 
+TEST_CASE("Preset browser edits tags and title without loading the selection",
+        "[cycle-v2][preset][browser][actions]") {
+    ScopedJuceInitialiser_GUI gui;
+    const File directory = File::getSpecialLocation(File::tempDirectory)
+            .getChildFile("cycle-v2-browser-actions-" + Uuid().toString());
+    REQUIRE(directory.createDirectory().wasOk());
+    const File file = directory.getChildFile("seed.cyclegraph");
+    REQUIRE(file.replaceWithText(R"({
+        "presetPresentation": { "version": 1, "tags": ["Lead"] },
+        "other": "keep"
+    })"));
+
+    int opened {};
+    String savedTitle;
+    StringArray savedTags { "Lead" };
+    PresetBrowserPage browser({ directory },
+            [&](const File&) {
+                ++opened;
+                return true;
+            },
+            [] {}, [] {}, [] {},
+            [&](const File& changedFile, const StringArray& tags) {
+                REQUIRE(changedFile == file);
+                savedTags = tags;
+            });
+    browser.onTitleChanged = [&](const File& changedFile, const String& title) {
+        REQUIRE(changedFile == file);
+        savedTitle = title;
+    };
+    browser.setBounds(0, 0, 900, 600);
+    auto* actions = browser.findChildWithID("presetBrowser.actions");
+    auto* viewport = dynamic_cast<Viewport*>(browser.findChildWithID("presetBrowser.viewport"));
+    auto* filters = dynamic_cast<Viewport*>(browser.findChildWithID("presetBrowser.filters"));
+    REQUIRE(actions != nullptr);
+    REQUIRE_FALSE(actions->getBounds().isEmpty());
+    REQUIRE(viewport != nullptr);
+    REQUIRE(filters != nullptr);
+    auto* grid = dynamic_cast<PresetCardGrid*>(viewport->getViewedComponent());
+    auto* sidebar = filters->getViewedComponent();
+    REQUIRE(grid != nullptr);
+    REQUIRE(sidebar != nullptr);
+    for (int attempt = 0; attempt < 30
+            && (!grid->selectedRecord() || !grid->selectedRecord()->metadataReady); ++attempt) {
+        MessageManager::getInstance()->runDispatchLoopUntil(100);
+    }
+    REQUIRE(grid->selectedRecord() != nullptr);
+    REQUIRE(grid->selectedRecord()->metadataReady);
+    const Point<float> leadToggle { sidebar->getWidth() - 20.f, 5 * 26.f + 13.f };
+    const auto now = Time::getCurrentTime();
+    sidebar->mouseUp(MouseEvent(Desktop::getInstance().getMainMouseSource(), leadToggle,
+            ModifierKeys::leftButtonModifier, 1.f, 0.f, 0.f, 0.f, 0.f,
+            sidebar, sidebar, now, leadToggle, now, 1, false));
+    REQUIRE(savedTags.isEmpty());
+    REQUIRE(grid->selectedRecord()->presentation.tags.isEmpty());
+
+    REQUIRE(browser.keyPressed(KeyPress(KeyPress::F2Key)));
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    auto* prompt = dynamic_cast<AlertWindow*>(
+            ModalComponentManager::getInstance()->getModalComponent(0));
+    REQUIRE(prompt != nullptr);
+    prompt->getTextEditor("title")->setText("Brass Hall");
+    prompt->exitModalState(1);
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    REQUIRE(savedTitle == "Brass Hall");
+    REQUIRE(file.existsAsFile());
+    REQUIRE(JSON::parse(file.loadFileAsString()).getDynamicObject()
+            ->getProperty("other").toString() == "keep");
+    REQUIRE(opened == 0);
+    REQUIRE(directory.deleteRecursively());
+}
+
 TEST_CASE("Preset tag edits preserve other JSON fields",
         "[cycle-v2][preset][tags]") {
     ScopedJuceInitialiser_GUI juce;

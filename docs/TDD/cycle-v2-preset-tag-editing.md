@@ -85,8 +85,8 @@ sidebar now share `PresetMetadataEditor` for the tag prompt.
 The popup replaces its static sidebar, tag prompt and footer with a scrollable
 pack tree and grouped tag rows. Row clicks intersect with search, Favorites
 and the selected pack subtree. The separate plus/minus hit area changes only
-the highlighted record. Both browsers use the same tag matcher and metadata
-write path. Keep low-frequency tags discoverable and retain zero-count tags
+the highlighted record. The preset and pattern browsers share the tag
+matcher. Keep low-frequency tags discoverable and retain zero-count tags
 for the session. Never rewrite factory taxonomy just to shorten the list.
 
 The index scans pack subdirectories on its worker, excluding archived and
@@ -101,39 +101,39 @@ the former detail panel space. Hover shows the card's metadata, single-click
 selects it for tag edits, and double-click or Return opens it. Empty results
 appear directly in the grid.
 
-The 253-line
 `PresetBrowserSidebar` owns the row layout, disclosure state, painting and
 hit testing together so each action follows the row it displays.
 `PresetBrowserPage` combines filters and routes selection. The shared
 `PresetMetadataEditor` owns saving, refreshing and notifying the host.
 The popup groups tags used by fewer than eight presets under More tags
 when there are over twelve tags. The current factory catalog has eight sax
-presets and eleven Distorted presets. The inline intersection test uses
-Guitar with Distorted because no current Bass preset is tagged Distorted.
+presets and eleven Distorted presets.
 
 The standalone popup was opened and captured with 219 presets. Focused
 browser and metadata tests cover the 30-card viewport, nested directories,
 explicit pack metadata, intersections, tag writes and asynchronous colour
-decoding. The architecture audit flagged no touched files.
+decoding. The Actions menu keeps Save, Rename and Move to Trash available
+in the shared popup without a permanent footer. The plugin also has a Close
+button since its embedded browser has no window controls.
 
 ## Pack management
 
 Keep one logical pack per preset. Use the existing presetPresentation.pack
 property and directory fallback. Never move files or change favorites keys.
-A local catalog in Cycle settings retains created paths even when empty.
+The standalone app retains empty packs in Cycle settings. The plugin keeps
+empty paths while its editor is open. Occupied paths live in preset metadata.
 Factory and User are permanent roots. Create, assign, relocate a subtree,
 rename and remove empty leaves through one pack service with one-step Undo.
 Reject collisions, cycles and invalid names. Stage batch JSON edits off the
 message thread before replacing originals. Retain unrelated JSON on both
-edit and undo. Publish changed pack values to both indexes and the loaded
-document without graph edits, audio work or a second undo stack in the UI.
+edit and undo. Publish saved pack values to the popup index and the matching
+standalone document without graph edits or audio work.
 
 The grid sends the selected file and drag intent. The sidebar exposes pack
 targets and filter state. The picker and editor own anchored UI only. Pointer
 movement changes hover feedback without touching files. Commit scales with
-affected file bytes and one catalog filter pass per index. Keep NodeCanvas
-(3762 lines, header 499) limited to forwarding to the inline index and loaded
-document command. GraphCommandDispatcher (862 lines) owns document metadata.
+affected file bytes and one catalog filter pass. The workspace rail now
+opens the popup directly and no longer owns a separate preset index.
 Delete the assumption that all pack paths require a populated preset.
 Test persistence, undo, empty paths, nested changes, conflicts, load/save,
 menu and drop routing. Verify the popup at native display resolution.
@@ -147,9 +147,10 @@ PresetPackMenu (310 lines) owns the anchored picker and its forms. They
 share focus, target, placement and dismissal, with all edits delegated to
 PresetPacks. The page updates results, selection and status after completion.
 
-NodeCanvas grew by 11 lines to 3773, its header by one to 500. It connects
-the existing inline index and current document to the same saved change
-list. GraphCommandDispatcher grew by five lines to 867. It synchronizes the
+NodeCanvas.h grew by one line to 495. Its forwarding method follows the
+existing title and tag commands. MainWindow checks the saved file against
+the active document. GraphCommandDispatcher grew by five lines to 867.
+It synchronizes the
 saved presentation field without invalidating the graph or clearing other
 unsaved work. Pack policy, file operations and UI state stay outside both.
 

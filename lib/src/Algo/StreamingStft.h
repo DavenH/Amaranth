@@ -37,10 +37,11 @@ public:
     explicit StreamingStft(int size = 4096, int hop = 1024, Start start = Start::FullWindow);
     void drain(StftInput& input, const Sink& sink);
 
-    // Revision of the source samples in the current sink callback.
+    // Borrowed context for shifted waveform bins, valid only inside the sink.
+    Buffer<float> windowSamples(int channel) { return Buffer<float>(history, channel); }
     // Borrowed, unwindowed centre hop. Only valid during the sink callback.
     Buffer<float> centreHop(int channel) {
-        return Buffer<float>(history, channel).section((windowSize() - hop) / 2, hop);
+        return windowSamples(channel).section((windowSize() - hop) / 2, hop);
     }
     juce::uint64 pass() const { return currentPass; }
     juce::uint64 revision() const { return currentRevision; }

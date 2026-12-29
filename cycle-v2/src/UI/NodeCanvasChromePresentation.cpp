@@ -39,7 +39,10 @@ void NodeCanvasPresentation::paintLegend(
     }
     constexpr float entryGap = 16.f;
     totalWidth += entryGap * (entryCount - 1);
-    float x = legend.getRight() - totalWidth;
+    const auto strip = legend.withLeft(legend.getRight() - totalWidth - 12.f).reduced(0.f, 3.f);
+    graphics.setColour(CanvasChromePalette::canvasBackground.withAlpha(0.88f));
+    graphics.fillRoundedRectangle(strip, 4.f);
+    float x = strip.getX() + 6.f;
     const float y = legend.getCentreY();
     for (const auto& entry : entries) {
         graphics.setColour(colourForDomain(entry.domain).withAlpha(0.90f));
@@ -101,6 +104,8 @@ void NodeCanvasPresentation::paintPalette(
     }
     graphics.setColour(CanvasChromePalette::dockSurface);
     graphics.fillRect(frame.palette.workspaceBounds());
+    Graphics::ScopedSaveState clip(graphics);
+    graphics.reduceClipRegion(frame.palette.viewportBounds().toNearestInt());
     const int activeSectionIndex = frame.palette.activeSection();
     const int hoveredEntryIndex = frame.palette.activeEntry();
 
@@ -111,7 +116,7 @@ void NodeCanvasPresentation::paintPalette(
     const bool cacheHit = paletteCacheImage.isValid()
             && paletteCacheImage.getWidth() == imageWidth
             && paletteCacheImage.getHeight() == imageHeight
-            && paletteCacheBounds == bounds
+            && paletteCacheBounds.withY(bounds.getY()) == bounds
             && paletteCacheScale == physicalScale
             && paletteCacheActiveSection == activeSectionIndex
             && paletteCacheHoveredEntry == hoveredEntryIndex;
@@ -145,7 +150,7 @@ void NodeCanvasPresentation::paintPalette(
                     paletteCacheBounds.getX(),
                     0.f,
                     imageToLogicalY,
-                    paletteCacheBounds.getY()),
+                    bounds.getY()),
             false);
 }
 

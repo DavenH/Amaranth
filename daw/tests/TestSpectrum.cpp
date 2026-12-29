@@ -53,6 +53,58 @@ TEST_CASE("Channel power survives stereo cancellation and follows the live fader
     REQUIRE(frames == 3);
 }
 
+TEST_CASE("Quarter-bin pairs distribute crossings by overlap before normalization", "[daw][spectrum][density]") {
+    ScopedAlloc<float> samples(21);
+    ScopedAlloc<float> field(5 * 9);
+    PairedWaveformDensity sampler(9);
+
+    // Four passages at row 3.5. Both shifted bins cover row 3 by 75%.
+    samples.set(0.125f);
+    field.zero();
+    sampler.addTrace(samples, 0., 4., field);
+    const auto centre = field.section(2 * 9, 9);
+    REQUIRE(centre[2] == 0.5f);
+    REQUIRE(centre[3] == 3.f);
+    REQUIRE(centre[4] == 0.5f);
+    REQUIRE(centre.sum() == 4.f);
+
+    // A two-segment impulse fully traverses row 1 in both time phases.
+    samples.zero();
+    samples[10] = 1.f;
+    field.zero();
+    sampler.addTrace(samples, 0., 4., field);
+    REQUIRE(field[1] == 0.f);
+    REQUIRE(field[9 + 1] == 0.25f);
+    REQUIRE(centre[1] == 1.5f);
+    REQUIRE(field[3 * 9 + 1] == 0.25f);
+    REQUIRE(field[4 * 9 + 1] == 0.f);
+}
+
+TEST_CASE("Detailed density tiles agree with a continuous stereo render at fractional zoom",
+        "[daw][spectrum][density]") {
+    ScopedAlloc<float> samples(1551);
+    samples.zero();
+    samples[774] = 1.f;
+    samples[775] = -0.75f;
+    samples[776] = 0.5f;
+    constexpr int rows = 47;
+    constexpr double step = 3.03125;
+    ScopedAlloc<float> whole(512 * rows);
+    ScopedAlloc<float> tiles(whole.size());
+    PairedWaveformDensity sampler(rows);
+    whole.zero();
+    tiles.zero();
+    for (float gain : { 0.75f, 0.5f }) {
+        sampler.addTrace(samples, 0., step, whole, gain);
+        for (int x : { 0, 256 }) {
+            sampler.addTrace(samples, x * step, step, tiles.section(x * rows, 256 * rows), gain);
+        }
+    }
+    REQUIRE(whole[255 * rows + 12] > 0.f);
+    REQUIRE(whole[256 * rows + 12] > 0.f);
+    REQUIRE(std::equal(whole.begin(), whole.end(), tiles.begin()));
+}
+
 TEST_CASE("Master density preserves stereo excursions, fades old takes and replaces replayed silence", "[daw][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     auto input = std::make_unique<StftInput>();
@@ -185,9 +237,8 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     history.update(0., 256., 8);
     const auto dark = edge(0);
     REQUIRE(dark.isOpaque());
-    REQUIRE(dark.getPerceivedBrightness() > 0.25f);
-    REQUIRE(dark.getRed() > dark.getGreen() + 40);
-    REQUIRE(dark.getRed() > dark.getBlue() + 20);
+    REQUIRE(dark.getPerceivedBrightness() > Colour(0xff111822).getPerceivedBrightness() + 0.04f);
+    REQUIRE(dark.getBlue() > dark.getGreen());
     REQUIRE(dark.getPerceivedBrightness() < edge(1).getPerceivedBrightness());
     REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
 
@@ -206,28 +257,34 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     REQUIRE(edge(0) == dark);
 }
 
-TEST_CASE("Fold keeps distinct gold tones near the waveform density peak", "[daw][spectrum]") {
+TEST_CASE("Fold maps sparse to dense waveform crossings from Soft Alum blue through copper to ivory", "[daw][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     auto input = std::make_unique<StftInput>();
     StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);
     WaveformHistory history(stream, 41);
-    AudioBuffer<float> audio(1, 640);
-    audio.clear();
-    // Three terraces at roughly 90%, 96% and 100% of the log crossing density.
-    for (int i = 1; i < 256; i += 2) {
-        audio.setSample(0, i, i < 148 ? 0.5f : i < 204 ? 0.25f : 0.f);
+    AudioBuffer<float> audio(1, 896);
+    // Repeat four terraces across the shifted windows. Measure inside each
+    // plateau, away from the fractional boundary between adjacent colours.
+    for (int i = 0; i < audio.getNumSamples(); i += 2) {
+        const int phase = i % 256;
+        audio.setSample(0, i, -0.125f);
+        const float level = phase < 148 ? 0.5f : phase < 204 ? 0.25f : 0.125f;
+        audio.setSample(0, i + 1, phase < 4 ? 0.875f : level);
     }
     input->push(audio, 0);
     stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
-    history.update(0., 256., 1);
-    const auto high = history.image().getPixelAt(0, 10);
-    const auto higher = history.image().getPixelAt(0, 15);
+    history.update(256., 256., 1);
+    const auto sparse = history.image().getPixelAt(0, 6);
+    const auto high = history.image().getPixelAt(0, 12);
+    const auto higher = history.image().getPixelAt(0, 16);
     const auto peak = history.image().getPixelAt(0, 20);
+    REQUIRE(sparse.getBlue() > sparse.getRed() + 40);
+    REQUIRE(sparse.getBlue() > sparse.getGreen());
+    REQUIRE(high.getRed() > high.getGreen());
+    REQUIRE(high.getGreen() > high.getBlue());
     REQUIRE(higher.getPerceivedBrightness() > high.getPerceivedBrightness() + 0.08f);
     REQUIRE(peak.getPerceivedBrightness() > higher.getPerceivedBrightness() + 0.08f);
-    REQUIRE(peak.getPerceivedBrightness() > 0.82f);
-    REQUIRE(peak.getPerceivedBrightness() < 0.87f);
-    REQUIRE(peak.getRed() > peak.getBlue());
+    REQUIRE(peak == Colour(0xfff3f1e8));
 }
 
 TEST_CASE("Spectrum power runs from cool to warm on Fold and warm to cool on Mesa", "[daw][spectrum]") {

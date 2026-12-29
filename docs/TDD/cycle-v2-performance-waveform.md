@@ -12,10 +12,9 @@ grid-to-pixel ratios. Keep the existing density cache and physical-pixel coverag
 renderer. Remove the default white JUCE keyboard backing that leaks through
 rounded antialiased key corners, preserving the grain and washes.
 
-Replace the keyboard's progress strip with a right-hand density waveform using
-ReferenceWaveformView, pinned to the existing Blues gradient on the same grey
-background as the bar. Let the keys use
-that vertical space without increasing the 56 px bar. Keep the current layout
+Replace the keyboard's progress strip with a right-hand ReferenceWaveformView.
+Use the Soft Alum density palette on the same grey background as
+the bar. Let the keys use that vertical space within the 56 px bar. Keep the layout
 and mapped-controller behavior. Add stable, subtle grain and broad tonal washes
 to keys; retain dark-natural/near-black-accidental contrast and readable states.
 
@@ -33,7 +32,7 @@ and distributes that frame to both consumers. Preserve editor selection and
 rendering. Positions come from real audio voices, including releases and voice
 retirement; no UI timer approximates playback. Only the overlay repaints during
 ordinary playback. Curve/mesh/controller gestures keep the cached waveform
-until release; reference/Spy palette choices remain independent of this Blues
+until release. Reference and Spy palettes are independent of the keyboard
 preview. Expose waveform diagnostics for cache/publication/cursor assertions.
 
 Verify polyphony, release/retirement, unchanged editor cursor behavior, waveform
@@ -54,8 +53,8 @@ and readiness includes both capture and density publication. Old pixels remain
 visible until their replacement is ready. Below 128 px available preview width,
 the view hides and keeps the cached source for its return.
 
-ReferenceWaveformView adds an optional fixed palette, leaving ordinary reference
-and Spy behavior unchanged. This preview pins Blues and paints its backing with
+ReferenceWaveformView has a performance appearance, leaving ordinary reference
+and Spy behavior unchanged. The preview uses the Soft Alum palette over
 the toolbar's existing grey. Waveform and voice overlays remain separate children.
 RealtimeGraphRenderer adds two scalar clocks per existing bounded voice and
 publishes those positions through the existing atomic PlaybackCursorExchange;
@@ -81,7 +80,7 @@ canvas/workspace decomposition remains recorded in refactors.md.
 Exact standalone and test targets build. The focused waveform, playback-cursor,
 keyboard and status selection passes 138,265 assertions in 67 cases. It covers
 polyphony independent of editor selection, release/retirement, retained density
-under cursor updates, fixed Blues despite global palette changes, resizing without
+under cursor updates, fixed keyboard colours despite global palette changes, resizing without
 source analysis, and rejection of superseded captures.
 
 `scripts/test_cycle_v2_performance_waveform.py --no-build` passes in an isolated
@@ -166,3 +165,48 @@ rebuilt before the passing focused run.
 Code-map, architecture size review, production style/diff and whitespace checks
 pass. Evidence is in `.context/merge-mainline/`, including pattern-history and
 reference audits, focused/baseline logs and waveform native results.
+
+## Keyboard waveform contrast and bloom
+
+The keyboard preview uses the eight-stop Soft Alum sRGB gradient selected in
+the waveform colour lab. WaveformPreviewSource uses the existing trace sampler
+and normalizes each time slice with WaveformDensity. The coverage mask owns
+transparency. At the outer edge a covered pixel can sample zero density from
+the higher-resolution grid. Keep that stop dark (#303030) to avoid bright tips.
+Standard references and Spies keep their global normalization and user-selected
+palette. Strata’s live Fold waveforms share the keyboard’s Soft Alum lookup
+table and clear the zero entry in their own copy.
+
+ReferenceWaveformView's render job derives a black shadow from the published
+coverage shape. Expand the mask by one logical pixel, apply a Gaussian
+blur with a 2.5 px radius, then cache the black backing at 65% opacity.
+Reserve four pixels from the keyboard gap on each side for the spread and
+blur to fade past both endpoints. Use the inner trace bounds for the device
+resolution, GPU and software painting, and the playback cursor overlay.
+Publish both layers together after the revision check. Keep the soft image at
+logical resolution to bound worker cost. Drawing a cached texture avoids
+rebuilding an alpha mask on each repaint.
+
+Check that the foreground stays sharp while the shadow fades into
+the toolbar above and below the trace. Verify palette isolation, resize,
+two simultaneous voices without image rebuilds, and hosted rendering. All
+changes are presentation-only. No audio-thread work or DAW dependency.
+
+## Shared paired density sampling
+
+Cycle 2's fixed heat grids, Strata's detailed audio tiles and the shared
+live waveform history use the density study's four phases. Offset full bins
+by ±0.25 on each axis. Project counts into the two overlapping destinations
+per axis with weights 0.75 and 0.25, average all phases, then normalize and
+sample the heat at a point. Do not area-average the display rows. Keep the
+original trace coverage, palettes and normalization scopes. A time bin is a
+grid column in Cycle, a physical pixel in a clip and a centre hop in history.
+
+Keep the accumulator in Algo/WaveformDensity. Adjacent tiles must see the
+same phase bins at their common boundary. A live hop borrows the existing
+unwindowed analysis buffer for context without delaying transport. Restrict
+its colours to rows traversed by the current hop. Do not store additional
+history per hop. Silence, seeks, stereo gaps and the peak fallback stay intact.
+Cost remains linear in contributing samples and grid size with constant phase
+count. Calculate off the audio thread. Verify against the study, tile splits,
+silent hops, existing reference and history tests and hosted rendering.

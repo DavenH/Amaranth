@@ -2608,7 +2608,8 @@ class NativeEditSmoke:
         self.press_native_key("c")
         assert self.graph_state()["sidebarTab"] == "Curves"
         self.press_native_key("p")
-        assert self.graph_state()["sidebarTab"] == "Presets"
+        self.command({"command": "key", "area": "modal", "key": "escape"})
+        assert self.graph_state()["sidebarTab"] == "Curves"
 
         self.open_editor("env")
         self.primary_click(self.point(self.target("envelopeEditor.morph.blue"), 0.5, 0.5))

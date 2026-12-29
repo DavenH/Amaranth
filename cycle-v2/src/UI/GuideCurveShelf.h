@@ -14,7 +14,7 @@ namespace CycleV2 {
 
 struct GuideCurveShelfState {
     bool minimized {};
-    bool presetBrowserVisible {};
+    bool hiddenBySidebar {};
     float verticalOffset {};
     String selectedGuideId;
     String hoveredGuideId;

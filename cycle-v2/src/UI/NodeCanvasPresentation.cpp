@@ -642,7 +642,7 @@ void NodeCanvasPresentation::paint(
         ScopedNodeCanvasPresentationStage measurement(
                 performanceObserver,
                 NodeCanvasPresentationStage::GuideShelf);
-        if (!frame.guideShelfState.presetBrowserVisible) {
+        if (!frame.guideShelfState.hiddenBySidebar) {
             guideCurveShelf.paint(
                     graphics,
                     frame.graph,
@@ -805,7 +805,7 @@ bool NodeCanvasPresentation::renderOpenGL(
     if (!frame.canvasOcclusion.isEmpty()) {
         return false;
     }
-    if (frame.guideShelfState.presetBrowserVisible) {
+    if (frame.guideShelfState.hiddenBySidebar) {
         return false;
     }
     const bool guideSnapshotUpdated = guideCurveShelf.renderOpenGL(

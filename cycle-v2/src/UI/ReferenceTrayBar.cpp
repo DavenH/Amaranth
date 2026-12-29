@@ -1,6 +1,7 @@
 #include "UI/ReferenceTrayBar.h"
 
 #include "UI/CanvasChromePalette.h"
+#include "UI/CanvasUtilityDock.h"
 #include "UI/ReferenceAssetBrowser.h"
 #include "UI/LibraryIconRenderer.h"
 
@@ -8,7 +9,7 @@ namespace CycleV2 {
 
 ReferenceTrayBar::ReferenceTrayBar() {
     setLookAndFeel(&lookAndFeel);
-    LibraryIconRenderer::configure(disclosure, LibraryIcon::Tray, "Expand or collapse Visual Reference");
+    LibraryIconRenderer::configure(disclosure, LibraryIcon::Tray, "Expand or collapse Visual References");
     disclosure.getProperties().set("leadingIcon", true);
     LibraryIconRenderer::configure(browse, LibraryIcon::Assets, "Browse audio assets");
     LibraryIconRenderer::configure(import, LibraryIcon::Import, "Import audio...");
@@ -91,36 +92,34 @@ ReferenceTrayBar::pointerTargetsForAutomation() const {
 
 void ReferenceTrayBar::paint(juce::Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::dockSurface);
-    graphics.setColour(highlighted ? CanvasChromePalette::navigationAccent
-            : CanvasChromePalette::border);
-    graphics.drawHorizontalLine(0, 0.f, (float) getWidth());
+    const int left = getWidth() - CanvasUtilityDock::referenceToggleWidth;
+    graphics.setColour(CanvasChromePalette::border);
+    graphics.drawVerticalLine(left, 5.f, (float) getHeight() - 5.f);
     graphics.setColour(CanvasChromePalette::text);
     graphics.setFont(juce::FontOptions(12.f).withStyle("Bold"));
-    graphics.drawText("Visual Reference", 44, 0, 116, getHeight(),
+    graphics.drawText("Visual References", left + 44, 0, 116, getHeight(),
             juce::Justification::centredLeft);
     juce::Path chevron;
     const float y = (float) getHeight() * 0.5f;
-    if (expanded) {
-        chevron.startNewSubPath(170.f, y - 2.f);
-        chevron.lineTo(174.f, y + 2.f);
-        chevron.lineTo(178.f, y - 2.f);
-    } else {
-        chevron.startNewSubPath(172.f, y - 4.f);
-        chevron.lineTo(176.f, y);
-        chevron.lineTo(172.f, y + 4.f);
-    }
+    const float x = (float) getWidth() - 16.f;
+    const float direction = expanded ? 2.f : -2.f;
+    chevron.startNewSubPath(x - 4.f, y - direction);
+    chevron.lineTo(x, y + direction);
+    chevron.lineTo(x + 4.f, y - direction);
     graphics.strokePath(chevron, juce::PathStrokeType(1.5f));
     if (highlighted) {
+        graphics.setColour(CanvasChromePalette::navigationAccent);
         graphics.drawRect(getLocalBounds(), 2);
     }
 }
 
 void ReferenceTrayBar::resized() {
-    auto bounds = getLocalBounds().reduced(6, 2);
-    disclosure.setBounds(bounds.removeFromLeft(185));
-    import.setBounds(bounds.removeFromRight(32));
-    bounds.removeFromRight(6);
-    browse.setBounds(bounds.removeFromRight(32));
+    auto bounds = getLocalBounds();
+    disclosure.setBounds(bounds.removeFromRight(CanvasUtilityDock::referenceToggleWidth).reduced(6, 2));
+    bounds = bounds.reduced(0, 2);
+    browse.setBounds(bounds.removeFromLeft(32));
+    bounds.removeFromLeft(6);
+    import.setBounds(bounds.removeFromLeft(32));
 }
 
 }

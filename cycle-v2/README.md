@@ -22,7 +22,17 @@ open build/standalone-debug/cycle-v2/CycleV2.app
 Build with `cmake --preset plugin-debug` and
 `cmake --build --preset plugin-debug --target CycleV2 --parallel 10`.
 Open the native editor to edit the session graph or play the on-screen
-keyboard through the host. Use the DAW's automation lanes for playback.
+keyboard through the host. The plugin opens with the left sidebar collapsed.
+Select a panel icon to expand it and use the left chevron to collapse it.
+Scroll the Nodes panel to reach additional effects in smaller windows.
+The Presets icon or **P** on the canvas opens the preset browser directly.
+Use **Open file...** to load a graph. The **Actions** menu lets you save
+the current patch as a preset, rename a selection or move it to the Trash.
+Double-click a card or press Return to load it. Click a tag to filter, or use
+its plus or minus control to change the highlighted preset. Use the card's
+folder button or drag the card to a pack to change its membership.
+
+Use the DAW's automation lanes for playback.
 Unison, Delay and Reverb bind automatically to one node of each type.
 Modulation Sources in Constant mode take the first free Utility slots
 from 01 through 20. Existing session assignments take precedence.

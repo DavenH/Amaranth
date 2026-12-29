@@ -1,4 +1,5 @@
 #include "Project/AudioAsset.h"
+#include "Project/Connection.h"
 #include "Commands/Edits.h"
 
 namespace Daw {
@@ -534,6 +535,21 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         track.appendChild(clip, &undo);
         separateControllers(clip, &undo);
         return Result::ok();
+    }
+    if (op == "addConnection" || op == "setConnection") {
+        const bool adding = op == "addConnection";
+        auto slot = adding ? Tree() : find(track, cmd["slotId"]);
+        if (!adding && !Connection::native(slot)) {
+            return Result::fail("Unknown connection");
+        }
+        changes.id = adding ? identity(cmd, "slotId") : cmd["slotId"].toString();
+        changes.topology = adding || (bool) cmd["createRoom"] || cmd.hasProperty("peerId")
+                || cmd.hasProperty("post") || cmd.hasProperty("sourceLane");
+        auto result = Connection::edit(track, slot, changes.id, cmd, undo);
+        if (result.wasOk() && adding && cmd.hasProperty("insertIndex")) {
+            return placeEffect(track, find(track, changes.id), cmd["insertIndex"], undo);
+        }
+        return result;
     }
     if (op == "bypassEffect" || op == "moveEffect" || op == "removeEffect") {
         auto slot = find(track, cmd["slotId"]);

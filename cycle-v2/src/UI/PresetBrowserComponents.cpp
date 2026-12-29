@@ -201,10 +201,11 @@ void PresetCardGrid::paint(juce::Graphics& graphics) {
 
         inner.removeFromTop(4.f);
         auto nameRow = inner.removeFromTop(20.f);
-        const auto starBounds = favoriteBounds(visibleIndex);
-        SidebarMediaRow::paintStar(graphics, starBounds,
-                favorites != nullptr && favorites->isPresetFavorite(record.file));
-        nameRow.removeFromLeft(23.f);
+        if (favorites != nullptr) {
+            SidebarMediaRow::paintStar(graphics, favoriteBounds(visibleIndex),
+                    favorites->isPresetFavorite(record.file));
+            nameRow.removeFromLeft(23.f);
+        }
         if ((isSelected || isHovered) && record.metadataReady && onChoosePack) {
             const auto button = packBounds(visibleIndex).toFloat();
             nameRow.setRight(button.getX() - 3.f);
@@ -315,6 +316,9 @@ juce::Rectangle<int> PresetCardGrid::cardBounds(int visibleIndex) const {
 }
 
 juce::Rectangle<float> PresetCardGrid::favoriteBounds(int visibleIndex) const {
+    if (favorites == nullptr) {
+        return {};
+    }
     const auto card = cardBounds(visibleIndex).toFloat();
     return { card.getX() + (float) cardInset,
             card.getBottom() - cardInset - 20.f, 20.f, 20.f };

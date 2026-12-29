@@ -65,20 +65,14 @@ def main():
             region = ','.join(str(round(bounds[k])) for k in ('x', 'y', 'width', 'height'))
             subprocess.run(['screencapture', '-x', '-R' + region, str(ROOT / '.context' / name)], check=True)
 
-        def first_preset_top():
-            return min(t['bounds']['y'] for t in targets()
-                       if t['id'].startswith('workspace.sidebar.preset.'))
-
-        assert not any(t['id'].startswith('workspace.sidebar.tag.') for t in targets())
-        collapsed_top = first_preset_top()
-        capture('filter-tags-collapsed.png')
-        native_click('workspace.sidebar.presetFilterToggle')
-        assert any(t['id'].startswith('workspace.sidebar.tag.') for t in targets())
-        assert first_preset_top() > collapsed_top
-        capture('filter-tags-expanded.png')
-        native_click('workspace.sidebar.presetFilterToggle')
-        assert not any(t['id'].startswith('workspace.sidebar.tag.') for t in targets())
-        assert abs(first_preset_top() - collapsed_top) < .001
+        native_click('workspace.sidebar.nodes')
+        native_click('workspace.sidebar.collapse')
+        assert command(command='snapshotState')['guideDock']['guidesMinimized']
+        native_click('workspace.sidebar.presets')
+        command(command='key', area='modal', key='escape')
+        assert command(command='snapshotState')['guideDock']['guidesMinimized']
+        native_click('workspace.sidebar.nodes')
+        assert not command(command='snapshotState')['guideDock']['guidesMinimized']
         assert json.loads(command(command='exportGraph')['json']) == graph
 
         node_targets = [t for t in targets() if t['kind'] == 'node']
@@ -96,18 +90,6 @@ def main():
         assert not command(command='snapshotState')['comparison']['visible']
         assert area('canvas')['bounds']['height'] == closed['height']
         capture('polish-final.png')
-        trash = next(t for t in targets() if t['id'].startswith('workspace.sidebar.presetDelete.'))
-        origin = area('workspace')['screenBounds']
-        b = trash['bounds']
-        x = round(origin['x'] + b['x'] + b['width'] / 2)
-        y = round(origin['y'] + b['y'] + b['height'] / 2)
-        subprocess.run(['/opt/homebrew/bin/cliclick', f'm:{x},{y}'], check=True)
-        time.sleep(.1)
-        capture('polish-preset-trash.png')
-        native_click(trash['id'])
-        command(command='screenshot', area='modal', path=str(ROOT / '.context/polish-delete-confirmation.png'))
-        command(command='key', area='modal', key='escape')
-        assert any(t['id'] == trash['id'] for t in targets())
         command(command='sendMidi', type='noteOn', note=60, velocity=.7)
         time.sleep(.15)
         held = command(command='snapshotState')['performance']['waveform']

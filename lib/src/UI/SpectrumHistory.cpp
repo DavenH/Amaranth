@@ -11,10 +11,11 @@ namespace Amaranth {
 using namespace juce;
 
 struct SignalPalette {
-    std::array<PixelARGB, 512> current;
-    std::array<PixelARGB, 512> stale;
+    DensityColours current;
+    DensityColours stale;
 
-    void prepareStale() {
+    explicit SignalPalette(const DensityColours& colours) : current(colours) {
+        current.front() = Colours::transparentBlack.getPixelARGB();
         stale = current;
         for (auto& pixel : stale) {
             pixel.multiplyAlpha(0.4f);
@@ -22,17 +23,24 @@ struct SignalPalette {
     }
 };
 
-static SignalPalette gradientPalette(Colour low, Colour high,
+static DensityColours gradientColours(Colour low, Colour high,
         std::initializer_list<std::pair<double, Colour>> stops) {
     ColourGradient gradient(low, 0.f, 0.f, high, 1.f, 0.f, false);
     for (auto [position, colour] : stops) {
         gradient.addColour(position, colour);
     }
-    SignalPalette result;
-    gradient.createLookupTable(result.current.data(), (int) result.current.size());
-    result.current.front() = Colours::transparentBlack.getPixelARGB();
-    result.prepareStale();
+    DensityColours result;
+    gradient.createLookupTable(result.data(), (int) result.size());
     return result;
+}
+
+const DensityColours& softAlumColours() {
+    static const auto colours = gradientColours(Colour(0xff303030), Colour(0xfff3f1e8), {
+        { 0.251, Colour(0xff152c66) }, { 0.422, Colour(0xff37265a) },
+        { 0.638, Colour(0xff852e53) }, { 0.809, Colour(0xffbd474d) },
+        { 0.904, Colour(0xffad713d) }, { 0.971, Colour(0xffd0ac7f) }
+    });
+    return colours;
 }
 
 static const Image& burntAlum() {
@@ -42,56 +50,62 @@ static const Image& burntAlum() {
 
 static SignalPalette burntAlumWaveform() {
     const auto& image = burntAlum();
-    SignalPalette lut;
-    lut.current.front() = Colours::transparentBlack.getPixelARGB();
-    for (int i = 1; i < (int) lut.current.size(); ++i) {
-        const float level = (float) i / (lut.current.size() - 1);
+    DensityColours lut {};
+    for (int i = 1; i < (int) lut.size(); ++i) {
+        const float level = (float) i / (lut.size() - 1);
         // Expand the upper log densities across Burnt Alum's rust and gold, below the white tip.
         const float position = 0.35f + 0.55f * square(square(level));
         auto colour = image.getPixelAt(roundToInt(position * (image.getWidth() - 1)), 0);
-        // Lift sparse crossings toward red so the outline stays warm against Fold.
+        // Lift sparse crossings toward red for the offline preview.
         colour = colour.interpolatedWith(Colour(0xffff7441), jmax(0.f, 0.39f - colour.getPerceivedBrightness()));
-        lut.current[i] = colour.withMultipliedBrightness(1.12f).getPixelARGB();
+        lut[i] = colour.withMultipliedBrightness(1.12f).getPixelARGB();
     }
-    lut.prepareStale();
-    return lut;
+    return SignalPalette(lut);
 }
 
-static const SignalPalette& waveformPalette(bool light) {
-    static const auto dark = burntAlumWaveform();
+static const SignalPalette& waveformPalette(bool light, WaveformRamp ramp) {
+    if (!light) {
+        if (ramp == WaveformRamp::BurntAlum) {
+            static const auto burnt = burntAlumWaveform();
+            return burnt;
+        }
+        static const SignalPalette soft(softAlumColours());
+        return soft;
+    }
     // Reserve the deepest reds for the small differences near the log-density peak.
-    static const auto pale = gradientPalette(Colour(0xffe5b08b), Colour(0xff31182e), {
+    static const SignalPalette pale(gradientColours(Colour(0xffe5b08b), Colour(0xff31182e), {
         { 0.29, Colour(0xffcf825c) }, { 0.59, Colour(0xffe4a257) },
         { 0.78, Colour(0xffd26a39) }, { 0.89, Colour(0xffc63326) },
         { 0.955, Colour(0xff8c1c2e) }, { 0.99, Colour(0xff551e34) }
-    });
-    return light ? pale : dark;
+    }));
+    return pale;
 }
 
 static const SignalPalette& spectrumPalette(bool light) {
     if (light) {
-        static const auto ironOxide = gradientPalette(Colour(0x00d5a980), Colour(0xff18273a), {
+        static const SignalPalette ironOxide(gradientColours(Colour(0x00d5a980), Colour(0xff18273a), {
             { 0.24, Colour(0xafce9757) }, { 0.45, Colour(0xdad27241) },
             { 0.62, Colour(0xffae4739) }, { 0.78, Colour(0xff684050) }, { 0.92, Colour(0xff3b354e) }
-        });
+        }));
         return ironOxide;
     }
     static const auto dark = [] {
         const auto& image = burntAlum();
-        SignalPalette lut;
-        jassert(image.getWidth() == (int) lut.current.size());
-        for (int i = 0; i < (int) lut.current.size(); ++i) {
-            const float alpha = ColorGradient::squash((float) i / lut.current.size());
-            lut.current[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
+        DensityColours lut;
+        jassert(image.getWidth() == (int) lut.size());
+        for (int i = 0; i < (int) lut.size(); ++i) {
+            const float alpha = ColorGradient::squash((float) i / lut.size());
+            lut[i] = image.getPixelAt(i, 0).withAlpha(alpha).getPixelARGB();
         }
-        lut.prepareStale();
-        return lut;
+        return SignalPalette(lut);
     }();
     return dark;
 }
 
-SignalHistory::SignalHistory(const StreamingStft& stream, int height, int columns, Plot type) :
+SignalHistory::SignalHistory(const StreamingStft& stream, int height, int columns, Plot type,
+        WaveformRamp ramp) :
         plot         (type)
+    ,   waveformRamp (ramp)
     ,   rows         (height)
     ,   capacity     (columns)
     ,   hop          (stream.hopSize())
@@ -216,9 +230,12 @@ void SignalHistory::present(uint64 firstPass, uint64 pass, int64 sample) {
     }
 }
 
-WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns) :
-        SignalHistory(stream, height, columns, Plot::Waveform)
-    ,   density(height) {
+WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns,
+        WaveformRamp ramp) :
+        SignalHistory(stream, height, columns, Plot::Waveform, ramp)
+    ,   coverage(height)
+    ,   density(height)
+    ,   heat(height) {
     if (height > 256) {
         throw std::invalid_argument("Waveform traces require at most 256 rows");
     }
@@ -226,26 +243,35 @@ WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int co
 
 void WaveformHistory::write(int64 end, StreamingStft& stream) {
     auto& column = append(end, stream.revision(), stream.pass());
-    density.clear();
+    coverage.clear();
+    heat.zero();
+    const auto start = (stream.windowSize() - stream.hopSize()) / 2;
     for (int ch = 0; ch < 2; ++ch) {
         auto samples = stream.centreHop(ch);
         if (samples.max() != 0.f || samples.min() != 0.f) {
-            density.addTrace(samples, 0.f, (float) samples.size() - 1.f);
+            coverage.addTrace(samples, 0.f, (float) samples.size() - 1.f);
+            density.addTrace(stream.windowSamples(ch), start, stream.hopSize(), heat);
             // Identical channels contribute twice to the heat but share one outline.
             if (ch == 1 && std::equal(samples.begin(), samples.end(), stream.centreHop(0).begin())) {
                 continue;
             }
             column.traces.reserve(column.traces.size() + samples.size());
             for (float sample : samples) {
-                column.traces.push_back((uint8) density.sampleRow(sample));
+                column.traces.push_back((uint8) coverage.sampleRow(sample));
             }
         }
     }
-    auto counts = density.counts();
-    WaveformDensity::normalize(counts);
-    counts.mul(511.f);
-    for (int y = 0; y < counts.size(); ++y) {
-        column.levels[y] = (uint16) jlimit(0, 511, roundToInt(counts[y]));
+    // Borrowed context supplies colour only. Never paint a neighbouring hop's peaks.
+    auto mask = coverage.counts();
+    for (int y = 0; y < heat.size(); ++y) {
+        if (mask[y] == 0.f) {
+            heat[y] = 0.f;
+        }
+    }
+    WaveformDensity::normalize(heat);
+    heat.mul(511.f);
+    for (int y = 0; y < heat.size(); ++y) {
+        column.levels[y] = (uint16) jlimit(0, 511, roundToInt(heat[y]));
     }
 }
 
@@ -359,7 +385,8 @@ void SignalHistory::blendHeat(Timeline::const_iterator first, double centre) {
 }
 
 void SignalHistory::render(Rectangle<int> area) {
-    const auto& palette = plot == Plot::Waveform ? waveformPalette(lightBackground) : spectrumPalette(lightBackground);
+    const auto& palette = plot == Plot::Waveform
+            ? waveformPalette(lightBackground, waveformRamp) : spectrumPalette(lightBackground);
     const bool soften = plot == Plot::Waveform && lightBackground;
     Image::BitmapData pixels(raster, Image::BitmapData::writeOnly);
     auto first = timeline.lower_bound((int64) std::floor(origin + area.getX() * scale));

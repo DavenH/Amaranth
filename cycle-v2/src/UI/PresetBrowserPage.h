@@ -33,8 +33,12 @@ public:
                     tagsChangedCallback,
             LibraryFavorites* favorites = nullptr,
             juce::PropertySet* settings = nullptr);
-    std::function<void(const std::vector<PresetPackChange>&)> onPackChanges;
     ~PresetBrowserPage() override;
+
+    std::function<void(const std::vector<PresetPackChange>&)> onPackChanges;
+    std::function<void()> onSaveCurrent;
+    std::function<void(const juce::File&, const juce::String&)> onTitleChanged;
+    void showCloseButton();
 
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -54,6 +58,9 @@ private:
     void resizeGrid();
     void updateSelection();
     void openSelected();
+    void showActions();
+    void renameSelected();
+    void trashSelected();
     void toggleSelectedTag(const juce::String& tag);
     void applyFilters();
     void toggleFavorite(const juce::File& file);
@@ -75,6 +82,8 @@ private:
     PresetCardGrid grid;
     juce::TooltipWindow tooltips { this };
     juce::Label status;
+    juce::TextButton actions { "Actions" };
+    juce::TextButton close { "Close" };
     juce::TextButton browse { "Open file..." };
     std::unique_ptr<PresetLibraryIndex> index;
     std::vector<PresetLibraryRecord> library;

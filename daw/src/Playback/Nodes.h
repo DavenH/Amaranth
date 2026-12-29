@@ -47,7 +47,7 @@ public:
 
 class Level final : public InternalNode {
 public:
-    explicit Level(const Timeline* timeline = nullptr);
+    explicit Level(const Timeline* timeline = nullptr, bool detector = false);
     std::shared_ptr<Amaranth::StftInput> spectrum;
     ChannelRevision revision;
     void set(Tree track, bool silenced);
@@ -72,6 +72,7 @@ private:
     std::atomic<Touch> touch { Touch {} };
     const Timeline* clock;
     bool muted = false;
+    std::atomic<bool> soloMuted { false };
     std::atomic<float> scale[2] {};
 };
 
