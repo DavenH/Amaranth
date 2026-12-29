@@ -673,10 +673,11 @@ Use `inspectScore` with a `revisionId` to read the stored project manifest
 without restoring plug-in state or opening media. `inspectSession.automaticRecovery`
 reports write activity, errors and the last protected session revision.
 Automatic history entries carry `automatic`, `retainedSlots` and `missingSlots`.
-They leave variation heads unchanged. Strata keeps 12 recent automatic
-points per project, plus sources referenced by explicit restores. Rotation
-removes unreferenced automatic objects. Shared recordings are retained
-because saved archives may still use them.
+They leave variation heads unchanged. Strata keeps up to 12 recent automatic
+points per project within a 512 MiB budget for unique score and plug-in
+objects. The newest point survives even if it exceeds that budget.
+Named versions, sources of explicit restores and shared recordings are
+retained separately. Saved archives may still use those recordings.
 
 Versions are local to this user and project ID in the `History` subfolder
 of the Strata settings directory. Choose File → Open

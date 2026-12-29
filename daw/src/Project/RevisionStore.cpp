@@ -196,6 +196,10 @@ Result RevisionStore::write(const Capture& frozen, String& snapshot, StringArray
     return result;
 }
 
+int64 RevisionStore::objectBytes(const String& digest) const {
+    return isDigest(digest) ? objects.getChildFile(digest).getSize() : 0;
+}
+
 void RevisionStore::pruneAutomatic(const std::set<String>& retained) const {
     if (objects.getFileName() != "automatic") {
         return;

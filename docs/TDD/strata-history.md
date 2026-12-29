@@ -200,8 +200,10 @@ Check the observed history generation before committing so an older
 capture cannot roll back a manual switch. Report failures and retry.
 A failed capture must leave the previous recovery point available.
 
-Keep the latest 12 automatic points per lineage plus any referenced by
-explicit restores. Isolate automatic objects for safe reclamation. Retain
+Keep up to 12 automatic points per lineage within 512 MiB of unique
+score and state objects. Always keep the newest complete snapshot and
+protect sources of explicit restores outside that budget. Isolate
+automatic objects for safe reclamation after index publication. Retain
 shared media because an archive may reference its managed path. Use the
 existing recovery menu and history commands. Test rapid edits, playback
 deferral, failure, restart, retention, restore, pinning and stale writes.

@@ -175,22 +175,46 @@ const RevisionStore& ProjectHistory::storage(const var& revision) const {
     return revision.hasProperty("recoveryObjects") ? recovery : store;
 }
 
-void ProjectHistory::trimAutomatic() {
-    std::set<String> sources;
+void ProjectHistory::trimAutomatic(int64 budget) {
+    std::set<String> sources, counted;
     int recent = 0;
     for (int i = records.size(); --i >= 0;) {
         const auto& revision = records.getReference(i);
-        if ((bool) revision["automatic"]) {
-            if (!sources.count(revision["id"].toString()) && ++recent > automaticLimit) {
-                records.remove(i);
-            }
-        } else {
+        if (!(bool) revision["automatic"]) {
             sources.insert(revision["source"].toString());
+            continue;
+        }
+        if (sources.count(revision["id"].toString())) {
+            continue;
+        }
+        if (const auto* objects = revision["recoveryObjects"].getArray()) {
+            for (const auto& digest : *objects) {
+                if (counted.insert(digest.toString()).second) {
+                    budget -= recovery.objectBytes(digest);
+                }
+            }
+        }
+        // Always keep the newest complete recovery, even for a single oversized patch.
+        ++recent;
+        if (recent > automaticLimit || (recent > 1 && budget < 0)) {
+            records.remove(i);
         }
     }
 }
 
-Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, const StringArray& unavailable) {
+static var recoveryPoint(const RevisionStore::Capture& capture, const StringArray& unavailable,
+        const String& snapshot, const StringArray& objects, const String& parent) {
+    StringArray retained, missing;
+    for (const auto& id : unavailable) {
+        (capture.score.pluginStates().count(id) ? retained : missing).add(id);
+    }
+    return object({ { "id", Uuid().toString() }, { "parent", parent },
+            { "variation", capture.variation }, { "name", "" }, { "snapshot", snapshot }, { "automatic", true },
+            { "recoveryObjects", objects }, { "retainedSlots", retained }, { "missingSlots", missing },
+            { "created", Time::getCurrentTime().toISO8601(true) } });
+}
+
+Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, const StringArray& unavailable, int64 budget) {
     if (capture.projectId != lineage) {
         return Result::fail("Cannot protect another project");
     }
@@ -206,25 +230,17 @@ Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, cons
     if (auto result = recovery.write(capture, snapshot, objects); result.failed()) {
         return result;
     }
-    StringArray retainedSlots, missingSlots;
-    for (const auto& id : unavailable) {
-        (capture.score.pluginStates().count(id) ? retainedSlots : missingSlots).add(id);
-    }
-    const auto& variation = capture.variation;
+    const auto point = recoveryPoint(capture, unavailable, snapshot, objects, head(capture.variation)["id"]);
     if (!records.isEmpty()) {
         const auto& last = records.getLast();
         if (last["id"] == activeId && (bool) last["automatic"] && last["snapshot"] == snapshot
-                && last["variation"] == variation && last["retainedSlots"] == var(retainedSlots)
-                && last["missingSlots"] == var(missingSlots)) {
+                && last["variation"] == capture.variation && last["retainedSlots"] == point["retainedSlots"]
+                && last["missingSlots"] == point["missingSlots"]) {
             return Result::ok();
         }
     }
-    const auto point = object({ { "id", Uuid().toString() }, { "parent", head(variation)["id"].toString() },
-            { "variation", variation }, { "name", "" }, { "snapshot", snapshot }, { "automatic", true },
-            { "recoveryObjects", objects }, { "retainedSlots", retainedSlots }, { "missingSlots", missingSlots },
-            { "created", Time::getCurrentTime().toISO8601(true) } });
     records.add(point);
-    trimAutomatic();
+    trimAutomatic(budget);
     if (auto result = publish(point, capture.name); result.failed()) {
         return result;
     }

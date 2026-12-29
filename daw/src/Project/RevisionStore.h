@@ -25,6 +25,7 @@ public:
 
     explicit RevisionStore(const juce::File& directory, bool automatic = false);
     juce::Result write(const Capture&, juce::String& snapshot, juce::StringArray& objects);
+    juce::int64 objectBytes(const juce::String& digest) const;
     void pruneAutomatic(const std::set<juce::String>& retained) const;
 
     juce::Result capture(Tree project, const juce::String& selection, juce::String& snapshot);

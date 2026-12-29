@@ -267,6 +267,33 @@ TEST_CASE_METHOD(HistoryFixture, "Automatic history rotates independently and pr
     REQUIRE((double) session.project()["tempo"] == 91.);
 }
 
+TEST_CASE_METHOD(HistoryFixture, "Recovery charges shared state once and keeps the newest oversized snapshot",
+        "[daw][history]") {
+    auto root = session.project();
+    Tree slot("effect", { { "id", "fx" }, { "plugin", "missing" }, { "state", MemoryBlock(8192, true) } });
+    find(root, "master").appendChild(slot, nullptr);
+    ProjectHistory writer(library.getFile(), root["projectId"]);
+    const auto protect = [&](int bpm, int64 budget) {
+        tempo(bpm);
+        REQUIRE(writer.refresh().wasOk());
+        REQUIRE(writer.writeRecovery(RevisionStore::Capture(root, {}), { "fx" }, budget).wasOk());
+    };
+    protect(101, 12288);
+    protect(102, 12288);
+    REQUIRE(inspect()["revisions"].size() == 2);
+    slot.setProperty("state", var(MemoryBlock(16384, true)), nullptr);
+    protect(103, 12288);
+    const auto history = inspect()["revisions"];
+    REQUIRE(history.size() == 1);
+    Tree recalled;
+    REQUIRE(writer.recall(history[0], recalled).wasOk());
+    REQUIRE((double) recalled["tempo"] == 103.);
+    REQUIRE(locate(recalled, "fx")["state"].getBinaryData()->getSize() == 16384);
+    const auto files = library.getFile().findChildFiles(File::findDirectories, true, "automatic");
+    REQUIRE(files.size() == 1);
+    REQUIRE(files[0].getNumberOfChildFiles(File::findFiles) == 2);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "An older recovery job cannot replace a newer manual checkpoint", "[daw][history]") {
     const auto root = session.project();
     ProjectHistory writer(library.getFile(), root["projectId"]);
