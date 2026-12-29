@@ -46,16 +46,14 @@ private:
     double releaseDuration;
 };
 
-PerformanceWaveformPreview::PerformanceWaveformPreview() {
+PerformanceWaveformPreview::PerformanceWaveformPreview() :
+        waveform(ReferenceWaveformView::Appearance::Performance) {
     setName("PerformanceKeyboard.Waveform");
     setTitle("Voice waveform and playback positions");
     addAndMakeVisible(waveform);
     addAndMakeVisible(overlay);
-    waveform.setColourStyle(WaveformColourStyles::Style::Blues);
-    waveform.setBorderVisible(false);
-    waveform.onBackground = [this](juce::Graphics& graphics) {
+    waveform.onBackground = [](juce::Graphics& graphics) {
         graphics.fillAll(CanvasChromePalette::dockSurface);
-        waveform.paintSignalOutline(graphics, juce::Colours::black.withAlpha(0.72f));
     };
     waveform.setWantsKeyboardFocus(false);
     waveform.setInterceptsMouseClicks(false, false);

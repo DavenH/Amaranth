@@ -7,6 +7,7 @@
 #include "UI/LibraryIconRenderer.h"
 #include <Algo/PeakCounter.h>
 #include <UI/Panels/ScalarSurfaceMaterial.h>
+#include <UI/SpectrumHistory.h>
 #include <cmath>
 #include <numeric>
 
@@ -175,6 +176,29 @@ TEST_CASE("Every sidebar and library action has a parseable SVG icon",
     const auto stream = file.createOutputStream();
     REQUIRE(stream != nullptr);
     REQUIRE(juce::PNGImageFormat().writeImageToStream(sheet, *stream));
+}
+
+TEST_CASE("Live waveform colours preserve local peaks across sparse and dense passages",
+        "[cycle-v2][waveform][performance-waveform][density]") {
+    std::vector<float> samples(waveformHeatColumns * 32 + 1);
+    for (size_t i = 0; i < samples.size(); ++i) {
+        const size_t period = i < samples.size() / 2 ? 2 : 16;
+        samples[i] = i % period < period / 2 ? -0.5f : 0.5f;
+    }
+    WaveformPreviewSource source({ samples.data(), (int) samples.size() }, WaveformPalette::LiveDensity);
+    const auto heat = source.coloursFor(WaveformColourStyles::Style::Blues);
+    const auto& colours = Amaranth::WaveformHistory::densityColours();
+    for (int x : { waveformHeatColumns / 4, 3 * waveformHeatColumns / 4 }) {
+        bool foundPeak = false;
+        for (int y = 0; y < heat.getHeight(); ++y) {
+            if (heat.getPixelAt(x, y).getPixelARGB().getNativeARGB() == colours.back().getNativeARGB()) {
+                foundPeak = true;
+                break;
+            }
+        }
+        REQUIRE(foundPeak);
+    }
+    REQUIRE(heat == source.coloursFor(WaveformColourStyles::Style::Magenta));
 }
 
 TEST_CASE("Waveform palettes retain their full range and recolour fixed source statistics",

@@ -12,10 +12,9 @@ grid-to-pixel ratios. Keep the existing density cache and physical-pixel coverag
 renderer. Remove the default white JUCE keyboard backing that leaks through
 rounded antialiased key corners, preserving the grain and washes.
 
-Replace the keyboard's progress strip with a right-hand density waveform using
-ReferenceWaveformView, pinned to the existing Blues gradient on the same grey
-background as the bar. Let the keys use
-that vertical space without increasing the 56 px bar. Keep the current layout
+Replace the keyboard's progress strip with a right-hand ReferenceWaveformView.
+Use the shared live waveform density palette on the same grey background as
+the bar. Let the keys use that vertical space within the 56 px bar. Keep the layout
 and mapped-controller behavior. Add stable, subtle grain and broad tonal washes
 to keys; retain dark-natural/near-black-accidental contrast and readable states.
 
@@ -33,7 +32,7 @@ and distributes that frame to both consumers. Preserve editor selection and
 rendering. Positions come from real audio voices, including releases and voice
 retirement; no UI timer approximates playback. Only the overlay repaints during
 ordinary playback. Curve/mesh/controller gestures keep the cached waveform
-until release; reference/Spy palette choices remain independent of this Blues
+until release. Reference and Spy palettes are independent of the keyboard
 preview. Expose waveform diagnostics for cache/publication/cursor assertions.
 
 Verify polyphony, release/retirement, unchanged editor cursor behavior, waveform
@@ -54,8 +53,8 @@ and readiness includes both capture and density publication. Old pixels remain
 visible until their replacement is ready. Below 128 px available preview width,
 the view hides and keeps the cached source for its return.
 
-ReferenceWaveformView adds an optional fixed palette, leaving ordinary reference
-and Spy behavior unchanged. This preview pins Blues and paints its backing with
+ReferenceWaveformView has a performance appearance, leaving ordinary reference
+and Spy behavior unchanged. The preview uses the shared live palette over
 the toolbar's existing grey. Waveform and voice overlays remain separate children.
 RealtimeGraphRenderer adds two scalar clocks per existing bounded voice and
 publishes those positions through the existing atomic PlaybackCursorExchange;
@@ -81,7 +80,7 @@ canvas/workspace decomposition remains recorded in refactors.md.
 Exact standalone and test targets build. The focused waveform, playback-cursor,
 keyboard and status selection passes 138,265 assertions in 67 cases. It covers
 polyphony independent of editor selection, release/retirement, retained density
-under cursor updates, fixed Blues despite global palette changes, resizing without
+under cursor updates, fixed keyboard colours despite global palette changes, resizing without
 source analysis, and rejection of superseded captures.
 
 `scripts/test_cycle_v2_performance_waveform.py --no-build` passes in an isolated
@@ -167,17 +166,24 @@ Code-map, architecture size review, production style/diff and whitespace checks
 pass. Evidence is in `.context/merge-mainline/`, including pattern-history and
 reference audits, focused/baseline logs and waveform native results.
 
-## Keyboard waveform edge contrast
+## Keyboard waveform contrast and bloom
 
-The toolbar uses the published trace as an alpha mask behind the Blues
-waveform. Density bins round down to whole rows. The coarser coverage mask
-can extend above the higher-resolution colour field, making the top edge
-darker. Complete the lower edge with one physical pixel of dark backing.
-Line rendering has no bin offset, so give it the backing on both sides.
+The keyboard preview uses the dark-background waveform colours from
+Amaranth::WaveformHistory, shared with Strata. WaveformPreviewSource uses
+the existing trace sampler and normalizes each time slice with WaveformDensity.
+Map the lowest covered values to the first visible rust colour. The coverage
+mask still owns transparency. Standard references and Spies keep their existing
+global normalization and user-selected palette.
 
-PerformanceWaveformPreview selects the contrast in its background callback.
-ReferenceWaveformView draws the current mask using JUCE before the usual GPU
-or software pass. This does not change the density analysis, colour field,
-cursor overlay, reference assets or Spy displays. Check a constant bipolar
-envelope against the toolbar background and compare hosted Retina captures
-of the same preset before and after the change.
+ReferenceWaveformView's render job derives a black shadow from the published
+coverage shape. Expand the mask by three logical pixels, apply a Gaussian
+kernel with a five-pixel radius, then cache black ARGB pixels. Leave the
+foreground at device resolution. Publish both layers together after the
+revision check. Remove the one-pixel shifted outline. Keep the soft image
+at logical resolution to bound worker cost. Drawing a cached texture avoids
+rebuilding an alpha mask on each repaint.
+
+Check that the foreground stays sharp and warm while the shadow fades into
+the toolbar above and below the trace. Verify palette isolation, resize,
+two simultaneous voices without image rebuilds, and hosted rendering. All
+changes are presentation-only. No audio-thread work or DAW dependency.

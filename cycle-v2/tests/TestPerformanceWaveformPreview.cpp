@@ -28,7 +28,7 @@ TEST_CASE("Performance waveform blends into toolbar without an enclosing border"
     REQUIRE(referenceImage.getPixelAt(0, 0) == CanvasChromePalette::border);
 }
 
-TEST_CASE("The keyboard waveform has a dark rim above and below dense audio",
+TEST_CASE("The keyboard waveform stays sharp over a soft symmetric black shadow",
         "[cycle-v2][ui][performance-waveform][waveform-chrome]") {
     ScopedJuceInitialiser_GUI gui;
     PerformanceWaveformPreview preview;
@@ -56,15 +56,23 @@ TEST_CASE("The keyboard waveform has a dark rim above and below dense audio",
     const auto image = preview.createComponentSnapshot(preview.getLocalBounds());
     const auto background = CanvasChromePalette::dockSurface;
     for (int x : { 16, 64, 112 }) {
-        REQUIRE(image.getPixelAt(x, 14) == background);
-        REQUIRE(image.getPixelAt(x, 15).getBrightness() < background.getBrightness());
-        REQUIRE(image.getPixelAt(x, 32).getBrightness() > background.getBrightness());
-        REQUIRE(image.getPixelAt(x, 48).getBrightness() < background.getBrightness());
-        REQUIRE(image.getPixelAt(x, 49) == background);
+        const auto centre = image.getPixelAt(x, 32);
+        REQUIRE(centre.getRed() > centre.getBlue());
+        REQUIRE(centre.getBrightness() > background.getBrightness());
+        for (const int edge : { 15, 47 }) {
+            const int direction = edge < 32 ? -1 : 1;
+            const auto near = image.getPixelAt(x, edge + direction);
+            const auto far = image.getPixelAt(x, edge + 5 * direction);
+            REQUIRE(image.getPixelAt(x, edge).getBrightness() > near.getBrightness());
+            REQUIRE(image.getPixelAt(x, edge - direction).getBrightness() > background.getBrightness());
+            REQUIRE(near.getBrightness() < far.getBrightness());
+            REQUIRE(far.getBrightness() < background.getBrightness());
+            REQUIRE(image.getPixelAt(x, edge + 9 * direction) == background);
+        }
     }
 }
 
-TEST_CASE("Performance waveform retains density through cursor updates and pins Blues",
+TEST_CASE("Performance waveform retains density through cursor updates and keeps the live density palette",
         "[cycle-v2][ui][performance-waveform][waveform][cache]") {
     ScopedJuceInitialiser_GUI gui;
     struct PaletteRestore {
@@ -91,11 +99,11 @@ TEST_CASE("Performance waveform retains density through cursor updates and pins 
     waitForImage();
     const auto before = view.diagnostics();
     REQUIRE((int) before["captureRequests"] == 1);
-    REQUIRE(before["colourStyle"].toString() == "blues");
+    REQUIRE(before["colourStyle"].toString() == "live-density");
     WaveformColourStyles::setCurrent(WaveformColourStyles::Style::Magenta);
     const auto painted = view.createComponentSnapshot(view.getLocalBounds());
     REQUIRE(painted.isValid());
-    REQUIRE(view.diagnostics()["colourStyle"].toString() == "blues");
+    REQUIRE(view.diagnostics()["colourStyle"].toString() == "live-density");
     PlaybackCursorFrame frame;
     frame.timelineCount = 2;
     frame.timeline[0] = { 0.2f, -1.f };

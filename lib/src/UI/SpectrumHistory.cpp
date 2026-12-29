@@ -68,6 +68,10 @@ static const SignalPalette& waveformPalette(bool light) {
     return light ? pale : dark;
 }
 
+const std::array<PixelARGB, 512>& WaveformHistory::densityColours() {
+    return waveformPalette(false).current;
+}
+
 static const SignalPalette& spectrumPalette(bool light) {
     if (light) {
         static const auto ironOxide = gradientPalette(Colour(0x00d5a980), Colour(0xff18273a), {

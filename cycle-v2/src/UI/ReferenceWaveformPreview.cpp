@@ -4,6 +4,7 @@
 #include <Algo/PeakCounter.h>
 #include <Audio/PitchedSample.h>
 #include <Array/ScopedAlloc.h>
+#include <UI/SpectrumHistory.h>
 #include <algorithm>
 #include <array>
 
@@ -35,6 +36,25 @@ std::array<juce::PixelARGB, 512> signalHeatColours(WaveformColourStyles::Style s
         result[(size_t) index] = gradient.getPixelAt(index, 0).withAlpha(1.f).getPixelARGB();
     }
     return result;
+}
+
+juce::Image colourDensity(const std::vector<float>& density,
+        const std::array<juce::PixelARGB, 512>& colours) {
+    constexpr int columns = waveformHeatColumns;
+    constexpr int rows = kHeatRows;
+    if (density.size() != (size_t) columns * rows) {
+        return {};
+    }
+    juce::Image heat(juce::Image::ARGB, columns, rows, false, juce::SoftwareImageType());
+    juce::Image::BitmapData pixels(heat, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < rows; ++y) {
+        auto* row = reinterpret_cast<juce::PixelARGB*>(pixels.getLinePointer(y));
+        for (int x = 0; x < columns; ++x) {
+            const float value = density[(size_t) x * rows + (size_t) y];
+            row[x] = colours[(size_t) juce::jlimit(0, 511, juce::roundToInt(value * 511.f))];
+        }
+    }
+    return heat;
 }
 
 struct HeatPosition {
@@ -179,8 +199,9 @@ juce::Image referenceWaveformHeatmap(Buffer<float> mono, int width, int height,
     return image;
 }
 
-WaveformPreviewSource::WaveformPreviewSource(Buffer<float> samples) :
-        mono(1, samples.size()) {
+WaveformPreviewSource::WaveformPreviewSource(Buffer<float> samples, WaveformPalette colours) :
+        mono(1, samples.size())
+    ,   palette(colours) {
     Buffer<float> normalized(mono, 0);
     samples.copyTo(normalized);
     silent = normalized.empty() || (normalized.max() == 0.f && normalized.min() == 0.f);
@@ -196,16 +217,30 @@ WaveformPreviewSource::WaveformPreviewSource(const StereoBuffer& audio) :
 }
 
 const juce::Image& WaveformPreviewSource::coloursFor(WaveformColourStyles::Style style) const {
-    if (density.empty()) {
-        density = signalWaveformHeatDensity(Buffer<float>(
-                const_cast<float*>(mono.getReadPointer(0)), mono.getNumSamples()));
-        ++heatBuilds;
+    if (heatField.isValid() && (palette == WaveformPalette::LiveDensity || heatStyle == style)) {
+        return heatField;
     }
-    if (!heatField.isValid() || heatStyle != style) {
+    Buffer<float> samples(const_cast<float*>(mono.getReadPointer(0)), mono.getNumSamples());
+    if (palette == WaveformPalette::LiveDensity) {
+        // Match live waveforms by mapping each time slice's peak to the brightest stop.
+        auto levels = referenceWaveformDensity(samples, waveformHeatColumns, kHeatRows);
+        for (size_t start = 0; start < levels.size(); start += kHeatRows) {
+            Amaranth::WaveformDensity::normalize({ levels.data() + start, kHeatRows });
+        }
+        auto colours = Amaranth::WaveformHistory::densityColours();
+        // The separate coverage mask owns transparency, including subpixel peaks.
+        colours.front() = colours[1];
+        heatField = colourDensity(levels, colours);
+        ++heatBuilds;
+    } else {
+        if (density.empty()) {
+            density = signalWaveformHeatDensity(samples);
+            ++heatBuilds;
+        }
         heatField = signalWaveformHeatField(density, style);
         heatStyle = style;
-        ++colourBuilds;
     }
+    ++colourBuilds;
     return heatField;
 }
 
@@ -244,22 +279,7 @@ juce::Image signalWaveformHeatField(Buffer<float> mono, WaveformColourStyles::St
 }
 
 juce::Image signalWaveformHeatField(const std::vector<float>& density, WaveformColourStyles::Style style) {
-    constexpr int columns = waveformHeatColumns;
-    constexpr int rows = kHeatRows;
-    if (density.size() != (size_t) columns * rows) {
-        return {};
-    }
-    const auto colours = signalHeatColours(style);
-    juce::Image heat(juce::Image::ARGB, columns, rows, false, juce::SoftwareImageType());
-    juce::Image::BitmapData pixels(heat, juce::Image::BitmapData::writeOnly);
-    for (int y = 0; y < rows; ++y) {
-        auto* row = reinterpret_cast<juce::PixelARGB*>(pixels.getLinePointer(y));
-        for (int x = 0; x < columns; ++x) {
-            const float value = density[(size_t) x * rows + (size_t) y];
-            row[x] = colours[(size_t) juce::jlimit(0, 511, juce::roundToInt(value * 511.f))];
-        }
-    }
-    return heat;
+    return colourDensity(density, signalHeatColours(style));
 }
 
 void paintWaveformImage(juce::Graphics& graphics, const juce::Image& image,

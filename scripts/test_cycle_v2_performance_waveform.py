@@ -46,7 +46,7 @@ def check(output):
         time.sleep(.3)
         first = state()
         before = first['performance']['waveform']
-        assert before['visible'] and before['colourStyle'] == 'blues', before
+        assert before['visible'] and before['colourStyle'] == 'live-density', before
         assert before['background'] == 'toolbar'
         assert before['pixelWidth'] > 0 and before['heatColumns'] % before['pixelWidth'] == 0, before
         assert first['performance']['whiteKeyHeight'] == 50
@@ -61,7 +61,7 @@ def check(output):
         during = playing['performance']['waveform']
         assert during['cursorPositions'][0] > positions[0]
         assert during['cursorPositions'][0] > during['cursorPositions'][1]
-        for key in ('captureRequests', 'capturePublications', 'sourceBuilds', 'heatBuilds', 'geometryBuilds'):
+        for key in ('captureRequests', 'capturePublications', 'sourceBuilds', 'heatBuilds', 'geometryBuilds', 'imageBuilds'):
             assert during[key] == before[key], (key, before, during)
         assert not playing['documentDirty']
         send(command='sendMidi', type='allNotesOff')

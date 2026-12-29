@@ -10,6 +10,47 @@
 
 namespace CycleV2 {
 
+namespace {
+
+// Only the soft backing is rendered at logical resolution. The foreground keeps
+// its device-pixel coverage and original density field.
+juce::Image waveformShadow(const juce::Image& coverage, float scale) {
+    constexpr int spread = 3;
+    constexpr int radius = 5;
+    const int width = juce::jmax(1, juce::roundToInt(coverage.getWidth() / scale));
+    const int height = juce::jmax(1, juce::roundToInt(coverage.getHeight() / scale));
+    const auto mask = coverage.rescaled(width, height).convertedToFormat(juce::Image::SingleChannel);
+    juce::Image across(juce::Image::SingleChannel, width, height, true, juce::SoftwareImageType());
+    juce::Image stroke(juce::Image::SingleChannel, width, height, true, juce::SoftwareImageType());
+    {
+        juce::Graphics horizontal(across);
+        for (int offset = -spread; offset <= spread; ++offset) {
+            horizontal.drawImageAt(mask, offset, 0);
+        }
+    }
+    {
+        juce::Graphics vertical(stroke);
+        // Let the blur taper away at the ends of the toolbar preview.
+        vertical.reduceClipRegion(stroke.getBounds().reduced(radius, 0));
+        for (int offset = -spread; offset <= spread; ++offset) {
+            vertical.drawImageAt(across, 0, offset);
+        }
+    }
+    juce::ImageConvolutionKernel kernel(2 * radius + 1);
+    kernel.createGaussianBlur(radius * 0.5f);
+    juce::Image blurred(juce::Image::SingleChannel, width, height, false, juce::SoftwareImageType());
+    kernel.applyToImage(blurred, stroke, blurred.getBounds());
+
+    // Cache the black pixels too, so playback repaints only draw a texture.
+    juce::Image shadow(juce::Image::ARGB, width, height, true, juce::SoftwareImageType());
+    juce::Graphics graphics(shadow);
+    graphics.setColour(juce::Colours::black);
+    graphics.drawImageAt(blurred, 0, 0, true);
+    return shadow;
+}
+
+}
+
 class ReferenceWaveformView::RenderJob final : public juce::ThreadPoolJob {
 public:
     RenderJob(ReferenceWaveformView& view, int width, int height) :
@@ -43,14 +84,14 @@ public:
         const bool line = resolution.useLine;
         const ReferenceWaveformLineStyle style {
                 resolution.useFill ? 1.5f * physicalScale : 1.f, resolution.useFill ? 0.2f : 0.f,
-                resolution.useFill && source->palette == WaveformPalette::CrossingHeat };
+                resolution.useFill && source->palette != WaveformPalette::Monochrome };
         const int sourceEnd = line ? juce::jmin(length, end + 1) : end;
         Buffer<float> audio(const_cast<float*>(source->mono.getReadPointer(0)) + start, sourceEnd - start);
         const juce::Range<float> sampleRange(viewport.x * length - start,
                 (viewport.x + viewport.w) * length - start);
         juce::Image image;
         juce::Image heatField;
-        if (source->palette == WaveformPalette::CrossingHeat) {
+        if (source->palette != WaveformPalette::Monochrome) {
             heatField = source->coloursFor(colourStyle);
             if (cachedGeometry.isValid()) {
                 image = cachedGeometry;
@@ -64,13 +105,16 @@ public:
         }
         const auto software = prepareSoftware && heatField.isValid()
                 ? recolourSignalWaveform(image, heatField, viewport, resolution.useFill) : juce::Image();
+        auto shadow = source->palette == WaveformPalette::LiveDensity && !source->silent
+                ? waveformShadow(image, physicalScale) : juce::Image();
         const double renderMs = juce::Time::getMillisecondCounterHiRes() - started;
         if (!shouldExit()) {
             juce::MessageManager::callAsync([owner = owner, revision = revision,
                     image = std::move(image), heatField = std::move(heatField), software,
-                    viewport = viewport, resolution, renderMs]() mutable {
+                    shadow = std::move(shadow), viewport = viewport, resolution, renderMs]() mutable {
                 if (owner != nullptr) {
-                    owner->publish(revision, std::move(image), std::move(heatField), software, viewport, resolution, renderMs);
+                    owner->publish(revision, std::move(image), std::move(heatField), software,
+                            std::move(shadow), viewport, resolution, renderMs);
                 }
             });
         }
@@ -90,8 +134,9 @@ private:
     int height {};
 };
 
-ReferenceWaveformView::ReferenceWaveformView() :
-        ComponentMovementWatcher(this) {
+ReferenceWaveformView::ReferenceWaveformView(Appearance mode) :
+        ComponentMovementWatcher(this)
+    ,   appearance(mode) {
     setOpaque(true);
     setWantsKeyboardFocus(true);
     setTitle("Reference waveform");
@@ -100,11 +145,6 @@ ReferenceWaveformView::ReferenceWaveformView() :
 ReferenceWaveformView::~ReferenceWaveformView() {
     cancelPendingUpdate();
     worker.removeAllJobs(true, 2000);
-}
-
-void ReferenceWaveformView::setBorderVisible(bool visible) {
-    borderVisible = visible;
-    repaint();
 }
 
 void ReferenceWaveformView::setSample(const PitchedSample* sample) {
@@ -129,14 +169,15 @@ void ReferenceWaveformView::setSignal(std::shared_ptr<const std::vector<float>> 
     if (signalIdentity == samples && sampleIdentity == nullptr) {
         return;
     }
-    colourStyle = fixedColourStyle.value_or(WaveformColourStyles::current());
+    colourStyle = WaveformColourStyles::current();
     signalIdentity = std::move(samples);
     setTitle("Signal waveform");
     sampleIdentity = nullptr;
     source.reset();
     if (signalIdentity != nullptr && !signalIdentity->empty()) {
         source = std::make_shared<WaveformPreviewSource>(Buffer<float>(
-                const_cast<float*>(signalIdentity->data()), (int) signalIdentity->size()));
+                const_cast<float*>(signalIdentity->data()), (int) signalIdentity->size()),
+                appearance == Appearance::Performance ? WaveformPalette::LiveDensity : WaveformPalette::CrossingHeat);
         ++sourceBuildCount;
     }
     if (source == nullptr) {
@@ -144,16 +185,6 @@ void ReferenceWaveformView::setSignal(std::shared_ptr<const std::vector<float>> 
     }
     requestImage();
     repaint();
-}
-
-void ReferenceWaveformView::setColourStyle(std::optional<WaveformColourStyles::Style> style) {
-    fixedColourStyle = style;
-    const auto next = fixedColourStyle.value_or(WaveformColourStyles::current());
-    if (colourStyle != next) {
-        colourStyle = next;
-        requestImage();
-        repaint();
-    }
 }
 
 void ReferenceWaveformView::setViewport(const ZoomRect& next) {
@@ -168,6 +199,7 @@ void ReferenceWaveformView::setViewport(const ZoomRect& next) {
 void ReferenceWaveformView::clearPresentedImage() {
     image = {};
     heatField = {};
+    shadow = {};
     softwareImage = {};
     softwareCoverage = {};
     softwareHeat = {};
@@ -192,13 +224,14 @@ void ReferenceWaveformView::handleAsyncUpdate() {
 }
 
 void ReferenceWaveformView::publish(uint64_t completed, juce::Image rendered, juce::Image heat, juce::Image software,
-        ZoomRect view, ReferenceWaveformResolution resolution, double elapsedMs) {
+        juce::Image backing, ZoomRect view, ReferenceWaveformResolution resolution, double elapsedMs) {
     if (completed != revision) {
         return;
     }
     imageSource = source;
     ++publicationCount;
     image = std::move(rendered);
+    shadow = std::move(backing);
     heatField = std::move(heat);
     softwareImage = std::move(software);
     softwareCoverage = softwareImage.isValid() ? image : juce::Image();
@@ -211,22 +244,6 @@ void ReferenceWaveformView::publish(uint64_t completed, juce::Image rendered, ju
     renderMs = elapsedMs;
     publishedRevision = completed;
     repaint();
-}
-
-void ReferenceWaveformView::paintSignalOutline(juce::Graphics& graphics, juce::Colour colour) const {
-    if (!image.isValid() || !(imageViewport == viewport)) {
-        return;
-    }
-    // Density bins round down, leaving a dark fringe above the heat colours.
-    // Complete it below with one device pixel of the same mask. Lines need both edges.
-    juce::Graphics::ScopedSaveState saved(graphics);
-    graphics.setColour(colour);
-    const float pixel = 1.f / graphics.getInternalContext().getPhysicalPixelScaleFactor();
-    const auto bounds = getLocalBounds().toFloat();
-    graphics.drawImage(image, bounds.translated(0.f, pixel), juce::RectanglePlacement::stretchToFit, true);
-    if (line) {
-        graphics.drawImage(image, bounds.translated(0.f, -pixel), juce::RectanglePlacement::stretchToFit, true);
-    }
 }
 
 void ReferenceWaveformView::paint(juce::Graphics& graphics) {
@@ -243,9 +260,12 @@ void ReferenceWaveformView::paint(juce::Graphics& graphics) {
     if (onBackground) {
         onBackground(graphics);
     }
-    if (signalIdentity != nullptr
-            && colourStyle != fixedColourStyle.value_or(WaveformColourStyles::current())) {
-        colourStyle = fixedColourStyle.value_or(WaveformColourStyles::current());
+    if (shadow.isValid()) {
+        graphics.drawImage(shadow, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
+    }
+    if (appearance == Appearance::Standard && signalIdentity != nullptr
+            && colourStyle != WaveformColourStyles::current()) {
+        colourStyle = WaveformColourStyles::current();
         requestImage();
     }
     const float scale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
@@ -278,7 +298,7 @@ void ReferenceWaveformView::paint(juce::Graphics& graphics) {
     if (onOverlay) {
         onOverlay(graphics);
     }
-    if (borderVisible) {
+    if (appearance == Appearance::Standard) {
         graphics.setColour(CanvasChromePalette::border);
         graphics.drawRect(getLocalBounds());
     }
@@ -330,7 +350,8 @@ juce::var ReferenceWaveformView::diagnostics() const {
     value->setProperty("heatBuilds", source != nullptr ? source->heatBuilds.load() : 0);
     value->setProperty("colourBuilds", source != nullptr ? source->colourBuilds.load() : 0);
     value->setProperty("geometryBuilds", source != nullptr ? source->geometryBuilds.load() : 0);
-    value->setProperty("colourStyle", WaveformColourStyles::id(colourStyle));
+    value->setProperty("colourStyle", appearance == Appearance::Performance
+            ? "live-density" : WaveformColourStyles::id(colourStyle));
     value->setProperty("imageBuilds", buildCount);
     value->setProperty("x", viewport.x);
     value->setProperty("w", viewport.w);
