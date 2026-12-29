@@ -262,8 +262,12 @@ TEST_CASE("Preset browser edits tags and title without loading the selection",
     REQUIRE(prompt != nullptr);
     prompt->getTextEditor("title")->setText("Brass Hall");
     prompt->exitModalState(1);
-    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    for (int attempt = 0; attempt < 60 && savedTitle.isEmpty(); ++attempt) {
+        MessageManager::getInstance()->runDispatchLoopUntil(25);
+    }
     REQUIRE(savedTitle == "Brass Hall");
+    REQUIRE(grid->selectedRecord()->name == savedTitle);
+    REQUIRE(JSON::parse(file)["presetPresentation"]["title"].toString() == savedTitle);
     REQUIRE(file.existsAsFile());
     REQUIRE(JSON::parse(file.loadFileAsString()).getDynamicObject()
             ->getProperty("other").toString() == "keep");
