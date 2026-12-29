@@ -16,3 +16,17 @@ published copy. Preserve the original if ambiguous. Track loaded metadata
 through instance reuse, show saved and on-disk differences, and save the
 actual loaded build. Keep file reads off the audio thread. Verify duplicate
 selection, pins, missing references, version changes and legacy projects.
+
+## Verification on macOS
+
+Built both instruments, six Release effects and the Debug Strata host.
+Verified a complete staged installation over copies of the legacy bundles,
+including numeric versions, unchanged bundle identifiers, Cycle presets,
+strict signatures and rollback. Six concurrent reservations against one
+temporary state directory returned consecutive numbers.
+
+The Strata playback suite and live catalog and build recall fixtures passed.
+The fixtures cover a development copy disappearing after save, explicit
+pinning, a changed manifest while loaded, recovery, relinking and automation.
+Run the session fixtures with DAW_HOST, DAW_PLUGIN and DAW_EFFECT pointing
+to Strata, the local Release CycleV2 bundle and a stereo insert.

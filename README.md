@@ -86,7 +86,8 @@ cmake --build --preset plugin-debug --target Cycle CycleV2 AmaranthEffects --par
 Publish signed Release plugins for the current macOS account with
 `./scripts/deploy_plugins.py all`. Substitute `cycle`, `cycle-v2` or
 `effects` to update a subset. Use the same command with `--rollback`
-to swap each selected plugin with its previous installation. The three
+to swap each selected plugin with its previous installation. Use
+`--rollback 2` or `--rollback 3` to choose an older copy. The three
 most recent predecessors per plugin and the shared build counter live in
 `~/Library/Application Support/Amaranth/Plugin Builds`. A failed build
 can leave a gap in numbering. Restart open hosts to load replacements.

@@ -48,6 +48,9 @@ class Deployment(unittest.TestCase):
             deploy.publish(self.paths, None, self.directory, self.state)
         self.assertIn("90004", deploy.describe(self.target))
         self.assertEqual(deploy.reserve(self.state, self.directory), 90007)
+        with patch("subprocess.run"):
+            deploy.publish(self.paths, None, self.directory, self.state, rollback=3)
+        self.assertIn("90002", deploy.describe(self.target))
 
     def test_second_swap_failure_restores_whole_group(self):
         self.paths = self.paths + ["effects/VST3/Amaranth Delay.vst3"]

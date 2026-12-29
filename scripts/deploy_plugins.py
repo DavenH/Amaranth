@@ -18,6 +18,7 @@ LIBRARY = Path.home() / "Library"
 PLUGINS = LIBRARY / "Audio/Plug-Ins/VST3/Amaranth"
 STATE = LIBRARY / "Application Support/Amaranth/Plugin Builds"
 OUTPUT = ROOT / "build/plugin-publish"
+HISTORY_SIZE = 3
 EFFECTS = ("Chorus", "Delay", "Distortion", "Equalizer", "Maximizer", "Reverb")
 GROUPS = {
     "cycle": ("Cycle", ["cycle/Cycle.vst3"]),
@@ -99,7 +100,7 @@ def prepare(source, candidate, number):
     subprocess.run(["codesign", "--verify", "--strict", candidate], check=True)
 
 
-def publish(paths, number, directory, state):
+def publish(paths, number, directory, state, rollback=1):
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as staging:
         changes = []
@@ -108,13 +109,14 @@ def publish(paths, number, directory, state):
             target = directory / name
             history = state / name.removesuffix(".vst3")
             history.mkdir(exist_ok=True)
-            backups = sorted(history.glob("*.vst3"), reverse=True)
+            backups = sorted((p for p in history.glob("*.vst3") if p.stem.isdecimal()),
+                             key=lambda p: int(p.stem), reverse=True)
             if target.is_symlink() or (target.exists() and not (target / "Contents/MacOS" / target.stem).is_file()):
                 raise ValueError(f"Unexpected installation at {target}")
-            if number is None and not backups:
-                raise ValueError(f"No previous build for {name}")
+            if number is None and len(backups) < rollback:
+                raise ValueError(f"No installation {rollback} builds back for {name}")
             candidate = Path(staging) / name
-            prepare(OUTPUT / path if number is not None else backups[0], candidate, number)
+            prepare(OUTPUT / path if number is not None else backups[rollback - 1], candidate, number)
             backup = history / f"{time.time_ns()}.vst3" if target.exists() else None
             changes.append((candidate, target, backup, describe(target), describe(candidate), backups))
 
@@ -130,8 +132,10 @@ def publish(paths, number, directory, state):
 
         for _, target, backup, before, after, backups in changes:
             if number is None:
-                shutil.rmtree(backups.pop(0))
-            for expired in backups[3 - int(bool(backup)):]:
+                shutil.rmtree(backups.pop(rollback - 1))
+            if backup:
+                backups.insert(0, backup)
+            for expired in backups[HISTORY_SIZE:]:
                 shutil.rmtree(expired)
             print(f"{target.stem}\n  Previous   {before}\n  Installed  {after}"
                   f"\n  Signature  Verified\n  Location   {target}")
@@ -140,7 +144,8 @@ def publish(paths, number, directory, state):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("product", choices=[*GROUPS, "all"])
-    parser.add_argument("--rollback", action="store_true", help="Restore the previous installation")
+    parser.add_argument("--rollback", nargs="?", type=int, const=1, choices=range(1, HISTORY_SIZE + 1),
+                        help="Restore a previous installation (default: one build back)")
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("Local VST3 deployment requires macOS")
@@ -150,7 +155,7 @@ def main():
         if not args.rollback:
             number = reserve(STATE, PLUGINS)
             build(groups, number)
-        publish([path for group in groups for path in GROUPS[group][1]], number, PLUGINS, STATE)
+        publish([path for group in groups for path in GROUPS[group][1]], number, PLUGINS, STATE, args.rollback)
 
 
 if __name__ == "__main__":
