@@ -266,35 +266,60 @@ void Workspace::addRelinkMenu(PopupMenu& items, Tree slot) {
         return;
     }
     PopupMenu copies;
-    copies.addItem(current->fileOrIdentifier, false, true, [] {});
-    for (const auto& type : session.catalog.plugins.getTypes()) {
+    const auto path = current->fileOrIdentifier;
+    const auto disk = PluginBuild::read(path);
+    const auto loaded = session.audio().loadedBuild(slot["id"]);
+    const auto displayed = loaded.isObject() ? loaded : disk;
+    const bool pinned = slot.hasProperty("pinnedBuild");
+    copies.addSectionHeader(current->name);
+    if (displayed.isObject()) {
+        copies.addItem(PluginBuild::label(displayed), false, loaded.isObject(), [] {});
+    }
+    copies.addItem(path, false, !displayed.isObject(), [] {});
+    if (PluginBuild::differs(slot["savedBuild"], displayed)) {
+        copies.addItem("Saved   " + PluginBuild::label(slot["savedBuild"]), false, false, [] {});
+    }
+    if (PluginBuild::differs(loaded, disk)) {
+        copies.addItem(disk.isObject() ? "On disk   " + PluginBuild::label(disk) : String("Missing on disk"),
+                false, false, [] {});
+    }
+    for (const auto& [type, build] : session.catalog.choices()) {
         if (Catalog::canRelink(*current, type)) {
             auto command = object({ { "type", "relinkPlugin" }, { "trackId", pluginTrack(slot)["id"] },
                     { "slotId", slot["id"] }, { "plugin", type.createIdentifierString() } });
-            copies.addItem(type.fileOrIdentifier, [this, command] { send(command); });
+            copies.addItem(build.isObject() ? PluginBuild::label(build) : type.fileOrIdentifier,
+                    [this, command] { send(command); });
         }
     }
     copies.addSeparator();
+    if (pinned || (disk.isObject() && !(bool) disk["published"] && !PluginBuild::differs(loaded, disk))) {
+        auto command = object({ { "type", "pinPlugin" }, { "trackId", pluginTrack(slot)["id"] },
+                { "slotId", slot["id"] }, { "pinned", !pinned } });
+        copies.addItem("Pin development build", true, pinned, [this, command] { send(command); });
+    }
+    if (File::isAbsolutePath(path) && File(path).exists()) {
+        copies.addItem("Show in Finder", [path] { File(path).revealToUser(); });
+    }
     copies.addItem("Scan VST3...", [this] { scanPlugins(); });
     items.addSubMenu(slot.hasType("instrument") ? "Relink instrument" : "Relink effect", copies);
 }
 
 void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     PopupMenu items;
-    const auto plugins = session.catalog.plugins.getTypes();
+    const auto plugins = session.catalog.choices();
     std::map<std::pair<String, String>, int> counts;
-    for (const auto& plugin : plugins) {
+    for (const auto& [plugin, build] : plugins) {
         if (plugin.isInstrument != effect) {
             ++counts[{ plugin.name, plugin.pluginFormatName }];
         }
     }
-    for (const auto& plugin : plugins) {
+    for (const auto& [plugin, build] : plugins) {
         if (plugin.isInstrument == effect) {
             continue;
         }
         auto label = plugin.name + "      " + plugin.pluginFormatName;
         if (counts[{ plugin.name, plugin.pluginFormatName }] > 1) {
-            label += "  —  " + plugin.fileOrIdentifier;
+            label += "  —  " + (build.isObject() ? PluginBuild::label(build) : plugin.fileOrIdentifier);
         }
         auto cmd = object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
                 { "plugin", plugin.createIdentifierString() } });

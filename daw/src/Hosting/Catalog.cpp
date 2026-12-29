@@ -4,6 +4,37 @@ namespace Daw {
 
 using namespace juce;
 
+var PluginBuild::read(const String& path) {
+    if (!File::isAbsolutePath(path) || !path.endsWithIgnoreCase(".vst3")) {
+        return {};
+    }
+    const auto file = File(path).getChildFile("Contents/Resources/AmaranthBuild.json");
+    if (!file.existsAsFile() || file.getSize() > 16384) {
+        return {};
+    }
+    const auto build = JSON::parse(file);
+    if (!build.isObject() || build["fingerprint"].toString().length() != 64
+            || !build["release"].isString() || (int) build["build"] <= 0) {
+        return {};
+    }
+    return build;
+}
+
+String PluginBuild::version(const var& build) {
+    return build["release"].toString() + "." + build["build"].toString();
+}
+
+String PluginBuild::label(const var& build) {
+    auto origin = (bool) build["published"] ? String("Published") : build["workspace"].toString();
+    return version(build) + "   " + build["revision"].toString().substring(0, 8)
+            + ((bool) build["modified"] ? "*" : "") + "   " + origin + " · "
+            + build["configuration"].toString() + "   " + build["fingerprint"].toString().substring(0, 8);
+}
+
+bool PluginBuild::differs(const var& saved, const var& current) {
+    return saved.isObject() && (saved["fingerprint"] != current["fingerprint"] || version(saved) != version(current));
+}
+
 Catalog::Catalog(File cacheFile) :
         cache(std::move(cacheFile)) {
     formats.addDefaultFormats();
@@ -36,6 +67,62 @@ std::unique_ptr<PluginDescription> Catalog::resolve(const ValueTree& slot) const
         }
     }
     return {};
+}
+
+std::vector<CatalogEntry> Catalog::choices() const {
+    std::vector<CatalogEntry> entries;
+    for (const auto& type : plugins.getTypes()) {
+        entries.push_back({ type, PluginBuild::read(type.fileOrIdentifier) });
+    }
+    std::stable_partition(entries.begin(), entries.end(), [](const auto& entry) {
+        return (bool) entry.build["published"];
+    });
+    return entries;
+}
+
+// JUCE can reuse an already loaded module after publication replaces its directory.
+var Catalog::identifyLoaded(const String& path, const String& version, const var& disk) {
+    const auto key = std::make_pair(path, version);
+    if (version == PluginBuild::version(disk)) {
+        observed[key] = disk;
+        return disk;
+    }
+    const auto it = observed.find(key);
+    return it == observed.end() ? var() : it->second;
+}
+
+void Catalog::link(ValueTree slot, const PluginDescription& type, UndoManager* undo) {
+    slot.setProperty("plugin", type.createIdentifierString(), undo);
+    slot.setProperty("description", type.createXml()->toString(), undo);
+    slot.setProperty("name", type.name, undo);
+}
+
+void Catalog::recoverMissing(ValueTree project) const {
+    for (auto track : project) {
+        for (auto slot : track) {
+            if (!slot.hasProperty("plugin") || slot.hasProperty("pinnedBuild")) {
+                continue;
+            }
+            auto current = resolve(slot);
+            if (!current || current->pluginFormatName != "VST3" || !File::isAbsolutePath(current->fileOrIdentifier)
+                    || File(current->fileOrIdentifier).exists() || current->isInstrument != slot.hasType("instrument")) {
+                continue;
+            }
+            std::unique_ptr<PluginDescription> match;
+            for (const auto& type : plugins.getTypes()) {
+                if (canRelink(*current, type) && (bool) PluginBuild::read(type.fileOrIdentifier)["published"]) {
+                    if (match) {
+                        match.reset();
+                        break;
+                    }
+                    match = std::make_unique<PluginDescription>(type);
+                }
+            }
+            if (match) {
+                link(slot, *match, nullptr);
+            }
+        }
+    }
 }
 
 bool Catalog::canRelink(const PluginDescription& current, const PluginDescription& candidate) {

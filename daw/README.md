@@ -78,13 +78,22 @@ Rescanning the standard folders keeps these entries and Audio Units.
 
 To switch builds of the same VST3, right-click the track name and choose
 **Relink instrument**. For an insert, right-click its mixer slot and choose
-**Relink effect**. The check mark shows the current path. Pick another
+**Relink effect**. The check mark shows the current build or path. Pick another
 scanned copy to keep the slot, plugin state and automation bindings. This
 also works when the original bundle is missing. Undo restores the previous
 reference. Save the project to remember the new path.
 
 **Replace instrument...** loads a fresh instrument. When several entries
-share a name and format, the picker also shows their paths.
+share a name and format, the picker shows build details or paths.
+Published builds appear first. Strata saves the loaded build with the
+project. If a workspace bundle disappears, opening the project can use
+a single compatible scanned publication. **Pin development build** keeps
+the exact workspace path and fingerprint. A missing or rebuilt pin stays
+unavailable until you restore that build, unpin or relink. Relinking clears
+the pin. An asterisk after the revision means the source had local edits.
+
+The relink menu distinguishes the loaded, saved and on-disk builds when they
+differ. Restart Strata to load a replacement published at the same path.
 
 ## Share an instrument
 
@@ -176,6 +185,8 @@ then use listPlugins for IDs and failed paths. Use loadInstrument with trackId a
 listPlugins ID). Poll inspectProject until loading is false and check errors.
 Use `relinkPlugin` with `trackId`, `slotId` and `plugin` (scanned path or ID)
 to switch copies in place. The VST3 ID, manufacturer and role must match.
+Use `pinPlugin` with `trackId`, `slotId` and a boolean `pinned`.
+`inspectPlugin` includes `savedBuild`, `loadedBuild` and `diskBuild`.
 Poll `inspectProject` for load completion and errors before saving.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are

@@ -121,9 +121,9 @@ static Result relinkPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
             || !Catalog::canRelink(*current, *target)) {
         return Result::fail("Choose another scanned copy of the same VST3");
     }
-    slot.setProperty("plugin", target->createIdentifierString(), &undo);
-    slot.setProperty("description", target->createXml()->toString(), &undo);
-    slot.setProperty("name", target->name, &undo);
+    slot.removeProperty("pinnedBuild", &undo);
+    slot.removeProperty("savedBuild", &undo);
+    Catalog::link(slot, *target, &undo);
     changes.id = slot["id"].toString();
     changes.topology = true;
     return Result::ok();
@@ -460,6 +460,24 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
                     track.setProperty(key, cmd[key], &undo);
                 }
             }
+        }
+        return Result::ok();
+    }
+    if (op == "pinPlugin") {
+        auto slot = pluginSlot(track, cmd["slotId"]);
+        auto type = catalog.resolve(slot);
+        if (!type || type->pluginFormatName != "VST3" || !cmd["pinned"].isBool()) {
+            return Result::fail("Choose a VST3 slot and a pin state");
+        }
+        if ((bool) cmd["pinned"]) {
+            const auto build = PluginBuild::read(type->fileOrIdentifier);
+            if (!build.isObject() || (bool) build["published"]) {
+                return Result::fail("Choose a development build");
+            }
+            slot.setProperty("pinnedBuild", build["fingerprint"], &undo);
+        } else {
+            changes.topology = slot["pinnedBuild"] != PluginBuild::read(type->fileOrIdentifier)["fingerprint"];
+            slot.removeProperty("pinnedBuild", &undo);
         }
         return Result::ok();
     }

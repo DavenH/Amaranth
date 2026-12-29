@@ -26,6 +26,9 @@ public:
     void refresh(Tree root, const ProjectChanges* changes = nullptr);
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
+    juce::var loadedBuild(const juce::String& id) const;
+    void rememberBuilds(Tree project) const;
+    juce::String buildNotice() const;
     void captureTrack(Tree track);
     void captureSlot(Tree slot);
     void seek(double beat, bool start);
@@ -82,6 +85,8 @@ private:
     void removeListeners();
     void clearRouting();
     void loadNext();
+    void attachPlugin(Tree slot, const juce::String& path, juce::var build,
+            std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error);
     void connect(Tree root);
     void stereo(Node from, Node to, int firstChannel = 0);
     Node inserts(Tree track, Node from);
