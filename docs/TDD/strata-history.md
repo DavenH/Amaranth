@@ -169,3 +169,39 @@ The history UI tests open the real File submenu at both theme settings,
 navigate, change patterns, resize, dismiss, and verify that undo still
 reaches the previous edit. Check that a live command invalidates the review.
 Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
+
+## Current priorities
+
+1. Add automatic recovery for desktop projects, including unsaved work.
+   Keep explicit versions, saved files, variation heads and undo independent.
+2. Queue the play-by-play editor for the current project's edit history.
+   Capture completed transactions, including undo and redo, with stable IDs
+   and a bounded journal. Reuse the comparison widgets to inspect one edit,
+   compare arbitrary endpoints and scrub without changing the live project.
+   Group a drag or batch as one edit. Keep navigation independent of the
+   undo cursor and test a new edit after undo. Selective retrieval belongs
+   with the same dependency and conflict checks as variation transfers.
+3. Add isolated audition, selective transfer and conflict handling. Then
+   support richer provider-owned plug-in comparisons, starting with Cycle v2.
+
+### Automatic recovery
+
+Poll the desktop session on the message thread once per second. Wait for
+15 seconds of quiet and leave a minute between attempts. Defer while
+playing, loading or dragging. Capture plug-in state only on the control
+thread. Preserve unavailable slots' retained bytes, surface missing state,
+and reject failed helpers. An open editor can change state outside the
+command stream, so check it periodically and suppress identical snapshots.
+
+Reuse ProjectSnapshot to freeze the score and own the state blocks. Pass
+file metadata to a single writer for media collection, verification and
+atomic publication. A writer owns its detached data through shutdown.
+Check the observed history generation before committing so an older
+capture cannot roll back a manual switch. Report failures and retry.
+A failed capture must leave the previous recovery point available.
+
+Keep the latest 12 automatic points per lineage plus any referenced by
+explicit restores. Isolate automatic objects for safe reclamation. Retain
+shared media because an archive may reference its managed path. Use the
+existing recovery menu and history commands. Test rapid edits, playback
+deferral, failure, restart, retention, restore, pinning and stale writes.
