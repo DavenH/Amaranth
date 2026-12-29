@@ -30,3 +30,13 @@ The fixtures cover a development copy disappearing after save, explicit
 pinning, a changed manifest while loaded, recovery, relinking and automation.
 Run the session fixtures with DAW_HOST, DAW_PLUGIN and DAW_EFFECT pointing
 to Strata, the local Release CycleV2 bundle and a stereo insert.
+
+## Short effect names
+
+JUCE's PLUGIN_NAME supplies the host class name. Keep PRODUCT_NAME for
+the existing bundle path, the same manufacturer and plugin codes for VST3
+identity, and the original XML root for sessions, presets and A/B state.
+JUCE also checks the class name during instantiation. Strata reconciles
+the old and new spellings from the bundle's audio class in moduleinfo.json
+when opening an archive or reading a stale scan cache. It leaves the VST3
+ID intact and supports rollback in either direction.

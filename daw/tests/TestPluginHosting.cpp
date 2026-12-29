@@ -9,6 +9,45 @@ namespace {
 using namespace juce;
 using namespace Daw;
 
+TEST_CASE("Strata follows an effect name change at the same path through rollback", "[daw][builds]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), bundle(".vst3");
+    PluginDescription old;
+    old.name = "Amaranth Delay";
+    old.manufacturerName = "Amaranth";
+    old.pluginFormatName = "VST3";
+    old.fileOrIdentifier = bundle.getFile().getFullPathName();
+    old.uniqueId = 17;
+    KnownPluginList scanned;
+    scanned.addType(old);
+    REQUIRE(scanned.createXml()->writeTo(cache.getFile()));
+
+    auto project = newProject();
+    Tree track("track"), slot("effect", { { "id", "insert" }, { "bypass", true } });
+    project.appendChild(track, nullptr);
+    track.appendChild(slot, nullptr);
+    Catalog::link(slot, old, nullptr);
+    const auto info = bundle.getFile().getChildFile("Contents/Resources/moduleinfo.json");
+    REQUIRE(info.getParentDirectory().createDirectory().wasOk());
+    const auto install = [&](String name) {
+        auto type = object({ { "Category", "Audio Module Class" }, { "Vendor", "Amaranth" }, { "Name", name } });
+        REQUIRE(info.replaceWithText(JSON::toString(object({ { "Classes", Array<var> { type } } }))));
+    };
+    install("Delay");
+    Catalog catalog(cache.getFile());
+    catalog.recoverMissing(project);
+    CHECK(slot["name"].toString() == "Delay");
+    CHECK(catalog.resolve(slot)->uniqueId == old.uniqueId);
+    CHECK(catalog.resolve(slot)->fileOrIdentifier == old.fileOrIdentifier);
+
+    install(old.name);
+    TemporaryFile emptyCache(".xml");
+    Catalog restored(emptyCache.getFile());
+    restored.recoverMissing(project);
+    CHECK(slot["plugin"].toString() == old.createIdentifierString());
+    CHECK((bool) slot["bypass"]);
+}
+
 TEST_CASE("Strata recovers only a unique compatible publication and honours a development pin", "[daw][builds]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), folder;

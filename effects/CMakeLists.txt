@@ -13,6 +13,7 @@ function(add_effect target code category)
         BUILD_VERSION "${AMARANTH_BUILD_NUMBER}"
         PLIST_TO_MERGE "<plist><dict><key>CFBundleShortVersionString</key><string>${release}</string></dict></plist>"
         PRODUCT_NAME "Amaranth ${target}"
+        PLUGIN_NAME "${target}"
         COMPANY_NAME Amaranth
         BUNDLE_ID com.amaranth.${target}
         PLUGIN_MANUFACTURER_CODE Amth
@@ -24,6 +25,8 @@ function(add_effect target code category)
     amaranth_vst3_metadata(${target}_VST3 "${release}")
     juce_enable_copy_plugin_step(${target})
     juce_generate_juce_header(${target})
+    # Preserve the XML root used by existing sessions and .amfx presets.
+    target_compile_definitions(${target} PRIVATE AMARANTH_EFFECT_STATE_TYPE="Amaranth${target}")
     target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(${target} PRIVATE juce::juce_audio_processors juce::juce_dsp
