@@ -641,6 +641,15 @@ void Workspace::timerCallback() {
         updateProjectTitle();
     }
     session.audio().refreshLatency();
+    if (!session.busy() && --buildCheck <= 0) {
+        buildCheck = 50;
+        if (const auto warning = session.audio().buildNotice(); warning != buildWarning) {
+            buildWarning = warning;
+            if (warning.isNotEmpty()) {
+                notice(warning);
+            }
+        }
+    }
     if (auto failure = session.audio().failedHelper(); failure != helperFailure) {
         helperFailure = failure;
         if (failure.isNotEmpty()) {

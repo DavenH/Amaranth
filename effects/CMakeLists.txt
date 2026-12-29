@@ -6,16 +6,23 @@ endif()
 set(core "${CMAKE_CURRENT_SOURCE_DIR}/../lib/src")
 add_custom_target(AmaranthEffects)
 function(add_effect target code category)
+    set(${target}_VERSION "1.0.0" CACHE STRING "Release version for ${target}")
+    set(release "${${target}_VERSION}")
     juce_add_plugin(${target}
+        VERSION "${release}.${AMARANTH_BUILD_NUMBER}"
+        BUILD_VERSION "${AMARANTH_BUILD_NUMBER}"
+        PLIST_TO_MERGE "<plist><dict><key>CFBundleShortVersionString</key><string>${release}</string></dict></plist>"
         PRODUCT_NAME "Amaranth ${target}"
         COMPANY_NAME Amaranth
         BUNDLE_ID com.amaranth.${target}
         PLUGIN_MANUFACTURER_CODE Amth
         PLUGIN_CODE ${code}
         VST3_CATEGORIES Fx ${category}
-        COPY_PLUGIN_AFTER_BUILD TRUE
+        COPY_PLUGIN_AFTER_BUILD FALSE
         VST3_COPY_DIR "${CMAKE_CURRENT_BINARY_DIR}/VST3"
         FORMATS VST3)
+    amaranth_vst3_metadata(${target}_VST3 "${release}")
+    juce_enable_copy_plugin_step(${target})
     juce_generate_juce_header(${target})
     target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -51,7 +58,8 @@ juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAsset
     ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)
 set(curve_sources
     ${core}/Inter/CurveReshapeStrategy.cpp
-    ${core}/Curve/Curve.cpp ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp
+    ${core}/Curve/Curve.cpp ${core}/Curve/HarmonicCurveTable.cpp
+    ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp
     ${core}/Curve/Mesh/Vertex.cpp ${core}/Curve/Mesh/MorphDimensions.cpp
     ${core}/Curve/Mesh/EnvelopeMesh.cpp ${core}/Audio/SmoothedParameter.cpp
     ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp)
