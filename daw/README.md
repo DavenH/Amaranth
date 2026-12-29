@@ -29,6 +29,18 @@ the development build of Cycle finds its factory content. Scans update
 the per-user plugin cache. Repeating an explicit scan retries
 a failed candidate. Live plugin code runs in the host process.
 
+## Find plugins
+
+Choose File → Scan VST3... or use the same action in an instrument or effect
+menu. Strata searches the standard user and system VST3 folders recursively.
+On macOS these are `~/Library/Audio/Plug-Ins/VST3` and
+`/Library/Audio/Plug-Ins/VST3`. Each bundle runs in a separate scan process.
+When scanning finishes, reopen the instrument or effect menu to see the
+updated catalog. Rescan after installing or removing plugins.
+
+Drag a single VST3 bundle onto Strata to add it from a custom folder.
+Rescanning the standard folders keeps these entries and Audio Units.
+
 ## Audio settings
 
 Open File → Audio settings or press Cmd+, to select the output, rate and
@@ -80,8 +92,10 @@ Read `result.data` on success.
 {"id":3,"command":{"type":"createClip","trackId":"bass","clipId":"riff","startBeat":0,"lengthBeats":4,"notes":[{"beat":0,"duration":1,"pitch":48,"velocity":92}]}}
 ```
 
-Run scanPlugins with an absolute VST3 path or AU identifier. Poll getScanStatus
-with the returned jobId, then loadInstrument with trackId and plugin (path or
+Send `{"type":"scanPlugins"}` for standard VST3 discovery or supply `path`
+with an absolute VST3 path or AU identifier for one plugin. Poll getScanStatus
+with the returned jobId. Check found (plugin types) and failed (candidates),
+then use listPlugins for IDs and failed paths. Use loadInstrument with trackId and plugin (path or
 listPlugins ID). Poll inspectProject until loading is false and check errors.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
@@ -498,7 +512,10 @@ cmake --build --preset tests --parallel 10 --target AmaranthDaw_tests
 ctest --preset tests -R '^AmaranthDaw_playback$' --output-on-failure
 ```
 
-To test discovery and live edits with two temporary Strata windows, run
+To test session discovery and live edits with two temporary Strata windows, run
+the following command. On macOS, also set `DAW_PLUGIN` and `DAW_EFFECT` to
+absolute VST3 instrument and effect paths to include the recursive scan test.
+It scans a temporary user folder and the standard system folder.
 
 ```sh
 DAW_HOST="$daw" python3 -m unittest discover -s scripts/tests -p test_strata_sessions.py
