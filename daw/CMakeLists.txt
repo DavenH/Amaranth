@@ -13,7 +13,7 @@ target_compile_definitions(AmaranthDaw PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_HOST_CROSS_PLATFORM_UID=1)
-target_link_libraries(AmaranthDaw PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+target_link_libraries(AmaranthDaw PRIVATE juce::juce_audio_utils juce::juce_cryptography juce::juce_recommended_config_flags)
 target_include_directories(AmaranthDaw PRIVATE src ../lib/src)
 
 # The standalone presets select Cycle's plugin-client main. The host owns its own main.
