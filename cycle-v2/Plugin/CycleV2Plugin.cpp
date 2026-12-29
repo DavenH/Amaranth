@@ -1,5 +1,5 @@
-#include "AutomationPanel.h"
 #include "DefaultPatch.h"
+#include "PatchControls.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/LibraryIconRenderer.h"
 #include "UI/NodeWorkspace.h"
@@ -138,7 +138,7 @@ private:
         return nextBlockTime.load() + jmax(0., timestampSeconds - currentTimeSeconds());
     }
 
-    bool load(String source, String name, Assignments ids, const var& values, bool notify) {
+    bool load(String source, String name, Assignments ids, var values, bool notify) {
         auto replacement = std::make_shared<GraphDocument>();
         if (!replacement->loadJson(source, false)) {
             return false;
@@ -157,7 +157,7 @@ private:
         title = std::move(name);
         json = std::move(source);
         assignments = std::move(ids);
-        refreshNodes();
+        parameters.resolveAssignments(assignments, document->graph(), &values);
         preparePatch(notify ? Publication::Load : Publication::Restore, values);
         return true;
     }
@@ -172,21 +172,11 @@ private:
             auto compiled = GraphCompiler().compile(origin.graph());
             if (compiled.succeeded()) {
                 plan = std::move(compiled.plan);
-                refreshNodes();
+                parameters.resolveAssignments(assignments, origin.graph());
                 preparePatch(Publication::Edit);
             }
         }
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
-    }
-
-    void refreshNodes() {
-        nodes.clear();
-        for (const auto& node : document->graph().getNodes()) {
-            if (node.kind != NodeKind::ModulationSource
-                    || ModulationSource::buildConfiguration(node.parameters)->mode == ModulationSourceMode::Constant) {
-                nodes.emplace_back(node.kind, node.id);
-            }
-        }
     }
 
     void preparePatch(Publication publication, const var& values = {}) {
@@ -211,33 +201,8 @@ private:
         }
     }
 
-    void assign(String Assignments::* field, const String& id, int utility = -1) {
-        const ScopedLock guard(preparation);
-        auto ids = assignments;
-        if (field) {
-            ids.*field = id;
-        } else if (!ids.assignUtility((size_t) utility, id)) {
-            return;
-        }
-        auto values = parameters.snapshot();
-        const String prefix = field == &Assignments::unison ? "unison."
-                : field == &Assignments::delay ? "delay."
-                : field == &Assignments::reverb ? "reverb." : "";
-        for (const auto* param : getParameters()) {
-            const auto& target = static_cast<const Amaranth::HostParameter&>(*param);
-            const auto key = target.getParameterID();
-            if (field ? key.startsWith(prefix) : parameters.utilityIndex(target) == utility) {
-                values.getDynamicObject()->removeProperty(key);
-            }
-        }
-        assignments = std::move(ids);
-        preparePatch(Publication::Load, values);
-        updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
-    }
-
     String title;
     Assignments assignments;
-    std::vector<std::pair<NodeKind, String>> nodes;
     std::shared_ptr<GraphDocument> document;
     GraphExecutionPlan plan;
     std::atomic<double> nextBlockTime {};
@@ -269,32 +234,16 @@ class PatchEditor final : public AudioProcessorEditor, private Timer {
 public:
     explicit PatchEditor(Plugin& owner) :
             AudioProcessorEditor(owner)
-        ,   plugin(owner)
-        ,   automation(owner, owner.parameters, [&owner](auto field, const auto& id, int utility) {
-                owner.assign(field, id, utility);
-            }) {
+        ,   plugin(owner) {
         addAndMakeVisible(title);
         title.setFont(FontOptions(16.f).withStyle("Bold"));
         title.setColour(Label::textColourId, CanvasChromePalette::text);
         addAndMakeVisible(open);
         open.onClick = [this] { chooseGraph(); };
-        addChildComponent(automation);
-        addAndMakeVisible(toggle);
-        for (auto* button : { &open, &toggle }) {
-            button->setLookAndFeel(&headerStyle);
-            button->setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
-            button->setColour(TextButton::buttonOnColourId, CanvasChromePalette::border);
-            button->setColour(TextButton::textColourOffId, CanvasChromePalette::text);
-            button->setColour(TextButton::textColourOnId, CanvasChromePalette::focus);
-            button->setWantsKeyboardFocus(true);
-            button->setMouseCursor(MouseCursor::PointingHandCursor);
-        }
+        open.setLookAndFeel(&headerStyle);
+        open.setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
+        open.setColour(TextButton::buttonOnColourId, CanvasChromePalette::border);
         LibraryIconRenderer::configure(open, LibraryIcon::Import, "Load graph");
-        toggle.getProperties().set("quietAction", true);
-        toggle.getProperties().set("disclosure", true);
-        toggle.setComponentID("plugin.automation");
-        toggle.setClickingTogglesState(true);
-        toggle.onClick = [this] { resized(); };
         setResizable(true, true);
         setResizeLimits(900, 600, 4096, 2400);
         setSize(1240, 800);
@@ -314,41 +263,26 @@ public:
         auto area = getLocalBounds();
         auto top = area.removeFromTop(headerHeight).reduced(8, 4);
         open.setBounds(top.removeFromLeft(32));
-        toggle.setBounds(top.removeFromRight(96));
         title.setBounds(top);
-
-        const bool show = toggle.getToggleState();
-        const bool docked = area.getWidth() >= 760 + panelWidth;
-        automation.setVisible(show);
-        if (show) {
-            automation.setBounds(docked ? area.removeFromRight(panelWidth)
-                    : area.withSizeKeepingCentre(jmin(680, area.getWidth()), area.getHeight()));
-        }
         if (workspace) {
-            workspace->setVisible(!show || docked);
             workspace->setBounds(area);
         }
     }
 
 private:
     static constexpr int headerHeight = 38;
-    static constexpr int panelWidth = 424;
 
     void timerCallback() override {
         std::shared_ptr<GraphDocument> current;
         {
             const ScopedLock guard(plugin.preparation);
-            if (revision == plugin.revision) {
+            if (document == plugin.document) {
                 return;
             }
-            revision = plugin.revision;
             current = plugin.document;
             title.setText(plugin.title, dontSendNotification);
-            automation.refresh(plugin.parameters, *plugin.controls, plugin.assignments, plugin.nodes);
         }
-        if (current != document) {
-            attachWorkspace(std::move(current));
-        }
+        attachWorkspace(std::move(current));
     }
 
     void attachWorkspace(std::shared_ptr<GraphDocument> current) {
@@ -369,7 +303,7 @@ private:
                 [this] { chooseGraph(); },
                 [this, presets] { chooseGraph(presets.getChildFile("New Preset.cyclegraph")); });
         workspace->configurePatternLibrary(factory.getChildFile("patterns"), user.getChildFile("Patterns"));
-        addChildComponent(*workspace);
+        addAndMakeVisible(*workspace);
         resized();
     }
 
@@ -414,12 +348,9 @@ private:
     }
 
     Plugin& plugin;
-    uint64_t revision {};
     PresetBrowserLookAndFeel headerStyle;
     TextButton open;
-    TextButton toggle { "Automation" };
     Label title;
-    AutomationPanel automation;
     std::shared_ptr<GraphDocument> document;
     std::unique_ptr<NodeWorkspace> workspace;
     std::unique_ptr<FileChooser> chooser;

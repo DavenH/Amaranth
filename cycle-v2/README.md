@@ -22,10 +22,10 @@ open build/standalone-debug/cycle-v2/CycleV2.app
 Build with `cmake --preset plugin-debug` and
 `cmake --build --preset plugin-debug --target CycleV2 --parallel 10`.
 Open the native editor to edit the session graph or play the on-screen
-keyboard through the host. **Automation** opens the parameter and assignment
-panel beside the graph. In narrower windows the panel replaces the graph
-until you click **Automation** again. Shift-drag for fine adjustment or
-click a number to enter an exact value.
+keyboard through the host. Use the DAW's automation lanes for playback.
+Unison, Delay and Reverb bind automatically to one node of each type.
+Modulation Sources in Constant mode take the first free Utility slots
+from 01 through 20. Existing session assignments take precedence.
 
 The DAW session stores the graph, assignments and control values. A saved
 `.cyclegraph` contains the authored patch. Automation overrides and slot

@@ -1,7 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "../Plugin/AutomationPanel.h"
 #include "UI/NodeWorkspace.h"
 
 using namespace CycleV2;
@@ -13,18 +12,6 @@ Child* findChild(Component& parent) {
     for (auto* component : parent.getChildren()) {
         if (auto* child = dynamic_cast<Child*>(component)) {
             return child;
-        }
-    }
-    return nullptr;
-}
-
-Slider* controlFor(Component& root, const String& id) {
-    if (auto* control = dynamic_cast<Slider*>(root.findChildWithID(id))) {
-        return control;
-    }
-    for (auto* child : root.getChildren()) {
-        if (auto* control = controlFor(*child, id)) {
-            return control;
         }
     }
     return nullptr;
@@ -57,51 +44,13 @@ TEST_CASE("Cycle 2 workspace edits, audition and session recall use the hosted p
     auto* workspace = findChild<NodeWorkspace>(*editor);
     REQUIRE(workspace);
     REQUIRE(workspace->isVisible());
-    auto* automation = findChild<AutomationPanel>(*editor);
-    REQUIRE(automation);
-    REQUIRE_FALSE(automation->isVisible());
-    auto* toggle = dynamic_cast<TextButton*>(editor->findChildWithID("plugin.automation"));
-    REQUIRE(toggle);
-    REQUIRE(toggle->getY() == workspace->getY() - toggle->getBottom());
     const auto overview = workspace->exportAutomationState();
-    toggle->setToggleState(true, sendNotificationSync);
-    REQUIRE(workspace->isVisible());
-    CHECK(workspace->getRight() == automation->getX());
-    CHECK((double) workspace->exportAutomationState()["zoom"] < (double) overview["zoom"]);
-    auto* output = controlFor(*automation, "output.level");
-    auto* delay = controlFor(*automation, "delay.wet");
-    REQUIRE(output);
-    REQUIRE(delay);
-    CHECK(output->getX() == delay->getX());
-    CHECK(output->getWidth() == delay->getWidth());
-    auto* row = output->getParentComponent();
-    CHECK(row->getX() == row->getParentWidth() - row->getRight());
-    CHECK(output->getY() == row->getHeight() - output->getBottom());
-    const int outputX = output->getX();
-    auto* readout = dynamic_cast<Label*>(row->getComponentAt(row->getWidth() - 38, 16));
-    REQUIRE(readout);
-    readout->setText("100", sendNotificationSync);
-    CHECK(level.getValue() == 1.f);
-    readout->setText("0", sendNotificationSync);
-    CHECK(level.getValue() == 0.f);
-    readout->setText("63.00", sendNotificationSync);
-    CHECK(output->getX() == outputX);
-    REQUIRE(output->keyPressed(KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)));
-    CHECK(level.getValue() == Catch::Approx(0.6301f));
-    REQUIRE(output->keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
-    CHECK(level.getValue() == Catch::Approx(0.63f));
-
     editor->setSize(900, 600);
-    CHECK(automation->getBounds().getCentreX() == editor->getWidth() / 2);
-    REQUIRE(automation->isVisible());
-    REQUIRE_FALSE(workspace->isVisible());
-    auto* compact = findChild<Viewport>(*automation);
-    REQUIRE(compact);
-    CHECK(compact->getViewedComponent()->getHeight() <= compact->getHeight());
+    CHECK(workspace->isVisible());
+    CHECK(workspace->getWidth() == editor->getWidth());
+    CHECK((double) workspace->exportAutomationState()["zoom"] < (double) overview["zoom"]);
     editor->setSize(1240, 800);
-    toggle->setToggleState(false, sendNotificationSync);
     CHECK(workspace->exportAutomationState()["zoom"] == overview["zoom"]);
-    REQUIRE(workspace->isVisible());
 
     auto& canvas = workspace->getCanvas();
     const Point<float> anchor { 510.f, 280.f };
@@ -111,12 +60,12 @@ TEST_CASE("Cycle 2 workspace edits, audition and session recall use the hosted p
     canvas.mouseMagnify(pinch, 1.5f);
     const auto zoomed = workspace->exportAutomationState();
     REQUIRE((double) zoomed["zoom"] > (double) overview["zoom"]);
-    toggle->setToggleState(true, sendNotificationSync);
-    const auto docked = workspace->exportAutomationState();
-    CHECK(docked["zoom"] == zoomed["zoom"]);
-    CHECK(docked["panX"] == zoomed["panX"]);
-    CHECK(docked["panY"] == zoomed["panY"]);
-    toggle->setToggleState(false, sendNotificationSync);
+    editor->setSize(900, 600);
+    const auto resized = workspace->exportAutomationState();
+    CHECK(resized["zoom"] == zoomed["zoom"]);
+    CHECK(resized["panX"] == zoomed["panX"]);
+    CHECK(resized["panY"] == zoomed["panY"]);
+    editor->setSize(1240, 800);
 
     REQUIRE(workspace->performancePointerDownForAutomation(60, 1.f));
     MidiBuffer midi;
@@ -174,32 +123,81 @@ TEST_CASE("Cycle 2 workspace edits, audition and session recall use the hosted p
     CHECK(value.getFloatValue() == Catch::Approx(0.83f));
     CHECK((int) workspace->performanceStateForAutomation()["previewSequenceNoteCount"] == 1);
     CHECK(level.getValue() == Catch::Approx(0.63f));
+    editor.reset();
+    plugin->releaseResources();
+}
+
+TEST_CASE("Cycle 2 binds new nodes automatically and recalls existing utility lanes",
+        "[cycle-v2][host-automation][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    parameter(*plugin, "reverb.width").setValue(0.2f);
+    String reverb;
+    REQUIRE(workspace->addNodeForAutomation("reverb", { 400.f, 300.f }, reverb));
+    REQUIRE(workspace->connectPortsForAutomation("delay", "time", reverb, "time"));
+    REQUIRE(workspace->connectPortsForAutomation(reverb, "time", "globalOutput", "time"));
+    CHECK(parameter(*plugin, "reverb.width").getValue() == Catch::Approx(1.f));
+    REQUIRE(workspace->setNodeParameterForAutomation(reverb, "wet", "Wet", "0.72"));
+    CHECK(parameter(*plugin, "reverb.wet").getValue() == Catch::Approx(0.72f));
+
     String source;
     REQUIRE(workspace->addNodeForAutomation("modulationSource", { 200.f, 300.f }, source));
     REQUIRE(workspace->setNodeParameterForAutomation(source, "source", "Source", "constant"));
-    Thread::sleep(150);
-    Timer::callPendingTimersSynchronously();
-    automation = findChild<AutomationPanel>(*editor);
-    REQUIRE(automation);
-    toggle = dynamic_cast<TextButton*>(editor->findChildWithID("plugin.automation"));
-    REQUIRE(toggle);
-    toggle->setToggleState(true, sendNotificationSync);
-    auto* viewport = findChild<Viewport>(*automation);
-    auto* last = controlFor(*automation, "mod.utility20");
-    REQUIRE(viewport);
-    REQUIRE(last);
-    auto* utility = last->getParentComponent();
-    REQUIRE(utility->isVisible());
-    viewport->setViewPosition(0, viewport->getViewedComponent()->getHeight());
-    CHECK(viewport->getViewArea().contains(utility->getBounds()));
-    auto* menu = findChild<ComboBox>(*utility);
-    REQUIRE(menu);
-    CHECK(menu->getBounds().getCentreY() == last->getBounds().getCentreY());
-    REQUIRE(menu->getNumItems() == 2);
-    menu->setSelectedId(2, sendNotificationSync);
+    REQUIRE(workspace->setNodeParameterForAutomation(source, "constant", "Constant", "0.61"));
+    CHECK(parameter(*plugin, "mod.utility01").getValue() == Catch::Approx(0.61f));
     MemoryBlock assigned;
     plugin->getStateInformation(assigned);
-    CHECK(JSON::parse(assigned.toString())["utilities"][19].toString() == source);
+    auto state = JSON::parse(assigned.toString());
+    CHECK(state["reverb"].toString() == reverb);
+    auto* utilities = state["utilities"].getArray();
+    REQUIRE(utilities);
+    REQUIRE(utilities->size() == 20);
+    REQUIRE((*utilities)[0].toString() == source);
+    utilities->swap(0, 19);
+    state["values"].getDynamicObject()->setProperty("mod.utility20", 0.87f);
+    const auto saved = JSON::toString(state);
     editor.reset();
-    plugin->releaseResources();
+    plugin->setStateInformation(saved.toRawUTF8(), (int) saved.getNumBytesAsUTF8());
+    CHECK(parameter(*plugin, "mod.utility20").getValue() == Catch::Approx(0.87f));
+    editor.reset(plugin->createEditor());
+    workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    REQUIRE(workspace->setNodeParameterForAutomation(source, "constant", "Constant", "0.31"));
+    CHECK(parameter(*plugin, "mod.utility20").getValue() == Catch::Approx(0.31f));
+    CHECK(parameter(*plugin, "mod.utility01").getValue() == Catch::Approx(0.61f));
+}
+
+TEST_CASE("Cycle 2 binds a delay by kind when the saved session had no target",
+        "[cycle-v2][host-automation][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    MemoryBlock original;
+    plugin->getStateInformation(original);
+    auto state = JSON::parse(original.toString());
+    auto patch = JSON::parse(state["patch"].toString());
+    for (auto& node : *patch["nodes"].getArray()) {
+        if (node["id"].toString() == "delay") {
+            node.getDynamicObject()->setProperty("id", "echo");
+            node["parameters"].getDynamicObject()->setProperty("wet", 0.74);
+        }
+    }
+    for (auto& edge : *patch["edges"].getArray()) {
+        for (const auto* key : { "sourceNodeId", "destNodeId" }) {
+            if (edge[key].toString() == "delay") {
+                edge.getDynamicObject()->setProperty(key, "echo");
+            }
+        }
+    }
+    state.getDynamicObject()->setProperty("patch", JSON::toString(patch));
+    state.getDynamicObject()->setProperty("delay", "");
+    state["values"].getDynamicObject()->setProperty("delay.wet", 0.12);
+    const auto saved = JSON::toString(state);
+    plugin->setStateInformation(saved.toRawUTF8(), (int) saved.getNumBytesAsUTF8());
+    CHECK(parameter(*plugin, "delay.wet").getValue() == Catch::Approx(0.74f));
+    MemoryBlock rebound;
+    plugin->getStateInformation(rebound);
+    CHECK(JSON::parse(rebound.toString())["delay"].toString() == "echo");
 }

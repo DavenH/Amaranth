@@ -23,8 +23,8 @@ Output Level and resumed at unity. The real host tests passed for both VST3s.
 ### Binding and persistence
 
 - Host edits publish normalized atomic targets. Block processing consumes
-  these without an editor. Message-thread timers update the displays silently.
-  Native sliders report gestures, including text changes and reset. Delivery
+  these without an editor. Cycle 1 updates its displays silently. Cycle 2
+  reports committed edits to bound node controls as host gestures. Delivery
   is block-rate. A later MIDI CC1 event overrides Blue until a new Blue write.
   CC1 supplies the value while each patch determines the destinations.
 - Cycle 1 keeps its existing settings and document envelope. Its parameter
@@ -35,18 +35,17 @@ Output Level and resumed at unity. The real host tests passed for both VST3s.
   route tables under the existing synth lock. Routing shares the MIDI path.
   Delay mix changes update prepared taps and retain pending echoes.
 - The Cycle 2 VST3 opens Ooh Aah. Load a .cyclegraph in the native editor.
-  The Unison, Delay and Reverb menus select a node by persistent ID. Canonical
-  IDs `unison`, `delay` and `reverb` bind where present. Scroll to Utility
-  01–20 to choose individual Modulation Source nodes in Constant mode.
-  Unassigned controls remain stable in the host and appear dimmed in the
-  native editor. A source can belong to only one utility. Detune applies
+  Unison, Delay and Reverb each target one node. Keep a valid saved ID,
+  otherwise use the first node of that type in graph order. Assign Constant
+  sources to free Utility slots in graph order, retaining existing slots.
+  Unassigned controls remain available in the host. Detune applies
   to both group and individual unison. Group controls leave individual
   voices intact. Blue follows the graph's mod-wheel destinations.
 - Version 1 of the plug-in state embeds graph JSON, selected IDs and control
   values by parameter ID. Assignments belong to the DAW session. Graph loading
-  and assignment changes reprepare the graph and reset voices. Moving a
-  parameter does neither. The standalone graph format is unchanged.
-- The native editor opens NodeWorkspace. Automation opens the control panel.
+  and committed sound edits reprepare the graph and reset voices. Host
+  automation does neither. The standalone graph format is unchanged.
+- The native editor opens NodeWorkspace. The DAW owns automation controls.
   Closing the editor preserves graph undo history in the processor. Replacing
   the document starts a new history. The renderer retains
   its existing MIDI event set, including notes, controllers and channel
@@ -253,20 +252,11 @@ phase. Inactive effects retain their values without being enabled.
 ### Cycle 2 assignment design goals
 
 Use the same stable IDs and units as Cycle 1 for the fixed bank of typed slots.
-Start with one slot per listed target per family and explicit assignments in
-factory graphs. Additional instances require additional stable slots. Keep generic
-assignable modulation slots in percent. This trades unlimited direct lanes
-for stable automation when users replace, reorder or duplicate nodes.
-
-Store optional versioned assignments by slot, persistent node ID and semantic
-parameter key in the patch. Older graphs load unchanged and unassigned.
-Show unbound slots clearly. Never reassign a deleted target to the next node.
-Validate types, units and one writer per target. Use `GraphCommandDispatcher`
-for assignment, removal and durable native edits. Keep host playback in a
-processor-owned value overlay saved with the session. Snapshot effective
-assigned values into a preset export without mutating the live graph.
-Native edits update the assigned value and host once, including undo.
-Show the live value separately from a connected signal's effective position.
+Assume one Unison, Delay and Reverb per graph. Defer manual routing for
+multiple nodes of the same type. Keep assignments in the DAW session and
+seed newly bound slots from authored values. Native edits and undo use
+the existing graph commands and notify the host when bound values change.
+Host playback overrides stay separate from the authored preset.
 
 Resolve bindings while preparing the graph. Supply a fixed indexed control
 view alongside existing voice controls. Each node owns interpretation and
@@ -314,9 +304,9 @@ defaults on commit and undo, and preserve the version 1 state envelope.
 Extract WorkspaceAudioEngine from StandaloneAudioEngine for MIDI, renderer,
 metering, reference audition and recording. Standalone alone opens devices and
 adopts canvas plans. Hosted playback uses processBlock and the DAW clock.
-Remove the parameter-only editor and duplicate renderer/queue. Keep automation
-as a secondary view. Verify native edits, undo, keyboard audio, editor lifetime,
-host restore, and control retention with the actual processor.
+Remove the parameter-only editor and duplicate renderer/queue. Verify native
+edits, undo, keyboard audio, editor lifetime, host restore and control
+retention with the actual processor.
 
 ### Workspace review
 
@@ -324,14 +314,15 @@ host restore, and control retention with the actual processor.
   (244) owns renderer-facing services. Only the device subclass adopts
   pending standalone plans. The plug-in sends sample offsets and maps scheduled
   UI events to the next host block.
-- CycleV2Plugin.cpp went from 405 to 420 lines. AutomationPanel (121) owns
-  rows and assignment menus. PatchControls compares authored values independently
-  of live targets. A committed sound change rebuilds the hosted plan and resets
-  voices. Layout and presentation publications update the session snapshot
+- CycleV2Plugin.cpp (368 lines) embeds the workspace below the preset title
+  and load action. PatchControls.cpp resolves bindings before publication
+  and compares authored values independently of live targets. A committed
+  sound change rebuilds the hosted plan and resets voices.
+  Layout and presentation publications update the session snapshot
   without replacing audio. Playback and transient gesture updates never serialize.
 - NodeWorkspace (955 to 972) still composes the canvas, keyboard and reference
-  tools. NodeCanvas (3753 to 3759, header 497 to 499) only gains document
-  injection and a duration query. The existing dispatcher, presentation model
+  tools. NodeCanvas (3753 to 3762) gains document injection, a duration query
+  and resize handling for the fitted overview. The dispatcher, presentation model
   and renderer retain edit, invalidation and duration policy. ComparisonDock
   (885) changes engine type only. GraphCommandDispatcher (862) delegates
   presentation notifications to GraphDocument without a new graph revision.
@@ -340,30 +331,10 @@ host restore, and control retention with the actual processor.
   copies, layout vs audio edits, bound delay wet, unrelated output automation,
   undo and redo across editor recreation, session replacement, and pattern recall.
 
-### Automation layout
+### Hosted layout and automation
 
-Keep the preset and load action together at the left of a 38 px header.
-A disclosure at the right opens automation beside the graph when at least
-760 px remain for the workspace. In smaller windows it switches views.
-Keep the graph instance alive in both cases. Use one scroll region with
-16 px side insets, 32 px rows, 26 px selectors and 12 px section breaks.
-Place each target beside its section heading. With no constant sources,
-explain eligibility once. With sources, expose every utility slot.
-Use shared precision rows with separate numeric entry and units. About
-180 px of travel cannot resolve 10,000 percentage steps. Arrows adjust
-one percent of range, Shift arrows 0.01 percent, and Shift drag gives
-fine control. Exact values can be typed.
-
-At 1240 × 800 the panel occupies x=816…1240 below the 38 px bar.
-Its rows run from x=832 to 1224, centred at 1028. The header controls
-occupy y=4…34 around y=19. At 900 × 600 the centred 680 px panel uses a
-30 px stride so the empty state fits. Overflowing utility lists reserve
-8 px for scrolling. With the default panel width the main track has
-166 px of travel. The numeric readout keeps units outside the editable field.
-
-AutomationPanel now owns grouping and layout (121 to 221 lines).
-PropertySliderRow and PrecisionSlider own value editing and adjustment.
-NodeCanvas (3759 to 3762 lines) remembers the fitted viewport revision
-so resizing the hosted overview delegates to the existing fit operation
-until the user changes the transform. PerformanceKeyboardChrome gives
-the keys priority over empty controller slots under width pressure.
+The workspace fills the width below the 38 px header at both 1240 × 800 and
+900 × 600. Resizing refits the overview until the user pans or zooms.
+Keep the controls on the nodes and remove the separate parameter list,
+assignment menus and toggle. Verify a newly wired Reverb, a Delay with
+a custom ID and session recall of an existing Utility 20 assignment.
