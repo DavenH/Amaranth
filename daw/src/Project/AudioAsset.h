@@ -33,7 +33,16 @@ public:
     static Ptr generated(int frames, double rate);
     static Ptr read(const juce::File& file, juce::String* failure = nullptr, std::shared_ptr<Budget> budget = {});
     static juce::Result restore(Tree project);
-    bool matches(const juce::File& file) const;
+
+    struct Source {
+        juce::File path;
+        juce::Time modified;
+        juce::int64 bytes = 0;
+        bool matches(const juce::File& file) const;
+    };
+
+    const Source& source() const { return original; }
+    bool matches(const juce::File& file) const { return original.matches(file); }
     std::shared_ptr<const Samples> atRate(double hz);
 
     double rate = 0;
@@ -43,9 +52,7 @@ public:
 private:
     std::shared_ptr<Samples> allocate(int channels, int frames) const;
     std::shared_ptr<Budget> budget;
-    juce::File path;
-    juce::Time modified;
-    juce::int64 bytes = 0;
+    Source original;
     juce::CriticalSection cacheLock;
     std::map<double, std::weak_ptr<const Samples>> converted;
 };

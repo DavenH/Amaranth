@@ -11,7 +11,8 @@ static String digestOf(const String& text) {
 ProjectHistory::ProjectHistory(const File& library, const String& projectId) :
         lineage(projectId)
     ,   index(library.getChildFile(digestOf(projectId)).getChildFile("history"))
-    ,   store(index.getParentDirectory()) {}
+    ,   store(index.getParentDirectory())
+    ,   recovery(index.getParentDirectory(), true) {}
 
 static constexpr int maximumIndexBytes = 64000000;
 
@@ -71,7 +72,9 @@ Result ProjectHistory::refresh() {
     }
     records = *saved["revisions"].getArray();
     for (const auto& revision : records) {
-        heads[revision["variation"].toString()] = revision;
+        if (!(bool) revision["automatic"]) {
+            heads[revision["variation"].toString()] = revision;
+        }
     }
     return Result::ok();
 }
@@ -163,12 +166,76 @@ Result ProjectHistory::checkpoint(Tree project, const String& selection, const S
     return Result::ok();
 }
 
+const RevisionStore& ProjectHistory::storage(const var& revision) const {
+    return revision.hasProperty("recoveryObjects") ? recovery : store;
+}
+
+void ProjectHistory::trimAutomatic() {
+    std::set<String> sources;
+    int recent = 0;
+    for (int i = records.size(); --i >= 0;) {
+        const auto& revision = records.getReference(i);
+        if ((bool) revision["automatic"]) {
+            if (!sources.count(revision["id"].toString()) && ++recent > automaticLimit) {
+                records.remove(i);
+            }
+        } else {
+            sources.insert(revision["source"].toString());
+        }
+    }
+}
+
+Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, const StringArray& retainedSlots) {
+    if (capture.projectId != lineage) {
+        return Result::fail("Cannot protect another project");
+    }
+    // Serialize automatic writers through collection, publication and cleanup.
+    // Manual history can still advance and invalidate this generation.
+    InterProcessLock lock("Strata-auto-" + digestOf(lineage));
+    if (!lock.enter(0)) {
+        return Result::fail("Automatic recovery is busy");
+    }
+    const ScopeGuard release { [&] { lock.exit(); } };
+    String snapshot;
+    StringArray objects;
+    if (auto result = recovery.write(capture, snapshot, objects); result.failed()) {
+        return result;
+    }
+    const auto& variation = capture.variation;
+    if (!records.isEmpty()) {
+        const auto& last = records.getLast();
+        if ((bool) last["automatic"] && last["snapshot"] == snapshot && last["variation"] == variation
+                && last["retainedSlots"] == var(retainedSlots)) {
+            return Result::ok();
+        }
+    }
+    const auto point = object({ { "id", Uuid().toString() }, { "parent", head(variation)["id"].toString() },
+            { "variation", variation }, { "name", "" }, { "snapshot", snapshot }, { "automatic", true },
+            { "recoveryObjects", objects }, { "retainedSlots", retainedSlots },
+            { "created", Time::getCurrentTime().toISO8601(true) } });
+    records.add(point);
+    trimAutomatic();
+    if (auto result = publish(point, capture.name); result.failed()) {
+        return result;
+    }
+    std::set<String> retained;
+    for (const auto& revision : records) {
+        if (const auto* files = revision["recoveryObjects"].getArray()) {
+            for (const auto& file : *files) {
+                retained.insert(file.toString());
+            }
+        }
+    }
+    recovery.pruneAutomatic(retained);
+    return Result::ok();
+}
+
 Result ProjectHistory::score(const String& revisionId, var& document) const {
     const auto revision = findRevision(revisionId);
     if (revision.isVoid()) {
         return Result::fail("Unknown project version");
     }
-    if (auto result = store.manifest(revision["snapshot"], document); result.failed()) {
+    if (auto result = storage(revision).manifest(revision["snapshot"], document); result.failed()) {
         return result;
     }
     return document["projectId"] == lineage ? Result::ok() : Result::fail("Unrelated project version");
@@ -176,7 +243,7 @@ Result ProjectHistory::score(const String& revisionId, var& document) const {
 
 Result ProjectHistory::recall(const var& revision, Tree& project) const {
     Tree candidate;
-    if (auto result = store.read(revision["snapshot"], candidate); result.failed()) {
+    if (auto result = storage(revision).read(revision["snapshot"], candidate); result.failed()) {
         return result;
     }
     if (candidate["projectId"] != lineage) {
@@ -187,7 +254,11 @@ Result ProjectHistory::recall(const var& revision, Tree& project) const {
 }
 
 var ProjectHistory::advance(const String& variation, const var& revision) {
-    return append(variation, revision["snapshot"], {}, revision["id"]);
+    auto next = append(variation, revision["snapshot"], {}, revision["id"]);
+    if (revision.hasProperty("recoveryObjects")) {
+        next.getDynamicObject()->setProperty("recoveryObjects", revision["recoveryObjects"]);
+    }
+    return next;
 }
 
 }

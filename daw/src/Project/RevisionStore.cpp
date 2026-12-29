@@ -5,8 +5,8 @@ namespace Daw {
 
 using namespace juce;
 
-RevisionStore::RevisionStore(const File& directory) :
-        objects(directory.getChildFile("objects"))
+RevisionStore::RevisionStore(const File& directory, bool automatic) :
+        objects(directory.getChildFile(automatic ? "automatic" : "objects"))
     ,   media(directory.getChildFile("media")) {}
 
 static bool isDigest(const String& value) {
@@ -49,10 +49,9 @@ Result RevisionStore::load(const String& digest, int limit, MemoryBlock& data) c
     return Result::ok();
 }
 
-static Result protectRecording(Tree clip, const File& directory, String& name) {
-    const auto asset = AudioAsset::from(clip);
-    const File source(clip["audioPath"].toString());
-    if (!asset || !asset->matches(source)) {
+static Result protectRecording(const AudioAsset::Source& asset, const File& directory, String& name) {
+    const File& source = asset.path;
+    if (!asset.matches(source)) {
         return Result::fail("Recording missing or changed: " + source.getFileName());
     }
     const auto hash = SHA256(source).toHexString();
@@ -62,14 +61,18 @@ static Result protectRecording(Tree clip, const File& directory, String& name) {
         return matchesDigest(target, hash) ? Result::ok() : Result::fail("Damaged history recording");
     }
     TemporaryFile temp(target);
-    if (!source.copyFileTo(temp.getFile()) || !asset->matches(source)
+    if (!source.copyFileTo(temp.getFile()) || !asset.matches(source)
             || !matchesDigest(temp.getFile(), hash) || !temp.overwriteTargetFileWithTemporary()) {
         return Result::fail("Cannot protect recording: " + source.getFileName());
     }
     return Result::ok();
 }
 
-Result RevisionStore::collect(Tree project, ProjectSnapshot::Recordings& paths) {
+RevisionStore::Capture::Capture(Tree project, const String& selection) :
+        score(project, selection, true)
+    ,   projectId(project["projectId"])
+    ,   name(project["name"])
+    ,   variation(project.getProperty("variation", "Main")) {
     for (auto track : project) {
         for (auto clip : track) {
             if (!isAudioClip(clip) && !clip.hasType("kitSample")) {
@@ -77,68 +80,103 @@ Result RevisionStore::collect(Tree project, ProjectSnapshot::Recordings& paths) 
             }
             const auto asset = AudioAsset::from(clip);
             const String path = clip["audioPath"];
-            if (!asset || !File::isAbsolutePath(path)) {
-                return Result::fail("Recording unavailable: " + path);
+            if (!asset || !File::isAbsolutePath(path) || asset->source().path != File(path)) {
+                error = "Recording unavailable: " + path;
+                return;
             }
-            auto& name = paths[path];
-            auto& cached = protectedAudio[asset->id];
-            if (cached.name.isNotEmpty()) {
-                const auto file = media.getChildFile(cached.name);
-                if (file.existsAsFile() && file.getLastModificationTime() == cached.modified && file.getSize() == cached.bytes) {
-                    name = cached.name;
-                    continue;
-                }
+            recordings.try_emplace(path, Recording { asset->id, asset->source() });
+        }
+    }
+}
+
+static std::vector<var> recordingEntries(const var& document) {
+    std::vector<var> entries;
+    for (int i = 0; i < document["children"].size(); ++i) {
+        const auto& track = document["children"][i];
+        for (int j = 0; j < track["children"].size(); ++j) {
+            const auto& item = track["children"][j];
+            if (item.hasProperty("audioPath")) {
+                entries.push_back(item);
             }
-            if (auto result = protectRecording(clip, media, name); result.failed()) {
+        }
+    }
+    return entries;
+}
+
+Result RevisionStore::collect(const Capture& capture, String& manifest) {
+    if (capture.recordings.empty()) {
+        return Result::ok();
+    }
+    std::map<String, String> paths;
+    for (const auto& [path, recording] : capture.recordings) {
+        auto& cached = protectedAudio[recording.id];
+        const auto existing = media.getChildFile(cached.name);
+        if (cached.name.isEmpty() || !existing.existsAsFile() || existing.getLastModificationTime() != cached.modified
+                || existing.getSize() != cached.bytes) {
+            String name;
+            if (auto result = protectRecording(recording.source, media, name); result.failed()) {
                 return result;
             }
             const auto file = media.getChildFile(name);
             cached = { name, file.getLastModificationTime(), file.getSize() };
         }
+        paths.emplace(path, cached.name);
     }
+    var document;
+    if (auto result = JSON::parse(manifest, document); result.failed()) {
+        return result;
+    }
+    for (const auto& item : recordingEntries(document)) {
+        const auto it = paths.find(item["audioPath"].toString());
+        if (it == paths.end()) {
+            return Result::fail("Unknown recording path");
+        }
+        item.getDynamicObject()->setProperty("audioPath", it->second);
+    }
+    manifest = JSON::toString(document);
     return Result::ok();
 }
 
 Result RevisionStore::resolve(var& document) const {
     std::map<String, String> paths;
-    for (int i = 0; i < document["children"].size(); ++i) {
-        const auto& track = document["children"][i];
-        for (int j = 0; j < track["children"].size(); ++j) {
-            const auto& item = track["children"][j];
-            if (!item.hasProperty("audioPath")) {
-                continue;
+    for (const auto& item : recordingEntries(document)) {
+        const String name = item["audioPath"];
+        auto [it, fresh] = paths.try_emplace(name);
+        if (fresh) {
+            const auto hash = name.substring(0, 64);
+            const auto suffix = name.substring(64);
+            if (!isDigest(hash) || !suffix.startsWithChar('.')
+                    || !suffix.substring(1).containsOnly("abcdefghijklmnopqrstuvwxyz0123456789")) {
+                return Result::fail("Invalid recording reference");
             }
-            const String name = item["audioPath"];
-            auto [it, fresh] = paths.try_emplace(name);
-            if (fresh) {
-                const auto hash = name.substring(0, 64);
-                const auto suffix = name.substring(64);
-                if (!isDigest(hash) || !suffix.startsWithChar('.')
-                        || !suffix.substring(1).containsOnly("abcdefghijklmnopqrstuvwxyz0123456789")) {
-                    return Result::fail("Invalid recording reference");
-                }
-                const auto file = media.getChildFile(name);
-                if (!AudioAsset::accepts(file) || !matchesDigest(file, hash)) {
-                    return Result::fail("Missing or damaged history recording");
-                }
-                it->second = file.getFullPathName();
+            const auto file = media.getChildFile(name);
+            if (!AudioAsset::accepts(file) || !matchesDigest(file, hash)) {
+                return Result::fail("Missing or damaged history recording");
             }
-            item.getDynamicObject()->setProperty("audioPath", it->second);
+            it->second = file.getFullPathName();
         }
+        item.getDynamicObject()->setProperty("audioPath", it->second);
     }
     return Result::ok();
 }
 
 Result RevisionStore::capture(Tree project, const String& selection, String& snapshot) {
+    StringArray stored;
+    return write(Capture(project, selection), snapshot, stored);
+}
+
+Result RevisionStore::write(const Capture& frozen, String& snapshot, StringArray& stored) {
+    if (frozen.error.isNotEmpty()) {
+        return Result::fail(frozen.error);
+    }
     if (objects.createDirectory().failed() || media.createDirectory().failed()) {
         return Result::fail("Cannot create history directory");
     }
-    ProjectSnapshot::Recordings paths;
-    if (auto result = collect(project, paths); result.failed()) {
+    String json = frozen.score.json();
+    if (auto result = collect(frozen, json); result.failed()) {
         return result;
     }
-    const ProjectSnapshot frozen(project, selection, &paths);
-    for (const auto& [id, data] : frozen.pluginStates()) {
+    for (const auto& [id, data] : frozen.score.pluginStates()) {
         if (data.getSize() > ProjectSnapshot::stateLimit) {
             return Result::fail("Plugin state exceeds size limit");
         }
@@ -146,12 +184,28 @@ Result RevisionStore::capture(Tree project, const String& selection, String& sna
         if (auto result = store(data.getData(), data.getSize(), digest); result.failed()) {
             return result;
         }
+        stored.add(digest);
     }
-    const auto& json = frozen.json();
     if (json.getNumBytesAsUTF8() > ProjectSnapshot::manifestLimit) {
         return Result::fail("Project manifest exceeds size limit");
     }
-    return store(json.toRawUTF8(), json.getNumBytesAsUTF8(), snapshot);
+    const auto result = store(json.toRawUTF8(), json.getNumBytesAsUTF8(), snapshot);
+    if (result.wasOk()) {
+        stored.add(snapshot);
+    }
+    return result;
+}
+
+void RevisionStore::pruneAutomatic(const std::set<String>& retained) const {
+    if (objects.getFileName() != "automatic") {
+        return;
+    }
+    for (const auto& file : objects.findChildFiles(File::findFiles, false)) {
+        const auto name = file.getFileName();
+        if (isDigest(name) && !retained.count(name)) {
+            file.deleteFile();
+        }
+    }
 }
 
 Result RevisionStore::manifest(const String& snapshot, var& document) const {

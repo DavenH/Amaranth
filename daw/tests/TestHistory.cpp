@@ -112,6 +112,58 @@ TEST_CASE_METHOD(HistoryFixture, "Recovery follows the active variation and unch
     REQUIRE(inspect()["active"].toString() == "Alternate");
 }
 
+TEST_CASE_METHOD(HistoryFixture, "Automatic history rotates independently and preserves restored sources", "[daw][history]") {
+    const auto named = run(object({ { "type", "createVersion" }, { "name", "Original" } }));
+    const auto root = session.project();
+    ProjectHistory writer(library.getFile(), root["projectId"]);
+    const auto protect = [&] {
+        REQUIRE(writer.refresh().wasOk());
+        REQUIRE(writer.writeRecovery(RevisionStore::Capture(session.project(), {}), {}).wasOk());
+    };
+    tempo(91);
+    protect();
+    protect();
+    auto state = inspect();
+    REQUIRE(state["revisions"].size() == 2);
+    REQUIRE(state["variations"][0]["head"] == named["revisionId"]);
+    const auto first = state["revisions"][1];
+    REQUIRE((bool) first["automatic"]);
+    auto listed = run(object({ { "type", "listHistories" } }))["projects"][0];
+    REQUIRE(listed["revisionId"] == first["id"]);
+    tempo(130);
+    const auto restore = run(object({ { "type", "restoreVersion" }, { "revisionId", first["id"] } }));
+    REQUIRE((double) session.project()["tempo"] == 91.);
+    for (int i = 0; i < ProjectHistory::automaticLimit + 3; ++i) {
+        tempo(101 + i);
+        protect();
+    }
+    const auto current = inspect();
+    REQUIRE(current["variations"][0]["head"] == restore["revisionId"]);
+    REQUIRE(current["revisions"].size() == ProjectHistory::automaticLimit + 4);
+    const auto automatic = library.getFile().findChildFiles(File::findDirectories, true, "automatic");
+    REQUIRE(automatic.size() == 1);
+    REQUIRE(automatic[0].getNumberOfChildFiles(File::findFiles) == ProjectHistory::automaticLimit + 1);
+    for (const auto& source : { first["id"], restore["revisionId"], named["revisionId"] }) {
+        const auto score = run(object({ { "type", "inspectScore" }, { "revisionId", source } }));
+        REQUIRE((double) score["tempo"] == (source == named["revisionId"] ? 120. : 91.));
+    }
+    run(object({ { "type", "restoreVersion" }, { "revisionId", restore["revisionId"] } }));
+    REQUIRE((double) session.project()["tempo"] == 91.);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "An older recovery job cannot replace a newer manual checkpoint", "[daw][history]") {
+    const auto root = session.project();
+    ProjectHistory writer(library.getFile(), root["projectId"]);
+    REQUIRE(writer.refresh().wasOk());
+    RevisionStore::Capture capture(root, {});
+    tempo(95);
+    const auto saved = run(object({ { "type", "createVersion" }, { "name", "New" } }));
+    REQUIRE(writer.writeRecovery(capture, {}).failed());
+    auto listed = run(object({ { "type", "listHistories" } }))["projects"][0];
+    REQUIRE(listed["revisionId"] == saved["revisionId"]);
+    REQUIRE(inspect()["revisions"].size() == 1);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "An unreadable version cannot replace current work or consume undo", "[daw][history]") {
     auto pinned = run(object({ { "type", "createVersion" }, { "name", "Before" } }));
     auto snapshot = inspect()["revisions"][0]["snapshot"].toString();

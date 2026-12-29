@@ -1,13 +1,31 @@
 #pragma once
 
-#include "Project/Project.h"
+#include "Project/AudioAsset.h"
 
 namespace Daw {
 
 // Immutable objects. Only the history index publishes a completed snapshot.
 class RevisionStore {
 public:
-    explicit RevisionStore(const juce::File& directory);
+    struct Capture {
+        Capture(Tree project, const juce::String& selection);
+
+        struct Recording {
+            juce::Uuid id;
+            AudioAsset::Source source;
+        };
+
+        ProjectSnapshot score;
+        std::map<juce::String, Recording> recordings;
+        juce::String projectId;
+        juce::String name;
+        juce::String variation;
+        juce::String error;
+    };
+
+    explicit RevisionStore(const juce::File& directory, bool automatic = false);
+    juce::Result write(const Capture&, juce::String& snapshot, juce::StringArray& objects);
+    void pruneAutomatic(const std::set<juce::String>& retained) const;
 
     juce::Result capture(Tree project, const juce::String& selection, juce::String& snapshot);
     juce::Result manifest(const juce::String& snapshot, juce::var& document) const;
@@ -16,7 +34,7 @@ public:
 private:
     juce::Result store(const void* data, size_t size, juce::String& digest) const;
     juce::Result load(const juce::String& digest, int limit, juce::MemoryBlock& data) const;
-    juce::Result collect(Tree project, ProjectSnapshot::Recordings& paths);
+    juce::Result collect(const Capture&, juce::String& manifest);
     juce::Result resolve(juce::var& document) const;
 
     struct ProtectedAudio {

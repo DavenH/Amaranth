@@ -12,18 +12,13 @@ static bool isPlugin(const Identifier& type) {
     return type == Identifier("instrument") || type == Identifier("effect");
 }
 
-static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::Recordings* recordings) {
+static var describeNode(Tree node, StateBlocks* states) {
     var result = object({ { "kind", node.getType().toString() } });
     auto* out = result.getDynamicObject();
     for (int i = 0; i < node.getNumProperties(); ++i) {
         const auto key = node.getPropertyName(i);
         if (key != Identifier("state") && key != Identifier("decodedAudio")) {
             out->setProperty(key, node[key]);
-        }
-    }
-    if (recordings && node.hasProperty("audioPath")) {
-        if (auto it = recordings->find(node["audioPath"].toString()); it != recordings->end()) {
-            out->setProperty("audioPath", it->second);
         }
     }
     if (states != nullptr && isPlugin(node.getType()) && node["state"].isBinaryData()) {
@@ -33,7 +28,7 @@ static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::R
     }
     Array<var> entries;
     for (auto child : node) {
-        entries.add(describeNode(child, states, recordings));
+        entries.add(describeNode(child, states));
     }
     if (!entries.isEmpty()) {
         out->setProperty("children", entries);
@@ -42,15 +37,15 @@ static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::R
 }
 
 var describe(Tree node) {
-    return describeNode(node, nullptr, nullptr);
+    return describeNode(node, nullptr);
 }
 
 static String entryName(const String& id) {
     return "states/" + String::toHexString(id.toRawUTF8(), id.getNumBytesAsUTF8(), 0) + ".bin";
 }
 
-ProjectSnapshot::ProjectSnapshot(Tree project, const String& selection, const Recordings* managed) {
-    auto document = describeNode(project, &states, managed);
+ProjectSnapshot::ProjectSnapshot(Tree project, const String& selection, bool managed) {
+    auto document = describeNode(project, &states);
     if (managed) {
         // Variation membership belongs to the revision, not the shared musical state.
         document.getDynamicObject()->removeProperty("variation");
