@@ -301,6 +301,56 @@ TEST_CASE_METHOD(HistoryFixture, "Closing retains late edits but reopening start
     REQUIRE((double) session.project()["tempo"] == 88.);
 }
 
+TEST_CASE_METHOD(HistoryFixture, "An abandoned edit can become a variation without losing the newer path",
+        "[daw][history][journal]") {
+    tempo(90);
+    const auto pinned = run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    tempo(111);
+    run(object({ { "type", "undo" } }));
+    tempo(105);
+    const auto log = edits()["entries"];
+    const auto old = log[3]["abandonedId"];
+    REQUIRE(old == log[1]["id"]);
+    const auto path = file.getFile().getFullPathName();
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    run(object({ { "type", "openProject" }, { "path", path } }));
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "createVariation" },
+            { "name", "Bridge" }, { "editId", "gone" } }))["ok"]);
+    REQUIRE(inspect()["revisions"].size() == 1);
+    const auto result = run(object({ { "type", "createVariation" }, { "name", "Bridge" }, { "editId", old } }));
+    REQUIRE((double) session.project()["tempo"] == 111.);
+    REQUIRE(session.dirty());
+    const auto records = inspect()["revisions"];
+    REQUIRE(records.size() == 3);
+    REQUIRE(records[0]["id"] == pinned["revisionId"]);
+    REQUIRE(records[2]["parent"] == result["checkpoint"]);
+    REQUIRE(records[2]["sourceEdit"] == old);
+    REQUIRE(edits()["entries"].size() == 0);
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    REQUIRE((double) session.project()["tempo"] == 105.);
+    REQUIRE(JSONUtils::deepEqual(edits()["entries"], log));
+    run(object({ { "type", "switchVariation" }, { "name", "Bridge" } }));
+    REQUIRE((double) session.project()["tempo"] == 111.);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "A variation from an edit requires consent to reuse matching processor bytes",
+        "[daw][history][journal]") {
+    auto project = newProject();
+    find(project, "master").appendChild(Tree("effect", { { "id", "delay" }, { "plugin", "missing" },
+            { "state", MemoryBlock("old", 3) } }), nullptr);
+    REQUIRE(saveProject(project, file.getFile(), {}).wasOk());
+    run(object({ { "type", "openProject" }, { "path", file.getFile().getFullPathName() } }));
+    tempo(90);
+    auto branch = object({ { "type", "createVariation" }, { "name", "Intro" }, { "editId", edits()["baseId"] } });
+    REQUIRE_FALSE((bool) session.dispatch(branch)["ok"]);
+    REQUIRE(inspect()["revisions"].size() == 0);
+    REQUIRE((double) session.project()["tempo"] == 90.);
+    branch.getDynamicObject()->setProperty("useCurrentPluginState", true);
+    run(branch);
+    REQUIRE((double) session.project()["tempo"] == 120.);
+    REQUIRE(*locate(session.project(), "delay")["state"].getBinaryData() == MemoryBlock("old", 3));
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Stale and damaged journals cannot replace local history or block the project",
         "[daw][history][journal]") {
     const auto path = file.getFile().getFullPathName();

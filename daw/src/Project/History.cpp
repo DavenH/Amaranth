@@ -144,6 +144,20 @@ Result ProjectHistory::checkpoint(Tree project, const String& selection, const S
     return Result::ok();
 }
 
+Result ProjectHistory::branchFromEdit(Tree project, const String& variation, const var& checkpoint,
+        const String& editId, var& revision) {
+    if (project["projectId"] != lineage || !head(variation).isVoid()) {
+        return Result::fail("Expected a new variation of this project");
+    }
+    String snapshot;
+    if (auto result = store.capture(project, {}, snapshot); result.failed()) {
+        return result;
+    }
+    revision = append(variation, snapshot, {}, checkpoint["id"]);
+    revision.getDynamicObject()->setProperty("sourceEdit", editId);
+    return Result::ok();
+}
+
 const RevisionStore& ProjectHistory::storage(const var& revision) const {
     return revision.hasProperty("recoveryObjects") ? recovery : store;
 }

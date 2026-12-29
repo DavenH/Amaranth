@@ -229,8 +229,10 @@ overwrite corrupt or concurrently advanced history. Validate all recorded
 paths before replay. A different opened score starts a fresh frame in
 the same history, never an implicit change to the opened file. Keep the
 abandoned endpoint on a new edit after undo. Promote retained scores as
-new variations through Session and normal project validation. Historical
-edits cannot reconstruct opaque processor state.
+new variations through Session and normal project validation. Persist the
+source edit ID and parent checkpoint in the new revision. Historical
+edits cannot reconstruct opaque processor state. Require explicit opt-in
+to reuse state from the same slot, type and plug-in in the current score.
 
 Expose metadata, detached endpoint scores and MIDI comparisons by stable
 ID. A read copies the base node structure, replays retained changes with

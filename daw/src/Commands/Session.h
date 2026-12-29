@@ -59,6 +59,7 @@ private:
     juce::var inspect(const juce::var& command);
     using Prepared = std::vector<std::shared_ptr<const AudioAsset::Samples>>;
     static bool prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes = nullptr);
+    juce::var editScore(const juce::String& id) const;
     juce::var openVersion(const juce::var& command);
     juce::var versionCommand(const juce::var& command);
     void installProject(Tree next, Prepared buffers, const juce::File* opened);

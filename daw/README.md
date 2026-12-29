@@ -655,7 +655,8 @@ Escape closes the review. Playback continues to use the current score.
 open project and variation. Each entry includes an `id`, its `beforeId`,
 the command `operation` and a `created` timestamp. A completed drag or
 batch contributes one transaction. Undo and redo append entries. Editing
-after undo leaves the earlier path available for inspection.
+after undo leaves the earlier path available for inspection. The new
+entry's `abandonedId` identifies the tip of that path while retained.
 
 Pass an endpoint as `editId` to `inspectEditScore` for a detached score.
 Use `inspectEditNotes` with `fromId` and `toId` to count added, removed
@@ -696,7 +697,13 @@ unavailable recording can prevent capture. Strata shows a notice and retries.
 
 Use `createVersion` with a `name` to pin the current state. Use
 `createVariation` with an optional `name` to checkpoint and begin editing a
-copy. `switchVariation` takes a `name` and checkpoints the departing variation.
+copy. Supply `editId` to start from a retained edit on the current variation.
+Strata checkpoints the departing score and records `sourceEdit` on the new
+revision. Referenced recordings must still be available. Scores with
+plug-ins require `useCurrentPluginState: true` and matching current slot
+IDs, plug-ins and state bytes. Choose a saved version for historical
+plug-in settings. `switchVariation` takes a `name` and checkpoints the
+departing variation.
 `inspectHistory` returns the active name, variation heads and chronological
 revisions. Pass a revision's `id` as `revisionId` to `restoreVersion`. Restore
 creates a recovery checkpoint first and returns its ID as `checkpoint`.

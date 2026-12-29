@@ -6,7 +6,7 @@ namespace Daw {
 
 using namespace juce;
 
-static var editScore(const EditJournal& journal, const String& id) {
+var Session::editScore(const String& id) const {
     auto score = journal.score(id);
     if (score.isVoid()) {
         throw String("Unknown or expired edit");
@@ -36,11 +36,11 @@ var Session::inspect(const var& command) {
         return data;
     }
     if (op == "inspectEditScore") {
-        return editScore(journal, command["editId"]);
+        return editScore(command["editId"]);
     }
     if (op == "inspectEditNotes") {
-        const auto from = editScore(journal, command["fromId"]);
-        const auto to = editScore(journal, command["toId"]);
+        const auto from = editScore(command["fromId"]);
+        const auto to = editScore(command["toId"]);
         Array<var> patterns;
         for (const auto& item : NoteComparison::compare(from, to)) {
             patterns.add(object({ { "track", item.track }, { "pattern", item.pattern }, { "placements", item.placements },

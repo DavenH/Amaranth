@@ -19,6 +19,9 @@ public:
     juce::Result checkpoint(Tree project, const juce::String& selection, const juce::String& variation,
             const juce::String& name, juce::var& revision);
 
+    juce::Result branchFromEdit(Tree project, const juce::String& variation, const juce::var& checkpoint,
+            const juce::String& editId, juce::var& revision);
+
     static constexpr int automaticLimit = 12;
     static constexpr juce::int64 automaticBudget = 512LL * 1024 * 1024;
     juce::Result writeRecovery(const RevisionStore::Capture&, const juce::StringArray& unavailable,

@@ -38,6 +38,20 @@ static var recordChange(ProjectHistory& versions, const String& op, const String
     return op == "switchVariation" ? target : recovery;
 }
 
+static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuseState) {
+    return ProjectSnapshot::restore(score, next, [&](Tree slot, const String&) {
+        if (!reuseState) {
+            return Result::fail("Edits exclude plug-in state. Set useCurrentPluginState to reuse matching slots.");
+        }
+        const auto match = locate(current, slot["id"]);
+        if (!match.hasType(slot.getType()) || match["plugin"] != slot["plugin"] || !match["state"].isBinaryData()) {
+            return Result::fail("No matching plug-in state for " + slot["id"].toString());
+        }
+        slot.setProperty("state", match["state"], nullptr);
+        return Result::ok();
+    });
+}
+
 var Session::openVersion(const var& command) {
     auto library = std::make_unique<ProjectHistory>(historyDirectory(), command["projectId"]);
     requireSuccess(library->refresh());
@@ -94,27 +108,42 @@ var Session::versionCommand(const var& command) {
     Prepared buffers;
     var target;
     const bool switching = op == "switchVariation";
-    if (switching || op == "restoreVersion") {
+    const bool fromEdit = op == "createVariation" && command.hasProperty("editId");
+    if (fromEdit) {
+        const auto score = editScore(command["editId"]);
+        live->capture(root);
+        if (const auto error = live->failedHelper(); error.isNotEmpty()) {
+            throw error;
+        }
+        requireSuccess(restoreEdit(score, root, next, command["useCurrentPluginState"]));
+    } else if (switching || op == "restoreVersion") {
         target = switching ? versions->head(name) : versions->findRevision(command["revisionId"]);
         if (target.isVoid() || (switching && name == active)) {
             throw String("Choose another variation or an existing version");
         }
         requireSuccess(versions->recall(target, next));
-        if (!prepareAudio(next, live->sampleRate(), buffers)) {
-            throw String(AudioAsset::memoryError);
-        }
+    }
+    if (next.isValid() && !prepareAudio(next, live->sampleRate(), buffers)) {
+        throw String(AudioAsset::memoryError);
     }
 
-    live->capture(root);
+    if (!fromEdit) {
+        live->capture(root);
+    }
     var checkpoint;
     requireSuccess(versions->checkpoint(root, selected, active, op == "createVersion" ? name : String(), checkpoint));
-    const auto result = recordChange(*versions, op, name, active, checkpoint, target);
+    var result;
+    if (fromEdit) {
+        requireSuccess(versions->branchFromEdit(next, name, checkpoint, command["editId"], result));
+    } else {
+        result = recordChange(*versions, op, name, active, checkpoint, target);
+    }
     // A queued writer must not take this publication as its starting generation.
     recovery.cancelPending();
     requireSuccess(versions->publish(result, next.isValid() ? next["name"] : root["name"]));
 
     if (next.isValid()) {
-        next.setProperty("variation", switching ? name : active, nullptr);
+        next.setProperty("variation", result["variation"], nullptr);
         installProject(next, std::move(buffers), nullptr);
     } else if (op == "createVariation") {
         saveJournal();
