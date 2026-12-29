@@ -30,10 +30,12 @@ public:
     bool updateFormats(int first, int count);
     juce::String format(const juce::File& file) const;
     juce::String name(const juce::File& file) const;
+    static constexpr int containingFolder = -2;
     void filter(int scope, const juce::String& query, const juce::File& selection = {});
     bool publishFilter();
     bool searching() const { return query != nullptr; }
     int selectedRow() const { return results ? results->selected : -1; }
+    int selectedScope() const { return results ? results->scope : 0; }
     int size() const;
     const Entry& at(int row) const;
     const juce::File& root() const { return folder; }
@@ -42,6 +44,7 @@ public:
 
 private:
     struct Index {
+        int scopeFor(const juce::File& file) const;
         std::vector<Entry> entries;
         juce::StringArray folders;
         std::vector<int> counts;
@@ -58,6 +61,7 @@ private:
         std::shared_ptr<const Index> data;
         std::vector<int> rows;
         bool all = false;
+        int scope = 0;
         int selected = -1;
     };
     struct Formats {
