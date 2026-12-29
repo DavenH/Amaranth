@@ -240,8 +240,13 @@ scales and their readable separation, not to an unassigned central gulf.
 - Verify column values against real content. Keep display names distinct from
   storage paths and avoid repeating a type in both the name and type columns.
   Check that reported types agree with the reader when extensions can mislead.
-- Inspect real glyphs, including punctuation, note names, signs and units.
-  Check the source encoding and font when characters render incorrectly.
+- Use plain ASCII for incidental UI punctuation and vector paths for icons.
+  Preserve Unicode in user content, localized text and meaningful symbols.
+  In JUCE, narrow string literals passed to `String` must be ASCII. Decode
+  UTF-8 explicitly with `juce::String::fromUTF8` or construct a symbol with
+  `juce::String::charToString`. Check menus, tooltips and transient labels in
+  the running app for garbled text and missing glyphs. Check the debug log
+  for string conversion assertions and fix them before sign-off.
 
 - Use size, weight, contrast, and spacing before adding boxes, gradients,
   decoration, or extra text.
