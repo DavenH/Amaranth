@@ -1,10 +1,9 @@
 # Strata project history
 
 In Progress. Project identity, local snapshot storage, named versions,
-variations, automatic and manual recovery, read-only MIDI note review and
-the local score edit journal and explicit history export are implemented.
-The edit timeline UI, plug-in semantic comparisons,
-audition and selective transfer remain open.
+variations, automatic and manual recovery, read-only MIDI note review,
+the local score edit journal, history tree and explicit export are implemented.
+Plug-in semantic comparisons, audition and selective transfer remain open.
 
 ## Capture and recall
 
@@ -190,7 +189,7 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
 
 1. Implemented automatic recovery for desktop projects, including unsaved work.
    Keep explicit versions, saved files, variation heads and undo independent.
-2. Connect the play-by-play editor to the current project's edit journal.
+2. Implemented play-by-play review of the active variation and saved branches.
    Reuse the comparison widgets to inspect one edit,
    compare arbitrary endpoints and scrub without changing the live project.
    Group a drag or batch as one edit. Keep navigation independent of the
@@ -277,3 +276,33 @@ automatic objects for safe reclamation after index publication. Retain
 shared media because an archive may reference its managed path. Use the
 existing recovery menu and history commands. Test rapid edits, playback
 deferral, failure, restart, retention, restore, pinning and stale writes.
+
+### Edit history in the lower split
+
+Reserve a third 30-point toolbar cell after Redo. Keep the pitch offset
+visible and move its label and units into the tooltip.
+Toggle with Shift Command H. Keep the underlying editor mounted. Dismiss
+on Escape, Done or a changed session revision. Opening starts in Overlay
+with the active journal tip and its actual beforeId, even if a checkpoint
+was saved between transactions. Browsing must not issue editing commands.
+
+The tree joins inspectEditHistory (active variation only) with inspectHistory
+(all saved revisions). Space events in sequence order, annotate with local
+times, fork variations at sourceEdit when retained or at their recorded
+parent, and mark retained abandoned tips separately. A keyframe alone is
+not a user checkpoint. Retain the two endpoints in checkpoint mode.
+Use at least 32 points per event and 44 per lane with a scrollable viewport
+for long histories. Reserve 36 points for navigation, then give the roll
+all height left after the tree. Keep comparison tabs stationary. Click or
+drag B, Shift-click or drag A, and unpin for consecutive edits. Use the
+existing NoteReview renderer and NoteComparison for both version and edit
+comparisons. Resolve only changed endpoints by ID, cache the current pair
+and clear the previous display if either score is unavailable.
+
+The tree is a snapshot at opening. Edits and saved revisions are separate
+ordered streams interleaved by creation time. Left and right step through
+events, up and down select the nearest event in the adjacent lane. Hold
+Shift to move A. A fresh project has a selectable baseline. Test both
+palettes at 980 and 1392 points, history beyond the viewport, checkpoint
+filtering, live invalidation and preservation of undo. Set STRATA_TREE to
+an absolute PNG path for native workspace captures.

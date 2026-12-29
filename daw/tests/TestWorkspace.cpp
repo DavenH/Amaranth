@@ -1429,7 +1429,10 @@ TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[da
     }
     REQUIRE(tip);
     REQUIRE(slider);
-    REQUIRE(slider->getTooltip() == "Transpose");
+    REQUIRE(slider->getTooltip() == "Global pitch (semitones)");
+    REQUIRE(slider->getTextFromValue(0) == "0");
+    REQUIRE(slider->getTextFromValue(pitchOffsetLimit) == "+12");
+    REQUIRE(slider->getTextFromValue(-pitchOffsetLimit) == "-12");
     for (int width : { 980, 1392 }) {
         window.setSize(width, 660);
         const auto control = slider->getBounds();
@@ -1439,7 +1442,7 @@ TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[da
                 const Point<int> point(x, y);
                 auto* hit = dynamic_cast<TooltipClient*>(window.getComponentAt(point));
                 REQUIRE(hit);
-                REQUIRE(hit->getTooltip() == "Transpose");
+                REQUIRE(hit->getTooltip() == slider->getTooltip());
                 tip->displayTip(window.localPointToGlobal(point), hit->getTooltip());
                 REQUIRE(tip->isVisible());
                 REQUIRE(tip->getY() > control.getBottom());

@@ -18,7 +18,7 @@ void paintRotary(juce::Graphics&, juce::Point<float> centre, float radius, float
         juce::Colour ink, juce::Colour background, bool active);
 
 enum class Icon {
-    Undo, Redo, Home, Play, Pause, Stop, Loop, ZoomOut, ZoomIn,
+    Undo, Redo, History, Home, Play, Pause, Stop, Loop, ZoomOut, ZoomIn,
     Expand, Restore, Velocity, Controllers, Mixer, Compact, Snap, Clear, Record, XY, Simplify, Steps, Count
 };
 

@@ -1078,4 +1078,219 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
     REQUIRE_FALSE(panel);
 }
 
+
+TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and saved branches without moving undo",
+        "[daw][history][ui][tree]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    run(object({ { "type", "renameProject" }, { "name", "Low Orbit" } }));
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" }, { "name", "Keys" } }));
+    Array<var> notes;
+    for (int i = 0; i < 32; ++i) {
+        notes.add(object({ { "beat", i * .5 }, { "duration", .375 }, { "pitch", 60 + i * 5 % 8 } }));
+    }
+    run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "a" }, { "name", "Glass" },
+            { "startBeat", 0 }, { "lengthBeats", 16 }, { "notes", notes } }));
+    run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    const auto change = [&](int i, int pitch) {
+        run(object({ { "type", "editNotes" }, { "clipId", "a" },
+                { "edits", Array<var> { object({ { "index", i }, { "pitch", pitch } }) } } }));
+    };
+    run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    run(object({ { "type", "createVariation" }, { "name", "High tide" } }));
+    change(1, 69);
+    change(3, 68);
+    change(6, 67);
+    const auto saved = run(object({ { "type", "createVersion" }, { "name", "Lift" } }));
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    change(3, 62);
+    change(4, 66);
+    run(object({ { "type", "undo" } }));
+    change(2, 68);
+    run(object({ { "type", "createVersion" }, { "name", "Verse" } }));
+    change(7, 65);
+    change(8, 64);
+    change(9, 67);
+    const int revision = session.revision();
+    const auto selection = session.selection();
+    const auto log = edits();
+    const HistoryTimeline timeline(log, inspect());
+    const auto& points = timeline.points;
+    const int tip = timeline.current;
+    REQUIRE(points[tip].id == log["entries"].getArray()->getLast()["id"].toString());
+    REQUIRE(points[points[tip].before].id == log["entries"].getArray()->getLast()["beforeId"].toString());
+    REQUIRE(timeline.lanes == 3);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    const KeyPress shortcut('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
+    REQUIRE(window.keyPressed(shortcut));
+    const auto child = [](Component& parent, const String& name) -> Component* {
+        for (auto* component : parent.getChildren()) {
+            if (component->getName() == name) {
+                return component;
+            }
+        }
+        FAIL("Missing " << name);
+    };
+    auto* toolbar = dynamic_cast<Button*>(child(window, "Edit history"));
+    REQUIRE(toolbar);
+    REQUIRE(toolbar->getToggleState());
+    REQUIRE(toolbar->getX() == child(window, "Redo")->getRight());
+    Component::SafePointer<NoteReview> panel;
+    for (auto* component : window.getChildren()) {
+        if (auto* review = dynamic_cast<NoteReview*>(component)) {
+            panel = review;
+        }
+    }
+    REQUIRE(panel);
+    auto* history = child(*panel, "Edit history");
+    auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
+    REQUIRE(viewport);
+    auto* tree = viewport->getViewedComponent();
+    REQUIRE(tree);
+    const auto locatePoint = [&](int index) {
+        const auto at = Time::getCurrentTime();
+        const auto& point = points[index];
+        const float x = 40.f + roundToInt((tree->getWidth() - 186.f) * index / (points.size() - 1));
+        const float y = 16.f + (tree->getHeight() - 16.f) * (point.lane == 0 ? .5f : point.lane == 1 ? 1.f / 6 : 5.f / 6);
+        const Point<float> p(x, y);
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), p, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, tree, tree, at, p, at, 1, false);
+    };
+    const auto snapshot = [&] { return tree->createComponentSnapshot(tree->getLocalBounds()); };
+    const auto marker = [&](int index) {
+        const auto pos = locatePoint(index).getPosition();
+        return snapshot().getPixelAt(pos.x + 7, pos.y);
+    };
+    REQUIRE(marker(tip) == Theme(light).master);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
+    REQUIRE(marker(tip) != Theme(light).master);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
+    REQUIRE(marker(tip) == Theme(light).master);
+    int lift = -1;
+    int earlier = -1;
+    for (int i = 0; i <= tip; ++i) {
+        if (points[i].id == saved["revisionId"].toString()) {
+            lift = i;
+        }
+        if (points[i].abandoned) {
+            earlier = i;
+        }
+    }
+    REQUIRE(lift > 0);
+    REQUIRE(earlier > 0);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::upKey)));
+    REQUIRE(marker(lift) == Theme(light).master);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+    tree->mouseDown(locatePoint(tip - 1));
+    tree->mouseDrag(locatePoint(earlier));
+    tree->mouseDown(locatePoint(lift));
+    REQUIRE(marker(lift) == Theme(light).master);
+    const auto capture = [&](const String& suffix) {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
+            REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
+        }
+    };
+    capture("");
+    window.setSize(980, 660);
+    REQUIRE(toolbar->getX() == child(window, "Redo")->getRight());
+    REQUIRE(toolbar->getRight() + 6 <= child(window, "Return to start")->getX());
+    capture("-small");
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE_FALSE(toolbar->getToggleState());
+    REQUIRE_FALSE(panel->isVisible());
+    toolbar->onClick();
+    REQUIRE(toolbar->getToggleState());
+    REQUIRE(window.keyPressed(shortcut));
+    REQUIRE_FALSE(toolbar->getToggleState());
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.selection() == selection);
+    REQUIRE(JSONUtils::deepEqual(log, edits()));
+    run(object({ { "type", "undo" } }));
+    REQUIRE((int) run(object({ { "type", "inspectClip" }, { "clipId", "a" } }))["notes"][9]["pitch"] == 65);
+}
+
+
+TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned score and reaches both limits",
+        "[daw][history][tree]") {
+    for (int i = 0; i < 90; ++i) {
+        tempo(80 + i);
+        if (i == 30) {
+            run(object({ { "type", "createVersion" }, { "name", "Middle" } }));
+            // Keep the next edit in a distinct timestamp from the saved checkpoint.
+            Thread::sleep(3);
+        }
+    }
+    const auto revision = session.revision();
+    int reads = 0;
+    int first = 0;
+    int last = 0;
+    EditHistory browser(fold, HistoryTimeline(edits(), inspect()), [&](const var& request) {
+        ++reads;
+        return run(request);
+    }, [&](const var& a, const var& b) {
+        first = a["tempo"];
+        last = b["tempo"];
+    });
+    browser.setSize(980, browser.preferredHeight());
+    auto* viewport = dynamic_cast<Viewport*>(browser.findChildWithID("branches"));
+    REQUIRE(viewport);
+    REQUIRE(viewport->getViewPositionX() > 0);
+    REQUIRE(first == 168);
+    REQUIRE(last == 169);
+    REQUIRE(reads == 2);
+    const auto click = [&](const String& label) {
+        for (auto* child : browser.getChildren()) {
+            if (auto* button = dynamic_cast<TextButton*>(child); button && button->getButtonText() == label) {
+                button->onClick();
+                return;
+            }
+        }
+        FAIL("Missing " << label);
+    };
+    click("Checkpoints");
+    REQUIRE(reads == 2);
+    REQUIRE(viewport->getViewPositionX() == 0);
+    browser.keyPressed(KeyPress(KeyPress::leftKey));
+    REQUIRE(first == 168);
+    REQUIRE(last == 168);
+    browser.keyPressed(KeyPress(KeyPress::leftKey));
+    REQUIRE(first == 168);
+    REQUIRE(last == 110);
+    REQUIRE(reads == 3);
+    click("All edits");
+    click("Unpin");
+    browser.keyPressed(KeyPress(KeyPress::leftKey));
+    REQUIRE(first == 109);
+    REQUIRE(last == 110);
+    for (int i = 0; i < 100; ++i) {
+        browser.keyPressed(KeyPress(KeyPress::leftKey));
+    }
+    REQUIRE(last == 120);
+    REQUIRE(viewport->getViewPositionX() == 0);
+    REQUIRE(session.revision() == revision);
+    REQUIRE((int) session.project()["tempo"] == 169);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "An empty edit review closes when a live command arrives", "[daw][history][tree]") {
+    Workspace window(session, file.getFile().withFileExtension("txt"));
+    const KeyPress shortcut('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
+    REQUIRE(window.keyPressed(shortcut));
+    Component::SafePointer<NoteReview> panel;
+    for (auto* child : window.getChildren()) {
+        if (auto* review = dynamic_cast<NoteReview*>(child)) {
+            panel = review;
+        }
+    }
+    REQUIRE(panel);
+    REQUIRE(panel->keyPressed(KeyPress(']')));
+    REQUIRE(panel->keyPressed(KeyPress(KeyPress::leftKey)));
+    REQUIRE(panel->createComponentSnapshot(panel->getLocalBounds()).isValid());
+    REQUIRE_FALSE(session.dirty());
+    tempo(111);
+    MessageManager::getInstance()->runDispatchLoopUntil(50);
+    REQUIRE_FALSE(panel);
+}
+
 }

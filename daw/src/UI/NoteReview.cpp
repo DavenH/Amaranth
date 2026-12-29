@@ -64,19 +64,55 @@ NoteReview::NoteReview(const Theme& theme, int version, const String& active, co
     done.setTooltip("Close comparison\tEsc");
     previous.setTooltip("Previous passage\t[");
     next.setTooltip("Next passage\t]");
-    done.onClick = [this] { setVisible(false); };
+    done.onClick = [this] { close(); };
     previous.onClick = [this] { showPassage(passage - 1); };
     next.onClick = [this] { showPassage(passage + 1); };
     list.setColour(ListBox::backgroundColourId, Colours::transparentBlack);
     list.setRowHeight(50);
     list.setModel(this);
     addAndMakeVisible(list);
-    list.selectRow(0);
+    if (!patterns.empty()) {
+        list.selectRow(0);
+    }
     selectView(1);
 }
 
 NoteReview::~NoteReview() {
     list.setModel(nullptr);
+}
+
+void NoteReview::close() {
+    setVisible(false);
+    if (dismissed) {
+        dismissed();
+    }
+}
+
+void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader) {
+    incoming.setButtonText("After");
+    incoming.setTooltip("After\t3");
+    history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
+            [this](const var& a, const var& b) { updateComparison(a, b); });
+    addAndMakeVisible(*history);
+}
+
+void NoteReview::updateComparison(const var& a, const var& b) {
+    hints.clear();
+    list.deselectAllRows();
+    pattern = 0;
+    passage = 0;
+    const bool available = a.isObject() && b.isObject();
+    emptyMessage = available ? "No note changes" : "Score unavailable";
+    patterns = available ? NoteComparison::compare(a, b) : std::vector<NoteComparison>();
+    list.updateContent();
+    if (!patterns.empty()) {
+        list.selectRow(0);
+    } else {
+        previous.setVisible(false);
+        next.setVisible(false);
+    }
+    resized();
+    repaint();
 }
 
 void NoteReview::selectView(int index) {
@@ -88,6 +124,9 @@ void NoteReview::selectView(int index) {
 }
 
 void NoteReview::showPassage(int index) {
+    if (patterns.empty()) {
+        return;
+    }
     const auto count = (int) patterns[pattern].passages.size();
     passage = jlimit(0, count - 1, index);
     previous.setEnabled(passage > 0);
@@ -100,7 +139,9 @@ void NoteReview::showPassage(int index) {
 bool NoteReview::keyPressed(const KeyPress& key) {
     const int code = key.getKeyCode();
     if (key == KeyPress::escapeKey) {
-        setVisible(false);
+        close();
+    } else if (history && history->keyPressed(key)) {
+        return true;
     } else if (!key.getModifiers().isAnyModifierKeyDown() && code >= '1' && code <= '3') {
         selectView(code - '1');
     } else if (key == KeyPress('[') || key == KeyPress(']')) {
@@ -149,6 +190,9 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
 
 void NoteReview::resized() {
     auto area = getLocalBounds();
+    if (history) {
+        history->setBounds(area.removeFromTop(jmin(history->preferredHeight(), area.getHeight() * 48 / 100)));
+    }
     auto sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
     title = sidebar.removeFromTop(44).reduced(12, 0);
     done.setBounds(title.removeFromRight(60).reduced(0, 8));
@@ -159,12 +203,15 @@ void NoteReview::resized() {
     overlay.setBounds(tabs.removeFromLeft(width));
     incoming.setBounds(tabs);
     area = area.withTrimmedRight(14).reduced(0, 8);
-    auto nav = area.removeFromTop(26);
-    const auto full = nav;
-    next.setBounds(nav.removeFromRight(28));
-    counter = nav.removeFromRight(106);
-    previous.setBounds(nav.removeFromRight(28));
-    overview = (next.isVisible() ? nav.withTrimmedRight(12) : full).withTrimmedLeft(PianoRollGrid::keyboardWidth).reduced(0, 3);
+    overview = {};
+    if (!history || next.isVisible()) {
+        auto nav = area.removeFromTop(26);
+        const auto full = nav;
+        next.setBounds(nav.removeFromRight(28));
+        counter = nav.removeFromRight(106);
+        previous.setBounds(nav.removeFromRight(28));
+        overview = (next.isVisible() ? nav.withTrimmedRight(12) : full).withTrimmedLeft(PianoRollGrid::keyboardWidth).reduced(0, 3);
+    }
     grid = area.withTrimmedLeft(PianoRollGrid::keyboardWidth).withTrimmedTop(24).withTrimmedBottom(4);
 }
 
@@ -176,7 +223,7 @@ NoteReview::Area NoteReview::interval(const Passage& page) const {
 }
 
 void NoteReview::mouseDown(const MouseEvent& event) {
-    if (overview.contains(event.getPosition())) {
+    if (!patterns.empty() && overview.contains(event.getPosition())) {
         const auto& pages = patterns[pattern].passages;
         const auto distance = [&](int index) {
             const auto bounds = interval(pages[index]);
@@ -205,26 +252,34 @@ void NoteReview::mouseMove(const MouseEvent& event) {
 void NoteReview::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
     g.setColour(palette.surface);
-    g.fillRect(getLocalBounds().removeFromLeft(list.getWidth()));
+    g.fillRect(getLocalBounds().withTrimmedTop(history ? history->getHeight() : 0).removeFromLeft(list.getWidth()));
     g.setColour(palette.text);
     g.setFont(FontOptions(15.f, Font::bold));
     g.drawText("Note changes", title, Justification::centredLeft);
+    if (patterns.empty()) {
+        g.setColour(palette.mutedText);
+        g.drawText(emptyMessage, getLocalBounds().withTrimmedLeft(list.getWidth()).withTrimmedTop(list.getY()),
+                Justification::centred);
+        return;
+    }
     const auto& pages = patterns[pattern].passages;
     const auto& page = pages[passage];
     g.setFont(FontOptions(13.f));
     if (pages.size() > 1) {
         g.drawText(String(passage + 1) + " of " + String(pages.size()), counter, Justification::centred);
     }
-    g.setColour(palette.rulerSurface);
-    g.fillRect(overview);
-    g.setColour(palette.mutedText);
-    for (const auto& part : pages) {
-        g.fillRect(interval(part).reduced(0, 6));
+    if (!overview.isEmpty()) {
+        g.setColour(palette.rulerSurface);
+        g.fillRect(overview);
+        g.setColour(palette.mutedText);
+        for (const auto& part : pages) {
+            g.fillRect(interval(part).reduced(0, 6));
+        }
+        g.setColour(palette.copper);
+        g.fillRect(interval(page).reduced(0, 4));
+        g.setColour(palette.text);
+        g.drawRect(interval(page));
     }
-    g.setColour(palette.copper);
-    g.fillRect(interval(page).reduced(0, 4));
-    g.setColour(palette.text);
-    g.drawRect(interval(page));
     paintGrid(g, page);
 }
 

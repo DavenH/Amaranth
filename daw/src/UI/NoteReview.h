@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Project/NoteComparison.h"
+#include "UI/EditHistory.h"
 #include "UI/Palette.h"
 
 namespace Daw {
@@ -17,6 +18,10 @@ public:
     void mouseMove(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&) override;
 
+    void close();
+    void browse(HistoryTimeline, EditHistory::Reader);
+    bool browsing() const { return history != nullptr; }
+    std::function<void()> dismissed;
     const int revision;
 
 private:
@@ -33,13 +38,16 @@ private:
     int getNumRows() override;
     void paintListBoxItem(int row, juce::Graphics&, int width, int height, bool selected) override;
     void selectedRowsChanged(int row) override;
+    void updateComparison(const juce::var&, const juce::var&);
     void selectView(int index);
     void showPassage(int index);
     void paintGrid(juce::Graphics&, const Passage&);
     Area interval(const Passage&) const;
 
     const Theme& palette;
-    const std::vector<NoteComparison> patterns;
+    std::unique_ptr<EditHistory> history;
+    std::vector<NoteComparison> patterns;
+    juce::String emptyMessage;
     Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
     Tab current, overlay, incoming;

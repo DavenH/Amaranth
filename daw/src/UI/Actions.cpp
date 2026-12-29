@@ -27,12 +27,12 @@ void Workspace::configurePitch() {
     addAndMakeVisible(pitchSlider);
     pitchSlider.setName("Global pitch");
     pitchSlider.setSliderStyle(Slider::LinearHorizontal);
-    pitchSlider.setTooltip("Transpose");
+    pitchSlider.setTooltip("Global pitch (semitones)");
     pitchSlider.textFromValueFunction = [](double value) {
-        return String("Pitch ") + (value > 0 ? "+" : "") + String((int) value);
+        return (value > 0 ? "+" : "") + String((int) value);
     };
     pitchSlider.setRange(-pitchOffsetLimit, pitchOffsetLimit, 1.);
-    pitchSlider.setTextBoxStyle(Slider::TextBoxLeft, true, 64, 24);
+    pitchSlider.setTextBoxStyle(Slider::TextBoxLeft, true, 32, 24);
     pitchSlider.setDoubleClickReturnValue(true, 0.);
     pitchSlider.setScrollWheelEnabled(false);
     pitchSlider.setMouseClickGrabsKeyboardFocus(false);

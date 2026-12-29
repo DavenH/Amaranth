@@ -324,8 +324,8 @@ resize the loop. Hold Option for fine timing or press Escape to cancel.
 Right-click a clip and choose **Loop clip** to replace the current loop.
 Press **L** to switch looping off or loop the selected clip.
 
-Drag **Pitch** in the top bar to transpose MIDI instruments by up to 12
-semitones in either direction. Double-click to reset. The offset applies to
+Drag the slider beside the top-bar time signature to transpose MIDI
+instruments by up to 12 semitones in either direction. Double-click to reset. The offset applies to
 audition, playback and exports, leaving the original notes, Steps tracks,
 Studio Kit and audio clips unchanged. Notes outside the MIDI range are silent.
 The project stores the offset. Scripts can use `setPitchOffset` with an
@@ -650,6 +650,18 @@ passage shows at most 64 marks across both sides. Hover for note details.
 Escape closes the review. Playback continues to use the current score.
 
 ### Current-project edits
+
+Click the branch icon after Redo or press **Shift Cmd H** to open Edit
+history. The tree shows individual edits on the active variation and
+saved checkpoints across variations. Diamonds mark named versions,
+rings mark checkpoints and dashed lines lead to earlier takes retained
+after undo. Choose **Checkpoints** to hide intermediate edits.
+
+The overlay opens on the last edit. Click a point to move B, Shift-click
+to move A or drag either marker. Left and right step through the timeline.
+Up and down move between branches. Hold Shift to move A. Choose **Unpin**
+to compare each edit with its predecessor. Press Escape to return to the
+previous editor. Browsing leaves the live score and playback alone.
 
 `inspectEditHistory` returns `baseId` and chronological `entries` for the
 open project and variation. Each entry includes an `id`, its `beforeId`,

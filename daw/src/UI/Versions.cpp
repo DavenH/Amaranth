@@ -76,16 +76,60 @@ void Workspace::compareNotes(const String& id, const String& name) {
     auto changes = NoteComparison::compare(describe(root), score);
     if (changes.empty()) {
         if (review) {
-            review->setVisible(false);
+            review->close();
         }
         notice("No note changes");
         return;
     }
+    showReview(std::make_unique<NoteReview>(palette, session.revision(), root.getProperty("variation", "Main"),
+            name, std::move(changes)));
+}
+
+void Workspace::layoutEdits(Area cells, int transportLeft) {
+    constexpr int selectorWidth = 112;
+    variation.setVisible(transportLeft - cells.getRight() >= selectorWidth + 6);
+    if (variation.isVisible()) {
+        variation.setBounds(cells.withWidth(selectorWidth).reduced(2, 0));
+        cells.translate(selectorWidth, 0);
+    }
+    undo.setBounds(cells.removeFromLeft(30).reduced(0, 1));
+    redo.setBounds(cells.removeFromLeft(30).reduced(0, 1));
+    editHistory.setBounds(cells.reduced(0, 1));
+}
+
+void Workspace::toggleEditHistory() {
+    if (review && review->isVisible() && review->browsing()) {
+        review->close();
+        return;
+    }
+    const auto journal = send(object({ { "type", "inspectEditHistory" } }));
+    const auto versions = send(object({ { "type", "inspectHistory" } }));
+    if (!journal.isObject() || !versions.isObject()) {
+        return;
+    }
+    if (journal.hasProperty("error")) {
+        notice(journal["error"]);
+    }
+    auto panel = std::make_unique<NoteReview>(palette, session.revision(), "Before", "After",
+            std::vector<NoteComparison>());
+    panel->browse(HistoryTimeline(journal, versions), [this](var command) { return send(command); });
+    showReview(std::move(panel));
+}
+
+void Workspace::showReview(std::unique_ptr<NoteReview> panel) {
     if (samples.getToggleState()) {
         toggleSamples();
     }
-    review = std::make_unique<NoteReview>(palette, session.revision(), root.getProperty("variation", "Main"),
-            name, std::move(changes));
+    review = std::move(panel);
+    editHistory.setToggleState(review->browsing(), dontSendNotification);
+    review->dismissed = [this] {
+        editHistory.setToggleState(false, dontSendNotification);
+        resized();
+        if (isShowing()) {
+            grabKeyboardFocus();
+        }
+        triggerAsyncUpdate();
+    };
     addAndMakeVisible(*review);
     resized();
     if (review->isShowing()) {

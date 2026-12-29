@@ -63,7 +63,8 @@ void Workspace::shortcuts() {
             "Transpose the selection or all notes if none are selected\n\n"
             "Cmd C, X, V   Copy, cut, paste at playhead\n"
             "Cmd D   Duplicate      Backspace   Delete selection\n"
-            "Cmd Z or Shift Cmd Z   Undo or redo\n"
+            "Cmd Z or Shift Cmd Z   Undo or redo      Shift Cmd H   Edit history\n"
+            "History   Arrows move B, Shift moves A      1, 2, 3   Comparison view\n"
             "Cmd N, O, S   New, open, save      Shift Cmd S   Save as\n"
             "Cmd T   Add track      Cmd R   Render      Cmd ,   Audio settings");
 }
@@ -146,6 +147,10 @@ bool Workspace::keyPressed(const KeyPress& key) {
     const bool cmd = mods.isCommandDown() || mods.isCtrlDown();
     const auto code = key.getKeyCode();
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) code);
+    if (cmd && mods.isShiftDown() && letter == 'H') {
+        toggleEditHistory();
+        return true;
+    }
     const bool reviewing = review && review->isVisible();
     if (reviewing && key != KeyPress::spaceKey && !(cmd && (letter == 'S' || letter == 'O' || letter == 'N'))) {
         review->keyPressed(key);

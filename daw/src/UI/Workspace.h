@@ -115,6 +115,9 @@ private:
     void confirmClear();
     void updateProjectTitle();
     void openHistory();
+    void toggleEditHistory();
+    void layoutEdits(Area cells, int transportLeft);
+    void showReview(std::unique_ptr<NoteReview>);
     juce::PopupMenu versionMenu();
     void nameVersion(bool branching);
     void compareNotes(const juce::String& id, const juce::String& name);
@@ -368,6 +371,7 @@ private:
     IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };
+    IconButton editHistory { Icon::History };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, home { Icon::Home },
             play { Icon::Play }, stop { Icon::Stop }, loop { Icon::Loop },
             expand { Icon::Mixer }, focus { Icon::Expand },

@@ -15,6 +15,8 @@ struct Glyph {
 constexpr Glyph glyphs[] {
     { "Undo", "M7 3 L2.5 7.5 L7 12 M3 7.5 H12 Q17 7.5 17 12.5 V16" },
     { "Redo", "M13 3 L17.5 7.5 L13 12 M17 7.5 H8 Q3 7.5 3 12.5 V16" },
+    { "Edit history", "M2 14 H13 M5 14 C10 14 7 5 13 5 M13 5 A2.25 2.25 0 1 0 17.5 5 A2.25 2.25 0 1 0 13 5 Z "
+            "M13 14 A2.25 2.25 0 1 0 17.5 14 A2.25 2.25 0 1 0 13 14 Z" },
     { "Return to start\tEnter", "M3 3 H5 V17 H3 Z M16 3 L6 10 L16 17 Z", true },
     { "Play\tSpace", "M5 2.5 L17 10 L5 17.5 Z", true },
     { "Pause\tSpace", "M4 3 H8 V17 H4 Z M12 3 H16 V17 H12 Z", true },
@@ -75,6 +77,9 @@ void IconButton::show(Icon icon) {
         if (icon == Icon::Undo || icon == Icon::Redo) {
             const int shift = icon == Icon::Redo ? ModifierKeys::shiftModifier : 0;
             tip += "\t" + KeyPress('Z', ModifierKeys::commandModifier | shift, 0).getTextDescriptionWithIcons();
+        }
+        if (icon == Icon::History) {
+            tip += "\t" + KeyPress('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0).getTextDescriptionWithIcons();
         }
         setTooltip(icon == Icon::Stop ? String() : tip);
         repaint();

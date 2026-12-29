@@ -16,7 +16,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setOpaque(false);
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
-    for (auto* button : std::initializer_list<TextButton*> { &project, &variation, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
+    for (auto* button : std::initializer_list<TextButton*> { &project, &variation, &undo, &redo, &editHistory, &home, &play, &stop, &loop, &agent, &render,
             &addPlugin, &addSteps, &stepMode, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
@@ -93,6 +93,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     };
     undo.onClick = [this] { simple("undo"); };
     redo.onClick = [this] { simple("redo"); };
+    editHistory.onClick = [this] { toggleEditHistory(); };
     home.onClick = [this] { seekTimeline(0.); };
     play.onClick = [this] { togglePlay(); };
     stop.onClick = [this] {
@@ -196,6 +197,7 @@ bool Workspace::snapshot(const File& path) {
 void Workspace::handleAsyncUpdate() {
     if (review && (!review->isVisible() || review->revision != session.revision())) {
         review.reset();
+        editHistory.setToggleState(false, dontSendNotification);
     }
     displayPosition = session.audiblePosition();
     const auto root = session.project();
@@ -457,32 +459,27 @@ void Workspace::resized() {
     auto top = area.removeFromTop(header).reduced(10, 7);
     top.removeFromLeft(32);
     project.setBounds(top.removeFromLeft(110));
-    auto edits = top.removeFromLeft(60);
+    const auto cells = top.removeFromLeft(90);
     render.setBounds(top.removeFromRight(78));
     agent.setBounds(top.removeFromRight(112).reduced(3, 0));
-    auto centre = top.withSizeKeepingCentre(390, 28);
+    auto centre = top.withSizeKeepingCentre(420, 28);
     constexpr int pitchStart = 4 * 34 - 2 + 10 + clockWidth + 8;
-    constexpr int minimumPitchWidth = 148;
+    constexpr int minimumPitchWidth = 116;
     centre.setX(jmin(centre.getX(), top.getRight() - pitchStart - minimumPitchWidth));
-    constexpr int selectorWidth = 112;
-    variation.setVisible(centre.getX() - edits.getRight() >= selectorWidth + 6);
-    if (variation.isVisible()) {
-        variation.setBounds(edits.withWidth(selectorWidth).reduced(2, 0));
-        edits.translate(selectorWidth, 0);
-    }
-    undo.setBounds(edits.removeFromLeft(30).reduced(0, 1));
-    redo.setBounds(edits.reduced(0, 1));
+    layoutEdits(cells, centre.getX());
     const int pitchLeft = centre.getX() + pitchStart;
     for (auto* control : { &home, &play, &stop, &loop }) {
         control->setBounds(centre.removeFromLeft(34).reduced(2, 0));
     }
     centre.removeFromLeft(146);
     tempo.setBounds(centre.removeFromLeft(52));
-    pitchSlider.setBounds(pitchLeft, top.getY(), jmin(190, top.getRight() - pitchLeft), top.getHeight());
+    pitchSlider.setBounds(pitchLeft, top.getY(), jmin(158, top.getRight() - pitchLeft), top.getHeight());
     const bool singleKit = rows.size() == 1 && (bool) rows.front().track["steps"] && splitRatio == defaultSplit;
-    const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
+    const bool inspecting = review && review->isVisible() && review->browsing() && !browsing && sampleLane < 0;
+    const int minimum = inspecting ? jmin(420, area.getHeight() - minTracks - splitHeight) : minRoll;
+    const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minimum - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
-    timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
+    timeline = area.removeFromTop(mode == Mode::Roll && !inspecting ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
     const int headerWidth = mode == Mode::Mixer ? jmax(minExpandedWidth, getWidth() / 2) : compactHeaderWidth;
     mixer = timeline.withWidth(headerWidth);
@@ -503,6 +500,7 @@ void Workspace::resized() {
     if (review && review->isVisible()) {
         if (browsing || sampleLane >= 0 || review->revision != session.revision()) {
             review->setVisible(false);
+            editHistory.setToggleState(false, dontSendNotification);
         } else {
             review->setBounds(area);
             review->toFront(false);
