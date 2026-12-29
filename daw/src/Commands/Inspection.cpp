@@ -9,7 +9,7 @@ var Session::inspect(const var& command) {
     const auto op = action(command);
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
-                "ping newProject renameProject openProject saveProject inspectProject batch undo redo scanPlugins getScanStatus "
+                "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
                 "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
@@ -25,6 +25,11 @@ var Session::inspect(const var& command) {
                     { "instrument", type.isInstrument } }));
         }
         return object({ { "plugins", list }, { "failed", catalog.plugins.getBlacklistedFiles() } });
+    }
+    if (op == "inspectSession") {
+        return object({ { "project", root["name"] }, { "modified", dirty() },
+                { "playing", live->playing.load() }, { "loading", busy() },
+                { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }
     if (op == "inspectProject") {
         return object({ { "project", describe(root) }, { "beat", live->position.load() },

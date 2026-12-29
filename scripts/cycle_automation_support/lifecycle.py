@@ -1,5 +1,6 @@
 import os
 import plistlib
+import stat
 import subprocess
 import sys
 import time
@@ -9,6 +10,31 @@ from .identity import (fingerprint, process_identity, remove_owned_socket,
                        socket_fingerprint, socket_path, valid_instance)
 from .registry import instance_key, lease, recover, registry
 from .session import command
+
+
+def strata_sessions(target_pid=None):
+    """Inspect live Strata sessions without claiming them as managed instances."""
+    sessions = []
+    uid = os.getuid()
+    for directory in sorted(Path("/tmp").glob(f"strata-{uid}-*-*")):
+        path = directory / "agent.sock"
+        try:
+            pid = int(directory.name.split("-")[2])
+            if pid <= 0 or (target_pid is not None and pid != target_pid):
+                continue
+            parent = directory.lstat()
+            if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != uid or parent.st_mode & 0o077:
+                continue
+            endpoint = path.lstat()
+            if not stat.S_ISSOCK(endpoint.st_mode) or endpoint.st_uid != uid:
+                continue
+            info = command(path, {"type": "inspectSession"}, timeout=1)["result"]["data"]
+            if isinstance(info, dict) and "project" in info:
+                sessions.append({**info, "pid": pid, "socket": str(path)})
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            # A crashed, busy or closing app may leave an unresponsive socket.
+            continue
+    return sessions
 
 
 class LaunchFailure(RuntimeError):

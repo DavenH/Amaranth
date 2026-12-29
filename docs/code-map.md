@@ -26,7 +26,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
-- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, isolated scans and instrument/effect probes.
+- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, automatic agent sessions, isolated scans and plugin probes.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
@@ -186,7 +186,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `docs/TDD/audio-bugs.md` — Realtime audio incident ledger and unresolved pipeline failures.
 - `docs/cycle-agent-runbook.md` — Focused fixtures, native gestures, screenshots, state assertions, IPC, GL, and crash workflow.
 - `docs/chats/` — Durable user preferences and workflow decisions; not a substitute for architecture docs.
-- `scripts/cycle_automation.py` — Canonical local Cycle automation entry point for exact-PID lifecycle, fixtures, and capture.
+- `scripts/cycle_automation.py` — Local Cycle automation, fixtures, capture and live Strata session discovery and attachment by PID.
 - `scripts/cycle_automation_support/` — Product profiles, identity, leases, lifecycle, and persistent JSON-lines session/REPL.
 - `scripts/fixtures/cycle1-smoke-suite.json` — Cycle 1 smoke fixture catalog and optional visual check.
 - `scripts/fixtures/cycle-v2-smoke-suite.json` — Cycle 2 smoke fixture catalog and optional visual checks.
