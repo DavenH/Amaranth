@@ -1160,6 +1160,132 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
 }
 
 
+TEST_CASE_METHOD(HistoryFixture, "History compares project controls and automation by musical position",
+        "[daw][history][settings]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Lead" } }));
+    run(object({ { "type", "addTrack" }, { "trackId", "b" }, { "name", "Drums" } }));
+    run(object({ { "type", "addConnection" }, { "connection", "duck" }, { "trackId", "a" },
+            { "slotId", "duck" }, { "peerId", "b" } }));
+    const auto initial = describe(session.project());
+    tempo(96);
+    run(object({ { "type", "setPitchOffset" }, { "pitchOffset", 7 } }));
+    run(object({ { "type", "setConnection" }, { "trackId", "a" }, { "slotId", "duck" }, { "amount", 5.5 } }));
+    const auto controls = HistoryChange::compare(initial, describe(session.project()));
+    REQUIRE(controls.size() == 3);
+    REQUIRE(controls[0].after.text == "96 BPM");
+    REQUIRE(controls[1].after.text == "7 st");
+    REQUIRE(controls[1].display == HistoryChange::Display::Slider);
+    REQUIRE(controls[2].before.text == "8 dB");
+    REQUIRE(controls[2].after.text == "5.5 dB");
+
+    run(object({ { "type", "addTrack" }, { "trackId", "c" }, { "name", "Bass" } }));
+    const auto connected = describe(session.project());
+    run(object({ { "type", "setConnection" }, { "trackId", "a" }, { "slotId", "duck" }, { "peerId", "c" } }));
+    run(object({ { "type", "moveEffect" }, { "trackId", "a" }, { "slotId", "duck" }, { "insertIndex", 3 } }));
+    const auto routing = HistoryChange::compare(connected, describe(session.project()));
+    REQUIRE(routing.size() == 2);
+    REQUIRE(routing[0].before.text == "1");
+    REQUIRE(routing[0].after.text == "4");
+    REQUIRE(routing[1].before.text == "Drums");
+    REQUIRE(routing[1].after.text == "Bass");
+
+    const auto point = [](double beat, int value) { return controlEvent({ 1, value, 0. }, beat); };
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "clipId", "cc" },
+            { "startBeat", 0. }, { "lengthBeats", 4. }, { "cc", Array<var> { point(0, 24) } } }));
+    const auto replace = [&](const Array<var>& events) {
+        const auto before = describe(session.project());
+        run(object({ { "type", "setCCLane" }, { "clipId", "cc" }, { "cc", events } }));
+        return HistoryChange::compare(before, describe(session.project()));
+    };
+    const auto single = replace({ point(0, 80) });
+    REQUIRE(single.size() == 1);
+    REQUIRE(single[0].before.text == "Value 24");
+    REQUIRE(single[0].after.text == "Value 80");
+    REQUIRE(replace({ point(0, 80), point(2, 45) }).size() == 1);
+    REQUIRE(replace({ point(2, 45), point(0, 80) }).empty());
+    const auto edited = replace({ point(2, 90), point(0, 12) });
+    REQUIRE(edited.size() == 1);
+    REQUIRE(edited[0].display == HistoryChange::Display::Automation);
+    REQUIRE(edited[0].before.curve->controls.front().value == 80);
+    REQUIRE(edited[0].after.curve->controls.back().value == 90);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and retains MIDI in mixed comparisons",
+        "[daw][history][ui][settings]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    run(object({ { "type", "addTrack" }, { "trackId", "bass" }, { "name", "Bass" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "bass" }, { "clipId", "riff" },
+            { "startBeat", 0. }, { "lengthBeats", 4. }, { "notes", Array<var> {
+                object({ { "beat", 1 }, { "duration", .5 }, { "pitch", 48 } }) } } }));
+    const auto before = describe(session.project());
+    run(object({ { "type", "setTrackGain" }, { "trackId", "bass" }, { "gain", -8.5 } }));
+    const auto gain = HistoryChange::compare(before, describe(session.project()));
+    REQUIRE(gain.size() == 1);
+    REQUIRE(gain[0].subject == "Bass");
+    REQUIRE(gain[0].before.text == "0.0 dB");
+    REQUIRE(gain[0].after.text == "-8.5 dB");
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setVisible(true);
+    window.setSize(980, 660);
+    const KeyPress shortcut('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
+    const auto show = [&]() -> ListBox* {
+        REQUIRE(window.keyPressed(shortcut));
+        for (auto* child : window.getChildren()) {
+            if (auto* panel = dynamic_cast<NoteReview*>(child); panel && panel->isVisible()) {
+                for (auto* item : panel->getChildren()) {
+                    if (auto* list = dynamic_cast<ListBox*>(item)) {
+                        return list;
+                    }
+                }
+            }
+        }
+        FAIL("Missing history list");
+    };
+    const auto capture = [&](const String& suffix) {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
+            REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
+        }
+    };
+    auto* list = show();
+    REQUIRE_FALSE(list->isVisible());
+    REQUIRE(list->getModel()->getTooltipForRow(0).contains("-8.5 dB"));
+    capture("-gain");
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE((double) find(session.transportProject(), "bass")["gain"] == -8.5);
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    REQUIRE((double) find(session.transportProject(), "bass")["gain"] == 0.);
+    REQUIRE((double) find(session.project(), "bass")["gain"] == -8.5);
+    REQUIRE(window.keyPressed(KeyPress('2')));
+    REQUIRE((double) find(session.transportProject(), "bass")["gain"] == -8.5);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    run(object({ { "type", "batch" }, { "commands", Array<var> {
+        object({ { "type", "setPan" }, { "trackId", "bass" }, { "pan", -.35 } }),
+        object({ { "type", "setMute" }, { "trackId", "bass" }, { "mute", true } }),
+        object({ { "type", "editNotes" }, { "clipId", "riff" }, { "edits", Array<var> {
+                object({ { "index", 0 }, { "pitch", 52 } }) } } })
+    } } }));
+    const int revision = session.revision();
+    list = show();
+    REQUIRE(list->isVisible());
+    REQUIRE(list->getModel()->getNumRows() == 3);
+    REQUIRE(list->getModel()->getTooltipForRow(0).contains("35% L"));
+    REQUIRE(list->getModel()->getTooltipForRow(1).contains("Mute"));
+    REQUIRE(list->getModel()->getTooltipForRow(2).contains("Clip"));
+    capture("-pan");
+    list->selectRow(2);
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    capture("-mixed");
+    list->selectRow(1);
+    REQUIRE(window.keyPressed(KeyPress(']')));
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE(session.revision() == revision);
+    run(object({ { "type", "undo" } }));
+    REQUIRE(HistoryChange::compare(before, describe(session.project())).size() == 1);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and saved branches without moving undo",
         "[daw][history][ui][tree]") {
     TemporaryFile theme(".theme");
@@ -1228,11 +1354,11 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     const auto verifyLayout = [&] {
         REQUIRE(panel->getBounds() == window.getLocalBounds().withTrimmedTop(44));
         const auto before = child(*panel, "Before")->getBounds();
-        const auto overlay = child(*panel, "Overlay")->getBounds();
+        REQUIRE_FALSE(child(*panel, "Overlay")->isVisible());
         const auto after = child(*panel, "After")->getBounds();
-        REQUIRE(before.getUnion(overlay).getUnion(after) == panel->getLocalBounds().withY(before.getY()).withHeight(44));
-        REQUIRE(std::abs(overlay.getCentreX() - panel->getWidth() / 2) <= 1);
-        REQUIRE(panel->getHeight() - overlay.getBottom() > panel->getHeight() / 2);
+        REQUIRE(before.getUnion(after) == panel->getLocalBounds().withY(before.getY()).withHeight(44));
+        REQUIRE(before.getRight() == panel->getWidth() / 2);
+        REQUIRE(panel->getHeight() - after.getBottom() > panel->getHeight() / 2);
         const auto close = child(*panel, "Close comparison")->getBounds();
         REQUIRE(close.getBottom() < before.getY());
         REQUIRE(close.getRight() == panel->getWidth() - 12);
@@ -1307,9 +1433,8 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(window.keyPressed(KeyPress('1')));
     const auto* before = &session.transport();
     REQUIRE(before != after);
-    REQUIRE(window.keyPressed(KeyPress('3')));
-    REQUIRE(&session.transport() == after);
     REQUIRE(window.keyPressed(KeyPress('2')));
+    REQUIRE(&session.transport() == after);
     tree->mouseDown(locatePoint(earlier));
     tree->mouseUp(locatePoint(earlier));
     REQUIRE(&session.transport() == before);
@@ -1337,7 +1462,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         return panel->getTooltip();
     };
     REQUIRE(hover({ 40.f, 500.f }).contains("Keys"));
-    const auto bar = hover({ 200.f, child(*panel, "Overlay")->getBottom() + 16.f });
+    const auto bar = hover({ 200.f, child(*panel, "After")->getBottom() + 16.f });
     REQUIRE(bar.contains("Glass"));
     REQUIRE(bar.contains("2 linked clips"));
     window.setSize(980, 660);

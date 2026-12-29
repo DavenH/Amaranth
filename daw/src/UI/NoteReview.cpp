@@ -93,9 +93,12 @@ void NoteReview::visibilityChanged() {
 void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, EditHistory::Audition audition) {
     incoming.setButtonText("After");
     incoming.setName("After");
-    incoming.setTooltip("After\t3");
+    incoming.setTooltip("After\t2");
+    overlay.setVisible(false);
+    highlightView(2);
     history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
             [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
+    history->markerMoved = [this](bool first) { highlightView(first ? 0 : 2); };
     addAndMakeVisible(*history);
     done.toFront(false);
     resized();
@@ -106,13 +109,14 @@ void NoteReview::updateComparison(const var& a, const var& b) {
     hovered = {};
     setTooltip({});
     list.deselectAllRows();
-    pattern = 0;
+    selectedRow = 0;
     passage = 0;
     const bool available = a.isObject() && b.isObject();
-    emptyMessage = available ? "No note changes" : "Score unavailable";
+    emptyMessage = available ? "No visible changes between these points" : "Score unavailable";
+    settings = HistoryChange::compare(a, b);
     patterns = available ? NoteComparison::compare(a, b) : std::vector<NoteComparison>();
     list.updateContent();
-    if (!patterns.empty()) {
+    if (getNumRows() > 0) {
         list.selectRow(0);
     } else {
         previous.setVisible(false);
@@ -123,10 +127,14 @@ void NoteReview::updateComparison(const var& a, const var& b) {
 }
 
 void NoteReview::selectView(int index) {
-    view = index;
+    highlightView(index);
     if (history) {
-        history->selectView(index);
+        history->selectSide(index == 0);
     }
+}
+
+void NoteReview::highlightView(int index) {
+    view = index;
     for (auto* tab : { &current, &overlay, &incoming }) {
         tab->setToggleState(view == tab->index, dontSendNotification);
     }
@@ -134,10 +142,13 @@ void NoteReview::selectView(int index) {
 }
 
 void NoteReview::showPassage(int index) {
-    if (patterns.empty()) {
+    if (!showingNotes()) {
+        previous.setVisible(false);
+        next.setVisible(false);
+        repaint();
         return;
     }
-    const auto count = (int) patterns[pattern].passages.size();
+    const auto count = (int) notes().passages.size();
     passage = jlimit(0, count - 1, index);
     previous.setEnabled(passage > 0);
     next.setEnabled(passage + 1 < count);
@@ -152,8 +163,8 @@ bool NoteReview::keyPressed(const KeyPress& key) {
         close();
     } else if (history && history->keyPressed(key)) {
         return true;
-    } else if (!key.getModifiers().isAnyModifierKeyDown() && code >= '1' && code <= '3') {
-        selectView(code - '1');
+    } else if (!key.getModifiers().isAnyModifierKeyDown() && code >= '1' && code <= (history ? '2' : '3')) {
+        selectView(history && code == '2' ? incoming.index : code - '1');
     } else if (key == KeyPress('[') || key == KeyPress(']')) {
         showPassage(passage + (code == '[' ? -1 : 1));
     } else {
@@ -163,12 +174,24 @@ bool NoteReview::keyPressed(const KeyPress& key) {
 }
 
 int NoteReview::getNumRows() {
-    return (int) patterns.size();
+    return (int) (settings.size() + patterns.size());
+}
+
+bool NoteReview::showingNotes() const {
+    return isPositiveAndBelow(selectedRow - (int) settings.size(), (int) patterns.size());
+}
+
+const NoteComparison& NoteReview::notes() const {
+    return patterns[selectedRow - settings.size()];
 }
 
 void NoteReview::selectedRowsChanged(int row) {
     if (isPositiveAndBelow(row, getNumRows())) {
-        pattern = row;
+        selectedRow = row;
+        hints.clear();
+        hovered = {};
+        setTooltip({});
+        cursor = -1.f;
         showPassage(0);
         resized();
     }
@@ -178,7 +201,11 @@ String NoteReview::getTooltipForRow(int row) {
     if (!isPositiveAndBelow(row, getNumRows())) {
         return {};
     }
-    const auto& item = patterns[row];
+    if (row < (int) settings.size()) {
+        const auto& item = settings[row];
+        return item.subject + "  " + item.label + "\t" + item.before.text + String::fromUTF8(" → ") + item.after.text;
+    }
+    const auto& item = patterns[row - settings.size()];
     const int count = item.placements.size();
     return "Clip  " + item.pattern + (count > 1 ? "\t" + String(count) + " linked clips" : String());
 }
@@ -188,7 +215,9 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
         return;
     }
     auto area = Area(0, 0, width, height);
-    const auto& item = patterns[row];
+    const bool control = row < (int) settings.size();
+    const auto& name = control ? settings[row].subject : patterns[row - settings.size()].track;
+    const auto detail = control ? settings[row].label : "Clip  " + patterns[row - settings.size()].pattern;
     if (selected) {
         g.fillAll(palette.areaSelection);
         g.setColour(palette.copper);
@@ -199,10 +228,10 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
     area.reduce(12, 5);
     g.setFont(FontOptions(15.f, Font::bold));
     g.setColour(palette.text);
-    g.drawText(item.track, area.removeFromTop(21), Justification::centredLeft);
+    g.drawText(name, area.removeFromTop(21), Justification::centredLeft);
     g.setFont(FontOptions(13.f));
     g.setColour(selected ? palette.text : palette.mutedText);
-    g.drawText("Clip  " + item.pattern, area, Justification::centredLeft);
+    g.drawText(detail, area, Justification::centredLeft);
 }
 
 void NoteReview::resized() {
@@ -217,14 +246,16 @@ void NoteReview::resized() {
         title = sidebar.withHeight(44).reduced(12, 0);
         done.setBounds(title.removeFromRight(30).reduced(0, 8));
     }
-    auto tabs = area.removeFromTop(44);
-    const int width = tabs.getWidth() / 3;
-    current.setBounds(tabs.removeFromLeft(width));
-    overlay.setBounds(tabs.removeFromLeft(width));
-    incoming.setBounds(tabs);
     if (history && getNumRows() > 1) {
         sidebar = area.removeFromLeft(jlimit(180, 240, getWidth() / 5));
     }
+    auto tabs = area.removeFromTop(44);
+    const int width = tabs.getWidth() / (history ? 2 : 3);
+    current.setBounds(tabs.removeFromLeft(width));
+    if (!history) {
+        overlay.setBounds(tabs.removeFromLeft(width));
+    }
+    incoming.setBounds(tabs);
     list.setVisible(!sidebar.isEmpty());
     list.setBounds(history ? sidebar : sidebar.withTrimmedTop(44));
     area = area.withTrimmedRight(14).reduced(0, 8);
@@ -241,15 +272,15 @@ void NoteReview::resized() {
 }
 
 NoteReview::Area NoteReview::interval(const Passage& page) const {
-    const double unit = (double) overview.getWidth() / patterns[pattern].bars;
+    const double unit = (double) overview.getWidth() / notes().bars;
     const int width = jlimit(4, jmax(4, overview.getWidth()), roundToInt(unit * page.changedBars.getLength()));
     const int x = jmin(overview.getRight() - width, overview.getX() + roundToInt(page.changedBars.getStart() * unit));
     return overview.withX(x).withWidth(width);
 }
 
 void NoteReview::mouseDown(const MouseEvent& event) {
-    if (!patterns.empty() && overview.contains(event.getPosition())) {
-        const auto& pages = patterns[pattern].passages;
+    if (showingNotes() && overview.contains(event.getPosition())) {
+        const auto& pages = notes().passages;
         const auto distance = [&](int index) {
             const auto bounds = interval(pages[index]);
             return std::abs(event.x - jlimit(bounds.getX(), bounds.getRight() - 1, event.x));
@@ -276,12 +307,12 @@ void NoteReview::mouseMove(const MouseEvent& event) {
     if (overview.contains(event.getPosition())) {
         hovered = overview;
         setTooltip("Jump to a changed passage");
-    } else if (history && !patterns.empty() && event.y >= incoming.getBottom() && event.x < grid.getX()) {
+    } else if (history && showingNotes() && event.y >= incoming.getBottom() && event.x < grid.getX()) {
         hovered = grid.withWidth(PianoRollGrid::keyboardWidth).withRightX(grid.getX());
-        setTooltip("Track  " + patterns[pattern].track);
-    } else if (history && !patterns.empty() && event.y >= incoming.getBottom() && event.y < grid.getY()) {
+        setTooltip("Track  " + notes().track);
+    } else if (history && showingNotes() && event.y >= incoming.getBottom() && event.y < grid.getY()) {
         hovered = grid.withY(grid.getY() - 24).withHeight(24);
-        setTooltip(getTooltipForRow(pattern));
+        setTooltip(getTooltipForRow(selectedRow));
     } else {
         setTooltip({});
     }
@@ -289,8 +320,8 @@ void NoteReview::mouseMove(const MouseEvent& event) {
 
 void NoteReview::setPlaybackPosition(double beat) {
     float x = -1.f;
-    if (history && history->listening() && !patterns.empty()) {
-        const auto& change = patterns[pattern];
+    if (history && history->listening() && showingNotes()) {
+        const auto& change = notes();
         const auto& page = change.passages[passage];
         const double local = change.patternBeat(beat, history->listeningBefore()) - 4. * page.firstBar;
         const int beats = 4 * (page.lastBar - page.firstBar + 1);
@@ -317,13 +348,18 @@ void NoteReview::paint(Graphics& g) {
         g.setColour(palette.text);
         g.drawText("Note changes", title, Justification::centredLeft);
     }
-    if (patterns.empty()) {
+    if (selectedRow < (int) settings.size()) {
+        settings[selectedRow].paint(g, palette, getLocalBounds().withTrimmedTop(incoming.getBottom())
+                .withTrimmedLeft(sidebar.getWidth()));
+        return;
+    }
+    if (!showingNotes()) {
         g.setColour(palette.mutedText);
         g.drawText(emptyMessage, getLocalBounds().withTrimmedTop(incoming.getBottom()),
                 Justification::centred);
         return;
     }
-    const auto& pages = patterns[pattern].passages;
+    const auto& pages = notes().passages;
     const auto& page = pages[passage];
     g.setFont(FontOptions(13.f));
     if (pages.size() > 1) {

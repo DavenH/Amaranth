@@ -76,11 +76,7 @@ void paintLevel(Graphics& g, Rectangle<int> meter, const Theme& palette, Colour 
 void paintGain(Graphics& g, Rectangle<int> area, const Theme& palette, Colour tint, double gain, bool active) {
     const auto label = area.removeFromBottom(14);
     const auto radius = area.getHeight() * 0.5f - 2.f;
-    const auto pi = MathConstants<float>::pi;
-    const Slider::RotaryParameters arc { pi * 1.25f, pi * 2.75f, true };
-    const auto position = (float) dialRange.convertTo0to1(jlimit(floorDb, ceilingDb, gain));
-    paintRotary(g, area.toFloat().getCentre(), radius, position, arc,
-            palette.border, tint, palette.text, palette.raisedSurface, active);
+    TrackHeader::paintGainDial(g, area.toFloat().getCentre(), radius, palette, tint, gain, active);
     g.setFont(TrackHeader::font(12.f));
     g.setColour(palette.text);
     g.drawText(String(gain, 1) + " dB", label, Justification::centred);
@@ -120,6 +116,15 @@ void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palet
     }
 }
 
+}
+
+void TrackHeader::paintGainDial(Graphics& g, Point<float> centre, float radius, const Theme& palette,
+        Colour tint, double gain, bool active) {
+    const auto pi = MathConstants<float>::pi;
+    const Slider::RotaryParameters arc { pi * 1.25f, pi * 2.75f, true };
+    const auto position = (float) dialRange.convertTo0to1(jlimit(floorDb, ceilingDb, gain));
+    paintRotary(g, centre, radius, position, arc,
+            palette.border, tint, palette.text, palette.raisedSurface, active);
 }
 
 void Workspace::layoutMixer() {

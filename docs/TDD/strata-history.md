@@ -285,7 +285,7 @@ Reserve a third 30-point toolbar cell after Redo. Keep the pitch offset
 visible and move its label and units into the tooltip.
 Toggle with Shift Command H. Cover the workspace below the transport and
 leave the arrangement and editor mounted at their previous sizes. Dismiss
-on Escape, Close or a changed session revision. Opening starts in Overlay
+on Escape, Close or a changed session revision. Opening starts on After
 with the active journal tip and its actual beforeId, even if a checkpoint
 was saved between transactions. Browsing must not issue editing commands.
 
@@ -299,9 +299,12 @@ for long histories. Group the filter and navigation on the tree canvas.
 Put close at the opposite corner. Use 30 by 28 point controls with a
 centred 20-point icon canvas, 5 and 4 point margins, and 14 to 16 points
 of live ink. Keep the pin distinct from the mirrored navigation chevrons
-and the diagonal cross. The three comparison tabs occupy their own row.
+and the diagonal cross. Give Before and After equal width above the
+comparison. Keep Overlay only for the File menu’s MIDI comparison.
+In history, 1 and 2 choose the displayed and auditioned side. Moving a
+marker selects that side.
 Match endpoint shapes to their tabs. Keep details on hover and only show
-a list when there is more than one changed pattern. Click or drag After,
+a list when there is more than one changed item. Click or drag After,
 Shift-click or drag Before, and unpin for consecutive edits. Use the
 existing NoteReview renderer and NoteComparison for both version and edit
 comparisons. Resolve only changed endpoints by ID, cache the current pair
@@ -315,12 +318,25 @@ palettes at 980 and 1392 points, history beyond the viewport, checkpoint
 filtering, live invalidation and preservation of undo. Set STRATA_TREE to
 an absolute PNG path for native workspace captures.
 
+### Comparing score edits
+
+Match detached score nodes by identity. Compare the actual endpoints,
+including defaults for previously unset controls. Combine read-only
+setting changes with the existing linked MIDI comparisons in a single
+list. Show the track and control name once over two aligned values.
+Use the mixer gain dial and the shared fader thumb, with no listeners
+or editable controls. Draw automation with the arrangement preview on
+a shared time scale and resolve channel references in each score. Keep
+comparison and audition independent from the undo cursor. Verify a
+first gain drag, mixed edits, branch navigation, keyboard switching
+and empty results. Do not infer parameters from opaque plug-in state.
+
 ### History audition
 
 Keep browsing silent until the headphones control is enabled. Let Before
-and After select the sounding side. In Overlay follow the marker moved,
-initially After. Use Space and the existing transport. Show the sounding
-side while enabled and return to live playback on dismissal or failure.
+and After select the sounding side. Follow the marker moved, initially
+After. Use Space and the existing transport. Show the sounding side
+while enabled and return to live playback on dismissal or failure.
 
 Prepare a detached project and Engine on the control thread. Recall
 verified versions with their own state. Journal points can borrow state

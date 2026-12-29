@@ -2,6 +2,7 @@
 
 #include "Project/NoteComparison.h"
 #include "UI/EditHistory.h"
+#include "UI/HistoryChange.h"
 #include "UI/Palette.h"
 
 namespace Daw {
@@ -44,6 +45,9 @@ private:
     void selectedRowsChanged(int row) override;
     void updateComparison(const juce::var&, const juce::var&);
     void selectView(int index);
+    void highlightView(int index);
+    bool showingNotes() const;
+    const NoteComparison& notes() const;
     void showPassage(int index);
     void paintGrid(juce::Graphics&, const Passage&);
     Area interval(const Passage&) const;
@@ -51,6 +55,7 @@ private:
     const Theme& palette;
     std::unique_ptr<EditHistory> history;
     std::vector<NoteComparison> patterns;
+    std::vector<HistoryChange> settings;
     juce::String emptyMessage;
     Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
@@ -58,7 +63,7 @@ private:
     IconButton done { Icon::Close };
     juce::TextButton previous { "<" }, next { ">" };
     Area title, counter, overview, grid, sidebar, hovered;
-    int pattern = 0;
+    int selectedRow = 0;
     int passage = 0;
     int view = 1;
     float cursor = -1.f;

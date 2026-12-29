@@ -719,30 +719,34 @@ rings mark checkpoints and dashed lines lead to earlier takes retained
 after undo. The orange ring marks the current edit. Hover over a point
 for its name and time. Choose **Checkpoints** to hide intermediate edits.
 
-![Strata edit history with two branches and the After score playing over the MIDI comparison](images/edit-history.png)
+![Strata edit history with two branches and the After score playing in the piano roll](images/edit-history.png)
 
-The overlay opens on the last edit. Click a point to move **After**,
+History opens on the last edit. Click a point to move **After**,
 Shift-click to move **Before** or drag either marker. Left and right step
 through the timeline. Up and down move between branches. Hold Shift to
 move Before. Release the pin to compare each edit with its predecessor.
 
-When multiple patterns changed, select one in the list. Hover over the
-piano keys for the track name or the bar ruler for the clip name and
-linked clip count. Press Escape to return to the previous editor.
-Browsing leaves the live score and playback alone.
+Controls such as gain and pan show both values side by side. Automation
+curves share a time scale. When several things changed, choose a setting
+or MIDI pattern in the list. For MIDI, switch between **Before** (**1**)
+and **After** (**2**) to see each set of notes. Hover over the piano keys
+for the track name or the bar ruler for the clip name and linked clip count.
+Press Escape to return to the previous editor.
 
-Click the **headphones** or press **A** to audition the whole arrangement
-at the selected point. Space plays or pauses. Use **1** for Before and
-**3** for After. In **Overlay** (**2**), you hear the last side selected
-or moved, initially After. Drag either marker to listen across edits.
-The label by the headphones shows which side is active.
+![Strata showing the gain of the Bass track before and after an edit](images/history-gain.png)
+
+Browsing leaves playback alone. Click the **headphones** or press **A**
+to audition the whole arrangement. Press **1** for Before or **2** for
+After, or drag either marker to hear that side. The label by the headphones
+shows which side is active. Space plays or pauses.
 
 Audition keeps the current beat and loop boundaries. Tempo and pitch
 follow the selected score. Saved versions use their recorded plug-in
 settings. Individual edits use copies of the current settings for matching
-plug-ins. If audio or plug-in state is unavailable, Strata reports the
-problem and returns to live playback. Press **A** again or close history
-to return at the same beat without changing the project or undo history.
+plug-ins. History cannot show individual knobs inside saved plug-in state.
+If audio or plug-in state is unavailable, Strata reports the problem and
+returns to live playback. Press **A** again or close history to return at
+the same beat without changing the project or undo history.
 
 `inspectEditHistory` returns `baseId` and chronological `entries` for the
 open project and variation. Each entry includes an `id`, its `beforeId`,

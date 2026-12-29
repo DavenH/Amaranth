@@ -231,8 +231,11 @@ void EditHistory::choose(int index, bool first, bool scroll) {
     pin.setTooltip(pinned ? "Unpin and follow previous edit" : "Pin the earlier edit");
     previous.setEnabled(neighbour(b, -1) >= 0);
     next.setEnabled(neighbour(b, 1) >= 0);
-    if (view == 1 && (first || b != after.index || tree.acquired)) {
+    if (first || b != after.index || tree.acquired) {
         hearBefore = first;
+        if (markerMoved) {
+            markerMoved(first);
+        }
     }
     compare(a, b);
     listen(tree.acquired);
@@ -243,12 +246,9 @@ void EditHistory::choose(int index, bool first, bool scroll) {
     repaint();
 }
 
-void EditHistory::selectView(int index) {
-    view = index;
-    if (view != 1) {
-        hearBefore = view == 0;
-        listen(false);
-    }
+void EditHistory::selectSide(bool first) {
+    hearBefore = first;
+    listen(false);
 }
 
 void EditHistory::stopListening() {

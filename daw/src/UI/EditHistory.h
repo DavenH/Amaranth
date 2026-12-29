@@ -15,7 +15,8 @@ public:
 
     EditHistory(const Theme&, HistoryTimeline, Reader, Selection, Audition = {});
     ~EditHistory() override;
-    void selectView(int index);
+    void selectSide(bool first);
+    std::function<void(bool)> markerMoved;
     void stopListening();
     bool listening() const { return headphones.getToggleState() && !loading && !isTimerRunning(); }
     bool listeningBefore() const { return hearBefore; }
@@ -78,7 +79,6 @@ private:
     Reader read;
     Selection selected;
     Audition audition;
-    int view = 1;
     bool hearBefore = false;
     int requested = -1;
     bool loading = false;

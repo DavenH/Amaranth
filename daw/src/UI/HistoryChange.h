@@ -1,0 +1,29 @@
+#pragma once
+
+#include "Project/Project.h"
+
+namespace Daw {
+
+struct Theme;
+
+// Display values from detached scores. The live controls stay bound to the project.
+struct HistoryChange {
+    enum class Display { Text, Gain, Slider, Automation };
+    struct Value {
+        juce::String text;
+        double number = 0.;
+        std::shared_ptr<const Phrase> curve;
+    };
+
+    static std::vector<HistoryChange> compare(const juce::var& before, const juce::var& after);
+    void paint(juce::Graphics&, const Theme&, juce::Rectangle<int> area) const;
+
+    juce::String subject;
+    juce::String label;
+    Value before;
+    Value after;
+    Display display = Display::Text;
+    juce::Range<double> range;
+};
+
+}
