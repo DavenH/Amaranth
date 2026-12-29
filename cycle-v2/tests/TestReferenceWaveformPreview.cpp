@@ -6,6 +6,7 @@
 #include "UI/CanvasChromePalette.h"
 #include "UI/LibraryIconRenderer.h"
 #include <Algo/PeakCounter.h>
+#include <Array/ScopedAlloc.h>
 #include <UI/Panels/ScalarSurfaceMaterial.h>
 #include <cmath>
 #include <numeric>
@@ -175,6 +176,24 @@ TEST_CASE("Every sidebar and library action has a parseable SVG icon",
     const auto stream = file.createOutputStream();
     REQUIRE(stream != nullptr);
     REQUIRE(juce::PNGImageFormat().writeImageToStream(sheet, *stream));
+}
+
+TEST_CASE("Point-sampled heat shares a narrow transient across adjacent columns without widening its trace",
+        "[cycle-v2][waveform][density]") {
+    ScopedAlloc<float> samples(waveformHeatColumns * 4 + 1);
+    samples.zero();
+    samples[10] = 1.f;
+    const auto heat = signalWaveformHeatDensity(samples);
+    const int rows = (int) heat.size() / waveformHeatColumns;
+    const auto trace = referenceWaveformDensity(samples, waveformHeatColumns, rows);
+    const int row = rows / 4;
+    REQUIRE(trace[rows + row] == 0.f);
+    REQUIRE(trace[2 * rows + row] == 2.f);
+    REQUIRE(trace[3 * rows + row] == 0.f);
+    REQUIRE(heat[rows + row] > 0.f);
+    REQUIRE(heat[rows + row] < heat[2 * rows + row]);
+    REQUIRE(heat[rows + row] == heat[3 * rows + row]);
+    REQUIRE(heat[4 * rows + row] == 0.f);
 }
 
 TEST_CASE("Soft alum preserves local peaks and keeps empty edge samples dark",

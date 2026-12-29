@@ -127,6 +127,25 @@ void AudioPreview::refresh(Tree project) {
     }
 }
 
+static void paintDensity(Image::BitmapData& pixels, AudioBuffer<float>& audio,
+        double firstSample, double step, float gain) {
+    const int height = pixels.height;
+    const int width = pixels.width;
+    Amaranth::PairedWaveformDensity sampler(height);
+    ScopedAlloc<float> grid(width * height);
+    grid.zero();
+    for (int ch = 0; ch < audio.getNumChannels(); ++ch) {
+        sampler.addTrace(Buffer<float>(audio, ch), firstSample, step, grid, gain);
+    }
+    for (int x = 0; x < width; ++x) {
+        auto counts = grid.section(x * height, height);
+        Amaranth::WaveformDensity::normalize(counts);
+        for (int y = 0; y < height; ++y) {
+            *pixels.getPixelPointer(x, y) = (uint8) roundToInt(255.f * counts[y]);
+        }
+    }
+}
+
 Image AudioPreview::raster(const Key& key, AudioAsset::Ptr asset, const Peaks* peaks) {
     const auto& [id, step, number, height, gain] = key;
     auto& audio = *asset->samples;
@@ -135,49 +154,31 @@ Image AudioPreview::raster(const Key& key, AudioAsset::Ptr asset, const Peaks* p
     const int width = jmin(tileWidth, (int) std::ceil(frames / step) - first);
     Image result(Image::SingleChannel, width, height, true, SoftwareImageType());
     Image::BitmapData pixels(result, Image::BitmapData::writeOnly);
-    Amaranth::WaveformDensity density(height);
-    AudioBuffer<float> scratch;
-    if (!peaks && gain != 1.f) {
-        scratch.setSize(1, jmin(frames, (int) std::ceil(step) + 2));
+    if (!peaks) {
+        paintDensity(pixels, audio, first * step, step, gain);
+        return result;
     }
+    Amaranth::WaveformDensity density(height);
     for (int x = 0; x < width; ++x) {
         const double start = jmin(frames - 1., (first + x) * step);
         const double end = jmin(frames - 1., (first + x + 1) * step);
         const int base = (int) start;
         const int count = (int) std::ceil(end) - base + 1;
-        if (peaks) {
-            Range<float> range;
-            if (step >= peakFrames) {
-                range = peaks->ranges[base / peakFrames];
-                for (int i = base / peakFrames + 1; i <= (int) end / peakFrames; ++i) {
-                    range = range.getUnionWith(peaks->ranges[i]);
-                }
-            } else {
-                range = audio.findMinMax(0, base, count);
-                if (audio.getNumChannels() == 2) {
-                    range = range.getUnionWith(audio.findMinMax(1, base, count));
-                }
+        Range<float> range;
+        if (step >= peakFrames) {
+            range = peaks->ranges[base / peakFrames];
+            for (int i = base / peakFrames + 1; i <= (int) end / peakFrames; ++i) {
+                range = range.getUnionWith(peaks->ranges[i]);
             }
-            const int bottom = density.sampleRow(gain * range.getStart());
-            for (int y = density.sampleRow(gain * range.getEnd()); y <= bottom; ++y) {
-                *pixels.getPixelPointer(x, y) = 168;
+        } else {
+            range = audio.findMinMax(0, base, count);
+            if (audio.getNumChannels() == 2) {
+                range = range.getUnionWith(audio.findMinMax(1, base, count));
             }
-            continue;
         }
-        density.clear();
-        for (int ch = 0; ch < audio.getNumChannels(); ++ch) {
-            // WaveformDensity borrows a read-only range through Buffer.
-            auto* data = const_cast<float*>(audio.getReadPointer(ch, base));
-            if (gain != 1.f) {
-                scratch.copyFrom(0, 0, data, count, gain);
-                data = scratch.getWritePointer(0);
-            }
-            density.addTrace({ data, count }, (float) (start - base), (float) (end - base));
-        }
-        auto counts = density.counts();
-        Amaranth::WaveformDensity::normalize(counts);
-        for (int y = 0; y < height; ++y) {
-            *pixels.getPixelPointer(x, y) = (uint8) roundToInt(255.f * counts[y]);
+        const int bottom = density.sampleRow(gain * range.getStart());
+        for (int y = density.sampleRow(gain * range.getEnd()); y <= bottom; ++y) {
+            *pixels.getPixelPointer(x, y) = 168;
         }
     }
     return result;

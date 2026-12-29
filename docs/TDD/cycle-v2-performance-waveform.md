@@ -190,3 +190,22 @@ Check that the foreground stays sharp while the shadow fades into
 the toolbar above and below the trace. Verify palette isolation, resize,
 two simultaneous voices without image rebuilds, and hosted rendering. All
 changes are presentation-only. No audio-thread work or DAW dependency.
+
+## Shared paired density sampling
+
+Cycle 2's fixed heat grids, Strata's detailed audio tiles and the shared
+live waveform history use the density study's four phases. Offset full bins
+by ±0.25 on each axis. Project counts into the two overlapping destinations
+per axis with weights 0.75 and 0.25, average all phases, then normalize and
+sample the heat at a point. Do not area-average the display rows. Keep the
+original trace coverage, palettes and normalization scopes. A time bin is a
+grid column in Cycle, a physical pixel in a clip and a centre hop in history.
+
+Keep the accumulator in Algo/WaveformDensity. Adjacent tiles must see the
+same phase bins at their common boundary. A live hop borrows the existing
+unwindowed analysis buffer for context without delaying transport. Restrict
+its colours to rows traversed by the current hop. Do not store additional
+history per hop. Silence, seeks, stereo gaps and the peak fallback stay intact.
+Cost remains linear in contributing samples and grid size with constant phase
+count. Calculate off the audio thread. Verify against the study, tile splits,
+silent hops, existing reference and history tests and hosted rendering.

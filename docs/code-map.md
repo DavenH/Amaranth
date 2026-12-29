@@ -152,7 +152,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/WorkspaceSidebar.h`, `cycle-v2/src/UI/GuideCurveShelf.h`, `cycle-v2/src/UI/PresetBrowserPage.h` — Retractable dock, curves and modal preset library for standalone and VST3. WorkspaceDock owns geometry.
 - `scripts/test_cycle_v2_console_sidebar.py`, `scripts/test_cycle_v2_curve_transport_polish.py`, `scripts/test_cycle_v2_pattern_loop.py` — Native sidebar, curve summaries, octave controls, pattern loops and Shift+A checks.
 - `cycle-v2/src/UI/LibraryThumbnailCache.h` — Async reference-asset thumbnails.
-- `lib/src/Algo/WaveformDensity.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Trace density shared with Strata, cached previews and async indexed waveform views.
+- `lib/src/Algo/WaveformDensity.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density shared with Strata, exact trace masks and cached previews.
 - `scripts/fixtures/cycle-v2-agent-spy-waveform-reuse.json` — Checks unchanged tray analysis and presentation invalidation.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
 - `cycle-v2/src/UI/MidiPatternEditorWindow.h`, `lib/src/Midi/PresetMidiEditorSelection.cpp` — Preset-owned pattern drafts, explicit copy saves and MIDI group resizing.

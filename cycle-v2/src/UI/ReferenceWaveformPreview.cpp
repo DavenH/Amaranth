@@ -23,6 +23,18 @@ float normalizeWaveform(Buffer<float> samples) {
     return peak;
 }
 
+std::vector<float> pairedHeatDensity(Buffer<float> samples, int width = waveformHeatColumns,
+        int height = kHeatRows, float y = 0.f, float span = 1.f) {
+    if (samples.empty() || width < 1 || height < 2 || span <= 0.f) {
+        return {};
+    }
+    std::vector<float> levels((size_t) width * height);
+    Amaranth::PairedWaveformDensity density(height, y, span);
+    const double step = juce::jmax(1., samples.size() - 1.) / width;
+    density.addTrace(samples, 0., step, { levels.data(), (int) levels.size() });
+    return levels;
+}
+
 void normalizeDensity(std::vector<float>& density) {
     Buffer<float> values(density.data(), (int) density.size());
     Amaranth::WaveformDensity::normalize(values);
@@ -194,7 +206,7 @@ juce::Image referenceWaveformHeatmap(Buffer<float> mono, int width, int height,
     if (mono.empty() || (mono.max() == 0.f && mono.min() == 0.f)) {
         return image;
     }
-    auto density = referenceWaveformDensity(mono, width, height, y, span);
+    auto density = pairedHeatDensity(mono, width, height, y, span);
     if (density.empty()) {
         return image;
     }
@@ -236,7 +248,7 @@ const juce::Image& WaveformPreviewSource::coloursFor(WaveformColourStyles::Style
     Buffer<float> samples(const_cast<float*>(mono.getReadPointer(0)), mono.getNumSamples());
     if (palette == WaveformPalette::LiveDensity) {
         // Match live waveforms by mapping each time slice's peak to the brightest stop.
-        auto levels = referenceWaveformDensity(samples, waveformHeatColumns, kHeatRows);
+        auto levels = pairedHeatDensity(samples);
         for (size_t start = 0; start < levels.size(); start += kHeatRows) {
             Amaranth::WaveformDensity::normalize({ levels.data() + start, kHeatRows });
         }
@@ -278,7 +290,7 @@ juce::Image signalWaveformCoverage(const WaveformPreviewSource& source, int widt
 }
 
 std::vector<float> signalWaveformHeatDensity(Buffer<float> mono) {
-    auto density = referenceWaveformDensity(mono, waveformHeatColumns, kHeatRows);
+    auto density = pairedHeatDensity(mono);
     if (!density.empty()) {
         normalizeDensity(density);
     }

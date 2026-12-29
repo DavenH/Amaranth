@@ -91,7 +91,9 @@ public:
     void write(juce::int64 end, StreamingStft& stream);
 
 private:
-    WaveformDensity density;
+    WaveformDensity coverage;
+    PairedWaveformDensity density;
+    ScopedAlloc<float> heat;
 };
 
 }

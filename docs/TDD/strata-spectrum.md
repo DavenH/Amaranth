@@ -43,6 +43,12 @@ columns when the lane comes back. Explicitly switching
 the lane off, removing the track, changing engine, project, tempo or sample rate
 clears the cache.
 
+For waveform colour, use the paired ±0.25 time and amplitude sampling in
+`Algo/WaveformDensity` shared with Cycle 2. Sample the current hop with
+context from the same unwindowed STFT buffer. Keep the hop's own coverage
+to exclude neighbouring peaks, silent lanes and stereo gaps. Combine raw
+counts before normalization. No additional audio capture or queue latency.
+
 For the waveform, store the crossing heat and one byte per sample for its
 vertical position. Identical channels share geometry, and silent hops omit
 it. At 4096 hops of 1024 samples this costs up to 8 MiB of geometry per

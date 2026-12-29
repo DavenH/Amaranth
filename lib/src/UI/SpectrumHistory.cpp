@@ -219,7 +219,9 @@ void SignalHistory::present(uint64 firstPass, uint64 pass, int64 sample) {
 
 WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int columns) :
         SignalHistory(stream, height, columns, Plot::Waveform)
-    ,   density(height) {
+    ,   coverage(height)
+    ,   density(height)
+    ,   heat(height) {
     if (height > 256) {
         throw std::invalid_argument("Waveform traces require at most 256 rows");
     }
@@ -227,26 +229,35 @@ WaveformHistory::WaveformHistory(const StreamingStft& stream, int height, int co
 
 void WaveformHistory::write(int64 end, StreamingStft& stream) {
     auto& column = append(end, stream.revision(), stream.pass());
-    density.clear();
+    coverage.clear();
+    heat.zero();
+    const auto start = (stream.windowSize() - stream.hopSize()) / 2;
     for (int ch = 0; ch < 2; ++ch) {
         auto samples = stream.centreHop(ch);
         if (samples.max() != 0.f || samples.min() != 0.f) {
-            density.addTrace(samples, 0.f, (float) samples.size() - 1.f);
+            coverage.addTrace(samples, 0.f, (float) samples.size() - 1.f);
+            density.addTrace(stream.windowSamples(ch), start, stream.hopSize(), heat);
             // Identical channels contribute twice to the heat but share one outline.
             if (ch == 1 && std::equal(samples.begin(), samples.end(), stream.centreHop(0).begin())) {
                 continue;
             }
             column.traces.reserve(column.traces.size() + samples.size());
             for (float sample : samples) {
-                column.traces.push_back((uint8) density.sampleRow(sample));
+                column.traces.push_back((uint8) coverage.sampleRow(sample));
             }
         }
     }
-    auto counts = density.counts();
-    WaveformDensity::normalize(counts);
-    counts.mul(511.f);
-    for (int y = 0; y < counts.size(); ++y) {
-        column.levels[y] = (uint16) jlimit(0, 511, roundToInt(counts[y]));
+    // Borrowed context supplies colour only. Never paint a neighbouring hop's peaks.
+    auto mask = coverage.counts();
+    for (int y = 0; y < heat.size(); ++y) {
+        if (mask[y] == 0.f) {
+            heat[y] = 0.f;
+        }
+    }
+    WaveformDensity::normalize(heat);
+    heat.mul(511.f);
+    for (int y = 0; y < heat.size(); ++y) {
+        column.levels[y] = (uint16) jlimit(0, 511, roundToInt(heat[y]));
     }
 }
 
