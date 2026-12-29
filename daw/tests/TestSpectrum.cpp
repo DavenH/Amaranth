@@ -237,9 +237,8 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     history.update(0., 256., 8);
     const auto dark = edge(0);
     REQUIRE(dark.isOpaque());
-    REQUIRE(dark.getPerceivedBrightness() > 0.25f);
-    REQUIRE(dark.getRed() > dark.getGreen() + 40);
-    REQUIRE(dark.getRed() > dark.getBlue() + 20);
+    REQUIRE(dark.getPerceivedBrightness() > Colour(0xff111822).getPerceivedBrightness() + 0.04f);
+    REQUIRE(dark.getBlue() > dark.getGreen());
     REQUIRE(dark.getPerceivedBrightness() < edge(1).getPerceivedBrightness());
     REQUIRE(history.image().getPixelAt(0, 9).isTransparent());
 
@@ -258,30 +257,34 @@ TEST_CASE("Master waveform edges stay visible when retained audio changes theme"
     REQUIRE(edge(0) == dark);
 }
 
-TEST_CASE("Fold keeps distinct gold tones near the waveform density peak", "[daw][spectrum]") {
+TEST_CASE("Fold maps sparse to dense waveform crossings from Soft Alum blue through copper to ivory", "[daw][spectrum]") {
     ScopedJuceInitialiser_GUI gui;
     auto input = std::make_unique<StftInput>();
     StreamingStft stream(1024, 256, StreamingStft::Start::PadLeft);
     WaveformHistory history(stream, 41);
     AudioBuffer<float> audio(1, 896);
-    // Repeat three terraces across the shifted windows. Measure inside each
+    // Repeat four terraces across the shifted windows. Measure inside each
     // plateau, away from the fractional boundary between adjacent colours.
     for (int i = 0; i < audio.getNumSamples(); i += 2) {
         const int phase = i % 256;
         audio.setSample(0, i, -0.125f);
-        audio.setSample(0, i + 1, phase < 148 ? 0.5f : phase < 204 ? 0.25f : 0.125f);
+        const float level = phase < 148 ? 0.5f : phase < 204 ? 0.25f : 0.125f;
+        audio.setSample(0, i + 1, phase < 4 ? 0.875f : level);
     }
     input->push(audio, 0);
     stream.drain(*input, [&](int64 end, Buffer<float>, bool) { history.write(end, stream); });
     history.update(256., 256., 1);
+    const auto sparse = history.image().getPixelAt(0, 6);
     const auto high = history.image().getPixelAt(0, 12);
     const auto higher = history.image().getPixelAt(0, 16);
     const auto peak = history.image().getPixelAt(0, 20);
+    REQUIRE(sparse.getBlue() > sparse.getRed() + 40);
+    REQUIRE(sparse.getBlue() > sparse.getGreen());
+    REQUIRE(high.getRed() > high.getGreen());
+    REQUIRE(high.getGreen() > high.getBlue());
     REQUIRE(higher.getPerceivedBrightness() > high.getPerceivedBrightness() + 0.08f);
     REQUIRE(peak.getPerceivedBrightness() > higher.getPerceivedBrightness() + 0.08f);
-    REQUIRE(peak.getPerceivedBrightness() > 0.82f);
-    REQUIRE(peak.getPerceivedBrightness() < 0.87f);
-    REQUIRE(peak.getRed() > peak.getBlue());
+    REQUIRE(peak == Colour(0xfff3f1e8));
 }
 
 TEST_CASE("Spectrum power runs from cool to warm on Fold and warm to cool on Mesa", "[daw][spectrum]") {

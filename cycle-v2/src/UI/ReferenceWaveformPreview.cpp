@@ -4,8 +4,8 @@
 #include <Algo/PeakCounter.h>
 #include <Audio/PitchedSample.h>
 #include <Array/ScopedAlloc.h>
+#include <UI/SpectrumHistory.h>
 #include <algorithm>
-#include <array>
 
 #include "UI/CanvasChromePalette.h"
 
@@ -40,23 +40,9 @@ void normalizeDensity(std::vector<float>& density) {
     Amaranth::WaveformDensity::normalize(values);
 }
 
-std::array<juce::PixelARGB, 512> softAlumColours() {
-    // The separate coverage mask owns alpha. Its edge can sample zero density.
-    juce::ColourGradient gradient(juce::Colour(0xff303030), 0.f, 0.f, juce::Colour(0xfff3f1e8), 1.f, 0.f, false);
-    gradient.addColour(0.251, juce::Colour(0xff152c66));
-    gradient.addColour(0.422, juce::Colour(0xff37265a));
-    gradient.addColour(0.638, juce::Colour(0xff852e53));
-    gradient.addColour(0.809, juce::Colour(0xffbd474d));
-    gradient.addColour(0.904, juce::Colour(0xffad713d));
-    gradient.addColour(0.971, juce::Colour(0xffd0ac7f));
-    std::array<juce::PixelARGB, 512> colours;
-    gradient.createLookupTable(colours.data(), (int) colours.size());
-    return colours;
-}
-
-std::array<juce::PixelARGB, 512> signalHeatColours(WaveformColourStyles::Style style) {
+Amaranth::DensityColours signalHeatColours(WaveformColourStyles::Style style) {
     const auto gradient = WaveformColourStyles::gradient(style);
-    std::array<juce::PixelARGB, 512> result;
+    Amaranth::DensityColours result;
     for (int index = 0; index < (int) result.size(); ++index) {
         result[(size_t) index] = gradient.getPixelAt(index, 0).withAlpha(1.f).getPixelARGB();
     }
@@ -64,7 +50,7 @@ std::array<juce::PixelARGB, 512> signalHeatColours(WaveformColourStyles::Style s
 }
 
 juce::Image colourDensity(const std::vector<float>& density,
-        const std::array<juce::PixelARGB, 512>& colours) {
+        const Amaranth::DensityColours& colours) {
     constexpr int columns = waveformHeatColumns;
     constexpr int rows = kHeatRows;
     if (density.size() != (size_t) columns * rows) {
@@ -252,8 +238,7 @@ const juce::Image& WaveformPreviewSource::coloursFor(WaveformColourStyles::Style
         for (size_t start = 0; start < levels.size(); start += kHeatRows) {
             Amaranth::WaveformDensity::normalize({ levels.data() + start, kHeatRows });
         }
-        static const auto colours = softAlumColours();
-        heatField = colourDensity(levels, colours);
+        heatField = colourDensity(levels, Amaranth::softAlumColours());
         ++heatBuilds;
     } else {
         if (density.empty()) {

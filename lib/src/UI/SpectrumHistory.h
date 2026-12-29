@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <list>
 #include <map>
 
@@ -7,6 +8,13 @@
 #include "Algo/WaveformDensity.h"
 
 namespace Amaranth {
+
+// Cycle's coverage mask may sample the opaque zero stop. Histories reserve
+// index zero for empty pixels when preparing their own display tables.
+using DensityColours = std::array<juce::PixelARGB, 512>;
+const DensityColours& softAlumColours();
+
+enum class WaveformRamp { SoftAlum, BurntAlum };
 
 class SignalHistory {
 public:
@@ -22,7 +30,8 @@ public:
 
 protected:
     enum class Plot { Spectrum, Waveform };
-    SignalHistory(const StreamingStft& stream, int rows, int columns, Plot plot);
+    SignalHistory(const StreamingStft& stream, int rows, int columns, Plot plot,
+            WaveformRamp ramp = WaveformRamp::SoftAlum);
     struct Column {
         juce::int64 start;
         juce::int64 end;
@@ -47,6 +56,7 @@ private:
     void render(juce::Rectangle<int> area);
 
     const Plot plot;
+    const WaveformRamp waveformRamp;
     bool lightBackground = false;
     const int rows;
     const int capacity;
@@ -87,7 +97,8 @@ private:
 
 class WaveformHistory : public SignalHistory {
 public:
-    explicit WaveformHistory(const StreamingStft& stream, int rows = 47, int columns = 4096);
+    explicit WaveformHistory(const StreamingStft& stream, int rows = 47, int columns = 4096,
+            WaveformRamp ramp = WaveformRamp::SoftAlum);
     void write(juce::int64 end, StreamingStft& stream);
 
 private:

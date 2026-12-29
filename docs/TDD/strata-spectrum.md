@@ -31,8 +31,8 @@ Strata requests a 4096-sample Hann window with 1024-sample hops and left padding
 Centre the first hop on the first half-hop of real audio. At 48 kHz the trailing
 edge of a completed column is 32 ms behind playback, plus hop and UI scheduling.
 Use 72 logarithmic bands from 31 Hz to the lesser of 20 kHz and Nyquist. Map the
-top 84 dB to 512 entries. Fold uses the full Burnt Alum gradient with the original
-low-power fade. Quiet blues give way to darker reds before the gold peaks.
+top 84 dB to 512 entries. Fold spectra use the full Burnt Alum gradient with the
+original low-power fade. Quiet blues give way to darker reds before the gold peaks.
 Mesa uses Iron Oxide, moving from translucent ochre through rust to ink blue.
 Each lane retains up to 4096 columns of 16-bit indices (576 KiB of band data plus
 index and container overhead) and a 129-slot queue (about 260 KiB). Each enabled
@@ -48,6 +48,11 @@ For waveform colour, use the paired ±0.25 time and amplitude sampling in
 context from the same unwindowed STFT buffer. Keep the hop's own coverage
 to exclude neighbouring peaks, silent lanes and stereo gaps. Combine raw
 counts before normalization. No additional audio capture or queue latency.
+
+Fold's live master and track waveforms share the eight-stop Soft Alum gradient
+with Cycle 2's keyboard. History uses transparency at index zero for empty
+pixels. Mesa keeps its amber-to-plum waveform gradient and offline previews
+keep Burnt Alum.
 
 For the waveform, store the crossing heat and one byte per sample for its
 vertical position. Identical channels share geometry, and silent hops omit

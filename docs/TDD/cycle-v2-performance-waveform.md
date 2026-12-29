@@ -174,7 +174,8 @@ and normalizes each time slice with WaveformDensity. The coverage mask owns
 transparency. At the outer edge a covered pixel can sample zero density from
 the higher-resolution grid. Keep that stop dark (#303030) to avoid bright tips.
 Standard references and Spies keep their global normalization and user-selected
-palette. The keyboard has no dependency on the live history palette.
+palette. Strata’s live Fold waveforms share the keyboard’s Soft Alum lookup
+table and clear the zero entry in their own copy.
 
 ReferenceWaveformView's render job derives a black shadow from the published
 coverage shape. Expand the mask by one logical pixel, apply a Gaussian
