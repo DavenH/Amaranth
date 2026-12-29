@@ -95,6 +95,7 @@
                 "gain": 0.5,
                 "range": 0.5,
                 "signalType": "time",
+                "magnitudeMode": "spectrum",
                 "phaseMode": "absolute",
                 "polarity": "bipolar",
                 "yellow": 0.5,
@@ -185,6 +186,7 @@
                 "gain": 0.5,
                 "range": 0.7,
                 "signalType": "spectralMagnitude",
+                "magnitudeMode": "filter",
                 "phaseMode": "absolute",
                 "polarity": "bipolar",
                 "yellow": 0.5,
@@ -272,6 +274,7 @@
                 "gain": 0.5,
                 "range": 0.35,
                 "signalType": "spectralPhase",
+                "magnitudeMode": "spectrum",
                 "phaseMode": "absolute",
                 "polarity": "unipolar",
                 "yellow": 0.5,
@@ -734,7 +737,7 @@
             "kind": "gain",
             "definitionVersion": 1,
             "position": { "x": 1231.59998, "y": 1571.0 },
-            "parameters": { "gain": 0.369608 }
+            "parameters": { "gain": 0.344608 }
         },
         {
             "id": "globalInput",
