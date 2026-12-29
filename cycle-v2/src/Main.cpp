@@ -523,7 +523,12 @@ public:
                             }
                         }
                     },
-                    &favorites);
+                    &favorites, properties.get());
+            page->onPackChanges = [safeThis = SafePointer<MainWindow>(this)](const auto& changes) {
+                if (safeThis != nullptr && safeThis->workspace != nullptr) {
+                    safeThis->workspace->getCanvas().applyPackChanges(changes);
+                }
+            };
             page->setSize(1180, 760);
             DialogWindow::LaunchOptions options;
             options.dialogTitle = "Preset Browser";

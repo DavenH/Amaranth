@@ -239,6 +239,10 @@ void InlinePresetBrowser::refreshIndex() {
     index->start();
 }
 
+void InlinePresetBrowser::applyPackChanges(const std::vector<PresetPackChange>& changes) {
+    index->applyPackChanges(changes);
+}
+
 void InlinePresetBrowser::refreshRecord(const juce::File& file) {
     index->refreshRecord(file);
 }

@@ -387,6 +387,17 @@ void NodeCanvas::refreshPresetSidebarRecord(const juce::File& file) {
     }
 }
 
+void NodeCanvas::applyPackChanges(const std::vector<PresetPackChange>& changes) {
+    if (presetSidebar != nullptr) {
+        presetSidebar->applyPackChanges(changes);
+    }
+    for (const auto& change : changes) {
+        if (change.file == document.file()) {
+            commands.syncSavedPresetPack(change.after);
+        }
+    }
+}
+
 void NodeCanvas::setCurrentPresetTags(juce::StringArray tags) {
     commands.setPresetTags(std::move(tags));
 }

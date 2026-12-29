@@ -396,27 +396,27 @@ TEST_CASE("Expanded browser combines pack and tag clicks and edits only the high
         click(3); // Synth includes Analog
         REQUIRE(grid->visibleCount() == 2);
         click(3, 26); // Collapse Synth
-        click(6); // Lead
+        click(7); // Lead
         REQUIRE(grid->visibleCount() == 1);
         REQUIRE(grid->selectedRecord()->name == "B");
-        click(6);
+        click(7);
         click(3, 26);
-        click(6); // Bass
+        click(7); // Bass
         REQUIRE(grid->visibleCount() == 1);
         REQUIRE(grid->selectedRecord()->file == bass);
         REQUIRE(changed == File());
 
-        click(7, sidebar->getWidth() - 20);
+        click(8, sidebar->getWidth() - 20);
         REQUIRE(changed == bass);
         REQUIRE(saved == StringArray { "Bass", "Lead" });
         REQUIRE(grid->selectedRecord()->presentation.tags == saved);
-        click(7); // Both tags required
+        click(8); // Both tags required
         REQUIRE(grid->visibleCount() == 1);
-        click(7, sidebar->getWidth() - 20);
+        click(8, sidebar->getWidth() - 20);
         REQUIRE(saved == StringArray { "Bass" });
         REQUIRE(grid->visibleCount() == 0);
         REQUIRE(grid->selectedRecord() == nullptr);
-        click(6);
+        click(7);
         REQUIRE(grid->visibleCount() == 1);
         click(1); // All packs, still filtered to Lead
         REQUIRE(grid->visibleCount() == 2);

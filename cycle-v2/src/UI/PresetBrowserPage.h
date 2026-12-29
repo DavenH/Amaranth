@@ -9,6 +9,7 @@
 #include "App/LibraryFavorites.h"
 #include "UI/PresetBrowserComponents.h"
 #include "UI/PresetBrowserSidebar.h"
+#include "UI/PresetPackMenu.h"
 #include "UI/PresetBrowserLookAndFeel.h"
 #include "UI/PresetThumbnailCache.h"
 #include "UI/LibrarySearchField.h"
@@ -16,6 +17,7 @@
 namespace CycleV2 {
 
 class PresetBrowserPage final : public juce::Component,
+                                public juce::DragAndDropContainer,
                                 private juce::TextEditor::Listener,
                                 private juce::KeyListener {
 public:
@@ -29,7 +31,9 @@ public:
             std::function<void()> playbackToggleCallback,
             std::function<void(const juce::File&, const juce::StringArray&)>
                     tagsChangedCallback,
-            LibraryFavorites* favorites = nullptr);
+            LibraryFavorites* favorites = nullptr,
+            juce::PropertySet* settings = nullptr);
+    std::function<void(const std::vector<PresetPackChange>&)> onPackChanges;
     ~PresetBrowserPage() override;
 
     void paint(juce::Graphics& graphics) override;
@@ -44,6 +48,9 @@ private:
     void receiveResults(
             const std::vector<PresetLibraryRecord>& records,
             const std::vector<int>& visibleIndices);
+    void configurePacks();
+    void finishPackEdit(const juce::Result& result);
+    void packSaved(const PresetPacks::Edit& edit);
     void resizeGrid();
     void updateSelection();
     void openSelected();
@@ -72,6 +79,9 @@ private:
     std::unique_ptr<PresetLibraryIndex> index;
     std::vector<PresetLibraryRecord> library;
     std::vector<int> searchResults;
+    PresetPacks packs;
+    PresetPackMenu packMenu;
+    juce::TextButton undoPack { "Undo" };
 };
 
 }

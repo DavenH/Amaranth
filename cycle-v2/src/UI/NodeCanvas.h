@@ -113,6 +113,7 @@ public:
     void refreshPresetSidebarFavorites();
     void refreshPresetSidebarIndex();
     void refreshPresetSidebarRecord(const juce::File& file);
+    void applyPackChanges(const std::vector<PresetPackChange>& changes);
     void setCurrentPresetTags(juce::StringArray tags);
     void configurePatternSidebar(
             InlinePresetBrowser::PatternSelectCallback select,

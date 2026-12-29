@@ -1,6 +1,7 @@
 #include "UI/PresetLibraryIndex.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace CycleV2 {
@@ -14,9 +15,27 @@ PresetLibraryRecord skeletonRecord(
     record.file = file;
     record.name = file.getFileNameWithoutExtension();
     record.modificationTime = file.getLastModificationTime().toMilliseconds();
+    record.fallbackPack = fallbackPack;
     record.presentation.pack = fallbackPack;
     record.searchText = (record.name + " " + fallbackPack).toLowerCase();
     return record;
+}
+
+void updateSearchText(PresetLibraryRecord& record) {
+    auto path = juce::StringArray::fromTokens(record.storedPack, "/\\", "");
+    path.removeEmptyStrings();
+    record.presentation.pack = path.joinIntoString("/");
+    if (record.presentation.pack.isEmpty()) {
+        record.presentation.pack = record.fallbackPack;
+    }
+
+    juce::StringArray searchTerms {
+            record.name,
+            record.presentation.author,
+            record.presentation.pack
+    };
+    searchTerms.addArray(record.presentation.tags);
+    record.searchText = searchTerms.joinIntoString(" ").toLowerCase();
 }
 
 PresetLibraryRecord readRecord(const PresetLibraryRecord& skeleton) {
@@ -32,20 +51,8 @@ PresetLibraryRecord readRecord(const PresetLibraryRecord& skeleton) {
             }
         }
     }
-    auto path = juce::StringArray::fromTokens(record.presentation.pack, "/\\", "");
-    path.removeEmptyStrings();
-    record.presentation.pack = path.joinIntoString("/");
-    if (record.presentation.pack.isEmpty()) {
-        record.presentation.pack = skeleton.presentation.pack;
-    }
-
-    juce::StringArray searchTerms {
-            record.name,
-            record.presentation.author,
-            record.presentation.pack
-    };
-    searchTerms.addArray(record.presentation.tags);
-    record.searchText = searchTerms.joinIntoString(" ").toLowerCase();
+    record.storedPack = record.presentation.pack;
+    updateSearchText(record);
     record.metadataReady = true;
     return record;
 }
@@ -263,6 +270,21 @@ void PresetLibraryIndex::setQuery(const juce::String& query) {
     startTimer(70);
 }
 
+void PresetLibraryIndex::applyPackChanges(const std::vector<PresetPackChange>& changes) {
+    std::map<juce::String, juce::String> packs;
+    for (const auto& change : changes) {
+        packs.emplace(change.file.getFullPathName(), change.after);
+    }
+    for (auto& record : records) {
+        const auto found = packs.find(record.file.getFullPathName());
+        if (found != packs.end()) {
+            record.storedPack = found->second;
+            updateSearchText(record);
+        }
+    }
+    publishUpdatedRecords();
+}
+
 void PresetLibraryIndex::refreshRecord(const juce::File& file) {
     const auto found = std::find_if(records.begin(), records.end(),
             [&](const PresetLibraryRecord& record) {
@@ -272,6 +294,11 @@ void PresetLibraryIndex::refreshRecord(const juce::File& file) {
         return;
     }
     *found = readRecord(*found);
+    publishUpdatedRecords();
+}
+
+void PresetLibraryIndex::publishUpdatedRecords() {
+    stopTimer();
     published = ++requested;
     if (callback) {
         callback(records, matchingIndices(searchTextsFor(records), pendingQuery));

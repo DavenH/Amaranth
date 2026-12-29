@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Graph/PresetPresentation.h"
+#include "Graph/PresetMetadataStore.h"
 
 namespace CycleV2 {
 
@@ -18,6 +19,8 @@ struct PresetLibraryRecord {
     juce::String searchText;
     juce::int64 modificationTime {};
     bool metadataReady {};
+    juce::String fallbackPack;
+    juce::String storedPack;
 };
 
 class PresetLibraryIndex final : private juce::Timer {
@@ -33,6 +36,7 @@ public:
 
     void start();
     void setQuery(const juce::String& query);
+    void applyPackChanges(const std::vector<PresetPackChange>& changes);
     void refreshRecord(const juce::File& file);
     uint64_t publishedGeneration() const { return published; }
 
@@ -44,6 +48,7 @@ private:
     void publishScan(uint64_t generation, std::vector<PresetLibraryRecord> records);
     void publishFilter(uint64_t generation, std::vector<int> indices);
     void scheduleFilter();
+    void publishUpdatedRecords();
 
     std::vector<juce::File> directories;
     std::vector<PresetLibraryRecord> records;

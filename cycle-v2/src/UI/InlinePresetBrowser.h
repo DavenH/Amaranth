@@ -78,6 +78,7 @@ public:
     WorkspaceSidebarTab activeTab() const { return tab; }
     int visiblePresetCount() const;
     void refreshIndex();
+    void applyPackChanges(const std::vector<PresetPackChange>& changes);
     void refreshRecord(const juce::File& file);
     void refreshFavorites();
     void setPlaybackToggleCallback(ActionCallback callback);

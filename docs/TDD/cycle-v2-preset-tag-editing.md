@@ -115,3 +115,45 @@ The standalone popup was opened and captured with 219 presets. Focused
 browser and metadata tests cover the 30-card viewport, nested directories,
 explicit pack metadata, intersections, tag writes and asynchronous colour
 decoding. The architecture audit flagged no touched files.
+
+## Pack management
+
+Keep one logical pack per preset. Use the existing presetPresentation.pack
+property and directory fallback. Never move files or change favorites keys.
+A local catalog in Cycle settings retains created paths even when empty.
+Factory and User are permanent roots. Create, assign, relocate a subtree,
+rename and remove empty leaves through one pack service with one-step Undo.
+Reject collisions, cycles and invalid names. Stage batch JSON edits off the
+message thread before replacing originals. Retain unrelated JSON on both
+edit and undo. Publish changed pack values to both indexes and the loaded
+document without graph edits, audio work or a second undo stack in the UI.
+
+The grid sends the selected file and drag intent. The sidebar exposes pack
+targets and filter state. The picker and editor own anchored UI only. Pointer
+movement changes hover feedback without touching files. Commit scales with
+affected file bytes and one catalog filter pass per index. Keep NodeCanvas
+(3762 lines, header 499) limited to forwarding to the inline index and loaded
+document command. GraphCommandDispatcher (862 lines) owns document metadata.
+Delete the assumption that all pack paths require a populated preset.
+Test persistence, undo, empty paths, nested changes, conflicts, load/save,
+menu and drop routing. Verify the popup at native display resolution.
+
+### Implementation review
+
+PresetPacks (238 lines) keeps validation, path changes, catalog storage and
+the one-step inverse together. PresetMetadataStore stages the files, checks
+for conflicts and attempts to restore earlier replacements if one fails.
+PresetPackMenu (310 lines) owns the anchored picker and its forms. They
+share focus, target, placement and dismissal, with all edits delegated to
+PresetPacks. The page updates results, selection and status after completion.
+
+NodeCanvas grew by 11 lines to 3773, its header by one to 500. It connects
+the existing inline index and current document to the same saved change
+list. GraphCommandDispatcher grew by five lines to 867. It synchronizes the
+saved presentation field without invalidating the graph or clearing other
+unsaved work. Pack policy, file operations and UI state stay outside both.
+
+The standalone popup was checked at the display's native 2x scale. Browser
+tests exercise the folder affordance, creation, drag target and undo with
+temporary files. Service tests cover nested relocation, invalid moves,
+preservation of tags and unknown fields, conflicting saves and UTF-8 names.

@@ -14,14 +14,17 @@ PresetBrowserPage::PresetBrowserPage(
         std::function<void()> closeCallback,
         std::function<void()> playbackToggleCallback,
         std::function<void(const File&, const StringArray&)> tagsChangedCallback,
-        LibraryFavorites* favoriteStore) :
+        LibraryFavorites* favoriteStore,
+        PropertySet* settings) :
         onOpen   (std::move(openCallback))
     ,   onBrowse (std::move(browseCallback))
     ,   onClose  (std::move(closeCallback))
     ,   onTogglePlayback (std::move(playbackToggleCallback))
     ,   onTagsChanged (std::move(tagsChangedCallback))
     ,   favorites (favoriteStore)
-    ,   grid     (thumbnails, favorites) {
+    ,   grid     (thumbnails, favorites)
+    ,   packs    (library, settings)
+    ,   packMenu (packs) {
     setLookAndFeel(&browserLookAndFeel);
     setComponentID("presetBrowser");
     setWantsKeyboardFocus(true);
@@ -88,6 +91,7 @@ PresetBrowserPage::PresetBrowserPage(
     favoritesOnly.setColour(TextButton::buttonOnColourId,
             CanvasChromePalette::focus.withAlpha(0.24f));
 
+    configurePacks();
     thumbnails.setReadyCallback([safeThis = SafePointer<PresetBrowserPage>(this)] {
         if (safeThis != nullptr) {
             safeThis->grid.repaint();
@@ -126,7 +130,9 @@ void PresetBrowserPage::resized() {
     auto header = bounds.removeFromTop(56).reduced(14, 10);
     title.setBounds(header.removeFromLeft(190));
     browse.setBounds(header.removeFromRight(84));
+    undoPack.setBounds(header.removeFromRight(undoPack.isVisible() ? 60 : 0).reduced(2, 3));
     status.setBounds(header.removeFromRight(212).reduced(6, 0));
+    packMenu.setBounds(getLocalBounds());
     search.setBounds(header);
 
     auto filters = bounds.removeFromLeft(194);
@@ -140,6 +146,61 @@ void PresetBrowserPage::resized() {
 void PresetBrowserPage::resizeGrid() {
     const int gridWidth = jmax(244, viewport.getWidth() - viewport.getScrollBarThickness());
     grid.setSize(gridWidth, jmax(viewport.getHeight(), grid.contentHeightForWidth(gridWidth)));
+}
+
+void PresetBrowserPage::configurePacks() {
+    addChildComponent(packMenu);
+    undoPack.setComponentID("presetBrowser.undoPack");
+    undoPack.setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
+    undoPack.setColour(TextButton::buttonOnColourId, CanvasChromePalette::border);
+    undoPack.setColour(TextButton::textColourOffId, CanvasChromePalette::focus);
+    undoPack.onClick = [this] { finishPackEdit(packs.undo()); };
+    addChildComponent(undoPack);
+
+    grid.onChoosePack = [this](Rectangle<int> target) {
+        if (const auto* record = grid.selectedRecord()) {
+            packMenu.choose(*record, getLocalArea(&grid, target));
+        }
+    };
+    sidebar.onManage = [this](const String& path, Rectangle<int> target) {
+        packMenu.manage(path, sidebar.currentPack(), getLocalArea(&sidebar, target));
+    };
+    sidebar.onDrop = [this](const File& file, const String& path) {
+        finishPackEdit(packs.assign(file, path));
+    };
+    packMenu.onSubmit = [this](const Result& result) { finishPackEdit(result); };
+    packs.onSaved = [this](const PresetPacks::Edit& edit) { packSaved(edit); };
+    packs.onError = [this](const String& error) { finishPackEdit(Result::fail(error)); };
+}
+
+void PresetBrowserPage::finishPackEdit(const Result& result) {
+    packMenu.dismiss();
+    setEnabled(!packs.busy());
+    if (result.failed()) {
+        applyFilters();
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                "Unable to update packs", result.getErrorMessage(), "OK", this);
+    } else if (packs.busy()) {
+        status.setText("UPDATING PACKS...", dontSendNotification);
+    }
+}
+
+void PresetBrowserPage::packSaved(const PresetPacks::Edit& edit) {
+    setEnabled(true);
+    sidebar.remapPack(edit.from, edit.to);
+    if (edit.changes.empty()) {
+        sidebar.setRecords(library, packs.paths());
+        applyFilters();
+    } else {
+        index->applyPackChanges(edit.changes);
+        if (onPackChanges) {
+            onPackChanges(edit.changes);
+        }
+    }
+    undoPack.setVisible(packs.canUndo());
+    undoPack.setTooltip(edit.message);
+    resized();
+    status.setText(edit.message, dontSendNotification);
 }
 
 void PresetBrowserPage::visibilityChanged() {
@@ -158,6 +219,16 @@ bool PresetBrowserPage::keyPressed(const KeyPress& key) {
 }
 
 bool PresetBrowserPage::keyPressed(const KeyPress& key, Component* source) {
+    if (packMenu.isVisible()) {
+        return packMenu.keyPressed(key);
+    }
+    if (packs.busy()) {
+        return true;
+    }
+    if (source != &search && key == KeyPress('z', ModifierKeys::commandModifier, 0) && packs.canUndo()) {
+        finishPackEdit(packs.undo());
+        return true;
+    }
     if (source == &search && search.handlePlaybackSpace(key)) {
         return true;
     }
@@ -213,7 +284,7 @@ void PresetBrowserPage::receiveResults(
         const std::vector<int>& visibleIndices) {
     library = records;
     searchResults = visibleIndices;
-    sidebar.setRecords(library);
+    sidebar.setRecords(library, packs.paths());
     applyFilters();
 }
 
@@ -234,7 +305,7 @@ void PresetBrowserPage::applyFilters() {
             dontSendNotification);
     status.setColour(Label::textColourId, CanvasChromePalette::mutedText);
     if (!library.empty() && !library.front().metadataReady) {
-        status.setText(String(library.size()) + " PRESETS  ·  LOADING DETAILS",
+        status.setText(String(library.size()) + " PRESETS  -  LOADING DETAILS",
                 dontSendNotification);
     }
 }

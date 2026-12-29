@@ -40,6 +40,7 @@ public:
     bool setBipolarSpectralSurfaceStyle(const juce::String& styleId);
     bool setPresetSequence(PresetMidiSequence sequence);
     bool setPresetPatternId(const juce::String& id);
+    void syncSavedPresetPack(const juce::String& pack);
     bool setPresetTags(juce::StringArray tags);
     bool setPresetTitle(const juce::String& title);
     GraphEditResult setNodeRationale(const juce::String& nodeId, const juce::String& text);

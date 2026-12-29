@@ -8,12 +8,22 @@
 
 namespace CycleV2 {
 
-class PresetBrowserSidebar final : public juce::Component {
+class PresetBrowserSidebar final :
+        public juce::Component,
+        public juce::DragAndDropTarget {
 public:
-    void setRecords(const std::vector<PresetLibraryRecord>& records);
+    void setRecords(const std::vector<PresetLibraryRecord>& records, const juce::StringArray& paths);
+    const juce::String& currentPack() const { return selectedPack; }
+    void remapPack(const juce::String& from, const juce::String& to);
+    bool isInterestedInDragSource(const SourceDetails& source) override;
+    void itemDragMove(const SourceDetails& source) override;
+    void itemDragExit(const SourceDetails&) override;
+    void itemDropped(const SourceDetails& source) override;
     void setSelection(const PresetLibraryRecord* record);
     bool matches(const PresetLibraryRecord& record) const;
 
+    std::function<void(const juce::String&, juce::Rectangle<int>)> onManage;
+    std::function<void(const juce::File&, const juce::String&)> onDrop;
     std::function<void()> onFilter;
     std::function<void(const juce::String&)> onEdit;
 
@@ -42,7 +52,7 @@ private:
         bool branch {};
     };
 
-    bool matchesPack(const juce::String& pack) const;
+    juce::String packAt(juce::Point<int> point) const;
     void rebuildRows();
     void paintTag(juce::Graphics& graphics, const Row& row, juce::Rectangle<float> marker,
             juce::Rectangle<float> edit, bool hovered, juce::Colour accent) const;
@@ -51,6 +61,7 @@ private:
 
     Pack root;
     juce::String selectedPack;
+    juce::String dropTarget;
     juce::StringArray collapsed;
     juce::StringArray filters;
     juce::StringArray assigned;

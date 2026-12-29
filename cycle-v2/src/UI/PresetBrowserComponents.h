@@ -13,6 +13,8 @@ namespace CycleV2 {
 
 namespace PresetBrowserPainting {
 
+void drawFolder(juce::Graphics& graphics, juce::Rectangle<float> area);
+
 void drawPreview(
         juce::Graphics& graphics,
         const PresetLibraryRecord& record,
@@ -35,6 +37,8 @@ public:
         ,   favorites(favoriteStore) {
     }
 
+    std::function<void(juce::Rectangle<int>)> onChoosePack;
+
     void setResults(
             const std::vector<PresetLibraryRecord>& records,
             const std::vector<int>& visibleIndices);
@@ -50,6 +54,7 @@ public:
     juce::String getTooltip() override;
     void paint(juce::Graphics& graphics) override;
     void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
     void mouseDoubleClick(const juce::MouseEvent& event) override;
     void mouseMove(const juce::MouseEvent& event) override;
     void mouseExit(const juce::MouseEvent& event) override;
@@ -59,6 +64,7 @@ private:
     int indexAt(juce::Point<int> position) const;
     juce::Rectangle<int> cardBounds(int visibleIndex) const;
     juce::Rectangle<float> favoriteBounds(int visibleIndex) const;
+    juce::Rectangle<int> packBounds(int visibleIndex) const;
     void select(int visibleIndex);
 
     PresetThumbnailCache& thumbnails;
@@ -70,6 +76,7 @@ private:
     std::function<void(const juce::File&)> onFavorite;
     int selected {};
     int hovered { -1 };
+    juce::File dragFile;
 };
 
 }

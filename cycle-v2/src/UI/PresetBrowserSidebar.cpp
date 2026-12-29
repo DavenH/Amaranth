@@ -4,6 +4,8 @@
 
 #include "UI/CanvasChromePalette.h"
 #include "UI/SidebarTagCloud.h"
+#include "UI/PresetBrowserComponents.h"
+#include "UI/PresetPacks.h"
 
 namespace CycleV2 {
 
@@ -51,27 +53,31 @@ void toggle(StringArray& values, const String& value) {
 
 }
 
-void PresetBrowserSidebar::setRecords(const std::vector<PresetLibraryRecord>& records) {
+void PresetBrowserSidebar::setRecords(
+        const std::vector<PresetLibraryRecord>& records, const StringArray& paths) {
     root = {};
     // Keep the last occurrence available for re-assignment during this session.
     for (auto& entry : counts) {
         entry.second = 0;
     }
-    for (const auto& record : records) {
+    auto addPath = [this](const String& path, int count) {
         Pack* pack = &root;
-        ++pack->count;
-        for (const auto& part : StringArray::fromTokens(record.presentation.pack, "/", "")) {
-            if (part.isNotEmpty()) {
-                pack = &pack->children[part];
-                ++pack->count;
-            }
+        pack->count += count;
+        for (const auto& part : StringArray::fromTokens(path, "/", "")) {
+            pack = &pack->children[part];
+            pack->count += count;
         }
+    };
+    for (const auto& path : paths) {
+        addPath(path, 0);
+    }
+    for (const auto& record : records) {
+        addPath(record.presentation.pack, 1);
         for (const auto& tag : record.presentation.tags) {
             ++counts[tag];
         }
     }
-    if (selectedPack.isNotEmpty() && std::none_of(records.begin(), records.end(),
-            [this](const auto& record) { return matchesPack(record.presentation.pack); })) {
+    if (!paths.contains(selectedPack)) {
         selectedPack.clear();
     }
     rebuildRows();
@@ -83,12 +89,20 @@ void PresetBrowserSidebar::setSelection(const PresetLibraryRecord* record) {
     repaint();
 }
 
-bool PresetBrowserSidebar::matchesPack(const String& pack) const {
-    return selectedPack.isEmpty() || pack == selectedPack || pack.startsWith(selectedPack + "/");
+void PresetBrowserSidebar::remapPack(const String& from, const String& to) {
+    if (from.isNotEmpty() && PresetPacks::contains(from, selectedPack)) {
+        selectedPack = to + selectedPack.substring(from.length());
+    }
+    for (int i = collapsed.size(); --i >= 0;) {
+        if (PresetPacks::contains(collapsed[i], to)
+                || (from.isNotEmpty() && PresetPacks::contains(from, collapsed[i]))) {
+            collapsed.remove(i);
+        }
+    }
 }
 
 bool PresetBrowserSidebar::matches(const PresetLibraryRecord& record) const {
-    return matchesPack(record.presentation.pack)
+    return PresetPacks::contains(selectedPack, record.presentation.pack)
             && SidebarTagCloud::matchesAll(filters, record.presentation.tags);
 }
 
@@ -141,17 +155,28 @@ void PresetBrowserSidebar::paintRow(Graphics& graphics, const Row& row,
         Rectangle<int> bounds, bool hovered) {
     using namespace CanvasChromePalette;
     if (row.kind == Kind::Heading) {
+        if (row.name == "PACKS") {
+            const auto centre = bounds.removeFromRight(editWidth).toFloat().getCentre();
+            graphics.setColour(hovered ? focus : mutedText);
+            graphics.fillRect(centre.x - 5.f, centre.y - 0.6f, 10.f, 1.2f);
+            graphics.fillRect(centre.x - 0.6f, centre.y - 5.f, 1.2f, 10.f);
+        }
         graphics.setColour(mutedText);
-        graphics.setFont(FontOptions(11.f, Font::bold));
+        graphics.setFont(FontOptions().withPointHeight(10.f).withStyle("Bold"));
         graphics.drawText(row.name, bounds.reduced(6, 0), Justification::centredLeft);
         return;
     }
     const bool tag = row.kind == Kind::Tag;
     const bool active = tag ? filters.contains(row.name) : row.kind == Kind::Pack && selectedPack == row.name;
     const Colour accent = tag ? groups[groupFor(row.name)].colour : focus;
-    if (active || hovered) {
+    const bool dropping = row.kind == Kind::Pack && dropTarget.isNotEmpty() && dropTarget == row.name;
+    if (active || hovered || dropping) {
         graphics.setColour(active ? accent.withAlpha(0.19f) : hoveredControlSurface);
         graphics.fillRoundedRectangle(bounds.toFloat().reduced(0.f, 1.f), 4.f);
+    }
+    if (dropping) {
+        graphics.setColour(focus);
+        graphics.drawRoundedRectangle(bounds.toFloat().reduced(1.f), 4.f, 1.5f);
     }
     bounds.removeFromLeft(row.indent);
     auto marker = bounds.removeFromLeft(20).toFloat();
@@ -169,13 +194,25 @@ void PresetBrowserSidebar::paintRow(Graphics& graphics, const Row& row,
         graphics.fillPath(arrow);
     }
 
-    if (row.kind != Kind::More) {
+    const bool pack = row.kind == Kind::Pack && row.name.isNotEmpty();
+    if (pack) {
+        graphics.setColour(active ? focus : mutedText);
+        PresetBrowserPainting::drawFolder(graphics, bounds.removeFromLeft(18).toFloat());
+        bounds.removeFromLeft(4);
+    }
+    if (pack && hovered) {
+        const auto point = bounds.removeFromRight(editWidth).toFloat().getCentre();
+        graphics.setColour(text);
+        for (int x : { -5, 0, 5 }) {
+            graphics.fillEllipse(point.x + x - 1.25f, point.y - 1.25f, 2.5f, 2.5f);
+        }
+    } else if (row.kind != Kind::More) {
         graphics.setColour(active ? accent : mutedText);
-        graphics.setFont(FontOptions(11.f));
+        graphics.setFont(FontOptions().withPointHeight(11.f));
         graphics.drawText(String(row.count), bounds.removeFromRight(32).reduced(4, 0), Justification::centredRight);
     }
     graphics.setColour(active ? accent : text);
-    graphics.setFont(FontOptions(13.f, active ? Font::bold : Font::plain));
+    graphics.setFont(FontOptions().withPointHeight(12.f).withStyle(active ? "Bold" : "Regular"));
     const auto label = row.kind != Kind::Pack ? row.name
             : row.name.isEmpty() ? "All presets" : row.name.fromLastOccurrenceOf("/", false, false);
     graphics.drawText(label, bounds, Justification::centredLeft);
@@ -203,7 +240,7 @@ void PresetBrowserSidebar::mouseMove(const MouseEvent& event) {
     hover = event.getPosition();
     const int index = hover.y / rowHeight;
     const bool clickable = isPositiveAndBelow(index, (int) rows.size())
-            && rows[(size_t) index].kind != Kind::Heading;
+            && (index == 0 || rows[(size_t) index].kind != Kind::Heading);
     setMouseCursor(clickable ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
     repaint();
 }
@@ -215,13 +252,19 @@ void PresetBrowserSidebar::mouseExit(const MouseEvent&) {
 
 void PresetBrowserSidebar::mouseUp(const MouseEvent& event) {
     const int index = event.y / rowHeight;
-    if (!event.mouseWasClicked() || event.mods.isPopupMenu()
+    if (!event.mouseWasClicked()
             || !getLocalBounds().reduced(inset, 0).contains(event.getPosition())
             || index >= (int) rows.size()) {
         return;
     }
     const auto row = rows[(size_t) index];
-    if (row.kind == Kind::Heading) {
+    const bool action = event.x >= getWidth() - inset - editWidth;
+    const bool pack = row.kind == Kind::Pack && row.name.isNotEmpty();
+    if (onManage && ((index == 0 && action) || (pack && (action || event.mods.isPopupMenu())))) {
+        onManage(index == 0 ? String() : row.name, { event.x, index * rowHeight, 1, rowHeight });
+        return;
+    }
+    if (row.kind == Kind::Heading || event.mods.isPopupMenu()) {
         return;
     }
     if (row.kind == Kind::More) {
@@ -247,6 +290,36 @@ void PresetBrowserSidebar::mouseUp(const MouseEvent& event) {
     rebuildRows();
     if (onFilter) {
         onFilter();
+    }
+}
+
+String PresetBrowserSidebar::packAt(Point<int> point) const {
+    const int index = point.y / rowHeight;
+    if (getLocalBounds().contains(point) && index < (int) rows.size() && rows[(size_t) index].kind == Kind::Pack) {
+        return rows[(size_t) index].name;
+    }
+    return {};
+}
+
+bool PresetBrowserSidebar::isInterestedInDragSource(const SourceDetails& source) {
+    return dynamic_cast<PresetCardGrid*>(source.sourceComponent.get()) != nullptr;
+}
+
+void PresetBrowserSidebar::itemDragMove(const SourceDetails& source) {
+    dropTarget = packAt(source.localPosition);
+    repaint();
+}
+
+void PresetBrowserSidebar::itemDragExit(const SourceDetails&) {
+    dropTarget.clear();
+    repaint();
+}
+
+void PresetBrowserSidebar::itemDropped(const SourceDetails& source) {
+    itemDragExit(source);
+    const auto pack = packAt(source.localPosition);
+    if (onDrop && pack.isNotEmpty() && isInterestedInDragSource(source)) {
+        onDrop(File(source.description.toString()), pack);
     }
 }
 

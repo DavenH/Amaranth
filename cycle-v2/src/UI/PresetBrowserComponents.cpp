@@ -18,6 +18,19 @@ constexpr int cardInset = 6;
 
 namespace PresetBrowserPainting {
 
+void drawFolder(juce::Graphics& graphics, juce::Rectangle<float> area) {
+    juce::Path folder;
+    folder.startNewSubPath(0.f, 1.f);
+    folder.lineTo(5.f, 1.f);
+    folder.lineTo(7.f, 3.f);
+    folder.lineTo(14.f, 3.f);
+    folder.lineTo(14.f, 12.f);
+    folder.lineTo(0.f, 12.f);
+    folder.closeSubPath();
+    folder.scaleToFit(area.getCentreX() - 7.f, area.getCentreY() - 5.5f, 14.f, 11.f, true);
+    graphics.strokePath(folder.createPathWithRoundedCorners(1.5f), juce::PathStrokeType(1.15f));
+}
+
 static void drawPreviewPlaceholder(
         juce::Graphics& graphics,
         juce::Rectangle<float> bounds) {
@@ -176,9 +189,10 @@ void PresetCardGrid::paint(juce::Graphics& graphics) {
                         : CanvasChromePalette::surface);
         graphics.fillRoundedRectangle(card, 5.f);
         graphics.setColour(isSelected
-                ? CanvasChromePalette::navigationAccent
+                ? CanvasChromePalette::focus
                 : CanvasChromePalette::border.withAlpha(0.76f));
-        graphics.drawRoundedRectangle(card.reduced(1.f), 5.f, isSelected ? 2.f : 1.f);
+        const float stroke = isSelected ? 2.f : 1.f;
+        graphics.drawRoundedRectangle(card.reduced(stroke * 0.5f), 5.f, stroke);
 
         auto inner = card.reduced((float) cardInset);
         auto previewBounds = inner.removeFromTop(inner.getHeight() - 24.f);
@@ -191,20 +205,57 @@ void PresetCardGrid::paint(juce::Graphics& graphics) {
         SidebarMediaRow::paintStar(graphics, starBounds,
                 favorites != nullptr && favorites->isPresetFavorite(record.file));
         nameRow.removeFromLeft(23.f);
+        if ((isSelected || isHovered) && record.metadataReady && onChoosePack) {
+            const auto button = packBounds(visibleIndex).toFloat();
+            nameRow.setRight(button.getX() - 3.f);
+            graphics.setColour(CanvasChromePalette::focus.withAlpha(0.16f));
+            graphics.fillRoundedRectangle(button.expanded(2.f, 1.f), 3.f);
+            graphics.setColour(CanvasChromePalette::focus);
+            PresetBrowserPainting::drawFolder(graphics, button.withTrimmedRight(11.f));
+            const auto arrow = juce::Point<float>(button.getRight() - 6.f, button.getCentreY());
+            graphics.drawLine(arrow.x - 3.f, arrow.y - 1.5f, arrow.x, arrow.y + 1.5f, 1.2f);
+            graphics.drawLine(arrow.x, arrow.y + 1.5f, arrow.x + 3.f, arrow.y - 1.5f, 1.2f);
+        }
         graphics.setColour(CanvasChromePalette::text);
-        graphics.setFont(juce::FontOptions(13.f).withStyle("Bold"));
-        graphics.drawFittedText(record.name, nameRow.toNearestInt(),
-                juce::Justification::centredLeft, 1);
+        graphics.setFont(juce::FontOptions().withPointHeight(12.f).withStyle("Bold"));
+        graphics.drawText(record.name, nameRow, juce::Justification::centredLeft);
     }
 }
 
 void PresetCardGrid::mouseDown(const juce::MouseEvent& event) {
+    dragFile = juce::File();
     const int hit = indexAt(event.getPosition());
-    if (hit >= 0 && favoriteBounds(hit).contains(event.position) && onFavorite) {
+    if (hit < 0) {
+        return;
+    }
+    if (!event.mods.isPopupMenu() && favoriteBounds(hit).contains(event.position) && onFavorite) {
         onFavorite(library[(size_t) indices[(size_t) hit]].file);
         return;
     }
     select(hit);
+    const auto* record = selectedRecord();
+    if (record == nullptr || !record->metadataReady || !onChoosePack) {
+        return;
+    }
+    const auto target = packBounds(hit);
+    if (event.mods.isPopupMenu() || target.contains(event.getPosition())) {
+        onChoosePack(event.mods.isPopupMenu() ? juce::Rectangle<int>(event.x, event.y, 1, 1) : target);
+    } else if (event.mods.isLeftButtonDown()) {
+        dragFile = record->file;
+    }
+}
+
+void PresetCardGrid::mouseDrag(const juce::MouseEvent& event) {
+    if (dragFile == juce::File() || event.getDistanceFromDragStart() < 5) {
+        return;
+    }
+    auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this);
+    if (container != nullptr && !container->isDragAndDropActive() && selectedRecord() != nullptr
+            && dragFile == selectedRecord()->file) {
+        auto preview = createComponentSnapshot(selectedBounds(), true, 2.f);
+        container->startDragging(dragFile.getFullPathName(), this, juce::ScaledImage(preview, 2.0));
+        dragFile = juce::File();
+    }
 }
 
 void PresetCardGrid::mouseDoubleClick(const juce::MouseEvent& event) {
@@ -212,7 +263,8 @@ void PresetCardGrid::mouseDoubleClick(const juce::MouseEvent& event) {
     if (hit < 0) {
         return;
     }
-    if (favoriteBounds(hit).contains(event.position)) {
+    if (event.mods.isPopupMenu() || favoriteBounds(hit).contains(event.position)
+            || packBounds(hit).contains(event.getPosition())) {
         return;
     }
     select(hit);
@@ -266,6 +318,10 @@ juce::Rectangle<float> PresetCardGrid::favoriteBounds(int visibleIndex) const {
     const auto card = cardBounds(visibleIndex).toFloat();
     return { card.getX() + (float) cardInset,
             card.getBottom() - cardInset - 20.f, 20.f, 20.f };
+}
+
+juce::Rectangle<int> PresetCardGrid::packBounds(int visibleIndex) const {
+    return cardBounds(visibleIndex).reduced(cardInset).removeFromBottom(20).removeFromRight(32);
 }
 
 void PresetCardGrid::select(int visibleIndex) {
