@@ -547,3 +547,23 @@ Optional assignments use normalized values. The probe checks their state recall,
 processes an impulse and a 1 kHz tone at 48 kHz in 511-frame blocks, reports
 per-channel peaks, RMS windows and quarter/half-second taps, then opens the editor.
 Use the temporary catalog flag to avoid changing the user's plugin list.
+
+## Local versions and variations
+
+Use `createVersion` with a `name` to pin the current state. Use
+`createVariation` with an optional `name` to checkpoint and begin editing a
+copy. `switchVariation` takes a `name` and checkpoints the departing variation.
+`inspectHistory` returns the active name, variation heads and chronological
+revisions. Pass a revision's `id` as `revisionId` to `restoreVersion`. Restore
+creates a recovery checkpoint first and returns its ID as `checkpoint`.
+Wait for `inspectSession.loading` to clear before continuing edits.
+
+Versions are local to this user and project ID under the Amaranth DAW
+History folder in the user application data directory. Save the project
+to keep its ID and active variation across launches. Save As retains that ID.
+Ordinary saves write the current working state. They do not advance local
+history. Switching and restoring leave the file untouched until Save, begin a
+fresh undo history and stop transport. The history store protects referenced
+recordings and kit samples. Plug-in internal libraries remain external.
+A recalled clip can reference a managed recording in the local library.
+Keep that library with the project when backing up.

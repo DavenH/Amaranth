@@ -1,0 +1,35 @@
+#pragma once
+
+#include "Project/RevisionStore.h"
+
+namespace Daw {
+
+class ProjectHistory {
+public:
+    ProjectHistory(const juce::File& library, const juce::String& projectId);
+
+    juce::Result refresh();
+    juce::Result publish();
+    juce::var inspect(const juce::String& active) const;
+    juce::var head(const juce::String& variation) const;
+    juce::var findRevision(const juce::String& id) const;
+    juce::String nextName() const;
+
+    juce::Result checkpoint(Tree project, const juce::String& selection, const juce::String& variation,
+            const juce::String& name, juce::var& revision);
+    juce::Result recall(const juce::var& revision, Tree& project) const;
+    juce::var advance(const juce::String& variation, const juce::var& revision);
+
+private:
+    juce::var append(const juce::String& variation, const juce::String& snapshot,
+            const juce::String& name, const juce::String& source);
+
+    juce::String lineage;
+    juce::File index;
+    RevisionStore store;
+    juce::String generation;
+    juce::Array<juce::var> records;
+    std::map<juce::String, juce::var> heads;
+};
+
+}

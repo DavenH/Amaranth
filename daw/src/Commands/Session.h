@@ -9,9 +9,11 @@
 
 namespace Daw {
 
+class ProjectHistory;
+
 class Session final : public juce::AudioSource {
 public:
-    explicit Session(Catalog& registry, juce::File preferences = {});
+    explicit Session(Catalog& registry, juce::File preferences = {}, juce::File library = {});
     ~Session() override;
 
     juce::String startDevice();
@@ -47,6 +49,8 @@ private:
     juce::var inspect(const juce::var& command);
     using Prepared = std::vector<std::shared_ptr<const AudioAsset::Samples>>;
     static bool prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes = nullptr);
+    juce::var versionCommand(const juce::var& command);
+    void installProject(Tree next, Prepared buffers, const juce::File* opened);
     void reload(Prepared buffers);
     void matchOutput();
     void publish();
@@ -56,6 +60,8 @@ private:
 
     Tree root = newProject();
     juce::UndoManager history;
+    juce::File historyLibrary;
+    std::unique_ptr<ProjectHistory> versions;
     int version = 0;
     int savedVersion = 0;
     bool mayHavePluginEdits = false;

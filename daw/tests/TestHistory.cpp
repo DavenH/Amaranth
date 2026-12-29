@@ -1,0 +1,121 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "Commands/Session.h"
+#include "Project/History.h"
+
+namespace {
+
+using namespace juce;
+using namespace Daw;
+
+struct HistoryFixture {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache { ".xml" };
+    TemporaryFile library;
+    TemporaryFile file { ".amr" };
+    Catalog catalog { cache.getFile() };
+    Session session { catalog, {}, library.getFile() };
+
+    ~HistoryFixture() {
+        library.getFile().deleteRecursively();
+    }
+
+    var run(const var& command) {
+        const auto response = session.dispatch(command);
+        INFO(response["message"].toString().toStdString());
+        REQUIRE((bool) response["ok"]);
+        return response["data"];
+    }
+
+    var inspect() {
+        return run(object({ { "type", "inspectHistory" } }));
+    }
+
+    void tempo(double value) {
+        run(object({ { "type", "setTempo" }, { "tempo", value } }));
+    }
+};
+
+TEST_CASE_METHOD(HistoryFixture, "Versions survive reopening and a restore protects the edits it displaces", "[daw][history]") {
+    const auto path = file.getFile().getFullPathName();
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    REQUIRE_FALSE(library.getFile().exists());
+    const auto pinned = run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    REQUIRE_FALSE(session.dirty());
+    tempo(99);
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    run(object({ { "type", "newProject" } }));
+    REQUIRE(inspect()["revisions"].size() == 0);
+    run(object({ { "type", "openProject" }, { "path", path } }));
+    REQUIRE(inspect()["revisions"][0]["name"].toString() == "Sketch");
+    tempo(75);
+    const auto restore = run(object({ { "type", "restoreVersion" }, { "revisionId", pinned["revisionId"] } }));
+    REQUIRE((double) session.project()["tempo"] == 120.);
+    REQUIRE(session.dirty());
+    const auto records = inspect()["revisions"];
+    REQUIRE(records.size() == 3);
+    REQUIRE(records[2]["parent"] == restore["checkpoint"]);
+    REQUIRE(records[2]["snapshot"] == records[0]["snapshot"]);
+    REQUIRE(records[2]["source"] == pinned["revisionId"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "undo" } }))["ok"]);
+    run(object({ { "type", "restoreVersion" }, { "revisionId", restore["checkpoint"] } }));
+    REQUIRE((double) session.project()["tempo"] == 75.);
+    Tree saved;
+    REQUIRE(readProject(file.getFile(), saved).wasOk());
+    REQUIRE((double) saved["tempo"] == 99.);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Variation switches preserve both working states without rewriting the source", "[daw][history]") {
+    const auto lineage = session.project()["projectId"];
+    run(object({ { "type", "createVariation" }, { "name", "Alternate" } }));
+    const auto initial = inspect();
+    REQUIRE(initial["active"].toString() == "Alternate");
+    REQUIRE(initial["variations"].size() == 2);
+    REQUIRE(initial["revisions"][0]["snapshot"] == initial["revisions"][1]["snapshot"]);
+    REQUIRE(initial["revisions"][1]["parent"] == initial["revisions"][0]["id"]);
+    tempo(90);
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    REQUIRE((double) session.project()["tempo"] == 120.);
+    tempo(105);
+    run(object({ { "type", "switchVariation" }, { "name", "Alternate" } }));
+    REQUIRE((double) session.project()["tempo"] == 90.);
+    REQUIRE(session.project()["projectId"] == lineage);
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    REQUIRE((double) session.project()["tempo"] == 105.);
+    const auto before = JSON::toString(inspect());
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "createVariation" }, { "name", "Alternate" } }))["ok"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "switchVariation" }, { "name", "Missing" } }))["ok"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "restoreVersion" }, { "revisionId", "../bad" } }))["ok"]);
+    REQUIRE(JSON::toString(inspect()) == before);
+    REQUIRE((double) session.project()["tempo"] == 105.);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "An unreadable version cannot replace current work or consume undo", "[daw][history]") {
+    auto pinned = run(object({ { "type", "createVersion" }, { "name", "Before" } }));
+    auto snapshot = inspect()["revisions"][0]["snapshot"].toString();
+    tempo(90);
+    const auto files = library.getFile().findChildFiles(File::findFiles, true, snapshot);
+    REQUIRE(files.size() == 1);
+    REQUIRE(files[0].replaceWithText("broken"));
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "restoreVersion" },
+            { "revisionId", pinned["revisionId"] } }))["ok"]);
+    REQUIRE((double) session.project()["tempo"] == 90.);
+    REQUIRE(inspect()["revisions"].size() == 1);
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) session.project()["tempo"] == 120.);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "A stale writer cannot publish over another checkpoint", "[daw][history]") {
+    const auto project = session.project();
+    const String lineage = project["projectId"];
+    ProjectHistory writer(library.getFile(), lineage);
+    REQUIRE(writer.refresh().wasOk());
+    var pending;
+    REQUIRE(writer.checkpoint(project, {}, "Main", "Pending", pending).wasOk());
+    auto committed = run(object({ { "type", "createVersion" }, { "name", "Published" } }));
+    REQUIRE(writer.publish().failed());
+    REQUIRE(inspect()["revisions"].size() == 1);
+    REQUIRE(inspect()["revisions"][0]["id"] == committed["revisionId"]);
+}
+
+}

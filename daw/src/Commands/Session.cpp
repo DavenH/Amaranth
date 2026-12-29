@@ -1,11 +1,13 @@
 #include "Commands/Session.h"
+#include "Project/History.h"
 
 namespace Daw {
 
 using namespace juce;
 
-Session::Session(Catalog& registry, File preferences) :
+Session::Session(Catalog& registry, File preferences, File library) :
         catalog(registry)
+    ,   historyLibrary(std::move(library))
     ,   outputPreferences(std::move(preferences))
     ,   live(std::make_shared<Engine>(outputRate, outputBlock, false)) {
     live->load(root, catalog, [] {});
@@ -299,23 +301,29 @@ var Session::files(const var& command) {
     if (!prepareAudio(next, live->sampleRate(), buffers)) {
         throw String(AudioAsset::memoryError);
     }
+    const auto file = op == "newProject" ? File() : File(command["path"].toString());
+    versions.reset();
+    installProject(next, std::move(buffers), &file);
+    return object({ { "loading", busy() } });
+}
+
+void Session::installProject(Tree next, Prepared buffers, const File* opened) {
     audition.stop();
     live->seek(0, false);
     root = next;
-    if (fileChanged) {
-        fileChanged(op == "newProject" ? File() : File(command["path"].toString()));
+    if (opened && fileChanged) {
+        fileChanged(*opened);
     }
     selected = root["selectedClip"].toString();
     root.removeProperty("selectedClip", nullptr);
     if (!locate(root, selected).hasType("clip")) {
         selected.clear();
     }
-    savedVersion = version + 1;
+    savedVersion = opened ? version + 1 : -1;
     mayHavePluginEdits = false;
     history.clearUndoHistory();
     reload(std::move(buffers));
     publish();
-    return object({ { "loading", busy() } });
 }
 
 var Session::jobs(const var& command) {
@@ -384,6 +392,9 @@ var Session::execute(const var& command) {
     if (op == "ping" || op == "quit") {
         return "Strata";
     }
+    if (op == "inspectHistory") {
+        return versionCommand(command);
+    }
     if (op.startsWith("inspect") || op == "readMeters" || op == "capabilities" || op == "listPlugins") {
         return inspect(command);
     }
@@ -404,6 +415,9 @@ var Session::execute(const var& command) {
     }
     if (op == "newProject" || op == "saveProject" || op == "openProject") {
         return files(command);
+    }
+    if (op == "createVersion" || op == "restoreVersion" || op == "createVariation" || op == "switchVariation") {
+        return versionCommand(command);
     }
     if (op == "selectClip") {
         const String id = command["clipId"];

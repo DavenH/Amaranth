@@ -1,5 +1,6 @@
 add_executable(AmaranthDaw_tests
     TestAudioClips.cpp
+    TestHistory.cpp
     TestOutput.cpp
     TestPlayback.cpp
     TestSpectrum.cpp
@@ -26,6 +27,8 @@ add_executable(AmaranthDaw_tests
     ../src/Project/Project.cpp
     ../src/Project/Archive.cpp
     ../src/Project/RevisionStore.cpp
+    ../src/Project/History.cpp
+    ../src/Commands/Versions.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp
