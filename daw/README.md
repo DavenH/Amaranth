@@ -719,6 +719,8 @@ rings mark checkpoints and dashed lines lead to earlier takes retained
 after undo. The orange ring marks the current edit. Hover over a point
 for its name and time. Choose **Checkpoints** to hide intermediate edits.
 
+![Strata edit history with two branches and the After score playing over the MIDI comparison](images/edit-history.png)
+
 The overlay opens on the last edit. Click a point to move **After**,
 Shift-click to move **Before** or drag either marker. Left and right step
 through the timeline. Up and down move between branches. Hold Shift to
