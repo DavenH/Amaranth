@@ -6,6 +6,8 @@ namespace Daw {
 
 struct Theme;
 
+void paintComparisonMark(juce::Graphics&, const Theme&, juce::Point<int> centre, int view, int width);
+
 enum class FaderAxis { Horizontal, Vertical };
 
 void paintFaderThumb(juce::Graphics&, juce::Point<float> centre, FaderAxis axis,
@@ -19,7 +21,8 @@ void paintRotary(juce::Graphics&, juce::Point<float> centre, float radius, float
 
 enum class Icon {
     Undo, Redo, History, Home, Play, Pause, Stop, Loop, ZoomOut, ZoomIn,
-    Expand, Restore, Velocity, Controllers, Mixer, Compact, Snap, Clear, Record, XY, Simplify, Steps, Count
+    Expand, Restore, Velocity, Controllers, Mixer, Compact, Snap, Clear, Record, XY, Simplify, Steps,
+    Pin, Earlier, Later, Close, Count
 };
 
 class IconButton final : public juce::TextButton {

@@ -475,11 +475,9 @@ void Workspace::resized() {
     tempo.setBounds(centre.removeFromLeft(52));
     pitchSlider.setBounds(pitchLeft, top.getY(), jmin(158, top.getRight() - pitchLeft), top.getHeight());
     const bool singleKit = rows.size() == 1 && (bool) rows.front().track["steps"] && splitRatio == defaultSplit;
-    const bool inspecting = review && review->isVisible() && review->browsing() && !browsing && sampleLane < 0;
-    const int minimum = inspecting ? jmin(420, area.getHeight() - minTracks - splitHeight) : minRoll;
-    const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minimum - splitHeight,
+    const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
-    timeline = area.removeFromTop(mode == Mode::Roll && !inspecting ? 0 : height);
+    timeline = area.removeFromTop(mode == Mode::Roll ? 0 : height);
     divider = area.removeFromTop(timeline.isEmpty() ? 0 : splitHeight);
     const int headerWidth = mode == Mode::Mixer ? jmax(minExpandedWidth, getWidth() / 2) : compactHeaderWidth;
     mixer = timeline.withWidth(headerWidth);
@@ -502,7 +500,7 @@ void Workspace::resized() {
             review->setVisible(false);
             editHistory.setToggleState(false, dontSendNotification);
         } else {
-            review->setBounds(area);
+            review->setBounds(review->browsing() ? getLocalBounds().withTrimmedTop(header) : area);
             review->toFront(false);
         }
     }

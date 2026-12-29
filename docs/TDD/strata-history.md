@@ -64,8 +64,9 @@ the local manifest is handled by the revision store.
 
 ## History interaction
 
-Use the Fold arrangement as a fixed reference. Put the variation beside the
-project title. Reuse the lower editor split, with a compact history list on
+Keep the variation beside the project title. Use the full workspace for
+edit history. For a direct version comparison, keep the arrangement above
+the lower editor split, with a compact pattern list on
 the left, affected musical material taking the remaining width and actions
 along the bottom. Align bar marks and notes to one grid. Browsing never
 switches the active variation. Separate choosing a row from including it.
@@ -277,12 +278,13 @@ shared media because an archive may reference its managed path. Use the
 existing recovery menu and history commands. Test rapid edits, playback
 deferral, failure, restart, retention, restore, pinning and stale writes.
 
-### Edit history in the lower split
+### Full-window edit history
 
 Reserve a third 30-point toolbar cell after Redo. Keep the pitch offset
 visible and move its label and units into the tooltip.
-Toggle with Shift Command H. Keep the underlying editor mounted. Dismiss
-on Escape, Done or a changed session revision. Opening starts in Overlay
+Toggle with Shift Command H. Cover the workspace below the transport and
+leave the arrangement and editor mounted at their previous sizes. Dismiss
+on Escape, Close or a changed session revision. Opening starts in Overlay
 with the active journal tip and its actual beforeId, even if a checkpoint
 was saved between transactions. Browsing must not issue editing commands.
 
@@ -292,9 +294,14 @@ times, fork variations at sourceEdit when retained or at their recorded
 parent, and mark retained abandoned tips separately. A keyframe alone is
 not a user checkpoint. Retain the two endpoints in checkpoint mode.
 Use at least 32 points per event and 44 per lane with a scrollable viewport
-for long histories. Reserve 36 points for navigation, then give the roll
-all height left after the tree. Keep comparison tabs stationary. Click or
-drag B, Shift-click or drag A, and unpin for consecutive edits. Use the
+for long histories. Group the filter and navigation on the tree canvas.
+Put close at the opposite corner. Use 30 by 28 point controls with a
+centred 20-point icon canvas, 5 and 4 point margins, and 14 to 16 points
+of live ink. Keep the pin distinct from the mirrored navigation chevrons
+and the diagonal cross. The three comparison tabs occupy their own row.
+Match endpoint shapes to their tabs. Keep details on hover and only show
+a list when there is more than one changed pattern. Click or drag After,
+Shift-click or drag Before, and unpin for consecutive edits. Use the
 existing NoteReview renderer and NoteComparison for both version and edit
 comparisons. Resolve only changed endpoints by ID, cache the current pair
 and clear the previous display if either score is unavailable.
@@ -302,7 +309,7 @@ and clear the previous display if either score is unavailable.
 The tree is a snapshot at opening. Edits and saved revisions are separate
 ordered streams interleaved by creation time. Left and right step through
 events, up and down select the nearest event in the adjacent lane. Hold
-Shift to move A. A fresh project has a selectable baseline. Test both
+Shift to move Before. A fresh project has a selectable baseline. Test both
 palettes at 980 and 1392 points, history beyond the viewport, checkpoint
 filtering, live invalidation and preservation of undo. Set STRATA_TREE to
 an absolute PNG path for native workspace captures.

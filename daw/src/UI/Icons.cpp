@@ -36,7 +36,11 @@ constexpr Glyph glyphs[] {
     { "XY automation pad\tX", "M4 2.5 H16 Q17.5 2.5 17.5 4 V16 Q17.5 17.5 16 17.5 H4 Q2.5 17.5 2.5 16 V4 Q2.5 2.5 4 2.5 Z "
             "M12 3 V5 M12 10 V17 M3 7.5 H9.5 M14.5 7.5 H17 M12 5 A2.5 2.5 0 1 1 12 10 A2.5 2.5 0 1 1 12 5 Z" },
     { "Simplify automation", "M4 15 C12 15 8 5 16 5 M2 13 H5 V16 H2 Z M15 4 H18 V7 H15 Z M3 5 H9" },
-    { "Steps", "M2 3H6V7H2Z M8 3H12V7H8Z M14 3H18V7H14Z M2 9H6V13H2Z M8 9H12V13H8Z M14 9H18V13H14Z M2 16H6V18H2Z M14 16H18V18H14Z", true }
+    { "Steps", "M2 3H6V7H2Z M8 3H12V7H8Z M14 3H18V7H14Z M2 9H6V13H2Z M8 9H12V13H8Z M14 9H18V13H14Z M2 16H6V18H2Z M14 16H18V18H14Z", true },
+    { "Pin before", "M12 2 L18 8 L15 9 L12 12 L12 16 L4 8 H8 L11 5 Z M8 12 L2.5 17.5" },
+    { "Previous edit\tLeft", "M14 2.5 L6 10 L14 17.5" },
+    { "Next edit\tRight", "M6 2.5 L14 10 L6 17.5" },
+    { "Close comparison\tEsc", "M4 4 L16 16 M4 16 L16 4" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 
@@ -51,6 +55,18 @@ const Path& artwork(Icon icon) {
     return paths[(size_t) icon];
 }
 
+}
+
+void paintComparisonMark(Graphics& g, const Theme& palette, Point<int> centre, int view, int width) {
+    const auto icon = Rectangle<int>(width, roundToInt(width * .7f)).withCentre(centre);
+    if (view != 2) {
+        g.setColour(palette.periwinkle);
+        g.drawRect(view == 1 ? icon.translated(-3, -2) : icon, 2);
+    }
+    if (view != 0) {
+        g.setColour(palette.master);
+        g.fillRect(view == 1 ? icon.translated(3, 2) : icon);
+    }
 }
 
 void paintFaderThumb(Graphics& g, Point<float> centre, FaderAxis axis, const Theme& palette, Colour fill) {

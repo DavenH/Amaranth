@@ -1,3 +1,4 @@
+#include "UI/NoteReview.h"
 #include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
 
@@ -41,6 +42,13 @@ Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int
         }
         const auto bounds = control == &owner.steps ? owner.steps.hoverTip().bounds : control->getLocalBounds();
         target = owner.getLocalArea(control, bounds);
+        if (auto* review = dynamic_cast<NoteReview*>(control)) {
+            target = owner.getLocalArea(review, review->hoverBounds());
+        } else if (auto* history = control->findParentComponentOfClass<EditHistory>()) {
+            if (const auto mark = history->hoverBounds(); !mark.isEmpty()) {
+                target = owner.getLocalArea(history, mark);
+            }
+        }
     }
     if (owner.rail.contains(target)) {
         return Area(target.getX() - width - gap, target.getCentreY() - height / 2, width, height)

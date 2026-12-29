@@ -29,15 +29,7 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
     const auto width = jmin(label.getWidth(), 24 + textWidth);
     label = label.withSizeKeepingCentre(width, 20);
-    const auto icon = label.removeFromLeft(24).withSizeKeepingCentre(13, 9);
-    if (index != 2) {
-        g.setColour(palette.periwinkle);
-        g.drawRect(index == 1 ? icon.translated(-3, -2) : icon, 2);
-    }
-    if (index != 0) {
-        g.setColour(palette.master);
-        g.fillRect(index == 1 ? icon.translated(3, 2) : icon);
-    }
+    paintComparisonMark(g, palette, label.removeFromLeft(24).getCentre(), index, 13);
     g.setColour(ink);
     g.drawText(getButtonText(), label, Justification::centredLeft);
 }
@@ -57,11 +49,10 @@ NoteReview::NoteReview(const Theme& theme, int version, const String& active, co
         tab->setWantsKeyboardFocus(false);
         tab->onClick = [this, tab] { selectView(tab->index); };
     }
-    for (auto* button : { &done, &previous, &next }) {
+    for (auto* button : std::initializer_list<TextButton*> { &done, &previous, &next }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
     }
-    done.setTooltip("Close comparison\tEsc");
     previous.setTooltip("Previous passage\t[");
     next.setTooltip("Next passage\t]");
     done.onClick = [this] { close(); };
@@ -90,14 +81,19 @@ void NoteReview::close() {
 
 void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader) {
     incoming.setButtonText("After");
+    incoming.setName("After");
     incoming.setTooltip("After\t3");
     history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
             [this](const var& a, const var& b) { updateComparison(a, b); });
     addAndMakeVisible(*history);
+    done.toFront(false);
+    resized();
 }
 
 void NoteReview::updateComparison(const var& a, const var& b) {
     hints.clear();
+    hovered = {};
+    setTooltip({});
     list.deselectAllRows();
     pattern = 0;
     passage = 0;
@@ -164,6 +160,15 @@ void NoteReview::selectedRowsChanged(int row) {
     }
 }
 
+String NoteReview::getTooltipForRow(int row) {
+    if (!isPositiveAndBelow(row, getNumRows())) {
+        return {};
+    }
+    const auto& item = patterns[row];
+    const int count = item.placements.size();
+    return "Clip  " + item.pattern + (count > 1 ? "\t" + String(count) + " linked clips" : String());
+}
+
 void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, bool selected) {
     if (!isPositiveAndBelow(row, getNumRows())) {
         return;
@@ -183,25 +188,31 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
     g.drawText(item.track, area.removeFromTop(21), Justification::centredLeft);
     g.setFont(FontOptions(13.f));
     g.setColour(selected ? palette.text : palette.mutedText);
-    const auto count = item.placements.size();
-    const auto suffix = count > 1 ? "    " + String(count) + " linked" : String();
-    g.drawText(item.pattern + suffix, area, Justification::centredLeft);
+    g.drawText("Clip  " + item.pattern, area, Justification::centredLeft);
 }
 
 void NoteReview::resized() {
     auto area = getLocalBounds();
+    title = {};
+    sidebar = {};
     if (history) {
-        history->setBounds(area.removeFromTop(jmin(history->preferredHeight(), area.getHeight() * 48 / 100)));
+        history->setBounds(area.removeFromTop(jmin(history->preferredHeight(), area.getHeight() / 3)));
+        done.setBounds(getWidth() - 42, 8, 30, 28);
+    } else {
+        sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
+        title = sidebar.withHeight(44).reduced(12, 0);
+        done.setBounds(title.removeFromRight(30).reduced(0, 8));
     }
-    auto sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
-    title = sidebar.removeFromTop(44).reduced(12, 0);
-    done.setBounds(title.removeFromRight(60).reduced(0, 8));
-    list.setBounds(sidebar);
     auto tabs = area.removeFromTop(44);
     const int width = tabs.getWidth() / 3;
     current.setBounds(tabs.removeFromLeft(width));
     overlay.setBounds(tabs.removeFromLeft(width));
     incoming.setBounds(tabs);
+    if (history && getNumRows() > 1) {
+        sidebar = area.removeFromLeft(jlimit(180, 240, getWidth() / 5));
+    }
+    list.setVisible(!sidebar.isEmpty());
+    list.setBounds(history ? sidebar : sidebar.withTrimmedTop(44));
     area = area.withTrimmedRight(14).reduced(0, 8);
     overview = {};
     if (!history || next.isVisible()) {
@@ -240,25 +251,40 @@ void NoteReview::mouseDown(const MouseEvent& event) {
 }
 
 void NoteReview::mouseMove(const MouseEvent& event) {
+    hovered = {};
     for (const auto& [bounds, text] : hints) {
         if (bounds.contains(event.getPosition())) {
+            hovered = bounds;
             setTooltip(text);
             return;
         }
     }
-    setTooltip(overview.contains(event.getPosition()) ? "Jump to a changed passage" : "");
+    if (overview.contains(event.getPosition())) {
+        hovered = overview;
+        setTooltip("Jump to a changed passage");
+    } else if (history && !patterns.empty() && event.y >= incoming.getBottom() && event.x < grid.getX()) {
+        hovered = grid.withWidth(PianoRollGrid::keyboardWidth).withRightX(grid.getX());
+        setTooltip("Track  " + patterns[pattern].track);
+    } else if (history && !patterns.empty() && event.y >= incoming.getBottom() && event.y < grid.getY()) {
+        hovered = grid.withY(grid.getY() - 24).withHeight(24);
+        setTooltip(getTooltipForRow(pattern));
+    } else {
+        setTooltip({});
+    }
 }
 
 void NoteReview::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
     g.setColour(palette.surface);
-    g.fillRect(getLocalBounds().withTrimmedTop(history ? history->getHeight() : 0).removeFromLeft(list.getWidth()));
-    g.setColour(palette.text);
+    g.fillRect(sidebar);
     g.setFont(FontOptions(15.f, Font::bold));
-    g.drawText("Note changes", title, Justification::centredLeft);
+    if (!title.isEmpty()) {
+        g.setColour(palette.text);
+        g.drawText("Note changes", title, Justification::centredLeft);
+    }
     if (patterns.empty()) {
         g.setColour(palette.mutedText);
-        g.drawText(emptyMessage, getLocalBounds().withTrimmedLeft(list.getWidth()).withTrimmedTop(list.getY()),
+        g.drawText(emptyMessage, getLocalBounds().withTrimmedTop(incoming.getBottom()),
                 Justification::centred);
         return;
     }
@@ -266,6 +292,7 @@ void NoteReview::paint(Graphics& g) {
     const auto& page = pages[passage];
     g.setFont(FontOptions(13.f));
     if (pages.size() > 1) {
+        g.setColour(palette.text);
         g.drawText(String(passage + 1) + " of " + String(pages.size()), counter, Justification::centred);
     }
     if (!overview.isEmpty()) {

@@ -29,7 +29,7 @@ EditHistory::EditHistory(const Theme& theme, HistoryTimeline timeline, Reader re
 }
 
 void EditHistory::configureControls() {
-    for (auto* button : { &all, &saved, &pin, &previous, &next }) {
+    for (auto* button : std::initializer_list<TextButton*> { &all, &saved, &pin, &previous, &next }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -45,8 +45,6 @@ void EditHistory::configureControls() {
     };
     previous.onClick = [this] { choose(neighbour(after.index, -1), false, true); };
     next.onClick = [this] { choose(neighbour(after.index, 1), false, true); };
-    previous.setTooltip("Previous edit\tLeft");
-    next.setTooltip("Next edit\tRight");
 }
 
 void EditHistory::lookAndFeelChanged() {
@@ -56,19 +54,19 @@ void EditHistory::lookAndFeelChanged() {
 }
 
 int EditHistory::preferredHeight() const {
-    return header + jlimit(86, 210, model.lanes * 54 + 20);
+    return header + jlimit(76, 210, model.lanes * 52 + 10);
 }
 
 void EditHistory::resized() {
     auto area = getLocalBounds();
-    auto bar = area.removeFromTop(header).reduced(12, 5);
-    saved.setBounds(bar.removeFromRight(100));
-    all.setBounds(bar.removeFromRight(72));
-    bar.removeFromLeft(108);
-    pin.setBounds(bar.removeFromLeft(64));
-    bar.removeFromLeft(8);
-    previous.setBounds(bar.removeFromLeft(28));
-    next.setBounds(bar.removeFromLeft(28));
+    auto bar = area.removeFromTop(header).reduced(12, 8);
+    all.setBounds(bar.removeFromLeft(76));
+    saved.setBounds(bar.removeFromLeft(104));
+    bar.removeFromLeft(24);
+    pin.setBounds(bar.removeFromLeft(30));
+    bar.removeFromLeft(6);
+    previous.setBounds(bar.removeFromLeft(30));
+    next.setBounds(bar.removeFromLeft(30));
     viewport.setBounds(area);
     layoutTree();
     reveal(after.index);
@@ -106,21 +104,21 @@ void EditHistory::layoutTree() {
     if (viewport.getLocalBounds().isEmpty()) {
         return;
     }
-    const int minimum = 186 + 34 * ((int) visible.size() - 1);
+    const int minimum = 2 * inset + 34 * ((int) visible.size() - 1);
     const int scrollbar = viewport.getScrollBarThickness();
-    const int minimumHeight = model.lanes * 44 + 16;
+    const int minimumHeight = model.lanes * 44;
     const bool vertical = minimumHeight > viewport.getHeight() - (minimum > viewport.getWidth() ? scrollbar : 0);
     const int content = jmax(minimum, viewport.getWidth() - (vertical ? scrollbar : 0));
     const bool horizontal = content + (vertical ? scrollbar : 0) > viewport.getWidth();
     const int height = jmax(minimumHeight, viewport.getHeight() - (horizontal ? scrollbar : 0));
     viewport.setScrollBarsShown(vertical, horizontal);
     tree.setSize(content, height);
-    const float spacing = (float) (content - 186) / jmax(1, (int) visible.size() - 1);
-    const float row = (float) (height - 16) / model.lanes;
+    const float spacing = (float) (content - 2 * inset) / jmax(1, (int) visible.size() - 1);
+    const float row = (float) height / model.lanes;
     for (int r = 0; r < model.lanes; ++r) {
-        const int y = 16 + roundToInt((r + .5f) * row);
+        const int y = roundToInt((r + .5f) * row);
         for (int i : rows[r]) {
-            nodes[i].at = { 40 + roundToInt(nodes[i].column * spacing), y };
+            nodes[i].at = { inset + roundToInt(nodes[i].column * spacing), y };
         }
     }
     tree.repaint();
@@ -129,35 +127,26 @@ void EditHistory::layoutTree() {
 void EditHistory::reveal(int index) {
     const auto at = nodes[index].at;
     const auto bounds = viewport.getViewArea();
-    if (bounds.getWidth() < 186 || bounds.getHeight() < 50) {
+    if (bounds.getWidth() < 2 * inset || bounds.getHeight() < 50) {
         return;
     }
-    const int x = jlimit(at.x + 146 - bounds.getWidth(), at.x - 40, bounds.getX());
-    const int y = jlimit(at.y + 18 - bounds.getHeight(), at.y - 32, bounds.getY());
+    const int x = jlimit(at.x + inset - bounds.getWidth(), at.x - inset, bounds.getX());
+    const int y = jlimit(at.y + 22 - bounds.getHeight(), at.y - 22, bounds.getY());
     viewport.setViewPosition(x, y);
 }
 
-String EditHistory::description(int index) const {
-    const auto& point = model.points[index];
-    const auto label = point.abandoned ? "Earlier take" : point.label;
-    return label + "   " + point.time;
+Rectangle<int> EditHistory::hoverBounds() const {
+    if (tree.hover < 0) {
+        return {};
+    }
+    const auto at = nodes[tree.hover].at;
+    return getLocalArea(&tree, Rectangle<int>(30, 30).withCentre(at));
 }
 
 void EditHistory::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
-    auto bar = getLocalBounds().removeFromTop(header).reduced(12, 0);
-    g.setColour(palette.surface);
-    g.fillRect(getLocalBounds().removeFromTop(header));
-    g.setColour(palette.text);
-    g.setFont(FontOptions(15.f, Font::bold));
-    g.drawText("Edit history", bar.removeFromLeft(108), Justification::centredLeft);
-    bar.setLeft(next.getRight() + 18);
-    bar.setRight(all.getX() - 12);
-    g.setFont(FontOptions(14.f));
-    g.setColour(palette.periwinkle);
-    g.drawText("A    " + description(before.index), bar.removeFromLeft(bar.getWidth() / 2), Justification::centredLeft);
-    g.setColour(palette.master);
-    g.drawText("B    " + description(after.index), bar, Justification::centredLeft);
+    g.setColour(palette.border);
+    g.fillRect(saved.getRight() + 12, 12, 1, header - 24);
 }
 
 int EditHistory::neighbour(int index, int direction) const {
@@ -210,8 +199,7 @@ void EditHistory::choose(int index, bool first, bool scroll) {
     const int b = first ? after.index : index;
     const int prior = saved.getToggleState() ? nodes[b].parent : model.points[b].before;
     const int a = pinned ? (first ? index : before.index) : (prior < 0 ? b : prior);
-    pin.setButtonText(pinned ? "Unpin" : "Pin A");
-    pin.setTooltip(pinned ? "Follow previous edit" : "Keep A fixed");
+    pin.setTooltip(pinned ? "Unpin and follow previous edit" : "Pin the earlier edit");
     previous.setEnabled(neighbour(b, -1) >= 0);
     next.setEnabled(neighbour(b, 1) >= 0);
     compare(a, b);
@@ -267,22 +255,13 @@ EditHistory::TreeView::TreeView(EditHistory& history) : owner(history) {
 
 int EditHistory::TreeView::hit(Position at) const {
     const auto& columns = owner.visible;
-    auto it = std::lower_bound(columns.begin(), columns.end(), at.x - 142,
+    const auto it = std::lower_bound(columns.begin(), columns.end(), at.x - 16,
             [&](int i, int x) { return owner.nodes[i].at.x < x; });
-    for (; it != columns.end(); ++it) {
-        const int i = *it;
-        const auto delta = at - owner.nodes[i].at;
-        if (delta.x < -38) {
-            break;
-        }
-        if (owner.model.points[i].named && labelBounds(i).contains(at)) {
-            return i;
-        }
-        if (delta.x >= -16 && std::abs(delta.y) <= 15 && (delta.x <= 16 || owner.model.points[i].end)) {
-            return i;
-        }
+    if (it == columns.end()) {
+        return -1;
     }
-    return -1;
+    const auto delta = at - owner.nodes[*it].at;
+    return delta.x >= -16 && std::abs(delta.y) <= 15 ? *it : -1;
 }
 
 void EditHistory::TreeView::mouseMove(const MouseEvent& event) {
@@ -296,7 +275,13 @@ void EditHistory::TreeView::mouseMove(const MouseEvent& event) {
         setTooltip({});
     } else {
         const auto& point = owner.model.points[index];
-        setTooltip(point.end && !point.abandoned ? point.branch : point.label + "    " + point.time);
+        auto label = point.named ? "Version " + point.label : point.label;
+        if (point.abandoned) {
+            label = "Earlier take";
+        } else if (point.lane != 0) {
+            label += " in " + point.branch;
+        }
+        setTooltip(label + "\t" + point.time);
     }
     repaint();
 }
@@ -356,30 +341,24 @@ void EditHistory::TreeView::drawPoint(Graphics& g, int index) {
     const auto& point = owner.model.points[index];
     const auto& palette = owner.palette;
     const auto& node = owner.nodes[index];
-    const bool a = index == owner.before.index;
-    const bool b = index == owner.after.index;
+    const bool before = index == owner.before.index;
+    const bool after = index == owner.after.index;
     const auto box = Rectangle<float>(20.f, 20.f).withCentre(node.at.toFloat());
-    const auto colour = a || node.path == 1 ? palette.periwinkle : b || node.path == 2 ? palette.master
+    const auto colour = node.path == 1 ? palette.periwinkle : node.path == 2 ? palette.master
             : point.named ? palette.text : palette.mutedText;
-    if (index == hover) {
-        g.setColour(palette.text);
-        g.drawEllipse(box.expanded(4.f), 1.3f);
-    }
+    const bool selected = before || after;
     g.setColour(palette.canvasBackground);
-    g.fillEllipse(a || b ? box.expanded(2.f) : box.reduced(point.revision || point.end ? 2.f : 4.f));
+    g.fillEllipse(selected ? box.expanded(3.f) : box.reduced(point.revision || point.end ? 2.f : 4.f));
+    if (index == hover || index == owner.model.current) {
+        g.setColour(index == hover ? palette.text : palette.copper);
+        g.drawEllipse(box.expanded(4.f), 1.5f);
+    }
+    if (selected) {
+        paintComparisonMark(g, palette, node.at, before && after ? 1 : before ? 0 : 2, 18);
+        return;
+    }
     g.setColour(colour);
-    if (a || b) {
-        if (a) {
-            g.drawRoundedRectangle(box, 3.f, 2.f);
-        }
-        if (b) {
-            g.setColour(palette.master);
-            g.fillEllipse(a ? box.reduced(2.f) : box);
-            g.setColour(palette.inkOn(palette.master));
-        }
-        g.setFont(FontOptions(14.f, Font::bold));
-        g.drawText(b ? "B" : "A", box, Justification::centred);
-    } else if (point.named) {
+    if (point.named) {
         Path diamond;
         diamond.addPolygon(box.getCentre(), 4, 8.f);
         g.fillPath(diamond);
@@ -390,45 +369,8 @@ void EditHistory::TreeView::drawPoint(Graphics& g, int index) {
     }
 }
 
-Rectangle<int> EditHistory::TreeView::labelBounds(int index) const {
-    const auto& node = owner.nodes[index];
-    const auto& point = owner.model.points[index];
-    const auto at = node.at;
-    const auto& columns = owner.visible;
-    int width = 76;
-    for (int col = jmax(0, node.column - 2); col < jmin((int) columns.size(), node.column + 3); ++col) {
-        const int other = columns[col];
-        if (other != index && owner.model.points[other].named && owner.model.points[other].lane == point.lane) {
-            width = jmin(width, std::abs(owner.nodes[other].at.x - at.x) - 4);
-        }
-    }
-    return { at.x - width / 2, at.y - 29, width, 16 };
-}
-
-void EditHistory::TreeView::drawLabel(Graphics& g, int index) {
-    const auto& point = owner.model.points[index];
-    const auto& node = owner.nodes[index];
-    const auto& palette = owner.palette;
-    const auto at = node.at;
-    if (point.named) {
-        g.setFont(FontOptions(13.f, Font::bold));
-        g.setColour(palette.text);
-        g.drawText(point.label, labelBounds(index), Justification::centred);
-    }
-    if (point.end) {
-        const bool current = point.lane == 0;
-        g.setColour(point.abandoned ? palette.mutedText : palette.text);
-        g.setFont(FontOptions(14.f, Font::bold));
-        g.drawText(point.abandoned ? "Earlier take" : point.branch, at.x + 23, at.y - 10, 116, 20, Justification::centredLeft);
-        if (current) {
-            g.setColour(palette.copper);
-            g.fillEllipse((float) at.x + 14.f, (float) at.y - 3.f, 6.f, 6.f);
-        }
-    }
-}
-
 void EditHistory::TreeView::paint(Graphics& g) {
-    const auto clip = g.getClipBounds().expanded(146, 30);
+    const auto clip = g.getClipBounds().expanded(18, 18);
     // The first point past the right edge may still have an incoming line in view.
     for (const auto& lane : owner.rows) {
         auto it = std::lower_bound(lane.begin(), lane.end(), clip.getX(),
@@ -445,7 +387,6 @@ void EditHistory::TreeView::paint(Graphics& g) {
     for (; it != owner.visible.end() && owner.nodes[*it].at.x <= clip.getRight(); ++it) {
         if (clip.contains(owner.nodes[*it].at)) {
             drawPoint(g, *it);
-            drawLabel(g, *it);
         }
     }
 }

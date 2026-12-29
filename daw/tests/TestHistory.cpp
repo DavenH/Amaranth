@@ -1067,6 +1067,31 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
     REQUIRE_FALSE(panel->isVisible());
     REQUIRE(session.revision() == revision);
     REQUIRE(session.selection() == selected);
+    const KeyPress historyKey('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
+    REQUIRE(window.keyPressed(historyKey));
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
+    ListBox* choices = nullptr;
+    for (auto* component : window.getChildren()) {
+        if (auto* review = dynamic_cast<NoteReview*>(component)) {
+            for (auto* child : review->getChildren()) {
+                if (auto* rows = dynamic_cast<ListBox*>(child)) {
+                    choices = rows;
+                }
+            }
+        }
+    }
+    REQUIRE(choices);
+    REQUIRE(choices->isVisible());
+    REQUIRE(choices->getModel()->getNumRows() == 2);
+    choices->selectRow(1);
+    REQUIRE(choices->getModel()->getTooltipForRow(1).contains("2 linked clips"));
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty() && !automatic) {
+        path = path.replace(".png", light ? "-multi-mesa.png" : "-multi.png");
+        REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
+    }
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)));
+    REQUIRE_FALSE(choices->isVisible());
+    REQUIRE(window.keyPressed(historyKey));
     const auto edited = describe(session.project());
     run(object({ { "type", "undo" } }));
     REQUIRE(JSON::toString(describe(session.project())) != JSON::toString(edited));
@@ -1134,6 +1159,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     };
     auto* toolbar = dynamic_cast<Button*>(child(window, "Edit history"));
     REQUIRE(toolbar);
+    window.setVisible(true);
     REQUIRE(toolbar->getToggleState());
     REQUIRE(toolbar->getX() == child(window, "Redo")->getRight());
     Component::SafePointer<NoteReview> panel;
@@ -1143,6 +1169,23 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         }
     }
     REQUIRE(panel);
+    const auto verifyLayout = [&] {
+        REQUIRE(panel->getBounds() == window.getLocalBounds().withTrimmedTop(44));
+        const auto before = child(*panel, "Before")->getBounds();
+        const auto overlay = child(*panel, "Overlay")->getBounds();
+        const auto after = child(*panel, "After")->getBounds();
+        REQUIRE(before.getUnion(overlay).getUnion(after) == panel->getLocalBounds().withY(before.getY()).withHeight(44));
+        REQUIRE(std::abs(overlay.getCentreX() - panel->getWidth() / 2) <= 1);
+        REQUIRE(panel->getHeight() - overlay.getBottom() > panel->getHeight() / 2);
+        const auto close = child(*panel, "Close comparison")->getBounds();
+        REQUIRE(close.getBottom() < before.getY());
+        REQUIRE(close.getRight() == panel->getWidth() - 12);
+        for (auto* component : panel->getChildren()) {
+            if (dynamic_cast<ListBox*>(component)) {
+                REQUIRE_FALSE(component->isVisible());
+            }
+        }
+    };
     auto* history = child(*panel, "Edit history");
     auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
     REQUIRE(viewport);
@@ -1151,8 +1194,8 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     const auto locatePoint = [&](int index) {
         const auto at = Time::getCurrentTime();
         const auto& point = points[index];
-        const float x = 40.f + roundToInt((tree->getWidth() - 186.f) * index / (points.size() - 1));
-        const float y = 16.f + (tree->getHeight() - 16.f) * (point.lane == 0 ? .5f : point.lane == 1 ? 1.f / 6 : 5.f / 6);
+        const float x = 32.f + roundToInt((tree->getWidth() - 64.f) * index / (points.size() - 1));
+        const float y = tree->getHeight() * (point.lane == 0 ? .5f : point.lane == 1 ? 1.f / 6 : 5.f / 6);
         const Point<float> p(x, y);
         return MouseEvent(Desktop::getInstance().getMainMouseSource(), p, ModifierKeys::leftButtonModifier,
                 1.f, 0.f, 0.f, 0.f, 0.f, tree, tree, at, p, at, 1, false);
@@ -1192,8 +1235,28 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
             REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
         }
     };
+    verifyLayout();
     capture("");
+    auto* tips = dynamic_cast<TooltipClient*>(tree);
+    REQUIRE(tips);
+    tree->mouseMove(locatePoint(lift));
+    REQUIRE(tips->getTooltip().startsWith("Version Lift in High tide"));
+    REQUIRE(marker(lift) == Theme(light).master);
+    tree->mouseExit(locatePoint(lift));
+    REQUIRE(tips->getTooltip().isEmpty());
+    const auto hover = [&](Point<float> p) {
+        const auto now = Time::getCurrentTime();
+        panel->mouseMove({ Desktop::getInstance().getMainMouseSource(), p, ModifierKeys(),
+                1.f, 0.f, 0.f, 0.f, 0.f, panel, panel, now, p, now, 0, false });
+        REQUIRE(panel->hoverBounds().contains(p.toInt()));
+        return panel->getTooltip();
+    };
+    REQUIRE(hover({ 40.f, 500.f }).contains("Keys"));
+    const auto bar = hover({ 200.f, child(*panel, "Overlay")->getBottom() + 16.f });
+    REQUIRE(bar.contains("Glass"));
+    REQUIRE(bar.contains("2 linked clips"));
     window.setSize(980, 660);
+    verifyLayout();
     REQUIRE(toolbar->getX() == child(window, "Redo")->getRight());
     REQUIRE(toolbar->getRight() + 6 <= child(window, "Return to start")->getX());
     capture("-small");
@@ -1202,6 +1265,12 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE_FALSE(panel->isVisible());
     toolbar->onClick();
     REQUIRE(toolbar->getToggleState());
+    auto* close = dynamic_cast<Button*>(window.getComponentAt(window.getWidth() - 27, 66));
+    REQUIRE(close);
+    REQUIRE(close->getName() == "Close comparison");
+    close->onClick();
+    REQUIRE_FALSE(toolbar->getToggleState());
+    REQUIRE(window.keyPressed(shortcut));
     REQUIRE(window.keyPressed(shortcut));
     REQUIRE_FALSE(toolbar->getToggleState());
     REQUIRE(session.revision() == revision);
@@ -1242,7 +1311,7 @@ TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned sco
     REQUIRE(reads == 2);
     const auto click = [&](const String& label) {
         for (auto* child : browser.getChildren()) {
-            if (auto* button = dynamic_cast<TextButton*>(child); button && button->getButtonText() == label) {
+            if (auto* button = dynamic_cast<TextButton*>(child); button && button->getName() == label) {
                 button->onClick();
                 return;
             }
@@ -1260,7 +1329,7 @@ TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned sco
     REQUIRE(last == 110);
     REQUIRE(reads == 3);
     click("All edits");
-    click("Unpin");
+    click("Pin before");
     browser.keyPressed(KeyPress(KeyPress::leftKey));
     REQUIRE(first == 109);
     REQUIRE(last == 110);

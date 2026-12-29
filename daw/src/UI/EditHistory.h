@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/HistoryTimeline.h"
+#include "UI/Icons.h"
 #include "UI/Palette.h"
 
 namespace Daw {
@@ -16,6 +17,7 @@ public:
     void lookAndFeelChanged() override;
     bool keyPressed(const juce::KeyPress&) override;
     int preferredHeight() const;
+    juce::Rectangle<int> hoverBounds() const;
 
 private:
     using Position = juce::Point<int>;
@@ -29,10 +31,8 @@ private:
         void mouseDrag(const juce::MouseEvent&) override;
 
         int hit(Position) const;
-        juce::Rectangle<int> labelBounds(int index) const;
         void drawPoint(juce::Graphics&, int index);
         void drawEdge(juce::Graphics&, int index);
-        void drawLabel(juce::Graphics&, int index);
 
         EditHistory& owner;
         int hover = -1;
@@ -62,7 +62,6 @@ private:
     void choose(int index, bool first, bool scroll);
     void compare(int a, int b);
     void load(Endpoint&, int index);
-    juce::String description(int index) const;
 
     const Theme& palette;
     const HistoryTimeline model;
@@ -75,9 +74,12 @@ private:
     std::vector<std::vector<int>> rows;
     TreeView tree { *this };
     juce::Viewport viewport;
-    juce::TextButton all { "All edits" }, saved { "Checkpoints" }, pin { "Unpin" };
-    juce::TextButton previous { "<" }, next { ">" };
-    static constexpr int header = 36;
+    juce::TextButton all { "All edits" }, saved { "Checkpoints" };
+    IconButton pin { Icon::Pin };
+    IconButton previous { Icon::Earlier };
+    IconButton next { Icon::Later };
+    static constexpr int header = 44;
+    static constexpr int inset = 32;
 };
 
 }

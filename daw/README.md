@@ -652,16 +652,21 @@ Escape closes the review. Playback continues to use the current score.
 ### Current-project edits
 
 Click the branch icon after Redo or press **Shift Cmd H** to open Edit
-history. The tree shows individual edits on the active variation and
+history below the transport. The tree shows individual edits on the active variation and
 saved checkpoints across variations. Diamonds mark named versions,
 rings mark checkpoints and dashed lines lead to earlier takes retained
-after undo. Choose **Checkpoints** to hide intermediate edits.
+after undo. The orange ring marks the current edit. Hover over a point
+for its name and time. Choose **Checkpoints** to hide intermediate edits.
 
-The overlay opens on the last edit. Click a point to move B, Shift-click
-to move A or drag either marker. Left and right step through the timeline.
-Up and down move between branches. Hold Shift to move A. Choose **Unpin**
-to compare each edit with its predecessor. Press Escape to return to the
-previous editor. Browsing leaves the live score and playback alone.
+The overlay opens on the last edit. Click a point to move **After**,
+Shift-click to move **Before** or drag either marker. Left and right step
+through the timeline. Up and down move between branches. Hold Shift to
+move Before. Release the pin to compare each edit with its predecessor.
+
+When multiple patterns changed, select one in the list. Hover over the
+piano keys for the track name or the bar ruler for the clip name and
+linked clip count. Press Escape to return to the previous editor.
+Browsing leaves the live score and playback alone.
 
 `inspectEditHistory` returns `baseId` and chronological `entries` for the
 open project and variation. Each entry includes an `id`, its `beforeId`,
