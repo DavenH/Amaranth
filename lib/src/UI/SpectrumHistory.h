@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <list>
 #include <map>
 
@@ -88,7 +87,6 @@ private:
 
 class WaveformHistory : public SignalHistory {
 public:
-    static const std::array<juce::PixelARGB, 512>& densityColours();
     explicit WaveformHistory(const StreamingStft& stream, int rows = 47, int columns = 4096);
     void write(juce::int64 end, StreamingStft& stream);
 

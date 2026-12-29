@@ -7,7 +7,6 @@
 #include "UI/LibraryIconRenderer.h"
 #include <Algo/PeakCounter.h>
 #include <UI/Panels/ScalarSurfaceMaterial.h>
-#include <UI/SpectrumHistory.h>
 #include <cmath>
 #include <numeric>
 
@@ -178,7 +177,7 @@ TEST_CASE("Every sidebar and library action has a parseable SVG icon",
     REQUIRE(juce::PNGImageFormat().writeImageToStream(sheet, *stream));
 }
 
-TEST_CASE("Live waveform colours preserve local peaks across sparse and dense passages",
+TEST_CASE("Soft alum preserves local peaks and keeps empty edge samples dark",
         "[cycle-v2][waveform][performance-waveform][density]") {
     std::vector<float> samples(waveformHeatColumns * 32 + 1);
     for (size_t i = 0; i < samples.size(); ++i) {
@@ -187,11 +186,12 @@ TEST_CASE("Live waveform colours preserve local peaks across sparse and dense pa
     }
     WaveformPreviewSource source({ samples.data(), (int) samples.size() }, WaveformPalette::LiveDensity);
     const auto heat = source.coloursFor(WaveformColourStyles::Style::Blues);
-    const auto& colours = Amaranth::WaveformHistory::densityColours();
     for (int x : { waveformHeatColumns / 4, 3 * waveformHeatColumns / 4 }) {
+        REQUIRE(heat.getPixelAt(x, 0) == juce::Colour(0xff303030));
+        REQUIRE(heat.getPixelAt(x, heat.getHeight() - 1) == juce::Colour(0xff303030));
         bool foundPeak = false;
         for (int y = 0; y < heat.getHeight(); ++y) {
-            if (heat.getPixelAt(x, y).getPixelARGB().getNativeARGB() == colours.back().getNativeARGB()) {
+            if (heat.getPixelAt(x, y) == juce::Colour(0xfff3f1e8)) {
                 foundPeak = true;
                 break;
             }

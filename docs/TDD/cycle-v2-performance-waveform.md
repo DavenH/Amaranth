@@ -13,7 +13,7 @@ renderer. Remove the default white JUCE keyboard backing that leaks through
 rounded antialiased key corners, preserving the grain and washes.
 
 Replace the keyboard's progress strip with a right-hand ReferenceWaveformView.
-Use the shared live waveform density palette on the same grey background as
+Use the Soft Alum density palette on the same grey background as
 the bar. Let the keys use that vertical space within the 56 px bar. Keep the layout
 and mapped-controller behavior. Add stable, subtle grain and broad tonal washes
 to keys; retain dark-natural/near-black-accidental contrast and readable states.
@@ -54,7 +54,7 @@ visible until their replacement is ready. Below 128 px available preview width,
 the view hides and keeps the cached source for its return.
 
 ReferenceWaveformView has a performance appearance, leaving ordinary reference
-and Spy behavior unchanged. The preview uses the shared live palette over
+and Spy behavior unchanged. The preview uses the Soft Alum palette over
 the toolbar's existing grey. Waveform and voice overlays remain separate children.
 RealtimeGraphRenderer adds two scalar clocks per existing bounded voice and
 publishes those positions through the existing atomic PlaybackCursorExchange;
@@ -168,24 +168,25 @@ reference audits, focused/baseline logs and waveform native results.
 
 ## Keyboard waveform contrast and bloom
 
-The keyboard preview uses the dark-background waveform colours from
-Amaranth::WaveformHistory, shared with Strata. WaveformPreviewSource uses
-the existing trace sampler and normalizes each time slice with WaveformDensity.
-Map the lowest covered values to the first visible rust colour. The coverage
-mask still owns transparency. Standard references and Spies keep their existing
-global normalization and user-selected palette.
+The keyboard preview uses the eight-stop Soft Alum sRGB gradient selected in
+the waveform colour lab. WaveformPreviewSource uses the existing trace sampler
+and normalizes each time slice with WaveformDensity. The coverage mask owns
+transparency. At the outer edge a covered pixel can sample zero density from
+the higher-resolution grid. Keep that stop dark (#303030) to avoid bright tips.
+Standard references and Spies keep their global normalization and user-selected
+palette. The keyboard has no dependency on the live history palette.
 
 ReferenceWaveformView's render job derives a black shadow from the published
-coverage shape. Expand the mask by three logical pixels, apply a Gaussian
-kernel with a five-pixel radius, then cache the black backing at 65% opacity.
-Reserve eight pixels from the keyboard gap on each side for the spread and
+coverage shape. Expand the mask by one logical pixel, apply a Gaussian
+blur with a 2.5 px radius, then cache the black backing at 65% opacity.
+Reserve four pixels from the keyboard gap on each side for the spread and
 blur to fade past both endpoints. Use the inner trace bounds for the device
-resolution, GPU and software painting, and the playback cursor overlay. Publish both layers together after the
-revision check. Remove the one-pixel shifted outline. Keep the soft image
-at logical resolution to bound worker cost. Drawing a cached texture avoids
+resolution, GPU and software painting, and the playback cursor overlay.
+Publish both layers together after the revision check. Keep the soft image at
+logical resolution to bound worker cost. Drawing a cached texture avoids
 rebuilding an alpha mask on each repaint.
 
-Check that the foreground stays sharp and warm while the shadow fades into
+Check that the foreground stays sharp while the shadow fades into
 the toolbar above and below the trace. Verify palette isolation, resize,
 two simultaneous voices without image rebuilds, and hosted rendering. All
 changes are presentation-only. No audio-thread work or DAW dependency.

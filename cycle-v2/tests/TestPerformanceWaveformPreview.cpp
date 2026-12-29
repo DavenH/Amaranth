@@ -59,7 +59,7 @@ TEST_CASE("The keyboard waveform stays sharp over a soft symmetric black shadow"
     for (const int x : { trace.getX() - 1, trace.getRight() }) {
         const int outward = x < trace.getX() ? -1 : 1;
         const auto near = image.getPixelAt(x, 32).getBrightness();
-        const auto far = image.getPixelAt(x + 4 * outward, 32).getBrightness();
+        const auto far = image.getPixelAt(x + 2 * outward, 32).getBrightness();
         REQUIRE(near > background.getBrightness() * 0.25f);
         REQUIRE(near < far);
         REQUIRE(far < background.getBrightness());
@@ -71,12 +71,12 @@ TEST_CASE("The keyboard waveform stays sharp over a soft symmetric black shadow"
         for (const int edge : { 15, 47 }) {
             const int direction = edge < 32 ? -1 : 1;
             const auto near = image.getPixelAt(x, edge + direction);
-            const auto far = image.getPixelAt(x, edge + 5 * direction);
+            const auto far = image.getPixelAt(x, edge + 3 * direction);
             REQUIRE(image.getPixelAt(x, edge).getBrightness() > near.getBrightness());
             REQUIRE(image.getPixelAt(x, edge - direction).getBrightness() > background.getBrightness());
             REQUIRE(near.getBrightness() < far.getBrightness());
             REQUIRE(far.getBrightness() < background.getBrightness());
-            REQUIRE(image.getPixelAt(x, edge + 9 * direction) == background);
+            REQUIRE(image.getPixelAt(x, edge + 5 * direction) == background);
         }
     }
 }

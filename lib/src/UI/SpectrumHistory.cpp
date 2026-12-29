@@ -1,3 +1,4 @@
+#include <array>
 #include <initializer_list>
 #include <stdexcept>
 
@@ -66,10 +67,6 @@ static const SignalPalette& waveformPalette(bool light) {
         { 0.955, Colour(0xff8c1c2e) }, { 0.99, Colour(0xff551e34) }
     });
     return light ? pale : dark;
-}
-
-const std::array<PixelARGB, 512>& WaveformHistory::densityColours() {
-    return waveformPalette(false).current;
 }
 
 static const SignalPalette& spectrumPalette(bool light) {

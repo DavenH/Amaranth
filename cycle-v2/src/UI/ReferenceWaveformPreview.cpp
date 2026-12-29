@@ -4,7 +4,6 @@
 #include <Algo/PeakCounter.h>
 #include <Audio/PitchedSample.h>
 #include <Array/ScopedAlloc.h>
-#include <UI/SpectrumHistory.h>
 #include <algorithm>
 #include <array>
 
@@ -27,6 +26,20 @@ float normalizeWaveform(Buffer<float> samples) {
 void normalizeDensity(std::vector<float>& density) {
     Buffer<float> values(density.data(), (int) density.size());
     Amaranth::WaveformDensity::normalize(values);
+}
+
+std::array<juce::PixelARGB, 512> softAlumColours() {
+    // The separate coverage mask owns alpha. Its edge can sample zero density.
+    juce::ColourGradient gradient(juce::Colour(0xff303030), 0.f, 0.f, juce::Colour(0xfff3f1e8), 1.f, 0.f, false);
+    gradient.addColour(0.251, juce::Colour(0xff152c66));
+    gradient.addColour(0.422, juce::Colour(0xff37265a));
+    gradient.addColour(0.638, juce::Colour(0xff852e53));
+    gradient.addColour(0.809, juce::Colour(0xffbd474d));
+    gradient.addColour(0.904, juce::Colour(0xffad713d));
+    gradient.addColour(0.971, juce::Colour(0xffd0ac7f));
+    std::array<juce::PixelARGB, 512> colours;
+    gradient.createLookupTable(colours.data(), (int) colours.size());
+    return colours;
 }
 
 std::array<juce::PixelARGB, 512> signalHeatColours(WaveformColourStyles::Style style) {
@@ -227,9 +240,7 @@ const juce::Image& WaveformPreviewSource::coloursFor(WaveformColourStyles::Style
         for (size_t start = 0; start < levels.size(); start += kHeatRows) {
             Amaranth::WaveformDensity::normalize({ levels.data() + start, kHeatRows });
         }
-        auto colours = Amaranth::WaveformHistory::densityColours();
-        // The separate coverage mask owns transparency, including subpixel peaks.
-        colours.front() = colours[1];
+        static const auto colours = softAlumColours();
         heatField = colourDensity(levels, colours);
         ++heatBuilds;
     } else {

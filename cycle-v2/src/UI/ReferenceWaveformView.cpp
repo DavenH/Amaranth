@@ -16,7 +16,6 @@ namespace {
 // its device-pixel coverage and original density field.
 juce::Image waveformShadow(const juce::Image& coverage, float scale) {
     constexpr int spread = ReferenceWaveformView::shadowSpread;
-    constexpr int radius = ReferenceWaveformView::blurRadius;
     constexpr int margin = ReferenceWaveformView::shadowMargin;
     const int traceWidth = juce::jmax(1, juce::roundToInt(coverage.getWidth() / scale));
     const int width = traceWidth + 2 * margin;
@@ -36,8 +35,8 @@ juce::Image waveformShadow(const juce::Image& coverage, float scale) {
             vertical.drawImageAt(across, 0, offset);
         }
     }
-    juce::ImageConvolutionKernel kernel(2 * radius + 1);
-    kernel.createGaussianBlur(radius * 0.5f);
+    juce::ImageConvolutionKernel kernel(2 * ReferenceWaveformView::kernelRadius + 1);
+    kernel.createGaussianBlur(ReferenceWaveformView::blurRadius * 0.5f);
     juce::Image blurred(juce::Image::SingleChannel, width, height, false, juce::SoftwareImageType());
     kernel.applyToImage(blurred, stroke, blurred.getBounds());
 
