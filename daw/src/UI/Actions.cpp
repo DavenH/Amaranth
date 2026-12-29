@@ -175,6 +175,14 @@ void Workspace::saveTo(const File& file, const std::function<void()>& afterSave)
     }
 }
 
+void Workspace::scanPlugins(const String& path) {
+    const auto result = send(object({ { "type", "scanPlugins" }, { "path", path } }));
+    if (result.isObject()) {
+        scan = result["jobId"].toString();
+        notice(path.isEmpty() ? "Scanning VST3 plugins..." : "Scanning plugin...");
+    }
+}
+
 PopupMenu Workspace::fileMenu() {
     PopupMenu items;
     items.addItem("New project", [this] { newProjectPrompt(); });
@@ -210,7 +218,7 @@ PopupMenu Workspace::fileMenu() {
     items.addSeparator();
     items.addItem("Sample browser", true, samples.getToggleState(), [this] { toggleSamples(); });
     items.addItem("Import audio...", [this] { choose("createAudioClip"); });
-    items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
+    items.addItem("Scan VST3...", [this] { scanPlugins(); });
   #if JUCE_MAC
     for (auto* format : session.catalog.formats.getFormats()) {
         if (format->getName() != "AudioUnit") {
@@ -220,7 +228,7 @@ PopupMenu Workspace::fileMenu() {
         auto ids = format->searchPathsForPlugins({}, false, false);
         for (auto id : ids) {
             units.addItem(format->getNameOfPluginFromIdentifier(id), [this, id] {
-                scan = send(object({ { "type", "scanPlugins" }, { "path", id } }))["jobId"].toString();
+                scanPlugins(id);
             });
         }
         if (units.getNumItems() > 0) {
@@ -264,7 +272,7 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
         }
     }
     items.addSeparator();
-    items.addItem("Scan VST3...", [this] { choose("scanPlugins"); });
+    items.addItem("Scan VST3...", [this] { scanPlugins(); });
     menu(items, at);
 }
 
@@ -477,8 +485,7 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
     if (AudioAsset::accepts(File(files[0]))) {
         audioDrop(File(files[0]), x, y);
     } else if (File(files[0]).hasFileExtension("vst3")) {
-        scan = send(object({ { "type", "scanPlugins" }, { "path", files[0] } }))["jobId"].toString();
-        notice("Scanning plugin...");
+        scanPlugins(files[0]);
     } else {
         confirmDiscard([this, file = files[0]] {
             send(object({ { "type", "openProject" }, { "path", file } }));
@@ -488,7 +495,7 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
 
 void Workspace::choose(const String& op, std::function<void()> afterSave) {
     const bool saving = op == "saveProject" || op == "renderAudio";
-    const String extension = op == "renderAudio" ? ".wav" : op == "scanPlugins" ? ".vst3" : projectExtension;
+    const String extension = op == "renderAudio" ? ".wav" : projectExtension;
     const String filter = op == "createAudioClip" ? AudioAsset::extensions
             : op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
     const bool projectFile = op == "openProject" || op == "saveProject";

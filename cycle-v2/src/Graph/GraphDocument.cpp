@@ -71,7 +71,16 @@ juce::String GraphDocument::toJson() const {
 
 void GraphDocument::setPresentation(PresetPresentation presentation) {
     presetPresentation = std::move(presentation);
+    publishPresentationChange();
+}
+
+void GraphDocument::publishPresentationChange() {
     ++presentationRevision;
+    if (listener) {
+        GraphChangeSet change;
+        change.editorStateChanged = true;
+        listener(documentRevision, change);
+    }
 }
 
 void GraphDocument::setOutputSpyPosition(std::optional<juce::Point<float>> position) {
@@ -79,7 +88,7 @@ void GraphDocument::setOutputSpyPosition(std::optional<juce::Point<float>> posit
         return;
     }
     presetPresentation.outputSpyPosition = position;
-    ++presentationRevision;
+    publishPresentationChange();
 }
 
 bool GraphDocument::undo() {

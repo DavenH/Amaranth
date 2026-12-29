@@ -3,7 +3,7 @@
 #include <JuceHeader.h>
 #include <optional>
 
-#include "App/StandaloneAudioEngine.h"
+#include "App/WorkspaceAudioEngine.h"
 #include "UI/NodeCanvas.h"
 #include "UI/ComparisonDock.h"
 #include "UI/ReferenceAssetBrowser.h"
@@ -16,6 +16,7 @@ namespace CycleV2 {
 
 using namespace juce;
 class SpyMovieExportWindow;
+class StandaloneAudioEngine;
 
 class NodeWorkspace :
         public Component
@@ -23,6 +24,7 @@ class NodeWorkspace :
     ,   public juce::DragAndDropContainer {
 public:
     explicit NodeWorkspace(StandaloneAudioEngine& audioEngine);
+    NodeWorkspace(WorkspaceAudioEngine& audioEngine, GraphDocument& document);
     ~NodeWorkspace() override;
 
     bool saveGraphToFile(const File& file);
@@ -154,11 +156,12 @@ public:
     bool togglePreviewPlayback();
     bool togglePreviewPlaybackForAutomation();
     bool enqueueMidiForAutomation(const juce::MidiMessage& message);
-    StandaloneAudioEngine::LiveCapture captureLiveAudioForAutomation(int durationMs);
+    WorkspaceAudioEngine::LiveCapture captureLiveAudioForAutomation(int durationMs);
 
     void resized() override;
 
 private:
+    NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine* standalone, GraphDocument* document);
     std::optional<PresetMidiSequence> resolvedPresetSequence() const;
     void refreshPatternSidebar();
     void selectPattern(const String& id);
@@ -173,17 +176,19 @@ private:
     void timerCallback() override;
     void drainRecordedMidi();
     bool publishAudioPlan(
-            const StandaloneAudioEngine::Status& status,
+            const WorkspaceAudioEngine::Status& status,
             bool forcePublication);
     void layoutPerformanceKeyboard();
     void setComparisonShelfVisible(bool visible);
     void revealComparisonShelf();
-    void updateOutputMeter(const StandaloneAudioEngine::Status& status);
+    void updateOutputMeter(const WorkspaceAudioEngine::Status& status);
     var outputMeterStateForAutomation() const;
 
     juce::Component::SafePointer<juce::DialogWindow> surfaceAppearanceWindow;
     std::unique_ptr<SpyMovieExportWindow> movieExportWindow;
-    StandaloneAudioEngine& audioEngine;
+
+    WorkspaceAudioEngine& audioEngine;
+    StandaloneAudioEngine* standalone;
     NodeCanvas canvas;
     ReferenceLibrary referenceLibrary;
     ComparisonDock comparisonDock;

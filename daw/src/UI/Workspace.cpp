@@ -626,12 +626,13 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.setColour(palette.strongBorder);
         g.drawRect(bounds.expanded(1));
     }
-    if (session.busy() || message.isNotEmpty()) {
+    if (session.busy() || message.isNotEmpty() || scan.isNotEmpty()) {
         auto area = getLocalBounds().withSizeKeepingCentre(jmin(720, getWidth() - 60), 38).withY(header + 6);
         g.setColour(palette.raisedSurface);
         g.fillRoundedRectangle(area.toFloat(), 5.f);
         g.setColour(palette.text);
-        g.drawText(session.busy() ? "Loading plugins..." : message, area.reduced(8), Justification::centred);
+        const auto text = session.busy() ? "Loading plugins..." : message.isEmpty() ? "Scanning plugins..." : message;
+        g.drawText(text, area.reduced(8), Justification::centred);
     }
 }
 
@@ -676,7 +677,11 @@ void Workspace::timerCallback() {
                 }
                 showReport("Render report", summary);
             } else {
-                notice(result["error"].toString().isEmpty() ? "Plugin added" : result["error"].toString());
+                String summary = result["found"].toString() + ((int) result["found"] == 1 ? " plugin found" : " plugins found");
+                if ((int) result["failed"] > 0) {
+                    summary += ", " + result["failed"].toString() + " failed";
+                }
+                notice(result["error"].toString().isEmpty() ? summary : result["error"].toString());
             }
         }
     }

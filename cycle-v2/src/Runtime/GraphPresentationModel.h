@@ -23,6 +23,7 @@ public:
     GraphPresentationModel() = default;
     ~GraphPresentationModel();
 
+    static bool affectsAudio(const GraphChangeSet& change);
     bool refresh(
             const NodeGraph& graph,
             uint64_t documentRevision,
@@ -140,7 +141,7 @@ public:
     void setOutputSpyView(PresetPreviewView view) { current.outputSpyView = view; }
     bool prepareProbeCaptureForNode(const NodeGraph& graph, const String& nodeId);
     bool requiresPreview(const GraphChangeSet& change) const;
-    bool requiresCompilation(const GraphChangeSet& change) const;
+    static bool requiresCompilation(const GraphChangeSet& change);
 
 private:
     using AsyncRefresh = PresentationRefreshScheduler::AsyncRefresh;

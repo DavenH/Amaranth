@@ -156,7 +156,8 @@ private:
     }
 
     void probe(String path) {
-        catalog->scan(path, [this, path](String error) {
+        catalog->scan(path, [this, path](Catalog::ScanResult result) {
+            const auto& error = result.error;
             auto type = catalog->plugins.getTypeForFile(path);
             if (!type || error.isNotEmpty()) {
                 finish(error.isEmpty() ? "Missing plugin" : error);

@@ -1,0 +1,203 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include "UI/NodeWorkspace.h"
+
+using namespace CycleV2;
+
+namespace {
+
+template <typename Child>
+Child* findChild(Component& parent) {
+    for (auto* component : parent.getChildren()) {
+        if (auto* child = dynamic_cast<Child*>(component)) {
+            return child;
+        }
+    }
+    return nullptr;
+}
+
+AudioProcessorParameter& parameter(AudioProcessor& plugin, const String& id) {
+    for (auto* item : plugin.getParameters()) {
+        if (static_cast<AudioProcessorParameterWithID*>(item)->getParameterID() == id) {
+            return *item;
+        }
+    }
+    throw std::runtime_error("Missing parameter " + id.toStdString());
+}
+
+}
+
+TEST_CASE("Cycle 2 workspace edits, audition and session recall use the hosted processor",
+        "[cycle-v2][host-automation][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    plugin->prepareToPlay(48000., 256);
+    MemoryBlock original;
+    plugin->getStateInformation(original);
+    auto& wet = parameter(*plugin, "delay.wet");
+    auto& level = parameter(*plugin, "output.level");
+    const float initialWet = wet.getValue();
+    level.setValue(0.63f);
+
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    REQUIRE(workspace->isVisible());
+    const auto overview = workspace->exportAutomationState();
+    editor->setSize(900, 600);
+    CHECK(workspace->isVisible());
+    CHECK(workspace->getWidth() == editor->getWidth());
+    CHECK((double) workspace->exportAutomationState()["zoom"] < (double) overview["zoom"]);
+    editor->setSize(1240, 800);
+    CHECK(workspace->exportAutomationState()["zoom"] == overview["zoom"]);
+
+    auto& canvas = workspace->getCanvas();
+    const Point<float> anchor { 510.f, 280.f };
+    const Time now = Time::getCurrentTime();
+    const MouseEvent pinch(Desktop::getInstance().getMainMouseSource(), anchor, {},
+            1.f, 0.f, 0.f, 0.f, 0.f, &canvas, &canvas, now, anchor, now, 1, false);
+    canvas.mouseMagnify(pinch, 1.5f);
+    const auto zoomed = workspace->exportAutomationState();
+    REQUIRE((double) zoomed["zoom"] > (double) overview["zoom"]);
+    editor->setSize(900, 600);
+    const auto resized = workspace->exportAutomationState();
+    CHECK(resized["zoom"] == zoomed["zoom"]);
+    CHECK(resized["panX"] == zoomed["panX"]);
+    CHECK(resized["panY"] == zoomed["panY"]);
+    editor->setSize(1240, 800);
+
+    REQUIRE(workspace->performancePointerDownForAutomation(60, 1.f));
+    MidiBuffer midi;
+    AudioBuffer<float> buffer(2, 256);
+    float peak {};
+    for (int i = 0; i < 10; ++i) {
+        plugin->processBlock(buffer, midi);
+        peak = jmax(peak, buffer.getMagnitude(0, 256));
+    }
+    REQUIRE(peak > 0.f);
+    REQUIRE(workspace->performancePointerUpForAutomation());
+
+    const auto before = workspace->performanceStateForAutomation();
+    CHECK((int) before["callbackCount"] == 10);
+    CHECK((int) before["audioPlanCopyCount"] == 0);
+    REQUIRE(workspace->moveNodeForAutomation("delay", { 920.f, 1300.f }));
+    CHECK(workspace->performanceStateForAutomation()["graphRevision"] == before["graphRevision"]);
+
+    REQUIRE(workspace->setNodeParameterForAutomation("delay", "wet", "Wet", "0.83"));
+    CHECK(workspace->performanceStateForAutomation()["graphRevision"] != before["graphRevision"]);
+    CHECK(wet.getValue() == Catch::Approx(0.83f));
+    CHECK(level.getValue() == Catch::Approx(0.63f));
+    PresetMidiSequence phrase;
+    phrase.durationSeconds = 2.;
+    phrase.notes = {{ 60, 100, 0., 0.5 }};
+    REQUIRE(workspace->setPresetSequenceForAutomation(phrase));
+    MemoryBlock edited;
+    plugin->getStateInformation(edited);
+    editor.reset();
+    plugin->releaseResources();
+    plugin->prepareToPlay(44100., 128);
+    editor.reset(plugin->createEditor());
+    workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    REQUIRE(workspace->undoForAutomation());
+    CHECK(wet.getValue() == Catch::Approx(initialWet));
+    REQUIRE(workspace->redoForAutomation());
+    CHECK(wet.getValue() == Catch::Approx(0.83f));
+
+    plugin->setStateInformation(original.getData(), (int) original.getSize());
+    Thread::sleep(150);
+    Timer::callPendingTimersSynchronously();
+    workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    String value;
+    REQUIRE(workspace->getNodeParameterForAutomation("delay", "wet", value));
+    CHECK(value.getFloatValue() == Catch::Approx(initialWet));
+    CHECK(level.getValue() == Catch::Approx(1.f));
+    editor.reset();
+    plugin->setStateInformation(edited.getData(), (int) edited.getSize());
+    editor.reset(plugin->createEditor());
+    workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    REQUIRE(workspace->getNodeParameterForAutomation("delay", "wet", value));
+    CHECK(value.getFloatValue() == Catch::Approx(0.83f));
+    CHECK((int) workspace->performanceStateForAutomation()["previewSequenceNoteCount"] == 1);
+    CHECK(level.getValue() == Catch::Approx(0.63f));
+    editor.reset();
+    plugin->releaseResources();
+}
+
+TEST_CASE("Cycle 2 binds new nodes automatically and recalls existing utility lanes",
+        "[cycle-v2][host-automation][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    parameter(*plugin, "reverb.width").setValue(0.2f);
+    String reverb;
+    REQUIRE(workspace->addNodeForAutomation("reverb", { 400.f, 300.f }, reverb));
+    REQUIRE(workspace->connectPortsForAutomation("delay", "time", reverb, "time"));
+    REQUIRE(workspace->connectPortsForAutomation(reverb, "time", "globalOutput", "time"));
+    CHECK(parameter(*plugin, "reverb.width").getValue() == Catch::Approx(1.f));
+    REQUIRE(workspace->setNodeParameterForAutomation(reverb, "wet", "Wet", "0.72"));
+    CHECK(parameter(*plugin, "reverb.wet").getValue() == Catch::Approx(0.72f));
+
+    String source;
+    REQUIRE(workspace->addNodeForAutomation("modulationSource", { 200.f, 300.f }, source));
+    REQUIRE(workspace->setNodeParameterForAutomation(source, "source", "Source", "constant"));
+    REQUIRE(workspace->setNodeParameterForAutomation(source, "constant", "Constant", "0.61"));
+    CHECK(parameter(*plugin, "mod.utility01").getValue() == Catch::Approx(0.61f));
+    MemoryBlock assigned;
+    plugin->getStateInformation(assigned);
+    auto state = JSON::parse(assigned.toString());
+    CHECK(state["reverb"].toString() == reverb);
+    auto* utilities = state["utilities"].getArray();
+    REQUIRE(utilities);
+    REQUIRE(utilities->size() == 20);
+    REQUIRE((*utilities)[0].toString() == source);
+    utilities->swap(0, 19);
+    state["values"].getDynamicObject()->setProperty("mod.utility20", 0.87f);
+    const auto saved = JSON::toString(state);
+    editor.reset();
+    plugin->setStateInformation(saved.toRawUTF8(), (int) saved.getNumBytesAsUTF8());
+    CHECK(parameter(*plugin, "mod.utility20").getValue() == Catch::Approx(0.87f));
+    editor.reset(plugin->createEditor());
+    workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    REQUIRE(workspace->setNodeParameterForAutomation(source, "constant", "Constant", "0.31"));
+    CHECK(parameter(*plugin, "mod.utility20").getValue() == Catch::Approx(0.31f));
+    CHECK(parameter(*plugin, "mod.utility01").getValue() == Catch::Approx(0.61f));
+}
+
+TEST_CASE("Cycle 2 binds a delay by kind when the saved session had no target",
+        "[cycle-v2][host-automation][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    MemoryBlock original;
+    plugin->getStateInformation(original);
+    auto state = JSON::parse(original.toString());
+    auto patch = JSON::parse(state["patch"].toString());
+    for (auto& node : *patch["nodes"].getArray()) {
+        if (node["id"].toString() == "delay") {
+            node.getDynamicObject()->setProperty("id", "echo");
+            node["parameters"].getDynamicObject()->setProperty("wet", 0.74);
+        }
+    }
+    for (auto& edge : *patch["edges"].getArray()) {
+        for (const auto* key : { "sourceNodeId", "destNodeId" }) {
+            if (edge[key].toString() == "delay") {
+                edge.getDynamicObject()->setProperty(key, "echo");
+            }
+        }
+    }
+    state.getDynamicObject()->setProperty("patch", JSON::toString(patch));
+    state.getDynamicObject()->setProperty("delay", "");
+    state["values"].getDynamicObject()->setProperty("delay.wet", 0.12);
+    const auto saved = JSON::toString(state);
+    plugin->setStateInformation(saved.toRawUTF8(), (int) saved.getNumBytesAsUTF8());
+    CHECK(parameter(*plugin, "delay.wet").getValue() == Catch::Approx(0.74f));
+    MemoryBlock rebound;
+    plugin->getStateInformation(rebound);
+    CHECK(JSON::parse(rebound.toString())["delay"].toString() == "echo");
+}

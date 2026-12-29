@@ -63,7 +63,7 @@ class NodeCanvas :
     ,   private CurveExpandedEditorDelegate
     ,   private RenderInvalidationTarget {
 public:
-    NodeCanvas();
+    explicit NodeCanvas(GraphDocument* sharedDocument = nullptr);
     const GraphPresentationSnapshot* performanceWaveformSource() const;
     const String& playbackCursorNodeId() { return editorCoordinator.host().nodeId(); }
     void setPlaybackCursors(const PlaybackCursorFrame& frame) {
@@ -170,6 +170,7 @@ public:
     void requestOpenGLFrameForAutomation();
     void recreateOpenGLContextForAutomation();
     var captureAudioForAutomation(size_t frameCount) const;
+    float voiceDurationSeconds() const;
     bool copyAudioPlan(GraphExecutionPlan& plan, uint64_t& revision) const;
     uint64_t audioPlanRevision() const { return presentation.audioPlanRevision(); }
     int previewMidiNote() const { return presentation.previewMidiNote(); }
@@ -267,10 +268,11 @@ private:
     std::optional<InformationCardDrag> informationCardDrag;
     NodeCanvasRenderer renderer;
     mutable NodeCanvasViewport viewport;
-    bool documentViewportFitted {};
+    uint64_t fittedViewportRevision {};
     mutable NodeCanvasScene sceneBuilder;
     Settings settings;
-    GraphDocument document;
+    std::unique_ptr<GraphDocument> ownedDocument;
+    GraphDocument& document;
     mutable bool mappedControllerCacheValid {};
     mutable uint64_t mappedControllerRevision {};
     mutable std::vector<int> mappedControllerCache;

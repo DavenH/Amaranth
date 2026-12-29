@@ -692,3 +692,14 @@ them. The native editor also hit juce_String.cpp:327 with a non-ASCII
 literal. The load button now uses ASCII and graph text is read as UTF-8.
 The graph test fixture initially logged juce_Timer.cpp:376 and shutdown
 assertions. It now initializes JUCE before creating a processor.
+
+### Cycle 2 VST3 editor teardown (fixed)
+
+Creating an editor without a desktop peer and closing it logged
+`juce_OpenGLContext.cpp:1501` once per workspace in `[plugin-workspace]`.
+Comparison cleanup now checks for a live GL context before scheduling a
+blocking GL call. Hidden canvases already release resources on context close.
+
+The direct window probe also logged `juce_AudioProcessorEditor.cpp:54` when
+it omitted the host's `editorBeingDeleted` call after `createEditorIfNeeded`.
+Correcting that probe cleared the assertion. The VST3 host closed cleanly.

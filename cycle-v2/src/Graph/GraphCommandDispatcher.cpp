@@ -32,7 +32,7 @@ bool GraphCommandDispatcher::setPresentationStyle(
     }
     // Presentation metadata is dirty without a DSP revision or graph undo entry.
     currentStyleId = styleId;
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -42,7 +42,7 @@ bool GraphCommandDispatcher::setPresetSequence(PresetMidiSequence sequence) {
     }
     document.presetPresentation.sequence = std::move(sequence);
     document.presetPresentation.patternId.clear();
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -54,7 +54,7 @@ bool GraphCommandDispatcher::setPresetPatternId(const juce::String& id) {
     }
     document.presetPresentation.patternId = id;
     document.presetPresentation.sequence.reset();
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -65,7 +65,7 @@ bool GraphCommandDispatcher::setPresetTags(juce::StringArray tags) {
     }
     document.presetPresentation.tags = std::move(tags);
     document.presetPresentation.tagsSpecified = true;
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -74,7 +74,7 @@ bool GraphCommandDispatcher::setPresetTitle(const juce::String& title) {
         return false;
     }
     document.presetPresentation.title = title;
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -169,7 +169,7 @@ bool GraphCommandDispatcher::setDefaultOutputSpyVisible(bool visible) {
         return false;
     }
     document.presetPresentation.outputSpyVisible = visible;
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -183,7 +183,7 @@ bool GraphCommandDispatcher::setDefaultOutputSpyView(PresetPreviewView view) {
         return false;
     }
     document.presetPresentation.outputSpyView = view;
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -204,7 +204,7 @@ bool GraphCommandDispatcher::setSpyNoteOffTime(const juce::String& probeId, doub
     } else {
         times.erase(probeId);
     }
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -217,7 +217,7 @@ bool GraphCommandDispatcher::pinComparisonSpy(const juce::String& probeId) {
         return false;
     }
     pins.push_back(probeId);
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 
@@ -231,7 +231,7 @@ bool GraphCommandDispatcher::unpinComparisonSpy(const juce::String& probeId) {
         return false;
     }
     pins.erase(found);
-    ++document.presentationRevision;
+    document.publishPresentationChange();
     return true;
 }
 

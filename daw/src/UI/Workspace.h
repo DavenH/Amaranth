@@ -104,6 +104,7 @@ private:
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
     void showReport(const juce::String& title, const juce::String& body);
     void notice(const juce::String& text);
+    void scanPlugins(const juce::String& path = {});
     void choose(const juce::String& operation, std::function<void()> afterSave = {});
     void menu(juce::PopupMenu& items, juce::Point<int> at);
     void zoomTimeline(double factor, double anchor);

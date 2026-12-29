@@ -17,6 +17,20 @@ cmake --build build/standalone-debug --target CycleV2 --parallel 10
 open build/standalone-debug/cycle-v2/CycleV2.app
 ```
 
+## Cycle 2 VST3
+
+Build with `cmake --preset plugin-debug` and
+`cmake --build --preset plugin-debug --target CycleV2 --parallel 10`.
+Open the native editor to edit the session graph or play the on-screen
+keyboard through the host. Use the DAW's automation lanes for playback.
+Unison, Delay and Reverb bind automatically to one node of each type.
+Modulation Sources in Constant mode take the first free Utility slots
+from 01 through 20. Existing session assignments take precedence.
+
+The DAW session stores the graph, assignments and control values. A saved
+`.cyclegraph` contains the authored patch. Automation overrides and slot
+assignments stay in the DAW session.
+
 ## UI Smoke Checks
 
 Use the Cycle 2 wrapper so the capture cannot silently fall back to the Cycle

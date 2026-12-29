@@ -26,7 +26,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
-- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, automatic agent sessions, isolated scans and plugin probes.
+- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, automatic agent sessions, recursive VST3 discovery, isolated scans and probes.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
@@ -108,7 +108,8 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `cycle-v2/README.md` — Node-workflow overview, current controls, build, test, and automation commands.
 - `cycle-v2/CMakeLists.txt` — CycleV2 app, VST3, graph migrator and test targets.
-- `cycle-v2/Plugin/` — VST3 processor, graph loading, session assignments and live control bindings.
+- `cycle-v2/Plugin/` — VST3 document and playback, embedded NodeWorkspace and automatic host parameter binding.
+- `cycle-v2/src/App/WorkspaceAudioEngine.h` — Shared renderer, MIDI, meters and audition. StandaloneAudioEngine owns devices.
 - `cycle-v2/src/Main.cpp` — App composition root; App/ owns audio engine, graph files and library lifecycle.
 - `cycle-v2/src/App/SpyMovieExport.h`, `cycle-v2/src/UI/SpyMovieExportWindow.h`, `scripts/test_cycle_v2_movie_export.py` — Native movie settings, isolated job worker, cancellation, ffmpeg and executable acceptance checks.
 - `cycle-v2/src/App/Automation/` — Session binding, input, inspection, command routing and semantic authoring adapters.

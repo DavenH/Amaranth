@@ -6,7 +6,13 @@ namespace Daw {
 
 class Catalog {
 public:
-    using Completion = std::function<void(juce::String)>;
+    struct ScanResult {
+        int found = 0;
+        int failed = 0;
+        juce::String error;
+    };
+
+    using Completion = std::function<void(ScanResult)>;
 
     explicit Catalog(juce::File cacheFile);
     ~Catalog();

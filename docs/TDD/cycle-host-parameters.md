@@ -23,8 +23,8 @@ Output Level and resumed at unity. The real host tests passed for both VST3s.
 ### Binding and persistence
 
 - Host edits publish normalized atomic targets. Block processing consumes
-  these without an editor. Message-thread timers update the displays silently.
-  Native sliders report gestures, including text changes and reset. Delivery
+  these without an editor. Cycle 1 updates its displays silently. Cycle 2
+  reports committed edits to bound node controls as host gestures. Delivery
   is block-rate. A later MIDI CC1 event overrides Blue until a new Blue write.
   CC1 supplies the value while each patch determines the destinations.
 - Cycle 1 keeps its existing settings and document envelope. Its parameter
@@ -35,19 +35,19 @@ Output Level and resumed at unity. The real host tests passed for both VST3s.
   route tables under the existing synth lock. Routing shares the MIDI path.
   Delay mix changes update prepared taps and retain pending echoes.
 - The Cycle 2 VST3 opens Ooh Aah. Load a .cyclegraph in the native editor.
-  The Unison, Delay and Reverb menus select a node by persistent ID. Canonical
-  IDs `unison`, `delay` and `reverb` bind where present. Scroll to Utility
-  01–20 to choose individual Modulation Source nodes in Constant mode.
-  Unassigned controls remain stable in the host and appear dimmed in the
-  native editor. A source can belong to only one utility. Detune applies
+  Unison, Delay and Reverb each target one node. Keep a valid saved ID,
+  otherwise use the first node of that type in graph order. Assign Constant
+  sources to free Utility slots in graph order, retaining existing slots.
+  Unassigned controls remain available in the host. Detune applies
   to both group and individual unison. Group controls leave individual
   voices intact. Blue follows the graph's mod-wheel destinations.
 - Version 1 of the plug-in state embeds graph JSON, selected IDs and control
   values by parameter ID. Assignments belong to the DAW session. Graph loading
-  and assignment changes reprepare the graph and reset voices. Moving a
-  parameter does neither. The standalone graph format is unchanged.
-- The editor is a plug-in control panel. Full graph authoring, standalone
-  assignment export and graph undo remain separate work. The renderer retains
+  and committed sound edits reprepare the graph and reset voices. Host
+  automation does neither. The standalone graph format is unchanged.
+- The native editor opens NodeWorkspace. The DAW owns automation controls.
+  Closing the editor preserves graph undo history in the processor. Replacing
+  the document starts a new history. The renderer retains
   its existing MIDI event set, including notes, controllers and channel
   pressure. Its queue does not currently handle pitch bend.
 
@@ -252,20 +252,11 @@ phase. Inactive effects retain their values without being enabled.
 ### Cycle 2 assignment design goals
 
 Use the same stable IDs and units as Cycle 1 for the fixed bank of typed slots.
-Start with one slot per listed target per family and explicit assignments in
-factory graphs. Additional instances require additional stable slots. Keep generic
-assignable modulation slots in percent. This trades unlimited direct lanes
-for stable automation when users replace, reorder or duplicate nodes.
-
-Store optional versioned assignments by slot, persistent node ID and semantic
-parameter key in the patch. Older graphs load unchanged and unassigned.
-Show unbound slots clearly. Never reassign a deleted target to the next node.
-Validate types, units and one writer per target. Use `GraphCommandDispatcher`
-for assignment, removal and durable native edits. Keep host playback in a
-processor-owned value overlay saved with the session. Snapshot effective
-assigned values into a preset export without mutating the live graph.
-Native edits update the assigned value and host once, including undo.
-Show the live value separately from a connected signal's effective position.
+Assume one Unison, Delay and Reverb per graph. Defer manual routing for
+multiple nodes of the same type. Keep assignments in the DAW session and
+seed newly bound slots from authored values. Native edits and undo use
+the existing graph commands and notify the host when bound values change.
+Host playback overrides stay separate from the authored preset.
 
 Resolve bindings while preparing the graph. Supply a fixed indexed control
 view alongside existing voice controls. Each node owns interpretation and
@@ -299,3 +290,51 @@ or mesh size.
    Compare automation against constant controls and native reference renders.
    Instrument allocations, locks and tail resets. Existing CC clips and
    one-shot setParameter commands alone cannot establish lane playback.
+
+## Hosted workspace
+
+Cycle 2's processor owns the committed GraphDocument and an editor-independent
+audio plan. NodeCanvas borrows the document for a workspace lifetime. Retain a
+shared reference across host restores so an old editor cannot publish over a
+replacement. Capture session state on durable publication, never on transient
+gesture refresh or the audio callback. Refresh audio on sound changes only.
+Keep assignments and host values through unrelated edits, update changed bound
+defaults on commit and undo, and preserve the version 1 state envelope.
+
+Extract WorkspaceAudioEngine from StandaloneAudioEngine for MIDI, renderer,
+metering, reference audition and recording. Standalone alone opens devices and
+adopts canvas plans. Hosted playback uses processBlock and the DAW clock.
+Remove the parameter-only editor and duplicate renderer/queue. Verify native
+edits, undo, keyboard audio, editor lifetime, host restore and control
+retention with the actual processor.
+
+### Workspace review
+
+- StandaloneAudioEngine shrank from 407 to 186 lines. WorkspaceAudioEngine
+  (244) owns renderer-facing services. Only the device subclass adopts
+  pending standalone plans. The plug-in sends sample offsets and maps scheduled
+  UI events to the next host block.
+- CycleV2Plugin.cpp (368 lines) embeds the workspace below the preset title
+  and load action. PatchControls.cpp resolves bindings before publication
+  and compares authored values independently of live targets. A committed
+  sound change rebuilds the hosted plan and resets voices.
+  Layout and presentation publications update the session snapshot
+  without replacing audio. Playback and transient gesture updates never serialize.
+- NodeWorkspace (955 to 972) still composes the canvas, keyboard and reference
+  tools. NodeCanvas (3753 to 3762) gains document injection, a duration query
+  and resize handling for the fitted overview. The dispatcher, presentation model
+  and renderer retain edit, invalidation and duration policy. ComparisonDock
+  (885) changes engine type only. GraphCommandDispatcher (862) delegates
+  presentation notifications to GraphDocument without a new graph revision.
+  The audit still flags 28 files.
+- The processor fixture checks audible keyboard playback, no canvas plan
+  copies, layout vs audio edits, bound delay wet, unrelated output automation,
+  undo and redo across editor recreation, session replacement, and pattern recall.
+
+### Hosted layout and automation
+
+The workspace fills the width below the 38 px header at both 1240 × 800 and
+900 × 600. Resizing refits the overview until the user pans or zooms.
+Keep the controls on the nodes and remove the separate parameter list,
+assignment menus and toggle. Verify a newly wired Reverb, a Delay with
+a custom ID and session recall of an existing Utility 20 assignment.

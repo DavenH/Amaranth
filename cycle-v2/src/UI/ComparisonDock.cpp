@@ -2,7 +2,7 @@
 
 #include "UI/ComparisonDock.h"
 
-#include "App/StandaloneAudioEngine.h"
+#include "App/WorkspaceAudioEngine.h"
 #include "Graph/DefaultOutputProbeResolver.h"
 
 #include "UI/CanvasChromeMetrics.h"
@@ -167,7 +167,7 @@ private:
 ComparisonDock::ComparisonDock(
         NodeCanvas& canvasToUse,
         ReferenceLibrary& libraryToUse,
-        StandaloneAudioEngine& engine) :
+        WorkspaceAudioEngine& engine) :
         canvas(canvasToUse)
     ,   library(libraryToUse)
     ,   audioEngine(engine)
