@@ -420,7 +420,7 @@ public:
         g.fillAll(Chrome::surface);
         g.setColour(Chrome::text);
         g.setFont(FontOptions(CanvasChromeMetrics::editorTitleFontSize, Font::bold));
-        g.drawText(effect.getName().fromFirstOccurrenceOf(" ", false, false), 18, 0, 136, 44,
+        g.drawText(effect.getName(), 18, 0, 136, 44,
                 Justification::centredLeft);
         g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
         drawOutput(g);

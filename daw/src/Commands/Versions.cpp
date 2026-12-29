@@ -1,4 +1,5 @@
 #include "Commands/Session.h"
+#include "Project/Connection.h"
 #include "Project/History.h"
 #include "UserSettings.h"
 
@@ -50,6 +51,9 @@ static void captureForTransfer(Engine& engine, Tree project) {
 
 static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuseState, Engine* auditionSource = nullptr) {
     return ProjectSnapshot::restore(score, next, [&](Tree slot, const String&) {
+        if (Connection::native(slot)) {
+            return Result::ok();
+        }
         if (!reuseState) {
             return Result::fail("Edits exclude plug-in state. Set useCurrentPluginState to reuse matching slots.");
         }

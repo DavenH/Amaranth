@@ -59,6 +59,23 @@ struct HistoryFixture {
     }
 };
 
+TEST_CASE_METHOD(HistoryFixture, "History restores native connections without requesting plug-in state",
+        "[daw][history][connections]") {
+    for (auto id : { "bass", "drums" }) {
+        run(object({ { "type", "addTrack" }, { "trackId", id } }));
+    }
+    run(object({ { "type", "addConnection" }, { "connection", "duck" }, { "trackId", "bass" },
+            { "slotId", "link" }, { "peerId", "drums" }, { "amount", 12. } }));
+    const auto id = edits()["entries"].getArray()->getLast()["id"];
+    run(object({ { "type", "removeEffect" }, { "trackId", "bass" }, { "slotId", "link" } }));
+    session.auditionHistory(object({ { "editId", id } }), [](String error) { REQUIRE(error.isEmpty()); });
+    REQUIRE(locate(session.transportProject(), "link")["peerId"].toString() == "drums");
+    REQUIRE_FALSE(locate(session.project(), "link").isValid());
+    session.endHistoryAudition();
+    run(object({ { "type", "createVariation" }, { "editId", id }, { "name", "Ducked" } }));
+    REQUIRE((double) locate(session.project(), "link")["amount"] == 12.);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Listening to a saved version preserves the live document and undo",
         "[daw][history][audition]") {
     tempo(60.);

@@ -67,9 +67,12 @@ void SidebarTagCloud::setFavoritesAvailable(bool available) {
 }
 
 bool SidebarTagCloud::matches(const juce::StringArray& recordTags) const {
-    if (selected.isEmpty()) {
-        return true;
-    }
+    return matchesAll(selected, recordTags);
+}
+
+bool SidebarTagCloud::matchesAll(
+        const juce::StringArray& selected,
+        const juce::StringArray& recordTags) {
     for (const auto& tag : selected) {
         if (!recordTags.contains(tag, true)) {
             return false;

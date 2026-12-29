@@ -99,7 +99,7 @@ NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine
             [this] { comparisonDock.releaseOpenGLResources(); });
     canvas.addAndMakeVisible(keyboard);
     canvas.setOverlayOcclusionChangedCallback([this] {
-        layoutPerformanceKeyboard();
+        layoutCanvasOverlays();
     });
     canvas.setPreviewPlaybackToggleCallback([this] {
         togglePreviewPlayback();
@@ -194,17 +194,8 @@ NodeWorkspace::~NodeWorkspace() {
     keyboard.releaseAllNotes();
 }
 
-void NodeWorkspace::configurePresetSidebar(
-        std::vector<File> directories,
-        InlinePresetBrowser::OpenCallback openCallback,
-        InlinePresetBrowser::ActionCallback browseCallback,
-        InlinePresetBrowser::ActionCallback createCallback,
-        LibraryFavorites* favorites) {
-    canvas.configurePresetSidebar(
-            std::move(directories),
-            std::move(openCallback),
-            std::move(browseCallback),
-            std::move(createCallback), favorites);
+void NodeWorkspace::configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites) {
+    canvas.configureSidebar(std::move(browseCallback), favorites);
     canvas.configurePatternSidebar(
             [this](const String& id) { selectPattern(id); },
             [this](const String& id) { editPattern(id); },
@@ -217,18 +208,6 @@ void NodeWorkspace::configurePresetSidebar(
             [this](const String& id) { deletePattern(id); });
     canvas.configureReferenceSidebar(referenceAssets);
     refreshPatternSidebar();
-}
-
-void NodeWorkspace::refreshPresetSidebarFavorites() {
-    canvas.refreshPresetSidebarFavorites();
-}
-
-void NodeWorkspace::refreshPresetSidebarIndex() {
-    canvas.refreshPresetSidebarIndex();
-}
-
-void NodeWorkspace::refreshPresetSidebarRecord(const File& file) {
-    canvas.refreshPresetSidebarRecord(file);
 }
 
 void NodeWorkspace::setCurrentPresetTags(StringArray tags) {
@@ -513,8 +492,8 @@ var NodeWorkspace::inspectPointerTargetsForAutomation() const {
         targets->add(pointerTarget(id, "referenceEditor", bounds.translated(
                 (float) canvas.getX(), (float) canvas.getY())));
     }
-    for (const auto& [id, bounds] : canvas.presetSidebarPointerTargetsForAutomation()) {
-        targets->add(pointerTarget(id, "presetSidebar", bounds));
+    for (const auto& [id, bounds] : canvas.sidebarPointerTargetsForAutomation()) {
+        targets->add(pointerTarget(id, "sidebar", bounds));
     }
     for (const auto& [id, bounds] : canvas.palettePointerTargetsForAutomation()) {
         targets->add(pointerTarget(id, "nodePalette", bounds));
@@ -815,15 +794,14 @@ void NodeWorkspace::resized() {
         comparisonDock.setBounds(bounds.removeFromBottom(
                 juce::jmin(comparisonDockHeight, juce::jmax(0, bounds.getHeight() - 380))));
     }
-    if (comparisonDockVisible) {
-        referenceTrayBar.setBounds(bounds.removeFromBottom(30));
-    }
     canvas.setBounds(bounds);
-    if (!comparisonDockVisible) {
-        const int left = canvas.performanceKeyboardDockBounds().getX() + 8;
-        referenceTrayBar.setBounds(left, bounds.getBottom() - (int) CanvasUtilityDock::footerHeight - 28,
-                jmin(190, jmax(0, bounds.getRight() - left)), 28);
-    }
+    layoutCanvasOverlays();
+}
+
+void NodeWorkspace::layoutCanvasOverlays() {
+    auto tray = canvas.utilityDockLayout().referenceTray.toNearestInt();
+    referenceTrayBar.setBounds(comparisonDockVisible
+            ? tray : tray.removeFromRight(CanvasUtilityDock::referenceToggleWidth));
     referenceTrayBar.toFront(false);
     layoutPerformanceKeyboard();
 }
@@ -833,11 +811,6 @@ void NodeWorkspace::setComparisonShelfVisible(bool shouldShow) {
         return;
     }
     comparisonDockVisible = shouldShow;
-    if (shouldShow) {
-        addAndMakeVisible(referenceTrayBar);
-    } else {
-        canvas.addAndMakeVisible(referenceTrayBar);
-    }
     comparisonDock.setVisible(shouldShow);
     referenceTrayBar.setExpanded(shouldShow);
     resized();
@@ -956,7 +929,7 @@ void NodeWorkspace::layoutPerformanceKeyboard() {
         return;
     }
     keyboard.setMappedControllers(canvas.mappedMidiControllers());
-    const Rectangle<int> screenBounds = canvas.performanceKeyboardDockBounds();
+    const Rectangle<int> screenBounds = canvas.utilityDockLayout().keyboard.toNearestInt();
     const Rectangle<float> expandedBounds = canvas.expandedEditorBoundsForOverlay();
     const bool occluded = !expandedBounds.isEmpty()
             && expandedBounds.intersects(screenBounds.toFloat());

@@ -499,3 +499,20 @@ TEST_CASE("Sequence grid tempo defaults for legacy patterns and validates saved 
         REQUIRE_FALSE(PresetPresentationCodec::readSequenceJSON(malformed).has_value());
     }
 }
+
+TEST_CASE("Saved pack changes preserve unrelated unsaved work and graph history",
+        "[cycle-v2][preset][packs]") {
+    GraphDocument document(graphWithOutput());
+    GraphCommandDispatcher commands(document);
+    const auto revision = document.revision();
+    commands.syncSavedPresetPack("User/Live");
+    REQUIRE(document.presentation().pack == "User/Live");
+    REQUIRE_FALSE(document.isDirty());
+    REQUIRE(commands.setTimeSurfaceStyle("bullion"));
+    commands.syncSavedPresetPack("User/Studio");
+    REQUIRE(document.isDirty());
+    REQUIRE(document.presentation().timeSurfaceStyle == "bullion");
+    REQUIRE(document.presentation().pack == "User/Studio");
+    REQUIRE(document.revision() == revision);
+    REQUIRE_FALSE(document.canUndo());
+}

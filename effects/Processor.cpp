@@ -22,7 +22,7 @@ Processor::Processor(int count, std::vector<Control> specs) :
                 .withOutput("Output", AudioChannelSet::stereo(), true))
     ,   columns(count)
     ,   controls(std::move(specs))
-    ,   state(*this, nullptr, Identifier(String(JucePlugin_Name).removeCharacters(" ")), layout(controls)) {
+    ,   state(*this, nullptr, Identifier(AMARANTH_EFFECT_STATE_TYPE), layout(controls)) {
     for (auto& control : controls) {
         state.addParameterListener(control.id, this);
         parameters.push_back(state.getRawParameterValue(control.id));

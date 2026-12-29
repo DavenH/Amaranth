@@ -42,7 +42,9 @@ constexpr Glyph glyphs[] {
     { "Next edit\tRight", "M6 2.5 L14 10 L6 17.5" },
     { "Close comparison\tEsc", "M4 4 L16 16 M4 16 L16 4" },
     { "Audition history\tA", "M2.5 13 V10 A7.5 7.5 0 0 1 17.5 10 V13 M2.5 11 H6 V17 H4 Q2.5 17 2.5 15.5 Z "
-            "M17.5 11 H14 V17 H16 Q17.5 17 17.5 15.5 Z" }
+            "M17.5 11 H14 V17 H16 Q17.5 17 17.5 15.5 Z" },
+    { "Connections", "M2 8H6V12H2Z M14 2H18V6H14Z M14 14H18V18H14Z M6 10H10 M14 4H12Q10 4 10 6V14Q10 16 12 16H14" },
+    { "Bypass connection", "M10 2V10 M5.5 4.8A7 7 0 1 0 14.5 4.8" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 

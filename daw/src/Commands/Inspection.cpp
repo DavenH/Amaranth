@@ -21,7 +21,7 @@ var Session::inspect(const var& command) {
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
                 "listHistories openVersion exportHistory inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
                 "inspectEditHistory inspectEditScore inspectEditNotes "
-                "listPlugins loadInstrument routeInstrument relinkPlugin addEffect removeEffect moveEffect bypassEffect inspectPlugin "
+                "listPlugins loadInstrument routeInstrument relinkPlugin pinPlugin addConnection setConnection addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
@@ -50,10 +50,10 @@ var Session::inspect(const var& command) {
     }
     if (op == "listPlugins") {
         Array<var> list;
-        for (auto& type : catalog.plugins.getTypes()) {
+        for (const auto& [type, build] : catalog.choices()) {
             list.add(object({ { "name", type.name }, { "id", type.createIdentifierString() },
                     { "format", type.pluginFormatName }, { "path", type.fileOrIdentifier },
-                    { "instrument", type.isInstrument } }));
+                    { "instrument", type.isInstrument }, { "build", build } }));
         }
         return object({ { "plugins", list }, { "failed", catalog.plugins.getBlacklistedFiles() } });
     }
@@ -119,7 +119,11 @@ var Session::pluginCommand(const var& command) {
     auto* isolated = IsolatedPlugin::from(instance);
     const auto& parameters = instance->getParameters();
     if (op == "inspectPlugin") {
+        const auto slot = locate(root, id);
+        const auto type = catalog.resolve(slot);
         return object({ { "slotId", id }, { "name", instance->getName() },
+                { "savedBuild", slot["savedBuild"] }, { "loadedBuild", live->loadedBuild(id) },
+                { "diskBuild", type ? PluginBuild::read(type->fileOrIdentifier) : var() },
                 { "helperPid", isolated ? isolated->processId() : 0 },
                 { "helperFailed", isolated && isolated->failed() },
                 { "helperUnderruns", isolated ? isolated->underruns() : 0 },

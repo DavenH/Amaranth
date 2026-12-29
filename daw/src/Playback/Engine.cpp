@@ -1,6 +1,8 @@
 #include "Hosting/Automation.h"
 #include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
+#include "Playback/ChannelLink.h"
+#include "Project/Connection.h"
 #include "Playback/StudioKit.h"
 
 namespace Daw {
@@ -42,6 +44,7 @@ void Engine::clearRouting() {
     kits.clear();
     audioSources.clear();
     chains.clear();
+    edges.clear();
     skipped = 0;
     errors.clear();
     std::set<Graph::NodeID> keep;
@@ -77,7 +80,10 @@ void Engine::load(Tree root, Catalog& registry, Ready ready) {
             auto it = previous.find(id);
             auto* isolated = IsolatedPlugin::from(plugin(id));
             const bool reusable = !isolated || (!isolated->failed() && loadedProject == root);
-            if (reusable && slot.hasType("instrument") && it != previous.end() && it->second == slot["plugin"].toString()) {
+            const bool pinMatches = !slot.hasProperty("pinnedBuild")
+                    || slot["pinnedBuild"] == loadedBuild(id)["fingerprint"];
+            if (reusable && pinMatches && slot.hasType("instrument") && it != previous.end()
+                    && it->second == slot["plugin"].toString()) {
                 instruments.insert(previous.extract(it));
                 auto* instance = plugin(id);
                 instance->reset();
@@ -105,29 +111,19 @@ void Engine::loadNext() {
             errors.add("Missing plugin " + slot["plugin"].toString());
             continue;
         }
+        const auto path = type->fileOrIdentifier;
+        const auto build = PluginBuild::read(path);
+        if (slot.hasProperty("pinnedBuild") && slot["pinnedBuild"] != build["fingerprint"]) {
+            errors.add(slot["name"].toString() + ": Pinned build unavailable");
+            continue;
+        }
         loader.load(catalog->formats, *type, slot, rate, block, offline,
-                [weak = weak_from_this(), slot](std::unique_ptr<AudioPluginInstance> instance, const String& error) {
+                [weak = weak_from_this(), slot, build, path](std::unique_ptr<AudioPluginInstance> instance, const String& error) {
                     auto engine = weak.lock();
                     if (!engine) {
                         return;
                     }
-                    const bool instrument = slot.hasType("instrument");
-                    if (!instance || (instrument && (!instance->acceptsMidi()
-                            || instance->getMainBusNumOutputChannels() < 2))
-                            || (!instrument && (instance->getMainBusNumInputChannels() != 2
-                            || instance->getMainBusNumOutputChannels() != 2))) {
-                        engine->errors.add(slot["name"].toString() + ": " +
-                                (error.isEmpty() ? String("Unsupported channel layout") : error));
-                    } else {
-                        if (instrument) {
-                            engine->instruments[slot["id"]] = slot["plugin"].toString();
-                        }
-                        instance->setNonRealtime(engine->offline);
-                        if (auto* state = slot["state"].getBinaryData(); state && !IsolatedPlugin::from(instance.get())) {
-                            instance->setStateInformation(state->getData(), (int) state->getSize());
-                        }
-                        engine->slots[slot["id"]] = engine->graph.addNode(std::move(instance), {}, Update::none);
-                    }
+                    engine->attachPlugin(slot, path, build, std::move(instance), error);
                     engine->loadNext();
                 });
         return;
@@ -140,9 +136,38 @@ void Engine::loadNext() {
     done();
 }
 
-void Engine::stereo(Node from, Node to, int firstChannel) {
+void Engine::attachPlugin(Tree slot, const String& path, var build,
+        std::unique_ptr<AudioPluginInstance> instance, const String& error) {
+    const bool instrument = slot.hasType("instrument");
+    if (!instance || (instrument && (!instance->acceptsMidi() || instance->getMainBusNumOutputChannels() < 2))
+            || (!instrument && (instance->getMainBusNumInputChannels() != 2 || instance->getMainBusNumOutputChannels() != 2))) {
+        errors.add(slot["name"].toString() + ": " + (error.isEmpty() ? String("Unsupported channel layout") : error));
+        return;
+    }
+    const bool isolated = IsolatedPlugin::from(instance.get()) != nullptr;
+    if (build.isObject() && !isolated) {
+        build = catalog->identifyLoaded(path, instance->getPluginDescription().version, build);
+        if (!build.isObject() || (slot.hasProperty("pinnedBuild") && slot["pinnedBuild"] != build["fingerprint"])) {
+            errors.add(slot["name"].toString() + ": Restart Strata to load the requested build");
+            return;
+        }
+    }
+    if (instrument) {
+        instruments[slot["id"]] = slot["plugin"].toString();
+    }
+    instance->setNonRealtime(offline);
+    if (auto* state = slot["state"].getBinaryData(); state && !isolated) {
+        instance->setStateInformation(state->getData(), (int) state->getSize());
+    }
+    auto node = graph.addNode(std::move(instance), {}, Update::none);
+    node->properties.set("build", build);
+    node->properties.set("path", path);
+    slots[slot["id"]] = node;
+}
+
+void Engine::stereo(Node from, Node to, int firstChannel, int destination) {
     for (int channel = 0; channel < 2; ++channel) {
-        if (!graph.addConnection({ { from->nodeID, firstChannel + channel }, { to->nodeID, channel } }, Update::none)) {
+        if (!graph.addConnection({ { from->nodeID, firstChannel + channel }, { to->nodeID, destination + channel } }, Update::none)) {
             errors.add("Stereo routing failed");
         }
     }
@@ -150,7 +175,7 @@ void Engine::stereo(Node from, Node to, int firstChannel) {
 
 Engine::Node Engine::inserts(Tree track, Node from) {
     const bool liveTrack = !offline;
-    auto level = std::make_unique<Level>(&clock);
+    auto level = std::make_unique<Level>(&clock, postTaps.count(track["id"]) != 0);
     if (liveTrack && track.hasType("track")) {
         level->revision.downstream = &levels.at("master")->revision.value;
     }
@@ -158,6 +183,7 @@ Engine::Node Engine::inserts(Tree track, Node from) {
     levels[track["id"]] = level.get();
     Chain chain;
     chain.input = from;
+    chain.id = track["id"];
     chain.firstChannel = 2 * ((int) track.getProperty("outputPair", 1) - 1);
     const auto listen = [&](Tree slot, Node node) {
         if (liveTrack) {
@@ -169,7 +195,15 @@ Engine::Node Engine::inserts(Tree track, Node from) {
         listen(slot, from);
     }
     for (auto slot : track) {
-        if (slot.hasType("effect")) {
+        if (Connection::native(slot)) {
+            auto link = std::make_unique<ChannelLink>(clock, Connection::send(slot));
+            auto* processor = link.get();
+            auto node = graph.addNode(std::move(link), {}, Update::none);
+            edges.emplace(slot["id"].toString(), Edge { slot, node, processor });
+            if (!Connection::send(slot)) {
+                chain.effects.push_back(node);
+            }
+        } else if (slot.hasType("effect")) {
             if (auto node = slots[slot["id"]]) {
                 listen(slot, node);
                 chain.effects.push_back(node);
@@ -194,6 +228,8 @@ void Engine::route(Chain& chain) {
         firstChannel = 0;
         from = node;
     }
+    chain.tap = from;
+    chain.tapChannel = firstChannel;
     stereo(from, chain.output, firstChannel);
 }
 
@@ -212,6 +248,9 @@ void Engine::refreshLatency() {
     // JUCE still compensates bypassed nodes. Rewire only the stereo insert
     // paths so instruments, open editors and saved plugin states survive.
     skipped = 0;
+    for (const auto& [id, edge] : edges) {
+        graph.disconnectNode(edge.node->nodeID, Update::none);
+    }
     for (auto& chain : chains) {
         for (auto& node : chain.effects) {
             graph.disconnectNode(node->nodeID, Update::none);
@@ -221,11 +260,13 @@ void Engine::refreshLatency() {
         }
         route(chain);
     }
+    connectEdges();
     graph.rebuild();
     graphDelay = latency();
 }
 
 void Engine::connect(Tree root) {
+    indexTaps(root);
     for (const auto& [id, node] : slots) {
         if (auto* isolated = dynamic_cast<IsolatedPlugin*>(node->getProcessor())) {
             helpers.emplace_back(node->getProcessor()->getName(), isolated);
@@ -261,6 +302,11 @@ void Engine::connect(Tree root) {
         if (!track.hasType("track")) {
             continue;
         }
+        if ((bool) track["room"]) {
+            auto room = graph.addNode(std::make_unique<RoomReturn>(clock), {}, Update::none);
+            stereo(inserts(track, room), sum);
+            continue;
+        }
         if ((bool) track["audio"]) {
             auto source = std::make_unique<AudioClips>(clock);
             audioSources[track["id"]] = source.get();
@@ -275,7 +321,7 @@ void Engine::connect(Tree root) {
         const auto slot = instrumentSlot(track);
         auto instrument = slots[slot["id"]];
         if (!slot.isValid() && (bool) track["studioKit"]) {
-            auto kit = std::make_unique<StudioKit>(clock);
+            auto kit = std::make_unique<StudioKit>(clock, kitTaps.count(track["id"]) != 0);
             kits[track["id"]] = kit.get();
             instrument = graph.addNode(std::move(kit), {}, Update::none);
         }
@@ -296,6 +342,7 @@ void Engine::connect(Tree root) {
         }
         stereo(inserts(track, instrument), sum);
     }
+    connectEdges();
     graph.prepareToPlay(rate, block);
     graph.rebuild();
     graphDelay = latency();
@@ -310,6 +357,49 @@ String Engine::failedHelper() const {
     for (const auto& [name, helper] : helpers) {
         if (helper->failed()) {
             return name + (offline ? " export helper stopped" : " helper stopped. Open its editor to restart.");
+        }
+    }
+    return {};
+}
+
+var Engine::loadedBuild(const String& id) const {
+    const auto it = slots.find(id);
+    return it != slots.end() && it->second ? it->second->properties["build"] : var();
+}
+
+void Engine::rememberBuilds(Tree project) const {
+    for (auto track : project) {
+        for (auto slot : track) {
+            if (!slot.hasProperty("plugin") || !plugin(slot["id"])) {
+                continue;
+            }
+            if (const auto build = loadedBuild(slot["id"]); build.isObject()) {
+                slot.setProperty("savedBuild", build, nullptr);
+            } else {
+                slot.removeProperty("savedBuild", nullptr);
+            }
+        }
+    }
+}
+
+String Engine::buildNotice() const {
+    for (auto track : loadedProject) {
+        for (auto slot : track) {
+            if (!slot.hasProperty("plugin")) {
+                continue;
+            }
+            const auto loaded = loadedBuild(slot["id"]);
+            if (!loaded.isObject()) {
+                continue;
+            }
+            const auto& node = slots.at(slot["id"].toString());
+            const auto disk = PluginBuild::read(node->properties["path"]);
+            if (PluginBuild::differs(loaded, disk)) {
+                return slot["name"].toString() + ": Build on disk changed. Restart Strata to reload.";
+            }
+            if (PluginBuild::differs(slot["savedBuild"], loaded)) {
+                return slot["name"].toString() + ": Loaded build differs from the saved project.";
+            }
         }
     }
     return {};
@@ -459,6 +549,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
         }
     }
     const bool solo = root.getChildWithProperty("solo", true).isValid();
+    refreshEdges(root, solo, changes);
     auto update = [&](const ProjectChanges::Track& change) {
         const auto track = change.node;
         const String id = track["id"];
@@ -467,7 +558,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
         }
         if (levels.count(id)) {
             auto* level = levels.at(id);
-            level->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
+            level->set(track, solo && !track.hasType("master") && !(bool) track["room"] && !(bool) track["solo"]);
             if (change.mixAutomation && track.hasType("track")) {
                 level->scheduleMix(track, lock);
             }

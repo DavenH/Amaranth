@@ -11,6 +11,7 @@ namespace Daw {
 
 class AudioClips;
 class StudioKit;
+class ChannelLink;
 
 class Engine final :
         public juce::AudioPlayHead
@@ -26,6 +27,9 @@ public:
     void refresh(Tree root, const ProjectChanges* changes = nullptr);
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
+    juce::var loadedBuild(const juce::String& id) const;
+    void rememberBuilds(Tree project) const;
+    juce::String buildNotice() const;
     void captureTrack(Tree track);
     void captureSlot(Tree slot);
     void seek(double beat, bool start);
@@ -37,6 +41,7 @@ public:
     bool lowLatency() const { return monitoring; }
     int skippedEffects() const { return skipped; }
     void previewPitch(int semitones) { pitchOffset.store(semitones); }
+    ChannelLink* connection(const juce::String& id) const;
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
@@ -62,7 +67,9 @@ private:
     using Node = Graph::Node::Ptr;
 
     struct Chain {
-        Node input, output;
+        juce::String id;
+        Node input, output, tap;
+        int tapChannel = 0;
         int firstChannel = 0;
         std::vector<Node> effects;
     };
@@ -78,12 +85,23 @@ private:
     void scheduleParameter(Tree track, int controller);
     void applyParameters();
 
+    struct Edge {
+        Tree slot;
+        Node node;
+        ChannelLink* processor;
+    };
+
+    void connectEdges();
+    void indexTaps(Tree root);
+    void refreshEdges(Tree root, bool solo, const ProjectChanges* changes);
     void route(Chain& chain);
     void removeListeners();
     void clearRouting();
     void loadNext();
+    void attachPlugin(Tree slot, const juce::String& path, juce::var build,
+            std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error);
     void connect(Tree root);
-    void stereo(Node from, Node to, int firstChannel = 0);
+    void stereo(Node from, Node to, int firstChannel = 0, int destination = 0);
     Node inserts(Tree track, Node from);
     void processSegment(juce::AudioBuffer<float>& buffer, int offset, int count);
     juce::int64 samples(double beats) const;
@@ -105,6 +123,8 @@ private:
     std::atomic<int> graphDelay { 0 };
     Graph graph;
     std::vector<Chain> chains;
+    std::map<juce::String, Edge> edges;
+    std::set<juce::String> kitTaps, postTaps;
     std::map<juce::String, Node> slots;
     std::vector<std::pair<juce::String, IsolatedPlugin*>> helpers;
     std::map<juce::String, juce::String> instruments;

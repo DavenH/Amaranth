@@ -9,6 +9,19 @@ reproduced it in isolation. The second drop used stale row geometry.
 Drain the pending workspace update before hit testing. The regression
 case now delivers both drops back to back.
 
+## Cycle 2 contextual keyboard fixture stops on the yellow axis
+
+On 2026-12-29 a clean standalone-debug run of
+`cycle-v2-agent-contextual-keyboard-shortcuts.json` failed at command 23.
+After undoing the red link toggle on sitar-pad, Y, Left and Shift+Right
+left `magnitudeLayer1.yellow` at 0.5. The fixture expected 0.200.
+This occurred before the sidebar shortcut checks.
+
+## Strata connection glyphs (fixed)
+
+The channel drag fixture in Fold and Mesa showed a garbled close button and
+arrow with juce_String.cpp:327 assertions. Decode the glyphs as UTF-8.
+
 ## Cycle 1 keyboard automation needs a foreground window
 
 On 2026-12-28 a clean background run of the live keyboard fixture returned
@@ -671,7 +684,9 @@ The same temporary peer lost Apply at TestAutomationFit.cpp:181 with seed
 468165814 while a separate Strata launch overlapped the test run. The
 sequential rerun passed. Seed 2466607226 reproduced the selection failure
 at line 181 during a standalone build. The isolated test and full suite
-both passed on rerun.
+both passed on rerun. Seed 2950743120 also lost Apply at line 181 on
+2026-12-29 with the native connection history test followed by Simplify.
+Simplify passed alone and the full suite passed on rerun.
 
 ## Strata audio settings test harness
 
@@ -712,3 +727,10 @@ blocking GL call. Hidden canvases already release resources on context close.
 The direct window probe also logged `juce_AudioProcessorEditor.cpp:54` when
 it omitted the host's `editorBeingDeleted` call after `createEditorIfNeeded`.
 Correcting that probe cleared the assertion. The VST3 host closed cleanly.
+
+### Cycle 2 preset picker string conversion (fixed)
+
+Opening the new picker in a debug build logged `juce_String.cpp:327` and
+displayed broken punctuation in the close control and new pack action.
+The control now draws a cross and the labels use ASCII punctuation.
+The pack tests separately cover UTF-8 names supplied by the user.

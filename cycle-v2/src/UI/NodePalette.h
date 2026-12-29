@@ -24,6 +24,10 @@ public:
     void setVisible(bool value);
     bool isVisible() const { return visible; }
     Rectangle<float> workspaceBounds() const { return workspace; }
+    Rectangle<float> viewportBounds() const;
+    float maximumScrollOffset() const;
+    float getScrollOffset() const { return scrollOffset; }
+    void setScrollOffset(float offset);
     int sectionCount() const;
     const Section& section(int sectionIndex) const;
 
@@ -45,6 +49,7 @@ private:
     float groupHeight(int sectionIndex) const;
 
     Rectangle<float> workspace { 0.f, 0.f, 290.f, 962.f };
+    float scrollOffset {};
     bool visible { true };
     int activeSectionIndex { -1 };
     int activeEntryIndex { -1 };

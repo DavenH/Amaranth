@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/NodeWorkspace.h"
+#include "UI/PresetBrowserPage.h"
 
 using namespace CycleV2;
 
@@ -26,6 +27,112 @@ AudioProcessorParameter& parameter(AudioProcessor& plugin, const String& id) {
     throw std::runtime_error("Missing parameter " + id.toStdString());
 }
 
+}
+
+TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full editor",
+        "[cycle-v2][sidebar][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace != nullptr);
+    REQUIRE(workspace->getBounds() == editor->getLocalBounds());
+    auto* sidebar = findChild<WorkspaceSidebar>(workspace->getCanvas());
+    REQUIRE(sidebar != nullptr);
+    const int rail = sidebar->getWidth();
+    REQUIRE(rail > 0);
+    REQUIRE(rail < 60);
+    const auto keyboard = workspace->performanceKeyboardForAutomation().getBounds();
+    auto click = [sidebar](const String& action) {
+        auto* button = dynamic_cast<Button*>(sidebar->findChildWithID("workspace.sidebar." + action));
+        REQUIRE(button != nullptr);
+        REQUIRE(button->isVisible());
+        REQUIRE(sidebar->getComponentAt(button->getBounds().getCentre()) == button);
+        button->onClick();
+    };
+
+    click("patterns");
+    REQUIRE(sidebar->getWidth() > rail);
+    REQUIRE(workspace->performanceKeyboardForAutomation().getX() > keyboard.getX());
+    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Patterns);
+    click("collapse");
+    REQUIRE(sidebar->getWidth() == rail);
+    REQUIRE(workspace->performanceKeyboardForAutomation().getBounds() == keyboard);
+    click("presets");
+    auto* browser = findChild<PresetBrowserPage>(*editor);
+    REQUIRE(browser != nullptr);
+    REQUIRE(browser->isVisible());
+    REQUIRE_FALSE(workspace->isVisible());
+    editor->setSize(900, 600);
+    REQUIRE(browser->getBounds() == editor->getLocalBounds());
+    auto* close = browser->findChildWithID("presetBrowser.close");
+    REQUIRE(close != nullptr);
+    REQUIRE(browser->getComponentAt(close->getBounds().getCentre()) == close);
+    auto* favorites = browser->findChildWithID("presetBrowser.favoritesOnly");
+    REQUIRE(favorites != nullptr);
+    REQUIRE_FALSE(favorites->isVisible());
+    REQUIRE(browser->keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE(workspace->isVisible());
+    REQUIRE(sidebar->getWidth() == rail);
+    click("curves");
+    REQUIRE(sidebar->getWidth() > rail);
+    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Curves);
+
+    click("nodes");
+    auto* bar = dynamic_cast<ScrollBar*>(sidebar->findChildWithID("workspace.sidebar.nodeScroll"));
+    REQUIRE(bar != nullptr);
+    REQUIRE(bar->isVisible());
+    auto& canvas = workspace->getCanvas();
+    const auto before = workspace->exportAutomationState();
+    const Point<float> position { 100.f, 120.f };
+    const Time now = Time::getCurrentTime();
+    const MouseEvent wheel(Desktop::getInstance().getMainMouseSource(), position, {},
+            1.f, 0.f, 0.f, 0.f, 0.f, &canvas, &canvas, now, position, now, 1, false);
+    canvas.mouseWheelMove(wheel, { 0.f, -1.f, false, true, false });
+    REQUIRE(bar->getCurrentRangeStart() > 0.);
+    REQUIRE(workspace->exportAutomationState()["panY"] == before["panY"]);
+    editor->setSize(1240, 800);
+    REQUIRE_FALSE(bar->isVisible());
+    REQUIRE(bar->getCurrentRangeStart() == 0.);
+}
+
+TEST_CASE("The reference toggle stays in the console when the comparison tray opens",
+        "[cycle-v2][plugin-workspace][utility-dock]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace != nullptr);
+    auto& canvas = workspace->getCanvas();
+    auto* tray = findChild<ReferenceTrayBar>(canvas);
+    REQUIRE(tray != nullptr);
+    auto button = [tray](const String& id) {
+        return dynamic_cast<Button*>(tray->findChildWithID("comparison." + id));
+    };
+    auto* toggle = button("toggle");
+    REQUIRE(toggle != nullptr);
+    for (const auto size : { Point<int>(1240, 800), Point<int>(900, 600) }) {
+        editor->setSize(size.x, size.y);
+        const auto closed = tray->getBounds();
+        const int x = canvas.getLocalArea(toggle, toggle->getLocalBounds()).getCentreX();
+        REQUIRE(canvas.utilityDockLayout().footer.contains(closed.toFloat()));
+        REQUIRE(closed.getRight() == canvas.getWidth() - CanvasUtilityDock::margin);
+        toggle->onClick();
+        REQUIRE(canvas.getHeight() < size.y);
+        REQUIRE(tray->getBounds() == canvas.utilityDockLayout().referenceTray.toNearestInt());
+        REQUIRE(canvas.getLocalArea(toggle, toggle->getLocalBounds()).getCentreX() == x);
+        for (const auto* id : { "assets", "import", "toggle" }) {
+            auto* action = button(id);
+            REQUIRE(action != nullptr);
+            REQUIRE(action->isVisible());
+            REQUIRE(canvas.getComponentAt(canvas.getLocalPoint(action,
+                    action->getLocalBounds().getCentre())) == action);
+        }
+        toggle->onClick();
+        REQUIRE(tray->getBounds() == closed);
+        REQUIRE_FALSE(button("assets")->isVisible());
+        REQUIRE_FALSE(button("import")->isVisible());
+    }
 }
 
 TEST_CASE("Cycle 2 workspace edits, audition and session recall use the hosted processor",

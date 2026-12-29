@@ -4,28 +4,10 @@ project(Cycle VERSION 1.9.0)
 set(JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/JuceLibraryCode")
 set(CYCLE_JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/JuceLibraryCode")
 set(AAX_SDK_DIR "${JUCE_MODULES_DIR}/juce_audio_plugin_client/AAX/SDK")
-set(CYCLE_VERSION_BASE_REVISION 2603)
-set(CYCLE_VERSION_SOURCE_REVISION 503)
-
-find_package(Git QUIET)
-if(Git_FOUND)
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" rev-list --count HEAD
-        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        OUTPUT_VARIABLE CYCLE_GIT_COMMIT_COUNT
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET
-    )
-
-    if(CYCLE_GIT_COMMIT_COUNT MATCHES "^[0-9]+$")
-        set(CYCLE_VERSION_SOURCE_REVISION "${CYCLE_GIT_COMMIT_COUNT}")
-    endif()
-endif()
-
-math(EXPR CYCLE_VERSION_REVISION "${CYCLE_VERSION_BASE_REVISION} + ${CYCLE_VERSION_SOURCE_REVISION}")
+set(CYCLE_VERSION_REVISION "${AMARANTH_BUILD_NUMBER}")
 set(CYCLE_VERSION_SHORT "${PROJECT_VERSION}")
 set(CYCLE_VERSION_STRING "${PROJECT_VERSION}.${CYCLE_VERSION_REVISION}")
-set(CYCLE_VERSION_CODE "0x10900")
+amaranth_version_code("${PROJECT_VERSION}" CYCLE_VERSION_CODE)
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/CycleVersion.h.in"
@@ -194,6 +176,7 @@ if(BUILD_TYPE STREQUAL "Plugin")
 endif()
 
 if(APPLE AND BUILD_TYPE STREQUAL "Plugin")
+    amaranth_vst3_metadata(Cycle "${PROJECT_VERSION}")
     set(PLUGIN_FORMAT_LOWER "vst3")
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/PluginInfo.plist.in"

@@ -77,7 +77,8 @@ void PerformanceKeyboardPanel::resized() {
             break;
         }
     }
-    waveform.setBounds(content.removeFromRight(waveformWidth).withY(3).withHeight(getHeight() - 6));
+    const auto trace = content.removeFromRight(waveformWidth);
+    waveform.setBounds(trace.expanded(waveformWidth > 0 ? ReferenceWaveformView::shadowMargin : 0, 0));
     waveform.setVisible(waveformWidth > 0);
     if (waveformWidth > 0) {
         content.removeFromRight(18);

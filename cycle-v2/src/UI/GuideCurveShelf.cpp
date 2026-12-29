@@ -127,7 +127,7 @@ String GuideCurveShelf::guideAt(
         Rectangle<float> workspace,
         const SignalProbeCanvasState& dockState,
         const GuideCurveShelfState& state) {
-    if (state.minimized || state.presetBrowserVisible) {
+    if (state.minimized || state.hiddenBySidebar) {
         return {};
     }
     const Rectangle<float> visibleTiles = listBoundsFor(workspace, dockState, state);

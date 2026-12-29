@@ -89,6 +89,21 @@ gain, a fine-adjust modifier, keyboard increments, direct numeric entry, or a
 combination. Test exact endpoints and representative values, not only whether
 the control moves.
 
+## Verify Vertical Centring
+
+For every single-line field, button, badge and labelled row, measure the top
+and bottom gaps from the visible ink to the control’s inner edges. Check text
+and icons separately at 1× and 2× in each supported height. Use representative
+mixed-case text with ascenders and descenders. Aim for equal gaps within one
+physical pixel of rounding. Inspect and explain any optical adjustment.
+
+Derive placement from the control centre and font metrics. A fixed top inset
+or a centred component rectangle can still leave glyphs visibly high or low.
+In JUCE, check justification, text indents and borders together. For editable
+fields, compare the same string as an unfocused placeholder, focused hint
+and typed value. The baseline and leading edge must stay put. Check the caret
+and selection too. Add a rendered regression assertion for recurring drift.
+
 ## Allocate Space by Information Value
 
 Treat the panel as a finite budget. Give space to information and manipulation,
@@ -225,8 +240,13 @@ scales and their readable separation, not to an unassigned central gulf.
 - Verify column values against real content. Keep display names distinct from
   storage paths and avoid repeating a type in both the name and type columns.
   Check that reported types agree with the reader when extensions can mislead.
-- Inspect real glyphs, including punctuation, note names, signs and units.
-  Check the source encoding and font when characters render incorrectly.
+- Use plain ASCII for incidental UI punctuation and vector paths for icons.
+  Preserve Unicode in user content, localized text and meaningful symbols.
+  In JUCE, narrow string literals passed to `String` must be ASCII. Decode
+  UTF-8 explicitly with `juce::String::fromUTF8` or construct a symbol with
+  `juce::String::charToString`. Check menus, tooltips and transient labels in
+  the running app for garbled text and missing glyphs. Check the debug log
+  for string conversion assertions and fix them before sign-off.
 
 - Use size, weight, contrast, and spacing before adding boxes, gradients,
   decoration, or extra text.
@@ -293,10 +313,9 @@ scales and their readable separation, not to an unassigned central gulf.
   fills, empty slots, popups and dialogs. Choose contrasting ink from the
   theme. Check that automatic contrast adjustments introduce no foreign hues.
 
-For search, use a rounded field and recognizable magnifying glass. Check
-placeholder, caret, selection and typed text at actual size. Measure visible
-ink against the field centre, with the same leading inset and baseline when
-the placeholder gives way to the query. Check the focused outline and corners.
+For search, use a rounded field and recognizable magnifying glass. Include
+the handle when centring the icon. Apply the vertical centring check above
+and inspect the focused outline and corners.
 
 ## Inline Value Editing
 

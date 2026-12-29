@@ -133,7 +133,8 @@ void ClipEditor::paintSource(Graphics& g) {
     g.fillRect(active);
     g.setColour(palette.border.withAlpha(0.5f));
     g.drawHorizontalLine(wave.getCentreY(), (float) wave.getX(), (float) wave.getRight());
-    waveforms.paint(g, asset, wave, tint, 0., samples / (double) wave.getWidth(), 1.f);
+    waveforms.paint(g, asset, wave, tint, 0., samples / (double) wave.getWidth(), 1.f,
+            AudioPreview::clipStyle(palette.mesa));
     g.setColour(palette.canvasBackground.withAlpha(0.72f));
     g.fillRect(wave.withRight(left));
     g.fillRect(wave.withLeft(right));

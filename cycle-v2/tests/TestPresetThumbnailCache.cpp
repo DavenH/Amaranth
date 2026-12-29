@@ -114,7 +114,7 @@ TEST_CASE("Preset thumbnails decode asynchronously and cache by file revision",
                     && pixel.getGreen() == pixel.getBlue();
         }
     }
-    REQUIRE(monochrome);
+    REQUIRE_FALSE(monochrome);
     REQUIRE(cache.pendingCount() == 0);
     REQUIRE(cache.cachedImageCount() == 1);
     REQUIRE(readyCount == 1);

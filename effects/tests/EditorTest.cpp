@@ -49,6 +49,12 @@ static bool checkTaps(AudioProcessor& processor, Component& editor) {
 int main() {
     ScopedJuceInitialiser_GUI init;
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
+    MemoryBlock state;
+    processor->getStateInformation(state);
+    const auto xml = AudioProcessor::getXmlFromBinary(state.getData(), (int) state.getSize());
+    if (processor->getName() != "Delay" || !xml || !xml->hasTagName("AmaranthDelay")) {
+        return 7;
+    }
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
     editor->addToDesktop(0);
     editor->setVisible(true);

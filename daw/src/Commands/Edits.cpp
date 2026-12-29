@@ -1,4 +1,5 @@
 #include "Project/AudioAsset.h"
+#include "Project/Connection.h"
 #include "Commands/Edits.h"
 
 namespace Daw {
@@ -121,9 +122,9 @@ static Result relinkPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
             || !Catalog::canRelink(*current, *target)) {
         return Result::fail("Choose another scanned copy of the same VST3");
     }
-    slot.setProperty("plugin", target->createIdentifierString(), &undo);
-    slot.setProperty("description", target->createXml()->toString(), &undo);
-    slot.setProperty("name", target->name, &undo);
+    slot.removeProperty("pinnedBuild", &undo);
+    slot.removeProperty("savedBuild", &undo);
+    Catalog::link(slot, *target, &undo);
     changes.id = slot["id"].toString();
     changes.topology = true;
     return Result::ok();
@@ -469,6 +470,24 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         }
         return Result::ok();
     }
+    if (op == "pinPlugin") {
+        auto slot = pluginSlot(track, cmd["slotId"]);
+        auto type = catalog.resolve(slot);
+        if (!type || type->pluginFormatName != "VST3" || !cmd["pinned"].isBool()) {
+            return Result::fail("Choose a VST3 slot and a pin state");
+        }
+        if ((bool) cmd["pinned"]) {
+            const auto build = PluginBuild::read(type->fileOrIdentifier);
+            if (!build.isObject() || (bool) build["published"]) {
+                return Result::fail("Choose a development build");
+            }
+            slot.setProperty("pinnedBuild", build["fingerprint"], &undo);
+        } else {
+            changes.topology = slot["pinnedBuild"] != PluginBuild::read(type->fileOrIdentifier)["fingerprint"];
+            slot.removeProperty("pinnedBuild", &undo);
+        }
+        return Result::ok();
+    }
     if (op == "relinkPlugin") {
         return relinkPlugin(track, cmd, undo, catalog, changes);
     }
@@ -522,6 +541,21 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         track.appendChild(clip, &undo);
         separateControllers(clip, &undo);
         return Result::ok();
+    }
+    if (op == "addConnection" || op == "setConnection") {
+        const bool adding = op == "addConnection";
+        auto slot = adding ? Tree() : find(track, cmd["slotId"]);
+        if (!adding && !Connection::native(slot)) {
+            return Result::fail("Unknown connection");
+        }
+        changes.id = adding ? identity(cmd, "slotId") : cmd["slotId"].toString();
+        changes.topology = adding || (bool) cmd["createRoom"] || cmd.hasProperty("peerId")
+                || cmd.hasProperty("post") || cmd.hasProperty("sourceLane");
+        auto result = Connection::edit(track, slot, changes.id, cmd, undo);
+        if (result.wasOk() && adding && cmd.hasProperty("insertIndex")) {
+            return placeEffect(track, find(track, changes.id), cmd["insertIndex"], undo);
+        }
+        return result;
     }
     if (op == "bypassEffect" || op == "moveEffect" || op == "removeEffect") {
         auto slot = find(track, cmd["slotId"]);

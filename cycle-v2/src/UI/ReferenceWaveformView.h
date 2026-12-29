@@ -5,7 +5,6 @@
 
 #include <functional>
 #include <memory>
-#include <optional>
 #include <vector>
 
 #include "UI/WaveformColourStyles.h"
@@ -21,13 +20,18 @@ class ReferenceWaveformView final : public juce::Component,
                                     private juce::AsyncUpdater,
                                     private juce::ComponentMovementWatcher {
 public:
-    ReferenceWaveformView();
+    enum class Appearance { Standard, Performance };
+    static constexpr int shadowSpread = 1;
+    static constexpr float blurRadius = 2.5f;
+    static constexpr int kernelRadius = (int) (blurRadius + 0.5f);
+    static constexpr int shadowMargin = shadowSpread + kernelRadius;
+
+    explicit ReferenceWaveformView(Appearance appearance = Appearance::Standard);
     ~ReferenceWaveformView() override;
     void setSample(const PitchedSample* sample);
     void setSignal(std::shared_ptr<const std::vector<float>> samples);
     void setViewport(const ZoomRect& viewport);
-    void setColourStyle(std::optional<WaveformColourStyles::Style> style);
-    void setBorderVisible(bool visible);
+    juce::Rectangle<int> traceBounds() const;
     juce::var diagnostics() const;
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -45,18 +49,19 @@ private:
     void requestImage();
     void handleAsyncUpdate() override;
     void publish(uint64_t revision, juce::Image image, juce::Image heatField, juce::Image softwareImage,
-            ZoomRect viewport, ReferenceWaveformResolution resolution, double renderMs);
+            juce::Image shadow, ZoomRect viewport, ReferenceWaveformResolution resolution, double renderMs);
 
     const PitchedSample* sampleIdentity {};
     std::shared_ptr<const std::vector<float>> signalIdentity;
     std::shared_ptr<const WaveformPreviewSource> source;
     std::shared_ptr<const WaveformPreviewSource> imageSource;
     WaveformColourStyles::Style colourStyle { WaveformColourStyles::defaultStyle };
-    std::optional<WaveformColourStyles::Style> fixedColourStyle;
+    const Appearance appearance;
     ZoomRect viewport;
     ZoomRect imageViewport;
     juce::Image image;
     juce::Image heatField;
+    juce::Image shadow;
     juce::Image softwareImage;
     juce::Image softwareCoverage;
     juce::Image softwareHeat;
@@ -78,7 +83,6 @@ private:
     double renderMs {};
     bool line {};
     bool filled {};
-    bool borderVisible { true };
     size_t crossings {};
 };
 

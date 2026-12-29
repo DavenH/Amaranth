@@ -67,7 +67,7 @@ TrackHeader::Box TrackHeader::hover(Point<int> p, Tree track, SignalMode next, S
             const auto plugin = instrument(track);
             if (plugin.contains(p)) {
                 auto slot = instrumentSlot(track);
-                hint = (bool) track["audio"] ? String("Import audio")
+                hint = (bool) track["room"] ? "Room return" : (bool) track["audio"] ? String("Import audio")
                         : slot.isValid() ? "Open " + slot["name"].toString() : String("Add instrument");
                 if (track.hasProperty("instrumentId")) {
                     const int pair = track["outputPair"];
@@ -121,7 +121,7 @@ void TrackHeader::paint(Graphics& g, Tree track, const Theme& palette, Colour ti
     g.setColour(palette.strongBorder);
     g.fillRect(plugin.getX() - 6, plugin.getCentreY() - 6, 1, 12);
     const auto slot = instrumentSlot(track);
-    const String fallback = (bool) track["studioKit"] ? "Kit" : "+ Plugin";
+    const String fallback = (bool) track["room"] ? "Reverb return" : (bool) track["studioKit"] ? "Kit" : "+ Plugin";
     const String label = (bool) track["audio"] ? String("Audio") : slot.getProperty("name", fallback).toString();
     g.setFont(font(13.f));
     g.setColour(missing ? palette.destructive : hovered == plugin ? palette.text : palette.mutedText);

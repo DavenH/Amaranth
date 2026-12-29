@@ -751,6 +751,100 @@ TEST_CASE("Opening a long arrangement and duplicating its last clip keeps the en
     REQUIRE(rightEdge() > 143.);
 }
 
+TEST_CASE("Dragging between track headers opens a live, undoable connection", "[daw][connections][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    const String palette = GENERATE("Fold", "Mesa");
+    theme.getFile().replaceWithText(palette);
+    for (auto id : { "Drums", "Bass" }) {
+        auto run = [&](var cmd) { REQUIRE((bool) session.dispatch(cmd)["ok"]); };
+        run(object({ { "type", "addTrack" }, { "trackId", id }, { "name", id } }));
+        run(object({ { "type", "setSteps" }, { "trackId", id }, { "steps", true } }));
+        Array<var> notes;
+        for (int i = 0; i < 16; ++i) {
+            notes.add(object({ { "beat", (double) i }, { "duration", .125 }, { "pitch", 36 }, { "velocity", 110 } }));
+        }
+        run(object({ { "type", "createClip" }, { "trackId", id }, { "startBeat", 0. },
+                { "lengthBeats", 16. }, { "notes", notes } }));
+    }
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1120, 872);
+    auto down = pointer(window, { 51.f, 166.f });
+    auto drop = down.withNewPosition(Point<float>(60.f, 261.f));
+    const auto version = session.revision();
+    window.mouseDown(down);
+    window.mouseDrag(drop);
+    REQUIRE(session.revision() == version);
+    window.mouseUp(drop);
+    auto bass = find(session.project(), "Bass");
+    auto slot = bass.getChildWithName("effect");
+    REQUIRE(slot["peerId"].toString() == "Drums");
+    auto* panel = window.findChildWithID("connections");
+    REQUIRE(panel);
+    REQUIRE(panel->isVisible());
+    auto* dial = dynamic_cast<Slider*>(panel->findChildWithID("amount"));
+    REQUIRE(dial);
+    REQUIRE(dial->keyPressed(KeyPress(KeyPress::upKey)));
+    REQUIRE(std::abs((double) slot["amount"] - 8.1) < .001);
+    REQUIRE((bool) session.dispatch(object({ { "type", "undo" } }))["ok"]);
+    REQUIRE_FALSE(slot.hasProperty("amount"));
+    const int beforeDrag = session.revision();
+    const auto start = pointer(*dial, { 64.f, 50.f });
+    const auto end = start.withNewPosition(Point<float>(64.f, 10.f));
+    dial->mouseDown(start);
+    dial->mouseDrag(end);
+    REQUIRE(session.revision() == beforeDrag);
+    dial->mouseUp(end);
+    REQUIRE(session.revision() == beforeDrag + 1);
+    REQUIRE((double) slot["amount"] > 8.);
+    REQUIRE((bool) session.dispatch(object({ { "type", "undo" } }))["ok"]);
+    REQUIRE_FALSE(slot.hasProperty("amount"));
+    REQUIRE((bool) session.dispatch(object({ { "type", "undo" } }))["ok"]);
+    REQUIRE_FALSE(bass.getChildWithName("effect").isValid());
+    REQUIRE((bool) session.dispatch(object({ { "type", "redo" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "pad" }, { "name", "Glass pad" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addConnection" }, { "trackId", "pad" }, { "peerId", "Bass" },
+            { "connection", "link" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addConnection" }, { "trackId", "Drums" },
+            { "connection", "send" } }))["ok"]);
+    if (const auto path = SystemStats::getEnvironmentVariable("DAW_CONNECTION_REVIEW", {}); path.isNotEmpty()) {
+        session.audio().seek(0, true);
+        AudioBuffer<float> block(2, 128);
+        for (int i = 0; i < 92; ++i) {
+            for (int n = 0; n < 12; ++n) {
+                session.audio().process(block);
+            }
+            Timer::callPendingTimersSynchronously();
+            MessageManager::getInstance()->runDispatchLoopUntil(34);
+        }
+        auto save = [&](const String& name) {
+            FileOutputStream out(File(path).getChildFile(name + palette + ".png"));
+            REQUIRE(out.setPosition(0));
+            REQUIRE(out.truncate().wasOk());
+            REQUIRE(PNGImageFormat().writeImageToStream(window.createComponentSnapshot({ 0, 0, 1000, 675 }), out));
+        };
+        save("Ducker");
+        for (auto* child : window.getChildren()) {
+            if (child->getName() == "Connections") {
+                dynamic_cast<Button*>(child)->triggerClick();
+                MessageManager::getInstance()->runDispatchLoopUntil(160);
+            }
+        }
+        save("Overview");
+        auto openLink = pointer(*panel, { 180.f, 209.f });
+        panel->mouseDown(openLink);
+        panel->mouseUp(openLink);
+        save("Link");
+        auto curve = pointer(*panel, { 214.f, 185.f });
+        panel->mouseDown(curve);
+        panel->mouseDrag(curve.withNewPosition(Point<float>(214.f, 150.f)));
+        panel->mouseUp(curve);
+        REQUIRE((double) find(session.project(), "pad").getChildWithName("effect")["bend"] > 1.65);
+    }
+}
+
 TEST_CASE("Rotary mixer controls change gain without changing stored pan", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

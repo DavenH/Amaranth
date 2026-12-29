@@ -325,6 +325,7 @@ var Session::files(const var& command) {
         }
         if (op == "saveProject") {
             live->capture(root);
+            live->rememberBuilds(root);
             auto saved = saveProject(root, File(path), selected);
             if (saved.failed()) {
                 throw saved.getErrorMessage();
@@ -342,6 +343,7 @@ var Session::files(const var& command) {
         if (read.failed()) {
             throw read.getErrorMessage();
         }
+        catalog.recoverMissing(next);
     }
     Prepared buffers;
     if (!prepareAudio(next, live->sampleRate(), buffers)) {

@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -108,6 +109,64 @@ class StrataSessions(unittest.TestCase):
                 return result
             time.sleep(.05)
         self.fail("Plugin load timed out")
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("DAW_PLUGIN"),
+                         "Set DAW_PLUGIN to a local Release CycleV2 VST3")
+    def test_build_recall(self):
+        import deploy_plugins as deploy
+
+        source = Path(os.environ["DAW_PLUGIN"]).resolve()
+        if source.name != "CycleV2.vst3" or not (source / deploy.MANIFEST).is_file():
+            self.skipTest("Requires a versioned CycleV2 bundle")
+        data = json.loads((source / deploy.MANIFEST).read_text())
+        if data.get("published") or data["configuration"] != "Release":
+            self.skipTest("Requires a development copy built in Release")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            dev = root / "workspace" / source.name
+            published = root / "published" / source.name
+            shutil.copytree(source, dev)
+            deploy.prepare(source, published, data["build"])
+            child = self.launch("--headless")
+            address = self.find(child)["socket"]
+
+            def call(op, **params):
+                return command(address, {"type": op, **params})["result"]["data"]
+
+            for bundle in (dev, published):
+                job = call("scanPlugins", path=str(bundle))
+                for _ in range(400):
+                    status = call("getScanStatus", **job)
+                    if status["status"] != "running":
+                        break
+                    time.sleep(.05)
+                self.assertEqual(status["status"], "done", status)
+            self.assertEqual(call("listPlugins")["plugins"][0]["path"], str(published))
+            call("addTrack", trackId="lead")
+            target = dict(trackId="lead", slotId="synth")
+            call("loadInstrument", **target, plugin=str(dev))
+            self.wait_for_project(call)
+            call("pinPlugin", **target, pinned=True)
+            call("saveProject", path=str(root / "pinned.amr"))
+            call("pinPlugin", **target, pinned=False)
+            self.wait_for_project(call)
+            (dev / deploy.MANIFEST).write_text(json.dumps(dict(data, fingerprint="b" * 64)))
+            call("saveProject", path=str(root / "free.amr"))
+            report = call("inspectPlugin", slotId="synth")
+            self.assertEqual(report["savedBuild"], data)
+            self.assertNotEqual(report["diskBuild"], report["loadedBuild"])
+            call("newProject")
+            self.wait_for_project(call)
+            shutil.rmtree(dev)
+            call("openProject", path=str(root / "pinned.amr"))
+            self.assertIn("Pinned build unavailable", " ".join(self.wait_for_project(call, allow_errors=True)["errors"]))
+            call("openProject", path=str(root / "free.amr"))
+            self.wait_for_project(call)
+            report = call("inspectPlugin", slotId="synth")
+            self.assertTrue(report["loadedBuild"]["published"])
+            self.assertEqual(report["savedBuild"], data)
+            call("quit")
+            self.assertEqual(child.wait(timeout=10), 0)
 
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("DAW_PLUGIN") and os.environ.get("DAW_EFFECT"),
                          "Set DAW_PLUGIN and DAW_EFFECT to an instrument and effect VST3 on macOS")

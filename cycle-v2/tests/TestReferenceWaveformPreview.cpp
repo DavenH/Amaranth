@@ -6,6 +6,7 @@
 #include "UI/CanvasChromePalette.h"
 #include "UI/LibraryIconRenderer.h"
 #include <Algo/PeakCounter.h>
+#include <Array/ScopedAlloc.h>
 #include <UI/Panels/ScalarSurfaceMaterial.h>
 #include <cmath>
 #include <numeric>
@@ -175,6 +176,48 @@ TEST_CASE("Every sidebar and library action has a parseable SVG icon",
     const auto stream = file.createOutputStream();
     REQUIRE(stream != nullptr);
     REQUIRE(juce::PNGImageFormat().writeImageToStream(sheet, *stream));
+}
+
+TEST_CASE("Point-sampled heat shares a narrow transient across adjacent columns without widening its trace",
+        "[cycle-v2][waveform][density]") {
+    ScopedAlloc<float> samples(waveformHeatColumns * 4 + 1);
+    samples.zero();
+    samples[10] = 1.f;
+    const auto heat = signalWaveformHeatDensity(samples);
+    const int rows = (int) heat.size() / waveformHeatColumns;
+    const auto trace = referenceWaveformDensity(samples, waveformHeatColumns, rows);
+    const int row = rows / 4;
+    REQUIRE(trace[rows + row] == 0.f);
+    REQUIRE(trace[2 * rows + row] == 2.f);
+    REQUIRE(trace[3 * rows + row] == 0.f);
+    REQUIRE(heat[rows + row] > 0.f);
+    REQUIRE(heat[rows + row] < heat[2 * rows + row]);
+    REQUIRE(heat[rows + row] == heat[3 * rows + row]);
+    REQUIRE(heat[4 * rows + row] == 0.f);
+}
+
+TEST_CASE("Soft alum preserves local peaks and keeps empty edge samples dark",
+        "[cycle-v2][waveform][performance-waveform][density]") {
+    std::vector<float> samples(waveformHeatColumns * 32 + 1);
+    for (size_t i = 0; i < samples.size(); ++i) {
+        const size_t period = i < samples.size() / 2 ? 2 : 16;
+        samples[i] = i % period < period / 2 ? -0.5f : 0.5f;
+    }
+    WaveformPreviewSource source({ samples.data(), (int) samples.size() }, WaveformPalette::LiveDensity);
+    const auto heat = source.coloursFor(WaveformColourStyles::Style::Blues);
+    for (int x : { waveformHeatColumns / 4, 3 * waveformHeatColumns / 4 }) {
+        REQUIRE(heat.getPixelAt(x, 0) == juce::Colour(0xff303030));
+        REQUIRE(heat.getPixelAt(x, heat.getHeight() - 1) == juce::Colour(0xff303030));
+        bool foundPeak = false;
+        for (int y = 0; y < heat.getHeight(); ++y) {
+            if (heat.getPixelAt(x, y) == juce::Colour(0xfff3f1e8)) {
+                foundPeak = true;
+                break;
+            }
+        }
+        REQUIRE(foundPeak);
+    }
+    REQUIRE(heat == source.coloursFor(WaveformColourStyles::Style::Magenta));
 }
 
 TEST_CASE("Waveform palettes retain their full range and recolour fixed source statistics",

@@ -238,15 +238,15 @@ bool FileManager::openCurrentPreset(InputStream* state) {
 }
 
 bool FileManager::canSaveOverCurrentPreset() {
-    DocumentDetails deets = getObj(Document).getDetails();
-    String presetAlias = getObj(Settings).getProperty("AuthorAlias", "Anonymous");
-
-    bool showSaveDialog = false;
-
-    // a backdoor condition to help with saving factory presets
-    showSaveDialog	|= currentPresetName.endsWithIgnoreCase("empty." + getStrConstant(DocumentExt));
-
-    return currentPresetName.isNotEmpty() && !showSaveDialog;
+    if (currentPresetName.isEmpty() || currentPresetName.endsWithIgnoreCase("empty." + getStrConstant(DocumentExt))) {
+        return false;
+    }
+  #if JUCE_MAC && !JUCE_STANDALONE_APPLICATION
+    // Save edits to bundled programs outside the signed plug-in.
+    return !File(currentPresetName).isAChildOf(File::getSpecialLocation(File::currentApplicationFile));
+  #else
+    return true;
+  #endif
 }
 
 void FileManager::doPostPresetLoad() {

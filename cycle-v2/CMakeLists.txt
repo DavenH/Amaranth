@@ -288,6 +288,7 @@ set(CANVAS_ARCHITECTURE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/LibrarySearchField.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/LibraryIconRenderer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserComponents.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserSidebar.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserLookAndFeel.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetLibraryIndex.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetPreviewGenerator.cpp"
@@ -298,8 +299,7 @@ set(CANVAS_ARCHITECTURE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/OutputMeterPresentation.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/GuideCurveShelf.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/GuideRelationshipPresentation.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/InlinePresetBrowser.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetCardList.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/WorkspaceSidebar.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/TransformCompactEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/VoiceContextCompactEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/NodeEditorHost.cpp"
@@ -428,7 +428,10 @@ if(BUILD_TYPE STREQUAL "Plugin")
     add_library(CycleV2 MODULE ${APP_SOURCES} ${client} ${PLUGIN_SOURCES})
     target_link_libraries(CycleV2 PRIVATE AmaranthLib)
     target_include_directories(CycleV2 PRIVATE src ${SVG_DATA_DIR})
+    amaranth_version_code("${PROJECT_VERSION}" version_code)
     target_compile_definitions(CycleV2 PRIVATE
+        AMARANTH_VERSION_CODE=${version_code}
+        AMARANTH_VERSION_STRING="${PROJECT_VERSION}.${AMARANTH_BUILD_NUMBER}"
         CYCLE_V2_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         JUCE_APP_CONFIG_HEADER="${CMAKE_CURRENT_SOURCE_DIR}/src/incl/JucePluginDefines.h"
         JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -442,6 +445,7 @@ if(BUILD_TYPE STREQUAL "Plugin")
                 HEADER_FILE_ONLY TRUE MACOSX_PACKAGE_LOCATION "Resources/${library}")
             target_sources(CycleV2 PRIVATE ${factory_files})
         endforeach()
+        amaranth_vst3_metadata(CycleV2 "${PROJECT_VERSION}")
         set_target_properties(CycleV2 PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst3
             MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/PluginInfo.plist")
     endif()
@@ -531,6 +535,8 @@ if(NOT CMAKE_PROJECT_CycleV2_INCLUDE)
 endif()
 
 add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${APP_SOURCES} ${NODE_SOURCES})
+set_property(SOURCE src/Main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    AMARANTH_VERSION_STRING="${PROJECT_VERSION}.${AMARANTH_BUILD_NUMBER}")
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     ${BASE_DEFINITIONS}
@@ -607,6 +613,8 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
             "${CMAKE_CURRENT_SOURCE_DIR}/src/Reference/ReferenceLibrary.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/Reference/ReferenceAutomation.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserPage.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetPacks.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetPackMenu.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/ReferenceSurfaceCache.cpp"
             ${TEST_SOURCES}
         )

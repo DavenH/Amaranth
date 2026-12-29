@@ -78,13 +78,22 @@ Rescanning the standard folders keeps these entries and Audio Units.
 
 To switch builds of the same VST3, right-click the track name and choose
 **Relink instrument**. For an insert, right-click its mixer slot and choose
-**Relink effect**. The check mark shows the current path. Pick another
+**Relink effect**. The check mark shows the current build or path. Pick another
 scanned copy to keep the slot, plugin state and automation bindings. This
 also works when the original bundle is missing. Undo restores the previous
 reference. Save the project to remember the new path.
 
 **Replace instrument...** loads a fresh instrument. When several entries
-share a name and format, the picker also shows their paths.
+share a name and format, the picker shows build details or paths.
+Published builds appear first. Strata saves the loaded build with the
+project. If a workspace bundle disappears, opening the project can use
+a single compatible scanned publication. **Pin development build** keeps
+the exact workspace path and fingerprint. A missing or rebuilt pin stays
+unavailable until you restore that build, unpin or relink. Relinking clears
+the pin. An asterisk after the revision means the source had local edits.
+
+The relink menu distinguishes the loaded, saved and on-disk builds when they
+differ. Restart Strata to load a replacement published at the same path.
 
 ## Share an instrument
 
@@ -176,6 +185,8 @@ then use listPlugins for IDs and failed paths. Use loadInstrument with trackId a
 listPlugins ID). Poll inspectProject until loading is false and check errors.
 Use `relinkPlugin` with `trackId`, `slotId` and `plugin` (scanned path or ID)
 to switch copies in place. The VST3 ID, manufacturer and role must match.
+Use `pinPlugin` with `trackId`, `slotId` and a boolean `pinned`.
+`inspectPlugin` includes `savedBuild`, `loadedBuild` and `diskBuild`.
 Poll `inspectProject` for load completion and errors before saving.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
@@ -239,6 +250,8 @@ bar. Right-click the clip for **Duplicate** (Command-D) or **Make Unique**
   across the track. The Studio kit plays without a plugin. Loading an
   instrument routes the same MIDI pitches to it.
 - Click a Studio kit waveform to open the sample browser for that lane.
+  Reopening a lane selects its assigned file and range in the containing
+  folder. Files outside the indexed library appear under **In project**.
   Preview a file, optionally drag a region in the preview, then press Return
   in the results or click **Use for**. All patterns on the track use that
   sound. **Restore default** returns to the built-in voice. Projects reference
@@ -372,6 +385,54 @@ options. Drag an effect within its row to move it. Empty destinations appear
 during the drag. When all five visible slots are occupied, the **…** button
 opens the chain menu. Use the chevrons beside the zoom buttons to widen
 the headers. Shift-scroll over the inserts to reach longer chains.
+
+### Channel connections
+
+On the channel you want to duck, choose **+ FX → Ducker** and select a
+source. For example, choose **Drums → Kick** on the Bass track. Dragging a
+track name onto another channel adds a Ducker using the whole source.
+Drop onto an existing Ducker or linked Gain to change its source. Hover the
+chain icon to trace the connection, or click it to choose another source.
+
+<img src="images/ducker.png" width="800" alt="Bass Ducker listening to Drums in Strata's arrangement">
+
+- **Ducker** reduces gain in response to the stereo peak envelope. Amount is
+  the reduction at full scale. Advanced sets hold time and tempo sync.
+- **Link gain** can boost or cut. Drag the curve vertically to change how the
+  gain responds between silence and the peak setting. The track gain and
+  volume automation remain independent.
+- **Send to Room** creates or reuses a shared wet reverb return. Turn up the
+  send to feed more signal to it. Its tap stays at the chosen pre- or
+  post-fader position regardless of the send's position in the strip.
+
+Whole-track sources are tapped after inserts. Individual Studio Kit lanes
+use the raw voice before inserts and the track fader. Muting the source
+silences the detector. Soloing a destination keeps its detector working.
+Deleting a source leaves a missing link that you can reassign or undo.
+
+Projects saved with these connections require a routing-capable Strata build.
+If an older build reports “Invalid plugin slot”, open the file with the newer
+build. The connection lives in Strata and needs no external plugin.
+
+Open **Connections** beside Samples to filter links and open their editors.
+Click a title bar and drag to move an editor. Shift-drag a dial for fine
+control and double-click to reset it.
+
+Scripts can use `addConnection` and `setConnection` with the track and slot IDs.
+For instance, with tracks named by IDs `bass` and `drums` and a Studio Kit on
+the latter, the following commands duck the bass on kicks.
+
+```json
+{"type":"addConnection","trackId":"bass","slotId":"duck","connection":"duck","peerId":"drums","sourceLane":0}
+{"type":"setConnection","trackId":"bass","slotId":"duck","amount":8,"attack":2,"release":180}
+```
+
+Use `connection` values `duck`, `link` or `send`. Omit `peerId` on a new send
+to use the shared Room return. Set `sourceLane` to -1 for the entire source
+and `post` to true for a post-fader tap. Time values use milliseconds and
+gain values use dB. The usual insert commands bypass, move or remove a link.
+
+### Hosted effect editors
 
 Choose **Native** for the manufacturer's editor, **Strata** for grouped
 parameter controls or **Generic** for JUCE's editor. Apple Audio Units open

@@ -1,6 +1,31 @@
 # Console footer and sidebar grouping
 
-Status: Complete (2026-11-07).
+## Shared console and Visual References (2026-12-29)
+
+The 30 px footer has a single line of console help and the preset information
+button on the left. Visual References opens from the right. Browse and Import
+appear beside the toggle when the comparison tray opens. Keep the drop target
+and toggle in the canvas, eliminating the floating tab, separate expanded
+header and component reparenting. The sidebar starts collapsed in both modes.
+
+CanvasUtilityDock supplies footer, keyboard and legend bounds. NodeWorkspace
+positions the controls. ReferenceTrayBar retains drag and disclosure behavior.
+NodeCanvasChromePresentation draws the legend just above the footer with a
+subtle backing for readability when the user pans a node underneath it.
+Status repaints still clear and redraw only the console region.
+
+NodeCanvas (3,747 lines, 494 in its header) continues to coordinate layout
+and fit. It exposes the shared layout in place of a keyboard-only getter.
+Resizing either editor refits an untouched viewport between keyboard and
+legend. A manual pan or zoom disables automatic fitting. All changes are
+presentation work on the message thread.
+
+Checks cover the closed rail, footer alignment, hover help and automatic fit
+at 1728 × 994 and 800 × 700. Hosted editor tests at 1240 × 800 and 900 × 600
+cover disclosure, hit targets and restoration. The reference fixture opens
+Assets from the rail while collapsed and from the footer while expanded.
+
+## Original console layout (2026-11-07)
 
 The console uses one 28 px line in a shared 30 px grey canvas footer. Its
 information button and hover precedence remain; overflow uses an ellipsis.
