@@ -648,6 +648,7 @@ TEST_CASE("Steps paints a linked page in one gesture and returns to the roll wit
     };
     run(object({ { "type", "resizeClip" }, { "clipId", a["id"] }, { "offset", 1. }, { "lengthBeats", 8. } }));
     run(object({ { "type", "setNotes" }, { "clipId", a["id"] }, { "notes", original } }));
+    const auto beforePaint = a["notes"];
     run(object({ { "type", "duplicateClip" }, { "clipId", a["id"] }, { "newId", "b" } }));
     auto b = find(track, "b");
     StepEditor* editor = nullptr;
@@ -673,7 +674,7 @@ TEST_CASE("Steps paints a linked page in one gesture and returns to the roll wit
     REQUIRE((double) a["notes"][3]["beat"] == 5.);
     REQUIRE((double) a["notes"][6]["beat"] == 5.75);
     run(object({ { "type", "undo" } }));
-    REQUIRE(JSON::toString(a["notes"]) == JSON::toString(var(original)));
+    REQUIRE(a["notes"].getArray() == beforePaint.getArray());
     run(object({ { "type", "redo" } }));
     run(object({ { "type", "makeClipUnique" }, { "clipId", "b" } }));
     editor->mouseDown(first);

@@ -152,6 +152,25 @@ static Result restoreLinks(Tree track) {
     return Result::ok();
 }
 
+// Link equality is checked before migration. Share one identified array per pattern.
+static void identifyPatterns(Tree track) {
+    std::map<String, Tree> patterns;
+    for (auto clip : track) {
+        if (!clip.hasType("clip")) {
+            continue;
+        }
+        Tree owner = clip;
+        if (clip.hasProperty("patternId")) {
+            owner = patterns.emplace(clip["patternId"].toString(), clip).first->second;
+        }
+        for (auto key : { "notes", "cc" }) {
+            if (clip.hasProperty(key)) {
+                clip.setProperty(key, owner == clip ? identifyEvents(clip[key]) : owner[key], nullptr);
+            }
+        }
+    }
+}
+
 static Result restoreState(ZipFile& archive, Tree slot, const StateReferences& references) {
     if (!isPlugin(slot.getType())) {
         return Result::ok();
@@ -189,10 +208,14 @@ Result readProject(const File& file, Tree& project) {
     if (status.failed()) {
         return status;
     }
+    if (!root.hasProperty("projectId")) {
+        root.setProperty("projectId", Uuid().toString(), nullptr);
+    }
     for (auto track : root) {
         if (auto restored = restoreLinks(track); restored.failed()) {
             return restored;
         }
+        identifyPatterns(track);
         const int originalCount = track.getNumChildren();
         for (int i = 0; i < originalCount; ++i) {
             auto clip = track.getChild(i);

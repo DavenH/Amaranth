@@ -82,7 +82,16 @@ navigation for long MIDI sequences. Show short fills whole. Start with a
 Trim unchanged context before splitting dense passages. Keep every change
 reachable and keep transfer selection independent of navigation.
 
-## Event identity implementation checks
+## Event identity
+
+Implemented in the project, command and fixed-clip editor paths. Event keys
+are local to their owner, so a detached clip can retain local keys while
+subsequent edits evolve independently. Generate new keys on note paste.
+Migration checks linked payloads before assigning keys to the shared array.
+Only a resave persists the first migration. Validation checks uniqueness in
+expected linear time per validated lane.
+
+### Verification
 
 Cover both indexed edits and the piano roll's visible lane replacements.
 Carry identities through the editor round trip and preserve offscreen events.

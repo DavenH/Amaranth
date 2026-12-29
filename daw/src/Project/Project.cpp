@@ -1,5 +1,7 @@
-#include "Project/AudioAsset.h"
 #include <set>
+#include <unordered_set>
+
+#include "Project/AudioAsset.h"
 
 #include "Project/Project.h"
 #include "Project/Kit.h"
@@ -17,7 +19,8 @@ var object(std::initializer_list<std::pair<Identifier, var>> fields) {
 }
 
 Tree newProject() {
-    Tree root("project", { { "name", "Untitled" }, { "tempo", 120.0 }, { "pitchOffset", 0 }, { "version", 1 },
+    Tree root("project", { { "projectId", Uuid().toString() },
+            { "name", "Untitled" }, { "tempo", 120.0 }, { "pitchOffset", 0 }, { "version", 1 },
             { "loop", false }, { "loopStart", 0.0 }, { "loopEnd", 16.0 } });
     root.appendChild(Tree("master", { { "id", "master" }, { "name", "Master" } }), nullptr);
     return root;
@@ -83,6 +86,7 @@ Tree automationClip(int controller, double start, double length) {
 
 // Reuse JUCE's interned keys across the entire event array.
 namespace EventKey {
+    const Identifier id("eventId");
     const Identifier beat("beat");
     const Identifier pitch("pitch");
     const Identifier duration("duration");
@@ -90,6 +94,26 @@ namespace EventKey {
     const Identifier controller("controller");
     const Identifier value("value");
     const Identifier bend("bend");
+}
+
+var identifyEvents(const var& events) {
+    auto* source = events.getArray();
+    if (!source) {
+        return events;
+    }
+    Array<var> identified;
+    for (int i = 0; i < source->size(); ++i) {
+        const auto& event = source->getReference(i);
+        if (event.isObject() && !event.hasProperty(EventKey::id)) {
+            if (identified.isEmpty()) {
+                identified = *source;
+            }
+            auto copy = event.clone();
+            copy.getDynamicObject()->setProperty(EventKey::id, Uuid().toString());
+            identified.set(i, std::move(copy));
+        }
+    }
+    return identified.isEmpty() ? events : var(std::move(identified));
 }
 
 void separateControllers(Tree clip, UndoManager* undo) {
@@ -125,7 +149,7 @@ Phrase phrase(Tree clip, double tempo) {
             const double to = jmin(length, from + (double) note[EventKey::duration]);
             if (to > jmax(0.0, from)) {
                 result.notes.push_back({ note[EventKey::pitch], note.getProperty(EventKey::velocity, 100),
-                        jmax(0.0, from) * scale, (to - jmax(0.0, from)) * scale });
+                        jmax(0.0, from) * scale, (to - jmax(0.0, from)) * scale, note[EventKey::id].toString() });
             }
         }
     }
@@ -135,7 +159,7 @@ Phrase phrase(Tree clip, double tempo) {
             const double beat = (double) point[EventKey::beat] - offset;
             // Keep the neighbours outside a trim so the scheduler can interpolate at both edges.
             result.controls.push_back({ point[EventKey::controller], point[EventKey::value],
-                    beat * scale, readBend(point[EventKey::bend]) });
+                    beat * scale, readBend(point[EventKey::bend]), point[EventKey::id].toString() });
         }
     }
     return result;
@@ -163,6 +187,9 @@ var writeBend(const Amaranth::ControlBend& bend) {
 
 var controlEvent(const Amaranth::PresetMidiControl& point, double beat) {
     auto event = object({ { "controller", point.controller }, { "value", point.value }, { "beat", beat } });
+    if (point.eventId.isNotEmpty()) {
+        event.getDynamicObject()->setProperty(EventKey::id, point.eventId);
+    }
     if (!(point.bend == Amaranth::ControlBend())) {
         event.getDynamicObject()->setProperty(EventKey::bend, writeBend(point.bend));
     }
@@ -173,8 +200,12 @@ var events(const Phrase& sequence) {
     Array<var> notes, cc;
     const double scale = sequence.tempoBpm / 60;
     for (auto& note : sequence.notes) {
-        notes.add(object({ { "pitch", note.pitch }, { "velocity", note.velocity },
-                { "beat", note.startSeconds * scale }, { "duration", note.durationSeconds * scale } }));
+        auto event = object({ { "pitch", note.pitch }, { "velocity", note.velocity },
+                { "beat", note.startSeconds * scale }, { "duration", note.durationSeconds * scale } });
+        if (note.eventId.isNotEmpty()) {
+            event.getDynamicObject()->setProperty(EventKey::id, note.eventId);
+        }
+        notes.add(std::move(event));
     }
     for (auto& point : sequence.controls) {
         cc.add(controlEvent(point, point.timeSeconds * scale));
@@ -202,7 +233,14 @@ static bool validEvents(Tree clip, bool notes) {
         return lane.isVoid();
     }
     const int controller = laneOf(clip);
+    std::unordered_set<String> ids;
     for (const auto& event : *lane.getArray()) {
+        if (event.hasProperty(EventKey::id)) {
+            const auto& id = event[EventKey::id];
+            if (!id.isString() || id.toString().isEmpty() || !ids.insert(id.toString()).second) {
+                return false;
+            }
+        }
         if (!number(event[EventKey::beat], 0, 1000000)) {
             return false;
         }
@@ -222,6 +260,9 @@ static bool validEvents(Tree clip, bool notes) {
 }
 
 static Result validateHeader(Tree project) {
+    if (project.hasProperty("projectId") && (!project["projectId"].isString() || project["projectId"].toString().isEmpty())) {
+        return Result::fail("Invalid project ID");
+    }
     if (!number(project.getProperty("pitchOffset", 0), -pitchOffsetLimit, pitchOffsetLimit, true)) {
         return Result::fail("Invalid semitone offset");
     }

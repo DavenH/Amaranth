@@ -142,6 +142,7 @@ bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double start
     selectedControl = -1;
     velocitySelected = false;
     for (auto note : copied.notes) {
+        note.eventId = fixedClip ? juce::Uuid().toString() : juce::String();
         note.startSeconds = startSeconds + (note.startSeconds - first) * ratio;
         note.durationSeconds *= ratio;
         selectedNotes.insert((int) sequence.notes.size());

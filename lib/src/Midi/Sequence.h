@@ -13,6 +13,7 @@ struct PresetMidiNote {
     int velocity { 100 };
     double startSeconds {};
     double durationSeconds { 0.5 };
+    juce::String eventId;
 };
 
 struct PresetMidiControl {
@@ -20,6 +21,7 @@ struct PresetMidiControl {
     int value {};
     double timeSeconds {};
     ControlBend bend;
+    juce::String eventId;
 };
 
 struct PresetMidiSequence {

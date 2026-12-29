@@ -562,7 +562,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
     if (length < 0.0001) {
         return;
     }
-    sequence.notes.push_back({ pitch, velocity, start, length });
+    sequence.notes.push_back({ pitch, velocity, start, length, fixedClip ? Uuid().toString() : String() });
     extendDurationTo(start + length);
     activeNote = (int) sequence.notes.size() - 1;
     selectNote(activeNote);
@@ -699,7 +699,7 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
         if (!fixedClip && !sequence.canAddControl()) {
             return;
         }
-        sequence.controls.push_back({ controller, value, time });
+        sequence.controls.push_back({ controller, value, time, {}, fixedClip ? Uuid().toString() : String() });
         selectedControl = (int) sequence.controls.size() - 1;
     } else {
         existing->value = value;

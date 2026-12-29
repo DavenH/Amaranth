@@ -502,6 +502,12 @@ index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or
 {"id":4,"command":{"type":"editNotes","clipId":"riff","edits":[{"index":0,"velocity":110}]}}
 ```
 
+Projects expose a persistent `projectId`. Notes and controller points expose
+an `eventId` within their pattern or independent lane. Keep it when returning
+edited events via `setNotes` or `setCCLane`. Omit it for new events. Indexed
+patches preserve it automatically. Linked placements share event identities.
+Opening an older file assigns missing IDs. Save once to persist the migration.
+
 ## Tests
 
 Run the graph, editing and project recovery tests without third-party plugins.

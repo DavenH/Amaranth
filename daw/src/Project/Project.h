@@ -40,6 +40,7 @@ void reorderEffects(juce::Span<Tree> slots, int source, int target);
 int controllerDefault(int controller);
 juce::String controllerName(int controller);
 Tree automationClip(int controller, double start, double length);
+juce::var identifyEvents(const juce::var& events);
 void separateControllers(Tree clip, juce::UndoManager* undo);
 Phrase phrase(Tree clip, double tempo);
 Amaranth::ControlBend readBend(const juce::var& value);

@@ -1620,13 +1620,15 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     auto lane = track("seed", {});
     auto pluginId = lane.getChildWithName("instrument")["plugin"];
     Session manual(catalog), scripted(catalog);
-    for (auto* session : { &manual, &scripted }) {
-        run(*session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
-        run(*session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", pluginId } }));
-        waitForGraph(*session);
-        run(*session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "phrase" },
-                { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0, 0.25) } } }));
-    }
+    run(manual, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(manual, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", pluginId } }));
+    waitForGraph(manual);
+    run(manual, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "phrase" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0, 0.25) } } }));
+    TemporaryFile shared(".amr");
+    REQUIRE(saveProject(manual.project(), shared.getFile(), "phrase").wasOk());
+    run(scripted, object({ { "type", "openProject" }, { "path", shared.getFile().getFullPathName() } }));
+    waitForGraph(scripted);
     Workspace window(manual);
     window.setSize(1336, 780);
     const Point<float> start(358, 170);
@@ -1752,6 +1754,63 @@ TEST_CASE_METHOD(Fixture, "Steps shares swing and schedules audible kit lanes th
     REQUIRE(schedule().front().at == 103200);
 }
 
+TEST_CASE_METHOD(Fixture, "Reordered coincident notes keep their own hidden spans and identities", "[daw][identity]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    const auto input = Array<var> { note(0., 4.), note(.5, 3.), note(6., .5) };
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 2 }, { "offset", 1 }, { "notes", input } }));
+    const auto clip = locate(session.project(), "a");
+    const auto original = clip["notes"];
+    REQUIRE_FALSE(input[0].hasProperty("eventId"));
+    auto visible = phrase(clip, 120.);
+    REQUIRE(visible.notes.size() == 2);
+    REQUIRE(visible.notes[0].eventId.isNotEmpty());
+    REQUIRE(visible.notes[0].eventId != visible.notes[1].eventId);
+    std::swap(visible.notes[0], visible.notes[1]);
+    visible.notes[0].velocity = 88;
+    run(session, object({ { "type", "setNotes" }, { "clipId", "a" }, { "visibleOnly", true },
+            { "notes", events(visible)["notes"] } }));
+    const auto result = clip["notes"];
+    REQUIRE(result[0]["eventId"] == original[2]["eventId"]);
+    REQUIRE(result[1]["eventId"] == original[1]["eventId"]);
+    REQUIRE((double) result[1]["beat"] == .5);
+    REQUIRE((double) result[1]["duration"] == 3.);
+    REQUIRE((int) result[1]["velocity"] == 88);
+    REQUIRE(result[2]["eventId"] == original[0]["eventId"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setNotes" }, { "clipId", "a" },
+            { "notes", Array<var> { result[1], result[1] } } }))["ok"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "editNotes" }, { "clipId", "a" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "eventId", "replacement" } }) } } }))["ok"]);
+    REQUIRE(clip["notes"] == result);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(clip["notes"] == original);
+}
+
+TEST_CASE_METHOD(Fixture, "Legacy linked patterns migrate once and survive resaving", "[daw][identity]") {
+    project.removeProperty("projectId", nullptr);
+    auto lane = track("lane", { note(0., 1.) });
+    auto first = lane.getChildWithName("clip");
+    first.setProperty("patternId", "shared", nullptr);
+    auto second = first.createCopy();
+    second.setProperty("id", "repeat", nullptr);
+    second.setProperty("startBeat", 4., nullptr);
+    lane.appendChild(second, nullptr);
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(project, file.getFile(), {}).wasOk());
+    Tree loaded;
+    REQUIRE(readProject(file.getFile(), loaded).wasOk());
+    const auto lineage = loaded["projectId"];
+    const auto notes = locate(loaded, "repeat")["notes"];
+    REQUIRE(lineage.toString().isNotEmpty());
+    REQUIRE(notes[0]["eventId"].toString().isNotEmpty());
+    REQUIRE(notes.getArray() == locate(loaded, first["id"])["notes"].getArray());
+    REQUIRE(saveProject(loaded, file.getFile(), {}).wasOk());
+    REQUIRE(readProject(file.getFile(), loaded).wasOk());
+    REQUIRE(loaded["projectId"] == lineage);
+    REQUIRE(locate(loaded, "repeat")["notes"][0]["eventId"] == notes[0]["eventId"]);
+}
+
 TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent through trim, history and reload", "[daw]") {
     Session session(catalog);
     auto clip = [&](const String& id) { return locate(session.project(), id); };
@@ -1797,7 +1856,10 @@ TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent t
     const auto mod = lane.getChildWithProperty("controller", 1)["id"].toString();
     auto cc = object({ { "type", "editCCPoints" }, { "clipId", mod },
             { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
+    const auto pointId = clip(mod)["cc"][0]["eventId"];
+    REQUIRE(pointId.toString().isNotEmpty());
     run(session, cc);
+    REQUIRE(events(phrase(clip(mod), 120.))["cc"][0]["eventId"] == pointId);
     REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
     const auto malformed = object({ { "x", 0.2 }, { "y", 1.1 }, { "sharpness", 0.12 } });
     const auto badEdit = object({ { "index", 0 }, { "bend", malformed } });
@@ -1822,6 +1884,8 @@ TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent t
             { "edits", Array<var> { object({ { "index", 1 }, { "pitch", 60 } }) } } }));
     REQUIRE(phrase(clip("b"), 120.).notes.front().pitch == 60);
     REQUIRE(phrase(clip("a"), 120.).notes.back().pitch == 55);
+    REQUIRE(phrase(clip("b"), 120.).notes.front().eventId == visible.notes.front().eventId);
+    REQUIRE(clip(mod)["cc"][0]["eventId"] == pointId);
     REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
     REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setCCLane" }, { "clipId", "b" },
             { "cc", Array<var>() } }))["ok"]);
