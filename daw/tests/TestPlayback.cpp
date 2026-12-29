@@ -1175,6 +1175,67 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     REQUIRE(effectSlots(lane).front()["id"].toString() == "Delay");
 }
 
+TEST_CASE_METHOD(Fixture, "A frozen project owns nested events and captured processor bytes", "[daw][snapshot]") {
+    auto event = note(0, 1);
+    auto lane = track("lane", { event });
+    auto synth = lane.getChildWithName("instrument");
+    synth.setProperty("state", var("old", 3), nullptr);
+    auto fx = append(lane, "Trim");
+    fx.setProperty("state", var(MemoryBlock()), nullptr);
+    const ProjectSnapshot snapshot(project, "lane-clip");
+
+    event.getDynamicObject()->setProperty("pitch", 72);
+    synth.setProperty("state", var("new", 3), nullptr);
+    lane.removeChild(fx, nullptr);
+
+    TemporaryFile file(".amr");
+    REQUIRE(snapshot.write(file.getFile()).wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    REQUIRE(restored["selectedClip"].toString() == "lane-clip");
+    REQUIRE((int) locate(restored, "lane-clip")["notes"][0]["pitch"] == 48);
+    REQUIRE(locate(restored, synth["id"])["state"] == var("old", 3));
+    REQUIRE(locate(restored, fx["id"])["state"] == var(MemoryBlock()));
+}
+
+TEST_CASE_METHOD(Fixture, "Archive references protect state while legacy projects remain readable", "[daw][snapshot]") {
+    auto slot = track("lane", {}).getChildWithName("instrument");
+    slot.setProperty("id", "s", nullptr);
+    slot.setProperty("state", var("old", 3), nullptr);
+    TemporaryFile source(".amr");
+    REQUIRE(saveProject(project, source.getFile(), {}).wasOk());
+    ZipFile archive(source.getFile());
+    ZipFile::Builder builder;
+    const auto now = Time::getCurrentTime();
+    const auto legacy = GENERATE(false, true);
+    const auto missing = GENERATE(false, true);
+    if (legacy) {
+        const auto json = JSON::toString(describe(project));
+        builder.addEntry(new MemoryInputStream(json.toRawUTF8(), json.getNumBytesAsUTF8(), true),
+                5, "manifest.json", now);
+    } else {
+        builder.addEntry(archive.createStreamForEntry(*archive.getEntry("manifest.json")), 5, "manifest.json", now);
+    }
+    if (!missing) {
+        builder.addEntry(new MemoryInputStream("new", 3, true), 5, "states/73.bin", now);
+    }
+    TemporaryFile file(".amr");
+    {
+        FileOutputStream out(file.getFile());
+        REQUIRE(builder.writeToStream(out, nullptr));
+    }
+    Tree restored = project;
+    const auto result = readProject(file.getFile(), restored);
+    if (legacy) {
+        REQUIRE(result.wasOk());
+        REQUIRE(locate(restored, "s")["state"] == (missing ? var() : var("new", 3)));
+    } else {
+        REQUIRE(result.failed());
+        REQUIRE(restored == project);
+        REQUIRE(slot["state"] == var("old", 3));
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Resaving with a missing instrument preserves its opaque state", "[daw]") {
     auto slot = track("lane", {}).getChildWithName("instrument");
     const MemoryBlock bytes("\x01\0\xff", 3);

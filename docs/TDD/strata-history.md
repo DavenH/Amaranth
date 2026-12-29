@@ -1,0 +1,71 @@
+# Strata project history
+
+In Progress. First slice covers snapshot isolation and verification of archived
+plug-in bytes. UI is a design study pending review.
+
+## Capture and recall
+
+Session owns live capture on the existing control thread. Engine reads each
+loaded processor once and leaves unavailable processors' saved bytes intact.
+Freeze the manifest as text and own the binary blocks before writing. A copied
+ValueTree can still share nested note arrays and objects. Keep decoded media,
+processors and tree handles out of snapshots. Capture walks document and state bytes once with
+logarithmic map insertion per captured slot. Playback and gesture updates
+do no snapshot work.
+
+Keep the version 1 ZIP and slot paths. In the manifest only, use the reserved
+slot property `state` for a SHA-256 reference to its binary entry. Old readers
+already discard this field and read the same entries, so their next save
+naturally drops the references. Legacy files without references are readable
+but unverifiable. A declared block must exist and match, including zero-byte
+captures. Fail before publishing the replacement project. Keep the existing
+temporary-file replacement and enforce reader size limits before writing.
+Remove the old direct live-tree archive writer. Verify nested edits after
+capture, unavailable plug-ins, missing and substituted bytes and legacy reads.
+
+This proves byte integrity against accidental loss, not successful capture
+inside a plug-in or audible equivalence. Distinguish pending, failed, retained
+and freshly captured states before adding automatic checkpoints. A missing
+external recording can still prevent recall.
+
+The Strata playback suite covers capture isolation, tampered and absent
+blocks, empty captures, older projects and unavailable instruments. Verification
+does not cover corrupt manifests that lose the reference itself. Protecting
+the manifest belongs to the future revision store.
+
+## Next boundaries, subject to review
+
+1. Give projects a lineage and events IDs within their pattern or automation
+   owner. Preserve IDs through edit, undo and branching. Migrate linked copies
+   once per track and pattern after validating equality. Independent imports
+   remap IDs and routing together. Never infer identity from note position.
+2. Store immutable manifests referencing deduplicated blocks and collected
+   recordings. Write objects before revisions and atomically advance a
+   variation only after verification. Keep named versions pinned. Separate
+   automatic recovery retention from save and undo. Restore by creating a
+   new head after protecting current work. Test interrupted writes and missing
+   assets before offering restore. Keep portable .amr export.
+3. Index only committed snapshots for browsing. Resolve linked placements,
+   shared instruments, outputs, effects, automation and media as a dependency
+   set. Default imports to independent copies. Pin any explicit links.
+4. Compare by identity against a common ancestor. Report changes once per
+   owner and enumerate affected placements. Bind optional semantic reports to
+   exact state digest, plug-in identity and schema. Cycle v2 owns interpreting
+   its patch graph, assignments and host parameter values. Strata must not
+   parse a VST3 wrapper or assume a parameter list is complete. Unknown schemas
+   fall back to whole state. Keep complete bytes authoritative.
+5. Preview isolated proposals. Apply validated choices through Session as one
+   undo transaction with a recovery revision. Record accepted source deltas,
+   scope and destination so a partial transfer cannot consume unrelated work.
+   Require an explicit choice when both sides changed an opaque state. Allow
+   per-field imports only through a provider supporting validated recomposition.
+
+## Interaction study
+
+Use the Fold arrangement as a fixed reference. Put the variation beside the
+project title. Reuse the lower editor split, with a compact history list on
+the left, affected musical material taking the remaining width and actions
+along the bottom. Align bar marks and notes to one grid. Browsing never
+switches the active variation. Separate choosing a row from including it.
+Show linked scope beside the selection, preserve the source on transfer and
+keep undo visible. At narrow widths stack detail below the list.

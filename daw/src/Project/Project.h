@@ -86,6 +86,16 @@ private:
     JUCE_DECLARE_NON_COPYABLE(ProjectChanges)
 };
 
+class ProjectSnapshot {
+public:
+    ProjectSnapshot(Tree project, const juce::String& selection);
+    juce::Result write(const juce::File& file) const;
+
+private:
+    juce::String manifest;
+    std::map<juce::String, juce::MemoryBlock> states;
+};
+
 juce::Result saveProject(Tree project, const juce::File& file, const juce::String& selection);
 juce::Result readProject(const juce::File& file, Tree& project);
 
