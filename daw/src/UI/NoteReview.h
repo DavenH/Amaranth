@@ -40,6 +40,7 @@ private:
 
     const Theme& palette;
     const std::vector<NoteComparison> patterns;
+    Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
     Tab current, overlay, incoming;
     juce::TextButton done { "Done" }, previous { "<" }, next { ">" };

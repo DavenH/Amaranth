@@ -504,6 +504,52 @@ TEST_CASE_METHOD(HistoryFixture, "A dense chord is paged without omitting or rep
     REQUIRE(NoteComparison::compare(after, before).front().removed == 150);
 }
 
+TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes in every view",
+        "[daw][history][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    const bool light = GENERATE(false, true);
+    const Theme palette(light);
+    using Side = NoteComparison::Side;
+    NoteComparison diff;
+    diff.bars = 2;
+    diff.passages.push_back({ 0, 0, {
+        { 0., .5, 60, 90, Side::Current, "low" },
+        { 1., .5, 64, 90, Side::Shared, "middle" },
+        { 2., .5, 69, 90, Side::Incoming, "high" }
+    }, { 0, 1 } });
+    diff.passages.push_back({ 1, 1, {
+        { 4., .5, 0, 90, Side::Shared, "bottom" },
+        { 5., .5, 127, 90, Side::Incoming, "top" }
+    }, { 1, 2 } });
+    NoteReview review(palette, 0, "Main", "Sketch", { diff });
+    review.setSize(1024, 402);
+    // The first passage fits B through A# in the 288-point grid, including the gaps.
+    const auto y = [](int pitch) { return 102 + (70 - pitch) * 24 + 12; };
+    for (int view : { '1', '2', '3' }) {
+        REQUIRE(review.keyPressed(KeyPress(view)));
+        const auto image = review.createComponentSnapshot(review.getLocalBounds());
+        const auto lane = [&](int pitch) { return image.getPixelAt(930, y(pitch)); };
+        const auto key = [&](int pitch) { return image.getPixelAt(266, y(pitch)).getBrightness(); };
+        REQUIRE(lane(61).getBrightness() < lane(60).getBrightness());
+        for (int pitch = 59; pitch <= 70; ++pitch) {
+            CAPTURE(pitch, view);
+            const bool accidental = MidiMessage::isMidiNoteBlack(pitch);
+            REQUIRE(lane(pitch) == lane(accidental ? 61 : 60));
+            REQUIRE((key(pitch) < 0.5f) == (light ? accidental : !accidental));
+        }
+        REQUIRE(image.getPixelAt(546, y(64)) == palette.mutedText);
+        if (view == '3') {
+            REQUIRE(image.getPixelAt(715, y(69)) == palette.master);
+        }
+    }
+
+    REQUIRE(review.keyPressed(KeyPress(']')));
+    review.setSize(1024, 626);
+    const auto wide = review.createComponentSnapshot(review.getLocalBounds());
+    REQUIRE(wide.getPixelAt(546, 104) == palette.master);
+    REQUIRE(wide.getPixelAt(378, 612) == palette.mutedText);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across passages and leaves the score live",
         "[daw][history][ui]") {
     TemporaryFile theme(".theme");

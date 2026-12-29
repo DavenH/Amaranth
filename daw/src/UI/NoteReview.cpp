@@ -3,6 +3,7 @@
 namespace Daw {
 
 using namespace juce;
+using Amaranth::PianoRollGrid;
 using Side = NoteComparison::Side;
 
 NoteReview::Tab::Tab(const Theme& theme, int number, const String& title) :
@@ -154,14 +155,14 @@ void NoteReview::resized() {
     current.setBounds(tabs.removeFromLeft(width));
     overlay.setBounds(tabs.removeFromLeft(width));
     incoming.setBounds(tabs);
-    area.reduce(14, 8);
+    area = area.withTrimmedRight(14).reduced(0, 8);
     auto nav = area.removeFromTop(26);
     const auto full = nav;
     next.setBounds(nav.removeFromRight(28));
     counter = nav.removeFromRight(106);
     previous.setBounds(nav.removeFromRight(28));
-    overview = (next.isVisible() ? nav.withTrimmedRight(12) : full).withTrimmedLeft(40).reduced(0, 3);
-    grid = area.withTrimmedLeft(40).withTrimmedTop(24).withTrimmedBottom(4);
+    overview = (next.isVisible() ? nav.withTrimmedRight(12) : full).withTrimmedLeft(PianoRollGrid::keyboardWidth).reduced(0, 3);
+    grid = area.withTrimmedLeft(PianoRollGrid::keyboardWidth).withTrimmedTop(24).withTrimmedBottom(4);
 }
 
 NoteReview::Area NoteReview::interval(const Passage& page) const {
@@ -226,45 +227,38 @@ void NoteReview::paint(Graphics& g) {
 
 void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     // Keep the axes fixed across all three views, including entirely added or removed passages.
-    SortedSet<int> pitches, changed;
+    SortedSet<int> changed;
+    int lowest = 127, highest = 0;
     for (const auto& mark : page.marks) {
-        pitches.add(mark.pitch);
+        lowest = jmin(lowest, mark.pitch);
+        highest = jmax(highest, mark.pitch);
         if (mark.side != Side::Shared) {
             changed.add((int) (mark.beat / 4.));
         }
     }
-    const float row = jmin(38.f, (float) grid.getHeight() / pitches.size());
-    const auto roll = grid.withSizeKeepingCentre(grid.getWidth(), roundToInt(row * pitches.size()));
-    const auto y = [&](int pitch) { return roll.getY() + row * (pitches.size() - pitches.indexOf(pitch) - 1); };
+    const auto pitches = Amaranth::MidiPatternMiniMap::pitchRange(lowest, highest, 12, 1);
+    const PianoRollGrid roll { grid.toFloat(), pitches };
+    Amaranth::MidiEditorPalette neutral = palette;
+    neutral.pitches.reset();
+    roll.paint(g, neutral, keyPainter);
     g.setFont(FontOptions(12.f));
-    int lastLabel = roll.getBottom() + 14;
-    for (int pitch : pitches) {
-        const int top = roundToInt(y(pitch));
-        g.setColour(pitches.indexOf(pitch) % 2 ? palette.surface : palette.rulerSurface);
-        g.fillRect(roll.getX(), top, roll.getWidth(), roundToInt(y(pitch) + row) - top);
-        if (lastLabel - top >= 14) {
-            g.setColour(palette.text);
-            g.drawText(MidiMessage::getMidiNoteName(pitch, true, true, 3), roll.getX() - 40,
-                    top + roundToInt(row * .5f) - 8, 38, 16, Justification::centredLeft);
-            lastLabel = top;
-        }
-    }
     const int beats = 4 * (page.lastBar - page.firstBar + 1);
-    const float unit = (float) roll.getWidth() / beats;
+    const float unit = (float) grid.getWidth() / beats;
     for (int beat = 0; beat < beats; ++beat) {
-        const int x = roll.getX() + roundToInt(beat * unit);
+        const int x = grid.getX() + roundToInt(beat * unit);
         g.setColour(beat % 4 ? palette.border.withAlpha(.45f) : palette.strongBorder);
-        g.drawVerticalLine(x, (float) roll.getY(), (float) roll.getBottom());
+        g.drawVerticalLine(x, (float) grid.getY(), (float) grid.getBottom());
         if (beat % 4 == 0) {
             const auto bar = page.firstBar + beat / 4;
             if (changed.contains(bar)) {
                 g.setColour(palette.copper);
-                g.fillRect(x, roll.getY() - 2, roundToInt(unit * 4.f), 2);
+                g.fillRect(x, grid.getY() - 2, roundToInt(unit * 4.f), 2);
             }
             g.setColour(palette.text);
-            g.drawText(String(bar + 1), x + 4, roll.getY() - 21, 60, 20, Justification::centredLeft);
+            g.drawText(String(bar + 1), x + 4, grid.getY() - 21, 60, 20, Justification::centredLeft);
         }
     }
+    const auto row = roll.pitchRow(lowest).getHeight();
     hints.clear();
     for (auto side : { Side::Shared, Side::Current, Side::Incoming }) {
         if ((view == 0 && side == Side::Incoming) || (view == 2 && side == Side::Current)) {
@@ -279,9 +273,9 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
             if (mark.side != side) {
                 continue;
             }
-            const auto left = roll.getX() + (float) (mark.beat - 4. * page.firstBar) * unit;
-            auto box = Rectangle<float>(left, y(mark.pitch) + (row - height) * .5f + offset,
-                    jmax(3.f, (float) mark.duration * unit - 1.f), height).getIntersection(roll.toFloat());
+            const auto left = grid.getX() + (float) (mark.beat - 4. * page.firstBar) * unit;
+            auto box = Rectangle<float>(left, roll.pitchRow(mark.pitch).getCentreY() - height * .5f + offset,
+                    jmax(3.f, (float) mark.duration * unit - 1.f), height).getIntersection(roll.grid);
             g.setColour(colour);
             if (side == Side::Current) {
                 g.drawRect(box, 1.25f);

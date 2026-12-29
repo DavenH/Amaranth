@@ -157,6 +157,14 @@ budget. Split even a single dense chord if needed. Keep both versions of
 a velocity edit legible. Close the review on live edits and restore the
 existing editor on Escape. Leave selection, transport and undo intact.
 
+Use the shared piano roll pitch geometry and VectorKeyPainter for the
+read-only keyboard. Reserve the editor's 80-point key strip at the left of
+the grid. Align the overview and bar ruler with the start of the note lanes.
+Keep one row per semitone, including silent pitches, across the union of
+both sides. Fit at least one octave and clamp to MIDI 0–127. Only black
+keys receive darker lanes. Omit pitch tints so colour still identifies
+the two sides. Keep the controls, passage budget and review gestures intact.
+
 The first viewer compares two score states. Overlay is a combined view of
 the same pair. It does not infer conflicts or resolve ancestry. Use the
 arrangement order, followed by incoming-only clips. Show up to four bars

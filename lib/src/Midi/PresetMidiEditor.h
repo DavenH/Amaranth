@@ -30,6 +30,18 @@ struct MidiEditorPalette {
     std::optional<std::array<juce::Colour, 12>> pitches;
 };
 
+struct PianoRollGrid {
+    static constexpr int keyboardWidth = 80;
+    juce::Rectangle<float> grid;
+    juce::Range<int> pitches;
+
+    juce::Rectangle<float> pitchRow(int pitch) const;
+    void paint(juce::Graphics&, const MidiEditorPalette&, const VectorKeyPainter&, int auditionPitch = -1) const;
+
+private:
+    void paintKeyboard(juce::Graphics&, const MidiEditorPalette&, const VectorKeyPainter&, int auditionPitch) const;
+};
+
 class PresetMidiEditor final :
         public juce::Component
     ,   private juce::Timer
@@ -138,7 +150,6 @@ private:
     void scrollBarMoved(juce::ScrollBar*, double) override;
     juce::Rectangle<float> automationBounds() const;
 
-    void paintKeyboard(juce::Graphics&) const;
     void paintNoteGrid(juce::Graphics& graphics) const;
     void paintNotes(juce::Graphics& graphics) const;
     void paintVelocity(juce::Graphics& graphics) const;

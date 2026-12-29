@@ -17,6 +17,10 @@ juce::Range<int> pitchRange(
         lowest = juce::jmin(lowest, note.pitch);
         highest = juce::jmax(highest, note.pitch);
     }
+    return pitchRange(lowest, highest, minimumSpan, margin);
+}
+
+juce::Range<int> pitchRange(int lowest, int highest, int minimumSpan, int margin) {
     lowest = juce::jmax(0, lowest - margin);
     highest = juce::jmin(127, highest + margin);
     if (highest - lowest + 1 < minimumSpan) {
