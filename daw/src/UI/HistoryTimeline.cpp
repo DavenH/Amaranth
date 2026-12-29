@@ -46,7 +46,7 @@ static HistoryTimeline::Point revisionPoint(const var& item, const std::map<Stri
     point.branch = item["variation"];
     point.revision = true;
     point.named = item["name"].toString().isNotEmpty();
-    point.label = point.named ? item["name"].toString() : (bool) item["automatic"] ? "Auto checkpoint" : "Checkpoint";
+    point.label = point.named ? item["name"].toString() : "Checkpoint";
     point.time = created(item).formatted("%d %b  %H:%M:%S");
     for (auto key : { "sourceEdit", "parent" }) {
         if (const auto it = indices.find(item[key]); it != indices.end()) {
@@ -68,40 +68,80 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         points.push_back(std::move(point));
     };
 
+    // Recovery writes protect edits already in the journal. Preserve the
+    // parent of a hidden point for branches referencing it.
+    int origin = -1;
+    std::map<String, String> snapshots;
+    const auto addRevision = [&](const var& item) {
+        auto point = revisionPoint(item, indices);
+        const auto parent = snapshots.find(item["parent"]);
+        const bool copy = !point.named && parent != snapshots.end() && parent->second == item["snapshot"].toString();
+        if (!(bool) item["automatic"]) {
+            snapshots.emplace(point.id, item["snapshot"]);
+            if (copy && point.branch == active) {
+                origin = point.parent;
+            }
+        }
+        if ((bool) item["automatic"] || copy) {
+            if (point.parent >= 0) {
+                indices.emplace(point.id, point.parent);
+            }
+            return;
+        }
+        append(std::move(point));
+    };
+
     // Preserve each stream's transaction order. The baseline has no timestamp.
     int v = 0;
     for (int e = 0; e < edits.size(); ++e) {
         const auto time = created(edits[e]);
         while (v < saved.size() && created(saved[v]) < time) {
-            append(revisionPoint(saved[v++], indices));
+            addRevision(saved[v++]);
         }
         if (e == 0) {
-            append({ journal["baseId"], active, "Start" });
+            append({ journal["baseId"], active, "Start", {}, origin });
         }
-        if (const auto it = indices.find(edits[e]["abandonedId"]); it != indices.end()) {
+        if ((bool) edits[e]["unchanged"]) {
+            if (const auto it = indices.find(edits[e]["beforeId"]); it != indices.end()) {
+                indices.emplace(edits[e]["id"], it->second);
+            }
+            continue;
+        }
+        const String abandoned = edits[e]["abandonedId"];
+        if (const auto it = indices.find(abandoned); it != indices.end() && points[it->second].id == abandoned) {
             points[it->second].abandoned = true;
         }
         append(editPoint(edits[e], active));
     }
     while (v < saved.size()) {
-        append(revisionPoint(saved[v++], indices));
+        addRevision(saved[v++]);
     }
     if (edits.size() == 0) {
-        append({ journal["baseId"], active, "Start" });
+        append({ journal["baseId"], active, "Start", {}, origin });
     }
     assignLanes(active);
 }
 
 void HistoryTimeline::assignLanes(const String& active) {
     std::map<String, int> heads;
+    int baseline = -1;
     std::map<String, int> rows { { active, 0 } };
     current = -1;
     for (int i = 0; i < (int) points.size(); ++i) {
         auto& point = points[i];
+        // Compare a saved version with its previous version. The nearest
+        // journal point often contains exactly the score that was saved.
+        if (point.revision) {
+            point.before = point.parent >= 0 ? point.parent : baseline;
+        } else {
+            point.before = current;
+            if (baseline < 0) {
+                baseline = i;
+            }
+        }
         if (const auto it = heads.find(point.branch); it != heads.end()) {
             point.parent = it->second;
         }
-        point.before = point.revision || current < 0 ? point.parent : current;
         if (!point.revision) {
             current = i;
         }

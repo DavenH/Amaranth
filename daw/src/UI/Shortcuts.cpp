@@ -64,7 +64,7 @@ void Workspace::shortcuts() {
             "Cmd C, X, V   Copy, cut, paste at playhead\n"
             "Cmd D   Duplicate      Backspace   Delete selection\n"
             "Cmd Z or Shift Cmd Z   Undo or redo      Shift Cmd H   Edit history\n"
-            "History   Arrows move After, Shift moves Before      1, 2, 3   Comparison view\n"
+            "History   Arrows move After, Shift moves Before      1 Before, 2 After\n"
             "Cmd N, O, S   New, open, save      Shift Cmd S   Save as\n"
             "Cmd T   Add track      Cmd R   Render      Cmd ,   Audio settings");
 }

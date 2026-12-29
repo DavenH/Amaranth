@@ -409,7 +409,9 @@ bool Workspace::mixerDown(const MouseEvent& event) {
             return true;
         }
         if (event.getNumberOfClicks() == 2) {
-            setMix(track, "gain", 0.);
+            if ((double) track["gain"] != 0.) {
+                setMix(track, "gain", 0.);
+            }
             return true;
         }
         dragging = track;

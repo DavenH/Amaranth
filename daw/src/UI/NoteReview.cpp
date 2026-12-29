@@ -95,6 +95,7 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
     incoming.setName("After");
     incoming.setTooltip("After\t2");
     overlay.setVisible(false);
+    list.setRowHeight(44);
     highlightView(2);
     history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
             [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
@@ -112,7 +113,8 @@ void NoteReview::updateComparison(const var& a, const var& b) {
     selectedRow = 0;
     passage = 0;
     const bool available = a.isObject() && b.isObject();
-    emptyMessage = available ? "No visible changes between these points" : "Score unavailable";
+    emptyMessage = !available ? "Score unavailable" : a.getDynamicObject() == b.getDynamicObject()
+            ? "No edits yet" : "No net change in the compared controls or notes";
     settings = HistoryChange::compare(a, b);
     patterns = available ? NoteComparison::compare(a, b) : std::vector<NoteComparison>();
     list.updateContent();
@@ -217,7 +219,8 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
     auto area = Area(0, 0, width, height);
     const bool control = row < (int) settings.size();
     const auto& name = control ? settings[row].subject : patterns[row - settings.size()].track;
-    const auto detail = control ? settings[row].label : "Clip  " + patterns[row - settings.size()].pattern;
+    const auto detail = control ? settings[row].label
+            : (history ? "Notes in " : "Clip  ") + patterns[row - settings.size()].pattern;
     if (selected) {
         g.fillAll(palette.areaSelection);
         g.setColour(palette.copper);
@@ -225,7 +228,7 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
     }
     g.setColour(palette.border);
     g.fillRect(area.removeFromBottom(1));
-    area.reduce(12, 5);
+    area.reduce(12, history ? 2 : 5);
     g.setFont(FontOptions(15.f, Font::bold));
     g.setColour(palette.text);
     g.drawText(name, area.removeFromTop(21), Justification::centredLeft);
@@ -238,18 +241,19 @@ void NoteReview::resized() {
     auto area = getLocalBounds();
     title = {};
     sidebar = {};
+    const int tabHeight = history ? 36 : 44;
     if (history) {
-        history->setBounds(area.removeFromTop(jmin(history->preferredHeight(), area.getHeight() / 3)));
-        done.setBounds(getWidth() - 42, 8, 30, 28);
+        const int treeHeight = jmin(history->preferredHeight(), jmax(84, area.getHeight() / 2 - tabHeight - 1));
+        history->setBounds(area.removeFromTop(treeHeight));
+        done.setBounds(getWidth() - 42, 4, 30, 28);
+        sidebar = area.removeFromLeft(jlimit(196, 244, getWidth() / 5));
+        title = sidebar.withHeight(tabHeight).reduced(12, 0);
     } else {
         sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
         title = sidebar.withHeight(44).reduced(12, 0);
         done.setBounds(title.removeFromRight(30).reduced(0, 8));
     }
-    if (history && getNumRows() > 1) {
-        sidebar = area.removeFromLeft(jlimit(180, 240, getWidth() / 5));
-    }
-    auto tabs = area.removeFromTop(44);
+    auto tabs = area.removeFromTop(tabHeight);
     const int width = tabs.getWidth() / (history ? 2 : 3);
     current.setBounds(tabs.removeFromLeft(width));
     if (!history) {
@@ -257,7 +261,7 @@ void NoteReview::resized() {
     }
     incoming.setBounds(tabs);
     list.setVisible(!sidebar.isEmpty());
-    list.setBounds(history ? sidebar : sidebar.withTrimmedTop(44));
+    list.setBounds(sidebar.withTrimmedTop(tabHeight));
     area = area.withTrimmedRight(14).reduced(0, 8);
     overview = {};
     if (!history || next.isVisible()) {
@@ -346,17 +350,16 @@ void NoteReview::paint(Graphics& g) {
     g.setFont(FontOptions(15.f, Font::bold));
     if (!title.isEmpty()) {
         g.setColour(palette.text);
-        g.drawText("Note changes", title, Justification::centredLeft);
+        g.drawText(history ? "Changes" : "Note changes", title, Justification::centredLeft);
     }
+    const auto body = getLocalBounds().withTrimmedTop(incoming.getBottom()).withTrimmedLeft(sidebar.getWidth());
     if (selectedRow < (int) settings.size()) {
-        settings[selectedRow].paint(g, palette, getLocalBounds().withTrimmedTop(incoming.getBottom())
-                .withTrimmedLeft(sidebar.getWidth()));
+        settings[selectedRow].paint(g, palette, body);
         return;
     }
     if (!showingNotes()) {
         g.setColour(palette.mutedText);
-        g.drawText(emptyMessage, getLocalBounds().withTrimmedTop(incoming.getBottom()),
-                Justification::centred);
+        g.drawText(emptyMessage, body, Justification::centred);
         return;
     }
     const auto& pages = notes().passages;

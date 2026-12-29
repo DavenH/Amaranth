@@ -102,7 +102,7 @@ void Workspace::toggleEditHistory() {
         review->close();
         return;
     }
-    const auto journal = send(object({ { "type", "inspectEditHistory" } }));
+    const auto journal = send(object({ { "type", "inspectEditHistory" }, { "review", true } }));
     const auto versions = send(object({ { "type", "inspectHistory" } }));
     if (!journal.isObject() || !versions.isObject()) {
         return;

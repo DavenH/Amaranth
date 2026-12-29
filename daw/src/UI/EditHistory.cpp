@@ -54,7 +54,6 @@ void EditHistory::configureControls() {
     saved.setConnectedEdges(Button::ConnectedOnLeft);
     all.onClick = [this] { filter(false); };
     saved.onClick = [this] { filter(true); };
-    pin.setToggleState(true, dontSendNotification);
     pin.onClick = [this] {
         pin.setToggleState(!pin.getToggleState(), dontSendNotification);
         choose(after.index, false, true);
@@ -70,12 +69,12 @@ void EditHistory::lookAndFeelChanged() {
 }
 
 int EditHistory::preferredHeight() const {
-    return header + jlimit(76, 210, model.lanes * 52 + 10);
+    return header + jlimit(48, 144, model.lanes * 40 + 8);
 }
 
 void EditHistory::resized() {
     auto area = getLocalBounds();
-    auto bar = area.removeFromTop(header).reduced(12, 8);
+    auto bar = area.removeFromTop(header).reduced(12, 4);
     all.setBounds(bar.removeFromLeft(76));
     saved.setBounds(bar.removeFromLeft(104));
     bar.removeFromLeft(24);
@@ -124,7 +123,7 @@ void EditHistory::layoutTree() {
     }
     const int minimum = 2 * inset + 34 * ((int) visible.size() - 1);
     const int scrollbar = viewport.getScrollBarThickness();
-    const int minimumHeight = model.lanes * 44;
+    const int minimumHeight = model.lanes * 34;
     const bool vertical = minimumHeight > viewport.getHeight() - (minimum > viewport.getWidth() ? scrollbar : 0);
     const int content = jmax(minimum, viewport.getWidth() - (vertical ? scrollbar : 0));
     const bool horizontal = content + (vertical ? scrollbar : 0) > viewport.getWidth();
@@ -145,11 +144,19 @@ void EditHistory::layoutTree() {
 void EditHistory::reveal(int index) {
     const auto at = nodes[index].at;
     const auto bounds = viewport.getViewArea();
-    if (bounds.getWidth() < 2 * inset || bounds.getHeight() < 50) {
+    if (bounds.getWidth() < 2 * inset || bounds.getHeight() < 34) {
         return;
     }
-    const int x = jlimit(at.x + inset - bounds.getWidth(), at.x - inset, bounds.getX());
-    const int y = jlimit(at.y + 22 - bounds.getHeight(), at.y - 22, bounds.getY());
+    int left = at.x - inset;
+    int right = at.x + inset;
+    const int other = index == after.index ? before.index : after.index;
+    const int second = nodes[other].at.x;
+    if (std::abs(at.x - second) + 2 * inset <= bounds.getWidth()) {
+        left = jmin(left, second - inset);
+        right = jmax(right, second + inset);
+    }
+    const int x = jlimit(right - bounds.getWidth(), left, bounds.getX());
+    const int y = jlimit(at.y + 17 - bounds.getHeight(), at.y - 17, bounds.getY());
     viewport.setViewPosition(x, y);
 }
 
@@ -176,9 +183,18 @@ void EditHistory::paint(Graphics& g) {
     }
 }
 
-int EditHistory::neighbour(int index, int direction) const {
-    const int column = nodes[index].column + direction;
-    return isPositiveAndBelow(column, (int) visible.size()) ? visible[column] : -1;
+int EditHistory::neighbour(int index, int direction, bool first) const {
+    const bool pinned = first || pin.getToggleState();
+    const int fixed = first ? after.index : before.index;
+    int column = nodes[index].column + direction;
+    while (isPositiveAndBelow(column, (int) visible.size())) {
+        const int candidate = visible[column];
+        if (pinned ? candidate != fixed : model.points[candidate].before >= 0) {
+            return candidate;
+        }
+        column += direction;
+    }
+    return -1;
 }
 
 int EditHistory::adjacentLane(int index, int direction) const {
@@ -208,7 +224,7 @@ bool EditHistory::keyPressed(const KeyPress& key) {
     if (audition && key == KeyPress('A')) {
         headphones.onClick();
     } else if (code == KeyPress::leftKey || code == KeyPress::rightKey) {
-        choose(neighbour(index, code == KeyPress::leftKey ? -1 : 1), first, true);
+        choose(neighbour(index, code == KeyPress::leftKey ? -1 : 1, first), first, true);
     } else if (code == KeyPress::upKey || code == KeyPress::downKey) {
         choose(adjacentLane(index, code == KeyPress::upKey ? -1 : 1), first, true);
     } else {
@@ -221,16 +237,24 @@ void EditHistory::choose(int index, bool first, bool scroll) {
     if (index < 0) {
         return;
     }
+    if ((first && index == after.index) || (!first && pin.getToggleState() && index == before.index)) {
+        return;
+    }
+    if (!first && !pin.getToggleState() && model.points[index].before < 0 && after.index != index) {
+        first = true;
+    }
     if (first) {
         pin.setToggleState(true, dontSendNotification);
     }
     const bool pinned = pin.getToggleState();
     const int b = first ? after.index : index;
-    const int prior = saved.getToggleState() ? nodes[b].parent : model.points[b].before;
+    int prior = model.points[b].before;
+    if (saved.getToggleState() && (!model.points[b].revision || (prior >= 0 && nodes[prior].column < 0))) {
+        prior = nodes[b].parent;
+    }
     const int a = pinned ? (first ? index : before.index) : (prior < 0 ? b : prior);
     pin.setTooltip(pinned ? "Unpin and follow previous edit" : "Pin the earlier edit");
-    previous.setEnabled(neighbour(b, -1) >= 0);
-    next.setEnabled(neighbour(b, 1) >= 0);
+
     if (first || b != after.index || tree.acquired) {
         hearBefore = first;
         if (markerMoved) {
@@ -238,6 +262,8 @@ void EditHistory::choose(int index, bool first, bool scroll) {
         }
     }
     compare(a, b);
+    previous.setEnabled(neighbour(b, -1) >= 0);
+    next.setEnabled(neighbour(b, 1) >= 0);
     listen(tree.acquired);
     highlight();
     if (scroll) {
@@ -381,8 +407,11 @@ void EditHistory::TreeView::mouseExit(const MouseEvent&) {
 void EditHistory::TreeView::mouseDown(const MouseEvent& event) {
     const int index = hit(event.getPosition());
     acquired = index >= 0;
+    dragged = false;
     draggingA = event.mods.isShiftDown() || (index == owner.before.index && index != owner.after.index);
-    owner.choose(index, draggingA, false);
+    if (!draggingA || event.mods.isShiftDown() || owner.pin.getToggleState()) {
+        owner.choose(index, draggingA, false);
+    }
 }
 
 void EditHistory::TreeView::mouseDrag(const MouseEvent& event) {
@@ -392,14 +421,18 @@ void EditHistory::TreeView::mouseDrag(const MouseEvent& event) {
         owner.viewport.autoScroll(local.x, local.y, 18, 18);
         const int index = hit(at);
         if (index != (draggingA ? owner.before.index : owner.after.index)) {
+            dragged = true;
             owner.choose(index, draggingA, false);
         }
     }
 }
 
-void EditHistory::TreeView::mouseUp(const MouseEvent&) {
+void EditHistory::TreeView::mouseUp(const MouseEvent& event) {
     if (acquired) {
         acquired = false;
+        if (!dragged && draggingA && !owner.pin.getToggleState()) {
+            owner.choose(hit(event.getPosition()), false, false);
+        }
         owner.listen(false);
     }
 }

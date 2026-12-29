@@ -713,22 +713,26 @@ Escape closes the review. Playback continues to use the current score.
 ### Current-project edits
 
 Click the branch icon after Redo or press **Shift Cmd H** to open Edit
-history below the transport. The tree shows individual edits on the active variation and
-saved checkpoints across variations. Diamonds mark named versions,
-rings mark checkpoints and dashed lines lead to earlier takes retained
-after undo. The orange ring marks the current edit. Hover over a point
-for its name and time. Choose **Checkpoints** to hide intermediate edits.
+history in the piano roll area. The arrangement stays visible. The tree
+shows score edits on the active variation and saved checkpoints across
+variations. It skips transactions with no net change and leaves automatic
+backups in recovery. Diamonds mark named versions, rings mark checkpoints
+and dashed lines lead to earlier takes retained after undo. The orange
+ring marks the current edit. Hover over a point for its name and time.
+Choose **Checkpoints** to hide intermediate edits.
 
 ![Strata edit history with two branches and the After score playing in the piano roll](images/edit-history.png)
 
-History opens on the last edit. Click a point to move **After**,
-Shift-click to move **Before** or drag either marker. Left and right step
-through the timeline. Up and down move between branches. Hold Shift to
-move Before. Release the pin to compare each edit with its predecessor.
+History opens on the last edit. Click an edit or use Left and Right
+to compare it with its predecessor. Up and Down move between branches.
+Pin **Before** to keep it fixed while moving **After**. Shift-click,
+Shift-arrow or drag the Before marker to set the pin. Release the pin
+to resume comparing consecutive edits.
 
 Controls such as gain and pan show both values side by side. Automation
-curves share a time scale. When several things changed, choose a setting
-or MIDI pattern in the list. For MIDI, switch between **Before** (**1**)
+curves share a time scale. The Changes list stays in place as you browse.
+Choose a setting or MIDI pattern there. Select **Linked clips** to see
+which clips share edits. For MIDI, switch between **Before** (**1**)
 and **After** (**2**) to see each set of notes. Hover over the piano keys
 for the track name or the bar ruler for the clip name and linked clip count.
 Press Escape to return to the previous editor.

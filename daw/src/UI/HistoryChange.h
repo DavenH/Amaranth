@@ -13,6 +13,7 @@ struct HistoryChange {
         juce::String text;
         double number = 0.;
         std::shared_ptr<const Phrase> curve;
+        juce::String detail;
     };
 
     static std::vector<HistoryChange> compare(const juce::var& before, const juce::var& after);

@@ -592,7 +592,10 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     if (key == properties.end() || !cmd.hasProperty(key->second)) {
         return Result::fail("Unknown edit or missing value");
     }
-    track.setProperty(key->second, cmd[Identifier(key->second)], &undo);
+    const Identifier property(key->second);
+    if (track.hasProperty(property) || !isDefaultMixValue(property, cmd[property])) {
+        track.setProperty(property, cmd[property], &undo);
+    }
     return Result::ok();
 }
 

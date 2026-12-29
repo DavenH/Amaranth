@@ -29,7 +29,7 @@ var Session::inspect(const var& command) {
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
     }
     if (op == "inspectEditHistory") {
-        auto data = journal.inspect();
+        auto data = journal.inspect((bool) command["review"]);
         if (const auto error = journalError(); error.isNotEmpty()) {
             data.getDynamicObject()->setProperty("error", error);
         }

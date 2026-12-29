@@ -1146,7 +1146,8 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
         REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
     }
     REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)));
-    REQUIRE_FALSE(choices->isVisible());
+    REQUIRE(choices->isVisible());
+    REQUIRE(choices->getModel()->getNumRows() == 1);
     REQUIRE(window.keyPressed(historyKey));
     const auto edited = describe(session.project());
     run(object({ { "type", "undo" } }));
@@ -1159,6 +1160,56 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
     REQUIRE_FALSE(panel);
 }
 
+
+TEST_CASE_METHOD(HistoryFixture, "History skips default resets, neutral batches and automatic backups",
+        "[daw][history][tree][settings]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "bass" } }));
+    const auto first = edits();
+    run(object({ { "type", "setTrackGain" }, { "trackId", "bass" }, { "gain", 0. } }));
+    run(object({ { "type", "setPan" }, { "trackId", "bass" }, { "pan", 0. } }));
+    run(object({ { "type", "setMute" }, { "trackId", "bass" }, { "mute", false } }));
+    REQUIRE(JSONUtils::deepEqual(first, edits()));
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setTrackGain" }, { "trackId", "bass" },
+            { "gain", "bad" } }))["ok"]);
+    run(object({ { "type", "batch" }, { "commands", Array<var> {
+        object({ { "type", "setTrackGain" }, { "trackId", "bass" }, { "gain", -3. } }),
+        object({ { "type", "setTrackGain" }, { "trackId", "bass" }, { "gain", 0. } })
+    } } }));
+    tempo(105);
+    session.pollRecovery(0, false);
+    session.pollRecovery(15000, false);
+    REQUIRE(finishRecovery(16000).isEmpty());
+    const auto versions = inspect();
+    REQUIRE(versions["revisions"].size() == 1);
+    REQUIRE((bool) versions["revisions"][0]["automatic"]);
+    const auto log = edits();
+    const auto review = run(object({ { "type", "inspectEditHistory" }, { "review", true } }));
+    const HistoryTimeline timeline(review, versions);
+    REQUIRE(timeline.points.size() == 3);
+    const auto& tip = timeline.points[timeline.current];
+    REQUIRE(tip.label == "Set tempo");
+    REQUIRE(timeline.points[tip.before].id == first["entries"][0]["id"].toString());
+    REQUIRE(JSONUtils::deepEqual(log, edits()));
+    REQUIRE(JSONUtils::deepEqual(versions, inspect()));
+}
+
+TEST_CASE("Old journals retain reset IDs but omit them from browsing", "[daw][history][tree][settings]") {
+    auto project = newProject();
+    auto master = find(project, "master");
+    EditJournal journal(project);
+    for (int i = 0; i < 32; ++i) {
+        EditJournal::Transaction transaction(project);
+        if (i % 2) {
+            master.removeProperty("gain", nullptr);
+        } else {
+            master.setProperty("gain", 0., nullptr);
+        }
+        transaction.commit(journal, "setTrackGain");
+    }
+    REQUIRE(journal.inspect()["entries"].size() == 32);
+    REQUIRE(journal.score(journal.tip()).isObject());
+    REQUIRE(HistoryTimeline(journal.inspect(true), {}).points.size() == 1);
+}
 
 TEST_CASE_METHOD(HistoryFixture, "History compares project controls and automation by musical position",
         "[daw][history][settings]") {
@@ -1217,7 +1268,7 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
     run(object({ { "type", "addTrack" }, { "trackId", "bass" }, { "name", "Bass" } }));
     run(object({ { "type", "createClip" }, { "trackId", "bass" }, { "clipId", "riff" },
-            { "startBeat", 0. }, { "lengthBeats", 4. }, { "notes", Array<var> {
+            { "name", "Turnaround" }, { "startBeat", 0. }, { "lengthBeats", 4. }, { "notes", Array<var> {
                 object({ { "beat", 1 }, { "duration", .5 }, { "pitch", 48 } }) } } }));
     const auto before = describe(session.project());
     run(object({ { "type", "setTrackGain" }, { "trackId", "bass" }, { "gain", -8.5 } }));
@@ -1250,7 +1301,8 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
         }
     };
     auto* list = show();
-    REQUIRE_FALSE(list->isVisible());
+    REQUIRE(list->isVisible());
+    const auto sidebar = list->getBounds();
     REQUIRE(list->getModel()->getTooltipForRow(0).contains("-8.5 dB"));
     capture("-gain");
     REQUIRE(window.keyPressed(KeyPress('A')));
@@ -1275,6 +1327,14 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     REQUIRE(list->getModel()->getTooltipForRow(1).contains("Mute"));
     REQUIRE(list->getModel()->getTooltipForRow(2).contains("Clip"));
     capture("-pan");
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
+    REQUIRE(list->isVisible());
+    REQUIRE(list->getBounds() == sidebar);
+    REQUIRE(list->getModel()->getNumRows() == 1);
+    REQUIRE(list->getModel()->getTooltipForRow(0).contains("-8.5 dB"));
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
+    REQUIRE(list->getBounds() == sidebar);
+    REQUIRE(list->getModel()->getNumRows() == 3);
     list->selectRow(2);
     REQUIRE(window.keyPressed(KeyPress('1')));
     capture("-mixed");
@@ -1284,6 +1344,17 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     REQUIRE(session.revision() == revision);
     run(object({ { "type", "undo" } }));
     REQUIRE(HistoryChange::compare(before, describe(session.project())).size() == 1);
+
+    const auto independent = describe(session.project());
+    run(object({ { "type", "duplicateClip" }, { "clipId", "riff" }, { "newId", "copy" } }));
+    const auto linked = HistoryChange::compare(independent, describe(session.project()));
+    REQUIRE_FALSE(linked.empty());
+    REQUIRE(linked.front().label == "Linked clips");
+    REQUIRE(linked.front().before.text == "Only this clip");
+    REQUIRE(linked.front().after.text == "2 clips share edits");
+    REQUIRE(linked.front().after.detail == "Bars 1, 2");
+    show();
+    capture("-links");
 }
 
 TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and saved branches without moving undo",
@@ -1328,6 +1399,13 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(points[tip].id == log["entries"].getArray()->getLast()["id"].toString());
     REQUIRE(points[points[tip].before].id == log["entries"].getArray()->getLast()["beforeId"].toString());
     REQUIRE(timeline.lanes == 3);
+    // The variation's unchanged starting snapshot shares the original version's point.
+    const auto liftPoint = std::find_if(points.begin(), points.end(), [&](const auto& point) {
+        return point.id == saved["revisionId"].toString();
+    });
+    REQUIRE(liftPoint != points.end());
+    REQUIRE(liftPoint->before >= 0);
+    REQUIRE(points[liftPoint->before].label == "Sketch");
     Workspace window(session, theme.getFile().withFileExtension("txt"));
     const KeyPress shortcut('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
     REQUIRE(window.keyPressed(shortcut));
@@ -1352,19 +1430,24 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     }
     REQUIRE(panel);
     const auto verifyLayout = [&] {
-        REQUIRE(panel->getBounds() == window.getLocalBounds().withTrimmedTop(44));
+        REQUIRE(panel->getY() > window.getHeight() / 3);
+        REQUIRE(panel->getBottom() == window.getHeight());
+        REQUIRE(panel->getWidth() == window.getWidth());
         const auto before = child(*panel, "Before")->getBounds();
         REQUIRE_FALSE(child(*panel, "Overlay")->isVisible());
         const auto after = child(*panel, "After")->getBounds();
-        REQUIRE(before.getUnion(after) == panel->getLocalBounds().withY(before.getY()).withHeight(44));
-        REQUIRE(before.getRight() == panel->getWidth() / 2);
+        REQUIRE(before.getX() >= 196);
+        REQUIRE(before.getRight() == after.getX());
+        REQUIRE(after.getRight() == panel->getWidth());
+        REQUIRE(std::abs(before.getWidth() - after.getWidth()) <= 1);
         REQUIRE(panel->getHeight() - after.getBottom() > panel->getHeight() / 2);
         const auto close = child(*panel, "Close comparison")->getBounds();
         REQUIRE(close.getBottom() < before.getY());
         REQUIRE(close.getRight() == panel->getWidth() - 12);
         for (auto* component : panel->getChildren()) {
             if (dynamic_cast<ListBox*>(component)) {
-                REQUIRE_FALSE(component->isVisible());
+                REQUIRE(component->isVisible());
+                REQUIRE(component->getRight() == before.getX());
             }
         }
     };
@@ -1461,8 +1544,9 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         REQUIRE(panel->hoverBounds().contains(p.toInt()));
         return panel->getTooltip();
     };
-    REQUIRE(hover({ 40.f, 500.f }).contains("Keys"));
-    const auto bar = hover({ 200.f, child(*panel, "After")->getBottom() + 16.f });
+    const auto origin = child(*panel, "Before")->getBounds().getBottomLeft().toFloat();
+    REQUIRE(hover(origin + Point<float>(40.f, 100.f)).contains("Keys"));
+    const auto bar = hover(origin + Point<float>(200.f, 16.f));
     REQUIRE(bar.contains("Glass"));
     REQUIRE(bar.contains("2 linked clips"));
     window.setSize(980, 660);
@@ -1476,9 +1560,10 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(&session.transport() == &session.audio());
     REQUIRE_FALSE(toolbar->getToggleState());
     REQUIRE_FALSE(panel->isVisible());
+    const auto panelHeight = panel->getHeight();
     toolbar->onClick();
     REQUIRE(toolbar->getToggleState());
-    auto* close = dynamic_cast<Button*>(window.getComponentAt(window.getWidth() - 27, 66));
+    auto* close = dynamic_cast<Button*>(window.getComponentAt(window.getWidth() - 27, window.getHeight() - panelHeight + 18));
     REQUIRE(close);
     REQUIRE(close->getName() == "Close comparison");
     close->onClick();
@@ -1531,12 +1616,10 @@ TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned sco
         }
         FAIL("Missing " << label);
     };
+    click("Pin before");
     click("Checkpoints");
     REQUIRE(reads == 2);
     REQUIRE(viewport->getViewPositionX() == 0);
-    browser.keyPressed(KeyPress(KeyPress::leftKey));
-    REQUIRE(first == 168);
-    REQUIRE(last == 168);
     browser.keyPressed(KeyPress(KeyPress::leftKey));
     REQUIRE(first == 168);
     REQUIRE(last == 110);
@@ -1549,7 +1632,8 @@ TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned sco
     for (int i = 0; i < 100; ++i) {
         browser.keyPressed(KeyPress(KeyPress::leftKey));
     }
-    REQUIRE(last == 120);
+    REQUIRE(first == 120);
+    REQUIRE(last == 80);
     REQUIRE(viewport->getViewPositionX() == 0);
     REQUIRE(session.revision() == revision);
     REQUIRE((int) session.project()["tempo"] == 169);

@@ -330,6 +330,13 @@ void reorderEffects(Span<Tree> slots, int source, int target) {
     }
 }
 
+bool isDefaultMixValue(const Identifier& key, const var& value) {
+    if (key == Identifier("gain") || key == Identifier("pan")) {
+        return number(value, 0., 0.);
+    }
+    return (key == Identifier("mute") || key == Identifier("solo")) && value.isBool() && !(bool) value;
+}
+
 static bool validTrack(Tree track) {
     return (track.hasType("track") || track.hasType("master"))
             && track.hasType("master") == (track["id"].toString() == "master")

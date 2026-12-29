@@ -501,7 +501,7 @@ void Workspace::resized() {
             review->setVisible(false);
             editHistory.setToggleState(false, dontSendNotification);
         } else {
-            review->setBounds(review->browsing() ? getLocalBounds().withTrimmedTop(header) : area);
+            review->setBounds(area);
             review->toFront(false);
         }
     }

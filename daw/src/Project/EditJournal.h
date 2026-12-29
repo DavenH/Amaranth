@@ -18,6 +18,7 @@ class EditJournal {
         int index = 0;
         int destination = 0;
 
+        juce::var target(const juce::var& score) const;
         bool apply(juce::var& score) const;
     };
 
@@ -27,6 +28,8 @@ class EditJournal {
         size_t bytes = 0;
         juce::var frame;
         juce::String abandoned;
+
+        bool advanceReview(juce::var& score) const;
     };
 
 public:
@@ -57,7 +60,7 @@ public:
     explicit EditJournal(Tree project, size_t byteBudget = budget);
     void reset(Tree project);
     const juce::String& tip() const { return entries.empty() ? baseId : entries.back().id; }
-    juce::var inspect() const;
+    juce::var inspect(bool review = false) const;
     juce::var score(const juce::String& id) const;
 
 private:

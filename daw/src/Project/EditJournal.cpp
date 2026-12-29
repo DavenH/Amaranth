@@ -124,14 +124,19 @@ var EditJournal::copyNodes(const var& source) {
     return copy;
 }
 
-bool EditJournal::Change::apply(var& score) const {
+var EditJournal::Change::target(const var& score) const {
     var node = score;
     for (const auto child : path) {
         if (!isPositiveAndBelow(child, node["children"].size())) {
-            return false;
+            return {};
         }
         node = node["children"][child];
     }
+    return node;
+}
+
+bool EditJournal::Change::apply(var& score) const {
+    auto node = target(score);
     auto* data = node.getDynamicObject();
     if (!data) {
         return false;
@@ -275,12 +280,82 @@ void EditJournal::trim() {
     }
 }
 
-var EditJournal::inspect() const {
+// A reset can make an implicit mixer default explicit, including in older journals.
+static bool sameProperty(const var& node, const Identifier& key, const var& previous) {
+    const auto& next = node[key];
+    if ((node["kind"] == "track" || node["kind"] == "master") && previous.isVoid() != next.isVoid()) {
+        return isDefaultMixValue(key, previous.isVoid() ? next : previous);
+    }
+    return JSONUtils::deepEqual(previous, next);
+}
+
+static bool sameScore(const var& a, const var& b) {
+    for (const auto& field : a.getDynamicObject()->getProperties()) {
+        if (field.name != Identifier("children") && !sameProperty(b, field.name, field.value)) {
+            return false;
+        }
+    }
+    for (const auto& field : b.getDynamicObject()->getProperties()) {
+        if (!a.hasProperty(field.name) && !sameProperty(a, field.name, field.value)) {
+            return false;
+        }
+    }
+    const auto& left = a["children"];
+    const auto& right = b["children"];
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (int i = 0; i < left.size(); ++i) {
+        if (!sameScore(left[i], right[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Walk the journal once. Only the final write to each property matters.
+// Structural batches can change paths, so compare those as a whole.
+bool EditJournal::Entry::advanceReview(var& score) const {
+    if (frame.isObject()) {
+        const bool changed = !sameScore(score, frame);
+        score = copyNodes(frame);
+        return changed;
+    }
+    const auto property = [](const Change& change) {
+        return change.kind == Change::Kind::Set || change.kind == Change::Kind::Erase;
+    };
+    bool changed = false;
+    var previous;
+    if (std::all_of(changes.begin(), changes.end(), property)) {
+        std::set<std::pair<std::vector<int>, String>> seen;
+        for (auto it = changes.rbegin(); it != changes.rend(); ++it) {
+            if ((changes.size() == 1 || seen.emplace(it->path, it->key.toString()).second)
+                    && !sameProperty(it->target(score), it->key, it->value)) {
+                changed = true;
+                break;
+            }
+        }
+    } else if (changes.size() == 1) {
+        changed = true;
+    } else {
+        previous = copyNodes(score);
+    }
+    for (const auto& change : changes) {
+        change.apply(score);
+    }
+    return previous.isObject() ? !sameScore(previous, score) : changed;
+}
+
+var EditJournal::inspect(bool review) const {
+    auto score = review ? copyNodes(base) : var();
     Array<var> edits;
     auto before = baseId;
     for (const auto& entry : entries) {
         auto item = object({ { "id", entry.id }, { "beforeId", before }, { "operation", entry.operation },
                 { "created", entry.created }, { "keyframe", entry.frame.isObject() } });
+        if (review && !entry.advanceReview(score)) {
+            item.getDynamicObject()->setProperty("unchanged", true);
+        }
         if (entry.abandoned.isNotEmpty()) {
             item.getDynamicObject()->setProperty("abandonedId", entry.abandoned);
         }

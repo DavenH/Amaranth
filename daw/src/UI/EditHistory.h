@@ -46,6 +46,7 @@ private:
         EditHistory& owner;
         int hover = -1;
         bool draggingA = false;
+        bool dragged = false;
         bool acquired = false;
     };
 
@@ -68,7 +69,7 @@ private:
     void filter(bool checkpoints);
     void highlight();
     void reveal(int index);
-    int neighbour(int index, int direction) const;
+    int neighbour(int index, int direction, bool first = false) const;
     int adjacentLane(int index, int direction) const;
     void choose(int index, bool first, bool scroll);
     void compare(int a, int b);
@@ -94,7 +95,7 @@ private:
     IconButton previous { Icon::Earlier };
     IconButton next { Icon::Later };
     IconButton headphones { Icon::Headphones };
-    static constexpr int header = 44;
+    static constexpr int header = 36;
     static constexpr int inset = 32;
 };
 

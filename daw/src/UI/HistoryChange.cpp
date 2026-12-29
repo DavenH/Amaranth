@@ -180,8 +180,6 @@ struct Pair {
             number("rootNote", "Root note");
             number("swing", "Swing", "%", 50., { 50., 75. });
             number("humanize", "Humanize", " ms", 0., { 0., 30. });
-            text("Link", a.hasProperty("patternId") ? "Linked" : "Independent",
-                    b.hasProperty("patternId") ? "Linked" : "Independent");
             automation();
         } else if (kind == "effect" || kind == "instrument") {
             flag("bypass", "Bypass");
@@ -218,6 +216,23 @@ String identity(const var& node) {
     return kind + "/" + (kind == "kitSample" ? node["kitLane"] : node["id"]).toString();
 }
 
+static HistoryChange::Value linkedClips(const var& track, const var& clip) {
+    std::vector<double> starts;
+    for (const auto& other : *track["children"].getArray()) {
+        if (other["id"] == clip["id"] || (clip.hasProperty("patternId") && other["patternId"] == clip["patternId"])) {
+            starts.push_back(other["startBeat"]);
+        }
+    }
+    std::sort(starts.begin(), starts.end());
+    StringArray bars;
+    for (double beat : starts) {
+        bars.add(String(1 + (int) (beat / 4.)));
+    }
+    const bool single = starts.size() == 1;
+    return { single ? String("Only this clip") : String((int) starts.size()) + " clips share edits",
+            0., {}, (single ? "Bar " : "Bars ") + bars.joinIntoString(", ") };
+}
+
 void Pair::compareChildren() const {
     const auto parent = a["kind"] == "project" ? String() : subject;
     std::map<String, var> other;
@@ -231,8 +246,9 @@ void Pair::compareChildren() const {
         const auto label = kind == "kitSample" ? nodeName(child) + " sample"
                 : kind.substring(0, 1).toUpperCase() + kind.substring(1);
         const String name = child.getProperty("name", label);
+        const auto action = kind == "kitSample" ? label : label + (added ? " added" : " removed");
         const String empty = kind == "kitSample" ? "Default" : "None";
-        changes.push_back({ subject, label, { added ? empty : name }, { added ? name : empty } });
+        changes.push_back({ subject, action, { added ? empty : name }, { added ? name : empty } });
     };
     if (const auto* children = a["children"].getArray()) {
         for (const auto& child : *children) {
@@ -242,7 +258,14 @@ void Pair::compareChildren() const {
                 continue;
             }
             const auto& next = it->second;
-            const auto name = caption(parent, nodeName(next));
+            const auto name = next["kind"] == "clip" ? nodeName(next) + " on " + parent : caption(parent, nodeName(next));
+            if (next["kind"] == "clip" && child["patternId"] != next["patternId"]) {
+                auto left = linkedClips(a, child);
+                auto right = linkedClips(b, next);
+                if (left.text != right.text || left.detail != right.detail) {
+                    changes.push_back({ name, "Linked clips", std::move(left), std::move(right) });
+                }
+            }
             Pair { changes, name, child, next, from, to }.compare();
             other.erase(it);
         }
@@ -268,21 +291,17 @@ std::vector<HistoryChange> HistoryChange::compare(const var& before, const var& 
 }
 
 void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) const {
-    const int height = jmin(area.getHeight(), 324);
-    auto body = area.withSizeKeepingCentre(area.getWidth(), height);
-    g.setFont(FontOptions(22.f, Font::bold));
-    g.setColour(theme.text);
-    g.drawText(caption(subject, label), body.removeFromTop(40).reduced(20, 0), Justification::centred);
-    body.reduce(0, 16);
+    const int height = display == Display::Slider ? 84 : display == Display::Text ? 80 : 156;
+    auto body = area.withSizeKeepingCentre(area.getWidth(), jmin(height, area.getHeight() - 8));
     g.setColour(theme.border);
     g.drawVerticalLine(body.getCentreX(), (float) body.getY(), (float) body.getBottom());
     const auto draw = [&](Rectangle<int> side, const Value& value, Colour tint) {
         auto text = side.reduced(16, 0);
         if (display != Display::Text) {
-            text = side.removeFromBottom(56);
+            text = side.removeFromBottom(32);
             const auto centre = side.getCentre().toFloat();
             if (display == Display::Gain) {
-                const float radius = jmin(68.f, side.getHeight() * .38f);
+                const float radius = jmin(46.f, side.getHeight() * .4f);
                 TrackHeader::paintGainDial(g, centre, radius, theme, tint, value.number, false);
             } else if (display == Display::Automation) {
                 const auto bounds = side.toFloat().reduced(side.getWidth() * .1f, side.getHeight() * .14f);
@@ -313,8 +332,14 @@ void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) 
                 paintFaderThumb(g, { pos, centre.y }, FaderAxis::Horizontal, theme, tint);
             }
         }
+        if (value.detail.isNotEmpty()) {
+            text = text.withSizeKeepingCentre(text.getWidth(), 54);
+            g.setFont(FontOptions(16.f));
+            g.setColour(theme.mutedText);
+            g.drawText(value.detail, text.removeFromBottom(24), Justification::centred);
+        }
         g.setColour(tint);
-        g.setFont(FontOptions(32.f, Font::bold));
+        g.setFont(FontOptions(22.f, Font::bold));
         g.drawFittedText(value.text, text, Justification::centred, 2);
     };
     const auto left = body.removeFromLeft(body.getWidth() / 2);
