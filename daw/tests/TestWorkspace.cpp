@@ -2376,6 +2376,28 @@ TEST_CASE("Appearance follows the workspace across launches without changing the
     REQUIRE(accent(restored) == Theme(true).copper);
 }
 
+TEST_CASE("Scan VST3 starts a catalog job directly from the File menu", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session);
+    auto menu = window.fileMenu();
+    PopupMenu::MenuItemIterator items(menu);
+    while (items.next()) {
+        if (items.getItem().text == "Scan VST3...") {
+            items.getItem().action();
+            break;
+        }
+    }
+
+    // Completion runs on the next message loop, so the scan must already own the job.
+    const auto duplicate = session.dispatch(object({ { "type", "scanPlugins" } }));
+    REQUIRE_FALSE((bool) duplicate["ok"]);
+    REQUIRE(duplicate["message"].toString() == "Plugin scan already running");
+    REQUIRE_FALSE(session.dirty());
+}
+
 TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt"), project(".amr"), missing(".amr");

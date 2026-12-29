@@ -97,3 +97,55 @@ class StrataSessions(unittest.TestCase):
             self.assertEqual(child.wait(timeout=10), 0)
             self.assertTrue(path.parent.exists())
             self.assertFalse(path.exists())
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("DAW_PLUGIN") and os.environ.get("DAW_EFFECT"),
+                         "Set DAW_PLUGIN and DAW_EFFECT to an instrument and effect VST3 on macOS")
+    def test_recursive_vst3_catalog_refresh(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as home:
+            vendor = Path(home) / "Library/Audio/Plug-Ins/VST3/Vendor"
+            vendor.mkdir(parents=True)
+            synth = vendor / "Synth.vst3"
+            effect = vendor / "Effect.vst3"
+            broken = vendor / "Broken.vst3"
+            synth.symlink_to(Path(os.environ["DAW_PLUGIN"]).resolve(strict=True))
+            effect.symlink_to(Path(os.environ["DAW_EFFECT"]).resolve(strict=True))
+            broken.mkdir()
+            child = subprocess.Popen([os.environ["DAW_HOST"], "--temporary-catalog", "--headless"],
+                                     env={**os.environ, "CFFIXED_USER_HOME": home})
+            self.addCleanup(self.stop, child)
+            path = self.find(child)["socket"]
+
+            def call(op, **params):
+                return command(path, {"type": op, **params})["result"]["data"]
+
+            def scan(**params):
+                job = call("scanPlugins", **params)
+                deadline = time.monotonic() + 90
+                while time.monotonic() < deadline:
+                    result = call("getScanStatus", **job)
+                    if result["status"] != "running":
+                        self.assertEqual(result["status"], "done", result)
+                        return call("listPlugins")
+                    time.sleep(.05)
+                self.fail("Scan timed out")
+
+            custom = str(Path(os.environ["DAW_PLUGIN"]).resolve())
+            scan(path=custom)
+            catalog = scan()
+            entries = [(p["path"], p["instrument"]) for p in catalog["plugins"]]
+            self.assertIn((str(synth), True), entries)
+            self.assertIn((str(effect), False), entries)
+            self.assertIn((custom, True), entries)
+            self.assertIn(str(broken), catalog["failed"])
+
+            synth.unlink()
+            broken.rmdir()
+            refreshed = scan()
+            paths = [p["path"] for p in refreshed["plugins"]]
+            self.assertNotIn(str(synth), paths)
+            self.assertNotIn(str(broken), refreshed["failed"])
+            self.assertEqual(paths.count(str(effect)), 1)
+            self.assertIn(custom, paths)
+            self.assertFalse(call("inspectSession")["modified"])
+            call("quit")
+            self.assertEqual(child.wait(timeout=10), 0)

@@ -63,7 +63,7 @@ private:
     juce::String job;
     juce::var lastRender;
     juce::String scanStatus;
-    juce::String scanError;
+    Catalog::ScanResult scanResult;
     juce::String scanId;
     std::unique_ptr<juce::AudioDeviceManager> device;
     juce::File outputPreferences;

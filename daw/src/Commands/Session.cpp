@@ -321,16 +321,16 @@ var Session::files(const var& command) {
 var Session::jobs(const var& command) {
     const auto op = action(command);
     if (op == "scanPlugins") {
-        if (scanStatus == "running" || command["path"].toString().isEmpty()) {
-            throw String("Scan active or missing path");
+        if (scanStatus == "running") {
+            throw String("Plugin scan already running");
         }
         scanId = Uuid().toString();
         scanStatus = "running";
-        scanError.clear();
-        catalog.scan(command["path"], [this, active = alive](String error) {
+        scanResult = {};
+        catalog.scan(command["path"].toString(), [this, active = alive](Catalog::ScanResult result) {
             if (*active) {
-                scanError = error;
-                scanStatus = error.isEmpty() ? "done" : "failed";
+                scanResult = result;
+                scanStatus = result.error.isEmpty() ? "done" : "failed";
                 if (changed) {
                     changed();
                 }
@@ -339,7 +339,8 @@ var Session::jobs(const var& command) {
         return object({ { "jobId", scanId } });
     }
     if (op == "getScanStatus" && scanId.isNotEmpty() && scanId == command["jobId"].toString()) {
-        return object({ { "status", scanStatus }, { "error", scanError } });
+        return object({ { "status", scanStatus }, { "error", scanResult.error },
+                { "found", scanResult.found }, { "failed", scanResult.failed } });
     }
     if (op == "renderAudio") {
         if (busy() || (render && !render->finished()) || !File::isAbsolutePath(command["path"].toString())) {
