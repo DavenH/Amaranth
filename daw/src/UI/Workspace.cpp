@@ -9,9 +9,7 @@ using namespace juce;
 
 Workspace::Workspace(Session& owner, File recentStore) :
         session(owner)
-    ,   recentFile(recentStore == File()
-                ? settingsDirectory(File::getSpecialLocation(File::userApplicationDataDirectory)).getChildFile("recent.txt")
-                : recentStore) {
+    ,   recentFile(recentStore == File() ? settingsDirectory().getChildFile("recent.txt") : recentStore) {
     style.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
     setLookAndFeel(&style);
     tooltips.setOpaque(false);

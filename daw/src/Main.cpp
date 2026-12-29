@@ -62,16 +62,10 @@ public:
             finish(Catalog::scanChild(args[1], File(args[2])) ? "" : "No plugin found");
             return;
         }
-        File cache;
+        auto cache = settingsDirectory().getChildFile("plugins.xml");
         if (args.contains("--temporary-catalog") || args[0] == "--render-child") {
             temporaryCatalog = std::make_unique<TemporaryFile>(".xml");
             cache = temporaryCatalog->getFile();
-        } else {
-            const auto appData = File::getSpecialLocation(File::userApplicationDataDirectory);
-            if (auto result = migrateSettings(appData); result.failed()) {
-                Logger::writeToLog(result.getErrorMessage());
-            }
-            cache = settingsDirectory(appData).getChildFile("plugins.xml");
         }
         catalog = std::make_unique<Catalog>(cache);
         if (args[0] == "--render-child") {

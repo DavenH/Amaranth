@@ -32,9 +32,7 @@ a failed candidate. Live plugin code runs in the host process.
 ## User settings
 
 On macOS, Strata stores preferences, recent projects and the plug-in catalog
-in `~/Library/Application Support/Strata/`. At startup it moves files from
-`~/Library/Amaranth DAW/`. If both folders contain the same filename,
-Strata uses the new folder's copy and leaves the original in place.
+in `~/Library/Application Support/Strata/`.
 
 ## Find plugins
 
