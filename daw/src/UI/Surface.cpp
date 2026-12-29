@@ -155,6 +155,7 @@ void Workspace::applyTheme(bool light) {
     tempo.setColour(TextEditor::outlineColourId, Colours::transparentBlack);
     tempo.applyFontToAllText(tempo.getFont());
     render.setColour(TextButton::buttonColourId, palette.areaSelection);
+    variation.setColour(TextButton::buttonColourId, palette.raisedSurface);
     play.setColour(TextButton::textColourOffId, palette.copper);
     if (browser) {
         browser->setTheme(palette);

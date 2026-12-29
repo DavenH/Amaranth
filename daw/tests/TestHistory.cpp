@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "Commands/Session.h"
 #include "Project/History.h"
+#include "UI/Workspace.h"
 
 namespace {
 
@@ -117,5 +119,70 @@ TEST_CASE_METHOD(HistoryFixture, "A stale writer cannot publish over another che
     REQUIRE(inspect()["revisions"].size() == 1);
     REQUIRE(inspect()["revisions"][0]["id"] == committed["revisionId"]);
 }
+
+TEST_CASE_METHOD(HistoryFixture, "The variation selector and File menu follow the same project", "[daw][ui][history]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    const auto flush = [] { MessageManager::getInstance()->runDispatchLoopUntil(50); };
+    const auto choose = [&](const String& text) {
+        auto menu = window.fileMenu();
+        PopupMenu::MenuItemIterator items(menu, true);
+        while (items.next()) {
+            const auto& item = items.getItem();
+            if (item.text.startsWith(text) && item.isEnabled && item.action) {
+                item.action();
+                flush();
+                return;
+            }
+        }
+        FAIL("Missing action " << text);
+    };
+    TextButton* selector = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (child->getName() == "Variations and versions") {
+            selector = dynamic_cast<TextButton*>(child);
+        }
+    }
+    REQUIRE(selector);
+    window.setSize(1392, 872);
+    REQUIRE(selector->isVisible());
+    REQUIRE(selector->getBounds().getCentreY() == 22);
+    REQUIRE(selector->getButtonText().startsWith("Main"));
+    REQUIRE(selector->getHeight() == 30);
+    const auto prompt = [&](const String& action) {
+        choose(action);
+        auto* dialog = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
+        REQUIRE(dialog);
+        REQUIRE(dialog->findColour(AlertWindow::backgroundColourId) == Theme(light).surface);
+        return dialog;
+    };
+    prompt("New variation...")->triggerButtonClick("Cancel");
+    flush();
+    REQUIRE(inspect()["revisions"].size() == 0);
+    auto* dialog = prompt("Save version...");
+    dialog->getTextEditor("name")->setText("Original");
+    dialog->triggerButtonClick("Save");
+    flush();
+    REQUIRE(inspect()["revisions"].size() == 1);
+    window.setSize(980, 660);
+    REQUIRE_FALSE(selector->isVisible());
+    dialog = prompt("New variation...");
+    dialog->getTextEditor("name")->setText("Late drums");
+    dialog->triggerButtonClick("Create");
+    flush();
+    REQUIRE(inspect()["active"].toString() == "Late drums");
+    window.setSize(1392, 872);
+    REQUIRE(selector->getButtonText().startsWith("Late drums"));
+    tempo(105);
+    choose("Main");
+    REQUIRE((double) session.project()["tempo"] == 120.);
+    REQUIRE(selector->getButtonText().startsWith("Main"));
+    tempo(130);
+    choose("Original    Main");
+    REQUIRE((double) session.project()["tempo"] == 120.);
+}
+
 
 }

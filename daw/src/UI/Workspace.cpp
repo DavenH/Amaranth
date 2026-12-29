@@ -15,7 +15,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setOpaque(false);
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
-    for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
+    for (auto* button : std::initializer_list<TextButton*> { &project, &variation, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
             &addPlugin, &addSteps, &stepMode, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
@@ -83,6 +83,12 @@ Workspace::Workspace(Session& owner, File recentStore) :
     project.onClick = [this] {
         auto items = fileMenu();
         menu(items, project.getBounds().getBottomLeft());
+    };
+    variation.setName("Variations and versions");
+    variation.setTooltip("Variations and versions");
+    variation.onClick = [this] {
+        auto items = versionMenu();
+        menu(items, variation.getBounds().getBottomLeft());
     };
     undo.onClick = [this] { simple("undo"); };
     redo.onClick = [this] { simple("redo"); };
@@ -447,14 +453,21 @@ void Workspace::resized() {
     auto top = area.removeFromTop(header).reduced(10, 7);
     top.removeFromLeft(32);
     project.setBounds(top.removeFromLeft(110));
-    undo.setBounds(top.removeFromLeft(30).reduced(0, 1));
-    redo.setBounds(top.removeFromLeft(30).reduced(0, 1));
+    auto edits = top.removeFromLeft(60);
     render.setBounds(top.removeFromRight(78));
     agent.setBounds(top.removeFromRight(112).reduced(3, 0));
     auto centre = top.withSizeKeepingCentre(390, 28);
     constexpr int pitchStart = 4 * 34 - 2 + 10 + clockWidth + 8;
     constexpr int minimumPitchWidth = 148;
     centre.setX(jmin(centre.getX(), top.getRight() - pitchStart - minimumPitchWidth));
+    constexpr int selectorWidth = 112;
+    variation.setVisible(centre.getX() - edits.getRight() >= selectorWidth + 6);
+    if (variation.isVisible()) {
+        variation.setBounds(edits.withWidth(selectorWidth).reduced(2, 0));
+        edits.translate(selectorWidth, 0);
+    }
+    undo.setBounds(edits.removeFromLeft(30).reduced(0, 1));
+    redo.setBounds(edits.reduced(0, 1));
     const int pitchLeft = centre.getX() + pitchStart;
     for (auto* control : { &home, &play, &stop, &loop }) {
         control->setBounds(centre.removeFromLeft(34).reduced(2, 0));

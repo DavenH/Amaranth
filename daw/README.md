@@ -550,6 +550,12 @@ Use the temporary catalog flag to avoid changing the user's plugin list.
 
 ## Local versions and variations
 
+Choose the variation beside the project title, or File → Versions and
+variations. Save a named version to return to a milestone. New variation
+starts from the current state and accepts a blank name. Select another
+variation to switch, or use Restore version and Recovery points to revisit
+earlier work in the current variation.
+
 Use `createVersion` with a `name` to pin the current state. Use
 `createVariation` with an optional `name` to checkpoint and begin editing a
 copy. `switchVariation` takes a `name` and checkpoints the departing variation.

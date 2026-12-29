@@ -117,3 +117,13 @@ departing variation. Restoring records a recovery point and appends a new
 revision referencing the requested snapshot. Keep the active file association
 and mark recalled work unsaved. Test restart, reuse, collisions, corrupt data,
 missing sources, branch isolation, and restoration of displaced edits.
+
+## Variation selector
+
+Use the existing 30-point toolbar row. Reserve 112 points after the title
+when the gap before transport allows the selector and a six-point gap.
+Keep transport fixed and the undo pair together. Fall back to File at narrow
+widths. A single menu offers creation, switching, named versions and recovery
+points. Follow the existing themed rename prompt and reject stale callbacks
+after project changes. Verify both palettes, narrow and wide positions,
+keyboard dismissal, recovery and normal file save after a switch.

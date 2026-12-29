@@ -141,6 +141,9 @@ void Workspace::confirmClear() {
 void Workspace::updateProjectTitle() {
     showingDirty = session.dirty();
     const auto name = session.project()["name"].toString();
+    const auto active = session.project().getProperty("variation", "Main").toString();
+    variation.setButtonText(active + String::fromUTF8("  ▾"));
+    variation.setEnabled(!session.busy());
     project.setButtonText(showingDirty ? String::fromUTF8("●  ") + name : name);
 }
 
@@ -215,6 +218,7 @@ PopupMenu Workspace::fileMenu() {
     items.addSeparator();
     items.addItem("Save", [this] { save(); });
     items.addItem("Save as...", [this] { choose("saveProject"); });
+    items.addSubMenu("Versions and variations", versionMenu(), !session.busy());
     items.addSeparator();
     items.addItem("Sample browser", true, samples.getToggleState(), [this] { toggleSamples(); });
     items.addItem("Import audio...", [this] { choose("createAudioClip"); });

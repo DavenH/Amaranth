@@ -113,6 +113,8 @@ private:
     void saveTo(const juce::File& file, const std::function<void()>& afterSave);
     void confirmClear();
     void updateProjectTitle();
+    juce::PopupMenu versionMenu();
+    void nameVersion(bool branching);
     bool showingDirty = false;
     void newProjectPrompt();
     bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);
@@ -353,7 +355,7 @@ private:
     };
     Style style { *this };
     juce::TooltipWindow tooltips { this, 0 };
-    juce::TextButton project, agent { "Agent activity" }, render { "Render" };
+    juce::TextButton project, variation, agent { "Agent activity" }, render { "Render" };
     juce::TextButton samples { "Samples" };
     std::unique_ptr<SampleBrowser> browser;
     IconButton simplify { Icon::Simplify };
