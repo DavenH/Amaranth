@@ -513,6 +513,11 @@ void Workspace::mouseDown(const MouseEvent& e) {
         const TrackHeader controls(masterLane.withWidth(laneStart()));
         if (!e.mods.isPopupMenu() && controls.signal.contains(e.getPosition())) {
             selectSignal(-1, TrackHeader::nextSignal(signalMode("master"), e.mods.isShiftDown()));
+        } else if (controls.automate.contains(e.getPosition())) {
+            auto master = find(session.project(), "master");
+            if (master.getChildWithName("effect").isValid()) {
+                automate(master, controls.automate);
+            }
         }
         return;
     }
@@ -561,7 +566,11 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
         layoutMixer();
         repaint();
         if (e.mods.isPopupMenu()) {
-            trackMenu(track, e.getPosition());
+            if (track.hasType("master")) {
+                automate(track, row.withWidth(laneStart()));
+            } else {
+                trackMenu(track, e.getPosition());
+            }
         } else if (controller >= 0) {
             return;
         } else if (controls.automate.contains(e.getPosition())) {
@@ -758,8 +767,8 @@ void Workspace::mouseDoubleClick(const MouseEvent& e) {
     }
 }
 
-void Workspace::insertClip(Tree track, int controller, double start, double length) {
-    if ((bool) track["audio"] && !isMixLane(controller)) {
+void Workspace::insertClip(Tree track, int controller, double start, double length, var command) {
+    if ((bool) track["audio"] && controller < trackVolume) {
         return;
     }
     length = appendLength(track, controller, length);
@@ -777,11 +786,14 @@ void Workspace::insertClip(Tree track, int controller, double start, double leng
             }
         }
     }
-    auto command = object({ { "type", controller < 0 ? "createClip" : "createAutomationClip" },
-            { "trackId", track["id"] }, { "controller", controller },
-            { "startBeat", start }, { "lengthBeats", length } });
+    auto* fields = command.getDynamicObject();
+    fields->setProperty("type", controller < 0 ? "createClip" : "createAutomationClip");
+    fields->setProperty("trackId", track["id"]);
+    fields->setProperty("controller", controller);
+    fields->setProperty("startBeat", start);
+    fields->setProperty("lengthBeats", length);
     if (controller < 0 && (bool) track["steps"]) {
-        command.getDynamicObject()->setProperty("name", "Beat " + String(count + 1));
+        fields->setProperty("name", "Beat " + String(count + 1));
     }
     send(command);
 }

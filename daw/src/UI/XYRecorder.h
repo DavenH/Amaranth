@@ -8,7 +8,7 @@
 
 namespace Daw {
 
-juce::String controllerLabel(int controller, bool compact = false);
+juce::String controllerLabel(int controller, bool compact = false, Tree track = {});
 juce::PopupMenu controllerMenu(std::function<void(int)> choose, int current = -1, int disabled = -1, bool mixOnly = false);
 
 class XYRecorder final : public juce::Component, private juce::Timer {

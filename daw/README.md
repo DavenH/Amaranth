@@ -307,6 +307,13 @@ Both hold their last value between clips. On instrument tracks you can also
 send MIDI controllers such as CC 7 and CC 10 directly to the instrument.
 Those depend on the instrument's controller mappings.
 
+For plugin automation, choose the instrument or a numbered FX insert in the
+same menu, then pick a parameter. You can also click **Automate** above any
+plugin editor, including a master effect. Only parameters the plugin exposes
+for automation appear. Draw or record the curve in the selected lane. Values
+from 0 to 127 cover the parameter’s full range. Playback and export update
+the plugin once per audio block. An empty lane leaves the setting alone.
+
 The new lane uses the selected clip’s range on that track, or
 starts at the playhead if no clip on that track is selected.
 You can also right-click a track or MIDI clip and choose **Automation clip → Modulation**
@@ -446,6 +453,11 @@ For example, `{"x":0.75,"y":0.25,"sharpness":0.12}` delays the transition.
 Segments without a bend are straight. Use the automation clip ID for
 `inspectCCLane`, `setCCLane` and `editCCPoints`. Older `createClip` commands
 with embedded `cc` create separate clips visible in `inspectTrack`.
+
+For a hosted parameter, pass `slotId` to `listParameters`. Use the slot and a
+nonempty `parameterId` in `createAutomationClip` and omit `controller`. Read
+the allocated lane number with `inspectClip` and use that number as the
+`controller` in each point. Missing targets leave the curve disconnected.
 
 Use `listPrograms` with a trackId or slotId to obtain the names in program
 index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or

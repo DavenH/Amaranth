@@ -61,6 +61,8 @@ public:
             block.setSample(0, 1, std::numeric_limits<float>::infinity());
             block.setSample(1, 0, 2.f);
             block.setSample(1, 1, -2.f);
+        } else if (description.name == "Trim") {
+            block.applyGain(getParameters()[0]->getValue());
         } else if (description.name == "Double") {
             block.applyGain(2.f);
         } else {
@@ -302,7 +304,15 @@ public:
     FileSearchPath getDefaultLocationsToSearch() override { return {}; }
     bool requiresUnblockedMessageThreadDuringCreation(const PluginDescription&) const override { return false; }
     void createPluginInstance(const PluginDescription& desc, double, int, PluginCreationCallback callback) override {
-        callback(std::make_unique<Probe>(desc), {});
+        auto processor = std::make_unique<Probe>(desc);
+        if (desc.isInstrument || desc.name == "Trim") {
+            processor->addHostedParameterGroup(std::make_unique<AudioProcessorParameterGroup>("main", "Main", " ",
+                    std::make_unique<AudioParameterFloat>(ParameterID("level", 1),
+                            desc.isInstrument ? "Output" : "Trim", NormalisableRange<float>(0.f, 1.f), 1.f),
+                    std::make_unique<AudioParameterBool>(ParameterID("meter", 1), "Meter", false,
+                            AudioParameterBoolAttributes().withAutomatable(false))));
+        }
+        callback(std::move(processor), {});
     }
 };
 
@@ -722,6 +732,144 @@ static void waitForGraph(Session& session) {
     }
     REQUIRE_FALSE(session.busy());
     REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Track and editor menus route hosted curves by slot across reloads", "[daw][plugin-automation]") {
+    Session session(catalog);
+    auto source = track("seed", {});
+    const auto synth = source.getChildWithName("instrument")["plugin"];
+    const auto trim = append(source, "Trim")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "synth" }, { "plugin", synth } }));
+    waitForGraph(session);
+    for (String id : { "first", "second", "masterFX" }) {
+        run(session, object({ { "type", "addEffect" }, { "trackId", id == "masterFX" ? "master" : "a" },
+                { "slotId", id }, { "plugin", trim } }));
+        waitForGraph(session);
+    }
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 2. },
+            { "lengthBeats", 4. }, { "notes", Array<var> { note(0., 4.) } } }));
+    Workspace view(session);
+    view.setSize(1280, 780);
+    run(session, object({ { "type", "openPluginEditor" }, { "slotId", "second" } }));
+    auto& desktop = Desktop::getInstance();
+    TextButton* automate = nullptr;
+    for (int i = 0; i < desktop.getNumComponents(); ++i) {
+        if (auto* window = dynamic_cast<EditorWindow*>(desktop.getComponent(i))) {
+            automate = findControl<TextButton>(*window, "Automate");
+            REQUIRE(automate);
+            REQUIRE(automate->isShowing());
+            REQUIRE(automate->getWidth() >= 70);
+            findControl<TextButton>(*window, "Strata")->onClick();
+            REQUIRE(automate->isShowing());
+            automate->onClick();
+            REQUIRE(Component::getCurrentlyModalComponent());
+            PopupMenu::dismissAllActiveMenus();
+            MessageManager::getInstance()->runDispatchLoopUntil(20);
+            break;
+        }
+    }
+    REQUIRE(automate);
+    auto owner = find(session.project(), "a");
+    auto choose = [&](Tree target, String name) {
+        auto menu = session.parameterMenu(target);
+        PopupMenu::MenuItemIterator it(menu, true);
+        std::function<void()> select;
+        StringArray labels;
+        while (it.next()) {
+            labels.add(it.getItem().text);
+            if (it.getItem().text == name) {
+                select = it.getItem().action;
+            }
+        }
+        REQUIRE_FALSE(labels.contains("Meter"));
+        REQUIRE(labels.contains("Main"));
+        if (target == owner) {
+            REQUIRE(labels.contains("Step"));
+            REQUIRE(labels.contains("FX 1  Trim"));
+            REQUIRE(labels.contains("FX 2  Trim"));
+            REQUIRE(labels.contains("Other CC"));
+        }
+        REQUIRE(select);
+        select();
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+        return locate(session.project(), session.selection());
+    };
+    const auto output = choose(owner, "Output");
+    REQUIRE(output["slotId"].toString() == "synth");
+    REQUIRE(output["parameterId"].toString() == "level");
+    REQUIRE((double) output["startBeat"] == 2.);
+    REQUIRE((double) output["lengthBeats"] == 4.);
+    const auto fx = choose(find(owner, "second"), "Trim");
+    REQUIRE(fx["slotId"].toString() == "second");
+    REQUIRE(isParameterLane(laneOf(fx)));
+    REQUIRE(laneOf(fx) != laneOf(output));
+    REQUIRE(choose(owner, "Trim") == fx);
+    const auto master = choose(locate(session.project(), "masterFX"), "Trim");
+    REQUIRE(master.getParent().hasType("master"));
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE_FALSE(master.getParent().isValid());
+    run(session, object({ { "type", "redo" } }));
+    REQUIRE(master.getParent().isValid());
+
+    const auto cc = laneOf(fx);
+    run(session, object({ { "type", "setCCLane" }, { "clipId", fx["id"] },
+            { "cc", Array<var> { controlEvent({ cc, 0, 0. }, 0.), controlEvent({ cc, 127, 0. }, 2.) } } }));
+    auto& live = session.audio();
+    live.seek(3., true);
+    AudioBuffer<float> block(2, 128);
+    live.process(block);
+    REQUIRE(std::abs(block.getSample(0, 0) - 0.5f) < 0.001f);
+    REQUIRE(live.plugin("first")->getParameters()[0]->getValue() == 1.f);
+    REQUIRE(live.plugin("synth")->getParameters()[0]->getValue() == 1.f);
+    live.monitor("a", cc, 0);
+    live.process(block);
+    REQUIRE(block.getSample(0, 0) == 0.f);
+    live.monitor("a", cc, -1);
+    live.process(block);
+    REQUIRE(block.getSample(0, 0) > 0.5f);
+
+    run(session, object({ { "type", "moveEffect" }, { "trackId", "a" }, { "slotId", "second" }, { "insertIndex", 0 } }));
+    waitForGraph(session);
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(session.project(), file.getFile(), {}).wasOk());
+    REQUIRE(readProject(file.getFile(), project).wasOk());
+    load(44100, 256, true);
+    engine->seek(3., true);
+    REQUIRE(std::abs(process(256).getSample(0, 0) - 0.5f) < 0.001f);
+    REQUIRE(engine->plugin("first")->getParameters()[0]->getValue() == 1.f);
+
+    run(session, object({ { "type", "removeEffect" }, { "trackId", "a" }, { "slotId", "second" } }));
+    waitForGraph(session);
+    session.audio().seek(3., true);
+    session.audio().process(block);
+    REQUIRE(block.getSample(0, 0) == 1.f);
+    REQUIRE(fx.getParent() == owner);
+}
+
+TEST_CASE_METHOD(Fixture, "Audio inserts support parameter lanes without MIDI routing", "[daw][plugin-automation]") {
+    Tree audio("track", { { "id", "audio" }, { "audio", true } });
+    project.appendChild(audio, nullptr);
+    auto fx = append(audio, "Trim");
+    UndoManager undo;
+    EditResult changes;
+    auto create = object({ { "type", "createAutomationClip" }, { "trackId", "audio" }, { "slotId", fx["id"] },
+            { "parameterId", "level" }, { "startBeat", 0. }, { "lengthBeats", 4. } });
+    REQUIRE(edit(project, create, undo, catalog, changes).wasOk());
+    auto clip = find(audio, changes.id);
+    const int lane = laneOf(clip);
+    REQUIRE(isParameterLane(lane));
+    clip.setProperty("cc", Array<var> { controlEvent({ lane, 63, 0. }, 0.) }, nullptr);
+    REQUIRE(SequenceNode::prepare(audio, 120., 48000.).empty());
+    load();
+    process(128);
+    REQUIRE(std::abs(engine->plugin(fx["id"])->getParameters()[0]->getValue() - 63.f / 127.f) < 0.001f);
+    auto more = object({ { "type", "createAutomationClip" }, { "trackId", "audio" },
+            { "controller", lane }, { "startBeat", 4. }, { "lengthBeats", 4. } });
+    REQUIRE(edit(project, more, undo, catalog, changes).wasOk());
+    REQUIRE(validate(project).wasOk());
+    find(audio, changes.id).setProperty("parameterId", "other", nullptr);
+    REQUIRE(validate(project).failed());
 }
 
 TEST_CASE_METHOD(Fixture, "Deleting a track restores its position, clips and live plugin states on undo", "[daw][mix]") {

@@ -6,8 +6,9 @@ namespace Daw {
 
 class EditorWindow final : public juce::DocumentWindow {
 public:
+    using Menu = std::function<juce::PopupMenu()>;
     explicit EditorWindow(juce::AudioPluginInstance&, juce::File preferences = {}, bool light = false,
-            std::function<void()> edited = {});
+            std::function<void()> edited = {}, Menu automation = {});
     ~EditorWindow() override;
     void setTheme(bool light);
     void closeButtonPressed() override { setVisible(false); }

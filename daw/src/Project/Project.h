@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 
 #include <JuceHeader.h>
 
@@ -29,6 +30,9 @@ inline constexpr int trackVolume = 128;
 inline constexpr int trackPan = 129;
 inline bool isMixLane(int lane) { return lane == trackVolume || lane == trackPan; }
 
+inline bool isParameterLane(int lane) { return lane > trackPan; }
+int parameterLane(Tree track, const juce::String& slot, const juce::String& parameter);
+
 inline constexpr int pitchOffsetLimit = 12;
 inline constexpr int effectSlotCount = 5;
 std::vector<Tree> effectSlots(Tree track);
@@ -52,6 +56,7 @@ public:
         Tree node;
         bool sequence = false;
         bool mixAutomation = false;
+        std::set<int> parameters;
         bool mix = false;
         bool samples = false;
         bool controllersOnly = true;

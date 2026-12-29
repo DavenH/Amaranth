@@ -61,6 +61,17 @@ private:
         std::vector<Node> effects;
     };
 
+    struct ParameterCurve {
+        juce::AudioProcessorParameter* target;
+        AutomationLane lane;
+        double first = std::numeric_limits<double>::infinity();
+        int touch = -1;
+    };
+    using ParameterKey = std::pair<juce::String, int>;
+    std::map<ParameterKey, ParameterCurve> parameters;
+    void scheduleParameter(Tree track, int controller);
+    void applyParameters();
+
     void route(Chain& chain);
     void loadNext();
     void connect(Tree root);

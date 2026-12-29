@@ -33,7 +33,7 @@ void AutomationRecorder::updateArm() {
     arm.setColour(TextButton::buttonOnColourId, palette.meterPlum);
     arm.setTooltip(armed ? "Disarm automation\tR" : "Arm automation\tR");
     setMouseCursor(armed ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
-    setTooltip(armed ? "Drag to overwrite " + controllerName(controller)
+    setTooltip(armed ? "Drag to overwrite " + clip["name"].toString()
             : "Arm to record controller\tR");
     repaint();
 }

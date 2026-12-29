@@ -93,7 +93,7 @@ void XYRecorder::reload() {
     for (int i = 0; i < 2; ++i) {
         auto& axis = axes[i];
         axis.lane.bind(track, cc[i]);
-        const auto label = controllerLabel(cc[i]);
+        const auto label = controllerLabel(cc[i], false, track);
         axis.selector.setButtonText((i == 0 ? "X    " : "Y    ") + label + String::fromUTF8("   ▾"));
     }
     curves = {};
@@ -230,7 +230,7 @@ void XYRecorder::sample(double time) {
 void XYRecorder::cancel() {
     scrubbing = false;
     if (active) {
-        session.audio().monitor(track["id"], cc[0], -1);
+        session.audio().monitor(track["id"], cc[0], -1, cc[1], -1);
         active = false;
         lastBeat = -1.;
         for (auto& axis : axes) {

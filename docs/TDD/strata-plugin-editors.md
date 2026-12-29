@@ -31,3 +31,25 @@ Strata omits JUCE's complete trailing VST3 MIDI mapping bank from the grid.
 Keep partial matches and ordinary controls visible. Cycle VST3 reports
 2,082 parameters to the host and shows Bypass and Program in Strata.
 Host indices, MIDI handling, Native and Generic remain unchanged.
+
+## Hosted automation
+
+The track menu and editor toolbar share one parameter picker. Use JUCE's
+automatable flag and hosted ID, grouped by plugin and parameter group.
+Bind clips by slot and hosted ID so reordering inserts preserves the target.
+Use track-local lanes above pan for the existing curve editor, recording,
+undo and archives. Never send these lanes as MIDI. Retain disconnected
+curves when a plugin is removed and skip missing targets.
+
+Resolve parameters and prepare AutomationLane curves on the message thread.
+Apply normalized values before each live or offline graph block, with touch
+overrides and no writes from empty curves. Verify instrument and insert
+selection, independent instances, undo, persistence, seeking and output.
+
+Verified the track and wrapper menus with grouped probe parameters, including
+two identical inserts, a master insert and a non-automatable meter. Checked
+touch monitoring, audio-track routing, undo, removal, reordered slots and
+offline playback after archive reload. The standalone smoke test found 32
+automatable Cycle VST3 parameters and two on Apple AUPeakLimiter. A render
+with both curves produced finite audio. See ui-bugs.md for the existing Cycle
+spectrogram assertion.

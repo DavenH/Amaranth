@@ -1,6 +1,5 @@
 #include "UI/Workspace.h"
 #include "UI/SampleBrowser.h"
-#include "Midi/ControlCurveView.h"
 #include "Midi/PlaybackCursor.h"
 
 namespace Daw {
@@ -151,6 +150,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
         triggerAsyncUpdate();
     };
     tempo.onReturnKey = [this] { grabKeyboardFocus(); };
+    session.parameterMenu = [this](Tree target) { return automationAtSelection(target); };
     session.changed = [this] { triggerAsyncUpdate(); };
     session.screenshot = [this](const File& path) { return snapshot(path); };
     setSize(1392, 872);
@@ -163,6 +163,7 @@ Workspace::~Workspace() {
     stopTimer();
     display = {};
     session.changed = {};
+    session.parameterMenu = {};
     session.fileChanged = {};
     session.screenshot = {};
     roll.reset();
@@ -183,33 +184,6 @@ bool Workspace::snapshot(const File& path) {
         }
     }
     return temp.overwriteTargetFileWithTemporary();
-}
-
-void Workspace::Preview::refresh(Tree clip, double bpm) {
-    const auto& source = clip[laneOf(clip) >= 0 ? "cc" : "notes"];
-    const bool sameWindow = phrase.tempoBpm == bpm && length == (double) clip["lengthBeats"]
-            && offset == (double) clip["offset"];
-    if (sameWindow && events.getArray() == source.getArray()) {
-        return;
-    }
-    auto updated = Daw::phrase(clip, bpm);
-    if (!sameWindow || laneOf(clip) < 0) {
-        automationImage = {};
-    } else if (automationImage.isValid()) {
-        const auto span = Amaranth::ControlCurve::changedSpan(phrase.controls, updated.controls,
-                { 0., updated.durationSeconds });
-        if (span) {
-            const auto x = [&](double seconds) {
-                return imageBounds.getX() + roundToInt(seconds * imageBounds.getWidth() / updated.durationSeconds);
-            };
-            const Range<int> columns(x(span->getStart()) - 3, x(span->getEnd()) + 3);
-            dirtyColumns = dirtyColumns.isEmpty() ? columns : dirtyColumns.getUnionWith(columns);
-        }
-    }
-    phrase = std::move(updated);
-    events = source;
-    length = clip["lengthBeats"];
-    offset = clip["offset"];
 }
 
 void Workspace::handleAsyncUpdate() {
@@ -249,58 +223,8 @@ void Workspace::handleAsyncUpdate() {
         browser->updateProject();
     }
     waveforms.refresh(root);
-    tracks.clear();
-    std::vector<Lane> previousRows;
-    previousRows.swap(rows);
-    for (auto& [id, signal] : signals) {
-        signal.index = -1;
-    }
-    std::map<String, Preview> old;
-    old.swap(previews);
+    refreshLanes(root);
     const double bpm = root["tempo"];
-    for (auto track : root) {
-        if (track.hasType("track")) {
-            tracks.push_back(track);
-            if (auto it = signals.find(track["id"].toString()); it != signals.end()) {
-                it->second.index = (int) rows.size();
-            }
-            std::map<int, Lane> lanes;
-            lanes.emplace(-1, Lane { track, -1 });
-            for (auto item : track) {
-                if (item.hasType("clip")) {
-                    const int controller = laneOf(item);
-                    auto& lane = lanes.try_emplace(controller, track, controller).first->second;
-                    const auto beats = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
-                    lane.end = jmax(lane.end, beats.getEnd());
-                    if (controller >= 0) {
-                        lane.sources.push_back({ item, item["cc"], beats, item["offset"] });
-                    }
-                    if (isAudioClip(item)) {
-                        continue;
-                    }
-                    const String id = item["id"];
-                    if (auto previous = old.extract(id)) {
-                        previews.insert(std::move(previous));
-                    }
-                    previews[id].refresh(item, bpm);
-                }
-            }
-            for (auto& [controller, lane] : lanes) {
-                lane.tempo = bpm;
-                if (controller >= 0 && rows.size() < previousRows.size()) {
-                    auto& prior = previousRows[rows.size()];
-                    if (prior.track == track && prior.controller == controller && prior.tempo == bpm
-                            && prior.sources == lane.sources) {
-                        lane.values = std::move(prior.values);
-                    }
-                }
-                rows.push_back(std::move(lane));
-            }
-        }
-    }
-    for (auto it = signals.begin(); it != signals.end();) {
-        it = it->first != "master" && it->second.index < 0 ? signals.erase(it) : std::next(it);
-    }
     if (clip.isValid() && clip["id"].toString() != boundId) {
         currentTrack = clip.getParent()["id"].toString();
     }
@@ -403,7 +327,7 @@ void Workspace::bindRoll(Tree clip) {
             std::vector<int> { 1 }, seek, cursor, true);
     roll->setPalette(palette);
     roll->setOpaque(true);
-    roll->controlLabel = [](int lane) { return controllerLabel(lane, true); };
+    roll->controlLabel = [owner = clip.getParent()](int lane) { return controllerLabel(lane, true, owner); };
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, const Amaranth::ControlBend& bend) {

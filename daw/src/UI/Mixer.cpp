@@ -175,6 +175,10 @@ void Workspace::paintController(Graphics& g, int i) {
     g.setFont(TrackHeader::font(13.f, true));
     g.setColour(palette.text);
     g.drawText(String(lane.value), area.removeFromRight(35), Justification::centredRight);
+    if (isParameterLane(lane.controller)) {
+        g.drawText(lane.parameterLabel, area, Justification::centredLeft);
+        return;
+    }
     const auto name = controllerLabel(lane.controller, true);
     if (name.startsWith("CC ")) {
         g.drawText(controllerLabel(lane.controller), area, Justification::centredLeft);
