@@ -1,7 +1,9 @@
 #include "AutomationPanel.h"
 #include "DefaultPatch.h"
 #include "UI/CanvasChromePalette.h"
+#include "UI/LibraryIconRenderer.h"
 #include "UI/NodeWorkspace.h"
+#include "UI/PresetBrowserLookAndFeel.h"
 
 namespace CycleV2 {
 
@@ -279,18 +281,20 @@ public:
         addChildComponent(automation);
         addAndMakeVisible(toggle);
         for (auto* button : { &open, &toggle }) {
+            button->setLookAndFeel(&headerStyle);
             button->setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
-            button->setColour(TextButton::buttonOnColourId, CanvasChromePalette::focus);
+            button->setColour(TextButton::buttonOnColourId, CanvasChromePalette::border);
             button->setColour(TextButton::textColourOffId, CanvasChromePalette::text);
-            button->setColour(TextButton::textColourOnId, CanvasChromePalette::canvasBackground);
+            button->setColour(TextButton::textColourOnId, CanvasChromePalette::focus);
+            button->setWantsKeyboardFocus(true);
+            button->setMouseCursor(MouseCursor::PointingHandCursor);
         }
+        LibraryIconRenderer::configure(open, LibraryIcon::Import, "Load graph");
+        toggle.getProperties().set("quietAction", true);
+        toggle.getProperties().set("disclosure", true);
+        toggle.setComponentID("plugin.automation");
         toggle.setClickingTogglesState(true);
-        toggle.onClick = [this] {
-            const bool show = toggle.getToggleState();
-            automation.setVisible(show);
-            workspace->setVisible(!show);
-            toggle.setButtonText(show ? "Back to graph" : "Automation");
-        };
+        toggle.onClick = [this] { resized(); };
         setResizable(true, true);
         setResizeLimits(900, 600, 4096, 2400);
         setSize(1240, 800);
@@ -301,23 +305,35 @@ public:
     void paint(Graphics& g) override {
         g.fillAll(CanvasChromePalette::canvasBackground);
         g.setColour(CanvasChromePalette::surface);
-        g.fillRect(0, 0, getWidth(), 38);
+        g.fillRect(0, 0, getWidth(), headerHeight);
+        g.setColour(CanvasChromePalette::border);
+        g.drawHorizontalLine(headerHeight - 1, 0.f, (float) getWidth());
     }
 
     void resized() override {
         auto area = getLocalBounds();
-        auto top = area.removeFromTop(38).reduced(10, 5);
-        toggle.setBounds(top.removeFromRight(120));
-        top.removeFromRight(8);
-        open.setBounds(top.removeFromRight(112));
+        auto top = area.removeFromTop(headerHeight).reduced(8, 4);
+        open.setBounds(top.removeFromLeft(32));
+        toggle.setBounds(top.removeFromRight(96));
         title.setBounds(top);
-        automation.setBounds(area.withSizeKeepingCentre(jmin(840, area.getWidth()), area.getHeight()));
+
+        const bool show = toggle.getToggleState();
+        const bool docked = area.getWidth() >= 760 + panelWidth;
+        automation.setVisible(show);
+        if (show) {
+            automation.setBounds(docked ? area.removeFromRight(panelWidth)
+                    : area.withSizeKeepingCentre(jmin(680, area.getWidth()), area.getHeight()));
+        }
         if (workspace) {
+            workspace->setVisible(!show || docked);
             workspace->setBounds(area);
         }
     }
 
 private:
+    static constexpr int headerHeight = 38;
+    static constexpr int panelWidth = 424;
+
     void timerCallback() override {
         std::shared_ptr<GraphDocument> current;
         {
@@ -355,7 +371,6 @@ private:
         workspace->configurePatternLibrary(factory.getChildFile("patterns"), user.getChildFile("Patterns"));
         addChildComponent(*workspace);
         resized();
-        workspace->setVisible(!automation.isVisible());
     }
 
     bool loadGraph(const File& file) {
@@ -400,13 +415,15 @@ private:
 
     Plugin& plugin;
     uint64_t revision {};
-    TextButton open { "Load graph..." };
+    PresetBrowserLookAndFeel headerStyle;
+    TextButton open;
     TextButton toggle { "Automation" };
     Label title;
     AutomationPanel automation;
     std::shared_ptr<GraphDocument> document;
     std::unique_ptr<NodeWorkspace> workspace;
     std::unique_ptr<FileChooser> chooser;
+    TooltipWindow tooltips { this, 550 };
 };
 
 AudioProcessorEditor* Plugin::createEditor() {

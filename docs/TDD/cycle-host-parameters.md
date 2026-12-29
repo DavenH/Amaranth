@@ -339,3 +339,31 @@ host restore, and control retention with the actual processor.
 - The processor fixture checks audible keyboard playback, no canvas plan
   copies, layout vs audio edits, bound delay wet, unrelated output automation,
   undo and redo across editor recreation, session replacement, and pattern recall.
+
+### Automation layout
+
+Keep the preset and load action together at the left of a 38 px header.
+A disclosure at the right opens automation beside the graph when at least
+760 px remain for the workspace. In smaller windows it switches views.
+Keep the graph instance alive in both cases. Use one scroll region with
+16 px side insets, 32 px rows, 26 px selectors and 12 px section breaks.
+Place each target beside its section heading. With no constant sources,
+explain eligibility once. With sources, expose every utility slot.
+Use shared precision rows with separate numeric entry and units. About
+180 px of travel cannot resolve 10,000 percentage steps. Arrows adjust
+one percent of range, Shift arrows 0.01 percent, and Shift drag gives
+fine control. Exact values can be typed.
+
+At 1240 × 800 the panel occupies x=816…1240 below the 38 px bar.
+Its rows run from x=832 to 1224, centred at 1028. The header controls
+occupy y=4…34 around y=19. At 900 × 600 the centred 680 px panel uses a
+30 px stride so the empty state fits. Overflowing utility lists reserve
+8 px for scrolling. With the default panel width the main track has
+166 px of travel. The numeric readout keeps units outside the editable field.
+
+AutomationPanel now owns grouping and layout (121 to 221 lines).
+PropertySliderRow and PrecisionSlider own value editing and adjustment.
+NodeCanvas (3759 to 3762 lines) remembers the fitted viewport revision
+so resizing the hosted overview delegates to the existing fit operation
+until the user changes the transform. PerformanceKeyboardChrome gives
+the keys priority over empty controller slots under width pressure.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PatchControls.h"
+#include "UI/Editors/PropertyControls.h"
 
 namespace CycleV2 {
 
@@ -16,11 +17,13 @@ public:
     void resized() override;
 
 private:
-    struct Row {
-        Amaranth::HostParameter* target {};
-        Label name;
-        Slider slider;
-        int utility { -1 };
+    struct Row final : Component {
+        Row(Amaranth::HostParameter& parameter, const String& caption, int utilityIndex);
+        void resized() override;
+
+        Amaranth::HostParameter& target;
+        PropertySliderRow control;
+        int utility;
         ComboBox source;
     };
 
@@ -30,13 +33,20 @@ private:
         String Assignments::* field;
         Label name;
         ComboBox menu {};
+        std::vector<Row*> controls;
     };
 
     static void refreshMenu(ComboBox& menu, NodeKind type, const String& assigned,
             const Assignments& assignments, const Nodes& nodes);
 
+    void layoutRows(int width);
+
     Component content;
     Viewport viewport;
+    Label utilityHeading;
+    Label emptyMessage;
+    std::vector<Row*> globalControls;
+    std::vector<Row*> utilities;
     Slot slots[3] {
         { "Unison", NodeKind::Unison, &Assignments::unison },
         { "Delay", NodeKind::Delay, &Assignments::delay },

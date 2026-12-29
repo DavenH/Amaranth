@@ -268,7 +268,7 @@ private:
     std::optional<InformationCardDrag> informationCardDrag;
     NodeCanvasRenderer renderer;
     mutable NodeCanvasViewport viewport;
-    bool documentViewportFitted {};
+    uint64_t fittedViewportRevision {};
     mutable NodeCanvasScene sceneBuilder;
     Settings settings;
     std::unique_ptr<GraphDocument> ownedDocument;

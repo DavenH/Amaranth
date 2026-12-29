@@ -3,36 +3,109 @@
 
 namespace CycleV2 {
 
+namespace {
+
+void styleHeading(Component& parent, Label& label, const String& title) {
+    label.setText(title, dontSendNotification);
+    label.setBorderSize({});
+    label.setFont(FontOptions(15.f).withStyle("Bold"));
+    label.setColour(Label::textColourId, CanvasChromePalette::text);
+    parent.addAndMakeVisible(label);
+}
+
+void styleTarget(Component& parent, ComboBox& menu, const String& title) {
+    menu.setTitle(title + " target");
+    menu.setColour(ComboBox::backgroundColourId, CanvasChromePalette::raisedSurface);
+    menu.setColour(ComboBox::outlineColourId, CanvasChromePalette::border);
+    menu.setColour(ComboBox::textColourId, CanvasChromePalette::text);
+    menu.setColour(ComboBox::arrowColourId, CanvasChromePalette::mutedText);
+    parent.addAndMakeVisible(menu);
+}
+
+}
+
+AutomationPanel::Row::Row(Amaranth::HostParameter& parameter, const String& caption, int utilityIndex) :
+        target(parameter)
+    ,   control(*this, caption)
+    ,   utility(utilityIndex) {
+    auto& slider = control.slider;
+    slider.setTitle(parameter.getName(64));
+    slider.setComponentID(parameter.getParameterID());
+    slider.setRange(0., 1.);
+    slider.setScrollWheelEnabled(false);
+    slider.setColour(Slider::trackColourId, CanvasChromePalette::focus);
+    control.label.setFont(FontOptions(13.f));
+    control.label.setBorderSize({});
+    control.value.setFont(FontOptions(13.f));
+    AudioProcessorParameter& host = parameter;
+    control.configureValuePresentation(
+            [&host](double value) {
+                return host.getText((float) value, 16) + " " + host.getLabel();
+            },
+            [&host](const String& text) -> std::optional<double> {
+                if (!parsePropertyNumber(text, host.getLabel())) {
+                    return {};
+                }
+                return host.getValueForText(text);
+            },
+            host.getDefaultValue(), 0.01, 0.0001, "Shift for fine adjustment");
+}
+
+void AutomationPanel::Row::resized() {
+    auto line = getLocalBounds();
+    if (utility < 0) {
+        control.setBounds(line, 122, 8, 80);
+    } else {
+        const auto number = line.removeFromLeft(26);
+        source.setBounds(line.removeFromLeft(128).reduced(0, 3));
+        control.setBounds(line, 0, 8, 62);
+        control.label.setBounds(number);
+    }
+    control.label.setJustificationType(Justification::centredLeft);
+}
+
 AutomationPanel::AutomationPanel(AudioProcessor& owner, PluginParameters& parameters, Assign assign) {
     addAndMakeVisible(viewport);
     viewport.setViewedComponent(&content, false);
     viewport.setScrollBarsShown(true, false);
+    viewport.setScrollBarThickness(8);
+    viewport.getVerticalScrollBar().setColour(ScrollBar::thumbColourId, CanvasChromePalette::strongBorder);
+
+    for (auto& slot : slots) {
+        styleHeading(content, slot.name, slot.label);
+        styleTarget(content, slot.menu, slot.label);
+        slot.menu.onChange = [assign, &slot] {
+            assign(slot.field, slot.menu.getSelectedId() > 1 ? slot.menu.getText() : String(), -1);
+        };
+    }
+    styleHeading(content, utilityHeading, "Modulation utilities");
+    stylePropertyLabel(emptyMessage, "Set a Modulation Source to Constant to assign a utility.");
+    emptyMessage.setJustificationType(Justification::centredLeft);
+    emptyMessage.setBorderSize({});
+    content.addAndMakeVisible(emptyMessage);
+
     for (auto* param : owner.getParameters()) {
         auto& target = dynamic_cast<Amaranth::HostParameter&>(*param);
-        auto& row = *rows.emplace_back(std::make_unique<Row>());
-        row.target = &target;
-        row.name.setText(param->getName(64), dontSendNotification);
-        row.name.setColour(Label::textColourId, CanvasChromePalette::text);
-        auto& slider = row.slider;
-        slider.setRange(0., 1.);
-        slider.setTextBoxStyle(Slider::TextBoxRight, false, 100, 24);
-        slider.setDoubleClickReturnValue(true, param->getDefaultValue());
-        slider.setColour(Slider::trackColourId, CanvasChromePalette::focus);
-        slider.setColour(Slider::thumbColourId, CanvasChromePalette::text);
-        slider.setColour(Slider::textBoxOutlineColourId, CanvasChromePalette::border);
-        slider.textFromValueFunction = [param](double v) {
-            return param->getText((float) v, 16) + " " + param->getLabel();
-        };
-        slider.valueFromTextFunction = [param](const String& text) {
-            return (double) param->getValueForText(text);
-        };
-        slider.updateText();
-        bindings.bind(target, slider);
-        content.addAndMakeVisible(row.name);
-        content.addAndMakeVisible(slider);
-        row.utility = parameters.utilityIndex(target);
-        if (row.utility >= 0) {
-            content.addAndMakeVisible(row.source);
+        const int utility = parameters.utilityIndex(target);
+        auto caption = param->getName(64).replace("Morph Blue", "Blue");
+        auto* group = &globalControls;
+        for (auto& slot : slots) {
+            if (target.getParameterID().startsWithIgnoreCase(slot.label + ".")) {
+                group = &slot.controls;
+                caption = caption.fromFirstOccurrenceOf(" ", false, false);
+                break;
+            }
+        }
+        if (utility >= 0) {
+            caption = String(utility + 1).paddedLeft('0', 2);
+            group = &utilities;
+        }
+        auto& row = *rows.emplace_back(std::make_unique<Row>(target, caption, utility));
+        content.addAndMakeVisible(row);
+        group->push_back(&row);
+        bindings.bind(target, row.control.slider, {}, [&row](float) { row.control.refreshValueText(); });
+        if (utility >= 0) {
+            styleTarget(row, row.source, param->getName(64));
             row.source.onChange = [assign, &row] {
                 const auto id = row.source.getSelectedId() > 1 ? row.source.getText() : String();
                 assign(nullptr, id, row.utility);
@@ -40,60 +113,87 @@ AutomationPanel::AutomationPanel(AudioProcessor& owner, PluginParameters& parame
         }
     }
     bindings.refresh();
-    std::stable_partition(rows.begin(), rows.end(), [](const auto& row) { return row->utility < 0; });
-
-    for (auto& slot : slots) {
-        addAndMakeVisible(slot.name);
-        addAndMakeVisible(slot.menu);
-        slot.name.setText(slot.label, dontSendNotification);
-        slot.name.setColour(Label::textColourId, CanvasChromePalette::mutedText);
-        slot.menu.onChange = [assign, &slot] {
-            assign(slot.field, slot.menu.getSelectedId() > 1 ? slot.menu.getText() : String(), -1);
-        };
-    }
 }
 
 void AutomationPanel::paint(Graphics& g) {
-    g.fillAll(CanvasChromePalette::canvasBackground);
-    g.setColour(CanvasChromePalette::surface);
-    g.fillRect(0, 0, getWidth(), 66);
+    g.fillAll(CanvasChromePalette::surface);
+    g.setColour(CanvasChromePalette::border);
+    g.drawVerticalLine(0, 0.f, (float) getHeight());
 }
 
 void AutomationPanel::resized() {
-    auto area = getLocalBounds().reduced(14, 0);
-    auto selectors = area.removeFromTop(66).reduced(0, 5);
+    if (getWidth() == 0) {
+        return;
+    }
+    viewport.setBounds(getLocalBounds());
+    layoutRows(getWidth());
+    if (content.getHeight() > getHeight()) {
+        layoutRows(getWidth() - viewport.getScrollBarThickness());
+    }
+}
+
+void AutomationPanel::layoutRows(int width) {
+    constexpr int inset = 16;
+    constexpr int gap = 12;
+    const int heightForRows = getHeight() - 2 * inset - ((int) std::size(slots) + 1) * gap;
+    // Each target has a header, followed by the utility heading and empty state.
+    const int baseRows = (int) (rows.size() - utilities.size() + std::size(slots)) + 2;
+    const int stride = jlimit(PropertyControlMetrics::rowHeight, 32, heightForRows / baseRows);
+    int y = inset;
+    const auto nextRow = [&] {
+        const Rectangle<int> line(inset, y, width - 2 * inset, stride);
+        y += stride;
+        return line;
+    };
+    for (auto* row : globalControls) {
+        row->setBounds(nextRow());
+    }
     for (auto& slot : slots) {
-        auto item = selectors.removeFromLeft(area.getWidth() / 3).reduced(4, 0);
-        slot.name.setBounds(item.removeFromTop(23));
-        slot.menu.setBounds(item.removeFromTop(27));
-    }
-    viewport.setBounds(area.reduced(0, 6));
-    content.setSize(viewport.getWidth() - viewport.getScrollBarThickness(), 33 * (int) rows.size());
-    auto lines = content.getLocalBounds();
-    for (auto& row : rows) {
-        auto line = lines.removeFromTop(33);
-        row->name.setBounds(line.removeFromLeft(176));
-        if (row->utility >= 0) {
-            row->source.setBounds(line.removeFromLeft(138).reduced(3, 4));
+        y += gap;
+        auto header = nextRow();
+        slot.menu.setBounds(header.removeFromRight(172).reduced(0, 3));
+        slot.name.setBounds(header);
+        for (auto* row : slot.controls) {
+            row->setBounds(nextRow());
         }
-        row->slider.setBounds(line);
     }
+    y += gap;
+    utilityHeading.setBounds(nextRow());
+    if (emptyMessage.isVisible()) {
+        emptyMessage.setBounds(nextRow());
+    } else {
+        for (auto* row : utilities) {
+            row->setBounds(nextRow());
+        }
+    }
+    content.setSize(width, y + inset);
 }
 
 void AutomationPanel::refresh(const PluginParameters& parameters, const PatchControls& controls,
         const Assignments& assignments, const Nodes& nodes) {
+    const bool hasSources = std::any_of(nodes.begin(), nodes.end(), [](const auto& node) {
+        return node.first == NodeKind::ModulationSource;
+    });
+    emptyMessage.setVisible(!hasSources);
     for (auto& row : rows) {
-        const bool assigned = parameters.isAssigned(*row->target, controls);
-        row->slider.setEnabled(assigned);
-        row->name.setAlpha(assigned ? 1.f : 0.5f);
-        if (row->utility >= 0) {
+        auto& control = row->control;
+        const bool assigned = parameters.isAssigned(row->target, controls);
+        const bool visible = row->utility < 0 || hasSources;
+        control.slider.setEnabled(assigned);
+        control.value.setEnabled(assigned);
+        control.label.setColour(Label::textColourId, assigned ? CanvasChromePalette::text
+                : CanvasChromePalette::mutedText);
+        row->setVisible(visible);
+        if (row->utility >= 0 && visible) {
             refreshMenu(row->source, NodeKind::ModulationSource, assignments.utilities[(size_t) row->utility],
                     assignments, nodes);
         }
     }
     for (auto& slot : slots) {
         refreshMenu(slot.menu, slot.kind, assignments.*slot.field, assignments, nodes);
+        slot.menu.setEnabled(slot.menu.getNumItems() > 1);
     }
+    resized();
 }
 
 void AutomationPanel::refreshMenu(ComboBox& menu, NodeKind type, const String& assigned,

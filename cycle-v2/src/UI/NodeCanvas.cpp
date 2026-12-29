@@ -471,15 +471,18 @@ void NodeCanvas::resized() {
             CanvasPerformanceMetrics::Trigger::LayoutLifecycle);
     palette.setWorkspaceBounds(GuideCurveShelf::guideWorkspace(
             getLocalBounds().toFloat(), guideShelfState.minimized));
+    const bool refit = fittedViewportRevision == 0
+            || (ownedDocument == nullptr && viewport.getRevision() == fittedViewportRevision
+                    && viewport.getBounds() != canvasContentBounds());
     viewport.setBounds(canvasContentBounds());
     const auto status = CanvasUtilityDock::layout(
             canvasUtilityBounds()).status;
     presetInformation.setBounds(status.withSize(
             (float) ExplanationBadge::presetButtonWidth,
             (float) ExplanationBadge::presetButtonWidth).toNearestInt());
-    if (!documentViewportFitted && !canvasContentBounds().isEmpty()) {
+    if (refit && !canvasContentBounds().isEmpty()) {
         fitDocumentInViewport();
-        documentViewportFitted = true;
+        fittedViewportRevision = viewport.getRevision();
     }
     if (referenceEditor != nullptr && referenceEditor->isVisible()) {
         referenceEditor->setBounds(NodeCanvasEditorCoordinator::boundsFor(nullptr, editorContentBounds()).toNearestInt());
@@ -3169,7 +3172,7 @@ bool NodeCanvas::loadGraphFromFile(const File& file) {
         resetDocumentPresentation();
         clearDockEphemeralState();
         probeDetailState.close();
-        documentViewportFitted = false;
+        fittedViewportRevision = 0;
         resized();
     }
     const uint64_t loadGeneration = performanceMetrics.presetLoadReturned();
@@ -3248,7 +3251,7 @@ bool NodeCanvas::loadSnapshot() {
         resetDocumentPresentation();
         clearDockEphemeralState();
         probeDetailState.close();
-        documentViewportFitted = false;
+        fittedViewportRevision = 0;
         resized();
     }
     return result.handled;

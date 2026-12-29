@@ -64,7 +64,7 @@ void PerformanceKeyboardPanel::resized() {
     editButton.setBounds(actions.getX() + 76, actionY, 28, 28);
     content.removeFromLeft(16);
     const int dialCount = 1 + (int) extraWheels.size();
-    const int minimumKeysWidth = PerformanceKeyboard::whiteKeyCount * 10;
+    const int minimumKeysWidth = PerformanceKeyboard::whiteKeyCount * 16;
     const int preferredKeysWidth = PerformanceKeyboard::whiteKeyCount * 24;
     const int dialSpace = jmin(5 * 44, jmax(44, content.getWidth() - minimumKeysWidth - 72));
     const int keysWidth = jmin(preferredKeysWidth, jmax(0, content.getWidth() - dialSpace - 72));
