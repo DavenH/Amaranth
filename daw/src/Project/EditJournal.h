@@ -7,6 +7,7 @@
 namespace Daw {
 
 class EditJournal {
+    friend class JournalFile;
     struct Change {
         enum class Kind { Set, Erase, Insert, Remove, Move };
 
@@ -17,24 +18,27 @@ class EditJournal {
         int index = 0;
         int destination = 0;
 
-        void apply(juce::var& score) const;
+        bool apply(juce::var& score) const;
     };
 
     struct Entry {
         juce::String id, operation, created;
         std::vector<Change> changes;
         size_t bytes = 0;
+        juce::var frame;
+        juce::String abandoned;
     };
 
 public:
-    static constexpr size_t limit = 256;
+    static constexpr size_t interval = 32;
+    static constexpr size_t activeDays = 30;
     static constexpr size_t budget = 32 * 1024 * 1024;
 
     class Transaction final : private Tree::Listener {
     public:
         explicit Transaction(Tree root);
         ~Transaction() override;
-        void commit(EditJournal&, const juce::String& operation);
+        void commit(EditJournal&, const juce::String& operation, juce::Time now = juce::Time::getCurrentTime());
 
     private:
         void valueTreePropertyChanged(Tree&, const juce::Identifier&) override;
@@ -52,15 +56,28 @@ public:
 
     explicit EditJournal(Tree project, size_t byteBudget = budget);
     void reset(Tree project);
+    const juce::String& tip() const { return entries.empty() ? baseId : entries.back().id; }
     juce::var inspect() const;
     juce::var score(const juce::String& id) const;
 
 private:
+    static juce::var copyNodes(const juce::var&);
+    static size_t cost(const Entry&);
+    juce::var reconstruct(size_t index) const;
     void append(Entry entry);
+    void compactDays();
+    void trim();
+    void resume(Tree project);
+    size_t sinceFrame = 0;
+    size_t deltaBytes = 0;
+    size_t undoDepth = 0;
+    juce::String undoneTip;
+    mutable juce::String cachedId;
+    mutable juce::var cached;
     juce::var base;
     juce::String baseId;
     std::deque<Entry> entries;
-    const size_t byteLimit;
+    size_t byteLimit;
     size_t bytes = 0;
 };
 

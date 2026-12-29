@@ -2,7 +2,7 @@
 
 In Progress. Project identity, local snapshot storage, named versions,
 variations, automatic and manual recovery, read-only MIDI note review and
-the in-memory score edit journal are implemented. The edit timeline UI, plug-in semantic comparisons,
+the local score edit journal are implemented. The edit timeline UI, plug-in semantic comparisons,
 audition and selective transfer remain open.
 
 ## Capture and recall
@@ -211,12 +211,26 @@ Start with one detached score from describe, excluding decoded audio and
 plug-in bytes. Capture only changed properties and inserted subtrees,
 with ordered child insertions, removals and moves. Tree positions refer
 only to the immediately preceding state. Keep event IDs authoritative
-when comparing scores. Do no full-score copy per edit, disk I/O, plug-in
-capture or work on the audio thread. Bound the chronological log to 256
-transactions and an estimated 32 MiB of changes plus the base score.
-Fold evicted edits into that base, preserving its endpoint ID. Always
-keep the newest transaction. Reset on project or variation replacement,
-never on a failed load. A new edit after undo keeps the abandoned edits.
+when comparing scores. Keep disk access off the edit and audio paths.
+
+Keep a keyframe every 32 transactions, sooner after a MiB of changes.
+Share frozen property arrays when building a frame. Start reads from the
+nearest preceding keyframe or a closer cached result. Never replay more
+than 31 transactions. Retain details for 30 distinct local editing dates
+per variation, compact older days to their final state and bound changes
+and frames to an estimated 32 MiB plus the base. Always retain the newest
+transaction and its before state. Remove the former 256-entry limit.
+Named versions and automatic recovery keep independent retention rules.
+
+Store a verified, atomically replaced journal per project ID and variation
+in the local library. Flush at saves, history boundaries, idle recovery and
+orderly shutdown. Never add private edits to ordinary archives. Refuse to
+overwrite corrupt or concurrently advanced history. Validate all recorded
+paths before replay. A different opened score starts a fresh frame in
+the same history, never an implicit change to the opened file. Keep the
+abandoned endpoint on a new edit after undo. Promote retained scores as
+new variations through Session and normal project validation. Historical
+edits cannot reconstruct opaque processor state.
 
 Expose metadata, detached endpoint scores and MIDI comparisons by stable
 ID. A read copies the base node structure, replays retained changes with

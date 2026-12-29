@@ -12,6 +12,10 @@ EditJournal::EditJournal(Tree project, size_t byteBudget) : byteLimit(byteBudget
 
 void EditJournal::reset(Tree project) {
     entries.clear();
+    sinceFrame = deltaBytes = undoDepth = 0;
+    undoneTip.clear();
+    cachedId.clear();
+    cached = var();
     bytes = 0;
     base = describe(project).clone();
     baseId = Uuid().toString();
@@ -80,15 +84,15 @@ static size_t payloadSize(const var& value) {
     return total;
 }
 
-void EditJournal::Transaction::commit(EditJournal& journal, const String& operation) {
+void EditJournal::Transaction::commit(EditJournal& journal, const String& operation, Time now) {
     if (!changes.empty()) {
-        journal.append({ Uuid().toString(), operation, Time::getCurrentTime().toISO8601(true), std::move(changes) });
+        journal.append({ Uuid().toString(), operation, now.toISO8601(true), std::move(changes) });
     }
 }
 
 // Replay only mutates node properties and child lists. Share frozen event arrays
 // until the requested endpoint is detached, even across many edits to one lane.
-static var copyNodes(const var& source) {
+var EditJournal::copyNodes(const var& source) {
     auto copy = object({});
     auto* data = copy.getDynamicObject();
     data->getProperties() = source.getDynamicObject()->getProperties();
@@ -102,12 +106,19 @@ static var copyNodes(const var& source) {
     return copy;
 }
 
-void EditJournal::Change::apply(var& score) const {
+bool EditJournal::Change::apply(var& score) const {
     var node = score;
     for (const auto child : path) {
+        if (!isPositiveAndBelow(child, node["children"].size())) {
+            return false;
+        }
         node = node["children"][child];
     }
     auto* data = node.getDynamicObject();
+    if (!data) {
+        return false;
+    }
+    const auto count = node["children"].size();
     switch (kind) {
         case Kind::Set:
             data->setProperty(key, value);
@@ -116,39 +127,125 @@ void EditJournal::Change::apply(var& score) const {
             data->removeProperty(key);
             break;
         case Kind::Insert:
+            if (!isPositiveAndNotGreaterThan(index, count)) {
+                return false;
+            }
             if (!node.hasProperty("children")) {
                 data->setProperty("children", Array<var>());
             }
             node["children"].getArray()->insert(index, copyNodes(value));
             break;
         case Kind::Remove:
+            if (!isPositiveAndBelow(index, count)) {
+                return false;
+            }
             node["children"].getArray()->remove(index);
             if (!node["children"].size()) {
                 data->removeProperty("children");
             }
             break;
         case Kind::Move:
+            if (!isPositiveAndBelow(index, count) || !isPositiveAndBelow(destination, count)) {
+                return false;
+            }
             node["children"].getArray()->move(index, destination);
             break;
     }
+    return true;
 }
 
-void EditJournal::append(Entry entry) {
+size_t EditJournal::cost(const Entry& entry) {
+    if (entry.frame.isObject()) {
+        return payloadSize(entry.frame);
+    }
+    size_t size = sizeof(Entry);
     const Array<var>* last = nullptr;
     for (const auto& change : entry.changes) {
-        entry.bytes += sizeof(Change) + change.path.size() * sizeof(int);
+        size += sizeof(Change) + change.path.size() * sizeof(int);
         const auto* array = change.value.getArray();
         if (!array || array != last) {
-            entry.bytes += payloadSize(change.value) - sizeof(var);
+            size += payloadSize(change.value) - sizeof(var);
         }
         last = array;
     }
-    bytes += entry.bytes;
+    return size;
+}
+
+void EditJournal::append(Entry entry) {
+    const bool newDay = !entries.empty() && entries.back().created.substring(0, 10) != entry.created.substring(0, 10);
+    if (entry.operation == "undo") {
+        if (undoDepth++ == 0) {
+            undoneTip = tip();
+        }
+    } else if (entry.operation == "redo") {
+        if (undoDepth && --undoDepth == 0) {
+            undoneTip.clear();
+        }
+    } else {
+        if (undoneTip.isNotEmpty()) {
+            entry.abandoned = undoneTip;
+        }
+        undoDepth = 0;
+        undoneTip.clear();
+    }
     entries.push_back(std::move(entry));
-    while (entries.size() > limit || (entries.size() > 1 && bytes > byteLimit)) {
+    auto& newest = entries.back();
+    newest.bytes = cost(newest);
+    deltaBytes += newest.bytes;
+    if (!newest.frame.isObject() && (++sinceFrame >= interval || deltaBytes >= 1024 * 1024)) {
+        newest.frame = reconstruct(entries.size() - 1);
+        newest.changes.clear();
+        newest.bytes = cost(newest);
+    }
+    if (newest.frame.isObject()) {
+        sinceFrame = deltaBytes = 0;
+    }
+    bytes += newest.bytes;
+    if (newDay) {
+        compactDays();
+    }
+    trim();
+}
+
+void EditJournal::compactDays() {
+    std::set<String> dates;
+    for (size_t i = entries.size(); i-- > 0;) {
+        auto& end = entries[i];
+        if (end.operation == "dayCheckpoint") {
+            break;
+        }
+        const auto day = end.created.substring(0, 10);
+        dates.insert(day);
+        if (dates.size() <= activeDays) {
+            continue;
+        }
+        size_t first = i;
+        while (first && entries[first - 1].created.startsWith(day)) {
+            --first;
+        }
+        auto frame = reconstruct(i);
+        for (size_t n = first; n <= i; ++n) {
+            bytes -= entries[n].bytes;
+        }
+        end.frame = std::move(frame);
+        end.operation = "dayCheckpoint";
+        end.changes.clear();
+        end.bytes = cost(end);
+        bytes += end.bytes;
+        entries.erase(entries.begin() + first, entries.begin() + i);
+        i = first;
+    }
+}
+
+void EditJournal::trim() {
+    while (entries.size() > 1 && bytes > byteLimit) {
         const auto& oldest = entries.front();
-        for (const auto& change : oldest.changes) {
-            change.apply(base);
+        if (oldest.frame.isObject()) {
+            base = copyNodes(oldest.frame);
+        } else {
+            for (const auto& change : oldest.changes) {
+                change.apply(base);
+            }
         }
         baseId = oldest.id;
         bytes -= oldest.bytes;
@@ -160,12 +257,38 @@ var EditJournal::inspect() const {
     Array<var> edits;
     auto before = baseId;
     for (const auto& entry : entries) {
-        edits.add(object({ { "id", entry.id }, { "beforeId", before }, { "operation", entry.operation },
-                { "created", entry.created } }));
+        auto item = object({ { "id", entry.id }, { "beforeId", before }, { "operation", entry.operation },
+                { "created", entry.created }, { "keyframe", entry.frame.isObject() } });
+        if (entry.abandoned.isNotEmpty()) {
+            item.getDynamicObject()->setProperty("abandonedId", entry.abandoned);
+        }
+        edits.add(item);
         before = entry.id;
     }
     return object({ { "projectId", base["projectId"] }, { "variation", base.getProperty("variation", "Main") },
             { "baseId", baseId }, { "entries", edits } });
+}
+
+var EditJournal::reconstruct(size_t index) const {
+    size_t start = index + 1;
+    const var* source = &base;
+    while (start > 0) {
+        const auto& current = entries[start - 1];
+        if (current.frame.isObject() || current.id == cachedId) {
+            source = current.frame.isObject() ? &current.frame : &cached;
+            break;
+        }
+        --start;
+    }
+    auto result = copyNodes(*source);
+    for (; start <= index; ++start) {
+        for (const auto& change : entries[start].changes) {
+            if (!change.apply(result)) {
+                return {};
+            }
+        }
+    }
+    return result;
 }
 
 var EditJournal::score(const String& id) const {
@@ -176,13 +299,11 @@ var EditJournal::score(const String& id) const {
     if (target == entries.end()) {
         return {};
     }
-    auto result = copyNodes(base);
-    for (auto it = entries.begin(); it != std::next(target); ++it) {
-        for (const auto& change : it->changes) {
-            change.apply(result);
-        }
+    if (cachedId != id) {
+        cached = reconstruct((size_t) (target - entries.begin()));
+        cachedId = id;
     }
-    return result.clone();
+    return cached.clone();
 }
 
 }

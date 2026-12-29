@@ -663,8 +663,10 @@ and modified notes by pattern, including linked placements. Use an entry's
 `beforeId` and `id` for one edit, or any two retained endpoints in either
 order. Reading history leaves playback and the undo cursor alone.
 
-This journal lives in memory. It keeps up to 256 transactions within an
-estimated 32 MiB of changes, plus the base score. The newest edit survives
+A keyframe bounds replay to 31 edits. Heavy edits can trigger one sooner.
+Strata keeps full detail for 30 active editing dates per variation, then
+combines older days into their final scores. The estimated 32 MiB budget
+covers edits and keyframes in addition to the base. The newest edit survives
 even when oversized. Refresh the list if an endpoint expires. Loading,
 restoring or changing variations starts a new journal. Saving and automatic
 checkpoints leave it in place. It excludes decoded audio, plug-in state

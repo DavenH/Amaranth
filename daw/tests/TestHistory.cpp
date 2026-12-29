@@ -101,6 +101,7 @@ TEST_CASE_METHOD(HistoryFixture, "The edit journal preserves both paths through 
     REQUIRE(log[3]["operation"].toString() == "redo");
     REQUIRE(JSON::toString(score(log[3]["id"])) == first);
     REQUIRE(log[5]["beforeId"] == log[4]["id"]);
+    REQUIRE(log[5]["abandonedId"] == log[3]["id"]);
     REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "redo" } }))["ok"]);
     const auto revision = session.revision();
     const auto selected = session.selection();
@@ -158,26 +159,46 @@ TEST_CASE_METHOD(HistoryFixture, "Rejected transactions and non-edits leave the 
     REQUIRE(JSON::toString(score(edits()["baseId"])) == JSON::toString(describe(session.project())));
 }
 
-TEST_CASE_METHOD(HistoryFixture, "Rolling the journal base preserves the oldest retained before state",
+TEST_CASE_METHOD(HistoryFixture, "Keyframes bound replay across neighbouring, reverse and distant reads",
         "[daw][history][journal]") {
-    const auto expired = edits()["baseId"];
-    run(object({ { "type", "addTrack" }, { "trackId", "first" } }));
-    const auto oldest = edits()["entries"][0]["id"];
-    const auto saved = JSON::toString(describe(session.project()));
-    run(object({ { "type", "deleteTrack" }, { "trackId", "first" } }));
-    for (size_t i = 1; i < EditJournal::limit; ++i) {
-        tempo(90 + i % 2);
+    for (int i = 0; i < 270; ++i) {
+        tempo(70 + i % 180);
     }
     const auto log = edits();
-    REQUIRE(log["entries"].size() == (int) EditJournal::limit);
-    REQUIRE(log["baseId"] == oldest);
-    REQUIRE(log["entries"][0]["beforeId"] == oldest);
-    REQUIRE(JSON::toString(score(oldest)) == saved);
-    REQUIRE(score(log["entries"][0]["id"])["children"].size() == 1);
+    const auto& list = log["entries"];
+    REQUIRE(list.size() == 270);
+    for (int i = 0; i < list.size(); ++i) {
+        REQUIRE((bool) list[i]["keyframe"] == ((i + 1) % 32 == 0));
+    }
+    for (int i : { 31, 32, 33, 30, 269, 63, 62, 0, 268 }) {
+        REQUIRE((double) score(list[i]["id"])["tempo"] == 70 + i % 180);
+    }
+    REQUIRE((double) score(log["baseId"])["tempo"] == 120.);
     REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "inspectEditNotes" },
-            { "fromId", expired }, { "toId", oldest } }))["ok"]);
-    REQUIRE(JSON::toString(score(log["entries"][(int) EditJournal::limit - 1]["id"]))
-            == JSON::toString(describe(session.project())));
+            { "fromId", "expired" }, { "toId", log["baseId"] } }))["ok"]);
+}
+
+TEST_CASE("Inactive months do not consume editing days and older days keep their last score",
+        "[daw][history][journal]") {
+    auto root = newProject();
+    EditJournal journal(root);
+    const auto start = Time::fromISO8601("2026-01-01T12:00:00Z");
+    for (int day = 0; day <= 30; ++day) {
+        for (int i : { 0, 1 }) {
+            EditJournal::Transaction transaction(root);
+            root.setProperty("tempo", 70 + 2 * day + i, nullptr);
+            transaction.commit(journal, "setTempo", start + RelativeTime::days(day * 3));
+        }
+        if (day == 29) {
+            REQUIRE(journal.inspect()["entries"].size() == 60);
+        }
+    }
+    const auto list = journal.inspect()["entries"];
+    REQUIRE(list.size() == 61);
+    REQUIRE(list[0]["operation"].toString() == "dayCheckpoint");
+    REQUIRE((double) journal.score(list[0]["id"])["tempo"] == 71.);
+    REQUIRE((double) journal.score(list[1]["id"])["tempo"] == 72.);
+    REQUIRE((double) journal.score(list[60]["id"])["tempo"] == 131.);
 }
 
 TEST_CASE("Journal rollover replays ordering and excludes live media and processor state", "[daw][history][journal]") {
