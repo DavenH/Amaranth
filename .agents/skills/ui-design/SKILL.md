@@ -89,6 +89,21 @@ gain, a fine-adjust modifier, keyboard increments, direct numeric entry, or a
 combination. Test exact endpoints and representative values, not only whether
 the control moves.
 
+## Verify Vertical Centring
+
+For every single-line field, button, badge and labelled row, measure the top
+and bottom gaps from the visible ink to the control’s inner edges. Check text
+and icons separately at 1× and 2× in each supported height. Use representative
+mixed-case text with ascenders and descenders. Aim for equal gaps within one
+physical pixel of rounding. Inspect and explain any optical adjustment.
+
+Derive placement from the control centre and font metrics. A fixed top inset
+or a centred component rectangle can still leave glyphs visibly high or low.
+In JUCE, check justification, text indents and borders together. For editable
+fields, compare the same string as an unfocused placeholder, focused hint
+and typed value. The baseline and leading edge must stay put. Check the caret
+and selection too. Add a rendered regression assertion for recurring drift.
+
 ## Allocate Space by Information Value
 
 Treat the panel as a finite budget. Give space to information and manipulation,
@@ -293,10 +308,9 @@ scales and their readable separation, not to an unassigned central gulf.
   fills, empty slots, popups and dialogs. Choose contrasting ink from the
   theme. Check that automatic contrast adjustments introduce no foreign hues.
 
-For search, use a rounded field and recognizable magnifying glass. Check
-placeholder, caret, selection and typed text at actual size. Measure visible
-ink against the field centre, with the same leading inset and baseline when
-the placeholder gives way to the query. Check the focused outline and corners.
+For search, use a rounded field and recognizable magnifying glass. Include
+the handle when centring the icon. Apply the vertical centring check above
+and inspect the focused outline and corners.
 
 ## Inline Value Editing
 

@@ -12,7 +12,10 @@ LibrarySearchField::LibrarySearchField(const juce::String& placeholder) {
     setColour(focusedOutlineColourId, CanvasChromePalette::navigationAccent);
     setColour(textColourId, CanvasChromePalette::text);
     setFont(juce::FontOptions(15.f));
-    setIndents(36, 8);
+    // Balance the visible ascenders and descenders within the centred line box.
+    setBorder({ 0, 0, 2, 4 });
+    setIndents(36, 0);
+    setJustification(juce::Justification::centredLeft);
 }
 
 void LibrarySearchField::setPlaybackToggleCallback(std::function<void()> callback) {
@@ -20,15 +23,15 @@ void LibrarySearchField::setPlaybackToggleCallback(std::function<void()> callbac
 }
 
 void LibrarySearchField::paintOverChildren(juce::Graphics& graphics) {
-    juce::TextEditor::paintOverChildren(graphics);
-    if (hasKeyboardFocus(false) && isEmpty()) {
+    getLookAndFeel().drawTextEditorOutline(graphics, getWidth(), getHeight(), *this);
+    if (isEmpty()) {
         graphics.setColour(CanvasChromePalette::mutedText);
         graphics.setFont(getFont());
-        graphics.drawText(getTextToShowWhenEmpty(), getLocalBounds().withTrimmedLeft(39).withTrimmedRight(6),
-                juce::Justification::centredLeft);
+        const auto textArea = getBorder().subtractedFrom(getLocalBounds()).withTrimmedLeft(getLeftIndent());
+        graphics.drawText(getTextToShowWhenEmpty(), textArea, getJustificationType());
     }
     const juce::Rectangle<float> lens(
-            14.f, (float) getHeight() * 0.5f - 5.f, 9.f, 9.f);
+            14.f, (float) getHeight() * 0.5f - 6.f, 9.f, 9.f);
     graphics.setColour(CanvasChromePalette::mutedText.withAlpha(0.82f));
     graphics.drawEllipse(lens, 1.25f);
     graphics.drawLine(lens.getRight() - 1.f, lens.getBottom() - 1.f,

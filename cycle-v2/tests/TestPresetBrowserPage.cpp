@@ -412,3 +412,42 @@ TEST_CASE("Expanded browser combines pack and tag clicks and edits only the high
     }
     REQUIRE(root.deleteRecursively());
 }
+
+TEST_CASE("Library search centres its icon, placeholder and query at both field heights",
+        "[cycle-v2][preset][browser][search]") {
+    ScopedJuceInitialiser_GUI gui;
+    PresetBrowserLookAndFeel style;
+    const String sample = "Search presets, authors, packs, or tags";
+    LibrarySearchField field(sample);
+    field.setLookAndFeel(&style);
+    for (int height : { 30, 36 }) {
+        field.setSize(400, height);
+        for (int scale : { 1, 2 }) {
+            CAPTURE(height, scale);
+            const auto ink = [&](int left, int right) {
+                const auto image = field.createComponentSnapshot(field.getLocalBounds(), true, (float) scale);
+                Rectangle<int> bounds;
+                for (int y = 3 * scale; y < image.getHeight() - 3 * scale; ++y) {
+                    for (int x = left * scale; x < right * scale; ++x) {
+                        if (image.getPixelAt(x, y).getGreen() > 80) {
+                            bounds = bounds.getUnion({ x, y, 1, 1 });
+                        }
+                    }
+                }
+                REQUIRE_FALSE(bounds.isEmpty());
+                const int imbalance = bounds.getY() - (image.getHeight() - bounds.getBottom());
+                CAPTURE(left, imbalance);
+                CHECK(std::abs(imbalance) <= 1);
+                return bounds;
+            };
+            field.clear();
+            ink(8, 30);
+            const auto hint = ink(32, 390);
+            field.setText(sample, false);
+            const auto query = ink(32, 390);
+            CHECK(std::abs(hint.getY() - query.getY()) <= 1);
+            CHECK(std::abs(hint.getX() - query.getX()) <= 1);
+        }
+    }
+    field.setLookAndFeel(nullptr);
+}
