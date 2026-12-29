@@ -35,6 +35,7 @@ void Engine::removeListeners() {
 // track was deleted. Everything else belongs to the previous routing.
 void Engine::clearRouting() {
     removeListeners();
+    helpers.clear();
     levels.clear();
     parameters.clear();
     sources.clear();
@@ -74,7 +75,9 @@ void Engine::load(Tree root, Catalog& registry, Ready ready) {
             }
             const String id = slot["id"];
             auto it = previous.find(id);
-            if (slot.hasType("instrument") && it != previous.end() && it->second == slot["plugin"].toString()) {
+            auto* isolated = IsolatedPlugin::from(plugin(id));
+            const bool reusable = !isolated || (!isolated->failed() && loadedProject == root);
+            if (reusable && slot.hasType("instrument") && it != previous.end() && it->second == slot["plugin"].toString()) {
                 instruments.insert(previous.extract(it));
                 auto* instance = plugin(id);
                 instance->reset();
@@ -102,7 +105,7 @@ void Engine::loadNext() {
             errors.add("Missing plugin " + slot["plugin"].toString());
             continue;
         }
-        catalog->formats.createPluginInstanceAsync(*type, rate, block,
+        loader.load(catalog->formats, *type, slot, rate, block, offline,
                 [weak = weak_from_this(), slot](std::unique_ptr<AudioPluginInstance> instance, const String& error) {
                     auto engine = weak.lock();
                     if (!engine) {
@@ -120,7 +123,7 @@ void Engine::loadNext() {
                             engine->instruments[slot["id"]] = slot["plugin"].toString();
                         }
                         instance->setNonRealtime(engine->offline);
-                        if (auto* state = slot["state"].getBinaryData()) {
+                        if (auto* state = slot["state"].getBinaryData(); state && !IsolatedPlugin::from(instance.get())) {
                             instance->setStateInformation(state->getData(), (int) state->getSize());
                         }
                         engine->slots[slot["id"]] = engine->graph.addNode(std::move(instance), {}, Update::none);
@@ -223,6 +226,11 @@ void Engine::refreshLatency() {
 }
 
 void Engine::connect(Tree root) {
+    for (const auto& [id, node] : slots) {
+        if (auto* isolated = dynamic_cast<IsolatedPlugin*>(node->getProcessor())) {
+            helpers.emplace_back(node->getProcessor()->getName(), isolated);
+        }
+    }
     // Enable secondary buses before preparing or connecting the processor.
     for (auto slot : root.getChildWithName("instruments")) {
         if (auto* processor = plugin(slot["id"])) {
@@ -296,6 +304,15 @@ void Engine::connect(Tree root) {
 AudioPluginInstance* Engine::plugin(const String& id) const {
     auto it = slots.find(id);
     return it != slots.end() && it->second ? dynamic_cast<AudioPluginInstance*>(it->second->getProcessor()) : nullptr;
+}
+
+String Engine::failedHelper() const {
+    for (const auto& [name, helper] : helpers) {
+        if (helper->failed()) {
+            return name + (offline ? " export helper stopped" : " helper stopped. Open its editor to restart.");
+        }
+    }
+    return {};
 }
 
 void Engine::capture(Tree root) {

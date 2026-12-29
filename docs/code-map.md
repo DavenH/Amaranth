@@ -26,7 +26,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
-- `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, user settings, agent sessions, VST3 discovery, relinking, isolated scans and probes.
+- `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, discovery, relinking, scans, probes and shared-memory plugin helpers.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.

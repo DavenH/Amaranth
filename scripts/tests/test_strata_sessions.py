@@ -1,5 +1,6 @@
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -208,3 +209,87 @@ class StrataSessions(unittest.TestCase):
         self.assertIn(other, slot["description"])
         self.assertTrue(slot["bypass"])
         self.assertEqual(slot["insertIndex"], 2)
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("STRATA_THREE_GLASS"),
+                         "Set STRATA_THREE_GLASS to the three-part Sytrus project on a Mac with FL Studio")
+    def test_isolated_sytrus(self):
+        child = self.launch("--headless")
+        address = self.find(child)["socket"]
+
+        def call(op, **params):
+            return command(address, {"type": op, **params})["result"]["data"]
+
+        def wait(probe):
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                value = probe()
+                if value:
+                    return value
+                time.sleep(.05)
+            self.fail("Timed out waiting for isolated playback")
+
+        def meters():
+            return {m["trackId"]: max(m["left"], m["right"]) for m in call("readMeters")}
+
+        def plugin():
+            return call("inspectPlugin", trackId="sy")
+
+        def audible():
+            levels = meters()
+            return all(levels[t] > .0001 for t in ("sy", "sy2", "sy3"))
+
+        def check_child(pid):
+            # Only signal a helper belonging to this test's disposable host.
+            self.assertGreater(pid, 1)
+            parent = subprocess.check_output(["ps", "-p", str(pid), "-o", "ppid="], text=True)
+            self.assertEqual(int(parent), child.pid)
+
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+            project = str(Path(folder) / "copy.amr")
+            wav = Path(folder) / "mix.wav"
+            call("openProject", path=str(Path(os.environ["STRATA_THREE_GLASS"]).resolve(strict=True)))
+            self.wait_for_project(call)
+            pid = plugin()["helperPid"]
+            check_child(pid)
+            self.assertEqual(pid, call("inspectPlugin", trackId="sy3")["helperPid"])
+            call("saveProject", path=project)
+            call("openProject", path=project)
+            self.wait_for_project(call)
+            self.assertNotEqual(pid, plugin()["helperPid"])
+
+            job = call("renderAudio", path=str(wav))
+
+            def completed():
+                result = call("getRenderStatus", **job)
+                return result if result["status"] != "running" else None
+
+            render = wait(completed)
+            self.assertEqual(render["status"], "done", render)
+            self.assertGreater(render["report"]["peak"], .001)
+            self.assertEqual(render["report"]["nonFinite"], 0)
+            data = wav.read_bytes()
+            start = data.index(b"data") + 8
+            self.assertTrue(any(data[start:start + 4800 * 8]), "First 100 ms are silent")
+
+            call("addTrack", trackId="control", audio=True)
+            call("createAudioClip", trackId="control", clipId="recording", path=str(wav), startBeat=0)
+            self.wait_for_project(call)
+            call("play", beat=0)
+            wait(audible)
+            pid = plugin()["helperPid"]
+            call("openPluginEditor", trackId="sy")
+            check_child(pid)
+            os.kill(pid, signal.SIGKILL)
+            wait(lambda: plugin()["helperFailed"])
+            wait(lambda: meters()["sy"] == 0)
+            self.assertGreater(meters()["control"], 0)
+            self.assertTrue(call("inspectProject")["errors"])
+            call("openPluginEditor", trackId="sy")
+            self.assertFalse(call("inspectSession")["loading"])
+            self.assertGreater(meters()["control"], 0)
+            wait(lambda: plugin()["helperPid"] != pid)
+            wait(audible)
+            self.assertFalse(call("inspectProject")["errors"])
+            call("closePluginEditor", trackId="sy")
+            call("quit")
+            self.assertEqual(child.wait(timeout=10), 0)

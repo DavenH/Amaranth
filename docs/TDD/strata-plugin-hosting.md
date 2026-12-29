@@ -1,45 +1,68 @@
 # Strata plug-in isolation and local settings
 
-Proposed. Keep plug-in compatibility choices in a user-editable file beside
-Strata's audio and editor preferences. On macOS the proposed location is
-`~/Library/Application Support/Strata/plugin-hosting.yaml`. Keep it separate from the
-scan cache so a rescan cannot erase edits. Example for the installed FL AU:
+Implemented on macOS. Open FL Studio projects from a normal Strata launch.
+Each isolated instrument or insert runs in a separate copy of Strata
+started with `--plugin-child`. The child skips the normal session, device
+and workspace. The [shared instrument](strata-instruments.md) owns one
+proxy, so all its MIDI tracks reach the same child and keep their own
+stereo returns. Isolation contains process failures. The child still runs
+with the user's privileges.
 
-```yaml
-version: 1
-plugins:
-  "AudioUnit:Synths/aumu,BNDL,FLAU":
-    hosting: isolated
-    workingDirectoryProfile: fl-studio-macos
-    application: "/Applications/FL Studio 2026.app"
-```
+## Settings and resources
 
-Match the format and stable plug-in identifier. Leave unlisted plug-ins
-on the existing hosting path. Validate settings off the audio thread and
-apply changes on next instantiation. Report malformed rules and missing
-resources without silently loading an isolated plug-in into Strata. Keep
-helper executables and profile implementations under Strata's control.
-Projects retain plug-in state and routing, with no machine paths or commands.
+Strata seeds `~/Library/Application Support/Strata/plugin-hosting.xml`
+if absent. JUCE reads this file separately from the scan cache. See the
+[configuration example](../../daw/README.md#isolated-plugins-on-macos).
+The first matching plug-in identifier or path selects the rule at
+instantiation. Unlisted plug-ins stay in-process. A matching invalid
+rule or a missing configured FL installation produces a load error.
+Settings and resource paths stay out of the project.
 
-Give each isolated instrument its own helper process. All MIDI tracks
-sharing that instrument use the same helper and receive their assigned
-stereo returns. Coordinate ownership with `strata-instruments.md`. Reuse
-the same settings for offline export in a fresh process. Confirm readiness
-before frame zero. See `audio-bugs.md` for the FL Studio reproduction.
+The installed FL Studio 2026 AU looked up its engine and data relative to
+the process working directory even with the vendor engine path set.
+The parent creates a private temporary directory for each helper. The
+FL profile links the installed engine under `Libs` and the installed
+data under `Resources/FL`. A second link under `Resources/Resources`
+supports FL's repeated lookup after a directory change. Only the child
+enters `Libs`. The parent removes its directory and links on teardown.
 
-For FL Studio, first test the vendor's engine path setting. If needed,
-prepare private links to the installed engine and resources for both
-relative lookups, including the directory change when opening Sytrus.
-Set the helper's initial working directory at launch. Never change Strata's
-working directory. Clean up private links when the helper exits.
+## Playback, recovery and export
 
-## Acceptance checks
+The child restores state and prepares all output buses before publishing
+readiness. FL gets two extra seconds of message-loop time to load its rack.
+This allowance is empirical, as described in [audio bugs](audio-bugs.md).
 
-- Open FL Studio, add Sytrus, save, reopen and render from an ordinary
-  Strata launch. Check the opening notes and every routed return.
-- Kill or stall the helper during playback with the editor open. Strata
-  and unrelated tracks must continue. Bound audio callback work, silence
-  failed returns, clear stale audio and offer restart from the last captured
-  state. Fail an interrupted export explicitly.
-- Measure added latency and underruns at small block sizes. Verify that
-  rescanning preserves settings and a bad rule leaves other plug-ins usable.
+A memory-mapped ring holds eight packets of playhead, MIDI and audio
+data. Each packet supports 8192 frames, 32 output channels and 32 KiB
+of MIDI. A semaphore wakes the worker audio thread. Live playback never
+waits for the child. The host reports two blocks of buffering plus the
+plug-in latency. Sample offsets handle split blocks, drop late samples
+and silence any missing range. Only stereo effects and MIDI instruments
+without audio inputs are supported. Use the child editor for plug-in
+controls. Program lists and host plug-in parameter automation are not
+forwarded. Track automation and MIDI CCs still work.
+
+Editor and state commands run on the message threads with a 1.5 second
+timeout. A stopped child or roughly three seconds without progress marks
+its returns failed. Opening the editor starts a replacement using the
+last captured state and swaps it into the existing graph. Later plug-in
+edits can be lost.
+
+Offline export starts a fresh helper and waits up to three seconds for
+each packet, without the live buffering delay. If the helper fails, the
+export reports failure and discards the temporary output. In-process
+shared or multi-output instruments still require a separate render host.
+
+## Verification
+
+- The playback suite covers rule selection, invalid rules, split blocks,
+  stalled playback and stale audio. The optional Three Glass test in
+  `scripts/tests/test_strata_sessions.py` checks save and recall, shared
+  routing, opening audio in the WAV, editor restart after a forced exit
+  and continuity on an unrelated track.
+- A regular launch with Three Glass at 44.1 kHz and 128 frames reported
+  256 samples of latency and zero underruns during the playback check.
+  All three returns had signal. The WAV began at about 11 ms.
+- Suspending the live helper silenced the returns. Opening the editor
+  restored all three. Killing the export helper preserved a pre-existing
+  destination and produced an explicit failure.

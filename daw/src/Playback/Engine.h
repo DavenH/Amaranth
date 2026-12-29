@@ -3,6 +3,7 @@
 #include <map>
 
 #include "Hosting/Catalog.h"
+#include "Hosting/PluginHosting.h"
 #include "Playback/Nodes.h"
 #include "Playback/OutputClock.h"
 
@@ -31,6 +32,7 @@ public:
     void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
     void setLowLatency(bool enabled);
     void refreshLatency();
+    juce::String failedHelper() const;
     bool hasInstruments() const { return !instruments.empty(); }
     bool lowLatency() const { return monitoring; }
     int skippedEffects() const { return skipped; }
@@ -104,6 +106,7 @@ private:
     Graph graph;
     std::vector<Chain> chains;
     std::map<juce::String, Node> slots;
+    std::vector<std::pair<juce::String, IsolatedPlugin*>> helpers;
     std::map<juce::String, juce::String> instruments;
     std::map<juce::String, SequenceNode*> sources;
     std::map<juce::String, AudioClips*> audioSources;
@@ -115,6 +118,7 @@ private:
     Tree loading;
     Catalog* catalog = nullptr;
     Ready onReady;
+    PluginLoader loader;
 };
 
 }

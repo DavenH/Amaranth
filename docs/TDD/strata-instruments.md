@@ -23,11 +23,10 @@ low-latency routes apply the stereo offset only on the first edge of each
 insert chain. Each return has its own Level. Plugin parameters belong to
 the shared processor, while mixer and CC curves belong to tracks.
 
-The app bounces shared or multi-output instruments in a new Strata process
-using a snapshot and the original working directory. Two seconds of
-message-loop time before processing is an empirical allowance. A general
-live plugin sandbox and per-plugin readiness policy remain separate work
-in [plugin hosting](strata-plugin-hosting.md).
+An isolated instrument receives a separate offline helper during export.
+For in-process shared or multi-output instruments, Strata bounces a snapshot
+in a fresh process using the original working directory. See
+[plugin hosting](strata-plugin-hosting.md).
 
 ## Verification
 
@@ -43,4 +42,4 @@ in [plugin hosting](strata-plugin-hosting.md).
   began at 11 ms with no clipping or non-finite samples. Soloing Glass 2
   and panning it hard left gave zero right-channel peak. The legacy
   single-part file also started at 11 ms. Cancelling preserved a pre-existing
-  destination. FL still requires the private resource layout at launch.
+  destination. The FL helper supplies its own private resource layout.

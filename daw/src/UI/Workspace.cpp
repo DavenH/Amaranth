@@ -641,6 +641,12 @@ void Workspace::timerCallback() {
         updateProjectTitle();
     }
     session.audio().refreshLatency();
+    if (auto failure = session.audio().failedHelper(); failure != helperFailure) {
+        helperFailure = failure;
+        if (failure.isNotEmpty()) {
+            notice(failure);
+        }
+    }
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));
         if (isAudioClip(boundClip) || steps.isVisible()) {

@@ -32,8 +32,12 @@ var Session::inspect(const var& command) {
                 { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }
     if (op == "inspectProject") {
+        auto errors = live->errors;
+        if (auto failure = live->failedHelper(); failure.isNotEmpty()) {
+            errors.add(failure);
+        }
         return object({ { "project", describe(root) }, { "beat", live->position.load() },
-                { "playing", live->playing.load() }, { "loading", busy() }, { "errors", live->errors },
+                { "playing", live->playing.load() }, { "loading", busy() }, { "errors", errors },
                 { "selected", selected }, { "modified", dirty() } });
     }
     if (op == "readMeters") {
@@ -80,13 +84,23 @@ var Session::pluginCommand(const var& command) {
     if (!instance) {
         throw String("Plugin unavailable");
     }
+    auto* isolated = IsolatedPlugin::from(instance);
     const auto& parameters = instance->getParameters();
     if (op == "inspectPlugin") {
         return object({ { "slotId", id }, { "name", instance->getName() },
+                { "helperPid", isolated ? isolated->processId() : 0 },
+                { "helperFailed", isolated && isolated->failed() },
+                { "helperUnderruns", isolated ? isolated->underruns() : 0 },
                 { "parameters", parameters.size() }, { "programs", instance->getNumPrograms() },
                 { "currentProgram", instance->getCurrentProgram() },
                 { "sampleRate", instance->getSampleRate() }, { "blockSize", instance->getBlockSize() },
                 { "outputChannels", instance->getTotalNumOutputChannels() }, { "latency", instance->getLatencySamples() } });
+    }
+    if (isolated && (op == "openPluginEditor" || op == "closePluginEditor")) {
+        const bool open = op == "openPluginEditor";
+        mayHavePluginEdits |= open;
+        isolated->showEditor(open);
+        return id;
     }
     if (op == "openPluginEditor") {
         // A native editor may change opaque state without notifying the host.

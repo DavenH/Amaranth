@@ -58,10 +58,22 @@ public:
 
     void initialise(const String&) override {
         const auto args = getCommandLineParameterArray();
+      #if JUCE_MAC
+        if (args[0] == "--plugin-child") {
+            if (args.size() == 2 && File::isAbsolutePath(args[1])) {
+                worker = PluginWorker::start(File(args[1]));
+            }
+            if (!worker) {
+                finish("Cannot open plugin transport");
+            }
+            return;
+        }
+      #endif
         if (args[0] == "--scan-child" && args.size() == 3) {
             finish(Catalog::scanChild(args[1], File(args[2])) ? "" : "No plugin found");
             return;
         }
+        initialiseHostingSettings();
         auto cache = settingsDirectory().getChildFile("plugins.xml");
         if (args.contains("--temporary-catalog") || args[0] == "--render-child") {
             temporaryCatalog = std::make_unique<TemporaryFile>(".xml");
@@ -104,6 +116,7 @@ public:
 
     void shutdown() override {
         stopTimer();
+        worker.reset();
         bounce.reset();
         transport.reset();
         if (sessionDirectory != File()) {
@@ -254,6 +267,7 @@ private:
         });
     }
 
+    std::unique_ptr<PluginWorker> worker;
     std::unique_ptr<TemporaryFile> temporaryCatalog;
     std::unique_ptr<Catalog> catalog;
     File renderRequest;

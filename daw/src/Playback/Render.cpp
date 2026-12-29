@@ -22,8 +22,13 @@ Render::~Render() {
     waitForThreadToExit(-1);
 }
 
-static bool prepareWorker(Tree snapshot, Catalog& catalog) {
-    bool isolate = snapshot.getChildWithName("instruments").isValid();
+struct RenderPlan {
+    bool separateProcess = false;
+    bool hasHelpers = false;
+};
+
+static RenderPlan prepareWorker(Tree snapshot, Catalog& catalog) {
+    RenderPlan plan;
     for (auto track : snapshot) {
         for (auto slot : track) {
             if (!slot.hasProperty("plugin")) {
@@ -31,13 +36,26 @@ static bool prepareWorker(Tree snapshot, Catalog& catalog) {
             }
             // Freeze the same plugin resolution for the worker, including
             // projects restored from a temporary catalog.
+            const bool shared = track.hasType("instruments");
             if (auto type = catalog.resolve(slot)) {
-                isolate |= slot.hasType("instrument") && type->numOutputChannels > 2;
+                // A bridged instrument already receives a fresh offline process.
+              #if JUCE_MAC
+                const auto rule = hostingRule(*type, hostingSettingsFile());
+                const bool helper = rule.isolated || rule.error.isNotEmpty();
+              #else
+                const bool helper = false;
+              #endif
+                plan.hasHelpers |= helper;
+                if (!helper && slot.hasType("instrument") && (shared || type->numOutputChannels > 2)) {
+                    plan.separateProcess = true;
+                }
                 slot.setProperty("description", type->createXml()->toString(), nullptr);
+            } else if (shared) {
+                plan.separateProcess = true;
             }
         }
     }
-    return isolate;
+    return plan;
 }
 
 void Render::begin(Catalog& catalog, File launchDirectory, int settleMilliseconds) {
@@ -59,7 +77,8 @@ void Render::begin(Catalog& catalog, File launchDirectory, int settleMillisecond
         }
     }
     settle = settleMilliseconds;
-    if (launchDirectory != File() && prepareWorker(project, catalog)) {
+    const auto plan = launchDirectory == File() ? RenderPlan() : prepareWorker(project, catalog);
+    if (plan.separateProcess) {
         directory = launchDirectory;
         if (!startThread()) {
             failure = "Cannot start isolated render";
@@ -67,8 +86,8 @@ void Render::begin(Catalog& catalog, File launchDirectory, int settleMillisecond
         }
         return;
     }
-    engine->load(project, catalog, [this] {
-        if (settle > 0 && !engine->errors.isEmpty()) {
+    engine->load(project, catalog, [this, plan] {
+        if ((settle > 0 || plan.hasHelpers) && !engine->errors.isEmpty()) {
             failure = engine->errors.joinIntoString(", ");
             complete = true;
         } else if (engine->errors.contains(AudioAsset::memoryError)) {
@@ -184,6 +203,9 @@ String Render::write() {
         const int count = (int) jmin<int64>(engine->blockSize(), (cursor < music ? music : total) - cursor);
         audio.setSize(2, count, false, false, true);
         engine->process(audio);
+        if (auto failure = engine->failedHelper(); failure.isNotEmpty()) {
+            return failure;
+        }
         const int trim = (int) jlimit<int64>(0, count, latency - cursor);
         for (int ch = 0; ch < 2 && trim < count; ++ch) {
             Buffer<float> samples(audio.getWritePointer(ch) + trim, count - trim);

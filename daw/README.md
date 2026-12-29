@@ -27,12 +27,42 @@ round trips its state, plays middle C into memory and opens the editor. A
 silent result or scan failure exits nonzero. Run from the repository root so
 the development build of Cycle finds its factory content. Scans update
 the per-user plugin cache. Repeating an explicit scan retries
-a failed candidate. Live plugin code runs in the host process.
+a failed candidate. The probe runs the plugin directly in its own invocation.
 
 ## User settings
 
 On macOS, Strata stores preferences, recent projects and the plug-in catalog
 in `~/Library/Application Support/Strata/`.
+
+### Isolated plugins on macOS
+
+Open a project containing the FL Studio AU normally. For a new project,
+choose **File → Scan Audio Unit → FL Studio** if needed, then add FL Studio
+as the instrument. Open its editor to reach the Channel Rack. The installed
+FL Studio app and the AU are both required.
+
+Strata creates `plugin-hosting.xml` in its settings directory on first launch.
+The default rule runs FL Studio in a helper and locates it in Applications.
+To pin a version, add `application="/Applications/FL Studio 2026.app"` to
+the plugin element. Reopen the project to load a new instance.
+
+```xml
+<hosting>
+  <plugin id="AudioUnit:Synths/aumu,BNDL,FLAU" mode="isolated" profile="fl-studio-macos"/>
+</hosting>
+```
+
+Use the ID or path from `listPlugins` to opt another plugin into `isolated`
+mode, omitting the FL profile. Unlisted plugins run in-process. The bridge
+supports stereo effects and MIDI instruments with up to 16 stereo outputs,
+native editors, state recall and MIDI CCs. Host parameter automation and
+program lists are currently available only in-process.
+
+Live isolation adds two device buffers plus the plugin's own latency.
+If a helper stops, open the instrument or insert editor to restart it from
+the last captured state. Changes made since capture can be lost. Scripts
+can inspect `helperPid`, `helperFailed` and `helperUnderruns` via
+`inspectPlugin`. Use only trusted plugins. The helper runs as your user.
 
 ## Find plugins
 
@@ -85,9 +115,8 @@ already loaded on a, use the following batch to leave the main output free.
 ```
 
 Check `inspectProject.errors` after loading. A missing pair is silent.
-Shared instruments and instruments advertising more than two outputs
-export in a separate Strata process. It uses the original launch directory
-and waits two seconds after loading for asynchronous plugin initialization.
+Isolated plugins get a fresh helper for offline export. Shared or multi-output
+instruments running in-process still use a separate Strata render process.
 
 ## Audio settings
 
@@ -570,6 +599,10 @@ It scans a temporary user folder and the standard system folder.
 
 ```sh
 DAW_HOST="$daw" python3 -m unittest discover -s scripts/tests -p test_strata_sessions.py
+
+# Optional on macOS with FL Studio installed. Plays audio and kills a test helper.
+STRATA_THREE_GLASS="$PWD/.context/Three Glass - Sytrus.amr" DAW_HOST="$daw" \
+    python3 -m unittest scripts.tests.test_strata_sessions.StrataSessions.test_isolated_sytrus
 ```
 
 To exercise the standalone host, build the app and Cycle as above and run

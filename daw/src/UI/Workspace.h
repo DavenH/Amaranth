@@ -229,6 +229,7 @@ private:
     juce::String currentTrack;
     juce::String boundId;
     juce::String message;
+    juce::String helperFailure;
     juce::String job;
     juce::String scan;
     juce::StringArray activity;

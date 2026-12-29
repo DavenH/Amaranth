@@ -19,8 +19,9 @@ On the first three-part routing trial, tearing down the AU and creating
 its replacement in the same process closed the Strata agent socket.
 Retaining the live node across edits and bouncing in a fresh process
 with a two-second startup delay yielded audio at 11 ms for both projects.
-The delay is empirical. Live FL resource lookup still needs the private
-launch directory described in `strata-plugin-hosting.md`.
+The delay is empirical. The macOS plugin helper now owns the private
+resource layout for playback and offline export. Verified Three Glass
+from a regular Strata launch. See `strata-plugin-hosting.md` for checks.
 
 ## P2: Organ presets sound different after migration from Cycle 1 to Cycle 2
 
