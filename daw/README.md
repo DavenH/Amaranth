@@ -563,6 +563,8 @@ copy. `switchVariation` takes a `name` and checkpoints the departing variation.
 revisions. Pass a revision's `id` as `revisionId` to `restoreVersion`. Restore
 creates a recovery checkpoint first and returns its ID as `checkpoint`.
 Wait for `inspectSession.loading` to clear before continuing edits.
+Use `inspectScore` with a `revisionId` to read the stored project manifest
+without restoring plug-in state or opening media.
 
 Versions are local to this user and project ID under the Amaranth DAW
 History folder in the user application data directory. Choose File → Open

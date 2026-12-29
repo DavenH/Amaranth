@@ -1,0 +1,35 @@
+#pragma once
+
+#include "Project/Project.h"
+
+namespace Daw {
+
+struct NoteComparison {
+    enum class Side { Current, Shared, Incoming };
+    struct Mark {
+        double beat;
+        double duration;
+        int pitch;
+        int velocity;
+        Side side;
+        juce::String id;
+    };
+    struct Passage {
+        int firstBar;
+        int lastBar;
+        std::vector<Mark> marks;
+    };
+
+    static constexpr size_t maximumMarks = 64;
+    static std::vector<NoteComparison> compare(const juce::var& current, const juce::var& incoming);
+
+    juce::String track;
+    juce::String pattern;
+    juce::StringArray placements;
+    int added = 0;
+    int removed = 0;
+    int modified = 0;
+    std::vector<Passage> passages;
+};
+
+}

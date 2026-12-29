@@ -163,6 +163,17 @@ Result ProjectHistory::checkpoint(Tree project, const String& selection, const S
     return Result::ok();
 }
 
+Result ProjectHistory::score(const String& revisionId, var& document) const {
+    const auto revision = findRevision(revisionId);
+    if (revision.isVoid()) {
+        return Result::fail("Unknown project version");
+    }
+    if (auto result = store.manifest(revision["snapshot"], document); result.failed()) {
+        return result;
+    }
+    return document["projectId"] == lineage ? Result::ok() : Result::fail("Unrelated project version");
+}
+
 Result ProjectHistory::recall(const var& revision, Tree& project) const {
     Tree candidate;
     if (auto result = store.read(revision["snapshot"], candidate); result.failed()) {

@@ -140,3 +140,19 @@ load plug-ins or media until the user selects a project. Unreadable indexes
 are reported separately and must never be replaced by an empty history.
 Explicit checkpoints protect user-initiated history operations. Automatic
 crash recovery and retention remain separate work.
+
+## Read-only note review
+
+Compare explicit stored revisions to the live score by event ID. Read the
+verified manifest without preparing plug-ins or decoding audio. Match clips
+by their persistent IDs and group shared source patterns with the same two
+owners. Use source beats for pattern review so trims and placement changes
+do not masquerade as note edits. Include newly added and removed clips.
+
+Use a read-only lower editor with a scrollable list of changed patterns,
+three fixed view controls, a source-bar ruler and passage navigation. Keep
+shared notes neutral and align old and incoming marks on one grid. Group
+adjacent changed bars and include quiet neighbours within the 64-mark
+budget. Split even a single dense chord if needed. Keep both versions of
+a velocity edit legible. Close the review on live edits and restore the
+existing editor on Escape. Leave selection, transport and undo intact.

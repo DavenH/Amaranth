@@ -392,7 +392,7 @@ var Session::execute(const var& command) {
     if (op == "ping" || op == "quit") {
         return "Strata";
     }
-    if (op == "inspectHistory" || op == "listHistories") {
+    if (op == "inspectHistory" || op == "listHistories" || op == "inspectScore") {
         return versionCommand(command);
     }
     if (op.startsWith("inspect") || op == "readMeters" || op == "capabilities" || op == "listPlugins") {

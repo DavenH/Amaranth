@@ -10,6 +10,7 @@ public:
     explicit RevisionStore(const juce::File& directory);
 
     juce::Result capture(Tree project, const juce::String& selection, juce::String& snapshot);
+    juce::Result manifest(const juce::String& snapshot, juce::var& document) const;
     juce::Result read(const juce::String& snapshot, Tree& project) const;
 
 private:

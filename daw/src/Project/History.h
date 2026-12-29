@@ -18,6 +18,7 @@ public:
 
     juce::Result checkpoint(Tree project, const juce::String& selection, const juce::String& variation,
             const juce::String& name, juce::var& revision);
+    juce::Result score(const juce::String& revisionId, juce::var& document) const;
     juce::Result recall(const juce::var& revision, Tree& project) const;
     juce::var advance(const juce::String& variation, const juce::var& revision);
 

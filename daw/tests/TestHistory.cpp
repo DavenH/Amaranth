@@ -3,6 +3,7 @@
 
 #include "Commands/Session.h"
 #include "Project/History.h"
+#include "Project/NoteComparison.h"
 #include "UI/Workspace.h"
 
 namespace {
@@ -229,6 +230,59 @@ TEST_CASE_METHOD(HistoryFixture, "The variation selector and File menu follow th
     tempo(130);
     choose("Original    Main");
     REQUIRE((double) session.project()["tempo"] == 120.);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Note review groups linked edits and skips unchanged bars", "[daw][history]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" } }));
+    Array<var> notes;
+    for (int i = 0; i < 96; ++i) {
+        notes.add(object({ { "beat", i }, { "duration", .5 }, { "pitch", 62 } }));
+    }
+    run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 96 }, { "notes", notes } }));
+    run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    auto pinned = run(object({ { "type", "createVersion" }, { "name", "Original" } }));
+    run(object({ { "type", "editNotes" }, { "clipId", "b" }, { "edits", Array<var> {
+            object({ { "index", 9 }, { "velocity", 64 } }), object({ { "index", 87 }, { "pitch", 72 } }) } } }));
+    const int revision = session.revision();
+    auto score = run(object({ { "type", "inspectScore" }, { "revisionId", pinned["revisionId"] } }));
+    auto review = NoteComparison::compare(describe(session.project()), score);
+    REQUIRE(review.size() == 1);
+    REQUIRE(review[0].placements.size() == 2);
+    REQUIRE(review[0].modified == 2);
+    REQUIRE(review[0].added == 0);
+    REQUIRE(review[0].removed == 0);
+    REQUIRE(review[0].passages.size() == 2);
+    REQUIRE(review[0].passages[0].firstBar == 1);
+    REQUIRE(review[0].passages[1].lastBar == 22);
+    REQUIRE(session.revision() == revision);
+    run(object({ { "type", "undo" } }));
+    REQUIRE(NoteComparison::compare(describe(session.project()), score).empty());
+}
+
+TEST_CASE_METHOD(HistoryFixture, "A dense chord is paged without omitting or repeating changed notes", "[daw][history]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" } }));
+    const auto before = describe(session.project());
+    Array<var> notes;
+    for (int i = 0; i < 150; ++i) {
+        notes.add(object({ { "beat", 0 }, { "duration", .25 }, { "pitch", 60 + i % 12 } }));
+    }
+    run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", notes } }));
+    const auto after = describe(session.project());
+    const auto review = NoteComparison::compare(before, after);
+    REQUIRE(review.size() == 1);
+    REQUIRE(review.front().added == 150);
+    REQUIRE(review.front().passages.size() == 3);
+    std::set<String> seen;
+    for (const auto& page : review.front().passages) {
+        REQUIRE(page.marks.size() <= 64);
+        for (const auto& note : page.marks) {
+            REQUIRE(seen.insert(note.id).second);
+        }
+    }
+    REQUIRE(seen.size() == 150);
+    REQUIRE(NoteComparison::compare(after, before).front().removed == 150);
 }
 
 

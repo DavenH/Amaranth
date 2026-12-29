@@ -75,6 +75,11 @@ var Session::versionCommand(const var& command) {
         versions = std::make_unique<ProjectHistory>(historyLibrary, root["projectId"]);
     }
     requireSuccess(versions->refresh());
+    if (op == "inspectScore") {
+        var score;
+        requireSuccess(versions->score(command["revisionId"], score));
+        return score;
+    }
     const String active = root.getProperty("variation", "Main");
     if (op == "inspectHistory") {
         return versions->inspect(active);

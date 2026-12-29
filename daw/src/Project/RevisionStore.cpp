@@ -154,12 +154,19 @@ Result RevisionStore::capture(Tree project, const String& selection, String& sna
     return store(json.toRawUTF8(), json.getNumBytesAsUTF8(), snapshot);
 }
 
-Result RevisionStore::read(const String& snapshot, Tree& project) const {
+Result RevisionStore::manifest(const String& snapshot, var& document) const {
     MemoryBlock data;
     if (auto result = load(snapshot, ProjectSnapshot::manifestLimit, data); result.failed()) {
         return result;
     }
-    auto document = JSON::parse(data.toString());
+    return JSON::parse(data.toString(), document);
+}
+
+Result RevisionStore::read(const String& snapshot, Tree& project) const {
+    var document;
+    if (auto result = manifest(snapshot, document); result.failed()) {
+        return result;
+    }
     if (auto result = resolve(document); result.failed()) {
         return result;
     }
