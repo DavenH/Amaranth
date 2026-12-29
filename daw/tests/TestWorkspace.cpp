@@ -1329,7 +1329,7 @@ TEST_CASE("The selected clip pans the piano roll without editing or seeking", "[
     const auto map = roll.overviewPitches();
     const int revision = session.revision();
     const auto beat = session.audiblePosition().beat;
-    const Rectangle<int> preview(341, 151, 166, 71);
+    const Rectangle<int> preview(341, 155, 166, 67);
     const auto down = pointer(window, { 396.f, 188.f });
     SECTION("The initial grab point follows the pointer along both axes") {
         window.mouseDown(down);

@@ -29,6 +29,11 @@ bool SpectrumLane::matches(Engine& engine, double bpm) const {
 }
 
 void SpectrumLane::update(OutputClock::Position position) {
+    if (auto engine = source.lock()) {
+        const auto revision = engine->channelRevision(id);
+        history.setCurrentRevision(revision);
+        waveform.setCurrentRevision(revision, engine->restartPass.load());
+    }
     stream.drain(*input, [this](int64 end, Buffer<float> power, bool) {
         history.write(end, power, stream.revision(), stream.pass());
         waveform.write(end, stream);
@@ -36,11 +41,6 @@ void SpectrumLane::update(OutputClock::Position position) {
     const auto sample = std::llround(position.beat * rate * 60. / tempo);
     history.present(position.firstPass, position.pass, sample);
     waveform.present(position.firstPass, position.pass, sample);
-    if (auto engine = source.lock()) {
-        const auto revision = engine->channelRevision(id);
-        history.setCurrentRevision(revision);
-        waveform.setCurrentRevision(revision);
-    }
 }
 
 void SpectrumLane::setView(SignalMode mode, bool light) {

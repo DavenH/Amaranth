@@ -448,7 +448,11 @@ int64 Engine::samples(double beats) const {
 
 void Engine::seek(double beat, bool start) {
     const SpinLock::ScopedLockType guard(lock);
-    outputClock.reset(++transportPass);
+    const auto pass = ++transportPass;
+    if (clock.playing && (!start || beat == 0.)) {
+        restartPass = pass;
+    }
+    outputClock.reset(pass);
     clock.sample = samples(beat);
     clock.playing = start;
     clock.reset = true;
