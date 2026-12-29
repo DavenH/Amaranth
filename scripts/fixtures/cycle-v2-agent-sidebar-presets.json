@@ -1,5 +1,6 @@
 {
   "commands": [
+    { "command": "assertState", "path": "guideDock.guidesMinimized", "equals": true },
     { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.patterns" },
     { "command": "assertState", "path": "sidebarTab", "equals": "Patterns" },
     { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.collapse" },

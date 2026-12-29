@@ -19,7 +19,6 @@
 #include "UI/SpyFrameRenderer.h"
 #include "UI/SignalProbeDetailPanel.h"
 #include "UI/CanvasChromePalette.h"
-#include "UI/CanvasUtilityDock.h"
 #include "UI/Editors/PropertyControls.h"
 #include "UI/Editors/MorphKeyboardShortcuts.h"
 #include "UI/NodeCanvasCursorPolicy.h"
@@ -242,8 +241,7 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
             AppSettings::ProbeEditRefreshPolicy) == 1
             ? ProbeRefreshMode::LiveLatest
             : ProbeRefreshMode::OnGestureCommit;
-    guideShelfState.minimized = !ownedDocument || settings.getGlobalSettingValue(
-            AppSettings::GuideShelfMinimized) != 0;
+    guideShelfState.minimized = true;
     probeCanvasState.outputCanvasPosition = document.presentation().outputSpyPosition;
     probeCanvasState.outputSpyVisible = document.presentation().outputSpyVisible;
     probeCanvasState.defaultOutputView = document.presentation().outputSpyView;
@@ -456,11 +454,10 @@ void NodeCanvas::resized() {
     palette.setWorkspaceBounds(GuideCurveShelf::guideWorkspace(
             getLocalBounds().toFloat(), guideShelfState.minimized));
     const bool refit = fittedViewportRevision == 0
-            || (ownedDocument == nullptr && viewport.getRevision() == fittedViewportRevision
+            || (viewport.getRevision() == fittedViewportRevision
                     && viewport.getBounds() != canvasContentBounds());
     viewport.setBounds(canvasContentBounds());
-    const auto status = CanvasUtilityDock::layout(
-            canvasUtilityBounds()).status;
+    const auto status = utilityDockLayout().status;
     presetInformation.setBounds(status.withSize(
             (float) ExplanationBadge::presetButtonWidth,
             (float) ExplanationBadge::presetButtonWidth).toNearestInt());
@@ -2453,11 +2450,10 @@ void NodeCanvas::fitDocumentInViewport() {
     constexpr float visibleMargin = 40.f;
     constexpr float dockClearance = 12.f;
     const Rectangle<float> content = canvasUtilityBounds();
-    const auto utilities = CanvasUtilityDock::layout(
-            content);
+    const auto utilities = CanvasUtilityDock::layout(content);
     Rectangle<float> available = content.reduced(visibleMargin);
     available.setTop(jmax(available.getY(), utilities.keyboard.getBottom() + dockClearance));
-    available.setBottom(jmin(available.getBottom(), utilities.footer.getY() - dockClearance));
+    available.setBottom(jmin(available.getBottom(), utilities.legend.getY() - dockClearance));
     viewport.setBounds(canvasContentBounds());
     viewport.fit(graphBounds, available);
 }
@@ -2974,8 +2970,8 @@ void NodeCanvas::finishPreviewControllerRefresh() {
     requestCanvasRepaint();
 }
 
-Rectangle<int> NodeCanvas::performanceKeyboardDockBounds() const {
-    return CanvasUtilityDock::layout(canvasUtilityBounds()).keyboard.toNearestInt();
+CanvasUtilityDockLayout NodeCanvas::utilityDockLayout() const {
+    return CanvasUtilityDock::layout(canvasUtilityBounds());
 }
 
 Rectangle<float> NodeCanvas::expandedEditorBoundsForOverlay() const {

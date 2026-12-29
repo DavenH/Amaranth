@@ -31,7 +31,7 @@
     },
     {
       "command": "pointer",
-      "targetId": "comparison.assets",
+      "targetId": "workspace.sidebar.assets",
       "event": "click"
     },
     {

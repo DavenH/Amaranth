@@ -82,9 +82,9 @@ responsibility, domain policy, or hot-loop math was introduced.
 
 ## Retractable workspace and modal presets
 
-The plugin opens with the workspace filling the editor and a collapsed left
-rail. Standalone keeps its dock preference and starts on Nodes. WorkspaceDock
-owns the width, the dock controller updates minimization, and WorkspaceSidebar
+Standalone and plugin editors start with a collapsed left rail on every launch.
+The plugin workspace fills its editor. Panel visibility is local to the editor.
+WorkspaceDock owns the width, the dock controller updates minimization, and WorkspaceSidebar
 shows the same library icons vertically when closed. Opening a panel restores
 its usable width and updates the keyboard, tray and graph fit without touching
 a manually moved viewport. The preset icon and P invoke PresetBrowserPage

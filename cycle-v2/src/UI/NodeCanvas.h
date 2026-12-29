@@ -19,6 +19,7 @@
 #include "Runtime/GraphPresentationModel.h"
 #include "Runtime/PresentationRefreshPolicy.h"
 #include "UI/CanvasPerformanceMetrics.h"
+#include "UI/CanvasUtilityDock.h"
 #include "UI/WaveformColourStyles.h"
 #include "UI/ExplanationEditor.h"
 #include "UI/NodeCanvasAutomationController.h"
@@ -211,7 +212,7 @@ public:
     void beginPreviewControllerGesture(int controller);
     bool updatePreviewControllerGesture(int controller, int value);
     void endPreviewControllerGesture(int controller, int finalValue);
-    Rectangle<int> performanceKeyboardDockBounds() const;
+    CanvasUtilityDockLayout utilityDockLayout() const;
     Rectangle<float> expandedEditorBoundsForOverlay() const;
     void setOverlayOcclusionChangedCallback(std::function<void()> callback);
     void setPreviewPlaybackToggleCallback(std::function<void()> callback) {

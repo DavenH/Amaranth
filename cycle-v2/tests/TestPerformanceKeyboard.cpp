@@ -883,7 +883,7 @@ TEST_CASE("Preview transport duration uses the longest Voice Context",
     REQUIRE(RealtimeGraphRenderer::maximumVoiceDurationSeconds({}) == 1.f);
 }
 
-TEST_CASE("Canvas utilities share a single-line footer with a right-aligned legend",
+TEST_CASE("Canvas legend sits above the shared console and reference tray footer",
         "[cycle-v2][canvas][utility-dock][layout]") {
     for (const float width : { 500.f, 1200.f }) {
         const Rectangle<float> content(0.f, 0.f, width, 700.f);
@@ -895,12 +895,16 @@ TEST_CASE("Canvas utilities share a single-line footer with a right-aligned lege
         REQUIRE(layout.footer.getHeight() == 30.f);
         REQUIRE(layout.status.getX() == content.getX() + CanvasUtilityDock::margin);
         REQUIRE(layout.legend.getRight() == content.getRight() - CanvasUtilityDock::margin);
-        REQUIRE(layout.status.getRight() + CanvasUtilityDock::gap == layout.legend.getX());
-        REQUIRE(layout.status.getCentreY() == layout.legend.getCentreY());
+        REQUIRE(layout.legend.getBottom() == layout.footer.getY());
+        REQUIRE(layout.legend.getHeight() == CanvasUtilityDock::preferredLegendHeight);
+        REQUIRE(layout.referenceTray.getRight() == layout.legend.getRight());
+        REQUIRE(layout.status.getRight() + CanvasUtilityDock::gap == layout.referenceTray.getX());
+        REQUIRE(layout.status.getCentreY() == layout.referenceTray.getCentreY());
         REQUIRE(layout.status.getHeight() == 28.f);
         REQUIRE_FALSE(layout.status.intersects(layout.keyboard));
         REQUIRE(layout.footer.contains(layout.status));
-        REQUIRE(layout.footer.contains(layout.legend));
+        REQUIRE(layout.footer.contains(layout.referenceTray));
+        REQUIRE_FALSE(layout.footer.intersects(layout.legend));
     }
 }
 

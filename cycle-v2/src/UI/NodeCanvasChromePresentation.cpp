@@ -39,7 +39,10 @@ void NodeCanvasPresentation::paintLegend(
     }
     constexpr float entryGap = 16.f;
     totalWidth += entryGap * (entryCount - 1);
-    float x = legend.getRight() - totalWidth;
+    const auto strip = legend.withLeft(legend.getRight() - totalWidth - 12.f).reduced(0.f, 3.f);
+    graphics.setColour(CanvasChromePalette::canvasBackground.withAlpha(0.88f));
+    graphics.fillRoundedRectangle(strip, 4.f);
+    float x = strip.getX() + 6.f;
     const float y = legend.getCentreY();
     for (const auto& entry : entries) {
         graphics.setColour(colourForDomain(entry.domain).withAlpha(0.90f));

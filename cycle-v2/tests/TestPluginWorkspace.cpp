@@ -90,6 +90,45 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
     REQUIRE(bar->getCurrentRangeStart() == 0.);
 }
 
+TEST_CASE("The reference toggle stays in the console when the comparison tray opens",
+        "[cycle-v2][plugin-workspace][utility-dock]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace != nullptr);
+    auto& canvas = workspace->getCanvas();
+    auto* tray = findChild<ReferenceTrayBar>(canvas);
+    REQUIRE(tray != nullptr);
+    auto button = [tray](const String& id) {
+        return dynamic_cast<Button*>(tray->findChildWithID("comparison." + id));
+    };
+    auto* toggle = button("toggle");
+    REQUIRE(toggle != nullptr);
+    for (const auto size : { Point<int>(1240, 800), Point<int>(900, 600) }) {
+        editor->setSize(size.x, size.y);
+        const auto closed = tray->getBounds();
+        const int x = canvas.getLocalArea(toggle, toggle->getLocalBounds()).getCentreX();
+        REQUIRE(canvas.utilityDockLayout().footer.contains(closed.toFloat()));
+        REQUIRE(closed.getRight() == canvas.getWidth() - CanvasUtilityDock::margin);
+        toggle->onClick();
+        REQUIRE(canvas.getHeight() < size.y);
+        REQUIRE(tray->getBounds() == canvas.utilityDockLayout().referenceTray.toNearestInt());
+        REQUIRE(canvas.getLocalArea(toggle, toggle->getLocalBounds()).getCentreX() == x);
+        for (const auto* id : { "assets", "import", "toggle" }) {
+            auto* action = button(id);
+            REQUIRE(action != nullptr);
+            REQUIRE(action->isVisible());
+            REQUIRE(canvas.getComponentAt(canvas.getLocalPoint(action,
+                    action->getLocalBounds().getCentre())) == action);
+        }
+        toggle->onClick();
+        REQUIRE(tray->getBounds() == closed);
+        REQUIRE_FALSE(button("assets")->isVisible());
+        REQUIRE_FALSE(button("import")->isVisible());
+    }
+}
+
 TEST_CASE("Cycle 2 workspace edits, audition and session recall use the hosted processor",
         "[cycle-v2][host-automation][plugin-workspace]") {
     ScopedJuceInitialiser_GUI gui;

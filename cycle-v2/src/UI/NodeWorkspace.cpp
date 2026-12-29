@@ -794,20 +794,14 @@ void NodeWorkspace::resized() {
         comparisonDock.setBounds(bounds.removeFromBottom(
                 juce::jmin(comparisonDockHeight, juce::jmax(0, bounds.getHeight() - 380))));
     }
-    if (comparisonDockVisible) {
-        referenceTrayBar.setBounds(bounds.removeFromBottom(30));
-    }
     canvas.setBounds(bounds);
     layoutCanvasOverlays();
 }
 
 void NodeWorkspace::layoutCanvasOverlays() {
-    if (!comparisonDockVisible) {
-        const auto bounds = canvas.getLocalBounds();
-        const int left = canvas.performanceKeyboardDockBounds().getX() + 8;
-        referenceTrayBar.setBounds(left, bounds.getBottom() - (int) CanvasUtilityDock::footerHeight - 28,
-                jmin(190, jmax(0, bounds.getRight() - left)), 28);
-    }
+    auto tray = canvas.utilityDockLayout().referenceTray.toNearestInt();
+    referenceTrayBar.setBounds(comparisonDockVisible
+            ? tray : tray.removeFromRight(CanvasUtilityDock::referenceToggleWidth));
     referenceTrayBar.toFront(false);
     layoutPerformanceKeyboard();
 }
@@ -817,11 +811,6 @@ void NodeWorkspace::setComparisonShelfVisible(bool shouldShow) {
         return;
     }
     comparisonDockVisible = shouldShow;
-    if (shouldShow) {
-        addAndMakeVisible(referenceTrayBar);
-    } else {
-        canvas.addAndMakeVisible(referenceTrayBar);
-    }
     comparisonDock.setVisible(shouldShow);
     referenceTrayBar.setExpanded(shouldShow);
     resized();
@@ -940,7 +929,7 @@ void NodeWorkspace::layoutPerformanceKeyboard() {
         return;
     }
     keyboard.setMappedControllers(canvas.mappedMidiControllers());
-    const Rectangle<int> screenBounds = canvas.performanceKeyboardDockBounds();
+    const Rectangle<int> screenBounds = canvas.utilityDockLayout().keyboard.toNearestInt();
     const Rectangle<float> expandedBounds = canvas.expandedEditorBoundsForOverlay();
     const bool occluded = !expandedBounds.isEmpty()
             && expandedBounds.intersects(screenBounds.toFloat());

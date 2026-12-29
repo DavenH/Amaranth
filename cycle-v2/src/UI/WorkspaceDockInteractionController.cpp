@@ -146,7 +146,6 @@ bool WorkspaceDockInteractionController::handleGuideTileDown(
 
 void WorkspaceDockInteractionController::setMinimized(bool minimized) {
     guideState.minimized = minimized;
-    settings.getGlobalSetting(AppSettings::GuideShelfMinimized) = minimized;
     keyboardFocus = {
             minimized
                     ? WorkspaceDockFocusTarget::GuideDrawer
