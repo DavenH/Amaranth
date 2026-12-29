@@ -1,5 +1,6 @@
 #include "Commands/Session.h"
 #include "Project/History.h"
+#include "Project/JournalFile.h"
 
 namespace Daw {
 
@@ -10,15 +11,36 @@ Session::Session(Catalog& registry, File preferences, File library) :
     ,   historyLibrary(std::move(library))
     ,   outputPreferences(std::move(preferences))
     ,   live(std::make_shared<Engine>(outputRate, outputBlock, false)) {
+    if (historyLibrary != File()) {
+        journalFile = std::make_shared<JournalFile>(historyLibrary, root, journal);
+    }
     live->load(root, catalog, [] {});
 }
 
 Session::~Session() {
     *alive = false;
+    saveJournal();
     if (device) {
         device->removeAudioCallback(&player);
         player.setSource(nullptr);
         device->closeAudioDevice();
+    }
+}
+
+void Session::saveJournal(ThreadPool* writer) {
+    if (journalFile) {
+        journalFile->save(journal, writer);
+    }
+}
+
+String Session::journalError() const {
+    return journalFile ? journalFile->error() : String();
+}
+
+void Session::beginJournal() {
+    journal.reset(root);
+    if (journalFile) {
+        journalFile = std::make_shared<JournalFile>(historyLibrary, root, journal);
     }
 }
 
@@ -302,6 +324,7 @@ var Session::files(const var& command) {
             if (saved.failed()) {
                 throw saved.getErrorMessage();
             }
+            saveJournal();
             savedVersion = version;
             recovery.protectedThrough(version);
             mayHavePluginEdits = false;
@@ -326,6 +349,7 @@ var Session::files(const var& command) {
 }
 
 void Session::installProject(Tree next, Prepared buffers, const File* opened) {
+    saveJournal();
     audition.stop();
     live->seek(0, false);
     root = next;
@@ -341,7 +365,7 @@ void Session::installProject(Tree next, Prepared buffers, const File* opened) {
     recovery.protectedThrough(version + 1);
     mayHavePluginEdits = false;
     history.clearUndoHistory();
-    journal.reset(root);
+    beginJournal();
     reload(std::move(buffers));
     publish();
 }

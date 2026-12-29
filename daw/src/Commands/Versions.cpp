@@ -117,10 +117,13 @@ var Session::versionCommand(const var& command) {
         next.setProperty("variation", switching ? name : active, nullptr);
         installProject(next, std::move(buffers), nullptr);
     } else if (op == "createVariation") {
+        saveJournal();
         root.setProperty("variation", name, nullptr);
         history.clearUndoHistory();
-        journal.reset(root);
+        beginJournal();
         publish();
+    } else {
+        saveJournal();
     }
     recovery.protectedThrough(version);
     return object({ { "revisionId", result["id"] }, { "variation", result["variation"] },

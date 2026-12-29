@@ -21,6 +21,24 @@ void EditJournal::reset(Tree project) {
     baseId = Uuid().toString();
 }
 
+void EditJournal::resume(Tree project) {
+    auto current = describe(project);
+    auto previous = entries.empty() ? copyNodes(base) : reconstruct(entries.size() - 1);
+    // Recalled revisions have explicit variation names, even on the original Main.
+    if (current.hasProperty("variation")) {
+        previous.getDynamicObject()->setProperty("variation", current["variation"]);
+    } else {
+        previous.getDynamicObject()->removeProperty("variation");
+    }
+    if (!JSONUtils::deepEqual(previous, current)) {
+        // Opening an older archive must not patch its edits onto the later score.
+        Entry point { Uuid().toString(), "resume", Time::getCurrentTime().toISO8601(true), {} };
+        point.frame = current.clone();
+        point.abandoned = tip();
+        append(std::move(point));
+    }
+}
+
 EditJournal::Transaction::Transaction(Tree root) : project(root) {
     project.addListener(this);
 }
@@ -172,7 +190,8 @@ size_t EditJournal::cost(const Entry& entry) {
 }
 
 void EditJournal::append(Entry entry) {
-    const bool newDay = !entries.empty() && entries.back().created.substring(0, 10) != entry.created.substring(0, 10);
+    const bool newDay = !entries.empty() && entry.operation != "resume"
+            && (entries.back().operation == "resume" || !entries.back().created.startsWith(entry.created.substring(0, 10)));
     if (entry.operation == "undo") {
         if (undoDepth++ == 0) {
             undoneTip = tip();
@@ -195,6 +214,7 @@ void EditJournal::append(Entry entry) {
     if (!newest.frame.isObject() && (++sinceFrame >= interval || deltaBytes >= 1024 * 1024)) {
         newest.frame = reconstruct(entries.size() - 1);
         newest.changes.clear();
+        newest.changes.shrink_to_fit();
         newest.bytes = cost(newest);
     }
     if (newest.frame.isObject()) {
@@ -215,7 +235,9 @@ void EditJournal::compactDays() {
             break;
         }
         const auto day = end.created.substring(0, 10);
-        dates.insert(day);
+        if (end.operation != "resume") {
+            dates.insert(day);
+        }
         if (dates.size() <= activeDays) {
             continue;
         }

@@ -43,7 +43,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Commands/Recovery.cpp`, `daw/src/Project/`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp` — Commands, archives, recovery scheduling, version history and MIDI differences.
-- `daw/src/Project/EditJournal.h`, `daw/src/Project/EditJournal.cpp` — Bounded session edit history, detached scores and chronological undo/redo review.
+- `daw/src/Project/EditJournal.h`, `daw/src/Project/EditJournal.cpp`, `daw/src/Project/JournalFile.cpp`, `daw/src/Project/HistoryFile.cpp` — Per-variation journals and verified, atomic local history publication.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
 - `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Clip schedules, global MIDI transposition, note chase, timing and VST3 tests.

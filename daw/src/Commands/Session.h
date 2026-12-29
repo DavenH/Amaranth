@@ -12,6 +12,7 @@
 namespace Daw {
 
 class ProjectHistory;
+class JournalFile;
 
 class Session final : public juce::AudioSource {
 public:
@@ -64,6 +65,9 @@ private:
     void reload(Prepared buffers);
     void matchOutput();
     void publish();
+    void saveJournal(juce::ThreadPool* writer = nullptr);
+    void beginJournal();
+    juce::String journalError() const;
     void prepareToPlay(int size, double rate) override;
     void releaseResources() override {}
     void getNextAudioBlock(const juce::AudioSourceChannelInfo&) override;
@@ -72,6 +76,7 @@ private:
     EditJournal journal { root };
     juce::UndoManager history;
     juce::File historyLibrary;
+    std::shared_ptr<JournalFile> journalFile;
     AutomaticRecovery recovery;
     std::unique_ptr<ProjectHistory> versions;
     int version = 0;

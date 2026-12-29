@@ -29,7 +29,11 @@ var Session::inspect(const var& command) {
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
     }
     if (op == "inspectEditHistory") {
-        return journal.inspect();
+        auto data = journal.inspect();
+        if (const auto error = journalError(); error.isNotEmpty()) {
+            data.getDynamicObject()->setProperty("error", error);
+        }
+        return data;
     }
     if (op == "inspectEditScore") {
         return editScore(journal, command["editId"]);
@@ -56,7 +60,7 @@ var Session::inspect(const var& command) {
     if (op == "inspectSession") {
         return object({ { "project", root["name"] }, { "modified", dirty() },
                 { "playing", live->playing.load() }, { "loading", busy() },
-                { "automaticRecovery", recovery.status() },
+                { "automaticRecovery", recovery.status() }, { "editHistoryError", journalError() },
                 { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }
     if (op == "inspectProject") {

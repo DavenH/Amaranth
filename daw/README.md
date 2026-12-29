@@ -667,10 +667,17 @@ A keyframe bounds replay to 31 edits. Heavy edits can trigger one sooner.
 Strata keeps full detail for 30 active editing dates per variation, then
 combines older days into their final scores. The estimated 32 MiB budget
 covers edits and keyframes in addition to the base. The newest edit survives
-even when oversized. Refresh the list if an endpoint expires. Loading,
-restoring or changing variations starts a new journal. Saving and automatic
-checkpoints leave it in place. It excludes decoded audio, plug-in state
-and changes made inside a processor.
+even when oversized. Refresh the list if an endpoint expires.
+
+Strata saves each variation's journal in the local history library on
+save, automatic recovery, project or variation changes and normal exit.
+Renaming the file keeps its history on this machine. Ordinary `.amr`
+archives exclude the journal. Opening an older score adds a `resume`
+entry and keeps the later edits available for review. Undo starts fresh
+on open. The journal excludes decoded audio, plug-in state and changes
+made inside a processor. Check `inspectEditHistory.error` for a damaged
+journal or a conflict with another session. Either leaves the existing
+journal untouched and allows project saves to continue.
 
 ### Recovery and saved versions
 

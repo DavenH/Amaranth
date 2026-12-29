@@ -1,34 +1,24 @@
 #include "Project/History.h"
+#include "Project/HistoryFile.h"
 
 namespace Daw {
 
 using namespace juce;
 
-static String digestOf(const String& text) {
-    return SHA256(text.toRawUTF8(), text.getNumBytesAsUTF8()).toHexString();
-}
-
 ProjectHistory::ProjectHistory(const File& library, const String& projectId) :
         lineage(projectId)
-    ,   index(library.getChildFile(digestOf(projectId)).getChildFile("history"))
+    ,   index(HistoryFile::directory(library, projectId).getChildFile("history"))
     ,   store(index.getParentDirectory())
     ,   recovery(index.getParentDirectory(), true) {}
 
 static constexpr int maximumIndexBytes = 64000000;
 
 static Result readIndex(const File& index, var& saved, String& generation) {
-    if (!index.existsAsFile() || index.getSize() > maximumIndexBytes) {
-        return Result::fail("Cannot read project history");
+    if (auto status = HistoryFile::read(index, saved, generation, maximumIndexBytes); status.failed()) {
+        return status;
     }
-    const auto text = index.loadFileAsString();
-    generation = digestOf(text);
-    const auto json = text.substring(65);
-    if (text.substring(64, 65) != "\n" || digestOf(json) != text.substring(0, 64)) {
-        return Result::fail("Damaged project history");
-    }
-    saved = JSON::parse(json);
     if ((int) saved["format"] != 1 || !saved["revisions"].isArray()
-            || digestOf(saved["projectId"].toString()) != index.getParentDirectory().getFileName()) {
+            || HistoryFile::digest(saved["projectId"].toString()) != index.getParentDirectory().getFileName()) {
         return Result::fail("Invalid project history");
     }
     return Result::ok();
@@ -87,29 +77,9 @@ Result ProjectHistory::publish(const var& active, const String& projectName) {
     auto document = object({ { "format", 1 }, { "projectId", lineage },
             { "projectName", projectName }, { "active", active },
             { "updated", Time::getCurrentTime().toISO8601(true) }, { "revisions", records } });
-    const auto json = JSON::toString(document, true);
-    const auto text = digestOf(json) + "\n" + json;
-    if (text.getNumBytesAsUTF8() > maximumIndexBytes) {
-        return Result::fail("History index exceeds size limit");
+    if (auto status = HistoryFile::publish(index, document, generation, maximumIndexBytes); status.failed()) {
+        return status;
     }
-    // File locks may be process-scoped. Serialize the local recovery and command writers too.
-    static CriticalSection publishing;
-    const ScopedLock local(publishing);
-    InterProcessLock lock("Strata-" + digestOf(lineage));
-    if (!lock.enter(0)) {
-        return Result::fail("Project history is busy");
-    }
-    const ScopeGuard release { [&] { lock.exit(); } };
-    if (index.exists() != generation.isNotEmpty()
-            || (index.exists() && (index.getSize() > maximumIndexBytes || digestOf(index.loadFileAsString()) != generation))) {
-        return Result::fail("Project history changed in another session");
-    }
-    TemporaryFile temp(index);
-    if (!temp.getFile().appendData(text.toRawUTF8(), text.getNumBytesAsUTF8())
-            || temp.getFile().loadFileAsString() != text || !temp.overwriteTargetFileWithTemporary()) {
-        return Result::fail("Cannot publish project history");
-    }
-    generation = digestOf(text);
     activeId = active["id"].toString();
     return Result::ok();
 }
@@ -223,7 +193,7 @@ Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, cons
     }
     // Serialize automatic writers through collection, publication and cleanup.
     // Manual history can still advance and invalidate this generation.
-    InterProcessLock lock("Strata-auto-" + digestOf(lineage));
+    InterProcessLock lock("Strata-auto-" + HistoryFile::digest(lineage));
     if (!lock.enter(0)) {
         return Result::fail("Automatic recovery is busy");
     }

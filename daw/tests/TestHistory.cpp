@@ -3,6 +3,7 @@
 
 #include "Commands/Session.h"
 #include "Project/History.h"
+#include "Project/JournalFile.h"
 #include "Project/NoteComparison.h"
 #include "UI/Workspace.h"
 #include "UI/NoteReview.h"
@@ -19,10 +20,6 @@ struct HistoryFixture {
     TemporaryFile file { ".amr" };
     Catalog catalog { cache.getFile() };
     Session session { catalog, {}, library.getFile() };
-
-    ~HistoryFixture() {
-        library.getFile().deleteRecursively();
-    }
 
     var run(const var& command) {
         const auto response = session.dispatch(command);
@@ -151,12 +148,16 @@ TEST_CASE_METHOD(HistoryFixture, "Rejected transactions and non-edits leave the 
     REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "inspectEditScore" }, { "editId", old } }))["ok"]);
     tempo(117);
     run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
-    REQUIRE(edits()["entries"].size() == 0);
-    REQUIRE((double) score(edits()["baseId"])["tempo"] == 90.);
+    REQUIRE(edits()["entries"].size() == 1);
+    REQUIRE(edits()["entries"][0]["id"] == old);
+    REQUIRE((double) score(old)["tempo"] == 90.);
     tempo(100);
     run(object({ { "type", "openProject" }, { "path", file.getFile().getFullPathName() } }));
-    REQUIRE(edits()["entries"].size() == 0);
-    REQUIRE(JSON::toString(score(edits()["baseId"])) == JSON::toString(describe(session.project())));
+    const auto reopened = edits()["entries"];
+    REQUIRE(reopened[0]["id"] == old);
+    const auto resumed = reopened[reopened.size() - 1];
+    REQUIRE(resumed["operation"].toString() == "resume");
+    REQUIRE(JSONUtils::deepEqual(score(resumed["id"]), describe(session.project())));
 }
 
 TEST_CASE_METHOD(HistoryFixture, "Keyframes bound replay across neighbouring, reverse and distant reads",
@@ -237,6 +238,93 @@ TEST_CASE("Journal rollover replays ordering and excludes live media and process
     const auto latest = journal.score(log["entries"][0]["id"])["children"][1];
     REQUIRE(latest["name"] == track["name"]);
     REQUIRE(JSON::toString(latest["children"]) == JSON::toString(describe(track)["children"]));
+}
+
+TEST_CASE_METHOD(HistoryFixture, "An ordinary archive carries no private edits but the journal follows its ID",
+        "[daw][history][journal]") {
+    const auto path = file.getFile().getFullPathName();
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "a" },
+            { "lengthBeats", 4 }, { "startBeat", 0 }, { "notes", Array<var> {
+                object({ { "beat", 1 }, { "duration", .5 }, { "pitch", 62 } }) } } }));
+    run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } }));
+    for (int i = 0; i < 31; ++i) {
+        run(object({ { "type", "editNotes" }, { "clipId", "a" }, { "edits", Array<var> {
+            object({ { "index", 0 }, { "pitch", 63 + i } }) } } }));
+    }
+    const auto saved = edits();
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    REQUIRE(ZipFile(file.getFile()).getNumEntries() == 1);
+    TemporaryFile renamed(".amr");
+    REQUIRE(file.getFile().moveFileTo(renamed.getFile()));
+    const auto open = object({ { "type", "openProject" }, { "path", renamed.getFile().getFullPathName() } });
+    Session elsewhere(catalog, {}, cache.getFile().getSiblingFile(Uuid().toString()));
+    REQUIRE((bool) elsewhere.dispatch(open)["ok"]);
+    REQUIRE(elsewhere.dispatch(object({ { "type", "inspectEditHistory" } }))["data"]["entries"].size() == 0);
+    Session reopened(catalog, {}, library.getFile());
+    REQUIRE((bool) reopened.dispatch(open)["ok"]);
+    const auto log = reopened.dispatch(object({ { "type", "inspectEditHistory" } }))["data"];
+    REQUIRE(JSONUtils::deepEqual(saved, log));
+    REQUIRE((bool) log["entries"][31]["keyframe"]);
+    const auto diff = reopened.dispatch(object({ { "type", "inspectEditNotes" },
+            { "fromId", log["entries"][2]["id"] }, { "toId", log["entries"][33]["id"] } }));
+    REQUIRE((bool) diff["ok"]);
+    REQUIRE((int) diff["data"][0]["modified"] == 1);
+    REQUIRE(diff["data"][0]["placements"].size() == 2);
+    REQUIRE_FALSE(reopened.dirty());
+    REQUIRE_FALSE((bool) reopened.dispatch(object({ { "type", "undo" } }))["ok"]);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Closing retains late edits but reopening starts from the saved score",
+        "[daw][history][journal]") {
+    const auto path = file.getFile().getFullPathName();
+    const auto open = object({ { "type", "openProject" }, { "path", path } });
+    tempo(88.);
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    var later;
+    {
+        Session other(catalog, {}, library.getFile());
+        REQUIRE((bool) other.dispatch(open)["ok"]);
+        REQUIRE((bool) other.dispatch(object({ { "type", "setTempo" }, { "tempo", 120. } }))["ok"]);
+        later = other.dispatch(object({ { "type", "inspectEditHistory" } }))["data"]["entries"][1]["id"];
+    }
+    run(open);
+    const auto log = edits()["entries"];
+    REQUIRE(log.size() == 3);
+    REQUIRE(log[2]["abandonedId"] == later);
+    REQUIRE((double) score(later)["tempo"] == 120.);
+    REQUIRE((double) score(log[2]["id"])["tempo"] == 88.);
+    REQUIRE((double) session.project()["tempo"] == 88.);
+    tempo(111.);
+    REQUIRE((double) score(edits()["entries"][3]["id"])["tempo"] == 111.);
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) session.project()["tempo"] == 88.);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Stale and damaged journals cannot replace local history or block the project",
+        "[daw][history][journal]") {
+    const auto path = file.getFile().getFullPathName();
+    const auto save = object({ { "type", "saveProject" }, { "path", path } });
+    const auto open = object({ { "type", "openProject" }, { "path", path } });
+    tempo(90.);
+    run(save);
+    const auto local = JournalFile::path(library.getFile(), session.project()["projectId"], "Main");
+    Session other(catalog, {}, library.getFile());
+    REQUIRE((bool) other.dispatch(open)["ok"]);
+    tempo(91.);
+    run(save);
+    const auto good = local.loadFileAsString();
+    REQUIRE((bool) other.dispatch(object({ { "type", "setTempo" }, { "tempo", 92. } }))["ok"]);
+    REQUIRE((bool) other.dispatch(save)["ok"]);
+    REQUIRE(other.dispatch(object({ { "type", "inspectEditHistory" } }))["data"]["error"].toString().isNotEmpty());
+    REQUIRE(local.loadFileAsString() == good);
+    REQUIRE(local.replaceWithText("damaged"));
+    run(open);
+    REQUIRE((double) session.project()["tempo"] == 92.);
+    REQUIRE(edits()["error"].toString().isNotEmpty());
+    tempo(120.);
+    run(save);
+    REQUIRE(local.loadFileAsString() == "damaged");
 }
 
 TEST_CASE_METHOD(HistoryFixture, "Versions survive reopening and a restore protects the edits it displaces", "[daw][history]") {
@@ -386,7 +474,9 @@ TEST_CASE_METHOD(HistoryFixture, "Recovery distinguishes retained state from una
     tempo(105);
     session.pollRecovery(0, false);
     session.pollRecovery(15000, false);
-    REQUIRE(finishRecovery(16000).isEmpty());
+    const auto error = finishRecovery(16000);
+    INFO(error.toStdString());
+    REQUIRE(error.isEmpty());
     const auto point = inspect()["revisions"][0];
     REQUIRE(point["retainedSlots"][0].toString() == "delay");
     REQUIRE(point["missingSlots"][0].toString() == "reverb");
@@ -403,7 +493,7 @@ TEST_CASE_METHOD(HistoryFixture, "A save or pinned version satisfies pending des
     run(object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
     session.pollRecovery(19500, false);
     REQUIRE_FALSE(writing());
-    REQUIRE_FALSE(library.getFile().exists());
+    REQUIRE(inspect()["revisions"].size() == 0);
     tempo(102);
     session.pollRecovery(20000, false);
     run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));

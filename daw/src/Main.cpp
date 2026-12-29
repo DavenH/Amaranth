@@ -94,7 +94,7 @@ public:
         }
         const auto preferences = args.contains("--headless") || temporaryCatalog ? File()
                 : cache.getSiblingFile("audio.xml");
-        session = std::make_unique<Session>(*catalog, preferences);
+        session = std::make_unique<Session>(*catalog, preferences, settingsDirectory().getChildFile("History"));
         // A hosted plugin may later change the process working directory.
         session->renderDirectory = File::getCurrentWorkingDirectory();
         if (!args.contains("--headless")) {

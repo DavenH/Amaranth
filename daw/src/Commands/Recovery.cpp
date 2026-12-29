@@ -104,6 +104,7 @@ void AutomaticRecovery::enqueue(Session& session, const StringArray& unavailable
     if (!workers) {
         workers = std::make_unique<ThreadPool>(1);
     }
+    session.saveJournal(workers.get());
     pending = std::make_shared<Job>(observedVersion);
     // Only the writer accesses this history instance. Manual commands have their own generation.
     workers->addJob([job = pending, history = writer, capture, unavailable] {
