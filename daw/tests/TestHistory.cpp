@@ -547,6 +547,7 @@ TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes 
         const auto shared = lane(64).overlaidWith(palette.mutedText.withAlpha(.77f));
         REQUIRE(matches(image.getPixelAt(546, y(64)), shared));
         REQUIRE(matches(image.getPixelAt(546, y(64) - 8), shared));
+        REQUIRE(image.getPixelAt(546, y(64) - 10).getPerceivedBrightness() < shared.getPerceivedBrightness());
         // The upper corner rounds away from the fill and the pitch name sits at the left.
         REQUIRE_FALSE(matches(image.getPixelAt(505, y(64) - 9), shared));
         bool labelled = false;
@@ -559,6 +560,7 @@ TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes 
             const auto incoming = lane(69).overlaidWith(palette.master.withAlpha(.9f));
             REQUIRE(matches(image.getPixelAt(715, y(69) - 8), incoming));
             REQUIRE(matches(image.getPixelAt(715, y(69) + 8), incoming));
+            REQUIRE(image.getPixelAt(715, y(69) - 10).getPerceivedBrightness() < incoming.getPerceivedBrightness());
             REQUIRE(matches(image.getPixelAt(840, y(69) + 6), incoming));
             if (view == '2') {
                 const auto current = lane(69).overlaidWith(palette.periwinkle.withAlpha(.12f));

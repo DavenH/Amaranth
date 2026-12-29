@@ -247,7 +247,11 @@ static void paintNote(Graphics& g, const Theme& palette, const NoteComparison::M
     } else {
         note.fill(g, colour.withAlpha(shared ? .77f : .9f));
         if (box.getHeight() >= 4.f) {
-            note.paintEdge(g, palette);
+            if (palette.mesa) {
+                note.outline(g, palette.text.withAlpha(.8f), 1.f);
+            } else {
+                note.paintEdge(g, palette);
+            }
         }
     }
     const auto ink = current ? colour : palette.inkOn(colour);
