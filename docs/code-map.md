@@ -20,6 +20,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Root And Build
 
 - `CMakeLists.txt`, `CMakePresets.json` — Root build graph, platform flags and canonical build and test presets.
+- `cmake/AmaranthVersion.cmake`, `scripts/plugin_build.py` — Shared VST3 release and build versions, provenance and signing.
 - `.clang-tidy` — Repository lint policy for handwritten C++; exclude generated JUCE sources.
 - `README.md` — Product overview, dependency setup, builds, tests, and packaging entry point.
 - `AGENTS.md` — Compact always-loaded agent router; keep detailed or conditional guidance elsewhere.
@@ -51,7 +52,6 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Stereo Effects
 
 - `effects/`, `effects/Processor.cpp`, `effects/Editor.cpp`, `scripts/check_effects.py`, `effects/tests/EffectBenchmark.cpp` — Six stereo VST3 inserts, shared presets, A/B state, hosted Strata checks and DSP and paint benchmarks.
-- `effects/CMakeLists.txt`, `effects/README.md` — Build, test and install the six release VST3 bundles for a macOS account.
 - `effects/Chorus.cpp`, `effects/ChorusEngine.h` — Selectable 2–8 voices per side, cross-channel feedback and mono return.
 - `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — Shared gain overlay, bend editing and dB envelope processing for Reverb and Distortion.
 - `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp` — Buffer-to-curve fitting and the separate Cycle interactor adapter.

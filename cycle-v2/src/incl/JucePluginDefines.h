@@ -18,9 +18,9 @@
 #define JucePlugin_EditorRequiresKeyboardFocus  1
 #define JucePlugin_VSTCategory            kPlugCategSynth
 #define JucePlugin_AUMainType             kAudioUnitType_MusicDevice
-#define JucePlugin_Version                0x00100
-#define JucePlugin_VersionString          "0.1.0"
-#define JucePlugin_VersionCode            0x00100
+#define JucePlugin_Version                AMARANTH_VERSION_CODE
+#define JucePlugin_VersionString          AMARANTH_VERSION_STRING
+#define JucePlugin_VersionCode            AMARANTH_VERSION_CODE
 #define JucePlugin_VSTUniqueID            JucePlugin_PluginCode
 
 #define JucePlugin_AAXIdentifier          com.amaranth.cycle2
