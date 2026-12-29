@@ -133,7 +133,7 @@ static double appendLength(Tree track, int controller, double length) {
 }
 
 Workspace::Area Workspace::nextClipBounds(int index) const {
-    if ((bool) rows[index].track["audio"] && rows[index].controller < 0) {
+    if (((bool) rows[index].track["audio"] || (bool) rows[index].track["room"]) && rows[index].controller < 0) {
         return {};
     }
     const auto start = rows[index].end;
@@ -168,7 +168,7 @@ void Workspace::paintTimeline(Graphics& g) {
     }
     if (maxOffset > 0) {
         g.setColour(palette.mutedText);
-        const auto offset = top.withLeft(samples.getRight() + 8).withRight(zoomOut.getX() - 2);
+        const auto offset = top.withLeft(routing.getRight() + 2).withRight(zoomOut.getX() - 2);
         g.drawText(String(insertOffset + 1) + "+", offset, Justification::centredLeft);
     }
     g.reduceClipRegion(timeline.withTrimmedLeft(laneStart()));
@@ -262,6 +262,9 @@ void Workspace::mouseMove(const MouseEvent& event) {
 void Workspace::updateHover(Area target, const String& hint) {
     if (target == controlHover && hint == getTooltip()) {
         return;
+    }
+    if (controlHover.getWidth() == 24 || target.getWidth() == 24) {
+        repaint(mixer.expanded(20, 0));
     }
     repaint(controlHover);
     repaint(target);
@@ -579,7 +582,14 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
         } else if (controls.mute.contains(e.getPosition()) || controls.solo.contains(e.getPosition())) {
             const String key = controls.mute.contains(e.getPosition()) ? "mute" : "solo";
             setMix(track, key, !(bool) track[key]);
+        } else if (controls.title.contains(e.getPosition()) && !controls.instrument(track).contains(e.getPosition())) {
+            gesture = Gesture::Connect;
+            dragging = track;
+            connectionPoint = e.getPosition();
         } else if (controls.instrument(track).contains(e.getPosition())) {
+            if ((bool) track["room"]) {
+                return;
+            }
             if ((bool) track["audio"]) {
                 choose("createAudioClip");
                 return;
@@ -666,6 +676,11 @@ void Workspace::mouseDrag(const MouseEvent& e) {
     if (gesture == Gesture::None || gesture == Gesture::Bypass) {
         return;
     }
+    if (gesture == Gesture::Connect) {
+        connectionPoint = e.getPosition();
+        repaint(mixer.expanded(20, 0));
+        return;
+    }
     if (gesture == Gesture::Effect) {
         if (effectDelta || e.getDistanceFromDragStart() >= 4) {
             effectTarget = destination(e.getPosition());
@@ -694,6 +709,15 @@ void Workspace::mouseUp(const MouseEvent& e) {
         gesture = Gesture::None;
         repaintRollPreview();
         mouseMove(e);
+        return;
+    }
+    if (gesture == Gesture::Connect) {
+        if (e.getDistanceFromDragStart() >= 4) {
+            finishConnection(e.getPosition());
+        }
+        gesture = Gesture::None;
+        dragging = {};
+        repaint(mixer.expanded(20, 0));
         return;
     }
     if (gesture == Gesture::Effect || gesture == Gesture::Bypass) {
@@ -769,7 +793,7 @@ void Workspace::mouseDoubleClick(const MouseEvent& e) {
 }
 
 void Workspace::insertClip(Tree track, int controller, double start, double length, var command) {
-    if ((bool) track["audio"] && controller < trackVolume) {
+    if (((bool) track["audio"] || (bool) track["room"]) && controller < trackVolume) {
         return;
     }
     length = appendLength(track, controller, length);

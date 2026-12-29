@@ -1,5 +1,6 @@
 #include "UI/Workspace.h"
 #include "UI/TrackHeader.h"
+#include "Project/Connection.h"
 
 namespace Daw {
 
@@ -36,6 +37,11 @@ struct Strip : TrackHeader {
         for (int i = count; i < effectSlotCount; ++i) {
             cells[i] = space.removeFromLeft(space.getWidth() / (effectSlotCount - i));
         }
+    }
+
+    static Box link(Box bounds, Tree slot) {
+        return Connection::native(slot) && bounds.getWidth() >= 52
+                ? bounds.removeFromRight(24) : Box();
     }
 
     static Box body(Box bounds) { return bounds.withTrimmedLeft(18); }
@@ -91,8 +97,9 @@ void paintPower(Graphics& g, Rectangle<int> bounds, Colour ink) {
 }
 
 void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palette, Colour tint,
-        Rectangle<int> hovered, bool missing) {
-    const auto body = Strip::body(bounds);
+        Rectangle<int> hovered, bool missing, Colour peer, bool expanded) {
+    const auto link = Strip::link(bounds, slot);
+    const auto body = Strip::body(bounds).withTrimmedRight(link.getWidth());
     const auto toggle = Strip::toggle(bounds);
     const bool bypassed = slot["bypass"];
     const auto ink = missing ? palette.destructive : bypassed ? palette.mutedText : tint;
@@ -100,7 +107,17 @@ void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palet
     g.fillRoundedRectangle(bounds.withTrimmedRight(3).toFloat(), 3.f);
     paintPower(g, toggle, hovered == toggle ? palette.text : ink);
     g.setColour(bypassed || missing ? ink : palette.text);
-    g.drawText(slot["name"].toString(), body.withTrimmedRight(6), Justification::centredLeft);
+    String text = slot["name"];
+    if (!link.isEmpty() && expanded && !Connection::send(slot)) {
+        text += juce::String::fromUTF8(" · ") + Connection::label(slot);
+    }
+    g.drawText(text, body.withTrimmedRight(link.isEmpty() ? 6 : 1), Justification::centredLeft);
+    if (!link.isEmpty()) {
+        static const auto chain = Drawable::parseSVGPath("M6 10H14 M7 6H5A4 4 0 0 0 5 14H7 M13 6H15A4 4 0 0 1 15 14H13");
+        g.setColour(hovered == link ? palette.text : missing || bypassed ? ink : peer);
+        g.strokePath(chain, PathStrokeType(1.8f, PathStrokeType::curved, PathStrokeType::rounded),
+                AffineTransform::scale(.8f).translated(link.getCentreX() - 10.f, link.getCentreY() - 8.f));
+    }
 }
 
 }
@@ -119,8 +136,13 @@ void Workspace::layoutMixer() {
         strip.slots.resize(jmax((size_t) effectSlotCount, strip.slots.size()));
         strip.labelWidths.reserve(strip.slots.size());
         for (auto slot : strip.slots) {
+            String name = slot["name"];
+            if (Connection::native(slot) && mode == Mode::Mixer && !Connection::send(slot)) {
+                name += juce::String::fromUTF8(" · ") + Connection::label(slot);
+            }
+            const int extra = Connection::native(slot) ? 22 : 0;
             strip.labelWidths.push_back(slot.isValid()
-                    ? jmax(1, GlyphArrangement::getStringWidthInt(font, slot["name"].toString())) : 0);
+                    ? jmax(1, GlyphArrangement::getStringWidthInt(font, name) + extra) : 0);
         }
     };
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
@@ -219,7 +241,10 @@ void Workspace::paintStrip(Graphics& g, const MixRow& row) {
         reorderEffects(cells, source, target);
     }
     auto draw = [&](Area cell, Tree slot, Area hover) {
-        paintCell(g, cell, slot, palette, tint, hover, !session.busy() && !session.audio().plugin(slot["id"]));
+        const bool native = Connection::native(slot);
+        const auto peer = native ? Connection::peer(slot) : Tree();
+        const bool missing = native ? !Connection::available(peer, slot) : !session.busy() && !session.audio().plugin(slot["id"]);
+        paintCell(g, cell, slot, palette, tint, hover, missing, native ? colour(peer) : tint, mode == Mode::Mixer);
     };
     for (int k = 0; k < effectSlotCount; ++k) {
         const auto cell = strip.cell(k);
@@ -292,8 +317,13 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, bool reverse, String
                 hint = ((bool) slot["bypass"] ? "Enable " : "Bypass ") + slot["name"].toString();
                 return strip.toggle(cell);
             }
+            const auto link = Strip::link(cell, slot);
+            if (link.contains(point)) {
+                hint = (Connection::send(slot) ? "Send to " : "Listening to ") + Connection::label(slot);
+                return link;
+            }
             hint = "Open " + slot["name"].toString();
-            return strip.body(cell);
+            return strip.body(cell).withTrimmedRight(link.getWidth());
         }
     }
     const auto next = TrackHeader::nextSignal(signalMode(row->track["id"]), reverse);
@@ -338,7 +368,7 @@ void Workspace::finishEffect(const MouseEvent& e) {
         send(object({ { "type", "bypassEffect" }, { "trackId", track["id"] },
                 { "slotId", dragging["id"] }, { "bypass", !(bool) dragging["bypass"] } }));
     } else if (gesture == Gesture::Effect && e.getDistanceFromDragStart() < 4 && strip.body(cell).contains(point)) {
-        send(object({ { "type", "openPluginEditor" }, { "slotId", dragging["id"] } }));
+        openEffect(dragging);
     }
 }
 
@@ -346,10 +376,12 @@ PopupMenu Workspace::effectMenu(Tree slot) {
     PopupMenu items;
     const auto id = slot.getParent()["id"];
     const auto effect = slot["id"];
-    items.addItem("Open editor", [this, effect] {
-        send(object({ { "type", "openPluginEditor" }, { "slotId", effect } }));
-    });
-    addRelinkMenu(items, slot);
+    items.addItem("Open editor", [this, slot] { openEffect(slot); });
+    if (Connection::native(slot)) {
+        items.addSubMenu("Connection", sourceMenu(slot.getParent(), slot["connection"], slot, -1));
+    } else {
+        addRelinkMenu(items, slot);
+    }
     items.addItem("Remove", [this, id, effect] {
         send(object({ { "type", "removeEffect" }, { "trackId", id }, { "slotId", effect } }));
     });
@@ -365,6 +397,12 @@ bool Workspace::mixerDown(const MouseEvent& event) {
     auto track = row->track;
     const Strip strip(row->bounds, row->labelWidths, row->offset(insertOffset));
     if (strip.gain.contains(p)) {
+        if (event.mods.isPopupMenu() && track.hasType("track")) {
+            PopupMenu items;
+            items.addSubMenu("Link gain", sourceMenu(track, "link", {}, -1));
+            menu(items, p);
+            return true;
+        }
         if (event.getNumberOfClicks() == 2) {
             setMix(track, "gain", 0.);
             return true;
@@ -404,6 +442,8 @@ bool Workspace::mixerDown(const MouseEvent& event) {
     if (event.mods.isPopupMenu()) {
         auto items = effectMenu(slot);
         menu(items, p);
+    } else if (Strip::link(cell, slot).contains(p)) {
+        pickSource(slot, p);
     } else {
         dragging = slot;
         gesture = toggle ? Gesture::Bypass : Gesture::Effect;
@@ -412,6 +452,58 @@ bool Workspace::mixerDown(const MouseEvent& event) {
         effectDelta.reset();
     }
     return true;
+}
+
+void Workspace::finishConnection(Point<int> p) {
+    auto* target = mixRowAt(p);
+    if (!target || target->track == dragging || !target->track.hasType("track")) {
+        return;
+    }
+    const int offset = target->offset(insertOffset);
+    const Strip strip(target->bounds, target->labelWidths, offset);
+    const int k = strip.indexAt(p);
+    auto slot = k < 0 ? Tree() : target->slots[k + offset];
+    if (Connection::native(slot) && !Connection::send(slot)) {
+        connectChannel(target->track, slot["connection"], dragging, -1, slot, -1);
+    } else {
+        connectChannel(target->track, "duck", dragging, -1, {}, -1);
+    }
+}
+
+void Workspace::paintConnection(Graphics& g) {
+    const bool moving = gesture == Gesture::Connect;
+    if ((!moving && controlHover.isEmpty()) || (moving && !mixer.contains(connectionPoint))) {
+        return;
+    }
+    Tree peer = moving ? dragging : Tree();
+    auto end = moving ? connectionPoint : controlHover.getCentre();
+    if (!moving) {
+        const auto* row = mixRowAt(end);
+        if (!row || controlHover.isEmpty()) {
+            return;
+        }
+        const int offset = row->offset(insertOffset);
+        const Strip strip(row->bounds, row->labelWidths, offset);
+        const int k = strip.indexAt(end);
+        if (k < 0 || Strip::link(strip.cell(k), row->slots[offset + k]) != controlHover) {
+            return;
+        }
+        peer = Connection::peer(row->slots[offset + k]);
+        end.x = controlHover.getRight();
+    }
+    for (const auto& row : strips) {
+        if (row.track != peer) {
+            continue;
+        }
+        const Point<float> start((float) row.bounds.getRight(), (float) row.bounds.getCentreY());
+        g.setColour(colour(peer));
+        g.drawRect(row.bounds.reduced(1), 2);
+        Path path;
+        path.startNewSubPath(start);
+        path.cubicTo(start.x + 22, start.y, start.x + 22, end.y, (float) end.x, (float) end.y);
+        g.strokePath(path, PathStrokeType(1.5f));
+        return;
+    }
 }
 
 }

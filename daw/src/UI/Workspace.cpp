@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/ConnectionPanel.h"
 #include "UserSettings.h"
 #include "UI/SampleBrowser.h"
 #include "Midi/PlaybackCursor.h"
@@ -16,7 +17,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
     for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
-            &addPlugin, &addSteps, &stepMode, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
+            &addPlugin, &addSteps, &stepMode, &routing, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -65,6 +66,9 @@ Workspace::Workspace(Session& owner, File recentStore) :
     recent.setMaxNumberOfItems(10);
     recent.restoreFromString(recentFile.loadFileAsString());
     session.fileChanged = [this](const File& file) { remember(file); };
+    connections = std::make_unique<ConnectionPanel>(*this);
+    addChildComponent(*connections);
+    routing.onClick = [this] { connections->open(); };
     samples.setTooltip("Sample browser\tB");
     samples.onClick = [this] { toggleSamples(); };
     project.setTooltip("File menu and recent projects");
@@ -224,6 +228,7 @@ void Workspace::handleAsyncUpdate() {
     }
     waveforms.refresh(root);
     refreshLanes(root);
+    connections->refresh();
     const double bpm = root["tempo"];
     if (clip.isValid() && clip["id"].toString() != boundId) {
         currentTrack = clip.getParent()["id"].toString();
@@ -472,6 +477,9 @@ void Workspace::resized() {
     masterLane = timeline.withTrimmedTop(ruler).withHeight(timeline.isEmpty() ? 0 : masterHeight);
     layoutTimeline();
     samples.setBounds(106, header + 2, 75, ruler - 4);
+    routing.setBounds(182, header + 1, 26, 28);
+    routing.setVisible(!timeline.isEmpty());
+    connections->constrain();
     zoomOut.setBounds(laneStart() - 108, header + 1, 30, 28);
     zoomIn.setBounds(laneStart() - 76, header + 1, 30, 28);
     expand.setBounds(laneStart() - 40, header + 1, 30, 28);
@@ -605,7 +613,8 @@ void Workspace::paint(Graphics& g) {
 }
 
 void Workspace::paintOverChildren(Graphics& g) {
-    if (idleRoll.isVisible()) {
+    paintConnection(g);
+    if (idleRoll.isVisible() && !connections->isVisible()) {
         const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
         const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);
         g.setColour(palette.insetBackground);
