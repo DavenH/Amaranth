@@ -1,4 +1,4 @@
-# Amaranth
+# ![Amaranth Audio](docs/media/tour/amaranth.png)
 
 Amaranth Audio’s synthesizers, effects, DAW and piano tuner share a C++ engine built with JUCE.
 
