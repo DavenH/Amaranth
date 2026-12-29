@@ -163,7 +163,10 @@ the grid. Align the overview and bar ruler with the start of the note lanes.
 Keep one row per semitone, including silent pitches, across the union of
 both sides. Fit at least one octave and clamp to MIDI 0–127. Only black
 keys receive darker lanes. Omit pitch tints so colour still identifies
-the two sides. Keep the controls, passage budget and review gestures intact.
+the two sides. Fill the pitch lane with at most 1.5 points of padding per
+edge. In Overlay, split the lane only where Main and New notes overlap
+in time at the same pitch. Keep Main above New and use the same bounds
+for hover hints. Keep the controls, passage budget and review gestures intact.
 
 The first viewer compares two score states. Overlay is a combined view of
 the same pair. It does not infer conflicts or resolve ancestry. Use the

@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "UI/NoteReview.h"
 
 namespace Daw {
@@ -225,6 +227,14 @@ void NoteReview::paint(Graphics& g) {
     paintGrid(g, page);
 }
 
+static bool overlapsOtherSide(const NoteComparison::Mark& mark, const NoteComparison::Passage& page) {
+    const auto other = mark.side == Side::Current ? Side::Incoming : Side::Current;
+    return std::any_of(page.marks.begin(), page.marks.end(), [&](const auto& candidate) {
+        return candidate.side == other && candidate.pitch == mark.pitch
+                && candidate.beat < mark.beat + mark.duration && mark.beat < candidate.beat + candidate.duration;
+    });
+}
+
 void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     // Keep the axes fixed across all three views, including entirely added or removed passages.
     SortedSet<int> changed;
@@ -258,24 +268,26 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
             g.drawText(String(bar + 1), x + 4, grid.getY() - 21, 60, 20, Justification::centredLeft);
         }
     }
-    const auto row = roll.pitchRow(lowest).getHeight();
     hints.clear();
     for (auto side : { Side::Shared, Side::Current, Side::Incoming }) {
         if ((view == 0 && side == Side::Incoming) || (view == 2 && side == Side::Current)) {
             continue;
         }
-        const bool split = view == 1 && side != Side::Shared;
-        const auto height = jmin(14.f, row * (split ? .4f : .7f));
-        const float offset = !split ? 0.f : (side == Side::Current ? -.55f : .55f) * height;
         const auto colour = side == Side::Current ? palette.periwinkle
                 : side == Side::Incoming ? palette.master : palette.mutedText;
         for (const auto& mark : page.marks) {
             if (mark.side != side) {
                 continue;
             }
+            auto lane = roll.pitchRow(mark.pitch);
+            if (view == 1 && side != Side::Shared && overlapsOtherSide(mark, page)) {
+                const auto half = lane.getHeight() * .5f;
+                lane = side == Side::Current ? lane.withTrimmedBottom(half) : lane.withTrimmedTop(half);
+            }
             const auto left = grid.getX() + (float) (mark.beat - 4. * page.firstBar) * unit;
-            auto box = Rectangle<float>(left, roll.pitchRow(mark.pitch).getCentreY() - height * .5f + offset,
-                    jmax(3.f, (float) mark.duration * unit - 1.f), height).getIntersection(roll.grid);
+            const auto width = jmax(3.f, (float) mark.duration * unit - 1.f);
+            const auto box = lane.withX(left).withWidth(width).reduced(0.f, jmin(1.5f, lane.getHeight() * .1f))
+                    .getIntersection(roll.grid);
             g.setColour(colour);
             if (side == Side::Current) {
                 g.drawRect(box, 1.25f);

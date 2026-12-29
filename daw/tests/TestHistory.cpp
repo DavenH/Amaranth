@@ -515,7 +515,9 @@ TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes 
     diff.passages.push_back({ 0, 0, {
         { 0., .5, 60, 90, Side::Current, "low" },
         { 1., .5, 64, 90, Side::Shared, "middle" },
-        { 2., .5, 69, 90, Side::Incoming, "high" }
+        { 2., .5, 69, 90, Side::Incoming, "high" },
+        { 2.5, .5, 69, 90, Side::Current, "shift" },
+        { 2.75, .5, 69, 90, Side::Incoming, "shift" }
     }, { 0, 1 } });
     diff.passages.push_back({ 1, 1, {
         { 4., .5, 0, 90, Side::Shared, "bottom" },
@@ -538,8 +540,18 @@ TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes 
             REQUIRE((key(pitch) < 0.5f) == (light ? accidental : !accidental));
         }
         REQUIRE(image.getPixelAt(546, y(64)) == palette.mutedText);
-        if (view == '3') {
-            REQUIRE(image.getPixelAt(715, y(69)) == palette.master);
+        REQUIRE(image.getPixelAt(546, y(64) - 9) == palette.mutedText);
+        if (view != '1') {
+            // The first A touches the next note without overlapping it.
+            REQUIRE(image.getPixelAt(715, y(69) - 9) == palette.master);
+            REQUIRE(image.getPixelAt(715, y(69) + 9) == palette.master);
+            REQUIRE(image.getPixelAt(820, y(69) + 6) == palette.master);
+            if (view == '2') {
+                REQUIRE(image.getPixelAt(820, y(69) - 10) != lane(69));
+                REQUIRE(image.getPixelAt(820, y(69) - 6) == lane(69));
+            } else {
+                REQUIRE(image.getPixelAt(820, y(69) - 6) == palette.master);
+            }
         }
     }
 
