@@ -1,6 +1,7 @@
 #include "Hosting/EffectProbe.h"
 #include "Automation/SessionTransport.h"
 #include "UI/Workspace.h"
+#include "UserSettings.h"
 
 #if JUCE_MAC || JUCE_LINUX
 #include <cstdlib>
@@ -61,11 +62,16 @@ public:
             finish(Catalog::scanChild(args[1], File(args[2])) ? "" : "No plugin found");
             return;
         }
-        auto cache = File::getSpecialLocation(File::userApplicationDataDirectory)
-                .getChildFile("Amaranth DAW/plugins.xml");
+        File cache;
         if (args.contains("--temporary-catalog")) {
             temporaryCatalog = std::make_unique<TemporaryFile>(".xml");
             cache = temporaryCatalog->getFile();
+        } else {
+            const auto appData = File::getSpecialLocation(File::userApplicationDataDirectory);
+            if (auto result = migrateSettings(appData); result.failed()) {
+                Logger::writeToLog(result.getErrorMessage());
+            }
+            cache = settingsDirectory(appData).getChildFile("plugins.xml");
         }
         catalog = std::make_unique<Catalog>(cache);
         if ((args[0] == "--probe" && args.size() == 2) || (args[0] == "--probe-effect" && args.size() >= 2)) {

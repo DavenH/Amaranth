@@ -2,7 +2,7 @@
 
 Proposed. Keep plug-in compatibility choices in a user-editable file beside
 Strata's audio and editor preferences. On macOS the proposed location is
-`~/Library/Amaranth DAW/plugin-hosting.yaml`. Keep it separate from the
+`~/Library/Application Support/Strata/plugin-hosting.yaml`. Keep it separate from the
 scan cache so a rescan cannot erase edits. Example for the installed FL AU:
 
 ```yaml
