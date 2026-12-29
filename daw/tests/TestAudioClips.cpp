@@ -885,7 +885,8 @@ TEST_CASE_METHOD(AudioFixture, "Audio preview refines stereo peaks and preserves
         Graphics graphics(image);
         graphics.fillAll(Colours::black);
         graphics.setOpacity(0.08f);
-        preview.paint(graphics, locate(session.project(), "one"), image.getBounds(), Colours::white, 0., 187.5);
+        preview.paint(graphics, locate(session.project(), "one"), image.getBounds(), Colours::white,
+                0., 187.5, AudioPreview::Style::FoldClip);
     };
     preview.zooming();
     for (int i = 0; i < 100 && !preview.updated(); ++i) {
@@ -905,6 +906,48 @@ TEST_CASE_METHOD(AudioFixture, "Audio preview refines stereo peaks and preserves
     REQUIRE(image.getPixelAt(120, 30) == Colours::black);
     REQUIRE(image.getPixelAt(120, 22).getRed() > 200);
     REQUIRE(image.getPixelAt(120, 36).getRed() > 200);
+}
+
+TEST_CASE("Clip density follows the track and theme while shared step samples keep their tint", "[daw][clips][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto source = AudioAsset::generated(2048, 48000);
+    // All 64 crossings per column traverse zero. Only four reach the outer band.
+    for (int i = 0; i < source->samples->getNumSamples(); ++i) {
+        source->samples->setSample(0, i, i % 2 ? -0.25f : i % 32 ? 0.25f : 0.75f);
+    }
+    AudioPreview preview;
+    preview.setSource(source);
+    const Colour copper(0xffed895f);
+    const Colour blue(0xff96bcd9);
+    using Style = AudioPreview::Style;
+    auto paint = [&](Colour tint, Style style) {
+        Image image(Image::ARGB, 32, 65, true, SoftwareImageType());
+        Graphics g(image);
+        preview.paint(g, source, image.getBounds(), tint, 0., 64., 1.f, style);
+        return image;
+    };
+    auto sample = paint(copper, Style::Sample);
+    for (int i = 0; i < 200 && !sample.getPixelAt(16, 32).isOpaque(); ++i) {
+        Thread::sleep(3);
+        if (preview.updated()) {
+            sample = paint(copper, Style::Sample);
+        }
+    }
+    const auto sparse = sample.getPixelAt(16, 16);
+    REQUIRE(sample.getPixelAt(16, 32) == copper);
+    REQUIRE(sparse.getAlpha() > 0);
+    REQUIRE(sparse.getAlpha() < 160);
+
+    const auto clip = paint(copper, Style::FoldClip);
+    const auto low = clip.getPixelAt(16, 16);
+    const auto peak = clip.getPixelAt(16, 32);
+    REQUIRE(clip.getPixelAt(16, 0).isTransparent());
+    REQUIRE(low.getBlue() > low.getRed());
+    REQUIRE(peak.getPerceivedBrightness() > copper.getPerceivedBrightness());
+    REQUIRE(paint(blue, Style::FoldClip).getPixelAt(16, 16) != low);
+    REQUIRE(paint(blue, Style::MesaClip).getPixelAt(16, 32).getPerceivedBrightness() < 0.3f);
+    REQUIRE(paint(copper, Style::FoldClip).getPixelAt(16, 16) == low);
+    REQUIRE(paint(copper, Style::Sample).getPixelAt(16, 16) == sparse);
 }
 
 TEST_CASE_METHOD(AudioFixture, "Cutting resampled audio keeps every frame at an off-grid placement", "[daw][clips]") {

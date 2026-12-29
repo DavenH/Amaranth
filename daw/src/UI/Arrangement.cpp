@@ -446,7 +446,8 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
             offset += (dragValue - original) * scale;
         }
         auto body = area.withTrimmedTop(compact ? 0 : titleHeight).reduced(0, 1);
-        waveforms.paint(g, clip, body, tint, offset, scale * span / (timeline.getWidth() - laneStart()));
+        waveforms.paint(g, clip, body, tint, offset, scale * span / (timeline.getWidth() - laneStart()),
+                AudioPreview::clipStyle(palette.mesa));
         if (compact) {
             return;
         }

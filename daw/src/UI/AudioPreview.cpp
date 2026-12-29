@@ -217,21 +217,52 @@ std::shared_ptr<AudioPreview::Tile> AudioPreview::tile(const Key& key, AudioAsse
     return entry;
 }
 
-const Image& AudioPreview::Tile::image(Colour tint) {
+static void waveformRamp(PixelARGB (&ramp)[256], Colour tint, AudioPreview::Style style) {
+    if (style == AudioPreview::Style::Sample) {
+        for (int i = 0; i < 256; ++i) {
+            ramp[i] = tint.withAlpha((uint8) i).getPixelARGB();
+        }
+        return;
+    }
+
+    // Move sparse crossings toward indigo along the shorter hue arc. Keep
+    // the track saturation so muted clips stay muted.
+    const bool light = style == AudioPreview::Style::MesaClip;
+    float arc = 0.64f - tint.getHue();
+    if (arc > 0.5f) {
+        arc -= 1.f;
+    }
+    const auto band = [tint, arc](float distance, float brightness) {
+        return tint.withRotatedHue(arc * distance).withBrightness(brightness);
+    };
+    const auto edge = band(1.f, light ? 0.72f : 0.40f);
+    const auto peak = light ? Colour(0xff30212b) : Colour(0xfff3f1e8);
+    ColourGradient gradient(edge.withAlpha(0.f), 0.f, 0.f, peak, 1.f, 0.f, false);
+    gradient.addColour(0.25, edge.withAlpha(0.86f));
+    gradient.addColour(0.42, band(0.77f, light ? 0.67f : 0.39f));
+    gradient.addColour(0.64, band(0.32f, light ? 0.62f : 0.53f));
+    gradient.addColour(0.81, band(0.12f, light ? 0.58f : 0.75f));
+    gradient.addColour(0.90, tint);
+    gradient.addColour(0.97, tint.interpolatedWith(peak, 0.46f));
+    gradient.createLookupTable(ramp, 256);
+}
+
+const Image& AudioPreview::Tile::image(Colour tint, Style requestedStyle) {
     const bool detailed = ready.load();
-    if (coloured.isValid() && colour == tint && detailed == refined) {
+    // A temporary min/max mask has no density information.
+    const auto nextStyle = detailed ? requestedStyle : Style::Sample;
+    if (coloured.isValid() && colour == tint && style == nextStyle && detailed == refined) {
         return coloured;
     }
     refined = detailed;
     colour = tint;
+    style = nextStyle;
     const auto& coverage = detailed ? detail : mask;
     Image::BitmapData input(coverage, Image::BitmapData::readOnly);
     coloured = Image(Image::ARGB, input.width, input.height, false, SoftwareImageType());
     Image::BitmapData output(coloured, Image::BitmapData::writeOnly);
     PixelARGB ramp[256];
-    for (int i = 0; i < 256; ++i) {
-        ramp[i] = tint.withAlpha((uint8) i).getPixelARGB();
-    }
+    waveformRamp(ramp, tint, style);
     for (int y = 0; y < input.height; ++y) {
         const auto* src = input.getLinePointer(y);
         auto* dest = reinterpret_cast<PixelARGB*>(output.getLinePointer(y));
@@ -243,12 +274,13 @@ const Image& AudioPreview::Tile::image(Colour tint) {
 }
 
 void AudioPreview::paint(Graphics& g, Tree clip, Rectangle<int> area, Colour tint,
-        double offset, double framesPerPoint) {
-    paint(g, AudioAsset::from(clip), area, tint, offset, framesPerPoint, Decibels::decibelsToGain((float) clip["gain"]));
+        double offset, double framesPerPoint, Style style) {
+    paint(g, AudioAsset::from(clip), area, tint, offset, framesPerPoint,
+            Decibels::decibelsToGain((float) clip["gain"]), style);
 }
 
 void AudioPreview::paint(Graphics& g, AudioAsset::Ptr asset, Rectangle<int> area, Colour tint,
-        double offset, double framesPerPoint, float gain) {
+        double offset, double framesPerPoint, float gain, Style style) {
     const auto visible = g.getClipBounds().getIntersection(area);
     if (!asset || visible.isEmpty() || !summaries.count(asset->id) || !summaries.at(asset->id)->ready) {
         return;
@@ -266,7 +298,7 @@ void AudioPreview::paint(Graphics& g, AudioAsset::Ptr asset, Rectangle<int> area
         const Key key { asset->id, step, i, height, gain };
         const auto image = tile(key, asset, area.getHeight() >= 20 && refineAt == 0.);
         const auto x = area.getX() + (i * tileWidth - std::round(offset / step)) / scale;
-        g.drawImageTransformed(image->image(tint),
+        g.drawImageTransformed(image->image(tint, style),
                 AffineTransform::scale((float) (1. / scale), (float) area.getHeight() / height)
                         .translated((float) x, (float) area.getY()));
     }
