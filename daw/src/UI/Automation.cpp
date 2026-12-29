@@ -32,17 +32,19 @@ static PopupMenu parameterItems(const AudioProcessorParameterGroup& group,
     return menu;
 }
 
-PopupMenu Workspace::pluginAutomationMenu(Tree slot, double start, double length) {
+PopupMenu Workspace::pluginAutomationMenu(Tree track, Tree slot, double start, double length) {
     auto* instance = session.audio().plugin(slot["id"]);
     if (!instance) {
         return {};
     }
     auto items = parameterItems(instance->getParameterTree(),
-            [safe = SafePointer<Workspace>(this), slot, start, length](String id, String name) {
+            [safe = SafePointer<Workspace>(this), track, slot, start, length](String id, String name) {
         if (!safe || !slot.isAChildOf(safe->session.project())) {
             return;
         }
-        auto track = slot.getParent();
+        if (pluginSlot(track, slot["id"]) != slot) {
+            return;
+        }
         const int lane = parameterLane(track, slot["id"], id);
         safe->insertClip(track, lane, start, length, object({ { "slotId", slot["id"] }, { "parameterId", id },
                 { "name", name + String::fromUTF8("  ·  ") + slot["name"].toString() } }));
@@ -52,7 +54,7 @@ PopupMenu Workspace::pluginAutomationMenu(Tree slot, double start, double length
 }
 
 static void forEachPlugin(Tree track, const std::function<void(Tree, const String&)>& visit) {
-    if (auto instrument = track.getChildWithName("instrument"); instrument.isValid()) {
+    if (auto instrument = instrumentSlot(track); instrument.isValid()) {
         visit(instrument, {});
     }
     int index = 0;
@@ -73,7 +75,7 @@ PopupMenu Workspace::automationMenu(Tree track, double start, double length) {
     }
     menu.addSeparator();
     forEachPlugin(track, [&](Tree slot, const String& prefix) {
-        auto items = pluginAutomationMenu(slot, start, length);
+        auto items = pluginAutomationMenu(track, slot, start, length);
         if (items.getNumItems()) {
             menu.addSubMenu(prefix + slot["name"].toString(), items);
         }

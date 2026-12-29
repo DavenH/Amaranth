@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UserSettings.h"
 #include "UI/SampleBrowser.h"
 #include "Midi/PlaybackCursor.h"
 
@@ -8,8 +9,7 @@ using namespace juce;
 
 Workspace::Workspace(Session& owner, File recentStore) :
         session(owner)
-    ,   recentFile(recentStore == File() ? File::getSpecialLocation(File::userApplicationDataDirectory)
-                .getChildFile("Amaranth DAW/recent.txt") : recentStore) {
+    ,   recentFile(recentStore == File() ? settingsDirectory().getChildFile("recent.txt") : recentStore) {
     style.setColour(ComboBox::outlineColourId, Colours::transparentBlack);
     setLookAndFeel(&style);
     tooltips.setOpaque(false);
@@ -216,7 +216,7 @@ void Workspace::handleAsyncUpdate() {
         }
     }
     if (sampleLane >= 0 && (sampleTrack != clip.getParent() || !(bool) sampleTrack["steps"]
-            || sampleTrack.getChildWithName("instrument").isValid() || laneOf(clip) >= 0)) {
+            || instrumentSlot(sampleTrack).isValid() || laneOf(clip) >= 0)) {
         closeKitBrowser();
     }
     if (browser && browser->isVisible()) {
@@ -386,7 +386,7 @@ void Workspace::chooseKitSample(int row) {
     prepareBrowser();
     sampleTrack = boundClip.getParent();
     sampleLane = row;
-    browser->setTarget(Kit::names[row], sampleTrack.getChildWithProperty("kitLane", row).isValid());
+    browser->setTarget(Kit::names[row], sampleTrack.getChildWithProperty("kitLane", row));
     resized();
     browser->toFront(false);
     browser->enterModalState(browser->isShowing());
@@ -395,7 +395,7 @@ void Workspace::chooseKitSample(int row) {
 void Workspace::closeKitBrowser() {
     browser->exitModalState(0);
     browser->setVisible(false);
-    browser->setTarget({}, false);
+    browser->setTarget({}, {});
     sampleTrack = {};
     sampleLane = -1;
     if (steps.isShowing()) {
@@ -641,6 +641,21 @@ void Workspace::timerCallback() {
         updateProjectTitle();
     }
     session.audio().refreshLatency();
+    if (!session.busy() && --buildCheck <= 0) {
+        buildCheck = 50;
+        if (const auto warning = session.audio().buildNotice(); warning != buildWarning) {
+            buildWarning = warning;
+            if (warning.isNotEmpty()) {
+                notice(warning);
+            }
+        }
+    }
+    if (auto failure = session.audio().failedHelper(); failure != helperFailure) {
+        helperFailure = failure;
+        if (failure.isNotEmpty()) {
+            notice(failure);
+        }
+    }
     if (waveforms.updated()) {
         repaint(trackViewport().withTrimmedLeft(laneStart()));
         if (isAudioClip(boundClip) || steps.isVisible()) {

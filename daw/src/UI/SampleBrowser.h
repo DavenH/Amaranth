@@ -16,7 +16,7 @@ public:
     SampleBrowser(Session& session, const juce::File& settings);
     ~SampleBrowser() override;
 
-    void setTarget(const juce::String& lane, bool custom);
+    void setTarget(const juce::String& lane, Tree sample);
     void updateProject();
     void setTheme(const Theme& theme);
     void visibilityChanged() override;
@@ -68,7 +68,7 @@ private:
     void timerCallback() override;
     void chooseFolder();
     void scan(const juce::File& folder);
-    void filter();
+    void filter(bool revealSample = false);
     void showResults();
     void updateScan();
     void select(int row, bool listen);
@@ -106,6 +106,7 @@ private:
     int anchor = -1;
     double cursorSeconds = -1.;
     bool filtering = false;
+    bool locateAfterScan = false;
     bool playResult = false;
     std::function<void(AudioAsset::Ptr)> pendingInsert;
     bool cancelled = false;

@@ -96,7 +96,7 @@ void StepEditor::paintHeader(Graphics& g) {
     g.fillRect(bar);
     g.setColour(palette.mutedText);
     g.setFont(FontOptions(12.f));
-    g.drawText(clip.getParent().getChildWithName("instrument").isValid() ? "Kit piece" : "Studio kit",
+    g.drawText(instrumentSlot(clip.getParent()).isValid() ? "Kit piece" : "Studio kit",
             bar.withTrimmedLeft(12), Justification::centredLeft);
     for (int col = 0; col < Kit::columns; ++col) {
         const auto box = strip(col).getIntersection(ruler);

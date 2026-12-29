@@ -15,6 +15,18 @@ Directories::Directories(SingletonRepo* repo)
 }
 
 namespace {
+    String getFactoryDirectory(const String& name) {
+      #if JUCE_MAC && !JUCE_STANDALONE_APPLICATION
+        const auto bundled = File::getSpecialLocation(File::currentApplicationFile)
+                .getChildFile("Contents/Resources").getChildFile(name);
+        if (bundled.isDirectory()) {
+            return bundled.getFullPathName() + File::getSeparatorString();
+        }
+      #endif
+        const auto source = File(String(CYCLE_SOURCE_DIR)).getChildFile("content").getChildFile(name);
+        return source.isDirectory() ? source.getFullPathName() + File::getSeparatorString() : String();
+    }
+
     String getPresetSettingsPath() {
         String appDataDir = File::getSpecialLocation(File::userApplicationDataDirectory).getFullPathName();
 
@@ -100,13 +112,7 @@ void Directories::init() {
 }
 
 String Directories::getRepoPresetDir() const {
-    File repoPresetDir = File(String(CYCLE_SOURCE_DIR)).getChildFile("content").getChildFile("presets");
-
-    if (!repoPresetDir.isDirectory()) {
-        return {};
-    }
-
-    return repoPresetDir.getFullPathName() + File::getSeparatorString();
+    return getFactoryDirectory("presets");
 }
 
 String Directories::getPresetDir() const {
@@ -145,13 +151,7 @@ String Directories::getMeshDir() const {
 }
 
 String Directories::getRepoMeshDir() const {
-    File repoMeshDir = File(String(CYCLE_SOURCE_DIR)).getChildFile("content").getChildFile("mesh");
-
-    if (!repoMeshDir.isDirectory()) {
-        return {};
-    }
-
-    return repoMeshDir.getFullPathName() + File::getSeparatorString();
+    return getFactoryDirectory("mesh");
 }
 
 String Directories::getUserMeshDir() const {

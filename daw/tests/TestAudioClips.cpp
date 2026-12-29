@@ -302,6 +302,77 @@ TEST_CASE_METHOD(AudioFixture, "Clicking a Steps waveform assigns the selected r
     REQUIRE(sample.isAChildOf(track));
 }
 
+TEST_CASE_METHOD(AudioFixture, "Steps reopens the assigned sample, folder and trim across lanes", "[daw][steps][browser][ui]") {
+    write();
+    SamplePack pack;
+    pack.populate(source.getFile());
+    const auto kick = pack.kit.getChildFile("Kick 10.wav");
+    REQUIRE(kick.copyFileTo(pack.root.getChildFile(kick.getFileName())));
+    run(object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    run(object({ { "type", "createClip" }, { "trackId", "kit" }, { "clipId", "beat" },
+            { "startBeat", 0 }, { "lengthBeats", 4 } }));
+    run(object({ { "type", "setKitSample" }, { "trackId", "kit" }, { "lane", 0 },
+            { "path", kick.getFullPathName() }, { "offsetFrames", 1234 }, { "durationFrames", 4567 } }));
+    run(object({ { "type", "setKitSample" }, { "trackId", "kit" }, { "lane", 1 },
+            { "path", source.getFile().getFullPathName() } }));
+    Workspace view(session, pack.recent);
+    StepEditor* steps = nullptr;
+    for (auto* child : view.getChildren()) {
+        if (auto* grid = dynamic_cast<StepEditor*>(child)) {
+            steps = grid;
+        }
+    }
+    REQUIRE(steps);
+    steps->chooseSample(0);
+    auto* picker = dynamic_cast<SampleBrowser*>(Component::getCurrentlyModalComponent());
+    REQUIRE(picker);
+    ListBox* folders = nullptr;
+    ListBox* results = nullptr;
+    TextEditor* search = nullptr;
+    for (auto* child : picker->getChildren()) {
+        if (child->getName() == "Sample folders") {
+            folders = dynamic_cast<ListBox*>(child);
+        } else if (child->getName() == "Sample results") {
+            results = dynamic_cast<ListBox*>(child);
+        } else if (auto* field = dynamic_cast<TextEditor*>(child)) {
+            search = field;
+        }
+    }
+    REQUIRE(folders);
+    REQUIRE(results);
+    REQUIRE(search);
+    auto waitFor = [&](const File& file, int scope) {
+        AudioAsset::Ptr asset;
+        for (int i = 0; i < 200 && !asset; ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+            if (folders->getSelectedRow() == scope && results->getSelectedRow() >= 0) {
+                picker->withPreview(file, [&](AudioAsset::Ptr audio) { asset = audio; });
+            }
+        }
+        REQUIRE(asset);
+        REQUIRE(session.audition.position() == -1);
+    };
+    waitFor(kick, 4);
+    REQUIRE(results->getSelectedRow() == 1);
+    REQUIRE(results->getModel()->getNumRows() == 2);
+    search->setText("Kick 2");
+    waitFor(pack.kick, 4);
+    REQUIRE(picker->keyPressed(KeyPress(KeyPress::escapeKey)));
+    steps->chooseSample(1);
+    REQUIRE(search->isEmpty());
+    waitFor(source.getFile(), 2);
+    REQUIRE(picker->keyPressed(KeyPress(KeyPress::escapeKey)));
+    steps->chooseSample(0);
+    waitFor(kick, 4);
+    REQUIRE(results->getSelectedRow() == 1);
+    REQUIRE(picker->keyPressed(KeyPress(KeyPress::returnKey)));
+    const auto sample = find(session.project(), "kit").getChildWithProperty("kitLane", 0);
+    REQUIRE(sample["audioPath"].toString() == kick.getFullPathName());
+    REQUIRE((int) sample["offsetFrames"] == 1234);
+    REQUIRE((int) sample["durationFrames"] == 4567);
+}
+
 TEST_CASE_METHOD(AudioFixture, "Browser cursor tracks audible frames and repaints only its strips", "[daw][browser][ui]") {
     write(1, 44100);
     SamplePack pack;
@@ -481,6 +552,12 @@ TEST_CASE_METHOD(AudioFixture, "Sample scopes follow folders, favorites and proj
     restored.filter(2, {});
     waitForSearch(restored);
     REQUIRE(restored.size() == 1);
+    REQUIRE(restored.at(0).file == source.getFile());
+    REQUIRE(source.getFile().deleteFile());
+    restored.filter(SampleLibrary::containingFolder, {}, source.getFile());
+    waitForSearch(restored);
+    REQUIRE(restored.selectedScope() == 2);
+    REQUIRE(restored.selectedRow() == 0);
     REQUIRE(restored.at(0).file == source.getFile());
 }
 

@@ -427,7 +427,10 @@ if(BUILD_TYPE STREQUAL "Plugin")
     add_library(CycleV2 MODULE ${APP_SOURCES} ${client} ${PLUGIN_SOURCES})
     target_link_libraries(CycleV2 PRIVATE AmaranthLib)
     target_include_directories(CycleV2 PRIVATE src ${SVG_DATA_DIR})
+    amaranth_version_code("${PROJECT_VERSION}" version_code)
     target_compile_definitions(CycleV2 PRIVATE
+        AMARANTH_VERSION_CODE=${version_code}
+        AMARANTH_VERSION_STRING="${PROJECT_VERSION}.${AMARANTH_BUILD_NUMBER}"
         CYCLE_V2_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         JUCE_APP_CONFIG_HEADER="${CMAKE_CURRENT_SOURCE_DIR}/src/incl/JucePluginDefines.h"
         JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -441,6 +444,7 @@ if(BUILD_TYPE STREQUAL "Plugin")
                 HEADER_FILE_ONLY TRUE MACOSX_PACKAGE_LOCATION "Resources/${library}")
             target_sources(CycleV2 PRIVATE ${factory_files})
         endforeach()
+        amaranth_vst3_metadata(CycleV2 "${PROJECT_VERSION}")
         set_target_properties(CycleV2 PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst3
             MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/PluginInfo.plist")
     endif()

@@ -138,6 +138,7 @@ elseif(APPLE)
 
 endif()
 
+include(cmake/AmaranthVersion.cmake)
 add_subdirectory(lib)
 add_subdirectory(oscillo)
 add_subdirectory(cycle)

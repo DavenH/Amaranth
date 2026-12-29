@@ -10,7 +10,7 @@ var Session::inspect(const var& command) {
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
-                "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
+                "listPlugins loadInstrument routeInstrument relinkPlugin pinPlugin addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
@@ -19,10 +19,10 @@ var Session::inspect(const var& command) {
     }
     if (op == "listPlugins") {
         Array<var> list;
-        for (auto& type : catalog.plugins.getTypes()) {
+        for (const auto& [type, build] : catalog.choices()) {
             list.add(object({ { "name", type.name }, { "id", type.createIdentifierString() },
                     { "format", type.pluginFormatName }, { "path", type.fileOrIdentifier },
-                    { "instrument", type.isInstrument } }));
+                    { "instrument", type.isInstrument }, { "build", build } }));
         }
         return object({ { "plugins", list }, { "failed", catalog.plugins.getBlacklistedFiles() } });
     }
@@ -32,14 +32,21 @@ var Session::inspect(const var& command) {
                 { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }
     if (op == "inspectProject") {
+        auto errors = live->errors;
+        if (auto failure = live->failedHelper(); failure.isNotEmpty()) {
+            errors.add(failure);
+        }
         return object({ { "project", describe(root) }, { "beat", live->position.load() },
-                { "playing", live->playing.load() }, { "loading", busy() }, { "errors", live->errors },
+                { "playing", live->playing.load() }, { "loading", busy() }, { "errors", errors },
                 { "selected", selected }, { "modified", dirty() } });
     }
     if (op == "readMeters") {
         Array<var> meters;
         for (auto track : root) {
             const String id = track["id"];
+            if (track.hasType("instruments")) {
+                continue;
+            }
             meters.add(object({ { "trackId", id }, { "left", live->peak(id, 0) }, { "right", live->peak(id, 1) } }));
         }
         return meters;
@@ -71,19 +78,33 @@ var Session::pluginCommand(const var& command) {
     const auto op = action(command);
     String id = command["slotId"];
     if (id.isEmpty()) {
-        id = find(root, command["trackId"]).getChildWithName("instrument")["id"].toString();
+        id = instrumentSlot(find(root, command["trackId"]))["id"].toString();
     }
     auto* instance = live->plugin(id);
     if (!instance) {
         throw String("Plugin unavailable");
     }
+    auto* isolated = IsolatedPlugin::from(instance);
     const auto& parameters = instance->getParameters();
     if (op == "inspectPlugin") {
+        const auto slot = locate(root, id);
+        const auto type = catalog.resolve(slot);
         return object({ { "slotId", id }, { "name", instance->getName() },
+                { "savedBuild", slot["savedBuild"] }, { "loadedBuild", live->loadedBuild(id) },
+                { "diskBuild", type ? PluginBuild::read(type->fileOrIdentifier) : var() },
+                { "helperPid", isolated ? isolated->processId() : 0 },
+                { "helperFailed", isolated && isolated->failed() },
+                { "helperUnderruns", isolated ? isolated->underruns() : 0 },
                 { "parameters", parameters.size() }, { "programs", instance->getNumPrograms() },
                 { "currentProgram", instance->getCurrentProgram() },
                 { "sampleRate", instance->getSampleRate() }, { "blockSize", instance->getBlockSize() },
-                { "latency", instance->getLatencySamples() } });
+                { "outputChannels", instance->getTotalNumOutputChannels() }, { "latency", instance->getLatencySamples() } });
+    }
+    if (isolated && (op == "openPluginEditor" || op == "closePluginEditor")) {
+        const bool open = op == "openPluginEditor";
+        mayHavePluginEdits |= open;
+        isolated->showEditor(open);
+        return id;
     }
     if (op == "openPluginEditor") {
         // A native editor may change opaque state without notifying the host.

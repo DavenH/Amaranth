@@ -20,13 +20,14 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Root And Build
 
 - `CMakeLists.txt`, `CMakePresets.json` — Root build graph, platform flags and canonical build and test presets.
+- `cmake/AmaranthVersion.cmake`, `scripts/plugin_build.py`, `scripts/deploy_plugins.py` — VST3 versions, provenance, publication and rollback.
 - `.clang-tidy` — Repository lint policy for handwritten C++; exclude generated JUCE sources.
 - `README.md` — Product overview, dependency setup, builds, tests, and packaging entry point.
 - `AGENTS.md` — Compact always-loaded agent router; keep detailed or conditional guidance elsewhere.
 
 ## Strata (DAW)
 
-- `daw/src/Main.cpp`, `daw/src/Hosting/` — Standalone host, automatic agent sessions, recursive VST3 discovery, isolated scans and probes.
+- `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, scans, build selection, relinking, probes and shared-memory plugin helpers.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
@@ -45,12 +46,12 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
-- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Live graph, clip schedules, global MIDI transposition, note chase, WAV export, timing and VST3 tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Clip schedules, global MIDI transposition, note chase, timing and VST3 tests.
+- `daw/src/Playback/Engine.cpp`, `daw/src/Playback/Render.cpp` — Shared instruments, MIDI fan-in, stereo returns, insert chains and isolated WAV export.
 
 ## Stereo Effects
 
 - `effects/`, `effects/Processor.cpp`, `effects/Editor.cpp`, `scripts/check_effects.py`, `effects/tests/EffectBenchmark.cpp` — Six stereo VST3 inserts, shared presets, A/B state, hosted Strata checks and DSP and paint benchmarks.
-- `effects/CMakeLists.txt`, `effects/README.md` — Build, test and install the six release VST3 bundles for a macOS account.
 - `effects/Chorus.cpp`, `effects/ChorusEngine.h` — Selectable 2–8 voices per side, cross-channel feedback and mono return.
 - `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — Shared gain overlay, bend editing and dB envelope processing for Reverb and Distortion.
 - `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp` — Buffer-to-curve fitting and the separate Cycle interactor adapter.

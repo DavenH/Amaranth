@@ -122,12 +122,14 @@ private:
     void clipboardAction(int key, bool editing);
     void shortcuts();
     juce::PopupMenu automationMenu(Tree track, double start, double length);
-    juce::PopupMenu pluginAutomationMenu(Tree slot, double start, double length);
+    juce::PopupMenu pluginAutomationMenu(Tree track, Tree slot, double start, double length);
     juce::PopupMenu automationAtSelection(Tree target);
     void automate(Tree track, Area button);
     Area mixerControlAt(juce::Point<int> point, bool reverse, juce::String& hint, juce::MouseCursor& cursor) const;
     void insertClip(Tree track, int controller, double start, double length, juce::var command = object({}));
+    void addRoutingMenu(juce::PopupMenu& items, Tree track);
     void trackMenu(Tree track, juce::Point<int> at);
+    void addRelinkMenu(juce::PopupMenu& items, Tree slot);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at, int insert = -1);
     void duplicateClip(const juce::String& id);
     void clipMenu(Tree clip, juce::Point<int> at);
@@ -227,6 +229,9 @@ private:
     juce::String currentTrack;
     juce::String boundId;
     juce::String message;
+    juce::String helperFailure;
+    juce::String buildWarning;
+    int buildCheck = 0;
     juce::String job;
     juce::String scan;
     juce::StringArray activity;

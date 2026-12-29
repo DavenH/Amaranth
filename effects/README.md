@@ -173,23 +173,16 @@ between waveform density and the spectrogram.
 
 ## Install for your macOS account
 
-Quit hosts using an older copy before updating. From the repository root,
-build the Release bundles and run the optional effects install component.
-
-```sh
-cmake --preset plugin-release -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-release --target AmaranthEffects --parallel 10
-cmake --install build/plugin-release --prefix "$HOME" --component AmaranthEffects
-```
-
-This installs the six effects under
-`~/Library/Audio/Plug-Ins/VST3/Amaranth/`. Ordinary builds stay in the
-workspace. The component leaves Cycle and Strata's catalog alone.
+Run `./scripts/deploy_plugins.py effects` from the repository root.
+This publishes the six signed Release builds under
+`~/Library/Audio/Plug-Ins/VST3/Amaranth/`. Restart running hosts to load
+the new binaries. Use `./scripts/deploy_plugins.py effects --rollback`
+to restore the previous set.
 
 For first use in Strata, drag each installed bundle into the window one
 at a time, or choose **Scan VST3...** from an empty insert slot. Click an
 empty slot to pick an effect. Strata saves scanned paths in
-`~/Library/Amaranth DAW/plugins.xml` and reads the catalog at launch.
+`~/Library/Application Support/Strata/plugins.xml` and reads the catalog at launch.
 Install updates at the same paths to preserve saved plugin identifiers.
 Keep any older builds referenced by existing projects until those projects
 have been migrated.

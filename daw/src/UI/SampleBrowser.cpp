@@ -143,14 +143,17 @@ void SampleBrowser::scan(const File& folder) {
     updateScan();
 }
 
-void SampleBrowser::filter() {
+void SampleBrowser::filter(bool revealSample) {
     playResult = false;
-    library.filter(locations.getSelectedRow(), search.getText(), selected);
+    locateAfterScan = revealSample && library.scanning();
+    const int scope = revealSample ? SampleLibrary::containingFolder : locations.getSelectedRow();
+    library.filter(scope, search.getText(), selected);
     updateButtons();
 }
 
 void SampleBrowser::showResults() {
     const ScopedValueSetter<bool> guard(filtering, true);
+    locations.selectRow(library.selectedScope());
     results.updateContent();
     const int row = getNumRows() ? jmax(0, library.selectedRow()) : -1;
     if (row < 0) {
@@ -183,6 +186,7 @@ int SampleBrowser::getNumRows() {
 
 void SampleBrowser::selectedRowsChanged(int row) {
     if (!filtering && !library.searching()) {
+        locateAfterScan = false;
         select(row, automatic.getToggleState());
     }
 }
@@ -283,7 +287,7 @@ void SampleBrowser::timerCallback() {
             if (scope >= 3) {
                 locations.selectRow(3 + library.folders().indexOf(path));
             }
-            filter();
+            filter(locateAfterScan);
             updateScan();
         } else if (scanned != library.found()) {
             scanned = library.found();
@@ -374,9 +378,22 @@ void SampleBrowser::toggle() {
     }
 }
 
-void SampleBrowser::setTarget(const String& lane, bool custom) {
+void SampleBrowser::setTarget(const String& lane, Tree sample) {
     targetLane = lane;
-    restore.setVisible(custom);
+    restore.setVisible(sample.isValid());
+    locateAfterScan = false;
+    if (sample.isValid()) {
+        const ScopedValueSetter<bool> guard(filtering, true);
+        search.setText({}, false);
+        locations.deselectAllRows();
+        results.deselectAllRows();
+        library.updateProject(session.project());
+        selected = File(sample["audioPath"].toString());
+        const int frames = sample["durationFrames"];
+        region = frames == (int) sample["sourceFrames"] ? Range<int>()
+                : Range<int>::withStartAndLength(sample["offsetFrames"], frames);
+        filter(true);
+    }
     updateButtons();
     repaint();
 }

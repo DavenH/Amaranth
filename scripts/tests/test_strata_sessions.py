@@ -1,5 +1,7 @@
 import json
 import os
+import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -98,6 +100,74 @@ class StrataSessions(unittest.TestCase):
             self.assertTrue(path.parent.exists())
             self.assertFalse(path.exists())
 
+    def wait_for_project(self, call, allow_errors=False):
+        for _ in range(200):
+            result = call("inspectProject")
+            if not result["loading"]:
+                if not allow_errors:
+                    self.assertFalse(result["errors"])
+                return result
+            time.sleep(.05)
+        self.fail("Plugin load timed out")
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("DAW_PLUGIN"),
+                         "Set DAW_PLUGIN to a local Release CycleV2 VST3")
+    def test_build_recall(self):
+        import deploy_plugins as deploy
+
+        source = Path(os.environ["DAW_PLUGIN"]).resolve()
+        if source.name != "CycleV2.vst3" or not (source / deploy.MANIFEST).is_file():
+            self.skipTest("Requires a versioned CycleV2 bundle")
+        data = json.loads((source / deploy.MANIFEST).read_text())
+        if data.get("published") or data["configuration"] != "Release":
+            self.skipTest("Requires a development copy built in Release")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            dev = root / "workspace" / source.name
+            published = root / "published" / source.name
+            shutil.copytree(source, dev)
+            deploy.prepare(source, published, data["build"])
+            child = self.launch("--headless")
+            address = self.find(child)["socket"]
+
+            def call(op, **params):
+                return command(address, {"type": op, **params})["result"]["data"]
+
+            for bundle in (dev, published):
+                job = call("scanPlugins", path=str(bundle))
+                for _ in range(400):
+                    status = call("getScanStatus", **job)
+                    if status["status"] != "running":
+                        break
+                    time.sleep(.05)
+                self.assertEqual(status["status"], "done", status)
+            self.assertEqual(call("listPlugins")["plugins"][0]["path"], str(published))
+            call("addTrack", trackId="lead")
+            target = dict(trackId="lead", slotId="synth")
+            call("loadInstrument", **target, plugin=str(dev))
+            self.wait_for_project(call)
+            call("pinPlugin", **target, pinned=True)
+            call("saveProject", path=str(root / "pinned.amr"))
+            call("pinPlugin", **target, pinned=False)
+            self.wait_for_project(call)
+            (dev / deploy.MANIFEST).write_text(json.dumps(dict(data, fingerprint="b" * 64)))
+            call("saveProject", path=str(root / "free.amr"))
+            report = call("inspectPlugin", slotId="synth")
+            self.assertEqual(report["savedBuild"], data)
+            self.assertNotEqual(report["diskBuild"], report["loadedBuild"])
+            call("newProject")
+            self.wait_for_project(call)
+            shutil.rmtree(dev)
+            call("openProject", path=str(root / "pinned.amr"))
+            self.assertIn("Pinned build unavailable", " ".join(self.wait_for_project(call, allow_errors=True)["errors"]))
+            call("openProject", path=str(root / "free.amr"))
+            self.wait_for_project(call)
+            report = call("inspectPlugin", slotId="synth")
+            self.assertTrue(report["loadedBuild"]["published"])
+            self.assertEqual(report["savedBuild"], data)
+            call("quit")
+            self.assertEqual(child.wait(timeout=10), 0)
+
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("DAW_PLUGIN") and os.environ.get("DAW_EFFECT"),
                          "Set DAW_PLUGIN and DAW_EFFECT to an instrument and effect VST3 on macOS")
     def test_recursive_vst3_catalog_refresh(self):
@@ -138,6 +208,17 @@ class StrataSessions(unittest.TestCase):
             self.assertIn((custom, True), entries)
             self.assertIn(str(broken), catalog["failed"])
 
+            self.assertFalse(call("inspectSession")["modified"])
+            call("addTrack", trackId="lead")
+            call("loadInstrument", trackId="lead", slotId="synth", plugin=str(synth))
+            self.wait_for_project(call)
+            parameter = next(p for p in call("listParameters", slotId="synth") if p["parameterId"])
+            call("createAutomationClip", trackId="lead", clipId="curve", startBeat=0, lengthBeats=4,
+                 slotId="synth", parameterId=parameter["parameterId"])
+            archive = str(Path(home) / "song.amr")
+            call("saveProject", path=archive)
+            call("newProject")
+            self.wait_for_project(call)
             synth.unlink()
             broken.rmdir()
             refreshed = scan()
@@ -146,6 +227,128 @@ class StrataSessions(unittest.TestCase):
             self.assertNotIn(str(broken), refreshed["failed"])
             self.assertEqual(paths.count(str(effect)), 1)
             self.assertIn(custom, paths)
+            call("openProject", path=archive)
+            missing = self.wait_for_project(call, allow_errors=True)
+            self.assertTrue(missing["errors"])
+            target = dict(trackId="lead", slotId="synth")
+            with self.assertRaises(RuntimeError):
+                call("relinkPlugin", **target, plugin=str(effect))
             self.assertFalse(call("inspectSession")["modified"])
+            call("relinkPlugin", **target, plugin=custom)
+            self.wait_for_project(call)
+            self.assertTrue(call("inspectSession")["modified"])
+            call("undo")
+            self.assertTrue(self.wait_for_project(call, allow_errors=True)["errors"])
+            call("redo")
+            self.wait_for_project(call)
+            call("saveProject", path=archive)
+            call("openProject", path=archive)
+            self.wait_for_project(call)
+            children = call("inspectTrack", trackId="lead")["children"]
+            slot = next(c for c in children if c["kind"] == "instrument")
+            self.assertEqual(slot["id"], "synth")
+            self.assertIn(custom, slot["description"])
+            curve = call("inspectClip", clipId="curve")
+            self.assertEqual(curve["slotId"], "synth")
+            self.assertEqual(curve["parameterId"], parameter["parameterId"])
+            self.check_effect_relink(call, scan, str(effect))
+            call("quit")
+            self.assertEqual(child.wait(timeout=10), 0)
+
+    def check_effect_relink(self, call, scan, original):
+        other = str(Path(os.environ["DAW_EFFECT"]).resolve())
+        scan(path=other)
+        target = dict(trackId="lead", slotId="fx")
+        call("addEffect", **target, plugin=original, insertIndex=2)
+        self.wait_for_project(call)
+        call("bypassEffect", **target, bypass=True)
+        call("relinkPlugin", **target, plugin=other)
+        self.wait_for_project(call)
+        slot = next(c for c in call("inspectTrack", trackId="lead")["children"] if c["id"] == "fx")
+        self.assertIn(other, slot["description"])
+        self.assertTrue(slot["bypass"])
+        self.assertEqual(slot["insertIndex"], 2)
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("STRATA_THREE_GLASS"),
+                         "Set STRATA_THREE_GLASS to the three-part Sytrus project on a Mac with FL Studio")
+    def test_isolated_sytrus(self):
+        child = self.launch("--headless")
+        address = self.find(child)["socket"]
+
+        def call(op, **params):
+            return command(address, {"type": op, **params})["result"]["data"]
+
+        def wait(probe):
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                value = probe()
+                if value:
+                    return value
+                time.sleep(.05)
+            self.fail("Timed out waiting for isolated playback")
+
+        def meters():
+            return {m["trackId"]: max(m["left"], m["right"]) for m in call("readMeters")}
+
+        def plugin():
+            return call("inspectPlugin", trackId="sy")
+
+        def audible():
+            levels = meters()
+            return all(levels[t] > .0001 for t in ("sy", "sy2", "sy3"))
+
+        def check_child(pid):
+            # Only signal a helper belonging to this test's disposable host.
+            self.assertGreater(pid, 1)
+            parent = subprocess.check_output(["ps", "-p", str(pid), "-o", "ppid="], text=True)
+            self.assertEqual(int(parent), child.pid)
+
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+            project = str(Path(folder) / "copy.amr")
+            wav = Path(folder) / "mix.wav"
+            call("openProject", path=str(Path(os.environ["STRATA_THREE_GLASS"]).resolve(strict=True)))
+            self.wait_for_project(call)
+            pid = plugin()["helperPid"]
+            check_child(pid)
+            self.assertEqual(pid, call("inspectPlugin", trackId="sy3")["helperPid"])
+            call("saveProject", path=project)
+            call("openProject", path=project)
+            self.wait_for_project(call)
+            self.assertNotEqual(pid, plugin()["helperPid"])
+
+            job = call("renderAudio", path=str(wav))
+
+            def completed():
+                result = call("getRenderStatus", **job)
+                return result if result["status"] != "running" else None
+
+            render = wait(completed)
+            self.assertEqual(render["status"], "done", render)
+            self.assertGreater(render["report"]["peak"], .001)
+            self.assertEqual(render["report"]["nonFinite"], 0)
+            data = wav.read_bytes()
+            start = data.index(b"data") + 8
+            self.assertTrue(any(data[start:start + 4800 * 8]), "First 100 ms are silent")
+
+            call("addTrack", trackId="control", audio=True)
+            call("createAudioClip", trackId="control", clipId="recording", path=str(wav), startBeat=0)
+            self.wait_for_project(call)
+            call("play", beat=0)
+            wait(audible)
+            pid = plugin()["helperPid"]
+            call("openPluginEditor", trackId="sy")
+            check_child(pid)
+            os.kill(pid, signal.SIGKILL)
+            wait(lambda: plugin()["helperFailed"])
+            wait(lambda: meters()["sy"] == 0)
+            self.assertGreater(meters()["control"], 0)
+            self.assertTrue(call("inspectProject")["errors"])
+            call("openPluginEditor", trackId="sy")
+            self.assertFalse(call("inspectSession")["loading"])
+            self.assertGreater(meters()["control"], 0)
+            wait(lambda: plugin()["helperPid"] != pid)
+            wait(audible)
+            self.assertFalse(call("inspectProject")["errors"])
+            call("closePluginEditor", trackId="sy")
             call("quit")
             self.assertEqual(child.wait(timeout=10), 0)

@@ -3,6 +3,7 @@
 #include <map>
 
 #include "Hosting/Catalog.h"
+#include "Hosting/PluginHosting.h"
 #include "Playback/Nodes.h"
 #include "Playback/OutputClock.h"
 
@@ -25,11 +26,17 @@ public:
     void refresh(Tree root, const ProjectChanges* changes = nullptr);
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
+    juce::var loadedBuild(const juce::String& id) const;
+    void rememberBuilds(Tree project) const;
+    juce::String buildNotice() const;
     void captureTrack(Tree track);
+    void captureSlot(Tree slot);
     void seek(double beat, bool start);
     void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
     void setLowLatency(bool enabled);
     void refreshLatency();
+    juce::String failedHelper() const;
+    bool hasInstruments() const { return !instruments.empty(); }
     bool lowLatency() const { return monitoring; }
     int skippedEffects() const { return skipped; }
     void previewPitch(int semitones) { pitchOffset.store(semitones); }
@@ -59,6 +66,7 @@ private:
 
     struct Chain {
         Node input, output;
+        int firstChannel = 0;
         std::vector<Node> effects;
     };
 
@@ -74,9 +82,13 @@ private:
     void applyParameters();
 
     void route(Chain& chain);
+    void removeListeners();
+    void clearRouting();
     void loadNext();
+    void attachPlugin(Tree slot, const juce::String& path, juce::var build,
+            std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error);
     void connect(Tree root);
-    void stereo(Node from, Node to);
+    void stereo(Node from, Node to, int firstChannel = 0);
     Node inserts(Tree track, Node from);
     void processSegment(juce::AudioBuffer<float>& buffer, int offset, int count);
     juce::int64 samples(double beats) const;
@@ -99,15 +111,19 @@ private:
     Graph graph;
     std::vector<Chain> chains;
     std::map<juce::String, Node> slots;
+    std::vector<std::pair<juce::String, IsolatedPlugin*>> helpers;
+    std::map<juce::String, juce::String> instruments;
     std::map<juce::String, SequenceNode*> sources;
     std::map<juce::String, AudioClips*> audioSources;
     std::map<juce::String, StudioKit*> kits;
     std::map<juce::String, Level*> levels;
-    std::map<juce::String, ChannelRevision*> pluginRevisions;
+    std::multimap<juce::String, ChannelRevision*> pluginRevisions;
     std::vector<Tree> pending;
+    Tree loadedProject;
     Tree loading;
     Catalog* catalog = nullptr;
     Ready onReady;
+    PluginLoader loader;
 };
 
 }
