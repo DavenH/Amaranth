@@ -301,6 +301,7 @@ var Session::files(const var& command) {
                 throw saved.getErrorMessage();
             }
             savedVersion = version;
+            recovery.protectedThrough(version);
             mayHavePluginEdits = false;
             if (fileChanged) {
                 fileChanged(File(path));
@@ -335,6 +336,7 @@ void Session::installProject(Tree next, Prepared buffers, const File* opened) {
         selected.clear();
     }
     savedVersion = opened ? version + 1 : -1;
+    recovery.protectedThrough(version + 1);
     mayHavePluginEdits = false;
     history.clearUndoHistory();
     reload(std::move(buffers));

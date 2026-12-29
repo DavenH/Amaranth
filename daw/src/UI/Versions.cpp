@@ -5,6 +5,16 @@ namespace Daw {
 
 using namespace juce;
 
+static String recoveryLabel(const var& entry) {
+    if (entry["missingSlots"].size() > 0) {
+        return "    Missing plug-in state";
+    }
+    if (entry["retainedSlots"].size() > 0) {
+        return "    Retained plug-in state";
+    }
+    return (bool) entry["automatic"] ? "    Auto" : "";
+}
+
 void Workspace::openHistory() {
     const auto state = send(object({ { "type", "listHistories" } }));
     if (!state.isObject()) {
@@ -14,7 +24,7 @@ void Workspace::openHistory() {
     const auto revision = session.revision();
     for (const auto& entry : *state["projects"].getArray()) {
         const auto time = Time::fromISO8601(entry["created"].toString()).formatted("%d %b %Y  %H:%M:%S");
-        const auto title = entry["name"].toString() + "    " + entry["variation"].toString() + "    " + time;
+        const auto title = entry["name"].toString() + "    " + entry["variation"].toString() + "    " + time + recoveryLabel(entry);
         items.addItem(title, [this, entry, revision] {
             if (session.revision() == revision) {
                 confirmDiscard([this, entry] {
@@ -119,15 +129,17 @@ PopupMenu Workspace::versionMenu() {
         }
     }
     comparisons.addSeparator();
-    PopupMenu named, recovery;
+    PopupMenu named, recovery, comparePoints;
     for (int i = state["revisions"].size(); --i >= 0;) {
         const auto& entry = state["revisions"][i];
         const String name = entry["name"];
         const auto time = Time::fromISO8601(entry["created"].toString()).formatted("%d %b %Y  %H:%M:%S");
         const auto branch = entry["variation"].toString();
-        const auto label = (name.isEmpty() ? branch : name + "    " + branch) + "    " + time;
+        const auto label = (name.isEmpty() ? branch : name + "    " + branch) + "    " + time + recoveryLabel(entry);
         if (name.isNotEmpty()) {
             comparisons.addItem(label, compare(entry["id"], name));
+        } else {
+            comparePoints.addItem(label, compare(entry["id"], branch + "  " + time.fromLastOccurrenceOf(" ", false, false)));
         }
         auto& list = name.isEmpty() ? recovery : named;
         list.addItem(label, [apply, id = entry["id"]] {
@@ -138,6 +150,9 @@ PopupMenu Workspace::versionMenu() {
         items.addSeparator();
         items.addSubMenu("Restore version", named, named.getNumItems() > 0);
         items.addSubMenu("Recovery points", recovery, recovery.getNumItems() > 0);
+    }
+    if (comparePoints.getNumItems()) {
+        comparisons.addSubMenu("Recovery points", comparePoints);
     }
     if (comparisons.getNumItems()) {
         items.addSubMenu("Compare notes", comparisons);

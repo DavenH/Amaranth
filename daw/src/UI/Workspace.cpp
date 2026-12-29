@@ -662,6 +662,10 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    if (auto error = session.pollRecovery(Time::getMillisecondCounter(),
+            ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown()); error.isNotEmpty()) {
+        notice("Automatic recovery failed. " + error);
+    }
     if (showingDirty != session.dirty()) {
         updateProjectTitle();
     }

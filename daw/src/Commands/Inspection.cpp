@@ -30,6 +30,7 @@ var Session::inspect(const var& command) {
     if (op == "inspectSession") {
         return object({ { "project", root["name"] }, { "modified", dirty() },
                 { "playing", live->playing.load() }, { "loading", busy() },
+                { "automaticRecovery", recovery.status() },
                 { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }
     if (op == "inspectProject") {

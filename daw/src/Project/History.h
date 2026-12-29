@@ -19,7 +19,7 @@ public:
     juce::Result checkpoint(Tree project, const juce::String& selection, const juce::String& variation,
             const juce::String& name, juce::var& revision);
     static constexpr int automaticLimit = 12;
-    juce::Result writeRecovery(const RevisionStore::Capture&, const juce::StringArray& retainedSlots);
+    juce::Result writeRecovery(const RevisionStore::Capture&, const juce::StringArray& unavailable);
     juce::Result score(const juce::String& revisionId, juce::var& document) const;
     juce::Result recall(const juce::var& revision, Tree& project) const;
     juce::var advance(const juce::String& variation, const juce::var& revision);
@@ -29,6 +29,7 @@ private:
             const juce::String& name, const juce::String& source);
 
     void trimAutomatic();
+    void pruneRecoveryObjects() const;
     const RevisionStore& storage(const juce::var& revision) const;
 
     juce::String lineage;
@@ -36,6 +37,7 @@ private:
     RevisionStore store;
     RevisionStore recovery;
     juce::String generation;
+    juce::String activeId;
     juce::Array<juce::var> records;
     std::map<juce::String, juce::var> heads;
 };

@@ -640,7 +640,7 @@ starts from the current state and accepts a blank name. Select another
 variation to switch, or use Restore version and Recovery points to revisit
 earlier work in the current variation.
 
-Choose Compare notes and a variation or named version to review MIDI changes
+Choose Compare notes and a variation, version or recovery point to review MIDI changes
 in the lower editor. The list follows track order and groups linked clips.
 Use 1 for the current variation, 2 for the overlay and 3 for the selected
 source. Blue outlines show current notes, solid green marks show incoming
@@ -648,6 +648,19 @@ notes and shared notes stay neutral. Bar numbers are local to the pattern.
 Click the overview or press `[` and `]` to move between passages. Each
 passage shows at most 64 marks across both sides. Hover for note details.
 Escape closes the review. Playback continues to use the current score.
+
+The desktop app automatically checkpoints unsaved edits after 15 quiet
+seconds, at most once a minute between edits. Playback, plug-in loading and
+mouse gestures delay capture. A crash before the next successful checkpoint
+can lose recent changes. Recovery runs independently of the saved file and
+undo. Headless commands can still create explicit versions.
+
+Use File → Open from history after a restart. To review an earlier point in
+the current song before restoring, use Compare notes → Recovery points.
+Auto identifies automatic points. Retained plug-in state means an unavailable
+plug-in contributed its previously saved bytes. Missing plug-in state means
+no bytes were available for at least one slot. A failed plug-in helper or
+unavailable recording can prevent capture. Strata shows a notice and retries.
 
 Use `createVersion` with a `name` to pin the current state. Use
 `createVariation` with an optional `name` to checkpoint and begin editing a
@@ -657,7 +670,13 @@ revisions. Pass a revision's `id` as `revisionId` to `restoreVersion`. Restore
 creates a recovery checkpoint first and returns its ID as `checkpoint`.
 Wait for `inspectSession.loading` to clear before continuing edits.
 Use `inspectScore` with a `revisionId` to read the stored project manifest
-without restoring plug-in state or opening media.
+without restoring plug-in state or opening media. `inspectSession.automaticRecovery`
+reports write activity, errors and the last protected session revision.
+Automatic history entries carry `automatic`, `retainedSlots` and `missingSlots`.
+They leave variation heads unchanged. Strata keeps 12 recent automatic
+points per project, plus sources referenced by explicit restores. Rotation
+removes unreferenced automatic objects. Shared recordings are retained
+because saved archives may still use them.
 
 Versions are local to this user and project ID in the `History` subfolder
 of the Strata settings directory. Choose File → Open

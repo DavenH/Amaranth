@@ -51,6 +51,8 @@ var ProjectHistory::list(const File& library) {
         const auto active = saved.getProperty("active", saved["revisions"].getArray()->getLast());
         projects.add(object({ { "projectId", saved["projectId"] }, { "name", saved["projectName"] },
                 { "created", saved.getProperty("updated", active["created"]) },
+                { "automatic", (bool) active["automatic"] }, { "retainedSlots", active["retainedSlots"] },
+                { "missingSlots", active["missingSlots"] },
                 { "variation", active["variation"] }, { "revisionId", active["id"] } }));
     }
     std::sort(projects.begin(), projects.end(), [](const var& a, const var& b) {
@@ -63,6 +65,7 @@ Result ProjectHistory::refresh() {
     records.clear();
     heads.clear();
     generation.clear();
+    activeId.clear();
     if (!index.exists()) {
         return Result::ok();
     }
@@ -70,6 +73,7 @@ Result ProjectHistory::refresh() {
     if (auto result = readIndex(index, saved, generation); result.failed()) {
         return result;
     }
+    activeId = saved["active"]["id"].toString();
     records = *saved["revisions"].getArray();
     for (const auto& revision : records) {
         if (!(bool) revision["automatic"]) {
@@ -103,6 +107,7 @@ Result ProjectHistory::publish(const var& active, const String& projectName) {
         return Result::fail("Cannot publish project history");
     }
     generation = digestOf(text);
+    activeId = active["id"].toString();
     return Result::ok();
 }
 
@@ -185,7 +190,7 @@ void ProjectHistory::trimAutomatic() {
     }
 }
 
-Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, const StringArray& retainedSlots) {
+Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, const StringArray& unavailable) {
     if (capture.projectId != lineage) {
         return Result::fail("Cannot protect another project");
     }
@@ -201,23 +206,33 @@ Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, cons
     if (auto result = recovery.write(capture, snapshot, objects); result.failed()) {
         return result;
     }
+    StringArray retainedSlots, missingSlots;
+    for (const auto& id : unavailable) {
+        (capture.score.pluginStates().count(id) ? retainedSlots : missingSlots).add(id);
+    }
     const auto& variation = capture.variation;
     if (!records.isEmpty()) {
         const auto& last = records.getLast();
-        if ((bool) last["automatic"] && last["snapshot"] == snapshot && last["variation"] == variation
-                && last["retainedSlots"] == var(retainedSlots)) {
+        if (last["id"] == activeId && (bool) last["automatic"] && last["snapshot"] == snapshot
+                && last["variation"] == variation && last["retainedSlots"] == var(retainedSlots)
+                && last["missingSlots"] == var(missingSlots)) {
             return Result::ok();
         }
     }
     const auto point = object({ { "id", Uuid().toString() }, { "parent", head(variation)["id"].toString() },
             { "variation", variation }, { "name", "" }, { "snapshot", snapshot }, { "automatic", true },
-            { "recoveryObjects", objects }, { "retainedSlots", retainedSlots },
+            { "recoveryObjects", objects }, { "retainedSlots", retainedSlots }, { "missingSlots", missingSlots },
             { "created", Time::getCurrentTime().toISO8601(true) } });
     records.add(point);
     trimAutomatic();
     if (auto result = publish(point, capture.name); result.failed()) {
         return result;
     }
+    pruneRecoveryObjects();
+    return Result::ok();
+}
+
+void ProjectHistory::pruneRecoveryObjects() const {
     std::set<String> retained;
     for (const auto& revision : records) {
         if (const auto* files = revision["recoveryObjects"].getArray()) {
@@ -227,7 +242,6 @@ Result ProjectHistory::writeRecovery(const RevisionStore::Capture& capture, cons
         }
     }
     recovery.pruneAutomatic(retained);
-    return Result::ok();
 }
 
 Result ProjectHistory::score(const String& revisionId, var& document) const {
@@ -256,7 +270,9 @@ Result ProjectHistory::recall(const var& revision, Tree& project) const {
 var ProjectHistory::advance(const String& variation, const var& revision) {
     auto next = append(variation, revision["snapshot"], {}, revision["id"]);
     if (revision.hasProperty("recoveryObjects")) {
-        next.getDynamicObject()->setProperty("recoveryObjects", revision["recoveryObjects"]);
+        for (auto key : { "recoveryObjects", "retainedSlots", "missingSlots" }) {
+            next.getDynamicObject()->setProperty(key, revision[key]);
+        }
     }
     return next;
 }

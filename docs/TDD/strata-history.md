@@ -1,9 +1,9 @@
 # Strata project history
 
 In Progress. Project identity, local snapshot storage, named versions,
-variations, manual recovery and read-only MIDI note review are implemented.
-Automatic recovery, plug-in semantic comparisons, audition and selective
-transfer remain open.
+variations, automatic and manual recovery and read-only MIDI note review
+are implemented. Edit-by-edit review, plug-in semantic comparisons,
+audition and selective transfer remain open.
 
 ## Capture and recall
 
@@ -26,8 +26,8 @@ Remove the old direct live-tree archive writer. Verify nested edits after
 capture, unavailable plug-ins, missing and substituted bytes and legacy reads.
 
 This proves byte integrity against accidental loss, not successful capture
-inside a plug-in or audible equivalence. Distinguish pending, failed, retained
-and freshly captured states before adding automatic checkpoints. A missing
+inside a plug-in or audible equivalence. Report pending and failed writes
+separately from retained and missing plug-in bytes. A missing
 external recording can still prevent recall.
 
 The Strata playback suite covers capture isolation, tampered and absent
@@ -103,7 +103,7 @@ save/reopen. Keep existing scripting commands usable.
 
 ## Local revision storage
 
-Use an opt-in local library keyed by project lineage, separate from portable
+Use a local library keyed by project lineage, separate from portable
 ZIP saves. Explicit history commands capture on the session control thread.
 Keep ordinary saves independent. Source bytes are collected for audio clips
 and kit samples. Preserve existing archive decoding, migration, validation
@@ -139,7 +139,7 @@ Read only history metadata for discovery. Do not
 load plug-ins or media until the user selects a project. Unreadable indexes
 are reported separately and must never be replaced by an empty history.
 Explicit checkpoints protect user-initiated history operations. Automatic
-crash recovery and retention remain separate work.
+recovery points are also available from the same menus.
 
 ## Read-only note review
 
@@ -172,7 +172,7 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
 
 ## Current priorities
 
-1. Add automatic recovery for desktop projects, including unsaved work.
+1. Implemented automatic recovery for desktop projects, including unsaved work.
    Keep explicit versions, saved files, variation heads and undo independent.
 2. Queue the play-by-play editor for the current project's edit history.
    Capture completed transactions, including undo and redo, with stable IDs
@@ -186,7 +186,7 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
 
 ### Automatic recovery
 
-Poll the desktop session on the message thread once per second. Wait for
+Use the existing workspace timer on the message thread. Wait for
 15 seconds of quiet and leave a minute between attempts. Defer while
 playing, loading or dragging. Capture plug-in state only on the control
 thread. Preserve unavailable slots' retained bytes, surface missing state,

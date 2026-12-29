@@ -34,6 +34,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/History.cpp
     ../src/Project/NoteComparison.cpp
     ../src/Commands/Versions.cpp
+    ../src/Commands/Recovery.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp

@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "Commands/Edits.h"
+#include "Commands/Recovery.h"
 #include "Hosting/EditorWindow.h"
 #include "Playback/Render.h"
 #include "Playback/SampleAudition.h"
@@ -33,6 +34,10 @@ public:
     int revision() const { return version; }
     bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
 
+    juce::String pollRecovery(juce::uint32 now, bool interacting) {
+        return recovery.poll(*this, now, interacting);
+    }
+
     Catalog& catalog;
     juce::File renderDirectory;
     SampleAudition audition;
@@ -42,6 +47,8 @@ public:
     std::function<bool(const juce::File&)> screenshot;
 
 private:
+    friend class AutomaticRecovery;
+    const juce::File& historyDirectory();
     juce::var execute(const juce::var& command);
     juce::var pluginCommand(const juce::var& command);
     juce::var apply(const juce::var& command);
@@ -63,6 +70,7 @@ private:
     Tree root = newProject();
     juce::UndoManager history;
     juce::File historyLibrary;
+    AutomaticRecovery recovery;
     std::unique_ptr<ProjectHistory> versions;
     int version = 0;
     int savedVersion = 0;

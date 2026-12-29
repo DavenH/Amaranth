@@ -39,7 +39,7 @@ static var recordChange(ProjectHistory& versions, const String& op, const String
 }
 
 var Session::openVersion(const var& command) {
-    auto library = std::make_unique<ProjectHistory>(historyLibrary, command["projectId"]);
+    auto library = std::make_unique<ProjectHistory>(historyDirectory(), command["projectId"]);
     requireSuccess(library->refresh());
     const auto target = library->findRevision(command["revisionId"]);
     if (target.isVoid()) {
@@ -60,19 +60,23 @@ var Session::openVersion(const var& command) {
     return object({ { "loading", busy() }, { "variation", target["variation"] } });
 }
 
-var Session::versionCommand(const var& command) {
-    const auto op = action(command);
+const File& Session::historyDirectory() {
     if (historyLibrary == File()) {
         historyLibrary = settingsDirectory().getChildFile("History");
     }
+    return historyLibrary;
+}
+
+var Session::versionCommand(const var& command) {
+    const auto op = action(command);
     if (op == "listHistories") {
-        return ProjectHistory::list(historyLibrary);
+        return ProjectHistory::list(historyDirectory());
     }
     if (op == "openVersion") {
         return openVersion(command);
     }
     if (!versions) {
-        versions = std::make_unique<ProjectHistory>(historyLibrary, root["projectId"]);
+        versions = std::make_unique<ProjectHistory>(historyDirectory(), root["projectId"]);
     }
     requireSuccess(versions->refresh());
     if (op == "inspectScore") {
@@ -102,9 +106,9 @@ var Session::versionCommand(const var& command) {
     }
 
     live->capture(root);
-    var recovery;
-    requireSuccess(versions->checkpoint(root, selected, active, op == "createVersion" ? name : String(), recovery));
-    const auto result = recordChange(*versions, op, name, active, recovery, target);
+    var checkpoint;
+    requireSuccess(versions->checkpoint(root, selected, active, op == "createVersion" ? name : String(), checkpoint));
+    const auto result = recordChange(*versions, op, name, active, checkpoint, target);
     requireSuccess(versions->publish(result, next.isValid() ? next["name"] : root["name"]));
 
     if (next.isValid()) {
@@ -115,8 +119,9 @@ var Session::versionCommand(const var& command) {
         history.clearUndoHistory();
         publish();
     }
+    recovery.protectedThrough(version);
     return object({ { "revisionId", result["id"] }, { "variation", result["variation"] },
-            { "checkpoint", recovery["id"] }, { "loading", busy() } });
+            { "checkpoint", checkpoint["id"] }, { "loading", busy() } });
 }
 
 }

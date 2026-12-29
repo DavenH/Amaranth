@@ -35,6 +35,20 @@ struct HistoryFixture {
         return run(object({ { "type", "inspectHistory" } }));
     }
 
+    bool writing() {
+        return (bool) session.dispatch(object({ { "type", "inspectSession" } }))["data"]["automaticRecovery"]["writing"];
+    }
+
+    String finishRecovery(uint32 now) {
+        String error;
+        for (int i = 0; writing() && i < 1000; ++i) {
+            Thread::sleep(2);
+            error = session.pollRecovery(now, false);
+        }
+        REQUIRE_FALSE(writing());
+        return error;
+    }
+
     void tempo(double value) {
         run(object({ { "type", "setTempo" }, { "tempo", value } }));
     }
@@ -110,6 +124,108 @@ TEST_CASE_METHOD(HistoryFixture, "Recovery follows the active variation and unch
     run(object({ { "type", "openVersion" }, { "projectId", last["projectId"] }, { "revisionId", last["revisionId"] } }));
     REQUIRE((double) session.project()["tempo"] == 92.);
     REQUIRE(inspect()["active"].toString() == "Alternate");
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Desktop recovery waits for idle editing and snapshots a live unsaved song", "[daw][history]") {
+    session.pollRecovery(100000, false);
+    REQUIRE_FALSE(library.getFile().exists());
+    tempo(92);
+    session.pollRecovery(101000, false);
+    tempo(98);
+    session.pollRecovery(110000, false);
+    session.pollRecovery(124999, false);
+    REQUIRE_FALSE(writing());
+    session.pollRecovery(125000, true);
+    session.pollRecovery(139999, false);
+    REQUIRE_FALSE(writing());
+    session.audio().playing = true;
+    session.pollRecovery(140000, false);
+    REQUIRE_FALSE(writing());
+    session.audio().playing = false;
+    const int before = session.revision();
+    session.pollRecovery(141000, false);
+    REQUIRE(writing());
+    REQUIRE(session.revision() == before);
+    REQUIRE(session.dirty());
+    tempo(115);
+    REQUIRE(finishRecovery(142000).isEmpty());
+    REQUIRE((double) session.project()["tempo"] == 115.);
+    const auto protectedState = inspect();
+    REQUIRE(protectedState["revisions"].size() == 1);
+    REQUIRE(protectedState["variations"].size() == 0);
+    const auto point = protectedState["revisions"][0];
+    REQUIRE((double) run(object({ { "type", "inspectScore" }, { "revisionId", point["id"] } }))["tempo"] == 98.);
+    session.pollRecovery(200999, false);
+    REQUIRE_FALSE(writing());
+    session.pollRecovery(201000, false);
+    REQUIRE(writing());
+    REQUIRE(finishRecovery(202000).isEmpty());
+    REQUIRE(inspect()["revisions"].size() == 2);
+    session.pollRecovery(301000, false);
+    REQUIRE_FALSE(writing());
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) session.project()["tempo"] == 98.);
+    run(object({ { "type", "newProject" } }));
+    auto last = run(object({ { "type", "listHistories" } }))["projects"][0];
+    run(object({ { "type", "openVersion" }, { "projectId", last["projectId"] }, { "revisionId", last["revisionId"] } }));
+    REQUIRE((double) session.project()["tempo"] == 115.);
+    session.pollRecovery(400000, false);
+    REQUIRE_FALSE(writing());
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Recovery retries failed writes without publishing a broken revision", "[daw][history]") {
+    REQUIRE(library.getFile().replaceWithText("occupied"));
+    tempo(83);
+    session.pollRecovery(1000, false);
+    session.pollRecovery(16000, false);
+    REQUIRE(writing());
+    REQUIRE(finishRecovery(17000).isNotEmpty());
+    REQUIRE(library.getFile().loadFileAsString() == "occupied");
+    REQUIRE(session.dirty());
+    REQUIRE(library.getFile().deleteFile());
+    session.pollRecovery(18000, false);
+    REQUIRE_FALSE(writing());
+    session.pollRecovery(76000, false);
+    REQUIRE(writing());
+    REQUIRE(finishRecovery(77000).isEmpty());
+    REQUIRE(inspect()["revisions"].size() == 1);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Recovery distinguishes retained state from unavailable plug-ins without bytes",
+        "[daw][history]") {
+    auto track = find(session.project(), "master");
+    auto retained = Tree("effect", { { "id", "delay" }, { "plugin", "missing" }, { "state", MemoryBlock("old", 3) } });
+    auto missing = Tree("effect", { { "id", "reverb" }, { "plugin", "missing" } });
+    track.appendChild(retained, nullptr);
+    track.appendChild(missing, nullptr);
+    tempo(105);
+    session.pollRecovery(0, false);
+    session.pollRecovery(15000, false);
+    REQUIRE(finishRecovery(16000).isEmpty());
+    const auto point = inspect()["revisions"][0];
+    REQUIRE(point["retainedSlots"][0].toString() == "delay");
+    REQUIRE(point["missingSlots"][0].toString() == "reverb");
+    ProjectHistory reader(library.getFile(), session.project()["projectId"]);
+    Tree project;
+    REQUIRE(reader.recall(point, project).wasOk());
+    REQUIRE(*locate(project, "delay")["state"].getBinaryData() == MemoryBlock("old", 3));
+    REQUIRE_FALSE(locate(project, "reverb").hasProperty("state"));
+}
+
+TEST_CASE_METHOD(HistoryFixture, "A save or pinned version satisfies pending desktop recovery", "[daw][history]") {
+    tempo(91);
+    session.pollRecovery(500, false);
+    run(object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    session.pollRecovery(19500, false);
+    REQUIRE_FALSE(writing());
+    REQUIRE_FALSE(library.getFile().exists());
+    tempo(102);
+    session.pollRecovery(20000, false);
+    run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    session.pollRecovery(40000, false);
+    REQUIRE_FALSE(writing());
+    REQUIRE(session.dirty());
+    REQUIRE(inspect()["revisions"].size() == 1);
 }
 
 TEST_CASE_METHOD(HistoryFixture, "Automatic history rotates independently and preserves restored sources", "[daw][history]") {
@@ -361,11 +477,11 @@ TEST_CASE_METHOD(HistoryFixture, "A dense chord is paged without omitting or rep
     REQUIRE(NoteComparison::compare(after, before).front().removed == 150);
 }
 
-
 TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across passages and leaves the score live",
         "[daw][history][ui]") {
     TemporaryFile theme(".theme");
     const bool light = GENERATE(false, true);
+    const bool automatic = GENERATE(false, true);
     REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
     run(object({ { "type", "renameProject" }, { "name", "Low Orbit" } }));
     for (const auto& track : StringArray { "Keys", "Bass" }) {
@@ -380,7 +496,16 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
                 { "startBeat", 0 }, { "lengthBeats", 48 }, { "notes", notes } }));
         run(object({ { "type", "duplicateClip" }, { "clipId", track + "1" }, { "newId", track + "2" } }));
     }
-    run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    String source = "New  Sketch";
+    if (automatic) {
+        session.pollRecovery(0, false);
+        session.pollRecovery(15000, false);
+        REQUIRE(finishRecovery(16000).isEmpty());
+        const auto created = inspect()["revisions"][0]["created"].toString();
+        source = "New  Main  " + Time::fromISO8601(created).formatted("%H:%M:%S");
+    } else {
+        run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    }
     for (const auto& track : StringArray { "Keys", "Bass" }) {
         const int root = track == "Keys" ? 60 : 36;
         run(object({ { "type", "editNotes" }, { "clipId", track + "1" }, { "edits", Array<var> {
@@ -400,8 +525,17 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
                 REQUIRE(item.subMenu);
                 PopupMenu::MenuItemIterator choices(*item.subMenu);
                 REQUIRE(choices.next());
-                REQUIRE(choices.getItem().text.startsWith("Sketch"));
-                choices.getItem().action();
+                if (automatic) {
+                    REQUIRE(choices.getItem().text == "Recovery points");
+                    REQUIRE(choices.getItem().subMenu);
+                    PopupMenu::MenuItemIterator points(*choices.getItem().subMenu);
+                    REQUIRE(points.next());
+                    REQUIRE(points.getItem().text.endsWith("Auto"));
+                    points.getItem().action();
+                } else {
+                    REQUIRE(choices.getItem().text.startsWith("Sketch"));
+                    choices.getItem().action();
+                }
                 flush();
                 break;
             }
@@ -418,8 +552,9 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
     const auto selected = session.selection();
     Component::SafePointer<NoteReview> panel(open());
     if (const auto path = SystemStats::getEnvironmentVariable("STRATA_REVIEW", {}); path.isNotEmpty()) {
+        const auto image = automatic ? path.replace(".png", "-auto.png") : path;
         REQUIRE((bool) run(object({ { "type", "screenshot" },
-                { "path", light ? path.replace(".png", "-mesa.png") : path } })));
+                { "path", light ? image.replace(".png", "-mesa.png") : image } })));
     }
     const auto button = [&](const String& label) {
         for (auto* child : panel->getChildren()) {
@@ -431,7 +566,7 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
     };
     REQUIRE(button("Overlay")->getToggleState());
     REQUIRE(button("Main")->getRight() == button("Overlay")->getX());
-    REQUIRE(button("Overlay")->getRight() == button("New  Sketch")->getX());
+    REQUIRE(button("Overlay")->getRight() == button(source)->getX());
     REQUIRE_FALSE(button("<")->isEnabled());
     REQUIRE(window.keyPressed(KeyPress('3')));
     REQUIRE(window.keyPressed(KeyPress(']')));
@@ -442,7 +577,7 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
         }
     }
     REQUIRE_FALSE(button("<")->isEnabled());
-    REQUIRE(button("New  Sketch")->getToggleState());
+    REQUIRE(button(source)->getToggleState());
     window.setSize(980, 660);
     REQUIRE(panel->getWidth() == 980);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::deleteKey)));
