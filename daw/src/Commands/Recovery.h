@@ -14,6 +14,7 @@ public:
     ~AutomaticRecovery();
 
     juce::String poll(Session&, juce::uint32 now, bool interacting);
+    void cancelPending();
     void protectedThrough(int revision);
     juce::var status() const;
 

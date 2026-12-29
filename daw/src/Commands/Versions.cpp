@@ -109,6 +109,8 @@ var Session::versionCommand(const var& command) {
     var checkpoint;
     requireSuccess(versions->checkpoint(root, selected, active, op == "createVersion" ? name : String(), checkpoint));
     const auto result = recordChange(*versions, op, name, active, checkpoint, target);
+    // A queued writer must not take this publication as its starting generation.
+    recovery.cancelPending();
     requireSuccess(versions->publish(result, next.isValid() ? next["name"] : root["name"]));
 
     if (next.isValid()) {

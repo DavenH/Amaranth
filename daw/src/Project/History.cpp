@@ -92,6 +92,9 @@ Result ProjectHistory::publish(const var& active, const String& projectName) {
     if (text.getNumBytesAsUTF8() > maximumIndexBytes) {
         return Result::fail("History index exceeds size limit");
     }
+    // File locks may be process-scoped. Serialize the local recovery and command writers too.
+    static CriticalSection publishing;
+    const ScopedLock local(publishing);
     InterProcessLock lock("Strata-" + digestOf(lineage));
     if (!lock.enter(0)) {
         return Result::fail("Project history is busy");

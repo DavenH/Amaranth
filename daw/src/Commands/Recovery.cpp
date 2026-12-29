@@ -20,10 +20,14 @@ AutomaticRecovery::~AutomaticRecovery() {
     }
 }
 
-void AutomaticRecovery::protectedThrough(int revision) {
+void AutomaticRecovery::cancelPending() {
     if (pending) {
         pending->cancelled = true;
     }
+}
+
+void AutomaticRecovery::protectedThrough(int revision) {
+    cancelPending();
     protectedVersion = revision;
     observedVersion = revision;
     attempted.reset();
