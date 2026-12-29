@@ -6,6 +6,7 @@ namespace Daw {
 
 using namespace juce;
 using Amaranth::PianoRollGrid;
+using Amaranth::PianoRollNote;
 using Side = NoteComparison::Side;
 
 NoteReview::Tab::Tab(const Theme& theme, int number, const String& title) :
@@ -235,6 +236,30 @@ static bool overlapsOtherSide(const NoteComparison::Mark& mark, const NoteCompar
     });
 }
 
+static void paintNote(Graphics& g, const Theme& palette, const NoteComparison::Mark& mark, Rectangle<float> box) {
+    const PianoRollNote note { box };
+    const bool current = mark.side == Side::Current;
+    const bool shared = mark.side == Side::Shared;
+    const auto colour = current ? palette.periwinkle : shared ? palette.mutedText : palette.master;
+    if (current) {
+        note.fill(g, colour.withAlpha(.12f));
+        note.outline(g, colour, 1.25f);
+    } else {
+        note.fill(g, colour.withAlpha(shared ? .77f : .9f));
+        if (box.getHeight() >= 4.f) {
+            note.paintEdge(g, palette);
+        }
+    }
+    const auto ink = current ? colour : palette.inkOn(colour);
+    if (mark.velocityChanged && box.getHeight() >= PianoRollNote::minimumLabelHeight && box.getWidth() >= 24.f) {
+        g.setFont(FontOptions(jmin(12.f, box.getHeight() + 1.f), Font::bold));
+        g.setColour(ink);
+        g.drawText(String(mark.velocity), box, Justification::centred);
+    } else {
+        note.paintPitchLabel(g, mark.pitch, ink);
+    }
+}
+
 void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     // Keep the axes fixed across all three views, including entirely added or removed passages.
     SortedSet<int> changed;
@@ -246,7 +271,8 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
             changed.add((int) (mark.beat / 4.));
         }
     }
-    const auto pitches = Amaranth::MidiPatternMiniMap::pitchRange(lowest, highest, 12, 1);
+    const int span = jlimit(12, 128, roundToInt(grid.getHeight() / PianoRollGrid::maximumRowHeight));
+    const auto pitches = Amaranth::MidiPatternMiniMap::pitchRange(lowest, highest, span, 1);
     const PianoRollGrid roll { grid.toFloat(), pitches };
     Amaranth::MidiEditorPalette neutral = palette;
     neutral.pitches.reset();
@@ -269,12 +295,12 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
         }
     }
     hints.clear();
+    Graphics::ScopedSaveState notes(g);
+    g.reduceClipRegion(grid);
     for (auto side : { Side::Shared, Side::Current, Side::Incoming }) {
         if ((view == 0 && side == Side::Incoming) || (view == 2 && side == Side::Current)) {
             continue;
         }
-        const auto colour = side == Side::Current ? palette.periwinkle
-                : side == Side::Incoming ? palette.master : palette.mutedText;
         for (const auto& mark : page.marks) {
             if (mark.side != side) {
                 continue;
@@ -286,21 +312,11 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
             }
             const auto left = grid.getX() + (float) (mark.beat - 4. * page.firstBar) * unit;
             const auto width = jmax(3.f, (float) mark.duration * unit - 1.f);
-            const auto box = lane.withX(left).withWidth(width).reduced(0.f, jmin(1.5f, lane.getHeight() * .1f))
+            const auto box = lane.withX(left).withWidth(width).reduced(0.f, jmin(1.5f, lane.getHeight() * .075f))
                     .getIntersection(roll.grid);
-            g.setColour(colour);
-            if (side == Side::Current) {
-                g.drawRect(box, 1.25f);
-            } else {
-                g.fillRect(box);
-            }
-            const auto velocity = String(mark.velocity);
-            if (mark.velocityChanged && box.getHeight() >= 12.f && box.getWidth() >= 24.f) {
-                g.setColour(side == Side::Current ? colour : palette.inkOn(colour));
-                g.drawText(velocity, box.toNearestInt(), Justification::centred);
-            }
+            paintNote(g, palette, mark, box);
             const auto pitch = MidiMessage::getMidiNoteName(mark.pitch, true, true, 3);
-            hints.emplace_back(box.getSmallestIntegerContainer(), pitch + "   Velocity " + velocity
+            hints.emplace_back(box.getSmallestIntegerContainer(), pitch + "   Velocity " + String(mark.velocity)
                     + "   Length " + String(mark.duration, 3) + " beats");
         }
     }

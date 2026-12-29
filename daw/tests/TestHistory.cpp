@@ -524,9 +524,14 @@ TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes 
         { 5., .5, 127, 90, Side::Incoming, "top" }
     }, { 1, 2 } });
     NoteReview review(palette, 0, "Main", "Sketch", { diff });
-    review.setSize(1024, 402);
-    // The first passage fits B through A# in the 288-point grid, including the gaps.
-    const auto y = [](int pitch) { return 102 + (70 - pitch) * 24 + 12; };
+    review.setSize(1024, 378);
+    // The first passage fits B through A# at the editor's maximum zoom.
+    const auto y = [](int pitch) { return 102 + (70 - pitch) * 22 + 11; };
+    const auto matches = [](Colour sample, Colour expected) {
+        return std::abs(sample.getRed() - expected.getRed()) <= 2
+                && std::abs(sample.getGreen() - expected.getGreen()) <= 2
+                && std::abs(sample.getBlue() - expected.getBlue()) <= 2;
+    };
     for (int view : { '1', '2', '3' }) {
         REQUIRE(review.keyPressed(KeyPress(view)));
         const auto image = review.createComponentSnapshot(review.getLocalBounds());
@@ -539,18 +544,28 @@ TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes 
             REQUIRE(lane(pitch) == lane(accidental ? 61 : 60));
             REQUIRE((key(pitch) < 0.5f) == (light ? accidental : !accidental));
         }
-        REQUIRE(image.getPixelAt(546, y(64)) == palette.mutedText);
-        REQUIRE(image.getPixelAt(546, y(64) - 9) == palette.mutedText);
+        const auto shared = lane(64).overlaidWith(palette.mutedText.withAlpha(.77f));
+        REQUIRE(matches(image.getPixelAt(546, y(64)), shared));
+        REQUIRE(matches(image.getPixelAt(546, y(64) - 8), shared));
+        // The upper corner rounds away from the fill and the pitch name sits at the left.
+        REQUIRE_FALSE(matches(image.getPixelAt(505, y(64) - 9), shared));
+        bool labelled = false;
+        for (int x = 508; x < 524; ++x) {
+            labelled |= !matches(image.getPixelAt(x, y(64)), shared);
+        }
+        REQUIRE(labelled);
         if (view != '1') {
             // The first A touches the next note without overlapping it.
-            REQUIRE(image.getPixelAt(715, y(69) - 9) == palette.master);
-            REQUIRE(image.getPixelAt(715, y(69) + 9) == palette.master);
-            REQUIRE(image.getPixelAt(820, y(69) + 6) == palette.master);
+            const auto incoming = lane(69).overlaidWith(palette.master.withAlpha(.9f));
+            REQUIRE(matches(image.getPixelAt(715, y(69) - 8), incoming));
+            REQUIRE(matches(image.getPixelAt(715, y(69) + 8), incoming));
+            REQUIRE(matches(image.getPixelAt(840, y(69) + 6), incoming));
             if (view == '2') {
-                REQUIRE(image.getPixelAt(820, y(69) - 10) != lane(69));
-                REQUIRE(image.getPixelAt(820, y(69) - 6) == lane(69));
+                const auto current = lane(69).overlaidWith(palette.periwinkle.withAlpha(.12f));
+                REQUIRE_FALSE(matches(image.getPixelAt(820, y(69) - 10), current));
+                REQUIRE(matches(image.getPixelAt(820, y(69) - 6), current));
             } else {
-                REQUIRE(image.getPixelAt(820, y(69) - 6) == palette.master);
+                REQUIRE(matches(image.getPixelAt(840, y(69) - 6), incoming));
             }
         }
     }
@@ -558,8 +573,8 @@ TEST_CASE("Note review keeps silent semitones and darkens only accidental lanes 
     REQUIRE(review.keyPressed(KeyPress(']')));
     review.setSize(1024, 626);
     const auto wide = review.createComponentSnapshot(review.getLocalBounds());
-    REQUIRE(wide.getPixelAt(546, 104) == palette.master);
-    REQUIRE(wide.getPixelAt(378, 612) == palette.mutedText);
+    REQUIRE(matches(wide.getPixelAt(546, 104), wide.getPixelAt(930, 104).overlaidWith(palette.master.withAlpha(.9f))));
+    REQUIRE(matches(wide.getPixelAt(378, 612), wide.getPixelAt(930, 612).overlaidWith(palette.mutedText.withAlpha(.77f))));
 }
 
 TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across passages and leaves the score live",

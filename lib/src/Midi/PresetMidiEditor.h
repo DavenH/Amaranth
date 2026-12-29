@@ -30,8 +30,19 @@ struct MidiEditorPalette {
     std::optional<std::array<juce::Colour, 12>> pitches;
 };
 
+struct PianoRollNote {
+    static constexpr float minimumLabelHeight = 8.45f;
+    juce::Rectangle<float> bounds;
+
+    void fill(juce::Graphics&, juce::Colour) const;
+    void paintEdge(juce::Graphics&, const MidiEditorPalette&) const;
+    void outline(juce::Graphics&, juce::Colour, float thickness) const;
+    void paintPitchLabel(juce::Graphics&, int pitch, juce::Colour ink) const;
+};
+
 struct PianoRollGrid {
     static constexpr int keyboardWidth = 80;
+    static constexpr double maximumRowHeight = 22.;
     juce::Rectangle<float> grid;
     juce::Range<int> pitches;
 
@@ -133,7 +144,6 @@ private:
     VectorKeyPainter keyPainter;
     juce::Colour noteColour;
     juce::Colour noteTint(int pitch) const;
-    void paintPitchLabel(juce::Graphics&, int pitch, juce::Rectangle<float> bar) const;
     static constexpr int laneGap = 4;
     static constexpr int controllerHeight = 76;
     static constexpr int controllerStride = controllerHeight + laneGap;

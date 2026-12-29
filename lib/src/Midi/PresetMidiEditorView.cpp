@@ -317,18 +317,32 @@ Colour PresetMidiEditor::noteTint(int pitch) const {
     return palette.pitches ? (*palette.pitches)[pitch % 12] : noteColour;
 }
 
-void PresetMidiEditor::paintPitchLabel(Graphics& g, int pitch, Rectangle<float> bar) const {
-    if (!palette.pitches || bar.getHeight() < 8.45f || bar.getWidth() < 25.f) {
+void PianoRollNote::fill(Graphics& g, Colour colour) const {
+    g.setColour(colour);
+    g.fillRoundedRectangle(bounds, 2.f);
+}
+
+void PianoRollNote::paintEdge(Graphics& g, const MidiEditorPalette& palette) const {
+    outline(g, palette.canvasBackground.withAlpha(.92f), palette.pitches ? .75f : 1.25f);
+}
+
+void PianoRollNote::outline(Graphics& g, Colour colour, float thickness) const {
+    g.setColour(colour);
+    g.drawRoundedRectangle(bounds, 2.f, thickness);
+}
+
+void PianoRollNote::paintPitchLabel(Graphics& g, int pitch, Colour ink) const {
+    if (bounds.getHeight() < minimumLabelHeight || bounds.getWidth() < 25.f) {
         return;
     }
     const auto label = MidiMessage::getMidiNoteName(pitch, true, true, 3);
-    const Font font(FontOptions(jmin(11.f, bar.getHeight() + 1.f), Font::bold));
-    if (GlyphArrangement::getStringWidthInt(font, label) + 7 > bar.getWidth()) {
+    const Font font(FontOptions(jmin(11.f, bounds.getHeight() + 1.f), Font::bold));
+    if (GlyphArrangement::getStringWidthInt(font, label) + 7 > bounds.getWidth()) {
         return;
     }
     g.setFont(font);
-    g.setColour(palette.canvasBackground.withAlpha(0.73f));
-    g.drawText(label, bar.reduced(3.f, 0.f), Justification::centredLeft, false);
+    g.setColour(ink);
+    g.drawText(label, bounds.reduced(3.f, 0.f), Justification::centredLeft, false);
 }
 
 void PresetMidiEditor::paintNotes(Graphics& graphics) const {
@@ -339,26 +353,26 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     const float inset = palette.pitches ? 0.5f : 1.5f;
     // Draw edges after every fill so a later, longer note cannot hide a shorter one.
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, inset);
-        if (graphics.clipRegionIntersects(bar.getSmallestIntegerContainer())) {
-            graphics.setColour(noteTint(sequence.notes[index].pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
-            graphics.fillRoundedRectangle(bar, 2.f);
-            paintPitchLabel(graphics, sequence.notes[index].pitch, bar);
+        const auto& note = sequence.notes[index];
+        const PianoRollNote bar { noteBounds(note).reduced(0.f, inset) };
+        if (graphics.clipRegionIntersects(bar.bounds.getSmallestIntegerContainer())) {
+            bar.fill(graphics, noteTint(note.pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
+            if (palette.pitches) {
+                bar.paintPitchLabel(graphics, note.pitch, palette.canvasBackground.withAlpha(0.73f));
+            }
         }
     }
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, inset);
-        if (!graphics.clipRegionIntersects(bar.expanded(1.f).getSmallestIntegerContainer())) {
+        const PianoRollNote bar { noteBounds(sequence.notes[index]).reduced(0.f, inset) };
+        if (!graphics.clipRegionIntersects(bar.bounds.expanded(1.f).getSmallestIntegerContainer())) {
             continue;
         }
-        const float x = bar.getX();
-        const float right = bar.getRight();
-        const float y = bar.getY() - inset;
-        graphics.setColour(palette.canvasBackground.withAlpha(0.92f));
-        graphics.drawRoundedRectangle(bar, 2.f, palette.pitches ? 0.75f : 1.25f);
+        const float x = bar.bounds.getX();
+        const float right = bar.bounds.getRight();
+        const float y = bar.bounds.getY() - inset;
+        bar.paintEdge(graphics, palette);
         if (isNoteSelected((int) index)) {
-            graphics.setColour(palette.grid.withAlpha(0.9f));
-            graphics.drawRoundedRectangle(bar, 2.f, 1.f);
+            bar.outline(graphics, palette.grid.withAlpha(0.9f), 1.f);
             if (right - x >= 8.f && right >= grid.getX() && right <= grid.getRight()) {
                 graphics.setColour(palette.canvasBackground.withAlpha(0.9f));
                 graphics.drawVerticalLine(roundToInt(right - 5.f),

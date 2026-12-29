@@ -161,12 +161,16 @@ Use the shared piano roll pitch geometry and VectorKeyPainter for the
 read-only keyboard. Reserve the editor's 80-point key strip at the left of
 the grid. Align the overview and bar ruler with the start of the note lanes.
 Keep one row per semitone, including silent pitches, across the union of
-both sides. Fit at least one octave and clamp to MIDI 0–127. Only black
+both sides. Fit at least one octave, add lanes to respect the editor's
+22-point zoom limit and clamp to MIDI 0–127. Only black
 keys receive darker lanes. Omit pitch tints so colour still identifies
 the two sides. Fill the pitch lane with at most 1.5 points of padding per
 edge. In Overlay, split the lane only where Main and New notes overlap
 in time at the same pitch. Keep Main above New and use the same bounds
-for hover hints. Keep the controls, passage budget and review gestures intact.
+for hover hints. Use the editor's rounded note faces, fine edges and
+fit-tested pitch names. Give changed velocities priority over pitch names.
+Keep shared fills muted, Main outlined and New filled. Keep the controls,
+passage budget and review gestures intact.
 
 The first viewer compares two score states. Overlay is a combined view of
 the same pair. It does not infer conflicts or resolve ancestry. Use the

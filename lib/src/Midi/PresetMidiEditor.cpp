@@ -911,7 +911,7 @@ void PresetMidiEditor::zoomPitch(double factor, float y) {
     const int anchor = pitchAt(y);
     const int before = visiblePitches;
     const double minimum = jmax(6., height / 128.);
-    const double maximum = jmax(minimum, jmin(22., height / 24.));
+    const double maximum = jmax(minimum, jmin(PianoRollGrid::maximumRowHeight, height / 24.));
     const double current = jlimit(minimum, maximum, pitchRowHeight);
     pitchRowHeight = jlimit(minimum, maximum, current * factor);
     updatePitchRange();
