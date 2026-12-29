@@ -128,7 +128,7 @@ void PerformanceWaveformPreview::VoiceOverlay::paint(juce::Graphics& graphics) {
 
 void PerformanceWaveformPreview::resized() {
     waveform.setBounds(getLocalBounds());
-    overlay.setBounds(getLocalBounds());
+    overlay.setBounds(waveform.traceBounds());
 }
 
 juce::var PerformanceWaveformPreview::diagnostics() const {

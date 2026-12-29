@@ -55,6 +55,15 @@ TEST_CASE("The keyboard waveform stays sharp over a soft symmetric black shadow"
     REQUIRE(bool(waveform->diagnostics()["ready"]));
     const auto image = preview.createComponentSnapshot(preview.getLocalBounds());
     const auto background = CanvasChromePalette::dockSurface;
+    const auto trace = waveform->traceBounds();
+    for (const int x : { trace.getX() - 1, trace.getRight() }) {
+        const int outward = x < trace.getX() ? -1 : 1;
+        const auto near = image.getPixelAt(x, 32).getBrightness();
+        const auto far = image.getPixelAt(x + 4 * outward, 32).getBrightness();
+        REQUIRE(near > background.getBrightness() * 0.25f);
+        REQUIRE(near < far);
+        REQUIRE(far < background.getBrightness());
+    }
     for (int x : { 16, 64, 112 }) {
         const auto centre = image.getPixelAt(x, 32);
         REQUIRE(centre.getRed() > centre.getBlue());
@@ -118,7 +127,9 @@ TEST_CASE("Performance waveform retains density through cursor updates and keeps
     REQUIRE_FALSE((bool) after["cursorReleased"][0]);
     REQUIRE((bool) after["cursorReleased"][1]);
     const auto cursors = view.createComponentSnapshot(view.getLocalBounds());
-    const int releasedX = roundToInt((float) after["cursorPositions"][1] * (view.getWidth() - 2.f) + 1.f);
+    const auto trace = view.getLocalBounds().reduced(ReferenceWaveformView::shadowMargin, 0);
+    const int releasedX = trace.getX() + roundToInt(
+            (float) after["cursorPositions"][1] * (trace.getWidth() - 2.f) + 1.f);
     const auto releaseColour = cursors.getPixelAt(releasedX, view.getHeight() / 2);
     REQUIRE(releaseColour.getRed() > releaseColour.getBlue());
     REQUIRE((float) after["cursorPositions"][0] > 0.f);

@@ -21,11 +21,16 @@ class ReferenceWaveformView final : public juce::Component,
                                     private juce::ComponentMovementWatcher {
 public:
     enum class Appearance { Standard, Performance };
+    static constexpr int shadowSpread = 3;
+    static constexpr int blurRadius = 5;
+    static constexpr int shadowMargin = shadowSpread + blurRadius;
+
     explicit ReferenceWaveformView(Appearance appearance = Appearance::Standard);
     ~ReferenceWaveformView() override;
     void setSample(const PitchedSample* sample);
     void setSignal(std::shared_ptr<const std::vector<float>> samples);
     void setViewport(const ZoomRect& viewport);
+    juce::Rectangle<int> traceBounds() const;
     juce::var diagnostics() const;
     void paint(juce::Graphics& graphics) override;
     void resized() override;

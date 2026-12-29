@@ -15,23 +15,23 @@ namespace {
 // Only the soft backing is rendered at logical resolution. The foreground keeps
 // its device-pixel coverage and original density field.
 juce::Image waveformShadow(const juce::Image& coverage, float scale) {
-    constexpr int spread = 3;
-    constexpr int radius = 5;
-    const int width = juce::jmax(1, juce::roundToInt(coverage.getWidth() / scale));
+    constexpr int spread = ReferenceWaveformView::shadowSpread;
+    constexpr int radius = ReferenceWaveformView::blurRadius;
+    constexpr int margin = ReferenceWaveformView::shadowMargin;
+    const int traceWidth = juce::jmax(1, juce::roundToInt(coverage.getWidth() / scale));
+    const int width = traceWidth + 2 * margin;
     const int height = juce::jmax(1, juce::roundToInt(coverage.getHeight() / scale));
-    const auto mask = coverage.rescaled(width, height).convertedToFormat(juce::Image::SingleChannel);
+    const auto mask = coverage.rescaled(traceWidth, height).convertedToFormat(juce::Image::SingleChannel);
     juce::Image across(juce::Image::SingleChannel, width, height, true, juce::SoftwareImageType());
     juce::Image stroke(juce::Image::SingleChannel, width, height, true, juce::SoftwareImageType());
     {
         juce::Graphics horizontal(across);
         for (int offset = -spread; offset <= spread; ++offset) {
-            horizontal.drawImageAt(mask, offset, 0);
+            horizontal.drawImageAt(mask, margin + offset, 0);
         }
     }
     {
         juce::Graphics vertical(stroke);
-        // Let the blur taper away at the ends of the toolbar preview.
-        vertical.reduceClipRegion(stroke.getBounds().reduced(radius, 0));
         for (int offset = -spread; offset <= spread; ++offset) {
             vertical.drawImageAt(across, 0, offset);
         }
@@ -44,7 +44,7 @@ juce::Image waveformShadow(const juce::Image& coverage, float scale) {
     // Cache the black pixels too, so playback repaints only draw a texture.
     juce::Image shadow(juce::Image::ARGB, width, height, true, juce::SoftwareImageType());
     juce::Graphics graphics(shadow);
-    graphics.setColour(juce::Colours::black);
+    graphics.setColour(juce::Colours::black.withAlpha(0.65f));
     graphics.drawImageAt(blurred, 0, 0, true);
     return shadow;
 }
@@ -206,20 +206,25 @@ void ReferenceWaveformView::clearPresentedImage() {
     imageSource.reset();
 }
 
+juce::Rectangle<int> ReferenceWaveformView::traceBounds() const {
+    return appearance == Appearance::Performance
+            ? getLocalBounds().reduced(shadowMargin, 0) : getLocalBounds();
+}
+
 void ReferenceWaveformView::requestImage() {
     ++revision;
-    if (isShowing() && source != nullptr && getWidth() > 0 && getHeight() > 1) {
+    if (isShowing() && source != nullptr && traceBounds().getWidth() > 0 && getHeight() > 1) {
         triggerAsyncUpdate();
     }
 }
 
 void ReferenceWaveformView::handleAsyncUpdate() {
     worker.removeAllJobs(true, 0);
-    if (!isShowing() || source == nullptr || getWidth() < 1 || getHeight() < 2) {
+    if (!isShowing() || source == nullptr || traceBounds().getWidth() < 1 || getHeight() < 2) {
         return;
     }
     ++buildCount;
-    worker.addJob(new RenderJob(*this, juce::roundToInt(getWidth() * physicalScale),
+    worker.addJob(new RenderJob(*this, juce::roundToInt(traceBounds().getWidth() * physicalScale),
             juce::roundToInt(getHeight() * physicalScale)), true);
 }
 
@@ -274,13 +279,14 @@ void ReferenceWaveformView::paint(juce::Graphics& graphics) {
         physicalScale = scale;
         requestImage();
     }
+    const auto bounds = traceBounds();
     bool paintedOnGpu {};
     if (auto* context = juce::OpenGLContext::getCurrentContext()) {
         if (auto* target = context->getTargetComponent()) {
-            const auto deviceBounds = target->getLocalArea(this, getLocalBounds()).toFloat()
+            const auto deviceBounds = target->getLocalArea(this, bounds).toFloat()
                     * (float) context->getRenderingScale();
             paintedOnGpu = paintWaveformHeatOpenGL(graphics, image, heatField, imageViewport,
-                    viewport, getLocalBounds().toFloat(), deviceBounds, filled);
+                    viewport, bounds.toFloat(), deviceBounds, filled);
         }
     }
     if (paintedOnGpu) {
@@ -293,7 +299,7 @@ void ReferenceWaveformView::paint(juce::Graphics& graphics) {
             softwareHeat = heatField;
         }
         paintWaveformImage(graphics, heatField.isValid() ? softwareImage : image,
-                imageViewport, viewport, getLocalBounds().toFloat());
+                imageViewport, viewport, bounds.toFloat());
     }
     if (onOverlay) {
         onOverlay(graphics);

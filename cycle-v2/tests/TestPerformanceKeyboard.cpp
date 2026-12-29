@@ -716,10 +716,12 @@ TEST_CASE("Performance waveform stays fixed across controller mapping counts",
         panel.setSize(width, 56);
         const auto& waveform = panel.waveformPreview();
         if (waveform.isVisible()) {
-            REQUIRE(waveform.getWidth() <= 384);
-            REQUIRE(768 % waveform.getWidth() == 0);
-            REQUIRE(waveform.getRight() == panel.getWidth() - 18);
-            REQUIRE(waveform.getX() == panel.octaveUpBounds().getRight() + 18);
+            const auto trace = waveform.getBounds().reduced(ReferenceWaveformView::shadowMargin, 0);
+            REQUIRE(trace.getWidth() <= 384);
+            REQUIRE(768 % trace.getWidth() == 0);
+            REQUIRE(trace.getRight() == panel.getWidth() - 18);
+            REQUIRE(trace.getX() == panel.octaveUpBounds().getRight() + 18);
+            REQUIRE(waveform.getX() > panel.octaveUpBounds().getRight());
         }
     }
 }

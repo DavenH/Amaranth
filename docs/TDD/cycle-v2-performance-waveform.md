@@ -177,8 +177,10 @@ global normalization and user-selected palette.
 
 ReferenceWaveformView's render job derives a black shadow from the published
 coverage shape. Expand the mask by three logical pixels, apply a Gaussian
-kernel with a five-pixel radius, then cache black ARGB pixels. Leave the
-foreground at device resolution. Publish both layers together after the
+kernel with a five-pixel radius, then cache the black backing at 65% opacity.
+Reserve eight pixels from the keyboard gap on each side for the spread and
+blur to fade past both endpoints. Use the inner trace bounds for the device
+resolution, GPU and software painting, and the playback cursor overlay. Publish both layers together after the
 revision check. Remove the one-pixel shifted outline. Keep the soft image
 at logical resolution to bound worker cost. Drawing a cached texture avoids
 rebuilding an alpha mask on each repaint.
