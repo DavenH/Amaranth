@@ -6,12 +6,19 @@
 
 namespace Daw {
 
-class EditHistory final : public juce::Component {
+class EditHistory final : public juce::Component, private juce::Timer {
 public:
     using Reader = std::function<juce::var(juce::var)>;
     using Selection = std::function<void(const juce::var&, const juce::var&)>;
 
-    EditHistory(const Theme&, HistoryTimeline, Reader, Selection);
+    using Audition = std::function<void(const juce::var&, std::function<void(juce::String)>)>;
+
+    EditHistory(const Theme&, HistoryTimeline, Reader, Selection, Audition = {});
+    ~EditHistory() override;
+    void selectView(int index);
+    void stopListening();
+    bool listening() const { return headphones.getToggleState() && !loading && !isTimerRunning(); }
+    bool listeningBefore() const { return hearBefore; }
     void resized() override;
     void paint(juce::Graphics&) override;
     void lookAndFeelChanged() override;
@@ -29,6 +36,7 @@ private:
         void mouseExit(const juce::MouseEvent&) override;
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
+        void mouseUp(const juce::MouseEvent&) override;
 
         int hit(Position) const;
         void drawPoint(juce::Graphics&, int index);
@@ -53,6 +61,8 @@ private:
     };
 
     void configureControls();
+    void listen(bool defer);
+    void timerCallback() override;
     void layoutTree();
     void filter(bool checkpoints);
     void highlight();
@@ -67,6 +77,11 @@ private:
     const HistoryTimeline model;
     Reader read;
     Selection selected;
+    Audition audition;
+    int view = 1;
+    bool hearBefore = false;
+    int requested = -1;
+    bool loading = false;
     Endpoint before, after;
     std::vector<Node> nodes;
     std::vector<int> visible;
@@ -78,6 +93,7 @@ private:
     IconButton pin { Icon::Pin };
     IconButton previous { Icon::Earlier };
     IconButton next { Icon::Later };
+    IconButton headphones { Icon::Headphones };
     static constexpr int header = 44;
     static constexpr int inset = 32;
 };

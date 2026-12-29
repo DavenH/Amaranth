@@ -668,6 +668,19 @@ piano keys for the track name or the bar ruler for the clip name and
 linked clip count. Press Escape to return to the previous editor.
 Browsing leaves the live score and playback alone.
 
+Click the **headphones** or press **A** to audition the whole arrangement
+at the selected point. Space plays or pauses. Use **1** for Before and
+**3** for After. In **Overlay** (**2**), you hear the last side selected
+or moved, initially After. Drag either marker to listen across edits.
+The label by the headphones shows which side is active.
+
+Audition keeps the current beat and loop boundaries. Tempo and pitch
+follow the selected score. Saved versions use their recorded plug-in
+settings. Individual edits use copies of the current settings for matching
+plug-ins. If audio or plug-in state is unavailable, Strata reports the
+problem and returns to live playback. Press **A** again or close history
+to return at the same beat without changing the project or undo history.
+
 `inspectEditHistory` returns `baseId` and chronological `entries` for the
 open project and variation. Each entry includes an `id`, its `beforeId`,
 the command `operation` and a `created` timestamp. A completed drag or

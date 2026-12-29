@@ -20,7 +20,9 @@ struct Lane {
     String pattern;
     String name;
     var notes;
-    double end = 0.;
+    double start = 0.;
+    double length = 0.;
+    double offset = 0.;
 };
 
 using Lanes = std::map<String, Lane>;
@@ -40,7 +42,7 @@ Lanes lanes(const var& document, StringArray& order, const Lanes& known) {
             }
             result.emplace(id, Lane { track["id"], track["name"], id,
                     clip.getProperty("patternId", id), clip["name"], clip["notes"],
-                    (double) clip["offset"] + (double) clip["lengthBeats"] });
+                    clip["startBeat"], clip["lengthBeats"], clip["offset"] });
         }
     }
     return result;
@@ -139,6 +141,16 @@ void addContext(Passage& page, const std::vector<Mark>& notes) {
 
 }
 
+double NoteComparison::patternBeat(double projectBeat, bool before) const {
+    for (const auto& clip : before ? currentClips : incomingClips) {
+        const auto local = projectBeat - clip.start;
+        if (local >= 0. && local < clip.length) {
+            return local + clip.offset;
+        }
+    }
+    return -1.;
+}
+
 std::vector<NoteComparison> NoteComparison::compare(const var& current, const var& incoming) {
     StringArray order;
     auto before = lanes(current, order, {});
@@ -155,7 +167,14 @@ std::vector<NoteComparison> NoteComparison::compare(const var& current, const va
         }
         auto& diff = patterns[it->second];
         diff.placements.add(id);
-        diff.bars = jmax(diff.bars, (int) std::ceil(jmax(a.end, b.end) / 4.));
+        if (a.length > 0.) {
+            diff.currentClips.push_back({ a.start, a.length, a.offset });
+        }
+        if (b.length > 0.) {
+            diff.incomingClips.push_back({ b.start, b.length, b.offset });
+        }
+        const auto end = jmax(a.offset + a.length, b.offset + b.length);
+        diff.bars = jmax(diff.bars, (int) std::ceil(end / 4.));
     }
     std::vector<NoteComparison> result;
     for (auto& diff : patterns) {

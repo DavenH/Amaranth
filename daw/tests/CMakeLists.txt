@@ -38,6 +38,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/EditJournal.cpp
     ../src/Project/NoteComparison.cpp
     ../src/Commands/Versions.cpp
+    ../src/Commands/HistoryAudition.cpp
     ../src/Commands/Recovery.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp

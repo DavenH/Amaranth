@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include "Midi/PlaybackCursor.h"
 #include "UI/NoteReview.h"
 
 namespace Daw {
@@ -79,12 +80,18 @@ void NoteReview::close() {
     }
 }
 
-void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader) {
+void NoteReview::visibilityChanged() {
+    if (history && !isVisible()) {
+        history->stopListening();
+    }
+}
+
+void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, EditHistory::Audition audition) {
     incoming.setButtonText("After");
     incoming.setName("After");
     incoming.setTooltip("After\t3");
     history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
-            [this](const var& a, const var& b) { updateComparison(a, b); });
+            [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
     addAndMakeVisible(*history);
     done.toFront(false);
     resized();
@@ -113,6 +120,9 @@ void NoteReview::updateComparison(const var& a, const var& b) {
 
 void NoteReview::selectView(int index) {
     view = index;
+    if (history) {
+        history->selectView(index);
+    }
     for (auto* tab : { &current, &overlay, &incoming }) {
         tab->setToggleState(view == tab->index, dontSendNotification);
     }
@@ -273,6 +283,27 @@ void NoteReview::mouseMove(const MouseEvent& event) {
     }
 }
 
+void NoteReview::setPlaybackPosition(double beat) {
+    float x = -1.f;
+    if (history && history->listening() && !patterns.empty()) {
+        const auto& change = patterns[pattern];
+        const auto& page = change.passages[passage];
+        const double local = change.patternBeat(beat, history->listeningBefore()) - 4. * page.firstBar;
+        const int beats = 4 * (page.lastBar - page.firstBar + 1);
+        if (local >= 0. && local < beats) {
+            x = grid.getX() + (float) (local * grid.getWidth() / beats);
+        }
+    }
+    if (x != cursor) {
+        for (auto at : { cursor, x }) {
+            if (at >= 0.f) {
+                repaint(Amaranth::PlaybackCursor::bounds(at, grid.getHeight() + 16).withY(grid.getY() - 16));
+            }
+        }
+        cursor = x;
+    }
+}
+
 void NoteReview::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
     g.setColour(palette.surface);
@@ -308,6 +339,10 @@ void NoteReview::paint(Graphics& g) {
         g.drawRect(interval(page));
     }
     paintGrid(g, page);
+    if (cursor >= 0.f && history && history->listening()) {
+        g.setColour(palette.text);
+        Amaranth::PlaybackCursor::paint(g, cursor, (float) grid.getY() - 15.f, (float) grid.getBottom(), 15.f);
+    }
 }
 
 static bool overlapsOtherSide(const NoteComparison::Mark& mark, const NoteComparison::Passage& page) {

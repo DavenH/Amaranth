@@ -48,18 +48,55 @@ static void captureForTransfer(Engine& engine, Tree project) {
     }
 }
 
-static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuseState) {
+static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuseState, Engine* auditionSource = nullptr) {
     return ProjectSnapshot::restore(score, next, [&](Tree slot, const String&) {
         if (!reuseState) {
             return Result::fail("Edits exclude plug-in state. Set useCurrentPluginState to reuse matching slots.");
         }
         const auto match = locate(current, slot["id"]);
-        if (!match.hasType(slot.getType()) || match["plugin"] != slot["plugin"] || !match["state"].isBinaryData()) {
-            return Result::fail("No matching plug-in state for " + slot["id"].toString());
+        if (match.hasType(slot.getType()) && match["plugin"] == slot["plugin"]) {
+            if (auditionSource) {
+                // Read just the matching processor into the detached slot.
+                auditionSource->captureSlot(slot);
+            } else {
+                slot.setProperty("state", match["state"], nullptr);
+            }
+            if (slot["state"].isBinaryData()) {
+                return Result::ok();
+            }
         }
-        slot.setProperty("state", match["state"], nullptr);
-        return Result::ok();
+        return Result::fail("No matching plug-in state for " + slot["id"].toString());
     });
+}
+
+Tree Session::historyProject(const var& point) {
+    Tree project;
+    if (point.hasProperty("revisionId")) {
+        ProjectHistory library(historyDirectory(), root["projectId"]);
+        requireSuccess(library.refresh());
+        const auto target = library.findRevision(point["revisionId"]);
+        if (target.isVoid()) {
+            throw String("Unknown project version");
+        }
+        requireSuccess(library.recall(target, project));
+        for (auto track : project) {
+            for (auto slot : track) {
+                if (slot.hasProperty("plugin") && !slot["state"].isBinaryData()) {
+                    throw String("This checkpoint is missing plug-in state");
+                }
+            }
+        }
+    } else {
+        const auto score = editScore(point["editId"]);
+        requireSuccess(restoreEdit(score, root, project, true, live.get()));
+        if (auto error = live->failedHelper(); error.isNotEmpty()) {
+            throw error;
+        }
+    }
+    for (auto key : { "loop", "loopStart", "loopEnd" }) {
+        project.setProperty(key, root[key], nullptr);
+    }
+    return project;
 }
 
 var Session::openVersion(const var& command) {

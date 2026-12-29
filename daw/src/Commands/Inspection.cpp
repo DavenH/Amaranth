@@ -59,7 +59,7 @@ var Session::inspect(const var& command) {
     }
     if (op == "inspectSession") {
         return object({ { "project", root["name"] }, { "modified", dirty() },
-                { "playing", live->playing.load() }, { "loading", busy() },
+                { "playing", transport().playing.load() }, { "loading", busy() },
                 { "automaticRecovery", recovery.status() }, { "editHistoryError", journalError() },
                 { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }
@@ -68,8 +68,8 @@ var Session::inspect(const var& command) {
         if (auto failure = live->failedHelper(); failure.isNotEmpty()) {
             errors.add(failure);
         }
-        return object({ { "project", describe(root) }, { "beat", live->position.load() },
-                { "playing", live->playing.load() }, { "loading", busy() }, { "errors", errors },
+        return object({ { "project", describe(root) }, { "beat", transport().position.load() },
+                { "playing", transport().playing.load() }, { "loading", busy() }, { "errors", errors },
                 { "selected", selected }, { "modified", dirty() } });
     }
     if (op == "readMeters") {

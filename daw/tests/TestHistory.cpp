@@ -59,6 +59,39 @@ struct HistoryFixture {
     }
 };
 
+TEST_CASE_METHOD(HistoryFixture, "Listening to a saved version preserves the live document and undo",
+        "[daw][history][audition]") {
+    tempo(60.);
+    const auto saved = run(object({ { "type", "createVersion" }, { "name", "Slow" } }));
+    tempo(150.);
+    run(object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    const auto document = JSON::toString(describe(session.project()));
+    const auto log = edits();
+    const auto revision = session.revision();
+    const auto point = object({ { "revisionId", saved["revisionId"] } });
+    session.audio().seek(2., true);
+    session.auditionHistory(point, [](String error) { REQUIRE(error.isEmpty()); });
+    AudioBuffer<float> block(2, 480);
+    static_cast<AudioSource&>(session).getNextAudioBlock({ &block, 0, 480 });
+    REQUIRE(std::abs(session.audibleBeat() - 2.01) < 1.e-8);
+    run(object({ { "type", "stop" } }));
+    REQUIRE_FALSE(session.playRequested());
+    REQUIRE_FALSE((bool) run(object({ { "type", "inspectSession" } }))["playing"]);
+    run(object({ { "type", "seek" }, { "beat", 7. } }));
+    REQUIRE((double) run(object({ { "type", "inspectProject" } }))["beat"] == 7.);
+    session.endHistoryAudition();
+    REQUIRE_FALSE(session.audio().playing.load());
+    REQUIRE(session.audibleBeat() == 7.);
+    REQUIRE_FALSE(session.dirty());
+    REQUIRE(session.revision() == revision);
+    REQUIRE(JSONUtils::deepEqual(log, edits()));
+    REQUIRE(JSON::toString(describe(session.project())) == document);
+    session.auditionHistory(point, [](String error) { REQUIRE(error.isEmpty()); });
+    run(object({ { "type", "undo" } }));
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE((double) session.project()["tempo"] == 60.);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "The edit journal preserves both paths through undo without moving the cursor",
         "[daw][history][journal]") {
     const auto initial = edits();
@@ -585,6 +618,10 @@ TEST_CASE_METHOD(HistoryFixture, "Recovery distinguishes retained state from una
     const auto point = inspect()["revisions"][0];
     REQUIRE(point["retainedSlots"][0].toString() == "delay");
     REQUIRE(point["missingSlots"][0].toString() == "reverb");
+    String failure;
+    session.auditionHistory(object({ { "revisionId", point["id"] } }), [&](String error) { failure = error; });
+    REQUIRE(failure.contains("missing plug-in state"));
+    REQUIRE(&session.transport() == &session.audio());
     ProjectHistory reader(library.getFile(), session.project()["projectId"]);
     Tree project;
     REQUIRE(reader.recall(point, project).wasOk());
@@ -825,6 +862,8 @@ TEST_CASE_METHOD(HistoryFixture, "Note review groups linked edits and skips unch
     auto review = NoteComparison::compare(describe(session.project()), score);
     REQUIRE(review.size() == 1);
     REQUIRE(review[0].placements.size() == 2);
+    REQUIRE(review[0].patternBeat(105., true) == 9.);
+    REQUIRE(review[0].patternBeat(192., false) == -1.);
     REQUIRE(review[0].modified == 2);
     REQUIRE(review[0].added == 0);
     REQUIRE(review[0].removed == 0);
@@ -1237,6 +1276,35 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     };
     verifyLayout();
     capture("");
+    tree->mouseUp(locatePoint(lift));
+    auto* headphones = dynamic_cast<Button*>(child(*history, "Audition history"));
+    REQUIRE(headphones);
+    REQUIRE(&session.transport() == &session.audio());
+    session.audio().seek(2.75, true);
+    headphones->onClick();
+    REQUIRE(headphones->getToggleState());
+    const auto* after = &session.transport();
+    REQUIRE(after != &session.audio());
+    capture("-audition");
+    run(object({ { "type", "stop" } }));
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    const auto* before = &session.transport();
+    REQUIRE(before != after);
+    REQUIRE(window.keyPressed(KeyPress('3')));
+    REQUIRE(&session.transport() == after);
+    REQUIRE(window.keyPressed(KeyPress('2')));
+    tree->mouseDown(locatePoint(earlier));
+    tree->mouseUp(locatePoint(earlier));
+    REQUIRE(&session.transport() == before);
+    tree->mouseDown(locatePoint(lift));
+    tree->mouseDrag(locatePoint(tip));
+    REQUIRE(&session.transport() == before);
+    tree->mouseUp(locatePoint(tip));
+    REQUIRE(&session.transport() != before);
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    tree->mouseDown(locatePoint(lift));
+    tree->mouseUp(locatePoint(lift));
+    REQUIRE(&session.transport() == &session.audio());
     auto* tips = dynamic_cast<TooltipClient*>(tree);
     REQUIRE(tips);
     tree->mouseMove(locatePoint(lift));
@@ -1260,7 +1328,10 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(toolbar->getX() == child(window, "Redo")->getRight());
     REQUIRE(toolbar->getRight() + 6 <= child(window, "Return to start")->getX());
     capture("-small");
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE(&session.transport() != &session.audio());
     REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE(&session.transport() == &session.audio());
     REQUIRE_FALSE(toolbar->getToggleState());
     REQUIRE_FALSE(panel->isVisible());
     toolbar->onClick();

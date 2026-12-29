@@ -109,7 +109,7 @@ double Session::displayTime(double frameSeconds) const {
 }
 
 OutputClock::Position Session::audiblePosition(double frameSeconds) const {
-    return live->outputClock.positionAt(displayTime(frameSeconds), live->position.load());
+    return transport().outputClock.positionAt(displayTime(frameSeconds), transport().position.load());
 }
 
 void Session::prepareToPlay(int size, double rate) {
@@ -153,6 +153,9 @@ void Session::matchOutput() {
     live->errors.removeString(AudioAsset::memoryError);
     live->outputClock.reset(live->transportPass.load());
     live->prepareOutput(root, rate, size);
+    if (preview && !preview->matchOutput(*live)) {
+        failPreview(AudioAsset::memoryError);
+    }
     const SpinLock::ScopedLockType guard(lock);
     outputReady = rate == outputRate && size == outputBlock;
 }
@@ -164,7 +167,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
         return;
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
-    live->process(view, player.presentationTime());
+    transport().process(view, player.presentationTime());
     audition.mix(view, outputRate, player.presentationTime());
 }
 
@@ -203,6 +206,7 @@ bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const P
 }
 
 void Session::reload(Prepared buffers) {
+    endHistoryAudition();
     pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
     // Hand the existing graph to the loader while the device runs a silent
     // transport. Do not construct a second copy of a shared instrument.
@@ -232,6 +236,7 @@ void Session::reload(Prepared buffers) {
 }
 
 void Session::publish() {
+    endHistoryAudition();
     ++version;
     if (changed) {
         changed();
@@ -349,6 +354,7 @@ var Session::files(const var& command) {
 }
 
 void Session::installProject(Tree next, Prepared buffers, const File* opened) {
+    endHistoryAudition();
     saveJournal();
     audition.stop();
     live->seek(0, false);
@@ -451,7 +457,7 @@ var Session::execute(const var& command) {
     }
     if (op == "stop") {
         queuedPlay.reset();
-        live->seek(audibleBeat(), false);
+        transport().seek(audibleBeat(), false);
         return {};
     }
     if (busy() && op != "play" && op != "seek") {
@@ -486,7 +492,7 @@ var Session::execute(const var& command) {
             live->audition(command["trackId"], jlimit(-1, 127, (int) command["pitch"]));
             return {};
         }
-        const double beat = command.getProperty("beat", live->position.load());
+        const double beat = command.getProperty("beat", transport().position.load());
         if (!(beat >= 0 && beat <= 1000000)) {
             throw String("Invalid beat");
         }
@@ -494,7 +500,7 @@ var Session::execute(const var& command) {
             // Never start the previous project's graph while the new one is loading.
             queuedPlay = beat;
         } else {
-            live->seek(beat, op == "play" || live->playing);
+            transport().seek(beat, op == "play" || transport().playing);
         }
         return {};
     }

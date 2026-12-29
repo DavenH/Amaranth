@@ -68,6 +68,7 @@ private:
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void updateTransport();
+    void updatePlaybackSettings();
     void updatePlayhead(OutputClock::Position position);
     void startDisplay();
     void displayFrame(double seconds);

@@ -30,7 +30,12 @@ public:
     juce::var dispatch(const juce::var& command);
     Tree project() const { return root; }
     Engine& audio() const { return *live; }
-    bool playRequested() const { return queuedPlay.has_value() || live->playing.load(); }
+    Tree transportProject() const { return preview ? preview->project : root; }
+    Engine& transport() const { return preview ? *preview->engine : *live; }
+    bool playRequested() const { return queuedPlay.has_value() || transport().playing.load(); }
+    // The status callback stays registered until the next request or dismissal.
+    void auditionHistory(const juce::var& point, std::function<void(juce::String)> ready);
+    void endHistoryAudition();
     bool busy() const { return pending != nullptr; }
     const juce::String& selection() const { return selected; }
     int revision() const { return version; }
@@ -65,6 +70,9 @@ private:
     void installProject(Tree next, Prepared buffers, const juce::File* opened);
     void reload(Prepared buffers);
     void matchOutput();
+    Tree historyProject(const juce::var& point);
+    void activatePreview();
+    void failPreview(const juce::String& error);
     void publish();
     void saveJournal(juce::ThreadPool* writer = nullptr);
     void beginJournal();
@@ -100,6 +108,16 @@ private:
     bool outputReady = true;
     std::shared_ptr<Engine> live;
     std::shared_ptr<Engine> pending;
+    struct HistoryPreview {
+        juce::String id;
+        Tree project;
+        std::shared_ptr<Engine> engine;
+        bool ready = false;
+
+        bool matchOutput(const Engine& live);
+    };
+    std::unique_ptr<HistoryPreview> preview, alternate;
+    std::function<void(juce::String)> previewStatus;
     std::optional<double> queuedPlay;
     std::map<juce::String, std::unique_ptr<EditorWindow>> windows;
     std::unique_ptr<Render> render;

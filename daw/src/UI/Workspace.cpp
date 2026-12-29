@@ -168,6 +168,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
 }
 
 Workspace::~Workspace() {
+    review.reset();
     stopTimer();
     display = {};
     session.changed = {};
@@ -262,15 +263,7 @@ void Workspace::handleAsyncUpdate() {
         roll->setSnapEnabled(snap.getToggleState());
     }
     updateProjectTitle();
-    if (pitchSlider.getThumbBeingDragged() < 0) {
-        pitchSlider.setValue(root.getProperty("pitchOffset", 0), dontSendNotification);
-    }
-    pitchSlider.setEnabled(!session.busy());
-    const String value(bpm, bpm == (int) bpm ? 0 : 1);
-    if (displayedTempo != value) {
-        displayedTempo = value;
-        tempo.setText(displayedTempo, false);
-    }
+    updatePlaybackSettings();
     loop.setToggleState(root["loop"], dontSendNotification);
     if (!session.busy() && !session.audio().errors.isEmpty()) {
         notice(session.audio().errors.joinIntoString("    "));
@@ -665,8 +658,8 @@ void Workspace::timerCallback() {
     if (showingDirty != session.dirty()) {
         updateProjectTitle();
     }
-    session.audio().refreshLatency();
-    if (auto failure = session.audio().failedHelper(); failure != helperFailure) {
+    session.transport().refreshLatency();
+    if (auto failure = session.transport().failedHelper(); failure != helperFailure) {
         helperFailure = failure;
         if (failure.isNotEmpty()) {
             notice(failure);
@@ -719,9 +712,24 @@ void Workspace::timerCallback() {
     updateTransport();
 }
 
+void Workspace::updatePlaybackSettings() {
+    const auto root = session.transportProject();
+    const bool listening = root != session.project();
+    const double bpm = root["tempo"];
+    tempo.setReadOnly(listening);
+    if (pitchSlider.getThumbBeingDragged() < 0) {
+        pitchSlider.setValue(root.getProperty("pitchOffset", 0), dontSendNotification);
+    }
+    pitchSlider.setEnabled(!listening && !session.busy());
+    const String value(bpm, bpm == (int) bpm ? 0 : 1);
+    if (displayedTempo != value) {
+        displayedTempo = value;
+        tempo.setText(displayedTempo, false);
+    }
+}
+
 void Workspace::updateTransport() {
-    auto& audio = session.audio();
-    const bool playing = audio.playing;
+    const bool playing = session.transport().playing;
     play.show(session.playRequested() ? Icon::Pause : Icon::Play);
     const bool auditioning = browser && browser->auditioning();
     if (playing || auditioning) {
@@ -759,7 +767,7 @@ void Workspace::displayFrame(double seconds) {
     }
     lastDisplayTime = seconds;
     lastFrameMs = Time::getMillisecondCounter();
-    if (session.audio().playing) {
+    if (session.transport().playing) {
         updatePlayhead(session.audiblePosition(seconds));
     }
     if (browser && browser->auditioning()) {
@@ -780,6 +788,9 @@ void Workspace::updatePlayhead(OutputClock::Position position) {
         }
     }
     displayPosition = position;
+    if (review && review->isVisible()) {
+        review->setPlaybackPosition(beat);
+    }
     if (steps.isVisible()) {
         steps.setPosition(beat, session.playRequested());
     }

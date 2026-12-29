@@ -112,7 +112,21 @@ void Workspace::toggleEditHistory() {
     }
     auto panel = std::make_unique<NoteReview>(palette, session.revision(), "Before", "After",
             std::vector<NoteComparison>());
-    panel->browse(HistoryTimeline(journal, versions), [this](var command) { return send(command); });
+    const auto listen = [this](const var& point, std::function<void(String)> ready) {
+        if (point.isVoid()) {
+            session.endHistoryAudition();
+            updatePlaybackSettings();
+            return;
+        }
+        session.auditionHistory(point, [this, ready = std::move(ready)](String error) {
+            updatePlaybackSettings();
+            ready(error);
+            if (error.isNotEmpty()) {
+                notice(error);
+            }
+        });
+    };
+    panel->browse(HistoryTimeline(journal, versions), [this](var command) { return send(command); }, listen);
     showReview(std::move(panel));
 }
 

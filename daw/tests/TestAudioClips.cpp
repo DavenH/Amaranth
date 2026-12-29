@@ -57,6 +57,67 @@ struct AudioFixture {
     }
 };
 
+TEST_CASE_METHOD(AudioFixture, "History playback changes the device mix and follows the live loop",
+        "[daw][history][audition]") {
+    write(1);
+    add();
+    const auto log = run(object({ { "type", "inspectEditHistory" } }));
+    const auto audible = object({ { "editId", log["entries"].getArray()->getLast()["id"] } });
+    const auto silent = object({ { "editId", log["baseId"] } });
+    run(object({ { "type", "setMute" }, { "trackId", "audio" }, { "mute", true } }));
+    run(object({ { "type", "setLoop" }, { "enabled", true }, { "startBeat", .25 }, { "endBeat", 1. } }));
+    const auto selection = session.selection();
+    const int revision = session.revision();
+    auto& device = static_cast<AudioSource&>(session);
+    AudioBuffer<float> block(2, 128);
+    const auto render = [&] { device.getNextAudioBlock({ &block, 0, block.getNumSamples() }); };
+    String status;
+    const auto listen = [&](const var& point) {
+        status = "waiting";
+        session.auditionHistory(point, [&](String error) { status = error; });
+        INFO(status.toStdString());
+        REQUIRE(status.isEmpty());
+    };
+    session.audio().seek(1. - 32. / 24000., true);
+    listen(audible);
+    const auto* first = &session.transport();
+    REQUIRE(first != &session.audio());
+    render();
+    REQUIRE(std::abs(block.getSample(0, 0) - .25f) < .0001f);
+    REQUIRE(std::abs(block.getSample(0, 32) - .125f) < .0001f);
+    REQUIRE(std::abs(session.audibleBeat() - (.25 + 96. / 24000.)) < 1.e-8);
+    const auto beat = session.audibleBeat();
+    listen(silent);
+    REQUIRE(session.audibleBeat() == beat);
+    render();
+    REQUIRE(block.getMagnitude(0, 128) == 0.f);
+    REQUIRE(session.audibleBeat() > beat);
+    device.prepareToPlay(64, 44100.);
+    listen(audible);
+    REQUIRE(&session.transport() == first);
+    REQUIRE(session.transport().sampleRate() == 44100.);
+    run(object({ { "type", "seek" }, { "beat", .75 } }));
+    render();
+    REQUIRE(std::abs(block.getSample(0, 0) - .25f) < .0001f);
+    const auto last = session.audibleBeat();
+    session.endHistoryAudition();
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE(session.playRequested());
+    REQUIRE(session.audibleBeat() == last);
+    render();
+    REQUIRE(block.getMagnitude(0, 128) == 0.f);
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.selection() == selection);
+
+    REQUIRE(source.getFile().deleteFile());
+    listen(silent);
+    String failure;
+    session.auditionHistory(audible, [&](String error) { failure = error; });
+    REQUIRE(failure.isNotEmpty());
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE(session.playRequested());
+}
+
 TEST_CASE_METHOD(AudioFixture, "Track volume mutes audio across save, undo and reload", "[daw][clips][mix]") {
     write();
     add();

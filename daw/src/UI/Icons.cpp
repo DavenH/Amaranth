@@ -40,7 +40,9 @@ constexpr Glyph glyphs[] {
     { "Pin before", "M12 2 L18 8 L15 9 L12 12 L12 16 L4 8 H8 L11 5 Z M8 12 L2.5 17.5" },
     { "Previous edit\tLeft", "M14 2.5 L6 10 L14 17.5" },
     { "Next edit\tRight", "M6 2.5 L14 10 L6 17.5" },
-    { "Close comparison\tEsc", "M4 4 L16 16 M4 16 L16 4" }
+    { "Close comparison\tEsc", "M4 4 L16 16 M4 16 L16 4" },
+    { "Audition history\tA", "M2.5 13 V10 A7.5 7.5 0 0 1 17.5 10 V13 M2.5 11 H6 V17 H4 Q2.5 17 2.5 15.5 Z "
+            "M17.5 11 H14 V17 H16 Q17.5 17 17.5 15.5 Z" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 

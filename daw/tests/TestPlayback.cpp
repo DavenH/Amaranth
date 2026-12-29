@@ -801,6 +801,62 @@ static void waitForGraph(Session& session) {
     REQUIRE(session.audio().errors.isEmpty());
 }
 
+TEST_CASE_METHOD(Fixture, "Audition isolates hosted state, chases MIDI and discards obsolete loads",
+        "[daw][history][audition]") {
+    TemporaryFile library;
+    const ScopeGuard cleanup { [&] { library.getFile().deleteRecursively(); } };
+    Session session(catalog, {}, library.getFile());
+    const auto plugin = append(project, "Step")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "synth" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    auto* live = dynamic_cast<Probe*>(session.audio().plugin("synth"));
+    REQUIRE(live);
+    live->preset = MemoryBlock("saved", 5);
+    const auto saved = run(session, object({ { "type", "createVersion" }, { "name", "Original" } }));
+    const auto version = object({ { "revisionId", saved["revisionId"] } });
+    run(session, object({ { "type", "setPitchOffset" }, { "pitchOffset", 7 } }));
+    const auto log = run(session, object({ { "type", "inspectEditHistory" } }));
+    const auto edit = object({ { "editId", log["entries"].getArray()->getLast()["id"] } });
+    live->preset = MemoryBlock("live", 4);
+    session.audio().seek(1., true);
+    bool stale = false;
+    session.auditionHistory(version, [&](String) { stale = true; });
+    REQUIRE(&session.transport() == &session.audio());
+    String status;
+    const auto check = [&](const var& point, const MemoryBlock& state, int pitch) {
+        status = "waiting";
+        session.auditionHistory(point, [&](String error) { status = error; });
+        for (int i = 0; status == "waiting" && i < 100; ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        INFO(status.toStdString());
+        REQUIRE(status.isEmpty());
+        auto* copy = dynamic_cast<Probe*>(session.transport().plugin("synth"));
+        REQUIRE(copy);
+        REQUIRE(copy != live);
+        REQUIRE(copy->preset == state);
+        AudioBuffer<float> block(2, 64);
+        static_cast<AudioSource&>(session).getNextAudioBlock({ &block, 0, 64 });
+        REQUIRE(copy->lastNote == pitch);
+        REQUIRE(block.getSample(0, 0) == 1.f);
+        REQUIRE_FALSE(stale);
+    };
+    check(edit, live->preset, 55);
+    check(version, MemoryBlock("saved", 5), 48);
+    REQUIRE(*locate(session.project(), "synth")["state"].getBinaryData() == MemoryBlock("saved", 5));
+    REQUIRE(live->preset == MemoryBlock("live", 4));
+    session.endHistoryAudition();
+    session.auditionHistory(edit, [&](String) { stale = true; });
+    session.endHistoryAudition();
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    REQUIRE_FALSE(stale);
+    REQUIRE(session.transport().plugin("synth") == live);
+    REQUIRE(session.playRequested());
+}
+
 TEST_CASE_METHOD(Fixture, "Variations restore shared instrument state and stereo returns together", "[daw][multi][history]") {
     TemporaryFile library;
     const ScopeGuard cleanup { [&] { library.getFile().deleteRecursively(); } };

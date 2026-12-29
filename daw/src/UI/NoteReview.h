@@ -19,7 +19,9 @@ public:
     bool keyPressed(const juce::KeyPress&) override;
 
     void close();
-    void browse(HistoryTimeline, EditHistory::Reader);
+    void setPlaybackPosition(double beat);
+    void visibilityChanged() override;
+    void browse(HistoryTimeline, EditHistory::Reader, EditHistory::Audition);
     juce::Rectangle<int> hoverBounds() const { return hovered; }
     bool browsing() const { return history != nullptr; }
     std::function<void()> dismissed;
@@ -59,6 +61,7 @@ private:
     int pattern = 0;
     int passage = 0;
     int view = 1;
+    float cursor = -1.f;
     std::vector<std::pair<Area, juce::String>> hints;
 };
 

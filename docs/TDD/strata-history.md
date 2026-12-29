@@ -2,8 +2,9 @@
 
 In Progress. Project identity, local snapshot storage, named versions,
 variations, automatic and manual recovery, read-only MIDI note review,
-the local score edit journal, history tree and explicit export are implemented.
-Plug-in semantic comparisons, audition and selective transfer remain open.
+the local score edit journal, history tree, isolated audition and explicit
+export are implemented. Plug-in semantic comparisons and selective transfer
+remain open.
 
 ## Capture and recall
 
@@ -196,7 +197,7 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
    Group a drag or batch as one edit. Keep navigation independent of the
    undo cursor and test a new edit after undo. Selective retrieval belongs
    with the same dependency and conflict checks as variation transfers.
-3. Add isolated audition, selective transfer and conflict handling. Then
+3. Add selective transfer and conflict handling. Then
    support richer provider-owned plug-in comparisons, starting with Cycle v2.
 
 ### Current-project edit journal
@@ -313,3 +314,31 @@ Shift to move Before. A fresh project has a selectable baseline. Test both
 palettes at 980 and 1392 points, history beyond the viewport, checkpoint
 filtering, live invalidation and preservation of undo. Set STRATA_TREE to
 an absolute PNG path for native workspace captures.
+
+### History audition
+
+Keep browsing silent until the headphones control is enabled. Let Before
+and After select the sounding side. In Overlay follow the marker moved,
+initially After. Use Space and the existing transport. Show the sounding
+side while enabled and return to live playback on dismissal or failure.
+
+Prepare a detached project and Engine on the control thread. Recall
+verified versions with their own state. Journal points can borrow state
+from matching live slots into isolated instances. Reject missing sources.
+Keep the live loop in beats and use the selected score's tempo. Transfer
+play state and render beat at the block boundary. Keep the last two
+graphs for A/B switches. Cancel superseded loads, release graphs away
+from the callback and never install preview trees into the document.
+Stop audition on revision change, replacement or hiding the review.
+
+Throttle pointer scrubbing to one request every 80 ms and resolve the
+final marker immediately on release. Keep the transport tempo and pitch
+read-only during audition. Map the audible beat through each side's clip
+placements and trim offsets to draw the cursor in the active passage.
+
+The playback suite checks output across loops, seeks, pauses, device
+changes, cached switches, failed loads and return. A hosted test instrument
+checks MIDI chase, independent state and cancellation. Workspace coverage
+exercises both palettes and preservation of selection, journal and undo.
+Large recordings can still take time to decode on the control thread.
+Switches seek the destination graph without crossfading processor tails.

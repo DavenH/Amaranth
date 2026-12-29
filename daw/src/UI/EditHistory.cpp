@@ -6,11 +6,13 @@ namespace Daw {
 
 using namespace juce;
 
-EditHistory::EditHistory(const Theme& theme, HistoryTimeline timeline, Reader reader, Selection onSelect) :
+EditHistory::EditHistory(const Theme& theme, HistoryTimeline timeline, Reader reader, Selection onSelect,
+        Audition onAudition) :
         palette(theme)
     ,   model(std::move(timeline))
     ,   read(std::move(reader))
     ,   selected(std::move(onSelect))
+    ,   audition(std::move(onAudition))
     ,   nodes(model.points.size())
     ,   rows(model.lanes) {
     setName("Edit history");
@@ -28,12 +30,26 @@ EditHistory::EditHistory(const Theme& theme, HistoryTimeline timeline, Reader re
     filter(false);
 }
 
+EditHistory::~EditHistory() {
+    stopListening();
+}
+
 void EditHistory::configureControls() {
-    for (auto* button : std::initializer_list<TextButton*> { &all, &saved, &pin, &previous, &next }) {
+    for (auto* button : std::initializer_list<TextButton*> { &all, &saved, &pin, &previous, &next, &headphones }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
+    headphones.setVisible((bool) audition);
+    headphones.setTooltip("Audition history. Edits use matching live plug-in settings.\tA");
+    headphones.onClick = [this] {
+        if (headphones.getToggleState()) {
+            stopListening();
+        } else {
+            headphones.setToggleState(true, dontSendNotification);
+            listen(false);
+        }
+    };
     all.setConnectedEdges(Button::ConnectedOnRight);
     saved.setConnectedEdges(Button::ConnectedOnLeft);
     all.onClick = [this] { filter(false); };
@@ -67,6 +83,8 @@ void EditHistory::resized() {
     bar.removeFromLeft(6);
     previous.setBounds(bar.removeFromLeft(30));
     next.setBounds(bar.removeFromLeft(30));
+    bar.removeFromLeft(24);
+    headphones.setBounds(bar.removeFromLeft(30));
     viewport.setBounds(area);
     layoutTree();
     reveal(after.index);
@@ -147,6 +165,15 @@ void EditHistory::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
     g.setColour(palette.border);
     g.fillRect(saved.getRight() + 12, 12, 1, header - 24);
+    if (headphones.isVisible()) {
+        g.fillRect(next.getRight() + 12, 12, 1, header - 24);
+    }
+    if (headphones.getToggleState()) {
+        g.setColour(loading ? palette.mutedText : hearBefore ? palette.periwinkle : palette.master);
+        g.setFont(FontOptions(14.f, Font::bold));
+        g.drawText(loading ? "Loading…" : hearBefore ? "Before" : "After",
+                headphones.getRight() + 8, 0, 90, header, Justification::centredLeft);
+    }
 }
 
 int EditHistory::neighbour(int index, int direction) const {
@@ -178,7 +205,9 @@ bool EditHistory::keyPressed(const KeyPress& key) {
     const auto code = key.getKeyCode();
     const bool first = key.getModifiers().isShiftDown();
     const int index = first ? before.index : after.index;
-    if (code == KeyPress::leftKey || code == KeyPress::rightKey) {
+    if (audition && key == KeyPress('A')) {
+        headphones.onClick();
+    } else if (code == KeyPress::leftKey || code == KeyPress::rightKey) {
         choose(neighbour(index, code == KeyPress::leftKey ? -1 : 1), first, true);
     } else if (code == KeyPress::upKey || code == KeyPress::downKey) {
         choose(adjacentLane(index, code == KeyPress::upKey ? -1 : 1), first, true);
@@ -202,12 +231,69 @@ void EditHistory::choose(int index, bool first, bool scroll) {
     pin.setTooltip(pinned ? "Unpin and follow previous edit" : "Pin the earlier edit");
     previous.setEnabled(neighbour(b, -1) >= 0);
     next.setEnabled(neighbour(b, 1) >= 0);
+    if (view == 1 && (first || b != after.index || tree.acquired)) {
+        hearBefore = first;
+    }
     compare(a, b);
+    listen(tree.acquired);
     highlight();
     if (scroll) {
         reveal(index);
     }
     repaint();
+}
+
+void EditHistory::selectView(int index) {
+    view = index;
+    if (view != 1) {
+        hearBefore = view == 0;
+        listen(false);
+    }
+}
+
+void EditHistory::stopListening() {
+    stopTimer();
+    if (headphones.getToggleState()) {
+        headphones.setToggleState(false, dontSendNotification);
+        requested = -1;
+        audition({}, {});
+        repaint();
+    }
+}
+
+void EditHistory::listen(bool defer) {
+    if (!headphones.getToggleState()) {
+        return;
+    }
+    repaint();
+    const int index = hearBefore ? before.index : after.index;
+    if (requested == index) {
+        stopTimer();
+        return;
+    }
+    if (defer) {
+        if (!isTimerRunning()) {
+            startTimer(80);
+        }
+        return;
+    }
+    stopTimer();
+    requested = index;
+    loading = true;
+    audition(model.points[index].request(), [self = SafePointer<EditHistory>(this)](String error) {
+        if (self) {
+            self->loading = false;
+            if (error.isNotEmpty()) {
+                self->headphones.setToggleState(false, dontSendNotification);
+                self->requested = -1;
+            }
+            self->repaint();
+        }
+    });
+}
+
+void EditHistory::timerCallback() {
+    listen(false);
 }
 
 void EditHistory::load(Endpoint& endpoint, int index) {
@@ -308,6 +394,13 @@ void EditHistory::TreeView::mouseDrag(const MouseEvent& event) {
         if (index != (draggingA ? owner.before.index : owner.after.index)) {
             owner.choose(index, draggingA, false);
         }
+    }
+}
+
+void EditHistory::TreeView::mouseUp(const MouseEvent&) {
+    if (acquired) {
+        acquired = false;
+        owner.listen(false);
     }
 }
 
