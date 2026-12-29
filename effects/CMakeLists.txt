@@ -58,7 +58,8 @@ juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAsset
     ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)
 set(curve_sources
     ${core}/Inter/CurveReshapeStrategy.cpp
-    ${core}/Curve/Curve.cpp ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp
+    ${core}/Curve/Curve.cpp ${core}/Curve/HarmonicCurveTable.cpp
+    ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp
     ${core}/Curve/Mesh/Vertex.cpp ${core}/Curve/Mesh/MorphDimensions.cpp
     ${core}/Curve/Mesh/EnvelopeMesh.cpp ${core}/Audio/SmoothedParameter.cpp
     ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp)
