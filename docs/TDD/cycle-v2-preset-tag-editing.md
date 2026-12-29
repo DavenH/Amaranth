@@ -96,7 +96,12 @@ and metadata publication remain linear in the catalog for fixed tree depth
 and filter count. Pointer movement only repaints the sidebar. Verify nested
 packs, combined filtering, persistent tag edits, selection, and colour previews.
 
-The popup now fits 24 complete cards at 1180 by 760. The 253-line
+The popup fits five columns and six full rows at 1180 by 760. The grid uses
+the former detail panel space. Hover shows the card's metadata, single-click
+selects it for tag edits, and double-click or Return opens it. Empty results
+appear directly in the grid.
+
+The 253-line
 `PresetBrowserSidebar` owns the row layout, disclosure state, painting and
 hit testing together so each action follows the row it displays.
 `PresetBrowserPage` combines filters and routes selection. The shared
@@ -107,6 +112,6 @@ presets and eleven Distorted presets. The inline intersection test uses
 Guitar with Distorted because no current Bass preset is tagged Distorted.
 
 The standalone popup was opened and captured with 219 presets. Focused
-browser and metadata tests cover the 24-card viewport, nested directories,
+browser and metadata tests cover the 30-card viewport, nested directories,
 explicit pack metadata, intersections, tag writes and asynchronous colour
 decoding. The architecture audit flagged no touched files.

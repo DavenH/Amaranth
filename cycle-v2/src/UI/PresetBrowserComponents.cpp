@@ -14,28 +14,6 @@ constexpr int cardHeight = 106;
 constexpr int cardGap = 9;
 constexpr int cardInset = 6;
 
-void drawStars(juce::Graphics& graphics, int rating, juce::Rectangle<float> bounds) {
-    for (int star = 0; star < 5; ++star) {
-        graphics.setColour(star < rating
-                ? CanvasChromePalette::navigationAccent
-                : CanvasChromePalette::mutedText.withAlpha(0.34f));
-        const auto mark = bounds.removeFromLeft(14.f)
-                .withSizeKeepingCentre(9.f, 9.f);
-        juce::Path shape;
-        shape.addStar(
-                mark.getCentre(),
-                5,
-                2.1f,
-                4.4f,
-                -juce::MathConstants<float>::halfPi);
-        if (star < rating) {
-            graphics.fillPath(shape);
-        } else {
-            graphics.strokePath(shape, juce::PathStrokeType(0.85f));
-        }
-    }
-}
-
 }
 
 namespace PresetBrowserPainting {
@@ -159,7 +137,27 @@ int PresetCardGrid::contentHeightForWidth(int width) const {
     return juce::jmax(1, rows) * (cardHeight + cardGap) + cardGap;
 }
 
+juce::String PresetCardGrid::getTooltip() {
+    if (!juce::isPositiveAndBelow(hovered, (int) indices.size())) {
+        return {};
+    }
+    const auto& record = library[(size_t) indices[(size_t) hovered]];
+    const auto& info = record.presentation;
+    juce::StringArray details { record.name, info.author, info.pack, info.tags.joinIntoString(", ") };
+    if (info.rating > 0) {
+        details.add(juce::String(info.rating) + " out of 5");
+    }
+    details.add(info.description);
+    details.removeEmptyStrings();
+    return details.joinIntoString("\n");
+}
+
 void PresetCardGrid::paint(juce::Graphics& graphics) {
+    if (indices.empty()) {
+        graphics.setColour(CanvasChromePalette::mutedText);
+        graphics.drawText("No matching presets", getLocalBounds(), juce::Justification::centred);
+        return;
+    }
     const auto clip = graphics.getClipBounds();
     for (int visibleIndex = 0; visibleIndex < (int) indices.size(); ++visibleIndex) {
         const int recordIndex = indices[(size_t) visibleIndex];
@@ -279,68 +277,6 @@ void PresetCardGrid::select(int visibleIndex) {
     if (onSelection) {
         onSelection();
     }
-}
-
-void PresetDetailPanel::setRecord(const PresetLibraryRecord* recordToUse) {
-    hasRecord = recordToUse != nullptr;
-    record = hasRecord ? *recordToUse : PresetLibraryRecord {};
-    repaint();
-}
-
-void PresetDetailPanel::paint(juce::Graphics& graphics) {
-    graphics.fillAll(CanvasChromePalette::surface);
-    graphics.setColour(CanvasChromePalette::border.withAlpha(0.8f));
-    graphics.drawLine(0.f, 0.f, 0.f, (float) getHeight());
-    if (!hasRecord) {
-        graphics.setColour(CanvasChromePalette::mutedText);
-        graphics.drawText("No matching presets", getLocalBounds(), juce::Justification::centred);
-        return;
-    }
-
-    auto bounds = getLocalBounds().reduced(20);
-    bounds.removeFromBottom(58);
-    auto previewBounds = bounds.removeFromTop(132).toFloat();
-    PresetBrowserPainting::drawPreview(
-            graphics, record, thumbnails, previewBounds);
-    bounds.removeFromTop(19);
-
-    graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(juce::FontOptions(19.f).withStyle("Bold"));
-    graphics.drawFittedText(record.name, bounds.removeFromTop(27),
-            juce::Justification::centredLeft, 1);
-    if (record.presentation.rating > 0) {
-        drawStars(graphics, record.presentation.rating, bounds.removeFromTop(20).toFloat());
-    }
-    bounds.removeFromTop(13);
-
-    auto drawField = [&](const juce::String& label, const juce::String& value) {
-        graphics.setFont(juce::FontOptions(10.f).withStyle("Bold"));
-        graphics.setColour(CanvasChromePalette::mutedText);
-        graphics.drawText(label, bounds.removeFromTop(17), juce::Justification::centredLeft);
-        graphics.setFont(juce::FontOptions(12.f));
-        graphics.setColour(CanvasChromePalette::text.withAlpha(0.9f));
-        graphics.drawText(value, bounds.removeFromTop(22), juce::Justification::centredLeft);
-        bounds.removeFromTop(8);
-    };
-    if (record.presentation.author.isNotEmpty()) {
-        drawField("AUTHOR", record.presentation.author);
-    }
-    drawField("PACK", record.presentation.pack);
-
-    if (record.presentation.tags.size() > 0) {
-        graphics.setColour(CanvasChromePalette::navigationAccent.withAlpha(0.15f));
-        auto tagBounds = bounds.removeFromTop(25);
-        graphics.fillRoundedRectangle(tagBounds.toFloat(), 4.f);
-        graphics.setColour(CanvasChromePalette::navigationAccent);
-        graphics.setFont(juce::FontOptions(10.f).withStyle("Bold"));
-        graphics.drawFittedText(record.presentation.tags.joinIntoString("  ").toUpperCase(),
-                tagBounds.reduced(8, 0), juce::Justification::centredLeft, 1);
-    }
-    bounds.removeFromTop(16);
-    graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.setFont(juce::FontOptions(11.f));
-    graphics.drawFittedText(record.presentation.description, bounds,
-            juce::Justification::topLeft, 8);
 }
 
 }

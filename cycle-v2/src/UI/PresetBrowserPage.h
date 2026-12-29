@@ -66,10 +66,9 @@ private:
     PresetBrowserSidebar sidebar;
     juce::Viewport viewport;
     PresetCardGrid grid;
-    PresetDetailPanel detail;
+    juce::TooltipWindow tooltips { this };
     juce::Label status;
     juce::TextButton browse { "Open file..." };
-    juce::TextButton open { "LOAD PRESET" };
     std::unique_ptr<PresetLibraryIndex> index;
     std::vector<PresetLibraryRecord> library;
     std::vector<int> searchResults;

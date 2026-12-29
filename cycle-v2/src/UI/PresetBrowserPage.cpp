@@ -21,8 +21,7 @@ PresetBrowserPage::PresetBrowserPage(
     ,   onTogglePlayback (std::move(playbackToggleCallback))
     ,   onTagsChanged (std::move(tagsChangedCallback))
     ,   favorites (favoriteStore)
-    ,   grid     (thumbnails, favorites)
-    ,   detail   (thumbnails) {
+    ,   grid     (thumbnails, favorites) {
     setLookAndFeel(&browserLookAndFeel);
     setComponentID("presetBrowser");
     setWantsKeyboardFocus(true);
@@ -68,8 +67,6 @@ PresetBrowserPage::PresetBrowserPage(
     viewport.setColour(ScrollBar::thumbColourId,
             CanvasChromePalette::strongBorder.withAlpha(0.65f));
     addAndMakeVisible(viewport);
-    detail.setComponentID("presetBrowser.detail");
-    addAndMakeVisible(detail);
 
     status.setComponentID("presetBrowser.status");
     status.setText("INDEXING PRESETS...", dontSendNotification);
@@ -84,29 +81,16 @@ PresetBrowserPage::PresetBrowserPage(
     browse.setColour(TextButton::buttonOnColourId, CanvasChromePalette::border);
     browse.setColour(TextButton::textColourOffId, CanvasChromePalette::text);
     addAndMakeVisible(browse);
-    open.setComponentID("presetBrowser.open");
-    open.setEnabled(false);
-    open.onClick = [this] { openSelected(); };
-    addAndMakeVisible(open);
     favoritesOnly.setEnabled(favorites != nullptr);
     favoritesOnly.setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
     favoritesOnly.setColour(TextButton::textColourOffId, CanvasChromePalette::text);
     favoritesOnly.setColour(TextButton::textColourOnId, CanvasChromePalette::focus);
     favoritesOnly.setColour(TextButton::buttonOnColourId,
             CanvasChromePalette::focus.withAlpha(0.24f));
-    open.setColour(TextButton::buttonColourId,
-            CanvasChromePalette::navigationAccent);
-    open.setColour(TextButton::buttonOnColourId,
-            CanvasChromePalette::navigationAccent.brighter(0.16f));
-    open.setColour(TextButton::textColourOffId,
-            CanvasChromePalette::canvasBackground);
-    open.setColour(TextButton::textColourOnId,
-            CanvasChromePalette::canvasBackground);
 
     thumbnails.setReadyCallback([safeThis = SafePointer<PresetBrowserPage>(this)] {
         if (safeThis != nullptr) {
             safeThis->grid.repaint();
-            safeThis->detail.repaint();
         }
     });
 
@@ -149,16 +133,13 @@ void PresetBrowserPage::resized() {
     favoritesOnly.setBounds(filters.removeFromTop(46).reduced(12, 8));
     filterViewport.setBounds(filters);
     sidebar.setSize(filters.getWidth() - filterViewport.getScrollBarThickness(), sidebar.getHeight());
-    const auto detailBounds = bounds.removeFromRight(234);
-    detail.setBounds(detailBounds);
-    open.setBounds(detailBounds.reduced(20).removeFromBottom(40));
     viewport.setBounds(bounds);
     resizeGrid();
 }
 
 void PresetBrowserPage::resizeGrid() {
     const int gridWidth = jmax(244, viewport.getWidth() - viewport.getScrollBarThickness());
-    grid.setSize(gridWidth, grid.contentHeightForWidth(gridWidth));
+    grid.setSize(gridWidth, jmax(viewport.getHeight(), grid.contentHeightForWidth(gridWidth)));
 }
 
 void PresetBrowserPage::visibilityChanged() {
@@ -272,8 +253,6 @@ void PresetBrowserPage::toggleFavorite(const File& file) {
 
 void PresetBrowserPage::updateSelection() {
     const auto* record = grid.selectedRecord();
-    detail.setRecord(record);
-    open.setEnabled(record != nullptr);
     sidebar.setSelection(record);
     if (record == nullptr) {
         return;

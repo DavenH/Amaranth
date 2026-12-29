@@ -22,7 +22,9 @@ void drawPreview(
 
 }
 
-class PresetCardGrid final : public juce::Component {
+class PresetCardGrid final :
+        public juce::Component,
+        public juce::TooltipClient {
 public:
     using SelectionCallback = std::function<void()>;
     using OpenCallback = std::function<void()>;
@@ -45,6 +47,7 @@ public:
     int contentHeightForWidth(int width) const;
     juce::Rectangle<int> selectedBounds() const { return cardBounds(selected); }
 
+    juce::String getTooltip() override;
     void paint(juce::Graphics& graphics) override;
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDoubleClick(const juce::MouseEvent& event) override;
@@ -67,21 +70,6 @@ private:
     std::function<void(const juce::File&)> onFavorite;
     int selected {};
     int hovered { -1 };
-};
-
-class PresetDetailPanel final : public juce::Component {
-public:
-    explicit PresetDetailPanel(PresetThumbnailCache& thumbnailsToUse) :
-            thumbnails(thumbnailsToUse) {
-    }
-
-    void setRecord(const PresetLibraryRecord* record);
-    void paint(juce::Graphics& graphics) override;
-
-private:
-    PresetThumbnailCache& thumbnails;
-    PresetLibraryRecord record;
-    bool hasRecord {};
 };
 
 }

@@ -35,9 +35,7 @@ TEST_CASE("Preset browser coalesces search and opens the highlighted card",
     auto* grid = viewport == nullptr
             ? nullptr
             : dynamic_cast<PresetCardGrid*>(viewport->getViewedComponent());
-    auto* detail = page.findChildWithID("presetBrowser.detail");
     auto* sidebar = page.findChildWithID("presetBrowser.filters");
-    auto* open = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.open"));
     auto* editTags = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.editTags"));
     auto* browse = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.browse"));
     auto* close = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.close"));
@@ -50,9 +48,7 @@ TEST_CASE("Preset browser coalesces search and opens the highlighted card",
     REQUIRE(playbackToggles == 2);
     REQUIRE(grid != nullptr);
     REQUIRE(viewport != nullptr);
-    REQUIRE(detail != nullptr);
     REQUIRE(sidebar != nullptr);
-    REQUIRE(open != nullptr);
     REQUIRE(editTags == nullptr);
     REQUIRE(browse != nullptr);
     REQUIRE(close == nullptr);
@@ -60,15 +56,27 @@ TEST_CASE("Preset browser coalesces search and opens the highlighted card",
             && (!grid->selectedRecord() || !grid->selectedRecord()->metadataReady); ++attempt) {
         MessageManager::getInstance()->runDispatchLoopUntil(100);
     }
-    REQUIRE(grid->visibleCount() >= 25);
+    REQUIRE(grid->visibleCount() >= 31);
     REQUIRE(grid->selectedRecord()->metadataReady);
-    REQUIRE(viewport->getWidth() > sidebar->getWidth());
-    REQUIRE(detail->getWidth() > 200);
-    REQUIRE(detail->getBounds().contains(open->getBounds()));
+    REQUIRE(viewport->getX() == sidebar->getRight());
+    REQUIRE(viewport->getRight() == page.getWidth());
     REQUIRE(browse->getBounds().getCentreY() == search->getBounds().getCentreY());
-    for (int step = 0; step < 23; ++step) {
-        REQUIRE(page.keyPressed(KeyPress(KeyPress::rightKey)));
+    const auto fifth = Point<float> { grid->getWidth() * 0.9f, 50.f };
+    const auto now = Time::getCurrentTime();
+    const MouseEvent click(Desktop::getInstance().getMainMouseSource(), fifth,
+            ModifierKeys::leftButtonModifier, 1.f, 0.f, 0.f, 0.f, 0.f,
+            grid, grid, now, fifth, now, 1, false);
+    grid->mouseMove(click);
+    REQUIRE(grid->selectedVisibleIndex() == 0);
+    grid->mouseDown(click);
+    REQUIRE(opened == File());
+    REQUIRE(grid->selectedVisibleIndex() == 4);
+    REQUIRE(grid->getTooltip().contains(grid->selectedRecord()->name));
+    REQUIRE(grid->getTooltip().contains("Factory"));
+    for (int step = 0; step < 5; ++step) {
+        REQUIRE(page.keyPressed(KeyPress(KeyPress::downKey)));
     }
+    REQUIRE(grid->selectedVisibleIndex() == 29);
     REQUIRE(viewport->getViewPositionY() == 0);
     REQUIRE(viewport->getViewArea().contains(grid->selectedBounds()));
     REQUIRE(page.keyPressed(KeyPress(KeyPress::rightKey)));
@@ -117,16 +125,21 @@ TEST_CASE("A failed preset open leaves the browser responsive",
                 [] {}, [&] { ++closes; }, [] {},
                 [](const File&, const StringArray&) {});
         page.setBounds(0, 0, 1000, 700);
-        auto* open = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.open"));
+        auto* viewport = dynamic_cast<Viewport*>(page.findChildWithID("presetBrowser.viewport"));
+        REQUIRE(viewport != nullptr);
+        auto* grid = dynamic_cast<PresetCardGrid*>(viewport->getViewedComponent());
         auto* status = dynamic_cast<Label*>(page.findChildWithID("presetBrowser.status"));
-        REQUIRE(open != nullptr);
+        REQUIRE(grid != nullptr);
         REQUIRE(status != nullptr);
-        for (int attempt = 0; attempt < 40 && !open->isEnabled(); ++attempt) {
+        for (int attempt = 0; attempt < 40 && !grid->selectedRecord(); ++attempt) {
             MessageManager::getInstance()->runDispatchLoopUntil(50);
         }
-        REQUIRE(open->isEnabled());
-
-        REQUIRE(page.keyPressed(KeyPress(KeyPress::returnKey)));
+        REQUIRE(grid->selectedRecord() != nullptr);
+        const auto position = grid->selectedBounds().getCentre().toFloat();
+        const auto now = Time::getCurrentTime();
+        grid->mouseDoubleClick(MouseEvent(Desktop::getInstance().getMainMouseSource(),
+                position, ModifierKeys::leftButtonModifier, 1.f, 0.f, 0.f, 0.f, 0.f,
+                grid, grid, now, position, now, 2, false));
         REQUIRE(attempts == 1);
         REQUIRE(status->getText() == "COULD NOT LOAD INVALID");
         REQUIRE(page.keyPressed(KeyPress(KeyPress::escapeKey)));
