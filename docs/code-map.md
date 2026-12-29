@@ -30,7 +30,6 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, scans, build selection, relinking, probes and shared-memory plugin helpers.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
-- `daw/src/Project/Connection.h` — Native channel inserts, detector sources, return references and feedback validation.
 - `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
 - `daw/src/Hosting/Automation.h`, `daw/src/UI/Automation.cpp` — Hosted parameter menus and slot-bound automation lanes.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
@@ -44,10 +43,10 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp` — Channel layout, signal controls, peak meters, gain, insert gestures and playhead CC values.
 - `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
-- `daw/src/Commands/`, `daw/src/Project/` — Shared UI and agent edits, scoped validation, undo and archives.
+- `daw/src/Commands/`, `daw/src/Project/`, `daw/src/Project/Connection.h` — Shared edits, routing validation, undo and archives.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
-- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/tests/` — Clip schedules, global MIDI transposition, note chase, timing and VST3 tests.
+- `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/src/Playback/Routing.cpp`, `daw/src/Playback/ChannelLink.cpp`, `daw/tests/` — Clip schedules, channel routing, sidechains, Room returns, timing and VST3 tests.
 - `daw/src/Playback/Engine.cpp`, `daw/src/Playback/Render.cpp` — Shared instruments, MIDI fan-in, stereo returns, insert chains and isolated WAV export.
 
 ## Stereo Effects

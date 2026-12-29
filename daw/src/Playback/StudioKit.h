@@ -8,7 +8,7 @@ namespace Daw {
 
 class StudioKit final : public InternalNode {
 public:
-    explicit StudioKit(const Timeline& timeline);
+    explicit StudioKit(const Timeline& timeline, bool taps = false);
     bool acceptsMidi() const override { return true; }
     using Sounds = std::array<AudioAsset::Ptr, Kit::size>;
     static const Sounds& defaults();

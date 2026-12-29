@@ -29,16 +29,17 @@ void ChannelRevision::audioProcessorChanged(AudioProcessor*, const ChangeDetails
     }
 }
 
-Level::Level(const Timeline* timeline) :
+Level::Level(const Timeline* timeline, bool detector) :
         InternalNode(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true)
-                .withOutput("Output", AudioChannelSet::stereo(), true))
+                .withOutput("Output", detector ? AudioChannelSet::discreteChannels(4) : AudioChannelSet::stereo(), true))
     ,   clock(timeline) {}
 
 void Level::set(Tree track, bool silenced) {
     const bool wasMuted = muted;
-    muted = silenced || (bool) track["mute"];
+    const bool soloChanged = soloMuted.exchange(silenced) != silenced;
+    muted = track["mute"];
     setMix(track["gain"], track["pan"]);
-    if (muted != wasMuted) {
+    if (muted != wasMuted || soloChanged) {
         revision.advance();
     }
 }
@@ -112,6 +113,16 @@ void Level::applyMix(AudioBuffer<float>& buffer, Touch live) const {
 
 void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
     applyMix(buffer, touch.load());
+    // Solo affects the audible sum, but a soloed destination still needs its detector.
+    if (buffer.getNumChannels() == 4) {
+        for (int ch = 0; ch < 2; ++ch) {
+            buffer.copyFrom(ch + 2, 0, buffer, ch, 0, buffer.getNumSamples());
+        }
+    }
+    if (soloMuted) {
+        buffer.clear(0, 0, buffer.getNumSamples());
+        buffer.clear(1, 0, buffer.getNumSamples());
+    }
     for (int ch = 0; ch < 2; ++ch) {
         peak[ch] = buffer.getMagnitude(ch, 0, buffer.getNumSamples());
     }

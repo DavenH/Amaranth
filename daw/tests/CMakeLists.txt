@@ -14,6 +14,8 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/SampleAudition.cpp
     ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
+    ../src/Playback/ChannelLink.cpp
+    ../src/Playback/Routing.cpp
     ../src/Playback/OutputClock.cpp
     ../src/Playback/Nodes.cpp
     ../src/Playback/StudioKit.cpp
