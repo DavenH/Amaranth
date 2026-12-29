@@ -60,14 +60,14 @@ const Path& artwork(Icon icon) {
 }
 
 void paintComparisonMark(Graphics& g, const Theme& palette, Point<int> centre, int view, int width) {
-    const auto icon = Rectangle<int>(width, roundToInt(width * .7f)).withCentre(centre);
+    const auto icon = Rectangle<int>(width, roundToInt(width * .7f)).withCentre(centre).toFloat();
     if (view != 2) {
-        g.setColour(palette.periwinkle);
-        g.drawRect(view == 1 ? icon.translated(-3, -2) : icon, 2);
+        const auto box = view == 1 ? icon.translated(-3.f, -2.f) : icon;
+        Amaranth::PianoRollNote { box.reduced(1.f) }.outline(g, palette.periwinkle, 2.f);
     }
     if (view != 0) {
-        g.setColour(palette.master);
-        g.fillRect(view == 1 ? icon.translated(3, 2) : icon);
+        const auto box = view == 1 ? icon.translated(3.f, 2.f) : icon;
+        Amaranth::PianoRollNote { box }.fill(g, palette.master);
     }
 }
 
