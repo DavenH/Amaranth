@@ -2,6 +2,7 @@
 #include <set>
 
 #include "Project/Project.h"
+#include "Project/Connection.h"
 #include "Project/Kit.h"
 
 namespace Daw {
@@ -375,6 +376,9 @@ Result validate(Tree project) {
             if (!unique(child)) {
                 return Result::fail("Missing or duplicate ID");
             }
+            if (Connection::native(child)) {
+                continue;
+            }
             if (child.hasType("kitSample")) {
                 if (!track.hasType("track") || !(bool) track["studioKit"] || (bool) track["audio"]
                         || !validRecording(child) || !number(child["kitLane"], 0, Kit::size - 1, true)
@@ -425,7 +429,7 @@ Result validate(Tree project) {
             }
         }
     }
-    return Result::ok();
+    return Connection::validate(project);
 }
 
 ProjectChanges::ProjectChanges(Tree root) : project(root) {
@@ -501,6 +505,10 @@ void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key)
         if (key == Identifier("kitMute") || key == Identifier("kitSolo")) {
             update.sequence = true;
             update.controllersOnly = false;
+        }
+        if (Connection::native(node)) {
+            structural |= key == Identifier("peerId") || key == Identifier("sourceLane") || key == Identifier("post");
+            update.mix = true;
         }
         update.mix |= key == Identifier("gain") || key == Identifier("pan") || key == Identifier("bypass");
         solo |= key == Identifier("solo");

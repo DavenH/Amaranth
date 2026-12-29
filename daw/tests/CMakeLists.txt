@@ -1,5 +1,7 @@
 add_executable(AmaranthDaw_tests
     TestAudioClips.cpp
+    TestConnections.cpp
+    ../src/Project/Connection.cpp
     TestOutput.cpp
     TestPlayback.cpp
     TestSpectrum.cpp
