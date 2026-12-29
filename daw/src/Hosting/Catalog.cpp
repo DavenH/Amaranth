@@ -35,11 +35,45 @@ bool PluginBuild::differs(const var& saved, const var& current) {
     return saved.isObject() && (saved["fingerprint"] != current["fingerprint"] || version(saved) != version(current));
 }
 
+// JUCE checks both class name and ID on load. An archive or scan cache
+// can predate the shorter effect names, or survive a rollback.
+static bool refreshEffectName(PluginDescription& type) {
+    if (type.pluginFormatName != "VST3" || type.isInstrument || type.manufacturerName != "Amaranth"
+            || !File::isAbsolutePath(type.fileOrIdentifier)) {
+        return false;
+    }
+    const auto file = File(type.fileOrIdentifier).getChildFile("Contents/Resources/moduleinfo.json");
+    if (!file.existsAsFile() || file.getSize() > 65536) {
+        return false;
+    }
+    const auto module = JSON::parse(file);
+    if (auto* classes = module["Classes"].getArray()) {
+        for (const auto& entry : *classes) {
+            if (entry["Category"] != "Audio Module Class" || entry["Vendor"] != type.manufacturerName) {
+                continue;
+            }
+            const String name = entry["Name"];
+            if (type.name == "Amaranth " + name || name == "Amaranth " + type.name) {
+                type.name = name;
+                type.descriptiveName = name;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 Catalog::Catalog(File cacheFile) :
         cache(std::move(cacheFile)) {
     formats.addDefaultFormats();
     if (auto xml = parseXML(cache)) {
         plugins.recreateFromXml(*xml);
+        for (auto type : plugins.getTypes()) {
+            if (refreshEffectName(type)) {
+                plugins.removeType(type);
+                plugins.addType(type);
+            }
+        }
     }
 }
 
@@ -63,6 +97,7 @@ std::unique_ptr<PluginDescription> Catalog::resolve(const ValueTree& slot) const
     if (auto xml = parseXML(slot["description"].toString())) {
         PluginDescription saved;
         if (saved.loadFromXml(*xml) && saved.createIdentifierString() == id) {
+            refreshEffectName(saved);
             return std::make_unique<PluginDescription>(saved);
         }
     }
@@ -105,7 +140,13 @@ void Catalog::recoverMissing(ValueTree project) const {
             }
             auto current = resolve(slot);
             if (!current || current->pluginFormatName != "VST3" || !File::isAbsolutePath(current->fileOrIdentifier)
-                    || File(current->fileOrIdentifier).exists() || current->isInstrument != slot.hasType("instrument")) {
+                    || current->isInstrument != slot.hasType("instrument")) {
+                continue;
+            }
+            if (File(current->fileOrIdentifier).exists()) {
+                if (current->manufacturerName == "Amaranth" && current->createIdentifierString() != slot["plugin"].toString()) {
+                    link(slot, *current, nullptr);
+                }
                 continue;
             }
             std::unique_ptr<PluginDescription> match;
