@@ -4,12 +4,16 @@
 
 namespace Daw {
 
+class EditJournal;
+
 class ProjectHistory {
 public:
     ProjectHistory(const juce::File& library, const juce::String& projectId);
 
     static juce::var list(const juce::File& library);
     juce::Result refresh();
+    juce::Result exportTo(const juce::File& destination, Tree project, const juce::String& selection,
+            const EditJournal& journal) const;
     juce::Result publish(const juce::var& active, const juce::String& projectName);
     juce::var inspect(const juce::String& active) const;
     juce::var head(const juce::String& variation) const;

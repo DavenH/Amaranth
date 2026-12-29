@@ -89,13 +89,13 @@ RevisionStore::Capture::Capture(Tree project, const String& selection) :
     }
 }
 
-static std::vector<var> recordingEntries(const var& document) {
+static std::vector<var> assetEntries(const var& document, const Identifier& property) {
     std::vector<var> entries;
     for (int i = 0; i < document["children"].size(); ++i) {
         const auto& track = document["children"][i];
         for (int j = 0; j < track["children"].size(); ++j) {
             const auto& item = track["children"][j];
-            if (item.hasProperty("audioPath")) {
+            if (item.hasProperty(property)) {
                 entries.push_back(item);
             }
         }
@@ -126,7 +126,7 @@ Result RevisionStore::collect(const Capture& capture, String& manifest) {
     if (auto result = JSON::parse(manifest, document); result.failed()) {
         return result;
     }
-    for (const auto& item : recordingEntries(document)) {
+    for (const auto& item : assetEntries(document, "audioPath")) {
         const auto it = paths.find(item["audioPath"].toString());
         if (it == paths.end()) {
             return Result::fail("Unknown recording path");
@@ -137,16 +137,20 @@ Result RevisionStore::collect(const Capture& capture, String& manifest) {
     return Result::ok();
 }
 
+static bool validRecordingName(const String& name) {
+    const auto suffix = name.substring(64);
+    return isDigest(name.substring(0, 64)) && suffix.startsWithChar('.')
+            && suffix.substring(1).containsOnly("abcdefghijklmnopqrstuvwxyz0123456789");
+}
+
 Result RevisionStore::resolve(var& document) const {
     std::map<String, String> paths;
-    for (const auto& item : recordingEntries(document)) {
+    for (const auto& item : assetEntries(document, "audioPath")) {
         const String name = item["audioPath"];
         auto [it, fresh] = paths.try_emplace(name);
         if (fresh) {
             const auto hash = name.substring(0, 64);
-            const auto suffix = name.substring(64);
-            if (!isDigest(hash) || !suffix.startsWithChar('.')
-                    || !suffix.substring(1).containsOnly("abcdefghijklmnopqrstuvwxyz0123456789")) {
+            if (!validRecordingName(name)) {
                 return Result::fail("Invalid recording reference");
             }
             const auto file = media.getChildFile(name);
@@ -218,6 +222,40 @@ Result RevisionStore::manifest(const String& snapshot, var& document) const {
         return result;
     }
     return JSON::parse(data.toString(), document);
+}
+
+// The destination is private staging space. Existing files were verified on first copy.
+static bool copyObject(const File& source, const File& destination, const String& name) {
+    const auto file = source.getChildFile(name);
+    const auto target = destination.getChildFile(name);
+    return target.existsAsFile() || (!file.isSymbolicLink() && file.copyFileTo(target)
+            && matchesDigest(target, name.substring(0, 64)));
+}
+
+Result RevisionStore::copySnapshot(const String& snapshot, const String& projectId, const RevisionStore& destination) const {
+    var document;
+    if (auto result = manifest(snapshot, document); result.failed()) {
+        return result;
+    }
+    if (document["projectId"] != projectId || !document["children"].isArray()
+            || destination.objects.createDirectory().failed()
+            || destination.media.createDirectory().failed()
+            || !copyObject(objects, destination.objects, snapshot)) {
+        return Result::fail("Cannot export project snapshot");
+    }
+    for (const auto& item : assetEntries(document, "state")) {
+        const String digest = item["state"]["sha256"];
+        if (!isDigest(digest) || !copyObject(objects, destination.objects, digest)) {
+            return Result::fail("Cannot export plug-in state");
+        }
+    }
+    for (const auto& item : assetEntries(document, "audioPath")) {
+        const String name = item["audioPath"];
+        if (!validRecordingName(name) || !copyObject(media, destination.media, name)) {
+            return Result::fail("Cannot export recording");
+        }
+    }
+    return Result::ok();
 }
 
 Result RevisionStore::read(const String& snapshot, Tree& project) const {

@@ -351,6 +351,61 @@ TEST_CASE_METHOD(HistoryFixture, "A variation from an edit requires consent to r
     REQUIRE(*locate(session.project(), "delay")["state"].getBinaryData() == MemoryBlock("old", 3));
 }
 
+TEST_CASE_METHOD(HistoryFixture, "An explicit export carries every variation and the unsaved score to a clean library",
+        "[daw][history][journal]") {
+    tempo(82);
+    const auto main = edits();
+    run(object({ { "type", "createVersion" }, { "name", "Intro" } }));
+    run(object({ { "type", "createVariation" }, { "name", "Bridge" } }));
+    tempo(98);
+    session.pollRecovery(0, false);
+    session.pollRecovery(15000, false);
+    REQUIRE(finishRecovery(16000).isEmpty());
+    tempo(110);
+    const auto bridge = edits();
+    const auto original = inspect();
+    TemporaryFile destination;
+    const auto command = object({ { "type", "exportHistory" }, { "path", destination.getFile().getFullPathName() } });
+    run(command);
+    REQUIRE_FALSE((bool) session.dispatch(command)["ok"]);
+    REQUIRE(JSONUtils::deepEqual(original, inspect()));
+    REQUIRE(session.dirty());
+    const auto project = ProjectHistory::list(destination.getFile())["projects"][0];
+    Session other(catalog, {}, destination.getFile());
+    const auto open = object({ { "type", "openVersion" }, { "projectId", project["projectId"] },
+            { "revisionId", project["revisionId"] } });
+    REQUIRE((bool) other.dispatch(open)["ok"]);
+    REQUIRE((double) other.project()["tempo"] == 110.);
+    const auto get = object({ { "type", "inspectEditHistory" } });
+    REQUIRE(JSONUtils::deepEqual(bridge, other.dispatch(get)["data"]));
+    REQUIRE((bool) other.dispatch(object({ { "type", "switchVariation" }, { "name", "Main" } }))["ok"]);
+    REQUIRE((double) other.project()["tempo"] == 82.);
+    REQUIRE(JSONUtils::deepEqual(main, other.dispatch(get)["data"]));
+    const auto automatic = original["revisions"][2];
+    REQUIRE((bool) automatic["automatic"]);
+    ProjectHistory libraryCopy(destination.getFile(), project["projectId"]);
+    Tree recovered;
+    REQUIRE(libraryCopy.recall(automatic, recovered).wasOk());
+    REQUIRE((double) recovered["tempo"] == 98.);
+    REQUIRE(JSONUtils::deepEqual(original, inspect()));
+}
+
+TEST_CASE_METHOD(HistoryFixture, "A failed export leaves no partial library or changes to the live score",
+        "[daw][history][journal]") {
+    tempo(85);
+    run(object({ { "type", "createVariation" }, { "name", "Verse" } }));
+    const auto local = JournalFile::path(library.getFile(), session.project()["projectId"], "Main");
+    REQUIRE(local.replaceWithText("damaged"));
+    tempo(105);
+    TemporaryFile parent;
+    REQUIRE(parent.getFile().createDirectory().wasOk());
+    const auto path = parent.getFile().getChildFile("Export").getFullPathName();
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "exportHistory" }, { "path", path } }))["ok"]);
+    REQUIRE(parent.getFile().getNumberOfChildFiles(File::findFilesAndDirectories) == 0);
+    REQUIRE((double) session.project()["tempo"] == 105.);
+    REQUIRE(local.loadFileAsString() == "damaged");
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Stale and damaged journals cannot replace local history or block the project",
         "[daw][history][journal]") {
     const auto path = file.getFile().getFullPathName();

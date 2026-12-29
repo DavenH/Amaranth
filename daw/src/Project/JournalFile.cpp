@@ -29,6 +29,28 @@ JournalFile::JournalFile(const File& library, Tree project, EditJournal& journal
     journal.resume(project);
 }
 
+Result JournalFile::exportTo(const File& library, const File& destination, const String& variation,
+        const EditJournal& current) {
+    const String id = current.base["projectId"];
+    var document;
+    if (variation == current.base.getProperty("variation", "Main").toString()) {
+        document = encode(current);
+    } else {
+        const auto source = path(library, id, variation);
+        if (!source.exists()) {
+            return Result::ok();
+        }
+        EditJournal checking(Tree("project", { { "projectId", id }, { "variation", variation } }));
+        String generation;
+        if (source.isSymbolicLink() || HistoryFile::read(source, document, generation, maximumJournalBytes).failed()
+                || !decode(document, checking)) {
+            return Result::fail("Cannot export edit history for " + variation);
+        }
+    }
+    String generation;
+    return HistoryFile::publish(path(destination, id, variation), document, generation, maximumJournalBytes);
+}
+
 String JournalFile::error() const {
     const ScopedLock guard(lock);
     return failure;

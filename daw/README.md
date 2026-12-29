@@ -725,9 +725,24 @@ that never had an archive. The recovered document has no file association.
 The scripting equivalent is `listHistories` followed by `openVersion` with
 the selected `projectId` and `revisionId`. Save to keep the current working
 state and active variation in an archive. Save As retains the project ID.
-Ordinary saves write the current working state. They do not advance local
-history. Switching and restoring leave the file untouched until Save, begin a
+Ordinary saves write the current working state and flush the local edit
+journal without creating a version. Switching and restoring leave the file untouched until Save, begin a
 fresh undo history and stop transport. The history store protects referenced
 recordings and kit samples. Plug-in internal libraries remain external.
 A recalled clip can reference a managed recording in the local library.
-Keep that library with the project when backing up.
+
+### Export with history
+
+Use `exportHistory` with an absolute `path` to a new folder outside the
+history library. The folder contains a single project's local history,
+including retained automatic points, named versions, variations and edit
+journals. The copy includes a checkpoint of the current score, even if
+unsaved. Export leaves the original project, version list and undo alone.
+
+Treat the export as private. It contains discarded edits, source paths,
+saved plug-in states and recordings referenced by checkpoints. Edits
+alone do not archive media. Plug-ins and their external libraries must
+still be available. To restore on another Mac, close Strata, copy the
+export's project subfolder into `~/Library/Application Support/Strata/History`
+and use File → Open from history. Keep an existing folder with the same
+project ID separate. Strata does not merge two copies of a history.

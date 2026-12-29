@@ -11,6 +11,8 @@ public:
 
     void save(const EditJournal&, juce::ThreadPool* writer);
     juce::String error() const;
+    static juce::Result exportTo(const juce::File& library, const juce::File& destination,
+            const juce::String& variation, const EditJournal& current);
     static juce::File path(const juce::File& library, const juce::String& projectId, const juce::String& variation);
 
 private:

@@ -19,7 +19,7 @@ var Session::inspect(const var& command) {
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
-                "listHistories openVersion inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
+                "listHistories openVersion exportHistory inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
                 "inspectEditHistory inspectEditScore inspectEditNotes "
                 "listPlugins loadInstrument routeInstrument relinkPlugin addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "

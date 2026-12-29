@@ -248,6 +248,10 @@ TEST_CASE_METHOD(AudioFixture, "History shares recordings and states and verifie
     REQUIRE(AudioAsset::from(clip) == AudioAsset::from(find(recalled, "kit").getChildWithName("kitSample")));
     REQUIRE(AudioAsset::from(clip)->samples->getSample(0, 0) == .125f);
     const auto original = recalled;
+    TemporaryFile backup;
+    RevisionStore copy(backup.getFile());
+    REQUIRE(reopened.copySnapshot(first, project["projectId"], copy).wasOk());
+    REQUIRE_FALSE(backup.getFile().getChildFile("objects").getChildFile(edited).exists());
     SECTION("substituted state") {
         REQUIRE(objects.getChildFile(SHA256(block).toHexString()).replaceWithText("abc"));
     }
@@ -257,6 +261,12 @@ TEST_CASE_METHOD(AudioFixture, "History shares recordings and states and verifie
     SECTION("damaged manifest") {
         REQUIRE(objects.getChildFile(edited).replaceWithText("{}"));
     }
+    TemporaryFile damaged;
+    REQUIRE(reopened.copySnapshot(edited, project["projectId"], RevisionStore(damaged.getFile())).failed());
+    Tree exported;
+    REQUIRE(copy.read(first, exported).wasOk());
+    REQUIRE(locate(exported, "a")["state"] == var(block));
+    REQUIRE(AudioAsset::from(locate(exported, "one"))->samples->getSample(0, 0) == .125f);
     REQUIRE(reopened.read(edited, recalled).failed());
     REQUIRE(recalled == original);
     REQUIRE(reopened.read("../outside", recalled).failed());

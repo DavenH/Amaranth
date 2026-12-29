@@ -460,7 +460,8 @@ var Session::execute(const var& command) {
     if (op == "newProject" || op == "saveProject" || op == "openProject") {
         return files(command);
     }
-    if (op == "openVersion" || op == "createVersion" || op == "restoreVersion" || op == "createVariation" || op == "switchVariation") {
+    if (op == "openVersion" || op == "createVersion" || op == "restoreVersion" || op == "exportHistory"
+            || op == "createVariation" || op == "switchVariation") {
         return versionCommand(command);
     }
     if (op == "selectClip") {

@@ -2,7 +2,8 @@
 
 In Progress. Project identity, local snapshot storage, named versions,
 variations, automatic and manual recovery, read-only MIDI note review and
-the local score edit journal are implemented. The edit timeline UI, plug-in semantic comparisons,
+the local score edit journal and explicit history export are implemented.
+The edit timeline UI, plug-in semantic comparisons,
 audition and selective transfer remain open.
 
 ## Capture and recall
@@ -242,6 +243,16 @@ Never replay commands or touch live undo, selection, playback or dirty
 state. Compare using NoteComparison. Reject expired IDs. Verify structural
 and linked edits, nested arrays, failed batches, no-ops, branching,
 retention and project boundaries before wiring the timeline UI.
+
+### Explicit export
+
+Export one project into a new library folder on request. Include the
+current score, all retained revision records, their referenced objects
+and each variation's journal. Verify objects as they are copied, stage
+beside the requested destination and publish the complete folder at once.
+Preserve IDs for reopening. Never include another project or unattached
+objects, merge into an existing folder or advance the live version list.
+Journal-only audio paths can still depend on external files.
 
 ### Automatic recovery
 

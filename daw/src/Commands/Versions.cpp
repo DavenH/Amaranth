@@ -38,6 +38,16 @@ static var recordChange(ProjectHistory& versions, const String& op, const String
     return op == "switchVariation" ? target : recovery;
 }
 
+static void captureForTransfer(Engine& engine, Tree project) {
+    if (const auto error = engine.failedHelper(); error.isNotEmpty()) {
+        throw error;
+    }
+    engine.capture(project);
+    if (const auto error = engine.failedHelper(); error.isNotEmpty()) {
+        throw error;
+    }
+}
+
 static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuseState) {
     return ProjectSnapshot::restore(score, next, [&](Tree slot, const String&) {
         if (!reuseState) {
@@ -103,6 +113,19 @@ var Session::versionCommand(const var& command) {
         return versions->inspect(active);
     }
 
+    if (op == "exportHistory") {
+        const String path = command["path"];
+        if (!File::isAbsolutePath(path)) {
+            throw String("Expected an absolute path for the history folder");
+        }
+        if (const auto error = journalError(); error.isNotEmpty()) {
+            throw error;
+        }
+        captureForTransfer(*live, root);
+        requireSuccess(versions->exportTo(File(path), root, selected, journal));
+        return path;
+    }
+
     const auto name = requestedName(*versions, active, command);
     Tree next;
     Prepared buffers;
@@ -111,10 +134,7 @@ var Session::versionCommand(const var& command) {
     const bool fromEdit = op == "createVariation" && command.hasProperty("editId");
     if (fromEdit) {
         const auto score = editScore(command["editId"]);
-        live->capture(root);
-        if (const auto error = live->failedHelper(); error.isNotEmpty()) {
-            throw error;
-        }
+        captureForTransfer(*live, root);
         requireSuccess(restoreEdit(score, root, next, command["useCurrentPluginState"]));
     } else if (switching || op == "restoreVersion") {
         target = switching ? versions->head(name) : versions->findRevision(command["revisionId"]);
