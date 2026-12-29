@@ -386,7 +386,7 @@ void Workspace::chooseKitSample(int row) {
     prepareBrowser();
     sampleTrack = boundClip.getParent();
     sampleLane = row;
-    browser->setTarget(Kit::names[row], sampleTrack.getChildWithProperty("kitLane", row).isValid());
+    browser->setTarget(Kit::names[row], sampleTrack.getChildWithProperty("kitLane", row));
     resized();
     browser->toFront(false);
     browser->enterModalState(browser->isShowing());
@@ -395,7 +395,7 @@ void Workspace::chooseKitSample(int row) {
 void Workspace::closeKitBrowser() {
     browser->exitModalState(0);
     browser->setVisible(false);
-    browser->setTarget({}, false);
+    browser->setTarget({}, {});
     sampleTrack = {};
     sampleLane = -1;
     if (steps.isShowing()) {

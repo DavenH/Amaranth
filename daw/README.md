@@ -250,6 +250,8 @@ bar. Right-click the clip for **Duplicate** (Command-D) or **Make Unique**
   across the track. The Studio kit plays without a plugin. Loading an
   instrument routes the same MIDI pitches to it.
 - Click a Studio kit waveform to open the sample browser for that lane.
+  Reopening a lane selects its assigned file and range in the containing
+  folder. Files outside the indexed library appear under **In project**.
   Preview a file, optionally drag a region in the preview, then press Return
   in the results or click **Use for**. All patterns on the track use that
   sound. **Restore default** returns to the built-in voice. Projects reference

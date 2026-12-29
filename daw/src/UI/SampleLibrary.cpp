@@ -265,21 +265,32 @@ String SampleLibrary::name(const File& file) const {
     return stem;
 }
 
+int SampleLibrary::Index::scopeFor(const File& file) const {
+    const auto matches = std::equal_range(entries.begin(), entries.end(), entryFor(file, {}), byName);
+    for (auto it = matches.first; it != matches.second; ++it) {
+        if (it->file == file) {
+            return it->folder.isEmpty() ? 0 : 3 + folders.indexOf(it->folder);
+        }
+    }
+    // In project includes missing files and recordings outside the published pages.
+    return 2;
+}
+
 void SampleLibrary::filter(int scope, const String& text, const File& selection) {
     query = std::make_shared<Results>();
-    const auto path = scope >= 3 ? folders()[scope - 3] : String();
-    const bool special = scope == 1 || scope == 2;
     std::set<File> files;
-    if (special) {
+    if (scope == 1 || scope == 2 || scope == containingFolder) {
         files = scope == 1 ? stars : projectFiles;
     }
-    worker.addJob([base = index, path, text, selection, special, files = std::move(files),
+    worker.addJob([base = index, scope, text, selection, files = std::move(files),
             ticket = std::weak_ptr<Results>(query)] {
         if (ticket.expired()) {
             return;
         }
+        const int resolved = scope == containingFolder ? base->scopeFor(selection) : scope;
+        const auto path = resolved >= 3 ? base->folders[resolved - 3] : String();
         auto data = base;
-        if (special) {
+        if (resolved == 1 || resolved == 2) {
             data = std::make_shared<Index>();
             for (const auto& file : files) {
                 data->entries.push_back(entryFor(file, file.getParentDirectory().getFileName()));
@@ -315,6 +326,7 @@ void SampleLibrary::filter(int scope, const String& text, const File& selection)
             }
         }
         if (auto target = ticket.lock()) {
+            target->scope = resolved;
             target->data = data;
             target->rows = std::move(rows);
             target->all = all;
