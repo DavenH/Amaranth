@@ -3,8 +3,9 @@
 namespace Daw {
 using namespace juce;
 
-StudioKit::StudioKit(const Timeline& timeline) :
-        InternalNode(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true))
+StudioKit::StudioKit(const Timeline& timeline, bool taps) :
+        InternalNode(BusesProperties().withOutput("Output", taps ? AudioChannelSet::discreteChannels(2 + 2 * Kit::size)
+                : AudioChannelSet::stereo(), true))
     ,   clock(timeline) {}
 
 static StudioKit::Sounds generateKit() {
@@ -97,6 +98,11 @@ void StudioKit::mix(AudioBuffer<float>& buffer, int start, int length) {
         const int count = jmin(length, voice.end - voice.position);
         if (count > 0) {
             mixSamples(buffer, start, *voice.sample, voice.position, count, voice.gain);
+            if (buffer.getNumChannels() > 2) {
+                const auto lane = &voice - voices.data();
+                AudioBuffer<float> tap(buffer.getArrayOfWritePointers() + 2 + 2 * lane, 2, buffer.getNumSamples());
+                mixSamples(tap, start, *voice.sample, voice.position, count, voice.gain);
+            }
             voice.position += count;
         }
     }

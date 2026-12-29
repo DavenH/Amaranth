@@ -1,6 +1,8 @@
 #include "Hosting/Automation.h"
 #include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
+#include "Playback/ChannelLink.h"
+#include "Project/Connection.h"
 #include "Playback/StudioKit.h"
 
 namespace Daw {
@@ -42,6 +44,7 @@ void Engine::clearRouting() {
     kits.clear();
     audioSources.clear();
     chains.clear();
+    edges.clear();
     skipped = 0;
     errors.clear();
     std::set<Graph::NodeID> keep;
@@ -162,9 +165,9 @@ void Engine::attachPlugin(Tree slot, const String& path, var build,
     slots[slot["id"]] = node;
 }
 
-void Engine::stereo(Node from, Node to, int firstChannel) {
+void Engine::stereo(Node from, Node to, int firstChannel, int destination) {
     for (int channel = 0; channel < 2; ++channel) {
-        if (!graph.addConnection({ { from->nodeID, firstChannel + channel }, { to->nodeID, channel } }, Update::none)) {
+        if (!graph.addConnection({ { from->nodeID, firstChannel + channel }, { to->nodeID, destination + channel } }, Update::none)) {
             errors.add("Stereo routing failed");
         }
     }
@@ -172,7 +175,7 @@ void Engine::stereo(Node from, Node to, int firstChannel) {
 
 Engine::Node Engine::inserts(Tree track, Node from) {
     const bool liveTrack = !offline;
-    auto level = std::make_unique<Level>(&clock);
+    auto level = std::make_unique<Level>(&clock, postTaps.count(track["id"]) != 0);
     if (liveTrack && track.hasType("track")) {
         level->revision.downstream = &levels.at("master")->revision.value;
     }
@@ -180,6 +183,7 @@ Engine::Node Engine::inserts(Tree track, Node from) {
     levels[track["id"]] = level.get();
     Chain chain;
     chain.input = from;
+    chain.id = track["id"];
     chain.firstChannel = 2 * ((int) track.getProperty("outputPair", 1) - 1);
     const auto listen = [&](Tree slot, Node node) {
         if (liveTrack) {
@@ -191,7 +195,15 @@ Engine::Node Engine::inserts(Tree track, Node from) {
         listen(slot, from);
     }
     for (auto slot : track) {
-        if (slot.hasType("effect")) {
+        if (Connection::native(slot)) {
+            auto link = std::make_unique<ChannelLink>(clock, Connection::send(slot));
+            auto* processor = link.get();
+            auto node = graph.addNode(std::move(link), {}, Update::none);
+            edges.emplace(slot["id"].toString(), Edge { slot, node, processor });
+            if (!Connection::send(slot)) {
+                chain.effects.push_back(node);
+            }
+        } else if (slot.hasType("effect")) {
             if (auto node = slots[slot["id"]]) {
                 listen(slot, node);
                 chain.effects.push_back(node);
@@ -216,6 +228,8 @@ void Engine::route(Chain& chain) {
         firstChannel = 0;
         from = node;
     }
+    chain.tap = from;
+    chain.tapChannel = firstChannel;
     stereo(from, chain.output, firstChannel);
 }
 
@@ -234,6 +248,9 @@ void Engine::refreshLatency() {
     // JUCE still compensates bypassed nodes. Rewire only the stereo insert
     // paths so instruments, open editors and saved plugin states survive.
     skipped = 0;
+    for (const auto& [id, edge] : edges) {
+        graph.disconnectNode(edge.node->nodeID, Update::none);
+    }
     for (auto& chain : chains) {
         for (auto& node : chain.effects) {
             graph.disconnectNode(node->nodeID, Update::none);
@@ -243,11 +260,13 @@ void Engine::refreshLatency() {
         }
         route(chain);
     }
+    connectEdges();
     graph.rebuild();
     graphDelay = latency();
 }
 
 void Engine::connect(Tree root) {
+    indexTaps(root);
     for (const auto& [id, node] : slots) {
         if (auto* isolated = dynamic_cast<IsolatedPlugin*>(node->getProcessor())) {
             helpers.emplace_back(node->getProcessor()->getName(), isolated);
@@ -283,6 +302,11 @@ void Engine::connect(Tree root) {
         if (!track.hasType("track")) {
             continue;
         }
+        if ((bool) track["room"]) {
+            auto room = graph.addNode(std::make_unique<RoomReturn>(clock), {}, Update::none);
+            stereo(inserts(track, room), sum);
+            continue;
+        }
         if ((bool) track["audio"]) {
             auto source = std::make_unique<AudioClips>(clock);
             audioSources[track["id"]] = source.get();
@@ -297,7 +321,7 @@ void Engine::connect(Tree root) {
         const auto slot = instrumentSlot(track);
         auto instrument = slots[slot["id"]];
         if (!slot.isValid() && (bool) track["studioKit"]) {
-            auto kit = std::make_unique<StudioKit>(clock);
+            auto kit = std::make_unique<StudioKit>(clock, kitTaps.count(track["id"]) != 0);
             kits[track["id"]] = kit.get();
             instrument = graph.addNode(std::move(kit), {}, Update::none);
         }
@@ -318,6 +342,7 @@ void Engine::connect(Tree root) {
         }
         stereo(inserts(track, instrument), sum);
     }
+    connectEdges();
     graph.prepareToPlay(rate, block);
     graph.rebuild();
     graphDelay = latency();
@@ -524,6 +549,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
         }
     }
     const bool solo = root.getChildWithProperty("solo", true).isValid();
+    refreshEdges(root, solo, changes);
     auto update = [&](const ProjectChanges::Track& change) {
         const auto track = change.node;
         const String id = track["id"];
@@ -532,7 +558,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
         }
         if (levels.count(id)) {
             auto* level = levels.at(id);
-            level->set(track, solo && !track.hasType("master") && !(bool) track["solo"]);
+            level->set(track, solo && !track.hasType("master") && !(bool) track["room"] && !(bool) track["solo"]);
             if (change.mixAutomation && track.hasType("track")) {
                 level->scheduleMix(track, lock);
             }

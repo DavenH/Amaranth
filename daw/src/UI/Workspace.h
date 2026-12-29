@@ -15,6 +15,7 @@
 
 namespace Daw {
 
+class ConnectionPanel;
 class SampleBrowser;
 class SpectrumLane;
 
@@ -57,7 +58,7 @@ public:
 private:
     using Area = juce::Rectangle<int>;
     enum class Mode { Dock, Mixer, Roll };
-    enum class Gesture { None, Scrub, Loop, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass };
+    enum class Gesture { None, Scrub, Loop, PanRoll, Marquee, Move, Duplicate, Left, Right, Split, Gain, Effect, Bypass, Connect };
 
     Theme palette;
     void applyTheme(bool light);
@@ -130,6 +131,14 @@ private:
     void addRoutingMenu(juce::PopupMenu& items, Tree track);
     void trackMenu(Tree track, juce::Point<int> at);
     void addRelinkMenu(juce::PopupMenu& items, Tree slot);
+    friend class ConnectionPanel;
+    void openEffect(Tree slot);
+    void pickSource(Tree slot, juce::Point<int> at);
+    void addConnections(juce::PopupMenu&, Tree track, int index);
+    void connectChannel(Tree track, juce::String kind, Tree peer, int lane, Tree slot, int index);
+    juce::PopupMenu sourceMenu(Tree track, juce::String kind, Tree slot, int index);
+    void finishConnection(juce::Point<int>);
+    void paintConnection(juce::Graphics&);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at, int insert = -1);
     void duplicateClip(const juce::String& id);
     void clipMenu(Tree clip, juce::Point<int> at);
@@ -225,6 +234,7 @@ private:
     Phrase copiedNotes;
     Tree copiedClip;
     Mode mode = Mode::Dock;
+    juce::Point<int> connectionPoint;
     Gesture gesture = Gesture::None;
     juce::String currentTrack;
     juce::String boundId;
@@ -361,6 +371,8 @@ private:
     juce::TextButton project, agent { "Agent activity" }, render { "Render" };
     juce::TextButton samples { "Samples" };
     std::unique_ptr<SampleBrowser> browser;
+    std::unique_ptr<ConnectionPanel> connections;
+    IconButton routing { Icon::Connections };
     IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };

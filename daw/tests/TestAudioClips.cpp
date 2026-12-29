@@ -56,6 +56,59 @@ struct AudioFixture {
     }
 };
 
+TEST_CASE_METHOD(AudioFixture, "Ducker follows the selected source across solo, bypass and offline render", "[connections]") {
+    write();
+    add();
+    run(object({ { "type", "addTrack" }, { "trackId", "key" } }));
+    run(object({ { "type", "createAudioClip" }, { "trackId", "key" },
+            { "path", source.getFile().getFullPathName() } }));
+    run(object({ { "type", "setSolo" }, { "trackId", "audio" }, { "solo", true } }));
+    run(object({ { "type", "addConnection" }, { "trackId", "audio" }, { "slotId", "link" },
+            { "connection", "duck" }, { "peerId", "key" }, { "attack", 0. }, { "amount", 24. } }));
+    const auto expected = .25f * Decibels::decibelsToGain(-6.f);
+    REQUIRE(std::abs(play(0).getMagnitude(0, 64) - expected) < .001f);
+    run(object({ { "type", "setTrackGain" }, { "trackId", "key" }, { "gain", -60. } }));
+    REQUIRE(std::abs(play(0).getMagnitude(0, 64) - expected) < .001f);
+    run(object({ { "type", "setConnection" }, { "trackId", "audio" }, { "slotId", "link" }, { "post", true } }));
+    REQUIRE(play(0).getMagnitude(0, 64) > .249f);
+    run(object({ { "type", "setTrackGain" }, { "trackId", "key" }, { "gain", 0. } }));
+    REQUIRE(std::abs(play(0).getMagnitude(0, 64) - expected) < .001f);
+    session.audio().setLowLatency(true);
+    REQUIRE(std::abs(play(0).getMagnitude(0, 64) - expected) < .001f);
+    session.audio().setLowLatency(false);
+    auto offline = std::make_shared<Engine>(48000., 64, true);
+    offline->load(session.project(), catalog, [] {});
+    offline->seek(0, true);
+    AudioBuffer<float> result(2, 64);
+    offline->process(result);
+    REQUIRE(std::abs(result.getMagnitude(0, 64) - expected) < .001f);
+    run(object({ { "type", "bypassEffect" }, { "trackId", "audio" }, { "slotId", "link" }, { "bypass", true } }));
+    REQUIRE(play(0).getMagnitude(0, 64) > .249f);
+}
+
+TEST_CASE_METHOD(AudioFixture, "Gain link isolates a kit lane and a Room send produces a separate return", "[connections]") {
+    write();
+    add();
+    run(object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    const auto note = object({ { "beat", 0. }, { "duration", .125 }, { "pitch", 36 }, { "velocity", 127 } });
+    run(object({ { "type", "createClip" }, { "trackId", "kit" }, { "startBeat", 0. }, { "lengthBeats", 4 }, { "notes", Array<var> { note } } }));
+    run(object({ { "type", "setSolo" }, { "trackId", "audio" }, { "solo", true } }));
+    run(object({ { "type", "addConnection" }, { "trackId", "audio" }, { "slotId", "gain" },
+            { "connection", "link" }, { "peerId", "kit" }, { "sourceLane", 1 }, { "attack", 0. } }));
+    REQUIRE(play(0).getSample(1, 63) < -.249f);
+    run(object({ { "type", "setConnection" }, { "trackId", "audio" }, { "slotId", "gain" }, { "sourceLane", 0 } }));
+    REQUIRE(play(0).getSample(1, 63) > -.24f);
+    run(object({ { "type", "addConnection" }, { "trackId", "audio" }, { "connection", "send" } }));
+    const String room = session.project().getChildWithProperty("room", true)["id"];
+    play(0);
+    AudioBuffer<float> block(2, 128);
+    for (int i = 0; i < 24; ++i) {
+        session.audio().process(block);
+    }
+    REQUIRE(session.audio().peak(room, 0) > .001f);
+}
+
 TEST_CASE_METHOD(AudioFixture, "Track volume mutes audio across save, undo and reload", "[daw][clips][mix]") {
     write();
     add();

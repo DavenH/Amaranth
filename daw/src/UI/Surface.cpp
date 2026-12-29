@@ -1,5 +1,6 @@
 #include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
+#include "UI/ConnectionPanel.h"
 
 namespace Daw {
 
@@ -159,6 +160,7 @@ void Workspace::applyTheme(bool light) {
     if (browser) {
         browser->setTheme(palette);
     }
+    connections->refresh();
     idleRoll.setPalette(palette);
     pad.setTheme(palette);
     recorder.setTheme(palette);

@@ -1,5 +1,7 @@
 add_executable(AmaranthDaw_tests
     TestAudioClips.cpp
+    TestConnections.cpp
+    ../src/Project/Connection.cpp
     TestOutput.cpp
     TestPlayback.cpp
     TestSpectrum.cpp
@@ -12,6 +14,8 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/SampleAudition.cpp
     ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
+    ../src/Playback/ChannelLink.cpp
+    ../src/Playback/Routing.cpp
     ../src/Playback/OutputClock.cpp
     ../src/Playback/Nodes.cpp
     ../src/Playback/StudioKit.cpp
@@ -58,6 +62,8 @@ add_executable(AmaranthDaw_tests
     ../src/UI/TrackHeader.cpp
     ../src/UI/Arrangement.cpp
     ../src/UI/Ruler.cpp
+    ../src/UI/ConnectionMenu.cpp
+    ../src/UI/ConnectionPanel.cpp
     ../src/UI/Mixer.cpp)
 target_include_directories(AmaranthDaw_tests PRIVATE ../src)
 target_link_libraries(AmaranthDaw_tests PRIVATE AmaranthLib Catch2::Catch2WithMain)
