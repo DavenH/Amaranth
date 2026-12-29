@@ -1,6 +1,7 @@
 #include "UI/PresetLibraryIndex.h"
 
 #include <algorithm>
+#include <set>
 
 namespace CycleV2 {
 
@@ -31,6 +32,9 @@ PresetLibraryRecord readRecord(const PresetLibraryRecord& skeleton) {
             }
         }
     }
+    auto path = juce::StringArray::fromTokens(record.presentation.pack, "/\\", "");
+    path.removeEmptyStrings();
+    record.presentation.pack = path.joinIntoString("/");
     if (record.presentation.pack.isEmpty()) {
         record.presentation.pack = skeleton.presentation.pack;
     }
@@ -93,8 +97,12 @@ std::vector<juce::File> removeCoveredDirectories(
                 directories.begin(),
                 directories.end(),
                 [&](const auto& candidateRoot) {
-                    return directory != candidateRoot
-                            && directory.isAChildOf(candidateRoot);
+                    // A recent-file ancestor must not displace a managed preset root.
+                    if (directory.getFileName().equalsIgnoreCase("presets")
+                            && !candidateRoot.getFileName().equalsIgnoreCase("presets")) {
+                        return false;
+                    }
+                    return directory != candidateRoot && directory.isAChildOf(candidateRoot);
                 });
         const bool duplicate = std::any_of(
                 roots.begin(),
@@ -124,24 +132,15 @@ public:
     }
 
     JobStatus runJob() override {
-        std::vector<PresetLibraryRecord> found;
         for (int directoryIndex = 0; directoryIndex < (int) directories.size(); ++directoryIndex) {
             if (shouldExit()) {
                 return jobHasFinished;
             }
-            juce::Array<juce::File> files;
-            directories[(size_t) directoryIndex].findChildFiles(
-                    files, juce::File::findFiles, false, "*.cyclegraph");
-            const juce::String fallbackPack = directoryIndex == 0 ? "Factory" : "User";
-            for (const auto& file : files) {
-                const auto duplicate = std::find_if(found.begin(), found.end(), [&](const auto& record) {
-                    return record.file == file
-                            || record.file.getFileName().equalsIgnoreCase(file.getFileName());
-                });
-                if (duplicate == found.end()) {
-                    found.push_back(skeletonRecord(file, fallbackPack));
-                }
-            }
+            const auto& root = directories[(size_t) directoryIndex];
+            const bool factory = directoryIndex == 0;
+            // File history can point at an arbitrary directory, including Documents.
+            const bool scanPacks = factory || root.getFileName().equalsIgnoreCase("presets");
+            scanDirectory(root, factory ? "Factory" : "User", {}, scanPacks);
         }
         std::sort(found.begin(), found.end(), [](const auto& left, const auto& right) {
             return left.name.compareIgnoreCase(right.name) < 0;
@@ -159,12 +158,36 @@ public:
     }
 
 private:
-    void publish(std::vector<PresetLibraryRecord> found) {
+    void scanDirectory(const juce::File& directory, const juce::String& pack,
+            const juce::String& relative, bool scanPacks) {
+        using File = juce::File;
+        for (const auto& file : directory.findChildFiles(File::findFiles, false, "*.cyclegraph")) {
+            if (shouldExit()) {
+                return;
+            }
+            if (seen.insert((relative + file.getFileName()).toLowerCase()).second) {
+                found.push_back(skeletonRecord(file, pack));
+            }
+        }
+        if (!scanPacks) {
+            return;
+        }
+        for (const auto& child : directory.findChildFiles(File::findDirectories | File::ignoreHiddenFiles, false)) {
+            const auto name = child.getFileName();
+            if (shouldExit() || child.isSymbolicLink() || name.equalsIgnoreCase("old")
+                    || name.equalsIgnoreCase("test")) {
+                continue;
+            }
+            scanDirectory(child, pack + "/" + name, relative + name + "/", true);
+        }
+    }
+
+    void publish(std::vector<PresetLibraryRecord> results) {
         const juce::WeakReference<PresetLibraryIndex> safeOwner = owner;
         juce::MessageManager::callAsync([
                 safeOwner,
                 generationToPublish = generation,
-                recordsToPublish = std::move(found)]() mutable {
+                recordsToPublish = std::move(results)]() mutable {
             if (safeOwner != nullptr) {
                 safeOwner->publishScan(
                         generationToPublish,
@@ -173,6 +196,8 @@ private:
         });
     }
 
+    std::vector<PresetLibraryRecord> found;
+    std::set<juce::String> seen;
     juce::WeakReference<PresetLibraryIndex> owner;
     std::vector<juce::File> directories;
     uint64_t generation {};

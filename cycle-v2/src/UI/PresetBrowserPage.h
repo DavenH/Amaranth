@@ -8,6 +8,7 @@
 
 #include "App/LibraryFavorites.h"
 #include "UI/PresetBrowserComponents.h"
+#include "UI/PresetBrowserSidebar.h"
 #include "UI/PresetBrowserLookAndFeel.h"
 #include "UI/PresetThumbnailCache.h"
 #include "UI/LibrarySearchField.h"
@@ -43,10 +44,11 @@ private:
     void receiveResults(
             const std::vector<PresetLibraryRecord>& records,
             const std::vector<int>& visibleIndices);
+    void resizeGrid();
     void updateSelection();
     void openSelected();
-    void editSelectedTags();
-    void applyFavoritesFilter();
+    void toggleSelectedTag(const juce::String& tag);
+    void applyFilters();
     void toggleFavorite(const juce::File& file);
 
     OpenCallback onOpen;
@@ -58,18 +60,16 @@ private:
     PresetBrowserLookAndFeel browserLookAndFeel;
     PresetThumbnailCache thumbnails;
     juce::Label title;
-    juce::Label subtitle;
     LibrarySearchField search { "Search presets, authors, packs, or tags" };
     juce::TextButton favoritesOnly { "Favorites" };
+    juce::Viewport filterViewport;
     PresetBrowserSidebar sidebar;
     juce::Viewport viewport;
     PresetCardGrid grid;
     PresetDetailPanel detail;
     juce::Label status;
-    juce::TextButton browse { "BROWSE FILES" };
+    juce::TextButton browse { "Open file..." };
     juce::TextButton open { "LOAD PRESET" };
-    juce::TextButton editTags { "EDIT TAGS" };
-    juce::TextButton close { "CLOSE" };
     std::unique_ptr<PresetLibraryIndex> index;
     std::vector<PresetLibraryRecord> library;
     std::vector<int> searchResults;

@@ -170,3 +170,33 @@ TEST_CASE("Preset library does not rescan a nested history directory",
     REQUIRE(published.front().name == "Current");
     REQUIRE(root.deleteRecursively());
 }
+
+TEST_CASE("Preset roots stay nested when file history points at their parent",
+        "[cycle-v2][preset][browser][directories]") {
+    ScopedJuceInitialiser_GUI gui;
+    const auto root = File::getSpecialLocation(File::tempDirectory)
+            .getNonexistentChildFile("cycle-library-history", {}, false);
+    const auto factory = root.getChildFile("content/presets");
+    const auto user = root.getChildFile("Presets");
+    REQUIRE(factory.createDirectory().wasOk());
+    REQUIRE(user.getChildFile("Pads").createDirectory().wasOk());
+    REQUIRE(factory.getChildFile("A.cyclegraph").replaceWithText(
+            R"({"presetPresentation":{"version":1,"pack":"Factory/Keys/Electric"}})"));
+    REQUIRE(user.getChildFile("Pads/B.cyclegraph").replaceWithText("{}"));
+    REQUIRE(root.getChildFile("Unrelated").createDirectory().wasOk());
+    REQUIRE(root.getChildFile("Unrelated/C.cyclegraph").replaceWithText("{}"));
+
+    std::vector<PresetLibraryRecord> published;
+    PresetLibraryIndex index({ factory, root, user }, [&](const auto& records, const auto&) {
+        published = records;
+    });
+    index.start();
+    for (int attempt = 0; attempt < 40
+            && (published.empty() || !published.front().metadataReady); ++attempt) {
+        MessageManager::getInstance()->runDispatchLoopUntil(25);
+    }
+    REQUIRE(published.size() == 2);
+    REQUIRE(published[0].presentation.pack == "Factory/Keys/Electric");
+    REQUIRE(published[1].presentation.pack == "User/Pads");
+    REQUIRE(root.deleteRecursively());
+}

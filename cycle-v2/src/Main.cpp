@@ -531,15 +531,18 @@ public:
             options.content.setOwned(page);
             options.componentToCentreAround = this;
             presetBrowserWindow = options.launchAsync();
+            ModalComponentManager::getInstance()->attachCallback(presetBrowserWindow,
+                    ModalCallbackFunction::create([safeThis = SafePointer<MainWindow>(this)](int) {
+                        if (safeThis != nullptr && safeThis->workspace != nullptr) {
+                            safeThis->workspace->refreshPresetSidebarFavorites();
+                        }
+                    }));
         }
 
         void closePresetBrowser() {
             if (presetBrowserWindow != nullptr) {
                 presetBrowserWindow->exitModalState(0);
                 presetBrowserWindow = nullptr;
-            }
-            if (workspace != nullptr) {
-                workspace->refreshPresetSidebarFavorites();
             }
         }
 

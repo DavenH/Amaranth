@@ -43,6 +43,7 @@ public:
     int visibleCount() const { return (int) indices.size(); }
     int selectedVisibleIndex() const { return selected; }
     int contentHeightForWidth(int width) const;
+    juce::Rectangle<int> selectedBounds() const { return cardBounds(selected); }
 
     void paint(juce::Graphics& graphics) override;
     void mouseDown(const juce::MouseEvent& event) override;
@@ -81,17 +82,6 @@ private:
     PresetThumbnailCache& thumbnails;
     PresetLibraryRecord record;
     bool hasRecord {};
-};
-
-class PresetBrowserSidebar final : public juce::Component {
-public:
-    void setRecords(const std::vector<PresetLibraryRecord>& records);
-    void paint(juce::Graphics& graphics) override;
-
-private:
-    int factoryCount {};
-    int userCount {};
-    juce::StringArray tags;
 };
 
 }

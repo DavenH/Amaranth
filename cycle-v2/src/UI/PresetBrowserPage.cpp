@@ -31,11 +31,9 @@ PresetBrowserPage::PresetBrowserPage(
     title.setFont(FontOptions(19.f).withStyle("Bold"));
     title.setColour(Label::textColourId, CanvasChromePalette::text);
     addAndMakeVisible(title);
-    subtitle.setText("Cycle 2", dontSendNotification);
-    subtitle.setFont(FontOptions(11.f));
-    subtitle.setColour(Label::textColourId, CanvasChromePalette::mutedText);
-    addAndMakeVisible(subtitle);
-
+    search.setColour(TextEditor::backgroundColourId, CanvasChromePalette::raisedSurface);
+    search.setColour(TextEditor::outlineColourId, CanvasChromePalette::strongBorder);
+    search.setColour(TextEditor::focusedOutlineColourId, CanvasChromePalette::focus);
     search.setComponentID("presetBrowser.search");
     search.setPlaybackToggleCallback([this] {
         if (onTogglePlayback) {
@@ -48,11 +46,17 @@ PresetBrowserPage::PresetBrowserPage(
     favoritesOnly.setComponentID("presetBrowser.favoritesOnly");
     favoritesOnly.setClickingTogglesState(true);
     favoritesOnly.setTooltip("Show only favorite presets");
-    favoritesOnly.onClick = [this] { applyFavoritesFilter(); };
+    favoritesOnly.onClick = [this] { applyFilters(); };
     addAndMakeVisible(favoritesOnly);
 
     sidebar.setComponentID("presetBrowser.sidebar");
-    addAndMakeVisible(sidebar);
+    sidebar.onFilter = [this] { applyFilters(); };
+    sidebar.onEdit = [this](const String& tag) { toggleSelectedTag(tag); };
+    filterViewport.setComponentID("presetBrowser.filters");
+    filterViewport.setViewedComponent(&sidebar, false);
+    filterViewport.setScrollBarsShown(true, false);
+    filterViewport.setScrollBarThickness(8);
+    addAndMakeVisible(filterViewport);
     grid.setComponentID("presetBrowser.grid");
     grid.setCallbacks(
             [this] { updateSelection(); },
@@ -69,38 +73,27 @@ PresetBrowserPage::PresetBrowserPage(
 
     status.setComponentID("presetBrowser.status");
     status.setText("INDEXING PRESETS...", dontSendNotification);
-    status.setFont(FontOptions(10.f).withStyle("Bold"));
+    status.setJustificationType(Justification::centredRight);
+    status.setFont(FontOptions(11.f).withStyle("Bold"));
     status.setColour(Label::textColourId, CanvasChromePalette::mutedText);
     addAndMakeVisible(status);
     browse.setComponentID("presetBrowser.browse");
     browse.onClick = [this] { onBrowse(); };
+    browse.getProperties().set("quietAction", true);
+    browse.setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
+    browse.setColour(TextButton::buttonOnColourId, CanvasChromePalette::border);
+    browse.setColour(TextButton::textColourOffId, CanvasChromePalette::text);
     addAndMakeVisible(browse);
     open.setComponentID("presetBrowser.open");
     open.setEnabled(false);
     open.onClick = [this] { openSelected(); };
     addAndMakeVisible(open);
-    editTags.setComponentID("presetBrowser.editTags");
-    editTags.setEnabled(false);
-    editTags.onClick = [this] { editSelectedTags(); };
-    addAndMakeVisible(editTags);
-    close.setComponentID("presetBrowser.close");
-    close.onClick = [this] { onClose(); };
-    addAndMakeVisible(close);
-
-    auto styleSecondaryButton = [](TextButton& button) {
-        button.setColour(TextButton::buttonColourId,
-                CanvasChromePalette::restingControlSurface);
-        button.setColour(TextButton::buttonOnColourId,
-                CanvasChromePalette::strongBorder.withAlpha(0.72f));
-        button.setColour(TextButton::textColourOffId,
-                CanvasChromePalette::text.withAlpha(0.92f));
-    };
-    styleSecondaryButton(browse);
-    styleSecondaryButton(close);
-    styleSecondaryButton(editTags);
-    styleSecondaryButton(favoritesOnly);
+    favoritesOnly.setEnabled(favorites != nullptr);
+    favoritesOnly.setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
+    favoritesOnly.setColour(TextButton::textColourOffId, CanvasChromePalette::text);
+    favoritesOnly.setColour(TextButton::textColourOnId, CanvasChromePalette::focus);
     favoritesOnly.setColour(TextButton::buttonOnColourId,
-            CanvasChromePalette::navigationAccent.withAlpha(0.3f));
+            CanvasChromePalette::focus.withAlpha(0.24f));
     open.setColour(TextButton::buttonColourId,
             CanvasChromePalette::navigationAccent);
     open.setColour(TextButton::buttonOnColourId,
@@ -136,36 +129,35 @@ PresetBrowserPage::~PresetBrowserPage() {
 void PresetBrowserPage::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::canvasBackground);
     graphics.setColour(CanvasChromePalette::surface);
-    graphics.fillRect(getLocalBounds().removeFromTop(74));
-    graphics.setColour(CanvasChromePalette::border.withAlpha(0.75f));
-    graphics.drawHorizontalLine(73, 0.f, (float) getWidth());
-    graphics.drawHorizontalLine(getHeight() - 53, 0.f, (float) getWidth());
+    graphics.fillRect(getLocalBounds().removeFromTop(56));
+    graphics.setColour(CanvasChromePalette::insetBackground);
+    graphics.fillRect(filterViewport.getBounds().withTop(56));
+    graphics.setColour(CanvasChromePalette::border);
+    graphics.drawHorizontalLine(55, 0.f, (float) getWidth());
+    graphics.drawVerticalLine(filterViewport.getRight(), 56.f, (float) getHeight());
 }
 
 void PresetBrowserPage::resized() {
     auto bounds = getLocalBounds();
-    auto header = bounds.removeFromTop(74).reduced(20, 14);
-    auto titleArea = header.removeFromLeft(220);
-    title.setBounds(titleArea.removeFromTop(25));
-    subtitle.setBounds(titleArea);
-    favoritesOnly.setBounds(header.removeFromRight(110).withHeight(36));
-    search.setBounds(header.withSizeKeepingCentre(jmin(620, header.getWidth()), 36));
+    auto header = bounds.removeFromTop(56).reduced(14, 10);
+    title.setBounds(header.removeFromLeft(190));
+    browse.setBounds(header.removeFromRight(84));
+    status.setBounds(header.removeFromRight(212).reduced(6, 0));
+    search.setBounds(header);
 
-    auto footer = bounds.removeFromBottom(54).reduced(18, 9);
-    close.setBounds(footer.removeFromRight(86));
-    footer.removeFromRight(9);
-    browse.setBounds(footer.removeFromRight(120));
-    status.setBounds(footer);
-
-    sidebar.setBounds(bounds.removeFromLeft(174));
-    const auto detailBounds = bounds.removeFromRight(258);
+    auto filters = bounds.removeFromLeft(194);
+    favoritesOnly.setBounds(filters.removeFromTop(46).reduced(12, 8));
+    filterViewport.setBounds(filters);
+    sidebar.setSize(filters.getWidth() - filterViewport.getScrollBarThickness(), sidebar.getHeight());
+    const auto detailBounds = bounds.removeFromRight(234);
     detail.setBounds(detailBounds);
-    auto detailActions = detailBounds.reduced(20).removeFromBottom(40);
-    editTags.setBounds(detailActions.removeFromLeft(100));
-    detailActions.removeFromLeft(8);
-    open.setBounds(detailActions);
+    open.setBounds(detailBounds.reduced(20).removeFromBottom(40));
     viewport.setBounds(bounds);
-    const int gridWidth = jmax(244, viewport.getMaximumVisibleWidth());
+    resizeGrid();
+}
+
+void PresetBrowserPage::resizeGrid() {
+    const int gridWidth = jmax(244, viewport.getWidth() - viewport.getScrollBarThickness());
     grid.setSize(gridWidth, grid.contentHeightForWidth(gridWidth));
 }
 
@@ -241,22 +233,22 @@ void PresetBrowserPage::receiveResults(
     library = records;
     searchResults = visibleIndices;
     sidebar.setRecords(library);
-    applyFavoritesFilter();
+    applyFilters();
 }
 
-void PresetBrowserPage::applyFavoritesFilter() {
+void PresetBrowserPage::applyFilters() {
     std::vector<int> visible;
     visible.reserve(searchResults.size());
     for (const int indexToCheck : searchResults) {
-        if (!favoritesOnly.getToggleState()
-                || (favorites != nullptr && favorites->isPresetFavorite(
-                        library[(size_t) indexToCheck].file))) {
+        const auto& record = library[(size_t) indexToCheck];
+        if (sidebar.matches(record) && (!favoritesOnly.getToggleState()
+                || (favorites != nullptr && favorites->isPresetFavorite(record.file)))) {
             visible.push_back(indexToCheck);
         }
     }
     grid.setResults(library, visible);
-    const int width = jmax(244, viewport.getMaximumVisibleWidth());
-    grid.setSize(width, grid.contentHeightForWidth(width));
+    resizeGrid();
+    updateSelection();
     status.setText(String(visible.size()) + " OF " + String(library.size()) + " PRESETS",
             dontSendNotification);
     status.setColour(Label::textColourId, CanvasChromePalette::mutedText);
@@ -264,7 +256,6 @@ void PresetBrowserPage::applyFavoritesFilter() {
         status.setText(String(library.size()) + " PRESETS  ·  LOADING DETAILS",
                 dontSendNotification);
     }
-    updateSelection();
 }
 
 void PresetBrowserPage::toggleFavorite(const File& file) {
@@ -272,14 +263,28 @@ void PresetBrowserPage::toggleFavorite(const File& file) {
         return;
     }
     favorites->togglePreset(file);
-    applyFavoritesFilter();
+    if (favoritesOnly.getToggleState()) {
+        applyFilters();
+    } else {
+        grid.repaint();
+    }
 }
 
 void PresetBrowserPage::updateSelection() {
     const auto* record = grid.selectedRecord();
     detail.setRecord(record);
     open.setEnabled(record != nullptr);
-    editTags.setEnabled(record != nullptr && record->metadataReady);
+    sidebar.setSelection(record);
+    if (record == nullptr) {
+        return;
+    }
+    const auto area = viewport.getViewArea();
+    const auto selected = grid.selectedBounds();
+    if (selected.getY() < area.getY()) {
+        viewport.setViewPosition(0, selected.getY());
+    } else if (selected.getBottom() > area.getBottom()) {
+        viewport.setViewPosition(0, selected.getBottom() - area.getHeight());
+    }
 }
 
 void PresetBrowserPage::openSelected() {
@@ -296,23 +301,12 @@ void PresetBrowserPage::openSelected() {
             dontSendNotification);
 }
 
-void PresetBrowserPage::editSelectedTags() {
+void PresetBrowserPage::toggleSelectedTag(const String& tag) {
     const auto* record = grid.selectedRecord();
-    if (record == nullptr) {
+    if (record == nullptr || !record->metadataReady) {
         return;
     }
-    const auto file = record->file;
-    PresetMetadataEditor::editTags(*this, file, record->presentation.tags,
-            [safeThis = SafePointer<PresetBrowserPage>(this), file](
-                    const StringArray& tags) {
-                if (safeThis == nullptr) {
-                    return;
-                }
-                safeThis->index->refreshRecord(file);
-                if (safeThis->onTagsChanged) {
-                    safeThis->onTagsChanged(file, tags);
-                }
-            });
+    PresetMetadataEditor::toggleTag(*index, record->file, record->presentation.tags, tag, onTagsChanged);
 }
 
 }

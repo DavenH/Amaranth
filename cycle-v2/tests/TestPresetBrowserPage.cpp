@@ -29,14 +29,14 @@ TEST_CASE("Preset browser coalesces search and opens the highlighted card",
             [&] { ++closeCount; },
             [&] { ++playbackToggles; },
             [](const File&, const StringArray&) {});
-    page.setBounds(0, 0, 1000, 700);
+    page.setBounds(0, 0, 1180, 760);
     auto* search = dynamic_cast<TextEditor*>(page.findChildWithID("presetBrowser.search"));
     auto* viewport = dynamic_cast<Viewport*>(page.findChildWithID("presetBrowser.viewport"));
     auto* grid = viewport == nullptr
             ? nullptr
             : dynamic_cast<PresetCardGrid*>(viewport->getViewedComponent());
     auto* detail = page.findChildWithID("presetBrowser.detail");
-    auto* sidebar = page.findChildWithID("presetBrowser.sidebar");
+    auto* sidebar = page.findChildWithID("presetBrowser.filters");
     auto* open = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.open"));
     auto* editTags = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.editTags"));
     auto* browse = dynamic_cast<Button*>(page.findChildWithID("presetBrowser.browse"));
@@ -53,28 +53,36 @@ TEST_CASE("Preset browser coalesces search and opens the highlighted card",
     REQUIRE(detail != nullptr);
     REQUIRE(sidebar != nullptr);
     REQUIRE(open != nullptr);
-    REQUIRE(editTags != nullptr);
+    REQUIRE(editTags == nullptr);
     REQUIRE(browse != nullptr);
-    REQUIRE(close != nullptr);
-    for (int attempt = 0; attempt < 100 && !editTags->isEnabled(); ++attempt) {
+    REQUIRE(close == nullptr);
+    for (int attempt = 0; attempt < 100
+            && (!grid->selectedRecord() || !grid->selectedRecord()->metadataReady); ++attempt) {
         MessageManager::getInstance()->runDispatchLoopUntil(100);
     }
-    REQUIRE(grid->visibleCount() > 1);
-    REQUIRE(editTags->isEnabled());
+    REQUIRE(grid->visibleCount() >= 25);
+    REQUIRE(grid->selectedRecord()->metadataReady);
     REQUIRE(viewport->getWidth() > sidebar->getWidth());
     REQUIRE(detail->getWidth() > 200);
     REQUIRE(detail->getBounds().contains(open->getBounds()));
-    REQUIRE(detail->getBounds().contains(editTags->getBounds()));
-    REQUIRE(browse->getY() == close->getY());
-    REQUIRE(browse->getBottom() == close->getBottom());
+    REQUIRE(browse->getBounds().getCentreY() == search->getBounds().getCentreY());
+    for (int step = 0; step < 23; ++step) {
+        REQUIRE(page.keyPressed(KeyPress(KeyPress::rightKey)));
+    }
+    REQUIRE(viewport->getViewPositionY() == 0);
+    REQUIRE(viewport->getViewArea().contains(grid->selectedBounds()));
+    REQUIRE(page.keyPressed(KeyPress(KeyPress::rightKey)));
+    REQUIRE(viewport->getViewPositionY() > 0);
 
     search->setText("kicker", true);
     search->setText("acid-stab", true);
-    for (int attempt = 0; attempt < 10 && grid->visibleCount() < 2; ++attempt) {
+    for (int attempt = 0; attempt < 20
+            && (!grid->selectedRecord() || !grid->selectedRecord()->name.startsWith("acid-stab")); ++attempt) {
         MessageManager::getInstance()->runDispatchLoopUntil(100);
     }
     REQUIRE(grid->visibleCount() >= 2);
     REQUIRE(grid->selectedRecord() != nullptr);
+    REQUIRE(grid->selectedRecord()->name.startsWith("acid-stab"));
     const File first = grid->selectedRecord()->file;
     REQUIRE(page.keyPressed(KeyPress(KeyPress::rightKey)));
     REQUIRE(grid->selectedVisibleIndex() == 1);
@@ -154,12 +162,13 @@ TEST_CASE("Expanded preset browser shares favorites and filters its cards",
     REQUIRE(search != nullptr);
     REQUIRE(filter != nullptr);
     REQUIRE(grid != nullptr);
+    REQUIRE(filter->getRight() < viewport->getX());
     search->setText("kicker", true);
     for (int attempt = 0; attempt < 30 && grid->visibleCount() != 1; ++attempt) {
         MessageManager::getInstance()->runDispatchLoopUntil(100);
     }
     REQUIRE(grid->visibleCount() == 1);
-    const Point<float> position { 34.f, 143.f };
+    const Point<float> position { 24.f, 104.f };
     const Time now = Time::getCurrentTime();
     const MouseEvent click(Desktop::getInstance().getMainMouseSource(),
             position, ModifierKeys::leftButtonModifier,
@@ -279,10 +288,11 @@ TEST_CASE("Curated preset families and distorted trait match saved metadata",
             ++saxCount;
         }
     }
-    REQUIRE(saxCount == 7);
+    REQUIRE(saxCount == 8);
     distortedNames.sortNatural();
     REQUIRE(distortedNames == StringArray {
-            "fuzz-bass", "fuzz-square", "thrash-guitar", "thrash-guitar-3" });
+            "electric-1", "electric-2-b", "fuzz-square", "mysterie-2", "mysterie-2b",
+            "mysterie-3", "rock-guitar-3-c", "stengah", "stengah-2", "thrash-guitar", "thrash-guitar-3" });
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif
@@ -326,4 +336,79 @@ TEST_CASE("A tag edit refreshes indexed search metadata",
         REQUIRE(visible == std::vector<int> { 0 });
     }
     REQUIRE(directory.deleteRecursively());
+}
+
+TEST_CASE("Expanded browser combines pack and tag clicks and edits only the highlighted file",
+        "[cycle-v2][preset][browser][tags]") {
+    ScopedJuceInitialiser_GUI gui;
+    const auto root = File::getSpecialLocation(File::tempDirectory)
+            .getNonexistentChildFile("cycle-pack", {}, false);
+    const auto nested = root.getChildFile("Synth/Analog");
+    REQUIRE(nested.createDirectory().wasOk());
+    const auto lead = root.getChildFile("A.cyclegraph");
+    const auto bass = nested.getChildFile("A.cyclegraph");
+    REQUIRE(lead.replaceWithText(R"({"presetPresentation":{"version":1,"tags":["Lead"]}})"));
+    REQUIRE(bass.replaceWithText(R"({"presetPresentation":{"version":1,"tags":["Bass"]}})"));
+    REQUIRE(nested.getChildFile("B.cyclegraph").replaceWithText(lead.loadFileAsString()));
+
+    File changed;
+    StringArray saved;
+    {
+        PresetBrowserPage page({ root }, [](const File&) { return true; },
+                [] {}, [] {}, [] {}, [&](const File& file, const StringArray& tags) {
+                    changed = file;
+                    saved = tags;
+                });
+        page.setBounds(0, 0, 1180, 760);
+        auto* filters = dynamic_cast<Viewport*>(page.findChildWithID("presetBrowser.filters"));
+        auto* viewport = dynamic_cast<Viewport*>(page.findChildWithID("presetBrowser.viewport"));
+        REQUIRE(filters != nullptr);
+        REQUIRE(viewport != nullptr);
+        auto* sidebar = filters->getViewedComponent();
+        auto* grid = dynamic_cast<PresetCardGrid*>(viewport->getViewedComponent());
+        REQUIRE(grid != nullptr);
+        REQUIRE(sidebar != nullptr);
+        for (int attempt = 0; attempt < 40
+                && (!grid->selectedRecord() || !grid->selectedRecord()->metadataReady); ++attempt) {
+            MessageManager::getInstance()->runDispatchLoopUntil(50);
+        }
+        REQUIRE(grid->visibleCount() == 3);
+        const auto click = [&](int row, int x = 70) {
+            const Point<float> position { (float) x, (float) (row * 26 + 13) };
+            const auto now = Time::getCurrentTime();
+            sidebar->mouseUp(MouseEvent(Desktop::getInstance().getMainMouseSource(),
+                    position, ModifierKeys::leftButtonModifier, 1.f, 0.f, 0.f, 0.f, 0.f,
+                    sidebar, sidebar, now, position, now, 1, false));
+        };
+        click(3); // Synth includes Analog
+        REQUIRE(grid->visibleCount() == 2);
+        click(3, 26); // Collapse Synth
+        click(6); // Lead
+        REQUIRE(grid->visibleCount() == 1);
+        REQUIRE(grid->selectedRecord()->name == "B");
+        click(6);
+        click(3, 26);
+        click(6); // Bass
+        REQUIRE(grid->visibleCount() == 1);
+        REQUIRE(grid->selectedRecord()->file == bass);
+        REQUIRE(changed == File());
+
+        click(7, sidebar->getWidth() - 20);
+        REQUIRE(changed == bass);
+        REQUIRE(saved == StringArray { "Bass", "Lead" });
+        REQUIRE(grid->selectedRecord()->presentation.tags == saved);
+        click(7); // Both tags required
+        REQUIRE(grid->visibleCount() == 1);
+        click(7, sidebar->getWidth() - 20);
+        REQUIRE(saved == StringArray { "Bass" });
+        REQUIRE(grid->visibleCount() == 0);
+        REQUIRE(grid->selectedRecord() == nullptr);
+        click(6);
+        REQUIRE(grid->visibleCount() == 1);
+        click(1); // All packs, still filtered to Lead
+        REQUIRE(grid->visibleCount() == 2);
+        REQUIRE(PresetPresentationCodec::readMetadataJSON(
+                JSON::parse(bass)["presetPresentation"]).presentation.tags == saved);
+    }
+    REQUIRE(root.deleteRecursively());
 }

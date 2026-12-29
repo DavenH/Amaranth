@@ -20,6 +20,13 @@ void LibrarySearchField::setPlaybackToggleCallback(std::function<void()> callbac
 }
 
 void LibrarySearchField::paintOverChildren(juce::Graphics& graphics) {
+    juce::TextEditor::paintOverChildren(graphics);
+    if (hasKeyboardFocus(false) && isEmpty()) {
+        graphics.setColour(CanvasChromePalette::mutedText);
+        graphics.setFont(getFont());
+        graphics.drawText(getTextToShowWhenEmpty(), getLocalBounds().withTrimmedLeft(39).withTrimmedRight(6),
+                juce::Justification::centredLeft);
+    }
     const juce::Rectangle<float> lens(
             14.f, (float) getHeight() * 0.5f - 5.f, 9.f, 9.f);
     graphics.setColour(CanvasChromePalette::mutedText.withAlpha(0.82f));

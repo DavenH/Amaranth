@@ -9,10 +9,10 @@ namespace CycleV2 {
 
 namespace {
 
-constexpr int cardWidth = 218;
-constexpr int cardHeight = 178;
-constexpr int cardGap = 14;
-constexpr int cardInset = 10;
+constexpr int minimumWidth = 162;
+constexpr int cardHeight = 106;
+constexpr int cardGap = 9;
+constexpr int cardInset = 6;
 
 void drawStars(juce::Graphics& graphics, int rating, juce::Rectangle<float> bounds) {
     for (int star = 0; star < 5; ++star) {
@@ -108,7 +108,8 @@ void PresetCardGrid::setResults(
     }
     library = records;
     indices = visibleIndices;
-    selected = 0;
+    selected = indices.empty() ? -1 : 0;
+    hovered = -1;
     if (selectedFile != juce::File()) {
         for (int index = 0; index < (int) indices.size(); ++index) {
             if (library[(size_t) indices[(size_t) index]].file == selectedFile) {
@@ -118,9 +119,6 @@ void PresetCardGrid::setResults(
         }
     }
     repaint();
-    if (onSelection) {
-        onSelection();
-    }
 }
 
 void PresetCardGrid::setCallbacks(
@@ -185,31 +183,20 @@ void PresetCardGrid::paint(juce::Graphics& graphics) {
         graphics.drawRoundedRectangle(card.reduced(1.f), 5.f, isSelected ? 2.f : 1.f);
 
         auto inner = card.reduced((float) cardInset);
-        auto previewBounds = inner.removeFromTop(104.f);
+        auto previewBounds = inner.removeFromTop(inner.getHeight() - 24.f);
         PresetBrowserPainting::drawPreview(
                 graphics, record, thumbnails, previewBounds);
 
-        inner.removeFromTop(7.f);
-        auto nameRow = inner.removeFromTop(17.f);
+        inner.removeFromTop(4.f);
+        auto nameRow = inner.removeFromTop(20.f);
         const auto starBounds = favoriteBounds(visibleIndex);
         SidebarMediaRow::paintStar(graphics, starBounds,
                 favorites != nullptr && favorites->isPresetFavorite(record.file));
-        nameRow.removeFromLeft(25.f);
+        nameRow.removeFromLeft(23.f);
         graphics.setColour(CanvasChromePalette::text);
         graphics.setFont(juce::FontOptions(13.f).withStyle("Bold"));
         graphics.drawFittedText(record.name, nameRow.toNearestInt(),
                 juce::Justification::centredLeft, 1);
-
-        auto metaRow = inner.removeFromTop(15.f);
-        graphics.setColour(CanvasChromePalette::mutedText);
-        graphics.setFont(juce::FontOptions(10.f));
-        const juce::String meta = record.presentation.author.isNotEmpty()
-                ? record.presentation.author + "  /  " + record.presentation.pack
-                : record.presentation.pack;
-        graphics.drawFittedText(meta, metaRow.toNearestInt(),
-                juce::Justification::centredLeft, 1);
-        auto ratingRow = inner.removeFromTop(14.f);
-        drawStars(graphics, record.presentation.rating, ratingRow.removeFromLeft(72.f));
     }
 }
 
@@ -252,7 +239,7 @@ void PresetCardGrid::mouseExit(const juce::MouseEvent&) {
 }
 
 int PresetCardGrid::columnCount(int width) const {
-    return juce::jmax(1, (width - cardGap) / (cardWidth + cardGap));
+    return juce::jmax(1, (width - cardGap) / (minimumWidth + cardGap));
 }
 
 int PresetCardGrid::indexAt(juce::Point<int> position) const {
@@ -266,6 +253,7 @@ int PresetCardGrid::indexAt(juce::Point<int> position) const {
 
 juce::Rectangle<int> PresetCardGrid::cardBounds(int visibleIndex) const {
     const int columns = columnCount(getWidth());
+    const int cardWidth = (getWidth() - cardGap) / columns - cardGap;
     const int column = visibleIndex % columns;
     const int row = visibleIndex / columns;
     return {
@@ -279,7 +267,7 @@ juce::Rectangle<int> PresetCardGrid::cardBounds(int visibleIndex) const {
 juce::Rectangle<float> PresetCardGrid::favoriteBounds(int visibleIndex) const {
     const auto card = cardBounds(visibleIndex).toFloat();
     return { card.getX() + (float) cardInset,
-            card.getY() + (float) cardInset + 109.f, 20.f, 20.f };
+            card.getBottom() - cardInset - 20.f, 20.f, 20.f };
 }
 
 void PresetCardGrid::select(int visibleIndex) {
@@ -320,7 +308,9 @@ void PresetDetailPanel::paint(juce::Graphics& graphics) {
     graphics.setFont(juce::FontOptions(19.f).withStyle("Bold"));
     graphics.drawFittedText(record.name, bounds.removeFromTop(27),
             juce::Justification::centredLeft, 1);
-    drawStars(graphics, record.presentation.rating, bounds.removeFromTop(20).toFloat());
+    if (record.presentation.rating > 0) {
+        drawStars(graphics, record.presentation.rating, bounds.removeFromTop(20).toFloat());
+    }
     bounds.removeFromTop(13);
 
     auto drawField = [&](const juce::String& label, const juce::String& value) {
@@ -332,8 +322,9 @@ void PresetDetailPanel::paint(juce::Graphics& graphics) {
         graphics.drawText(value, bounds.removeFromTop(22), juce::Justification::centredLeft);
         bounds.removeFromTop(8);
     };
-    drawField("AUTHOR", record.presentation.author.isNotEmpty()
-            ? record.presentation.author : "Unknown");
+    if (record.presentation.author.isNotEmpty()) {
+        drawField("AUTHOR", record.presentation.author);
+    }
     drawField("PACK", record.presentation.pack);
 
     if (record.presentation.tags.size() > 0) {
@@ -350,64 +341,6 @@ void PresetDetailPanel::paint(juce::Graphics& graphics) {
     graphics.setFont(juce::FontOptions(11.f));
     graphics.drawFittedText(record.presentation.description, bounds,
             juce::Justification::topLeft, 8);
-}
-
-void PresetBrowserSidebar::setRecords(const std::vector<PresetLibraryRecord>& records) {
-    factoryCount = 0;
-    userCount = 0;
-    tags.clear();
-    for (const auto& record : records) {
-        if (record.presentation.pack.equalsIgnoreCase("Factory")) {
-            ++factoryCount;
-        } else {
-            ++userCount;
-        }
-        for (const auto& tag : record.presentation.tags) {
-            tags.addIfNotAlreadyThere(tag);
-        }
-    }
-    tags.sortNatural();
-    repaint();
-}
-
-void PresetBrowserSidebar::paint(juce::Graphics& graphics) {
-    graphics.fillAll(CanvasChromePalette::insetBackground);
-    graphics.setColour(CanvasChromePalette::border.withAlpha(0.7f));
-    graphics.drawLine((float) getWidth() - 1.f, 0.f,
-            (float) getWidth() - 1.f, (float) getHeight());
-    auto bounds = getLocalBounds().reduced(18, 20);
-    graphics.setFont(juce::FontOptions(10.f).withStyle("Bold"));
-    graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.drawText("LIBRARY", bounds.removeFromTop(20), juce::Justification::centredLeft);
-
-    auto drawItem = [&](const juce::String& name, int count, bool selected) {
-        auto row = bounds.removeFromTop(31);
-        if (selected) {
-            graphics.setColour(CanvasChromePalette::navigationAccent.withAlpha(0.12f));
-            graphics.fillRoundedRectangle(row.toFloat(), 4.f);
-        }
-        graphics.setColour(selected
-                ? CanvasChromePalette::navigationAccent
-                : CanvasChromePalette::text.withAlpha(0.82f));
-        graphics.setFont(juce::FontOptions(12.f));
-        graphics.drawText(name, row.reduced(8, 0), juce::Justification::centredLeft);
-        graphics.setColour(CanvasChromePalette::mutedText);
-        graphics.drawText(juce::String(count), row.reduced(8, 0), juce::Justification::centredRight);
-    };
-    drawItem("All presets", factoryCount + userCount, true);
-    drawItem("Factory", factoryCount, false);
-    drawItem("User", userCount, false);
-    bounds.removeFromTop(22);
-
-    graphics.setFont(juce::FontOptions(10.f).withStyle("Bold"));
-    graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.drawText("TAGS", bounds.removeFromTop(22), juce::Justification::centredLeft);
-    graphics.setFont(juce::FontOptions(11.f));
-    for (const auto& tag : tags) {
-        graphics.setColour(CanvasChromePalette::text.withAlpha(0.7f));
-        graphics.drawText(tag, bounds.removeFromTop(26).reduced(8, 0),
-                juce::Justification::centredLeft);
-    }
 }
 
 }

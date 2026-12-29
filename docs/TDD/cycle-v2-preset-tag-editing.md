@@ -79,3 +79,34 @@ since the presentation reader silently deduplicates them.
 `PresetTagStore` became `PresetMetadataStore` when the same atomic JSON edit
 boundary gained display-title persistence. The expanded browser and inline
 sidebar now share `PresetMetadataEditor` for the tag prompt.
+
+## Expanded browser revision
+
+The popup replaces its static sidebar, tag prompt and footer with a scrollable
+pack tree and grouped tag rows. Row clicks intersect with search, Favorites
+and the selected pack subtree. The separate plus/minus hit area changes only
+the highlighted record. Both browsers use the same tag matcher and metadata
+write path. Keep low-frequency tags discoverable and retain zero-count tags
+for the session. Never rewrite factory taxonomy just to shorten the list.
+
+The index scans pack subdirectories on its worker, excluding archived and
+fixture trees. Keep arbitrary recent-file locations shallow. Use relative
+paths for duplicate precedence and slash-delimited pack ancestry. Filtering
+and metadata publication remain linear in the catalog for fixed tree depth
+and filter count. Pointer movement only repaints the sidebar. Verify nested
+packs, combined filtering, persistent tag edits, selection, and colour previews.
+
+The popup now fits 24 complete cards at 1180 by 760. The 253-line
+`PresetBrowserSidebar` owns the row layout, disclosure state, painting and
+hit testing together so each action follows the row it displays.
+`PresetBrowserPage` combines filters and routes selection. The shared
+`PresetMetadataEditor` owns saving, refreshing and notifying the host.
+The popup groups tags used by fewer than eight presets under More tags
+when there are over twelve tags. The current factory catalog has eight sax
+presets and eleven Distorted presets. The inline intersection test uses
+Guitar with Distorted because no current Bass preset is tagged Distorted.
+
+The standalone popup was opened and captured with 219 presets. Focused
+browser and metadata tests cover the 24-card viewport, nested directories,
+explicit pack metadata, intersections, tag writes and asynchronous colour
+decoding. The architecture audit flagged no touched files.

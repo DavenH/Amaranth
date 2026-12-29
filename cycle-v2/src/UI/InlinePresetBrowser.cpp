@@ -8,7 +8,6 @@
 #include "UI/PresetMetadataEditor.h"
 #include "UI/SidebarMediaRow.h"
 #include "UI/ReferenceAssetBrowser.h"
-#include "Graph/PresetMetadataStore.h"
 
 namespace CycleV2 {
 
@@ -489,24 +488,7 @@ void InlinePresetBrowser::toggleSelectedTag(const juce::String& tag) {
     if (record == nullptr || !record->metadataReady) {
         return;
     }
-    const auto file = record->file;
-    auto tags = tagsFor(*record);
-    const int indexOfTag = tags.indexOf(tag, true);
-    if (indexOfTag >= 0) {
-        tags.remove(indexOfTag);
-    } else {
-        tags.add(tag);
-    }
-    juce::String error;
-    if (!PresetMetadataStore::save(file, tags, error)) {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
-                "Unable to save tags", error);
-        return;
-    }
-    index->refreshRecord(file);
-    if (onTagsChanged) {
-        onTagsChanged(file, tags);
-    }
+    PresetMetadataEditor::toggleTag(*index, record->file, tagsFor(*record), tag, onTagsChanged);
 }
 
 void InlinePresetBrowser::toggleFavorite(const juce::File& file) {

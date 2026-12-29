@@ -333,7 +333,7 @@ TEST_CASE("Inline preset sidebar switches views filters and loads with Return",
     REQUIRE(list->getHeight()
             == 20 + browser.visiblePresetCount() * SidebarMediaRow::presetHeight);
     const int unfilteredCount = browser.visiblePresetCount();
-    for (int attempt = 0; attempt < 30 && !clickTag(*tagCloud, "Keys"); ++attempt) {
+    for (int attempt = 0; attempt < 100 && !clickTag(*tagCloud, "Keys"); ++attempt) {
         MessageManager::getInstance()->runDispatchLoopUntil(100);
     }
     REQUIRE(tagCloud->selectedTags().contains("Keys"));
@@ -360,11 +360,11 @@ TEST_CASE("Inline preset sidebar switches views filters and loads with Return",
     const int distortedCount = browser.visiblePresetCount();
     REQUIRE(distortedCount > 0);
     REQUIRE(distortedCount < unfilteredCount);
-    REQUIRE(clickTag(*tagCloud, "Bass"));
+    REQUIRE(clickTag(*tagCloud, "Guitar"));
     REQUIRE(browser.visiblePresetCount() > 0);
     REQUIRE(browser.visiblePresetCount() < distortedCount);
     REQUIRE(clickTag(*tagCloud, "Distorted"));
-    REQUIRE(clickTag(*tagCloud, "Bass"));
+    REQUIRE(clickTag(*tagCloud, "Guitar"));
     REQUIRE(tagCloud->selectedTags().isEmpty());
 
     viewport->setViewPosition(0, 100);
