@@ -117,7 +117,7 @@ bool WorkspaceDockKeyboardNavigation::activate(
     switch (focus.target) {
         case WorkspaceDockFocusTarget::GuideDrawer:
         case WorkspaceDockFocusTarget::GuideMinimize:
-            delegate.setGuideShelfMinimizedFromKeyboard(!model.guidesMinimized);
+            delegate.setMinimized(!model.guidesMinimized);
             break;
         case WorkspaceDockFocusTarget::GuideAdd: {
             const juce::String guideId = delegate.createGuideFromKeyboard();

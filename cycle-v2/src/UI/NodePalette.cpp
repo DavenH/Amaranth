@@ -1,6 +1,7 @@
 #include <iterator>
 
 #include "UI/NodePalette.h"
+#include "UI/CanvasChromeMetrics.h"
 #include "Graph/NodeDefinition.h"
 
 namespace CycleV2 {
@@ -83,6 +84,20 @@ float NodePalette::groupHeight(int sectionIndex) const {
 
 void NodePalette::setWorkspaceBounds(Rectangle<float> bounds) {
     workspace = bounds;
+    setScrollOffset(scrollOffset);
+}
+
+Rectangle<float> NodePalette::viewportBounds() const {
+    return workspace.withTrimmedTop(CanvasChromeMetrics::sidebarTabHeight);
+}
+
+float NodePalette::maximumScrollOffset() const {
+    const float overflow = kY + railBounds().getHeight() + 16.f - workspace.getHeight();
+    return (float) jmax(0, roundToInt(overflow));
+}
+
+void NodePalette::setScrollOffset(float offset) {
+    scrollOffset = jlimit(0.f, maximumScrollOffset(), offset);
     close();
 }
 
@@ -109,8 +124,9 @@ std::vector<std::pair<String, Rectangle<float>>> NodePalette::pointerTargets() c
         const auto& group = section(sectionIndex);
         for (int index = 0; index < group.entryCount; ++index) {
             const auto* definition = NodeDefinitionRegistry::instance().find(group.entries[index].kind);
-            if (definition != nullptr) {
-                targets.emplace_back("palette:" + definition->typeId, entryBounds(sectionIndex, index));
+            const auto bounds = viewportBounds().getIntersection(entryBounds(sectionIndex, index));
+            if (definition != nullptr && !bounds.isEmpty()) {
+                targets.emplace_back("palette:" + definition->typeId, bounds);
             }
         }
     }
@@ -125,7 +141,7 @@ Rectangle<float> NodePalette::railBounds() const {
 }
 
 Rectangle<float> NodePalette::groupBounds(int sectionIndex) const {
-    float y = workspace.getY() + kY;
+    float y = workspace.getY() + kY - scrollOffset;
     for (int index = 0; index < sectionIndex; ++index) {
         y += groupHeight(index) + kGroupGap;
     }
@@ -146,7 +162,7 @@ Rectangle<float> NodePalette::entryBounds(int sectionIndex, int entryIndex) cons
 }
 
 int NodePalette::findSectionAt(Point<float> screenPosition) const {
-    if (!visible) {
+    if (!visible || !viewportBounds().contains(screenPosition)) {
         return -1;
     }
     for (int sectionIndex = 0; sectionIndex < sectionCount(); ++sectionIndex) {

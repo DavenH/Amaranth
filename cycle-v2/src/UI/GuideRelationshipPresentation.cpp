@@ -85,7 +85,7 @@ bool hasVisibleTarget(
 
 String GuideRelationshipPresentation::highlightGuideId(
         const GuideCurveShelfState& state) {
-    if (state.presetBrowserVisible) {
+    if (state.hiddenBySidebar) {
         return {};
     }
     return state.hoveredGuideId.isNotEmpty()
@@ -95,7 +95,7 @@ String GuideRelationshipPresentation::highlightGuideId(
 
 String GuideRelationshipPresentation::tetherGuideId(
         const GuideCurveShelfState& state) {
-    return state.presetBrowserVisible ? String() : state.hoveredGuideId;
+    return state.hiddenBySidebar ? String() : state.hoveredGuideId;
 }
 
 void GuideRelationshipPresentation::paintHighlights(

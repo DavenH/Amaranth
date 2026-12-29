@@ -1,9 +1,8 @@
 #include "DefaultPatch.h"
 #include "PatchControls.h"
 #include "UI/CanvasChromePalette.h"
-#include "UI/LibraryIconRenderer.h"
 #include "UI/NodeWorkspace.h"
-#include "UI/PresetBrowserLookAndFeel.h"
+#include "UI/PresetBrowserPage.h"
 
 namespace CycleV2 {
 
@@ -235,15 +234,6 @@ public:
     explicit PatchEditor(Plugin& owner) :
             AudioProcessorEditor(owner)
         ,   plugin(owner) {
-        addAndMakeVisible(title);
-        title.setFont(FontOptions(16.f).withStyle("Bold"));
-        title.setColour(Label::textColourId, CanvasChromePalette::text);
-        addAndMakeVisible(open);
-        open.onClick = [this] { chooseGraph(); };
-        open.setLookAndFeel(&headerStyle);
-        open.setColour(TextButton::buttonColourId, CanvasChromePalette::raisedSurface);
-        open.setColour(TextButton::buttonOnColourId, CanvasChromePalette::border);
-        LibraryIconRenderer::configure(open, LibraryIcon::Import, "Load graph");
         setResizable(true, true);
         setResizeLimits(900, 600, 4096, 2400);
         setSize(1240, 800);
@@ -253,25 +243,18 @@ public:
 
     void paint(Graphics& g) override {
         g.fillAll(CanvasChromePalette::canvasBackground);
-        g.setColour(CanvasChromePalette::surface);
-        g.fillRect(0, 0, getWidth(), headerHeight);
-        g.setColour(CanvasChromePalette::border);
-        g.drawHorizontalLine(headerHeight - 1, 0.f, (float) getWidth());
     }
 
     void resized() override {
-        auto area = getLocalBounds();
-        auto top = area.removeFromTop(headerHeight).reduced(8, 4);
-        open.setBounds(top.removeFromLeft(32));
-        title.setBounds(top);
         if (workspace) {
-            workspace->setBounds(area);
+            workspace->setBounds(getLocalBounds());
+        }
+        if (browser) {
+            browser->setBounds(getLocalBounds());
         }
     }
 
 private:
-    static constexpr int headerHeight = 38;
-
     void timerCallback() override {
         std::shared_ptr<GraphDocument> current;
         {
@@ -280,12 +263,12 @@ private:
                 return;
             }
             current = plugin.document;
-            title.setText(plugin.title, dontSendNotification);
         }
         attachWorkspace(std::move(current));
     }
 
     void attachWorkspace(std::shared_ptr<GraphDocument> current) {
+        browser.reset();
         workspace.reset();
         document = std::move(current);
         workspace = std::make_unique<NodeWorkspace>(plugin, *document);
@@ -296,20 +279,50 @@ private:
         }
         const auto user = File::getSpecialLocation(File::userApplicationDataDirectory)
                 .getChildFile("Amaranth Audio/Cycle V2");
-        const auto presets = user.getChildFile("Presets");
-        workspace->configurePresetSidebar(
-                { factory.getChildFile("presets"), presets },
-                [this](const File& file) { return loadGraph(file); },
-                [this] { chooseGraph(); },
-                [this, presets] { chooseGraph(presets.getChildFile("New Preset.cyclegraph")); });
+        factoryPresets = factory.getChildFile("presets");
+        userPresets = user.getChildFile("Presets");
+        workspace->configureSidebar([this] { showBrowser(); });
         workspace->configurePatternLibrary(factory.getChildFile("patterns"), user.getChildFile("Patterns"));
         addAndMakeVisible(*workspace);
         resized();
     }
 
+    void showBrowser() {
+        browser = std::make_unique<PresetBrowserPage>(
+                std::vector<File> { factoryPresets, userPresets },
+                [this](const File& file) { return loadGraph(file); },
+                [this] {
+                    closeBrowser();
+                    chooseGraph();
+                },
+                [this] { closeBrowser(); },
+                [this] { workspace->togglePreviewPlayback(); },
+                nullptr);
+        browser->setCurrentPresetName(plugin.getProgramName(0));
+        browser->onSaveCurrent = [this] {
+            closeBrowser();
+            chooseGraph(userPresets.getChildFile("New Preset.cyclegraph"));
+        };
+        browser->setBounds(getLocalBounds());
+        workspace->setVisible(false);
+        addAndMakeVisible(*browser);
+    }
+
+    void closeBrowser() {
+        browser->setVisible(false);
+        workspace->setVisible(true);
+        if (isShowing()) {
+            workspace->getCanvas().grabKeyboardFocus();
+        }
+        MessageManager::callAsync([safe = SafePointer<PatchEditor>(this)] {
+            if (safe && safe->browser && !safe->browser->isVisible()) {
+                safe->browser.reset();
+            }
+        });
+    }
+
     bool loadGraph(const File& file) {
         if (!plugin.load(file.loadFileAsString(), file.getFileNameWithoutExtension(), {}, {}, true)) {
-            title.setText("Unable to load " + file.getFileName(), dontSendNotification);
             return false;
         }
         plugin.updateHostDisplay(AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
@@ -319,7 +332,8 @@ private:
     void chooseGraph(const File& destination = {}) {
         const bool save = destination != File();
         if (save && destination.getParentDirectory().createDirectory().failed()) {
-            title.setText("Unable to create preset folder", dontSendNotification);
+            AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                    "Preset not saved", "Unable to create preset folder.");
             return;
         }
         chooser = std::make_unique<FileChooser>(save ? "Save Cycle 2 preset" : "Load Cycle 2 graph",
@@ -333,24 +347,26 @@ private:
                         return;
                     }
                     if (!save) {
-                        safe->loadGraph(file);
+                        if (!safe->loadGraph(file)) {
+                            AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                                    "Preset not loaded", file.getFileName());
+                        }
                         return;
                     }
                     if (file.getFileExtension().isEmpty()) {
                         file = file.withFileExtension("cyclegraph");
                     }
-                    if (safe->workspace->saveGraphToFile(file)) {
-                        safe->workspace->refreshPresetSidebarIndex();
-                    } else {
-                        safe->title.setText("Unable to save " + file.getFileName(), dontSendNotification);
+                    if (!safe->workspace->saveGraphToFile(file)) {
+                        AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                                "Preset not saved", file.getFileName());
                     }
                 });
     }
 
     Plugin& plugin;
-    PresetBrowserLookAndFeel headerStyle;
-    TextButton open;
-    Label title;
+    File factoryPresets;
+    File userPresets;
+    std::unique_ptr<PresetBrowserPage> browser;
     std::shared_ptr<GraphDocument> document;
     std::unique_ptr<NodeWorkspace> workspace;
     std::unique_ptr<FileChooser> chooser;

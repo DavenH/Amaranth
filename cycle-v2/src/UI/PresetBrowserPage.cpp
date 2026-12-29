@@ -49,7 +49,8 @@ PresetBrowserPage::PresetBrowserPage(
     favoritesOnly.setClickingTogglesState(true);
     favoritesOnly.setTooltip("Show only favorite presets");
     favoritesOnly.onClick = [this] { applyFavoritesFilter(); };
-    addAndMakeVisible(favoritesOnly);
+    addChildComponent(favoritesOnly);
+    favoritesOnly.setVisible(favorites != nullptr);
 
     sidebar.setComponentID("presetBrowser.sidebar");
     addAndMakeVisible(sidebar);
@@ -72,6 +73,22 @@ PresetBrowserPage::PresetBrowserPage(
     status.setFont(FontOptions(10.f).withStyle("Bold"));
     status.setColour(Label::textColourId, CanvasChromePalette::mutedText);
     addAndMakeVisible(status);
+    saveCurrent.setComponentID("presetBrowser.saveCurrent");
+    saveCurrent.setTooltip("Save the current workspace as a preset");
+    saveCurrent.onClick = [this] {
+        if (onSaveCurrent) {
+            onSaveCurrent();
+        }
+    };
+    addAndMakeVisible(saveCurrent);
+    renamePreset.setComponentID("presetBrowser.rename");
+    renamePreset.setEnabled(false);
+    renamePreset.onClick = [this] { renameSelected(); };
+    addAndMakeVisible(renamePreset);
+    trash.setComponentID("presetBrowser.trash");
+    trash.setEnabled(false);
+    trash.onClick = [this] { trashSelected(); };
+    addAndMakeVisible(trash);
     browse.setComponentID("presetBrowser.browse");
     browse.onClick = [this] { onBrowse(); };
     addAndMakeVisible(browse);
@@ -95,6 +112,9 @@ PresetBrowserPage::PresetBrowserPage(
         button.setColour(TextButton::textColourOffId,
                 CanvasChromePalette::text.withAlpha(0.92f));
     };
+    styleSecondaryButton(saveCurrent);
+    styleSecondaryButton(renamePreset);
+    styleSecondaryButton(trash);
     styleSecondaryButton(browse);
     styleSecondaryButton(close);
     styleSecondaryButton(editTags);
@@ -133,6 +153,14 @@ PresetBrowserPage::~PresetBrowserPage() {
     setLookAndFeel(nullptr);
 }
 
+void PresetBrowserPage::setCurrentPresetName(const String& name) {
+    if (name.isNotEmpty()) {
+        title.setText(name, dontSendNotification);
+        title.setTooltip(name);
+        subtitle.setText("PRESET LIBRARY", dontSendNotification);
+    }
+}
+
 void PresetBrowserPage::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::canvasBackground);
     graphics.setColour(CanvasChromePalette::surface);
@@ -148,16 +176,24 @@ void PresetBrowserPage::resized() {
     auto titleArea = header.removeFromLeft(220);
     title.setBounds(titleArea.removeFromTop(25));
     subtitle.setBounds(titleArea);
-    favoritesOnly.setBounds(header.removeFromRight(110).withHeight(36));
+    if (favorites != nullptr) {
+        favoritesOnly.setBounds(header.removeFromRight(110).withHeight(36));
+    }
     search.setBounds(header.withSizeKeepingCentre(jmin(620, header.getWidth()), 36));
 
     auto footer = bounds.removeFromBottom(54).reduced(18, 9);
     close.setBounds(footer.removeFromRight(86));
     footer.removeFromRight(9);
     browse.setBounds(footer.removeFromRight(120));
-    status.setBounds(footer);
+    footer.removeFromRight(9);
+    saveCurrent.setBounds(footer.removeFromRight(96));
+    renamePreset.setBounds(footer.removeFromLeft(86));
+    footer.removeFromLeft(9);
+    trash.setBounds(footer.removeFromLeft(118));
+    status.setBounds(footer.reduced(8, 0));
 
-    sidebar.setBounds(bounds.removeFromLeft(174));
+    // Keep two columns of cards at the plugin minimum width.
+    sidebar.setBounds(bounds.removeFromLeft(bounds.getWidth() < 940 ? 144 : 174));
     const auto detailBounds = bounds.removeFromRight(258);
     detail.setBounds(detailBounds);
     auto detailActions = detailBounds.reduced(20).removeFromBottom(40);
@@ -174,7 +210,7 @@ void PresetBrowserPage::visibilityChanged() {
         return;
     }
     Timer::callAfterDelay(0, [safeSearch = SafePointer<TextEditor>(&search)] {
-        if (safeSearch != nullptr) {
+        if (safeSearch != nullptr && safeSearch->isShowing()) {
             safeSearch->grabKeyboardFocus();
         }
     });
@@ -279,6 +315,8 @@ void PresetBrowserPage::updateSelection() {
     const auto* record = grid.selectedRecord();
     detail.setRecord(record);
     open.setEnabled(record != nullptr);
+    trash.setEnabled(record != nullptr);
+    renamePreset.setEnabled(record != nullptr && record->metadataReady);
     editTags.setEnabled(record != nullptr && record->metadataReady);
 }
 
@@ -294,6 +332,47 @@ void PresetBrowserPage::openSelected() {
     status.setColour(Label::textColourId, CanvasChromePalette::destructive);
     status.setText("COULD NOT LOAD " + record->file.getFileNameWithoutExtension().toUpperCase(),
             dontSendNotification);
+}
+
+void PresetBrowserPage::renameSelected() {
+    const auto* record = grid.selectedRecord();
+    if (record == nullptr || !record->metadataReady) {
+        return;
+    }
+    const auto file = record->file;
+    PresetMetadataEditor::rename(*this, file, record->name,
+            [safe = SafePointer<PresetBrowserPage>(this), file](const String& name) {
+                if (safe == nullptr) {
+                    return;
+                }
+                safe->index->refreshRecord(file);
+                if (safe->onTitleChanged) {
+                    safe->onTitleChanged(file, name);
+                }
+            });
+}
+
+void PresetBrowserPage::trashSelected() {
+    const auto* record = grid.selectedRecord();
+    if (record == nullptr) {
+        return;
+    }
+    AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon,
+            "Move preset to Trash?",
+            "\"" + record->name + "\" will be removed from the preset library.",
+            "Move to Trash", "Cancel", getTopLevelComponent(),
+            ModalCallbackFunction::create(
+                    [safe = SafePointer<PresetBrowserPage>(this), file = record->file](int result) {
+                        if (safe == nullptr || result == 0) {
+                            return;
+                        }
+                        if (file.moveToTrash()) {
+                            safe->index->start();
+                            return;
+                        }
+                        AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                                "Preset not deleted", "The selected preset could not be moved to Trash.");
+                    }));
 }
 
 void PresetBrowserPage::editSelectedTags() {

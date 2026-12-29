@@ -242,7 +242,7 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
             AppSettings::ProbeEditRefreshPolicy) == 1
             ? ProbeRefreshMode::LiveLatest
             : ProbeRefreshMode::OnGestureCommit;
-    guideShelfState.minimized = settings.getGlobalSettingValue(
+    guideShelfState.minimized = !ownedDocument || settings.getGlobalSettingValue(
             AppSettings::GuideShelfMinimized) != 0;
     probeCanvasState.outputCanvasPosition = document.presentation().outputSpyPosition;
     probeCanvasState.outputSpyVisible = document.presentation().outputSpyVisible;
@@ -259,7 +259,8 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
             WorkspaceDockInteractionCallbacks {
                     [this](const String& guideId) { openGuideEditor(guideId); },
                     [this](const String& guideId) { requestDeleteGuideCurve(guideId); },
-                    [this]() { requestCanvasRepaint(); }
+                    [this]() { requestCanvasRepaint(); },
+                    [this]() { updateSidebarLayout(true); }
             });
     editorCoordinator.previewResources().setPreviewControls(presentation);
     refreshCompiledState();
@@ -281,70 +282,71 @@ NodeCanvas::~NodeCanvas() {
     setCanvasOpenGlAttached(false);
 }
 
-void NodeCanvas::configurePresetSidebar(
-        std::vector<File> directories,
-        InlinePresetBrowser::OpenCallback openCallback,
-        InlinePresetBrowser::ActionCallback browseCallback,
-        InlinePresetBrowser::ActionCallback createCallback,
-        LibraryFavorites* favorites) {
-    presetSidebar = std::make_unique<InlinePresetBrowser>(
-            std::move(directories),
-            std::move(openCallback),
+void NodeCanvas::configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites) {
+    sidebar = std::make_unique<WorkspaceSidebar>(
             std::move(browseCallback),
-            [this](WorkspaceSidebarTab tab) {
-                guideShelfState.presetBrowserVisible = tab != WorkspaceSidebarTab::Curves;
-                palette.setVisible(tab == WorkspaceSidebarTab::Nodes);
-                guideShelfState.hoveredGuideId.clear();
-                requestCanvasRepaint();
-                openGLContext.triggerRepaint();
+            [this] {
+                if (guideShelfState.minimized) {
+                    dockInteraction->setMinimized(false);
+                } else {
+                    updateSidebarLayout(false);
+                }
+                dockInteraction->clearFocus();
             },
-            InlinePresetBrowser::DeleteCallback {},
-            InlinePresetBrowser::ConfirmDeleteCallback {},
-            std::move(createCallback), favorites);
-    presetSidebar->setCurveCount(graph.getGuideCurves().size());
-    presetSidebar->setPlaybackToggleCallback([this] {
+            [this] { dockInteraction->setMinimized(true); },
+            favorites);
+    sidebar->setCurveCount(graph.getGuideCurves().size());
+    sidebar->setPlaybackToggleCallback([this] {
         if (previewPlaybackToggle) {
             previewPlaybackToggle();
         }
     });
-    presetSidebar->setMetadataChangedCallbacks(
-            [this](const File& file, const String& title) {
-                if (document.file() == file) {
-                    commands.setPresetTitle(title);
-                }
-            },
-            [this](const File& file, const StringArray& tags) {
-                if (document.file() == file) {
-                    commands.setPresetTags(tags);
-                }
-            });
-    guideShelfState.presetBrowserVisible = presetSidebar->activeTab()
-            != WorkspaceSidebarTab::Curves;
-    palette.setVisible(presetSidebar->activeTab() == WorkspaceSidebarTab::Nodes);
-    presetSidebar->nodePaletteHitTest = [this](Point<int> position) {
-        return palette.findSectionAt(position.toFloat()
-                + presetSidebar->getPosition().toFloat()) >= 0;
+    sidebar->onNodeScroll = [this](float offset) {
+        palette.setScrollOffset(offset);
+        requestCanvasRepaint();
     };
-    addAndMakeVisible(*presetSidebar);
-    resized();
+    sidebar->nodePaletteHitTest = [this](Point<int> position) {
+        return palette.findSectionAt(position.toFloat()
+                + sidebar->getPosition().toFloat()) >= 0;
+    };
+    addAndMakeVisible(*sidebar);
+    updateSidebarLayout(true);
+}
+
+void NodeCanvas::updateSidebarLayout(bool widthChanged) {
+    if (sidebar != nullptr) {
+        const bool minimized = guideShelfState.minimized;
+        sidebar->setMinimized(minimized);
+        guideShelfState.hiddenBySidebar = minimized || sidebar->activeTab() != WorkspaceSidebarTab::Curves;
+        palette.setVisible(!minimized && sidebar->activeTab() == WorkspaceSidebarTab::Nodes);
+    }
+    guideShelfState.hoveredGuideId.clear();
+    if (widthChanged) {
+        if (viewport.getRevision() == fittedViewportRevision) {
+            fittedViewportRevision = 0;
+        }
+        resized();
+        notifyOverlayOcclusionChanged();
+    } else {
+        requestCanvasRepaint();
+        openGLContext.triggerRepaint();
+    }
 }
 
 void NodeCanvas::configureReferenceSidebar(ReferenceAssetBrowser& browser) {
-    if (presetSidebar != nullptr) {
-        presetSidebar->configureAssets(browser);
+    if (sidebar != nullptr) {
+        sidebar->configureAssets(browser);
     }
 }
 
 void NodeCanvas::showReferenceAssets() {
-    if (presetSidebar == nullptr) {
+    if (sidebar == nullptr) {
         return;
     }
     closeReferenceEditor();
     closeNodeEditor();
     closeGuideEditor();
-    guideShelfState.minimized = false;
-    presetSidebar->showAssets();
-    resized();
+    sidebar->setActiveTab(WorkspaceSidebarTab::Assets);
 }
 
 void NodeCanvas::showReferenceEditor(Component& editor) {
@@ -369,36 +371,18 @@ void NodeCanvas::closeReferenceEditor() {
     requestCanvasRepaint();
 }
 
-void NodeCanvas::refreshPresetSidebarFavorites() {
-    if (presetSidebar != nullptr) {
-        presetSidebar->refreshFavorites();
-    }
-}
-
-void NodeCanvas::refreshPresetSidebarIndex() {
-    if (presetSidebar != nullptr) {
-        presetSidebar->refreshIndex();
-    }
-}
-
-void NodeCanvas::refreshPresetSidebarRecord(const juce::File& file) {
-    if (presetSidebar != nullptr) {
-        presetSidebar->refreshRecord(file);
-    }
-}
-
 void NodeCanvas::setCurrentPresetTags(juce::StringArray tags) {
     commands.setPresetTags(std::move(tags));
 }
 
 void NodeCanvas::configurePatternSidebar(
-        InlinePresetBrowser::PatternSelectCallback select,
-        InlinePresetBrowser::PatternEditCallback edit,
-        InlinePresetBrowser::PatternCreateCallback create,
-        InlinePresetBrowser::PatternRenameCallback rename,
-        InlinePresetBrowser::PatternDeleteCallback remove) {
-    if (presetSidebar != nullptr) {
-        presetSidebar->configurePatterns(
+        PatternBrowser::SelectCallback select,
+        PatternBrowser::EditCallback edit,
+        PatternBrowser::CreateCallback create,
+        PatternBrowser::RenameCallback rename,
+        PatternBrowser::DeleteCallback remove) {
+    if (sidebar != nullptr) {
+        sidebar->configurePatterns(
                 std::move(select), std::move(edit), std::move(create),
                 std::move(rename), std::move(remove));
     }
@@ -406,19 +390,19 @@ void NodeCanvas::configurePatternSidebar(
 
 void NodeCanvas::setPatternSidebarRecords(
         std::vector<PatternRecord> records, const String& selectedId) {
-    if (presetSidebar != nullptr) {
-        presetSidebar->setPatterns(std::move(records), selectedId);
+    if (sidebar != nullptr) {
+        sidebar->setPatterns(std::move(records), selectedId);
     }
 }
 
 std::vector<std::pair<String, Rectangle<float>>>
-NodeCanvas::presetSidebarPointerTargetsForAutomation() const {
+NodeCanvas::sidebarPointerTargetsForAutomation() const {
     std::vector<std::pair<String, Rectangle<float>>> targets;
-    if (presetSidebar == nullptr || !presetSidebar->isVisible()) {
+    if (sidebar == nullptr || !sidebar->isVisible()) {
         return targets;
     }
-    const auto origin = presetSidebar->getPosition().toFloat();
-    for (const auto& [id, bounds] : presetSidebar->pointerTargetsForAutomation()) {
+    const auto origin = sidebar->getPosition().toFloat();
+    for (const auto& [id, bounds] : sidebar->pointerTargetsForAutomation()) {
         targets.push_back({ id, bounds.translated(origin.x, origin.y) });
     }
     return targets;
@@ -453,7 +437,7 @@ void NodeCanvas::paint(Graphics& g) {
         });
     }
     if (frame.canvasOcclusion.isEmpty()
-            && !guideShelfState.presetBrowserVisible
+            && !guideShelfState.hiddenBySidebar
             && canvasPresentation.guideShelfNeedsOpenGLPreviewRender()) {
         openGLContext.triggerRepaint();
     }
@@ -490,11 +474,11 @@ void NodeCanvas::resized() {
     updateProbeDetailPanel();
     guideEditorCoordinator.layout(editorContentBounds());
     editorCoordinator.updateHost(queries.findNode(expandedNodeId), editorContentBounds());
-    if (presetSidebar != nullptr) {
-        presetSidebar->setBounds(GuideCurveShelf::guideWorkspace(
-                getLocalBounds().toFloat(),
-                guideShelfState.minimized).toNearestInt());
-        updatePresetSidebarVisibility();
+    if (sidebar != nullptr) {
+        sidebar->setBounds(palette.workspaceBounds().toNearestInt());
+        sidebar->setNodeScrollRange(palette.viewportBounds().getHeight(),
+                palette.maximumScrollOffset(), palette.getScrollOffset());
+        updateSidebarVisibility();
     }
     requestCanvasRepaint();
 }
@@ -1393,6 +1377,11 @@ void NodeCanvas::mouseWheelMove(const MouseEvent& event, const MouseWheelDetails
     if (editorCoordinator.blocksCanvas(blockingEditorNode)) {
         return;
     }
+    if (sidebar != nullptr && sidebar->isVisible() && palette.isVisible()
+            && palette.workspaceBounds().contains(event.position)) {
+        sidebar->scrollNodes(wheel.deltaY);
+        return;
+    }
     updateInformationCards();
     const bool overInformationCard = informationCards.cardAt(
             event.position, viewport, informationCardPreview()) != nullptr;
@@ -1486,9 +1475,9 @@ bool NodeCanvas::keyPressed(const KeyPress& key) {
     if (canvasContext
             && expandedNodeId.isEmpty()
             && !guideEditorCoordinator.isOpen()
-            && presetSidebar != nullptr) {
+            && sidebar != nullptr) {
         if (const auto tab = workspaceSidebarTabForShortcut(key)) {
-            presetSidebar->setActiveTab(*tab);
+            sidebar->setActiveTab(*tab);
             return true;
         }
     }
@@ -1982,9 +1971,9 @@ void NodeCanvas::promptRenameNodeGroup(const String& groupId) {
     callout.setLookAndFeel(editorContent);
     callout.setArrowSize(8.f);
     auto available = canvasContentBounds();
-    if (presetSidebar != nullptr && presetSidebar->isVisible()) {
+    if (sidebar != nullptr && sidebar->isVisible()) {
         available.setLeft(juce::jmin(available.getRight(),
-                (float) presetSidebar->getRight() + 8.f));
+                (float) sidebar->getRight() + 8.f));
     }
     callout.updatePosition(anchor, available.toNearestInt());
     callout.setDismissalMouseClicksAreAlwaysConsumed(true);
@@ -2290,8 +2279,8 @@ NodeCanvasAutomationPresentation NodeCanvas::automationPresentationState() const
     }
     result.selectedNodeIds = selectedNodeIds;
     result.expandedNodeId = expandedNodeId;
-    if (presetSidebar != nullptr) {
-        result.sidebarTab = workspaceSidebarTabName(presetSidebar->activeTab());
+    if (sidebar != nullptr) {
+        result.sidebarTab = workspaceSidebarTabName(sidebar->activeTab());
     }
     result.editStatusMessage = editStatusMessage;
     const CanvasPerformanceMetrics::Snapshot metrics = performanceMetrics.snapshot();
@@ -3101,13 +3090,13 @@ void NodeCanvas::synchronizeSurfaceStyles() {
     }
 }
 
-void NodeCanvas::updatePresetSidebarVisibility() {
-    if (presetSidebar == nullptr) {
+void NodeCanvas::updateSidebarVisibility() {
+    if (sidebar == nullptr) {
         return;
     }
 
-    presetSidebar->setVisible(WorkspaceDock::isOverlayComponentVisible(
-            presetSidebar->getBounds().toFloat(),
+    sidebar->setVisible(WorkspaceDock::isOverlayComponentVisible(
+            sidebar->getBounds().toFloat(),
             expandedEditorBoundsForOverlay()));
 }
 
@@ -3140,7 +3129,7 @@ void NodeCanvas::updateProbeDetailPanel() {
 
 void NodeCanvas::notifyOverlayOcclusionChanged() {
     updateProbeDetailPanel();
-    updatePresetSidebarVisibility();
+    updateSidebarVisibility();
     if (overlayOcclusionChanged) {
         overlayOcclusionChanged();
     }
@@ -3557,8 +3546,8 @@ void NodeCanvas::refreshNodeEditorPresentation() {
 }
 
 void NodeCanvas::notifyGraphDocumentStateChanged() {
-    if (presetSidebar != nullptr) {
-        presetSidebar->setCurveCount(graph.getGuideCurves().size());
+    if (sidebar != nullptr) {
+        sidebar->setCurveCount(graph.getGuideCurves().size());
     }
     if (explanationEditor != nullptr && explanationEditorRevision != document.revision()) {
         explanationEditor->dismiss();

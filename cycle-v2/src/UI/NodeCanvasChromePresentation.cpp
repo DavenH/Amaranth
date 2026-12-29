@@ -101,6 +101,8 @@ void NodeCanvasPresentation::paintPalette(
     }
     graphics.setColour(CanvasChromePalette::dockSurface);
     graphics.fillRect(frame.palette.workspaceBounds());
+    Graphics::ScopedSaveState clip(graphics);
+    graphics.reduceClipRegion(frame.palette.viewportBounds().toNearestInt());
     const int activeSectionIndex = frame.palette.activeSection();
     const int hoveredEntryIndex = frame.palette.activeEntry();
 
@@ -111,7 +113,7 @@ void NodeCanvasPresentation::paintPalette(
     const bool cacheHit = paletteCacheImage.isValid()
             && paletteCacheImage.getWidth() == imageWidth
             && paletteCacheImage.getHeight() == imageHeight
-            && paletteCacheBounds == bounds
+            && paletteCacheBounds.withY(bounds.getY()) == bounds
             && paletteCacheScale == physicalScale
             && paletteCacheActiveSection == activeSectionIndex
             && paletteCacheHoveredEntry == hoveredEntryIndex;
@@ -145,7 +147,7 @@ void NodeCanvasPresentation::paintPalette(
                     paletteCacheBounds.getX(),
                     0.f,
                     imageToLogicalY,
-                    paletteCacheBounds.getY()),
+                    bounds.getY()),
             false);
 }
 

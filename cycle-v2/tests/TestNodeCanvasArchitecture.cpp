@@ -302,7 +302,7 @@ TEST_CASE("Guide shelf keeps actions in the footer and exposes per-tile deletion
             remove.getCentre(), graph, workspace, dockState, guideState) == "guide1");
     REQUIRE(GuideCurveShelf::guideDeleteAt(
             tile.getCentre(), graph, workspace, dockState, guideState).isEmpty());
-    guideState.presetBrowserVisible = true;
+    guideState.hiddenBySidebar = true;
     REQUIRE(GuideCurveShelf::guideAt(
             tile.getCentre(), graph, workspace, dockState, guideState).isEmpty());
 }
@@ -319,7 +319,7 @@ TEST_CASE("Guide relationship selection highlights without drawing a persistent 
     REQUIRE(GuideRelationshipPresentation::highlightGuideId(state) == "guide2");
     REQUIRE(GuideRelationshipPresentation::tetherGuideId(state) == "guide2");
 
-    state.presetBrowserVisible = true;
+    state.hiddenBySidebar = true;
     REQUIRE(GuideRelationshipPresentation::highlightGuideId(state).isEmpty());
     REQUIRE(GuideRelationshipPresentation::tetherGuideId(state).isEmpty());
 }
@@ -1343,7 +1343,7 @@ TEST_CASE("Node palette hover tracks direct entries without hiding other groups"
 
 }
 
-TEST_CASE("Node palette has aligned ragged rows and two directly accessible FX rows",
+TEST_CASE("Node palette has aligned ragged rows and three directly accessible FX rows",
         "[cycle-v2][canvas][palette]") {
     NodePalette palette;
     const auto first = palette.entryBounds(0, 0);
@@ -1366,20 +1366,21 @@ TEST_CASE("Node palette has aligned ragged rows and two directly accessible FX r
         }
     }
     const int fx = palette.sectionCount() - 1;
-    REQUIRE(palette.section(fx).entryCount == 6);
-    REQUIRE(palette.entryBounds(fx, 5).getBottom() == Catch::Approx(palette.groupBounds(fx).getBottom()));
+    REQUIRE(palette.section(fx).entryCount == 8);
+    REQUIRE(palette.entryBounds(fx, 7).getBottom() == Catch::Approx(palette.groupBounds(fx).getBottom()));
     NodeKind kind {};
-    REQUIRE(palette.findKindAt(palette.entryBounds(fx, 5).getCentre(), kind));
+    REQUIRE(palette.findKindAt(palette.entryBounds(fx, 7).getCentre(), kind));
     REQUIRE(kind == NodeKind::Equalizer);
     const auto emptyCell = palette.entryBounds(4, 3).getCentre().translated(75.f, 0.f);
     REQUIRE_FALSE(palette.findKindAt(emptyCell, kind));
     REQUIRE(palette.findSectionAt(emptyCell) == -1);
 }
 
-TEST_CASE("Nodes palette stays inside the unified sidebar through resizing",
+TEST_CASE("Nodes palette scrolls within the sidebar and clamps on resize",
         "[cycle-v2][canvas][palette][guide-dock]") {
     NodePalette palette;
     for (const Rectangle<float> workspace : {
+            Rectangle<float>(0.f, 0.f, 900.f, 600.f),
             Rectangle<float>(0.f, 0.f, 1000.f, 700.f),
             Rectangle<float>(40.f, 20.f, 1400.f, 900.f) }) {
         const auto dock = WorkspaceDock::layout(workspace, {});
@@ -1387,7 +1388,24 @@ TEST_CASE("Nodes palette stays inside the unified sidebar through resizing",
         palette.setWorkspaceBounds(browser);
         REQUIRE(browser.getX() == workspace.getX());
         REQUIRE(palette.groupBounds(0).getCentreX() == Catch::Approx(browser.getCentreX()));
-        REQUIRE(browser.contains(palette.railBounds()));
+        if (workspace.getHeight() == 600.f) {
+            REQUIRE(palette.viewportBounds().contains(palette.entryBounds(0, 0)));
+        }
+        if (workspace.getHeight() <= 700.f) {
+            REQUIRE(palette.maximumScrollOffset() > 0.f);
+            palette.setScrollOffset(palette.maximumScrollOffset());
+            REQUIRE(palette.findSectionAt(palette.groupBounds(0).getTopLeft()) == -1);
+            if (workspace.getHeight() == 600.f) {
+                REQUIRE_FALSE(palette.viewportBounds().intersects(palette.entryBounds(0, 0)));
+            }
+        } else {
+            REQUIRE(palette.getScrollOffset() == 0.f);
+        }
+        const auto last = palette.entryBounds(palette.sectionCount() - 1, 7);
+        REQUIRE(palette.viewportBounds().contains(last));
+        NodeKind lastKind {};
+        REQUIRE(palette.findKindAt(last.getCentre(), lastKind));
+        REQUIRE(lastKind == NodeKind::Equalizer);
         REQUIRE(WorkspaceDock::editorAvailableBounds(dock).getX()
                 == dock.leftShelf.getRight() + CanvasUtilityDock::gap);
         for (const auto& [id, bounds] : palette.pointerTargets()) {

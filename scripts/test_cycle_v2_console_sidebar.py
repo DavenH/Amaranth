@@ -47,7 +47,7 @@ def check():
         # The canvas footer sits immediately above the reference tray.
         assert origin['height'] - 80 < info['y'] < origin['height'] - 28, (origin, info)
         evidence = {'tabs': tabs, 'informationButton': info}
-        for tab in ('nodes', 'curves', 'presets'):
+        for tab in ('nodes', 'curves', 'collapse'):
             send(command='pointer', targetId='workspace.sidebar.' + tab, event='click')
             time.sleep(.25)
             native.capture(tab, origin)

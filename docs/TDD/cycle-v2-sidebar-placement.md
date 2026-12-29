@@ -79,3 +79,36 @@ Reviewed the rendered result and updated the existing alignment/hit-test contrac
 Both builds pass; palette suite passes 11 cases / 419 assertions. Architecture
 audit and diff whitespace check pass; NodePalette.cpp is 190 lines. No new
 responsibility, domain policy, or hot-loop math was introduced.
+
+## Retractable workspace and modal presets
+
+The plugin opens with the workspace filling the editor and a collapsed left
+rail. Standalone keeps its dock preference and starts on Nodes. WorkspaceDock
+owns the width, the dock controller updates minimization, and WorkspaceSidebar
+shows the same library icons vertically when closed. Opening a panel restores
+its usable width and updates the keyboard, tray and graph fit without touching
+a manually moved viewport. The preset icon and P invoke PresetBrowserPage
+without selecting a panel. Delete the inline preset list, index and callbacks.
+Keep file loading and saving available from the browser. Check the real hosted
+editor at both sizes, modal dismissal, panel selection and collapse, and
+standalone shortcut routing. These are message-thread presentation changes.
+
+The Nodes panel keeps the existing tile sizing and section spacing. When the
+rows extend below the sidebar, a JUCE scrollbar handles range changes.
+NodePalette owns the offset, clipping and hit geometry. The presentation
+moves its cached image behind the fixed tabs. No graph edit or canvas pan is
+needed. Verify the last FX row at 900 × 600 and the return to a taller editor.
+The plugin browser shows the processor's current program name.
+
+NodeCanvas and NodeWorkspace remain large existing coordinators. Their
+sidebar code loses preset metadata, indexing and list callbacks. The canvas
+coordinates the dock, palette and unchanged viewport. NodeWorkspace places
+the keyboard and tray. NodeCanvasPresentation only reads shelf visibility,
+with cached palette rendering in NodeCanvasChromePresentation. WorkspaceSidebar
+owns navigation and PresetBrowserPage owns the only preset library UI.
+
+Verification passed for both debug targets, 43 focused Catch2 cases and
+the 14-command sidebar fixture including P and Escape. The hosted editor
+harness loaded 24-h and showed the rail, scrolling FX rows and browser at
+the two editor sizes. The wider keyboard fixture stopped at its unrelated
+yellow-axis assertion, recorded in ui-bugs.md.

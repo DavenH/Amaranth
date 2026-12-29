@@ -31,6 +31,10 @@ public:
             LibraryFavorites* favorites = nullptr);
     ~PresetBrowserPage() override;
 
+    std::function<void()> onSaveCurrent;
+    std::function<void(const juce::File&, const juce::String&)> onTitleChanged;
+
+    void setCurrentPresetName(const juce::String& name);
     void paint(juce::Graphics& graphics) override;
     void resized() override;
     void visibilityChanged() override;
@@ -46,6 +50,8 @@ private:
     void updateSelection();
     void openSelected();
     void editSelectedTags();
+    void renameSelected();
+    void trashSelected();
     void applyFavoritesFilter();
     void toggleFavorite(const juce::File& file);
 
@@ -66,6 +72,9 @@ private:
     PresetCardGrid grid;
     PresetDetailPanel detail;
     juce::Label status;
+    juce::TextButton saveCurrent { "SAVE AS..." };
+    juce::TextButton renamePreset { "RENAME" };
+    juce::TextButton trash { "MOVE TO TRASH" };
     juce::TextButton browse { "BROWSE FILES" };
     juce::TextButton open { "LOAD PRESET" };
     juce::TextButton editTags { "EDIT TAGS" };

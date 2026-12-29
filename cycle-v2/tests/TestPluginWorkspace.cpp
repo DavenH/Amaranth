@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "UI/NodeWorkspace.h"
+#include "UI/PresetBrowserPage.h"
 
 using namespace CycleV2;
 
@@ -26,6 +27,68 @@ AudioProcessorParameter& parameter(AudioProcessor& plugin, const String& id) {
     throw std::runtime_error("Missing parameter " + id.toStdString());
 }
 
+}
+
+TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full editor",
+        "[cycle-v2][sidebar][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace != nullptr);
+    REQUIRE(workspace->getBounds() == editor->getLocalBounds());
+    auto* sidebar = findChild<WorkspaceSidebar>(workspace->getCanvas());
+    REQUIRE(sidebar != nullptr);
+    const int rail = sidebar->getWidth();
+    REQUIRE(rail > 0);
+    REQUIRE(rail < 60);
+    const auto keyboard = workspace->performanceKeyboardForAutomation().getBounds();
+    auto click = [sidebar](const String& action) {
+        auto* button = dynamic_cast<Button*>(sidebar->findChildWithID("workspace.sidebar." + action));
+        REQUIRE(button != nullptr);
+        REQUIRE(button->isVisible());
+        REQUIRE(sidebar->getComponentAt(button->getBounds().getCentre()) == button);
+        button->onClick();
+    };
+
+    click("patterns");
+    REQUIRE(sidebar->getWidth() > rail);
+    REQUIRE(workspace->performanceKeyboardForAutomation().getX() > keyboard.getX());
+    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Patterns);
+    click("collapse");
+    REQUIRE(sidebar->getWidth() == rail);
+    REQUIRE(workspace->performanceKeyboardForAutomation().getBounds() == keyboard);
+    click("presets");
+    auto* browser = findChild<PresetBrowserPage>(*editor);
+    REQUIRE(browser != nullptr);
+    REQUIRE(browser->isVisible());
+    REQUIRE(findChild<Label>(*browser)->getText() == plugin->getProgramName(0));
+    REQUIRE_FALSE(workspace->isVisible());
+    editor->setSize(900, 600);
+    REQUIRE(browser->getBounds() == editor->getLocalBounds());
+    REQUIRE(browser->keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE(workspace->isVisible());
+    REQUIRE(sidebar->getWidth() == rail);
+    click("curves");
+    REQUIRE(sidebar->getWidth() > rail);
+    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Curves);
+
+    click("nodes");
+    auto* bar = dynamic_cast<ScrollBar*>(sidebar->findChildWithID("workspace.sidebar.nodeScroll"));
+    REQUIRE(bar != nullptr);
+    REQUIRE(bar->isVisible());
+    auto& canvas = workspace->getCanvas();
+    const auto before = workspace->exportAutomationState();
+    const Point<float> position { 100.f, 120.f };
+    const Time now = Time::getCurrentTime();
+    const MouseEvent wheel(Desktop::getInstance().getMainMouseSource(), position, {},
+            1.f, 0.f, 0.f, 0.f, 0.f, &canvas, &canvas, now, position, now, 1, false);
+    canvas.mouseWheelMove(wheel, { 0.f, -1.f, false, true, false });
+    REQUIRE(bar->getCurrentRangeStart() > 0.);
+    REQUIRE(workspace->exportAutomationState()["panY"] == before["panY"]);
+    editor->setSize(1240, 800);
+    REQUIRE_FALSE(bar->isVisible());
+    REQUIRE(bar->getCurrentRangeStart() == 0.);
 }
 
 TEST_CASE("Cycle 2 workspace edits, audition and session recall use the hosted processor",
