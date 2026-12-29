@@ -137,7 +137,7 @@ Result RevisionStore::capture(Tree project, const String& selection, String& sna
     if (auto result = collect(project, paths); result.failed()) {
         return result;
     }
-    const ProjectSnapshot frozen(project, selection, paths);
+    const ProjectSnapshot frozen(project, selection, &paths);
     for (const auto& [id, data] : frozen.pluginStates()) {
         if (data.getSize() > ProjectSnapshot::stateLimit) {
             return Result::fail("Plugin state exceeds size limit");

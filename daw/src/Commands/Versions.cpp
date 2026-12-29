@@ -100,7 +100,7 @@ var Session::versionCommand(const var& command) {
     var recovery;
     requireSuccess(versions->checkpoint(root, selected, active, op == "createVersion" ? name : String(), recovery));
     const auto result = recordChange(*versions, op, name, active, recovery, target);
-    requireSuccess(versions->publish());
+    requireSuccess(versions->publish(result, next.isValid() ? next["name"] : root["name"]));
 
     if (next.isValid()) {
         next.setProperty("variation", switching ? name : active, nullptr);

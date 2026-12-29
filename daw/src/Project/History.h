@@ -10,7 +10,7 @@ public:
 
     static juce::var list(const juce::File& library);
     juce::Result refresh();
-    juce::Result publish();
+    juce::Result publish(const juce::var& active, const juce::String& projectName);
     juce::var inspect(const juce::String& active) const;
     juce::var head(const juce::String& variation) const;
     juce::var findRevision(const juce::String& id) const;
@@ -26,7 +26,6 @@ private:
             const juce::String& name, const juce::String& source);
 
     juce::String lineage;
-    juce::String projectName;
     juce::File index;
     RevisionStore store;
     juce::String generation;

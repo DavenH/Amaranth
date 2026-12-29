@@ -132,8 +132,10 @@ keyboard dismissal, recovery and normal file save after a switch.
 
 ## Recovery without an archive
 
-The File menu can list local projects and open the latest published entry
-as an unsaved document. Read only history metadata for discovery. Do not
+The File menu can list local projects and reopen the active variation
+as an unsaved document. Store the active revision separately from the
+last checkpoint because a switch protects the departing state last.
+Read only history metadata for discovery. Do not
 load plug-ins or media until the user selects a project. Unreadable indexes
 are reported separately and must never be replaced by an empty history.
 Explicit checkpoints protect user-initiated history operations. Automatic

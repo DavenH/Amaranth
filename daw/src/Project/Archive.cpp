@@ -12,7 +12,7 @@ static bool isPlugin(const Identifier& type) {
     return type == Identifier("instrument") || type == Identifier("effect");
 }
 
-static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::Recordings& recordings) {
+static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::Recordings* recordings) {
     var result = object({ { "kind", node.getType().toString() } });
     auto* out = result.getDynamicObject();
     for (int i = 0; i < node.getNumProperties(); ++i) {
@@ -21,8 +21,8 @@ static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::R
             out->setProperty(key, node[key]);
         }
     }
-    if (!recordings.empty() && node.hasProperty("audioPath")) {
-        if (auto it = recordings.find(node["audioPath"].toString()); it != recordings.end()) {
+    if (recordings && node.hasProperty("audioPath")) {
+        if (auto it = recordings->find(node["audioPath"].toString()); it != recordings->end()) {
             out->setProperty("audioPath", it->second);
         }
     }
@@ -42,15 +42,19 @@ static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::R
 }
 
 var describe(Tree node) {
-    return describeNode(node, nullptr, {});
+    return describeNode(node, nullptr, nullptr);
 }
 
 static String entryName(const String& id) {
     return "states/" + String::toHexString(id.toRawUTF8(), id.getNumBytesAsUTF8(), 0) + ".bin";
 }
 
-ProjectSnapshot::ProjectSnapshot(Tree project, const String& selection, const Recordings& recordings) {
-    auto document = describeNode(project, &states, recordings);
+ProjectSnapshot::ProjectSnapshot(Tree project, const String& selection, const Recordings* managed) {
+    auto document = describeNode(project, &states, managed);
+    if (managed) {
+        // Variation membership belongs to the revision, not the shared musical state.
+        document.getDynamicObject()->removeProperty("variation");
+    }
     if (selection.isNotEmpty()) {
         document.getDynamicObject()->setProperty("selectedClip", selection);
     }

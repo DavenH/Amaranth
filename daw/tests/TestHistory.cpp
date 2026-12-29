@@ -92,6 +92,24 @@ TEST_CASE_METHOD(HistoryFixture, "Variation switches preserve both working state
     REQUIRE((double) session.project()["tempo"] == 105.);
 }
 
+TEST_CASE_METHOD(HistoryFixture, "Recovery follows the active variation and unchanged switches add no revisions", "[daw][history]") {
+    run(object({ { "type", "createVariation" }, { "name", "Alternate" } }));
+    tempo(92);
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    tempo(110);
+    const auto alternate = run(object({ { "type", "switchVariation" }, { "name", "Alternate" } }));
+    const auto count = inspect()["revisions"].size();
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    run(object({ { "type", "switchVariation" }, { "name", "Alternate" } }));
+    REQUIRE(inspect()["revisions"].size() == count);
+    run(object({ { "type", "newProject" } }));
+    const auto last = run(object({ { "type", "listHistories" } }))["projects"][0];
+    REQUIRE(last["revisionId"] == alternate["revisionId"]);
+    run(object({ { "type", "openVersion" }, { "projectId", last["projectId"] }, { "revisionId", last["revisionId"] } }));
+    REQUIRE((double) session.project()["tempo"] == 92.);
+    REQUIRE(inspect()["active"].toString() == "Alternate");
+}
+
 TEST_CASE_METHOD(HistoryFixture, "An unreadable version cannot replace current work or consume undo", "[daw][history]") {
     auto pinned = run(object({ { "type", "createVersion" }, { "name", "Before" } }));
     auto snapshot = inspect()["revisions"][0]["snapshot"].toString();
@@ -115,7 +133,7 @@ TEST_CASE_METHOD(HistoryFixture, "A stale writer cannot publish over another che
     var pending;
     REQUIRE(writer.checkpoint(project, {}, "Main", "Pending", pending).wasOk());
     auto committed = run(object({ { "type", "createVersion" }, { "name", "Published" } }));
-    REQUIRE(writer.publish().failed());
+    REQUIRE(writer.publish(pending, "Stale").failed());
     REQUIRE(inspect()["revisions"].size() == 1);
     REQUIRE(inspect()["revisions"][0]["id"] == committed["revisionId"]);
 }

@@ -90,7 +90,7 @@ private:
 class ProjectSnapshot {
 public:
     using Recordings = std::map<juce::String, juce::String>;
-    ProjectSnapshot(Tree project, const juce::String& selection, const Recordings& recordings = {});
+    ProjectSnapshot(Tree project, const juce::String& selection, const Recordings* managed = nullptr);
     juce::Result write(const juce::File& file) const;
     const juce::String& json() const { return manifest; }
     const auto& pluginStates() const { return states; }

@@ -47,9 +47,10 @@ var ProjectHistory::list(const File& library) {
             ++unavailable;
             continue;
         }
-        const auto last = saved["revisions"].getArray()->getLast();
+        const auto active = saved.getProperty("active", saved["revisions"].getArray()->getLast());
         projects.add(object({ { "projectId", saved["projectId"] }, { "name", saved["projectName"] },
-                { "created", last["created"] }, { "variation", last["variation"] }, { "revisionId", last["id"] } }));
+                { "created", saved.getProperty("updated", active["created"]) },
+                { "variation", active["variation"] }, { "revisionId", active["id"] } }));
     }
     std::sort(projects.begin(), projects.end(), [](const var& a, const var& b) {
         return a["created"].toString() > b["created"].toString();
@@ -68,7 +69,6 @@ Result ProjectHistory::refresh() {
     if (auto result = readIndex(index, saved, generation); result.failed()) {
         return result;
     }
-    projectName = saved["projectName"].toString();
     records = *saved["revisions"].getArray();
     for (const auto& revision : records) {
         heads[revision["variation"].toString()] = revision;
@@ -76,9 +76,10 @@ Result ProjectHistory::refresh() {
     return Result::ok();
 }
 
-Result ProjectHistory::publish() {
+Result ProjectHistory::publish(const var& active, const String& projectName) {
     auto document = object({ { "format", 1 }, { "projectId", lineage },
-            { "projectName", projectName }, { "revisions", records } });
+            { "projectName", projectName }, { "active", active },
+            { "updated", Time::getCurrentTime().toISO8601(true) }, { "revisions", records } });
     const auto json = JSON::toString(document, true);
     const auto text = digestOf(json) + "\n" + json;
     if (text.getNumBytesAsUTF8() > maximumIndexBytes) {
@@ -155,7 +156,6 @@ Result ProjectHistory::checkpoint(Tree project, const String& selection, const S
     if (auto result = store.capture(project, selection, snapshot); result.failed()) {
         return result;
     }
-    projectName = project["name"].toString();
     revision = head(variation);
     if (name.isNotEmpty() || snapshot != revision["snapshot"].toString()) {
         revision = append(variation, snapshot, name, {});
