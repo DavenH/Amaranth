@@ -17,6 +17,7 @@ struct WorkspaceDockInteractionCallbacks {
     std::function<void(const String&)> openGuideEditor;
     std::function<void(const String&)> requestGuideDeletion;
     std::function<void()> repaint;
+    std::function<void()> layoutChanged;
 };
 
 class WorkspaceDockInteractionController final :
@@ -33,6 +34,7 @@ public:
 
     bool mouseDown(const MouseEvent& event, Rectangle<float> workspace);
     bool keyPressed(const KeyPress& key, Rectangle<float> workspace);
+    void setMinimized(bool minimized) override;
     void createGuide(Rectangle<float> workspace);
 
     const WorkspaceDockFocus& focus() const { return keyboardFocus; }
@@ -48,7 +50,6 @@ private:
     bool handleGuideControlsDown(const MouseEvent& event, Rectangle<float> workspace);
     bool handleGuideTileDown(const MouseEvent& event, Rectangle<float> workspace);
 
-    void setGuideShelfMinimizedFromKeyboard(bool minimized) override;
     String createGuideFromKeyboard() override;
     void selectGuideFromKeyboard(const String& guideId, bool openEditor) override;
     void removeGuideFromKeyboard(const String& guideId) override;

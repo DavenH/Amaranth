@@ -27,4 +27,19 @@ private:
     ScopedAlloc<float> differences, levels;
 };
 
+// Add one channel to a column-major grid before normalizing. Output can be
+// a tile within a longer source. Adjacent bins still contribute at its edges.
+class PairedWaveformDensity {
+public:
+    explicit PairedWaveformDensity(int height, float y = 0.f, float span = 1.f);
+    void addTrace(Buffer<float> samples, double firstSample, double step, Buffer<float> grid, float gain = 1.f);
+
+private:
+    void sampleColumn(Buffer<float> samples, double start, double end, float gain);
+
+    const int rows;
+    WaveformDensity negative, positive;
+    ScopedAlloc<float> column, scaled;
+};
+
 }

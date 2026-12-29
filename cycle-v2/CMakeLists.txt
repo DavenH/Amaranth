@@ -298,8 +298,7 @@ set(CANVAS_ARCHITECTURE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/OutputMeterPresentation.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/GuideCurveShelf.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/GuideRelationshipPresentation.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/InlinePresetBrowser.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetCardList.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/WorkspaceSidebar.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/TransformCompactEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/VoiceContextCompactEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/NodeEditorHost.cpp"
@@ -535,6 +534,8 @@ if(NOT CMAKE_PROJECT_CycleV2_INCLUDE)
 endif()
 
 add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${APP_SOURCES} ${NODE_SOURCES})
+set_property(SOURCE src/Main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    AMARANTH_VERSION_STRING="${PROJECT_VERSION}.${AMARANTH_BUILD_NUMBER}")
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     ${BASE_DEFINITIONS}

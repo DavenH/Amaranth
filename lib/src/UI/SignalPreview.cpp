@@ -16,7 +16,7 @@ SignalPreview SignalPreview::render(const AudioBuffer<float>& audio, double rate
     const int columns = (frames + hop - 1) / hop;
     StreamingStft stream(size, hop, StreamingStft::Start::PadLeft);
     SpectrumHistory spectrum(stream, rate, { rows, columns, 31.f, 20000.f, 96.f });
-    WaveformHistory waveform(stream, jmin(rows, 256), columns);
+    WaveformHistory waveform(stream, jmin(rows, 256), columns, WaveformRamp::BurntAlum);
 
     // Drain each chunk well below FIFO capacity, padding a final partial centre hop.
     auto input = std::make_unique<StftInput>();

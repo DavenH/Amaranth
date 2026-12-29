@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def check():
     from cycle_automation_support.registry import registry
     from test_cycle_v2_native_edit_smoke import NativeEditSmoke
-    output = ROOT / '.context/console-sidebar'
+    output = ROOT / '.context/tmp/console-sidebar'
     output.mkdir(parents=True, exist_ok=True)
     native = NativeEditSmoke()
     native.app_pid = int(os.environ['CYCLE_APP_PID'])
@@ -39,15 +39,20 @@ def check():
         native.focus_app()
         observed = targets()
         ids = ['assets', 'presets', 'patterns', 'nodes', 'curves']
+        rail = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
+        assert all(rail[i]['y'] < rail[i+1]['y'] for i in range(4)), rail
+        send(command='pointer', targetId='workspace.sidebar.nodes', event='click')
+        observed = targets()
         tabs = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
         assert all(tabs[i]['x'] < tabs[i+1]['x'] for i in range(4)), tabs
         assert tabs[3]['x'] - tabs[2]['x'] - tabs[2]['width'] == 16, tabs
         origin = observed['comparisonWorkspace']['screenBounds']
         info = observed['workspace.presetInformation']['bounds']
-        # The canvas footer sits immediately above the reference tray.
-        assert origin['height'] - 80 < info['y'] < origin['height'] - 28, (origin, info)
-        evidence = {'tabs': tabs, 'informationButton': info}
-        for tab in ('nodes', 'curves', 'presets'):
+        tray = observed['comparison.drop']['bounds']
+        assert tray['y'] == info['y'] == origin['height'] - 29, (origin, tray, info)
+        assert tray['x'] + tray['width'] == origin['width'] - 18, (origin, tray)
+        evidence = {'rail': rail, 'tabs': tabs, 'informationButton': info, 'tray': tray}
+        for tab in ('nodes', 'curves', 'collapse'):
             send(command='pointer', targetId='workspace.sidebar.' + tab, event='click')
             time.sleep(.25)
             native.capture(tab, origin)
@@ -72,7 +77,9 @@ def check():
         assert edit_help == 'Create an editable copy of the selected factory MIDI pattern', edit_help
         evidence['patternEditHelp'] = edit_help
         native.capture('pattern-edit-help', origin)
+        wide_zoom = send(command='snapshotState')['zoom']
         send(command='resizeWindow', width=800, height=700)
+        assert send(command='snapshotState')['zoom'] < wide_zoom
         time.sleep(.2)
         native.capture('compact', targets()['comparisonWorkspace']['screenBounds'])
         send(command='resizeWindow', width=1728, height=994)

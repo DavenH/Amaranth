@@ -1,5 +1,13 @@
 # UI bug notes
 
+## Cycle 2 contextual keyboard fixture stops on the yellow axis
+
+On 2026-12-29 a clean standalone-debug run of
+`cycle-v2-agent-contextual-keyboard-shortcuts.json` failed at command 23.
+After undoing the red link toggle on sitar-pad, Y, Left and Shift+Right
+left `magnitudeLayer1.yellow` at 0.5. The fixture expected 0.200.
+This occurred before the sidebar shortcut checks.
+
 ## Strata connection glyphs (fixed)
 
 The channel drag fixture in Fold and Mesa showed a garbled close button and

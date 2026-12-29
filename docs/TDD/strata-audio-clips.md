@@ -23,6 +23,12 @@ for paint and hit testing. Source-aligned tiles reuse WaveformDensity across
 moves, trims and copies. Build peak summaries and detail on a worker with bounded
 tile memory. Use peaks during zoom and for shallow rows. Keep live history separate.
 
+In the arrangement and clip editor, map detailed crossing density through
+the track colour. Sparse values shift toward indigo. Peaks approach ivory on
+Fold and dark ink on Mesa. Recolour the cached density tile on a tint or style
+change. Keep peak summaries, step lanes and sample browser previews on their
+single tint with varying opacity, even when they share an asset with a clip.
+
 Verify undo, reopen, invalid ranges, stereo, sample rates, tempo, overlap, seeking,
 transport loops and export. Exercise routed drops, selection, zoom and redraw while
 playing. Compare with the budgets in strata-performance.md and document limitations.

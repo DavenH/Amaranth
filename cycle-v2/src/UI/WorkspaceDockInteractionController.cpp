@@ -99,7 +99,7 @@ bool WorkspaceDockInteractionController::handleGuideControlsDown(
             workspace, probeState, guideState);
     if (guideState.minimized && shelf.contains(event.position)) {
         keyboardFocus = { WorkspaceDockFocusTarget::GuideDrawer, {} };
-        setGuideShelfMinimizedFromKeyboard(false);
+        setMinimized(false);
         return true;
     }
     if (GuideCurveShelf::addButtonBounds(
@@ -115,7 +115,7 @@ bool WorkspaceDockInteractionController::handleGuideControlsDown(
     if (GuideCurveShelf::minimizeButtonBounds(
                 workspace, probeState, guideState).contains(event.position)) {
         keyboardFocus = { WorkspaceDockFocusTarget::GuideMinimize, {} };
-        setGuideShelfMinimizedFromKeyboard(true);
+        setMinimized(true);
         return true;
     }
     return false;
@@ -144,16 +144,15 @@ bool WorkspaceDockInteractionController::handleGuideTileDown(
     return false;
 }
 
-void WorkspaceDockInteractionController::setGuideShelfMinimizedFromKeyboard(bool minimized) {
+void WorkspaceDockInteractionController::setMinimized(bool minimized) {
     guideState.minimized = minimized;
-    settings.getGlobalSetting(AppSettings::GuideShelfMinimized) = minimized;
     keyboardFocus = {
             minimized
                     ? WorkspaceDockFocusTarget::GuideDrawer
                     : WorkspaceDockFocusTarget::GuideMinimize,
             {}
     };
-    callbacks.repaint();
+    callbacks.layoutChanged();
 }
 
 String WorkspaceDockInteractionController::createGuideFromKeyboard() {

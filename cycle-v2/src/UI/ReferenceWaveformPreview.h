@@ -12,7 +12,7 @@ namespace CycleV2 {
 
 inline constexpr int waveformHeatColumns = 768;
 
-enum class WaveformPalette { Monochrome, CrossingHeat };
+enum class WaveformPalette { Monochrome, CrossingHeat, LiveDensity };
 
 struct ReferenceWaveformResolution {
     size_t crossings {};
@@ -33,7 +33,8 @@ struct ReferenceWaveformLineStyle {
 // Source analysis is independent of viewport and palette. Each instance has one
 // rendering owner/thread; immutable audio may be read after preparation.
 struct WaveformPreviewSource final {
-    explicit WaveformPreviewSource(Buffer<float> samples);
+    explicit WaveformPreviewSource(Buffer<float> samples,
+            WaveformPalette palette = WaveformPalette::CrossingHeat);
     explicit WaveformPreviewSource(const StereoBuffer& audio);
     const juce::Image& coloursFor(WaveformColourStyles::Style style) const;
 

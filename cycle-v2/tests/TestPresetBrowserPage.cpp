@@ -178,6 +178,72 @@ TEST_CASE("Expanded preset browser shares favorites and filters its cards",
   #endif
 }
 
+TEST_CASE("Preset browser edits tags and title without loading the selection",
+        "[cycle-v2][preset][browser][actions]") {
+    ScopedJuceInitialiser_GUI gui;
+    const File directory = File::getSpecialLocation(File::tempDirectory)
+            .getChildFile("cycle-v2-browser-actions-" + Uuid().toString());
+    REQUIRE(directory.createDirectory().wasOk());
+    const File file = directory.getChildFile("seed.cyclegraph");
+    REQUIRE(file.replaceWithText(R"({
+        "presetPresentation": { "version": 1, "tags": ["Lead"] },
+        "other": "keep"
+    })"));
+
+    int opened {};
+    String savedTitle;
+    StringArray savedTags;
+    PresetBrowserPage browser({ directory },
+            [&](const File&) {
+                ++opened;
+                return true;
+            },
+            [] {}, [] {}, [] {},
+            [&](const File& changedFile, const StringArray& tags) {
+                REQUIRE(changedFile == file);
+                savedTags = tags;
+            });
+    browser.onTitleChanged = [&](const File& changedFile, const String& title) {
+        REQUIRE(changedFile == file);
+        savedTitle = title;
+    };
+    browser.setBounds(0, 0, 900, 600);
+    auto* edit = dynamic_cast<Button*>(browser.findChildWithID("presetBrowser.editTags"));
+    auto* rename = dynamic_cast<Button*>(browser.findChildWithID("presetBrowser.rename"));
+    REQUIRE(edit != nullptr);
+    REQUIRE(rename != nullptr);
+    for (int attempt = 0; attempt < 30 && !edit->isEnabled(); ++attempt) {
+        MessageManager::getInstance()->runDispatchLoopUntil(100);
+    }
+    REQUIRE(edit->isEnabled());
+    REQUIRE(rename->isEnabled());
+
+    edit->triggerClick();
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    auto* prompt = dynamic_cast<AlertWindow*>(
+            ModalComponentManager::getInstance()->getModalComponent(0));
+    REQUIRE(prompt != nullptr);
+    prompt->getTextEditor("tags")->setText("Brass, Expressive");
+    prompt->exitModalState(1);
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    REQUIRE(savedTags == StringArray { "Brass", "Expressive" });
+
+    rename->triggerClick();
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    prompt = dynamic_cast<AlertWindow*>(
+            ModalComponentManager::getInstance()->getModalComponent(0));
+    REQUIRE(prompt != nullptr);
+    prompt->getTextEditor("title")->setText("Brass Hall");
+    prompt->exitModalState(1);
+    MessageManager::getInstance()->runDispatchLoopUntil(40);
+    REQUIRE(savedTitle == "Brass Hall");
+    REQUIRE(file.existsAsFile());
+    REQUIRE(JSON::parse(file.loadFileAsString()).getDynamicObject()
+            ->getProperty("other").toString() == "keep");
+    REQUIRE(opened == 0);
+    REQUIRE(directory.deleteRecursively());
+}
+
 TEST_CASE("Preset tag edits preserve other JSON fields",
         "[cycle-v2][preset][tags]") {
     ScopedJuceInitialiser_GUI juce;

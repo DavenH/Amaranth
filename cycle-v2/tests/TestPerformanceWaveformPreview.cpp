@@ -28,7 +28,60 @@ TEST_CASE("Performance waveform blends into toolbar without an enclosing border"
     REQUIRE(referenceImage.getPixelAt(0, 0) == CanvasChromePalette::border);
 }
 
-TEST_CASE("Performance waveform retains density through cursor updates and pins Blues",
+TEST_CASE("The keyboard waveform stays sharp over a soft symmetric black shadow",
+        "[cycle-v2][ui][performance-waveform][waveform-chrome]") {
+    ScopedJuceInitialiser_GUI gui;
+    PerformanceWaveformPreview preview;
+    preview.setSize(128, 64);
+    preview.addToDesktop(ComponentPeer::windowIsTemporary);
+    preview.setVisible(true);
+    ReferenceWaveformView* waveform = nullptr;
+    for (auto* child : preview.getChildren()) {
+        if (auto* view = dynamic_cast<ReferenceWaveformView*>(child)) {
+            waveform = view;
+        }
+    }
+    REQUIRE(waveform != nullptr);
+
+    // A constant bipolar envelope gives every column the same two edges.
+    auto audio = std::make_shared<std::vector<float>>(4096, 0.5f);
+    for (size_t i = 1; i < audio->size(); i += 2) {
+        (*audio)[i] = -0.5f;
+    }
+    waveform->setSignal(audio);
+    for (int attempt = 0; attempt < 200 && !bool(waveform->diagnostics()["ready"]); ++attempt) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+    }
+    REQUIRE(bool(waveform->diagnostics()["ready"]));
+    const auto image = preview.createComponentSnapshot(preview.getLocalBounds());
+    const auto background = CanvasChromePalette::dockSurface;
+    const auto trace = waveform->traceBounds();
+    for (const int x : { trace.getX() - 1, trace.getRight() }) {
+        const int outward = x < trace.getX() ? -1 : 1;
+        const auto near = image.getPixelAt(x, 32).getBrightness();
+        const auto far = image.getPixelAt(x + 2 * outward, 32).getBrightness();
+        REQUIRE(near > background.getBrightness() * 0.25f);
+        REQUIRE(near < far);
+        REQUIRE(far < background.getBrightness());
+    }
+    for (int x : { 16, 64, 112 }) {
+        const auto centre = image.getPixelAt(x, 32);
+        REQUIRE(centre.getRed() > centre.getBlue());
+        REQUIRE(centre.getBrightness() > background.getBrightness());
+        for (const int edge : { 15, 47 }) {
+            const int direction = edge < 32 ? -1 : 1;
+            const auto near = image.getPixelAt(x, edge + direction);
+            const auto far = image.getPixelAt(x, edge + 3 * direction);
+            REQUIRE(image.getPixelAt(x, edge).getBrightness() > near.getBrightness());
+            REQUIRE(image.getPixelAt(x, edge - direction).getBrightness() > background.getBrightness());
+            REQUIRE(near.getBrightness() < far.getBrightness());
+            REQUIRE(far.getBrightness() < background.getBrightness());
+            REQUIRE(image.getPixelAt(x, edge + 5 * direction) == background);
+        }
+    }
+}
+
+TEST_CASE("Performance waveform retains density through cursor updates and keeps the live density palette",
         "[cycle-v2][ui][performance-waveform][waveform][cache]") {
     ScopedJuceInitialiser_GUI gui;
     struct PaletteRestore {
@@ -55,11 +108,11 @@ TEST_CASE("Performance waveform retains density through cursor updates and pins 
     waitForImage();
     const auto before = view.diagnostics();
     REQUIRE((int) before["captureRequests"] == 1);
-    REQUIRE(before["colourStyle"].toString() == "blues");
+    REQUIRE(before["colourStyle"].toString() == "live-density");
     WaveformColourStyles::setCurrent(WaveformColourStyles::Style::Magenta);
     const auto painted = view.createComponentSnapshot(view.getLocalBounds());
     REQUIRE(painted.isValid());
-    REQUIRE(view.diagnostics()["colourStyle"].toString() == "blues");
+    REQUIRE(view.diagnostics()["colourStyle"].toString() == "live-density");
     PlaybackCursorFrame frame;
     frame.timelineCount = 2;
     frame.timeline[0] = { 0.2f, -1.f };
@@ -74,7 +127,9 @@ TEST_CASE("Performance waveform retains density through cursor updates and pins 
     REQUIRE_FALSE((bool) after["cursorReleased"][0]);
     REQUIRE((bool) after["cursorReleased"][1]);
     const auto cursors = view.createComponentSnapshot(view.getLocalBounds());
-    const int releasedX = roundToInt((float) after["cursorPositions"][1] * (view.getWidth() - 2.f) + 1.f);
+    const auto trace = view.getLocalBounds().reduced(ReferenceWaveformView::shadowMargin, 0);
+    const int releasedX = trace.getX() + roundToInt(
+            (float) after["cursorPositions"][1] * (trace.getWidth() - 2.f) + 1.f);
     const auto releaseColour = cursors.getPixelAt(releasedX, view.getHeight() / 2);
     REQUIRE(releaseColour.getRed() > releaseColour.getBlue());
     REQUIRE((float) after["cursorPositions"][0] > 0.f);

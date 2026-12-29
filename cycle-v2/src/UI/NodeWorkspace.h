@@ -63,15 +63,8 @@ public:
     void setGraphDocumentStateChangedCallback(std::function<void()> callback) {
         canvas.setGraphDocumentStateChangedCallback(std::move(callback));
     }
-    void configurePresetSidebar(
-            std::vector<File> directories,
-            InlinePresetBrowser::OpenCallback openCallback,
-            InlinePresetBrowser::ActionCallback browseCallback,
-            InlinePresetBrowser::ActionCallback createCallback,
-            LibraryFavorites* favorites = nullptr);
-    void refreshPresetSidebarFavorites();
-    void refreshPresetSidebarIndex();
-    void refreshPresetSidebarRecord(const File& file);
+    void configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites = nullptr);
+    void setCurrentPresetTitle(const String& title) { canvas.setCurrentPresetTitle(title); }
     void setCurrentPresetTags(StringArray tags);
     void configurePatternLibrary(File factoryDirectory, File userDirectory);
     var exportAutomationState() const;
@@ -178,6 +171,7 @@ private:
     bool publishAudioPlan(
             const WorkspaceAudioEngine::Status& status,
             bool forcePublication);
+    void layoutCanvasOverlays();
     void layoutPerformanceKeyboard();
     void setComparisonShelfVisible(bool visible);
     void revealComparisonShelf();

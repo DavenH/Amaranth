@@ -23,7 +23,7 @@ class WorkspaceDockKeyboardDelegate {
 public:
     virtual ~WorkspaceDockKeyboardDelegate() = default;
 
-    virtual void setGuideShelfMinimizedFromKeyboard(bool minimized) = 0;
+    virtual void setMinimized(bool minimized) = 0;
     virtual juce::String createGuideFromKeyboard() = 0;
     virtual void selectGuideFromKeyboard(const juce::String& guideId, bool openEditor) = 0;
     virtual void removeGuideFromKeyboard(const juce::String& guideId) = 0;

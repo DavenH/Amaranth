@@ -4,38 +4,6 @@
 
 namespace CycleV2::SidebarMediaRow {
 
-PresetLayout presetLayout(juce::Rectangle<float> slot, const juce::StringArray& tags) {
-    PresetLayout layout;
-    const auto content = cardBounds(slot).reduced(5.f);
-    const auto metadata = content.withHeight(22.f);
-    layout.preview = content.withTrimmedTop(26.f);
-    layout.favorite = metadata.withLeft(metadata.getRight() - 22.f);
-
-    const juce::Font tagFont(juce::FontOptions(10.5f));
-    float remaining = metadata.getWidth() - 126.f;
-    float totalWidth = 0.f;
-    for (int index = 0; index < juce::jmin(1, tags.size()); ++index) {
-        const float gap = index == 0 ? 0.f : 3.f;
-        if (remaining - gap < 26.f) {
-            break;
-        }
-        const float width = juce::jmin(remaining - gap,
-                tagFont.getStringWidthFloat(tags[index].toLowerCase()) + 11.f);
-        layout.labels.tags[(size_t) index].setSize(width, 18.f);
-        ++layout.labels.tagCount;
-        totalWidth += width + gap;
-        remaining -= width + gap;
-    }
-    float x = layout.favorite.getX() - 4.f - totalWidth;
-    layout.labels.title = metadata.withRight(x - 6.f);
-    for (int index = 0; index < layout.labels.tagCount; ++index) {
-        auto& chip = layout.labels.tags[(size_t) index];
-        chip.setPosition(x, metadata.getY() + 2.f);
-        x += chip.getWidth() + 3.f;
-    }
-    return layout;
-}
-
 HeaderLabelsLayout headerLabelsLayout(
         juce::Rectangle<float> card,
         juce::Rectangle<float> favorite,
@@ -91,15 +59,6 @@ void paintHeaderTags(
 
 }
 
-juce::Rectangle<float> deleteBounds(juce::Rectangle<float> slot) {
-    const auto preview = presetLayout(slot, {}).preview;
-    return { preview.getRight() - 24.f, preview.getY() + 2.f, 22.f, 22.f };
-}
-
-juce::Rectangle<float> favoriteBounds(juce::Rectangle<float> slot) {
-    return presetLayout(slot, {}).favorite;
-}
-
 juce::Rectangle<float> cardBounds(juce::Rectangle<float> slot) {
     return slot.reduced(2.f, 3.f);
 }
@@ -113,13 +72,6 @@ juce::Rectangle<float> patternPreviewBounds(juce::Rectangle<float> slot) {
     const auto card = cardBounds(slot);
     return { card.getX() + 5.f, card.getY() + 28.f,
             card.getWidth() - 10.f, card.getHeight() - 33.f };
-}
-
-void paintFavorite(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> slot,
-        bool favorite) {
-    paintStar(graphics, favoriteBounds(slot), favorite);
 }
 
 void paintStar(
@@ -136,52 +88,6 @@ void paintStar(
         graphics.fillPath(star);
     } else {
         graphics.strokePath(star, juce::PathStrokeType(1.2f));
-    }
-}
-
-juce::Rectangle<float> paintFrame(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> slot,
-        bool selected) {
-    const auto card = cardBounds(slot);
-    graphics.setColour(selected
-            ? CanvasChromePalette::raisedSurface
-            : CanvasChromePalette::surface);
-    graphics.fillRoundedRectangle(card, 5.f);
-    graphics.setColour(selected
-            ? CanvasChromePalette::navigationAccent
-            : CanvasChromePalette::border.withAlpha(0.55f));
-    graphics.drawRoundedRectangle(card, 5.f, selected ? 1.2f : 0.8f);
-
-    const auto preview = presetLayout(slot, {}).preview;
-    graphics.setColour(CanvasChromePalette::insetBackground);
-    graphics.fillRoundedRectangle(preview, 3.f);
-    return preview;
-}
-
-void paintLabels(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> slot,
-        const juce::String& title,
-        const juce::StringArray& tags,
-        bool favorite) {
-    const auto layout = presetLayout(slot, tags).labels;
-    graphics.setColour(CanvasChromePalette::text);
-  #if JUCE_MAC
-    graphics.setFont(juce::FontOptions("Helvetica Neue", 12.5f, juce::Font::plain)
-            .withStyle("Medium"));
-  #else
-    graphics.setFont(juce::FontOptions(juce::Font::getDefaultSansSerifFontName(),
-            12.5f, juce::Font::plain));
-  #endif
-    graphics.drawFittedText(title, layout.title.toNearestInt(),
-            juce::Justification::centredLeft, 1, 0.9f);
-    paintFavorite(graphics, slot, favorite);
-    if (layout.tagCount > 0) {
-        graphics.setColour(CanvasChromePalette::mutedText);
-        graphics.setFont(juce::FontOptions(10.5f));
-        graphics.drawFittedText(tags[0].toLowerCase(), layout.tags[0].toNearestInt(),
-                juce::Justification::centredRight, 1);
     }
 }
 

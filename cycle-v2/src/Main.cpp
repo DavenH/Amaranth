@@ -102,13 +102,7 @@ public:
             workspace->setGraphDocumentStateChangedCallback([this] {
                 updateDocumentPresentation();
             });
-            workspace->configurePresetSidebar(
-                    { repositoryPresetDirectory(), defaultGraphDirectory(),
-                            userPresetDirectory() },
-                    [this](const File& file) { return requestOpenGraphFile(file); },
-                    [this] { chooseOpenGraph(); },
-                    [this] { createPresetFromCurrent(); },
-                    &favorites);
+            workspace->configureSidebar([this] { chooseOpenGraph(); }, &favorites);
             workspace->configurePatternLibrary(
                     repositoryPresetDirectory().getSiblingFile("patterns"),
                     agentPatternDirectory != File()
@@ -516,14 +510,24 @@ public:
                     },
                     [safeThis = SafePointer<MainWindow>(this)](
                             const File& file, const StringArray& tags) {
-                        if (safeThis != nullptr && safeThis->workspace != nullptr) {
-                            safeThis->workspace->refreshPresetSidebarRecord(file);
-                            if (safeThis->currentGraphFile == file) {
-                                safeThis->workspace->setCurrentPresetTags(tags);
-                            }
+                        if (safeThis != nullptr && safeThis->workspace != nullptr
+                                && safeThis->currentGraphFile == file) {
+                            safeThis->workspace->setCurrentPresetTags(tags);
                         }
                     },
                     &favorites);
+            page->onTitleChanged = [safeThis = SafePointer<MainWindow>(this)](
+                    const File& file, const String& title) {
+                if (safeThis != nullptr && safeThis->workspace != nullptr && safeThis->currentGraphFile == file) {
+                    safeThis->workspace->setCurrentPresetTitle(title);
+                }
+            };
+            page->onSaveCurrent = [safeThis = SafePointer<MainWindow>(this)] {
+                if (safeThis != nullptr) {
+                    safeThis->closePresetBrowser();
+                    safeThis->createPresetFromCurrent();
+                }
+            };
             page->setSize(1180, 760);
             DialogWindow::LaunchOptions options;
             options.dialogTitle = "Preset Browser";
@@ -537,9 +541,6 @@ public:
             if (presetBrowserWindow != nullptr) {
                 presetBrowserWindow->exitModalState(0);
                 presetBrowserWindow = nullptr;
-            }
-            if (workspace != nullptr) {
-                workspace->refreshPresetSidebarFavorites();
             }
         }
 
@@ -590,12 +591,7 @@ public:
                         "The user preset folder could not be created.");
                 return;
             }
-            chooseSaveGraphAs(
-                    [safeThis = SafePointer<MainWindow>(this)](bool saved) {
-                        if (saved && safeThis != nullptr && safeThis->workspace != nullptr) {
-                            safeThis->workspace->refreshPresetSidebarIndex();
-                        }
-                    },
+            chooseSaveGraphAs({},
                     directory.getChildFile("New Preset.cyclegraph"));
         }
 

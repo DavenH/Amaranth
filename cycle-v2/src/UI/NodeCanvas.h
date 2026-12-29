@@ -19,6 +19,7 @@
 #include "Runtime/GraphPresentationModel.h"
 #include "Runtime/PresentationRefreshPolicy.h"
 #include "UI/CanvasPerformanceMetrics.h"
+#include "UI/CanvasUtilityDock.h"
 #include "UI/WaveformColourStyles.h"
 #include "UI/ExplanationEditor.h"
 #include "UI/NodeCanvasAutomationController.h"
@@ -30,7 +31,7 @@
 #include "UI/NodeCableRenderer.h"
 #include "UI/NodeCanvasGlRenderer.h"
 #include "UI/NodeCanvasHitRouter.h"
-#include "UI/InlinePresetBrowser.h"
+#include "UI/WorkspaceSidebar.h"
 #include "UI/NodeCanvasInteraction.h"
 #include "UI/NodeCanvasScene.h"
 #include "UI/NodeCanvasViewport.h"
@@ -100,26 +101,19 @@ public:
     std::optional<ScalarSurfaceTimeStyle> bipolarSpectralSurfaceStyle() const;
     void setBipolarSpectralSurfaceStyle(std::optional<ScalarSurfaceTimeStyle> style);
     void setGraphDocumentStateChangedCallback(std::function<void()> callback);
-    void configurePresetSidebar(
-            std::vector<File> directories,
-            InlinePresetBrowser::OpenCallback openCallback,
-            InlinePresetBrowser::ActionCallback browseCallback,
-            InlinePresetBrowser::ActionCallback createCallback,
-            LibraryFavorites* favorites = nullptr);
+    void configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites = nullptr);
     void configureReferenceSidebar(ReferenceAssetBrowser& browser);
     void showReferenceAssets();
     void showReferenceEditor(Component& editor);
     void closeReferenceEditor();
-    void refreshPresetSidebarFavorites();
-    void refreshPresetSidebarIndex();
-    void refreshPresetSidebarRecord(const juce::File& file);
+    void setCurrentPresetTitle(const String& title) { commands.setPresetTitle(title); }
     void setCurrentPresetTags(juce::StringArray tags);
     void configurePatternSidebar(
-            InlinePresetBrowser::PatternSelectCallback select,
-            InlinePresetBrowser::PatternEditCallback edit,
-            InlinePresetBrowser::PatternCreateCallback create,
-            InlinePresetBrowser::PatternRenameCallback rename,
-            InlinePresetBrowser::PatternDeleteCallback remove);
+            PatternBrowser::SelectCallback select,
+            PatternBrowser::EditCallback edit,
+            PatternBrowser::CreateCallback create,
+            PatternBrowser::RenameCallback rename,
+            PatternBrowser::DeleteCallback remove);
     void setPatternSidebarRecords(
             std::vector<PatternRecord> records, const String& selectedId);
     var exportAutomationState() const;
@@ -162,7 +156,7 @@ public:
     var importImpulseResponseForAutomation(const var& command, const File& file, String& error);
     var inspectPointerTargetsForAutomation() const;
     std::vector<std::pair<String, Rectangle<float>>>
-            presetSidebarPointerTargetsForAutomation() const;
+            sidebarPointerTargetsForAutomation() const;
     std::vector<std::pair<String, Rectangle<float>>> palettePointerTargetsForAutomation() const;
     var inspectOpenGLDiagnosticsForAutomation() const;
     var inspectPerformanceMetricsForAutomation() const;
@@ -218,7 +212,7 @@ public:
     void beginPreviewControllerGesture(int controller);
     bool updatePreviewControllerGesture(int controller, int value);
     void endPreviewControllerGesture(int controller, int finalValue);
-    Rectangle<int> performanceKeyboardDockBounds() const;
+    CanvasUtilityDockLayout utilityDockLayout() const;
     Rectangle<float> expandedEditorBoundsForOverlay() const;
     void setOverlayOcclusionChangedCallback(std::function<void()> callback);
     void setPreviewPlaybackToggleCallback(std::function<void()> callback) {
@@ -325,7 +319,7 @@ private:
     OutputMeterBallistics outputMeterBallistics;
     std::optional<OutputMeterLevels> liveOutputMeterLevels;
     std::unique_ptr<WorkspaceDockInteractionController> dockInteraction;
-    std::unique_ptr<InlinePresetBrowser> presetSidebar;
+    std::unique_ptr<WorkspaceSidebar> sidebar;
     Component::SafePointer<Component> referenceEditor;
     UnisonPreviewContext globalUnisonPreviewContext;
     std::function<void()> graphDocumentStateChangedCallback;
@@ -350,7 +344,8 @@ private:
     void requestCanvasRepaint();
     void requestCanvasStatusRepaint();
     void requestHoverRepaint(HoverRepaint repaint);
-    void updatePresetSidebarVisibility();
+    void updateSidebarLayout(bool widthChanged);
+    void updateSidebarVisibility();
     void notifyOverlayOcclusionChanged();
     void updateProbeDetailPanel();
     std::optional<NodeAudioResourceSummary> audioResourceSummary(
