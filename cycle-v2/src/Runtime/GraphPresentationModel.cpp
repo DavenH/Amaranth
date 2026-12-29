@@ -159,9 +159,7 @@ bool GraphPresentationModel::refresh(
     }
 
     const bool accepted = acceptSnapshot(std::move(next), graph, !compile);
-    if (accepted && (compile
-            || change.guidesChanged
-            || hasImpact(change.parameterImpacts, ParameterImpact::DspConfiguration))) {
+    if (accepted && (compile || affectsAudio(change))) {
         publishConfigurationChange();
     }
     performance.record(
@@ -637,7 +635,13 @@ bool GraphPresentationModel::prepareProbeCaptureForNode(
     return true;
 }
 
-bool GraphPresentationModel::requiresCompilation(const GraphChangeSet& change) const {
+bool GraphPresentationModel::affectsAudio(const GraphChangeSet& change) {
+    return requiresCompilation(change)
+            || change.guidesChanged
+            || hasImpact(change.parameterImpacts, ParameterImpact::DspConfiguration);
+}
+
+bool GraphPresentationModel::requiresCompilation(const GraphChangeSet& change) {
     return change.topologyChanged
             || hasImpact(change.parameterImpacts, ParameterImpact::GraphSemantics);
 }

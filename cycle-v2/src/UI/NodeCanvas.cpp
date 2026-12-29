@@ -14,6 +14,7 @@
 #include <UI/Panels/TimeSurfaceStyles.h>
 
 #include "App/Automation/ImpulseResponseImportAutomation.h"
+#include "Runtime/RealtimeGraphRenderer.h"
 #include "UI/NodeCanvas.h"
 #include "UI/SpyFrameRenderer.h"
 #include "UI/SignalProbeDetailPanel.h"
@@ -171,9 +172,10 @@ GraphDocument createStartupDocument() {
 
 }
 
-NodeCanvas::NodeCanvas() :
+NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
         settings(nullptr)
-    ,   document(createStartupDocument())
+    ,   ownedDocument(sharedDocument ? nullptr : std::make_unique<GraphDocument>(createStartupDocument()))
+    ,   document(sharedDocument ? *sharedDocument : *ownedDocument)
     ,   commands(document)
     ,   graph(document.graph())
     ,   queries(graph, presentation.snapshot())
@@ -469,15 +471,18 @@ void NodeCanvas::resized() {
             CanvasPerformanceMetrics::Trigger::LayoutLifecycle);
     palette.setWorkspaceBounds(GuideCurveShelf::guideWorkspace(
             getLocalBounds().toFloat(), guideShelfState.minimized));
+    const bool refit = fittedViewportRevision == 0
+            || (ownedDocument == nullptr && viewport.getRevision() == fittedViewportRevision
+                    && viewport.getBounds() != canvasContentBounds());
     viewport.setBounds(canvasContentBounds());
     const auto status = CanvasUtilityDock::layout(
             canvasUtilityBounds()).status;
     presetInformation.setBounds(status.withSize(
             (float) ExplanationBadge::presetButtonWidth,
             (float) ExplanationBadge::presetButtonWidth).toNearestInt());
-    if (!documentViewportFitted && !canvasContentBounds().isEmpty()) {
+    if (refit && !canvasContentBounds().isEmpty()) {
         fitDocumentInViewport();
-        documentViewportFitted = true;
+        fittedViewportRevision = viewport.getRevision();
     }
     if (referenceEditor != nullptr && referenceEditor->isVisible()) {
         referenceEditor->setBounds(NodeCanvasEditorCoordinator::boundsFor(nullptr, editorContentBounds()).toNearestInt());
@@ -2739,6 +2744,10 @@ var NodeCanvas::captureAudioForAutomation(size_t frameCount) const {
     return automation.captureAudio(frameCount);
 }
 
+float NodeCanvas::voiceDurationSeconds() const {
+    return RealtimeGraphRenderer::maximumVoiceDurationSeconds(presentation.compileResult().plan);
+}
+
 bool NodeCanvas::copyAudioPlan(
         GraphExecutionPlan& plan,
         uint64_t& revision) const {
@@ -3163,7 +3172,7 @@ bool NodeCanvas::loadGraphFromFile(const File& file) {
         resetDocumentPresentation();
         clearDockEphemeralState();
         probeDetailState.close();
-        documentViewportFitted = false;
+        fittedViewportRevision = 0;
         resized();
     }
     const uint64_t loadGeneration = performanceMetrics.presetLoadReturned();
@@ -3242,7 +3251,7 @@ bool NodeCanvas::loadSnapshot() {
         resetDocumentPresentation();
         clearDockEphemeralState();
         probeDetailState.close();
-        documentViewportFitted = false;
+        fittedViewportRevision = 0;
         resized();
     }
     return result.handled;

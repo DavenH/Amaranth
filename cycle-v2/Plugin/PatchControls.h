@@ -40,14 +40,19 @@ class PluginParameters : private Amaranth::CycleHostControls {
 public:
     explicit PluginParameters(juce::AudioProcessor& processor);
 
+    void resolveAssignments(Assignments& ids, const NodeGraph& graph, var* savedValues = nullptr);
     void apply(PatchControls& controls, RealtimeGraphRenderer& renderer);
     void restore(const PatchControls& patch, const var& values, bool notify);
     var snapshot() const;
-    int utilityIndex(const Amaranth::HostParameter& parameter) const;
-    bool isAssigned(const Amaranth::HostParameter& parameter, const PatchControls& patch) const;
+    void applyEdits(const PatchControls& patch);
 
 private:
+    int utilityIndex(const Amaranth::HostParameter& parameter) const;
+    bool isAssigned(const Amaranth::HostParameter& parameter, const PatchControls& patch) const;
+    var authoredValues(const PatchControls& patch) const;
+
     Parameter* level {};
+    var authored;
 };
 
 }

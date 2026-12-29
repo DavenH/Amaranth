@@ -409,6 +409,14 @@ set(NODE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Waveshaper/WaveshaperSignalProcessor.cpp"
 )
 
+if(BUILD_TYPE STREQUAL "Plugin" OR BUILD_TESTING)
+    set(default_patch "${CMAKE_CURRENT_SOURCE_DIR}/content/presets/ooh-aah.cyclegraph")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_patch}")
+    file(READ "${default_patch}" PATCH_JSON)
+    configure_file(Plugin/DefaultPatch.h.in "${SVG_DATA_DIR}/DefaultPatch.h" @ONLY)
+    set(PLUGIN_SOURCES Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp)
+endif()
+
 if(BUILD_TYPE STREQUAL "Plugin")
     set(client "${CMAKE_CURRENT_SOURCE_DIR}/../cycle/JuceLibraryCode/include_juce_audio_plugin_client_VST3")
     if(APPLE)
@@ -417,11 +425,7 @@ if(BUILD_TYPE STREQUAL "Plugin")
         set(client "${client}.cpp")
     endif()
     list(FILTER APP_SOURCES EXCLUDE REGEX "/src/(Main|App/Automation/CycleV2Automation(Capabilities)?)[.]cpp$")
-    set(default_patch "${CMAKE_CURRENT_SOURCE_DIR}/content/presets/ooh-aah.cyclegraph")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_patch}")
-    file(READ "${default_patch}" PATCH_JSON)
-    configure_file(Plugin/DefaultPatch.h.in "${SVG_DATA_DIR}/DefaultPatch.h" @ONLY)
-    add_library(CycleV2 MODULE ${APP_SOURCES} ${client} Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp)
+    add_library(CycleV2 MODULE ${APP_SOURCES} ${client} ${PLUGIN_SOURCES})
     target_link_libraries(CycleV2 PRIVATE AmaranthLib)
     target_include_directories(CycleV2 PRIVATE src ${SVG_DATA_DIR})
     target_compile_definitions(CycleV2 PRIVATE
@@ -430,6 +434,14 @@ if(BUILD_TYPE STREQUAL "Plugin")
         JUCE_VST3_CAN_REPLACE_VST2=0)
     set_target_properties(CycleV2 PROPERTIES PREFIX "" SUFFIX ".vst3")
     if(APPLE)
+        foreach(library presets patterns)
+            file(GLOB factory_files CONFIGURE_DEPENDS
+                "${CMAKE_CURRENT_SOURCE_DIR}/content/${library}/*.cyclegraph"
+                "${CMAKE_CURRENT_SOURCE_DIR}/content/${library}/*.cyclepattern")
+            set_source_files_properties(${factory_files} PROPERTIES
+                HEADER_FILE_ONLY TRUE MACOSX_PACKAGE_LOCATION "Resources/${library}")
+            target_sources(CycleV2 PRIVATE ${factory_files})
+        endforeach()
         set_target_properties(CycleV2 PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst3
             MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/PluginInfo.plist")
     endif()
@@ -553,7 +565,20 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         )
 
         add_executable(${PROJECT_NAME}_tests
-            Plugin/PatchControls.cpp
+            ${PLUGIN_SOURCES}
+            src/UI/ComparisonDock.cpp
+            src/UI/NodeCanvas.cpp
+            src/UI/NodeCanvasAuditionControllers.cpp
+            src/UI/NodeCanvasComparison.cpp
+            src/UI/NodeCanvasExplanations.cpp
+            src/UI/NodeCanvasGuideAutomation.cpp
+            src/UI/NodeCanvasGuideEditorCoordinator.cpp
+            src/UI/NodeCanvasNodeMenu.cpp
+            src/UI/NodeCanvasShapeAuthoring.cpp
+            src/UI/NodeWorkspace.cpp
+            src/UI/NodeWorkspacePatterns.cpp
+            src/UI/ReferencePitchEditor.cpp
+            src/UI/SurfaceAppearanceDialog.cpp
             bench/RealtimeDiagnostics.cpp
             ${GRAPH_SOURCES}
             ${RUNTIME_SOURCES}
@@ -577,6 +602,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
             "${CMAKE_CURRENT_SOURCE_DIR}/src/App/Automation/SpyFrameAutomation.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/App/Automation/ImpulseResponseImportAutomation.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/App/StandaloneAudioEngine.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/App/WorkspaceAudioEngine.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/Reference/ReferenceSampleAnalysis.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/Reference/ReferenceLibrary.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/Reference/ReferenceAutomation.cpp"
