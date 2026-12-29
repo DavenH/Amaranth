@@ -1,7 +1,7 @@
 # Strata project history
 
 In Progress. First slice covers snapshot isolation and verification of archived
-plug-in bytes. UI is a design study pending review.
+plug-in bytes. The interaction direction is settled for implementation.
 
 ## Capture and recall
 
@@ -60,7 +60,7 @@ the manifest belongs to the future revision store.
    Require an explicit choice when both sides changed an opaque state. Allow
    per-field imports only through a provider supporting validated recomposition.
 
-## Interaction study
+## History interaction
 
 Use the Fold arrangement as a fixed reference. Put the variation beside the
 project title. Reuse the lower editor split, with a compact history list on
@@ -69,3 +69,23 @@ along the bottom. Align bar marks and notes to one grid. Browsing never
 switches the active variation. Separate choosing a row from including it.
 Show linked scope beside the selection, preserve the source on transfer and
 keep undo visible. At narrow widths stack detail below the list.
+
+Keep Main (or the active variation), Overlay and New in fixed left, centre
+and right positions. Carry blue outlines and solid mint marks into the
+editors and align parameter values and differences under those positions.
+Retain the chosen view across rows. Keep optional explanations in concise
+tooltips. Keep transfer scope and consequences visible.
+
+Use one viewport with an overview strip and previous and next change
+navigation for long MIDI sequences. Show short fills whole. Start with a
+64-note display budget across both sides, counting shared notes once.
+Trim unchanged context before splitting dense passages. Keep every change
+reachable and keep transfer selection independent of navigation.
+
+## Event identity implementation checks
+
+Cover both indexed edits and the piano roll's visible lane replacements.
+Carry identities through the editor round trip and preserve offscreen events.
+An unlabelled replacement cannot establish continuity from pitch or index.
+Test coincident notes, linked edits, detach, undo, legacy migration and
+save/reopen. Keep existing scripting commands usable.
