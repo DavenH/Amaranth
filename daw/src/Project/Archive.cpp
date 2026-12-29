@@ -12,12 +12,16 @@ static bool isPlugin(const Identifier& type) {
     return type == Identifier("instrument") || type == Identifier("effect");
 }
 
+bool isScoreProperty(const Identifier& key) {
+    return key != Identifier("state") && key != Identifier("decodedAudio");
+}
+
 static var describeNode(Tree node, StateBlocks* states) {
     var result = object({ { "kind", node.getType().toString() } });
     auto* out = result.getDynamicObject();
     for (int i = 0; i < node.getNumProperties(); ++i) {
         const auto key = node.getPropertyName(i);
-        if (key != Identifier("state") && key != Identifier("decodedAudio")) {
+        if (isScoreProperty(key)) {
             out->setProperty(key, node[key]);
         }
     }

@@ -1,9 +1,18 @@
 #include "Commands/Session.h"
 #include "Hosting/Automation.h"
+#include "Project/NoteComparison.h"
 
 namespace Daw {
 
 using namespace juce;
+
+static var editScore(const EditJournal& journal, const String& id) {
+    auto score = journal.score(id);
+    if (score.isVoid()) {
+        throw String("Unknown or expired edit");
+    }
+    return score;
+}
 
 var Session::inspect(const var& command) {
     const auto op = action(command);
@@ -11,12 +20,29 @@ var Session::inspect(const var& command) {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
                 "listHistories openVersion inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
+                "inspectEditHistory inspectEditScore inspectEditNotes "
                 "listPlugins loadInstrument routeInstrument relinkPlugin addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
                 "setNotes editNotes setCCLane editCCPoints inspectCCLane setPitchOffset setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
+    }
+    if (op == "inspectEditHistory") {
+        return journal.inspect();
+    }
+    if (op == "inspectEditScore") {
+        return editScore(journal, command["editId"]);
+    }
+    if (op == "inspectEditNotes") {
+        const auto from = editScore(journal, command["fromId"]);
+        const auto to = editScore(journal, command["toId"]);
+        Array<var> patterns;
+        for (const auto& item : NoteComparison::compare(from, to)) {
+            patterns.add(object({ { "track", item.track }, { "pattern", item.pattern }, { "placements", item.placements },
+                    { "added", item.added }, { "removed", item.removed }, { "modified", item.modified } }));
+        }
+        return patterns;
     }
     if (op == "listPlugins") {
         Array<var> list;

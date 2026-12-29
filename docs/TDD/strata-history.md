@@ -1,8 +1,8 @@
 # Strata project history
 
 In Progress. Project identity, local snapshot storage, named versions,
-variations, automatic and manual recovery and read-only MIDI note review
-are implemented. Edit-by-edit review, plug-in semantic comparisons,
+variations, automatic and manual recovery, read-only MIDI note review and
+the in-memory score edit journal are implemented. The edit timeline UI, plug-in semantic comparisons,
 audition and selective transfer remain open.
 
 ## Capture and recall
@@ -189,15 +189,43 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
 
 1. Implemented automatic recovery for desktop projects, including unsaved work.
    Keep explicit versions, saved files, variation heads and undo independent.
-2. Queue the play-by-play editor for the current project's edit history.
-   Capture completed transactions, including undo and redo, with stable IDs
-   and a bounded journal. Reuse the comparison widgets to inspect one edit,
+2. Connect the play-by-play editor to the current project's edit journal.
+   Reuse the comparison widgets to inspect one edit,
    compare arbitrary endpoints and scrub without changing the live project.
    Group a drag or batch as one edit. Keep navigation independent of the
    undo cursor and test a new edit after undo. Selective retrieval belongs
    with the same dependency and conflict checks as variation transfers.
 3. Add isolated audition, selective transfer and conflict handling. Then
    support richer provider-owned plug-in comparisons, starting with Cycle v2.
+
+### Current-project edit journal
+
+Record the accepted score mutations in Session::apply, after validation
+and audio preparation, before publication. Use the same boundary for undo
+and redo. The roll and mixer already commit on release. A batch has one
+outer transaction. Drop rejected edits and transactions with no score
+mutations. Leave previews, transport, selection, raw processor changes,
+automatic recovery and file saves out of the journal.
+
+Start with one detached score from describe, excluding decoded audio and
+plug-in bytes. Capture only changed properties and inserted subtrees,
+with ordered child insertions, removals and moves. Tree positions refer
+only to the immediately preceding state. Keep event IDs authoritative
+when comparing scores. Do no full-score copy per edit, disk I/O, plug-in
+capture or work on the audio thread. Bound the chronological log to 256
+transactions and an estimated 32 MiB of changes plus the base score.
+Fold evicted edits into that base, preserving its endpoint ID. Always
+keep the newest transaction. Reset on project or variation replacement,
+never on a failed load. A new edit after undo keeps the abandoned edits.
+
+Expose metadata, detached endpoint scores and MIDI comparisons by stable
+ID. A read copies the base node structure, replays retained changes with
+frozen event arrays and detaches the final score. Linked lane changes
+share one frozen copy of the event array per publication.
+Never replay commands or touch live undo, selection, playback or dirty
+state. Compare using NoteComparison. Reject expired IDs. Verify structural
+and linked edits, nested arrays, failed batches, no-ops, branching,
+retention and project boundaries before wiring the timeline UI.
 
 ### Automatic recovery
 

@@ -218,6 +218,7 @@ void Session::publish() {
 
 var Session::apply(const var& command) {
     Prepared buffers;
+    EditJournal::Transaction transaction(root);
     ProjectChanges scope(root);
     var response;
     const auto op = action(command);
@@ -282,6 +283,7 @@ var Session::apply(const var& command) {
     if (!scope.removedTracks.empty() && selected.isNotEmpty() && !locate(root, selected).hasType("clip")) {
         selected.clear();
     }
+    transaction.commit(journal, op);
     publish();
     return response;
 }
@@ -339,6 +341,7 @@ void Session::installProject(Tree next, Prepared buffers, const File* opened) {
     recovery.protectedThrough(version + 1);
     mayHavePluginEdits = false;
     history.clearUndoHistory();
+    journal.reset(root);
     reload(std::move(buffers));
     publish();
 }

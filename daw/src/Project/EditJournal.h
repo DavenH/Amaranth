@@ -1,0 +1,67 @@
+#pragma once
+
+#include <deque>
+
+#include "Project/Project.h"
+
+namespace Daw {
+
+class EditJournal {
+    struct Change {
+        enum class Kind { Set, Erase, Insert, Remove, Move };
+
+        Kind kind;
+        std::vector<int> path;
+        juce::Identifier key;
+        juce::var value;
+        int index = 0;
+        int destination = 0;
+
+        void apply(juce::var& score) const;
+    };
+
+    struct Entry {
+        juce::String id, operation, created;
+        std::vector<Change> changes;
+        size_t bytes = 0;
+    };
+
+public:
+    static constexpr size_t limit = 256;
+    static constexpr size_t budget = 32 * 1024 * 1024;
+
+    class Transaction final : private Tree::Listener {
+    public:
+        explicit Transaction(Tree root);
+        ~Transaction() override;
+        void commit(EditJournal&, const juce::String& operation);
+
+    private:
+        void valueTreePropertyChanged(Tree&, const juce::Identifier&) override;
+        void valueTreeChildAdded(Tree&, Tree&) override;
+        void valueTreeChildRemoved(Tree&, Tree&, int) override;
+        void valueTreeChildOrderChanged(Tree&, int, int) override;
+        std::vector<int> path(Tree node) const;
+
+        Tree project;
+        std::vector<Change> changes;
+        juce::var lastArray, frozenArray;
+
+        JUCE_DECLARE_NON_COPYABLE(Transaction)
+    };
+
+    explicit EditJournal(Tree project, size_t byteBudget = budget);
+    void reset(Tree project);
+    juce::var inspect() const;
+    juce::var score(const juce::String& id) const;
+
+private:
+    void append(Entry entry);
+    juce::var base;
+    juce::String baseId;
+    std::deque<Entry> entries;
+    const size_t byteLimit;
+    size_t bytes = 0;
+};
+
+}

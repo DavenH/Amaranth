@@ -119,6 +119,7 @@ var Session::versionCommand(const var& command) {
     } else if (op == "createVariation") {
         root.setProperty("variation", name, nullptr);
         history.clearUndoHistory();
+        journal.reset(root);
         publish();
     }
     recovery.protectedThrough(version);

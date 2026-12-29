@@ -649,6 +649,29 @@ Click the overview or press `[` and `]` to move between passages. Each
 passage shows at most 64 marks across both sides. Hover for note details.
 Escape closes the review. Playback continues to use the current score.
 
+### Current-project edits
+
+`inspectEditHistory` returns `baseId` and chronological `entries` for the
+open project and variation. Each entry includes an `id`, its `beforeId`,
+the command `operation` and a `created` timestamp. A completed drag or
+batch contributes one transaction. Undo and redo append entries. Editing
+after undo leaves the earlier path available for inspection.
+
+Pass an endpoint as `editId` to `inspectEditScore` for a detached score.
+Use `inspectEditNotes` with `fromId` and `toId` to count added, removed
+and modified notes by pattern, including linked placements. Use an entry's
+`beforeId` and `id` for one edit, or any two retained endpoints in either
+order. Reading history leaves playback and the undo cursor alone.
+
+This journal lives in memory. It keeps up to 256 transactions within an
+estimated 32 MiB of changes, plus the base score. The newest edit survives
+even when oversized. Refresh the list if an endpoint expires. Loading,
+restoring or changing variations starts a new journal. Saving and automatic
+checkpoints leave it in place. It excludes decoded audio, plug-in state
+and changes made inside a processor.
+
+### Recovery and saved versions
+
 The desktop app automatically checkpoints unsaved edits after 15 quiet
 seconds, at most once a minute between edits. Playback, plug-in loading and
 mouse gestures delay capture. A crash before the next successful checkpoint

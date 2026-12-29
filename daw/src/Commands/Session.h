@@ -7,6 +7,7 @@
 #include "Hosting/EditorWindow.h"
 #include "Playback/Render.h"
 #include "Playback/SampleAudition.h"
+#include "Project/EditJournal.h"
 
 namespace Daw {
 
@@ -68,6 +69,7 @@ private:
     void getNextAudioBlock(const juce::AudioSourceChannelInfo&) override;
 
     Tree root = newProject();
+    EditJournal journal { root };
     juce::UndoManager history;
     juce::File historyLibrary;
     AutomaticRecovery recovery;

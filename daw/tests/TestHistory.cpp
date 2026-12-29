@@ -35,6 +35,14 @@ struct HistoryFixture {
         return run(object({ { "type", "inspectHistory" } }));
     }
 
+    var edits() {
+        return run(object({ { "type", "inspectEditHistory" } }));
+    }
+
+    var score(const var& id) {
+        return run(object({ { "type", "inspectEditScore" }, { "editId", id } }));
+    }
+
     bool writing() {
         return (bool) session.dispatch(object({ { "type", "inspectSession" } }))["data"]["automaticRecovery"]["writing"];
     }
@@ -53,6 +61,162 @@ struct HistoryFixture {
         run(object({ { "type", "setTempo" }, { "tempo", value } }));
     }
 };
+
+TEST_CASE_METHOD(HistoryFixture, "The edit journal preserves both paths through undo without moving the cursor",
+        "[daw][history][journal]") {
+    const auto initial = edits();
+    REQUIRE(initial["entries"].size() == 0);
+    REQUIRE(JSON::toString(score(initial["baseId"])) == JSON::toString(describe(session.project())));
+    run(object({ { "type", "batch" }, { "commands", Array<var> {
+        object({ { "type", "addTrack" }, { "trackId", "keys" } }),
+        object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "a" },
+                { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> {
+                    object({ { "beat", 1 }, { "duration", .5 }, { "pitch", 62 } }) } } }),
+        object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" } })
+    } } }));
+    const auto afterBatch = edits()["entries"];
+    REQUIRE(afterBatch.size() == 1);
+    REQUIRE(afterBatch[0]["operation"].toString() == "batch");
+    REQUIRE(afterBatch[0]["beforeId"] == initial["baseId"]);
+    const auto original = afterBatch[0]["id"];
+    const auto before = JSON::toString(describe(session.project()));
+    REQUIRE(JSON::toString(score(original)) == before);
+
+    const auto change = [&](int pitch) {
+        run(object({ { "type", "editNotes" }, { "clipId", "b" }, { "edits", Array<var> {
+            object({ { "index", 0 }, { "pitch", pitch } }) } } }));
+    };
+    change(67);
+    const auto first = JSON::toString(describe(session.project()));
+    run(object({ { "type", "undo" } }));
+    const auto undone = edits()["entries"];
+    REQUIRE(undone.size() == 3);
+    REQUIRE(undone[2]["operation"].toString() == "undo");
+    REQUIRE(JSON::toString(score(undone[2]["id"])) == before);
+    run(object({ { "type", "redo" } }));
+    run(object({ { "type", "undo" } }));
+    change(71);
+    const auto log = edits()["entries"];
+    REQUIRE(log.size() == 6);
+    REQUIRE(log[3]["operation"].toString() == "redo");
+    REQUIRE(JSON::toString(score(log[3]["id"])) == first);
+    REQUIRE(log[5]["beforeId"] == log[4]["id"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "redo" } }))["ok"]);
+    const auto revision = session.revision();
+    const auto selected = session.selection();
+    const auto current = JSON::toString(describe(session.project()));
+    auto previous = score(log[1]["id"]);
+    REQUIRE(JSON::toString(previous) == first);
+    previous["children"][1]["children"][0]["notes"][0].getDynamicObject()->setProperty("pitch", 12);
+    REQUIRE(JSON::toString(score(log[1]["id"])) == first);
+    REQUIRE(JSON::toString(score(original)) == before);
+    REQUIRE(JSON::toString(score(log[5]["id"])) == current);
+    const auto diff = run(object({ { "type", "inspectEditNotes" },
+            { "fromId", log[1]["id"] }, { "toId", log[5]["id"] } }));
+    REQUIRE(diff.size() == 1);
+    REQUIRE((int) diff[0]["modified"] == 1);
+    REQUIRE(diff[0]["placements"].size() == 2);
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.selection() == selected);
+    REQUIRE(JSON::toString(describe(session.project())) == current);
+    REQUIRE_FALSE(library.getFile().exists());
+    run(object({ { "type", "undo" } }));
+    REQUIRE(JSON::toString(describe(session.project())) == before);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Rejected transactions and non-edits leave the journal intact", "[daw][history][journal]") {
+    tempo(90);
+    const auto first = edits();
+    tempo(90);
+    run(object({ { "type", "seek" }, { "beat", 4. } }));
+    run(object({ { "type", "selectClip" }, { "clipId", "" } }));
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "batch" }, { "commands", Array<var> {
+        object({ { "type", "addTrack" }, { "trackId", "rejected" } }),
+        object({ { "type", "setTempo" }, { "tempo", -1. } })
+    } } }))["ok"]);
+    REQUIRE_FALSE(find(session.project(), "rejected").isValid());
+    run(object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    run(object({ { "type", "createVersion" }, { "name", "Pinned" } }));
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "switchVariation" }, { "name", "Unknown" } }))["ok"]);
+    REQUIRE(JSON::toString(edits()) == JSON::toString(first));
+    const auto old = first["entries"][0]["id"];
+    REQUIRE((double) score(old)["tempo"] == 90.);
+    REQUIRE(session.audio().position.load() == 4.);
+    REQUIRE_FALSE(session.dirty());
+
+    run(object({ { "type", "createVariation" }, { "name", "Second" } }));
+    REQUIRE(edits()["entries"].size() == 0);
+    REQUIRE(edits()["variation"].toString() == "Second");
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "inspectEditScore" }, { "editId", old } }))["ok"]);
+    tempo(117);
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    REQUIRE(edits()["entries"].size() == 0);
+    REQUIRE((double) score(edits()["baseId"])["tempo"] == 90.);
+    tempo(100);
+    run(object({ { "type", "openProject" }, { "path", file.getFile().getFullPathName() } }));
+    REQUIRE(edits()["entries"].size() == 0);
+    REQUIRE(JSON::toString(score(edits()["baseId"])) == JSON::toString(describe(session.project())));
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Rolling the journal base preserves the oldest retained before state",
+        "[daw][history][journal]") {
+    const auto expired = edits()["baseId"];
+    run(object({ { "type", "addTrack" }, { "trackId", "first" } }));
+    const auto oldest = edits()["entries"][0]["id"];
+    const auto saved = JSON::toString(describe(session.project()));
+    run(object({ { "type", "deleteTrack" }, { "trackId", "first" } }));
+    for (size_t i = 1; i < EditJournal::limit; ++i) {
+        tempo(90 + i % 2);
+    }
+    const auto log = edits();
+    REQUIRE(log["entries"].size() == (int) EditJournal::limit);
+    REQUIRE(log["baseId"] == oldest);
+    REQUIRE(log["entries"][0]["beforeId"] == oldest);
+    REQUIRE(JSON::toString(score(oldest)) == saved);
+    REQUIRE(score(log["entries"][0]["id"])["children"].size() == 1);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "inspectEditNotes" },
+            { "fromId", expired }, { "toId", oldest } }))["ok"]);
+    REQUIRE(JSON::toString(score(log["entries"][(int) EditJournal::limit - 1]["id"]))
+            == JSON::toString(describe(session.project())));
+}
+
+TEST_CASE("Journal rollover replays ordering and excludes live media and processor state", "[daw][history][journal]") {
+    auto root = newProject();
+    Tree track("track", { { "id", "keys" }, { "name", "Piano" } });
+    root.appendChild(track, nullptr);
+    EditJournal journal(root, 1024);
+    {
+        EditJournal::Transaction transaction(root);
+        track.setProperty("state", MemoryBlock(32, true), nullptr);
+        track.setProperty("decodedAudio", "internal", nullptr);
+        transaction.commit(journal, "capture");
+    }
+    REQUIRE(journal.inspect()["entries"].size() == 0);
+    {
+        EditJournal::Transaction transaction(root);
+        track.appendChild(Tree("effect", { { "id", "a" }, { "state", MemoryBlock(8, true) } }), nullptr);
+        track.appendChild(Tree("effect", { { "id", "b" } }), nullptr);
+        track.moveChild(0, 1, nullptr);
+        track.getChild(1).setProperty("name", "Delay", nullptr);
+        track.removeProperty("name", nullptr);
+        transaction.commit(journal, "routing");
+    }
+    const auto first = journal.inspect()["entries"][0]["id"];
+    const auto arranged = JSON::toString(describe(root));
+    REQUIRE(JSON::toString(journal.score(first)) == arranged);
+    {
+        EditJournal::Transaction transaction(root);
+        track.setProperty("name", String::repeatedString("a", 2048), nullptr);
+        transaction.commit(journal, "renameTrack");
+    }
+    const auto log = journal.inspect();
+    REQUIRE(log["entries"].size() == 1);
+    REQUIRE(log["baseId"] == first);
+    REQUIRE(JSON::toString(journal.score(first)) == arranged);
+    const auto latest = journal.score(log["entries"][0]["id"])["children"][1];
+    REQUIRE(latest["name"] == track["name"]);
+    REQUIRE(JSON::toString(latest["children"]) == JSON::toString(describe(track)["children"]));
+}
 
 TEST_CASE_METHOD(HistoryFixture, "Versions survive reopening and a restore protects the edits it displaces", "[daw][history]") {
     const auto path = file.getFile().getFullPathName();

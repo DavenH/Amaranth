@@ -1820,6 +1820,10 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
     }
     SECTION("A provisional point can cross linked clips and be removed by Backspace") {
         auto& roll = editor();
+        const auto editCount = [&] {
+            return session.dispatch(object({ { "type", "inspectEditHistory" } }))["data"]["entries"].size();
+        };
+        const int before = editCount();
         auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
         const auto check = [&] {
             const auto partial = snapshot();
@@ -1833,10 +1837,13 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
         roll.mouseDown(down);
         REQUIRE_FALSE(samePixels(original, snapshot()));
         check();
+        roll.mouseDrag(down.withNewPosition(grid.getRelativePoint(0.45f, 0.5f)));
         roll.mouseDrag(move);
         check();
         REQUIRE(a["cc"].size() == 2);
+        REQUIRE(editCount() == before);
         roll.mouseUp(move);
+        REQUIRE(editCount() == before + 1);
         REQUIRE(a["cc"].size() == 3);
         REQUIRE(b["cc"].size() == 3);
         check();

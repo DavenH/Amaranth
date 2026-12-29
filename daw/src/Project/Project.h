@@ -20,6 +20,7 @@ inline bool isProjectFile(const juce::File& file) {
 }
 
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> fields);
+bool isScoreProperty(const juce::Identifier& key);
 juce::var describe(Tree node);
 Tree newProject();
 Tree instrumentSlot(Tree track);

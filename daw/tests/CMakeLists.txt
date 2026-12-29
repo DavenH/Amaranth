@@ -32,6 +32,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/Archive.cpp
     ../src/Project/RevisionStore.cpp
     ../src/Project/History.cpp
+    ../src/Project/EditJournal.cpp
     ../src/Project/NoteComparison.cpp
     ../src/Commands/Versions.cpp
     ../src/Commands/Recovery.cpp
