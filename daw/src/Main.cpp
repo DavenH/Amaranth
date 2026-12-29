@@ -2,6 +2,11 @@
 #include "Automation/SessionTransport.h"
 #include "UI/Workspace.h"
 
+#if JUCE_MAC || JUCE_LINUX
+#include <cstdlib>
+#include <unistd.h>
+#endif
+
 namespace Daw {
 
 using namespace juce;
@@ -76,27 +81,7 @@ public:
             // Play retries and reports the error if no device was available at launch.
             session->startDevice();
         }
-        if (args.contains("--agent-session")) {
-            const auto path = args[args.indexOf("--agent-session") + 1];
-            transport = std::make_unique<Amaranth::SessionTransport>(
-                    [this](const var& command) {
-                        const int previous = session->revision();
-                        auto result = session->dispatch(command);
-                        if (window && previous != session->revision()) {
-                            static_cast<Workspace*>(window->getContentComponent())->logEdit(
-                                    "r" + String(session->revision()) + "   " + action(command));
-                        }
-                        return result;
-                    });
-            String message;
-            if (!File::isAbsolutePath(path) || File(path).exists() || !transport->start(path, message)) {
-                finish("Cannot open session socket: " + message);
-            }
-            return;
-        }
-        if (!window) {
-            finish("Usage: --agent-session /path/to/socket");
-        }
+        startAgentSession(args);
     }
 
     void systemRequestedQuit() override {
@@ -109,6 +94,9 @@ public:
 
     void shutdown() override {
         transport.reset();
+        if (sessionDirectory != File()) {
+            sessionDirectory.deleteFile();
+        }
         window.reset();
         session.reset();
         editor.reset();
@@ -120,6 +108,45 @@ public:
     }
 
 private:
+    String createSessionPath() {
+      #if JUCE_MAC || JUCE_LINUX
+        auto pattern = ("/tmp/strata-" + String(::getuid()) + "-" + String(::getpid()) + "-XXXXXX").toStdString();
+        if (auto* directory = ::mkdtemp(pattern.data())) {
+            sessionDirectory = File(String::fromUTF8(directory));
+            return sessionDirectory.getChildFile("agent.sock").getFullPathName();
+        }
+      #endif
+        return {};
+    }
+
+    void startAgentSession(const StringArray& args) {
+        const int index = args.indexOf("--agent-session");
+        const auto path = index >= 0 ? args[index + 1] : createSessionPath();
+        String message = "Expected a fresh absolute socket path";
+        if (File::isAbsolutePath(path) && !File(path).exists()) {
+            transport = std::make_unique<Amaranth::SessionTransport>(
+                    [this](const var& command) { return dispatch(command); });
+            if (transport->start(path, message)) {
+                return;
+            }
+        }
+        if (index >= 0 || !window) {
+            finish("Cannot open session socket: " + message);
+        } else {
+            Logger::writeToLog("Strata agent session unavailable: " + message);
+        }
+    }
+
+    var dispatch(const var& command) {
+        const int previous = session->revision();
+        auto result = session->dispatch(command);
+        if (window && previous != session->revision()) {
+            static_cast<Workspace*>(window->getContentComponent())->logEdit(
+                    "r" + String(session->revision()) + "   " + action(command));
+        }
+        return result;
+    }
+
     void finish(const String& error) {
         if (error.isNotEmpty()) {
             std::cerr << error << std::endl;
@@ -191,6 +218,7 @@ private:
     std::unique_ptr<Catalog> catalog;
     std::unique_ptr<Session> session;
     std::unique_ptr<MainWindow> window;
+    File sessionDirectory;
     std::unique_ptr<Amaranth::SessionTransport> transport;
     std::unique_ptr<AudioPluginInstance> instance;
     std::unique_ptr<EditorWindow> editor;

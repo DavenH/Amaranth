@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from cycle_automation_support.identity import valid_instance, workspace
-from cycle_automation_support.lifecycle import ensure, stop
+from cycle_automation_support.lifecycle import ensure, stop, strata_sessions
 from cycle_automation_support.profiles import PRODUCTS, ROOT
 from cycle_automation_support.registry import lease, recover, registry
 from cycle_automation_support.smokes import run_fresh_manifest, run_manifest
@@ -82,14 +82,27 @@ def main():
             sub.add_argument("command", nargs=argparse.REMAINDER)
         if name == "repl":
             sub.add_argument("--timeout", type=float, default=30)
+            sub.add_argument("--attach", type=int, metavar="PID", help="Connect to an open Strata session")
         if name == "stop":
             sub.add_argument("--owned", action="store_true", required=True)
     args = parser.parse_args()
     identity, path, short_id = workspace()
     if args.operation == "status":
-        with registry() as data:
-            recover(data)
-            print(json.dumps(data, indent=2))
+        status = {}
+        if sys.platform == "darwin":
+            with registry() as data:
+                recover(data)
+                status = dict(data)
+        status["strata_sessions"] = strata_sessions()
+        print(json.dumps(status, indent=2))
+        return 0
+    if args.operation == "repl" and args.attach is not None:
+        if args.product != "daw" or args.clean:
+            parser.error("--attach requires --product daw and cannot be combined with --clean")
+        matches = strata_sessions(args.attach)
+        if len(matches) != 1:
+            parser.error(f"Expected one responsive Strata session for PID {args.attach}")
+        repl(matches[0]["socket"], timeout=args.timeout)
         return 0
     if sys.platform != "darwin" or os.environ.get("CONDUCTOR_IS_LOCAL") == "0":
         parser.error("macOS GUI automation requires a local macOS workspace")

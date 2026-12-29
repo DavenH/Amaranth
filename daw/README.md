@@ -48,11 +48,31 @@ and project settings unchanged.
 
 ## Scripted session
 
-Use `python3 scripts/cycle_automation.py repl --product daw` or start the
-binary with `--agent-session /absolute/private/session.sock --headless`.
-Use a fresh socket in a directory accessible only to your user. Commands can
-load native code and write files. Use only trusted plugins and projects.
-Send JSON lines with an id and nested command. Read result.data on success.
+Every ordinary Strata launch on macOS and Linux opens a local Unix socket
+in a private directory under `/tmp`. Processes running as your user can
+edit the open project, load native code and write files. Use only trusted
+agents, plugins and projects.
+
+To edit a running project, find its name, modified flag, PID and socket in
+`strata_sessions` and replace `PID` below with the chosen process ID.
+
+```sh
+python3 scripts/cycle_automation.py status
+python3 scripts/cycle_automation.py repl --product daw --attach PID
+```
+
+In the REPL, enter `inspectSession` for a summary or `inspectProject` for
+the live arrangement including unsaved edits. Send edits as JSON, for
+example `{"type":"setTempo","tempo":120}`. Use `:exit` to disconnect and
+leave Strata running. Attaching never launches or restarts the app.
+
+For a separate managed instance on macOS, omit `--attach PID`. An explicit
+`--agent-session /absolute/private/session.sock` replaces the automatic
+socket and stays out of discovery. Choose a fresh path in a directory
+accessible only to your user. Add `--headless` to run without a window.
+
+Direct socket clients send JSON lines with an id and nested command.
+Read `result.data` on success.
 
 ```json
 {"id":1,"command":{"type":"capabilities"}}
@@ -476,6 +496,12 @@ Run the graph, editing and project recovery tests without third-party plugins.
 cmake --preset tests
 cmake --build --preset tests --parallel 10 --target AmaranthDaw_tests
 ctest --preset tests -R '^AmaranthDaw_playback$' --output-on-failure
+```
+
+To test discovery and live edits with two temporary Strata windows, run
+
+```sh
+DAW_HOST="$daw" python3 -m unittest discover -s scripts/tests -p test_strata_sessions.py
 ```
 
 To exercise the standalone host, build the app and Cycle as above and run
