@@ -572,3 +572,17 @@ ordinary registry and policy coverage.
   socket; a replaced or unknown socket remains a collision.
 - Seventeen focused Python tests pass, including build-lease, socket-replacement,
   and PID-region-capture checks.
+
+## Strata sessions opened by the user
+
+Strata owns a private directory and Unix socket per ordinary launch on
+macOS and Linux. Use the existing SessionTransport and dispatch path, including
+the activity log. Explicit paths still belong to their callers. Scanners and
+probes do not publish sessions. Shut down the transport before the workspace
+and remove only the directory created by this process.
+
+Report responsive automatic sessions separately from managed instances.
+Attach by PID without launching, building, registering, stopping or otherwise
+taking ownership of the user's app. Never fall back to another project.
+Verify concurrent instances, unsaved edits, reconnection, stale entries,
+normal cleanup and explicit socket compatibility.
