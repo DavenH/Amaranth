@@ -98,6 +98,16 @@ class StrataSessions(unittest.TestCase):
             self.assertTrue(path.parent.exists())
             self.assertFalse(path.exists())
 
+    def wait_for_project(self, call, allow_errors=False):
+        for _ in range(200):
+            result = call("inspectProject")
+            if not result["loading"]:
+                if not allow_errors:
+                    self.assertFalse(result["errors"])
+                return result
+            time.sleep(.05)
+        self.fail("Plugin load timed out")
+
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("DAW_PLUGIN") and os.environ.get("DAW_EFFECT"),
                          "Set DAW_PLUGIN and DAW_EFFECT to an instrument and effect VST3 on macOS")
     def test_recursive_vst3_catalog_refresh(self):
@@ -138,6 +148,17 @@ class StrataSessions(unittest.TestCase):
             self.assertIn((custom, True), entries)
             self.assertIn(str(broken), catalog["failed"])
 
+            self.assertFalse(call("inspectSession")["modified"])
+            call("addTrack", trackId="lead")
+            call("loadInstrument", trackId="lead", slotId="synth", plugin=str(synth))
+            self.wait_for_project(call)
+            parameter = next(p for p in call("listParameters", slotId="synth") if p["parameterId"])
+            call("createAutomationClip", trackId="lead", clipId="curve", startBeat=0, lengthBeats=4,
+                 slotId="synth", parameterId=parameter["parameterId"])
+            archive = str(Path(home) / "song.amr")
+            call("saveProject", path=archive)
+            call("newProject")
+            self.wait_for_project(call)
             synth.unlink()
             broken.rmdir()
             refreshed = scan()
@@ -146,6 +167,44 @@ class StrataSessions(unittest.TestCase):
             self.assertNotIn(str(broken), refreshed["failed"])
             self.assertEqual(paths.count(str(effect)), 1)
             self.assertIn(custom, paths)
+            call("openProject", path=archive)
+            missing = self.wait_for_project(call, allow_errors=True)
+            self.assertTrue(missing["errors"])
+            target = dict(trackId="lead", slotId="synth")
+            with self.assertRaises(RuntimeError):
+                call("relinkPlugin", **target, plugin=str(effect))
             self.assertFalse(call("inspectSession")["modified"])
+            call("relinkPlugin", **target, plugin=custom)
+            self.wait_for_project(call)
+            self.assertTrue(call("inspectSession")["modified"])
+            call("undo")
+            self.assertTrue(self.wait_for_project(call, allow_errors=True)["errors"])
+            call("redo")
+            self.wait_for_project(call)
+            call("saveProject", path=archive)
+            call("openProject", path=archive)
+            self.wait_for_project(call)
+            children = call("inspectTrack", trackId="lead")["children"]
+            slot = next(c for c in children if c["kind"] == "instrument")
+            self.assertEqual(slot["id"], "synth")
+            self.assertIn(custom, slot["description"])
+            curve = call("inspectClip", clipId="curve")
+            self.assertEqual(curve["slotId"], "synth")
+            self.assertEqual(curve["parameterId"], parameter["parameterId"])
+            self.check_effect_relink(call, scan, str(effect))
             call("quit")
             self.assertEqual(child.wait(timeout=10), 0)
+
+    def check_effect_relink(self, call, scan, original):
+        other = str(Path(os.environ["DAW_EFFECT"]).resolve())
+        scan(path=other)
+        target = dict(trackId="lead", slotId="fx")
+        call("addEffect", **target, plugin=original, insertIndex=2)
+        self.wait_for_project(call)
+        call("bypassEffect", **target, bypass=True)
+        call("relinkPlugin", **target, plugin=other)
+        self.wait_for_project(call)
+        slot = next(c for c in call("inspectTrack", trackId="lead")["children"] if c["id"] == "fx")
+        self.assertIn(other, slot["description"])
+        self.assertTrue(slot["bypass"])
+        self.assertEqual(slot["insertIndex"], 2)

@@ -10,7 +10,7 @@ var Session::inspect(const var& command) {
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
-                "listPlugins loadInstrument addEffect removeEffect moveEffect bypassEffect inspectPlugin "
+                "listPlugins loadInstrument relinkPlugin addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "

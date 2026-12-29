@@ -43,18 +43,9 @@ void Engine::loadNext() {
     while (!pending.empty()) {
         auto slot = pending.back();
         pending.pop_back();
-        const String id = slot["plugin"];
-        auto type = catalog->plugins.getTypeForIdentifierString(id);
+        auto type = catalog->resolve(slot);
         if (!type) {
-            if (auto xml = parseXML(slot["description"].toString())) {
-                PluginDescription saved;
-                if (saved.loadFromXml(*xml) && saved.createIdentifierString() == id) {
-                    type = std::make_unique<PluginDescription>(saved);
-                }
-            }
-        }
-        if (!type) {
-            errors.add("Missing plugin " + id);
+            errors.add("Missing plugin " + slot["plugin"].toString());
             continue;
         }
         catalog->formats.createPluginInstanceAsync(*type, rate, block,

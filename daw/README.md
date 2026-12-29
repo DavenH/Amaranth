@@ -41,6 +41,16 @@ updated catalog. Rescan after installing or removing plugins.
 Drag a single VST3 bundle onto Strata to add it from a custom folder.
 Rescanning the standard folders keeps these entries and Audio Units.
 
+To switch builds of the same VST3, right-click the track name and choose
+**Relink instrument**. For an insert, right-click its mixer slot and choose
+**Relink effect**. The check mark shows the current path. Pick another
+scanned copy to keep the slot, plugin state and automation bindings. This
+also works when the original bundle is missing. Undo restores the previous
+reference. Save the project to remember the new path.
+
+**Replace instrument...** loads a fresh instrument. When several entries
+share a name and format, the picker also shows their paths.
+
 ## Audio settings
 
 Open File → Audio settings or press Cmd+, to select the output, rate and
@@ -97,6 +107,9 @@ with an absolute VST3 path or AU identifier for one plugin. Poll getScanStatus
 with the returned jobId. Check found (plugin types) and failed (candidates),
 then use listPlugins for IDs and failed paths. Use loadInstrument with trackId and plugin (path or
 listPlugins ID). Poll inspectProject until loading is false and check errors.
+Use `relinkPlugin` with `trackId`, `slotId` and `plugin` (scanned path or ID)
+to switch copies in place. The VST3 ID, manufacturer and role must match.
+Poll `inspectProject` for load completion and errors before saving.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
 normalized. For multiple edits send batch with a commands array.

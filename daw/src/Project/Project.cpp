@@ -439,7 +439,7 @@ void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key)
             structural = true;
         }
     } else {
-        auto track = node.hasType("effect") ? node.getParent() : node;
+        auto track = node.hasType("effect") || node.hasType("instrument") ? node.getParent() : node;
         auto& update = tracks[track["id"]];
         update.node = track;
         if (key == Identifier("kitMute") || key == Identifier("kitSolo")) {

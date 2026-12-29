@@ -128,6 +128,7 @@ private:
     Area mixerControlAt(juce::Point<int> point, bool reverse, juce::String& hint, juce::MouseCursor& cursor) const;
     void insertClip(Tree track, int controller, double start, double length, juce::var command = object({}));
     void trackMenu(Tree track, juce::Point<int> at);
+    void addRelinkMenu(juce::PopupMenu& items, Tree slot);
     void pluginMenu(Tree track, bool effect, juce::Point<int> at, int insert = -1);
     void duplicateClip(const juce::String& id);
     void clipMenu(Tree clip, juce::Point<int> at);

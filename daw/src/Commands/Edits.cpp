@@ -47,10 +47,7 @@ static Result placeEffect(Tree track, Tree slot, int target, UndoManager& undo) 
 
 static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
     const bool synth = action(cmd) == "loadInstrument";
-    auto type = catalog.plugins.getTypeForIdentifierString(cmd["plugin"].toString());
-    if (!type) {
-        type = catalog.plugins.getTypeForFile(cmd["plugin"].toString());
-    }
+    auto type = catalog.lookup(cmd["plugin"]);
     if (!type || synth != type->isInstrument || (synth && track.hasType("master"))) {
         return Result::fail("Scan a compatible plugin before loading");
     }
@@ -68,6 +65,25 @@ static Result insertPlugin(Tree track, const var& cmd, UndoManager& undo, Catalo
     if (!synth && cmd.hasProperty("insertIndex")) {
         return placeEffect(track, slot, cmd["insertIndex"], undo);
     }
+    return Result::ok();
+}
+
+static Result relinkPlugin(Tree track, const var& cmd, UndoManager& undo, Catalog& catalog, EditResult& changes) {
+    auto slot = find(track, cmd["slotId"]);
+    if (!slot.hasType("instrument") && !slot.hasType("effect")) {
+        return Result::fail("Unknown plugin slot");
+    }
+    const auto current = catalog.resolve(slot);
+    const auto target = catalog.lookup(cmd["plugin"]);
+    if (!current || !target || target->isInstrument != slot.hasType("instrument")
+            || !Catalog::canRelink(*current, *target)) {
+        return Result::fail("Choose another scanned copy of the same VST3");
+    }
+    slot.setProperty("plugin", target->createIdentifierString(), &undo);
+    slot.setProperty("description", target->createXml()->toString(), &undo);
+    slot.setProperty("name", target->name, &undo);
+    changes.id = slot["id"].toString();
+    changes.topology = true;
     return Result::ok();
 }
 
@@ -398,6 +414,9 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
             }
         }
         return Result::ok();
+    }
+    if (op == "relinkPlugin") {
+        return relinkPlugin(track, cmd, undo, catalog, changes);
     }
     if (op == "loadInstrument" || op == "addEffect") {
         return insertPlugin(track, cmd, undo, catalog, changes);

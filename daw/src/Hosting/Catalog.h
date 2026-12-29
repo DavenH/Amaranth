@@ -19,6 +19,10 @@ public:
 
     static bool scanChild(const juce::String& identifier, const juce::File& output);
     void scan(juce::String identifier, Completion done);
+    std::unique_ptr<juce::PluginDescription> lookup(const juce::String& idOrPath) const;
+    std::unique_ptr<juce::PluginDescription> resolve(const juce::ValueTree& slot) const;
+    static bool canRelink(const juce::PluginDescription& current, const juce::PluginDescription& candidate);
+
     juce::AudioPluginFormatManager formats;
     juce::KnownPluginList plugins;
 
