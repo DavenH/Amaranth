@@ -905,7 +905,7 @@ TEST_CASE_METHOD(AudioFixture, "Dropped audio shares one track and overlapping r
     const StringArray paths { source.getFile().getFullPathName() };
     REQUIRE(view.isInterestedInFileDrag(paths));
     view.filesDropped(paths, 336, 150);
-    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    // A second drop can arrive before the pending layout update runs.
     const auto first = session.selection();
     REQUIRE(first.isNotEmpty());
     view.filesDropped(paths, 336, 160);

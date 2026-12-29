@@ -1,5 +1,14 @@
 # UI bug notes
 
+## Strata could route consecutive audio drops to different tracks
+
+On 2026-12-29 the playback suite with seed 1678287117 twice saw three
+project children instead of two in `Dropped audio shares one track`.
+Dropping at (336, 150) then (336, 160) without a message loop turn
+reproduced it in isolation. The second drop used stale row geometry.
+Drain the pending workspace update before hit testing. The regression
+case now delivers both drops back to back.
+
 ## Cycle 1 keyboard automation needs a foreground window
 
 On 2026-12-28 a clean background run of the live keyboard fixture returned
