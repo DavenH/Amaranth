@@ -304,7 +304,7 @@ void Workspace::paintTrack(Graphics& g, int index, Area row) {
     if (!g.clipRegionIntersects(label.withTrimmedTop(TrackHeader::meterHeight))) {
         return;
     }
-    const auto instrument = track.getChildWithName("instrument");
+    const auto instrument = instrumentSlot(track);
     const bool missing = instrument.isValid() && !session.busy() && !session.audio().plugin(instrument["id"]);
     TrackHeader(clipRow(index).withWidth(laneStart())).paint(g, track, palette, tint,
             signalMode(track["id"]), controlHover, missing);
@@ -583,7 +583,7 @@ void Workspace::trackDown(int index, Area row, const MouseEvent& e) {
                 choose("createAudioClip");
                 return;
             }
-            auto slot = track.getChildWithName("instrument");
+            auto slot = instrumentSlot(track);
             if (slot.isValid()) {
                 send(object({ { "type", "openPluginEditor" }, { "slotId", slot["id"] } }));
             } else {

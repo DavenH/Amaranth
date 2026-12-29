@@ -349,6 +349,7 @@ PopupMenu Workspace::effectMenu(Tree slot) {
     items.addItem("Open editor", [this, effect] {
         send(object({ { "type", "openPluginEditor" }, { "slotId", effect } }));
     });
+    addRelinkMenu(items, slot);
     items.addItem("Remove", [this, id, effect] {
         send(object({ { "type", "removeEffect" }, { "trackId", id }, { "slotId", effect } }));
     });

@@ -27,7 +27,42 @@ round trips its state, plays middle C into memory and opens the editor. A
 silent result or scan failure exits nonzero. Run from the repository root so
 the development build of Cycle finds its factory content. Scans update
 the per-user plugin cache. Repeating an explicit scan retries
-a failed candidate. Live plugin code runs in the host process.
+a failed candidate. The probe runs the plugin directly in its own invocation.
+
+## User settings
+
+On macOS, Strata stores preferences, recent projects and the plug-in catalog
+in `~/Library/Application Support/Strata/`.
+
+### Isolated plugins on macOS
+
+Open a project containing the FL Studio AU normally. For a new project,
+choose **File → Scan Audio Unit → FL Studio** if needed, then add FL Studio
+as the instrument. Open its editor to reach the Channel Rack. The installed
+FL Studio app and the AU are both required.
+
+Strata creates `plugin-hosting.xml` in its settings directory on first launch.
+The default rule runs FL Studio in a helper and locates it in Applications.
+To pin a version, add `application="/Applications/FL Studio 2026.app"` to
+the plugin element. Reopen the project to load a new instance.
+
+```xml
+<hosting>
+  <plugin id="AudioUnit:Synths/aumu,BNDL,FLAU" mode="isolated" profile="fl-studio-macos"/>
+</hosting>
+```
+
+Use the ID or path from `listPlugins` to opt another plugin into `isolated`
+mode, omitting the FL profile. Unlisted plugins run in-process. The bridge
+supports stereo effects and MIDI instruments with up to 16 stereo outputs,
+native editors, state recall and MIDI CCs. Host parameter automation and
+program lists are currently available only in-process.
+
+Live isolation adds two device buffers plus the plugin's own latency.
+If a helper stops, open the instrument or insert editor to restart it from
+the last captured state. Changes made since capture can be lost. Scripts
+can inspect `helperPid`, `helperFailed` and `helperUnderruns` via
+`inspectPlugin`. Use only trusted plugins. The helper runs as your user.
 
 ## Find plugins
 
@@ -40,6 +75,48 @@ updated catalog. Rescan after installing or removing plugins.
 
 Drag a single VST3 bundle onto Strata to add it from a custom folder.
 Rescanning the standard folders keeps these entries and Audio Units.
+
+To switch builds of the same VST3, right-click the track name and choose
+**Relink instrument**. For an insert, right-click its mixer slot and choose
+**Relink effect**. The check mark shows the current path. Pick another
+scanned copy to keep the slot, plugin state and automation bindings. This
+also works when the original bundle is missing. Undo restores the previous
+reference. Save the project to remember the new path.
+
+**Replace instrument...** loads a fresh instrument. When several entries
+share a name and format, the picker also shows their paths.
+
+## Share an instrument
+
+Load the instrument once and configure its parts to listen on separate MIDI
+channels. Send each part to a different stereo output inside the plugin.
+If its main output also sums the parts, leave that output unused or remove
+the internal sends to the main mix.
+
+Right-click a MIDI track name and choose **Instrument and return**. Pick the
+instance and stereo channels, then set **MIDI channel** (1–16). Repeat on
+each track. Hover over the instrument name to check both assignments.
+Each pair feeds one strip with its own inserts, volume, pan, automation,
+mute and solo. The editor and plugin parameters are shared. Replacing or
+deleting a track leaves the other routes intact. Removing the last route
+removes the instance.
+
+Scripts can pass the slot ID returned by `loadInstrument` or `inspectPlugin`
+to `routeInstrument`. The one-based `outputPair` selects channels 1/2, 3/4,
+5/6 and so on. For example, with tracks a, b and c and a slot named keys
+already loaded on a, use the following batch to leave the main output free.
+
+```json
+{"id":1,"command":{"type":"batch","commands":[
+  {"type":"routeInstrument","trackId":"a","slotId":"keys","channel":1,"outputPair":2},
+  {"type":"routeInstrument","trackId":"b","slotId":"keys","channel":2,"outputPair":3},
+  {"type":"routeInstrument","trackId":"c","slotId":"keys","channel":3,"outputPair":4}
+]}}
+```
+
+Check `inspectProject.errors` after loading. A missing pair is silent.
+Isolated plugins get a fresh helper for offline export. Shared or multi-output
+instruments running in-process still use a separate Strata render process.
 
 ## Audio settings
 
@@ -97,6 +174,9 @@ with an absolute VST3 path or AU identifier for one plugin. Poll getScanStatus
 with the returned jobId. Check found (plugin types) and failed (candidates),
 then use listPlugins for IDs and failed paths. Use loadInstrument with trackId and plugin (path or
 listPlugins ID). Poll inspectProject until loading is false and check errors.
+Use `relinkPlugin` with `trackId`, `slotId` and `plugin` (scanned path or ID)
+to switch copies in place. The VST3 ID, manufacturer and role must match.
+Poll `inspectProject` for load completion and errors before saving.
 Use renderAudio with an absolute WAV path and poll getRenderStatus with jobId.
 Times use quarter notes. Pan ranges from -1 to 1, gain is dB, parameters are
 normalized. For multiple edits send batch with a commands array.
@@ -519,6 +599,10 @@ It scans a temporary user folder and the standard system folder.
 
 ```sh
 DAW_HOST="$daw" python3 -m unittest discover -s scripts/tests -p test_strata_sessions.py
+
+# Optional on macOS with FL Studio installed. Plays audio and kills a test helper.
+STRATA_THREE_GLASS="$PWD/.context/Three Glass - Sytrus.amr" DAW_HOST="$daw" \
+    python3 -m unittest scripts.tests.test_strata_sessions.StrataSessions.test_isolated_sytrus
 ```
 
 To exercise the standalone host, build the app and Cycle as above and run

@@ -1,5 +1,28 @@
 # Audio Bug Notes
 
+## P2: Strata can export silence with the FL Studio AU
+
+Reproduced on macOS with FL Studio 2026 on 2026-12-29. Scan
+`AudioUnit:Synths/aumu,BNDL,FLAU` and load it on an instrument track.
+The AU looked up `FLEngine_x64.dylib` and `../Resources/FL` relative to
+the process working directory. A normal repository launch failed to link
+the engine. FL also changed directory when opening a generator.
+
+With those paths resolved via temporary links, a saved Sytrus Glass
+project reopened and played MIDI channel 1 through the stereo master.
+`renderAudio` created a second instance and reported success with zero
+peak and RMS. Making the engine visible in the changed directory also
+elicited FL's warning that another instance was open. A separate process
+running only Strata's Render missed the first 3.9–8.5 seconds on two runs.
+Waiting 1.6 seconds before processing yielded audio from 11 ms onward.
+On the first three-part routing trial, tearing down the AU and creating
+its replacement in the same process closed the Strata agent socket.
+Retaining the live node across edits and bouncing in a fresh process
+with a two-second startup delay yielded audio at 11 ms for both projects.
+The delay is empirical. The macOS plugin helper now owns the private
+resource layout for playback and offline export. Verified Three Glass
+from a regular Strata launch. See `strata-plugin-hosting.md` for checks.
+
 ## P2: Organ presets sound different after migration from Cycle 1 to Cycle 2
 
 Reported on 2026-12-28. The migrated organ family sounds different from

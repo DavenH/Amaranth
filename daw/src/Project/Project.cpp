@@ -27,6 +27,34 @@ Tree find(Tree parent, const String& id) {
     return id.isEmpty() ? Tree() : parent.getChildWithProperty("id", id);
 }
 
+Tree instrumentSlot(Tree track) {
+    if (!track.hasType("track")) {
+        return {};
+    }
+    if (track.hasProperty("instrumentId")) {
+        return find(track.getParent().getChildWithName("instruments"), track["instrumentId"]);
+    }
+    return track.getChildWithName("instrument");
+}
+
+Tree pluginSlot(Tree track, const String& id) {
+    if (track.hasProperty("instrumentId") && track["instrumentId"] == id) {
+        return instrumentSlot(track);
+    }
+    return find(track, id);
+}
+
+Tree pluginTrack(Tree slot, Tree preferred) {
+    auto parent = slot.getParent();
+    if (!parent.hasType("instruments")) {
+        return parent;
+    }
+    if (instrumentSlot(preferred) == slot) {
+        return preferred;
+    }
+    return parent.getParent().getChildWithProperty("instrumentId", slot["id"]);
+}
+
 double endBeat(Tree project) {
     double end = 0;
     for (auto track : project) {
@@ -307,7 +335,30 @@ Result validate(Tree project) {
         const auto id = node["id"].toString();
         return id.isNotEmpty() && ids.insert(id).second;
     };
+    const auto rack = project.getChildWithName("instruments");
+    std::set<std::pair<String, int>> returns;
     for (auto track : project) {
+        if (track.hasType("instruments")) {
+            if (track != rack || rack.getNumProperties() != 0 || !rack.getNumChildren()) {
+                return Result::fail("Invalid instrument collection");
+            }
+            for (auto slot : rack) {
+                if (!slot.hasType("instrument") || !unique(slot) || !slot["id"].isString()
+                        || slot["plugin"].toString().isEmpty() || slot.getNumChildren()
+                        || !project.getChildWithProperty("instrumentId", slot["id"]).hasType("track")) {
+                    return Result::fail("Invalid or unused shared instrument");
+                }
+            }
+            continue;
+        }
+        if (track.hasProperty("instrumentId") || track.hasProperty("outputPair")) {
+            if (!track.hasType("track") || (bool) track["audio"] || !track["instrumentId"].isString()
+                    || !instrumentSlot(track).hasType("instrument") || track.getChildWithName("instrument").isValid()
+                    || !number(track["outputPair"], 1, std::numeric_limits<int>::max() / 2, true)
+                    || !returns.emplace(track["instrumentId"].toString(), (int) track["outputPair"]).second) {
+                return Result::fail("Invalid instrument reference or duplicate stereo return");
+            }
+        }
         if (!validTrack(track) || (track.hasProperty("audio") && (!track["audio"].isBool() || !track.hasType("track")))) {
             return Result::fail("Invalid track or mixer value");
         }
@@ -419,11 +470,16 @@ void ProjectChanges::valueTreeChildAdded(Tree& parent, Tree& child) {
 void ProjectChanges::valueTreeChildRemoved(Tree& parent, Tree& child, int) {
     if (parent == project && child.hasType("track")) {
         removedTracks.push_back(child);
+    } else if (child.hasProperty("plugin")) {
+        removedSlots.push_back(child);
     }
     childChanged(parent, child);
 }
 
 void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key) {
+    if (key == Identifier("instrumentId") || key == Identifier("outputPair") || key == Identifier("channel")) {
+        structural = true;
+    }
     if (node == project) {
         tempo |= key == Identifier("tempo");
         pitch |= key == Identifier("pitchOffset");
@@ -439,7 +495,7 @@ void ProjectChanges::valueTreePropertyChanged(Tree& node, const Identifier& key)
             structural = true;
         }
     } else {
-        auto track = node.hasType("effect") ? node.getParent() : node;
+        auto track = node.hasType("effect") || node.hasType("instrument") ? node.getParent() : node;
         auto& update = tracks[track["id"]];
         update.node = track;
         if (key == Identifier("kitMute") || key == Identifier("kitSolo")) {

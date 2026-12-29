@@ -17,6 +17,36 @@ Catalog::~Catalog() {
     pool.removeAllJobs(true, -1);
 }
 
+std::unique_ptr<PluginDescription> Catalog::lookup(const String& idOrPath) const {
+    if (auto type = plugins.getTypeForIdentifierString(idOrPath)) {
+        return type;
+    }
+    return plugins.getTypeForFile(idOrPath);
+}
+
+std::unique_ptr<PluginDescription> Catalog::resolve(const ValueTree& slot) const {
+    const String id = slot["plugin"];
+    if (auto type = plugins.getTypeForIdentifierString(id)) {
+        return type;
+    }
+    if (auto xml = parseXML(slot["description"].toString())) {
+        PluginDescription saved;
+        if (saved.loadFromXml(*xml) && saved.createIdentifierString() == id) {
+            return std::make_unique<PluginDescription>(saved);
+        }
+    }
+    return {};
+}
+
+bool Catalog::canRelink(const PluginDescription& current, const PluginDescription& candidate) {
+    return current.pluginFormatName == "VST3" && candidate.pluginFormatName == "VST3"
+            && current.uniqueId != 0 && current.uniqueId == candidate.uniqueId
+            && current.manufacturerName == candidate.manufacturerName
+            && current.isInstrument == candidate.isInstrument
+            && current.fileOrIdentifier != candidate.fileOrIdentifier
+            && File::isAbsolutePath(candidate.fileOrIdentifier) && File(candidate.fileOrIdentifier).exists();
+}
+
 bool Catalog::scanChild(const String& identifier, const File& output) {
     AudioPluginFormatManager manager;
     manager.addDefaultFormats();

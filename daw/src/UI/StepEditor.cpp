@@ -14,7 +14,7 @@ StepEditor::StepEditor(const Theme& theme, const Image& grain, AudioPreview& pre
 
 void StepEditor::bind(Tree selectedClip) {
     const auto track = selectedClip.getParent();
-    const bool builtin = (bool) track["studioKit"] && !track.getChildWithName("instrument").isValid();
+    const bool builtin = (bool) track["studioKit"] && !instrumentSlot(track).isValid();
     if (studio != builtin) {
         studio = builtin;
         resized();
