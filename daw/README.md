@@ -394,6 +394,8 @@ track name onto another channel adds a Ducker using the whole source.
 Drop onto an existing Ducker or linked Gain to change its source. Hover the
 chain icon to trace the connection, or click it to choose another source.
 
+<img src="images/ducker.png" width="800" alt="Bass Ducker listening to Drums in Strata's arrangement">
+
 - **Ducker** reduces gain in response to the stereo peak envelope. Amount is
   the reduction at full scale. Advanced sets hold time and tempo sync.
 - **Link gain** can boost or cut. Drag the curve vertically to change how the
@@ -407,6 +409,10 @@ Whole-track sources are tapped after inserts. Individual Studio Kit lanes
 use the raw voice before inserts and the track fader. Muting the source
 silences the detector. Soloing a destination keeps its detector working.
 Deleting a source leaves a missing link that you can reassign or undo.
+
+Projects saved with these connections require a routing-capable Strata build.
+If an older build reports “Invalid plugin slot”, open the file with the newer
+build. The connection lives in Strata and needs no external plugin.
 
 Open **Connections** beside Samples to filter links and open their editors.
 Click a title bar and drag to move an editor. Shift-drag a dial for fine
