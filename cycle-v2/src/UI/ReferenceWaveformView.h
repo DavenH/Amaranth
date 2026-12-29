@@ -28,6 +28,7 @@ public:
     void setViewport(const ZoomRect& viewport);
     void setColourStyle(std::optional<WaveformColourStyles::Style> style);
     void setBorderVisible(bool visible);
+    void paintSignalOutline(juce::Graphics& graphics, juce::Colour colour) const;
     juce::var diagnostics() const;
     void paint(juce::Graphics& graphics) override;
     void resized() override;

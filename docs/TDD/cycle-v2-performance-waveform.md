@@ -166,3 +166,18 @@ rebuilt before the passing focused run.
 Code-map, architecture size review, production style/diff and whitespace checks
 pass. Evidence is in `.context/merge-mainline/`, including pattern-history and
 reference audits, focused/baseline logs and waveform native results.
+
+## Keyboard waveform edge contrast
+
+The toolbar uses the published trace as an alpha mask behind the Blues
+waveform. Density bins round down to whole rows. The coarser coverage mask
+can extend above the higher-resolution colour field, making the top edge
+darker. Complete the lower edge with one physical pixel of dark backing.
+Line rendering has no bin offset, so give it the backing on both sides.
+
+PerformanceWaveformPreview selects the contrast in its background callback.
+ReferenceWaveformView draws the current mask using JUCE before the usual GPU
+or software pass. This does not change the density analysis, colour field,
+cursor overlay, reference assets or Spy displays. Check a constant bipolar
+envelope against the toolbar background and compare hosted Retina captures
+of the same preset before and after the change.

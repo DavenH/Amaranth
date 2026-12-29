@@ -28,6 +28,42 @@ TEST_CASE("Performance waveform blends into toolbar without an enclosing border"
     REQUIRE(referenceImage.getPixelAt(0, 0) == CanvasChromePalette::border);
 }
 
+TEST_CASE("The keyboard waveform has a dark rim above and below dense audio",
+        "[cycle-v2][ui][performance-waveform][waveform-chrome]") {
+    ScopedJuceInitialiser_GUI gui;
+    PerformanceWaveformPreview preview;
+    preview.setSize(128, 64);
+    preview.addToDesktop(ComponentPeer::windowIsTemporary);
+    preview.setVisible(true);
+    ReferenceWaveformView* waveform = nullptr;
+    for (auto* child : preview.getChildren()) {
+        if (auto* view = dynamic_cast<ReferenceWaveformView*>(child)) {
+            waveform = view;
+        }
+    }
+    REQUIRE(waveform != nullptr);
+
+    // A constant bipolar envelope gives every column the same two edges.
+    auto audio = std::make_shared<std::vector<float>>(4096, 0.5f);
+    for (size_t i = 1; i < audio->size(); i += 2) {
+        (*audio)[i] = -0.5f;
+    }
+    waveform->setSignal(audio);
+    for (int attempt = 0; attempt < 200 && !bool(waveform->diagnostics()["ready"]); ++attempt) {
+        MessageManager::getInstance()->runDispatchLoopUntil(10);
+    }
+    REQUIRE(bool(waveform->diagnostics()["ready"]));
+    const auto image = preview.createComponentSnapshot(preview.getLocalBounds());
+    const auto background = CanvasChromePalette::dockSurface;
+    for (int x : { 16, 64, 112 }) {
+        REQUIRE(image.getPixelAt(x, 14) == background);
+        REQUIRE(image.getPixelAt(x, 15).getBrightness() < background.getBrightness());
+        REQUIRE(image.getPixelAt(x, 32).getBrightness() > background.getBrightness());
+        REQUIRE(image.getPixelAt(x, 48).getBrightness() < background.getBrightness());
+        REQUIRE(image.getPixelAt(x, 49) == background);
+    }
+}
+
 TEST_CASE("Performance waveform retains density through cursor updates and pins Blues",
         "[cycle-v2][ui][performance-waveform][waveform][cache]") {
     ScopedJuceInitialiser_GUI gui;

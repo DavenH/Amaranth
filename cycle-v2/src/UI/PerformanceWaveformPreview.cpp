@@ -53,8 +53,9 @@ PerformanceWaveformPreview::PerformanceWaveformPreview() {
     addAndMakeVisible(overlay);
     waveform.setColourStyle(WaveformColourStyles::Style::Blues);
     waveform.setBorderVisible(false);
-    waveform.onBackground = [](juce::Graphics& graphics) {
+    waveform.onBackground = [this](juce::Graphics& graphics) {
         graphics.fillAll(CanvasChromePalette::dockSurface);
+        waveform.paintSignalOutline(graphics, juce::Colours::black.withAlpha(0.72f));
     };
     waveform.setWantsKeyboardFocus(false);
     waveform.setInterceptsMouseClicks(false, false);

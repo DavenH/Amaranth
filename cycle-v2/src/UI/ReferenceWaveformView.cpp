@@ -213,6 +213,22 @@ void ReferenceWaveformView::publish(uint64_t completed, juce::Image rendered, ju
     repaint();
 }
 
+void ReferenceWaveformView::paintSignalOutline(juce::Graphics& graphics, juce::Colour colour) const {
+    if (!image.isValid() || !(imageViewport == viewport)) {
+        return;
+    }
+    // Density bins round down, leaving a dark fringe above the heat colours.
+    // Complete it below with one device pixel of the same mask. Lines need both edges.
+    juce::Graphics::ScopedSaveState saved(graphics);
+    graphics.setColour(colour);
+    const float pixel = 1.f / graphics.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto bounds = getLocalBounds().toFloat();
+    graphics.drawImage(image, bounds.translated(0.f, pixel), juce::RectanglePlacement::stretchToFit, true);
+    if (line) {
+        graphics.drawImage(image, bounds.translated(0.f, -pixel), juce::RectanglePlacement::stretchToFit, true);
+    }
+}
+
 void ReferenceWaveformView::paint(juce::Graphics& graphics) {
     const double started = juce::Time::getMillisecondCounterHiRes();
     if (source != nullptr && !image.isValid()) {
