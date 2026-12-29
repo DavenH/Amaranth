@@ -306,6 +306,9 @@ void Workspace::addRelinkMenu(PopupMenu& items, Tree slot) {
 
 void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     PopupMenu items;
+    if (effect) {
+        addConnections(items, track, insert);
+    }
     const auto plugins = session.catalog.choices();
     std::map<std::pair<String, String>, int> counts;
     for (const auto& [plugin, build] : plugins) {
@@ -491,7 +494,7 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
     if ((bool) track["audio"]) {
         items.addItem("Import audio...", [this] { choose("createAudioClip"); });
-    } else {
+    } else if (!(bool) track["room"]) {
         items.addItem("Steps", true, (bool) track["steps"], [this, track] { toggleSteps(track); });
         auto instrument = instrumentSlot(track);
         addRoutingMenu(items, track);

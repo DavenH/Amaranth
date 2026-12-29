@@ -36,12 +36,12 @@ void Engine::connectEdges() {
     for (const auto& [id, edge] : edges) {
         const auto slot = edge.slot;
         const bool send = Connection::send(slot);
-        const auto owner = byId.at(slot.getParent()["id"]);
+        auto owner = byId.find(slot.getParent()["id"]);
         auto it = byId.find(slot["peerId"]);
-        if (it == byId.end()) {
+        if (it == byId.end() || owner == byId.end()) {
             continue;
         }
-        const auto* source = send ? owner : it->second;
+        const auto* source = send ? owner->second : it->second;
         const int lane = slot.getProperty("sourceLane", -1);
         if (lane >= 0) {
             if (kits.count(source->id)) {

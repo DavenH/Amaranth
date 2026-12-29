@@ -25,8 +25,10 @@ struct Connection {
     static bool send(Tree slot) { return slot["connection"] == "send"; }
     static bool link(Tree slot) { return slot["connection"] == "link"; }
     static Tree peer(Tree slot);
+    static bool available(Tree track, Tree slot);
     static juce::String label(Tree slot);
     static double value(Tree slot, Control control);
+    static int division(double ms, double bpm);
     static double releaseMs(Tree slot, double bpm);
     static juce::Result validate(Tree project);
     static juce::Result edit(Tree track, Tree slot, const juce::String& id, const juce::var& cmd, juce::UndoManager& undo);

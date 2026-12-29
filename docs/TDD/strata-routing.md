@@ -22,3 +22,19 @@ and menu conventions. Preview one slot during a drag, commit once without
 rebuilding the graph. Check feedback, archive, undo, missing sources, sends,
 kit separation, gain, editor gestures, both palettes and playback tests.
 Remove any dependence on hosted instance lookup for native insert actions.
+
+## Verification
+
+The native workspace fixture drags a track title onto a destination,
+previews a dial without advancing the session revision, commits once and
+undoes the change. Set DAW_CONNECTION_REVIEW to an absolute directory and
+run the [connections][ui] test to capture the panel, overview and editable
+gain curve in Fold and Mesa.
+
+The playback fixture checks a 6 dB cut from a quarter-scale detector,
+solo isolation, pre/post fader changes, bypass, offline agreement, kit
+lane separation and wet output. The archive fixture covers feedback
+rollback, a missing peer and Room recreation through undo. A standalone
+headless run reopened a saved three-track kit project and exported it
+with each connection bypassed in turn. All four exports produced distinct
+levels without clipping or non-finite samples.

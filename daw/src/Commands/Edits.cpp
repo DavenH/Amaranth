@@ -543,7 +543,8 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
             return Result::fail("Unknown connection");
         }
         changes.id = adding ? identity(cmd, "slotId") : cmd["slotId"].toString();
-        changes.topology = adding || cmd.hasProperty("peerId") || cmd.hasProperty("post") || cmd.hasProperty("sourceLane");
+        changes.topology = adding || (bool) cmd["createRoom"] || cmd.hasProperty("peerId")
+                || cmd.hasProperty("post") || cmd.hasProperty("sourceLane");
         auto result = Connection::edit(track, slot, changes.id, cmd, undo);
         if (result.wasOk() && adding && cmd.hasProperty("insertIndex")) {
             return placeEffect(track, find(track, changes.id), cmd["insertIndex"], undo);

@@ -73,6 +73,9 @@ TEST_CASE_METHOD(AudioFixture, "Ducker follows the selected source across solo, 
     REQUIRE(play(0).getMagnitude(0, 64) > .249f);
     run(object({ { "type", "setTrackGain" }, { "trackId", "key" }, { "gain", 0. } }));
     REQUIRE(std::abs(play(0).getMagnitude(0, 64) - expected) < .001f);
+    session.audio().setLowLatency(true);
+    REQUIRE(std::abs(play(0).getMagnitude(0, 64) - expected) < .001f);
+    session.audio().setLowLatency(false);
     auto offline = std::make_shared<Engine>(48000., 64, true);
     offline->load(session.project(), catalog, [] {});
     offline->seek(0, true);

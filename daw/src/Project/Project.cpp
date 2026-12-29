@@ -404,7 +404,7 @@ Result validate(Tree project) {
                     return Result::fail("Invalid plugin automation target");
                 }
             }
-            if (!child.hasType("clip") || (track.hasType("master") && !isParameterLane(lane)) || child.getNumChildren() > 0
+            if (!child.hasType("clip") || ((bool) track["room"] && lane < trackVolume) || (track.hasType("master") && !isParameterLane(lane)) || child.getNumChildren() > 0
                     || !number(child["startBeat"], 0, 1000000) || !number(child["lengthBeats"], isAudioClip(child) ? 0. : 0.001, 1000000)
                     || (lane < trackVolume && isAudioClip(child) != (bool) track["audio"])
                     || !number(child.getProperty("offset", 0), 0, 1000000)

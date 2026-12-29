@@ -9,17 +9,28 @@ Tree Connection::peer(Tree slot) {
     return find(slot.getParent().getParent(), slot["peerId"]);
 }
 
+bool Connection::available(Tree track, Tree slot) {
+    const int lane = slot.getProperty("sourceLane", -1);
+    return track.hasType("track") && (lane == -1 || (isPositiveAndBelow(lane, Kit::size)
+            && (bool) track["studioKit"] && !instrumentSlot(track).isValid()));
+}
+
 String Connection::label(Tree slot) {
     auto track = peer(slot);
     const int lane = slot.getProperty("sourceLane", -1);
-    if (!track.isValid() || (lane >= 0 && (!(bool) track["studioKit"] || instrumentSlot(track).isValid()))) {
+    if (!available(track, slot)) {
         return "Missing";
     }
-    return track["name"].toString() + (lane >= 0 ? " · " + String(Kit::names[lane]) : String());
+    return track["name"].toString() + (lane >= 0 ? juce::String::fromUTF8(" · ") + String(Kit::names[lane]) : String());
 }
 
 double Connection::value(Tree slot, Control c) {
     return slot.getProperty(c.key, c.initial);
+}
+
+int Connection::division(double ms, double bpm) {
+    const double beats = ms * bpm / 60000.;
+    return 1 << (2 - jlimit(-3, 1, roundToInt(std::log2(beats))));
 }
 
 double Connection::releaseMs(Tree slot, double bpm) {
@@ -27,8 +38,7 @@ double Connection::releaseMs(Tree slot, double bpm) {
     if (!(bool) slot["sync"]) {
         return ms;
     }
-    const double beat = 60000. / bpm;
-    return beat * std::exp2(jlimit(-3., 1., std::round(std::log2(ms / beat))));
+    return 240000. / (bpm * division(ms, bpm));
 }
 
 static bool validSettings(Tree slot) {
@@ -97,26 +107,27 @@ Result Connection::edit(Tree track, Tree slot, const String& id, const var& cmd,
         slot = Tree("effect", { { "connection", kind }, { "id", id },
                 { "name", kind == "send" ? "Room" : kind == "link" ? "Gain" : "Ducker" },
                 { "post", kind == "send" } });
-        if (send(slot) && !cmd.hasProperty("peerId")) {
-            auto room = root.getChildWithProperty("room", true);
-            if (!room.isValid()) {
-                room = Tree("track", { { "id", Uuid().toString() }, { "name", "Room" }, { "room", true } });
-                root.appendChild(room, &undo);
-            }
-            slot.setProperty("peerId", room["id"], nullptr);
-        }
         track.appendChild(slot, &undo);
     }
     if (!native(slot)) {
         return Result::fail("Choose a channel connection");
     }
-    if (cmd.hasProperty("peerId") && !find(root, cmd["peerId"]).hasType("track")) {
-        return Result::fail("Choose an existing channel");
+    if (send(slot) && !cmd.hasProperty("peerId") && (!slot.hasProperty("peerId") || (bool) cmd["createRoom"])) {
+        auto room = root.getChildWithProperty("room", true);
+        if (!room.isValid()) {
+            room = Tree("track", { { "id", Uuid().toString() }, { "name", "Room" }, { "room", true } });
+            root.appendChild(room, &undo);
+        }
+        slot.setProperty("peerId", room["id"], &undo);
     }
     for (auto key : { "peerId", "sourceLane", "post", "sync" }) {
         if (cmd.hasProperty(key)) {
             slot.setProperty(key, cmd[key], &undo);
         }
+    }
+    if ((cmd.hasProperty("peerId") || cmd.hasProperty("sourceLane") || cmd.hasProperty("connection"))
+            && !available(peer(slot), slot)) {
+        return Result::fail("Choose an existing channel or kit lane");
     }
     for (auto c : controls) {
         if (cmd.hasProperty(c.key)) {

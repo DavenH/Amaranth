@@ -62,6 +62,8 @@ add_executable(AmaranthDaw_tests
     ../src/UI/TrackHeader.cpp
     ../src/UI/Arrangement.cpp
     ../src/UI/Ruler.cpp
+    ../src/UI/ConnectionMenu.cpp
+    ../src/UI/ConnectionPanel.cpp
     ../src/UI/Mixer.cpp)
 target_include_directories(AmaranthDaw_tests PRIVATE ../src)
 target_link_libraries(AmaranthDaw_tests PRIVATE AmaranthLib Catch2::Catch2WithMain)

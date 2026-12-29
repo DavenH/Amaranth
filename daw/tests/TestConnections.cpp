@@ -39,6 +39,16 @@ TEST_CASE("Channel links survive archives, reject feedback and reconnect on undo
     auto bass = find(restored, "bass");
     REQUIRE(Connection::value(find(bass, "duck"), Connection::amount) == 5.5);
     REQUIRE(Connection::peer(bass.getChildWithProperty("connection", "send"))["name"].toString() == "Room");
+    const auto send = find(session.project(), "bass").getChildWithProperty("connection", "send");
+    const auto room = Connection::peer(send);
+    run(object({ { "type", "deleteTrack" }, { "trackId", room["id"] } }));
+    REQUIRE_FALSE(Connection::peer(send).isValid());
+    run(object({ { "type", "setConnection" }, { "trackId", "bass" }, { "slotId", send["id"] }, { "createRoom", true } }));
+    REQUIRE((bool) Connection::peer(send)["room"]);
+    run(object({ { "type", "undo" } }));
+    REQUIRE_FALSE(Connection::peer(send).isValid());
+    run(object({ { "type", "undo" } }));
+    REQUIRE(Connection::peer(send) == room);
 }
 
 }
