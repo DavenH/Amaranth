@@ -26,7 +26,6 @@ keyboard through the host. The plugin opens with the left sidebar collapsed.
 Select a panel icon to expand it and use the left chevron to collapse it.
 Scroll the Nodes panel to reach additional effects in smaller windows.
 The Presets icon or **P** on the canvas opens the preset browser directly.
-In the plugin, its heading shows the loaded preset.
 Use **Browse Files** to load a graph or **Save As** to save the current patch.
 
 Use the DAW's automation lanes for playback.

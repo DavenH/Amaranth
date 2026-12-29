@@ -62,7 +62,6 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
     auto* browser = findChild<PresetBrowserPage>(*editor);
     REQUIRE(browser != nullptr);
     REQUIRE(browser->isVisible());
-    REQUIRE(findChild<Label>(*browser)->getText() == plugin->getProgramName(0));
     REQUIRE_FALSE(workspace->isVisible());
     editor->setSize(900, 600);
     REQUIRE(browser->getBounds() == editor->getLocalBounds());

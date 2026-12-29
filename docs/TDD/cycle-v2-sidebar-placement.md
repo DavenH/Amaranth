@@ -98,7 +98,6 @@ rows extend below the sidebar, a JUCE scrollbar handles range changes.
 NodePalette owns the offset, clipping and hit geometry. The presentation
 moves its cached image behind the fixed tabs. No graph edit or canvas pan is
 needed. Verify the last FX row at 900 × 600 and the return to a taller editor.
-The plugin browser shows the processor's current program name.
 
 NodeCanvas and NodeWorkspace remain large existing coordinators. Their
 sidebar code loses preset metadata, indexing and list callbacks. The canvas

@@ -298,7 +298,6 @@ private:
                 [this] { closeBrowser(); },
                 [this] { workspace->togglePreviewPlayback(); },
                 nullptr);
-        browser->setCurrentPresetName(plugin.getProgramName(0));
         browser->onSaveCurrent = [this] {
             closeBrowser();
             chooseGraph(userPresets.getChildFile("New Preset.cyclegraph"));

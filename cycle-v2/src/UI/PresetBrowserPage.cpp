@@ -153,14 +153,6 @@ PresetBrowserPage::~PresetBrowserPage() {
     setLookAndFeel(nullptr);
 }
 
-void PresetBrowserPage::setCurrentPresetName(const String& name) {
-    if (name.isNotEmpty()) {
-        title.setText(name, dontSendNotification);
-        title.setTooltip(name);
-        subtitle.setText("PRESET LIBRARY", dontSendNotification);
-    }
-}
-
 void PresetBrowserPage::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::canvasBackground);
     graphics.setColour(CanvasChromePalette::surface);

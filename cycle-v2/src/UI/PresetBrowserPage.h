@@ -34,7 +34,6 @@ public:
     std::function<void()> onSaveCurrent;
     std::function<void(const juce::File&, const juce::String&)> onTitleChanged;
 
-    void setCurrentPresetName(const juce::String& name);
     void paint(juce::Graphics& graphics) override;
     void resized() override;
     void visibilityChanged() override;
