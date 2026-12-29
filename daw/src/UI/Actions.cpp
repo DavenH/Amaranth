@@ -269,7 +269,7 @@ void Workspace::addRelinkMenu(PopupMenu& items, Tree slot) {
     copies.addItem(current->fileOrIdentifier, false, true, [] {});
     for (const auto& type : session.catalog.plugins.getTypes()) {
         if (Catalog::canRelink(*current, type)) {
-            auto command = object({ { "type", "relinkPlugin" }, { "trackId", slot.getParent()["id"] },
+            auto command = object({ { "type", "relinkPlugin" }, { "trackId", pluginTrack(slot)["id"] },
                     { "slotId", slot["id"] }, { "plugin", type.createIdentifierString() } });
             copies.addItem(type.fileOrIdentifier, [this, command] { send(command); });
         }
@@ -368,12 +368,12 @@ PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disab
 
 PopupMenu Workspace::automationAtSelection(Tree target) {
     const bool plugin = target.hasProperty("plugin");
-    const auto track = plugin ? target.getParent() : target;
     const auto clip = locate(session.project(), session.selection());
+    const auto track = plugin ? pluginTrack(target, clip.getParent()) : target;
     const bool sameTrack = clip.getParent() == track;
     const double start = sameTrack ? (double) clip["startBeat"] : session.audibleBeat();
     const double length = sameTrack ? (double) clip["lengthBeats"] : 16.;
-    return plugin ? pluginAutomationMenu(target, start, length) : automationMenu(track, start, length);
+    return plugin ? pluginAutomationMenu(track, target, start, length) : automationMenu(track, start, length);
 }
 
 void Workspace::automate(Tree track, Area button) {
@@ -413,13 +413,63 @@ void Workspace::toggleSteps(Tree track) {
     send(object({ { "type", "setSteps" }, { "trackId", track["id"] }, { "steps", enabled } }));
 }
 
+void Workspace::addRoutingMenu(PopupMenu& items, Tree track) {
+    const auto current = instrumentSlot(track);
+    const int channel = track.getProperty("channel", 1);
+    const auto route = [this, track](Tree slot, int midi, int pair) {
+        send(object({ { "type", "routeInstrument" }, { "trackId", track["id"] },
+                { "slotId", slot["id"] }, { "channel", midi }, { "outputPair", pair } }));
+    };
+    if (current.isValid()) {
+        PopupMenu channels;
+        const int pair = track.getProperty("outputPair", 1);
+        for (int i = 1; i <= 16; ++i) {
+            channels.addItem(String(i), i != channel, i == channel, [=] { route(current, i, pair); });
+        }
+        items.addSubMenu("MIDI channel", channels);
+    }
+    PopupMenu instruments;
+    std::set<String> seen;
+    for (auto source : session.project()) {
+        auto slot = instrumentSlot(source);
+        if (!slot.isValid() || !seen.insert(slot["id"].toString()).second) {
+            continue;
+        }
+        auto* instance = session.audio().plugin(slot["id"]);
+        if (!instance) {
+            continue;
+        }
+        std::set<int> used;
+        for (auto other : session.project()) {
+            if (other != track && instrumentSlot(other) == slot) {
+                used.insert(other.getProperty("outputPair", 1));
+            }
+        }
+        PopupMenu outputs;
+        int count = 0;
+        for (int i = 0; i < instance->getBusCount(false); ++i) {
+            count += instance->getBus(false, i)->getLastEnabledLayout().size();
+        }
+        for (int i = 1; i <= count / 2; ++i) {
+            const bool selected = current == slot && (int) track.getProperty("outputPair", 1) == i;
+            outputs.addItem(String(i * 2 - 1) + " / " + String(i * 2), !used.count(i) && !selected, selected,
+                    [=] { route(slot, channel, i); });
+        }
+        instruments.addSubMenu(slot["name"].toString() + " (" + source["name"].toString() + ")", outputs);
+    }
+    if (instruments.getNumItems()) {
+        items.addSubMenu("Instrument and return", instruments);
+    }
+}
+
 void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
     if ((bool) track["audio"]) {
         items.addItem("Import audio...", [this] { choose("createAudioClip"); });
     } else {
         items.addItem("Steps", true, (bool) track["steps"], [this, track] { toggleSteps(track); });
-        auto instrument = track.getChildWithName("instrument");
+        auto instrument = instrumentSlot(track);
+        addRoutingMenu(items, track);
         addRelinkMenu(items, instrument);
         items.addItem(instrument.isValid() ? "Replace instrument..." : "Instrument...", [this, track, at] {
             pluginMenu(track, false, at);

@@ -15,7 +15,12 @@ peak and RMS. Making the engine visible in the changed directory also
 elicited FL's warning that another instance was open. A separate process
 running only Strata's Render missed the first 3.9–8.5 seconds on two runs.
 Waiting 1.6 seconds before processing yielded audio from 11 ms onward.
-Plugin readiness and concurrent instance support need investigation.
+On the first three-part routing trial, tearing down the AU and creating
+its replacement in the same process closed the Strata agent socket.
+Retaining the live node across edits and bouncing in a fresh process
+with a two-second startup delay yielded audio at 11 ms for both projects.
+The delay is empirical. Live FL resource lookup still needs the private
+launch directory described in `strata-plugin-hosting.md`.
 
 ## P2: Organ presets sound different after migration from Cycle 1 to Cycle 2
 

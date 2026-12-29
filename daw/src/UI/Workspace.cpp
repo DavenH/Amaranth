@@ -218,7 +218,7 @@ void Workspace::handleAsyncUpdate() {
         }
     }
     if (sampleLane >= 0 && (sampleTrack != clip.getParent() || !(bool) sampleTrack["steps"]
-            || sampleTrack.getChildWithName("instrument").isValid() || laneOf(clip) >= 0)) {
+            || instrumentSlot(sampleTrack).isValid() || laneOf(clip) >= 0)) {
         closeKitBrowser();
     }
     if (browser && browser->isVisible()) {

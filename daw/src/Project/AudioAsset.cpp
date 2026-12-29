@@ -239,7 +239,7 @@ Result importAudio(Tree track, Tree clip, const var& cmd, UndoManager& undo) {
 Result assignSample(Tree track, const var& cmd, UndoManager& undo) {
     const auto lane = cmd["lane"];
     if (!track.hasType("track") || !(bool) track["studioKit"] || (bool) track["audio"]
-            || track.getChildWithName("instrument").isValid() || !lane.isInt() || !isPositiveAndBelow((int) lane, Kit::size)) {
+            || instrumentSlot(track).isValid() || !lane.isInt() || !isPositiveAndBelow((int) lane, Kit::size)) {
         return Result::fail("Choose a Studio kit lane");
     }
     auto old = track.getChildWithProperty("kitLane", lane);

@@ -19,22 +19,76 @@ Engine::Engine(double sampleRate, int blockSize, bool render) :
 }
 
 Engine::~Engine() {
-    for (auto& [id, listener] : pluginRevisions) {
-        plugin(id)->removeListener(listener);
-    }
+    removeListeners();
     graph.releaseResources();
 }
 
+void Engine::removeListeners() {
+    for (auto& [id, listener] : pluginRevisions) {
+        plugin(id)->removeListener(listener);
+    }
+    pluginRevisions.clear();
+}
+
+// Called on the message thread after detaching this graph from the device.
+// Keep matching instruments alive across edits, even when their original
+// track was deleted. Everything else belongs to the previous routing.
+void Engine::clearRouting() {
+    removeListeners();
+    levels.clear();
+    parameters.clear();
+    sources.clear();
+    kits.clear();
+    audioSources.clear();
+    chains.clear();
+    skipped = 0;
+    errors.clear();
+    std::set<Graph::NodeID> keep;
+    for (const auto& [id, type] : instruments) {
+        keep.insert(slots.at(id)->nodeID);
+    }
+    for (int i = graph.getNumNodes(); --i >= 0;) {
+        auto node = graph.getNode(i);
+        if (!keep.count(node->nodeID)) {
+            graph.removeNode(node->nodeID, Update::none);
+        }
+    }
+    for (auto it = slots.begin(); it != slots.end();) {
+        it = instruments.count(it->first) ? std::next(it) : slots.erase(it);
+    }
+}
+
 void Engine::load(Tree root, Catalog& registry, Ready ready) {
+    if (graph.getNumNodes()) {
+        clearRouting();
+    }
     catalog = &registry;
     loading = root;
     onReady = std::move(ready);
+    decltype(instruments) previous;
+    previous.swap(instruments);
     for (auto track : root) {
         for (auto slot : track) {
-            if (slot.hasProperty("plugin")) {
+            if (!slot.hasProperty("plugin")) {
+                continue;
+            }
+            const String id = slot["id"];
+            auto it = previous.find(id);
+            if (slot.hasType("instrument") && it != previous.end() && it->second == slot["plugin"].toString()) {
+                instruments.insert(previous.extract(it));
+                auto* instance = plugin(id);
+                instance->reset();
+                if (auto* state = slot["state"].getBinaryData(); state && loadedProject != root) {
+                    instance->setStateInformation(state->getData(), (int) state->getSize());
+                }
+            } else {
                 pending.push_back(slot);
             }
         }
+    }
+    for (const auto& [id, type] : previous) {
+        graph.removeNode(slots.at(id)->nodeID, Update::none);
+        slots.erase(id);
     }
     loadNext();
 }
@@ -55,12 +109,16 @@ void Engine::loadNext() {
                         return;
                     }
                     const bool instrument = slot.hasType("instrument");
-                    if (!instance || instance->getMainBusNumOutputChannels() != 2
-                            || (!instrument && instance->getMainBusNumInputChannels() != 2)
-                            || (instrument && !instance->acceptsMidi())) {
+                    if (!instance || (instrument && (!instance->acceptsMidi()
+                            || instance->getMainBusNumOutputChannels() < 2))
+                            || (!instrument && (instance->getMainBusNumInputChannels() != 2
+                            || instance->getMainBusNumOutputChannels() != 2))) {
                         engine->errors.add(slot["name"].toString() + ": " +
                                 (error.isEmpty() ? String("Unsupported channel layout") : error));
                     } else {
+                        if (instrument) {
+                            engine->instruments[slot["id"]] = slot["plugin"].toString();
+                        }
                         instance->setNonRealtime(engine->offline);
                         if (auto* state = slot["state"].getBinaryData()) {
                             instance->setStateInformation(state->getData(), (int) state->getSize());
@@ -73,14 +131,15 @@ void Engine::loadNext() {
     }
     connect(loading);
     refresh(loading);
+    loadedProject = loading;
     loading = {};
     auto done = std::move(onReady);
     done();
 }
 
-void Engine::stereo(Node from, Node to) {
+void Engine::stereo(Node from, Node to, int firstChannel) {
     for (int channel = 0; channel < 2; ++channel) {
-        if (!graph.addConnection({ { from->nodeID, channel }, { to->nodeID, channel } }, Update::none)) {
+        if (!graph.addConnection({ { from->nodeID, firstChannel + channel }, { to->nodeID, channel } }, Update::none)) {
             errors.add("Stereo routing failed");
         }
     }
@@ -96,17 +155,20 @@ Engine::Node Engine::inserts(Tree track, Node from) {
     levels[track["id"]] = level.get();
     Chain chain;
     chain.input = from;
-    for (auto slot : track) {
-        if (!slot.hasType("instrument") && !slot.hasType("effect")) {
-            continue;
+    chain.firstChannel = 2 * ((int) track.getProperty("outputPair", 1) - 1);
+    const auto listen = [&](Tree slot, Node node) {
+        if (liveTrack) {
+            node->getProcessor()->addListener(&level->revision);
+            pluginRevisions.emplace(slot["id"].toString(), &level->revision);
         }
-        const String id = slot["id"];
-        if (auto node = slots[id]) {
-            if (liveTrack) {
-                node->getProcessor()->addListener(&level->revision);
-                pluginRevisions[id] = &level->revision;
-            }
-            if (slot.hasType("effect")) {
+    };
+    if (auto slot = instrumentSlot(track); slot.isValid()) {
+        listen(slot, from);
+    }
+    for (auto slot : track) {
+        if (slot.hasType("effect")) {
+            if (auto node = slots[slot["id"]]) {
+                listen(slot, node);
                 chain.effects.push_back(node);
             }
         }
@@ -119,15 +181,17 @@ Engine::Node Engine::inserts(Tree track, Node from) {
 
 void Engine::route(Chain& chain) {
     auto from = chain.input;
+    int firstChannel = chain.firstChannel;
     for (auto& node : chain.effects) {
         if (monitoring && node->getProcessor()->getLatencySamples() > 0) {
             ++skipped;
             continue;
         }
-        stereo(from, node);
+        stereo(from, node, firstChannel);
+        firstChannel = 0;
         from = node;
     }
-    stereo(from, chain.output);
+    stereo(from, chain.output, firstChannel);
 }
 
 void Engine::setLowLatency(bool enabled) {
@@ -150,7 +214,7 @@ void Engine::refreshLatency() {
             graph.disconnectNode(node->nodeID, Update::none);
         }
         for (int ch = 0; ch < 2; ++ch) {
-            graph.removeConnection({ { chain.input->nodeID, ch }, { chain.output->nodeID, ch } }, Update::none);
+            graph.removeConnection({ { chain.input->nodeID, chain.firstChannel + ch }, { chain.output->nodeID, ch } }, Update::none);
         }
         route(chain);
     }
@@ -159,6 +223,26 @@ void Engine::refreshLatency() {
 }
 
 void Engine::connect(Tree root) {
+    // Enable secondary buses before preparing or connecting the processor.
+    for (auto slot : root.getChildWithName("instruments")) {
+        if (auto* processor = plugin(slot["id"])) {
+            int required = 0;
+            for (auto track : root) {
+                if (track["instrumentId"] == slot["id"]) {
+                    required = jmax(required, 2 * (int) track["outputPair"]);
+                }
+            }
+            int enabled = processor->getMainBusNumOutputChannels();
+            for (int i = 1; i < processor->getBusCount(false) && enabled < required; ++i) {
+                auto* bus = processor->getBus(false, i);
+                if (!bus->enable(true)) {
+                    errors.add(slot["name"].toString() + ": cannot enable output " + bus->getName());
+                    break;
+                }
+                enabled += bus->getNumberOfChannels();
+            }
+        }
+    }
     using IO = Graph::AudioGraphIOProcessor;
     auto output = graph.addNode(std::make_unique<IO>(IO::audioOutputNode), {}, Update::none);
     auto sum = graph.addNode(std::make_unique<Level>(), {}, Update::none);
@@ -180,7 +264,7 @@ void Engine::connect(Tree root) {
             }
             continue;
         }
-        const auto slot = track.getChildWithName("instrument");
+        const auto slot = instrumentSlot(track);
         auto instrument = slots[slot["id"]];
         if (!slot.isValid() && (bool) track["studioKit"]) {
             auto kit = std::make_unique<StudioKit>(clock);
@@ -188,6 +272,11 @@ void Engine::connect(Tree root) {
             instrument = graph.addNode(std::move(kit), {}, Update::none);
         }
         if (!instrument) {
+            continue;
+        }
+        const int pair = track.getProperty("outputPair", 1);
+        if (2 * pair > instrument->getProcessor()->getTotalNumOutputChannels()) {
+            errors.add(track["name"].toString() + ": unavailable stereo output pair " + String(pair));
             continue;
         }
         auto source = std::make_unique<SequenceNode>(clock, track.getProperty("channel", 1));
@@ -217,11 +306,15 @@ void Engine::capture(Tree root) {
 
 void Engine::captureTrack(Tree track) {
     for (auto child : track) {
-        if (auto* processor = plugin(child["id"])) {
-            MemoryBlock state;
-            processor->getStateInformation(state);
-            child.setProperty("state", var(state), nullptr);
-        }
+        captureSlot(child);
+    }
+}
+
+void Engine::captureSlot(Tree slot) {
+    if (auto* processor = plugin(slot["id"])) {
+        MemoryBlock state;
+        processor->getStateInformation(state);
+        slot.setProperty("state", var(state), nullptr);
     }
 }
 
@@ -245,7 +338,8 @@ uint64 Engine::channelRevision(const String& id) const {
 }
 
 void Engine::programChanged(const String& slot) {
-    if (auto it = pluginRevisions.find(slot); it != pluginRevisions.end()) {
+    const auto [first, last] = pluginRevisions.equal_range(slot);
+    for (auto it = first; it != last; ++it) {
         it->second->advance();
     }
 }
@@ -279,7 +373,7 @@ void Engine::prepareOutput(Tree root, double sampleRate, int blockSize) {
 void Engine::scheduleParameter(Tree track, int controller) {
     const ParameterKey key { track["id"], controller };
     const auto clip = track.getChildWithProperty("controller", controller);
-    const auto slot = find(track, clip["slotId"]);
+    const auto slot = pluginSlot(track, clip["slotId"]);
     const String parameterId = clip["parameterId"];
     decltype(parameters) prepared;
     if (auto* instance = plugin(slot["id"])) {

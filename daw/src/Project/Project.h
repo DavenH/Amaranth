@@ -22,6 +22,9 @@ inline bool isProjectFile(const juce::File& file) {
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> fields);
 juce::var describe(Tree node);
 Tree newProject();
+Tree instrumentSlot(Tree track);
+Tree pluginSlot(Tree track, const juce::String& id);
+Tree pluginTrack(Tree slot, Tree preferred = {});
 Tree find(Tree parent, const juce::String& id);
 double endBeat(Tree project);
 int laneOf(Tree clip);
@@ -68,6 +71,7 @@ public:
 
     std::map<juce::String, Track> tracks;
     std::vector<Tree> removedTracks;
+    std::vector<Tree> removedSlots;
     bool tempo = false;
     bool pitch = false;
     bool solo = false;

@@ -13,23 +13,42 @@ using namespace Daw;
 class Probe final : public AudioPluginInstance {
 public:
     explicit Probe(const PluginDescription& desc) :
-            AudioPluginInstance(layout(desc.isInstrument)), description(desc) {
+            AudioPluginInstance(layout(desc)), description(desc) {
         if (desc.name == "Delay") {
             setLatencySamples(7);
         }
     }
 
-    static BusesProperties layout(bool synth) {
+    static BusesProperties layout(const PluginDescription& desc) {
         BusesProperties buses;
-        if (!synth) {
+        if (!desc.isInstrument) {
             buses.addBus(true, "In", AudioChannelSet::stereo(), true);
         }
         buses.addBus(false, "Out", AudioChannelSet::stereo(), true);
+        if (desc.name == "Multi") {
+            buses.addBus(false, "Two", AudioChannelSet::stereo(), false);
+            buses.addBus(false, "Three", AudioChannelSet::stereo(), false);
+        }
         return buses;
     }
 
     void processBlock(AudioBuffer<float>& block, MidiBuffer& midi) override {
-        if (description.isInstrument) {
+        if (description.name == "Multi") {
+            for (auto event : midi) {
+                const auto message = event.getMessage();
+                if (message.isNoteOn()) {
+                    ++starts;
+                    const int channel = message.getChannel();
+                    const int pair = channel == 16 ? 2 : channel - 1;
+                    if (pair < 3) {
+                        voices[pair] = (float) channel;
+                    }
+                }
+            }
+            for (int ch = 0; ch < block.getNumChannels(); ++ch) {
+                FloatVectorOperations::fill(block.getWritePointer(ch), voices[ch / 2], block.getNumSamples());
+            }
+        } else if (description.isInstrument) {
             auto it = midi.begin();
             for (int i = 0; i < block.getNumSamples(); ++i) {
                 while (it != midi.end() && (*it).samplePosition == i) {
@@ -104,6 +123,7 @@ public:
 
 private:
     const PluginDescription description;
+    float voices[3] {};
     int held = 0;
     int cursor = 0;
     float delay[2][7] {};
@@ -332,7 +352,7 @@ struct Fixture {
         desc.name = desc.fileOrIdentifier = name;
         desc.pluginFormatName = "Probe";
         desc.uniqueId = name.hashCode();
-        desc.isInstrument = name == "Step";
+        desc.isInstrument = name == "Step" || name == "Multi";
         catalog.plugins.addType(desc);
         Tree slot(desc.isInstrument ? "instrument" : "effect",
                 { { "id", Uuid().toString() }, { "plugin", desc.createIdentifierString() } });
@@ -779,6 +799,85 @@ static void waitForGraph(Session& session) {
     }
     REQUIRE_FALSE(session.busy());
     REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Shared MIDI routes retain one instrument and isolate stereo strips", "[daw][multi]") {
+    Session session(catalog);
+    const auto synth = append(project, "Multi")["plugin"];
+    const auto fx = append(project, "Double")["plugin"];
+    auto route = [](String id, int channel, int pair) {
+        return object({ { "type", "routeInstrument" }, { "trackId", id }, { "slotId", "rack" },
+                { "channel", channel }, { "outputPair", pair } });
+    };
+    for (String id : { "a", "b", "c" }) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", id } }));
+        run(session, object({ { "type", "createClip" }, { "trackId", id }, { "startBeat", 0 },
+                { "lengthBeats", 4 }, { "notes", Array<var> { note(0, 1) } } }));
+    }
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" },
+            { "slotId", "rack" }, { "plugin", synth } }));
+    waitForGraph(session);
+    auto* instance = dynamic_cast<Probe*>(session.audio().plugin("rack"));
+    REQUIRE(instance);
+    instance->preset = MemoryBlock("shared", 6);
+    run(session, route("b", 2, 2));
+    waitForGraph(session);
+    run(session, route("c", 16, 3));
+    waitForGraph(session);
+    for (auto bad : { route("b", 17, 2), route("b", 0, 2), route("c", 3, 2), route("b", 2, 0) }) {
+        REQUIRE_FALSE((bool) session.dispatch(bad)["ok"]);
+    }
+    run(session, object({ { "type", "addEffect" }, { "trackId", "b" }, { "plugin", fx } }));
+    waitForGraph(session);
+    REQUIRE(session.audio().plugin("rack") == instance);
+    run(session, object({ { "type", "setPan" }, { "trackId", "a" }, { "pan", -1. } }));
+    run(session, object({ { "type", "setPan" }, { "trackId", "b" }, { "pan", 1. } }));
+    run(session, object({ { "type", "setMute" }, { "trackId", "c" }, { "mute", true } }));
+    auto& audio = session.audio();
+    audio.seek(0., true);
+    AudioBuffer<float> block(2, 128);
+    audio.process(block);
+    REQUIRE(instance->starts == 3);
+    REQUIRE(block.getSample(0, 64) == 1.f);
+    REQUIRE(block.getSample(1, 64) == 4.f);
+    audio.setLowLatency(true);
+    run(session, object({ { "type", "createAutomationClip" }, { "trackId", "b" },
+            { "controller", trackVolume }, { "startBeat", 0. }, { "lengthBeats", 1. },
+            { "cc", Array<var> { controlEvent({ trackVolume, 0, 0. }, 0.) } } }));
+    audio.process(block);
+    REQUIRE(block.getSample(0, 64) == 1.f);
+    REQUIRE(block.getSample(1, 64) == 0.f);
+    run(session, object({ { "type", "setMute" }, { "trackId", "c" }, { "mute", false } }));
+    run(session, object({ { "type", "setSolo" }, { "trackId", "c" }, { "solo", true } }));
+    run(session, object({ { "type", "setTrackGain" }, { "trackId", "c" }, { "gain", -20. } }));
+    audio.process(block);
+    REQUIRE(std::abs(block.getSample(0, 64) - 1.6f) < 0.0001f);
+    REQUIRE(block.getSample(0, 64) == block.getSample(1, 64));
+
+    run(session, object({ { "type", "deleteTrack" }, { "trackId", "a" } }));
+    waitForGraph(session);
+    REQUIRE(session.audio().plugin("rack") == instance);
+    TemporaryFile file(".amr");
+    run(session, object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    auto slot = instrumentSlot(find(restored, "b"));
+    REQUIRE(slot == instrumentSlot(find(restored, "c")));
+    REQUIRE(slot["state"].getBinaryData());
+    REQUIRE(*slot["state"].getBinaryData() == instance->preset);
+    REQUIRE(restored.getChildWithName("instruments").getNumChildren() == 1);
+    find(restored, "b").setProperty("instrumentId", "missing", nullptr);
+    REQUIRE(validate(restored).failed());
+    for (String id : { "b", "c" }) {
+        run(session, object({ { "type", "deleteTrack" }, { "trackId", id } }));
+        waitForGraph(session);
+    }
+    REQUIRE_FALSE(session.audio().plugin("rack"));
+    run(session, object({ { "type", "undo" } }));
+    waitForGraph(session);
+    auto* recovered = dynamic_cast<Probe*>(session.audio().plugin("rack"));
+    REQUIRE(recovered);
+    REQUIRE(recovered->preset == MemoryBlock("shared", 6));
 }
 
 TEST_CASE_METHOD(Fixture, "Track and editor menus route hosted curves by slot across reloads", "[daw][plugin-automation]") {

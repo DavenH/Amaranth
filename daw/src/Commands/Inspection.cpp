@@ -10,7 +10,7 @@ var Session::inspect(const var& command) {
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
-                "listPlugins loadInstrument relinkPlugin addEffect removeEffect moveEffect bypassEffect inspectPlugin "
+                "listPlugins loadInstrument routeInstrument relinkPlugin addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
@@ -40,6 +40,9 @@ var Session::inspect(const var& command) {
         Array<var> meters;
         for (auto track : root) {
             const String id = track["id"];
+            if (track.hasType("instruments")) {
+                continue;
+            }
             meters.add(object({ { "trackId", id }, { "left", live->peak(id, 0) }, { "right", live->peak(id, 1) } }));
         }
         return meters;
@@ -71,7 +74,7 @@ var Session::pluginCommand(const var& command) {
     const auto op = action(command);
     String id = command["slotId"];
     if (id.isEmpty()) {
-        id = find(root, command["trackId"]).getChildWithName("instrument")["id"].toString();
+        id = instrumentSlot(find(root, command["trackId"]))["id"].toString();
     }
     auto* instance = live->plugin(id);
     if (!instance) {
@@ -83,7 +86,7 @@ var Session::pluginCommand(const var& command) {
                 { "parameters", parameters.size() }, { "programs", instance->getNumPrograms() },
                 { "currentProgram", instance->getCurrentProgram() },
                 { "sampleRate", instance->getSampleRate() }, { "blockSize", instance->getBlockSize() },
-                { "latency", instance->getLatencySamples() } });
+                { "outputChannels", instance->getTotalNumOutputChannels() }, { "latency", instance->getLatencySamples() } });
     }
     if (op == "openPluginEditor") {
         // A native editor may change opaque state without notifying the host.

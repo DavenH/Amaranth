@@ -58,6 +58,39 @@ reference. Save the project to remember the new path.
 **Replace instrument...** loads a fresh instrument. When several entries
 share a name and format, the picker also shows their paths.
 
+## Share an instrument
+
+Load the instrument once and configure its parts to listen on separate MIDI
+channels. Send each part to a different stereo output inside the plugin.
+If its main output also sums the parts, leave that output unused or remove
+the internal sends to the main mix.
+
+Right-click a MIDI track name and choose **Instrument and return**. Pick the
+instance and stereo channels, then set **MIDI channel** (1–16). Repeat on
+each track. Hover over the instrument name to check both assignments.
+Each pair feeds one strip with its own inserts, volume, pan, automation,
+mute and solo. The editor and plugin parameters are shared. Replacing or
+deleting a track leaves the other routes intact. Removing the last route
+removes the instance.
+
+Scripts can pass the slot ID returned by `loadInstrument` or `inspectPlugin`
+to `routeInstrument`. The one-based `outputPair` selects channels 1/2, 3/4,
+5/6 and so on. For example, with tracks a, b and c and a slot named keys
+already loaded on a, use the following batch to leave the main output free.
+
+```json
+{"id":1,"command":{"type":"batch","commands":[
+  {"type":"routeInstrument","trackId":"a","slotId":"keys","channel":1,"outputPair":2},
+  {"type":"routeInstrument","trackId":"b","slotId":"keys","channel":2,"outputPair":3},
+  {"type":"routeInstrument","trackId":"c","slotId":"keys","channel":3,"outputPair":4}
+]}}
+```
+
+Check `inspectProject.errors` after loading. A missing pair is silent.
+Shared instruments and instruments advertising more than two outputs
+export in a separate Strata process. It uses the original launch directory
+and waits two seconds after loading for asynchronous plugin initialization.
+
 ## Audio settings
 
 Open File → Audio settings or press Cmd+, to select the output, rate and

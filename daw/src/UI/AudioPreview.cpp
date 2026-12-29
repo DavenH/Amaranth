@@ -104,7 +104,7 @@ void AudioPreview::refresh(Tree project) {
     for (auto track : project) {
         if ((bool) track["audio"]) {
             partition(track);
-        } else if ((bool) track["studioKit"] && !track.getChildWithName("instrument").isValid()) {
+        } else if ((bool) track["studioKit"] && !instrumentSlot(track).isValid()) {
             for (auto& sound : StudioKit::defaults()) {
                 if (!current.count(sound->id)) {
                     current[sound->id] = prepare(sound);
