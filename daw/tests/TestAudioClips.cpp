@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Project/AudioAsset.h"
+#include "Project/RevisionStore.h"
 #include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
 
@@ -204,6 +205,62 @@ struct SamplePack {
 
     ~SamplePack() { root.deleteRecursively(); }
 };
+
+TEST_CASE_METHOD(AudioFixture, "History shares recordings and states and verifies them before recall", "[daw][history]") {
+    SamplePack pack;
+    write();
+    add();
+    run(object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    run(object({ { "type", "setKitSample" }, { "trackId", "kit" }, { "lane", 0 },
+            { "path", source.getFile().getFullPathName() } }));
+    auto project = session.project();
+    auto master = find(project, "master");
+    const MemoryBlock block("a\0b", 3);
+    for (auto id : { "a", "b", "empty" }) {
+        Tree slot("effect", { { "id", id }, { "plugin", "missing" },
+                { "state", var(String(id) == "empty" ? MemoryBlock() : block) } });
+        master.appendChild(slot, nullptr);
+    }
+    RevisionStore store(pack.root);
+    String first, again, edited;
+    REQUIRE(store.capture(project, "one", first).wasOk());
+    REQUIRE(source.getFile().deleteFile());
+    REQUIRE(store.capture(project, "one", again).wasOk());
+    REQUIRE(again == first);
+    project.setProperty("tempo", 150., nullptr);
+    REQUIRE(store.capture(project, "one", edited).wasOk());
+    REQUIRE(edited != first);
+    const auto objects = pack.root.getChildFile("objects");
+    const auto media = pack.root.getChildFile("media");
+    REQUIRE(objects.getNumberOfChildFiles(File::findFiles) == 4);
+    REQUIRE(media.getNumberOfChildFiles(File::findFiles) == 1);
+
+    RevisionStore reopened(pack.root);
+    Tree recalled;
+    REQUIRE(reopened.read(first, recalled).wasOk());
+    REQUIRE((double) recalled["tempo"] == 120.);
+    REQUIRE(recalled["selectedClip"].toString() == "one");
+    REQUIRE(locate(recalled, "b")["state"] == var(block));
+    REQUIRE(locate(recalled, "empty")["state"].isBinaryData());
+    auto clip = locate(recalled, "one");
+    REQUIRE(AudioAsset::from(clip));
+    REQUIRE(AudioAsset::from(clip) == AudioAsset::from(find(recalled, "kit").getChildWithName("kitSample")));
+    REQUIRE(AudioAsset::from(clip)->samples->getSample(0, 0) == .125f);
+    const auto original = recalled;
+    SECTION("substituted state") {
+        REQUIRE(objects.getChildFile(SHA256(block).toHexString()).replaceWithText("abc"));
+    }
+    SECTION("missing recording") {
+        REQUIRE(File(clip["audioPath"].toString()).deleteFile());
+    }
+    SECTION("damaged manifest") {
+        REQUIRE(objects.getChildFile(edited).replaceWithText("{}"));
+    }
+    REQUIRE(reopened.read(edited, recalled).failed());
+    REQUIRE(recalled == original);
+    REQUIRE(reopened.read("../outside", recalled).failed());
+}
 
 TEST_CASE_METHOD(AudioFixture, "A Studio kit region plays in stereo through undo, reload and missing files", "[daw][steps]") {
     write();

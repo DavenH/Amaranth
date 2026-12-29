@@ -25,6 +25,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/AudioAsset.cpp
     ../src/Project/Project.cpp
     ../src/Project/Archive.cpp
+    ../src/Project/RevisionStore.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp

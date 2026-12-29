@@ -98,3 +98,22 @@ Carry identities through the editor round trip and preserve offscreen events.
 An unlabelled replacement cannot establish continuity from pitch or index.
 Test coincident notes, linked edits, detach, undo, legacy migration and
 save/reopen. Keep existing scripting commands usable.
+
+## Local revision storage
+
+Use an opt-in local library keyed by project lineage, separate from portable
+ZIP saves. Explicit history commands capture on the session control thread.
+Keep ordinary saves independent. Source bytes are collected for audio clips
+and kit samples. Preserve existing archive decoding, migration, validation
+and preparation for both recall paths. Store manifests, state blocks and
+recordings by digest. Resolve only validated object names inside the library.
+History metadata is committed last by temporary replacement under a per-project
+writer lock. Treat unreferenced objects after an interruption as harmless.
+Never publish a partial restore or advance a head on failed preparation.
+
+An explicit version pins a snapshot. Creating a variation checkpoints the
+current work and starts at the same snapshot. Switching checkpoints the
+departing variation. Restoring records a recovery point and appends a new
+revision referencing the requested snapshot. Keep the active file association
+and mark recalled work unsaved. Test restart, reuse, collisions, corrupt data,
+missing sources, branch isolation, and restoration of displaced edits.

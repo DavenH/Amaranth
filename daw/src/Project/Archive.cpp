@@ -5,8 +5,6 @@ namespace Daw {
 
 using namespace juce;
 
-static constexpr int manifestLimit = 64000000;
-static constexpr int stateLimit = 256000000;
 using StateBlocks = std::map<String, MemoryBlock>;
 using StateReferences = std::map<String, String>;
 
@@ -14,13 +12,18 @@ static bool isPlugin(const Identifier& type) {
     return type == Identifier("instrument") || type == Identifier("effect");
 }
 
-static var describeNode(Tree node, StateBlocks* states) {
+static var describeNode(Tree node, StateBlocks* states, const ProjectSnapshot::Recordings& recordings) {
     var result = object({ { "kind", node.getType().toString() } });
     auto* out = result.getDynamicObject();
     for (int i = 0; i < node.getNumProperties(); ++i) {
         const auto key = node.getPropertyName(i);
         if (key != Identifier("state") && key != Identifier("decodedAudio")) {
             out->setProperty(key, node[key]);
+        }
+    }
+    if (!recordings.empty() && node.hasProperty("audioPath")) {
+        if (auto it = recordings.find(node["audioPath"].toString()); it != recordings.end()) {
+            out->setProperty("audioPath", it->second);
         }
     }
     if (states != nullptr && isPlugin(node.getType()) && node["state"].isBinaryData()) {
@@ -30,7 +33,7 @@ static var describeNode(Tree node, StateBlocks* states) {
     }
     Array<var> entries;
     for (auto child : node) {
-        entries.add(describeNode(child, states));
+        entries.add(describeNode(child, states, recordings));
     }
     if (!entries.isEmpty()) {
         out->setProperty("children", entries);
@@ -39,15 +42,15 @@ static var describeNode(Tree node, StateBlocks* states) {
 }
 
 var describe(Tree node) {
-    return describeNode(node, nullptr);
+    return describeNode(node, nullptr, {});
 }
 
 static String entryName(const String& id) {
     return "states/" + String::toHexString(id.toRawUTF8(), id.getNumBytesAsUTF8(), 0) + ".bin";
 }
 
-ProjectSnapshot::ProjectSnapshot(Tree project, const String& selection) {
-    auto document = describeNode(project, &states);
+ProjectSnapshot::ProjectSnapshot(Tree project, const String& selection, const Recordings& recordings) {
+    auto document = describeNode(project, &states, recordings);
     if (selection.isNotEmpty()) {
         document.getDynamicObject()->setProperty("selectedClip", selection);
     }
@@ -171,21 +174,17 @@ static void identifyPatterns(Tree track) {
     }
 }
 
-static Result restoreState(ZipFile& archive, Tree slot, const StateReferences& references) {
-    if (!isPlugin(slot.getType())) {
-        return Result::ok();
-    }
+static Result restoreState(ZipFile& archive, Tree slot, const String& expected) {
     const String id = slot["id"];
-    const auto expected = references.find(id);
     auto* entry = archive.getEntry(entryName(id));
     if (!entry) {
-        return expected == references.end() ? Result::ok() : Result::fail("Missing plugin state for " + id);
+        return expected.isEmpty() ? Result::ok() : Result::fail("Missing plugin state for " + id);
     }
     std::unique_ptr<InputStream> stream(archive.createStreamForEntry(*entry));
     MemoryBlock state;
-    if (!stream || entry->uncompressedSize > stateLimit
-            || (int64) stream->readIntoMemoryBlock(state, stateLimit + 1) != entry->uncompressedSize
-            || (expected != references.end() && SHA256(state).toHexString() != expected->second)) {
+    if (!stream || entry->uncompressedSize > ProjectSnapshot::stateLimit
+            || (int64) stream->readIntoMemoryBlock(state, ProjectSnapshot::stateLimit + 1) != entry->uncompressedSize
+            || (expected.isNotEmpty() && SHA256(state).toHexString() != expected)) {
         return Result::fail("Invalid plugin state for " + id);
     }
     slot.setProperty("state", var(std::move(state)), nullptr);
@@ -195,15 +194,21 @@ static Result restoreState(ZipFile& archive, Tree slot, const StateReferences& r
 Result readProject(const File& file, Tree& project) {
     ZipFile archive(file);
     auto* manifest = archive.getEntry("manifest.json");
-    if (!manifest || manifest->uncompressedSize > manifestLimit) {
+    if (!manifest || manifest->uncompressedSize > ProjectSnapshot::manifestLimit) {
         return Result::fail("Invalid manifest");
     }
     std::unique_ptr<InputStream> input(archive.createStreamForEntry(*manifest));
     if (!input) {
         return Result::fail("Unreadable manifest");
     }
+    return ProjectSnapshot::restore(JSON::parse(*input), project, [&](Tree slot, const String& expected) {
+        return restoreState(archive, slot, expected);
+    });
+}
+
+Result ProjectSnapshot::restore(const var& document, Tree& project, const LoadState& loadState) {
     StateReferences references;
-    auto root = decode(JSON::parse(*input), 0, references);
+    auto root = decode(document, 0, references);
     auto status = validate(root);
     if (status.failed()) {
         return status;
@@ -224,7 +229,10 @@ Result readProject(const File& file, Tree& project) {
             }
         }
         for (auto slot : track) {
-            if (auto result = restoreState(archive, slot, references); result.failed()) {
+            if (!isPlugin(slot.getType())) {
+                continue;
+            }
+            if (auto result = loadState(slot, references[slot["id"].toString()]); result.failed()) {
                 return result;
             }
         }

@@ -89,8 +89,16 @@ private:
 
 class ProjectSnapshot {
 public:
-    ProjectSnapshot(Tree project, const juce::String& selection);
+    using Recordings = std::map<juce::String, juce::String>;
+    ProjectSnapshot(Tree project, const juce::String& selection, const Recordings& recordings = {});
     juce::Result write(const juce::File& file) const;
+    const juce::String& json() const { return manifest; }
+    const auto& pluginStates() const { return states; }
+
+    using LoadState = std::function<juce::Result(Tree, const juce::String&)>;
+    static juce::Result restore(const juce::var& document, Tree& project, const LoadState& loadState);
+    static constexpr int manifestLimit = 64000000;
+    static constexpr int stateLimit = 256000000;
 
 private:
     juce::String manifest;
