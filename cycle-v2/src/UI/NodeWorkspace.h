@@ -64,6 +64,7 @@ public:
         canvas.setGraphDocumentStateChangedCallback(std::move(callback));
     }
     void configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites = nullptr);
+    void syncSavedPresetPack(const String& pack) { canvas.syncSavedPresetPack(pack); }
     void setCurrentPresetTitle(const String& title) { canvas.setCurrentPresetTitle(title); }
     void setCurrentPresetTags(StringArray tags);
     void configurePatternLibrary(File factoryDirectory, File userDirectory);

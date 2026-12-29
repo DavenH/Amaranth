@@ -19,6 +19,7 @@ public:
     void setFavoritesAvailable(bool available);
     bool favoritesOnly() const { return favoriteSelected; }
     const juce::StringArray& selectedTags() const { return selected; }
+    static bool matchesAll(const juce::StringArray& selected, const juce::StringArray& recordTags);
     bool matches(const juce::StringArray& recordTags) const;
     int preferredHeightForWidth(int width) const;
     void setChangeCallback(ChangeCallback callback);

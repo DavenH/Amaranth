@@ -22,9 +22,7 @@ juce::Image loadThumbnail(const juce::File& file) {
         return {};
     }
     const auto& jpeg = decoded.presentation.preview->jpegData;
-    auto image = juce::ImageFileFormat::loadFrom(jpeg.getData(), jpeg.getSize());
-    image.desaturate();
-    return image;
+    return juce::ImageFileFormat::loadFrom(jpeg.getData(), jpeg.getSize());
 }
 
 }

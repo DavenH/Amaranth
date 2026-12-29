@@ -58,6 +58,11 @@ bool GraphCommandDispatcher::setPresetPatternId(const juce::String& id) {
     return true;
 }
 
+void GraphCommandDispatcher::syncSavedPresetPack(const juce::String& pack) {
+    // The library already saved this field. Preserve any unrelated unsaved edits.
+    document.presetPresentation.pack = pack;
+}
+
 bool GraphCommandDispatcher::setPresetTags(juce::StringArray tags) {
     if (hasTransientEdit() || (document.presetPresentation.tagsSpecified
             && document.presetPresentation.tags == tags)) {

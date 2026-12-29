@@ -106,6 +106,7 @@ public:
     void showReferenceAssets();
     void showReferenceEditor(Component& editor);
     void closeReferenceEditor();
+    void syncSavedPresetPack(const String& pack) { commands.syncSavedPresetPack(pack); }
     void setCurrentPresetTitle(const String& title) { commands.setPresetTitle(title); }
     void setCurrentPresetTags(juce::StringArray tags);
     void configurePatternSidebar(

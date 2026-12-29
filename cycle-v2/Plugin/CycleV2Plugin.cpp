@@ -297,7 +297,8 @@ private:
                 },
                 [this] { closeBrowser(); },
                 [this] { workspace->togglePreviewPlayback(); },
-                nullptr);
+                nullptr, nullptr, &packSettings);
+        browser->showCloseButton();
         browser->onSaveCurrent = [this] {
             closeBrowser();
             chooseGraph(userPresets.getChildFile("New Preset.cyclegraph"));
@@ -365,6 +366,7 @@ private:
     Plugin& plugin;
     File factoryPresets;
     File userPresets;
+    PropertySet packSettings;
     std::unique_ptr<PresetBrowserPage> browser;
     std::shared_ptr<GraphDocument> document;
     std::unique_ptr<NodeWorkspace> workspace;

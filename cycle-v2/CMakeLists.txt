@@ -288,6 +288,7 @@ set(CANVAS_ARCHITECTURE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/LibrarySearchField.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/LibraryIconRenderer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserComponents.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserSidebar.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserLookAndFeel.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetLibraryIndex.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetPreviewGenerator.cpp"
@@ -612,6 +613,8 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
             "${CMAKE_CURRENT_SOURCE_DIR}/src/Reference/ReferenceLibrary.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/Reference/ReferenceAutomation.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetBrowserPage.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetPacks.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/PresetPackMenu.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/ReferenceSurfaceCache.cpp"
             ${TEST_SOURCES}
         )

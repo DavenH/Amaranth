@@ -8,6 +8,8 @@
 
 #include "App/LibraryFavorites.h"
 #include "UI/PresetBrowserComponents.h"
+#include "UI/PresetBrowserSidebar.h"
+#include "UI/PresetPackMenu.h"
 #include "UI/PresetBrowserLookAndFeel.h"
 #include "UI/PresetThumbnailCache.h"
 #include "UI/LibrarySearchField.h"
@@ -15,6 +17,7 @@
 namespace CycleV2 {
 
 class PresetBrowserPage final : public juce::Component,
+                                public juce::DragAndDropContainer,
                                 private juce::TextEditor::Listener,
                                 private juce::KeyListener {
 public:
@@ -28,11 +31,14 @@ public:
             std::function<void()> playbackToggleCallback,
             std::function<void(const juce::File&, const juce::StringArray&)>
                     tagsChangedCallback,
-            LibraryFavorites* favorites = nullptr);
+            LibraryFavorites* favorites = nullptr,
+            juce::PropertySet* settings = nullptr);
     ~PresetBrowserPage() override;
 
+    std::function<void(const std::vector<PresetPackChange>&)> onPackChanges;
     std::function<void()> onSaveCurrent;
     std::function<void(const juce::File&, const juce::String&)> onTitleChanged;
+    void showCloseButton();
 
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -46,12 +52,17 @@ private:
     void receiveResults(
             const std::vector<PresetLibraryRecord>& records,
             const std::vector<int>& visibleIndices);
+    void configurePacks();
+    void finishPackEdit(const juce::Result& result);
+    void packSaved(const PresetPacks::Edit& edit);
+    void resizeGrid();
     void updateSelection();
     void openSelected();
-    void editSelectedTags();
+    void showActions();
     void renameSelected();
     void trashSelected();
-    void applyFavoritesFilter();
+    void toggleSelectedTag(const juce::String& tag);
+    void applyFilters();
     void toggleFavorite(const juce::File& file);
 
     OpenCallback onOpen;
@@ -63,24 +74,23 @@ private:
     PresetBrowserLookAndFeel browserLookAndFeel;
     PresetThumbnailCache thumbnails;
     juce::Label title;
-    juce::Label subtitle;
     LibrarySearchField search { "Search presets, authors, packs, or tags" };
     juce::TextButton favoritesOnly { "Favorites" };
+    juce::Viewport filterViewport;
     PresetBrowserSidebar sidebar;
     juce::Viewport viewport;
     PresetCardGrid grid;
-    PresetDetailPanel detail;
+    juce::TooltipWindow tooltips { this };
     juce::Label status;
-    juce::TextButton saveCurrent { "SAVE AS..." };
-    juce::TextButton renamePreset { "RENAME" };
-    juce::TextButton trash { "MOVE TO TRASH" };
-    juce::TextButton browse { "BROWSE FILES" };
-    juce::TextButton open { "LOAD PRESET" };
-    juce::TextButton editTags { "EDIT TAGS" };
-    juce::TextButton close { "CLOSE" };
+    juce::TextButton actions { "Actions" };
+    juce::TextButton close { "Close" };
+    juce::TextButton browse { "Open file..." };
     std::unique_ptr<PresetLibraryIndex> index;
     std::vector<PresetLibraryRecord> library;
     std::vector<int> searchResults;
+    PresetPacks packs;
+    PresetPackMenu packMenu;
+    juce::TextButton undoPack { "Undo" };
 };
 
 }

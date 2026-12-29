@@ -716,3 +716,10 @@ blocking GL call. Hidden canvases already release resources on context close.
 The direct window probe also logged `juce_AudioProcessorEditor.cpp:54` when
 it omitted the host's `editorBeingDeleted` call after `createEditorIfNeeded`.
 Correcting that probe cleared the assertion. The VST3 host closed cleanly.
+
+### Cycle 2 preset picker string conversion (fixed)
+
+Opening the new picker in a debug build logged `juce_String.cpp:327` and
+displayed broken punctuation in the close control and new pack action.
+The control now draws a cross and the labels use ASCII punctuation.
+The pack tests separately cover UTF-8 names supplied by the user.

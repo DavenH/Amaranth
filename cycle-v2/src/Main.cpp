@@ -515,7 +515,17 @@ public:
                             safeThis->workspace->setCurrentPresetTags(tags);
                         }
                     },
-                    &favorites);
+                    &favorites, properties.get());
+            page->onPackChanges = [safeThis = SafePointer<MainWindow>(this)](const auto& changes) {
+                if (safeThis == nullptr || safeThis->workspace == nullptr) {
+                    return;
+                }
+                for (const auto& change : changes) {
+                    if (change.file == safeThis->currentGraphFile) {
+                        safeThis->workspace->syncSavedPresetPack(change.after);
+                    }
+                }
+            };
             page->onTitleChanged = [safeThis = SafePointer<MainWindow>(this)](
                     const File& file, const String& title) {
                 if (safeThis != nullptr && safeThis->workspace != nullptr && safeThis->currentGraphFile == file) {

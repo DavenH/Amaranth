@@ -65,6 +65,12 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
     REQUIRE_FALSE(workspace->isVisible());
     editor->setSize(900, 600);
     REQUIRE(browser->getBounds() == editor->getLocalBounds());
+    auto* close = browser->findChildWithID("presetBrowser.close");
+    REQUIRE(close != nullptr);
+    REQUIRE(browser->getComponentAt(close->getBounds().getCentre()) == close);
+    auto* favorites = browser->findChildWithID("presetBrowser.favoritesOnly");
+    REQUIRE(favorites != nullptr);
+    REQUIRE_FALSE(favorites->isVisible());
     REQUIRE(browser->keyPressed(KeyPress(KeyPress::escapeKey)));
     REQUIRE(workspace->isVisible());
     REQUIRE(sidebar->getWidth() == rail);

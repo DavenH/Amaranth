@@ -13,6 +13,8 @@ namespace CycleV2 {
 
 namespace PresetBrowserPainting {
 
+void drawFolder(juce::Graphics& graphics, juce::Rectangle<float> area);
+
 void drawPreview(
         juce::Graphics& graphics,
         const PresetLibraryRecord& record,
@@ -22,7 +24,9 @@ void drawPreview(
 
 }
 
-class PresetCardGrid final : public juce::Component {
+class PresetCardGrid final :
+        public juce::Component,
+        public juce::TooltipClient {
 public:
     using SelectionCallback = std::function<void()>;
     using OpenCallback = std::function<void()>;
@@ -32,6 +36,8 @@ public:
             thumbnails(thumbnailsToUse)
         ,   favorites(favoriteStore) {
     }
+
+    std::function<void(juce::Rectangle<int>)> onChoosePack;
 
     void setResults(
             const std::vector<PresetLibraryRecord>& records,
@@ -43,9 +49,12 @@ public:
     int visibleCount() const { return (int) indices.size(); }
     int selectedVisibleIndex() const { return selected; }
     int contentHeightForWidth(int width) const;
+    juce::Rectangle<int> selectedBounds() const { return cardBounds(selected); }
 
+    juce::String getTooltip() override;
     void paint(juce::Graphics& graphics) override;
     void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
     void mouseDoubleClick(const juce::MouseEvent& event) override;
     void mouseMove(const juce::MouseEvent& event) override;
     void mouseExit(const juce::MouseEvent& event) override;
@@ -55,6 +64,7 @@ private:
     int indexAt(juce::Point<int> position) const;
     juce::Rectangle<int> cardBounds(int visibleIndex) const;
     juce::Rectangle<float> favoriteBounds(int visibleIndex) const;
+    juce::Rectangle<int> packBounds(int visibleIndex) const;
     void select(int visibleIndex);
 
     PresetThumbnailCache& thumbnails;
@@ -66,32 +76,7 @@ private:
     std::function<void(const juce::File&)> onFavorite;
     int selected {};
     int hovered { -1 };
-};
-
-class PresetDetailPanel final : public juce::Component {
-public:
-    explicit PresetDetailPanel(PresetThumbnailCache& thumbnailsToUse) :
-            thumbnails(thumbnailsToUse) {
-    }
-
-    void setRecord(const PresetLibraryRecord* record);
-    void paint(juce::Graphics& graphics) override;
-
-private:
-    PresetThumbnailCache& thumbnails;
-    PresetLibraryRecord record;
-    bool hasRecord {};
-};
-
-class PresetBrowserSidebar final : public juce::Component {
-public:
-    void setRecords(const std::vector<PresetLibraryRecord>& records);
-    void paint(juce::Graphics& graphics) override;
-
-private:
-    int factoryCount {};
-    int userCount {};
-    juce::StringArray tags;
+    juce::File dragFile;
 };
 
 }
