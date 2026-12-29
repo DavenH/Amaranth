@@ -565,8 +565,12 @@ creates a recovery checkpoint first and returns its ID as `checkpoint`.
 Wait for `inspectSession.loading` to clear before continuing edits.
 
 Versions are local to this user and project ID under the Amaranth DAW
-History folder in the user application data directory. Save the project
-to keep its ID and active variation across launches. Save As retains that ID.
+History folder in the user application data directory. Choose File → Open
+from history to recover a local checkpoint, even for an untitled project
+that never had an archive. The recovered document has no file association.
+The scripting equivalent is `listHistories` followed by `openVersion` with
+the selected `projectId` and `revisionId`. Save to keep the current working
+state and active variation in an archive. Save As retains the project ID.
 Ordinary saves write the current working state. They do not advance local
 history. Switching and restoring leave the file untouched until Save, begin a
 fresh undo history and stop transport. The history store protects referenced

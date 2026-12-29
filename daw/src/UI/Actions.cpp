@@ -215,6 +215,7 @@ PopupMenu Workspace::fileMenu() {
         });
     }
     items.addSubMenu("Open Recent", list, recent.getNumFiles() > 0);
+    items.addItem("Open from history...", [this] { openHistory(); });
     items.addSeparator();
     items.addItem("Save", [this] { save(); });
     items.addItem("Save as...", [this] { choose("saveProject"); });

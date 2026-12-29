@@ -392,7 +392,7 @@ var Session::execute(const var& command) {
     if (op == "ping" || op == "quit") {
         return "Strata";
     }
-    if (op == "inspectHistory") {
+    if (op == "inspectHistory" || op == "listHistories") {
         return versionCommand(command);
     }
     if (op.startsWith("inspect") || op == "readMeters" || op == "capabilities" || op == "listPlugins") {
@@ -416,7 +416,7 @@ var Session::execute(const var& command) {
     if (op == "newProject" || op == "saveProject" || op == "openProject") {
         return files(command);
     }
-    if (op == "createVersion" || op == "restoreVersion" || op == "createVariation" || op == "switchVariation") {
+    if (op == "openVersion" || op == "createVersion" || op == "restoreVersion" || op == "createVariation" || op == "switchVariation") {
         return versionCommand(command);
     }
     if (op == "selectClip") {

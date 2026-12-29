@@ -4,6 +4,35 @@ namespace Daw {
 
 using namespace juce;
 
+void Workspace::openHistory() {
+    const auto state = send(object({ { "type", "listHistories" } }));
+    if (!state.isObject()) {
+        return;
+    }
+    PopupMenu items;
+    const auto revision = session.revision();
+    for (const auto& entry : *state["projects"].getArray()) {
+        const auto time = Time::fromISO8601(entry["created"].toString()).formatted("%d %b %Y  %H:%M:%S");
+        const auto title = entry["name"].toString() + "    " + entry["variation"].toString() + "    " + time;
+        items.addItem(title, [this, entry, revision] {
+            if (session.revision() == revision) {
+                confirmDiscard([this, entry] {
+                    send(object({ { "type", "openVersion" }, { "projectId", entry["projectId"] },
+                            { "revisionId", entry["revisionId"] } }));
+                });
+            }
+        });
+    }
+    if ((int) state["unavailable"] > 0) {
+        items.addItem("Unreadable histories    " + state["unavailable"].toString(), false, false, [] {});
+    }
+    if (!items.getNumItems()) {
+        notice("No local versions yet");
+        return;
+    }
+    menu(items, project.getBounds().getBottomLeft());
+}
+
 void Workspace::nameVersion(bool branching) {
     const auto revision = session.revision();
     auto* dialog = prompt(branching ? "New variation" : "Save version", {});

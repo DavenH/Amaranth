@@ -8,6 +8,7 @@ class ProjectHistory {
 public:
     ProjectHistory(const juce::File& library, const juce::String& projectId);
 
+    static juce::var list(const juce::File& library);
     juce::Result refresh();
     juce::Result publish();
     juce::var inspect(const juce::String& active) const;
@@ -25,6 +26,7 @@ private:
             const juce::String& name, const juce::String& source);
 
     juce::String lineage;
+    juce::String projectName;
     juce::File index;
     RevisionStore store;
     juce::String generation;

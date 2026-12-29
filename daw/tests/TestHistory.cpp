@@ -120,6 +120,35 @@ TEST_CASE_METHOD(HistoryFixture, "A stale writer cannot publish over another che
     REQUIRE(inspect()["revisions"][0]["id"] == committed["revisionId"]);
 }
 
+TEST_CASE_METHOD(HistoryFixture, "Local history can reopen an unsaved song without inheriting the active file", "[daw][history]") {
+    run(object({ { "type", "renameProject" }, { "name", "Unfiled" } }));
+    tempo(85);
+    auto saved = run(object({ { "type", "createVersion" }, { "name", "Verse" } }));
+    run(object({ { "type", "newProject" } }));
+    File association;
+    session.fileChanged = [&](const File& path) { association = path; };
+    run(object({ { "type", "saveProject" }, { "path", file.getFile().getFullPathName() } }));
+    REQUIRE(association == file.getFile());
+    auto list = run(object({ { "type", "listHistories" } }));
+    REQUIRE(list["projects"].size() == 1);
+    auto song = list["projects"][0];
+    REQUIRE(song["name"].toString() == "Unfiled");
+    REQUIRE(song["revisionId"] == saved["revisionId"]);
+    run(object({ { "type", "openVersion" }, { "projectId", song["projectId"] }, { "revisionId", song["revisionId"] } }));
+    REQUIRE(association == File());
+    REQUIRE(session.dirty());
+    REQUIRE((double) session.project()["tempo"] == 85.);
+    REQUIRE(inspect()["revisions"].size() == 1);
+    const auto index = library.getFile().findChildFiles(File::findFiles, true, "history");
+    REQUIRE(index.size() == 1);
+    REQUIRE(index[0].replaceWithText("truncated"));
+    list = run(object({ { "type", "listHistories" } }));
+    REQUIRE(list["projects"].size() == 0);
+    REQUIRE((int) list["unavailable"] == 1);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "createVersion" }, { "name", "Later" } }))["ok"]);
+    REQUIRE(index[0].loadFileAsString() == "truncated");
+}
+
 TEST_CASE_METHOD(HistoryFixture, "The variation selector and File menu follow the same project", "[daw][ui][history]") {
     TemporaryFile theme(".theme");
     const bool light = GENERATE(false, true);

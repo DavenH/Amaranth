@@ -37,16 +37,44 @@ static var recordChange(ProjectHistory& versions, const String& op, const String
     return op == "switchVariation" ? target : recovery;
 }
 
+var Session::openVersion(const var& command) {
+    auto library = std::make_unique<ProjectHistory>(historyLibrary, command["projectId"]);
+    requireSuccess(library->refresh());
+    const auto target = library->findRevision(command["revisionId"]);
+    if (target.isVoid()) {
+        throw String("Unknown project version");
+    }
+    Tree next;
+    requireSuccess(library->recall(target, next));
+    Prepared buffers;
+    if (!prepareAudio(next, live->sampleRate(), buffers)) {
+        throw String(AudioAsset::memoryError);
+    }
+    next.setProperty("variation", target["variation"], nullptr);
+    versions = std::move(library);
+    if (fileChanged) {
+        fileChanged({});
+    }
+    installProject(next, std::move(buffers), nullptr);
+    return object({ { "loading", busy() }, { "variation", target["variation"] } });
+}
+
 var Session::versionCommand(const var& command) {
+    const auto op = action(command);
+    if (historyLibrary == File()) {
+        historyLibrary = File::getSpecialLocation(File::userApplicationDataDirectory)
+                .getChildFile("Amaranth DAW/History");
+    }
+    if (op == "listHistories") {
+        return ProjectHistory::list(historyLibrary);
+    }
+    if (op == "openVersion") {
+        return openVersion(command);
+    }
     if (!versions) {
-        if (historyLibrary == File()) {
-            historyLibrary = File::getSpecialLocation(File::userApplicationDataDirectory)
-                    .getChildFile("Amaranth DAW/History");
-        }
         versions = std::make_unique<ProjectHistory>(historyLibrary, root["projectId"]);
     }
     requireSuccess(versions->refresh());
-    const auto op = action(command);
     const String active = root.getProperty("variation", "Main");
     if (op == "inspectHistory") {
         return versions->inspect(active);

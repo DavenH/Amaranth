@@ -15,13 +15,7 @@ ProjectHistory::ProjectHistory(const File& library, const String& projectId) :
 
 static constexpr int maximumIndexBytes = 64000000;
 
-Result ProjectHistory::refresh() {
-    records.clear();
-    heads.clear();
-    generation.clear();
-    if (!index.exists()) {
-        return Result::ok();
-    }
+static Result readIndex(const File& index, var& saved, String& generation) {
     if (!index.existsAsFile() || index.getSize() > maximumIndexBytes) {
         return Result::fail("Cannot read project history");
     }
@@ -31,10 +25,50 @@ Result ProjectHistory::refresh() {
     if (text.substring(64, 65) != "\n" || digestOf(json) != text.substring(0, 64)) {
         return Result::fail("Damaged project history");
     }
-    const auto saved = JSON::parse(json);
-    if ((int) saved["format"] != 1 || saved["projectId"] != lineage || !saved["revisions"].isArray()) {
+    saved = JSON::parse(json);
+    if ((int) saved["format"] != 1 || !saved["revisions"].isArray()
+            || digestOf(saved["projectId"].toString()) != index.getParentDirectory().getFileName()) {
         return Result::fail("Invalid project history");
     }
+    return Result::ok();
+}
+
+var ProjectHistory::list(const File& library) {
+    Array<var> projects;
+    int unavailable = 0;
+    for (const auto& folder : library.findChildFiles(File::findDirectories, false)) {
+        const auto file = folder.getChildFile("history");
+        if (!file.existsAsFile()) {
+            continue;
+        }
+        var saved;
+        String generation;
+        if (readIndex(file, saved, generation).failed() || saved["revisions"].size() == 0) {
+            ++unavailable;
+            continue;
+        }
+        const auto last = saved["revisions"].getArray()->getLast();
+        projects.add(object({ { "projectId", saved["projectId"] }, { "name", saved["projectName"] },
+                { "created", last["created"] }, { "variation", last["variation"] }, { "revisionId", last["id"] } }));
+    }
+    std::sort(projects.begin(), projects.end(), [](const var& a, const var& b) {
+        return a["created"].toString() > b["created"].toString();
+    });
+    return object({ { "projects", projects }, { "unavailable", unavailable } });
+}
+
+Result ProjectHistory::refresh() {
+    records.clear();
+    heads.clear();
+    generation.clear();
+    if (!index.exists()) {
+        return Result::ok();
+    }
+    var saved;
+    if (auto result = readIndex(index, saved, generation); result.failed()) {
+        return result;
+    }
+    projectName = saved["projectName"].toString();
     records = *saved["revisions"].getArray();
     for (const auto& revision : records) {
         heads[revision["variation"].toString()] = revision;
@@ -43,7 +77,8 @@ Result ProjectHistory::refresh() {
 }
 
 Result ProjectHistory::publish() {
-    auto document = object({ { "format", 1 }, { "projectId", lineage }, { "revisions", records } });
+    auto document = object({ { "format", 1 }, { "projectId", lineage },
+            { "projectName", projectName }, { "revisions", records } });
     const auto json = JSON::toString(document, true);
     const auto text = digestOf(json) + "\n" + json;
     if (text.getNumBytesAsUTF8() > maximumIndexBytes) {
@@ -120,6 +155,7 @@ Result ProjectHistory::checkpoint(Tree project, const String& selection, const S
     if (auto result = store.capture(project, selection, snapshot); result.failed()) {
         return result;
     }
+    projectName = project["name"].toString();
     revision = head(variation);
     if (name.isNotEmpty() || snapshot != revision["snapshot"].toString()) {
         revision = append(variation, snapshot, name, {});

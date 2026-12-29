@@ -1,7 +1,8 @@
 # Strata project history
 
-In Progress. First slice covers snapshot isolation and verification of archived
-plug-in bytes. The interaction direction is settled for implementation.
+In Progress. Project identity, local snapshot storage, named versions,
+variations, manual recovery and the selector are implemented. The comparison
+editor and selective transfer remain design studies.
 
 ## Capture and recall
 
@@ -127,3 +128,13 @@ widths. A single menu offers creation, switching, named versions and recovery
 points. Follow the existing themed rename prompt and reject stale callbacks
 after project changes. Verify both palettes, narrow and wide positions,
 keyboard dismissal, recovery and normal file save after a switch.
+
+
+## Recovery without an archive
+
+The File menu can list local projects and open the latest published entry
+as an unsaved document. Read only history metadata for discovery. Do not
+load plug-ins or media until the user selects a project. Unreadable indexes
+are reported separately and must never be replaced by an empty history.
+Explicit checkpoints protect user-initiated history operations. Automatic
+crash recovery and retention remain separate work.

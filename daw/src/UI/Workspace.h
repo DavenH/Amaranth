@@ -113,6 +113,7 @@ private:
     void saveTo(const juce::File& file, const std::function<void()>& afterSave);
     void confirmClear();
     void updateProjectTitle();
+    void openHistory();
     juce::PopupMenu versionMenu();
     void nameVersion(bool branching);
     bool showingDirty = false;
