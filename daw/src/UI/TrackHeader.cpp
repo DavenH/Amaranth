@@ -24,8 +24,12 @@ Font TrackHeader::font(float height, bool bold) {
     return result;
 }
 
+static Font titleFont() {
+    return FontOptions(16.f, Font::bold);
+}
+
 TrackHeader::Box TrackHeader::instrument(Tree track) const {
-    const int width = GlyphArrangement::getStringWidthInt(font(16.f, true), track["name"].toString());
+    const int width = GlyphArrangement::getStringWidthInt(titleFont(), track["name"].toString());
     return title.withTrimmedLeft(jmin(width + 12, title.getWidth() * 3 / 5));
 }
 
@@ -69,7 +73,7 @@ TrackHeader::Box TrackHeader::hover(Point<int> p, Tree track, SignalMode next, S
             }
             const auto label = title.withRight(plugin.getX() - 10);
             const String name = track["name"];
-            if (GlyphArrangement::getStringWidthInt(font(16.f, true), name) > label.getWidth()) {
+            if (GlyphArrangement::getStringWidthInt(titleFont(), name) > label.getWidth()) {
                 cursor = MouseCursor::NormalCursor;
                 hint = name;
                 return label;
@@ -97,7 +101,7 @@ static void paintSignal(Graphics& g, Rectangle<int> bounds, const Theme& palette
 void TrackHeader::paint(Graphics& g, Tree track, const Theme& palette, Colour tint, SignalMode mode,
         Box hovered, bool missing) const {
     paintSignal(g, signal, palette, mode, signal == hovered);
-    g.setFont(font(16.f, true));
+    g.setFont(titleFont());
     if (track.hasType("master")) {
         g.setColour(tint);
         g.drawText("Master", title, Justification::centredLeft);
