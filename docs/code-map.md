@@ -20,7 +20,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 ## Root And Build
 
 - `CMakeLists.txt`, `CMakePresets.json` — Root build graph, platform flags and canonical build and test presets.
-- `cmake/AmaranthVersion.cmake`, `scripts/plugin_build.py` — Shared VST3 release and build versions, provenance and signing.
+- `cmake/AmaranthVersion.cmake`, `scripts/plugin_build.py`, `scripts/deploy_plugins.py` — VST3 versions, provenance, publication and rollback.
 - `.clang-tidy` — Repository lint policy for handwritten C++; exclude generated JUCE sources.
 - `README.md` — Product overview, dependency setup, builds, tests, and packaging entry point.
 - `AGENTS.md` — Compact always-loaded agent router; keep detailed or conditional guidance elsewhere.

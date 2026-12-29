@@ -36,7 +36,7 @@ Strata is a DAW for arranging audio and MIDI, hosting plug-ins and recording aut
 
 ## Effects
 
-Four stereo VST3 plug-ins based on Cycle’s DSP.
+Six stereo VST3 plug-ins based on Cycle’s DSP.
 
 | Equalizer | Maximizer |
 | --- | --- |
@@ -80,8 +80,22 @@ The scripts set up JUCE, the VST3 SDK, Catch2 and Linux IPP under `$INSTALL_ROOT
 cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
 cmake --preset plugin-debug -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-debug --target Cycle AmaranthEffects --parallel 10
+cmake --build --preset plugin-debug --target Cycle CycleV2 AmaranthEffects --parallel 10
 ```
+
+Publish signed Release plugins for the current macOS account with
+`./scripts/deploy_plugins.py all`. Substitute `cycle`, `cycle-v2` or
+`effects` to update a subset. Use the same command with `--rollback`
+to swap each selected plugin with its previous installation. The three
+most recent predecessors per plugin and the shared build counter live in
+`~/Library/Application Support/Amaranth/Plugin Builds`. A failed build
+can leave a gap in numbering. Restart open hosts to load replacements.
+
+Each VST3 includes `Contents/Resources/AmaranthBuild.json`. The SHA-256
+fingerprint covers the linked executable before final bundle signing,
+so publishing the same binary preserves its identity. Set releases in
+the Cycle project versions or the individual effect version settings
+in `effects/CMakeLists.txt`.
 
 </details>
 
