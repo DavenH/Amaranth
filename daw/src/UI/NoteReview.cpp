@@ -19,18 +19,22 @@ NoteReview::Tab::Tab(const Theme& theme, int number, const String& title) :
 
 void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     const auto ink = index == 0 ? palette.periwinkle : index == 2 ? palette.master : palette.text;
-    auto area = getLocalBounds();
+    const auto area = getLocalBounds();
     g.fillAll(getToggleState() ? palette.areaSelection : over || down ? palette.rulerSurface : palette.surface);
     if (getToggleState()) {
         g.setColour(ink);
-        g.fillRect(area.removeFromBottom(3));
+        g.fillRect(area.withHeight(3).withBottomY(area.getBottom()));
     }
-    g.setFont(FontOptions(15.f, Font::bold));
+    constexpr int markWidth = 22;
+    constexpr int gap = 10;
+    const int iconWidth = index == 1 ? markWidth + 6 : markWidth;
+    g.setFont(FontOptions(21.f, Font::bold));
     auto label = area.reduced(14, 0);
     const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
-    const auto width = jmin(label.getWidth(), 24 + textWidth);
-    label = label.withSizeKeepingCentre(width, 20);
-    paintComparisonMark(g, palette, label.removeFromLeft(24).getCentre(), index, 13);
+    const int width = jmin(label.getWidth(), iconWidth + gap + textWidth);
+    label = label.withSizeKeepingCentre(width, 28);
+    paintComparisonMark(g, palette, label.removeFromLeft(iconWidth).getCentre(), index, markWidth);
+    label.removeFromLeft(gap);
     g.setColour(ink);
     g.drawText(getButtonText(), label, Justification::centredLeft);
 }
