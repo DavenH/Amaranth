@@ -476,6 +476,53 @@ TEST_CASE_METHOD(Fixture, "Live signal history reveals only the audible part of 
     REQUIRE(visible(master, 9008));
 }
 
+TEST_CASE_METHOD(Fixture, "Stop and return dim waveform history until audible replay", "[daw][spectrum]") {
+    track("a", { note(0., 2.) });
+    load();
+    SpectrumLane lane(*engine, GENERATE(String("master"), String("a")), 120.);
+    lane.setView(SignalMode::Waveform, false);
+    auto update = [&](double time) {
+        lane.update(engine->outputClock.positionAt(time, engine->position));
+    };
+    auto opacity = [&](int x) {
+        const auto& image = lane.image(0., 256. / 24000., 32);
+        int alpha = 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            alpha = jmax(alpha, (int) image.getPixelAt(x, y).getAlpha());
+        }
+        return alpha;
+    };
+
+    AudioBuffer<float> block(2, 8192);
+    engine->process(block, 10.);
+    update(11.);
+    const int live = opacity(1);
+    REQUIRE(live > 0);
+    REQUIRE(opacity(12) == live);
+    engine->seek(0.5, true);
+    update(12.);
+    REQUIRE(opacity(1) == live);
+
+    SECTION("Stop at the current beat") {
+        engine->seek(0.5, false);
+        update(13.);
+        REQUIRE(opacity(1) < live / 2);
+        engine->seek(0., true);
+    }
+    SECTION("Return during playback") {
+        engine->seek(0., true);
+    }
+    engine->process(block, 14.);
+    update(13.9);
+    const int dimmed = opacity(1);
+    REQUIRE(dimmed > 0);
+    REQUIRE(dimmed < live / 2);
+    lane.releaseImage();
+    update(14. + 1024. / 48000.);
+    REQUIRE(opacity(1) == live);
+    REQUIRE(opacity(12) == dimmed);
+}
+
 TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without affecting neighbours", "[daw][spectrum]") {
     auto a = track("a", { note(0., 1.) });
     track("b", { note(0., 1.) });

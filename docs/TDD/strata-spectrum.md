@@ -60,6 +60,14 @@ Time order supports a single ordered walk over the visible intervals. Write orde
 evicts the oldest remaining interval at capacity. Repeated passes over the same
 loop reuse the same time range. Never infer silence from missing packets or a seek.
 
+## Waveform freshness
+
+Stop and return to beat zero dim previously heard waveform density on the master
+and tracks using the same 40% palette as edits. The engine records the first
+pass of the new run. Only audible replay restores full intensity, including
+after scrolling or switching views. Loop wraps and seeks within playback keep
+the current run. Spectrum freshness still depends solely on channel edits.
+
 ## Edit freshness
 
 Each live track has a revision counter. Advance it for sequence edits, gain,

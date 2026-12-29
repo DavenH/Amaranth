@@ -13,7 +13,7 @@ public:
     // Timed columns wait for their pass. Earlier loop passes finish, while a
     // seek abandons any queued data before firstPass. Untimed writes are immediate.
     void present(juce::uint64 firstPass, juce::uint64 pass, juce::int64 sample);
-    void setCurrentRevision(juce::uint64 revision);
+    void setCurrentRevision(juce::uint64 revision, juce::uint64 firstPass = 0);
     void releaseImage();
     void setLightBackground(bool light);
     // Returns changed x intervals in the cached image, including expired history.
@@ -59,6 +59,7 @@ private:
     std::vector<juce::uint16> peak;
     juce::Image raster;
     juce::uint64 currentRevision = 0;
+    juce::uint64 firstCurrentPass = 0;
     double origin = 0.;
     double scale = 0.;
 };

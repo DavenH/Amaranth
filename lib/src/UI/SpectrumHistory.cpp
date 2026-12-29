@@ -149,9 +149,10 @@ void SignalHistory::trimOverlap(int64 start, int64 end) {
     }
 }
 
-void SignalHistory::setCurrentRevision(uint64 revision) {
-    if (revision != currentRevision) {
+void SignalHistory::setCurrentRevision(uint64 revision, uint64 firstPass) {
+    if (revision != currentRevision || firstPass != firstCurrentPass) {
         currentRevision = revision;
+        firstCurrentPass = firstPass;
         dirty.clear();
         dirty.add(raster.getBounds());
     }
@@ -165,7 +166,8 @@ SignalHistory::Column& SignalHistory::append(int64 end, uint64 revision, uint64 
     } else if ((int) pending.size() == capacity) {
         pending.pop_front();
     }
-    pending.push_back({ start, end, revision, pass, std::vector<uint16>(rows), start, {} });
+    // Untimed writes belong to the current run and are published immediately.
+    pending.push_back({ start, end, revision, pass ? pass : firstCurrentPass, std::vector<uint16>(rows), start, {} });
     if (pass == 0) {
         commit(end);
         return written.back();
@@ -344,7 +346,7 @@ void SignalHistory::blendHeat(Timeline::const_iterator first, double centre) {
     }
     const auto& a = *first->second;
     const auto& b = *next->second;
-    if (a.revision != b.revision || a.end != b.start || a.sourceStart + hop != b.sourceStart) {
+    if (a.revision != b.revision || a.pass != b.pass || a.end != b.start || a.sourceStart + hop != b.sourceStart) {
         return;
     }
     const float weight = (float) ((centre - a.sourceStart) / hop - 0.5);
@@ -374,7 +376,7 @@ void SignalHistory::render(Rectangle<int> area) {
         bool fresh = false;
         std::fill(peak.begin(), peak.end(), 0);
         for (auto it = first; it != timeline.end() && it->first < right; ++it) {
-            const bool current = it->second->revision == currentRevision;
+            const bool current = it->second->revision == currentRevision && it->second->pass >= firstCurrentPass;
             if (fresh && !current) {
                 continue;
             }

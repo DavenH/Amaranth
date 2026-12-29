@@ -48,6 +48,7 @@ public:
 
     OutputClock outputClock;
     std::atomic<juce::uint64> transportPass { 0 };
+    std::atomic<juce::uint64> restartPass { 0 };
     std::atomic<double> position { 0 };
     std::atomic<bool> playing { false };
     juce::StringArray errors;
