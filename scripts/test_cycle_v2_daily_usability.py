@@ -67,6 +67,7 @@ def main():
         first_id = saved["performance"]["previewPatternId"]
         first_file = ROOT / ".context/pattern-first-copy.cyclegraph"
         command({"command": "saveGraph", "path": str(first_file)})
+        command({"command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click"})
         command({"command": "pointer", "targetId": "PerformanceKeyboard.EditSequence", "event": "click"})
         command({"command": "pointer", "area": "presetMidiEditor", "event": "down", "x": 700, "y": 180})
         command({"command": "pointer", "area": "presetMidiEditor", "event": "up", "x": 700, "y": 180})

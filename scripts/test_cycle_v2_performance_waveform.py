@@ -77,10 +77,10 @@ def check(output):
         assert not restored['documentDirty']
         requests = restored['performance']['waveform']['captureRequests']
         send(command='resizeWindow', width=800, height=700)
-        small = wait(lambda s: not s['performance']['waveform']['visible'])
+        small = wait(lambda s: s['performance']['screenWidth'] <= 800 and s['performance']['waveform']['visible'])
         assert small['performance']['whiteKeyHeight'] == 50
         send(command='resizeWindow', width=1728, height=994)
-        large = wait(lambda s: s['performance']['waveform']['visible'] and s['performance']['waveform']['ready'])
+        large = wait(lambda s: s['performance']['screenWidth'] > 800 and s['performance']['waveform']['ready'])
         assert large['performance']['waveform']['captureRequests'] == requests
         assert large['performance']['waveform']['sourceBuilds'] == restored['performance']['waveform']['sourceBuilds']
 
@@ -105,6 +105,8 @@ def check(output):
             native.release_drag(last_key)
         wait(lambda s: s['performance']['heldNote'] == -1
                 and s['performance']['waveform']['cursorCount'] == 0)
+        send(command='pointer', targetId='PerformanceKeyboard.MidiControls', event='click')
+        targets = send(command='inspectPointerTargets')['targets']
         control = next(t for t in targets if t['id'] == 'PerformanceKeyboard.ModWheel')['bounds']
         source = (round(origin['x'] + control['x'] + control['width'] / 2),
                 round(origin['y'] + control['y'] + control['height'] / 2))

@@ -2,6 +2,7 @@
   "commands": [
     {"command": "openGraph", "path": "../../cycle-v2/resources/default.cyclegraph"},
     {"command": "setPresetSequence", "sequence": {"durationSeconds": 4.0, "tempoBpm": 120.0, "notes": [{"pitch": 60, "velocity": 100, "startSeconds": 2.5, "durationSeconds": 0.5}], "controls": []}},
+    { "command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click" },
     {"command": "pointer", "targetId": "PerformanceKeyboard.EditSequence", "event": "click"},
     {"command": "exportGraph", "path": "../../.context/midi-scroll-tail-before.cyclegraph"},
     {"command": "screenshot", "area": "presetMidiEditor", "path": "../../.context/midi-scroll-tail-before.png"},

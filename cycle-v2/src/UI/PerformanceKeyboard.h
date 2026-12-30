@@ -102,6 +102,8 @@ public:
     Rectangle<float> noteBounds(int noteNumber) const;
     Rectangle<float> octaveDownBounds() const;
     Rectangle<float> octaveUpBounds() const;
+    bool midiControlsVisible() const { return midiToggle.getToggleState(); }
+    Rectangle<float> midiToggleBounds() const { return midiToggle.getBounds().toFloat(); }
     Rectangle<float> modWheelBounds() const;
     Rectangle<float> controllerBounds(int controller) const;
     PerformanceWaveformPreview& waveformPreview() { return waveform; }
@@ -167,6 +169,17 @@ public:
     void resized() override;
 
 private:
+    class MidiToggle final : public Button {
+    public:
+        MidiToggle();
+        void paintButton(Graphics& graphics, bool highlighted, bool down) override;
+
+    private:
+        Image wordmark;
+    };
+
+    void layoutMidiControls(Rectangle<int> area);
+
     class ControllerStrip final : public Component {
     public:
         void paint(Graphics& graphics) override;
@@ -271,6 +284,7 @@ private:
     PerformanceWaveformPreview waveform;
     OctaveButton octaveDown { false };
     OctaveButton octaveUp { true };
+    MidiToggle midiToggle;
     ControllerStrip controllerStrip;
     Viewport controllerViewport;
     ModWheel modWheel;

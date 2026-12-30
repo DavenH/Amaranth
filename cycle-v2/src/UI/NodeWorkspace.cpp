@@ -503,52 +503,27 @@ var NodeWorkspace::inspectPointerTargetsForAutomation() const {
     }
 
     const Rectangle<float> keyboardBounds = keyboard.getBounds().toFloat();
-    targets->add(pointerTarget(
-            "PerformanceKeyboard.ModWheel",
-            "performanceModWheel",
-            keyboard.modWheelBounds().translated(
-                    keyboardBounds.getX(),
-                    keyboardBounds.getY())));
-    for (const int controller : keyboard.mappedControllerNumbers()) {
-        if (controller == 1) {
-            continue;
+    const auto addPerformanceTarget = [&](const String& id, const String& role, Rectangle<float> bounds) {
+        if (!bounds.isEmpty()) {
+            targets->add(pointerTarget("PerformanceKeyboard." + id, role,
+                    bounds.translated(keyboardBounds.getX(), keyboardBounds.getY())));
         }
-        targets->add(pointerTarget(
-                "PerformanceKeyboard.CC" + String(controller),
-                "performanceController",
-                keyboard.controllerBounds(controller).translated(
-                        keyboardBounds.getX(), keyboardBounds.getY())));
+    };
+    addPerformanceTarget("MidiControls", "performanceMidiControls", keyboard.midiToggleBounds());
+    addPerformanceTarget("OctaveDown", "performanceOctave", keyboard.octaveDownBounds());
+    addPerformanceTarget("OctaveUp", "performanceOctave", keyboard.octaveUpBounds());
+    if (keyboard.midiControlsVisible()) {
+        addPerformanceTarget("ModWheel", "performanceModWheel", keyboard.modWheelBounds());
+        for (const int controller : keyboard.mappedControllerNumbers()) {
+            if (controller != 1) {
+                addPerformanceTarget("CC" + String(controller), "performanceController",
+                        keyboard.controllerBounds(controller));
+            }
+        }
+        addPerformanceTarget("PlaySequence", "performanceSequencePlay", keyboard.playBounds());
+        addPerformanceTarget("EditSequence", "performanceSequenceEdit", keyboard.editBounds());
+        addPerformanceTarget("RecordSequence", "performanceSequenceRecord", keyboard.recordBounds());
     }
-    targets->add(pointerTarget(
-            "PerformanceKeyboard.OctaveDown",
-            "performanceOctave",
-            keyboard.octaveDownBounds().translated(
-                    keyboardBounds.getX(),
-                    keyboardBounds.getY())));
-    targets->add(pointerTarget(
-            "PerformanceKeyboard.OctaveUp",
-            "performanceOctave",
-            keyboard.octaveUpBounds().translated(
-                    keyboardBounds.getX(),
-                    keyboardBounds.getY())));
-    targets->add(pointerTarget(
-            "PerformanceKeyboard.PlaySequence",
-            "performanceSequencePlay",
-            keyboard.playBounds().translated(
-                    keyboardBounds.getX(),
-                    keyboardBounds.getY())));
-    targets->add(pointerTarget(
-            "PerformanceKeyboard.EditSequence",
-            "performanceSequenceEdit",
-            keyboard.editBounds().translated(
-                    keyboardBounds.getX(),
-                    keyboardBounds.getY())));
-    targets->add(pointerTarget(
-            "PerformanceKeyboard.RecordSequence",
-            "performanceSequenceRecord",
-            keyboard.recordBounds().translated(
-                    keyboardBounds.getX(),
-                    keyboardBounds.getY())));
     for (int note = keyboard.baseNote(); note <= keyboard.highestNote(); ++note) {
         targets->add(pointerTarget(
                 "PerformanceKeyboard.Note" + String(note),
@@ -657,6 +632,7 @@ var NodeWorkspace::performanceStateForAutomation() const {
     object->setProperty("screenY", keyboard.getY());
     object->setProperty("screenWidth", keyboard.getWidth());
     object->setProperty("screenHeight", keyboard.getHeight());
+    object->setProperty("midiControlsVisible", keyboard.midiControlsVisible());
     object->setProperty("whiteKeyWidth", whiteKey.getWidth());
     object->setProperty("whiteKeyHeight", whiteKey.getHeight());
     object->setProperty("whiteKeyAspect", whiteKeyAspect);

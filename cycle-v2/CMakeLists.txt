@@ -3,6 +3,15 @@ project(CycleV2 VERSION 0.1.0)
 set(SVG_DATA_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${SVG_DATA_DIR}")
 
+# The wordmark uses SVG masks and blur filters. Embed the transparent render
+# so standalone and plugin builds can share it without a runtime asset path.
+set(WORDMARK_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/cycle-2-wordmark.png")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${WORDMARK_FILE}")
+file(READ "${WORDMARK_FILE}" WORDMARK_HEX HEX)
+string(REGEX REPLACE "(..)" "0x\\1," WORDMARK_BYTES "${WORDMARK_HEX}")
+file(GENERATE OUTPUT "${SVG_DATA_DIR}/CycleWordmark.h" CONTENT
+    "#pragma once\nnamespace CycleV2 { constexpr unsigned char cycleWordmark[] = { ${WORDMARK_BYTES} }; }\n")
+
 function(generate_svg_data SET_NAME SOURCE_DIRECTORY DATA_NAMESPACE DATA_HEADER_NAME)
     set(ICON_NAMES ${ARGN})
     set(ICON_FILES)

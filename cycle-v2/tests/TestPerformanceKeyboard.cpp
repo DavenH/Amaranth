@@ -78,6 +78,12 @@ Component* namedControl(Component& parent, const String& name) {
     return nullptr;
 }
 
+void toggleMidiControls(PerformanceKeyboardPanel& panel) {
+    auto* toggle = dynamic_cast<Button*>(namedControl(panel, "PerformanceKeyboard.MidiControls"));
+    REQUIRE(toggle != nullptr);
+    toggle->setToggleState(!toggle->getToggleState(), sendNotificationSync);
+}
+
 }
 
 TEST_CASE("Performance keyboard emits ordinary MIDI and keeps three octaves visible",
@@ -454,6 +460,7 @@ TEST_CASE("Record button captures MIDI note and controller gestures into the pre
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
+    toggleMidiControls(panel);
     panel.setBounds(0, 0, 489, 135);
     PresetMidiSequence saved;
     int saveCount = 0;
@@ -499,6 +506,7 @@ TEST_CASE("Performance keyboard panel exposes compact dock interaction targets",
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
+    toggleMidiControls(panel);
     panel.setBounds(0, 0,
             640,
             (int) CanvasUtilityDock::preferredKeyboardHeight);
@@ -507,7 +515,7 @@ TEST_CASE("Performance keyboard panel exposes compact dock interaction targets",
         const auto first = panel.noteBounds(panel.baseNote());
         const auto last = panel.noteBounds(panel.highestNote());
         const auto actions = panel.playBounds().getUnion(panel.editBounds());
-        REQUIRE(actions.getX() == 18.f);
+        REQUIRE(actions.getX() > panel.octaveUpBounds().getRight());
         REQUIRE(panel.playBounds().getY() == panel.recordBounds().getY());
         REQUIRE(panel.recordBounds().getY() == panel.editBounds().getY());
         REQUIRE(panel.playBounds().getRight() < panel.recordBounds().getX());
@@ -517,7 +525,7 @@ TEST_CASE("Performance keyboard panel exposes compact dock interaction targets",
         REQUIRE(first.getX() == panel.octaveDownBounds().getRight() + 2.f);
         REQUIRE(panel.octaveUpBounds().getX() > last.getRight());
         REQUIRE(panel.octaveUpBounds().getX() == last.getRight() + 2.f);
-        REQUIRE(panel.modWheelBounds().getRight() < panel.octaveDownBounds().getX());
+        REQUIRE(panel.modWheelBounds().getRight() < panel.midiToggleBounds().getX());
         REQUIRE(first.getY() == 3.f);
         REQUIRE(first.getBottom() == panel.getHeight() - 3.f);
         REQUIRE(panel.noteBounds(panel.baseNote() + 1).getWidth() < first.getWidth());
@@ -541,6 +549,7 @@ TEST_CASE("Performance mod wheel drag controls preview CC 1 and audition start",
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
+    toggleMidiControls(panel);
     panel.setBounds(0, 0, 489, 140);
     std::vector<int> previewValues;
     int gestureStarts = 0;
@@ -622,12 +631,13 @@ TEST_CASE("Performance mod wheel drag controls preview CC 1 and audition start",
     REQUIRE(sink.messages.back().getNoteNumber() == 55);
 }
 
-TEST_CASE("Mapped CC wheels precede the keyboard and send live MIDI",
+TEST_CASE("Mapped CC wheels send live MIDI from the expanded performance bar",
         "[cycle-v2][keyboard][midi-cc][ui]") {
     ScopedJuceInitialiser_GUI gui;
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
+    toggleMidiControls(panel);
     panel.setMappedControllers({ 1, 73 });
     panel.setBounds(0, 0,
             640 + 38,
@@ -636,7 +646,7 @@ TEST_CASE("Mapped CC wheels precede the keyboard and send live MIDI",
     const auto ccBounds = panel.controllerBounds(73);
     REQUIRE(ccBounds.getWidth() == 44.f);
     REQUIRE(ccBounds.getX() == panel.modWheelBounds().getRight());
-    REQUIRE(panel.modWheelBounds().getRight() < panel.octaveDownBounds().getX());
+    REQUIRE(panel.modWheelBounds().getRight() < panel.midiToggleBounds().getX());
     REQUIRE(panel.noteBounds(60).getWidth() >= 10.f);
 
     Component* ccWheel = namedControl(panel, "PerformanceKeyboard.CC73");
@@ -693,6 +703,20 @@ TEST_CASE("Performance waveform stays fixed across controller mapping counts",
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
+    panel.setSize(1186, 56);
+    REQUIRE_FALSE(panel.midiControlsVisible());
+    REQUIRE(panel.modWheelBounds().isEmpty());
+    REQUIRE(panel.octaveDownBounds().getX() == 299.f);
+    REQUIRE(panel.octaveUpBounds().getRight() == 887.f);
+    REQUIRE(panel.midiToggleBounds().getWidth() == 240.f);
+    REQUIRE(panel.midiToggleBounds().getCentreX() == Catch::Approx(1036.5f).margin(0.5f));
+    const auto trace = panel.waveformPreview().getBounds().reduced(ReferenceWaveformView::shadowMargin, 0);
+    REQUIRE(trace.getWidth() == 192);
+    REQUIRE(trace.getCentreX() == Catch::Approx(149.5f).margin(0.5f));
+    const auto firstKey = panel.noteBounds(panel.baseNote());
+    toggleMidiControls(panel);
+    REQUIRE(panel.midiControlsVisible());
+    REQUIRE(panel.noteBounds(panel.baseNote()) == firstKey);
     for (const int width : { 1200, 1438 }) {
         panel.setSize(width, 56);
         const auto waveformBounds = panel.waveformPreview().getBounds();
@@ -708,20 +732,25 @@ TEST_CASE("Performance waveform stays fixed across controller mapping counts",
             REQUIRE(mod != nullptr);
             auto* viewport = mod->findParentComponentOfClass<Viewport>();
             REQUIRE(viewport != nullptr);
-            REQUIRE(viewport->getWidth() == 5 * 44);
-            REQUIRE(viewport->getRight() + 12 == panel.octaveDownBounds().getX());
+            REQUIRE(viewport->getWidth() == (width == 1200 ? 3 : 5) * 44);
+            REQUIRE(viewport->getX() > panel.editBounds().getRight());
+            REQUIRE(viewport->getRight() < panel.midiToggleBounds().getX());
         }
     }
-    for (const int width : { 1200, 1199, 1100, 1000, 950, 900 }) {
+    toggleMidiControls(panel);
+    REQUIRE_FALSE(panel.midiControlsVisible());
+    REQUIRE(panel.modWheelBounds().isEmpty());
+    for (const int width : { 1438, 1200, 1199, 1100, 1000, 950, 900, 746, 500 }) {
         panel.setSize(width, 56);
         const auto& waveform = panel.waveformPreview();
+        REQUIRE(panel.midiToggleBounds().getX() > panel.octaveUpBounds().getRight());
+        REQUIRE(panel.getLocalBounds().toFloat().contains(panel.midiToggleBounds()));
+        REQUIRE(waveform.isVisible() == (width >= 746));
         if (waveform.isVisible()) {
-            const auto trace = waveform.getBounds().reduced(ReferenceWaveformView::shadowMargin, 0);
-            REQUIRE(trace.getWidth() <= 384);
-            REQUIRE(768 % trace.getWidth() == 0);
-            REQUIRE(trace.getRight() == panel.getWidth() - 18);
-            REQUIRE(trace.getX() == panel.octaveUpBounds().getRight() + 18);
-            REQUIRE(waveform.getX() > panel.octaveUpBounds().getRight());
+            const auto widthInPixels = waveform.getWidth() - 2 * ReferenceWaveformView::shadowMargin;
+            REQUIRE(widthInPixels <= 384);
+            REQUIRE(768 % widthInPixels == 0);
+            REQUIRE(waveform.getRight() < panel.octaveDownBounds().getX());
         }
     }
 }
@@ -732,6 +761,7 @@ TEST_CASE("Unmapped controller slots are visible and cannot emit MIDI",
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
+    toggleMidiControls(panel);
     panel.setSize(1438, 56);
     panel.setVisible(true);
     auto* mod = namedControl(panel, "PerformanceKeyboard.ModWheel");

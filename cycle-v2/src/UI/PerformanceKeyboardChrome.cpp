@@ -1,5 +1,6 @@
 #include "UI/PerformanceKeyboard.h"
 
+#include "CycleWordmark.h"
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/Editors/PropertyControlLookAndFeel.h"
@@ -44,55 +45,108 @@ void PerformanceKeyboardPanel::PatternButton::paintButton(
     }
 }
 
+PerformanceKeyboardPanel::MidiToggle::MidiToggle() :
+        Button("MIDI pattern and controllers")
+    ,   wordmark(ImageCache::getFromMemory(cycleWordmark, sizeof(cycleWordmark))) {
+    setName("PerformanceKeyboard.MidiControls");
+    setTooltip("Show MIDI pattern and controllers");
+    setClickingTogglesState(true);
+    setMouseClickGrabsKeyboardFocus(false);
+    setMouseCursor(MouseCursor::PointingHandCursor);
+}
+
+void PerformanceKeyboardPanel::MidiToggle::paintButton(
+        Graphics& graphics, bool highlighted, bool down) {
+    const auto bounds = getLocalBounds().toFloat();
+    const bool focused = hasKeyboardFocus(false);
+    const bool active = highlighted || down || focused;
+    if (!getToggleState()) {
+        graphics.setImageResamplingQuality(Graphics::highResamplingQuality);
+        graphics.drawImage(wordmark, bounds, RectanglePlacement::centred);
+    }
+    if (getToggleState() || active) {
+        graphics.setColour(active ? CanvasChromePalette::text : CanvasChromePalette::mutedText);
+        WorkspaceDock::paintIcon(graphics, bounds.withLeft(bounds.getRight() - 24.f),
+                getToggleState() ? WorkspaceDockIcon::ChevronRight : WorkspaceDockIcon::ChevronLeft);
+    }
+    if (focused) {
+        graphics.setColour(CanvasChromePalette::focus);
+        graphics.drawRoundedRectangle(bounds.reduced(0.5f), CanvasChromeMetrics::controlCornerRadius,
+                CanvasChromeMetrics::focusRingWidth);
+    }
+}
+
 void PerformanceKeyboardPanel::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::dockSurface);
     graphics.setColour(CanvasChromePalette::border);
     graphics.drawHorizontalLine(getHeight() - 1, 0.f, (float) getWidth());
-    const Rectangle<float> actions = playBounds().getUnion(editBounds());
-    graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.setFont(FontOptions(10.f));
-    graphics.drawText("MIDI pattern", actions.withY(3.f).withHeight(12.f), Justification::centred);
-
+    if (midiControlsVisible()) {
+        const auto actions = playBounds().getUnion(editBounds());
+        graphics.setColour(CanvasChromePalette::mutedText);
+        graphics.setFont(FontOptions(10.f));
+        graphics.drawText("MIDI pattern", actions.withY(3.f).withHeight(12.f), Justification::centred);
+    }
 }
 
 void PerformanceKeyboardPanel::resized() {
-    auto content = getLocalBounds().reduced(18, 3);
-    auto actions = content.removeFromLeft(104);
-    const int actionY = jmax(16, (getHeight() - 28) / 2 + 5);
-    playButton.setBounds(actions.getX(), actionY, 28, 28);
-    recordButton.setBounds(actions.getX() + 38, actionY, 28, 28);
-    editButton.setBounds(actions.getX() + 76, actionY, 28, 28);
-    content.removeFromLeft(16);
-    const int dialCount = 1 + (int) extraWheels.size();
-    const int minimumKeysWidth = PerformanceKeyboard::whiteKeyCount * 16;
-    const int preferredKeysWidth = PerformanceKeyboard::whiteKeyCount * 24;
-    const int dialSpace = jmin(5 * 44, jmax(44, content.getWidth() - minimumKeysWidth - 72));
-    const int keysWidth = jmin(preferredKeysWidth, jmax(0, content.getWidth() - dialSpace - 72));
-    // Simple density-grid ratios avoid an arbitrary stretch as the bar resizes.
+    constexpr int octaveSpace = 60;
+    constexpr int preferredWidth = PerformanceKeyboard::whiteKeyCount * 24 + octaveSpace;
+    constexpr int minimumWidth = PerformanceKeyboard::whiteKeyCount * 10 + octaveSpace;
+    const int spare = jmax(0, getWidth() - minimumWidth);
+    constexpr int minimumWaveSpace = 168;
+    constexpr int minimumMidiSpace = 248;
+    const int wing = jmin(spare / 2, jmax(minimumWaveSpace, (getWidth() - preferredWidth) / 2));
+    const bool showMidi = midiControlsVisible();
+    const int rightWidth = jmin(spare, jmax(showMidi ? minimumMidiSpace : wing,
+            getWidth() - preferredWidth - wing));
+    auto keys = getLocalBounds().reduced(0, 3);
+    auto right = keys.removeFromRight(rightWidth);
+    const auto left = keys.removeFromLeft(jmin(wing, spare - rightWidth));
+    octaveDown.setBounds(keys.removeFromLeft(28));
+    octaveUp.setBounds(keys.removeFromRight(28));
+    keyboard.setBounds(keys.reduced(2, 0));
+
+    // Keep a simple ratio to the density grid as the space beside the keys changes.
     int waveformWidth = 0;
     for (const int divisor : { 2, 3, 4, 6 }) {
         const int width = waveformHeatColumns / divisor;
-        if (width <= content.getWidth() - dialSpace - keysWidth - 90) {
+        if (width <= left.getWidth() * 4 / 5) {
             waveformWidth = width;
             break;
         }
     }
-    const auto trace = content.removeFromRight(waveformWidth);
-    waveform.setBounds(trace.expanded(waveformWidth > 0 ? ReferenceWaveformView::shadowMargin : 0, 0));
     waveform.setVisible(waveformWidth > 0);
-    if (waveformWidth > 0) {
-        content.removeFromRight(18);
+    waveform.setBounds(left.withSizeKeepingCentre(
+            waveformWidth + 2 * ReferenceWaveformView::shadowMargin, left.getHeight()));
+
+    playButton.setVisible(showMidi);
+    recordButton.setVisible(showMidi);
+    editButton.setVisible(showMidi);
+    controllerViewport.setVisible(showMidi);
+    if (showMidi) {
+        layoutMidiControls(right);
+    } else {
+        midiToggle.setBounds(right.withSizeKeepingCentre(jlimit(0, 240, right.getWidth() - 8), getHeight()));
+        controllerViewport.setBounds({});
     }
-    auto keys = content.removeFromRight(keysWidth + 60);
-    octaveDown.setBounds(keys.removeFromLeft(28));
-    keys.removeFromLeft(2);
-    keyboard.setBounds(keys.removeFromLeft(keysWidth));
-    keys.removeFromLeft(2);
-    octaveUp.setBounds(keys);
-    content.removeFromRight(12);
-    controllerViewport.setBounds(content.removeFromRight(dialSpace).withY(2).withHeight(getHeight() - 4));
+}
+
+void PerformanceKeyboardPanel::layoutMidiControls(Rectangle<int> area) {
+    constexpr int buttonSpace = 156;
+    const int dialSpace = jlimit(1, 5, (area.getWidth() - buttonSpace) / 44) * 44;
+    auto controls = area.withSizeKeepingCentre(buttonSpace + dialSpace, area.getHeight());
+    controls.removeFromLeft(8);
+    auto actions = controls.removeFromLeft(104);
+    const int actionY = jmax(16, (getHeight() - 28) / 2 + 5);
+    playButton.setBounds(actions.getX(), actionY, 28, 28);
+    recordButton.setBounds(actions.getX() + 38, actionY, 28, 28);
+    editButton.setBounds(actions.getX() + 76, actionY, 28, 28);
+    controls.removeFromLeft(12);
+    controllerViewport.setBounds(controls.removeFromLeft(dialSpace).withY(2).withHeight(getHeight() - 4));
+    midiToggle.setBounds(controls.removeFromRight(24));
+    const int dialCount = 1 + (int) extraWheels.size();
     controllerStrip.mappedSlots = dialCount;
-    controllerStrip.setSize(jmax(5, dialCount) * 44, controllerViewport.getHeight() - 3);
+    controllerStrip.setSize(jmax(dialSpace, dialCount * 44), jmax(0, controllerViewport.getHeight() - 3));
     controllerStrip.repaint();
     modWheel.setBounds(0, 0, 44, controllerStrip.getHeight());
     for (size_t index = 0; index < extraWheels.size(); ++index) {
