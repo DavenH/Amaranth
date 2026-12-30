@@ -71,6 +71,7 @@ add_executable(AmaranthDaw_tests
     ../src/UI/Workspace.cpp
     ../src/UI/Versions.cpp
     ../src/UI/NoteReview.cpp
+    ../src/UI/MidiTransferView.cpp
     ../src/UI/EditHistory.cpp
     ../src/UI/HistoryTree.cpp
     ../src/UI/HistoryTimeline.cpp

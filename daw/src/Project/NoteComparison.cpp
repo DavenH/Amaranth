@@ -76,6 +76,8 @@ std::vector<Mark> changes(const var& before, const var& after, NoteComparison& s
                 ++summary.modified;
                 note.velocityChanged = note.velocity != prior->second.velocity;
                 prior->second.velocityChanged = note.velocityChanged;
+                note.otherPitch = prior->second.pitch;
+                prior->second.otherPitch = note.pitch;
                 result.push_back(prior->second);
             }
             old.erase(prior);
@@ -151,6 +153,49 @@ double NoteComparison::patternBeat(double projectBeat, bool before) const {
     return -1.;
 }
 
+void NoteComparison::compareNotes(const var& before, const var& after) {
+    auto notes = changes(before, after, *this);
+    if (!(added || removed || modified)) {
+        return;
+    }
+    for (const auto& note : notes) {
+        bars = jmax(bars, (int) std::ceil((note.beat + note.duration) / 4.));
+    }
+    passages = changedPassages(notes);
+    if (bars <= 4 && notes.size() <= maximumMarks) {
+        const Range<int> changed(passages.front().firstBar, passages.back().lastBar + 1);
+        passages.clear();
+        passages.push_back({ 0, bars - 1, std::move(notes), changed });
+    } else {
+        for (auto& page : passages) {
+            page.changedBars = { page.firstBar, page.lastBar + 1 };
+            addContext(page, notes);
+        }
+    }
+}
+
+NoteComparison NoteComparison::comparePattern(const var& owner, const var& clip, const var& incoming,
+        const var& ids, bool copy) {
+    NoteComparison diff;
+    diff.track = owner["name"].toString();
+    diff.pattern = clip["name"].toString();
+    for (const auto& id : *ids.getArray()) {
+        diff.placements.add(id);
+    }
+    for (const auto& placement : *owner["children"].getArray()) {
+        if (copy ? placement["id"] == clip["id"] : diff.placements.contains(placement["id"].toString())) {
+            const Placement item { placement["startBeat"], placement["lengthBeats"], placement["offset"] };
+            diff.incomingClips.push_back(item);
+            diff.bars = jmax(diff.bars, (int) std::ceil((item.offset + item.length) / 4.));
+        }
+    }
+    if (!copy) {
+        diff.currentClips = diff.incomingClips;
+    }
+    diff.compareNotes(copy ? var() : clip["notes"], incoming);
+    return diff;
+}
+
 std::vector<NoteComparison> NoteComparison::compare(const var& current, const var& incoming) {
     StringArray order;
     auto before = lanes(current, order, {});
@@ -184,23 +229,9 @@ std::vector<NoteComparison> NoteComparison::compare(const var& current, const va
         const auto& label = a.id.isEmpty() ? b : a;
         diff.track = label.track;
         diff.pattern = label.name;
-        auto notes = changes(a.notes, b.notes, diff);
-        if (!(diff.added || diff.removed || diff.modified)) {
+        diff.compareNotes(a.notes, b.notes);
+        if (diff.passages.empty()) {
             continue;
-        }
-        for (const auto& note : notes) {
-            diff.bars = jmax(diff.bars, (int) std::ceil((note.beat + note.duration) / 4.));
-        }
-        diff.passages = changedPassages(notes);
-        if (diff.bars <= 4 && notes.size() <= maximumMarks) {
-            const Range<int> changed(diff.passages.front().firstBar, diff.passages.back().lastBar + 1);
-            diff.passages.clear();
-            diff.passages.push_back({ 0, diff.bars - 1, std::move(notes), changed });
-        } else {
-            for (auto& page : diff.passages) {
-                page.changedBars = { page.firstBar, page.lastBar + 1 };
-                addContext(page, notes);
-            }
         }
         result.push_back(std::move(diff));
     }

@@ -1,11 +1,11 @@
 # Strata project history
 
 In Progress. Project identity, local snapshot storage, named versions,
-variations, automatic and manual recovery, read-only MIDI note review,
+variations, automatic and manual recovery, MIDI note review,
 the local score edit journal, history tree, isolated audition and explicit
 export are implemented. MIDI transfer, conflict resolution and audition are
-available through commands. Cycle 2 provides semantic state reports.
-Transfer UI and Strata plug-in capture and review remain open.
+available through commands and native review. Cycle 2 provides semantic
+state reports. Strata capture and plug-in review remain open.
 
 ## Capture and recall
 
@@ -198,7 +198,7 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
    Group a drag or batch as one edit. Keep navigation independent of the
    undo cursor and test a new edit after undo. Selective retrieval belongs
    with the same dependency and conflict checks as variation transfers.
-3. Review the proposed interaction for selective MIDI transfer.
+3. Implemented selective MIDI transfer in the history and saved comparison views.
 4. Capture Cycle 2 provider reports with saved revisions, including the
    isolated host path. Expose detached comparisons and retain whole-state
    fallback for unavailable providers or incompatible schemas.
@@ -412,33 +412,6 @@ exercises both palettes and preservation of selection, journal and undo.
 Large recordings can still take time to decode on the control thread.
 Switches seek the destination graph without crossfading processor tails.
 
-### State provider 1.0
-
-Expose the [public state protocol](../../sdk/state-provider/README.md) on
-Cycle 2's VST3 processor. No Cycle 1 counterpart exists. Keep a JUCE-independent
-header, independent schema IDs, and a single VST3 adapter. Cycle's existing
-processor owns capture. Extract the version 1 snapshot and assignment codec
-from its save and restore methods. Resolve assignments with PatchControls,
-validate with GraphSerializer and GraphCompiler, and keep normal recall
-compatible. Never interpret the host wrapper.
-
-Use a single change walk for comparing and composing detached snapshots.
-Work on the control thread scales with the two saved graphs and their validation,
-with no new audio-block or gesture work. Exercise actual VST3 discovery without
-an editor, independent third-party host compilation, saved versus live captures,
-selective composition, failed dependencies, incompatible versions and unchanged
-live state. Keep host storage, apply, isolation forwarding, UI and Cycle document
-history for separate work.
-
-The processor keeps one saved capture. StateProvider owns VST3 discovery,
-lifetime and transport. PatchState owns the snapshot schema and checks.
-PatchDiff keeps the two directions of each change together in one traversal,
-so composing a subset cannot diverge from the IDs offered by comparison.
-It builds ordered indexes per collection and clones one candidate for
-composition. Graph validation and compilation remain in Cycle. The host
-contract test uses only the public header and the actual JUCE VST3 runtime.
-The factory test replays complete selections between consecutive presets.
-
 ### Selective MIDI retrieval
 
 Prepare a proposal for one MIDI pattern from two explicit history points.
@@ -480,3 +453,47 @@ Verify audition with a hosted probe and isolate its current state. Test
 repeated partial merges, undo, competing writers, missing lineage, a failed
 publication and sparse changes in a long pattern. The UI study keeps the
 two-way browser intact and adds Main, Overlay and Result only during transfer.
+
+### Native transfer view
+
+Open Retrieve on the selected MIDI row in the history dock or saved
+comparison. Use the selected side as the incoming endpoint and the other
+as the base. When the selected side is the current journal tip, offer the
+opposite endpoint. Direct comparisons to another variation use ancestry.
+Same-variation snapshots restore chosen events. An absent live clip can
+return as an independent copy when its original placement is available.
+
+Keep NoteReview's roll, passage navigation, keyboard, linked indicator
+and note painting. Show Main (or active variation), Overlay and Result in
+fixed thirds. Use font weight for the selected tab. Keep check targets
+centred under changed onsets, address them by event ID across pages and
+offer individual decisions on conflicting notes and in one bottom bar.
+The link tooltip lists the live placement bars. Apply is the only commit.
+Stop preview on dismissal or invalidation and return to the same browser.
+
+### State provider 1.0
+
+Expose the [public state protocol](../../sdk/state-provider/README.md) on
+Cycle 2's VST3 processor. No Cycle 1 counterpart exists. Keep a JUCE-independent
+header, independent schema IDs, and a single VST3 adapter. Cycle's existing
+processor owns capture. Extract the version 1 snapshot and assignment codec
+from its save and restore methods. Resolve assignments with PatchControls,
+validate with GraphSerializer and GraphCompiler, and keep normal recall
+compatible. Never interpret the host wrapper.
+
+Use a single change walk for comparing and composing detached snapshots.
+Work on the control thread scales with the two saved graphs and their validation,
+with no new audio-block or gesture work. Exercise actual VST3 discovery without
+an editor, independent third-party host compilation, saved versus live captures,
+selective composition, failed dependencies, incompatible versions and unchanged
+live state. Keep host storage, apply, isolation forwarding, UI and Cycle document
+history for separate work.
+
+The processor keeps one saved capture. StateProvider owns VST3 discovery,
+lifetime and transport. PatchState owns the snapshot schema and checks.
+PatchDiff keeps the two directions of each change together in one traversal,
+so composing a subset cannot diverge from the IDs offered by comparison.
+It builds ordered indexes per collection and clones one candidate for
+composition. Graph validation and compilation remain in Cycle. The host
+contract test uses only the public header and the actual JUCE VST3 runtime.
+The factory test replays complete selections between consecutive presets.

@@ -189,6 +189,18 @@ var Session::previewMidiTransfer(const var& command) {
         receipt.getDynamicObject()->setProperty("beats", command["beats"].clone());
     }
     auto response = review(receipt, merge);
+    // Keep all conflict alternatives visible without authorising an unresolved proposal.
+    if (merge.unresolved && (bool) command["includeAlternatives"]) {
+        auto selection = command.clone();
+        Array<var> choices;
+        for (const auto& conflict : merge.conflicts) {
+            choices.add(object({ { "eventId", conflict["eventId"] }, { "field", conflict["field"] },
+                    { "take", "incoming" } }));
+        }
+        selection.getDynamicObject()->setProperty("resolutions", choices);
+        const auto alternatives = MidiMerge::prepare(base, current, source.clip["notes"], selection, range.lineage.accepted);
+        response.getDynamicObject()->setProperty("alternatives", var(alternatives.notes).clone());
+    }
     if (!merge.unresolved && !merge.accepted.isEmpty()) {
         proposal = MidiProposal { Uuid().toString(), library.head(active)["id"], editCommand, receipt };
         response.getDynamicObject()->setProperty("proposalId", proposal->id);

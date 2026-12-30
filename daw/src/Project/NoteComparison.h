@@ -14,6 +14,7 @@ struct NoteComparison {
         Side side;
         juce::String id;
         bool velocityChanged = false;
+        int otherPitch = -1;
     };
     struct Passage {
         int firstBar;
@@ -25,6 +26,9 @@ struct NoteComparison {
     static constexpr size_t maximumMarks = 64;
     static std::vector<NoteComparison> compare(const juce::var& current, const juce::var& incoming);
 
+    static NoteComparison comparePattern(const juce::var& track, const juce::var& clip, const juce::var& incoming,
+            const juce::var& placements, bool copy);
+    bool hasClip(bool before) const { return !(before ? currentClips : incomingClips).empty(); }
     double patternBeat(double projectBeat, bool before) const;
 
     juce::String track;
@@ -37,6 +41,7 @@ struct NoteComparison {
     std::vector<Passage> passages;
 
 private:
+    void compareNotes(const juce::var& before, const juce::var& after);
     struct Placement {
         double start, length, offset;
     };

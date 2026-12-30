@@ -468,10 +468,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     g.setFont(FontOptions(audio ? 13.f : 12.f, Font::bold));
     auto title = area.withHeight(titleHeight).reduced(6, 0);
     if (linked && title.getWidth() >= 16) {
-        static const auto chain = Drawable::parseSVGPath(
-                "M5 3 H3.5 A3.5 3.5 0 0 0 3.5 10 H5 M9 3 H10.5 A3.5 3.5 0 0 1 10.5 10 H9 M4 6.5 H10");
-        g.strokePath(chain, PathStrokeType(1.4f, PathStrokeType::curved, PathStrokeType::rounded),
-                AffineTransform::translation((float) title.getRight() - 14.f, (float) title.getCentreY() - 6.5f));
+        paintClipLink(g, { (float) title.getRight() - 7.f, (float) title.getCentreY() });
         title.removeFromRight(19);
     }
     if (automation) {

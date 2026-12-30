@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "Commands/Session.h"
 #include "Project/History.h"
 #include "Project/MidiMerge.h"
+#include "UI/MidiTransferView.h"
+#include "UI/Workspace.h"
 
 namespace {
 
@@ -432,6 +435,220 @@ TEST_CASE_METHOD(TransferFixture, "An edit fork needs explicit endpoints when th
     run(apply(proposal));
     REQUIRE((int) lane()[0]["pitch"] == 67);
     REQUIRE((int) lane()[0]["velocity"] == 90);
+}
+
+template <typename T>
+T& visibleChild(Component& parent, String text = {}) {
+    for (auto* child : parent.getChildren()) {
+        if (auto* item = dynamic_cast<T*>(child); item && item->isVisible()) {
+            if (text.isEmpty()) {
+                return *item;
+            }
+            if (auto* button = dynamic_cast<TextButton*>(item); button && button->getButtonText().startsWith(text)) {
+                return *item;
+            }
+        }
+    }
+    FAIL("Missing control " << typeid(T).name() << " " << text.toStdString());
+    throw String("Missing control");
+}
+
+NoteReview& reviewFromMenu(Workspace& window, const String& item) {
+    window.setSize(1024, 740);
+    window.setVisible(true);
+    auto menu = window.fileMenu();
+    PopupMenu::MenuItemIterator items(menu, true);
+    while (items.next()) {
+        if (items.getItem().text == "Compare notes") {
+            PopupMenu::MenuItemIterator comparisons(*items.getItem().subMenu);
+            while (comparisons.next()) {
+                if (comparisons.getItem().text == item) {
+                    comparisons.getItem().action();
+                    return visibleChild<NoteReview>(window);
+                }
+            }
+        }
+        if (item == "Edit history" && items.getItem().text == item) {
+            items.getItem().action();
+            break;
+        }
+    }
+    return visibleChild<NoteReview>(window);
+}
+
+void findNoteTarget(NoteReview& roll, const String& hint, bool check = false) {
+    roll.createComponentSnapshot(roll.getLocalBounds());
+    const auto time = Time::getCurrentTime();
+    const auto bottom = roll.getHeight() - 30;
+    for (int y = check ? bottom : 40; y < (check ? roll.getHeight() : bottom); ++y) {
+        for (int x = 80; x < roll.getWidth(); x += 8) {
+            const Point<float> point((float) x, (float) y);
+            const MouseEvent event(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                    1.f, 0.f, 0.f, 0.f, 0.f, &roll, &roll, time, point, time, 1, false);
+            roll.mouseMove(event);
+            if (roll.getTooltip().startsWith(hint)) {
+                roll.mouseDown(event);
+                return;
+            }
+        }
+    }
+    FAIL("Missing note target " << hint.toStdString());
+}
+
+TEST_CASE_METHOD(TransferFixture, "Retrieve from the journal tip can audition, cancel and undo a partial change",
+        "[daw][transfer][ui]") {
+    start();
+    set(65, 100, 70);
+    TemporaryFile file(".txt");
+    Workspace window(session, file.getFile());
+    auto& panel = reviewFromMenu(window, "Edit history");
+    auto& get = visibleChild<TextButton>(panel, "Get Before");
+    get.onClick();
+    auto& transfer = visibleChild<MidiTransferView>(panel);
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE((int) locate(session.transportProject(), "fill")["notes"][0]["pitch"] == 60);
+    REQUIRE((int) lane()[0]["pitch"] == 65);
+    visibleChild<TextButton>(transfer, "None").onClick();
+    REQUIRE((int) locate(session.transportProject(), "fill")["notes"][0]["pitch"] == 65);
+    REQUIRE_FALSE(visibleChild<TextButton>(transfer, "Apply").isEnabled());
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    REQUIRE(panel.isVisible());
+    REQUIRE_FALSE(transfer.isVisible());
+    get.onClick();
+    auto& next = visibleChild<MidiTransferView>(panel);
+    visibleChild<TextButton>(next, "None").onClick();
+    auto& roll = visibleChild<NoteReview>(next);
+    findNoteTarget(roll, "Include change");
+    visibleChild<TextButton>(next, "Apply").onClick();
+    const bool first = (int) lane()[0]["pitch"] == 60;
+    REQUIRE(first != ((int) lane()[1]["pitch"] == 62));
+    run(object({ { "type", "undo" } }));
+    REQUIRE((int) lane()[0]["pitch"] == 65);
+    REQUIRE((int) lane()[1]["pitch"] == 70);
+}
+
+TEST_CASE_METHOD(TransferFixture, "Compare notes resolves a variation conflict and applies to the indicated linked clips",
+        "[daw][transfer][ui]") {
+    const bool light = GENERATE(false, true);
+    run(object({ { "type", "addTrack" }, { "trackId", "drums" }, { "name", "Glass" } }));
+    const auto pattern = [](int pitch, bool changed) {
+        Array<var> notes;
+        const int pitches[] { 60, 64, 67, 69, 62, 65, 67, 64, 60, 64, 67, 65, pitch, 62, 60, 64 };
+        for (int i = 0; i < 16; ++i) {
+            auto item = note(String(i), pitches[i] + (changed && i % 4 == 2 ? 2 : 0), 90, i * .5);
+            item.getDynamicObject()->setProperty("duration", .42);
+            notes.add(item);
+        }
+        return notes;
+    };
+    run(object({ { "type", "createClip" }, { "trackId", "drums" }, { "clipId", "fill" }, { "name", "Keys" },
+            { "startBeat", 0 }, { "lengthBeats", 8 }, { "notes", pattern(67, false) } }));
+    run(object({ { "type", "duplicateClip" }, { "clipId", "fill" }, { "newId", "repeat" } }));
+    pin("Start");
+    run(object({ { "type", "createVariation" }, { "name", "Lift" } }));
+    run(object({ { "type", "setNotes" }, { "clipId", "fill" }, { "notes", pattern(69, true) } }));
+    pin("Lift keys");
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    run(object({ { "type", "setNotes" }, { "clipId", "fill" }, { "notes", pattern(64, false) } }));
+    TemporaryFile theme(".theme");
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    auto& panel = reviewFromMenu(window, "Lift");
+    visibleChild<TextButton>(panel, "Retrieve").onClick();
+    auto& transfer = visibleChild<MidiTransferView>(panel);
+    auto& applyButton = visibleChild<TextButton>(transfer, "Apply");
+    REQUIRE_FALSE(applyButton.isEnabled());
+    REQUIRE(visibleChild<Label>(transfer).getTooltip().contains("Bars 1, 3"));
+    const auto image = panel.createComponentSnapshot(panel.getLocalBounds());
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TRANSFER", {}); path.isNotEmpty()) {
+        File file(path + (light ? "-mesa.png" : "-fold.png"));
+        file.deleteFile();
+        FileOutputStream out(file);
+        REQUIRE(PNGImageFormat().writeImageToStream(image, out));
+    }
+    visibleChild<TextButton>(transfer, "Main").onClick();
+    REQUIRE(applyButton.isEnabled());
+    visibleChild<TextButton>(transfer, "Reset").onClick();
+    REQUIRE_FALSE(applyButton.isEnabled());
+    visibleChild<TextButton>(transfer, "Lift").onClick();
+    REQUIRE(applyButton.isEnabled());
+    REQUIRE(window.keyPressed(KeyPress('3')));
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE((int) locate(session.transportProject(), "fill")["notes"][12]["pitch"] == 69);
+    REQUIRE((int) lane()[12]["pitch"] == 64);
+    applyButton.onClick();
+    REQUIRE_FALSE(transfer.isVisible());
+    REQUIRE((int) lane()[12]["pitch"] == 69);
+    REQUIRE((int) lane("repeat")[2]["pitch"] == 69);
+    run(object({ { "type", "undo" } }));
+    REQUIRE((int) lane()[12]["pitch"] == 64);
+    REQUIRE((int) lane("repeat")[2]["pitch"] == 67);
+}
+
+TEST_CASE_METHOD(TransferFixture, "Saved retrieval keeps a checked passage across pages and can recover a deleted clip",
+        "[daw][transfer][ui]") {
+    const bool deleted = GENERATE(false, true);
+    run(object({ { "type", "addTrack" }, { "trackId", "drums" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "drums" }, { "clipId", "fill" },
+            { "lengthBeats", 68 }, { "startBeat", 0 },
+            { "notes", Array<var> { note("a", 60), note("b", 63, 90, 64.) } } }));
+    pin("Long pattern");
+    if (deleted) {
+        run(object({ { "type", "deleteClip" }, { "clipId", "fill" } }));
+    } else {
+        run(object({ { "type", "setNotes" }, { "clipId", "fill" },
+                { "notes", Array<var> { note("a", 61), note("b", 66, 90, 64.) } } }));
+    }
+    TemporaryFile file(".txt");
+    Workspace window(session, file.getFile());
+    auto& panel = reviewFromMenu(window, "Long pattern");
+    visibleChild<TextButton>(panel, "Retrieve").onClick();
+    auto& transfer = visibleChild<MidiTransferView>(panel);
+    visibleChild<TextButton>(transfer, "None").onClick();
+    REQUIRE(window.keyPressed(KeyPress(']')));
+    findNoteTarget(visibleChild<NoteReview>(transfer), "Include change", true);
+    REQUIRE(window.keyPressed(KeyPress('[')));
+    auto& commit = visibleChild<TextButton>(transfer, "Apply");
+    REQUIRE(commit.isEnabled());
+    commit.onClick();
+    const auto revisions = history();
+    const auto receipt = revisions[revisions.size() - 1]["midiTransfer"];
+    REQUIRE(receipt["mode"].toString() == (deleted ? "copy" : "restore"));
+    const auto notes = lane(receipt["clipId"]);
+    REQUIRE(notes.size() == (deleted ? 1 : 2));
+    REQUIRE((int) notes[notes.size() - 1]["pitch"] == 63);
+    if (deleted) {
+        REQUIRE_FALSE(locate(session.project(), "fill").isValid());
+    } else {
+        REQUIRE((int) notes[0]["pitch"] == 61);
+    }
+}
+
+TEST_CASE_METHOD(TransferFixture, "Result shows the local pitch after accepting a move to a distant passage",
+        "[daw][transfer][ui]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "drums" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "drums" }, { "clipId", "fill" },
+            { "lengthBeats", 68 }, { "startBeat", 0 }, { "notes", Array<var> { note("a", 60) } } }));
+    pin("Original");
+    run(object({ { "type", "createVariation" }, { "name", "Move" } }));
+    run(object({ { "type", "setNotes" }, { "clipId", "fill" },
+            { "notes", Array<var> { note("a", 45, 100, 64.) } } }));
+    pin("Moved");
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    run(object({ { "type", "setNotes" }, { "clipId", "fill" }, { "notes", Array<var> { note("a", 90) } } }));
+    TemporaryFile file(".txt");
+    Workspace window(session, file.getFile());
+    auto& panel = reviewFromMenu(window, "Move");
+    visibleChild<TextButton>(panel, "Retrieve").onClick();
+    auto& transfer = visibleChild<MidiTransferView>(panel);
+    auto& roll = visibleChild<NoteReview>(transfer);
+    findNoteTarget(roll, "Choose Main");
+    REQUIRE(window.keyPressed(KeyPress('3')));
+    REQUIRE(window.keyPressed(KeyPress(']')));
+    findNoteTarget(roll, MidiMessage::getMidiNoteName(90, true, true, 3));
+    visibleChild<TextButton>(transfer, "Apply").onClick();
+    REQUIRE((int) lane()[0]["pitch"] == 90);
+    REQUIRE((double) lane()[0]["beat"] == 64.);
 }
 
 }

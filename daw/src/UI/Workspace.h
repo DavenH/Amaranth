@@ -126,7 +126,8 @@ private:
     void showReview(std::unique_ptr<NoteReview>);
     juce::PopupMenu versionMenu();
     void promptVersion(juce::var command, const juce::String& title, const juce::String& body = {});
-    void compareNotes(const juce::String& id, const juce::String& name);
+    void listenToHistory(const juce::var& point, std::function<void(juce::String)> ready);
+    void compareNotes(const juce::String& id, const juce::String& name, const juce::String& branch);
     std::unique_ptr<NoteReview> review;
     bool showingDirty = false;
     void newProjectPrompt();
