@@ -532,7 +532,8 @@ void MidiTransferView::lookAndFeelChanged() {
 void MidiTransferView::resized() {
     auto area = getLocalBounds();
     header = area.removeFromTop(38);
-    footer = area.removeFromBottom(44);
+    const bool stacked = !conflicts.empty() && getWidth() < 700;
+    footer = area.removeFromBottom(stacked ? 82 : 44);
     roll.setBounds(area);
     auto top = header.reduced(10, 5);
     close.setBounds(top.removeFromRight(30));
@@ -544,7 +545,9 @@ void MidiTransferView::resized() {
     trackName = top.removeFromLeft(measure(roll.notes().track));
     clipName = top.removeFromLeft(measure(roll.notes().pattern));
     link.setBounds(top.removeFromLeft(18));
-    auto bottom = footer.reduced(12, 8);
+    auto controls = footer;
+    const auto choices = stacked ? controls.removeFromTop(38) : footer;
+    auto bottom = controls.reduced(12, 8);
     all.setBounds(bottom.removeFromLeft(40));
     bottom.removeFromLeft(6);
     none.setBounds(bottom.removeFromLeft(54));
@@ -552,15 +555,16 @@ void MidiTransferView::resized() {
     bottom.removeFromRight(8);
     reset.setBounds(bottom.removeFromRight(62));
     const int arrows = conflicts.size() > 1 ? 28 : 0;
-    const int width = jmin(150, (getWidth() / 2 - 192 - arrows));
-    indicator = footer.withSizeKeepingCentre(26, 28);
-    auto left = bottom.withRight(indicator.getX());
-    auto right = bottom.withLeft(indicator.getRight());
+    const int width = stacked ? 150 : jlimit(0, 150, getWidth() / 2 - 192 - arrows);
+    indicator = choices.withSizeKeepingCentre(26, 28);
+    const auto row = stacked ? choices.reduced(12, 5) : bottom;
+    auto left = row.withRight(indicator.getX());
+    auto right = row.withLeft(indicator.getRight());
     keep.setBounds(left.removeFromRight(width));
     take.setBounds(right.removeFromLeft(width));
     earlier.setBounds(left.removeFromRight(arrows));
     later.setBounds(right.removeFromLeft(arrows));
-    count = (conflicts.empty() ? bottom : left).reduced(10, 0);
+    count = (stacked || conflicts.empty() ? bottom : left).reduced(10, 0);
 }
 
 void MidiTransferView::paint(Graphics& g) {

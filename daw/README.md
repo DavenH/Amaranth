@@ -727,9 +727,11 @@ unavailable endpoint stops undo. Versions and variations keep their
 existing reset behavior.
 
 Click the branch icon after Redo, press **Shift Cmd H** or choose **Edit
-history** from the variation menu. The log opens below the arrangement
-with the newest edits first. Each row shows the edit and its age. After
-24 hours the short date replaces the age.
+history** from the variation menu. The sidebar opens on the right, with
+the newest edits at the top and the selected edit’s details below the log.
+You can keep editing in the arrangement or piano roll while history is
+open. Press Escape to close the sidebar. Each row shows the edit and its
+age. After 24 hours the short date replaces the age.
 
 The orange ring marks the project's current position. The highlighted
 row is the edit you're inspecting. Click a row or use Up and Down to

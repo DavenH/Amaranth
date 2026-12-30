@@ -15,6 +15,7 @@ EditHistory::Action::Action(const Theme& theme, String name, Icon symbol) :
 void EditHistory::Action::describe(const String& name, const String& text) {
     setButtonText(name);
     setTitle(name + " " + text);
+    setTooltip(getTitle());
     detail = text;
     repaint();
 }
@@ -43,38 +44,29 @@ void EditHistory::Action::paintButton(Graphics& g, bool over, bool down) {
 
 void EditHistory::paint(Graphics& g) {
     auto area = getLocalBounds();
-    auto bar = area.removeFromTop(header);
-    auto bottom = area.removeFromBottom(footer);
-    const int split = viewport.getWidth();
+    const auto top = area.removeFromTop(2 * header);
+    const auto bottom = area.removeFromBottom(footer);
+    const auto tools = area.withY(viewport.getBottom()).withHeight(header);
     g.setColour(palette.rulerSurface);
-    g.fillRect(bar);
+    g.fillRect(top);
+    g.fillRect(tools);
     g.fillRect(bottom);
     g.setColour(palette.border);
-    g.fillRect(bar.withHeight(1).withBottomY(header));
+    g.fillRect(top.withTop(top.getBottom() - 1));
+    g.fillRect(tools.withHeight(1));
+    g.fillRect(0, details().getBottom(), getWidth(), 1);
     g.fillRect(bottom.withHeight(1));
-    g.fillRect(split, 0, 1, bottom.getY());
-    for (auto* action : { &undo, &redo }) {
-        g.fillRect(action->getX(), bottom.getY() + 9, 1, footer - 18);
-    }
-    g.fillRect(split, details().getBottom(), getWidth() - split, 1);
+    g.fillRect(redo.getX(), bottom.getY() + 9, 1, footer - 18);
     g.setFont(FontOptions(16.f, Font::bold));
-    if (all.getX() > 124) {
-        g.setColour(palette.master);
-        paintIcon(g, Icon::History, { 22.f, header / 2.f }, 20.f);
-        g.setColour(palette.text);
-        g.drawText("Edit history", 39, 0, all.getX() - 43, header, Justification::centredLeft);
-    }
-    g.setColour(palette.mutedText);
-    paintIcon(g, Icon::Slider, { split + 22.f, header / 2.f }, 20.f);
+    g.setColour(palette.master);
+    paintIcon(g, Icon::History, { 22.f, header / 2.f }, 20.f);
     g.setColour(palette.text);
-    g.drawText("Edit details", split + 39, 0, 98, header, Justification::centredLeft);
-    const auto& point = model.points[after.index];
-    g.setFont(FontOptions(14.f));
+    g.drawText("Edit history", 39, 0, jump.getX() - 43, header, Justification::centredLeft);
     g.setColour(palette.mutedText);
-    const int width = headphones.getX() - split - 144;
-    if (width > 46) {
-        g.drawText(loading ? "Loading..." : point.branch, split + 134, 0, width, header, Justification::centredRight);
-    }
+    paintIcon(g, Icon::Slider, { 22.f, (float) tools.getCentreY() }, 20.f);
+    g.setColour(palette.text);
+    g.drawText(loading ? "Loading..." : "Edit details", tools.withLeft(39).withRight(headphones.getX()),
+            Justification::centredLeft);
 }
 
 EditHistory::TreeView::TreeView(EditHistory& history) : owner(history) {

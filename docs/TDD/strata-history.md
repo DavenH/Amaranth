@@ -67,8 +67,8 @@ the local manifest is handled by the revision store.
 
 ## History interaction
 
-Keep the variation beside the project title. Use the full workspace for
-edit history. For a direct version comparison, keep the arrangement above
+Keep the variation beside the project title. Show edit history in a
+right sidebar. For a direct version comparison, keep the arrangement above
 the lower editor split, with a compact pattern list on
 the left, affected musical material taking the remaining width and actions
 along the bottom. Align bar marks and notes to one grid. Browsing never
@@ -283,13 +283,16 @@ shared media because an archive may reference its managed path. Use the
 existing recovery menu and history commands. Test rapid edits, playback
 deferral, failure, restart, retention, restore, pinning and stale writes.
 
-### Docked edit history
+### Edit history sidebar
 
 Reserve a third 30-point toolbar cell after Redo. Keep the pitch offset
 visible and move its label and units into the tooltip.
-Toggle with Shift Command H. Use the existing editor dock below the
-arrangement. Preserve the splitter and the live editor underneath. Dismiss
-on Escape, Close or opening another project. Opening starts on After
+Toggle with Shift Command H. Overlay the right edge below the transport.
+Keep the arrangement, splitter and live editor at their original bounds.
+Allow editing in the exposed workspace and route navigation keys to the
+focused view. Stack the scrollable log above the inspector. Keep Go to
+current at the top and Undo and Redo at the bottom. Dismiss on Escape,
+Close or opening another project. Opening starts on After
 with the latest effective edit and its predecessor, even if a checkpoint
 was saved between transactions. Browsing must not issue editing commands.
 

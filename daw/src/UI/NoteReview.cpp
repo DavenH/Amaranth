@@ -368,8 +368,9 @@ void NoteReview::resized() {
     if (history) {
         history->setBounds(area);
         done.setBounds(getWidth() - 42, 5, 30, 28);
-        current.setBounds(getWidth() - 284, 5, 84, 28);
-        incoming.setBounds(current.getRight(), 5, 84, 28);
+        auto tabs = history->sideTabs();
+        current.setBounds(tabs.removeFromLeft(tabs.getWidth() / 2));
+        incoming.setBounds(tabs);
         area = history->details();
         title = area.removeFromTop(66).reduced(16, 0);
         retrieve.setBounds(title.getRight() - 100, title.getY() + 4, 100, 26);

@@ -64,7 +64,7 @@ void Workspace::shortcuts() {
             "Cmd C, X, V   Copy, cut, paste at playhead\n"
             "Cmd D   Duplicate      Backspace   Delete selection\n"
             "Cmd Z or Shift Cmd Z   Undo or redo      Shift Cmd H   Edit history\n"
-            "History   Arrows move After, Shift moves Before      1 Before, 2 After\n"
+            "History   Up or Down to inspect edits      1 Before, 2 After\n"
             "Cmd N, O, S   New, open, save      Shift Cmd S   Save as\n"
             "Cmd T   Add track      Cmd R   Render      Cmd ,   Audio settings");
 }
@@ -151,7 +151,8 @@ bool Workspace::keyPressed(const KeyPress& key) {
         toggleEditHistory();
         return true;
     }
-    const bool reviewing = review && review->isVisible();
+    const bool reviewing = review && review->isVisible() && (!review->browsing() || review->hasKeyboardFocus(true)
+            || !hasKeyboardFocus(true) || key == KeyPress::escapeKey);
     const bool undoRedo = reviewing && review->browsing() && cmd && (letter == 'Z' || letter == 'Y');
     const bool fileCommand = cmd && (letter == 'S' || letter == 'O' || letter == 'N');
     if (reviewing && !undoRedo && !fileCommand && key != KeyPress::spaceKey) {

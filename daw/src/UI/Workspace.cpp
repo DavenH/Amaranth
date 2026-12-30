@@ -519,7 +519,12 @@ void Workspace::resized() {
             review->setVisible(false);
             editHistory.setToggleState(false, dontSendNotification);
         } else {
-            review->setBounds(area);
+            auto bounds = area;
+            if (review->browsing()) {
+                const int width = jlimit(432, 512, getWidth() * 36 / 100);
+                bounds = getLocalBounds().withTrimmedTop(header).removeFromRight(width);
+            }
+            review->setBounds(bounds);
             review->toFront(false);
         }
     }
@@ -646,8 +651,22 @@ void Workspace::paint(Graphics& g) {
 
 void Workspace::paintOverChildren(Graphics& g) {
     paintConnection(g);
-    if (idleRoll.isVisible() && !connections->isVisible() && !(review && review->isVisible())) {
-        const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
+    auto workspace = getLocalBounds();
+    const bool reviewing = review && review->isVisible();
+    const bool history = reviewing && review->browsing();
+    if (history) {
+        const auto bounds = review->getBounds();
+        workspace.setRight(bounds.getX());
+        const float edge = (float) bounds.getX();
+        g.setGradientFill(ColourGradient(Colours::transparentBlack, edge - 12.f, 0.f,
+                Colours::black.withAlpha(.32f), edge, 0.f, false));
+        g.fillRect(bounds.withWidth(12).translated(-12, 0));
+        g.setColour(palette.border);
+        g.fillRect(bounds.withWidth(1));
+    }
+    if (idleRoll.isVisible() && !connections->isVisible() && (!reviewing || history)) {
+        const auto notes = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
+        const auto grid = notes.getIntersection(workspace);
         const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);
         g.setColour(palette.insetBackground);
         g.fillRoundedRectangle(hint.toFloat(), 6.f);
@@ -668,7 +687,7 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.drawRect(bounds.expanded(1));
     }
     if (session.busy() || message.isNotEmpty() || scan.isNotEmpty()) {
-        auto area = getLocalBounds().withSizeKeepingCentre(jmin(720, getWidth() - 60), 38).withY(header + 6);
+        auto area = workspace.withSizeKeepingCentre(jmin(720, workspace.getWidth() - 60), 38).withY(header + 6);
         g.setColour(palette.raisedSurface);
         g.fillRoundedRectangle(area.toFloat(), 5.f);
         g.setColour(palette.text);

@@ -76,7 +76,6 @@ void EditHistory::configureControls() {
             &restore, &jump, &undo, &redo, &other, &previous }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
-        button->setMouseClickGrabsKeyboardFocus(false);
     }
     for (auto* action : { &branch, &restore }) {
         action->onClick = [this, action] {
@@ -141,38 +140,40 @@ void EditHistory::lookAndFeelChanged() {
 }
 
 Rectangle<int> EditHistory::details() const {
-    return getLocalBounds().withTrimmedLeft(viewport.getWidth()).withTrimmedTop(header)
-            .withTrimmedBottom(footer + rowHeight);
+    return getLocalBounds().withTrimmedTop(viewport.getBottom() + header).withTrimmedBottom(footer + rowHeight);
+}
+
+Rectangle<int> EditHistory::sideTabs() const {
+    return branch.getBounds().withWidth(144).withRightX(branch.getX() - 10);
 }
 
 void EditHistory::resized() {
     auto area = getLocalBounds();
-    auto bar = area.removeFromTop(header);
-    auto actions = area.removeFromBottom(footer).reduced(8, 3);
-    const int width = actions.getWidth() / 3;
-    jump.setBounds(actions.removeFromLeft(width));
-    undo.setBounds(actions.removeFromLeft(width));
-    redo.setBounds(actions);
-
-    auto filters = bar.removeFromLeft(jmin(644, getWidth() * 47 / 100)).reduced(10, 5);
-    viewport.setBounds(area.removeFromLeft(filters.getWidth() + 20));
+    jump.setBounds(area.removeFromTop(header).withTrimmedRight(50).removeFromRight(174));
+    auto filters = area.removeFromTop(header).reduced(10, 5);
     if (priorScores.isVisible()) {
         priorScores.setBounds(filters.removeFromRight(94));
         filters.removeFromRight(6);
     }
-    saved.setBounds(filters.removeFromRight(100));
-    main.setBounds(filters.removeFromRight(100));
-    all.setBounds(filters.removeFromRight(78));
-    bar.reduce(0, 5);
-    bar.removeFromRight(50);
-    restore.setBounds(bar.removeFromRight(30));
-    branch.setBounds(bar.removeFromRight(30));
-    bar.removeFromRight(178);
-    headphones.setBounds(bar.removeFromRight(30));
+    const int width = filters.getWidth() / 3;
+    all.setBounds(filters.removeFromLeft(width));
+    main.setBounds(filters.removeFromLeft(width));
+    saved.setBounds(filters);
 
+    auto actions = area.removeFromBottom(footer).reduced(8, 3);
+    undo.setBounds(actions.removeFromLeft(actions.getWidth() / 2));
+    redo.setBounds(actions);
     auto links = area.removeFromBottom(rowHeight).reduced(8, 2);
     previous.setBounds(links.removeFromLeft(links.getWidth() / 2));
     other.setBounds(links);
+
+    const int inspector = jlimit(158, 260, getHeight() / 4);
+    const int rows = jmax(1, (area.getHeight() - header - inspector) / rowHeight);
+    viewport.setBounds(area.removeFromTop(rows * rowHeight));
+    auto tools = area.removeFromTop(header).reduced(12, 5);
+    restore.setBounds(tools.removeFromRight(30));
+    branch.setBounds(tools.removeFromRight(30));
+    headphones.setBounds(tools.withRight(sideTabs().getX() - 10).removeFromRight(30));
     layoutTree();
     reveal(after.index);
     positionActions();

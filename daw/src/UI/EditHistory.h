@@ -31,6 +31,7 @@ public:
     std::function<void(bool)> markerMoved;
     void bindTravel(juce::Button& undo, juce::Button& redo);
     juce::Rectangle<int> details() const;
+    juce::Rectangle<int> sideTabs() const;
     std::function<void(Target, bool branch)> usePoint;
     void stopListening();
     bool listening() const { return headphones.getToggleState() && !loading; }
@@ -39,7 +40,6 @@ public:
     void paint(juce::Graphics&) override;
     void lookAndFeelChanged() override;
     bool keyPressed(const juce::KeyPress&) override;
-    int preferredHeight() const { return header + footer + 8 * rowHeight; }
     juce::Rectangle<int> hoverBounds() const;
 
 private:

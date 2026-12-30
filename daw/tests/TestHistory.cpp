@@ -343,7 +343,7 @@ TEST_CASE_METHOD(HistoryFixture, "The history cursor follows edits through undo,
     const auto original = timeline();
     REQUIRE(original.points.size() == 4);
     EditHistory panel(fold, original, [&](var request) { return run(request); }, [](const var&, const var&) {});
-    panel.setSize(1024, panel.preferredHeight());
+    panel.setSize(500, 828);
     const auto capture = [&](const String& suffix) {
         if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
             FileOutputStream out(File(path.replace(".png", "-cursor-" + suffix + ".png")));
@@ -397,7 +397,6 @@ TEST_CASE_METHOD(HistoryFixture, "The history cursor follows edits through undo,
     REQUIRE(fork.points[2].lane != fork.points[4].lane);
     REQUIRE(fork.points[3].retainedLabel.isNotEmpty());
     panel.refresh(fork);
-    panel.setSize(1024, panel.preferredHeight());
     REQUIRE(panel.target(true).point.id == original.points[1].id);
     capture("fork");
     REQUIRE(session.nextEdit(false).isEmpty());
@@ -1626,6 +1625,14 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(fork.parent >= 0);
     REQUIRE(points[fork.parent].label == "Sketch");
     Workspace window(session, theme.getFile().withFileExtension("txt"));
+    Amaranth::PresetMidiEditor* editor = nullptr;
+    for (auto* component : window.getChildren()) {
+        if (auto* roll = dynamic_cast<Amaranth::PresetMidiEditor*>(component); roll && roll->isVisible()) {
+            editor = roll;
+        }
+    }
+    REQUIRE(editor);
+    const auto original = editor->getBounds();
     const KeyPress shortcut('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
     REQUIRE(window.keyPressed(shortcut));
     const auto child = [](Component& parent, const String& name) -> Component* {
@@ -1659,18 +1666,26 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     auto* tree = viewport->getViewedComponent();
     REQUIRE(tree);
     const auto verifyLayout = [&] {
-        REQUIRE(panel->getY() > window.getHeight() / 3);
+        REQUIRE(panel->getY() >= toolbar->getBottom());
+        REQUIRE(panel->getY() < window.getHeight() / 10);
         REQUIRE(panel->getBottom() == window.getHeight());
-        REQUIRE(panel->getWidth() == window.getWidth());
+        REQUIRE(panel->getRight() == window.getWidth());
+        REQUIRE(panel->getWidth() < window.getWidth() / 2);
+        REQUIRE(editor->isVisible());
+        const auto point = editor->getBounds().getCentre();
+        auto* hit = window.getComponentAt(point);
+        REQUIRE((hit == editor || editor->isParentOf(hit)));
         REQUIRE_FALSE(child(*panel, "Overlay")->isVisible());
         const auto before = child(*panel, "Before")->getBounds();
         const auto after = child(*panel, "After")->getBounds();
         REQUIRE(before.getRight() == after.getX());
         REQUIRE(before.getWidth() == after.getWidth());
-        REQUIRE(before.getX() > viewport->getRight());
+        REQUIRE(before.getY() >= viewport->getBottom());
         REQUIRE(after.getBottom() < history->details().getY());
-        REQUIRE(viewport->getRight() == history->details().getX());
-        REQUIRE(viewport->getHeight() > panel->getHeight() / 2);
+        REQUIRE(viewport->getWidth() == panel->getWidth());
+        REQUIRE(viewport->getHeight() >= 5 * 46);
+        REQUIRE(panel->getComponentAt(before.getCentre()) == child(*panel, "Before"));
+        REQUIRE(panel->getComponentAt(after.getCentre()) == child(*panel, "After"));
         const auto close = child(*panel, "Close comparison")->getBounds();
         REQUIRE(close.getRight() == panel->getWidth() - 12);
     };
@@ -1678,7 +1693,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         const auto at = Time::getCurrentTime();
         const int height = tree->getHeight() / (int) points.size();
         const Point<float> pos(tree->getWidth() * .5f, tree->getHeight() - height * (index + .5f));
-        viewport->setViewPosition(0, jmax(0, (int) pos.y - height));
+        viewport->setViewPosition(0, jmax(0, ((int) pos.y / height - 1) * height));
         REQUIRE(viewport->getViewArea().contains(pos.roundToInt()));
         return MouseEvent(Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier,
                 1.f, 0.f, 0.f, 0.f, 0.f, tree, tree, at, pos, at, 1, false);
@@ -1712,6 +1727,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         }
     };
     verifyLayout();
+    REQUIRE(editor->getBounds() == original);
     capture("");
     tree->mouseUp(locatePoint(lift));
     auto* headphones = dynamic_cast<Button*>(child(*history, "Audition history"));
@@ -1813,7 +1829,7 @@ TEST_CASE_METHOD(HistoryFixture, "Prior scores are optional and mixer actions ke
     const int revision = session.revision();
     EditHistory browser(fold, std::move(model), [&](var request) { return run(request); },
             [](const var&, const var&) {});
-    browser.setSize(1024, browser.preferredHeight());
+    browser.setSize(432, 616);
     auto* toggle = dynamic_cast<TextButton*>(browser.findChildWithID("priorScores"));
     REQUIRE(toggle);
     REQUIRE(toggle->isVisible());
@@ -1822,7 +1838,6 @@ TEST_CASE_METHOD(HistoryFixture, "Prior scores are optional and mixer actions ke
     const auto toggleScores = [&] {
         toggle->triggerClick();
         MessageManager::getInstance()->runDispatchLoopUntil(150);
-        browser.setSize(1024, browser.preferredHeight());
     };
     const auto capture = [&] {
         if (auto path = SystemStats::getEnvironmentVariable("STRATA_PRIOR_SCORES", {}); path.isNotEmpty()) {
@@ -1866,7 +1881,7 @@ TEST_CASE_METHOD(HistoryFixture, "A long edit log reuses adjacent scores and rea
         first = a["tempo"];
         last = b["tempo"];
     });
-    browser.setSize(980, browser.preferredHeight());
+    browser.setSize(432, 616);
     auto* viewport = dynamic_cast<Viewport*>(browser.findChildWithID("branches"));
     REQUIRE(viewport);
     REQUIRE(viewport->getViewPositionY() == 0);
@@ -2153,7 +2168,7 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     REQUIRE(branch->getRight() == restore->getX());
     const auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
     REQUIRE(viewport);
-    REQUIRE(restore->getBottom() < viewport->getBounds().getCentreY());
+    REQUIRE(restore->getY() >= viewport->getBottom());
     prompt(restore)->triggerButtonClick("Cancel");
     flush();
     REQUIRE(inspect()["revisions"].size() == 0);
@@ -2224,7 +2239,8 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "riff" },
             { "startBeat", 0 }, { "lengthBeats", 12 }, { "notes", Array<var> {
                     object({ { "beat", 0 }, { "duration", 2 }, { "pitch", 48 } }) } } }));
-    run(object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", 32 } }));
+    // Keep both clip positions in the exposed arrangement at the minimum window width.
+    run(object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", 20 } }));
     const HistoryTimeline timeline(edits(), inspect());
     REQUIRE(timeline.points[timeline.current].icon == Icon::MoveClip);
     TemporaryFile theme(".theme");
@@ -2240,7 +2256,7 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     REQUIRE(window.keyPressed(KeyPress('1')));
     const auto before = arrangement();
     REQUIRE((int) locate(session.transportProject(), "riff")["startBeat"] == 0);
-    REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 32);
+    REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 20);
     const auto capture = [&](const String& suffix) {
         if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
             path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
@@ -2261,13 +2277,13 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     };
     REQUIRE(titleInk(before, 350) > 250);
     REQUIRE(titleInk(live, 350) == 0);
-    REQUIRE(titleInk(before, 560) == 0);
-    REQUIRE(titleInk(live, 560) > 250);
+    REQUIRE(titleInk(before, 485) == 0);
+    REQUIRE(titleInk(live, 485) > 250);
     REQUIRE(window.keyPressed(KeyPress('2')));
-    REQUIRE(arrangement().getPixelAt(575, 142) == live.getPixelAt(575, 142));
+    REQUIRE(arrangement().getPixelAt(500, 142) == live.getPixelAt(500, 142));
     REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(window.keyPressed(KeyPress('A')));
-    REQUIRE(arrangement().getPixelAt(575, 142) == live.getPixelAt(575, 142));
+    REQUIRE(arrangement().getPixelAt(500, 142) == live.getPixelAt(500, 142));
 
     for (int beat : { 24, 16 }) {
         run(object({ { "type", "undo" } }));
