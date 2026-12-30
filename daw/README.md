@@ -842,8 +842,12 @@ revisions from any variation in this project's library.
 ```
 
 For a single edit, use its `beforeId` and `id`. Reverse them to undo
-just those changes. For a branch, supply the common starting revision
-and the source revision as `{"revisionId":"…"}`. Omit `eventIds` to
+just those changes. For another variation, supply its saved revision
+as `"to":{"revisionId":"…"}` and omit `from`. Strata finds the common
+version and advances the comparison base only for fields already taken
+from that branch. An explicit `from` compares the exact range again.
+Choose it yourself when the fork came from a journal edit and there is
+no shared version. Omit `eventIds` to
 consider all changes in the pattern. Match notes in pattern time. Beat,
 duration, pitch and velocity merge independently. New notes retain
 their IDs. Local placement, trim, effects and automation stay in place.

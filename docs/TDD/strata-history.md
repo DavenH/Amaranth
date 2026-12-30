@@ -3,8 +3,9 @@
 In Progress. Project identity, local snapshot storage, named versions,
 variations, automatic and manual recovery, read-only MIDI note review,
 the local score edit journal, history tree, isolated audition and explicit
-export are implemented. Cycle 2 provides semantic state reports. Strata
-capture, plug-in review and selective transfer remain open.
+export are implemented. MIDI transfer, conflict resolution and audition are
+available through commands. Cycle 2 provides semantic state reports.
+Transfer UI and Strata plug-in capture and review remain open.
 
 ## Capture and recall
 
@@ -197,7 +198,7 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
    Group a drag or batch as one edit. Keep navigation independent of the
    undo cursor and test a new edit after undo. Selective retrieval belongs
    with the same dependency and conflict checks as variation transfers.
-3. Add selective transfer and conflict handling.
+3. Review the proposed interaction for selective MIDI transfer.
 4. Capture Cycle 2 provider reports with saved revisions, including the
    isolated host path. Expose detached comparisons and retain whole-state
    fallback for unavailable providers or incompatible schemas.
@@ -460,3 +461,10 @@ stale requests and require acknowledgement of linked destinations. Save
 a recovery checkpoint and the resulting revision with explicit provenance
 in one publication. Apply through normal validation and undo as a single
 transaction. Never advance the source branch. No writes during preview.
+
+For automatic branch comparisons walk the two parent chains to a common
+revision, stopping at a journal fork whose recorded parent may be a
+displaced score. Replay only accepted fields from matching source ancestry
+and destination placement, in destination revision order. Store accepted
+values in the resulting revision so later source edits can advance a field
+without consuming any other note. Explicit endpoints always win.

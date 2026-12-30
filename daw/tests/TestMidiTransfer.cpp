@@ -64,10 +64,6 @@ TEST_CASE("MIDI merge respects defaults and rejects ambiguous event selections",
     REQUIRE_THROWS_AS(MidiMerge::prepare(base, local, source, object({ { "eventIds", Array<var>() } })), String);
 }
 
-}
-
-namespace {
-
 struct TransferFixture {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache { ".xml" };
@@ -234,10 +230,6 @@ TEST_CASE_METHOD(TransferFixture, "Direct retrieval needs an explicit scope and 
     REQUIRE((int) lane()[1]["pitch"] == 71);
 }
 
-}
-
-namespace {
-
 TEST_CASE_METHOD(TransferFixture, "Audition a merged pattern without editing the live transport or undo",
         "[daw][transfer][audition]") {
     start();
@@ -277,6 +269,47 @@ TEST_CASE_METHOD(TransferFixture, "Audition a merged pattern without editing the
     run(object({ { "type", "undo" } }));
     REQUIRE((int) lane()[0]["pitch"] == 60);
     REQUIRE((int) lane()[0]["velocity"] == 84);
+}
+
+TEST_CASE_METHOD(TransferFixture, "A second branch merge advances only accepted fields from the same fork",
+        "[daw][transfer]") {
+    start();
+    const auto origin = pin("Start");
+    run(object({ { "type", "createVariation" }, { "name", "Cut" } }));
+    set(63, 100, 70);
+    const auto first = pin("First");
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    set(60, 88);
+    auto request = object({ { "type", "previewMidiTransfer" }, { "clipId", "fill" },
+            { "to", first }, { "eventIds", Array<var> { "a" } } });
+    const auto preview = run(request);
+    REQUIRE(preview["from"]["revisionId"] == origin["revisionId"]);
+    run(apply(preview));
+    REQUIRE((int) lane()[1]["pitch"] == 62);
+    run(object({ { "type", "switchVariation" }, { "name", "Cut" } }));
+    set(65, 100, 70);
+    const auto second = pin("Second");
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    request.getDynamicObject()->removeProperty("eventIds");
+    request.getDynamicObject()->setProperty("to", second);
+    const auto update = run(request);
+    REQUIRE((int) update["unresolved"] == 0);
+    REQUIRE(update["accepted"].size() == 2);
+    run(apply(update));
+    REQUIRE((int) lane()[0]["pitch"] == 65);
+    REQUIRE((int) lane()[0]["velocity"] == 88);
+    REQUIRE((int) lane()[1]["pitch"] == 70);
+    set(69, 88, 70);
+    REQUIRE_FALSE(run(request).hasProperty("proposalId"));
+    run(object({ { "type", "switchVariation" }, { "name", "Cut" } }));
+    set(66, 100, 70);
+    request.getDynamicObject()->setProperty("to", pin("Third"));
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    const auto conflict = run(request);
+    REQUIRE((int) conflict["unresolved"] == 1);
+    REQUIRE((int) conflict["conflicts"][0]["base"] == 65);
+    REQUIRE((int) conflict["conflicts"][0]["current"] == 69);
+    REQUIRE((int) conflict["conflicts"][0]["incoming"] == 66);
 }
 
 }

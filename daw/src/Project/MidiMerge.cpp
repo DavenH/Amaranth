@@ -89,6 +89,22 @@ struct Merge {
         }
     }
 
+    void advance(const var& change) {
+        const String id = change["eventId"];
+        const String field = change["field"];
+        const auto found = events.find(id);
+        if (found == events.end() || !change.hasProperty("value")) {
+            return;
+        }
+        auto& base = found->second.base;
+        if (field == "note") {
+            base = change["value"];
+        } else if (base.getDynamicObject()) {
+            base = base.clone();
+            base.getDynamicObject()->setProperty(Identifier(field), change["value"]);
+        }
+    }
+
     bool accept(const String& id, const String& field, const var& base, const var& current,
             const var& incoming, bool conflict) {
         auto change = object({ { "eventId", id }, { "field", field } });
@@ -110,7 +126,7 @@ struct Merge {
                 return false;
             }
         }
-        result.accepted.add(object({ { "eventId", id }, { "field", field } }));
+        result.accepted.add(object({ { "eventId", id }, { "field", field }, { "value", incoming } }));
         return true;
     }
 
@@ -167,11 +183,15 @@ struct Merge {
 
 }
 
-MidiMerge MidiMerge::prepare(const var& base, const var& current, const var& incoming, const var& selection) {
+MidiMerge MidiMerge::prepare(const var& base, const var& current, const var& incoming, const var& selection,
+        const Array<var>& prior) {
     Merge merge(selection);
     merge.index(current, &Event::current);
     merge.index(incoming, &Event::incoming);
     merge.index(base, &Event::base);
+    for (const auto& change : prior) {
+        merge.advance(change);
+    }
     return merge.finish();
 }
 

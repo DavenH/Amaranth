@@ -10,7 +10,7 @@ struct MidiMerge {
     int unresolved = 0;
 
     static MidiMerge prepare(const juce::var& base, const juce::var& current,
-            const juce::var& incoming, const juce::var& selection);
+            const juce::var& incoming, const juce::var& selection, const juce::Array<juce::var>& prior = {});
 };
 
 }

@@ -43,6 +43,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/EditJournal.cpp
     ../src/Project/NoteComparison.cpp
     ../src/Project/MidiMerge.cpp
+    ../src/Project/MidiLineage.cpp
     ../src/Commands/Versions.cpp
     ../src/Commands/HistoryAudition.cpp
     ../src/Commands/MidiTransfer.cpp

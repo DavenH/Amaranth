@@ -1,6 +1,7 @@
 #include "Commands/Session.h"
 #include "Project/History.h"
 #include "Project/MidiMerge.h"
+#include "Project/MidiLineage.h"
 
 namespace Daw {
 
@@ -84,10 +85,18 @@ var Session::previewMidiTransfer(const var& command) {
         return patternNotes(document, clip);
     };
     const auto to = endpoint(command["to"]);
-    const auto from = restore ? var() : endpoint(command["from"]);
-    const auto base = restore ? clip["notes"] : notes(from);
-    const auto merge = MidiMerge::prepare(base, clip["notes"], notes(to), command);
     const String active = root.getProperty("variation", "Main");
+    MidiLineage lineage;
+    var from;
+    if (!restore && !command.hasProperty("from") && to.hasProperty("revisionId")) {
+        lineage = MidiLineage::trace(library.inspect(active)["revisions"], library.head(active)["id"],
+                to["revisionId"], clip);
+        from = object({ { "revisionId", lineage.ancestor } });
+    } else if (!restore) {
+        from = endpoint(command["from"]);
+    }
+    const auto base = restore ? clip["notes"] : notes(from);
+    const auto merge = MidiMerge::prepare(base, clip["notes"], notes(to), command, lineage.accepted);
     auto receipt = object({ { "mode", mode }, { "from", from }, { "to", to }, { "variation", active },
             { "trackId", clip.getParent()["id"] }, { "clipId", clip["id"] },
             { "placements", destinations(clip) }, { "accepted", merge.accepted } });
