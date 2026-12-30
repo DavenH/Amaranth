@@ -1,10 +1,15 @@
 #include "Project/Connection.h"
 #include "Project/EditJournal.h"
+#include "UI/HistoryChange.h"
 #include "UI/HistoryTimeline.h"
 
 namespace Daw {
 
 using namespace juce;
+
+String HistoryTimeline::Point::description() const {
+    return named ? "Version " + label : label;
+}
 
 var HistoryTimeline::Point::request(String operation) const {
     if (operation.isEmpty()) {
@@ -17,37 +22,17 @@ String HistoryTimeline::age(Time created, Time now) {
     if (created == Time()) {
         return {};
     }
-    const auto seconds = (now - created).inSeconds();
-    if (seconds < 10.) {
+    const auto minutes = (now - created).inMilliseconds() / 60000;
+    if (minutes < 1) {
         return "Just now";
     }
-    const auto minutes = roundToInt(seconds / 60.);
-    if (seconds < 295.) {
-        const int ticks = roundToInt(seconds / 10.);
-        StringArray parts;
-        if (ticks >= 6) {
-            parts.add(String(ticks / 6) + "m");
-        }
-        if (ticks % 6) {
-            parts.add(String(ticks % 6 * 10) + "s");
-        }
-        return parts.joinIntoString(" ") + " ago";
-    }
     if (minutes < 60) {
-        return String(minutes) + "m ago";
+        return String(minutes) + " min ago";
     }
-    const auto hours = roundToInt(seconds / 3600.);
-    if (hours < 24) {
-        return String(hours) + "h ago";
+    if (minutes < 1440) {
+        return String(minutes / 60) + " hr ago";
     }
-    const auto days = roundToInt(seconds / 86400.);
-    if (days < 14) {
-        return String(days) + "d ago";
-    }
-    if (days < 60) {
-        return String(roundToInt(days / 7.)) + "w ago";
-    }
-    return days < 365 ? String(roundToInt(days / 30.)) + "mo ago" : String(roundToInt(days / 365.)) + "y ago";
+    return created.getMonthName(true) + " " + String(created.getDayOfMonth());
 }
 
 static Time created(const var& item) {
@@ -114,8 +99,40 @@ static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
     if (!point.dayCheckpoint && op != "resume") {
         point.element = item["elementId"];
         point.property = item["property"];
+        point.subject = item["subject"];
+        if (item.hasProperty("edited")) {
+            point.original = HistoryChange::summary(point.property, item["original"]);
+            point.edited = HistoryChange::summary(point.property, item["edited"]);
+        }
     }
     point.label = item.getProperty("label", EditJournal::describeOperation(op)).toString();
+    if (point.subject.isNotEmpty() && item.hasProperty("edited")) {
+        if (point.property == "gain") {
+            const bool lower = (double) item["edited"] < (double) item["original"];
+            point.label = (lower ? "Lowered " : "Raised ") + point.subject + " gain";
+        } else if (point.property == "solo") {
+            point.label = ((bool) item["edited"] ? "Soloed " : "Unsoloed ") + point.subject;
+        } else if (point.property == "mute") {
+            point.label = ((bool) item["edited"] ? "Muted " : "Unmuted ") + point.subject;
+        } else if (point.property == "pan") {
+            point.label = "Panned " + point.subject;
+        }
+    }
+    point.plugin = item["pluginReview"];
+    if (point.plugin.isObject()) {
+        point.subject = point.plugin["subject"];
+        point.label = point.plugin["setting"];
+        const auto& controls = point.plugin["parameters"];
+        if (point.plugin["preset"].toString().isNotEmpty()) {
+            point.original = point.plugin["previousPreset"];
+            point.edited = point.plugin["preset"];
+            point.label = "Loaded " + point.edited;
+        } else if (controls.size() == 1) {
+            point.original = controls[0]["original"];
+            point.edited = controls[0]["edited"];
+            point.label = controls[0]["name"];
+        }
+    }
     point.created = created(item);
     return point;
 }
@@ -203,7 +220,7 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         }
         const auto& item = edits[e];
         // Travel records remain addressable for older version references,
-        // but resolve to the authored point instead of adding a column.
+        // but resolve to the authored point instead of adding a row.
         if (const auto target = indices.find(item["targetId"]); target != indices.end()) {
             current = target->second;
             indices.emplace(item["id"], current);

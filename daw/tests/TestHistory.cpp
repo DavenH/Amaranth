@@ -407,6 +407,93 @@ TEST_CASE_METHOD(HistoryFixture, "The history cursor follows edits through undo,
     REQUIRE(timeline().current == 4);
 }
 
+TEST_CASE_METHOD(HistoryFixture, "Auditing either side of a fork keeps the edit selected during project travel",
+        "[daw][history][ui][tree]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "lead" }, { "name", "PWM Lead" } }));
+    const auto gain = [&](double value) {
+        run(object({ { "type", "setTrackGain" }, { "trackId", "lead" }, { "gain", value } }));
+    };
+    tempo(124);
+    gain(-2.5);
+    gain(-1.);
+    run(object({ { "type", "setPan" }, { "trackId", "lead" }, { "pan", .3 } }));
+    run(object({ { "type", "undo" } }));
+    run(object({ { "type", "undo" } }));
+    gain(-4.25);
+    run(object({ { "type", "setSolo" }, { "trackId", "lead" }, { "solo", true } }));
+    TemporaryFile theme(".theme");
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setVisible(true);
+    const auto flush = [] { MessageManager::getInstance()->runDispatchLoopUntil(60); };
+    flush();
+    REQUIRE(window.keyPressed(KeyPress('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)));
+    NoteReview* panel = nullptr;
+    EditHistory* history = nullptr;
+    for (auto* component : window.getChildren()) {
+        if (auto* review = dynamic_cast<NoteReview*>(component)) {
+            panel = review;
+            for (auto* child : panel->getChildren()) {
+                if (auto* browser = dynamic_cast<EditHistory*>(child)) {
+                    history = browser;
+                }
+            }
+        }
+    }
+    REQUIRE(history);
+    const auto click = [&](const String& name) {
+        for (auto* child : history->getChildren()) {
+            if (auto* action = dynamic_cast<Button*>(child); action && action->getButtonText() == name) {
+                REQUIRE(action->isShowing() == history->isShowing());
+                REQUIRE(action->isEnabled());
+                REQUIRE(panel->getComponentAt(action->getBounds().getCentre()) == action);
+                action->onClick();
+                flush();
+                return;
+            }
+        }
+        FAIL("Missing action " << name);
+    };
+    const auto heading = [&] {
+        const auto area = history->details().reduced(16, 0).withTrimmedTop(30).withWidth(70).withHeight(34);
+        return panel->createComponentSnapshot(area);
+    };
+    const auto reference = heading();
+    REQUIRE(history->target(false).point.edited == "On");
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+    const auto selected = history->target(false).point.id;
+    const auto root = history->target(true).point.id;
+    REQUIRE(history->target(false).point.original == "-2.5 dB");
+    REQUIRE(history->target(false).point.edited == "-4.25 dB");
+    const auto current = heading();
+    for (int x = 0; x < current.getWidth(); ++x) {
+        for (int y = 0; y < current.getHeight(); ++y) {
+            REQUIRE(reference.getPixelAt(x, y) == current.getPixelAt(x, y));
+        }
+    }
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+        REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path.replace(".png", "-audit.png") } })));
+    }
+    click("Other choice at this fork");
+    REQUIRE(history->target(false).point.edited == "-1.0 dB");
+    REQUIRE(history->target(true).point.id == root);
+    REQUIRE((double) find(session.project(), "lead")["gain"] == -4.25);
+    click("Current only");
+    REQUIRE(history->target(false).current);
+    click("All paths");
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+    click("Undo");
+    REQUIRE(history->target(false).current);
+    click("Undo");
+    REQUIRE_FALSE(history->target(false).current);
+    REQUIRE(history->target(false).point.id == selected);
+    REQUIRE((double) find(session.project(), "lead")["gain"] == -2.5);
+    click("Redo");
+    click("Go to current");
+    click("Redo");
+    REQUIRE(history->target(false).current);
+    REQUIRE(history->target(false).point.edited == "On");
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Reopened undo meets live edits and restores saved redo", "[daw][history][journal]") {
     const auto path = file.getFile().getFullPathName();
     const auto save = object({ { "type", "saveProject" }, { "path", path } });
@@ -1168,12 +1255,14 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
     } else {
         run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
     }
+    Array<var> clipEdits;
     for (const auto& track : StringArray { "Keys", "Bass" }) {
         const int root = track == "Keys" ? 60 : 36;
-        run(object({ { "type", "editNotes" }, { "clipId", track + "1" }, { "edits", Array<var> {
+        clipEdits.add(object({ { "type", "editNotes" }, { "clipId", track + "1" }, { "edits", Array<var> {
                 object({ { "index", 16 }, { "velocity", 43 } }), object({ { "index", 18 }, { "pitch", root + 6 } }),
                 object({ { "index", 21 }, { "pitch", root + 8 } }), object({ { "index", 68 }, { "pitch", root + 12 } }) } } }));
     }
+    run(object({ { "type", "batch" }, { "commands", clipEdits } }));
     Workspace window(session, theme.getFile().withFileExtension("txt"));
     window.setSize(1392, 872);
     const auto flush = [] { MessageManager::getInstance()->runDispatchLoopUntil(50); };
@@ -1251,7 +1340,6 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
     REQUIRE(session.selection() == selected);
     const KeyPress historyKey('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
     REQUIRE(window.keyPressed(historyKey));
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
     ListBox* choices = nullptr;
     for (auto* component : window.getChildren()) {
         if (auto* review = dynamic_cast<NoteReview*>(component)) {
@@ -1271,9 +1359,6 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
         path = path.replace(".png", light ? "-multi-mesa.png" : "-multi.png");
         REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
     }
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)));
-    REQUIRE(choices->isVisible());
-    REQUIRE(choices->getModel()->getNumRows() == 1);
     REQUIRE(window.keyPressed(historyKey));
     const auto edited = describe(session.project());
     run(object({ { "type", "undo" } }));
@@ -1427,8 +1512,7 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
         }
     };
     auto* list = show();
-    REQUIRE(list->isVisible());
-    const auto sidebar = list->getBounds();
+    REQUIRE_FALSE(list->isVisible());
     REQUIRE(list->getModel()->getTooltipForRow(0).contains("-8.5 dB"));
     capture("-gain");
     REQUIRE(window.keyPressed(KeyPress('A')));
@@ -1452,10 +1536,10 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     REQUIRE(list->getModel()->getTooltipForRow(0).contains("35% L"));
     REQUIRE(list->getModel()->getTooltipForRow(1).contains("Mute"));
     REQUIRE(list->getModel()->getTooltipForRow(2).contains("Clip"));
+    const auto sidebar = list->getBounds();
     capture("-pan");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
-    REQUIRE(list->isVisible());
-    REQUIRE(list->getBounds() == sidebar);
+    REQUIRE_FALSE(list->isVisible());
     REQUIRE(list->getModel()->getNumRows() == 1);
     REQUIRE(list->getModel()->getTooltipForRow(0).contains("-8.5 dB"));
     REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
@@ -1568,52 +1652,42 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         }
     }
     REQUIRE(panel);
-    const auto verifyLayout = [&] {
-        REQUIRE(panel->getY() > window.getHeight() / 3);
-        REQUIRE(panel->getBottom() == window.getHeight());
-        REQUIRE(panel->getWidth() == window.getWidth());
-        const auto before = child(*panel, "Before")->getBounds();
-        REQUIRE_FALSE(child(*panel, "Overlay")->isVisible());
-        const auto after = child(*panel, "After")->getBounds();
-        REQUIRE(before.getX() >= 196);
-        REQUIRE(before.getRight() == after.getX());
-        REQUIRE(after.getRight() == panel->getWidth());
-        REQUIRE(std::abs(before.getWidth() - after.getWidth()) <= 1);
-        REQUIRE(panel->getHeight() - after.getBottom() > panel->getHeight() / 2);
-        const auto close = child(*panel, "Close comparison")->getBounds();
-        REQUIRE(close.getBottom() < before.getY());
-        REQUIRE(close.getRight() == panel->getWidth() - 12);
-        for (auto* component : panel->getChildren()) {
-            if (dynamic_cast<ListBox*>(component)) {
-                REQUIRE(component->isVisible());
-                REQUIRE(component->getRight() == before.getX());
-            }
-        }
-    };
-    auto* history = child(*panel, "Edit history");
+    auto* history = dynamic_cast<EditHistory*>(child(*panel, "Edit history"));
+    REQUIRE(history);
     auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
     REQUIRE(viewport);
     auto* tree = viewport->getViewedComponent();
     REQUIRE(tree);
+    const auto verifyLayout = [&] {
+        REQUIRE(panel->getY() > window.getHeight() / 3);
+        REQUIRE(panel->getBottom() == window.getHeight());
+        REQUIRE(panel->getWidth() == window.getWidth());
+        REQUIRE_FALSE(child(*panel, "Overlay")->isVisible());
+        const auto before = child(*panel, "Before")->getBounds();
+        const auto after = child(*panel, "After")->getBounds();
+        REQUIRE(before.getRight() == after.getX());
+        REQUIRE(before.getWidth() == after.getWidth());
+        REQUIRE(before.getX() > viewport->getRight());
+        REQUIRE(after.getBottom() < history->details().getY());
+        REQUIRE(viewport->getRight() == history->details().getX());
+        REQUIRE(viewport->getHeight() > panel->getHeight() / 2);
+        const auto close = child(*panel, "Close comparison")->getBounds();
+        REQUIRE(close.getRight() == panel->getWidth() - 12);
+    };
     const auto locatePoint = [&](int index) {
         const auto at = Time::getCurrentTime();
-        const auto& point = points[index];
-        const float x = 32.f + roundToInt((tree->getWidth() - 64.f) * index / (points.size() - 1));
-        const float y = tree->getHeight() * (point.lane == 0 ? .5f : point.lane == 1 ? 1.f / 6 : 5.f / 6);
-        const Point<float> p(x, y);
-        return MouseEvent(Desktop::getInstance().getMainMouseSource(), p, ModifierKeys::leftButtonModifier,
-                1.f, 0.f, 0.f, 0.f, 0.f, tree, tree, at, p, at, 1, false);
+        const int height = tree->getHeight() / (int) points.size();
+        const Point<float> pos(tree->getWidth() * .5f, tree->getHeight() - height * (index + .5f));
+        viewport->setViewPosition(0, jmax(0, (int) pos.y - height));
+        REQUIRE(viewport->getViewArea().contains(pos.roundToInt()));
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, tree, tree, at, pos, at, 1, false);
     };
-    const auto snapshot = [&] { return tree->createComponentSnapshot(tree->getLocalBounds()); };
-    const auto marker = [&](int index) {
-        const auto pos = locatePoint(index).getPosition();
-        return snapshot().getPixelAt(pos.x + 7, pos.y);
-    };
-    REQUIRE(marker(tip) == Theme(light).master);
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
-    REQUIRE(marker(tip) != Theme(light).master);
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
-    REQUIRE(marker(tip) == Theme(light).master);
+    REQUIRE(history->target(false).current);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+    REQUIRE(history->target(false).point.id == points[tip - 1].id);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::upKey)));
+    REQUIRE(history->target(false).current);
     int lift = -1;
     int earlier = -1;
     for (int i = 0; i <= tip; ++i) {
@@ -1626,22 +1700,11 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     }
     REQUIRE(lift > 0);
     REQUIRE(earlier > 0);
-    // Keep a burst at the start and a second one near the end. The branch
-    // is halfway through elapsed time regardless of its column in the tree.
-    auto spaced = timeline;
-    const auto now = Time::getCurrentTime();
-    for (int i = 1; i <= tip; ++i) {
-        const int age = i < lift ? 600 - (i - 1) / 3 : i == lift ? 300 : (tip - i) * 12;
-        spaced.points[i].created = now - RelativeTime::seconds(age);
-    }
-    panel->refreshHistory(revision, std::move(spaced));
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::upKey)));
-    REQUIRE(marker(lift) == Theme(light).master);
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
-    tree->mouseDown(locatePoint(tip - 1));
-    tree->mouseDrag(locatePoint(earlier));
+    tree->mouseDown(locatePoint(earlier));
+    REQUIRE(history->target(false).point.id == points[earlier].id);
+    REQUIRE(history->target(true).point.id == points[points[earlier].before].id);
     tree->mouseDown(locatePoint(lift));
-    REQUIRE(marker(lift) == Theme(light).master);
+    REQUIRE(history->target(false).point.id == points[lift].id);
     const auto capture = [&](const String& suffix) {
         if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
             path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
@@ -1667,13 +1730,11 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(window.keyPressed(KeyPress('2')));
     REQUIRE(&session.transport() == after);
     tree->mouseDown(locatePoint(earlier));
-    tree->mouseUp(locatePoint(earlier));
-    REQUIRE(&session.transport() == before);
-    tree->mouseDown(locatePoint(lift));
-    tree->mouseDrag(locatePoint(tip));
-    REQUIRE(&session.transport() == before);
-    tree->mouseUp(locatePoint(tip));
-    REQUIRE(&session.transport() != before);
+    REQUIRE(history->target(false).point.id == points[earlier].id);
+    REQUIRE(&session.transport() != &session.audio());
+    tree->mouseDown(locatePoint(tip));
+    REQUIRE(history->target(false).current);
+    REQUIRE(&session.transport() != &session.audio());
     REQUIRE(window.keyPressed(KeyPress('A')));
     tree->mouseDown(locatePoint(lift));
     tree->mouseUp(locatePoint(lift));
@@ -1682,14 +1743,9 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(tips);
     tree->mouseMove(locatePoint(lift));
     REQUIRE(tips->getTooltip().startsWith("Version Lift in High tide"));
-    REQUIRE(marker(lift) == Theme(light).master);
-    const auto axis = [&] { return history->createComponentSnapshot(history->getLocalBounds()); };
-    const int middle = history->getWidth() / 2;
-    const int baseline = history->getHeight() - 10;
-    REQUIRE(axis().getPixelAt(middle, baseline) == Theme(light).master);
+    REQUIRE(history->target(false).point.id == points[lift].id);
     capture("-hover");
     tree->mouseExit(locatePoint(lift));
-    REQUIRE(axis().getPixelAt(middle, baseline) == Theme(light).mutedText);
     REQUIRE(tips->getTooltip().isEmpty());
     const auto hover = [&](Point<float> p) {
         const auto now = Time::getCurrentTime();
@@ -1698,7 +1754,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         REQUIRE(panel->hoverBounds().contains(p.toInt()));
         return panel->getTooltip();
     };
-    const auto origin = child(*panel, "Before")->getBounds().getBottomLeft().toFloat();
+    const auto origin = history->details().getTopLeft().toFloat().translated(0.f, 74.f);
     REQUIRE(hover(origin + Point<float>(40.f, 100.f)).contains("Keys"));
     const auto bar = hover(origin + Point<float>(200.f, 16.f));
     REQUIRE(bar.contains("Glass"));
@@ -1708,10 +1764,6 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(toolbar->getX() == child(window, "Redo")->getRight());
     REQUIRE(toolbar->getRight() + 6 <= child(window, "Return to start")->getX());
     capture("-small");
-    tree->mouseMove(locatePoint(5));
-    REQUIRE(axis().getPixelAt(105, history->getHeight() - 10) == Theme(light).master);
-    capture("-tether");
-    tree->mouseExit(locatePoint(5));
     REQUIRE(window.keyPressed(KeyPress('A')));
     REQUIRE(&session.transport() != &session.audio());
     REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
@@ -1783,7 +1835,7 @@ TEST_CASE_METHOD(HistoryFixture, "Prior scores are optional and mixer actions ke
     capture();
     toggleScores();
     capture();
-    REQUIRE(browser.getHeight() > height);
+    REQUIRE(browser.getHeight() == height);
     REQUIRE((int) browser.target(true).score["tempo"] == 106);
     browser.keyPressed(KeyPress(KeyPress::leftKey));
     REQUIRE((int) browser.target(false).score["tempo"] == 106);
@@ -1793,7 +1845,7 @@ TEST_CASE_METHOD(HistoryFixture, "Prior scores are optional and mixer actions ke
     REQUIRE(session.revision() == revision);
 }
 
-TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned score and reaches both limits",
+TEST_CASE_METHOD(HistoryFixture, "A long edit log reuses adjacent scores and reaches both limits",
         "[daw][history][tree]") {
     for (int i = 0; i < 90; ++i) {
         tempo(80 + i);
@@ -1817,7 +1869,7 @@ TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned sco
     browser.setSize(980, browser.preferredHeight());
     auto* viewport = dynamic_cast<Viewport*>(browser.findChildWithID("branches"));
     REQUIRE(viewport);
-    REQUIRE(viewport->getViewPositionX() > 0);
+    REQUIRE(viewport->getViewPositionY() == 0);
     REQUIRE(first == 168);
     REQUIRE(last == 169);
     REQUIRE(reads == 2);
@@ -1830,25 +1882,24 @@ TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned sco
         }
         FAIL("Missing " << label);
     };
-    click("Pin before");
     click("Checkpoints");
     REQUIRE(reads == 2);
-    REQUIRE(viewport->getViewPositionX() == 0);
-    browser.keyPressed(KeyPress(KeyPress::leftKey));
-    REQUIRE(first == 168);
-    REQUIRE(last == 110);
+    REQUIRE(viewport->getViewPositionY() == 0);
+    click("All paths");
+    browser.keyPressed(KeyPress(KeyPress::downKey));
+    REQUIRE(first == 167);
+    REQUIRE(last == 168);
     REQUIRE(reads == 3);
-    click("All edits");
-    click("Pin before");
-    browser.keyPressed(KeyPress(KeyPress::leftKey));
-    REQUIRE(first == 109);
-    REQUIRE(last == 110);
-    for (int i = 0; i < 100; ++i) {
-        browser.keyPressed(KeyPress(KeyPress::leftKey));
-    }
+    browser.keyPressed(KeyPress(KeyPress::endKey));
+    REQUIRE(first == 120);
+    REQUIRE(last == 120);
+    REQUIRE(viewport->getViewPositionY() > 0);
+    browser.keyPressed(KeyPress(KeyPress::upKey));
     REQUIRE(first == 120);
     REQUIRE(last == 80);
-    REQUIRE(viewport->getViewPositionX() == 0);
+    click("Go to current");
+    REQUIRE(last == 169);
+    REQUIRE(viewport->getViewPositionY() == 0);
     REQUIRE(session.revision() == revision);
     REQUIRE((int) session.project()["tempo"] == 169);
 }
@@ -1912,19 +1963,17 @@ TEST_CASE_METHOD(HistoryFixture, "History menu ages share a muted trailing edge"
     }
 }
 
-TEST_CASE("History ages round to a useful unit and carry across boundaries", "[daw][history][tree]") {
-    const auto now = Time::getCurrentTime();
+TEST_CASE("History ages switch to a short date at 24 elapsed hours", "[daw][history][tree]") {
+    const Time now(2026, 11, 30, 12, 0, 0);
     const auto age = [&](int seconds) { return HistoryTimeline::age(now - RelativeTime::seconds(seconds), now); };
     REQUIRE(age(-4) == "Just now");
-    REQUIRE(age(8) == "Just now");
-    REQUIRE(age(14) == "10s ago");
-    REQUIRE(age(58) == "1m ago");
-    REQUIRE(age(221) == "3m 40s ago");
-    REQUIRE(age(297) == "5m ago");
-    REQUIRE(age(603) == "10m ago");
-    REQUIRE(age(3599) == "1h ago");
-    REQUIRE(age(86500) == "1d ago");
-    REQUIRE(age(86400 * 21) == "3w ago");
+    REQUIRE(age(59) == "Just now");
+    REQUIRE(age(60) == "1 min ago");
+    REQUIRE(age(3599) == "59 min ago");
+    REQUIRE(age(3600) == "1 hr ago");
+    REQUIRE(age(86399) == "23 hr ago");
+    REQUIRE(age(86400) == "Dec 29");
+    REQUIRE(age(86400 * 21) == "Dec 9");
     REQUIRE(HistoryTimeline::age({}, now).isEmpty());
 }
 
@@ -2008,11 +2057,13 @@ TEST_CASE_METHOD(HistoryFixture, "An open edit review follows live edits and kee
     run(object({ { "type", "setPitchOffset" }, { "pitchOffset", 3 } }));
     check("3 semis");
     capture("-pitch");
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+    const auto inspected = tree->target(false).point.id;
     tempo(114);
     flush();
     REQUIRE(panel);
-    REQUIRE(changes->getModel()->getNumRows() == 2);
+    REQUIRE(tree->target(false).point.id == inspected);
+    REQUIRE_FALSE(tree->target(false).current);
     capture("-live");
     run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
     flush();
@@ -2098,7 +2149,7 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     const int latest = branch->getBounds().getCentreX();
     REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(restore->isVisible());
-    REQUIRE(restore->getRight() < latest);
+    REQUIRE(branch->getBounds().getCentreX() == latest);
     REQUIRE(branch->getRight() == restore->getX());
     const auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
     REQUIRE(viewport);
@@ -2136,7 +2187,7 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
         REQUIRE(window.keyPressed(KeyPress('2')));
         REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
         REQUIRE(restore->isVisible());
-        REQUIRE(restore->getRight() < latest);
+        REQUIRE(branch->getBounds().getCentreX() == latest);
         prompt(restore)->triggerButtonClick("Restore");
         flush();
         REQUIRE((int) session.project()["tempo"] == 96);
@@ -2358,8 +2409,7 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     REQUIRE(history->target(true).point.id == previous);
     auto* canvas = viewport->getViewedComponent();
     REQUIRE(canvas);
-    const int folded = canvas->getWidth();
-    REQUIRE(folded < 1600);
+    const int folded = canvas->getHeight();
     capture("-long");
     window.setSize(1560, 928);
     capture("-wide");
@@ -2377,11 +2427,10 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     REQUIRE(pitch(session.transportProject()) == 81);
     REQUIRE(window.keyPressed(KeyPress('2')));
 
-    // The final node is on the middle lane. Use the actual pointer target,
-    // including the count to the right of the icon when closing the run.
-    const auto click = [&](int fromRight, String tipText) {
+    // The count has its own target so the row can be inspected without expanding it.
+    const auto click = [&](String tipText) {
         const auto time = Time::getCurrentTime();
-        const Point<float> pos((float) canvas->getWidth() - fromRight, canvas->getHeight() * .5f);
+        const Point<float> pos((float) canvas->getWidth() - 124, 23.f);
         REQUIRE(viewport->getViewArea().contains(pos.roundToInt()));
         const MouseEvent event(Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier,
                 1.f, 0.f, 0.f, 0.f, 0.f, canvas, canvas, time, pos, time, 1, false);
@@ -2390,8 +2439,8 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
         canvas->mouseDown(event);
         canvas->mouseUp(event);
     };
-    click(64, "Expand 72 edits");
-    REQUIRE(canvas->getWidth() >= folded + 71 * 34);
+    click("Expand 72 edits");
+    REQUIRE(canvas->getHeight() == folded + 71 * 46);
     REQUIRE(history->target(true).point.id == entries[entries.size() - 2]["id"].toString());
     REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(pitch(session.transportProject()) == 84);
@@ -2404,31 +2453,21 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     }
     REQUIRE(history->target(true).point.id == previous);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::returnKey)));
-    REQUIRE(canvas->getWidth() == folded);
+    REQUIRE(canvas->getHeight() == folded);
     REQUIRE(history->target(false).point.id == tip.toString());
     REQUIRE(pitch(session.transportProject()) == 85);
     window.setSize(980, 660);
     capture("-compact");
-    click(38, "Expand 72 edits");
-    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
-    const auto pinned = history->target(true).point.id;
-    REQUIRE(pinned == entries[entries.size() - 3]["id"].toString());
-    click(38, "Unpin Before to collapse");
-    const auto press = [&](const String& name) {
-        for (auto* child : history->getChildren()) {
-            if (auto* button = dynamic_cast<TextButton*>(child); button && button->getName() == name) {
-                button->onClick();
-                return;
-            }
+    click("Expand 72 edits");
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+    REQUIRE(history->target(true).point.id == entries[entries.size() - 3]["id"].toString());
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::upKey)));
+    click("Collapse edits");
+    for (auto* child : history->getChildren()) {
+        if (auto* button = dynamic_cast<Button*>(child); button && button->getButtonText() == "Go to current") {
+            button->onClick();
         }
-        FAIL("Missing " << name);
-    };
-    press("Checkpoints");
-    REQUIRE(history->target(true).point.id == pinned);
-    press("All edits");
-    REQUIRE(history->target(true).point.id == pinned);
-    press("Pin before");
-    click(38, "Click count to collapse");
+    }
     REQUIRE(history->target(true).point.id == previous);
     REQUIRE(window.keyPressed(KeyPress('A')));
     REQUIRE(pitch(session.project()) == 85);

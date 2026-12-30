@@ -301,74 +301,32 @@ Reject redundant mixer resets before they enter undo. Compare saved
 versions to their parent versions. Give each variation a named lane even
 before its first edit. Use the active journal baseline for its starting
 point. Fork at sourceEdit when retained or at the recorded parent and
-give lanes subtle background tints and right-aligned names. Label retained
-tips by cause (Undone edit or Prior score) and number them within each
-cause. Keep reload tips hidden until Prior scores is enabled. Skip hidden
-tips in navigation, comparisons and the time strip without dropping their
-journal IDs. Preserve deliberate variations and undo branches.
-Show both endpoint summaries and compact rounded ages. Right-align ages
-in muted text in the tree and the history menus. A keyframe alone is not
-a user checkpoint.
-Retain the two endpoints in checkpoint mode.
-Collapse four or more consecutive changes to one property of one stable
-element. Linked note and automation edits use the pattern ID. Placement
-edits use the clip ID. Infer the same identity across storage keyframes
-during the cached review pass without changing the journal format. Keep
-fork sources, retained tips, undo, redo, loads and versions accessible.
-Show the count just right of the normal icon, inside the same lane and
-hit target. Compare the score before the run with its last score. Expand
-in place to inspect individual edits, keeping exact IDs for pinning,
-audition and recall. Keep all dates in the activity strip. Test hundreds
-of edits across linked clips and distinct tracks, then revisit variations,
-audition, filter, restore a checkpoint and verify the working score.
-Use at least 34 points per event and 28 per lane in a scrollable viewport.
-Keep nodes evenly spaced. Draw a fixed 20-point time strip below the tree,
-from the earliest to the latest dated point in the filter. Count events
-in four-point bins on layout. Hover connects a node to its exact time
-without loading scores or changing selection. Keep undated baselines off
-the strip. Draw a centred 16-point edit icon inside each 32 by 30 target,
-including the selected comparison marks. Use operation and single-property
-metadata for keys, knobs, sliders, automation, clip moves and undo or redo.
-Distinguish mute, solo, effect bypass and loaded scores in the edit tree.
-Draw both clip placements on a common beat scale. Use a pencil
-for mixed or unknown edits. Keep checkpoint shapes distinct.
-Group the filter and navigation on the tree canvas.
-Put close at the opposite corner. Use 30 by 28 point controls with a
-centred 20-point icon canvas, 5 and 4 point margins, and 14 to 16 points
-of live ink. Keep the pin distinct from the mirrored navigation chevrons
-and the diagonal cross. Give Before and After equal width above the
-comparison. Keep Overlay only for the File menu’s MIDI comparison.
-In history, 1 and 2 choose the displayed and auditioned side. Moving a
-marker selects that side.
-Reserve 24 points above the first row for the Branch and Restore icons.
-Keep the icons above the selected endpoint while scrolling, including
-for a pinned Before. Hide Restore for the live edit. Confirm the side,
-source, active variation and undo reset. Reject stale confirmations.
-Restore the entire score to the active variation or branch into a new
-one, preserving the departing state through the same Session checkpoint
-path as the menu.
-Saved versions carry their own plug-in state. For journal targets with
-plug-ins, request explicit consent to reuse current matching state.
-Keep individual change selection independent of these whole-score actions.
-Match endpoint shapes to their tabs. Keep a stable changes sidebar,
-including for one item. Browse consecutive edits by default. Pin Before
-explicitly or by Shift-clicking or dragging it. Keep the two markers
-distinct whenever there are multiple points. Use the existing NoteReview
-renderer and NoteComparison for both version and edit
-comparisons. Resolve only changed endpoints by ID, cache the current pair
-and clear the previous display if either score is unavailable.
+use a narrow graph beside newest-first rows. Show secondary paths in
+All paths and hide them in Current only. Keep checkpoints and prior
+scores accessible. Annotate the current position separately from the
+inspected row. Never add an edit for undo or redo. Go to current resumes
+following live changes. Preserve manual inspection by stable ID on refresh.
+Reuse Session's next action descriptions and toolbar commands for travel.
 
-Refresh the open tree after committed edits, undo, redo and version changes.
-Follow the latest edit, retaining the checkpoint filter and a pinned Before
-by ID while available. Return from audition to live playback on an edit.
-Keep the File comparison tied to the score revision it opened on.
-Edits and saved revisions are separate ordered streams interleaved by
-creation time. Left and right step through
-events, up and down select the nearest event in the adjacent lane. Hold
-Shift to move Before. A fresh project has a selectable baseline. Test both
-palettes at 980 and 1392 points, history beyond the viewport, checkpoint
-filtering, live updates and preservation of undo. Set STRATA_TREE to
-an absolute PNG path for native workspace captures.
+Store small scalar summary values during the existing review pass. Avoid
+retaining score trees, processor state or arrays in row metadata. Use
+relative minutes and hours for the first 24 hours and a short date after.
+Keep the Change heading and both value columns at fixed positions across
+edit types. Show the selected edit against its logical predecessor even
+when another path intervenes. Remove the time axis, pin, draggable
+endpoints and horizontal lanes. Up and Down inspect adjacent rows. Keep
+Left for older and Right for newer. Offer direct navigation to the parent
+and the other choice at a fork. Keep repeated-property disclosure separate
+from selection. A closed group identifies its range explicitly. A current
+position inside the run must remain visible.
+
+Use NoteReview, HistoryChange and NoteComparison for detached inspection.
+Keep side selection local to audition, note review and explicit whole-score
+actions. Confirm branch and restore against the exact displayed target
+and protect the departing score as before. Cache only the selected pair.
+Test both themes at compact and wide sizes, keyboard and pointer navigation,
+audition and retrieval, filtering and stable selection through undo.
+Set STRATA_TREE to an absolute PNG path for native workspace captures.
 
 ### Comparing score edits
 
@@ -376,9 +334,11 @@ Match detached score nodes by identity. Compare the actual endpoints,
 including defaults for previously unset controls. Combine read-only
 setting changes with the existing linked MIDI comparisons in a single
 list. Name the track and control in the sidebar. Show which clip placements
-share edits. Keep the two values aligned below their tabs.
-Use the mixer gain dial and the shared fader thumb, with no listeners
-or editable controls. Draw automation with the arrangement preview on
+share edits. Show gain, tempo and slider values on aligned read-only
+scales. Capture automatable plug-in values alongside UI-thread state
+captures. Keep the names and formatted values of the first 64 changed
+parameters, the total count and available preset titles with the private
+journal payload. Expose only the review metadata in the log. Draw automation with the arrangement preview on
 a shared time scale and resolve channel references in each score. Keep
 comparison and audition independent from the undo cursor. Verify a
 first gain drag, mixed edits, branch navigation, keyboard switching
@@ -387,8 +347,7 @@ and empty results. Do not infer parameters from opaque plug-in state.
 ### History audition
 
 Keep browsing silent until the headphones control is enabled. Let Before
-and After select the sounding side. Follow the marker moved, initially
-After. Use Space and the existing transport. Show the sounding side
+and After select the sounding side. Start on After when selecting an edit. Use Space and the existing transport. Show the sounding side
 while enabled and return to live playback on dismissal or failure.
 
 Prepare a detached project and Engine on the control thread. Recall

@@ -727,79 +727,60 @@ unavailable endpoint stops undo. Versions and variations keep their
 existing reset behavior.
 
 Click the branch icon after Redo, press **Shift Cmd H** or choose **Edit
-history** from the variation menu. The arrangement stays visible. The tree
-shows score edits on the active variation and saved checkpoints across
-variations. It skips transactions with no net change and leaves automatic
-backups in recovery. Diamonds mark named versions, rings mark checkpoints
-and the orange ring marks the current edit. Each variation has a tinted
-lane. Dashed lines lead to edits kept after undo (**Undone edit 1**).
-If you load a score that differs from the last journal state, Strata
-retains the previous state. Click **Prior scores** above the lane names
-to show or hide these extra branches. They can include saved work.
-Hiding them leaves the journal intact. A slashed speaker marks mute,
-**S** marks solo and the power symbol marks effect bypass. A curve between
-named lanes shows where a variation started, even before its first edit.
-The two summaries above
-the tree identify the selected points and their ages. Hover over any
-point to see when it happened on the time strip. Nodes stay evenly spaced.
-Taller marks on the strip show bursts of activity. Keys mark note edits,
-dials mark gain changes, and sliders mark controls such as pan and pitch.
-A horizontal arrow marks clip moves. The comparison shows both clip
-positions on the same beat scale. A pencil marks other or mixed edits.
-Choose **Checkpoints** to hide intermediate edits.
+history** from the variation menu. The log opens below the arrangement
+with the newest edits first. Each row shows the edit and its age. After
+24 hours the short date replaces the age.
 
-![Strata edit history with a hovered version linked to its time and actions above the selected point](images/edit-history.png)
+The orange ring marks the project's current position. The highlighted
+row is the edit you're inspecting. Click a row or use Up and Down to
+see what changed in that edit. The comparison uses the edit's own
+predecessor, even when another branch appears between them.
 
-Four or more consecutive edits to one property of the same item appear
-as one icon with a count. Edits to a linked pattern count together.
-Moving two linked clips still changes two separate placements. The
-activity strip retains every edit time.
+![Strata showing the inspected gain edit and the current solo edit on a branched history](images/edit-history.png)
 
-![Eight groups of repeated edits with three variations branching from the first group](images/history-groups.png)
+Use **Previous on this path** to trace a branch back to its source.
+**Other choice at this fork** selects the alternative edit. **Current only**
+hides other branches. **Checkpoints** hides intermediate edits. Diamonds
+mark named versions, rings mark checkpoints and automatic backups stay in
+recovery. **Prior scores** reveals scores left behind when a different
+project state was loaded. Filtering leaves the journal intact.
 
-A closed group compares the score before the first edit with the score
-after the last. Click the icon or count to expand it. Step through the
-individual edits with the arrow keys and click the count to collapse.
-**Return** toggles the selected group. Unpin **Before** if it would be
-hidden. Branch and Restore always use the displayed edit.
+Four or more consecutive changes to one property of the same item appear
+as a group. Linked pattern edits count together. A closed group shows
+the change from its first input to its final result. Click the count
+or press Return to inspect individual edits. The group stays open while
+the current position is inside it.
 
-History opens at the current edit. Click an edit or use Left and Right
-to compare it with its predecessor. Up and Down move between branches.
-Pin **Before** to keep it fixed while moving **After**. Shift-click,
-Shift-arrow or drag the Before marker to set the pin. Release the pin
-to resume comparing consecutive edits.
+![Strata showing grouped edits and branches in a compact window](images/history-groups.png)
 
-Select **Before** or **After** to show actions above that point.
-The fork with a plus (**Branch**) starts a new variation there and leaves
-the original intact. On an earlier point, the clock arrow (**Restore**)
-checkpoints your current work and replaces the active variation with the
-selected score. Both act on the whole project, including changes outside
-the selected row. Check the point and variation in the confirmation.
-Both actions reset undo. The saved project file stays unchanged until you
-save. You can return to the previous score through the version menu.
+The footer names the next **Undo** and **Redo** actions. Both move the
+orange ring along the existing path. Editing after undo retains the other
+path for inspection. When you select a row, it stays selected during
+project edits and undo. **Go to current** returns to the live position
+and resumes following it. Opening a different project closes the panel.
 
-Keep history open while editing the arrangement. Undo moves the orange
-ring back through the original edits. Redo moves it forward. Both keep
-the same points in view. Editing from an earlier point puts the remaining
-edits on a separate branch. After follows the current edit and any active
-audition ends. A pinned Before
-stays in place while its point remains available. Opening a different
-project closes the panel.
-
-Controls such as gain and pan show both values side by side. Automation
-curves share a time scale. The Changes list stays in place as you browse.
-Choose a setting or MIDI pattern there. Select **Linked clips** to see
-which clips share edits. For MIDI, switch between **Before** (**1**)
-and **After** (**2**) to see each set of notes. Hover over the piano keys
-for the track name or the bar ruler for the clip name and linked clip count.
-Press Escape to return to the previous editor.
+The inspector shows original and edited levels on a shared scale.
+For a mixed edit, choose a setting or MIDI pattern in the changes list.
+Select **Linked clips** to see which clips share edits. For MIDI, switch
+between **Before** (**1**) and **After** (**2**) to see each set of notes.
+Hover over the piano keys for the track name or the bar ruler for the
+clip name and linked clip count.
 
 ![Strata showing the gain of the Bass track before and after an edit](images/history-gain.png)
 
+New hosted plug-in edits can include a preset name and up to 64 changed
+automatable controls with values the plug-in reported. Older edits and
+plug-ins with private settings may have only a label.
+
 Browsing leaves playback alone. Click the **headphones** or press **A**
 to audition the whole arrangement. Press **1** for Before or **2** for
-After, or drag either marker to hear that side. The label by the headphones
-shows which side is active. Space plays or pauses.
+After. Space plays or pauses.
+
+**Branch** starts a variation from the chosen side and leaves the original
+intact. **Restore** checkpoints your work and replaces the active variation
+with that score. Both act on the whole project and reset undo. Check the
+side and variation in the confirmation. The saved project file stays
+unchanged until you save. Press Escape to return to the previous editor.
 
 Audition keeps the current beat and loop boundaries. Tempo and pitch
 follow the selected score. The arrangement shows the auditioned clips
@@ -821,7 +802,9 @@ after undo leaves the earlier path available for inspection. The new
 entry's `abandonedId` identifies the tip of that path while retained.
 With `review: true`, neutral entries have `unchanged` set. Single-property
 edits include `property` and, for a single stable target, `elementId`.
-Grouping only affects the tree. The journal retains each original ID.
+Scalar changes can include `subject`, `original` and `edited`. New
+plug-in captures can include a `pluginReview` with a parameter list.
+Grouping only affects the log. The journal retains each original ID.
 
 Pass an endpoint as `editId` to `inspectEditScore` for a detached score.
 Use `inspectEditNotes` with `fromId` and `toId` to count added, removed

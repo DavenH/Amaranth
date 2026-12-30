@@ -28,20 +28,15 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
             g.fillRect(area.withWidth(1).reduced(0, 8));
         }
     } else if (historyTab) {
-        const auto face = area.withSizeKeepingCentre(132, 28).toFloat();
-        g.fillAll(palette.rulerSurface);
-        g.setColour(palette.border);
-        g.fillRect(area.withHeight(1));
-        g.fillRect(area.withTop(area.getBottom() - 1));
-        if (index == 2) {
-            g.fillRect(area.withWidth(1).reduced(0, 8));
-        }
+        const auto face = area.reduced(1, 0).toFloat();
         if (getToggleState() || over || down) {
-            g.setColour(palette.surface.interpolatedWith(ink, getToggleState() ? .14f : .06f));
-            g.fillRoundedRectangle(face, 5.f);
-            g.setColour(getToggleState() ? ink : palette.strongBorder);
-            g.drawRoundedRectangle(face.reduced(.5f), 5.f, 1.f);
+            g.setColour(palette.surface.interpolatedWith(ink, getToggleState() ? .16f : .08f));
+            g.fillRoundedRectangle(face, 4.f);
         }
+        g.setColour(getToggleState() ? ink : palette.mutedText);
+        g.setFont(FontOptions(14.f, getToggleState() ? Font::bold : Font::plain));
+        g.drawText(getButtonText(), area, Justification::centred);
+        return;
     } else {
         g.fillAll(getToggleState() ? palette.areaSelection : over || down ? palette.rulerSurface : palette.surface);
         if (getToggleState()) {
@@ -52,7 +47,7 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     constexpr int markWidth = 22;
     constexpr int gap = 10;
     const int iconWidth = index == 1 ? markWidth + 6 : markWidth;
-    g.setFont(FontOptions(transferTab ? 16.f : historyTab ? 18.f : 21.f,
+    g.setFont(FontOptions(transferTab ? 16.f : 21.f,
             transferTab && !getToggleState() ? Font::plain : Font::bold));
     auto label = area.reduced(14, 0);
     const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
@@ -175,8 +170,12 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
     list.setRowHeight(44);
     highlightView(2);
     history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
-            [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
-    history->heightChanged = [this] { resized(); };
+            [this](const var& a, const var& b) {
+                if (history) {
+                    updateComparison(a, b);
+                }
+            }, std::move(audition));
+    updateComparison(history->target(true).score, history->target(false).score);
     history->markerMoved = [this](bool first) { highlightView(first ? 0 : 2); };
     addAndMakeVisible(*history);
     history->usePoint = [this](EditHistory::Target target, bool branch) {
@@ -184,8 +183,14 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
             usePoint(target, branch);
         }
     };
+    current.toFront(false);
+    incoming.toFront(false);
     done.toFront(false);
     resized();
+}
+
+void NoteReview::bindTravel(Button& back, Button& forward) {
+    history->bindTravel(back, forward);
 }
 
 void NoteReview::refreshHistory(int version, HistoryTimeline timeline) {
@@ -206,6 +211,7 @@ void NoteReview::updateComparison(const var& a, const var& b) {
     const bool available = a.isObject() && b.isObject();
     emptyMessage = !available ? "Score unavailable" : a.getDynamicObject() == b.getDynamicObject()
             ? "No edits yet" : "No net change in the compared controls or notes";
+    parameters = available ? history->target(false).point.plugin["parameters"] : var();
     settings = HistoryChange::compare(a, b);
     patterns = available ? NoteComparison::compare(a, b) : std::vector<NoteComparison>();
     list.updateContent();
@@ -271,11 +277,11 @@ bool NoteReview::keyPressed(const KeyPress& key) {
 }
 
 int NoteReview::getNumRows() {
-    return (int) (settings.size() + patterns.size());
+    return parameters.size() > 0 ? parameters.size() : (int) (settings.size() + patterns.size());
 }
 
 bool NoteReview::showingNotes() const {
-    return isPositiveAndBelow(selectedRow - (int) settings.size(), (int) patterns.size());
+    return !parameters.size() && isPositiveAndBelow(selectedRow - (int) settings.size(), (int) patterns.size());
 }
 
 const NoteComparison& NoteReview::notes() const {
@@ -298,6 +304,10 @@ String NoteReview::getTooltipForRow(int row) {
     if (!isPositiveAndBelow(row, getNumRows())) {
         return {};
     }
+    if (parameters.size()) {
+        const auto& item = parameters[row];
+        return item["name"].toString() + "\t" + item["original"].toString() + String::fromUTF8(" → ") + item["edited"].toString();
+    }
     if (row < (int) settings.size()) {
         const auto& item = settings[row];
         return item.subject + "  " + item.label + "\t" + item.before.text + String::fromUTF8(" → ") + item.after.text;
@@ -312,6 +322,10 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
         return;
     }
     auto area = Area(0, 0, width, height);
+    if (parameters.size()) {
+        HistoryChange::paintParameter(g, palette, area.reduced(16, 3), parameters[row]);
+        return;
+    }
     const bool control = row < (int) settings.size();
     const auto& name = control ? settings[row].subject : patterns[row - settings.size()].track;
     const auto detail = control ? settings[row].label
@@ -350,33 +364,41 @@ void NoteReview::resized() {
     }
     title = {};
     sidebar = {};
-    const int tabHeight = history || transferRoll ? 36 : 44;
-    if (history) {
-        const int comparison = jmin(216, (area.getHeight() + 1) / 2);
-        const int treeHeight = jmin(history->preferredHeight(), jmax(118, area.getHeight() - comparison - tabHeight));
-        history->setBounds(area.removeFromTop(treeHeight));
-        done.setBounds(getWidth() - 42, 4, 30, 28);
-        sidebar = area.removeFromLeft(jlimit(196, 244, getWidth() / 5));
-        title = sidebar.withHeight(tabHeight).reduced(12, 0);
-    } else if (!transferRoll) {
-        sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
-        title = sidebar.withHeight(44).reduced(12, 0);
-        done.setBounds(title.removeFromRight(30).reduced(0, 8));
-    }
     updateRetrieval();
-    if (retrieve.isVisible()) {
-        const int width = jmin(history ? 104 : 86, title.getWidth() - 70);
-        retrieve.setBounds(title.removeFromRight(width).withSizeKeepingCentre(width, 26));
-    }
-    auto tabs = area.removeFromTop(tabHeight);
-    const int width = tabs.getWidth() / (history ? 2 : 3);
-    current.setBounds(tabs.removeFromLeft(width));
-    if (!history) {
+    if (history) {
+        history->setBounds(area);
+        done.setBounds(getWidth() - 42, 5, 30, 28);
+        current.setBounds(getWidth() - 284, 5, 84, 28);
+        incoming.setBounds(current.getRight(), 5, 84, 28);
+        area = history->details();
+        title = area.removeFromTop(66).reduced(16, 0);
+        retrieve.setBounds(title.getRight() - 100, title.getY() + 4, 100, 26);
+        if (parameters.size()) {
+            sidebar = area;
+        } else if (getNumRows() > 1) {
+            sidebar = area.removeFromLeft(jlimit(150, 220, area.getWidth() / 3));
+        }
+        list.setBounds(sidebar);
+    } else {
+        if (!transferRoll) {
+            sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
+            title = sidebar.withHeight(44).reduced(12, 0);
+            done.setBounds(title.removeFromRight(30).reduced(0, 8));
+        }
+        if (retrieve.isVisible()) {
+            const int width = jmin(86, title.getWidth() - 70);
+            retrieve.setBounds(title.removeFromRight(width).withSizeKeepingCentre(width, 26));
+        }
+        const int tabHeight = transferRoll ? 36 : 44;
+        auto tabs = area.removeFromTop(tabHeight);
+        const int width = tabs.getWidth() / 3;
+        current.setBounds(tabs.removeFromLeft(width));
         overlay.setBounds(tabs.removeFromLeft(width));
+        incoming.setBounds(tabs);
+        list.setBounds(sidebar.withTrimmedTop(tabHeight));
     }
-    incoming.setBounds(tabs);
     list.setVisible(!sidebar.isEmpty());
-    list.setBounds(sidebar.withTrimmedTop(tabHeight));
+    comparison = area;
     area = area.withTrimmedRight(14).reduced(0, 8);
     overview = {};
     if ((!history && !transferRoll) || next.isVisible()) {
@@ -436,10 +458,10 @@ void NoteReview::mouseMove(const MouseEvent& event) {
     if (overview.contains(event.getPosition())) {
         hovered = overview;
         setTooltip("Jump to a changed passage");
-    } else if (history && showingNotes() && event.y >= incoming.getBottom() && event.x < grid.getX()) {
+    } else if (history && showingNotes() && comparison.contains(event.getPosition()) && event.x < grid.getX()) {
         hovered = grid.withWidth(PianoRollGrid::keyboardWidth).withRightX(grid.getX());
         setTooltip("Track  " + notes().track);
-    } else if (history && showingNotes() && event.y >= incoming.getBottom() && event.y < grid.getY()) {
+    } else if (history && showingNotes() && comparison.contains(event.getPosition()) && event.y < grid.getY()) {
         hovered = grid.withY(grid.getY() - 24).withHeight(24);
         setTooltip(getTooltipForRow(selectedRow));
     } else {
@@ -472,24 +494,56 @@ void NoteReview::setPlaybackPosition(double beat) {
     }
 }
 
+void NoteReview::paintDetails(Graphics& g) {
+    auto area = title;
+    auto subject = area.removeFromTop(30);
+    if (retrieve.isVisible()) {
+        subject.setRight(retrieve.getX() - 8);
+    }
+    const auto& point = history->target(false).point;
+    String name = point.label;
+    String summary;
+    if (point.plugin.isObject()) {
+        name = point.subject + String::fromUTF8("  ›  ") + point.label;
+        summary = point.original.isEmpty() ? point.label : point.original + String::fromUTF8(" → ") + point.edited;
+        if ((int) point.plugin["count"] > parameters.size()) {
+            summary += "  (first " + String(parameters.size()) + " of " + point.plugin["count"].toString() + ")";
+        }
+    } else if (selectedRow < (int) settings.size()) {
+        const auto& item = settings[selectedRow];
+        name = item.subject + String::fromUTF8("  ›  ") + item.label;
+        summary = item.difference();
+    } else if (showingNotes()) {
+        name = notes().track + String::fromUTF8("  ›  ") + notes().pattern;
+        summary = String(notes().added) + " added, " + String(notes().removed) + " removed, "
+                + String(notes().modified) + " modified";
+    }
+    g.setFont(FontOptions(15.f));
+    g.setColour(palette.mutedText);
+    g.drawText(name, subject, Justification::centredLeft);
+    g.setColour(palette.border);
+    g.fillRect(area.removeFromBottom(1));
+    g.setColour(palette.text);
+    g.setFont(FontOptions(16.f, Font::bold));
+    g.drawText("Change", area.removeFromLeft(72), Justification::centredLeft);
+    g.drawText(summary, area, Justification::centredRight);
+}
+
 void NoteReview::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
     g.setColour(palette.surface);
     g.fillRect(sidebar);
     if (history) {
-        g.setColour(palette.rulerSurface);
-        g.fillRect(sidebar.withHeight(title.getHeight()));
-        g.setColour(palette.border);
-        g.fillRect(sidebar.withHeight(1));
-        g.fillRect(sidebar.withHeight(1).withBottomY(title.getBottom()));
-        g.fillRect(sidebar.withLeft(sidebar.getRight() - 1));
-    }
-    g.setFont(FontOptions(15.f, Font::bold));
-    if (!title.isEmpty()) {
+        paintDetails(g);
+    } else if (!title.isEmpty()) {
+        g.setFont(FontOptions(15.f, Font::bold));
         g.setColour(palette.text);
-        g.drawText(history || read ? "Changes" : "Note changes", title, Justification::centredLeft);
+        g.drawText(read ? "Changes" : "Note changes", title, Justification::centredLeft);
     }
-    const auto body = getLocalBounds().withTrimmedTop(incoming.getBottom()).withTrimmedLeft(sidebar.getWidth());
+    if (parameters.size()) {
+        return;
+    }
+    const auto body = comparison;
     if (selectedRow < (int) settings.size()) {
         settings[selectedRow].paint(g, palette, body);
         return;

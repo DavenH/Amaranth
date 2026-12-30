@@ -222,6 +222,9 @@ void Workspace::handleAsyncUpdate() {
             refreshEditHistory();
         }
     }
+    if (review && review->browsing()) {
+        review->bindTravel(undo, redo);
+    }
     displayPosition = session.audiblePosition();
     if (opening) {
         signals.clear();

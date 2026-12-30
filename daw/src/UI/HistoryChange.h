@@ -17,8 +17,11 @@ struct HistoryChange {
         double length = 0.;
     };
 
+    static juce::String summary(const juce::String& key, const juce::var&);
     static Value linkedClips(const juce::var& track, const juce::var& clip);
     static std::vector<HistoryChange> compare(const juce::var& before, const juce::var& after);
+    static void paintParameter(juce::Graphics&, const Theme&, juce::Rectangle<int>, const juce::var&);
+    juce::String difference() const;
     void paint(juce::Graphics&, const Theme&, juce::Rectangle<int> area) const;
 
     juce::String subject;

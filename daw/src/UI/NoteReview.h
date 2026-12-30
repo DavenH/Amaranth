@@ -32,6 +32,7 @@ public:
     int revision() const { return scoreRevision; }
     void enableRetrieval(EditHistory::Reader, EditHistory::Audition, std::function<void(juce::String)> notice,
             juce::var saved = {}, juce::String label = {});
+    void bindTravel(juce::Button& back, juce::Button& forward);
     void refreshHistory(int version, HistoryTimeline);
 
 private:
@@ -63,6 +64,7 @@ private:
     bool showingNotes() const;
     const NoteComparison& notes() const;
     void showPassage(int index);
+    void paintDetails(juce::Graphics&);
     void paintGrid(juce::Graphics&, const Passage&);
     Area interval(const Passage&) const;
 
@@ -71,6 +73,7 @@ private:
     std::vector<NoteComparison> patterns;
     std::vector<HistoryChange> settings;
     juce::String emptyMessage;
+    juce::var parameters;
     Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
     Tab current, overlay, incoming;
@@ -84,7 +87,7 @@ private:
     juce::String savedLabel;
     IconButton done { Icon::Close };
     juce::TextButton previous { "<" }, next { ">" };
-    Area title, counter, overview, grid, sidebar, hovered;
+    Area comparison, title, counter, overview, grid, sidebar, hovered;
     int selectedRow = 0;
     int passage = 0;
     int view = 1;
