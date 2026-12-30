@@ -84,6 +84,8 @@ cmake --build --preset plugin-debug --target CycleV2 --parallel 10
 DAW_PLUGIN="$PWD/build/plugin-debug/cycle-v2/CycleV2.vst3" build/tests/daw/tests/CycleAutomation_tests '[plugin-host]'
 cmake --preset plugin-debug -DCYCLE_V2_HISTORY_TEST=OFF
 cmake --build --preset plugin-debug --target CycleV2 --parallel 10
+cmake --preset standalone-debug
+python3 scripts/cycle_automation.py exec --product cycle-v2 --clean -- python3 scripts/test_cycle_v2_document_history.py
 python3 scripts/cycle_v2_architecture_audit.py
 python3 scripts/check_code_map.py
 git diff --check
@@ -112,10 +114,11 @@ The combined run passed 79 cases, including the factory library. A focused
 rerun after adding an unrelated envelope and guarding empty change labels
 passed 78 cases with the library excluded. Four real VST3 host cases passed
 with the fixture enabled. The default build passed the other three and
-skipped the fixture case. Standalone routing and capabilities passed syntax
-checks using the test target's standalone definitions. The shared report
-and branch fixture ran in process. Standalone socket transport was not
-exercised in a running app.
+skipped the fixture case. Two standalone socket clients verified discovery,
+five events, pagination across a concurrent edit, and comparison with an
+abandoned branch. This run used the tests preset's CycleV2 app with
+`BUILD_TESTING` undefined for Main.cpp to enable the standalone entry point.
+The command above uses the standard standalone preset.
 
 ## Size and responsibility review
 

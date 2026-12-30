@@ -117,7 +117,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Graph/NodeGraph.h` — Durable graph data model; read through dispatcher-owned edit views in UI code.
 - `cycle-v2/src/Graph/GraphDocument.h` — Committed graph, undo, publication and journal transactions.
 - `cycle-v2/src/Graph/DocumentHistory.h`, `cycle-v2/src/Graph/JournalDelta.h` — Session events, bounded replay and retained storage estimates.
-- `cycle-v2/src/Graph/DocumentReport.h`, `cycle-v2/src/Graph/PatchDiff.h` — Automation and VST3 history reports and shared semantic comparison.
+- `cycle-v2/src/Graph/DocumentReport.h`, `cycle-v2/src/Graph/PatchDiff.h`, `scripts/test_cycle_v2_document_history.py` — Automation and VST3 history reports, shared comparisons and two-client regression.
 - `cycle-v2/src/Graph/GraphCommandDispatcher.h` — Semantic values, topology, Guides, gestures and staged undoable publication.
 - `cycle-v2/src/Graph/GraphDelta.h` — Ordered semantic deltas for atomic graph edits, rollback, undo, and redo.
 - `cycle-v2/src/Graph/GraphSerializer.h` — Graph persistence; OutputStageRepresentationMigration splits legacy Gain and Global Out.
