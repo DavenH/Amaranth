@@ -28,12 +28,23 @@ model. Preserve simultaneous notes, velocities, note lengths and controller
 events. Check that Trancey spans 16 beats at both tempos and its pickup still
 lands on the final sixteenth. Keep intentional off-grid timing on import.
 
-## 3. Print aligned stems from a single revision
+## 3. Automate the master fader
 
-Printing 13 dry parts for EQ, delay and dynamics required separate render jobs
-with isolated tracks. The session exposes renderAudio for a mix and has no
-stem selection in the render request. Soloing also complicates dependent
-sidechains once routing is in place.
+The native mix needed a brief dip before the second drop and a fade across
+the ending. A 16-beat createAutomationClip with controller 128 worked on
+the keys track but failed on master with “Invalid clip, note or CC point”.
+`daw/src/Project/Project.cpp` restricts master clips to hosted parameters.
+The ending uses individual volume lanes instead.
+
+Support a master volume lane that fades the whole mix including returns.
+Check that reopening, playback, seeking and export follow the same curve.
+
+## 4. Print aligned stems from a single revision (optional export workflow)
+
+The external mix used 13 separate render jobs with isolated tracks.
+Strata can mix and master directly with hosted inserts and automation.
+The session exposes renderAudio for a mix and has no stem selection in
+the render request. Soloing a destination keeps its detector working.
 
 Extend [offline render](../../daw/src/Playback/Render.cpp) with named track
 outputs and a shared range and tail. Preserve the kick as a detector input
