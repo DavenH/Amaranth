@@ -2,18 +2,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <map>
+#include <pluginterfaces/vst/ivstcomponent.h>
+
+#include "../../sdk/state-provider/v1/IStateProvider.h"
 
 using namespace juce;
 
-TEST_CASE("Cycle VST3 controls support grouped, ID-based block automation without an editor",
-        "[daw][.plugin-host]") {
-    ScopedJuceInitialiser_GUI gui;
-    const auto file = File::getCurrentWorkingDirectory().getChildFile(
-            SystemStats::getEnvironmentVariable("DAW_PLUGIN", "build/plugin-debug/cycle/Cycle.vst3"));
-    const bool v2 = file.getFileName() == "CycleV2.vst3";
-    if (!v2 && file.getFileName() != "Cycle.vst3") {
-        SKIP("This parameter contract applies to the Cycle instruments");
-    }
+static std::unique_ptr<AudioPluginInstance> loadInstrument(const File& file) {
     AudioPluginFormatManager formats;
     formats.addDefaultFormats();
     OwnedArray<PluginDescription> types;
@@ -27,6 +22,19 @@ TEST_CASE("Cycle VST3 controls support grouped, ID-based block automation withou
     auto instance = formats.createPluginInstance(*types[0], 48000., 512, error);
     INFO(error.toStdString());
     REQUIRE(instance);
+    return instance;
+}
+
+TEST_CASE("Cycle VST3 controls support grouped, ID-based block automation without an editor",
+        "[daw][.plugin-host]") {
+    ScopedJuceInitialiser_GUI gui;
+    const auto file = File::getCurrentWorkingDirectory().getChildFile(
+            SystemStats::getEnvironmentVariable("DAW_PLUGIN", "build/plugin-debug/cycle/Cycle.vst3"));
+    const bool v2 = file.getFileName() == "CycleV2.vst3";
+    if (!v2 && file.getFileName() != "Cycle.vst3") {
+        SKIP("This parameter contract applies to the Cycle instruments");
+    }
+    auto instance = loadInstrument(file);
     instance->prepareToPlay(48000., 512);
     std::map<String, HostedAudioProcessorParameter*> controls;
     for (auto* parameter : instance->getParameters()) {
@@ -83,4 +91,227 @@ TEST_CASE("Cycle VST3 controls support grouped, ID-based block automation withou
     if (v2) {
         REQUIRE(peaks[1] == 0.f);
     }
+}
+
+namespace {
+
+using Provider = Amaranth::IStateProvider;
+
+struct Discovery final : ExtensionsVisitor {
+    void visitVST3Client(const VST3Client& client) override {
+        auto* component = client.getIComponentPtr();
+        REQUIRE(component);
+        void* result = nullptr;
+        REQUIRE(component->queryInterface(Amaranth::IStateProvider_iid, &result) == Steinberg::kResultOk);
+        provider = static_cast<Provider*>(result);
+    }
+
+    ~Discovery() override {
+        if (provider) {
+            provider->release();
+        }
+    }
+
+    Provider* provider = nullptr;
+};
+
+struct Reply {
+    static void PLUGIN_API receive(void* context, const char* data, Steinberg::uint32 size) {
+        auto& reply = *static_cast<Reply*>(context);
+        ++reply.calls;
+        reply.text = String::fromUTF8(data, (int) size);
+    }
+
+    String text;
+    int calls = 0;
+};
+
+var send(Provider& provider, const String& text, String expectedError = {}) {
+    Reply reply;
+    REQUIRE(provider.request(text.toRawUTF8(), (Steinberg::uint32) text.getNumBytesAsUTF8(),
+            &reply, Reply::receive) == Steinberg::kResultOk);
+    REQUIRE(reply.calls == 1);
+    const auto response = JSON::parse(reply.text);
+    INFO(response["error"]["message"].toString().toStdString());
+    REQUIRE((int) response["api"] == 1);
+    REQUIRE(response["ok"].isBool());
+    REQUIRE((bool) response["ok"] == expectedError.isEmpty());
+    if (expectedError.isNotEmpty()) {
+        REQUIRE(response["error"]["code"].toString() == expectedError);
+        REQUIRE_FALSE(response.hasProperty("state"));
+    }
+    return response;
+}
+
+var request(Provider& provider, const String& method, const NamedValueSet& fields = {}, String expectedError = {}) {
+    auto input = std::make_unique<DynamicObject>();
+    input->getProperties() = fields;
+    input->setProperty("api", 1);
+    input->setProperty("method", method);
+    return send(provider, JSON::toString(var(input.release()), true, 17), expectedError);
+}
+
+var node(const var& snapshot, const String& id) {
+    const auto& nodes = snapshot["data"]["patch"]["nodes"];
+    REQUIRE(nodes.isArray());
+    for (const auto& item : *nodes.getArray()) {
+        if (item["id"].toString() == id) {
+            return item;
+        }
+    }
+    FAIL("Missing graph node " << id.toStdString());
+}
+
+}
+
+TEST_CASE("Cycle 2 offers detached state history through a real hosted VST3 component",
+        "[daw][.plugin-host][state-provider]") {
+    ScopedJuceInitialiser_GUI gui;
+    const auto file = File::getCurrentWorkingDirectory().getChildFile(
+            SystemStats::getEnvironmentVariable("DAW_PLUGIN", "build/plugin-debug/cycle-v2/CycleV2.vst3"));
+    if (file.getFileName() != "CycleV2.vst3") {
+        SKIP("State provider tests require Cycle 2");
+    }
+    auto instance = loadInstrument(file);
+    Discovery discovery;
+    instance->getExtensions(discovery);
+    REQUIRE(discovery.provider);
+    auto& api = *discovery.provider;
+    const auto capabilities = request(api, "capabilities");
+    REQUIRE(capabilities["provider"].toString() == "com.amaranth.cycle2");
+    REQUIRE((int) capabilities["schema"] == 1);
+    REQUIRE(capabilities["methods"].size() == 4);
+    void* unknown = nullptr;
+    REQUIRE(api.queryInterface(Steinberg::FUnknown_iid, &unknown) == Steinberg::kResultOk);
+    REQUIRE(unknown == &api);
+    static_cast<Steinberg::FUnknown*>(unknown)->release();
+    REQUIRE(api.request(nullptr, 0, nullptr, nullptr) == Steinberg::kInvalidArgument);
+    send(api, "{", "invalidRequest");
+    send(api, "{}{}", "invalidRequest");
+    send(api, String::repeatedString("{", 129) + String::repeatedString("}", 129), "invalidRequest");
+    request(api, "describeState", { { "source", "unknown" } }, "invalidRequest");
+    send(api, R"({"api":2,"method":"capabilities"})", "unsupportedApi");
+    request(api, "futureMethod", {}, "unsupportedMethod");
+
+    const auto before = request(api, "describeState")["state"];
+    request(api, "validateState", { { "state", before } });
+    MemoryBlock saved;
+    instance->getStateInformation(saved);
+    REQUIRE(saved.getSize() > 0);
+    const auto last = request(api, "describeState", { { "source", "lastCapture" } })["state"];
+    REQUIRE(JSONUtils::deepEqual(last, before));
+    const auto compare = [&](const var& to) {
+        return request(api, "compareStates", { { "before", before }, { "after", to } })["changes"];
+    };
+    REQUIRE(compare(before).size() == 0);
+    auto after = before.clone();
+    node(after, "output")["parameters"].getDynamicObject()->setProperty("gain", .25);
+    after["data"]["values"].getDynamicObject()->setProperty("output.level", .75);
+    after["data"].getDynamicObject()->setProperty("title", String::fromUTF8("Échos"));
+    const auto changes = compare(after);
+    REQUIRE(changes.size() == 3);
+    Array<var> all;
+    String gain;
+    for (const auto& change : *changes.getArray()) {
+        all.add(change["id"]);
+        if (change["kind"].toString() == "parameter") {
+            gain = change["id"].toString();
+            REQUIRE((double) change["after"] == .25);
+        }
+    }
+    REQUIRE(gain.isNotEmpty());
+    const auto compose = [&](const var& to, const var& take, const String& error = String()) {
+        return request(api, "composeState", { { "before", before }, { "after", to }, { "take", take } }, error)["state"];
+    };
+    REQUIRE(JSONUtils::deepEqual(compose(after, Array<var>()), before));
+    REQUIRE(JSONUtils::deepEqual(compose(after, all), after));
+    const auto result = compose(after, Array<var> { gain });
+    REQUIRE((double) node(result, "output")["parameters"]["gain"] == .25);
+    REQUIRE(JSONUtils::deepEqual(result["data"]["values"], before["data"]["values"]));
+    REQUIRE(compare(result).size() == 1);
+    compose(after, Array<var> { gain, gain }, "invalidSelection");
+    compose(after, Array<var> { "missing" }, "invalidSelection");
+    compose(after, var(), "invalidSelection");
+
+    auto rerouted = before.clone();
+    const auto& patch = rerouted["data"]["patch"];
+    node(rerouted, "delay").getDynamicObject()->setProperty("id", "echo");
+    rerouted["data"].getDynamicObject()->setProperty("delay", "echo");
+    for (const auto& edge : *patch["edges"].getArray()) {
+        for (const auto* key : { "sourceNodeId", "destNodeId" }) {
+            if (edge[key].toString() == "delay") {
+                edge.getDynamicObject()->setProperty(key, "echo");
+            }
+        }
+    }
+    const auto mesh = node(rerouted, "magnitudeLayer1")["model"]["mesh"];
+    mesh["vertices"][0].getDynamicObject()->setProperty("amp", .5);
+    const auto topology = compare(rerouted);
+    Array<var> topologyIds;
+    String model, assignment;
+    int connections = 0;
+    for (const auto& item : *topology.getArray()) {
+        topologyIds.add(item["id"]);
+        const String kind = item["kind"];
+        if (kind == "model") {
+            model = item["id"].toString();
+        } else if (kind == "assignment") {
+            assignment = item["id"].toString();
+        } else if (kind == "connection") {
+            ++connections;
+        }
+    }
+    REQUIRE(model.isNotEmpty());
+    REQUIRE(assignment.isNotEmpty());
+    REQUIRE(connections == 4);
+    compose(rerouted, Array<var> { assignment }, "invalidState");
+    REQUIRE(JSONUtils::deepEqual(compose(rerouted, topologyIds), rerouted));
+    const auto reshaped = compose(rerouted, Array<var> { model });
+    REQUIRE(reshaped["data"]["delay"].toString() == "delay");
+    REQUIRE(compare(reshaped).size() == 1);
+
+    auto bad = before.clone();
+    bad.getDynamicObject()->setProperty("schema", 2);
+    request(api, "validateState", { { "state", bad } }, "incompatibleState");
+    bad = before.clone();
+    bad.getDynamicObject()->setProperty("provider", "org.example.other");
+    request(api, "compareStates", { { "before", before }, { "after", bad } }, "incompatibleState");
+    bad = before.clone();
+    bad["data"]["patch"].getDynamicObject()->setProperty("unknownSchemaField", 0);
+    request(api, "validateState", { { "state", bad } }, "invalidState");
+    bad = before.clone();
+    bad["data"]["values"].getDynamicObject()->setProperty("output.level", 10);
+    request(api, "validateState", { { "state", bad } }, "invalidState");
+    bad = before.clone();
+    bad["data"].getDynamicObject()->setProperty("delay", "voice");
+    request(api, "validateState", { { "state", bad } }, "invalidState");
+    bad = before.clone();
+    bad["data"]["patch"]["edges"][0].getDynamicObject()->setProperty("sourceNodeId", "missing");
+    request(api, "validateState", { { "state", bad } }, "invalidState");
+    REQUIRE(JSONUtils::deepEqual(request(api, "describeState")["state"], before));
+    MemoryBlock finalState;
+    instance->getStateInformation(finalState);
+    REQUIRE(finalState == saved);
+
+    // Move a real host parameter between saving and asking for its semantic snapshot.
+    instance->prepareToPlay(48000., 512);
+    AudioProcessorParameter* output = nullptr;
+    for (auto* parameter : instance->getParameters()) {
+        if (parameter->getName(64) == "Output Level") {
+            output = parameter;
+        }
+    }
+    REQUIRE(output);
+    output->setValueNotifyingHost(.375f);
+    AudioBuffer<float> audio(2, 512);
+    audio.clear();
+    MidiBuffer midi;
+    instance->processBlock(audio, midi);
+    const auto live = request(api, "describeState")["state"];
+    REQUIRE((double) live["data"]["values"]["output.level"] == .375);
+    const auto prior = request(api, "describeState", { { "source", "lastCapture" } })["state"];
+    REQUIRE(JSONUtils::deepEqual(prior, before));
+    instance->setStateInformation(saved.getData(), (int) saved.getSize());
+    REQUIRE(JSONUtils::deepEqual(request(api, "describeState")["state"], before));
+    instance->releaseResources();
 }

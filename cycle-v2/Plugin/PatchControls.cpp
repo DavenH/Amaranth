@@ -185,6 +185,20 @@ var PluginParameters::snapshot() const {
     return var(values.release());
 }
 
+bool PluginParameters::acceptsSnapshot(const var& values) const {
+    if (!values.isObject() || values.getDynamicObject()->getProperties().size() != (int) all.size()) {
+        return false;
+    }
+    for (const auto* control : all) {
+        const auto& value = values[Identifier(control->getParameterID())];
+        if ((!value.isDouble() && !value.isInt() && !value.isInt64())
+                || !std::isfinite((double) value) || (double) value < 0. || (double) value > 1.) {
+            return false;
+        }
+    }
+    return true;
+}
+
 var PluginParameters::authoredValues(const PatchControls& patch) const {
     auto result = std::make_unique<DynamicObject>();
     const auto set = [&](Parameter* control, float value) {

@@ -414,7 +414,8 @@ if(BUILD_TYPE STREQUAL "Plugin" OR BUILD_TESTING)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_patch}")
     file(READ "${default_patch}" PATCH_JSON)
     configure_file(Plugin/DefaultPatch.h.in "${SVG_DATA_DIR}/DefaultPatch.h" @ONLY)
-    set(PLUGIN_SOURCES Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp)
+    set(PLUGIN_SOURCES Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp
+        Plugin/PatchState.cpp Plugin/PatchDiff.cpp Plugin/StateProvider.cpp)
 endif()
 
 if(BUILD_TYPE STREQUAL "Plugin")
