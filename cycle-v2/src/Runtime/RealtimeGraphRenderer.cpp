@@ -739,7 +739,6 @@ void RealtimeGraphRenderer::renderVoices(
         for (int channel = 0; channel < jmin(2, outputChannelCount); ++channel) {
             if (outputChannels[channel] != nullptr) {
                 Buffer<float>(outputChannels[channel], frameCount).mul(outputGain);
-                Buffer<float>(outputChannels[channel], frameCount).clip(-1.f, 1.f);
             }
         }
     }
