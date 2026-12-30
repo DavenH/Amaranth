@@ -555,3 +555,14 @@ The CC1 sweep reproduced the preview's rise and fall in high frequencies.
 Two offline passes differed (stereo RMS difference 0.020). Holding CC1 at
 123 instead increased the difference to 0.122. The source of the smaller
 pass-to-pass variation is unknown.
+
+## P2: An older Cycle 2 VST3 can silently retain Ooh Aah on state restore
+
+On 2026-12-29 in Strata, open a project with the Dec 28 workspace release
+CycleV2.vst3 and a version 1 component state containing the current format 10
+simple-bass graph. inspectProject returned no errors. Saving again yielded
+the default Ooh Aah title and patch. The same state with the Dec 29 published
+plug-in restored simple-bass. The older build restored format 7 synpluck.
+This was a cross-build state test, not a failure with the current published
+build. Surface failed graph loads to the host or editor so an apparently
+successful bounce cannot quietly substitute an instrument.
