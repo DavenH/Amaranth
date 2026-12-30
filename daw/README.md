@@ -842,6 +842,8 @@ pattern. A question mark means both sides changed the same value. Pick a
 note in the roll or choose a value in the bottom bar. Use the arrows to
 revisit decisions. **Reset** restores the initial selection and choices.
 
+![Resolving a pitch conflict between Main and Lift in the MIDI retrieval overlay](images/midi-retrieval.png)
+
 Hover over the link beside the clip name to see which placements share the
 edit. If the clip was deleted, Strata can create an independent copy at
 its original position when the track and space are available.
