@@ -5,7 +5,8 @@ variations, automatic and manual recovery, MIDI note review,
 the local score edit journal, history tree, isolated audition and explicit
 export are implemented. MIDI transfer, conflict resolution and audition are
 available through commands and native review. Cycle 2 provides semantic
-state reports. Strata capture and plug-in review remain open.
+state reports. Strata captures hosted edits for in-process plug-ins.
+Isolated processor edits and detailed plug-in comparisons remain open.
 
 ## Capture and recall
 
@@ -235,8 +236,8 @@ paths before replay. A different opened score starts a fresh frame in
 the same history, never an implicit change to the opened file. Keep the
 abandoned endpoint on a new edit after undo. Promote retained scores as
 new variations through Session and normal project validation. Persist the
-source edit ID and parent checkpoint in the new revision. Historical
-edits cannot reconstruct opaque processor state. Require explicit opt-in
+source edit ID and parent checkpoint in the new revision. Use exact retained processor state for the matching slot and digest.
+When state is absent, require explicit opt-in
 to reuse state from the same slot, type and plug-in in the current score.
 
 Expose metadata, detached endpoint scores and MIDI comparisons by stable
@@ -502,3 +503,47 @@ It builds ordered indexes per collection and clones one candidate for
 composition. Graph validation and compilation remain in Cycle. The host
 contract test uses only the public header and the actual JUCE VST3 runtime.
 The factory test replays complete selections between consecutive presets.
+
+## Reopen and hosted edits
+
+An ordinary Open resumes undo and redo at the matching local journal
+tip. Stop at an unmatched load, compacted day or unavailable endpoint.
+Preserve JUCE incremental transactions for live score edits. Validate detached
+scores before fallback travel and preserve matching processors for mixer
+edits. Show the next operation and owner on each toolbar action. Explicit
+version restores retain their reset boundary.
+
+Capture a hosted edit at the program command, parameter gesture end or
+processor dirty notification. The audio callback may only flag pending work.
+Keep exact before/after state outside score JSON and ordinary project files.
+Use the existing journal for ordering, branching and labels. Validate saved
+state identity before applying to a slot. Never manufacture historical
+settings for legacy entries. Cycle preset selection belongs to the existing
+document undo transaction, including host assignments, values and title.
+Host state restoration remains a document reset.
+
+EditJournal reconstructs the logical stacks once on Open. A divergent
+load records its matching source ID if the last 64 earlier entries include
+the saved score. Ignore variation spelling and build provenance during
+matching. JUCE owns new edits. At the boundary Session holds the exact
+tree referenced by outstanding live redo actions until the user returns
+to it or branches. Retained travel rebuilds and validates a detached
+endpoint, publishes a keyframe and refreshes the engine. Structural
+changes reload routing. Missing plug-in state prevents unsafe travel.
+
+PluginEdits observes in-process editor notifications. Only an atomic flag
+and parameter index cross the audio boundary. Strata consumes notifications
+on its UI timer and before commands. This coalesces bursts between polls.
+The local journal counts encoded pairs toward its budget and omits the
+pair above 24 MiB raw. Public score data carries the setting label and
+digest. The provider can name a Cycle edit or preset. A normal archive
+retains its existing current state bytes. Earlier unobserved changes,
+isolated editor activity and changes without notifications remain gaps.
+
+Verification used a copied archive and private journal with three later
+unsaved edits. The saved endpoint resumed at Solo. Two undos cleared solo
+and restored the lead gain from −4.25 dB to −2.5 dB. Redo restored both.
+The in-process VST3 test verified a Cycle parameter before and after
+reopening. Each of the six Amaranth effects restored its parameter list
+on program undo and redo. Workspace delegates descriptions to Session
+and keeps toolbar layout unchanged.

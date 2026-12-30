@@ -715,6 +715,17 @@ Choose **Retrieve** to [bring selected changes into the current pattern](#select
 
 ### Current-project edits
 
+Hover over **Undo** or **Redo** for the next action. Each click or
+keyboard shortcut briefly confirms the action. Disabled buttons mean
+there is no available action or plug-ins are loading. Scripts can read
+the same descriptions in `inspectSession.undo` and `inspectSession.redo`.
+
+Opening an ordinary project resumes undo and redo from its matching local
+history. If later unsaved edits exist, Strata checks the last 64 earlier
+points for the saved score. An unmatched load, a compacted day or an
+unavailable endpoint stops undo. Versions and variations keep their
+existing reset behavior.
+
 Click the branch icon after Redo, press **Shift Cmd H** or choose **Edit
 history** from the variation menu. The arrangement stays visible. The tree
 shows score edits on the active variation and saved checkpoints across
@@ -791,8 +802,8 @@ Audition keeps the current beat and loop boundaries. Tempo and pitch
 follow the selected score. The arrangement shows the auditioned clips
 on matching lanes. Turn off the headphones to edit their placements.
 Saved versions use their recorded plug-in
-settings. Individual edits use copies of the current settings for matching
-plug-ins. History cannot show individual knobs inside saved plug-in state.
+settings. Individual edits use a retained plug-in capture where available
+and otherwise borrow the current settings from matching slots.
 If audio or plug-in state is unavailable, Strata reports the problem and
 returns to live playback. Press **A** again or close history to return at
 the same beat without changing the project or undo history.
@@ -823,9 +834,19 @@ Strata saves each variation's journal in the local history library on
 save, automatic recovery, project or variation changes and normal exit.
 Renaming the file keeps its history on this machine. Ordinary `.amr`
 archives exclude the journal. Opening an older score adds a `resume`
-entry and keeps the later edits available for review. Undo starts fresh
-on open. The journal excludes decoded audio, plug-in state and changes
-made inside a processor. Check `inspectEditHistory.error` for a damaged
+entry and keeps the later edits available for review.
+
+For in-process plug-ins Strata records program selection, parameter
+gestures and changes reported by native editors. The journal includes
+before and after processor settings, which also travel with an explicit
+history export. A normal project saves the current state and its last
+change label. Plug-ins that make silent changes, isolated editors and
+older edits without a capture have no recorded settings to recover.
+Notifications received before one control-thread update can share a
+single entry. State pairs above 24 MiB keep live undo and a history
+label, with no local state pair for reopening.
+
+Check `inspectEditHistory.error` for a damaged
 journal or a conflict with another session. Either leaves the existing
 journal untouched and allows project saves to continue.
 

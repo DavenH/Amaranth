@@ -18,6 +18,7 @@ Session::Session(Catalog& registry, File preferences, File library) :
 }
 
 Session::~Session() {
+    flushPluginEdits();
     *alive = false;
     saveJournal();
     if (device) {
@@ -39,6 +40,8 @@ String Session::journalError() const {
 }
 
 void Session::beginJournal() {
+    previous = {};
+    redoAnchor = {};
     journal.reset(root);
     if (journalFile) {
         journalFile = std::make_shared<JournalFile>(historyLibrary, root, journal);
@@ -209,6 +212,7 @@ bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const P
 }
 
 void Session::reload(Prepared buffers) {
+    watches.clear();
     endHistoryAudition();
     pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
     // Hand the existing graph to the loader while the device runs a silent
@@ -253,15 +257,29 @@ var Session::apply(const var& command, const String& label) {
     ProjectChanges scope(root);
     var response;
     const auto op = label.isEmpty() ? action(command) : label;
+    String description;
     if (op == "undo" || op == "redo") {
         const bool undo = op == "undo";
+        const auto target = nextEdit(undo);
+        description = (undo ? "Undo " : "Redo ") + target;
+        response = object({ { "action", target } });
+        if (undo ? !history.canUndo() : !previous.redo.empty() || !history.canRedo()) {
+            travelJournal(undo);
+            return response;
+        }
         const auto operation = undo ? history.getUndoDescription() : history.getRedoDescription();
-        const bool topology = operation == "Routing";
+        const bool topology = operation.startsWith("Routing\t");
+        const auto slot = operation.startsWith("Plugin\t")
+                ? locate(root, operation.fromFirstOccurrenceOf("\t", false, false).upToFirstOccurrenceOf("\t", false, false))
+                : Tree();
+        if (operation.startsWith("Plugin\t") && (!slot.isValid() || !live->plugin(slot["id"]))) {
+            throw String("Plug-in unavailable");
+        }
         if (topology) {
             live->capture(root);
         }
         if (!(undo ? history.undo() : history.redo())) {
-            throw String("No history");
+            throw String("Cannot apply this edit");
         }
         if (!prepareAudio(root, live->sampleRate(), buffers, topology ? nullptr : &scope)) {
             if (undo) {
@@ -271,13 +289,23 @@ var Session::apply(const var& command, const String& label) {
             }
             throw String(AudioAsset::memoryError);
         }
+        if (slot.isValid()) {
+            restorePlugin(slot);
+        }
         if (topology) {
             reload(std::move(buffers));
         } else {
             live->refresh(root, &scope);
         }
     } else {
-        history.beginNewTransaction(op);
+        description = EditJournal::describeOperation(op);
+        const auto track = command.hasProperty("trackId") ? find(root, command["trackId"])
+                : command.hasProperty("clipId") ? locate(root, command["clipId"]).getParent() : Tree();
+        if (track.isValid() && track["name"].toString().isNotEmpty()) {
+            description += " - " + track["name"].toString();
+        }
+        description = description.replaceCharacter('\t', ' ');
+        history.beginNewTransaction(description);
         EditResult changes;
         auto result = edit(root, command, history, catalog, changes);
         if (result.wasOk()) {
@@ -291,7 +319,7 @@ var Session::apply(const var& command, const String& label) {
             throw result.getErrorMessage();
         }
         if (changes.topology) {
-            history.setCurrentTransactionName("Routing");
+            history.setCurrentTransactionName("Routing\t" + description);
             // The undo transaction still owns these tracks, but capture(root) cannot reach them.
             for (auto track : scope.removedTracks) {
                 live->captureTrack(track);
@@ -314,7 +342,10 @@ var Session::apply(const var& command, const String& label) {
     if (!scope.removedTracks.empty() && selected.isNotEmpty() && !locate(root, selected).hasType("clip")) {
         selected.clear();
     }
-    transaction.commit(journal, op);
+    if (op != "undo" && op != "redo" && history.getNumActionsInCurrentTransaction() > 0) {
+        discardFuture();
+    }
+    transaction.commit(journal, op, Time::getCurrentTime(), description);
     publish();
     return response;
 }
@@ -378,6 +409,9 @@ void Session::installProject(Tree next, Prepared buffers, const File* opened) {
     mayHavePluginEdits = false;
     history.clearUndoHistory();
     beginJournal();
+    if (opened && *opened != File()) {
+        previous = journal.cursor();
+    }
     reload(std::move(buffers));
     publish();
 }
@@ -435,6 +469,7 @@ var Session::dispatch(const var& command) {
         render.reset();
     }
     try {
+        flushPluginEdits();
         auto data = execute(command);
         return object({ { "ok", true }, { "revision", version }, { "data", data } });
     } catch (const String& error) {

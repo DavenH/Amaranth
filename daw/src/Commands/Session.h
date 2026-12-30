@@ -40,6 +40,8 @@ public:
     const juce::String& selection() const { return selected; }
     int revision() const { return version; }
     int versionListRevision() const { return versionListGeneration; }
+    juce::String nextEdit(bool undo) const;
+    void flushPluginEdits();
     bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
 
     juce::String pollRecovery(juce::uint32 now, bool interacting) {
@@ -89,6 +91,12 @@ private:
     void publish();
     void saveJournal(juce::ThreadPool* writer = nullptr);
     void beginJournal();
+    void travelJournal(bool undo);
+    void discardFuture();
+    struct PluginWatch;
+    PluginWatch& watchPlugin(const juce::String& id);
+    void recordPlugin(const juce::String& id, int parameter, const juce::String& operation);
+    void restorePlugin(Tree slot);
     juce::String journalError() const;
     void prepareToPlay(int size, double rate) override;
     void releaseResources() override {}
@@ -98,6 +106,9 @@ private:
     EditJournal journal { root };
     std::optional<MidiProposal> proposal;
     juce::UndoManager history;
+    EditJournal::Cursor previous;
+    Tree redoAnchor;
+    size_t anchorDepth = 0;
     juce::File historyLibrary;
     std::shared_ptr<JournalFile> journalFile;
     AutomaticRecovery recovery;
@@ -135,6 +146,7 @@ private:
     std::unique_ptr<HistoryPreview> preview, alternate;
     std::function<void(juce::String)> previewStatus;
     std::optional<double> queuedPlay;
+    std::map<juce::String, std::shared_ptr<PluginWatch>> watches;
     std::map<juce::String, std::unique_ptr<EditorWindow>> windows;
     std::unique_ptr<Render> render;
     std::shared_ptr<bool> alive { std::make_shared<bool>(true) };

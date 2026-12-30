@@ -196,6 +196,8 @@ struct Pair {
             automation();
         } else if (kind == "effect" || kind == "instrument") {
             flag("bypass", "Bypass");
+            text("Settings", a.getProperty("pluginSetting", "Previous settings"),
+                    b.getProperty("pluginSetting", "Previous settings"));
             if (kind == "effect") {
                 const auto left = from.positions.find(a["id"]);
                 const auto right = to.positions.find(b["id"]);

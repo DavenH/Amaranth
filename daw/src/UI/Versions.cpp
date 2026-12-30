@@ -222,7 +222,7 @@ void Workspace::refreshEditHistory() {
         body += branch ? "\n" + active + " stays intact. Undo resets." : "\nStrata keeps a checkpoint. Undo resets.";
         auto command = point.request(branch ? "createVariation" : "restoreVersion");
         if (!point.revision && hasPluginSlots(target.score)) {
-            body += "\nUse current settings for matching plug-ins?";
+            body += "\nUse current settings where recorded plug-in settings are unavailable?";
             command.getDynamicObject()->setProperty("useCurrentPluginState", true);
         }
         promptVersion(command, title, body);

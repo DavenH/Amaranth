@@ -95,6 +95,9 @@ var JournalFile::encode(const EditJournal& journal) {
     int i = 0;
     for (const auto& entry : journal.entries) {
         auto* item = data["entries"][i++].getDynamicObject();
+        if (entry.plugin.isObject()) {
+            item->setProperty("pluginEdit", entry.plugin);
+        }
         if (entry.frame.isObject()) {
             item->setProperty("frame", entry.frame);
             continue;
@@ -183,8 +186,11 @@ bool JournalFile::decode(const var& data, EditJournal& journal) {
         EditJournal::Entry entry;
         entry.id = item["id"].toString();
         entry.operation = item["operation"].toString();
+        entry.label = item["label"].toString();
+        entry.plugin = item["pluginEdit"];
         entry.created = item["created"].toString();
         entry.abandoned = item["abandonedId"].toString();
+        entry.resumedFrom = item["resumedFrom"].toString();
         if (entry.id.isEmpty() || !ids.insert(entry.id).second || item["beforeId"] != journal.tip()
                 || entry.operation.isEmpty() || entry.created.length() < 10) {
             return false;
@@ -225,6 +231,11 @@ bool JournalFile::decode(const var& data, EditJournal& journal) {
         journal.entries.push_back(std::move(entry));
     }
     journal.trim();
+    const auto navigation = journal.cursor();
+    journal.undoDepth = navigation.redo.size();
+    if (journal.undoDepth) {
+        journal.undoneTip = navigation.redo.front().after;
+    }
     return true;
 }
 

@@ -36,8 +36,10 @@ class EditJournal {
         std::vector<Change> changes;
         size_t bytes = 0;
         juce::var frame;
-        juce::String abandoned;
+        juce::String abandoned, resumedFrom;
 
+        juce::String label;
+        juce::var plugin;
         mutable std::optional<Review> review;
         Review advanceReview(juce::var& score) const;
     };
@@ -51,7 +53,8 @@ public:
     public:
         explicit Transaction(Tree root);
         ~Transaction() override;
-        void commit(EditJournal&, const juce::String& operation, juce::Time now = juce::Time::getCurrentTime());
+        void commit(EditJournal&, const juce::String& operation, juce::Time now = juce::Time::getCurrentTime(),
+                const juce::String& label = {}, juce::var plugin = {});
 
     private:
         void valueTreePropertyChanged(Tree&, const juce::Identifier&) override;
@@ -66,6 +69,20 @@ public:
 
         JUCE_DECLARE_NON_COPYABLE(Transaction)
     };
+
+    struct Step {
+        juce::String before, after, operation, label;
+        std::vector<int> owner;
+        juce::var plugin;
+        std::vector<Tree> detachedSlots;
+    };
+    struct Cursor {
+        std::vector<Step> undo, redo;
+    };
+    Cursor cursor() const;
+    bool restoreSetting(Tree slot) const;
+    void travel(Tree project, bool undo, const juce::String& label);
+    static juce::String describeOperation(const juce::String& operation);
 
     explicit EditJournal(Tree project, size_t byteBudget = budget);
     void reset(Tree project);

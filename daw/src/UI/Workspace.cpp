@@ -200,6 +200,15 @@ bool Workspace::snapshot(const File& path) {
 }
 
 void Workspace::handleAsyncUpdate() {
+    for (auto* button : { &undo, &redo }) {
+        const bool back = button == &undo;
+        const auto description = session.nextEdit(back);
+        const auto label = button->getName() + (description.isEmpty() ? String() : " " + description);
+        const int shift = back ? 0 : ModifierKeys::shiftModifier;
+        button->setTitle(label);
+        button->setTooltip(label + "\t" + KeyPress('Z', ModifierKeys::commandModifier | shift, 0).getTextDescriptionWithIcons());
+        button->setEnabled(description.isNotEmpty() && !session.busy());
+    }
     const auto root = session.project();
     const bool opening = displayedProject != root;
     if (review) {
@@ -666,6 +675,7 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    session.flushPluginEdits();
     if (auto error = session.pollRecovery(Time::getMillisecondCounter(),
             ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown()); error.isNotEmpty()) {
         notice("Automatic recovery failed. " + error);

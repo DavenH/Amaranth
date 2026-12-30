@@ -23,18 +23,41 @@ void EditJournal::reset(Tree project) {
 
 void EditJournal::resume(Tree project) {
     auto current = describe(project);
-    auto previous = entries.empty() ? copyNodes(base) : reconstruct(entries.size() - 1);
-    // Recalled revisions have explicit variation names, even on the original Main.
-    if (current.hasProperty("variation")) {
-        previous.getDynamicObject()->setProperty("variation", current["variation"]);
-    } else {
-        previous.getDynamicObject()->removeProperty("variation");
-    }
-    if (!JSONUtils::deepEqual(previous, current)) {
+    const auto matches = [&](var previous) {
+        // Explicit variation and installed build metadata can change during save.
+        if (current.hasProperty("variation")) {
+            previous.getDynamicObject()->setProperty("variation", current["variation"]);
+        } else {
+            previous.getDynamicObject()->removeProperty("variation");
+        }
+        for (int t = 0; t < jmin(previous["children"].size(), current["children"].size()); ++t) {
+            auto& slots = previous["children"][t]["children"];
+            const auto& now = current["children"][t]["children"];
+            for (int i = 0; i < jmin(slots.size(), now.size()); ++i) {
+                if (slots[i].hasProperty("plugin")) {
+                    if (now[i].hasProperty("savedBuild")) {
+                        slots[i].getDynamicObject()->setProperty("savedBuild", now[i]["savedBuild"]);
+                    } else {
+                        slots[i].getDynamicObject()->removeProperty("savedBuild");
+                    }
+                }
+            }
+        }
+        return JSONUtils::deepEqual(previous, current);
+    };
+    if (!matches(entries.empty() ? copyNodes(base) : reconstruct(entries.size() - 1))) {
         // Opening an older archive must not patch its edits onto the later score.
         Entry point { Uuid().toString(), "resume", Time::getCurrentTime().toISO8601(true), {} };
         point.frame = current.clone();
         point.abandoned = tip();
+        // A file can be reopened after later unsaved edits. Resume only from
+        // an exact retained score, never by undoing the intervening branch.
+        for (size_t i = entries.size(); i > 1 && entries.size() - i < 2 * interval; --i) {
+            if (matches(reconstruct(i - 2))) {
+                point.resumedFrom = entries[i - 2].id;
+                break;
+            }
+        }
         append(std::move(point));
     }
 }
@@ -102,10 +125,98 @@ static size_t payloadSize(const var& value) {
     return total;
 }
 
-void EditJournal::Transaction::commit(EditJournal& journal, const String& operation, Time now) {
-    if (!changes.empty()) {
-        journal.append({ Uuid().toString(), operation, now.toISO8601(true), std::move(changes) });
+String EditJournal::describeOperation(const String& operation) {
+    if (operation == "setCCLane" || operation == "editCCPoints") {
+        return "Edit automation";
     }
+    if (operation == "resume") {
+        return "Loaded score";
+    }
+    String label;
+    for (auto c : operation) {
+        if (CharacterFunctions::isUpperCase(c) && !CharacterFunctions::isUpperCase(label.getLastCharacter())) {
+            label += " ";
+            c = CharacterFunctions::toLowerCase(c);
+        }
+        label += label.isEmpty() ? CharacterFunctions::toUpperCase(c) : c;
+    }
+    return label;
+}
+
+void EditJournal::Transaction::commit(EditJournal& journal, const String& operation, Time now,
+        const String& label, var plugin) {
+    if (!changes.empty()) {
+        Entry entry { Uuid().toString(), operation, now.toISO8601(true), std::move(changes) };
+        entry.label = label;
+        entry.plugin = std::move(plugin);
+        journal.append(std::move(entry));
+    }
+}
+
+void EditJournal::travel(Tree project, bool undo, const String& label) {
+    Entry entry { Uuid().toString(), undo ? "undo" : "redo", Time::getCurrentTime().toISO8601(true), {} };
+    entry.label = (undo ? "Undo " : "Redo ") + label;
+    entry.frame = describe(project).clone();
+    append(std::move(entry));
+}
+
+bool EditJournal::restoreSetting(Tree slot) const {
+    const String digest = slot["pluginEditId"];
+    if (digest.isEmpty()) {
+        return false;
+    }
+    for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
+        const auto& plugin = it->plugin;
+        if (plugin["id"] == slot["id"] && plugin["type"] == slot["plugin"] && plugin["digest"] == digest) {
+            MemoryOutputStream data;
+            if (Base64::convertFromBase64(data, plugin["after"].toString()) && data.getDataSize()
+                    && SHA256(data.getData(), data.getDataSize()).toHexString() == digest) {
+                slot.setProperty("state", var(data.getMemoryBlock()), nullptr);
+                return true;
+            }
+            break;
+        }
+    }
+    return false;
+}
+
+EditJournal::Cursor EditJournal::cursor() const {
+    Cursor result;
+    std::vector<size_t> path;
+    for (size_t i = entries.size(); i > 0;) {
+        const auto& entry = entries[--i];
+        if (entry.operation == "dayCheckpoint" || (entry.plugin.isObject() && entry.plugin["before"].toString().isEmpty())) {
+            break;
+        }
+        if (entry.operation == "resume") {
+            while (i && entries[i - 1].id != entry.resumedFrom) {
+                --i;
+            }
+        } else {
+            path.push_back(i);
+        }
+    }
+    for (auto it = path.rbegin(); it != path.rend(); ++it) {
+        const auto& entry = entries[*it];
+        const auto& op = entry.operation;
+        if (op == "undo" || op == "redo") {
+            auto& from = op == "undo" ? result.undo : result.redo;
+            auto& to = op == "undo" ? result.redo : result.undo;
+            if (from.empty()) {
+                result = {};
+            } else {
+                to.push_back(std::move(from.back()));
+                from.pop_back();
+            }
+        } else {
+            result.redo.clear();
+            auto label = entry.label.isEmpty() ? describeOperation(op) : entry.label;
+            const auto owner = entry.changes.empty() ? std::vector<int>() : entry.changes.front().path;
+            const auto& previous = *it ? entries[*it - 1].id : baseId;
+            result.undo.push_back({ previous, entry.id, op, label, owner, entry.plugin });
+        }
+    }
+    return result;
 }
 
 // Replay only mutates node properties and child lists. Share frozen event arrays
@@ -178,10 +289,10 @@ bool EditJournal::Change::apply(var& score) const {
 }
 
 size_t EditJournal::cost(const Entry& entry) {
+    size_t size = sizeof(Entry) + entry.label.getNumBytesAsUTF8() + payloadSize(entry.plugin);
     if (entry.frame.isObject()) {
-        return payloadSize(entry.frame);
+        return size + payloadSize(entry.frame);
     }
-    size_t size = sizeof(Entry);
     const Array<var>* last = nullptr;
     for (const auto& change : entry.changes) {
         size += sizeof(Change) + change.path.size() * sizeof(int);
@@ -256,6 +367,9 @@ void EditJournal::compactDays() {
         }
         end.frame = std::move(frame);
         end.operation = "dayCheckpoint";
+        end.resumedFrom.clear();
+        end.label.clear();
+        end.plugin = var();
         end.review.reset();
         end.changes.clear();
         end.bytes = cost(end);
@@ -381,6 +495,12 @@ var EditJournal::inspect(bool review) const {
         const auto& entry = entries[i];
         auto item = object({ { "id", entry.id }, { "beforeId", before }, { "operation", entry.operation },
                 { "created", entry.created }, { "keyframe", entry.frame.isObject() } });
+        if (entry.resumedFrom.isNotEmpty()) {
+            item.getDynamicObject()->setProperty("resumedFrom", entry.resumedFrom);
+        }
+        if (entry.label.isNotEmpty()) {
+            item.getDynamicObject()->setProperty("label", entry.label);
+        }
         if (review) {
             // While history is open, replay only new transactions from the nearest frame.
             if (!entry.review) {

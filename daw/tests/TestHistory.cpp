@@ -322,7 +322,50 @@ TEST_CASE_METHOD(HistoryFixture, "An ordinary archive carries no private edits b
     REQUIRE((int) diff["data"][0]["modified"] == 1);
     REQUIRE(diff["data"][0]["placements"].size() == 2);
     REQUIRE_FALSE(reopened.dirty());
-    REQUIRE_FALSE((bool) reopened.dispatch(object({ { "type", "undo" } }))["ok"]);
+    REQUIRE(reopened.nextEdit(true) == "Edit notes - Track");
+    REQUIRE((bool) reopened.dispatch(object({ { "type", "undo" } }))["ok"]);
+    REQUIRE((int) locate(reopened.project(), "a")["notes"][0]["pitch"] == 92);
+    REQUIRE((int) locate(reopened.project(), "b")["notes"][0]["pitch"] == 92);
+    REQUIRE((bool) reopened.dispatch(object({ { "type", "redo" } }))["ok"]);
+    REQUIRE((int) locate(reopened.project(), "a")["notes"][0]["pitch"] == 93);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Reopened undo meets live edits and restores saved redo", "[daw][history][journal]") {
+    const auto path = file.getFile().getFullPathName();
+    const auto save = object({ { "type", "saveProject" }, { "path", path } });
+    const auto open = object({ { "type", "openProject" }, { "path", path } });
+    const auto undo = object({ { "type", "undo" } });
+    const auto redo = object({ { "type", "redo" } });
+    run(object({ { "type", "addTrack" }, { "trackId", "lead" }, { "name", "Lead" } }));
+    run(object({ { "type", "setTrackGain" }, { "trackId", "lead" }, { "gain", -4.25 } }));
+    run(object({ { "type", "setSolo" }, { "trackId", "lead" }, { "solo", true } }));
+    run(save);
+    run(open);
+    REQUIRE(session.nextEdit(true) == "Set solo - Lead");
+    REQUIRE(run(undo)["action"].toString() == "Set solo - Lead");
+    REQUIRE(run(redo)["action"].toString() == "Set solo - Lead");
+    tempo(93.);
+    run(undo);
+    run(undo);
+    REQUIRE_FALSE((bool) find(session.project(), "lead")["solo"]);
+    run(undo);
+    REQUIRE((double) find(session.project(), "lead")["gain"] == 0.);
+    run(redo);
+    REQUIRE((double) find(session.project(), "lead")["gain"] == -4.25);
+    run(redo);
+    REQUIRE((bool) find(session.project(), "lead")["solo"]);
+    run(redo);
+    REQUIRE((double) session.project()["tempo"] == 93.);
+    run(undo);
+    run(save);
+    run(open);
+    REQUIRE(session.nextEdit(false) == "Set tempo");
+    run(redo);
+    REQUIRE((double) session.project()["tempo"] == 93.);
+    run(undo);
+    tempo(101.);
+    REQUIRE(session.nextEdit(false).isEmpty());
+    REQUIRE_FALSE((bool) session.dispatch(redo)["ok"]);
 }
 
 TEST_CASE_METHOD(HistoryFixture, "Closing retains late edits but reopening starts from the saved score",
@@ -345,6 +388,7 @@ TEST_CASE_METHOD(HistoryFixture, "Closing retains late edits but reopening start
     REQUIRE((double) score(later)["tempo"] == 120.);
     REQUIRE((double) score(log[2]["id"])["tempo"] == 88.);
     REQUIRE((double) session.project()["tempo"] == 88.);
+    REQUIRE(session.nextEdit(true) == "Set tempo");
     tempo(111.);
     REQUIRE((double) score(edits()["entries"][3]["id"])["tempo"] == 111.);
     run(object({ { "type", "undo" } }));
@@ -1431,6 +1475,10 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         }
         FAIL("Missing " << name);
     };
+    auto* undoButton = dynamic_cast<Button*>(child(window, "Undo"));
+    REQUIRE(undoButton);
+    REQUIRE(undoButton->getTooltip().startsWith("Undo " + session.nextEdit(true)));
+    REQUIRE_FALSE(child(window, "Redo")->isEnabled());
     auto* toolbar = dynamic_cast<Button*>(child(window, "Edit history"));
     REQUIRE(toolbar);
     window.setVisible(true);

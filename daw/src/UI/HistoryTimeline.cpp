@@ -1,4 +1,5 @@
 #include "Project/Connection.h"
+#include "Project/EditJournal.h"
 #include "UI/HistoryTimeline.h"
 
 namespace Daw {
@@ -47,24 +48,6 @@ String HistoryTimeline::age(Time created, Time now) {
         return String(roundToInt(days / 7.)) + "w ago";
     }
     return days < 365 ? String(roundToInt(days / 30.)) + "mo ago" : String(roundToInt(days / 365.)) + "y ago";
-}
-
-static String operationLabel(const String& operation) {
-    if (operation == "setCCLane" || operation == "editCCPoints") {
-        return "Edit automation";
-    }
-    if (operation == "resume") {
-        return "Loaded score";
-    }
-    String label;
-    for (auto c : operation) {
-        if (CharacterFunctions::isUpperCase(c) && !CharacterFunctions::isUpperCase(label.getLastCharacter())) {
-            label += " ";
-            c = CharacterFunctions::toLowerCase(c);
-        }
-        label += label.isEmpty() ? CharacterFunctions::toUpperCase(c) : c;
-    }
-    return label;
 }
 
 static Time created(const var& item) {
@@ -128,7 +111,7 @@ static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
         point.element = item["elementId"];
         point.property = item["property"];
     }
-    point.label = operationLabel(op);
+    point.label = item.getProperty("label", EditJournal::describeOperation(op)).toString();
     point.created = created(item);
     return point;
 }

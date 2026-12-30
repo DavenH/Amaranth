@@ -49,16 +49,29 @@ void Session::captureForTransfer() {
     }
 }
 
-static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuseState, Engine* auditionSource = nullptr) {
+static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuseState,
+        const EditJournal& journal, Engine* auditionSource = nullptr, const EditJournal::Step* step = nullptr) {
     return ProjectSnapshot::restore(score, next, [&](Tree slot, const String&) {
         if (Connection::native(slot)) {
             return Result::ok();
         }
-        if (!reuseState) {
-            return Result::fail("Edits exclude plug-in state. Set useCurrentPluginState to reuse matching slots.");
-        }
         const auto match = locate(current, slot["id"]);
-        if (match.hasType(slot.getType()) && match["plugin"] == slot["plugin"]) {
+        const bool matching = match.hasType(slot.getType()) && match["plugin"] == slot["plugin"];
+        if (step) {
+            for (const auto& retained : step->detachedSlots) {
+                if (retained["id"] == slot["id"] && retained["plugin"] == slot["plugin"]) {
+                    slot.setProperty("state", retained["state"], nullptr);
+                    return Result::ok();
+                }
+            }
+        }
+        if ((!step || !matching) && journal.restoreSetting(slot)) {
+            return Result::ok();
+        }
+        if (!reuseState) {
+            return Result::fail("Missing plug-in state. Set useCurrentPluginState to reuse matching slots.");
+        }
+        if (matching) {
             if (auditionSource) {
                 // Read just the matching processor into the detached slot.
                 auditionSource->captureSlot(slot);
@@ -71,6 +84,117 @@ static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuse
         }
         return Result::fail("No matching plug-in state for " + slot["id"].toString());
     });
+}
+
+void Session::discardFuture() {
+    previous.redo.clear();
+    redoAnchor = {};
+}
+
+String Session::nextEdit(bool undo) const {
+    if (undo ? history.canUndo() : previous.redo.empty() && history.canRedo()) {
+        const auto name = undo ? history.getUndoDescription() : history.getRedoDescription();
+        return name.fromLastOccurrenceOf("\t", false, false);
+    }
+    const auto& stack = undo ? previous.undo : previous.redo;
+    if (stack.empty()) {
+        return {};
+    }
+    const auto& step = stack.back();
+    auto label = step.label;
+    if (label == EditJournal::describeOperation(step.operation) && step.owner.size() == 1) {
+        const String name = root.getChild(step.owner.front())["name"];
+        if (name.isNotEmpty()) {
+            label += " - " + name;
+        }
+    }
+    return label;
+}
+
+static bool sameRouting(Tree a, Tree b) {
+    if (a.getType() != b.getType() || a["id"] != b["id"] || a.getNumChildren() != b.getNumChildren()) {
+        return false;
+    }
+    for (auto field : { "channel", "instrumentId", "outputPair", "plugin", "pinnedBuild", "audio",
+            "studioKit", "insertIndex", "peerId", "sourceLane", "post" }) {
+        if (a[field] != b[field]) {
+            return false;
+        }
+    }
+    for (int i = 0; i < a.getNumChildren(); ++i) {
+        if (!sameRouting(a.getChild(i), b.getChild(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Session::travelJournal(bool undo) {
+    auto& from = undo ? previous.undo : previous.redo;
+    auto& to = undo ? previous.redo : previous.undo;
+    if (from.empty()) {
+        throw String(undo ? "Nothing to undo" : "Nothing to redo");
+    }
+    auto& step = from.back();
+    const auto label = nextEdit(undo);
+    const auto score = editScore(undo ? step.before : step.after);
+    const bool returning = !undo && redoAnchor.isValid() && from.size() == anchorDepth;
+    Tree next;
+    requireSuccess(restoreEdit(score, root, next, true, journal, nullptr, &step));
+    Prepared buffers;
+    if (!prepareAudio(next, live->sampleRate(), buffers)) {
+        throw String(AudioAsset::memoryError);
+    }
+    const auto plugin = step.plugin;
+    MemoryOutputStream data;
+    if (plugin.isObject()) {
+        const auto slot = locate(next, plugin["id"]);
+        if (!slot.isValid() || slot["plugin"] != plugin["type"] || !live->plugin(slot["id"])
+                || !Base64::convertFromBase64(data, plugin[undo ? "before" : "after"].toString()) || !data.getDataSize()
+                || (slot.hasProperty("pluginEditId") && slot["pluginEditId"] != SHA256(data.getData(), data.getDataSize()).toHexString())) {
+            throw String("Plug-in history unavailable");
+        }
+    }
+    const bool routing = !sameRouting(root, next);
+    if (routing) {
+        // Keep only processors that would disappear when crossing this edge.
+        step.detachedSlots.clear();
+        for (auto track : root) {
+            for (auto slot : track) {
+                if (slot.hasProperty("plugin") && locate(next, slot["id"])["plugin"] != slot["plugin"]) {
+                    live->captureSlot(slot);
+                    step.detachedSlots.push_back(slot);
+                }
+            }
+        }
+    }
+    if (undo && history.canRedo() && !redoAnchor.isValid()) {
+        // JUCE redo actions reference the exact nodes from the current session.
+        redoAnchor = root;
+        anchorDepth = to.size() + 1;
+    }
+    if (returning) {
+        next = redoAnchor;
+        redoAnchor = {};
+    }
+    if (plugin.isObject()) {
+        auto slot = locate(next, plugin["id"]);
+        slot.setProperty("state", var(data.getMemoryBlock()), nullptr);
+        restorePlugin(slot);
+    }
+    root = next;
+    to.push_back(std::move(from.back()));
+    from.pop_back();
+    if (!locate(root, selected).hasType("clip")) {
+        selected.clear();
+    }
+    journal.travel(root, undo, label);
+    if (routing) {
+        reload(std::move(buffers));
+    } else {
+        live->refresh(root);
+    }
+    publish();
 }
 
 Tree Session::historyProject(const var& point) {
@@ -98,7 +222,7 @@ Tree Session::historyProject(const var& point) {
         }
     } else {
         const auto score = editScore(point["editId"]);
-        requireSuccess(restoreEdit(score, root, project, true, live.get()));
+        requireSuccess(restoreEdit(score, root, project, true, journal, live.get()));
         if (auto error = live->failedHelper(); error.isNotEmpty()) {
             throw error;
         }
@@ -186,7 +310,7 @@ var Session::versionCommand(const var& command) {
         }
         const auto score = editScore(command["editId"]);
         captureForTransfer();
-        requireSuccess(restoreEdit(score, root, next, command["useCurrentPluginState"]));
+        requireSuccess(restoreEdit(score, root, next, command["useCurrentPluginState"], journal));
     } else if (switching || op == "restoreVersion" || (branching && command.hasProperty("revisionId"))) {
         target = switching ? versions->head(name) : versions->findRevision(command["revisionId"]);
         if (target.isVoid() || (switching && name == active)) {

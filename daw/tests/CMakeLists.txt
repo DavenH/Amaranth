@@ -54,6 +54,7 @@ add_executable(AmaranthDaw_tests
     ../src/Commands/Recovery.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
+    ../src/Commands/PluginEdits.cpp
     ../src/Commands/Edits.cpp
     ../src/Commands/Inspection.cpp
     ../src/UI/SampleLibrary.cpp
