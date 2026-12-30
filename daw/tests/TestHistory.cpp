@@ -1495,7 +1495,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         if (points[i].id == saved["revisionId"].toString()) {
             lift = i;
         }
-        if (points[i].abandoned) {
+        if (points[i].retainedLabel.isNotEmpty()) {
             earlier = i;
         }
     }
@@ -1825,6 +1825,7 @@ TEST_CASE_METHOD(HistoryFixture, "An open edit review follows live edits and kee
     REQUIRE(fresh.points[start.parent].id == saved["revisionId"].toString());
     run(object({ { "type", "setPitchOffset" }, { "pitchOffset", 3 } }));
     check("3 semis");
+    capture("-pitch");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
     tempo(114);
     flush();
@@ -1872,8 +1873,15 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
         }
     }
     REQUIRE(panel);
+    EditHistory* history = nullptr;
+    for (auto* child : panel->getChildren()) {
+        if (auto* browser = dynamic_cast<EditHistory*>(child)) {
+            history = browser;
+        }
+    }
+    REQUIRE(history);
     const auto button = [&](String name) -> TextButton* {
-        for (auto* child : panel->getChildren()) {
+        for (auto* child : history->getChildren()) {
             if (auto* item = dynamic_cast<TextButton*>(child); item && item->getName() == name) {
                 return item;
             }
@@ -1882,25 +1890,31 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     };
     const auto prompt = [&](TextButton* action) {
         REQUIRE(action->isEnabled());
-        REQUIRE(panel->getComponentAt(action->getBounds().getCentre()) == action);
+        REQUIRE(history->getComponentAt(action->getBounds().getCentre()) == action);
         action->onClick();
         flush();
         auto* dialog = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
         REQUIRE(dialog);
         if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
-            File file(path.replace(".png", "-" + action->getButtonText().upToFirstOccurrenceOf(".", false, false) + ".png"));
+            File file(path.replace(".png", "-" + action->getName().upToFirstOccurrenceOf(" ", false, false) + ".png"));
             file.deleteFile();
             FileOutputStream out(file);
             REQUIRE(PNGImageFormat().writeImageToStream(dialog->createComponentSnapshot(dialog->getLocalBounds()), out));
         }
         return dialog;
     };
-    auto* restore = button("Restore...");
-    auto* branch = button("Branch...");
-    REQUIRE_FALSE(restore->isEnabled());
-    REQUIRE(button("After")->getBounds().contains(branch->getBounds()));
+    auto* restore = button("Restore this point");
+    auto* branch = button("Branch from this point");
+    REQUIRE_FALSE(restore->isVisible());
+    REQUIRE(branch->isVisible());
+    const int latest = branch->getBounds().getCentreX();
     REQUIRE(window.keyPressed(KeyPress('1')));
-    REQUIRE(button("Before")->getBounds().contains(restore->getBounds()));
+    REQUIRE(restore->isVisible());
+    REQUIRE(restore->getRight() < latest);
+    REQUIRE(branch->getRight() == restore->getX());
+    const auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
+    REQUIRE(viewport);
+    REQUIRE(restore->getBottom() < viewport->getBounds().getCentreY());
     prompt(restore)->triggerButtonClick("Cancel");
     flush();
     REQUIRE(inspect()["revisions"].size() == 0);
@@ -1933,7 +1947,8 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     SECTION("After can restore a previous edit as well") {
         REQUIRE(window.keyPressed(KeyPress('2')));
         REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
-        REQUIRE(button("After")->getBounds().contains(restore->getBounds()));
+        REQUIRE(restore->isVisible());
+        REQUIRE(restore->getRight() < latest);
         prompt(restore)->triggerButtonClick("Restore");
         flush();
         REQUIRE((int) session.project()["tempo"] == 96);
@@ -1971,7 +1986,11 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
             { "startBeat", 0 }, { "lengthBeats", 12 }, { "notes", Array<var> {
                     object({ { "beat", 0 }, { "duration", 2 }, { "pitch", 48 } }) } } }));
     run(object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", 32 } }));
+    const HistoryTimeline timeline(edits(), inspect());
+    REQUIRE(timeline.points[timeline.current].icon == Icon::MoveClip);
     TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
     Workspace window(session, theme.getFile().withFileExtension("txt"));
     window.setSize(980, 660);
     window.setVisible(true);
@@ -1983,9 +2002,13 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     const auto before = arrangement();
     REQUIRE((int) locate(session.transportProject(), "riff")["startBeat"] == 0);
     REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 32);
-    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
-        REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path.replace(".png", "-move.png") } })));
-    }
+    const auto capture = [&](const String& suffix) {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
+            REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
+        }
+    };
+    capture("-move");
     // Compare the placement of the selected clip's tinted title, ignoring its texture.
     const auto titleInk = [](const Image& image, int x) {
         int pixels = 0;
@@ -2006,4 +2029,21 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(window.keyPressed(KeyPress('A')));
     REQUIRE(arrangement().getPixelAt(575, 142) == live.getPixelAt(575, 142));
+
+    for (int beat : { 24, 16 }) {
+        run(object({ { "type", "undo" } }));
+        run(object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", beat } }));
+    }
+    const HistoryTimeline branches(edits(), inspect());
+    StringArray labels;
+    for (const auto& point : branches.points) {
+        if (point.retainedLabel.isNotEmpty()) {
+            labels.add(point.retainedLabel);
+        }
+    }
+    REQUIRE(labels.joinIntoString(",") == "Undone edit 1,Undone edit 2");
+    REQUIRE(branches.lanes == 3);
+    window.setSize(1392, 872);
+    MessageManager::getInstance()->runDispatchLoopUntil(60);
+    capture("-undone");
 }

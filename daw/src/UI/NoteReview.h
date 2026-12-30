@@ -40,7 +40,7 @@ private:
 
         const Theme& palette;
         const int index;
-        int actionWidth = 0;
+        bool historyTab = false;
     };
 
     int getNumRows() override;
@@ -50,7 +50,6 @@ private:
     void updateComparison(const juce::var&, const juce::var&);
     void selectView(int index);
     void highlightView(int index);
-    void layoutActions();
     bool showingNotes() const;
     const NoteComparison& notes() const;
     void showPassage(int index);
@@ -65,7 +64,6 @@ private:
     Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
     Tab current, overlay, incoming;
-    juce::TextButton restore { "Restore..." }, branch { "Branch..." };
     IconButton done { Icon::Close };
     juce::TextButton previous { "<" }, next { ">" };
     Area title, counter, overview, grid, sidebar, hovered;

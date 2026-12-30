@@ -113,6 +113,19 @@ struct Pair {
                 gain ? Display::Gain : range.isEmpty() ? Display::Text : Display::Slider, range });
     }
 
+    void placement() const {
+        const auto value = [](const var& clip) -> HistoryChange::Value {
+            const double start = clip["startBeat"];
+            return { decimal(start) + (start == 1. ? " beat" : " beats"), start, {}, {}, clip["lengthBeats"] };
+        };
+        const auto left = value(a);
+        const auto right = value(b);
+        if (left.number != right.number) {
+            const auto end = jmax(left.number + left.length, right.number + right.length);
+            changes.push_back({ subject, "Clip position", left, right, Display::Placement, { 0., end } });
+        }
+    }
+
     void automation() const {
         const auto& left = a["cc"];
         const auto& right = b["cc"];
@@ -172,7 +185,7 @@ struct Pair {
             }
         } else if (kind == "clip" || kind == "kitSample") {
             number("gain", "Gain", " dB");
-            number("startBeat", "Start", " beats");
+            placement();
             number("lengthBeats", "Length", " beats");
             number("offset", "Offset", " beats");
             number("offsetFrames", "Trim start", " frames");
@@ -291,7 +304,7 @@ std::vector<HistoryChange> HistoryChange::compare(const var& before, const var& 
 }
 
 void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) const {
-    const int height = display == Display::Slider ? 84 : display == Display::Text ? 80 : 156;
+    const int height = display == Display::Gain || display == Display::Automation ? 156 : 84;
     auto body = area.withSizeKeepingCentre(area.getWidth(), jmin(height, area.getHeight() - 8));
     g.setColour(theme.border);
     g.drawVerticalLine(body.getCentreX(), (float) body.getY(), (float) body.getBottom());
@@ -303,6 +316,21 @@ void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) 
             if (display == Display::Gain) {
                 const float radius = jmin(46.f, side.getHeight() * .4f);
                 TrackHeader::paintGainDial(g, centre, radius, theme, tint, value.number, false);
+            } else if (display == Display::Placement) {
+                const auto lane = side.toFloat().withSizeKeepingCentre(side.getWidth() * .76f, 24.f);
+                const auto scale = lane.getWidth() / range.getLength();
+                const float width = jmax(2.f, (float) (value.length * scale));
+                const float start = jmin(lane.getRight() - width, lane.getX() + (float) (value.number * scale));
+                const auto clip = lane.withX(start).withWidth(width);
+                g.setColour(theme.surface);
+                g.fillRect(lane);
+                g.setColour(theme.border);
+                g.drawRect(lane);
+                g.setColour(theme.surface.interpolatedWith(tint, .28f));
+                g.fillRect(clip);
+                g.setColour(tint);
+                g.fillRect(clip.withHeight(5.f));
+                g.drawRect(clip);
             } else if (display == Display::Automation) {
                 const auto bounds = side.toFloat().reduced(side.getWidth() * .1f, side.getHeight() * .14f);
                 g.setColour(theme.border);
@@ -339,7 +367,7 @@ void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) 
             g.drawText(value.detail, text.removeFromBottom(24), Justification::centred);
         }
         g.setColour(tint);
-        g.setFont(FontOptions(22.f, Font::bold));
+        g.setFont(FontOptions(17.f));
         g.drawFittedText(value.text, text, Justification::centred, 2);
     };
     const auto left = body.removeFromLeft(body.getWidth() / 2);

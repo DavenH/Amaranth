@@ -8,12 +8,13 @@ struct Theme;
 
 // Display values from detached scores. The live controls stay bound to the project.
 struct HistoryChange {
-    enum class Display { Text, Gain, Slider, Automation };
+    enum class Display { Text, Gain, Slider, Automation, Placement };
     struct Value {
         juce::String text;
         double number = 0.;
         std::shared_ptr<const Phrase> curve;
         juce::String detail;
+        double length = 0.;
     };
 
     static std::vector<HistoryChange> compare(const juce::var& before, const juce::var& after);

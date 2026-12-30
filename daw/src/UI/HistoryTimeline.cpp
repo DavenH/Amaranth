@@ -74,6 +74,9 @@ static Icon editIcon(const var& item) {
     if (op == "undo" || op == "redo") {
         return op == "undo" ? Icon::Undo : Icon::Redo;
     }
+    if (op == "moveClip" || (op == "batch" && key == "startBeat")) {
+        return Icon::MoveClip;
+    }
     if (op == "setTrackGain" || key == "gain") {
         return Icon::Knob;
     }
@@ -179,6 +182,7 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         }
     }
     int v = 0;
+    int undone = 0, reloaded = 0;
     for (int e = 0; e < edits.size(); ++e) {
         const auto time = created(edits[e]);
         while (v < saved.size() && (v <= fork || created(saved[v]) < time)) {
@@ -195,7 +199,8 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         }
         const String abandoned = edits[e]["abandonedId"];
         if (const auto it = indices.find(abandoned); it != indices.end() && points[it->second].id == abandoned) {
-            points[it->second].abandoned = true;
+            points[it->second].retainedLabel = edits[e]["operation"] == "resume"
+                    ? "Before load " + String(++reloaded) : "Undone edit " + String(++undone);
         }
         append(editPoint(edits[e], active));
     }
@@ -231,7 +236,7 @@ void HistoryTimeline::assignLanes(const String& active) {
                 baseline = i;
             }
         }
-        if (point.abandoned) {
+        if (point.retainedLabel.isNotEmpty()) {
             point.lane = lanes++;
             point.end = true;
             continue;

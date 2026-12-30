@@ -297,9 +297,10 @@ Reject redundant mixer resets before they enter undo. Compare saved
 versions to their parent versions. Give each variation a named lane even
 before its first edit. Use the active journal baseline for its starting
 point. Fork at sourceEdit when retained or at the recorded parent and
-mark retained abandoned tips separately. Show both endpoint summaries
-and compact rounded ages. Right-align ages in muted text in the tree
-and the history menus. A keyframe alone is not a user checkpoint.
+give lanes subtle background tints and right-aligned names. Label retained
+tips by cause (Undone edit or Before load) and number them within each
+cause. Show both endpoint summaries and compact rounded ages. Right-align
+ages in muted text in the tree and the history menus. A keyframe alone is not a user checkpoint.
 Retain the two endpoints in checkpoint mode.
 Use at least 34 points per event and 28 per lane in a scrollable viewport.
 Keep nodes evenly spaced. Draw a fixed 20-point time strip below the tree,
@@ -308,7 +309,8 @@ in four-point bins on layout. Hover connects a node to its exact time
 without loading scores or changing selection. Keep undated baselines off
 the strip. Draw a centred 16-point edit icon inside each 32 by 30 target,
 including the selected comparison marks. Use operation and single-property
-metadata for keys, knobs, sliders, automation and undo or redo. Use a pencil
+metadata for keys, knobs, sliders, automation, clip moves and undo or redo.
+Draw both clip placements on a common beat scale. Use a pencil
 for mixed or unknown edits. Keep checkpoint shapes distinct.
 Group the filter and navigation on the tree canvas.
 Put close at the opposite corner. Use 30 by 28 point controls with a
@@ -318,11 +320,13 @@ and the diagonal cross. Give Before and After equal width above the
 comparison. Keep Overlay only for the File menu’s MIDI comparison.
 In history, 1 and 2 choose the displayed and auditioned side. Moving a
 marker selects that side.
-Expose Restore and Branch on the displayed tab, including for a pinned
-Before. Confirm the side, source, active variation and undo reset. Reject
-stale confirmations. Disable Restore for the live edit. Restore the entire
-score to the active variation or branch into a new one, preserving the
-departing state through the same Session checkpoint path as the menu.
+Reserve 24 points above the first row for the Branch and Restore icons.
+Keep the icons above the selected endpoint while scrolling, including
+for a pinned Before. Hide Restore for the live edit. Confirm the side,
+source, active variation and undo reset. Reject stale confirmations.
+Restore the entire score to the active variation or branch into a new
+one, preserving the departing state through the same Session checkpoint
+path as the menu.
 Saved versions carry their own plug-in state. For journal targets with
 plug-ins, request explicit consent to reuse current matching state.
 Keep individual change selection independent of these whole-score actions.

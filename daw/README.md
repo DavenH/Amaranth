@@ -719,17 +719,20 @@ history** from the variation menu. The arrangement stays visible. The tree
 shows score edits on the active variation and saved checkpoints across
 variations. It skips transactions with no net change and leaves automatic
 backups in recovery. Diamonds mark named versions, rings mark checkpoints
-and dashed lines lead to earlier takes retained after undo. The orange
-ring marks the current edit. A curve between named lanes shows where
+and the orange ring marks the current edit. Each variation has a tinted
+lane. Dashed lines lead to scores kept after undoing an edit (**Undone
+edit 1**) or loading an older score (**Before load 1**). You can revisit
+these points without creating a variation. A curve between named lanes shows where
 a variation started, even before its first edit. The two summaries above
 the tree identify the selected points and their ages. Hover over any
 point to see when it happened on the time strip. Nodes stay evenly spaced.
 Taller marks on the strip show bursts of activity. Keys mark note edits,
 dials mark gain changes, and sliders mark controls such as pan and pitch.
-A pencil marks other or mixed edits. Choose **Checkpoints** to hide
-intermediate edits.
+A horizontal arrow marks clip moves. The comparison shows both clip
+positions on the same beat scale. A pencil marks other or mixed edits.
+Choose **Checkpoints** to hide intermediate edits.
 
-![Strata edit history with a hovered version linked to its time and actions on After](images/edit-history.png)
+![Strata edit history with a hovered version linked to its time and actions above the selected point](images/edit-history.png)
 
 History opens on the last edit. Click an edit or use Left and Right
 to compare it with its predecessor. Up and Down move between branches.
@@ -737,10 +740,11 @@ Pin **Before** to keep it fixed while moving **After**. Shift-click,
 Shift-arrow or drag the Before marker to set the pin. Release the pin
 to resume comparing consecutive edits.
 
-Select **Before** or **After** to act on that point. **Restore...** replaces
-the active variation with the selected score after checkpointing your
-current work. **Branch...** starts a new variation there and leaves the
-original intact. Both act on the whole project, including changes outside
+Select **Before** or **After** to show actions above that point.
+The fork with a plus (**Branch**) starts a new variation there and leaves
+the original intact. On an earlier point, the clock arrow (**Restore**)
+checkpoints your current work and replaces the active variation with the
+selected score. Both act on the whole project, including changes outside
 the selected row. Check the point and variation in the confirmation.
 Both actions reset undo. The saved project file stays unchanged until you
 save. You can return to the previous score through the version menu.

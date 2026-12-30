@@ -20,20 +20,36 @@ NoteReview::Tab::Tab(const Theme& theme, int number, const String& title) :
 void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     const auto ink = index == 0 ? palette.periwinkle : index == 2 ? palette.master : palette.text;
     const auto area = getLocalBounds();
-    g.fillAll(getToggleState() ? palette.areaSelection : over || down ? palette.rulerSurface : palette.surface);
-    if (getToggleState()) {
-        g.setColour(ink);
-        g.fillRect(area.withHeight(3).withBottomY(area.getBottom()));
+    if (historyTab) {
+        const auto face = area.withSizeKeepingCentre(132, 28).toFloat();
+        g.fillAll(palette.rulerSurface);
+        g.setColour(palette.border);
+        g.fillRect(area.withHeight(1));
+        g.fillRect(area.withTop(area.getBottom() - 1));
+        if (index == 2) {
+            g.fillRect(area.withWidth(1).reduced(0, 8));
+        }
+        if (getToggleState() || over || down) {
+            g.setColour(palette.surface.interpolatedWith(ink, getToggleState() ? .14f : .06f));
+            g.fillRoundedRectangle(face, 5.f);
+            g.setColour(getToggleState() ? ink : palette.strongBorder);
+            g.drawRoundedRectangle(face.reduced(.5f), 5.f, 1.f);
+        }
+    } else {
+        g.fillAll(getToggleState() ? palette.areaSelection : over || down ? palette.rulerSurface : palette.surface);
+        if (getToggleState()) {
+            g.setColour(ink);
+            g.fillRect(area.withHeight(3).withBottomY(area.getBottom()));
+        }
     }
     constexpr int markWidth = 22;
     constexpr int gap = 10;
     const int iconWidth = index == 1 ? markWidth + 6 : markWidth;
-    g.setFont(FontOptions(21.f, Font::bold));
+    g.setFont(FontOptions(historyTab ? 18.f : 21.f, Font::bold));
     auto label = area.reduced(14, 0);
     const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
     const int width = jmin(label.getWidth(), iconWidth + gap + textWidth);
-    const int left = jmin(area.getCentreX() - width / 2, label.getRight() - actionWidth - width);
-    label = label.withWidth(width).withX(jmax(label.getX(), left));
+    label = label.withSizeKeepingCentre(width, 28);
     paintComparisonMark(g, palette, label.removeFromLeft(iconWidth).getCentre(), index, markWidth);
     label.removeFromLeft(gap);
     g.setColour(ink);
@@ -92,6 +108,7 @@ void NoteReview::visibilityChanged() {
 }
 
 void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, EditHistory::Audition audition) {
+    current.historyTab = incoming.historyTab = true;
     incoming.setButtonText("After");
     incoming.setName("After");
     incoming.setTooltip("After\t2");
@@ -102,16 +119,11 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
             [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
     history->markerMoved = [this](bool first) { highlightView(first ? 0 : 2); };
     addAndMakeVisible(*history);
-    for (auto* action : { &restore, &branch }) {
-        addAndMakeVisible(action);
-        action->setWantsKeyboardFocus(false);
-        action->onClick = [this, action] {
-            if (const auto target = history->target(view == 0); target.score.isObject() && usePoint) {
-                usePoint(target, action == &branch);
-            }
-        };
-    }
-    branch.setTooltip("Create a new variation from this point");
+    history->usePoint = [this](EditHistory::Target target, bool branch) {
+        if (usePoint) {
+            usePoint(target, branch);
+        }
+    };
     done.toFront(false);
     resized();
 }
@@ -158,31 +170,7 @@ void NoteReview::highlightView(int index) {
     for (auto* tab : { &current, &overlay, &incoming }) {
         tab->setToggleState(view == tab->index, dontSendNotification);
     }
-    layoutActions();
     repaint();
-}
-
-void NoteReview::layoutActions() {
-    if (!history) {
-        return;
-    }
-    const bool first = view == 0;
-    constexpr int restoreWidth = 80;
-    constexpr int branchWidth = 76;
-    constexpr int gap = 4;
-    constexpr int actions = restoreWidth + branchWidth + 2 * gap;
-    current.actionWidth = first ? actions : 0;
-    incoming.actionWidth = first ? 0 : actions;
-    auto area = (first ? current : incoming).getBounds().reduced(6, 4);
-    branch.setBounds(area.removeFromRight(branchWidth));
-    area.removeFromRight(gap);
-    restore.setBounds(area.removeFromRight(restoreWidth));
-    const auto target = history->target(first);
-    const bool available = target.score.isObject();
-    branch.setEnabled(available);
-    restore.setEnabled(available && !target.current);
-    restore.setTooltip(target.current ? "This is the current edit"
-            : "Restore the active variation to this point");
 }
 
 void NoteReview::showPassage(int index) {
@@ -263,20 +251,31 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
     const auto& name = control ? settings[row].subject : patterns[row - settings.size()].track;
     const auto detail = control ? settings[row].label
             : (history ? "Notes in " : "Clip  ") + patterns[row - settings.size()].pattern;
-    if (selected) {
-        g.fillAll(palette.areaSelection);
-        g.setColour(palette.copper);
-        g.fillRect(area.removeFromLeft(3));
+    if (history) {
+        area.reduce(6, 2);
+        if (selected) {
+            g.setColour(palette.surface.interpolatedWith(palette.areaSelection, .68f));
+            g.fillRoundedRectangle(area.toFloat(), 5.f);
+            g.setColour(palette.copper);
+            g.fillRoundedRectangle(area.reduced(0, 5).withWidth(3).toFloat(), 1.5f);
+        }
+        area.reduce(10, 2);
+    } else {
+        if (selected) {
+            g.fillAll(palette.areaSelection);
+            g.setColour(palette.copper);
+            g.fillRect(area.removeFromLeft(3));
+        }
+        g.setColour(palette.border);
+        g.fillRect(area.removeFromBottom(1));
+        area.reduce(12, 5);
     }
-    g.setColour(palette.border);
-    g.fillRect(area.removeFromBottom(1));
-    area.reduce(12, history ? 2 : 5);
     g.setFont(FontOptions(15.f, Font::bold));
     g.setColour(palette.text);
-    g.drawText(name, area.removeFromTop(21), Justification::centredLeft);
+    g.drawText(history ? detail : name, area.removeFromTop(history ? 19 : 21), Justification::centredLeft);
     g.setFont(FontOptions(13.f));
-    g.setColour(selected ? palette.text : palette.mutedText);
-    g.drawText(detail, area, Justification::centredLeft);
+    g.setColour(selected ? palette.text.interpolatedWith(palette.mutedText, history ? .55f : 0.f) : palette.mutedText);
+    g.drawText(history ? name : detail, area, Justification::centredLeft);
 }
 
 void NoteReview::resized() {
@@ -285,7 +284,7 @@ void NoteReview::resized() {
     sidebar = {};
     const int tabHeight = history ? 36 : 44;
     if (history) {
-        const int treeHeight = jmin(history->preferredHeight(), jmax(96, area.getHeight() / 2 - tabHeight - 1));
+        const int treeHeight = jmin(history->preferredHeight(), jmax(118, area.getHeight() / 2 - tabHeight - 1));
         history->setBounds(area.removeFromTop(treeHeight));
         done.setBounds(getWidth() - 42, 4, 30, 28);
         sidebar = area.removeFromLeft(jlimit(196, 244, getWidth() / 5));
@@ -302,7 +301,6 @@ void NoteReview::resized() {
         overlay.setBounds(tabs.removeFromLeft(width));
     }
     incoming.setBounds(tabs);
-    layoutActions();
     list.setVisible(!sidebar.isEmpty());
     list.setBounds(sidebar.withTrimmedTop(tabHeight));
     area = area.withTrimmedRight(14).reduced(0, 8);
@@ -390,6 +388,14 @@ void NoteReview::paint(Graphics& g) {
     g.fillAll(palette.canvasBackground);
     g.setColour(palette.surface);
     g.fillRect(sidebar);
+    if (history) {
+        g.setColour(palette.rulerSurface);
+        g.fillRect(sidebar.withHeight(title.getHeight()));
+        g.setColour(palette.border);
+        g.fillRect(sidebar.withHeight(1));
+        g.fillRect(sidebar.withHeight(1).withBottomY(title.getBottom()));
+        g.fillRect(sidebar.withLeft(sidebar.getRight() - 1));
+    }
     g.setFont(FontOptions(15.f, Font::bold));
     if (!title.isEmpty()) {
         g.setColour(palette.text);

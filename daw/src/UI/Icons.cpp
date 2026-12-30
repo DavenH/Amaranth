@@ -49,7 +49,10 @@ constexpr Glyph glyphs[] {
     { "Notes", "M1.25 3.75 H18.75 V16.25 H13.75 V11.25 H15 V5 H11.25 V11.25 H12.5 V16.25 "
             "H7.5 V11.25 H8.75 V5 H5 V11.25 H6.25 V16.25 H1.25 Z", true },
     { "Slider", "M2 6 H18 M2 14 H18 M6 3.5 V8.5 M7.5 3.5 V8.5 M12.5 11.5 V16.5 M14 11.5 V16.5" },
-    { "Edit", "M3 17 L4 12 L13.5 2.5 L17.5 6.5 L8 16 Z M11 5 L15 9" }
+    { "Edit", "M3 17 L4 12 L13.5 2.5 L17.5 6.5 L8 16 Z M11 5 L15 9" },
+    { "Move clip", "M6 5 L2 10 L6 15 M14 5 L18 10 L14 15 M3 10 H17" },
+    { "Branch from this point", "M3 3 V17 M3 14 C3 9 12 14 12 8 M12 2 V8 M9 5 H15 M1.5 17 H4.5" },
+    { "Restore this point", "M2.5 4 V9 H7.5 M3 9 A7.25 7.25 0 1 1 4.5 14.5 M10 6 V10 L13 12" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 

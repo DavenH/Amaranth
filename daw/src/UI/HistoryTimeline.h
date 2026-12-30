@@ -18,7 +18,7 @@ struct HistoryTimeline {
         bool revision = false;
         bool named = false;
         bool dayCheckpoint = false;
-        bool abandoned = false;
+        juce::String retainedLabel;
         bool end = false;
         bool fork = false;
         std::optional<Icon> icon;

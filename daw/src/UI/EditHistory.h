@@ -27,6 +27,7 @@ public:
     Target target(bool first) const;
     void selectSide(bool first);
     std::function<void(bool)> markerMoved;
+    std::function<void(Target, bool branch)> usePoint;
     void stopListening();
     bool listening() const { return headphones.getToggleState() && !loading && !isTimerRunning(); }
     bool listeningBefore() const { return hearBefore; }
@@ -90,6 +91,9 @@ private:
     };
 
     void configureControls();
+    void positionActions();
+    void paintLanes(juce::Graphics&) const;
+    juce::Colour laneColour(int lane) const;
     void reset(const juce::String& pinnedId);
     void paintSummary(juce::Graphics&, juce::Rectangle<int>, int index, bool first, juce::Time now) const;
     void listen(bool defer);
@@ -125,6 +129,9 @@ private:
     IconButton previous { Icon::Earlier };
     IconButton next { Icon::Later };
     IconButton headphones { Icon::Headphones };
+    IconButton branch { Icon::Branch };
+    IconButton restore { Icon::RestorePoint };
+    static constexpr int actionHeight = 24;
     static constexpr int header = 36;
     static constexpr int strip = 20;
     static constexpr int laneHeight = 28;
