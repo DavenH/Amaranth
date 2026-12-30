@@ -1,5 +1,7 @@
 #include "StateProvider.h"
 #include "PatchState.h"
+#include "Graph/GraphDocument.h"
+#include "Graph/DocumentReport.h"
 #include "../../sdk/state-provider/v1/IStateProvider.h"
 
 namespace CycleV2 {
@@ -47,7 +49,8 @@ var failure(const State::Error& error) {
             { "error", State::object({ { "code", error.code }, { "message", error.message } }) } });
 }
 
-var dispatch(const var& input, PluginParameters& parameters, const StateProvider::Capture& capture) {
+var dispatch(const var& input, PluginParameters& parameters, const StateProvider::Capture& capture,
+        const StateProvider::Document& document) {
     using State::object;
     if (!input["method"].isString() || !input["api"].isInt()) {
         throw State::Error { "invalidRequest", "Expected an API version and method" };
@@ -57,16 +60,29 @@ var dispatch(const var& input, PluginParameters& parameters, const StateProvider
     }
     const String method = input["method"];
     if (method == "capabilities") {
-        return object({ { "minor", 0 }, { "provider", State::provider }, { "schema", State::schema },
+        return object({ { "minor", 1 }, { "provider", State::provider }, { "schema", State::schema },
                 { "sources", Array<var> { "current", "lastCapture" } },
-                { "methods", Array<var> { "describeState", "compareStates", "composeState", "validateState" } } });
+                { "methods", Array<var> { "describeState", "compareStates", "composeState", "validateState",
+                        "readDocumentEdits", "describeDocumentAt", "compareDocumentEdits" } } });
+    }
+    if (method == "readDocumentEdits" || method == "describeDocumentAt" || method == "compareDocumentEdits") {
+        auto owner = document();
+        if (!owner) {
+            throw State::Error { "unavailable", "No document is loaded" };
+        }
+        return State::documentReport(owner->history(), method, input);
     }
     if (method == "describeState") {
         const auto source = input.getProperty("source", "current");
         if (!source.isString() || (source != "current" && source != "lastCapture")) {
             throw State::Error { "invalidRequest", "Unknown capture source" };
         }
-        return object({ { "state", State::describe(capture(source == "lastCapture")) } });
+        auto snapshot = capture(source == "lastCapture");
+        auto result = object({ { "state", State::describe(snapshot.state) } });
+        if (snapshot.position.isObject()) {
+            result.getDynamicObject()->setProperty("documentPosition", snapshot.position);
+        }
+        return result;
     }
     if (method == "validateState") {
         State::validate(input["state"], parameters);
@@ -91,9 +107,10 @@ var dispatch(const var& input, PluginParameters& parameters, const StateProvider
 
 class StateProvider::Service final : public Amaranth::IStateProvider {
 public:
-    Service(PluginParameters& controls, Capture read) :
+    Service(PluginParameters& controls, Capture read, Document owner) :
             parameters(&controls)
-        ,   capture(std::move(read)) {}
+        ,   capture(std::move(read))
+        ,   document(std::move(owner)) {}
 
     Steinberg::tresult PLUGIN_API queryInterface(const Steinberg::TUID id, void** out) override {
         if (!out) {
@@ -140,6 +157,7 @@ public:
     void disconnect() {
         parameters = nullptr;
         capture = {};
+        document = {};
     }
 
 private:
@@ -153,9 +171,9 @@ private:
             return failure({ "invalidRequest", "Expected a UTF-8 JSON object" });
         }
         try {
-            auto response = dispatch(input, *parameters, capture);
+            auto response = dispatch(input, *parameters, capture, document);
             response.getDynamicObject()->setProperty("api", 1);
-            response.getDynamicObject()->setProperty("ok", true);
+            response.getDynamicObject()->setProperty("ok", !response.hasProperty("error"));
             return response;
         } catch (const State::Error& error) {
             return failure(error);
@@ -165,10 +183,11 @@ private:
     std::atomic<Steinberg::uint32> references { 1 };
     PluginParameters* parameters;
     Capture capture;
+    Document document;
 };
 
-StateProvider::StateProvider(PluginParameters& parameters, Capture capture) :
-        service(new Service(parameters, std::move(capture))) {}
+StateProvider::StateProvider(PluginParameters& parameters, Capture capture, Document document) :
+        service(new Service(parameters, std::move(capture), std::move(document))) {}
 
 StateProvider::~StateProvider() {
     service->disconnect();

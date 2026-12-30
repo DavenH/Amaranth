@@ -137,6 +137,7 @@ public:
     GraphEditResult applyNodeEditsForAutomation(const NodeAuthoringEdits& edits);
     juce::var guideCurveCommandForAutomation(const juce::var& command);
     juce::var shapeCommandForAutomation(const juce::var& command);
+    const DocumentHistory& documentHistory() const { return document.history(); }
     uint64_t documentRevisionForAutomation() const { return document.revision(); }
     bool setGuideParameterForAutomation(
             const String& guideId,

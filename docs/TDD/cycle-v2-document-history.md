@@ -1,6 +1,6 @@
 # Cycle 2 document edit history
 
-**In progress · 29 December 2026**
+**Implemented · 29 December 2026**
 
 ## Contract
 
@@ -13,7 +13,7 @@ comparison. A drag back to the starting value produces no event.
 The baseline is State Provider 1.0 at `aaa25055`. There is no Cycle 1 journal
 to port. Strata's EditJournal establishes bounded checkpoints and consumer
 gaps. Cycle retains its own typed graph deltas and graph serializer. No
-ValueTree translation, second graph differ, editor-driven replay, extra
+ValueTree translation, duplicate comparison algorithm, editor-driven replay, extra
 document listener or host polling is needed.
 
 ## Ownership and cost
@@ -107,6 +107,15 @@ was 26.9 ms inside the 65 dispatcher calls and 6,462 ms in the separate
 publication serialization measurement during concurrent builds. Use these
 as observations under load. They exclude audio preparation, host callbacks
 and file I/O. Reproduce with `CycleV2_tests 'Factory document*' -s`.
+
+The combined run passed 79 cases, including the factory library. A focused
+rerun after adding an unrelated envelope and guarding empty change labels
+passed 78 cases with the library excluded. Four real VST3 host cases passed
+with the fixture enabled. The default build passed the other three and
+skipped the fixture case. Standalone routing and capabilities passed syntax
+checks using the test target's standalone definitions. The shared report
+and branch fixture ran in process. Standalone socket transport was not
+exercised in a running app.
 
 ## Size and responsibility review
 

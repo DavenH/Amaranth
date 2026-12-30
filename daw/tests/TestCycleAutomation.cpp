@@ -5,6 +5,7 @@
 #include <pluginterfaces/vst/ivstcomponent.h>
 
 #include "../../sdk/state-provider/v1/IStateProvider.h"
+#include "../../cycle-v2/tests/Support/IDocumentGesture.h"
 
 using namespace juce;
 
@@ -180,7 +181,11 @@ TEST_CASE("Cycle 2 offers detached state history through a real hosted VST3 comp
     const auto capabilities = request(api, "capabilities");
     REQUIRE(capabilities["provider"].toString() == "com.amaranth.cycle2");
     REQUIRE((int) capabilities["schema"] == 1);
-    REQUIRE(capabilities["methods"].size() == 4);
+    REQUIRE((int) capabilities["minor"] >= 1);
+    for (auto method : { "describeState", "validateState", "composeState", "compareStates",
+            "readDocumentEdits", "describeDocumentAt", "compareDocumentEdits" }) {
+        REQUIRE(capabilities["methods"].getArray()->contains(var(method)));
+    }
     void* unknown = nullptr;
     REQUIRE(api.queryInterface(Steinberg::FUnknown_iid, &unknown) == Steinberg::kResultOk);
     REQUIRE(unknown == &api);
@@ -314,4 +319,128 @@ TEST_CASE("Cycle 2 offers detached state history through a real hosted VST3 comp
     instance->setStateInformation(saved.getData(), (int) saved.getSize());
     REQUIRE(JSONUtils::deepEqual(request(api, "describeState")["state"], before));
     instance->releaseResources();
+}
+
+TEST_CASE("Cycle VST3 document polling isolates instances and preserves save identity",
+        "[daw][.plugin-host][document-history]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto file = File::getCurrentWorkingDirectory().getChildFile(
+            SystemStats::getEnvironmentVariable("DAW_PLUGIN", "build/plugin-debug/cycle-v2/CycleV2.vst3"));
+    if (file.getFileName() != "CycleV2.vst3") {
+        SKIP("Cycle 2 only");
+    }
+    auto instance = loadInstrument(file);
+    auto other = loadInstrument(file);
+    Discovery discovery, second;
+    instance->getExtensions(discovery);
+    other->getExtensions(second);
+    auto& api = *discovery.provider;
+    const auto initial = request(api, "readDocumentEdits");
+    const auto epoch = initial["epoch"];
+    const auto head = initial["head"];
+    REQUIRE(initial["events"].size() == 0);
+    REQUIRE(initial["next"] == "0");
+    REQUIRE(request(*second.provider, "readDocumentEdits")["epoch"] != epoch);
+    REQUIRE(request(api, "describeDocumentAt", { { "epoch", epoch }, { "point", head } })["document"].isObject());
+    request(api, "describeDocumentAt", { { "epoch", epoch }, { "point", "999" } }, "unknownPoint");
+    request(api, "readDocumentEdits", { { "after", "0" } }, "invalidRequest");
+    request(api, "readDocumentEdits", { { "limit", 201 } }, "invalidRequest");
+    request(api, "readDocumentEdits", { { "epoch", epoch }, { "after", "-1" } }, "invalidRequest");
+    MemoryBlock saved;
+    instance->getStateInformation(saved);
+    instance->setStateInformation(saved.getData(), (int) saved.getSize());
+    auto mismatch = request(api, "readDocumentEdits", { { "epoch", epoch } }, "epochMismatch");
+    REQUIRE(mismatch["epoch"] != epoch);
+    REQUIRE(request(api, "describeState", { { "source", "lastCapture" } })["documentPosition"]["epoch"] == epoch);
+}
+
+TEST_CASE("A hosted Cycle editor can close before reading a divergent document history",
+        "[daw][.plugin-host][document-history]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto file = File::getCurrentWorkingDirectory().getChildFile(
+            SystemStats::getEnvironmentVariable("DAW_PLUGIN", "build/plugin-debug/cycle-v2/CycleV2.vst3"));
+    if (file.getFileName() != "CycleV2.vst3") {
+        SKIP("Cycle 2 only");
+    }
+    auto instance = loadInstrument(file);
+    Discovery discovery;
+    instance->getExtensions(discovery);
+    auto& api = *discovery.provider;
+
+    struct Fixture : ExtensionsVisitor {
+        void visitVST3Client(const VST3Client& client) override {
+            void* result = nullptr;
+            if (client.getIComponentPtr()->queryInterface(CycleV2::Test::gestureId, &result) == Steinberg::kResultOk) {
+                gestures = static_cast<CycleV2::Test::IDocumentGesture*>(result);
+            }
+        }
+        ~Fixture() override {
+            if (gestures) {
+                gestures->release();
+            }
+        }
+        CycleV2::Test::IDocumentGesture* gestures {};
+    } fixture;
+    instance->getExtensions(fixture);
+    if (!fixture.gestures) {
+        SKIP("Configure plugin-debug with -DCYCLE_V2_HISTORY_TEST=ON for the input fixture");
+    }
+    auto& input = *fixture.gestures;
+    const auto open = [&] {
+        std::unique_ptr<AudioProcessorEditor> editor(instance->createEditorIfNeeded());
+        REQUIRE(editor);
+        editor->addToDesktop(0);
+        editor->setVisible(true);
+        return editor;
+    };
+    auto editor = open();
+    REQUIRE(input.drag(0.83) == Steinberg::kResultOk);
+    MemoryBlock saved;
+    instance->getStateInformation(saved);
+    editor.reset();
+    const auto first = request(api, "readDocumentEdits");
+    REQUIRE(first["events"].size() == 1);
+    const auto epoch = first["epoch"];
+    const auto abandoned = first["head"];
+    const auto base = first["events"][0]["before"];
+    editor = open();
+    REQUIRE(input.undo() == Steinberg::kResultOk);
+    REQUIRE(input.redo() == Steinberg::kResultOk);
+    REQUIRE(input.undo() == Steinberg::kResultOk);
+    REQUIRE(input.drag(0.42) == Steinberg::kResultOk);
+    editor.reset();
+
+    auto poll = [&](String after) {
+        return request(api, "readDocumentEdits", { { "epoch", epoch }, { "after", after },
+                { "through", "5" }, { "limit", 2 } });
+    };
+    auto page = poll("1");
+    REQUIRE(JSONUtils::deepEqual(poll("1"), page));
+    REQUIRE(page["events"][0]["operation"] == "undo");
+    REQUIRE(page["events"][0]["of"] == "1");
+    REQUIRE(page["events"][1]["after"] == abandoned);
+    REQUIRE((bool) page["hasMore"]);
+    auto last = poll(page["next"]);
+    REQUIRE(last["events"][0]["after"] == base);
+    REQUIRE(last["events"][1]["before"] == base);
+    REQUIRE_FALSE((bool) last["hasMore"]);
+    REQUIRE(poll("5")["events"].size() == 0);
+    const auto capture = request(api, "describeState", { { "source", "lastCapture" } });
+    REQUIRE(capture["documentPosition"]["point"] == abandoned);
+    REQUIRE(capture["documentPosition"]["seq"] == "1");
+    auto previous = request(api, "describeDocumentAt", { { "epoch", epoch }, { "point", abandoned } });
+    REQUIRE(JSONUtils::deepEqual(previous["document"], capture["state"]["data"]["patch"]));
+    auto diff = request(api, "compareDocumentEdits", { { "epoch", epoch },
+            { "before", abandoned }, { "after", last["head"] } });
+    REQUIRE(diff["changes"].size() == 1);
+    REQUIRE(diff["changes"][0]["id"] == "node/delay/parameter/wet");
+    REQUIRE(instance->getActiveEditor() == nullptr);
+    for (int i = 0; i < 24; ++i) {
+        REQUIRE(input.drag(i % 2 ? 0.3 : 0.6) == Steinberg::kResultOk);
+    }
+    auto gap = request(api, "readDocumentEdits", { { "epoch", epoch }, { "after", "0" } }, "cursorExpired");
+    auto fresh = request(api, "readDocumentEdits");
+    REQUIRE(gap["oldestCursor"] == fresh["oldestCursor"]);
+    REQUIRE(gap["head"] == fresh["head"]);
+    request(api, "describeDocumentAt", { { "epoch", epoch }, { "point", fresh["events"][0]["before"] } });
 }

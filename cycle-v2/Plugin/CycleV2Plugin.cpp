@@ -1,9 +1,14 @@
 #include "DefaultPatch.h"
 #include "PatchState.h"
+#include "Graph/DocumentReport.h"
 #include "StateProvider.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/NodeWorkspace.h"
 #include "UI/PresetBrowserPage.h"
+
+#if CYCLE_V2_HISTORY_TEST
+#include "../tests/Support/DocumentGesture.h"
+#endif
 
 namespace CycleV2 {
 
@@ -95,13 +100,17 @@ public:
         midi.clear();
     }
 
+  #if CYCLE_V2_HISTORY_TEST
+    VST3ClientExtensions* getVST3ClientExtensions() override { return &gestureExtensions; }
+  #else
     VST3ClientExtensions* getVST3ClientExtensions() override { return &stateProvider; }
+  #endif
 
     void getStateInformation(MemoryBlock& data) override {
         const ScopedLock guard(preparation);
-        lastCapture = State::capture(json, title, assignments, parameters);
+        lastCapture = { State::capture(json, title, assignments, parameters), position };
         MemoryOutputStream stream(data, false);
-        JSON::writeToStream(stream, lastCapture, true);
+        JSON::writeToStream(stream, lastCapture.state, true);
     }
 
     void setStateInformation(const void* data, int size) override {
@@ -124,7 +133,11 @@ private:
     }
 
     bool load(String source, String name, Assignments ids, var values, bool notify) {
+      #if CYCLE_V2_HISTORY_TEST
+        auto replacement = std::make_shared<GraphDocument>(NodeGraph(), 16384);
+      #else
         auto replacement = std::make_shared<GraphDocument>();
+      #endif
         if (!replacement->loadJson(source, false)) {
             return false;
         }
@@ -141,6 +154,7 @@ private:
         plan = std::move(compiled.plan);
         title = std::move(name);
         json = std::move(source);
+        position = State::documentPosition(document->history());
         assignments = std::move(ids);
         parameters.resolveAssignments(assignments, document->graph(), &values);
         preparePatch(notify ? Publication::Load : Publication::Restore, values);
@@ -153,6 +167,7 @@ private:
             return;
         }
         json = origin.toJson();
+        position = State::documentPosition(origin.history());
         if (GraphPresentationModel::affectsAudio(change)) {
             auto compiled = GraphCompiler().compile(origin.graph());
             if (compiled.succeeded()) {
@@ -211,11 +226,18 @@ private:
     std::atomic<double> tempo { 120. };
     double time {};
     PluginParameters parameters;
-    var lastCapture;
+    var position;
+    StateProvider::Snapshot lastCapture;
     StateProvider stateProvider { parameters, [this](bool saved) {
         const ScopedLock guard(preparation);
-        return saved ? lastCapture : State::capture(json, title, assignments, parameters);
+        return saved ? lastCapture : StateProvider::Snapshot { State::capture(json, title, assignments, parameters), position };
+    }, [this] {
+        const ScopedLock guard(preparation);
+        return document;
     } };
+  #if CYCLE_V2_HISTORY_TEST
+    Test::GestureExtensions gestureExtensions { stateProvider, document };
+  #endif
     std::unique_ptr<PatchControls> controls;
     std::unique_ptr<RealtimeGraphRenderer::PreparedGraph> graph;
 };
