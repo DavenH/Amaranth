@@ -73,7 +73,7 @@ target_link_libraries(Distortion PRIVATE DriveIcons)
 add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp
-    ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp
+    ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp ${core}/Algo/ConvReverb.cpp
     ${core}/Midi/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
     ${core}/UI/SpectrumHistory.cpp)
 target_link_libraries(Reverb PRIVATE ReverbAssets)
