@@ -154,7 +154,10 @@ private:
             }
             rate.setSelectedItemIndex(rates.indexOf(active.sampleRate), dontSendNotification);
             for (int size : device->getAvailableBufferSizes()) {
-                buffer.addItem(String(size) + " samples    " + String(size * 1000. / active.sampleRate, 2) + " ms", size);
+                PopupMenu::Item item(String(size) + " samples");
+                item.itemID = size;
+                item.shortcutKeyDescription = String(size * 1000. / active.sampleRate, 2) + " ms";
+                buffer.getRootMenu()->addItem(std::move(item));
             }
             buffer.setSelectedId(active.bufferSize, dontSendNotification);
         }

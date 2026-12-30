@@ -74,6 +74,7 @@ add_executable(AmaranthDaw_tests
     ../src/UI/Surface.cpp
     ../src/UI/Trackpad.cpp
     ../src/UI/Actions.cpp
+    ../src/UI/PluginMenu.cpp
     ../src/UI/Icons.cpp
     ../src/UI/Shortcuts.cpp
     ../src/UI/TrackHeader.cpp

@@ -26,9 +26,9 @@ String PluginBuild::version(const var& build) {
 
 String PluginBuild::label(const var& build) {
     auto origin = (bool) build["published"] ? String("Published") : build["workspace"].toString();
-    return version(build) + "   " + build["revision"].toString().substring(0, 8)
-            + ((bool) build["modified"] ? "*" : "") + "   " + origin + " · "
-            + build["configuration"].toString() + "   " + build["fingerprint"].toString().substring(0, 8);
+    return version(build) + ", " + build["revision"].toString().substring(0, 8)
+            + ((bool) build["modified"] ? "*" : "") + ", " + origin + " "
+            + build["configuration"].toString() + ", " + build["fingerprint"].toString().substring(0, 8);
 }
 
 bool PluginBuild::differs(const var& saved, const var& current) {

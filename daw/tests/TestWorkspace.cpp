@@ -2,6 +2,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "UI/Workspace.h"
+#include "UI/PluginMenu.h"
 #include "Midi/ControlCurveView.h"
 #include "Midi/PatternPlaybackSchedule.h"
 #include "Midi/PlaybackCursor.h"
@@ -2336,6 +2337,140 @@ static void pressTrackMenu(Workspace& window, const String& action,
         }
     }
     FAIL("Missing track menu item " << action.toStdString());
+}
+
+TEST_CASE("Plugin menus keep formats separate and load the selected copy", "[daw][ui][picker]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    std::vector<CatalogEntry> plugins;
+    auto add = [&](String name, String format, String path, bool instrument) {
+        PluginDescription type;
+        type.name = name;
+        type.pluginFormatName = format;
+        type.fileOrIdentifier = path;
+        type.isInstrument = instrument;
+        plugins.push_back({ type, {} });
+    };
+    add("FL Studio", "AudioUnit", "au:fl", true);
+    add("Cycle", "VST3", "/work/victoria/build/plugin-debug/cycle/Cycle.vst3", true);
+    add("DLSMusicDevice", "AudioUnit", "au:dls", true);
+    add("Cycle", "VST3", "/work/abu-dhabi/build/plugin-release/cycle/Cycle.vst3", true);
+    add("Cycle", "VST3", "/Users/test/Library/Audio/Plug-Ins/VST3/Amaranth/Cycle.vst3", true);
+    add("Delay", "VST3", "/fx/Delay.vst3", false);
+    add("Equalizer", "VST3", "/fx/Equalizer.vst3", false);
+    add("AUMatrixReverb", "AudioUnit", "au:reverb", false);
+    add("AUDelay", "AudioUnit", "au:delay", false);
+
+    String selected;
+    auto choose = [&](String id) { selected = id; };
+    PopupMenu instruments, effects;
+    addPluginChoices(instruments, plugins, true, choose);
+    addPluginChoices(effects, plugins, false, choose);
+    REQUIRE(instruments.getNumItems() == 3);
+    REQUIRE(effects.getNumItems() == 4);
+    PopupMenu::MenuItemIterator rows(instruments);
+    REQUIRE(rows.next());
+    REQUIRE(rows.getItem().text == "FL Studio");
+    REQUIRE(rows.getItem().shortcutKeyDescription == "AudioUnit");
+    rows.getItem().action();
+    REQUIRE(selected == plugins[0].type.createIdentifierString());
+    REQUIRE(rows.next());
+    REQUIRE(rows.getItem().text == "Cycle");
+    REQUIRE(rows.getItem().shortcutKeyDescription == "VST3");
+    auto* copies = rows.getItem().subMenu.get();
+    REQUIRE(copies);
+    REQUIRE(copies->getNumItems() == 3);
+    PopupMenu::MenuItemIterator choices(*copies);
+    for (int index : { 1, 3, 4 }) {
+        REQUIRE(choices.next());
+        auto& item = choices.getItem();
+        REQUIRE_FALSE(item.text.contains("/"));
+        REQUIRE_FALSE(item.shortcutKeyDescription.contains("/"));
+        if (index == 3) {
+            REQUIRE(item.text == "abu-dhabi");
+            REQUIRE(item.shortcutKeyDescription == "Release");
+        }
+        item.action();
+        REQUIRE(selected == plugins[index].type.createIdentifierString());
+    }
+
+    auto snapshot = [&](Component& popup, String name) {
+        REQUIRE(popup.getWidth() < 300);
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_PICKER", {}); path.isNotEmpty()) {
+            const auto image = popup.createComponentSnapshot(popup.getLocalBounds(), true, 2.f);
+            MemoryOutputStream stream;
+            REQUIRE(PNGImageFormat().writeImageToStream(image, stream));
+            REQUIRE(File(path + name + (light ? "-mesa.png" : "-fold.png")).replaceWithData(
+                    stream.getData(), stream.getDataSize()));
+        }
+    };
+    for (auto* menu : { &effects, &instruments }) {
+        menu->setLookAndFeel(&window.getLookAndFeel());
+        menu->addSeparator();
+        menu->addItem("Scan VST3...", [] {});
+        menu->showMenuAsync(PopupMenu::Options().withTargetComponent(&window));
+        auto* popup = Component::getCurrentlyModalComponent();
+        REQUIRE(popup);
+        if (menu == &instruments) {
+            for (auto* child : popup->getChildren()) {
+                auto* item = child->getAccessibilityHandler();
+                if (item && item->getTitle() == "Cycle") {
+                    REQUIRE(item->getActions().invoke(AccessibilityActionType::focus));
+                    REQUIRE(item->getActions().invoke(AccessibilityActionType::showMenu));
+                    break;
+                }
+            }
+            auto* submenu = Component::getCurrentlyModalComponent();
+            REQUIRE(submenu);
+            REQUIRE(submenu != popup);
+            snapshot(*popup, "instruments");
+            snapshot(*submenu, "copies");
+            for (auto* child : submenu->getChildren()) {
+                auto* item = child->getAccessibilityHandler();
+                if (item && item->getTitle() == "abu-dhabi") {
+                    REQUIRE(item->getActions().invoke(AccessibilityActionType::press));
+                    break;
+                }
+            }
+        } else {
+            snapshot(*popup, "effects");
+            PopupMenu::dismissAllActiveMenus();
+        }
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+    }
+    REQUIRE(selected == plugins[3].type.createIdentifierString());
+}
+
+TEST_CASE("Copies in matching folders retain a distinct location beside the published build", "[daw][ui][picker]") {
+    PluginDescription type;
+    type.name = "Delay";
+    type.pluginFormatName = "VST3";
+    type.version = "1.0";
+    std::vector<CatalogEntry> entries;
+    for (auto path : { "/installed/Delay.vst3", "/first/fx/Delay.vst3", "/second/fx/Delay.vst3" }) {
+        type.fileOrIdentifier = path;
+        entries.push_back({ type, {} });
+    }
+    entries.front().build = object({ { "published", true }, { "configuration", "Release" },
+            { "release", "1.0" }, { "build", 12 } });
+    PopupMenu menu;
+    addPluginChoices(menu, entries, false, [](String) {});
+    PopupMenu::MenuItemIterator rows(menu);
+    REQUIRE(rows.next());
+    REQUIRE(rows.getItem().subMenu);
+    PopupMenu::MenuItemIterator copies(*rows.getItem().subMenu);
+    REQUIRE(copies.next());
+    REQUIRE(copies.getItem().text == "Published");
+    REQUIRE(copies.getItem().shortcutKeyDescription == "Release 1.0.12");
+    REQUIRE(copies.next());
+    REQUIRE(copies.getItem().text == "first");
+    REQUIRE(copies.next());
+    REQUIRE(copies.getItem().text == "second");
 }
 
 TEST_CASE("Relink instrument shows the current VST3 and only compatible paths", "[daw][ui][relink]") {

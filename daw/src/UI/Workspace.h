@@ -378,6 +378,7 @@ private:
     struct Style final : juce::LookAndFeel_V4 {
         explicit Style(Workspace& workspace) : owner(workspace) {}
         Workspace& owner;
+        void drawLabel(juce::Graphics&, juce::Label&) override;
         void drawPopupMenuItemWithOptions(juce::Graphics&, const Area&, bool highlighted,
                 const juce::PopupMenu::Item&, const juce::PopupMenu::Options&) override;
         Area getTooltipBounds(const juce::String&, juce::Point<int>, Area) override;

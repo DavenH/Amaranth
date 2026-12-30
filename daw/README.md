@@ -84,7 +84,7 @@ also works when the original bundle is missing. Undo restores the previous
 reference. Save the project to remember the new path.
 
 **Replace instrument...** loads a fresh instrument. When several entries
-share a name and format, the picker shows build details or paths.
+share a name and format, open the submenu to choose a build or location.
 Published builds appear first. Strata saves the loaded build with the
 project. If a workspace bundle disappears, opening the project can use
 a single compatible scanned publication. **Pin development build** keeps
