@@ -180,42 +180,63 @@ bool EditJournal::restoreSetting(Tree slot) const {
     return false;
 }
 
+// Stack heads are indices into the chronological log. Each edit links to
+// its previous undo head. Each undo links to its previous redo head. This
+// keeps earlier positions available for resume without copying stacks.
+std::vector<EditJournal::Position> EditJournal::positions() const {
+    std::vector<Position> result(entries.size() + 1);
+    std::map<String, int> sources;
+    for (const auto& entry : entries) {
+        if (entry.resumedFrom.isNotEmpty()) {
+            sources.emplace(entry.resumedFrom, 0);
+        }
+    }
+    for (int i = 0; i < (int) entries.size(); ++i) {
+        const auto& entry = entries[i];
+        const auto& prior = result[i];
+        auto& next = result[i + 1];
+        if (entry.operation == "undo") {
+            if (prior.undo >= 0) {
+                next = { result[prior.undo].undo, i, prior.undo };
+            }
+        } else if (entry.operation == "redo") {
+            if (prior.redo >= 0) {
+                const auto& reverted = result[prior.redo];
+                next = { reverted.undo, reverted.redo, reverted.undo + 1 };
+            }
+        } else if (entry.operation == "resume") {
+            if (const auto it = sources.find(entry.resumedFrom); it != sources.end()) {
+                next = result[it->second];
+                next.target = -1;
+            }
+        } else if (entry.operation != "dayCheckpoint"
+                && !(entry.plugin.isObject() && entry.plugin["before"].toString().isEmpty())) {
+            next.undo = i;
+        }
+        if (const auto it = sources.find(entry.id); it != sources.end()) {
+            it->second = i + 1;
+        }
+    }
+    return result;
+}
+
 EditJournal::Cursor EditJournal::cursor() const {
+    const auto path = positions();
+    const auto step = [&](int i) {
+        const auto& entry = entries[i];
+        const auto label = entry.label.isEmpty() ? describeOperation(entry.operation) : entry.label;
+        const auto owner = entry.changes.empty() ? std::vector<int>() : entry.changes.front().path;
+        return Step { i ? entries[i - 1].id : baseId, entry.id, entry.operation, label, owner, entry.plugin };
+    };
     Cursor result;
-    std::vector<size_t> path;
-    for (size_t i = entries.size(); i > 0;) {
-        const auto& entry = entries[--i];
-        if (entry.operation == "dayCheckpoint" || (entry.plugin.isObject() && entry.plugin["before"].toString().isEmpty())) {
-            break;
-        }
-        if (entry.operation == "resume") {
-            while (i && entries[i - 1].id != entry.resumedFrom) {
-                --i;
-            }
-        } else {
-            path.push_back(i);
-        }
+    for (int i = path.back().undo; i >= 0; i = path[i].undo) {
+        result.undo.push_back(step(i));
     }
-    for (auto it = path.rbegin(); it != path.rend(); ++it) {
-        const auto& entry = entries[*it];
-        const auto& op = entry.operation;
-        if (op == "undo" || op == "redo") {
-            auto& from = op == "undo" ? result.undo : result.redo;
-            auto& to = op == "undo" ? result.redo : result.undo;
-            if (from.empty()) {
-                result = {};
-            } else {
-                to.push_back(std::move(from.back()));
-                from.pop_back();
-            }
-        } else {
-            result.redo.clear();
-            auto label = entry.label.isEmpty() ? describeOperation(op) : entry.label;
-            const auto owner = entry.changes.empty() ? std::vector<int>() : entry.changes.front().path;
-            const auto& previous = *it ? entries[*it - 1].id : baseId;
-            result.undo.push_back({ previous, entry.id, op, label, owner, entry.plugin });
-        }
+    for (int i = path.back().redo; i >= 0; i = path[i].redo) {
+        result.redo.push_back(step(path[i].undo));
     }
+    std::reverse(result.undo.begin(), result.undo.end());
+    std::reverse(result.redo.begin(), result.redo.end());
     return result;
 }
 
@@ -491,10 +512,14 @@ var EditJournal::inspect(bool review) const {
     var score;
     Array<var> edits;
     auto before = baseId;
+    const auto path = positions();
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         auto item = object({ { "id", entry.id }, { "beforeId", before }, { "operation", entry.operation },
                 { "created", entry.created }, { "keyframe", entry.frame.isObject() } });
+        if (const int target = path[i + 1].target; target >= 0) {
+            item.getDynamicObject()->setProperty("targetId", target ? entries[target - 1].id : baseId);
+        }
         if (entry.resumedFrom.isNotEmpty()) {
             item.getDynamicObject()->setProperty("resumedFrom", entry.resumedFrom);
         }

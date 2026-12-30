@@ -763,7 +763,7 @@ individual edits with the arrow keys and click the count to collapse.
 **Return** toggles the selected group. Unpin **Before** if it would be
 hidden. Branch and Restore always use the displayed edit.
 
-History opens on the last edit. Click an edit or use Left and Right
+History opens at the current edit. Click an edit or use Left and Right
 to compare it with its predecessor. Up and Down move between branches.
 Pin **Before** to keep it fixed while moving **After**. Shift-click,
 Shift-arrow or drag the Before marker to set the pin. Release the pin
@@ -778,8 +778,11 @@ the selected row. Check the point and variation in the confirmation.
 Both actions reset undo. The saved project file stays unchanged until you
 save. You can return to the previous score through the version menu.
 
-Keep history open while editing the arrangement. Each edit, undo or redo
-moves After to the new point and ends any active audition. A pinned Before
+Keep history open while editing the arrangement. Undo moves the orange
+ring back through the original edits. Redo moves it forward. Both keep
+the same points in view. Editing from an earlier point puts the remaining
+edits on a separate branch. After follows the current edit and any active
+audition ends. A pinned Before
 stays in place while its point remains available. Opening a different
 project closes the panel.
 
@@ -811,7 +814,9 @@ the same beat without changing the project or undo history.
 `inspectEditHistory` returns `baseId` and chronological `entries` for the
 open project and variation. Each entry includes an `id`, its `beforeId`,
 the command `operation` and a `created` timestamp. A completed drag or
-batch contributes one transaction. Undo and redo append entries. Editing
+batch contributes one transaction. The chronological log records undo
+and redo with a `targetId` when the destination is retained. The tree
+follows those links instead of drawing extra points. Editing
 after undo leaves the earlier path available for inspection. The new
 entry's `abandonedId` identifies the tip of that path while retained.
 With `review: true`, neutral entries have `unchanged` set. Single-property

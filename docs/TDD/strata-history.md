@@ -547,3 +547,12 @@ The in-process VST3 test verified a Cycle parameter before and after
 reopening. Each of the six Amaranth effects restored its parameter list
 on program undo and redo. Workspace delegates descriptions to Session
 and keeps toolbar layout unchanged.
+
+## History cursor
+
+Draw authored edits once. Undo and redo move the current marker across
+the existing points, keeping future edits on the same lane until a new
+edit forks from the cursor. Draw the entire abandoned suffix on a separate
+lane. Compare a fork's first edit against its actual parent. The journal
+keeps chronological events for replay, persistent redo and stable external
+IDs. Resolve navigation targets using the same stack links as Open.

@@ -91,6 +91,12 @@ public:
     juce::var score(const juce::String& id) const;
 
 private:
+    struct Position {
+        int undo = -1;
+        int redo = -1;
+        int target = -1;
+    };
+    std::vector<Position> positions() const;
     static juce::var copyNodes(const juce::var&);
     static size_t cost(const Entry&);
     juce::var reconstruct(size_t index) const;

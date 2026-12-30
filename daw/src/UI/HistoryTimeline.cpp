@@ -57,9 +57,6 @@ static Time created(const var& item) {
 static Icon editIcon(const var& item) {
     const String op = item["operation"];
     const String key = item["property"];
-    if (op == "undo" || op == "redo") {
-        return op == "undo" ? Icon::Undo : Icon::Redo;
-    }
     if (op == "resume") {
         return Icon::RestorePoint;
     }
@@ -107,7 +104,14 @@ static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
         point.icon = editIcon(item);
     }
     const String op = item["operation"];
-    if (!point.dayCheckpoint && op != "undo" && op != "redo" && op != "resume") {
+    if (op == "undo" || op == "redo") {
+        // The original edge predates the retained journal.
+        point.icon.reset();
+        point.label = "Retained score";
+        point.created = created(item);
+        return point;
+    }
+    if (!point.dayCheckpoint && op != "resume") {
         point.element = item["elementId"];
         point.property = item["property"];
     }
@@ -185,32 +189,45 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         }
     }
     int v = 0;
-    int undone = 0;
+    std::vector<std::pair<int, int>> branches;
     for (int e = 0; e < edits.size(); ++e) {
         const auto time = created(edits[e]);
         while (v < saved.size() && (v <= fork || created(saved[v]) < time)) {
             addRevision(saved[v++]);
         }
-        if (e == 0 && !indices.count(base)) {
-            append({ base, active, "Start" });
-        }
-        if ((bool) edits[e]["unchanged"]) {
-            if (const auto it = indices.find(edits[e]["beforeId"]); it != indices.end()) {
-                indices.emplace(edits[e]["id"], it->second);
+        if (e == 0) {
+            if (!indices.count(base)) {
+                append({ base, active, "Start" });
             }
+            current = indices.at(base);
+        }
+        const auto& item = edits[e];
+        // Travel records remain addressable for older version references,
+        // but resolve to the authored point instead of adding a column.
+        if (const auto target = indices.find(item["targetId"]); target != indices.end()) {
+            current = target->second;
+            indices.emplace(item["id"], current);
             continue;
         }
-        const String abandoned = edits[e]["abandonedId"];
-        if (const auto it = indices.find(abandoned); it != indices.end() && points[it->second].id == abandoned) {
+        if ((bool) item["unchanged"]) {
+            indices.emplace(item["id"], current);
+            continue;
+        }
+        auto point = editPoint(item, active);
+        point.before = current;
+        if (const auto it = indices.find(item["abandonedId"]); it != indices.end()) {
             auto& tip = points[it->second];
-            if (edits[e]["operation"] != "resume") {
-                tip.retainedLabel = "Undone edit " + String(++undone);
-            } else if (tip.id != base) {
+            if (item["operation"] != "resume" && it->second != current) {
+                branches.emplace_back(it->second, current);
+                tip.retainedLabel = "Undone edit " + String((int) branches.size());
+                point.parent = current;
+            } else if (item["operation"] == "resume" && tip.id != base) {
                 tip.priorScore = true;
                 tip.retainedLabel = "Prior score " + String(++priorScores);
             }
         }
-        append(editPoint(edits[e], active));
+        current = (int) points.size();
+        append(std::move(point));
     }
     while (v < saved.size()) {
         addRevision(saved[v++]);
@@ -218,7 +235,16 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
     if (!indices.count(base)) {
         append({ base, active, "Start" });
     }
+    if (edits.size() == 0) {
+        current = indices.at(base);
+    }
     assignLanes(active);
+    // Keep every edit past the fork on the same retained lane.
+    for (const auto& [tip, root] : branches) {
+        for (int i = tip; i > root; i = points[i].before) {
+            points[i].lane = points[tip].lane;
+        }
+    }
     // Number optional lanes last so hiding them keeps named variations compact.
     for (auto& point : points) {
         if (point.priorScore) {
@@ -261,24 +287,19 @@ void HistoryTimeline::assignLanes(const String& active) {
     std::map<String, int> heads;
     int baseline = -1;
     std::map<String, int> rows { { active, 0 } };
-    current = -1;
     for (int i = 0; i < (int) points.size(); ++i) {
         auto& point = points[i];
         // Compare a saved version with its previous version. The nearest
         // journal point often contains exactly the score that was saved.
         if (point.revision || point.fork) {
             point.before = point.parent >= 0 ? point.parent : baseline;
-        } else {
-            point.before = current;
         }
-        if (const auto it = heads.find(point.branch); it != heads.end()) {
+        if (const auto it = heads.find(point.branch); it != heads.end()
+                && (point.parent < 0 || point.revision || point.fork)) {
             point.parent = it->second;
         }
-        if (!point.revision) {
-            current = i;
-            if (baseline < 0) {
-                baseline = i;
-            }
+        if (!point.revision && baseline < 0) {
+            baseline = i;
         }
         if (point.retainedLabel.isNotEmpty()) {
             if (!point.priorScore) {

@@ -330,6 +330,83 @@ TEST_CASE_METHOD(HistoryFixture, "An ordinary archive carries no private edits b
     REQUIRE((int) locate(reopened.project(), "a")["notes"][0]["pitch"] == 93);
 }
 
+TEST_CASE_METHOD(HistoryFixture, "The history cursor follows edits through undo, redo and a fork",
+        "[daw][history][tree]") {
+    const auto timeline = [&] {
+        return HistoryTimeline(run(object({ { "type", "inspectEditHistory" }, { "review", true } })), inspect());
+    };
+    const auto undo = object({ { "type", "undo" } });
+    const auto redo = object({ { "type", "redo" } });
+    tempo(90.);
+    run(object({ { "type", "setPitchOffset" }, { "pitchOffset", 3 } }));
+    tempo(110.);
+    const auto original = timeline();
+    REQUIRE(original.points.size() == 4);
+    EditHistory panel(fold, original, [&](var request) { return run(request); }, [](const var&, const var&) {});
+    panel.setSize(1024, panel.preferredHeight());
+    const auto capture = [&](const String& suffix) {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            FileOutputStream out(File(path.replace(".png", "-cursor-" + suffix + ".png")));
+            REQUIRE(PNGImageFormat().writeImageToStream(panel.createComponentSnapshot(panel.getLocalBounds()), out));
+        }
+    };
+    const auto check = [&](int index) {
+        auto view = timeline();
+        REQUIRE(view.points.size() == original.points.size());
+        REQUIRE(view.current == index);
+        REQUIRE(view.lanes == 1);
+        for (size_t i = 0; i < view.points.size(); ++i) {
+            REQUIRE(view.points[i].id == original.points[i].id);
+            REQUIRE(view.points[i].icon == original.points[i].icon);
+        }
+        panel.refresh(std::move(view));
+        REQUIRE(panel.target(false).current);
+        REQUIRE(panel.target(false).point.id == original.points[index].id);
+        REQUIRE(JSONUtils::deepEqual(panel.target(false).score, describe(session.project())));
+    };
+    capture("before");
+    run(undo);
+    check(2);
+    capture("undo");
+    run(undo);
+    check(1);
+    run(undo);
+    check(0);
+    run(redo);
+    check(1);
+    run(redo);
+    check(2);
+    run(redo);
+    check(3);
+    run(undo);
+    run(undo);
+    const auto path = file.getFile().getFullPathName();
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    run(object({ { "type", "openProject" }, { "path", path } }));
+    check(1);
+    run(redo);
+    check(2);
+    run(undo);
+    tempo(97.);
+    const auto fork = timeline();
+    REQUIRE(fork.points.size() == 5);
+    REQUIRE(fork.current == 4);
+    REQUIRE(fork.points[4].parent == 1);
+    REQUIRE(fork.points[4].before == 1);
+    REQUIRE(fork.points[2].lane == fork.points[3].lane);
+    REQUIRE(fork.points[2].lane != fork.points[4].lane);
+    REQUIRE(fork.points[3].retainedLabel.isNotEmpty());
+    panel.refresh(fork);
+    panel.setSize(1024, panel.preferredHeight());
+    REQUIRE(panel.target(true).point.id == original.points[1].id);
+    capture("fork");
+    REQUIRE(session.nextEdit(false).isEmpty());
+    run(undo);
+    REQUIRE(timeline().current == 1);
+    run(redo);
+    REQUIRE(timeline().current == 4);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Reopened undo meets live edits and restores saved redo", "[daw][history][journal]") {
     const auto path = file.getFile().getFullPathName();
     const auto save = object({ { "type", "saveProject" }, { "path", path } });
@@ -2249,7 +2326,7 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     REQUIRE(forks == 3);
     // The branch source splits 96 edits to one linked pattern. The next
     // 24 use a different pattern with the very same display name.
-    REQUIRE(runs == std::vector<int> { 26, 70, 24, 36, 18, 20, 50, 72 });
+    REQUIRE(runs == std::vector<int> { 26, 70, 24, 36, 18, 19, 50, 72 });
     const auto pitch = [](Tree project) { return (int) locate(project, "Keys1")["notes"][0]["pitch"]; };
     REQUIRE(pitch(session.project()) == 85);
     Workspace window(session, theme.getFile().withFileExtension("txt"));
@@ -2364,9 +2441,18 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     REQUIRE(pitch(session.project()) == 50);
     REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
     MessageManager::getInstance()->runDispatchLoopUntil(60);
-    REQUIRE(history->target(false).point.run.isEmpty());
-    REQUIRE(history->target(true).point.run.getLength() == 73);
+    REQUIRE(history->target(false).point.id == tip.toString());
+    REQUIRE(history->target(false).point.run.getLength() == 73);
+    REQUIRE(history->target(true).point.id == entries[entries.size() - 2]["id"].toString());
     REQUIRE(pitch(session.project()) == 85);
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)));
+    MessageManager::getInstance()->runDispatchLoopUntil(60);
+    REQUIRE(history->target(false).point.run.getLength() == 73);
+    REQUIRE(history->target(true).point.id == tip.toString());
+    REQUIRE(pitch(session.project()) == 50);
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
+    MessageManager::getInstance()->runDispatchLoopUntil(60);
+    REQUIRE(history->target(false).point.id == tip.toString());
     REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
     const auto restore = run(object({ { "type", "restoreVersion" }, { "revisionId", initial["revisionId"] } }));
     REQUIRE((int) locate(session.project(), "Bass1")["startBeat"] == 0);

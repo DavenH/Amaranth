@@ -95,6 +95,7 @@ var JournalFile::encode(const EditJournal& journal) {
     int i = 0;
     for (const auto& entry : journal.entries) {
         auto* item = data["entries"][i++].getDynamicObject();
+        item->removeProperty("targetId");
         if (entry.plugin.isObject()) {
             item->setProperty("pluginEdit", entry.plugin);
         }

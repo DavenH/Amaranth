@@ -91,7 +91,7 @@ void EditHistory::configureControls() {
         };
     }
     headphones.setVisible((bool) audition);
-    headphones.setTooltip("Audition history. Edits use matching live plug-in settings.\tA");
+    headphones.setTooltip("Audition history with recorded or matching live plug-in settings.\tA");
     headphones.onClick = [this] {
         if (headphones.getToggleState()) {
             stopListening();
@@ -454,7 +454,7 @@ void EditHistory::paintLanes(Graphics& g) const {
         if (rows[i].empty()) {
             continue;
         }
-        const int index = rows[i].front();
+        const int index = rows[i].back();
         const auto& point = model.points[index];
         const int y = top + nodes[index].at.y;
         const int start = top + roundToInt(height * i);
