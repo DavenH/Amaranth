@@ -135,8 +135,8 @@ MidiTransferView::MidiTransferView(NoteReview& parent, var command, var preview,
         link.setTooltip(links);
         link.setName(links);
         addAndMakeVisible(link);
+        commit.setTooltip("Apply to all linked clips\t" + links);
     }
-    commit.setTooltip(links.isEmpty() ? "Apply selected notes" : "Apply to all linked clips\t" + links);
     all.onClick = [this] { selectAll(true); };
     none.onClick = [this] { selectAll(false); };
     reset.onClick = [this] {

@@ -45,6 +45,9 @@ struct Strip : TrackHeader {
     }
 
     static Box body(Box bounds) { return bounds.withTrimmedLeft(18); }
+    static Box label(Box bounds, Box link) {
+        return body(bounds).withTrimmedRight(link.isEmpty() ? 6 : link.getWidth() + 1);
+    }
     static Box toggle(Box bounds) { return bounds.removeFromLeft(18); }
     Box cell(int index) const { return cells[index]; }
 
@@ -95,7 +98,6 @@ void paintPower(Graphics& g, Rectangle<int> bounds, Colour ink) {
 void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palette, Colour tint,
         Rectangle<int> hovered, bool missing, Colour peer, bool expanded) {
     const auto link = Strip::link(bounds, slot);
-    const auto body = Strip::body(bounds).withTrimmedRight(link.getWidth());
     const auto toggle = Strip::toggle(bounds);
     const bool bypassed = slot["bypass"];
     const auto ink = missing ? palette.destructive : bypassed ? palette.mutedText : tint;
@@ -107,7 +109,7 @@ void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palet
     if (!link.isEmpty() && expanded && !Connection::send(slot)) {
         text += juce::String::fromUTF8(" · ") + Connection::label(slot);
     }
-    g.drawText(text, body.withTrimmedRight(link.isEmpty() ? 6 : 1), Justification::centredLeft);
+    g.drawText(text, Strip::label(bounds, link), Justification::centredLeft);
     if (!link.isEmpty()) {
         static const auto chain = Drawable::parseSVGPath("M6 10H14 M7 6H5A4 4 0 0 0 5 14H7 M13 6H15A4 4 0 0 1 15 14H13");
         g.setColour(hovered == link ? palette.text : missing || bypassed ? ink : peer);
@@ -310,7 +312,9 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, bool reverse, String
     }
     cursor = MouseCursor::PointingHandCursor;
     if (strip.add.contains(point)) {
-        hint = row->firstEmpty(insertOffset) < 0 ? "Manage effects" : "Add an effect";
+        if (row->firstEmpty(insertOffset) < 0) {
+            hint = "Manage effects";
+        }
         return strip.add;
     }
     const int k = strip.indexAt(point);
@@ -327,7 +331,11 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, bool reverse, String
                 hint = (Connection::send(slot) ? "Send to " : "Listening to ") + Connection::label(slot);
                 return link;
             }
-            hint = "Open " + slot["name"].toString();
+            const String name = slot["name"];
+            const int width = Strip::label(cell, link).getWidth();
+            if (GlyphArrangement::getStringWidthInt(TrackHeader::font(12.f), name) > width) {
+                hint = name;
+            }
             // Hover paints the whole chip. Invalidate the power and link backgrounds too.
             return cell;
         }

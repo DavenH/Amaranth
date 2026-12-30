@@ -52,7 +52,6 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
     level.onValueChange = [this] { session.audition.setGain((float) level.getValue()); };
     listen.onClick = [this] { toggle(); };
     listen.setTooltip("Preview or stop\tSpace");
-    automatic.setTooltip("Auto-preview samples and ranges");
     automatic.setClickingTogglesState(true);
     automatic.setToggleState(true, dontSendNotification);
     automatic.onClick = [this] {

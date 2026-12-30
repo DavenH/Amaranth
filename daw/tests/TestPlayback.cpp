@@ -1346,7 +1346,7 @@ TEST_CASE_METHOD(Fixture, "The header meter follows either side of a hard-panned
     REQUIRE(playing.getPixelAt(180, 3) == quiet.getPixelAt(180, 3));
 }
 
-TEST_CASE_METHOD(Fixture, "Header tips follow instrument and effect targets but skip names and gain knobs", "[daw][ui][mix]") {
+TEST_CASE_METHOD(Fixture, "Header tips explain icon actions and skip readable names and gain knobs", "[daw][ui][mix]") {
     Session session(catalog);
     const auto plugin = track("seed", {}).getChildWithName("instrument")["plugin"];
     run(session, object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Pulse" } }));
@@ -1372,10 +1372,9 @@ TEST_CASE_METHOD(Fixture, "Header tips follow instrument and effect targets but 
         return view.getTooltip();
     };
     REQUIRE(hover({ 45.f, 167.f }).isEmpty());
-    REQUIRE(hover({ 105.f, 167.f }) == "Open Step");
-    const auto first = tip->getBounds();
-    REQUIRE(hover({ 55.f, 195.f }) == "Add an effect");
-    REQUIRE(tip->getY() > first.getY());
+    REQUIRE(hover({ 238.f, 167.f }).contains("Automate"));
+    REQUIRE(hover({ 105.f, 167.f }).isEmpty());
+    REQUIRE(hover({ 55.f, 195.f }).isEmpty());
     REQUIRE_FALSE(tip->hitTest(tip->getWidth() / 2, tip->getHeight() / 2));
     REQUIRE(hover({ 307.f, 168.f }).isEmpty());
     REQUIRE(view.getMouseCursor() == MouseCursor::UpDownResizeCursor);
@@ -1441,7 +1440,7 @@ TEST_CASE_METHOD(Fixture, "Insert faces open editors and only their power button
         view.mouseMove(power);
         REQUIRE(view.getTooltip() == "Enable " + name);
         view.mouseMove(body);
-        REQUIRE(view.getTooltip() == "Open " + name);
+        REQUIRE(view.getTooltip().isEmpty());
         view.mouseDown(body);
         view.mouseUp(body);
         REQUIRE(editorVisible(name));
@@ -1496,7 +1495,7 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     const auto revision = session.revision();
     const auto down = event({ 85.f, 315.f });
     view.mouseMove(down);
-    REQUIRE(view.getTooltip() == "Open Delay");
+    REQUIRE(view.getTooltip().isEmpty());
     view.mouseDown(down);
     REQUIRE(view.getTooltip().isEmpty());
     const auto outside = down.withNewPosition(Point<float> { 268.f, 233.f });
@@ -1900,7 +1899,7 @@ TEST_CASE_METHOD(Fixture, "Scrolling back reveals playback recorded while the tr
     };
     scroll(-48.f);
     window.mouseMove(click.withNewPosition(Point<float>(141.f, 149.f)));
-    REQUIRE(window.getTooltip() == "Add instrument");
+    REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
 
     // The note starts after more audio than the queue can hold without a consumer.
     session.audio().seek(0., true);

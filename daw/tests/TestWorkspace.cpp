@@ -1104,7 +1104,7 @@ TEST_CASE("Leaving an FX label repaints the power button background", "[daw][ui]
     window.mouseMove(power);
     REQUIRE(window.getTooltip().startsWith("Bypass"));
     window.mouseMove(label);
-    REQUIRE(window.getTooltip().startsWith("Open"));
+    REQUIRE(window.getTooltip().isEmpty());
     for (bool entering : { false, true }) {
         damage->area.clear();
         if (entering) {
@@ -1133,12 +1133,12 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
     REQUIRE(window.getTooltip().isEmpty());
     window.mouseMove(pointer(window, { 148.f, 167.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
-    REQUIRE(window.getTooltip() == "Add instrument");
+    REQUIRE(window.getTooltip().isEmpty());
     window.mouseMove(pointer(window, { 238.f, 167.f }));
     REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
     REQUIRE(window.getTooltip().contains("Automate"));
     window.mouseMove(pointer(window, { 55.f, 195.f }));
-    REQUIRE(window.getTooltip() == "Add an effect");
+    REQUIRE(window.getTooltip().isEmpty());
     auto press = [&](float y) {
         auto event = pointer(window, { 22.f, y });
         window.mouseDown(event);
