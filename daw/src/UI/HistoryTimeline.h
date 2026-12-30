@@ -22,6 +22,8 @@ struct HistoryTimeline {
         bool end = false;
         bool fork = false;
         std::optional<Icon> icon;
+        juce::String element, property;
+        juce::Range<int> run;
 
         juce::var request(juce::String operation = {}) const;
     };
@@ -33,6 +35,7 @@ struct HistoryTimeline {
     int lanes = 1;
 
 private:
+    void groupEdits();
     void assignLanes(const juce::String& active);
 };
 

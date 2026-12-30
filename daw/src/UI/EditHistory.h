@@ -1,5 +1,7 @@
 #pragma once
 
+#include <set>
+
 #include "UI/HistoryTimeline.h"
 #include "UI/Icons.h"
 #include "UI/Palette.h"
@@ -56,6 +58,7 @@ private:
         int hit(Position) const;
         void setHover(int index);
         void drawPoint(juce::Graphics&, int index);
+        void drawCount(juce::Graphics&, int index);
         void drawEdge(juce::Graphics&, int index);
 
         EditHistory& owner;
@@ -70,6 +73,8 @@ private:
         int parent = -1;
         int path = 0;
         int column = -1;
+        int extra = 0;
+        bool collapsed = false;
     };
 
     struct Endpoint {
@@ -100,6 +105,9 @@ private:
     void timerCallback() override;
     void layoutTree();
     void filter(bool checkpoints);
+    bool toggleRun(int index);
+    bool pinnedInside(juce::Range<int>) const;
+    void layoutColumns(bool checkpoints);
     void highlight();
     void reveal(int index);
     int neighbour(int index, int direction, bool first = false) const;
@@ -118,7 +126,10 @@ private:
     bool loading = false;
     Endpoint before, after;
     std::vector<Node> nodes;
+    std::set<juce::String> expanded;
     std::vector<int> visible;
+    std::vector<int> dated;
+    int countWidth = 0;
     std::vector<int> highlighted;
     std::vector<std::vector<int>> rows;
     TimeAxis axis;

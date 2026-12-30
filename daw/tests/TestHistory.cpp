@@ -1851,6 +1851,8 @@ TEST_CASE_METHOD(HistoryFixture, "An open edit review follows live edits and kee
 
 TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and protect the departing score",
         "[daw][history][tree][ui]") {
+    tempo(82);
+    tempo(88);
     tempo(96);
     tempo(112);
     TemporaryFile theme(".theme");
@@ -1903,6 +1905,10 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
         }
         return dialog;
     };
+    REQUIRE(history->target(false).point.run.getLength() == 4);
+    REQUIRE((int) history->target(true).score["tempo"] == 120);
+    REQUIRE(history->keyPressed(KeyPress(KeyPress::returnKey)));
+    REQUIRE((int) history->target(true).score["tempo"] == 96);
     auto* restore = button("Restore this point");
     auto* branch = button("Branch from this point");
     REQUIRE_FALSE(restore->isVisible());
@@ -2118,6 +2124,27 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     const auto entries = edits()["entries"];
     REQUIRE(entries.size() > 320);
     const auto tip = entries.getArray()->getLast()["id"];
+    const auto path = file.getFile().getFullPathName();
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    run(object({ { "type", "openProject" }, { "path", path } }));
+    REQUIRE(JSONUtils::deepEqual(edits()["entries"], entries));
+    const HistoryTimeline reopened(run(object({ { "type", "inspectEditHistory" }, { "review", true } })), inspect());
+    int forks = 0;
+    std::vector<int> runs;
+    for (int i = 0; i < (int) reopened.points.size(); ++i) {
+        const auto& point = reopened.points[i];
+        if (point.fork) {
+            REQUIRE(reopened.points[point.parent].id == source.toString());
+            ++forks;
+        }
+        if (!point.run.isEmpty() && i == point.run.getStart()) {
+            runs.push_back(point.run.getLength());
+        }
+    }
+    REQUIRE(forks == 3);
+    // The branch source splits 96 edits to one linked pattern. The next
+    // 24 use a different pattern with the very same display name.
+    REQUIRE(runs == std::vector<int> { 26, 70, 24, 36, 18, 20, 50, 72 });
     const auto pitch = [](Tree project) { return (int) locate(project, "Keys1")["notes"][0]["pitch"]; };
     REQUIRE(pitch(session.project()) == 85);
     Workspace window(session, theme.getFile().withFileExtension("txt"));
@@ -2144,13 +2171,96 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
         }
     };
     REQUIRE(history->target(false).point.id == tip.toString());
+    REQUIRE(history->target(false).point.run.getLength() == 72);
+    const auto previous = entries[entries.size() - 73]["id"].toString();
+    REQUIRE(history->target(true).point.id == previous);
+    auto* canvas = viewport->getViewedComponent();
+    REQUIRE(canvas);
+    const int folded = canvas->getWidth();
+    REQUIRE(folded < 1600);
     capture("-long");
+    window.setSize(1560, 928);
+    capture("-wide");
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+        const auto image = history->createComponentSnapshot(history->getLocalBounds(), true, 2.f);
+        File output(path.replace(".png", light ? "-detail-mesa.png" : "-detail.png"));
+        output.deleteFile();
+        FileOutputStream stream(output);
+        REQUIRE(PNGImageFormat().writeImageToStream(image, stream));
+    }
+    window.setSize(1392, 872);
     REQUIRE(window.keyPressed(KeyPress('A')));
     REQUIRE(pitch(session.transportProject()) == 85);
     REQUIRE(window.keyPressed(KeyPress('1')));
+    REQUIRE(pitch(session.transportProject()) == 81);
+    REQUIRE(window.keyPressed(KeyPress('2')));
+
+    // The final node is on the middle lane. Use the actual pointer target,
+    // including the count to the right of the icon when closing the run.
+    const auto click = [&](int fromRight, String tipText) {
+        const auto time = Time::getCurrentTime();
+        const Point<float> pos((float) canvas->getWidth() - fromRight, canvas->getHeight() * .5f);
+        REQUIRE(viewport->getViewArea().contains(pos.roundToInt()));
+        const MouseEvent event(Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier,
+                1.f, 0.f, 0.f, 0.f, 0.f, canvas, canvas, time, pos, time, 1, false);
+        canvas->mouseMove(event);
+        REQUIRE(dynamic_cast<TooltipClient*>(canvas)->getTooltip() == tipText);
+        canvas->mouseDown(event);
+        canvas->mouseUp(event);
+    };
+    click(64, "Expand 72 edits");
+    REQUIRE(canvas->getWidth() >= folded + 71 * 34);
+    REQUIRE(history->target(true).point.id == entries[entries.size() - 2]["id"].toString());
+    REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(pitch(session.transportProject()) == 84);
     REQUIRE(window.keyPressed(KeyPress('2')));
+    capture("-open");
+    for (int i = 70; i >= 0; --i) {
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
+        REQUIRE(history->target(false).point.id == entries[entries.size() - 72 + i]["id"].toString());
+        REQUIRE(pitch(session.transportProject()) == 50 + i % 36);
+    }
+    REQUIRE(history->target(true).point.id == previous);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::returnKey)));
+    REQUIRE(canvas->getWidth() == folded);
+    REQUIRE(history->target(false).point.id == tip.toString());
+    REQUIRE(pitch(session.transportProject()) == 85);
+    window.setSize(980, 660);
+    capture("-compact");
+    click(38, "Expand 72 edits");
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
+    const auto pinned = history->target(true).point.id;
+    REQUIRE(pinned == entries[entries.size() - 3]["id"].toString());
+    click(38, "Unpin Before to collapse");
+    const auto press = [&](const String& name) {
+        for (auto* child : history->getChildren()) {
+            if (auto* button = dynamic_cast<TextButton*>(child); button && button->getName() == name) {
+                button->onClick();
+                return;
+            }
+        }
+        FAIL("Missing " << name);
+    };
+    press("Checkpoints");
+    REQUIRE(history->target(true).point.id == pinned);
+    press("All edits");
+    REQUIRE(history->target(true).point.id == pinned);
+    press("Pin before");
+    click(38, "Click count to collapse");
+    REQUIRE(history->target(true).point.id == previous);
     REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE(pitch(session.project()) == 85);
+    REQUIRE(JSONUtils::deepEqual(entries, edits()["entries"]));
+
+    notes("Keys2", 1);
+    MessageManager::getInstance()->runDispatchLoopUntil(60);
+    REQUIRE(history->target(false).point.run.getLength() == 73);
+    REQUIRE(history->target(true).point.id == previous);
+    REQUIRE(pitch(session.project()) == 50);
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
+    MessageManager::getInstance()->runDispatchLoopUntil(60);
+    REQUIRE(history->target(false).point.run.isEmpty());
+    REQUIRE(history->target(true).point.run.getLength() == 73);
     REQUIRE(pitch(session.project()) == 85);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
     const auto restore = run(object({ { "type", "restoreVersion" }, { "revisionId", initial["revisionId"] } }));
@@ -2158,4 +2268,45 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     run(object({ { "type", "restoreVersion" }, { "revisionId", restore["checkpoint"] } }));
     REQUIRE(pitch(session.project()) == 85);
     REQUIRE((int) locate(session.project(), "Bass1")["startBeat"] == 19);
+}
+
+TEST_CASE_METHOD(HistoryFixture, "History groups by stable target and property across journal frames",
+        "[daw][history][tree][stress]") {
+    for (auto id : { "a", "b" }) {
+        run(object({ { "type", "addTrack" }, { "name", "Keys" }, { "trackId", id } }));
+    }
+    const auto gain = [](const String& id, int i) {
+        return object({ { "type", "setTrackGain" }, { "trackId", id }, { "gain", -.1 * i } });
+    };
+    for (int i = 1; i <= 70; ++i) {
+        run(gain("a", i));
+    }
+    for (int i = 1; i <= 5; ++i) {
+        run(gain("b", i));
+    }
+    for (int i = 1; i <= 6; ++i) {
+        run(object({ { "type", "setPan" }, { "trackId", "b" }, { "pan", i * .1 } }));
+    }
+    for (int i = 1; i <= 5; ++i) {
+        run(object({ { "type", "batch" }, { "commands", Array<var> { gain("a", i), gain("b", i) } } }));
+    }
+    run(object({ { "type", "undo" } }));
+    run(object({ { "type", "redo" } }));
+    const auto original = edits();
+    const auto timeline = [&] {
+        return HistoryTimeline(run(object({ { "type", "inspectEditHistory" }, { "review", true } })), inspect());
+    };
+    const auto check = [](const HistoryTimeline& history) {
+        for (int i = 3; i <= 72; ++i) {
+            REQUIRE(history.points[i].run == Range<int>(3, 73));
+        }
+        REQUIRE(history.points[73].run == Range<int>(73, 78));
+        REQUIRE(history.points[78].run == Range<int>(78, 84));
+        for (int i = 84; i <= history.current; ++i) {
+            REQUIRE(history.points[i].run.isEmpty());
+        }
+    };
+    check(timeline());
+    check(timeline());
+    REQUIRE(JSONUtils::deepEqual(original, edits()));
 }

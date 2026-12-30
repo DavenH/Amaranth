@@ -68,6 +68,7 @@ add_executable(AmaranthDaw_tests
     ../src/UI/Versions.cpp
     ../src/UI/NoteReview.cpp
     ../src/UI/EditHistory.cpp
+    ../src/UI/HistoryTree.cpp
     ../src/UI/HistoryTimeline.cpp
     ../src/UI/HistoryChange.cpp
     ../src/UI/Surface.cpp

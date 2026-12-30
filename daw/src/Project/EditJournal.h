@@ -23,6 +23,14 @@ class EditJournal {
         bool apply(juce::var& score) const;
     };
 
+    struct Review {
+        bool changed = false;
+        juce::String element, property;
+
+        void record(const juce::var& node, const juce::Identifier& key);
+        void compare(const juce::var& before, const juce::var& after);
+    };
+
     struct Entry {
         juce::String id, operation, created;
         std::vector<Change> changes;
@@ -30,8 +38,8 @@ class EditJournal {
         juce::var frame;
         juce::String abandoned;
 
-        mutable std::optional<bool> changed;
-        bool advanceReview(juce::var& score) const;
+        mutable std::optional<Review> review;
+        Review advanceReview(juce::var& score) const;
     };
 
 public:

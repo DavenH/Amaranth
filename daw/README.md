@@ -734,6 +734,19 @@ Choose **Checkpoints** to hide intermediate edits.
 
 ![Strata edit history with a hovered version linked to its time and actions above the selected point](images/edit-history.png)
 
+Four or more consecutive edits to one property of the same item appear
+as one icon with a count. Edits to a linked pattern count together.
+Moving two linked clips still changes two separate placements. The
+activity strip retains every edit time.
+
+![Eight groups of repeated edits with three variations branching from the first group](images/history-groups.png)
+
+A closed group compares the score before the first edit with the score
+after the last. Click the icon or count to expand it. Step through the
+individual edits with the arrow keys and click the count to collapse.
+**Return** toggles the selected group. Unpin **Before** if it would be
+hidden. Branch and Restore always use the displayed edit.
+
 History opens on the last edit. Click an edit or use Left and Right
 to compare it with its predecessor. Up and Down move between branches.
 Pin **Before** to keep it fixed while moving **After**. Shift-click,
@@ -785,6 +798,9 @@ the command `operation` and a `created` timestamp. A completed drag or
 batch contributes one transaction. Undo and redo append entries. Editing
 after undo leaves the earlier path available for inspection. The new
 entry's `abandonedId` identifies the tip of that path while retained.
+With `review: true`, neutral entries have `unchanged` set. Single-property
+edits include `property` and, for a single stable target, `elementId`.
+Grouping only affects the tree. The journal retains each original ID.
 
 Pass an endpoint as `editId` to `inspectEditScore` for a detached score.
 Use `inspectEditNotes` with `fromId` and `toId` to count added, removed

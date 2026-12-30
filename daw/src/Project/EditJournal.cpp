@@ -256,7 +256,7 @@ void EditJournal::compactDays() {
         }
         end.frame = std::move(frame);
         end.operation = "dayCheckpoint";
-        end.changed.reset();
+        end.review.reset();
         end.changes.clear();
         end.bytes = cost(end);
         bytes += end.bytes;
@@ -290,61 +290,87 @@ static bool sameProperty(const var& node, const Identifier& key, const var& prev
     return JSONUtils::deepEqual(previous, next);
 }
 
-static bool sameScore(const var& a, const var& b) {
+// Note and CC arrays are shared by a pattern. Placement properties belong
+// to individual clips, even when their pattern is the same.
+void EditJournal::Review::record(const var& node, const Identifier& key) {
+    const auto name = key.toString();
+    const auto id = name == "notes" || name == "cc" ? node.getProperty("patternId", node["id"])
+            : node["kind"] == "project" ? node["projectId"] : node["id"];
+    if (!changed) {
+        property = name;
+        element = id.toString();
+    } else {
+        if (property != name) {
+            property.clear();
+        }
+        if (element != id.toString()) {
+            element.clear();
+        }
+    }
+    changed = true;
+}
+
+// Storage keyframes replace their deltas. Recover the same identity while
+// checking them for changes, including when reopening an older journal.
+void EditJournal::Review::compare(const var& a, const var& b) {
+    const auto& left = a["children"];
+    const auto& right = b["children"];
+    if (left.size() != right.size() || a["id"] != b["id"] || a["kind"] != b["kind"]) {
+        changed = true;
+        property.clear();
+        element.clear();
+        return;
+    }
     for (const auto& field : a.getDynamicObject()->getProperties()) {
         if (field.name != Identifier("children") && !sameProperty(b, field.name, field.value)) {
-            return false;
+            record(a, field.name);
         }
     }
     for (const auto& field : b.getDynamicObject()->getProperties()) {
         if (!a.hasProperty(field.name) && !sameProperty(a, field.name, field.value)) {
-            return false;
+            record(b, field.name);
         }
     }
-    const auto& left = a["children"];
-    const auto& right = b["children"];
-    if (left.size() != right.size()) {
-        return false;
+    for (int i = 0; i < left.size() && !(changed && property.isEmpty()); ++i) {
+        compare(left[i], right[i]);
     }
-    for (int i = 0; i < left.size(); ++i) {
-        if (!sameScore(left[i], right[i])) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // Walk the journal once. Only the final write to each property matters.
 // Structural batches can change paths, so compare those as a whole.
-bool EditJournal::Entry::advanceReview(var& score) const {
+EditJournal::Review EditJournal::Entry::advanceReview(var& score) const {
+    Review result;
     if (frame.isObject()) {
-        const bool changed = !sameScore(score, frame);
+        result.compare(score, frame);
         score = copyNodes(frame);
-        return changed;
+        return result;
     }
     const auto property = [](const Change& change) {
         return change.kind == Change::Kind::Set || change.kind == Change::Kind::Erase;
     };
-    bool changed = false;
     var previous;
     if (std::all_of(changes.begin(), changes.end(), property)) {
         std::set<std::pair<std::vector<int>, String>> seen;
         for (auto it = changes.rbegin(); it != changes.rend(); ++it) {
-            if ((changes.size() == 1 || seen.emplace(it->path, it->key.toString()).second)
-                    && !sameProperty(it->target(score), it->key, it->value)) {
-                changed = true;
-                break;
+            if (changes.size() == 1 || seen.emplace(it->path, it->key.toString()).second) {
+                const auto node = it->target(score);
+                if (!sameProperty(node, it->key, it->value)) {
+                    result.record(node, it->key);
+                }
             }
         }
     } else if (changes.size() == 1) {
-        changed = true;
+        result.changed = true;
     } else {
         previous = copyNodes(score);
     }
     for (const auto& change : changes) {
         change.apply(score);
     }
-    return previous.isObject() ? !sameScore(previous, score) : changed;
+    if (previous.isObject()) {
+        result.compare(previous, score);
+    }
+    return result;
 }
 
 var EditJournal::inspect(bool review) const {
@@ -357,22 +383,21 @@ var EditJournal::inspect(bool review) const {
                 { "created", entry.created }, { "keyframe", entry.frame.isObject() } });
         if (review) {
             // While history is open, replay only new transactions from the nearest frame.
-            if (!entry.changed) {
+            if (!entry.review) {
                 if (!score.isObject()) {
                     score = i == 0 ? copyNodes(base) : reconstruct(i - 1);
                 }
-                entry.changed = entry.advanceReview(score);
+                entry.review = entry.advanceReview(score);
             } else {
                 score = var();
             }
-            if (!*entry.changed) {
+            const auto& detail = *entry.review;
+            if (!detail.changed) {
                 item.getDynamicObject()->setProperty("unchanged", true);
-            } else if (!entry.changes.empty()) {
-                // A batch or clip command can be a single control gesture.
-                const auto key = entry.changes.front().key;
-                if (key.isValid() && std::all_of(entry.changes.begin(), entry.changes.end(),
-                        [&](const Change& change) { return change.key == key; })) {
-                    item.getDynamicObject()->setProperty("property", key.toString());
+            } else if (detail.property.isNotEmpty()) {
+                item.getDynamicObject()->setProperty("property", detail.property);
+                if (detail.element.isNotEmpty()) {
+                    item.getDynamicObject()->setProperty("elementId", detail.element);
                 }
             }
         }

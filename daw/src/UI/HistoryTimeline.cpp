@@ -50,6 +50,9 @@ String HistoryTimeline::age(Time created, Time now) {
 }
 
 static String operationLabel(const String& operation) {
+    if (operation == "setCCLane" || operation == "editCCPoints") {
+        return "Edit automation";
+    }
     if (operation == "resume") {
         return "Loaded score";
     }
@@ -108,7 +111,12 @@ static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
     if (!point.dayCheckpoint) {
         point.icon = editIcon(item);
     }
-    point.label = operationLabel(item["operation"]);
+    const String op = item["operation"];
+    if (!point.dayCheckpoint && op != "undo" && op != "redo" && op != "resume") {
+        point.element = item["elementId"];
+        point.property = item["property"];
+    }
+    point.label = operationLabel(op);
     point.created = created(item);
     return point;
 }
@@ -211,6 +219,36 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         append({ base, active, "Start" });
     }
     assignLanes(active);
+    groupEdits();
+}
+
+// A run ends at a branch source so its outgoing edge always has a visible
+// origin. All indices and requests continue to identify real journal edits.
+void HistoryTimeline::groupEdits() {
+    std::vector<bool> boundary(points.size());
+    for (const auto& point : points) {
+        if (point.parent >= 0 && (point.fork || point.retainedLabel.isNotEmpty())) {
+            boundary[point.parent] = true;
+        }
+    }
+    const int count = (int) points.size();
+    for (int first = 0, end = 0; first < count; first = end) {
+        const auto& start = points[first];
+        end = first + 1;
+        if (start.element.isEmpty() || start.property.isEmpty()) {
+            continue;
+        }
+        while (end < count && !boundary[end - 1] && points[end].parent == end - 1
+                && points[end].lane == start.lane && points[end].element == start.element
+                && points[end].property == start.property) {
+            ++end;
+        }
+        if (end - first >= 4) {
+            for (int i = first; i < end; ++i) {
+                points[i].run = { first, end };
+            }
+        }
+    }
 }
 
 void HistoryTimeline::assignLanes(const String& active) {
