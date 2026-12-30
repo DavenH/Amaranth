@@ -285,7 +285,7 @@ Reserve a third 30-point toolbar cell after Redo. Keep the pitch offset
 visible and move its label and units into the tooltip.
 Toggle with Shift Command H. Use the existing editor dock below the
 arrangement. Preserve the splitter and the live editor underneath. Dismiss
-on Escape, Close or a changed session revision. Opening starts on After
+on Escape, Close or opening another project. Opening starts on After
 with the latest effective edit and its predecessor, even if a checkpoint
 was saved between transactions. Browsing must not issue editing commands.
 
@@ -294,11 +294,13 @@ The tree joins inspectEditHistory (active variation only) with inspectHistory
 journal transactions in a single forward pass over deltas at review open.
 Preserve all journal IDs for recall. Do not materialize a score per edit.
 Reject redundant mixer resets before they enter undo. Compare saved
-versions to their parent versions. Fold an unchanged variation start into
-its source. Space events in sequence order, annotate with local
-times, fork variations at sourceEdit when retained or at their recorded
-parent, and mark retained abandoned tips separately. A keyframe alone is
-not a user checkpoint. Retain the two endpoints in checkpoint mode.
+versions to their parent versions. Give each variation a named lane even
+before its first edit. Use the active journal baseline for its starting
+point. Fork at sourceEdit when retained or at the recorded parent and
+mark retained abandoned tips separately. Show both endpoint summaries
+and compact rounded ages. Right-align ages in muted text in the tree
+and the history menus. A keyframe alone is not a user checkpoint.
+Retain the two endpoints in checkpoint mode.
 Use at least 34 points per event and 34 per lane with a scrollable viewport
 for long histories. Group the filter and navigation on the tree canvas.
 Put close at the opposite corner. Use 30 by 28 point controls with a
@@ -316,12 +318,16 @@ renderer and NoteComparison for both version and edit
 comparisons. Resolve only changed endpoints by ID, cache the current pair
 and clear the previous display if either score is unavailable.
 
-The tree is a snapshot at opening. Edits and saved revisions are separate
-ordered streams interleaved by creation time. Left and right step through
+Refresh the open tree after committed edits, undo, redo and version changes.
+Follow the latest edit, retaining the checkpoint filter and a pinned Before
+by ID while available. Return from audition to live playback on an edit.
+Keep the File comparison tied to the score revision it opened on.
+Edits and saved revisions are separate ordered streams interleaved by
+creation time. Left and right step through
 events, up and down select the nearest event in the adjacent lane. Hold
 Shift to move Before. A fresh project has a selectable baseline. Test both
 palettes at 980 and 1392 points, history beyond the viewport, checkpoint
-filtering, live invalidation and preservation of undo. Set STRATA_TREE to
+filtering, live updates and preservation of undo. Set STRATA_TREE to
 an absolute PNG path for native workspace captures.
 
 ### Comparing score edits

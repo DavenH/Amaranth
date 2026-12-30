@@ -1,6 +1,7 @@
 #pragma once
 
 #include <deque>
+#include <optional>
 
 #include "Project/Project.h"
 
@@ -29,6 +30,7 @@ class EditJournal {
         juce::var frame;
         juce::String abandoned;
 
+        mutable std::optional<bool> changed;
         bool advanceReview(juce::var& score) const;
     };
 

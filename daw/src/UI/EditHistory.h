@@ -15,6 +15,8 @@ public:
 
     EditHistory(const Theme&, HistoryTimeline, Reader, Selection, Audition = {});
     ~EditHistory() override;
+    void refresh(HistoryTimeline);
+    juce::String forkDescription() const;
     void selectSide(bool first);
     std::function<void(bool)> markerMoved;
     void stopListening();
@@ -29,9 +31,12 @@ public:
 
 private:
     using Position = juce::Point<int>;
-    struct TreeView final : juce::Component, juce::SettableTooltipClient {
+    struct TreeView final : juce::Component, juce::TooltipClient, private juce::Timer {
         explicit TreeView(EditHistory&);
 
+        void moved() override;
+        void timerCallback() override;
+        juce::String getTooltip() override;
         void paint(juce::Graphics&) override;
         void mouseMove(const juce::MouseEvent&) override;
         void mouseExit(const juce::MouseEvent&) override;
@@ -63,6 +68,8 @@ private:
     };
 
     void configureControls();
+    void reset(const juce::String& pinnedId);
+    void paintSummary(juce::Graphics&, juce::Rectangle<int>, int index, bool first, juce::Time now) const;
     void listen(bool defer);
     void timerCallback() override;
     void layoutTree();
@@ -76,7 +83,7 @@ private:
     void load(Endpoint&, int index);
 
     const Theme& palette;
-    const HistoryTimeline model;
+    HistoryTimeline model;
     Reader read;
     Selection selected;
     Audition audition;

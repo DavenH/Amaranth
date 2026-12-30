@@ -200,13 +200,20 @@ bool Workspace::snapshot(const File& path) {
 }
 
 void Workspace::handleAsyncUpdate() {
-    if (review && (!review->isVisible() || review->revision != session.revision())) {
-        review.reset();
-        editHistory.setToggleState(false, dontSendNotification);
-    }
-    displayPosition = session.audiblePosition();
     const auto root = session.project();
     const bool opening = displayedProject != root;
+    if (review) {
+        const bool edited = review->revision() != session.revision();
+        if (!review->isVisible() || (opening && displayedProject["projectId"] != root["projectId"])
+                || (edited && !review->browsing())) {
+            review.reset();
+            savedVersions = var();
+            editHistory.setToggleState(false, dontSendNotification);
+        } else if (review->browsing() && (edited || versionListRevision != session.versionListRevision())) {
+            refreshEditHistory();
+        }
+    }
+    displayPosition = session.audiblePosition();
     if (opening) {
         signals.clear();
         signals.try_emplace("master");
@@ -497,7 +504,7 @@ void Workspace::resized() {
         browser->setVisible(browsing || sampleLane >= 0);
     }
     if (review && review->isVisible()) {
-        if (browsing || sampleLane >= 0 || review->revision != session.revision()) {
+        if (browsing || sampleLane >= 0 || (!review->browsing() && review->revision() != session.revision())) {
             review->setVisible(false);
             editHistory.setToggleState(false, dontSendNotification);
         } else {

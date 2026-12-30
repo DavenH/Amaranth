@@ -152,7 +152,9 @@ bool Workspace::keyPressed(const KeyPress& key) {
         return true;
     }
     const bool reviewing = review && review->isVisible();
-    if (reviewing && key != KeyPress::spaceKey && !(cmd && (letter == 'S' || letter == 'O' || letter == 'N'))) {
+    const bool undoRedo = reviewing && review->browsing() && cmd && (letter == 'Z' || letter == 'Y');
+    const bool fileCommand = cmd && (letter == 'S' || letter == 'O' || letter == 'N');
+    if (reviewing && !undoRedo && !fileCommand && key != KeyPress::spaceKey) {
         review->keyPressed(key);
         return true;
     }

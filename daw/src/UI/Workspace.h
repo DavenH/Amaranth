@@ -118,6 +118,9 @@ private:
     void updateProjectTitle();
     void openHistory();
     void toggleEditHistory();
+    void refreshEditHistory();
+    juce::var savedVersions;
+    int versionListRevision = -1;
     void layoutEdits(Area cells, int transportLeft);
     void showReview(std::unique_ptr<NoteReview>);
     juce::PopupMenu versionMenu();
@@ -371,6 +374,8 @@ private:
     struct Style final : juce::LookAndFeel_V4 {
         explicit Style(Workspace& workspace) : owner(workspace) {}
         Workspace& owner;
+        void drawPopupMenuItemWithOptions(juce::Graphics&, const Area&, bool highlighted,
+                const juce::PopupMenu::Item&, const juce::PopupMenu::Options&) override;
         Area getTooltipBounds(const juce::String&, juce::Point<int>, Area) override;
         void drawTooltip(juce::Graphics&, const juce::String&, int width, int height) override;
 

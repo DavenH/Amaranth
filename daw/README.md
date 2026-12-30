@@ -699,7 +699,9 @@ Choose the variation beside the project title, or File → Versions and
 variations. Save a named version to return to a milestone. New variation
 starts from the current state and accepts a blank name. Select another
 variation to switch, or use Restore version and Recovery points to revisit
-earlier work in the current variation.
+earlier work in the current variation. The right column shows the age
+of each saved version or recovery point, rounded to the nearest ten
+seconds for recent changes and larger units for older work.
 
 Choose Compare notes and a variation, version or recovery point to review MIDI changes
 in the lower editor. The list follows track order and groups linked clips.
@@ -718,8 +720,11 @@ shows score edits on the active variation and saved checkpoints across
 variations. It skips transactions with no net change and leaves automatic
 backups in recovery. Diamonds mark named versions, rings mark checkpoints
 and dashed lines lead to earlier takes retained after undo. The orange
-ring marks the current edit. Hover over a point for its name and time.
-Choose **Checkpoints** to hide intermediate edits.
+ring marks the current edit. A curve between named lanes shows where
+a variation started, even before its first edit. The two summaries above
+the tree identify the selected points and their ages. Hover over any
+point for the same details. Choose **Checkpoints** to hide intermediate
+edits.
 
 ![Strata edit history with two branches and the After score playing in the piano roll](images/edit-history.png)
 
@@ -728,6 +733,11 @@ to compare it with its predecessor. Up and Down move between branches.
 Pin **Before** to keep it fixed while moving **After**. Shift-click,
 Shift-arrow or drag the Before marker to set the pin. Release the pin
 to resume comparing consecutive edits.
+
+Keep history open while editing the arrangement. Each edit, undo or redo
+moves After to the new point and ends any active audition. A pinned Before
+stays in place while its point remains available. Opening a different
+project closes the panel.
 
 Controls such as gain and pan show both values side by side. Automation
 curves share a time scale. The Changes list stays in place as you browse.

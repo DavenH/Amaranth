@@ -39,6 +39,7 @@ public:
     bool busy() const { return pending != nullptr; }
     const juce::String& selection() const { return selected; }
     int revision() const { return version; }
+    int versionListRevision() const { return versionListGeneration; }
     bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
 
     juce::String pollRecovery(juce::uint32 now, bool interacting) {
@@ -90,6 +91,7 @@ private:
     std::unique_ptr<ProjectHistory> versions;
     int version = 0;
     int savedVersion = 0;
+    int versionListGeneration = 0;
     bool mayHavePluginEdits = false;
     juce::String selected;
     juce::String job;

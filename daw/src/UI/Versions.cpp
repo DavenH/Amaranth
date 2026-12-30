@@ -7,12 +7,23 @@ using namespace juce;
 
 static String recoveryLabel(const var& entry) {
     if (entry["missingSlots"].size() > 0) {
-        return "    Missing plug-in state";
+        return "Missing plug-in state";
     }
     if (entry["retainedSlots"].size() > 0) {
-        return "    Retained plug-in state";
+        return "Retained plug-in state";
     }
-    return (bool) entry["automatic"] ? "    Auto" : "";
+    return (bool) entry["automatic"] ? "Auto" : "";
+}
+
+static void addHistoryItem(PopupMenu& menu, const var& entry, const String& age, std::function<void()> action) {
+    const String name = entry["name"];
+    const String branch = entry["variation"];
+    PopupMenu::Item item(name.isEmpty() ? branch : name);
+    StringArray details { name.isEmpty() ? String() : branch, recoveryLabel(entry), age };
+    details.removeEmptyStrings();
+    item.shortcutKeyDescription = details.joinIntoString(", ");
+    item.action = std::move(action);
+    menu.addItem(std::move(item));
 }
 
 void Workspace::openHistory() {
@@ -22,10 +33,10 @@ void Workspace::openHistory() {
     }
     PopupMenu items;
     const auto revision = session.revision();
+    const auto now = Time::getCurrentTime();
     for (const auto& entry : *state["projects"].getArray()) {
-        const auto time = Time::fromISO8601(entry["created"].toString()).formatted("%d %b %Y  %H:%M:%S");
-        const auto title = entry["name"].toString() + "    " + entry["variation"].toString() + "    " + time + recoveryLabel(entry);
-        items.addItem(title, [this, entry, revision] {
+        const auto time = HistoryTimeline::age(Time::fromISO8601(entry["created"].toString()), now);
+        addHistoryItem(items, entry, time, [this, entry, revision] {
             if (session.revision() == revision) {
                 confirmDiscard([this, entry] {
                     send(object({ { "type", "openVersion" }, { "projectId", entry["projectId"] },
@@ -102,13 +113,29 @@ void Workspace::toggleEditHistory() {
         review->close();
         return;
     }
+    refreshEditHistory();
+}
+
+void Workspace::refreshEditHistory() {
+    const bool updating = review && review->browsing() && review->isVisible();
+    if (!updating || versionListRevision != session.versionListRevision() || displayedProject != session.project()) {
+        savedVersions = send(object({ { "type", "inspectHistory" } }));
+        versionListRevision = session.versionListRevision();
+    }
     const auto journal = send(object({ { "type", "inspectEditHistory" }, { "review", true } }));
-    const auto versions = send(object({ { "type", "inspectHistory" } }));
-    if (!journal.isObject() || !versions.isObject()) {
+    if (!journal.isObject() || !savedVersions.isObject()) {
+        if (updating) {
+            review->close();
+        }
         return;
     }
     if (journal.hasProperty("error")) {
         notice(journal["error"]);
+    }
+    HistoryTimeline timeline(journal, savedVersions);
+    if (updating) {
+        review->refreshHistory(session.revision(), std::move(timeline));
+        return;
     }
     auto panel = std::make_unique<NoteReview>(palette, session.revision(), "Before", "After",
             std::vector<NoteComparison>());
@@ -126,7 +153,7 @@ void Workspace::toggleEditHistory() {
             }
         });
     };
-    panel->browse(HistoryTimeline(journal, versions), [this](var command) { return send(command); }, listen);
+    panel->browse(std::move(timeline), [this](var command) { return send(command); }, listen);
     showReview(std::move(panel));
 }
 
@@ -188,19 +215,19 @@ PopupMenu Workspace::versionMenu() {
     }
     comparisons.addSeparator();
     PopupMenu named, recovery, comparePoints;
+    const auto now = Time::getCurrentTime();
     for (int i = state["revisions"].size(); --i >= 0;) {
         const auto& entry = state["revisions"][i];
         const String name = entry["name"];
-        const auto time = Time::fromISO8601(entry["created"].toString()).formatted("%d %b %Y  %H:%M:%S");
+        const auto time = HistoryTimeline::age(Time::fromISO8601(entry["created"].toString()), now);
         const auto branch = entry["variation"].toString();
-        const auto label = (name.isEmpty() ? branch : name + "    " + branch) + "    " + time + recoveryLabel(entry);
         if (name.isNotEmpty()) {
-            comparisons.addItem(label, compare(entry["id"], name));
+            addHistoryItem(comparisons, entry, time, compare(entry["id"], name));
         } else {
-            comparePoints.addItem(label, compare(entry["id"], branch + "  " + time.fromLastOccurrenceOf(" ", false, false)));
+            addHistoryItem(comparePoints, entry, time, compare(entry["id"], branch + "  " + time));
         }
         auto& list = name.isEmpty() ? recovery : named;
-        list.addItem(label, [apply, id = entry["id"]] {
+        addHistoryItem(list, entry, time, [apply, id = entry["id"]] {
             apply(object({ { "type", "restoreVersion" }, { "revisionId", id } }));
         });
     }

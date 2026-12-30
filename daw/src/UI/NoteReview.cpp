@@ -41,7 +41,7 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
 
 NoteReview::NoteReview(const Theme& theme, int version, const String& active, const String& source,
         std::vector<NoteComparison> changes) :
-        revision(version)
+        scoreRevision(version)
     ,   palette(theme)
     ,   patterns(std::move(changes))
     ,   current(theme, 0, active)
@@ -102,6 +102,13 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
     history->markerMoved = [this](bool first) { highlightView(first ? 0 : 2); };
     addAndMakeVisible(*history);
     done.toFront(false);
+    resized();
+}
+
+void NoteReview::refreshHistory(int version, HistoryTimeline timeline) {
+    scoreRevision = version;
+    highlightView(incoming.index);
+    history->refresh(std::move(timeline));
     resized();
 }
 
@@ -359,7 +366,8 @@ void NoteReview::paint(Graphics& g) {
     }
     if (!showingNotes()) {
         g.setColour(palette.mutedText);
-        g.drawText(emptyMessage, body, Justification::centred);
+        const auto fork = history ? history->forkDescription() : String();
+        g.drawFittedText(fork.isEmpty() ? emptyMessage : fork, body.reduced(12, 0), Justification::centred, 2);
         return;
     }
     const auto& pages = notes().passages;

@@ -26,9 +26,11 @@ public:
     juce::Rectangle<int> hoverBounds() const { return hovered; }
     bool browsing() const { return history != nullptr; }
     std::function<void()> dismissed;
-    const int revision;
+    int revision() const { return scoreRevision; }
+    void refreshHistory(int version, HistoryTimeline);
 
 private:
+    int scoreRevision;
     using Area = juce::Rectangle<int>;
     using Passage = NoteComparison::Passage;
     struct Tab final : juce::TextButton {

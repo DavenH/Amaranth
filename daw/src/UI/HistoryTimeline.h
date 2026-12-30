@@ -7,7 +7,8 @@ namespace Daw {
 // Indices are local to one immutable review. Only stable IDs leave this model.
 struct HistoryTimeline {
     struct Point {
-        juce::String id, branch, label, time;
+        juce::String id, branch, label;
+        juce::Time created;
         int parent = -1;
         int before = -1;
         int lane = 0;
@@ -16,11 +17,13 @@ struct HistoryTimeline {
         bool dayCheckpoint = false;
         bool abandoned = false;
         bool end = false;
+        bool fork = false;
 
         juce::var request() const;
     };
 
     HistoryTimeline(const juce::var& journal, const juce::var& versions);
+    static juce::String age(juce::Time created, juce::Time now);
     std::vector<Point> points;
     int current = 0;
     int lanes = 1;

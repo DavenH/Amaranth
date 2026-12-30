@@ -858,7 +858,7 @@ TEST_CASE_METHOD(HistoryFixture, "The variation selector and File menu follow th
     REQUIRE((double) session.project()["tempo"] == 120.);
     REQUIRE(selector->getButtonText().startsWith("Main"));
     tempo(130);
-    choose("Original    Main");
+    choose("Original");
     REQUIRE((double) session.project()["tempo"] == 120.);
 }
 
@@ -1039,8 +1039,7 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
         session.pollRecovery(0, false);
         session.pollRecovery(15000, false);
         REQUIRE(finishRecovery(16000).isEmpty());
-        const auto created = inspect()["revisions"][0]["created"].toString();
-        source = "New  Main  " + Time::fromISO8601(created).formatted("%H:%M:%S");
+        source = "New  Main  Just now";
     } else {
         run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
     }
@@ -1068,10 +1067,12 @@ TEST_CASE_METHOD(HistoryFixture, "The native note review keeps its view across p
                     REQUIRE(choices.getItem().subMenu);
                     PopupMenu::MenuItemIterator points(*choices.getItem().subMenu);
                     REQUIRE(points.next());
-                    REQUIRE(points.getItem().text.endsWith("Auto"));
+                    REQUIRE(points.getItem().text == "Main");
+                    REQUIRE(points.getItem().shortcutKeyDescription == "Auto, Just now");
                     points.getItem().action();
                 } else {
-                    REQUIRE(choices.getItem().text.startsWith("Sketch"));
+                    REQUIRE(choices.getItem().text == "Sketch");
+                    REQUIRE(choices.getItem().shortcutKeyDescription == "Main, Just now");
                     choices.getItem().action();
                 }
                 flush();
@@ -1399,13 +1400,17 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(points[tip].id == log["entries"].getArray()->getLast()["id"].toString());
     REQUIRE(points[points[tip].before].id == log["entries"].getArray()->getLast()["beforeId"].toString());
     REQUIRE(timeline.lanes == 3);
-    // The variation's unchanged starting snapshot shares the original version's point.
+    // A fork remains visible even when its initial score matches the parent.
     const auto liftPoint = std::find_if(points.begin(), points.end(), [&](const auto& point) {
         return point.id == saved["revisionId"].toString();
     });
     REQUIRE(liftPoint != points.end());
     REQUIRE(liftPoint->before >= 0);
-    REQUIRE(points[liftPoint->before].label == "Sketch");
+    const auto& fork = points[liftPoint->before];
+    REQUIRE(fork.fork);
+    REQUIRE(fork.branch == "High tide");
+    REQUIRE(fork.parent >= 0);
+    REQUIRE(points[fork.parent].label == "Sketch");
     Workspace window(session, theme.getFile().withFileExtension("txt"));
     const KeyPress shortcut('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
     REQUIRE(window.keyPressed(shortcut));
@@ -1639,8 +1644,88 @@ TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned sco
     REQUIRE((int) session.project()["tempo"] == 169);
 }
 
-TEST_CASE_METHOD(HistoryFixture, "An empty edit review closes when a live command arrives", "[daw][history][tree]") {
-    Workspace window(session, file.getFile().withFileExtension("txt"));
+TEST_CASE_METHOD(HistoryFixture, "History menu ages share a muted trailing edge", "[daw][history][ui]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    const int scale = GENERATE(1, 2);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    auto& style = window.getLookAndFeel();
+    const Theme palette(light);
+    const auto now = Time::getCurrentTime();
+    PopupMenu::Item items[] { { "Transpose" }, { "Main" }, { "Main" } };
+    items[0].shortcutKeyDescription = HistoryTimeline::age(now - RelativeTime::seconds(221), now);
+    items[1].shortcutKeyDescription = HistoryTimeline::age(now - RelativeTime::minutes(5), now);
+    items[2].shortcutKeyDescription = "Auto, " + HistoryTimeline::age(now - RelativeTime::minutes(10), now);
+    int width = 0;
+    int height = 0;
+    for (const auto& item : items) {
+        int ideal = 0;
+        style.getIdealPopupMenuItemSize(item.text + "   " + item.shortcutKeyDescription, false, 0, ideal, height);
+        width = jmax(width, ideal);
+    }
+    Image rows(Image::RGB, width * scale, height * scale * 3, true);
+    Graphics g(rows);
+    g.fillAll(palette.surface);
+    g.addTransform(AffineTransform::scale((float) scale));
+    int edge = -1;
+    for (int i = 0; i < 3; ++i) {
+        const bool highlighted = i == 1;
+        style.drawPopupMenuItemWithOptions(g, { 0, height * i, width, height }, highlighted, items[i], {});
+        const auto background = highlighted ? palette.areaSelection : palette.surface;
+        const auto ink = highlighted ? palette.text.withAlpha(.78f) : palette.mutedText;
+        int right = 0;
+        bool muted = false;
+        for (int y = (i * height + 2) * scale; y < ((i + 1) * height - 2) * scale; ++y) {
+            for (int x = rows.getWidth() / 2; x < rows.getWidth() - 2 * scale; ++x) {
+                auto pixel = rows.getPixelAt(x, y);
+                if (pixel != background) {
+                    right = jmax(right, x);
+                    muted |= pixel == background.overlaidWith(ink);
+                }
+            }
+        }
+        REQUIRE(right > rows.getWidth() - 14 * scale);
+        if (edge >= 0) {
+            REQUIRE(std::abs(edge - right) <= scale);
+        }
+        edge = right;
+        if (!highlighted) {
+            REQUIRE(muted);
+        }
+    }
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty() && scale == 2) {
+        const File target(path.replace(".png", light ? "-menu-mesa.png" : "-menu.png"));
+        MemoryOutputStream image;
+        REQUIRE(PNGImageFormat().writeImageToStream(rows, image));
+        REQUIRE(target.replaceWithData(image.getData(), image.getDataSize()));
+    }
+}
+
+TEST_CASE("History ages round to a useful unit and carry across boundaries", "[daw][history][tree]") {
+    const auto now = Time::getCurrentTime();
+    const auto age = [&](int seconds) { return HistoryTimeline::age(now - RelativeTime::seconds(seconds), now); };
+    REQUIRE(age(-4) == "Just now");
+    REQUIRE(age(8) == "Just now");
+    REQUIRE(age(14) == "10s ago");
+    REQUIRE(age(58) == "1m ago");
+    REQUIRE(age(221) == "3m 40s ago");
+    REQUIRE(age(297) == "5m ago");
+    REQUIRE(age(603) == "10m ago");
+    REQUIRE(age(3599) == "1h ago");
+    REQUIRE(age(86500) == "1d ago");
+    REQUIRE(age(86400 * 21) == "3w ago");
+    REQUIRE(HistoryTimeline::age({}, now).isEmpty());
+}
+
+TEST_CASE_METHOD(HistoryFixture, "An open edit review follows live edits and keeps a fresh variation visible",
+        "[daw][history][tree]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setVisible(true);
+    const auto flush = [] { MessageManager::getInstance()->runDispatchLoopUntil(50); };
     const KeyPress shortcut('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0);
     REQUIRE(window.keyPressed(shortcut));
     Component::SafePointer<NoteReview> panel;
@@ -1654,8 +1739,82 @@ TEST_CASE_METHOD(HistoryFixture, "An empty edit review closes when a live comman
     REQUIRE(panel->keyPressed(KeyPress(KeyPress::leftKey)));
     REQUIRE(panel->createComponentSnapshot(panel->getLocalBounds()).isValid());
     REQUIRE_FALSE(session.dirty());
+    ListBox* changes = nullptr;
+    EditHistory* tree = nullptr;
+    for (auto* child : panel->getChildren()) {
+        if (auto* rows = dynamic_cast<ListBox*>(child)) {
+            changes = rows;
+        }
+        if (auto* history = dynamic_cast<EditHistory*>(child)) {
+            tree = history;
+        }
+    }
+    REQUIRE(tree);
+    REQUIRE(changes);
+    const auto check = [&](const String& text) {
+        flush();
+        REQUIRE(panel);
+        REQUIRE(panel->isVisible());
+        REQUIRE(changes->getModel()->getNumRows() == 1);
+        REQUIRE(changes->getModel()->getTooltipForRow(0).contains(text));
+    };
     tempo(111);
-    MessageManager::getInstance()->runDispatchLoopUntil(50);
+    check("111 BPM");
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE(&session.transport() != &session.audio());
+    tempo(108);
+    check("108 BPM");
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE_FALSE(tree->listening());
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
+    check("111 BPM");
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)));
+    check("108 BPM");
+    const auto saved = run(object({ { "type", "createVersion" }, { "name", "Original" } }));
+    flush();
+    REQUIRE(panel);
+    const auto branch = run(object({ { "type", "createVariation" }, { "name", "Transpose" } }));
+    flush();
+    REQUIRE(panel);
+    REQUIRE(panel->isVisible());
+    const auto capture = [&](const String& suffix) {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
+            REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
+        }
+    };
+    capture("-fork");
+    REQUIRE(tree->forkDescription().contains("Transpose"));
+    REQUIRE(tree->forkDescription().contains("Main"));
+    const HistoryTimeline fresh(edits(), inspect());
+    REQUIRE(fresh.lanes == 2);
+    REQUIRE(fresh.points.size() == 2);
+    const auto& start = fresh.points[fresh.current];
+    REQUIRE(start.fork);
+    REQUIRE(start.branch == "Transpose");
+    REQUIRE(start.id == edits()["baseId"].toString());
+    REQUIRE(start.parent >= 0);
+    REQUIRE(fresh.points[start.parent].id == saved["revisionId"].toString());
+    run(object({ { "type", "setPitchOffset" }, { "pitchOffset", 3 } }));
+    check("3 st");
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
+    tempo(114);
+    flush();
+    REQUIRE(panel);
+    REQUIRE(changes->getModel()->getNumRows() == 2);
+    capture("-live");
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    flush();
+    REQUIRE(panel);
+    const HistoryTimeline main(edits(), inspect());
+    const auto fork = std::find_if(main.points.begin(), main.points.end(), [&](const auto& point) {
+        return point.id == branch["revisionId"].toString();
+    });
+    REQUIRE(fork != main.points.end());
+    REQUIRE(fork->fork);
+    REQUIRE(fork->branch == "Transpose");
+    run(object({ { "type", "newProject" } }));
+    flush();
     REQUIRE_FALSE(panel);
 }
 

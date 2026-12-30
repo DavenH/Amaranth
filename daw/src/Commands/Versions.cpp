@@ -202,6 +202,7 @@ var Session::versionCommand(const var& command) {
     // A queued writer must not take this publication as its starting generation.
     recovery.cancelPending();
     requireSuccess(versions->publish(result, next.isValid() ? next["name"] : root["name"]));
+    ++versionListGeneration;
 
     if (next.isValid()) {
         next.setProperty("variation", result["variation"], nullptr);
@@ -214,6 +215,9 @@ var Session::versionCommand(const var& command) {
         publish();
     } else {
         saveJournal();
+        if (changed) {
+            changed();
+        }
     }
     recovery.protectedThrough(version);
     return object({ { "revisionId", result["id"] }, { "variation", result["variation"] },

@@ -60,6 +60,29 @@ Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int
     return Area(target.getCentreX() - width / 2, y, width, height).constrainedWithin(parent);
 }
 
+void Workspace::Style::drawPopupMenuItemWithOptions(Graphics& g, const Area& area, bool highlighted,
+        const PopupMenu::Item& item, const PopupMenu::Options& options) {
+    const auto& detail = item.shortcutKeyDescription;
+    if (detail.isEmpty() || item.commandManager) {
+        LookAndFeel_V4::drawPopupMenuItemWithOptions(g, area, highlighted, item, options);
+        return;
+    }
+    // JUCE already includes the trailing text when sizing the menu.
+    const auto font = getPopupMenuFont().withHeight(jmin(15.f, area.getHeight() * .7f));
+    const int width = jmin(area.getWidth() * 2 / 3, GlyphArrangement::getStringWidthInt(font, detail) + 16);
+    auto label = area;
+    auto trailing = label.removeFromRight(width);
+    drawPopupMenuItem(g, label.withWidth(label.getWidth() + 1), false, item.isEnabled, highlighted, false, false,
+            item.text, {}, nullptr, nullptr);
+    if (highlighted) {
+        g.setColour(owner.palette.areaSelection);
+        g.fillRect(trailing.withTrimmedRight(1).reduced(0, 1));
+    }
+    g.setColour(highlighted ? owner.palette.text.withAlpha(.78f) : owner.palette.mutedText);
+    g.setFont(font);
+    g.drawText(detail, trailing.withTrimmedRight(10), Justification::centredRight);
+}
+
 void Workspace::Style::drawTooltip(Graphics& g, const String& text, int width, int height) {
     const auto face = Area(width, height).reduced(shadowMargin);
     DropShadow(Colours::black.withAlpha(0.2f), 4, { 0, 1 }).drawForRectangle(g, face);

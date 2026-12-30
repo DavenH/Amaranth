@@ -256,6 +256,7 @@ void EditJournal::compactDays() {
         }
         end.frame = std::move(frame);
         end.operation = "dayCheckpoint";
+        end.changed.reset();
         end.changes.clear();
         end.bytes = cost(end);
         bytes += end.bytes;
@@ -347,14 +348,26 @@ bool EditJournal::Entry::advanceReview(var& score) const {
 }
 
 var EditJournal::inspect(bool review) const {
-    auto score = review ? copyNodes(base) : var();
+    var score;
     Array<var> edits;
     auto before = baseId;
-    for (const auto& entry : entries) {
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const auto& entry = entries[i];
         auto item = object({ { "id", entry.id }, { "beforeId", before }, { "operation", entry.operation },
                 { "created", entry.created }, { "keyframe", entry.frame.isObject() } });
-        if (review && !entry.advanceReview(score)) {
-            item.getDynamicObject()->setProperty("unchanged", true);
+        if (review) {
+            // While history is open, replay only new transactions from the nearest frame.
+            if (!entry.changed) {
+                if (!score.isObject()) {
+                    score = i == 0 ? copyNodes(base) : reconstruct(i - 1);
+                }
+                entry.changed = entry.advanceReview(score);
+            } else {
+                score = var();
+            }
+            if (!*entry.changed) {
+                item.getDynamicObject()->setProperty("unchanged", true);
+            }
         }
         if (entry.abandoned.isNotEmpty()) {
             item.getDynamicObject()->setProperty("abandonedId", entry.abandoned);
