@@ -69,6 +69,13 @@ const Path& artwork(Icon icon) {
 
 }
 
+void paintClipLink(Graphics& g, Point<float> centre) {
+    static const auto chain = Drawable::parseSVGPath(
+            "M5 3 H3.5 A3.5 3.5 0 0 0 3.5 10 H5 M9 3 H10.5 A3.5 3.5 0 0 1 10.5 10 H9 M4 6.5 H10");
+    g.strokePath(chain, PathStrokeType(1.4f, PathStrokeType::curved, PathStrokeType::rounded),
+            AffineTransform::translation(centre.x - 7.f, centre.y - 6.5f));
+}
+
 void paintComparisonMark(Graphics& g, const Theme& palette, Point<int> centre, int view, int width) {
     const auto icon = Rectangle<int>(width, roundToInt(width * .7f)).withCentre(centre).toFloat();
     if (view != 2) {

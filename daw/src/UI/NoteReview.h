@@ -7,6 +7,8 @@
 
 namespace Daw {
 
+class MidiTransferView;
+
 class NoteReview final : public juce::Component, private juce::ListBoxModel, public juce::SettableTooltipClient {
 public:
     NoteReview(const Theme&, int revision, const juce::String& current, const juce::String& source,
@@ -28,9 +30,16 @@ public:
     std::function<void()> dismissed;
     std::function<void(EditHistory::Target, bool branch)> usePoint;
     int revision() const { return scoreRevision; }
+    void enableRetrieval(EditHistory::Reader, EditHistory::Audition, std::function<void(juce::String)> notice,
+            juce::var saved = {}, juce::String label = {});
     void refreshHistory(int version, HistoryTimeline);
 
 private:
+    friend class MidiTransferView;
+    void retrieveNotes();
+    void updateRetrieval();
+    bool retrieveBefore() const;
+    bool transferring() const;
     int scoreRevision;
     using Area = juce::Rectangle<int>;
     using Passage = NoteComparison::Passage;
@@ -41,6 +50,7 @@ private:
         const Theme& palette;
         const int index;
         bool historyTab = false;
+        bool transferTab = false;
     };
 
     int getNumRows() override;
@@ -64,6 +74,14 @@ private:
     Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
     Tab current, overlay, incoming;
+    juce::TextButton retrieve { "Retrieve" };
+    MidiTransferView* transferRoll = nullptr;
+    std::unique_ptr<MidiTransferView> transfer;
+    EditHistory::Reader read;
+    EditHistory::Audition listen;
+    std::function<void(juce::String)> notify;
+    juce::var savedPoint;
+    juce::String savedLabel;
     IconButton done { Icon::Close };
     juce::TextButton previous { "<" }, next { ">" };
     Area title, counter, overview, grid, sidebar, hovered;

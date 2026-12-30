@@ -104,7 +104,22 @@ void Workspace::promptVersion(var command, const String& title, const String& bo
     }
 }
 
-void Workspace::compareNotes(const String& id, const String& name) {
+void Workspace::listenToHistory(const var& point, std::function<void(String)> ready) {
+    if (point.isVoid()) {
+        session.endHistoryAudition();
+        updatePlaybackSettings();
+        return;
+    }
+    session.auditionHistory(point, [this, ready = std::move(ready)](String error) {
+        updatePlaybackSettings();
+        ready(error);
+        if (error.isNotEmpty()) {
+            notice(error);
+        }
+    });
+}
+
+void Workspace::compareNotes(const String& id, const String& name, const String& branch) {
     const auto score = send(object({ { "type", "inspectScore" }, { "revisionId", id } }));
     if (!score.isObject()) {
         return;
@@ -118,8 +133,12 @@ void Workspace::compareNotes(const String& id, const String& name) {
         notice("No note changes");
         return;
     }
-    showReview(std::make_unique<NoteReview>(palette, session.revision(), root.getProperty("variation", "Main"),
-            name, std::move(changes)));
+    auto panel = std::make_unique<NoteReview>(palette, session.revision(), root.getProperty("variation", "Main"),
+            name, std::move(changes));
+    panel->enableRetrieval([this](var request) { return send(request); },
+            [this](const var& point, std::function<void(String)> ready) { listenToHistory(point, std::move(ready)); },
+            [this](String message) { notice(message); }, object({ { "revisionId", id }, { "variation", branch } }), name);
+    showReview(std::move(panel));
 }
 
 void Workspace::layoutEdits(Area cells, int transportLeft) {
@@ -186,20 +205,10 @@ void Workspace::refreshEditHistory() {
     auto panel = std::make_unique<NoteReview>(palette, session.revision(), "Before", "After",
             std::vector<NoteComparison>());
     const auto listen = [this](const var& point, std::function<void(String)> ready) {
-        if (point.isVoid()) {
-            session.endHistoryAudition();
-            updatePlaybackSettings();
-            return;
-        }
-        session.auditionHistory(point, [this, ready = std::move(ready)](String error) {
-            updatePlaybackSettings();
-            ready(error);
-            if (error.isNotEmpty()) {
-                notice(error);
-            }
-        });
+        listenToHistory(point, std::move(ready));
     };
     panel->browse(std::move(timeline), [this](var command) { return send(command); }, listen);
+    panel->enableRetrieval([this](var request) { return send(request); }, listen, [this](String message) { notice(message); });
     panel->usePoint = [this](EditHistory::Target target, bool branch) {
         const auto& point = target.point;
         const auto age = HistoryTimeline::age(point.created, Time::getCurrentTime());
@@ -260,10 +269,10 @@ PopupMenu Workspace::versionMenu() {
     items.addItem("Edit history", true, editHistory.getToggleState(), [this] { toggleEditHistory(); });
     items.addSeparator();
     PopupMenu comparisons;
-    const auto compare = [safe = SafePointer<Workspace>(this), revision](const String& id, const String& name) {
-        return [safe, revision, id, name] {
+    const auto compare = [safe = SafePointer<Workspace>(this), revision](const String& id, const String& name, const String& branch) {
+        return [safe, revision, id, name, branch] {
             if (safe && safe->session.revision() == revision) {
-                safe->compareNotes(id, name);
+                safe->compareNotes(id, name, branch);
             }
         };
     };
@@ -272,7 +281,7 @@ PopupMenu Workspace::versionMenu() {
     for (const auto& branch : *state["variations"].getArray()) {
         const String name = branch["name"];
         if (name != active) {
-            comparisons.addItem(name, compare(branch["head"], name));
+            comparisons.addItem(name, compare(branch["head"], name, name));
             items.addItem(name, [apply, name] {
                 apply(object({ { "type", "switchVariation" }, { "name", name } }));
             });
@@ -287,9 +296,9 @@ PopupMenu Workspace::versionMenu() {
         const auto time = HistoryTimeline::age(Time::fromISO8601(entry["created"].toString()), now);
         const auto branch = entry["variation"].toString();
         if (name.isNotEmpty()) {
-            addHistoryItem(comparisons, entry, time, compare(entry["id"], name));
+            addHistoryItem(comparisons, entry, time, compare(entry["id"], name, branch));
         } else {
-            addHistoryItem(comparePoints, entry, time, compare(entry["id"], branch + "  " + time));
+            addHistoryItem(comparePoints, entry, time, compare(entry["id"], branch + "  " + time, branch));
         }
         auto& list = name.isEmpty() ? recovery : named;
         addHistoryItem(list, entry, time, [apply, id = entry["id"]] {
