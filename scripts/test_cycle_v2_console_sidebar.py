@@ -56,6 +56,7 @@ def check():
             send(command='pointer', targetId='workspace.sidebar.' + tab, event='click')
             time.sleep(.25)
             native.capture(tab, origin)
+        send(command='pointer', targetId='PerformanceKeyboard.MidiControls', event='click')
         mod = targets()['PerformanceKeyboard.ModWheel']['bounds']
         point = (round(origin['x'] + mod['x'] + mod['width']/2),
                 round(origin['y'] + mod['y'] + mod['height']/2))

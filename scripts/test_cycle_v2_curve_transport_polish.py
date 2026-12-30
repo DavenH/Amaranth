@@ -99,6 +99,7 @@ end tell'''
             'notes': [{'pitch': 60, 'velocity': 100, 'startSeconds': 0., 'durationSeconds': .2}],
             'controls': [{'controller': 1, 'value': 20, 'timeSeconds': 0.},
                          {'controller': 1, 'value': 100, 'timeSeconds': 1.2}]})
+        click('PerformanceKeyboard.MidiControls')
         click('PerformanceKeyboard.PlaySequence')
         time.sleep(.45)
         after_note = state()['performance']

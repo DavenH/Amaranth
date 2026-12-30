@@ -26,15 +26,21 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
     addAndMakeVisible(waveform);
     addAndMakeVisible(octaveDown);
     addAndMakeVisible(octaveUp);
-    addAndMakeVisible(controllerViewport);
+    addAndMakeVisible(midiToggle);
+    midiToggle.onClick = [this] {
+        midiToggle.setTooltip(midiControlsVisible() ? "Hide MIDI controls" : "Show MIDI pattern and controllers");
+        resized();
+        repaint();
+    };
+    addChildComponent(controllerViewport);
     controllerViewport.setViewedComponent(&controllerStrip, false);
     controllerViewport.setScrollBarsShown(false, true, false, true);
     controllerViewport.setScrollBarThickness(3);
     controllerStrip.setInterceptsMouseClicks(false, true);
     controllerStrip.addAndMakeVisible(modWheel);
-    addAndMakeVisible(playButton);
-    addAndMakeVisible(editButton);
-    addAndMakeVisible(recordButton);
+    addChildComponent(playButton);
+    addChildComponent(editButton);
+    addChildComponent(recordButton);
     playButton.setName("PerformanceKeyboard.PlaySequence");
     editButton.setName("PerformanceKeyboard.EditSequence");
     recordButton.setName("PerformanceKeyboard.RecordSequence");
@@ -55,6 +61,7 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
         recordingStartedAtSeconds = Time::getMillisecondCounterHiRes() / 1000.0;
         recordedNoteStarts.fill(-1.0);
         recording = true;
+        midiToggle.setEnabled(false);
         recordButton.setToggleState(true, dontSendNotification);
         if (recordingChanged) {
             recordingChanged(true);
@@ -117,7 +124,8 @@ Rectangle<float> PerformanceKeyboardPanel::octaveUpBounds() const {
 }
 
 Rectangle<float> PerformanceKeyboardPanel::modWheelBounds() const {
-    return getLocalArea(&modWheel, modWheel.getLocalBounds()).toFloat();
+    return getLocalArea(&modWheel, modWheel.getLocalBounds()).toFloat()
+            .getIntersection(controllerViewport.getBounds().toFloat());
 }
 
 Rectangle<float> PerformanceKeyboardPanel::controllerBounds(int controller) const {
@@ -580,6 +588,7 @@ void PerformanceKeyboardPanel::stopRecording() {
     }
     sequence->durationSeconds = jmax(sequence->durationSeconds, end + 0.1);
     recording = false;
+    midiToggle.setEnabled(true);
     recordButton.setToggleState(false, dontSendNotification);
     setSequence(*sequence);
     if (sequenceChanged) {

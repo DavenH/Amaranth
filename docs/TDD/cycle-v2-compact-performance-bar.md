@@ -124,3 +124,30 @@ Evidence: `.context/three-octave-tests.log`, `.context/three-octave-fixture.log`
 `.context/three-octave-native.log`, and `.context/three-octave/results.json`.
 Code-map, architecture audit, production style/diff and whitespace checks pass.
 No new incidental runtime assertions or crashes were observed.
+
+## Cycle 2 wordmark and MIDI controls
+
+Use the approved one-line 30 BMI mark at 106% letter size, weight 35, a
+symmetric 10% y inset and a shared 70% halo. The transparent PNG in
+`cycle-v2/resources/cycle-2-wordmark.png` preserves the source SVG mask and
+blur filters. Both builds embed it and the button holds the decoded image.
+
+At 1240 px, the 54 px rail leaves two 299 px spaces around the 588 px key
+group. Centre a 192 px live trace on the left and a 240 px mark on the
+right. At narrower sizes preserve the waveform grid ratios and scale the
+mark proportionally. The keyboard takes priority at very small widths.
+
+Click the mark to reveal the MIDI pattern controls and scrollable CC dials
+in its place. Keep the stop button accessible throughout recording. The
+chevron restores the mark. This view choice stays local to the panel.
+Automation opens and closes it through `PerformanceKeyboard.MidiControls`
+and observes `performance.midiControlsVisible`. Only visible controls have
+pointer targets. Existing MIDI routing, gesture and playback owners remain.
+
+Verified the embedded image in both Debug binaries and the standalone bar
+at 900, 1240 and 1728 px. Focused keyboard, waveform and dock tests cover
+the default and expanded layouts. Agent checks cover the toggle, mapped CC
+drag, recording, playback and editor. The native waveform check covers
+terminal-key input, cursors, MOD and resizing. NodeWorkspace shrinks to
+921 lines by consolidating target registration. Layout and drawing stay in
+PerformanceKeyboardChrome, and no playback or graph ownership moves.

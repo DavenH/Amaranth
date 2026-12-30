@@ -31,6 +31,7 @@ def main():
                       for pitch, start in [(60, 0.), (64, .5), (67, 1.)]],
             'controls': [{'controller': 1, 'value': 20, 'timeSeconds': 0.},
                          {'controller': 1, 'value': 100, 'timeSeconds': 20.}]})
+        command(command='pointer', targetId='PerformanceKeyboard.MidiControls', event='click')
         command(command='pointer', targetId='PerformanceKeyboard.PlaySequence', event='click')
         time.sleep(1.4)
         resting = performance()

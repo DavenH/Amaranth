@@ -28,6 +28,7 @@
         {"controller": 1, "value": 8, "timeSeconds": 2.0}
       ]
     }},
+    { "command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click" },
     {"command": "pointer", "targetId": "PerformanceKeyboard.EditSequence", "event": "click"},
     {"command": "pointer", "area": "presetMidiEditor", "event": "down", "x": 438, "y": 93},
     {"command": "pointer", "area": "presetMidiEditor", "event": "up", "x": 438, "y": 93},
