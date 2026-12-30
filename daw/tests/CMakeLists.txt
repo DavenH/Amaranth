@@ -6,6 +6,9 @@ add_executable(AmaranthDaw_tests
     ../src/Project/Connection.cpp
     TestOutput.cpp
     TestPlayback.cpp
+    TestRenderPool.cpp
+    ../src/Playback/RenderPool.cpp
+    ../src/Playback/DeviceRenderPool.cpp
     TestSpectrum.cpp
     ../src/UI/SpectrumLane.cpp
     TestAutomationFit.cpp
@@ -16,6 +19,7 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/SampleAudition.cpp
     ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
+    ../src/Playback/InstrumentGraph.cpp
     ../src/Playback/ChannelLink.cpp
     ../src/Playback/Routing.cpp
     ../src/Playback/OutputClock.cpp

@@ -564,3 +564,50 @@ The CC1 sweep reproduced the preview's rise and fall in high frequencies.
 Two offline passes differed (stereo RMS difference 0.020). Holding CC1 at
 123 instead increased the difference to 0.122. The source of the smaller
 pass-to-pass variation is unknown.
+
+## P2: An older Cycle 2 VST3 can silently retain Ooh Aah on state restore
+
+On 2026-12-29 in Strata, open a project with the Dec 28 workspace release
+CycleV2.vst3 and a version 1 component state containing the current format 10
+simple-bass graph. inspectProject returned no errors. Saving again yielded
+the default Ooh Aah title and patch. The same state with the Dec 29 published
+plug-in restored simple-bass. The older build restored format 7 synpluck.
+This was a cross-build state test, not a failure with the current published
+build. Surface failed graph loads to the host or editor so an apparently
+successful bounce cannot quietly substitute an instrument.
+
+## Strata playback overloads on Afterglow
+
+On 2026-12-29, play the 108-bar Afterglow Strata arrangement at 128 BPM
+using the published Cycle 2 and Amaranth effects. Timed a private Release
+host on macOS with live Core Audio, 44.1 kHz, 128 frames, no UI, output
+cleared after processing. One pass per condition, 69,768 blocks per pass.
+These are elapsed times, including scheduling and timing overhead.
+
+- Full mix averaged 21.8% of the 2.902 ms block budget. Six measured blocks
+  ran long, all coincident with device overloads. Core Audio reported 12
+  overloads. JUCE added the six callback overruns to display 18.
+- Every device increment followed the same phase of an eight-block cycle.
+  Across those 12 blocks, Porcelain and Reverse light reverbs averaged
+  0.705 and 0.493 ms. Horizon and Afterglow Cycle 2 took 0.627 and 0.490 ms.
+  Peak was 3.470 ms at 86.140 s. Both convolution tails cost more every
+  fourth block, consistent with the 512-frame head in effects/Reverb.cpp.
+- Bypassing just those two inserts dropped P99 from 1.937 to 1.525 ms.
+  Three device overloads remained near 165–173 s, with the largest single
+  node time in Cycle 2. Separate profiling is needed to distinguish voice
+  processing from thread interruptions. Compare aligned tail processing and
+  Cycle 2 work bursts before changing DSP. Keep the device and callback
+  counters separate when reporting incidents.
+
+### Afterglow follow-up with shared convolution
+
+A second instrumented host measured both audio-thread CPU and elapsed
+time over 69,768 callbacks per build at the original 128 frames. Mean
+thread CPU as a fraction of one deadline fell from 3.28% to 0.81% for
+Porcelain Reverb, 2.61% to 0.27% for Reverse light Reverb and 6.91% to
+5.89% for the complete Horizon synth. P99 elapsed mix time was 2.593 ms
+before and 1.061 ms after. The optimized pass peaked at 1.573 ms and had
+no device overloads. Background compilation was heavier during this
+baseline, which had 601 device overloads versus 12 in the earlier run.
+Use the [isolated comparisons](effects.md#reverb-verification) to estimate
+the DSP savings. The live passes cannot isolate scheduling differences.

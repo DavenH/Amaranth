@@ -721,10 +721,14 @@ shows score edits on the active variation and saved checkpoints across
 variations. It skips transactions with no net change and leaves automatic
 backups in recovery. Diamonds mark named versions, rings mark checkpoints
 and the orange ring marks the current edit. Each variation has a tinted
-lane. Dashed lines lead to scores kept after undoing an edit (**Undone
-edit 1**) or loading an older score (**Before load 1**). You can revisit
-these points without creating a variation. A curve between named lanes shows where
-a variation started, even before its first edit. The two summaries above
+lane. Dashed lines lead to edits kept after undo (**Undone edit 1**).
+If you load a score that differs from the last journal state, Strata
+retains the previous state. Click **Prior scores** above the lane names
+to show or hide these extra branches. They can include saved work.
+Hiding them leaves the journal intact. A slashed speaker marks mute,
+**S** marks solo and the power symbol marks effect bypass. A curve between
+named lanes shows where a variation started, even before its first edit.
+The two summaries above
 the tree identify the selected points and their ages. Hover over any
 point to see when it happened on the time strip. Nodes stay evenly spaced.
 Taller marks on the strip show bursts of activity. Keys mark note edits,

@@ -117,6 +117,7 @@ private:
     bool lightEditors = false;
     int displayDelayMs = 0;
     OutputPlayer player;
+    std::unique_ptr<RenderPool> renderPool;
     juce::SpinLock lock;
     double outputRate = 48000.;
     int outputBlock = 512;

@@ -19,9 +19,13 @@ public:
 
 private:
     void init(int sizeOfBlock, const Buffer<float>& kernel, bool useNoise);
+    void clearHistory();
+    void accumulateHistory(int samples);
 
     bool useNoise, active;
     int blockSize, numBlocks, currSegment, inputBufferPos;
+    int historySize {};
+    int accumulated {};
     unsigned seed;
     float noiseDecay;
 
@@ -32,9 +36,21 @@ private:
     ScopedAlloc<Complex32> cplxMemory;
 
     Buffer<float>       fftBuffer, overlapBuffer, inputBuffer, decayLevels;
-    RealFftSpectrum     sumBuffer, mulBuffer, convBuffer, noiseBuffer;
+    struct Partition {
+        Buffer<Complex32> data;
+        int size {};
 
-    vector<RealFftSpectrum> inputBlocks, kernelBlocks;
+        void transform(Transform& fft, Buffer<float> samples);
+        void inverse(Transform& fft, Buffer<float> samples) const;
+        void addProduct(const Partition& a, const Partition& b);
+
+      #ifdef USE_ACCELERATE
+        DSPSplitComplex split() const;
+      #endif
+    };
+
+    Partition sumBuffer, convBuffer;
+    vector<Partition> inputBlocks, kernelBlocks;
 
     Complex32 baseNoiseLevel;
 
@@ -43,12 +59,13 @@ private:
 
 class ConvReverb {
 public:
-    int tailInputPos, precalcPos;
+    int tailInputPos;
     int headBlockSize, tailBlockSize;
 
     ConvReverb();
 
     void init(int headSize, int tailSize, const Buffer<float>& kernel);
+    void clearHistory();
     void process(const Buffer<float>& input, Buffer<float> output);
     static void basicConvolve(Buffer<float> input, Buffer<float> response, Buffer<float> output);
     void reset();
@@ -66,7 +83,7 @@ private:
     Buffer<float>   kernel;
     Buffer<float>   tailOutput, tailPrecalc;
     Buffer<float>   neckOutput, neckPrecalc;
-    Buffer<float>   neckInput,  tailInput;
+    Buffer<float>   neckInput;
 
     ScopedAlloc<float> memory;
 };

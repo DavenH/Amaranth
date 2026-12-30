@@ -1612,6 +1612,62 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
 }
 
 
+TEST_CASE_METHOD(HistoryFixture, "Prior scores are optional and mixer actions keep distinct history marks",
+        "[daw][history][tree]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" } }));
+    run(object({ { "type", "setMute" }, { "trackId", "keys" }, { "mute", true } }));
+    run(object({ { "type", "batch" }, { "commands", Array<var> {
+            object({ { "type", "setSolo" }, { "trackId", "keys" }, { "solo", true } }) } } }));
+    run(object({ { "type", "addConnection" }, { "trackId", "keys" }, { "slotId", "roomSend" },
+            { "connection", "send" } }));
+    run(object({ { "type", "bypassEffect" }, { "trackId", "keys" }, { "slotId", "roomSend" }, { "bypass", true } }));
+    const auto path = file.getFile().getFullPathName();
+    run(object({ { "type", "saveProject" }, { "path", path } }));
+    for (int bpm : { 94, 106 }) {
+        tempo(bpm);
+        run(object({ { "type", "openProject" }, { "path", path } }));
+    }
+    const auto log = run(object({ { "type", "inspectEditHistory" }, { "review", true } }));
+    HistoryTimeline model(log, inspect());
+    REQUIRE(model.points[2].icon == Icon::Mute);
+    REQUIRE(model.points[3].icon == Icon::Solo);
+    REQUIRE(model.points[5].icon == Icon::Power);
+    REQUIRE(model.priorScores == 2);
+    const int revision = session.revision();
+    EditHistory browser(fold, std::move(model), [&](var request) { return run(request); },
+            [](const var&, const var&) {});
+    browser.setSize(1024, browser.preferredHeight());
+    auto* toggle = dynamic_cast<TextButton*>(browser.findChildWithID("priorScores"));
+    REQUIRE(toggle);
+    REQUIRE(toggle->isVisible());
+    REQUIRE_FALSE(toggle->getToggleState());
+    REQUIRE((int) browser.target(true).score["tempo"] != 106);
+    const auto toggleScores = [&] {
+        toggle->triggerClick();
+        MessageManager::getInstance()->runDispatchLoopUntil(150);
+        browser.setSize(1024, browser.preferredHeight());
+    };
+    const auto capture = [&] {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_PRIOR_SCORES", {}); path.isNotEmpty()) {
+            const auto name = toggle->getToggleState() ? "shown.png" : "hidden.png";
+            FileOutputStream out(File(path).getChildFile(name));
+            REQUIRE(PNGImageFormat().writeImageToStream(browser.createComponentSnapshot(browser.getLocalBounds()), out));
+        }
+    };
+    const auto height = browser.getHeight();
+    capture();
+    toggleScores();
+    capture();
+    REQUIRE(browser.getHeight() > height);
+    REQUIRE((int) browser.target(true).score["tempo"] == 106);
+    browser.keyPressed(KeyPress(KeyPress::leftKey));
+    REQUIRE((int) browser.target(false).score["tempo"] == 106);
+    toggleScores();
+    REQUIRE(browser.getHeight() == height);
+    REQUIRE(browser.target(false).current);
+    REQUIRE(session.revision() == revision);
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Scrubbing a long journal reuses the pinned score and reaches both limits",
         "[daw][history][tree]") {
     for (int i = 0; i < 90; ++i) {

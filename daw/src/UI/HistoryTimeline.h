@@ -19,6 +19,7 @@ struct HistoryTimeline {
         bool named = false;
         bool dayCheckpoint = false;
         juce::String retainedLabel;
+        bool priorScore = false;
         bool end = false;
         bool fork = false;
         std::optional<Icon> icon;
@@ -33,6 +34,7 @@ struct HistoryTimeline {
     std::vector<Point> points;
     int current = 0;
     int lanes = 1;
+    int priorScores = 0;
 
 private:
     void groupEdits();

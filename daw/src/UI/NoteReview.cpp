@@ -176,6 +176,7 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
     highlightView(2);
     history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
             [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
+    history->heightChanged = [this] { resized(); };
     history->markerMoved = [this](bool first) { highlightView(first ? 0 : 2); };
     addAndMakeVisible(*history);
     history->usePoint = [this](EditHistory::Target target, bool branch) {

@@ -4,6 +4,7 @@
 
 #include "Hosting/Catalog.h"
 #include "Hosting/PluginHosting.h"
+#include "Playback/InstrumentGraph.h"
 #include "Playback/Nodes.h"
 #include "Playback/OutputClock.h"
 
@@ -34,7 +35,7 @@ public:
     void captureTrack(Tree track);
     void captureSlot(Tree slot);
     void seek(double beat, bool start);
-    void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0.);
+    void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0., RenderPool* pool = nullptr);
     void setLowLatency(bool enabled);
     void refreshLatency();
     juce::String failedHelper() const;
@@ -67,9 +68,16 @@ private:
     using Graph = juce::AudioProcessorGraph;
     using Node = Graph::Node::Ptr;
 
+    struct InstrumentSource {
+        Node node;
+        InstrumentGraph* graph = nullptr;
+    };
+
     struct Chain {
         juce::String id;
+        Graph* owner = nullptr;
         Node input, output, tap;
+        int destination = 0;
         int tapChannel = 0;
         int firstChannel = 0;
         std::vector<Node> effects;
@@ -92,19 +100,23 @@ private:
         ChannelLink* processor;
     };
 
+    void rebuildRouting(bool prepare);
     void connectEdges();
     void indexTaps(Tree root);
     void refreshEdges(Tree root, bool solo, const ProjectChanges* changes);
     void route(Chain& chain);
     void removeListeners();
     void clearRouting();
+    void placeInstruments(Tree root);
+    Graph& graphFor(Tree slot);
     void loadNext();
     void attachPlugin(Tree slot, const juce::String& path, juce::var build,
             std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error);
     void connect(Tree root);
     void stereo(Node from, Node to, int firstChannel = 0, int destination = 0);
+    void stereo(Graph& owner, Node from, Node to, int firstChannel, int destination = 0);
     Node inserts(Tree track, Node from);
-    void processSegment(juce::AudioBuffer<float>& buffer, int offset, int count);
+    void processSegment(juce::AudioBuffer<float>& buffer, int offset, int count, RenderPool* pool);
     juce::int64 samples(double beats) const;
 
     double rate;
@@ -123,6 +135,8 @@ private:
     std::atomic<bool> latencyChanged { false };
     std::atomic<int> graphDelay { 0 };
     Graph graph;
+    InstrumentBatch batch;
+    std::map<juce::String, InstrumentSource> placement;
     std::vector<Chain> chains;
     std::map<juce::String, Edge> edges;
     std::set<juce::String> kitTaps, postTaps;

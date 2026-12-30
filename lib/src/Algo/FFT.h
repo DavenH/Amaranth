@@ -183,6 +183,11 @@ public:
         return getRealSpectrum().getStorage();
     }
 
+  #ifdef USE_ACCELERATE
+    // Borrow the native packed bins between a forward and inverse transform.
+    DSPSplitComplex getSplitSpectrum() { return splitComplex; }
+  #endif
+
     RealFftSpectrum getRealSpectrum() const {
         int size = 1 << (order - 1);
       #ifdef USE_ACCELERATE

@@ -23,6 +23,7 @@ Session::~Session() {
     if (device) {
         device->removeAudioCallback(&player);
         player.setSource(nullptr);
+        renderPool.reset();
         device->closeAudioDevice();
     }
 }
@@ -156,7 +157,9 @@ void Session::matchOutput() {
     if (preview && !preview->matchOutput(*live)) {
         failPreview(AudioAsset::memoryError);
     }
+    auto nextPool = makeRenderPool(device ? device->getCurrentAudioDevice() : nullptr);
     const SpinLock::ScopedLockType guard(lock);
+    renderPool.swap(nextPool);
     outputReady = rate == outputRate && size == outputBlock;
 }
 
@@ -167,7 +170,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
         return;
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
-    transport().process(view, player.presentationTime());
+    transport().process(view, player.presentationTime(), renderPool.get());
     audition.mix(view, outputRate, player.presentationTime());
 }
 
