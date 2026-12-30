@@ -302,6 +302,17 @@ tips by cause (Undone edit or Before load) and number them within each
 cause. Show both endpoint summaries and compact rounded ages. Right-align
 ages in muted text in the tree and the history menus. A keyframe alone is not a user checkpoint.
 Retain the two endpoints in checkpoint mode.
+Collapse four or more consecutive changes to one property of one stable
+element. Linked note and automation edits use the pattern ID. Placement
+edits use the clip ID. Infer the same identity across storage keyframes
+during the cached review pass without changing the journal format. Keep
+fork sources, retained tips, undo, redo, loads and versions accessible.
+Show the count just right of the normal icon, inside the same lane and
+hit target. Compare the score before the run with its last score. Expand
+in place to inspect individual edits, keeping exact IDs for pinning,
+audition and recall. Keep all dates in the activity strip. Test hundreds
+of edits across linked clips and distinct tracks, then revisit variations,
+audition, filter, restore a checkpoint and verify the working score.
 Use at least 34 points per event and 28 per lane in a scrollable viewport.
 Keep nodes evenly spaced. Draw a fixed 20-point time strip below the tree,
 from the earliest to the latest dated point in the filter. Count events

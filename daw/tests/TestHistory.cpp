@@ -2047,3 +2047,115 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     MessageManager::getInstance()->runDispatchLoopUntil(60);
     capture("-undone");
 }
+
+TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audition and restoring a checkpoint",
+        "[daw][history][tree][stress]") {
+    const bool light = GENERATE(false, true);
+    TemporaryFile theme(".theme");
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    run(object({ { "type", "renameProject" }, { "name", "Night train" } }));
+    for (auto id : { "Keys", "Bass" }) {
+        run(object({ { "type", "addTrack" }, { "name", id }, { "trackId", id } }));
+        run(object({ { "type", "createClip" }, { "trackId", id }, { "clipId", String(id) + "1" },
+                { "name", "Verse" }, { "startBeat", 0 }, { "lengthBeats", 8 },
+                { "notes", Array<var> { object({ { "beat", 0 }, { "duration", 2 }, { "pitch", 48 } }) } } }));
+    }
+    const auto notes = [&](const String& id, int count) {
+        for (int i = 0; i < count; ++i) {
+            run(object({ { "type", "editNotes" }, { "clipId", id },
+                    { "edits", Array<var> { object({ { "index", 0 }, { "pitch", 50 + i % 36 } }) } } }));
+        }
+    };
+    run(object({ { "type", "duplicateClip" }, { "clipId", "Keys1" }, { "newId", "Keys2" } }));
+    notes("Keys1", 64);
+    notes("Keys2", 32);
+    notes("Bass1", 24);
+    const auto log = edits()["entries"];
+    const auto source = log[31]["id"];
+    REQUIRE((bool) log[31]["keyframe"]);
+    const auto initial = run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    for (int i = 1; i <= 36; ++i) {
+        run(object({ { "type", "setTrackGain" }, { "trackId", "Bass" }, { "gain", -i * .25 } }));
+    }
+    for (int i = 1; i <= 18; ++i) {
+        run(object({ { "type", "setPan" }, { "trackId", "Bass" }, { "pan", i / 24. } }));
+    }
+    for (int i = 1; i <= 20; ++i) {
+        run(object({ { "type", "moveClip" }, { "clipId", "Bass1" }, { "startBeat", i } }));
+    }
+    run(object({ { "type", "undo" } }));
+    run(object({ { "type", "redo" } }));
+    run(object({ { "type", "undo" } }));
+    tempo(102);
+    const auto controls = [](int value) { return Array<var> { controlEvent({ 1, value, 0. }, 0.) }; };
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "Keys" }, { "clipId", "cc" },
+            { "startBeat", 0. }, { "lengthBeats", 8. }, { "cc", controls(20) } }));
+    for (int i = 21; i <= 70; ++i) {
+        run(object({ { "type", "setCCLane" }, { "clipId", "cc" }, { "cc", controls(i) } }));
+    }
+    const auto switchTo = [&](const String& name) {
+        run(object({ { "type", "switchVariation" }, { "name", name } }));
+        REQUIRE(inspect()["active"] == name);
+    };
+    for (int i = 1; i <= 3; ++i) {
+        const String name = "Take " + String(i);
+        run(object({ { "type", "createVariation" }, { "name", name }, { "editId", source } }));
+        REQUIRE((int) locate(session.project(), "Keys1")["notes"][0]["pitch"] == 75);
+        notes("Keys1", 40 + i);
+        tempo(120 + i);
+        run(object({ { "type", "createVersion" }, { "name", name + " mix" } }));
+        switchTo("Main");
+        REQUIRE((int) locate(session.project(), "Bass1")["startBeat"] == 19);
+    }
+    for (int i : { 2, 1, 3 }) {
+        switchTo("Take " + String(i));
+        REQUIRE((int) session.project()["tempo"] == 120 + i);
+        REQUIRE((int) locate(session.project(), "Keys2")["notes"][0]["pitch"] == 53 + i);
+        notes("Bass1", 12);
+    }
+    switchTo("Main");
+    notes("Keys1", 72);
+    const auto entries = edits()["entries"];
+    REQUIRE(entries.size() > 320);
+    const auto tip = entries.getArray()->getLast()["id"];
+    const auto pitch = [](Tree project) { return (int) locate(project, "Keys1")["notes"][0]["pitch"]; };
+    REQUIRE(pitch(session.project()) == 85);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1392, 872);
+    window.setVisible(true);
+    REQUIRE(window.keyPressed(KeyPress('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)));
+    EditHistory* history = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (auto* panel = dynamic_cast<NoteReview*>(child)) {
+            for (auto* component : panel->getChildren()) {
+                if (auto* tree = dynamic_cast<EditHistory*>(component)) {
+                    history = tree;
+                }
+            }
+        }
+    }
+    REQUIRE(history);
+    auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
+    REQUIRE(viewport);
+    const auto capture = [&](const String& suffix) {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
+            REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
+        }
+    };
+    REQUIRE(history->target(false).point.id == tip.toString());
+    capture("-long");
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE(pitch(session.transportProject()) == 85);
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    REQUIRE(pitch(session.transportProject()) == 84);
+    REQUIRE(window.keyPressed(KeyPress('2')));
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE(pitch(session.project()) == 85);
+    REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
+    const auto restore = run(object({ { "type", "restoreVersion" }, { "revisionId", initial["revisionId"] } }));
+    REQUIRE((int) locate(session.project(), "Bass1")["startBeat"] == 0);
+    run(object({ { "type", "restoreVersion" }, { "revisionId", restore["checkpoint"] } }));
+    REQUIRE(pitch(session.project()) == 85);
+    REQUIRE((int) locate(session.project(), "Bass1")["startBeat"] == 19);
+}
