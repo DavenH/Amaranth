@@ -1190,8 +1190,8 @@ TEST_CASE("Track colours respect overrides and pressing a clip keeps its add gho
     auto down = pointer(window, { 431.f, 158.f });
     window.mouseDown(down);
     const auto during = snap();
-    REQUIRE(before.getPixelAt(624, 180) != before.getPixelAt(614, 180));
-    REQUIRE(during.getPixelAt(624, 180) == before.getPixelAt(624, 180));
+    REQUIRE(before.getPixelAt(552, 180) != before.getPixelAt(600, 180));
+    REQUIRE(during.getPixelAt(552, 180) == before.getPixelAt(552, 180));
     window.mouseUp(down);
 }
 
@@ -1228,7 +1228,7 @@ TEST_CASE("Signal selectors reserve space without changing clips or session hist
     REQUIRE(session.revision() == revision + 1);
 }
 
-TEST_CASE("A lane plus appends four empty bars after its latest end and still allows marquee drags", "[daw][ui]") {
+TEST_CASE("Compact lane buttons append the correct clip length and still allow marquee drags", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
     Catalog catalog(cache.getFile());
@@ -1240,7 +1240,9 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
     run(object({ { "type", "addTrack" }, { "trackId", "a" } }));
     Workspace window(session);
     window.setSize(1488, 780);
-    auto append = [&](float x, float y, double start, int lane) {
+    auto append = [&](float x, float y, double start, int lane, double length = 16.) {
+        window.mouseMove(pointer(window, { x + 48.f, y }));
+        REQUIRE(window.getMouseCursor() != MouseCursor::PointingHandCursor);
         auto click = pointer(window, { x, y });
         window.mouseMove(click);
         REQUIRE(window.getMouseCursor() == MouseCursor::PointingHandCursor);
@@ -1254,14 +1256,18 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
         auto clip = locate(session.project(), session.selection());
         REQUIRE(clip.isValid());
         REQUIRE((double) clip["startBeat"] == start);
-        REQUIRE((double) clip["lengthBeats"] == 16.);
+        REQUIRE((double) clip["lengthBeats"] == length);
         REQUIRE(laneOf(clip) == lane);
         REQUIRE_FALSE(clip.hasProperty("patternId"));
     };
-    append(432.f, 168.f, 0., -1);
+    append(360.f, 168.f, 0., -1);
+    SECTION("Steps keeps the same target and appends one bar") {
+        run(object({ { "type", "setSteps" }, { "trackId", "a" }, { "steps", true } }));
+        append(552.f, 168.f, 16., -1, 4.);
+    }
     SECTION("Repeated appends keep the next target visible at the edge of the viewport") {
         for (int i = 1; i <= 7; ++i) {
-            append(jmin(1392.f, 432.f + i * 192.f), 168.f, i * 16., -1);
+            append(jmin(1320.f, 360.f + i * 192.f), 168.f, i * 16., -1);
         }
     }
     SECTION("MIDI and controller lanes append independently regardless of insertion order") {
@@ -1269,15 +1275,15 @@ TEST_CASE("A lane plus appends four empty bars after its latest end and still al
         run(object({ { "type", "createClip" }, { "trackId", "a" }, { "startBeat", 18. }, { "lengthBeats", 2. } }));
         run(object({ { "type", "createAutomationClip" }, { "trackId", "a" }, { "controller", 7 },
                 { "startBeat", 2. }, { "lengthBeats", 4. } }));
-        auto down = pointer(window, { 735.f, 168.f });
+        auto down = pointer(window, { 663.f, 168.f });
         auto drag = down.withNewPosition(Point<float>(596.f, 168.f));
         const int revision = session.revision();
         window.mouseDown(down);
         window.mouseDrag(drag);
         window.mouseUp(drag);
         REQUIRE(session.revision() == revision);
-        append(735.f, 168.f, 25.25, -1);
-        append(504.f, 246.f, 6., 7);
+        append(663.f, 168.f, 25.25, -1);
+        append(432.f, 246.f, 6., 7);
         run(object({ { "type", "undo" } }));
         REQUIRE(find(session.project(), "a").getNumChildren() == 5);
     }
@@ -2383,6 +2389,52 @@ static void pressTrackMenu(Workspace& window, const String& action,
     FAIL("Missing track menu item " << action.toStdString());
 }
 
+static void snapshotPicker(Component& popup, String name, bool light) {
+    REQUIRE(popup.getWidth() < 300);
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_PICKER", {}); path.isNotEmpty()) {
+        const auto image = popup.createComponentSnapshot(popup.getLocalBounds(), true, 2.f);
+        MemoryOutputStream stream;
+        REQUIRE(PNGImageFormat().writeImageToStream(image, stream));
+        REQUIRE(File(path + name + (light ? "-mesa.png" : "-fold.png")).replaceWithData(
+                stream.getData(), stream.getDataSize()));
+    }
+}
+
+TEST_CASE("Track colour swatches keep their fill on hover and apply the displayed colour", "[daw][ui][picker]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setVisible(true);
+    pressTrackMenu(window, "Colour", AccessibilityActionType::showMenu);
+    auto* menu = Component::getCurrentlyModalComponent();
+    REQUIRE(menu);
+    const Theme palette(light);
+    for (auto* row : menu->getChildren()) {
+        auto* item = row->getAccessibilityHandler();
+        if (item && item->getTitle() == "Blue") {
+            REQUIRE(item->getActions().invoke(AccessibilityActionType::focus));
+            snapshotPicker(*menu, "track-colours", light);
+            const auto image = row->createComponentSnapshot(row->getLocalBounds());
+            const auto centre = image.getBounds().getCentre();
+            for (int dx : { -9, 9 }) {
+                for (int dy : { -9, 9 }) {
+                    REQUIRE(image.getPixelAt(centre.x + dx, centre.y + dy) == palette.periwinkle);
+                }
+            }
+            REQUIRE(item->getActions().invoke(AccessibilityActionType::press));
+            MessageManager::getInstance()->runDispatchLoopUntil(60);
+            REQUIRE(find(session.project(), "a")["colour"].toString() == palette.periwinkle.toString());
+            return;
+        }
+    }
+    FAIL("Missing blue swatch");
+}
+
 TEST_CASE("Plugin menus keep formats separate and load the selected copy", "[daw][ui][picker]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), theme(".theme");
@@ -2443,16 +2495,6 @@ TEST_CASE("Plugin menus keep formats separate and load the selected copy", "[daw
         REQUIRE(selected == plugins[index].type.createIdentifierString());
     }
 
-    auto snapshot = [&](Component& popup, String name) {
-        REQUIRE(popup.getWidth() < 300);
-        if (auto path = SystemStats::getEnvironmentVariable("STRATA_PICKER", {}); path.isNotEmpty()) {
-            const auto image = popup.createComponentSnapshot(popup.getLocalBounds(), true, 2.f);
-            MemoryOutputStream stream;
-            REQUIRE(PNGImageFormat().writeImageToStream(image, stream));
-            REQUIRE(File(path + name + (light ? "-mesa.png" : "-fold.png")).replaceWithData(
-                    stream.getData(), stream.getDataSize()));
-        }
-    };
     for (auto* menu : { &effects, &instruments }) {
         menu->setLookAndFeel(&window.getLookAndFeel());
         menu->addSeparator();
@@ -2472,8 +2514,8 @@ TEST_CASE("Plugin menus keep formats separate and load the selected copy", "[daw
             auto* submenu = Component::getCurrentlyModalComponent();
             REQUIRE(submenu);
             REQUIRE(submenu != popup);
-            snapshot(*popup, "instruments");
-            snapshot(*submenu, "copies");
+            snapshotPicker(*popup, "instruments", light);
+            snapshotPicker(*submenu, "copies", light);
             for (auto* child : submenu->getChildren()) {
                 auto* item = child->getAccessibilityHandler();
                 if (item && item->getTitle() == "abu-dhabi") {
@@ -2482,7 +2524,7 @@ TEST_CASE("Plugin menus keep formats separate and load the selected copy", "[daw
                 }
             }
         } else {
-            snapshot(*popup, "effects");
+            snapshotPicker(*popup, "effects", light);
             PopupMenu::dismissAllActiveMenus();
         }
         MessageManager::getInstance()->runDispatchLoopUntil(60);

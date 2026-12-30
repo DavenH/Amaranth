@@ -139,8 +139,8 @@ Workspace::Area Workspace::nextClipBounds(int index) const {
     const auto start = rows[index].end;
     const int x = xAt(start);
     const auto row = clipRow(index).withTrimmedBottom(1);
-    const auto length = appendLength(rows[index].track, rows[index].controller, newClipLength);
-    const auto ghost = row.withX(x).withWidth(jmax(30, xAt(start + length) - x))
+    const int barWidth = xAt(firstBeat + 4.) - laneStart();
+    const auto ghost = row.withX(x).withWidth(jlimit(30, 58, barWidth))
             .getIntersection(trackViewport().withTrimmedLeft(laneStart())).reduced(3);
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
 }

@@ -344,8 +344,11 @@ Studio Kit and audio clips unchanged. Notes outside the MIDI range are silent.
 The project stores the offset. Scripts can use `setPitchOffset` with an
 integer `pitchOffset` from −12 to +12.
 
-Click the outlined + after the last clip in a
-MIDI or automation lane to append four bars. Double-click elsewhere in an
+![Mesa and Fold track colour swatches beside the arrangement’s clip buttons](images/track-swatches-and-lanes.png)
+
+The outline in the **Colour** menu marks the current track colour.
+Click **+** after the last clip to append four bars in a MIDI or automation
+lane, or one bar in Steps. Double-click elsewhere in an
 empty part of a lane to create a clip there. Drag clip edges to trim or drag the title to move.
 After deleting notes, right-click a MIDI clip and choose **Trim to last note**
 or press Command-J. This shortens only that placement. Linked copies,
