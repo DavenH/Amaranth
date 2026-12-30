@@ -566,3 +566,26 @@ plug-in restored simple-bass. The older build restored format 7 synpluck.
 This was a cross-build state test, not a failure with the current published
 build. Surface failed graph loads to the host or editor so an apparently
 successful bounce cannot quietly substitute an instrument.
+
+## Strata playback overloads on Afterglow
+
+On 2026-12-29, play the 108-bar Afterglow Strata arrangement at 128 BPM
+using the published Cycle 2 and Amaranth effects. Timed a private Release
+host on macOS with live Core Audio, 44.1 kHz, 128 frames, no UI, output
+cleared after processing. One pass per condition, 69,768 blocks per pass.
+These are elapsed times, including scheduling and timing overhead.
+
+- Full mix averaged 21.8% of the 2.902 ms block budget. Six measured blocks
+  ran long, all coincident with device overloads. Core Audio reported 12
+  overloads. JUCE added the six callback overruns to display 18.
+- Every device increment followed the same phase of an eight-block cycle.
+  Across those 12 blocks, Porcelain and Reverse light reverbs averaged
+  0.705 and 0.493 ms. Horizon and Afterglow Cycle 2 took 0.627 and 0.490 ms.
+  Peak was 3.470 ms at 86.140 s. Both convolution tails cost more every
+  fourth block, consistent with the 512-frame head in effects/Reverb.cpp.
+- Bypassing just those two inserts dropped P99 from 1.937 to 1.525 ms.
+  Three device overloads remained near 165–173 s, with the largest single
+  node time in Cycle 2. Separate profiling is needed to distinguish voice
+  processing from thread interruptions. Compare aligned tail processing and
+  Cycle 2 work bursts before changing DSP. Keep the device and callback
+  counters separate when reporting incidents.
