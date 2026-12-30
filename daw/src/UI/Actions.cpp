@@ -494,6 +494,28 @@ void Workspace::addRoutingMenu(PopupMenu& items, Tree track) {
     }
 }
 
+namespace {
+struct TrackSwatch final : PopupMenu::CustomComponent {
+    void getIdealSize(int& width, int& height) override {
+        width = 40;
+        height = 34;
+    }
+
+    void paint(Graphics& g) override {
+        if (isItemHighlighted()) {
+            g.fillAll(findColour(PopupMenu::highlightedBackgroundColourId));
+        }
+        const auto square = getLocalBounds().withSizeKeepingCentre(24, 24);
+        g.setColour(getItem()->colour);
+        g.fillRect(square);
+        if (getItem()->isTicked) {
+            g.setColour(findColour(PopupMenu::textColourId));
+            g.drawRect(square.expanded(3), 2);
+        }
+    }
+};
+}
+
 void Workspace::trackMenu(Tree track, Point<int> at) {
     PopupMenu items;
     if ((bool) track["audio"]) {
@@ -523,8 +545,13 @@ void Workspace::trackMenu(Tree track, Point<int> at) {
         dialog->getTextEditor("name")->grabKeyboardFocus();
     });
     PopupMenu colours;
-    for (auto tint : palette.tracks) {
-        colours.addColouredItem(colours.getNumItems() + 1, juce::String::fromUTF8("━━━━━━━━━━━━"), tint, true, false);
+    const StringArray names { "Copper", "Blue", "Gold", palette.mesa ? "Brown" : "Teal",
+            palette.mesa ? "Plum" : "Pink", palette.mesa ? "Teal" : "Sage" };
+    const auto current = colour(track);
+    for (int i = 0; i < (int) palette.tracks.size(); ++i) {
+        const auto tint = palette.tracks[i];
+        colours.addItem(PopupMenu::Item(names[i]).setID(i + 1).setColour(tint)
+                .setTicked(tint == current).setCustomComponent(new TrackSwatch()));
     }
     items.addSubMenu("Colour", colours);
     items.addSeparator();
