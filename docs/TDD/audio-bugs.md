@@ -1,5 +1,14 @@
 # Audio Bug Notes
 
+## Strata VST3 reopen fixture compared the wrong capture (fixed)
+
+On 2026-12-29 the standalone `[plugin-host]` test with a debug CycleV2
+bundle failed the project comparison after reopen. The only differences
+were the two `savedBuild` records written by `Engine::rememberBuilds` at
+save. Compare the reopened score with the archive including provenance,
+and the musical content with the pre-save score. The two-instance recall
+and render test then passed at both sample rates.
+
 ## P2: Strata can export silence with the FL Studio AU
 
 Reproduced on macOS with FL Studio 2026 on 2026-12-29. Scan

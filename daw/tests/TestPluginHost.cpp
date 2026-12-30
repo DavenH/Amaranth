@@ -180,17 +180,24 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
     REQUIRE_FALSE((bool) host.wait(inspect)["modified"]);
     Tree saved;
     REQUIRE(readProject(file, saved).wasOk());
+    REQUIRE(saved["selectedClip"].toString() == "lead-line");
+    saved.removeProperty("selectedClip", nullptr);
+    const auto archived = describe(saved);
     for (const auto* slot : { "bass-slot", "lead-slot" }) {
         const auto state = locate(saved, slot)["state"];
         REQUIRE(state.isBinaryData());
         REQUIRE(state.getBinaryData()->getSize() > 0);
+        // Save adds build provenance to loaded slots. Check it on reopen, and
+        // compare the remaining score with the one before capture.
+        locate(saved, slot).removeProperty("savedBuild", nullptr);
     }
+    REQUIRE(JSON::toString(describe(saved)) == JSON::toString(original["project"]));
     const auto first = host.render(folder.getChildFile("first.wav"), 48000, 512);
     host.call(object({ { "type", "newProject" } }));
     host.wait(inspect);
     host.call(object({ { "type", "openProject" }, { "path", file.getFullPathName() } }));
     const auto reopened = host.wait(inspect);
-    REQUIRE(JSON::toString(reopened["project"]) == JSON::toString(original["project"]));
+    REQUIRE(JSON::toString(reopened["project"]) == JSON::toString(archived));
     REQUIRE(reopened["selected"].toString() == "lead-line");
     if (cycle) {
         REQUIRE(host.program("bass") == bass);
