@@ -57,6 +57,11 @@ Make creative decisions for the music. There is no quota for effects or lanes.
   `slotId` and `parameterId`, read its controller with `inspectClip`, then
   write points with `setCCLane`. The master accepts hosted parameter lanes
   only. Isolated plug-ins have [additional limits](README.md#isolated-plugins-on-macos).
+- Keep the master fader free for manual overall volume. For a whole-mix dip
+  or fade, automate a gain insert after the limiter so the move includes
+  effect returns and leaves the limiter response unchanged. A flat Amaranth
+  Equalizer provides ±18 dB via Output. Use a gain control with a wider range
+  if the move needs to reach silence. Check true peaks after any gain change.
 
 ## Finish and verify
 
