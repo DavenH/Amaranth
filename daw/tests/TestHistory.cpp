@@ -1963,3 +1963,47 @@ TEST_CASE_METHOD(HistoryFixture, "A variation may start at a saved version inste
     run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
     REQUIRE((int) session.project()["tempo"] == 144);
 }
+
+TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement without moving the live clip",
+        "[daw][history][audition][ui]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "keys" }, { "name", "Keys" } }));
+    run(object({ { "type", "createClip" }, { "trackId", "keys" }, { "clipId", "riff" },
+            { "startBeat", 0 }, { "lengthBeats", 12 }, { "notes", Array<var> {
+                    object({ { "beat", 0 }, { "duration", 2 }, { "pitch", 48 } }) } } }));
+    run(object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", 32 } }));
+    TemporaryFile theme(".theme");
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(980, 660);
+    window.setVisible(true);
+    REQUIRE(window.keyPressed(KeyPress('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)));
+    const auto arrangement = [&] { return window.createComponentSnapshot({ 0, 0, 980, 226 }); };
+    const auto live = arrangement();
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    const auto before = arrangement();
+    REQUIRE((int) locate(session.transportProject(), "riff")["startBeat"] == 0);
+    REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 32);
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+        REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path.replace(".png", "-move.png") } })));
+    }
+    // Compare the placement of the selected clip's tinted title, ignoring its texture.
+    const auto titleInk = [](const Image& image, int x) {
+        int pixels = 0;
+        for (int y = 136; y < 149; ++y) {
+            for (int i = x; i < x + 40; ++i) {
+                const auto pixel = image.getPixelAt(i, y);
+                pixels += pixel.getRed() > pixel.getBlue() + 50;
+            }
+        }
+        return pixels;
+    };
+    REQUIRE(titleInk(before, 350) > 250);
+    REQUIRE(titleInk(live, 350) == 0);
+    REQUIRE(titleInk(before, 560) == 0);
+    REQUIRE(titleInk(live, 560) > 250);
+    REQUIRE(window.keyPressed(KeyPress('2')));
+    REQUIRE(arrangement().getPixelAt(575, 142) == live.getPixelAt(575, 142));
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    REQUIRE(window.keyPressed(KeyPress('A')));
+    REQUIRE(arrangement().getPixelAt(575, 142) == live.getPixelAt(575, 142));
+}

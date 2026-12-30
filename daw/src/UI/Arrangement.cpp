@@ -185,12 +185,12 @@ void Workspace::paintTimeline(Graphics& g) {
         if (!g.clipRegionIntersects(notes)) {
             continue;
         }
-        const auto ghost = nextClipBounds(i);
+        const auto ghost = auditionScore.isValid() ? Area() : nextClipBounds(i);
         if (!ghost.isEmpty()) {
             const auto box = ghost.toFloat();
             paintAddTarget(g, box, palette, ghost == controlHover, box.getCentreX());
         }
-        for (auto clip : rows[i].track) {
+        for (auto clip : auditionScore.isValid() ? rows[i].sounding : rows[i].track) {
             if (clip.hasType("clip") && laneOf(clip) == rows[i].controller) {
                 const auto bounds = clipBounds(clip, notes);
                 const bool selected = selection.count(clip["id"]) != 0;
@@ -245,6 +245,9 @@ void Workspace::mouseMove(const MouseEvent& event) {
         hint = "Double-click to reset split";
     } else if (mixer.contains(event.getPosition())) {
         target = mixerControlAt(event.getPosition(), event.mods.isShiftDown(), hint, cursor);
+    } else if (auditionScore.isValid() && trackViewport().withTrimmedLeft(laneStart()).contains(event.getPosition())) {
+        target = trackViewport().withTrimmedLeft(laneStart());
+        hint = "Clips locked during history audition";
     } else if (timeline.contains(event.getPosition()) && event.y >= masterLane.getBottom()) {
         const int index = rowAt(event.y);
         if (auto map = rollMapAt(index, event)) {
@@ -443,7 +446,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     g.setColour(selected ? palette.text : related ? palette.selectionOutline : palette.border);
     g.drawRect(area.toFloat(), selected ? 1.5f : 1.f);
     if (audio) {
-        const double scale = framesPerBeat(clip, session.project()["tempo"]);
+        const double scale = framesPerBeat(clip, session.transportProject()["tempo"]);
         double offset = clip["offsetFrames"];
         if (gesture == Gesture::Left && clip == dragging) {
             offset += (dragValue - original) * scale;
@@ -476,7 +479,8 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
     }
     const bool missing = audio && !AudioAsset::from(clip);
     g.drawText((missing ? String("Missing · ") : String()) + clip["name"].toString(), title, Justification::centredLeft);
-    if (auto it = previews.find(clip["id"]); it != previews.end() && area.getWidth() > 10) {
+    const auto& cache = auditionScore.isValid() ? auditionPreviews : previews;
+    if (auto it = cache.find(clip["id"]); it != cache.end() && area.getWidth() > 10) {
         const auto bounds = notePreviewBounds(area);
         const auto& phrase = it->second.phrase;
         if ((bool) track["steps"]) {
@@ -530,6 +534,9 @@ void Workspace::mouseDown(const MouseEvent& e) {
     }
     if (e.y < header + ruler && e.x >= laneStart()) {
         rulerDown(e);
+        return;
+    }
+    if (auditionScore.isValid() && e.x >= laneStart()) {
         return;
     }
     const int index = rowAt(e.y);

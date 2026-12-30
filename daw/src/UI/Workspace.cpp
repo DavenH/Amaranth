@@ -246,7 +246,6 @@ void Workspace::handleAsyncUpdate() {
     if (browser && browser->isVisible()) {
         browser->updateProject();
     }
-    waveforms.refresh(root);
     refreshLanes(root);
     connections->refresh();
     const double bpm = root["tempo"];
@@ -275,7 +274,7 @@ void Workspace::handleAsyncUpdate() {
         roll->setSnapEnabled(snap.getToggleState());
     }
     updateProjectTitle();
-    updatePlaybackSettings();
+    updatePlaybackSettings(true);
     loop.setToggleState(root["loop"], dontSendNotification);
     if (!session.busy() && !session.audio().errors.isEmpty()) {
         notice(session.audio().errors.joinIntoString("    "));
@@ -737,10 +736,18 @@ void Workspace::timerCallback() {
     updateTransport();
 }
 
-void Workspace::updatePlaybackSettings() {
+void Workspace::updatePlaybackSettings(bool lanesChanged) {
     const auto root = session.transportProject();
     const bool listening = root != session.project();
     const double bpm = root["tempo"];
+    const auto score = listening ? root : Tree();
+    if (lanesChanged || auditionScore != score) {
+        if (listening || auditionScore.isValid()) {
+            refreshAuditionClips(score);
+        }
+        waveforms.refresh(root);
+        repaint(timeline);
+    }
     tempo.setReadOnly(listening);
     if (pitchSlider.getThumbBeingDragged() < 0) {
         pitchSlider.setValue(root.getProperty("pitchOffset", 0), dontSendNotification);

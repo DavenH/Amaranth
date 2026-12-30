@@ -372,7 +372,13 @@ verified versions with their own state. Journal points can borrow state
 from matching live slots into isolated instances. Reject missing sources.
 Keep the live loop in beats and use the selected score's tempo. Transfer
 play state and render beat at the block boundary. Keep the last two
-graphs for A/B switches. Cancel superseded loads, release graphs away
+graphs for A/B switches. Reuse an inactive journal graph only after
+matching track routing, ordered slots and captured state. Rebind native
+edges and refresh schedules off the audio thread. Rebuild for saved
+versions, incompatible state and hosted parameter automation. Keep
+the clip layer on existing arrangement lanes aligned with the sounding
+score. Drawing a detached clip must never edit a hidden live placement.
+Cancel superseded loads, release graphs away
 from the callback and never install preview trees into the document.
 Stop audition on revision change, replacement or hiding the review.
 

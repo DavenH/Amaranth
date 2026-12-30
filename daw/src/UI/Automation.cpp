@@ -181,8 +181,9 @@ void Workspace::refreshLanes(Tree root) {
 
 void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
     const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(laneStart()));
-    const auto it = previews.find(clip["id"]);
-    if (visible.isEmpty() || bounds.getWidth() <= 2 || it == previews.end()) {
+    auto& cache = auditionScore.isValid() ? auditionPreviews : previews;
+    const auto it = cache.find(clip["id"]);
+    if (visible.isEmpty() || bounds.getWidth() <= 2 || it == cache.end()) {
         return;
     }
     auto& preview = it->second;

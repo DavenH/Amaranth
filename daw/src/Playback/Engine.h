@@ -25,6 +25,7 @@ public:
     void load(Tree root, Catalog& catalog, Ready ready);
     void prepareOutput(Tree root, double sampleRate, int blockSize);
     void refresh(Tree root, const ProjectChanges* changes = nullptr);
+    bool refreshDetachedPreview(Tree root);
     void monitor(const juce::String& track, int controller, int value, int second = -1, int otherValue = -1);
     void capture(Tree root);
     juce::var loadedBuild(const juce::String& id) const;

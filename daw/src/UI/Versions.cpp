@@ -132,6 +132,26 @@ void Workspace::layoutEdits(Area cells, int transportLeft) {
     editHistory.setBounds(cells.reduced(0, 1));
 }
 
+// Keep mixer controls and the live editor bound to the document. Only the
+// arrangement clip layer follows the graph that reached the audio device.
+void Workspace::refreshAuditionClips(Tree score) {
+    auditionScore = score;
+    auditionPreviews.clear();
+    std::map<String, Tree> sounding;
+    for (auto track : score) {
+        sounding.emplace(track["id"], track);
+        for (auto clip : track) {
+            if (clip.hasType("clip") && !isAudioClip(clip)) {
+                auditionPreviews[clip["id"]].refresh(clip, score["tempo"]);
+            }
+        }
+    }
+    for (auto& row : rows) {
+        const auto it = sounding.find(row.track["id"]);
+        row.sounding = it == sounding.end() ? Tree() : it->second;
+    }
+}
+
 void Workspace::toggleEditHistory() {
     if (review && review->isVisible() && review->browsing()) {
         review->close();

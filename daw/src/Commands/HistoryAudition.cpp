@@ -26,8 +26,9 @@ void Session::auditionHistory(const var& point, std::function<void(String)> read
         return;
     }
 
-    // Dropping the previous loader invalidates its weak Engine callback.
-    alternate.reset();
+    if (alternate && !alternate->ready) {
+        alternate.reset();
+    }
     Tree project;
     try {
         project = historyProject(point);
@@ -40,6 +41,17 @@ void Session::auditionHistory(const var& point, std::function<void(String)> read
         failPreview(AudioAsset::memoryError);
         return;
     }
+    // Only the inactive side is detached from the device. Saved versions
+    // always get their own processor state, even when routing matches.
+    if (alternate && point.hasProperty("editId") && alternate->id.startsWith("edit:")
+            && alternate->engine->sampleRate() == live->sampleRate()
+            && alternate->engine->refreshDetachedPreview(project)) {
+        alternate->id = id;
+        alternate->project = project;
+        activatePreview();
+        return;
+    }
+    alternate.reset();
     auto engine = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
     alternate = std::make_unique<HistoryPreview>(HistoryPreview { id, project, engine });
     engine->load(project, catalog, [this, active = alive, source = engine.get(), buffers = std::move(buffers)] {

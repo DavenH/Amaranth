@@ -312,6 +312,7 @@ TEST_CASE("Strata hides only the complete JUCE VST3 MIDI bank and leaves host in
 
 class ProbeFormat final : public AudioPluginFormat {
 public:
+    int creations = 0;
     String getName() const override { return "Probe"; }
     void findAllTypesForFile(OwnedArray<PluginDescription>&, const String&) override {}
     bool fileMightContainThisPluginType(const String&) override { return true; }
@@ -324,6 +325,7 @@ public:
     FileSearchPath getDefaultLocationsToSearch() override { return {}; }
     bool requiresUnblockedMessageThreadDuringCreation(const PluginDescription&) const override { return false; }
     void createPluginInstance(const PluginDescription& desc, double, int, PluginCreationCallback callback) override {
+        ++creations;
         auto processor = std::make_unique<Probe>(desc);
         if (desc.isInstrument || desc.name == "Trim") {
             processor->addHostedParameterGroup(std::make_unique<AudioProcessorParameterGroup>("main", "Main", " ",
@@ -343,8 +345,10 @@ struct Fixture {
     Tree project = newProject();
     std::shared_ptr<Engine> engine;
 
+    ProbeFormat* probes = new ProbeFormat();
+
     Fixture() {
-        catalog.formats.addFormat(new ProbeFormat());
+        catalog.formats.addFormat(probes);
     }
 
     Tree append(Tree track, String name) {
@@ -855,6 +859,54 @@ TEST_CASE_METHOD(Fixture, "Audition isolates hosted state, chases MIDI and disca
     REQUIRE_FALSE(stale);
     REQUIRE(session.transport().plugin("synth") == live);
     REQUIRE(session.playRequested());
+}
+
+TEST_CASE_METHOD(Fixture, "Audition reschedules moved clips on the two detached instruments",
+        "[daw][history][audition]") {
+    TemporaryFile library;
+    const ScopeGuard cleanup { [&] { library.getFile().deleteRecursively(); } };
+    Session session(catalog, {}, library.getFile());
+    const auto plugin = append(project, "Step")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "synth" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    for (int beat : { 8, 16, 24, 32 }) {
+        run(session, object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", beat } }));
+    }
+    const auto entries = run(session, object({ { "type", "inspectEditHistory" } }))["entries"];
+    auto* live = dynamic_cast<Probe*>(session.audio().plugin("synth"));
+    REQUIRE(live);
+    live->preset = MemoryBlock("a", 1);
+    const int initial = probes->creations;
+    const auto listen = [&](int i) {
+        String status = "loading";
+        session.auditionHistory(object({ { "editId", entries[i + 2]["id"] } }), [&](String error) { status = error; });
+        for (int n = 0; n < 100 && status == "loading"; ++n) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        REQUIRE(status.isEmpty());
+        REQUIRE(session.transport().plugin("synth") != live);
+        const auto at = [&](double beat) {
+            session.transport().seek(beat, true);
+            AudioBuffer<float> buffer(2, 64);
+            static_cast<AudioSource&>(session).getNextAudioBlock({ &buffer, 0, 64 });
+            return buffer.getMagnitude(0, 64);
+        };
+        REQUIRE(at(8 * i + 1.) == 1.f);
+        REQUIRE(at(8 * i + 5.) == 0.f);
+        REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 32);
+    };
+    for (int i : { 0, 1, 2, 3, 2 }) {
+        listen(i);
+    }
+    REQUIRE(probes->creations == initial + 2);
+    live->preset = MemoryBlock("b", 1);
+    listen(4);
+    REQUIRE(probes->creations == initial + 3);
+    REQUIRE(dynamic_cast<Probe*>(session.transport().plugin("synth"))->preset == live->preset);
+    session.endHistoryAudition();
 }
 
 TEST_CASE_METHOD(Fixture, "Variations restore shared instrument state and stereo returns together", "[daw][multi][history]") {

@@ -11,6 +11,59 @@ ChannelLink* Engine::connection(const String& id) const {
     return it == edges.end() ? nullptr : it->second.processor;
 }
 
+// A detached engine can accept a new schedule without rebuilding its graph.
+// Compare slots in routing order, including their captured processor bytes.
+static bool sameRouting(Tree a, Tree b) {
+    if (a.getType() != b.getType()) {
+        return false;
+    }
+    for (auto key : { "id", "audio", "room", "studioKit", "instrumentId", "channel", "outputPair" }) {
+        if (a[key] != b[key]) {
+            return false;
+        }
+    }
+    // Parameter automation can leave a processor at a different value from
+    // its captured state. Start with a fresh instance on either side of it.
+    const auto nextSlot = [](Tree track, int& index) {
+        while (index < track.getNumChildren()) {
+            auto child = track.getChild(index++);
+            if (!child.hasType("clip") || isParameterLane(laneOf(child))) {
+                return child;
+            }
+        }
+        return Tree();
+    };
+    int left = 0, right = 0;
+    for (;;) {
+        const auto x = nextSlot(a, left);
+        const auto y = nextSlot(b, right);
+        if (!x.isValid() || !y.isValid()) {
+            return x == y;
+        }
+        if (x.hasType("clip") || !x.isEquivalentTo(y)) {
+            return false;
+        }
+    }
+}
+
+bool Engine::refreshDetachedPreview(Tree root) {
+    if (loadedProject.getNumChildren() != root.getNumChildren() || failedHelper().isNotEmpty()) {
+        return false;
+    }
+    for (int i = 0; i < root.getNumChildren(); ++i) {
+        if (!sameRouting(loadedProject.getChild(i), root.getChild(i))) {
+            return false;
+        }
+    }
+    for (auto& [id, edge] : edges) {
+        edge.slot = find(find(root, edge.slot.getParent()["id"]), id);
+    }
+    graph.reset();
+    loadedProject = root;
+    refresh(root);
+    return errors.isEmpty();
+}
+
 void Engine::indexTaps(Tree root) {
     kitTaps.clear();
     postTaps.clear();

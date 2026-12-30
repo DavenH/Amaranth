@@ -766,7 +766,9 @@ After, or drag either marker to hear that side. The label by the headphones
 shows which side is active. Space plays or pauses.
 
 Audition keeps the current beat and loop boundaries. Tempo and pitch
-follow the selected score. Saved versions use their recorded plug-in
+follow the selected score. The arrangement shows the auditioned clips
+on matching lanes. Turn off the headphones to edit their placements.
+Saved versions use their recorded plug-in
 settings. Individual edits use copies of the current settings for matching
 plug-ins. History cannot show individual knobs inside saved plug-in state.
 If audio or plug-in state is unavailable, Strata reports the problem and

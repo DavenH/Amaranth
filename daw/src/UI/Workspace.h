@@ -69,7 +69,8 @@ private:
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void updateTransport();
-    void updatePlaybackSettings();
+    void updatePlaybackSettings(bool lanesChanged = false);
+    void refreshAuditionClips(Tree score);
     void updatePlayhead(OutputClock::Position position);
     void startDisplay();
     void displayFrame(double seconds);
@@ -313,6 +314,7 @@ private:
         Lane(Tree owner, int cc) : track(owner), controller(cc) {}
 
         Tree track;
+        Tree sounding;
         int controller;
         double end = 0.;
         int top = 0;
@@ -350,6 +352,8 @@ private:
     };
 
     std::map<juce::String, Preview> previews;
+    Tree auditionScore;
+    std::map<juce::String, Preview> auditionPreviews;
     std::unique_ptr<juce::FileChooser> chooser;
     const juce::Image texture { makeTexture() };
     bool boundSteps = false;
