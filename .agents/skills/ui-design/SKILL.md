@@ -329,6 +329,20 @@ Select just the number and leave the unit visible in a stable position.
 Check fractional values, keyboard entry, paste, cancellation and focus loss.
 Verify selection, caret and button contrast in each theme, including dialogs.
 
+## Align Menu Labels and Details
+
+Give each menu row one left-aligned primary label. Never left-align two
+distinct text elements in a row. Right-align secondary information such as
+an age, status, value or shortcut to a common trailing edge across the menu.
+Use quieter ink for the detail and keep it legible on the highlight colour.
+Reserve a separate column for it. Never pad the label with spaces to simulate
+alignment. In JUCE, use the menu item's trailing description when available.
+
+Check adjacent rows with short and long labels and different detail widths.
+At normal size, the right edges of the details should line up within one
+logical pixel. Check both themes and the highlighted row. Leave a clear gap
+between columns even when a long label needs an ellipsis.
+
 ## Interaction and Accessibility
 
 - Make the rendered affordance, hit geometry, cursor, and actual event target
@@ -340,7 +354,6 @@ Verify selection, caret and button contrast in each theme, including dialogs.
   rendered phrase including dynamic values. Put longer explanations in help.
 - A keyboard shortcut may sit separately on the right, outside the five-word
   limit. Leave a clear gap, use quieter ink and follow platform key notation.
-  Align shortcuts to a common right edge in menus.
 - Use the pointer only to identify the control. Place the tooltip beyond
   the control's outer edge, including its label and value readout. Check
   that entering from opposite edges gives the same placement and leaves
