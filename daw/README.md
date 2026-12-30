@@ -847,13 +847,17 @@ as `"to":{"revisionId":"…"}` and omit `from`. Strata finds the common
 version and advances the comparison base only for fields already taken
 from that branch. An explicit `from` compares the exact range again.
 Choose it yourself when the fork came from a journal edit and there is
-no shared version. Omit `eventIds` to
-consider all changes in the pattern. Match notes in pattern time. Beat,
+no shared version.
+
+Use `"beats":[4,8]` instead of `eventIds` for a passage. This selects
+notes starting at or after beat 4 and before beat 8 in pattern time.
+A move counts once if either endpoint starts in range. Notes keep their
+full durations. Omit both filters for all pattern changes. Beat,
 duration, pitch and velocity merge independently. New notes retain
 their IDs. Local placement, trim, effects and automation stay in place.
 
 To take the exact historical values, use `"mode":"restore"` with `to`
-and no `from`. Select events or set `"wholePattern":true` to replace
+and no `from`. Select events, supply `beats` or set `"wholePattern":true` to replace
 the entire note lane, including notes outside the visible trim.
 
 Use `"mode":"copy"` with `to` and the original `clipId` to recover

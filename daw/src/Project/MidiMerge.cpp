@@ -39,6 +39,18 @@ struct Event {
 
 struct Selection {
     explicit Selection(const var& request) {
+        if (request.hasProperty("beats")) {
+            const auto& bounds = request["beats"];
+            const auto numeric = [](const var& n) {
+                return (n.isDouble() || n.isInt() || n.isInt64()) && std::isfinite((double) n);
+            };
+            if (request.hasProperty("eventIds") || !bounds.isArray() || bounds.size() != 2
+                    || !numeric(bounds[0]) || !numeric(bounds[1]) || (double) bounds[0] < 0.
+                    || (double) bounds[0] >= (double) bounds[1]) {
+                throw String("Choose an increasing beat range or individual events");
+            }
+            beats = { (double) bounds[0], (double) bounds[1] };
+        }
         if (request.hasProperty("eventIds")) {
             const auto* list = request["eventIds"].getArray();
             if (!list || list->isEmpty()) {
@@ -50,6 +62,10 @@ struct Selection {
                 }
             }
         }
+        readDecisions(request);
+    }
+
+    void readDecisions(const var& request) {
         if (request.hasProperty("resolutions")) {
             const auto* list = request["resolutions"].getArray();
             if (!list) {
@@ -65,6 +81,13 @@ struct Selection {
         }
     }
 
+    bool includes(const Event& event) const {
+        // A move across either boundary must stay a single note operation.
+        return beats.isEmpty() || (!event.base.isVoid() && beats.contains(event.base["beat"]))
+                || (!event.incoming.isVoid() && beats.contains(event.incoming["beat"]));
+    }
+
+    Range<double> beats;
     std::unordered_set<String> ids;
     std::map<std::pair<String, String>, String> decisions;
 };
@@ -100,8 +123,14 @@ struct Merge {
         if (field == "note") {
             base = change["value"];
         } else if (base.getDynamicObject()) {
-            base = base.clone();
-            base.getDynamicObject()->setProperty(Identifier(field), change["value"]);
+            for (const auto& key : fields) {
+                if (key.toString() == field) {
+                    base = base.clone();
+                    base.getDynamicObject()->setProperty(key, change["value"]);
+                    return;
+                }
+            }
+            throw String("Unknown field in MIDI transfer history");
         }
     }
 
@@ -164,7 +193,8 @@ struct Merge {
         const bool all = selection.ids.empty();
         for (const auto& id : order) {
             const auto& event = events.at(id);
-            const auto note = all || selection.ids.erase(id) ? reconcile(id, event) : event.current;
+            const bool selected = all ? selection.includes(event) : selection.ids.erase(id) != 0;
+            const auto note = selected ? reconcile(id, event) : event.current;
             if (!note.isVoid()) {
                 result.notes.add(note);
             }

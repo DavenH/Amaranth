@@ -347,4 +347,47 @@ TEST_CASE_METHOD(TransferFixture, "Retrieve a deleted fill as an independent cli
     REQUIRE(lane().size() == 2);
 }
 
+TEST_CASE("A MIDI passage includes both directions of a boundary move and preserves full note lengths", "[daw][transfer]") {
+    const var base = Array<var> { note("into", 60, 90, 2.), note("out", 65, 90, 5.), note("end", 66, 90, 8.),
+            note("drop", 64, 90, 6.), note("before", 63, 90, 3.75) };
+    const var source = Array<var> { note("into", 60, 90, 4.), note("out", 65, 90, 9.), note("end", 70, 90, 8.),
+            note("add", 73, 90, 7.95), note("before", 67, 90, 3.75) };
+    const auto request = object({ { "beats", Array<var> { 4, 8 } } });
+    const auto proposal = MidiMerge::prepare(base, base, source, request);
+    REQUIRE(proposal.accepted.size() == 4);
+    REQUIRE(proposal.notes.size() == 5);
+    REQUIRE((double) proposal.notes[0]["beat"] == 4.);
+    REQUIRE((double) proposal.notes[1]["beat"] == 9.);
+    REQUIRE((int) proposal.notes[2]["pitch"] == 66);
+    REQUIRE((int) proposal.notes[3]["pitch"] == 63);
+    REQUIRE((double) proposal.notes[4]["duration"] == .5);
+    request.getDynamicObject()->setProperty("beats", Array<var> { 4, 4 });
+    REQUIRE_THROWS_AS(MidiMerge::prepare(base, base, source, request), String);
+    request.getDynamicObject()->setProperty("beats", Array<var> { 0, 8 });
+    request.getDynamicObject()->setProperty("eventIds", Array<var> { "drop" });
+    REQUIRE_THROWS_AS(MidiMerge::prepare(base, base, source, request), String);
+}
+
+TEST_CASE("A sparse fill in a long pattern leaves unrelated event objects shared", "[daw][transfer]") {
+    Array<var> events;
+    for (int i = 0; i < 16384; ++i) {
+        events.add(note(String(i), 60 + i % 12, 90, i * .25));
+    }
+    const var base = events;
+    for (int i : { 0, 8000, 8001, 16383 }) {
+        events.set(i, note(String(i), 77, 90, i * .25));
+    }
+    const auto request = object({ { "beats", Array<var> { 2000., 2004. } } });
+    const auto result = MidiMerge::prepare(base, base, events, request);
+    REQUIRE(result.notes.size() == 16384);
+    REQUIRE(result.accepted.size() == 2);
+    REQUIRE((int) result.notes[8000]["pitch"] == 77);
+    REQUIRE((int) result.notes[8001]["pitch"] == 77);
+    int replaced = 0;
+    for (int i = 0; i < result.notes.size(); ++i) {
+        replaced += result.notes[i].getDynamicObject() != base[i].getDynamicObject();
+    }
+    REQUIRE(replaced == 2);
+}
+
 }

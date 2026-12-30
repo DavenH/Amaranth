@@ -94,9 +94,9 @@ String transferMode(const var& command, Tree clip) {
     if ((copy || restore) && command.hasProperty("from")) {
         throw String("Only a MIDI merge takes a starting point");
     }
-    if (restore && !command.hasProperty("eventIds")
+    if (restore && !command.hasProperty("eventIds") && !command.hasProperty("beats")
             && !(command["wholePattern"].isBool() && (bool) command["wholePattern"])) {
-        throw String("Restore needs selected events or explicit wholePattern consent");
+        throw String("Choose events, a beat range or the whole pattern");
     }
     if (!copy && (command.hasProperty("targetTrackId") || command.hasProperty("startBeat"))) {
         throw String("Only a new copy can change placement");
@@ -185,6 +185,9 @@ var Session::previewMidiTransfer(const var& command) {
         stage(root, catalog, editCommand);
     }
     const auto receipt = provenance(range, mode, active, clip, editCommand, merge, clipId);
+    if (command.hasProperty("beats")) {
+        receipt.getDynamicObject()->setProperty("beats", command["beats"].clone());
+    }
     auto response = review(receipt, merge);
     if (!merge.unresolved && !merge.accepted.isEmpty()) {
         proposal = MidiProposal { Uuid().toString(), library.head(active)["id"], editCommand, receipt };
