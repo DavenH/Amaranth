@@ -312,4 +312,39 @@ TEST_CASE_METHOD(TransferFixture, "A second branch merge advances only accepted 
     REQUIRE((int) conflict["conflicts"][0]["incoming"] == 66);
 }
 
+TEST_CASE_METHOD(TransferFixture, "Retrieve a deleted fill as an independent clip and validate placement before applying",
+        "[daw][transfer]") {
+    start();
+    const auto point = tip();
+    const auto copy = object({ { "type", "previewMidiTransfer" }, { "mode", "copy" }, { "clipId", "fill" },
+            { "to", point }, { "eventIds", Array<var> { "b" } } });
+    REQUIRE_FALSE((bool) session.dispatch(copy)["ok"]);
+    REQUIRE(history().size() == 0);
+    run(object({ { "type", "deleteClip" }, { "clipId", "fill" } }));
+    const auto preview = run(copy);
+    REQUIRE(preview["clipId"].toString() != "fill");
+    REQUIRE(preview["sourceClipId"].toString() == "fill");
+    REQUIRE((double) preview["startBeat"] == 4.);
+    REQUIRE(preview["notes"].size() == 1);
+    REQUIRE_FALSE(locate(session.project(), preview["clipId"]).isValid());
+    run(apply(preview));
+    const auto clip = locate(session.project(), preview["clipId"]);
+    REQUIRE((int) clip["notes"][0]["pitch"] == 62);
+    REQUIRE_FALSE(clip.hasProperty("patternId"));
+    run(object({ { "type", "undo" } }));
+    REQUIRE_FALSE(locate(session.project(), preview["clipId"]).isValid());
+    REQUIRE_FALSE(locate(session.project(), "fill").isValid());
+    run(object({ { "type", "undo" } }));
+    REQUIRE(lane().size() == 2);
+    run(object({ { "type", "addTrack" }, { "trackId", "second" } }));
+    copy.getDynamicObject()->setProperty("targetTrackId", "second");
+    copy.getDynamicObject()->setProperty("startBeat", 16.);
+    const auto other = run(copy);
+    run(apply(other));
+    const auto placed = locate(session.project(), other["clipId"]);
+    REQUIRE(placed.getParent()["id"].toString() == "second");
+    REQUIRE((double) placed["startBeat"] == 16.);
+    REQUIRE(lane().size() == 2);
+}
+
 }

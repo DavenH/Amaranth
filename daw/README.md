@@ -856,6 +856,12 @@ To take the exact historical values, use `"mode":"restore"` with `to`
 and no `from`. Select events or set `"wholePattern":true` to replace
 the entire note lane, including notes outside the visible trim.
 
+Use `"mode":"copy"` with `to` and the original `clipId` to recover
+a deleted fill as a new independent clip. Optionally specify a MIDI
+`targetTrackId`, a new `startBeat` or selected `eventIds`. The original
+trim and timing settings travel with the notes. Overlaps are rejected
+during preview. Use the returned `clipId` to identify the new copy.
+
 Review `notes`, `placements`, `accepted` and `conflicts`. Repeat the
 preview with `resolutions` such as
 `[{"eventId":"note-id","field":"pitch","take":"current"}]`.

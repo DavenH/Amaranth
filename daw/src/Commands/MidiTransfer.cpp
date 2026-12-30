@@ -26,21 +26,51 @@ var endpoint(const var& point) {
     return object({ { key, point[key] } });
 }
 
-var patternNotes(const var& document, Tree destination) {
+struct SourcePattern {
+    var clip;
+    String track;
+};
+
+SourcePattern pattern(const var& document, const String& id) {
     for (int i = 0; i < document["children"].size(); ++i) {
         const auto& track = document["children"][i];
-        if (track["id"] != destination.getParent()["id"]) {
-            continue;
-        }
         for (int j = 0; j < track["children"].size(); ++j) {
             const auto& clip = track["children"][j];
-            if (clip["id"] == destination["id"] && clip["kind"].toString() == "clip"
+            if (clip["id"].toString() == id && clip["kind"].toString() == "clip"
                     && !clip.hasProperty("controller") && clip["notes"].isArray()) {
-                return clip["notes"];
+                return { clip, track["id"] };
             }
         }
     }
-    throw String("This MIDI clip must exist on the same track at both points");
+    throw String("MIDI clip missing at the selected history point");
+}
+
+var createCopy(const SourcePattern& source, Tree root, const var& request, const var& notes) {
+    const String trackId = request.getProperty("targetTrackId", source.track);
+    const auto track = find(root, trackId);
+    if (!track.hasType("track") || (bool) track["audio"]) {
+        throw String("Choose an existing MIDI track for the copy");
+    }
+    const auto& clip = source.clip;
+    auto copy = object({ { "type", "createClip" }, { "clipId", Uuid().toString() }, { "trackId", trackId },
+            { "name", clip["name"] }, { "notes", notes }, { "keepSelection", true },
+            { "lengthBeats", clip["lengthBeats"] }, { "startBeat", request.getProperty("startBeat", clip["startBeat"]) } });
+    for (const auto key : { "offset", "swing", "humanize", "timingSeed" }) {
+        if (clip.hasProperty(key)) {
+            copy.getDynamicObject()->setProperty(key, clip[key]);
+        }
+    }
+    return copy;
+}
+
+Tree stage(Tree root, Catalog& catalog, const var& command) {
+    Tree staged = root.createCopy();
+    ProjectChanges scope(staged);
+    UndoManager undo;
+    EditResult changes;
+    requireOk(edit(staged, command, undo, catalog, changes));
+    requireOk(scope.validate());
+    return staged;
 }
 
 StringArray destinations(Tree clip) {
@@ -54,62 +84,111 @@ StringArray destinations(Tree clip) {
     return ids;
 }
 
+String transferMode(const var& command, Tree clip) {
+    const String mode = command.getProperty("mode", "merge");
+    const bool restore = mode == "restore";
+    const bool copy = mode == "copy";
+    if (mode != "merge" && !restore && !copy) {
+        throw String("Unknown MIDI transfer mode");
+    }
+    if ((copy || restore) && command.hasProperty("from")) {
+        throw String("Only a MIDI merge takes a starting point");
+    }
+    if (restore && !command.hasProperty("eventIds")
+            && !(command["wholePattern"].isBool() && (bool) command["wholePattern"])) {
+        throw String("Restore needs selected events or explicit wholePattern consent");
+    }
+    if (!copy && (command.hasProperty("targetTrackId") || command.hasProperty("startBeat"))) {
+        throw String("Only a new copy can change placement");
+    }
+    if (!copy && (!clip.hasType("clip") || laneOf(clip) >= 0 || !clip["notes"].isArray())) {
+        throw String("Choose an existing MIDI pattern or copy into a new clip");
+    }
+    return mode;
+}
+
+struct TransferRange {
+    var from, to;
+    MidiLineage lineage;
+
+    TransferRange(const var& command, const String& mode, const ProjectHistory& library, const String& active, Tree clip)
+            : to(endpoint(command["to"])) {
+        if (mode != "merge") {
+            return;
+        }
+        if (command.hasProperty("from") || !to.hasProperty("revisionId")) {
+            from = endpoint(command["from"]);
+            return;
+        }
+        lineage = MidiLineage::trace(library.inspect(active)["revisions"], library.head(active)["id"],
+                to["revisionId"], clip);
+        from = object({ { "revisionId", lineage.ancestor } });
+    }
+};
+
+var provenance(const TransferRange& range, const String& mode, const String& active, Tree clip,
+        const var& editCommand, const MidiMerge& merge, const String& clipId) {
+    const bool copy = mode == "copy";
+    auto receipt = object({ { "mode", mode }, { "from", range.from }, { "to", range.to }, { "variation", active },
+            { "trackId", copy ? editCommand["trackId"] : clip.getParent()["id"] }, { "clipId", editCommand["clipId"] },
+            { "placements", copy ? StringArray { editCommand["clipId"].toString() } : destinations(clip) },
+            { "accepted", merge.accepted } });
+    if (copy) {
+        receipt.getDynamicObject()->setProperty("sourceClipId", clipId);
+        receipt.getDynamicObject()->setProperty("startBeat", editCommand["startBeat"]);
+    }
+    return receipt;
+}
+
+var review(const var& receipt, const MidiMerge& merge) {
+    auto response = receipt.clone();
+    auto* data = response.getDynamicObject();
+    data->setProperty("notes", var(merge.notes).clone());
+    data->setProperty("conflicts", var(merge.conflicts).clone());
+    data->setProperty("unresolved", merge.unresolved);
+    return response;
+}
+
 }
 
 var Session::previewMidiTransfer(const var& command) {
     stopMidiAudition();
     proposal.reset();
-    const auto clip = locate(root, command["clipId"]);
-    if (!clip.hasType("clip") || laneOf(clip) >= 0 || !clip["notes"].isArray()) {
-        throw String("Choose an existing MIDI pattern");
-    }
-    const String mode = command.getProperty("mode", "merge");
-    const bool restore = mode == "restore";
-    if (restore && (command.hasProperty("from") || (!command.hasProperty("eventIds")
-            && !(command["wholePattern"].isBool() && (bool) command["wholePattern"])))) {
-        throw String("Restore needs selected events or explicit wholePattern consent and no base");
-    }
-    if (!restore && mode != "merge") {
-        throw String("Unknown MIDI transfer mode");
-    }
-
+    const String clipId = command["clipId"];
+    const auto clip = locate(root, clipId);
+    const auto mode = transferMode(command, clip);
+    const bool copy = mode == "copy";
+    const String active = root.getProperty("variation", "Main");
     ProjectHistory library(historyDirectory(), root["projectId"]);
     requireOk(library.refresh());
-    const auto notes = [&](const var& point) {
+    const TransferRange range(command, mode, library, active, clip);
+    const auto read = [&](const var& point) {
         var document;
         if (point.hasProperty("editId")) {
             document = editScore(point["editId"]);
         } else {
             requireOk(library.score(point["revisionId"], document));
         }
-        return patternNotes(document, clip);
+        auto owner = pattern(document, clipId);
+        if (!copy && owner.track != clip.getParent()["id"].toString()) {
+            throw String("Choose the same MIDI clip and track at both points");
+        }
+        return owner;
     };
-    const auto to = endpoint(command["to"]);
-    const String active = root.getProperty("variation", "Main");
-    MidiLineage lineage;
-    var from;
-    if (!restore && !command.hasProperty("from") && to.hasProperty("revisionId")) {
-        lineage = MidiLineage::trace(library.inspect(active)["revisions"], library.head(active)["id"],
-                to["revisionId"], clip);
-        from = object({ { "revisionId", lineage.ancestor } });
-    } else if (!restore) {
-        from = endpoint(command["from"]);
+    const auto source = read(range.to);
+    const var current = copy ? var(Array<var>()) : clip["notes"];
+    const auto base = range.from.isVoid() ? current : read(range.from).clip["notes"];
+    const auto merge = MidiMerge::prepare(base, current, source.clip["notes"], command, range.lineage.accepted);
+    const auto editCommand = copy ? createCopy(source, root, command, merge.notes)
+            : object({ { "type", "setNotes" }, { "clipId", clipId }, { "notes", merge.notes }, { "keepSelection", true } });
+    if (copy) {
+        stage(root, catalog, editCommand);
     }
-    const auto base = restore ? clip["notes"] : notes(from);
-    const auto merge = MidiMerge::prepare(base, clip["notes"], notes(to), command, lineage.accepted);
-    auto receipt = object({ { "mode", mode }, { "from", from }, { "to", to }, { "variation", active },
-            { "trackId", clip.getParent()["id"] }, { "clipId", clip["id"] },
-            { "placements", destinations(clip) }, { "accepted", merge.accepted } });
-    auto response = receipt.clone();
-    auto* data = response.getDynamicObject();
-    data->setProperty("notes", var(merge.notes).clone());
-    data->setProperty("conflicts", var(merge.conflicts).clone());
-    data->setProperty("unresolved", merge.unresolved);
+    const auto receipt = provenance(range, mode, active, clip, editCommand, merge, clipId);
+    auto response = review(receipt, merge);
     if (!merge.unresolved && !merge.accepted.isEmpty()) {
-        auto editCommand = object({ { "type", "setNotes" }, { "clipId", clip["id"] },
-                { "notes", merge.notes }, { "keepSelection", true } });
         proposal = MidiProposal { Uuid().toString(), library.head(active)["id"], editCommand, receipt };
-        data->setProperty("proposalId", proposal->id);
+        response.getDynamicObject()->setProperty("proposalId", proposal->id);
     }
     return response;
 }
@@ -118,14 +197,7 @@ Tree Session::proposedMidiProject(const String& id) {
     if (!proposal || proposal->id != id) {
         throw String("Preview this MIDI transfer again");
     }
-    // Exercise the same linked-pattern edit and validation as the live transaction.
-    Tree staged = root.createCopy();
-    ProjectChanges scope(staged);
-    UndoManager undo;
-    EditResult changes;
-    requireOk(edit(staged, proposal->command, undo, catalog, changes));
-    requireOk(scope.validate());
-    return staged;
+    return stage(root, catalog, proposal->command);
 }
 
 var Session::midiTransferStatus() const {
