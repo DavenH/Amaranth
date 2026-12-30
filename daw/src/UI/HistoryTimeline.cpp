@@ -1,3 +1,4 @@
+#include "Project/Connection.h"
 #include "UI/HistoryTimeline.h"
 
 namespace Daw {
@@ -67,11 +68,43 @@ static Time created(const var& item) {
     return Time::fromISO8601(item["created"].toString());
 }
 
+static Icon editIcon(const var& item) {
+    const String op = item["operation"];
+    const String key = item["property"];
+    if (op == "undo" || op == "redo") {
+        return op == "undo" ? Icon::Undo : Icon::Redo;
+    }
+    if (op == "setTrackGain" || key == "gain") {
+        return Icon::Knob;
+    }
+    if (op == "setConnection") {
+        for (auto control : Connection::controls) {
+            if (key == control.key) {
+                return Icon::Knob;
+            }
+        }
+    }
+    if (op == "setNotes" || op == "editNotes" || key == "notes") {
+        return Icon::Keys;
+    }
+    if (op == "setCCLane" || op == "editCCPoints" || key == "cc") {
+        return Icon::Controllers;
+    }
+    if (op == "setPitchOffset" || op == "setPan" || op == "setSwing" || op == "setHumanize"
+            || key == "pitchOffset" || key == "pan" || key == "swing" || key == "humanize") {
+        return Icon::Slider;
+    }
+    return Icon::Edit;
+}
+
 static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
     HistoryTimeline::Point point;
     point.id = item["id"];
     point.branch = branch;
     point.dayCheckpoint = item["operation"].toString() == "dayCheckpoint";
+    if (!point.dayCheckpoint) {
+        point.icon = editIcon(item);
+    }
     point.label = operationLabel(item["operation"]);
     point.created = created(item);
     return point;

@@ -1376,6 +1376,8 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         run(object({ { "type", "editNotes" }, { "clipId", "a" },
                 { "edits", Array<var> { object({ { "index", i }, { "pitch", pitch } }) } } }));
     };
+    run(object({ { "type", "setTrackGain" }, { "trackId", "keys" }, { "gain", -3. } }));
+    run(object({ { "type", "setPan" }, { "trackId", "keys" }, { "pan", .3 } }));
     run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
     run(object({ { "type", "createVariation" }, { "name", "High tide" } }));
     change(1, 69);
@@ -1400,6 +1402,9 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(points[tip].id == log["entries"].getArray()->getLast()["id"].toString());
     REQUIRE(points[points[tip].before].id == log["entries"].getArray()->getLast()["beforeId"].toString());
     REQUIRE(timeline.lanes == 3);
+    REQUIRE(points[tip].icon == Icon::Keys);
+    REQUIRE(points[5].icon == Icon::Knob);
+    REQUIRE(points[6].icon == Icon::Slider);
     // A fork remains visible even when its initial score matches the parent.
     const auto liftPoint = std::find_if(points.begin(), points.end(), [&](const auto& point) {
         return point.id == saved["revisionId"].toString();
@@ -1492,6 +1497,15 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     }
     REQUIRE(lift > 0);
     REQUIRE(earlier > 0);
+    // Keep a burst at the start and a second one near the end. The branch
+    // is halfway through elapsed time regardless of its column in the tree.
+    auto spaced = timeline;
+    const auto now = Time::getCurrentTime();
+    for (int i = 1; i <= tip; ++i) {
+        const int age = i < lift ? 600 - (i - 1) / 3 : i == lift ? 300 : (tip - i) * 12;
+        spaced.points[i].created = now - RelativeTime::seconds(age);
+    }
+    panel->refreshHistory(revision, std::move(spaced));
     REQUIRE(window.keyPressed(KeyPress(KeyPress::upKey)));
     REQUIRE(marker(lift) == Theme(light).master);
     REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
@@ -1540,7 +1554,13 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     tree->mouseMove(locatePoint(lift));
     REQUIRE(tips->getTooltip().startsWith("Version Lift in High tide"));
     REQUIRE(marker(lift) == Theme(light).master);
+    const auto axis = [&] { return history->createComponentSnapshot(history->getLocalBounds()); };
+    const int middle = history->getWidth() / 2;
+    const int baseline = history->getHeight() - 10;
+    REQUIRE(axis().getPixelAt(middle, baseline) == Theme(light).master);
+    capture("-hover");
     tree->mouseExit(locatePoint(lift));
+    REQUIRE(axis().getPixelAt(middle, baseline) == Theme(light).mutedText);
     REQUIRE(tips->getTooltip().isEmpty());
     const auto hover = [&](Point<float> p) {
         const auto now = Time::getCurrentTime();
@@ -1559,6 +1579,10 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(toolbar->getX() == child(window, "Redo")->getRight());
     REQUIRE(toolbar->getRight() + 6 <= child(window, "Return to start")->getX());
     capture("-small");
+    tree->mouseMove(locatePoint(5));
+    REQUIRE(axis().getPixelAt(105, history->getHeight() - 10) == Theme(light).master);
+    capture("-tether");
+    tree->mouseExit(locatePoint(5));
     REQUIRE(window.keyPressed(KeyPress('A')));
     REQUIRE(&session.transport() != &session.audio());
     REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));

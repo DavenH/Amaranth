@@ -33,9 +33,7 @@ void EditHistory::refresh(HistoryTimeline timeline) {
 }
 
 void EditHistory::reset(const String& pinnedId) {
-    tree.hover = -1;
     tree.acquired = false;
-    tree.setMouseCursor(MouseCursor::NormalCursor);
     highlighted.clear();
     nodes.assign(model.points.size(), {});
     rows.resize(model.lanes);
@@ -105,7 +103,7 @@ void EditHistory::lookAndFeelChanged() {
 }
 
 int EditHistory::preferredHeight() const {
-    return header + jlimit(48, 144, model.lanes * 40 + 8);
+    return header + strip + jlimit(40, 144, model.lanes * 36 + 4);
 }
 
 void EditHistory::resized() {
@@ -120,6 +118,7 @@ void EditHistory::resized() {
     next.setBounds(bar.removeFromLeft(30));
     bar.removeFromLeft(24);
     headphones.setBounds(bar.removeFromLeft(30));
+    area.removeFromBottom(strip);
     area.removeFromLeft(jlimit(116, 164, getWidth() / 8));
     viewport.setBounds(area);
     layoutTree();
@@ -127,6 +126,7 @@ void EditHistory::resized() {
 }
 
 void EditHistory::filter(bool checkpoints) {
+    tree.setHover(-1);
     saved.setToggleState(checkpoints, dontSendNotification);
     all.setToggleState(!checkpoints, dontSendNotification);
     visible.clear();
@@ -161,7 +161,8 @@ void EditHistory::layoutTree() {
     }
     const int minimum = 2 * inset + 34 * ((int) visible.size() - 1);
     const int scrollbar = viewport.getScrollBarThickness();
-    const int minimumHeight = model.lanes * 34;
+    axis.layout(model, visible, getLocalBounds().removeFromBottom(strip));
+    const int minimumHeight = model.lanes * laneHeight;
     const bool vertical = minimumHeight > viewport.getHeight() - (minimum > viewport.getWidth() ? scrollbar : 0);
     const int content = jmax(minimum, viewport.getWidth() - (vertical ? scrollbar : 0));
     const bool horizontal = content + (vertical ? scrollbar : 0) > viewport.getWidth();
@@ -182,7 +183,7 @@ void EditHistory::layoutTree() {
 void EditHistory::reveal(int index) {
     const auto at = nodes[index].at;
     const auto bounds = viewport.getViewArea();
-    if (bounds.getWidth() < 2 * inset || bounds.getHeight() < 34) {
+    if (bounds.getWidth() < 2 * inset || bounds.getHeight() < laneHeight) {
         return;
     }
     int left = at.x - inset;
@@ -194,7 +195,7 @@ void EditHistory::reveal(int index) {
         right = jmax(right, second + inset);
     }
     const int x = jlimit(right - bounds.getWidth(), left, bounds.getX());
-    const int y = jlimit(at.y + 17 - bounds.getHeight(), at.y - 17, bounds.getY());
+    const int y = jlimit(at.y + laneHeight / 2 - bounds.getHeight(), at.y - laneHeight / 2, bounds.getY());
     viewport.setViewPosition(x, y);
 }
 
@@ -204,6 +205,78 @@ Rectangle<int> EditHistory::hoverBounds() const {
     }
     const auto at = nodes[tree.hover].at;
     return getLocalArea(&tree, Rectangle<int>(30, 30).withCentre(at));
+}
+
+void EditHistory::TimeAxis::layout(const HistoryTimeline& model, const std::vector<int>& visible, Rectangle<int> area) {
+    bounds = area;
+    counts.clear();
+    first = last = {};
+    for (int i : visible) {
+        const auto time = model.points[i].created;
+        if (time != Time()) {
+            first = first == Time() ? time : jmin(first, time);
+            last = last == Time() ? time : jmax(last, time);
+        }
+    }
+    if (first == Time() || area.getWidth() <= 2 * margin) {
+        return;
+    }
+    counts.resize(roundToInt((area.getWidth() - 2 * margin) / (float) bin) + 1);
+    for (int i : visible) {
+        const auto time = model.points[i].created;
+        if (time != Time()) {
+            ++counts[roundToInt((position(time) - margin) / bin)];
+        }
+    }
+}
+
+float EditHistory::TimeAxis::position(Time time) const {
+    const auto fraction = first == last ? .5 : (time - first).inSeconds() / (last - first).inSeconds();
+    return (float) (margin + fraction * (bounds.getWidth() - 2 * margin));
+}
+
+void EditHistory::TimeAxis::paint(Graphics& g, const Theme& palette, Time now) const {
+    if (counts.empty() || !g.clipRegionIntersects(bounds)) {
+        return;
+    }
+    auto labels = bounds.reduced(12, 0);
+    const int y = bounds.getCentreY();
+    g.setColour(palette.mutedText);
+    g.setFont(FontOptions(13.f));
+    const auto start = HistoryTimeline::age(first, now);
+    const auto end = HistoryTimeline::age(last, now);
+    g.drawText(start, labels.withWidth(margin - 20), Justification::centredLeft);
+    if (end != start) {
+        g.drawText(end, labels.removeFromRight(margin - 20), Justification::centredRight);
+    }
+    g.setColour(palette.border);
+    g.fillRect(margin, y, bounds.getWidth() - 2 * margin, 1);
+    g.setColour(palette.mutedText);
+    for (int i = 0; i < (int) counts.size(); ++i) {
+        if (counts[i]) {
+            const int height = jmin(7, counts[i] + 1);
+            g.fillRoundedRectangle((float) (margin + bin * i - 1), (float) (y - height), 3.f, 2.f * height + 1.f, 1.5f);
+        }
+    }
+}
+
+void EditHistory::TimeAxis::tether(Graphics& g, const Theme& palette, Position from, Time time) const {
+    if (counts.empty() || time == Time()) {
+        return;
+    }
+    const float x = position(time) + .5f;
+    const float y = bounds.getCentreY() + .5f;
+    const float top = from.y + 13.f;
+    const float mid = (top + y) * .5f;
+    Path thread;
+    thread.startNewSubPath((float) from.x, top);
+    thread.cubicTo((float) from.x, mid, x, mid, x, y);
+    g.setColour(palette.master.withAlpha(.55f));
+    g.strokePath(thread, PathStrokeType(1.5f));
+    g.setColour(palette.canvasBackground);
+    g.fillEllipse(x - 5.f, y - 5.f, 10.f, 10.f);
+    g.setColour(palette.master);
+    g.fillEllipse(x - 3.5f, y - 3.5f, 7.f, 7.f);
 }
 
 void EditHistory::paintSummary(Graphics& g, Rectangle<int> area, int index, bool first, Time now) const {
@@ -246,6 +319,11 @@ void EditHistory::paint(Graphics& g) {
                 headphones.getRight() + 8, 0, 90, header, Justification::centredLeft);
     }
 
+    axis.paint(g, palette, now);
+    if (tree.hover >= 0 && viewport.getViewArea().contains(nodes[tree.hover].at)) {
+        const auto centre = getLocalPoint(&tree, nodes[tree.hover].at);
+        axis.tether(g, palette, centre, model.points[tree.hover].created);
+    }
     Graphics::ScopedSaveState save(g);
     g.reduceClipRegion(0, header, viewport.getX(), viewport.getViewHeight());
     for (const auto& row : rows) {
@@ -446,9 +524,11 @@ EditHistory::TreeView::TreeView(EditHistory& history) : owner(history) {
 
 void EditHistory::TreeView::timerCallback() {
     owner.repaint(0, 0, owner.getWidth(), header);
+    owner.repaint(owner.axis.bounds);
 }
 
 void EditHistory::TreeView::moved() {
+    setHover(-1);
     owner.repaint(0, header, owner.viewport.getX(), owner.getHeight() - header);
 }
 
@@ -464,13 +544,16 @@ int EditHistory::TreeView::hit(Position at) const {
 }
 
 void EditHistory::TreeView::mouseMove(const MouseEvent& event) {
-    const int index = hit(event.getPosition());
+    setHover(hit(event.getPosition()));
+}
+
+void EditHistory::TreeView::setHover(int index) {
     if (index == hover) {
         return;
     }
     hover = index;
     setMouseCursor(index < 0 ? MouseCursor::NormalCursor : MouseCursor::PointingHandCursor);
-    repaint();
+    owner.repaint(0, header, owner.getWidth(), owner.getHeight() - header);
 }
 
 String EditHistory::TreeView::getTooltip() {
@@ -487,8 +570,7 @@ String EditHistory::TreeView::getTooltip() {
 }
 
 void EditHistory::TreeView::mouseExit(const MouseEvent&) {
-    hover = -1;
-    repaint();
+    setHover(-1);
 }
 
 void EditHistory::TreeView::mouseDown(const MouseEvent& event) {
@@ -507,6 +589,7 @@ void EditHistory::TreeView::mouseDrag(const MouseEvent& event) {
         const auto local = owner.viewport.getLocalPoint(this, at);
         owner.viewport.autoScroll(local.x, local.y, 18, 18);
         const int index = hit(at);
+        setHover(index);
         if (index != (draggingA ? owner.before.index : owner.after.index)) {
             dragged = true;
             owner.choose(index, draggingA, false);
@@ -561,13 +644,26 @@ void EditHistory::TreeView::drawPoint(Graphics& g, int index) {
             : point.named ? palette.text : palette.mutedText;
     const bool selected = before || after;
     g.setColour(palette.canvasBackground);
-    g.fillEllipse(selected ? box.expanded(3.f) : box.reduced(point.revision || point.end ? 2.f : 4.f));
+    const auto backdrop = point.icon ? box : box.reduced(point.revision || point.end ? 2.f : 4.f);
+    g.fillEllipse(selected ? box.expanded(3.f) : backdrop);
     if (index == hover || index == owner.model.current) {
-        g.setColour(index == hover ? palette.text : palette.copper);
-        g.drawEllipse(box.expanded(4.f), 1.5f);
+        g.setColour(index == hover ? palette.master : palette.copper);
+        if (selected && point.icon) {
+            g.drawRoundedRectangle(box.expanded(5.f, 2.f), 5.f, 1.5f);
+        } else {
+            g.drawEllipse(box.expanded(3.f), 1.5f);
+        }
     }
     if (selected) {
-        paintComparisonMark(g, palette, node.at, before && after ? 1 : before ? 0 : 2, 18);
+        paintComparisonMark(g, palette, node.at, before && after ? 1 : before ? 0 : 2, point.icon ? 26 : 18);
+    }
+    if (point.icon) {
+        g.setColour(after ? palette.inkOn(palette.master) : before ? palette.periwinkle
+                : index == hover ? palette.master : colour);
+        paintIcon(g, *point.icon, node.at.toFloat(), 16.f);
+        return;
+    }
+    if (selected) {
         return;
     }
     g.setColour(colour);

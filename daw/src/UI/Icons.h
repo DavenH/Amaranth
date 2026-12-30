@@ -22,8 +22,10 @@ void paintRotary(juce::Graphics&, juce::Point<float> centre, float radius, float
 enum class Icon {
     Undo, Redo, History, Home, Play, Pause, Stop, Loop, ZoomOut, ZoomIn,
     Expand, Restore, Velocity, Controllers, Mixer, Compact, Snap, Clear, Record, XY, Simplify, Steps,
-    Pin, Earlier, Later, Close, Headphones, Connections, Power, Count
+    Pin, Earlier, Later, Close, Headphones, Connections, Power, Knob, Keys, Slider, Edit, Count
 };
+
+void paintIcon(juce::Graphics&, Icon, juce::Point<float> centre, float size);
 
 class IconButton final : public juce::TextButton {
 public:

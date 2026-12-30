@@ -250,7 +250,7 @@ void NoteReview::resized() {
     sidebar = {};
     const int tabHeight = history ? 36 : 44;
     if (history) {
-        const int treeHeight = jmin(history->preferredHeight(), jmax(84, area.getHeight() / 2 - tabHeight - 1));
+        const int treeHeight = jmin(history->preferredHeight(), jmax(96, area.getHeight() / 2 - tabHeight - 1));
         history->setBounds(area.removeFromTop(treeHeight));
         done.setBounds(getWidth() - 42, 4, 30, 28);
         sidebar = area.removeFromLeft(jlimit(196, 244, getWidth() / 5));

@@ -723,8 +723,11 @@ and dashed lines lead to earlier takes retained after undo. The orange
 ring marks the current edit. A curve between named lanes shows where
 a variation started, even before its first edit. The two summaries above
 the tree identify the selected points and their ages. Hover over any
-point for the same details. Choose **Checkpoints** to hide intermediate
-edits.
+point to see when it happened on the time strip. Nodes stay evenly spaced.
+Taller marks on the strip show bursts of activity. Keys mark note edits,
+dials mark gain changes, and sliders mark controls such as pan and pitch.
+A pencil marks other or mixed edits. Choose **Checkpoints** to hide
+intermediate edits.
 
 ![Strata edit history with two branches and the After score playing in the piano roll](images/edit-history.png)
 

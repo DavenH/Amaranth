@@ -44,7 +44,12 @@ constexpr Glyph glyphs[] {
     { "Audition history\tA", "M2.5 13 V10 A7.5 7.5 0 0 1 17.5 10 V13 M2.5 11 H6 V17 H4 Q2.5 17 2.5 15.5 Z "
             "M17.5 11 H14 V17 H16 Q17.5 17 17.5 15.5 Z" },
     { "Connections", "M2 8H6V12H2Z M14 2H18V6H14Z M14 14H18V18H14Z M6 10H10 M14 4H12Q10 4 10 6V14Q10 16 12 16H14" },
-    { "Bypass connection", "M10 2V10 M5.5 4.8A7 7 0 1 0 14.5 4.8" }
+    { "Bypass connection", "M10 2V10 M5.5 4.8A7 7 0 1 0 14.5 4.8" },
+    { "Gain", "M5 16 A7.5 7.5 0 1 1 15 16 M10 10.5 L13 7" },
+    { "Notes", "M1.25 3.75 H18.75 V16.25 H13.75 V11.25 H15 V5 H11.25 V11.25 H12.5 V16.25 "
+            "H7.5 V11.25 H8.75 V5 H5 V11.25 H6.25 V16.25 H1.25 Z", true },
+    { "Slider", "M2 6 H18 M2 14 H18 M6 3.5 V8.5 M7.5 3.5 V8.5 M12.5 11.5 V16.5 M14 11.5 V16.5" },
+    { "Edit", "M3 17 L4 12 L13.5 2.5 L17.5 6.5 L8 16 Z M11 5 L15 9" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 
@@ -115,11 +120,16 @@ void IconButton::paintButton(Graphics& g, bool over, bool down) {
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));
-    const auto origin = AffineTransform::translation((getWidth() - 20) * 0.5f, (getHeight() - 20) * 0.5f);
+    paintIcon(g, symbol, getLocalBounds().toFloat().getCentre(), 20.f);
+}
+
+void paintIcon(Graphics& g, Icon symbol, Point<float> centre, float size) {
+    const auto origin = AffineTransform::scale(size / 20.f).translated(centre.x - size * .5f, centre.y - size * .5f);
     if (glyphs[(size_t) symbol].solid) {
         g.fillPath(artwork(symbol), origin);
     } else {
-        g.strokePath(artwork(symbol), PathStrokeType(1.65f, PathStrokeType::curved, PathStrokeType::rounded), origin);
+        const float stroke = jmax(1.5f, 1.65f * size / 20.f);
+        g.strokePath(artwork(symbol), PathStrokeType(stroke, PathStrokeType::curved, PathStrokeType::rounded), origin);
     }
 }
 

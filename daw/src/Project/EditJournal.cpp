@@ -367,6 +367,13 @@ var EditJournal::inspect(bool review) const {
             }
             if (!*entry.changed) {
                 item.getDynamicObject()->setProperty("unchanged", true);
+            } else if (!entry.changes.empty()) {
+                // A batch or clip command can be a single control gesture.
+                const auto key = entry.changes.front().key;
+                if (key.isValid() && std::all_of(entry.changes.begin(), entry.changes.end(),
+                        [&](const Change& change) { return change.key == key; })) {
+                    item.getDynamicObject()->setProperty("property", key.toString());
+                }
             }
         }
         if (entry.abandoned.isNotEmpty()) {

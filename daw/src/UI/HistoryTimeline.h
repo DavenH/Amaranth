@@ -1,6 +1,9 @@
 #pragma once
 
+#include <optional>
+
 #include "Project/Project.h"
+#include "UI/Icons.h"
 
 namespace Daw {
 
@@ -18,6 +21,7 @@ struct HistoryTimeline {
         bool abandoned = false;
         bool end = false;
         bool fork = false;
+        std::optional<Icon> icon;
 
         juce::var request() const;
     };

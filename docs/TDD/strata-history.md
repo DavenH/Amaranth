@@ -301,8 +301,16 @@ mark retained abandoned tips separately. Show both endpoint summaries
 and compact rounded ages. Right-align ages in muted text in the tree
 and the history menus. A keyframe alone is not a user checkpoint.
 Retain the two endpoints in checkpoint mode.
-Use at least 34 points per event and 34 per lane with a scrollable viewport
-for long histories. Group the filter and navigation on the tree canvas.
+Use at least 34 points per event and 28 per lane in a scrollable viewport.
+Keep nodes evenly spaced. Draw a fixed 20-point time strip below the tree,
+from the earliest to the latest dated point in the filter. Count events
+in four-point bins on layout. Hover connects a node to its exact time
+without loading scores or changing selection. Keep undated baselines off
+the strip. Draw a centred 16-point edit icon inside each 32 by 30 target,
+including the selected comparison marks. Use operation and single-property
+metadata for keys, knobs, sliders, automation and undo or redo. Use a pencil
+for mixed or unknown edits. Keep checkpoint shapes distinct.
+Group the filter and navigation on the tree canvas.
 Put close at the opposite corner. Use 30 by 28 point controls with a
 centred 20-point icon canvas, 5 and 4 point margins, and 14 to 16 points
 of live ink. Keep the pin distinct from the mirrored navigation chevrons

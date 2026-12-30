@@ -45,6 +45,7 @@ private:
         void mouseUp(const juce::MouseEvent&) override;
 
         int hit(Position) const;
+        void setHover(int index);
         void drawPoint(juce::Graphics&, int index);
         void drawEdge(juce::Graphics&, int index);
 
@@ -65,6 +66,19 @@ private:
     struct Endpoint {
         int index = -1;
         juce::var score;
+    };
+
+    struct TimeAxis {
+        void layout(const HistoryTimeline&, const std::vector<int>& visible, juce::Rectangle<int>);
+        float position(juce::Time) const;
+        void paint(juce::Graphics&, const Theme&, juce::Time now) const;
+        void tether(juce::Graphics&, const Theme&, Position from, juce::Time) const;
+
+        static constexpr int margin = 104;
+        static constexpr int bin = 4;
+        juce::Time first, last;
+        juce::Rectangle<int> bounds;
+        std::vector<int> counts;
     };
 
     void configureControls();
@@ -95,6 +109,7 @@ private:
     std::vector<int> visible;
     std::vector<int> highlighted;
     std::vector<std::vector<int>> rows;
+    TimeAxis axis;
     TreeView tree { *this };
     juce::Viewport viewport;
     juce::TextButton all { "All edits" }, saved { "Checkpoints" };
@@ -103,6 +118,8 @@ private:
     IconButton next { Icon::Later };
     IconButton headphones { Icon::Headphones };
     static constexpr int header = 36;
+    static constexpr int strip = 20;
+    static constexpr int laneHeight = 28;
     static constexpr int inset = 32;
 };
 
