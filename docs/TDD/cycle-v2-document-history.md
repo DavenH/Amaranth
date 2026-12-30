@@ -142,3 +142,18 @@ existing aggregate comparison rows. Complex event summaries are computed
 from detached endpoints when requested, so large reads can occupy the
 control thread. An expired cursor requires a new baseline. Historical host
 recall requires ordinary saved bytes.
+
+## Preset selection follow-up
+
+The VST3 browser replaced the document like host recall, dropping the undo
+stack. Keep the compiled preset in the existing document and exchange the
+processor's associated control state at the same snapshot boundary on
+load, undo and redo. Only actual host recall starts a new epoch. Exercise
+this through the independent host fixture.
+
+The real VST3 host selected 30-bmi after a divergent edit. It verified the
+replacement event in the same epoch, then compared the complete provider
+state on undo and redo. GraphDocument owns the reversible snapshot and
+the processor exchanges controls under the existing publication lock.
+The initial validated compile result is reused. GraphDocument is 288 lines
+and the plug-in translation unit is 441 lines.

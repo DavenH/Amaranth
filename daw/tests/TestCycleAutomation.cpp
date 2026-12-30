@@ -435,6 +435,17 @@ TEST_CASE("A hosted Cycle editor can close before reading a divergent document h
     REQUIRE(diff["changes"].size() == 1);
     REQUIRE(diff["changes"][0]["id"] == "node/delay/parameter/wet");
     REQUIRE(instance->getActiveEditor() == nullptr);
+    const auto preset = File::getCurrentWorkingDirectory().getChildFile("cycle-v2/content/presets/30-bmi.cyclegraph");
+    const auto before = request(api, "describeState")["state"]["data"];
+    REQUIRE(input.selectPreset(preset.getFullPathName().toRawUTF8()) == Steinberg::kResultOk);
+    const auto loaded = request(api, "describeState")["state"]["data"];
+    REQUIRE(loaded["title"].toString() == "30-bmi");
+    REQUIRE(request(api, "readDocumentEdits", { { "epoch", epoch }, { "after", "5" } })["events"][0]["operation"] == "replace");
+    REQUIRE(input.undo() == Steinberg::kResultOk);
+    REQUIRE(JSONUtils::deepEqual(before, request(api, "describeState")["state"]["data"]));
+    REQUIRE(input.redo() == Steinberg::kResultOk);
+    REQUIRE(JSONUtils::deepEqual(loaded, request(api, "describeState")["state"]["data"]));
+    REQUIRE(input.undo() == Steinberg::kResultOk);
     for (int i = 0; i < 24; ++i) {
         REQUIRE(input.drag(i % 2 ? 0.3 : 0.6) == Steinberg::kResultOk);
     }

@@ -8,7 +8,14 @@ namespace CycleV2::Test {
 // Test-only VST3 input fixture. Hosts discover the production reader independently.
 class DocumentGesture final : public IDocumentGesture {
 public:
-    explicit DocumentGesture(std::weak_ptr<GraphDocument> target) : document(std::move(target)) {}
+    using Select = std::function<bool(const File&)>;
+    DocumentGesture(std::weak_ptr<GraphDocument> target, Select select) :
+            load(std::move(select))
+        ,   document(std::move(target)) {}
+
+    Steinberg::tresult PLUGIN_API selectPreset(const char* path) override {
+        return !document.expired() && load(File(String::fromUTF8(path))) ? Steinberg::kResultOk : Steinberg::kResultFalse;
+    }
 
     Steinberg::tresult PLUGIN_API queryInterface(const Steinberg::TUID id, void** out) override {
         if (!out) {
@@ -58,19 +65,22 @@ public:
     }
 
 private:
+    Select load;
     std::weak_ptr<GraphDocument> document;
     std::atomic<Steinberg::uint32> references { 1 };
 };
 
 class GestureExtensions final : public VST3ClientExtensions {
 public:
-    GestureExtensions(VST3ClientExtensions& next, const std::shared_ptr<GraphDocument>& owner) :
+    GestureExtensions(VST3ClientExtensions& next, const std::shared_ptr<GraphDocument>& owner,
+            DocumentGesture::Select select) :
             provider(next)
-        ,   document(owner) {}
+        ,   document(owner)
+        ,   load(std::move(select)) {}
 
     int32_t queryIAudioProcessor(const Steinberg::TUID id, void** out) override {
         if (out && Steinberg::FUnknownPrivate::iidEqual(id, gestureId)) {
-            *out = static_cast<IDocumentGesture*>(new DocumentGesture(document));
+            *out = static_cast<IDocumentGesture*>(new DocumentGesture(document, load));
             return Steinberg::kResultOk;
         }
         return provider.queryIAudioProcessor(id, out);
@@ -79,6 +89,7 @@ public:
 private:
     VST3ClientExtensions& provider;
     const std::shared_ptr<GraphDocument>& document;
+    DocumentGesture::Select load;
 };
 
 }
