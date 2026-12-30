@@ -13,7 +13,6 @@ ConvReverb::ConvReverb() :
 void ConvReverb::reset() {
     headBlockSize   = 0;
     tailBlockSize   = 0;
-    precalcPos      = 0;
     tailInputPos    = 0;
 
     headConvolver.reset();
@@ -21,6 +20,19 @@ void ConvReverb::reset() {
     neckConvolver.reset();
 
     memory.clear();
+    neckInput.nullify();
+}
+
+void ConvReverb::clearHistory() {
+    tailInputPos = 0;
+    headConvolver.clearHistory();
+    if (!neckInput.empty()) {
+        memory.zero();
+        neckConvolver.clearHistory();
+        if (tailConvolver.active) {
+            tailConvolver.clearHistory();
+        }
+    }
 }
 
 void ConvReverb::init(int headSize, int tailSize, const Buffer<float>& kernel) {
@@ -48,61 +60,33 @@ void ConvReverb::init(int headSize, int tailSize, const Buffer<float>& kernel) {
         tailBlockSize /= 2;
     }
 
-    memory.ensureSize(6 * tailBlockSize);
-
-    ///
-    int headLenIR = jmin(kernel.size(), tailBlockSize);
-    headConvolver.init(headBlockSize, kernel.withSize(headLenIR));
-
-    if(kernel.size() > tailBlockSize) {
-        int neckIrSize = jmin(kernel.size() - tailBlockSize, tailBlockSize);
-        neckConvolver.init(tailBlockSize / 2, kernel.section(tailBlockSize, neckIrSize));
-
-        neckOutput  = memory.place(tailBlockSize);
-        neckPrecalc = memory.place(tailBlockSize);
-    } else {
-        neckConvolver.active = false;
-        neckOutput.nullify();
-        neckPrecalc.nullify();
+    if (tailBlockSize <= headBlockSize) {
+        headConvolver.init(headBlockSize, kernel);
+        return;
     }
 
-    if (kernel.size() > 2 * tailBlockSize) {
-        int tailIrSize = kernel.size() - 2 * tailBlockSize;
-        tailConvolver.init(tailBlockSize, kernel.section(2 * tailBlockSize, tailIrSize));
-
-        tailOutput  = memory.place(tailBlockSize);
+    headConvolver.init(headBlockSize, kernel.withSize(tailBlockSize));
+    neckConvolver.init(tailBlockSize / 2, kernel.section(tailBlockSize, tailBlockSize));
+    tailConvolver.active = kernel.size() > 2 * tailBlockSize;
+    memory.ensureSize((tailConvolver.active ? 5 : 3) * tailBlockSize);
+    neckInput = memory.place(tailBlockSize);
+    neckOutput = memory.place(tailBlockSize);
+    neckPrecalc = memory.place(tailBlockSize);
+    if (tailConvolver.active) {
+        tailConvolver.init(tailBlockSize, kernel.offset(2 * tailBlockSize));
+        tailOutput = memory.place(tailBlockSize);
         tailPrecalc = memory.place(tailBlockSize);
-        tailInput   = memory.place(tailBlockSize);
-    } else {
-        tailConvolver.active = false;
-        tailOutput  .nullify();
-        tailPrecalc .nullify();
-        tailInput   .nullify();
     }
-
-    if(!neckPrecalc.empty() || !tailPrecalc.empty())
-        neckInput = memory.place(tailBlockSize);
-
-    tailOutput  .zero();
-    tailPrecalc .zero();
-    tailInput   .zero();
-    neckOutput  .zero();
-    neckInput   .zero();
-    neckPrecalc .zero();
-
-    tailInputPos    = 0;
-    precalcPos      = 0;
+    memory.zero();
 }
 
 void ConvReverb::process(
         const Buffer<float>& input,
         Buffer<float> output) {
 
-    output.zero();
-
     headConvolver.process(input, output);
 
-    if(neckInput.empty()) {
+    if (neckInput.empty()) {
         return;
     }
     int samplesDone = 0;
@@ -113,25 +97,10 @@ void ConvReverb::process(
 
         jassert(tailInputPos + samplesToDo <= tailBlockSize);
 
-        {
-            // sum first tail block
-            if(neckConvolver.active) {
-                Buffer<float> neck = neckPrecalc.section(precalcPos, samplesToDo);
-
-                if(! neck.isProbablyEmpty())
-                    output.section(samplesDone, samplesToDo).add(neck);
-            }
-
-            // sum 2nd - nth tail block
-            if (tailConvolver.active) {
-                Buffer<float> tail = tailPrecalc.section(precalcPos, samplesToDo);
-
-                if (!tail.isProbablyEmpty()) {
-                    output.section(samplesDone, samplesToDo).add(tail);
-                }
-            }
-
-            precalcPos += samplesToDo;
+        auto destination = output.section(samplesDone, samplesToDo);
+        destination.add(neckPrecalc.section(tailInputPos, samplesToDo));
+        if (tailConvolver.active) {
+            destination.add(tailPrecalc.section(tailInputPos, samplesToDo));
         }
 
         // fill input buffer for tail convolution
@@ -140,12 +109,18 @@ void ConvReverb::process(
 
         jassert(tailInputPos <= tailBlockSize);
 
+        // Prior spectra are already available. Spread their products across
+        // the incoming block, leaving only the newest spectrum for its end.
+        if (tailConvolver.active) {
+            tailConvolver.accumulateHistory(tailInputPos);
+        }
+
         // convolution: first tail block
-        if (neckConvolver.active && tailInputPos % neckConvolver.getBlockSize() == 0) {
+        if (tailInputPos % neckConvolver.getBlockSize() == 0) {
             jassert(tailInputPos >= headBlockSize);
 
             int blockOffset = tailInputPos - neckConvolver.getBlockSize();
-            neckConvolver.process(neckInput .section(blockOffset, neckConvolver.getBlockSize()),
+            neckConvolver.process(neckInput.section(blockOffset, neckConvolver.getBlockSize()),
                                   neckOutput.section(blockOffset, neckConvolver.getBlockSize()));
 
             if (tailInputPos == tailBlockSize) {
@@ -157,22 +132,66 @@ void ConvReverb::process(
         if (tailConvolver.active && tailInputPos == tailBlockSize) {
             std::swap(tailPrecalc, tailOutput);
 
-            neckInput.copyTo(tailInput);
-            tailConvolver.process(tailInput, tailOutput);
+            tailConvolver.process(neckInput, tailOutput);
         }
 
-        if(tailInputPos == tailBlockSize) {
+        if (tailInputPos == tailBlockSize) {
             tailInputPos = 0;
-            precalcPos = 0;
         }
 
         samplesDone += samplesToDo;
     }
 }
 
+#ifdef USE_ACCELERATE
+// Retain vDSP's split layout across all products. Interleaved complex
+// multiply-adds would stride through both spectra twice per partition.
+DSPSplitComplex BlockConvolver::Partition::split() const {
+    auto* real = reinterpret_cast<float*>(data.get());
+    return { real, real + size };
+}
+#endif
+
+void BlockConvolver::Partition::transform(Transform& fft, Buffer<float> samples) {
+  #ifdef USE_ACCELERATE
+    fft.forward(samples);
+    FloatVectorOperations::copy(split().realp, fft.getSplitSpectrum().realp, 2 * size);
+  #else
+    fft.forwardReal(samples).getStorage().copyTo(data);
+  #endif
+}
+
+void BlockConvolver::Partition::inverse(Transform& fft, Buffer<float> samples) const {
+  #ifdef USE_ACCELERATE
+    FloatVectorOperations::copy(fft.getSplitSpectrum().realp, split().realp, 2 * size);
+    fft.inverse(samples);
+  #else
+    fft.inverse(data, samples);
+  #endif
+}
+
+void BlockConvolver::Partition::addProduct(const Partition& a, const Partition& b) {
+  #ifdef USE_ACCELERATE
+    auto x = a.split();
+    auto y = b.split();
+    auto z = split();
+    // DC and Nyquist share bin zero but are independent real products.
+    const float dc = z.realp[0] + x.realp[0] * y.realp[0];
+    const float nyquist = z.imagp[0] + x.imagp[0] * y.imagp[0];
+    vDSP_zvma(&x, 1, &y, 1, &z, 1, &z, 1, size);
+    z.realp[0] = dc;
+    z.imagp[0] = nyquist;
+  #else
+    // IPP's CCS format holds DC and Nyquist in separate complex bins.
+    data.addProduct(a.data, b.data);
+  #endif
+}
+
 void BlockConvolver::reset() {
     blockSize       = 0;
     numBlocks       = 0;
+    accumulated     = 0;
+    historySize     = 0;
     currSegment     = 0;
     active          = true;
     useNoise        = false;
@@ -231,8 +250,8 @@ void BlockConvolver::init(int sizeOfBlock, const Buffer<float>& kernel, bool use
     cplxMemory  .zero();
     memory      .zero();
 
-    sumBuffer     = RealFftSpectrum(cplxMemory.place(complexSize), blockSize);
-    convBuffer    = RealFftSpectrum(cplxMemory.place(complexSize), blockSize);
+    sumBuffer     = { cplxMemory.place(complexSize), blockSize };
+    convBuffer    = { cplxMemory.place(complexSize), blockSize };
 
     overlapBuffer = memory.place(blockSize);
     inputBuffer   = memory.place(blockSize);
@@ -242,20 +261,40 @@ void BlockConvolver::init(int sizeOfBlock, const Buffer<float>& kernel, bool use
     inputBlocks.clear();
 
     for (int i = 0; i < numBlocks; ++i) {
-        RealFftSpectrum segment(cplxMemory.place(complexSize), blockSize);
+        Partition segment { cplxMemory.place(complexSize), blockSize };
 
         int remaining = kernel.size() - (i * blockSize);
         int fftLen = (remaining >= blockSize) ? blockSize : remaining;
 
-        RealFftSpectrum irSegment(cplxMemory.place(complexSize), blockSize);
+        Partition irSegment { cplxMemory.place(complexSize), blockSize };
 
         kernel.section(i * blockSize, fftLen).copyTo(fftBuffer);
 
         fftBuffer.offset(fftLen).zero();
-        fft.forwardReal(fftBuffer).copyTo(irSegment);
+        irSegment.transform(fft, fftBuffer);
 
         kernelBlocks.push_back(irSegment);
         inputBlocks.push_back(segment);
+    }
+}
+
+void BlockConvolver::clearHistory() {
+    memory.zero();
+    currSegment = 0;
+    inputBufferPos = 0;
+    historySize = 0;
+    accumulated = 0;
+}
+
+void BlockConvolver::accumulateHistory(int samples) {
+    const int end = (int) ((int64_t) historySize * samples / blockSize);
+    if (accumulated == 0) {
+        sumBuffer.data.zero();
+    }
+    while (accumulated < end) {
+        ++accumulated;
+        const int index = (currSegment + accumulated) % numBlocks;
+        sumBuffer.addProduct(kernelBlocks[accumulated], inputBlocks[index]);
     }
 }
 
@@ -275,23 +314,16 @@ void BlockConvolver::process(const Buffer<float>& input, Buffer<float> output) {
         
         inputBuffer.copyTo(fftBuffer);
         fftBuffer.offset(blockSize).zero();
-        fft.forwardReal(fftBuffer).copyTo(inputBlocks[currSegment]);
+        inputBlocks[currSegment].transform(fft, fftBuffer);
 
         if (inputWasEmpty) {
-            sumBuffer.zero();
-
-            for (int i = 1; i < numBlocks; ++i) {
-                int kernIndex   = i;
-                int inputIndex  = (currSegment + i) % numBlocks;
-
-                sumBuffer.addProduct(kernelBlocks[kernIndex], inputBlocks[inputIndex]);
-            }
+            accumulateHistory(blockSize);
         }
 
-        sumBuffer.copyTo(convBuffer);
+        sumBuffer.data.copyTo(convBuffer.data);
         convBuffer.addProduct(kernelBlocks[0], inputBlocks[currSegment]);
         
-        fft.inverseReal(convBuffer, fftBuffer);
+        convBuffer.inverse(fft, fftBuffer);
         VecOps::add(
             fftBuffer + inputBufferPos,
             overlapBuffer + inputBufferPos,
@@ -305,6 +337,8 @@ void BlockConvolver::process(const Buffer<float>& input, Buffer<float> output) {
             inputBufferPos = 0;
 
             fftBuffer.offset(blockSize).copyTo(overlapBuffer);
+            accumulated = 0;
+            historySize = jmin(historySize + 1, numBlocks - 1);
             currSegment = (currSegment > 0) ? currSegment - 1 : numBlocks - 1;
         }
 

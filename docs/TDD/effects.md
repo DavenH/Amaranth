@@ -4,8 +4,8 @@ Implemented. Build six independent stereo inserts with JUCE's VST3 client.
 Keep CycleDelay's additive repeats and spin, EqualizerCore's five Butterworth
 bands, ReverbKernel's stereo noise and the Cycle 2 linked peak detector.
 Share the detector in lib and remove the graph-local implementation. Reserve
-delay history and EQ stages before playback. Build new IRs on a worker, hand
-them to JUCE convolution, and preserve the old response during replacement.
+delay history and EQ stages before playback. Prepare new reverb responses
+on a worker with the shared ConvReverb and crossfade on replacement.
 Use three phase-compensated Linkwitz-Riley bands followed by linked sample
 peak limiting. Keep product parameters and plots outside graph and host code.
 
@@ -424,3 +424,45 @@ modulation, filtering and feedback. Retain faders for the three blend
 controls. Keep the property row's numeric entry, reset and host gestures.
 Use 120 px per full vertical turn and 150 px per horizontal slider range
 in the effects, with Shift giving 10× finer motion.
+
+## Reverb callback cost
+
+On Afterglow at 44.1 kHz and 128 frames, both standalone reverbs
+processed their full tails every fourth callback. The original playback
+trace showed mean elapsed costs of 2.95% and 2.29% of one deadline.
+Warmth's internal Cycle reverb also processed a full tail in one callback.
+
+Cycle and the insert now share ConvReverb. During each incoming tail
+partition, multiply the older spectra in their original order. Only the
+newest spectrum depends on the last input sample. At 128 frames the
+insert uses a 128-frame head and a 2048-frame tail. A 2.75 s response
+has 58 tail partitions. After warm-up each of the 16 input blocks handles
+three or four older products per channel. The last block also handles
+the current spectrum and transforms. On Apple platforms the products use
+vDSP's native split layout. A 2048-bin multiply-add sweep over 121344
+bins took 39–48 µs with unit stride and 127 µs with interleaved storage.
+
+Keep the original IR designer, stereo energy normalization and zero added
+latency. The impulse worker prepares both channels, publishes the pair
+through PreparedSlots and reclaims retired pairs. The callback keeps the
+outgoing response during the 50 ms fade. Silent input still advances both
+channels until the entire response has played. Reset invalidates the
+history ring by clearing its valid count, retaining all prepared kernels.
+
+### Reverb verification
+
+Three alternating Release runs on Apple silicon with active stereo input,
+44.1 kHz and 128 frames. Median across runs in µs of thread CPU per call,
+after 1024 warm-up and 1024 measured blocks each. One percent is 29 µs.
+
+| Preset | Old mean | New mean | Old P99 | New P99 |
+| --- | ---: | ---: | ---: | ---: |
+| Concert Hall, 2.75 s | 70.55 | 13.42 | 497.96 | 62.46 |
+| Reverse Bloom, 1.8 s | 43.17 | 13.09 | 315.21 | 72.17 |
+
+With identical full-wet input at 64, 128, 256 and 512 frames, including
+uneven buffers, silence, restart and reset, the peak absolute difference
+from the former JUCE engine was 1.20e-7 or less over 14,749,280 finite
+samples. The combined residual was 125.7 dB below the reference. Library
+tests check sparse echoes across reset against direct convolution.
+ReverbEditorTest replays off-grid impulses separated by a full tail.

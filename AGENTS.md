@@ -12,6 +12,7 @@
   relevant sections of `docs/engineering-policy.md` and the active TDD/ADR.
 - Read `docs/juce.md` before changing JUCE integration or writing generic
   framework-like utilities. Prefer an existing JUCE or Amaranth facility.
+- For composing, mixing or rendering music in Strata, read `daw/AGENTS.md` first.
 - For Cycle UI reproduction or screenshots, use `docs/cycle-agent-runbook.md`.
 
 ## Repository Map
@@ -19,6 +20,7 @@
 - `lib/`: reusable Amaranth engine, DSP, mesh, interaction, UI, persistence, and utilities.
 - `cycle/`: mature Cycle 1 synth/app/plugin; authoritative for established product behavior.
 - `cycle-v2/`: node-graph Cycle 2 app, graph model, runtime, nodes, and canvas UI.
+- `daw/`: Strata composition, editing, plug-in hosting, mixing and export.
 - `oscillo/`: standalone tuner and pitch-analysis app.
 - `installer/`: product-neutral package installer.
 - `docs/`: architecture, design, workflow, and session guidance.

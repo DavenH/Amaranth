@@ -236,6 +236,38 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
             && choose(editor, "log");
 }
 
+static bool checkTailRestart(AudioProcessor& processor) {
+    // A single nonzero sample after the tail drains must wake both the
+    // early response and the long partitions, even off a block boundary.
+    constexpr int frames = 127;
+    const int blocks = (int) std::ceil(processor.getTailLengthSeconds() * 48000 / frames) + 3;
+    AudioBuffer<float> reference(2, frames * blocks);
+    AudioBuffer<float> audio(2, frames);
+    MidiBuffer midi;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < blocks; ++i) {
+            audio.clear();
+            if (i == 0) {
+                audio.setSample(0, 79, 1.f);
+                audio.setSample(1, 79, -0.5f);
+            }
+            processor.processBlock(audio, midi);
+            for (int c = 0; c < 2; ++c) {
+                if (pass == 0) {
+                    reference.copyFrom(c, i * frames, audio, c, 0, frames);
+                } else {
+                    audio.addFrom(c, 0, reference, c, i * frames, frames, -1.f);
+                }
+            }
+            if (pass == 1 && audio.getMagnitude(0, frames) > 1.e-6f) {
+                return false;
+            }
+        }
+    }
+    return reference.getMagnitude(48000, 24000) > 1.e-6f
+            && reference.getMagnitude((blocks - 1) * frames, frames) == 0.f;
+}
+
 static bool checkPing(AudioProcessorEditor& editor, AudioProcessor& processor) {
     auto* button = dynamic_cast<Button*>(editor.findChildWithID("ping"));
     if (!button || editor.getComponentAt(button->getBounds().getCentre()) != button) {
@@ -281,6 +313,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     processor->setRateAndBufferSizeDetails(48000, 512);
     processor->prepareToPlay(48000, 512);
+    if (!checkTailRestart(*processor)) {
+        std::cerr << "Tail restart failed" << std::endl;
+        return 9;
+    }
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
     editor->setVisible(true);
     auto* plot = editor->findChildWithID("tail");

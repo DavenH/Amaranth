@@ -1,3 +1,6 @@
+#include <numeric>
+
+#include <Algo/ConvReverb.h>
 #include <Audio/CycleDsp/ReverbKernel.h>
 
 #include <ReverbAssets.h>
@@ -50,21 +53,25 @@ public:
         stopThread(-1);
         slots.reset();
         rate = hz;
-        dry.setSize(2, frames);
+        wet.setSize(2, frames);
+        fading.setSize(2, frames);
+        fade.reset(hz, 0.05);
         preparePing(hz);
         last = settings();
         edit = tail.edits.load();
-        build(slots.current(), last);
-        install(slots.current());
+        build(last);
+        active = prepareResponse();
         analyzed = false;
-        convolution.prepare({ hz, (uint32) frames, 2 });
         reset();
         startThread();
     }
 
     void releaseResources() override { stopThread(-1); }
     void reset() override {
-        convolution.reset();
+        if (active) {
+            active->clear();
+        }
+        fade.setCurrentAndTargetValue(1.f);
         pingOffset = ping.getNumSamples();
         tail.audition = false;
         pingReady = false;
@@ -73,22 +80,32 @@ public:
 
     void process(AudioBuffer<float>& audio) override {
         const bool trigger = pingReady.exchange(false);
-        if (slots.consume()) {
-            install(slots.current());
-            // Allow JUCE's asynchronous IR swap and 50 ms transition to start.
+        if (!fade.isSmoothing() && slots.consume()) {
+            // The reader owns the outgoing response until the next consume.
+            // Only the worker destroys retired responses.
+            active.swap(slots.current());
+            fade.setCurrentAndTargetValue(0.f);
+            fade.setTargetValue(1.f);
             settleFrames = roundToInt(rate.load() * 0.05);
         }
         addPing(audio, trigger);
         const int count = audio.getNumSamples();
-        for (int c = 0; c < 2; ++c) {
-            dry.copyFrom(c, 0, audio, c, 0, count);
+        const bool silent = audio.getMagnitude(0, count) == 0.f;
+        active->process(audio, wet, silent);
+        if (fade.isSmoothing()) {
+            slots.current()->process(audio, fading, silent);
+            for (int c = 0; c < 2; ++c) {
+                wet.addFrom(c, 0, fading, c, 0, count, -1.f);
+            }
+            fade.applyGain(wet, count);
+            for (int c = 0; c < 2; ++c) {
+                wet.addFrom(c, 0, fading, c, 0, count);
+            }
         }
-        dsp::AudioBlock<float> block(audio);
-        convolution.process(dsp::ProcessContextReplacing<float>(block));
         const float mix = value(8) / 100;
-        audio.applyGain(mix);
+        audio.applyGain(1 - mix);
         for (int c = 0; c < 2; ++c) {
-            audio.addFrom(c, 0, dry, c, 0, count, 1 - mix);
+            audio.addFrom(c, 0, wet, c, 0, count, mix);
         }
     }
 
@@ -181,8 +198,7 @@ private:
             const bool changed = next != last || revision != edit;
             const bool show = tail.visible.load();
             if (changed || (show && !analyzed)) {
-                auto& impulse = slots.next();
-                build(impulse, next);
+                build(next);
                 if (show) {
                     tail.publish(Amaranth::SignalPreview::render(impulse, rate.load(), 1200, 200));
                 }
@@ -190,6 +206,7 @@ private:
                 if (changed) {
                     last = next;
                     edit = revision;
+                    slots.next() = prepareResponse();
                     slots.publish();
                 }
             }
@@ -200,7 +217,7 @@ private:
         }
     }
 
-    void build(AudioBuffer<float>& impulse, const Settings& s) {
+    void build(const Settings& s) {
         auto curve = tail.snapshot();
         for (auto& point : curve.points) {
             if (point.anchor >= 0) {
@@ -216,15 +233,59 @@ private:
         curve.apply(impulse);
     }
 
-    void install(AudioBuffer<float>& impulse) {
-        using Conv = dsp::Convolution;
-        convolution.loadImpulseResponse(std::move(impulse), rate.load(), Conv::Stereo::yes,
-                Conv::Trim::no, Conv::Normalise::yes);
+    struct Response {
+        ConvReverb channels[2];
+        int length {};
+        int remaining {};
+
+        void clear() {
+            for (auto& channel : channels) {
+                channel.clearHistory();
+            }
+            remaining = 0;
+        }
+
+        void process(AudioBuffer<float>& input, AudioBuffer<float>& output, bool silent) {
+            const int count = input.getNumSamples();
+            if (silent && remaining == 0) {
+                output.clear(0, count);
+                return;
+            }
+            for (int c = 0; c < 2; ++c) {
+                channels[c].process({ input.getWritePointer(c), count }, { output.getWritePointer(c), count });
+            }
+            remaining = silent ? remaining - count : length;
+            if (remaining <= 0) {
+                clear();
+            }
+        }
+    };
+
+    std::unique_ptr<Response> prepareResponse() {
+        auto response = std::make_unique<Response>();
+        const int length = impulse.getNumSamples();
+        response->length = length;
+        // Match JUCE convolution's stereo normalization before partitioning.
+        float energy = 0;
+        for (int c = 0; c < 2; ++c) {
+            auto* samples = impulse.getReadPointer(c);
+            energy = jmax(energy, std::inner_product(samples, samples + length, samples, 0.f));
+        }
+        if (energy >= 1.e-8f) {
+            impulse.applyGain(0.125f / std::sqrt(energy));
+        }
+        for (int c = 0; c < 2; ++c) {
+            response->channels[c].init(128, 2048, { impulse.getWritePointer(c), length });
+        }
+        return response;
     }
 
     std::atomic<double> rate { 48000 };
-    dsp::Convolution convolution { dsp::Convolution::NonUniform { 512 } };
-    AudioBuffer<float> dry;
+    std::unique_ptr<Response> active;
+    LinearSmoothedValue<float> fade;
+    AudioBuffer<float> impulse;
+    AudioBuffer<float> wet;
+    AudioBuffer<float> fading;
     AudioBuffer<float> ping;
     std::atomic<bool> pingReady {};
     int settleFrames {};
@@ -234,7 +295,7 @@ private:
     int edit {};
     bool analyzed {};
 
-    PreparedSlots<AudioBuffer<float>> slots;
+    PreparedSlots<std::unique_ptr<Response>> slots;
 };
 
 }

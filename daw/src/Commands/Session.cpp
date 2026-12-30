@@ -23,6 +23,7 @@ Session::~Session() {
     if (device) {
         device->removeAudioCallback(&player);
         player.setSource(nullptr);
+        renderPool.reset();
         device->closeAudioDevice();
     }
 }
@@ -156,7 +157,9 @@ void Session::matchOutput() {
     if (preview && !preview->matchOutput(*live)) {
         failPreview(AudioAsset::memoryError);
     }
+    auto nextPool = makeRenderPool(device ? device->getCurrentAudioDevice() : nullptr);
     const SpinLock::ScopedLockType guard(lock);
+    renderPool.swap(nextPool);
     outputReady = rate == outputRate && size == outputBlock;
 }
 
@@ -167,7 +170,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
         return;
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
-    transport().process(view, player.presentationTime());
+    transport().process(view, player.presentationTime(), renderPool.get());
     audition.mix(view, outputRate, player.presentationTime());
 }
 
@@ -236,6 +239,7 @@ void Session::reload(Prepared buffers) {
 }
 
 void Session::publish() {
+    proposal.reset();
     endHistoryAudition();
     ++version;
     if (changed) {
@@ -243,12 +247,12 @@ void Session::publish() {
     }
 }
 
-var Session::apply(const var& command) {
+var Session::apply(const var& command, const String& label) {
     Prepared buffers;
     EditJournal::Transaction transaction(root);
     ProjectChanges scope(root);
     var response;
-    const auto op = action(command);
+    const auto op = label.isEmpty() ? action(command) : label;
     if (op == "undo" || op == "redo") {
         const bool undo = op == "undo";
         const auto operation = undo ? history.getUndoDescription() : history.getRedoDescription();
@@ -464,6 +468,19 @@ var Session::execute(const var& command) {
     }
     if (busy() && op != "play" && op != "seek") {
         throw String("Plugin loading in progress");
+    }
+    if (op == "auditionMidiTransfer") {
+        return auditionMidiTransfer(command);
+    }
+    if (op == "stopMidiAudition") {
+        stopMidiAudition();
+        return {};
+    }
+    if (op == "previewMidiTransfer") {
+        return previewMidiTransfer(command);
+    }
+    if (op == "applyMidiTransfer") {
+        return applyMidiTransfer(command);
     }
     if (op == "newProject" || op == "saveProject" || op == "openProject") {
         return files(command);

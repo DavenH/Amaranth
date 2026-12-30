@@ -66,7 +66,6 @@ TEST_CASE("ConvReverb Basic Operation", "[ConvReverb]") {
         // Verify internal state is reset
         CHECK(reverb.headBlockSize == 0);
         CHECK(reverb.tailBlockSize == 0);
-        CHECK(reverb.precalcPos == 0);
         CHECK(reverb.tailInputPos == 0);
     }
 }
@@ -196,6 +195,38 @@ TEST_CASE("ConvReverb Convolution Accuracy", "[ConvReverb]") {
         float relTolerance = 0.0001f * logf(float(ir.size()));
         
         CHECK(TestConvReverb::verifyConvolution(output, reference, absTolerance, relTolerance));
+    }
+}
+
+TEST_CASE("Partitioned reverb retains sparse echoes across blocks and resets mid-tail", "[ConvReverb]") {
+    constexpr int frames = 4096;
+    ScopedAlloc<float> kernel(2833), input(frames), output(frames), reference(frames + kernel.size() - 1);
+    kernel.zero();
+    input.zero();
+    for (int tap : { 0, 127, 256, 511, 512, 777, 2059, 2832 }) {
+        kernel[tap] = tap % 2 ? -0.25f : 0.375f;
+    }
+    for (int i = 0; i < 1200; ++i) {
+        input[i] = i % 2 ? 0.75f : -0.125f;
+    }
+    ConvReverb::basicConvolve(input, kernel, reference);
+    ConvReverb reverb;
+    reverb.init(32, 256, kernel);
+    reverb.process(input.withSize(1109), output.withSize(1109));
+    reverb.clearHistory();
+
+    int offset = 0;
+    while (offset < frames) {
+        for (int size : { 7, 169, 1, 32, 347 }) {
+            const int count = jmin(size, frames - offset);
+            if (count > 0) {
+                reverb.process(input.section(offset, count), output.section(offset, count));
+                offset += count;
+            }
+        }
+    }
+    for (int i = 0; i < frames; ++i) {
+        REQUIRE(std::abs(output[i] - reference[i]) < 0.00001f);
     }
 }
 

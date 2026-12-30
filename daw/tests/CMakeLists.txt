@@ -1,10 +1,14 @@
 add_executable(AmaranthDaw_tests
     TestAudioClips.cpp
     TestHistory.cpp
+    TestMidiTransfer.cpp
     TestConnections.cpp
     ../src/Project/Connection.cpp
     TestOutput.cpp
     TestPlayback.cpp
+    TestRenderPool.cpp
+    ../src/Playback/RenderPool.cpp
+    ../src/Playback/DeviceRenderPool.cpp
     TestSpectrum.cpp
     ../src/UI/SpectrumLane.cpp
     TestAutomationFit.cpp
@@ -15,6 +19,7 @@ add_executable(AmaranthDaw_tests
     ../src/Playback/SampleAudition.cpp
     ../src/Playback/AudioClips.cpp
     ../src/Playback/Engine.cpp
+    ../src/Playback/InstrumentGraph.cpp
     ../src/Playback/ChannelLink.cpp
     ../src/Playback/Routing.cpp
     ../src/Playback/OutputClock.cpp
@@ -41,8 +46,11 @@ add_executable(AmaranthDaw_tests
     ../src/Project/JournalFile.cpp
     ../src/Project/EditJournal.cpp
     ../src/Project/NoteComparison.cpp
+    ../src/Project/MidiMerge.cpp
+    ../src/Project/MidiLineage.cpp
     ../src/Commands/Versions.cpp
     ../src/Commands/HistoryAudition.cpp
+    ../src/Commands/MidiTransfer.cpp
     ../src/Commands/Recovery.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
@@ -67,6 +75,7 @@ add_executable(AmaranthDaw_tests
     ../src/UI/Workspace.cpp
     ../src/UI/Versions.cpp
     ../src/UI/NoteReview.cpp
+    ../src/UI/MidiTransferView.cpp
     ../src/UI/EditHistory.cpp
     ../src/UI/HistoryTree.cpp
     ../src/UI/HistoryTimeline.cpp

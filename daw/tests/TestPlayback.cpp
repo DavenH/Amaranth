@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "TestWorker.h"
 #include "UI/Workspace.h"
 #include "UI/ParameterEditor.h"
 #include "UI/SpectrumLane.h"
@@ -32,7 +33,12 @@ public:
         return buses;
     }
 
+    std::function<void()> onProcess;
+
     void processBlock(AudioBuffer<float>& block, MidiBuffer& midi) override {
+        if (onProcess) {
+            onProcess();
+        }
         if (description.name == "Multi") {
             for (auto event : midi) {
                 const auto message = event.getMessage();
@@ -689,6 +695,91 @@ TEST_CASE_METHOD(Fixture, "Parallel tracks align with reported insert latency", 
     REQUIRE(output.getSample(0, 7) == 2.f);
 }
 
+TEST_CASE_METHOD(Fixture, "Worker instruments match serial playback and flat export", "[daw][render-pool]") {
+    auto key = track("key", { note(0, .035) });
+    auto pad = track("pad", { note(0, 1.) });
+    append(key, "Delay");
+    auto trim = append(pad, "Trim");
+    UndoManager undo;
+    EditResult changes;
+    auto automate = object({ { "type", "createAutomationClip" }, { "trackId", "pad" },
+            { "slotId", trim["id"] }, { "parameterId", "level" }, { "startBeat", 0. }, { "lengthBeats", 1. } });
+    REQUIRE(edit(project, automate, undo, catalog, changes).wasOk());
+    auto lane = find(pad, changes.id);
+    lane.setProperty("cc", Array<var> { controlEvent({ laneOf(lane), 63, 0. }, 0.) }, nullptr);
+    auto duck = object({ { "type", "addConnection" }, { "trackId", "pad" }, { "connection", "duck" },
+            { "peerId", "key" }, { "attack", 0. } });
+    REQUIRE(edit(project, duck, undo, catalog, changes).wasOk());
+    append(pad, "Double");
+    for (auto id : { "key", "pad" }) {
+        auto send = object({ { "type", "addConnection" }, { "trackId", id }, { "connection", "send" } });
+        REQUIRE(edit(project, send, undo, catalog, changes).wasOk());
+    }
+    append(find(project, "master"), "Delay");
+    const bool offline = GENERATE(false, true);
+    project.setProperty("loop", !offline, nullptr);
+    project.setProperty("loopEnd", .125, nullptr);
+    load(48000, 128, offline);
+    auto reference = engine;
+    load();
+    REQUIRE(engine->latency() == 14);
+
+    RenderPool pool;
+    pool.addWorker(std::make_unique<TestWorker>(pool));
+    const auto caller = Thread::getCurrentThreadId();
+    WaitableEvent workerRendered;
+    bool overlapped = false;
+    for (auto track : { key, pad }) {
+        auto* synth = dynamic_cast<Probe*>(engine->plugin(instrumentSlot(track)["id"]));
+        REQUIRE(synth);
+        synth->onProcess = [&] {
+            if (Thread::getCurrentThreadId() == caller) {
+                overlapped = workerRendered.wait(1000);
+            } else {
+                workerRendered.signal();
+            }
+        };
+    }
+    auto compare = [&](int frames) {
+        AudioBuffer<float> expected(2, frames);
+        AudioBuffer<float> actual(2, frames);
+        reference->process(expected);
+        engine->process(actual, 0., &pool);
+        REQUIRE(expected.getMagnitude(0, frames) > 0.f);
+        for (int ch = 0; ch < 2; ++ch) {
+            const auto* samples = expected.getReadPointer(ch);
+            const auto diff = std::mismatch(samples, samples + frames, actual.getReadPointer(ch));
+            if (diff.first != samples + frames) {
+                const int offset = (int) (diff.first - samples);
+                CAPTURE(frames, ch, offset, *diff.first, *diff.second);
+                FAIL("Different samples");
+            }
+        }
+    };
+    compare(128);
+    REQUIRE(overlapped);
+    for (auto track : { key, pad }) {
+        dynamic_cast<Probe*>(engine->plugin(instrumentSlot(track)["id"]))->onProcess = {};
+    }
+    compare(2345);
+    trim.setProperty("bypass", true, nullptr);
+    reference->refresh(project);
+    engine->refresh(project);
+    compare(1407);
+    engine->prepareOutput(project, 44100., 256);
+    reference->prepareOutput(project, 44100., 256);
+    compare(701);
+    if (!offline) {
+        for (auto* mixer : { engine.get(), reference.get() }) {
+            mixer->setLowLatency(true);
+            mixer->audition("pad", 64);
+        }
+        REQUIRE(engine->latency() == 0);
+        REQUIRE(engine->skippedEffects() == 2);
+        compare(777);
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Monitoring removes insert compensation only from live playback", "[daw]") {
     auto a = track("a", { note(0, 1.) });
     auto delay = append(a, "Delay");
@@ -850,6 +941,17 @@ TEST_CASE_METHOD(Fixture, "Audition isolates hosted state, chases MIDI and disca
     };
     check(edit, live->preset, 55);
     check(version, MemoryBlock("saved", 5), 48);
+
+    run(session, object({ { "type", "editNotes" }, { "clipId", "riff" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "pitch", 51 } }) } } }));
+    const auto entries = run(session, object({ { "type", "inspectEditHistory" } }))["entries"];
+    const auto source = object({ { "editId", entries.getArray()->getLast()["id"] } });
+    run(session, object({ { "type", "undo" } }));
+    const auto proposal = run(session, object({ { "type", "previewMidiTransfer" },
+            { "clipId", "riff" }, { "from", version }, { "to", source } }));
+    REQUIRE(proposal.hasProperty("proposalId"));
+    check(object({ { "proposalId", proposal["proposalId"] } }), live->preset, 58);
+    REQUIRE((int) locate(session.project(), "riff")["notes"][0]["pitch"] == 48);
     REQUIRE(*locate(session.project(), "synth")["state"].getBinaryData() == MemoryBlock("saved", 5));
     REQUIRE(live->preset == MemoryBlock("live", 4));
     session.endHistoryAudition();

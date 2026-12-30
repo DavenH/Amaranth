@@ -59,7 +59,19 @@ private:
     const juce::File& historyDirectory();
     juce::var execute(const juce::var& command);
     juce::var pluginCommand(const juce::var& command);
-    juce::var apply(const juce::var& command);
+    juce::var apply(const juce::var& command, const juce::String& label = {});
+    struct MidiProposal {
+        juce::String id, head;
+        juce::var command, receipt;
+        juce::String auditionError;
+    };
+    juce::var previewMidiTransfer(const juce::var& command);
+    juce::var applyMidiTransfer(const juce::var& command);
+    juce::var midiTransferStatus() const;
+    juce::var auditionMidiTransfer(const juce::var& command);
+    void stopMidiAudition();
+    Tree proposedMidiProject(const juce::String& id);
+    void captureForTransfer();
     juce::var files(const juce::var& command);
     juce::var jobs(const juce::var& command);
     juce::var inspect(const juce::var& command);
@@ -84,6 +96,7 @@ private:
 
     Tree root = newProject();
     EditJournal journal { root };
+    std::optional<MidiProposal> proposal;
     juce::UndoManager history;
     juce::File historyLibrary;
     std::shared_ptr<JournalFile> journalFile;
@@ -104,6 +117,7 @@ private:
     bool lightEditors = false;
     int displayDelayMs = 0;
     OutputPlayer player;
+    std::unique_ptr<RenderPool> renderPool;
     juce::SpinLock lock;
     double outputRate = 48000.;
     int outputBlock = 512;

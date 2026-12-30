@@ -29,6 +29,7 @@ public:
     Target target(bool first) const;
     void selectSide(bool first);
     std::function<void(bool)> markerMoved;
+    std::function<void()> heightChanged;
     std::function<void(Target, bool branch)> usePoint;
     void stopListening();
     bool listening() const { return headphones.getToggleState() && !loading && !isTimerRunning(); }
@@ -105,6 +106,8 @@ private:
     void timerCallback() override;
     void layoutTree();
     void filter(bool checkpoints);
+    bool hiddenScore(int index) const;
+    int laneCount() const { return (int) rows.size(); }
     bool toggleRun(int index);
     bool pinnedInside(juce::Range<int>) const;
     void layoutColumns(bool checkpoints);
@@ -136,6 +139,7 @@ private:
     TreeView tree { *this };
     juce::Viewport viewport;
     juce::TextButton all { "All edits" }, saved { "Checkpoints" };
+    juce::TextButton priorScores { "Prior scores" };
     IconButton pin { Icon::Pin };
     IconButton previous { Icon::Earlier };
     IconButton next { Icon::Later };

@@ -43,13 +43,21 @@ void Engine::clearRouting() {
     sources.clear();
     kits.clear();
     audioSources.clear();
+    batch.clear();
     chains.clear();
     edges.clear();
     skipped = 0;
     errors.clear();
     std::set<Graph::NodeID> keep;
     for (const auto& [id, type] : instruments) {
-        keep.insert(slots.at(id)->nodeID);
+        const auto& instrument = slots.at(id);
+        if (offline) {
+            keep.insert(instrument->nodeID);
+        } else {
+            const auto& source = placement.at(id);
+            source.graph->keepInstrument(instrument->nodeID);
+            keep.insert(source.node->nodeID);
+        }
     }
     for (int i = graph.getNumNodes(); --i >= 0;) {
         auto node = graph.getNode(i);
@@ -57,9 +65,13 @@ void Engine::clearRouting() {
             graph.removeNode(node->nodeID, Update::none);
         }
     }
-    for (auto it = slots.begin(); it != slots.end();) {
-        it = instruments.count(it->first) ? std::next(it) : slots.erase(it);
-    }
+    const auto retainInstruments = [&](auto& index) {
+        for (auto it = index.begin(); it != index.end();) {
+            it = instruments.count(it->first) ? std::next(it) : index.erase(it);
+        }
+    };
+    retainInstruments(slots);
+    retainInstruments(placement);
 }
 
 void Engine::load(Tree root, Catalog& registry, Ready ready) {
@@ -96,8 +108,13 @@ void Engine::load(Tree root, Catalog& registry, Ready ready) {
         }
     }
     for (const auto& [id, type] : previous) {
-        graph.removeNode(slots.at(id)->nodeID, Update::none);
+        const auto& node = offline ? slots.at(id) : placement.at(id).node;
+        graph.removeNode(node->nodeID, Update::none);
+        placement.erase(id);
         slots.erase(id);
+    }
+    if (!offline) {
+        placeInstruments(root);
     }
     loadNext();
 }
@@ -159,15 +176,19 @@ void Engine::attachPlugin(Tree slot, const String& path, var build,
     if (auto* state = slot["state"].getBinaryData(); state && !isolated) {
         instance->setStateInformation(state->getData(), (int) state->getSize());
     }
-    auto node = graph.addNode(std::move(instance), {}, Update::none);
+    auto node = graphFor(slot).addNode(std::move(instance), {}, Update::none);
     node->properties.set("build", build);
     node->properties.set("path", path);
     slots[slot["id"]] = node;
 }
 
 void Engine::stereo(Node from, Node to, int firstChannel, int destination) {
+    stereo(graph, from, to, firstChannel, destination);
+}
+
+void Engine::stereo(Graph& owner, Node from, Node to, int firstChannel, int destination) {
     for (int channel = 0; channel < 2; ++channel) {
-        if (!graph.addConnection({ { from->nodeID, firstChannel + channel }, { to->nodeID, destination + channel } }, Update::none)) {
+        if (!owner.addConnection({ { from->nodeID, firstChannel + channel }, { to->nodeID, destination + channel } }, Update::none)) {
             errors.add("Stereo routing failed");
         }
     }
@@ -182,6 +203,7 @@ Engine::Node Engine::inserts(Tree track, Node from) {
     level->revision.latencyChanged = &latencyChanged;
     levels[track["id"]] = level.get();
     Chain chain;
+    chain.owner = &graph;
     chain.input = from;
     chain.id = track["id"];
     chain.firstChannel = 2 * ((int) track.getProperty("outputPair", 1) - 1);
@@ -191,8 +213,19 @@ Engine::Node Engine::inserts(Tree track, Node from) {
             pluginRevisions.emplace(slot["id"].toString(), &level->revision);
         }
     };
+    Chain prefix;
     if (auto slot = instrumentSlot(track); slot.isValid()) {
         listen(slot, from);
+        if (liveTrack) {
+            const auto& source = placement.at(slot["id"]);
+            prefix.owner = source.graph;
+            prefix.input = from;
+            prefix.firstChannel = chain.firstChannel;
+            prefix.destination = chain.firstChannel;
+            using IO = Graph::AudioGraphIOProcessor;
+            prefix.output = prefix.owner->addNode(std::make_unique<IO>(IO::audioOutputNode), {}, Update::none);
+            chain.input = source.node;
+        }
     }
     for (auto slot : track) {
         if (Connection::native(slot)) {
@@ -206,9 +239,14 @@ Engine::Node Engine::inserts(Tree track, Node from) {
         } else if (slot.hasType("effect")) {
             if (auto node = slots[slot["id"]]) {
                 listen(slot, node);
-                chain.effects.push_back(node);
+                auto& target = placement.count(slot["id"]) ? prefix : chain;
+                target.effects.push_back(node);
             }
         }
+    }
+    if (prefix.owner) {
+        route(prefix);
+        chains.push_back(std::move(prefix));
     }
     chain.output = graph.addNode(std::move(level), {}, Update::none);
     route(chain);
@@ -224,13 +262,13 @@ void Engine::route(Chain& chain) {
             ++skipped;
             continue;
         }
-        stereo(from, node, firstChannel);
+        stereo(*chain.owner, from, node, firstChannel);
         firstChannel = 0;
         from = node;
     }
     chain.tap = from;
     chain.tapChannel = firstChannel;
-    stereo(from, chain.output, firstChannel);
+    stereo(*chain.owner, from, chain.output, firstChannel, chain.destination);
 }
 
 void Engine::setLowLatency(bool enabled) {
@@ -253,16 +291,15 @@ void Engine::refreshLatency() {
     }
     for (auto& chain : chains) {
         for (auto& node : chain.effects) {
-            graph.disconnectNode(node->nodeID, Update::none);
+            chain.owner->disconnectNode(node->nodeID, Update::none);
         }
         for (int ch = 0; ch < 2; ++ch) {
-            graph.removeConnection({ { chain.input->nodeID, chain.firstChannel + ch }, { chain.output->nodeID, ch } }, Update::none);
+            chain.owner->removeConnection({ { chain.input->nodeID, chain.firstChannel + ch },
+                    { chain.output->nodeID, chain.destination + ch } }, Update::none);
         }
         route(chain);
     }
-    connectEdges();
-    graph.rebuild();
-    graphDelay = latency();
+    rebuildRouting(false);
 }
 
 void Engine::connect(Tree root) {
@@ -289,6 +326,16 @@ void Engine::connect(Tree root) {
                     break;
                 }
                 enabled += bus->getNumberOfChannels();
+            }
+        }
+    }
+    if (!offline) {
+        for (const auto& [id, type] : instruments) {
+            auto& source = *placement.at(id).graph;
+            const int channels = plugin(id)->getTotalNumOutputChannels();
+            source.setPlayConfigDetails(0, channels, rate, block);
+            if (channels == 2) {
+                batch.add(source);
             }
         }
     }
@@ -335,17 +382,15 @@ void Engine::connect(Tree root) {
         }
         auto source = std::make_unique<SequenceNode>(clock, track.getProperty("channel", 1));
         sources[track["id"]] = source.get();
-        auto input = graph.addNode(std::move(source), {}, Update::none);
-        if (!graph.addConnection({ { input->nodeID, Graph::midiChannelIndex },
+        auto& owner = graphFor(slot);
+        auto input = owner.addNode(std::move(source), {}, Update::none);
+        if (!owner.addConnection({ { input->nodeID, Graph::midiChannelIndex },
                 { instrument->nodeID, Graph::midiChannelIndex } }, Update::none)) {
             errors.add("MIDI routing failed");
         }
         stereo(inserts(track, instrument), sum);
     }
-    connectEdges();
-    graph.prepareToPlay(rate, block);
-    graph.rebuild();
-    graphDelay = latency();
+    rebuildRouting(true);
 }
 
 AudioPluginInstance* Engine::plugin(const String& id) const {
@@ -666,12 +711,13 @@ Optional<AudioPlayHead::PositionInfo> Engine::getPosition() const {
     return info;
 }
 
-void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count) {
+void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count, RenderPool* pool) {
     AudioBuffer<float> segment(buffer.getArrayOfWritePointers(), 2, offset, count);
     clock.frames = count;
     clock.pitchOffset = pitchOffset.load();
     midi.clear();
     applyParameters();
+    batch.process(pool, count);
     graph.processBlock(segment, midi);
     clock.reset = false;
     if (clock.playing) {
@@ -679,7 +725,7 @@ void Engine::processSegment(AudioBuffer<float>& buffer, int offset, int count) {
     }
 }
 
-void Engine::process(AudioBuffer<float>& buffer, double presentationTime) {
+void Engine::process(AudioBuffer<float>& buffer, double presentationTime, RenderPool* pool) {
     buffer.clear();
     const SpinLock::ScopedTryLockType guard(lock);
     if (!guard.isLocked()) {
@@ -701,7 +747,7 @@ void Engine::process(AudioBuffer<float>& buffer, double presentationTime) {
             outputClock.publish(presentationTime + (offset + graphDelay.load()) / rate,
                     clock.sample * bpm / (rate * 60.), count / rate, bpm, clock.outputPass);
         }
-        processSegment(buffer, offset, count);
+        processSegment(buffer, offset, count, pool);
         offset += count;
     }
     position = clock.sample * bpm / (rate * 60);

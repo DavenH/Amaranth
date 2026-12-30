@@ -36,7 +36,10 @@ void EditHistory::reset(const String& pinnedId) {
     tree.acquired = false;
     highlighted.clear();
     nodes.assign(model.points.size(), {});
-    rows.resize(model.lanes);
+    priorScores.setVisible(model.priorScores > 0);
+    if (model.priorScores == 0) {
+        priorScores.setToggleState(false, dontSendNotification);
+    }
     before = {};
     after = {};
     after.index = model.current;
@@ -74,7 +77,8 @@ EditHistory::~EditHistory() {
 }
 
 void EditHistory::configureControls() {
-    for (auto* button : std::initializer_list<TextButton*> { &all, &saved, &pin, &previous, &next, &headphones, &branch, &restore }) {
+    for (auto* button : std::initializer_list<TextButton*> { &all, &saved, &priorScores, &pin, &previous, &next,
+            &headphones, &branch, &restore }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -94,6 +98,15 @@ void EditHistory::configureControls() {
         } else {
             headphones.setToggleState(true, dontSendNotification);
             listen(false);
+        }
+    };
+    priorScores.setComponentID("priorScores");
+    priorScores.setTooltip("Show scores left behind when a different project state was loaded");
+    priorScores.setClickingTogglesState(true);
+    priorScores.onClick = [this] {
+        filter(saved.getToggleState());
+        if (heightChanged) {
+            heightChanged();
         }
     };
     all.setConnectedEdges(Button::ConnectedOnRight);
@@ -119,7 +132,7 @@ void EditHistory::lookAndFeelChanged() {
 }
 
 int EditHistory::preferredHeight() const {
-    return header + actionHeight + strip + jlimit(38, 149, model.lanes * 34);
+    return header + actionHeight + strip + jlimit(38, 149, laneCount() * 34);
 }
 
 void EditHistory::resized() {
@@ -137,13 +150,24 @@ void EditHistory::resized() {
     area.removeFromTop(actionHeight);
     area.removeFromBottom(strip);
     area.removeFromLeft(jlimit(116, 164, getWidth() / 8));
+    priorScores.setBounds(8, header, area.getX() - 16, actionHeight);
     viewport.setBounds(area);
     layoutTree();
     reveal(hearBefore ? before.index : after.index);
     positionActions();
 }
 
+bool EditHistory::hiddenScore(int index) const {
+    return index >= 0 && model.points[index].priorScore && !priorScores.getToggleState();
+}
+
 void EditHistory::filter(bool checkpoints) {
+    if (hiddenScore(before.index) || hiddenScore(after.index)) {
+        pin.setToggleState(false, dontSendNotification);
+    }
+    if (hiddenScore(after.index)) {
+        after = { model.current, {} };
+    }
     tree.setHover(-1);
     saved.setToggleState(checkpoints, dontSendNotification);
     all.setToggleState(!checkpoints, dontSendNotification);
@@ -199,6 +223,7 @@ void EditHistory::layoutColumns(bool checkpoints) {
     visible.clear();
     dated.clear();
     countWidth = 0;
+    rows.resize(model.lanes - (priorScores.getToggleState() ? 0 : model.priorScores));
     for (auto& row : rows) {
         row.clear();
     }
@@ -212,6 +237,9 @@ void EditHistory::layoutColumns(bool checkpoints) {
         node.column = -1;
         node.extra = 0;
         node.collapsed = false;
+        if (hiddenScore(i)) {
+            continue;
+        }
         if (!checkpoints || point.revision || point.fork || point.dayCheckpoint || point.end || i == model.current
                 || i == before.index || i == after.index || point.parent < 0) {
             dated.push_back(i);
@@ -228,7 +256,7 @@ void EditHistory::layoutColumns(bool checkpoints) {
             visible.push_back(i);
             const int lane = point.lane;
             const int offset = lane % 2 ? -(lane + 1) / 2 : lane / 2;
-            rows[model.lanes / 2 + offset].push_back(i);
+            rows[laneCount() / 2 + offset].push_back(i);
         }
     }
 }
@@ -240,7 +268,7 @@ void EditHistory::layoutTree() {
     const int minimum = 2 * inset + countWidth + 34 * ((int) visible.size() - 1);
     const int scrollbar = viewport.getScrollBarThickness();
     axis.layout(model, dated, getLocalBounds().removeFromBottom(strip));
-    const int minimumHeight = model.lanes * laneHeight;
+    const int minimumHeight = laneCount() * laneHeight;
     const bool vertical = minimumHeight > viewport.getHeight() - (minimum > viewport.getWidth() ? scrollbar : 0);
     const int content = jmax(minimum, viewport.getWidth() - (vertical ? scrollbar : 0));
     const bool horizontal = content + (vertical ? scrollbar : 0) > viewport.getWidth();
@@ -248,13 +276,13 @@ void EditHistory::layoutTree() {
     viewport.setScrollBarsShown(vertical, horizontal);
     tree.setSize(content, height);
     const float spacing = (float) (content - 2 * inset - countWidth) / jmax(1, (int) visible.size() - 1);
-    const float row = (float) height / model.lanes;
+    const float row = (float) height / laneCount();
     int offset = inset;
     for (int i : visible) {
         nodes[i].at.x = offset + roundToInt(nodes[i].column * spacing);
         offset += nodes[i].extra;
     }
-    for (int r = 0; r < model.lanes; ++r) {
+    for (int r = 0; r < laneCount(); ++r) {
         const int y = roundToInt((r + .5f) * row);
         for (int i : rows[r]) {
             nodes[i].at.y = y;
@@ -420,9 +448,9 @@ Colour EditHistory::laneColour(int lane) const {
 void EditHistory::paintLanes(Graphics& g) const {
     Graphics::ScopedSaveState save(g);
     g.reduceClipRegion(0, viewport.getY(), getWidth(), viewport.getViewHeight());
-    const float height = (float) tree.getHeight() / model.lanes;
+    const float height = (float) tree.getHeight() / laneCount();
     const int top = viewport.getY() - viewport.getViewPositionY();
-    for (int i = 0; i < model.lanes; ++i) {
+    for (int i = 0; i < laneCount(); ++i) {
         if (rows[i].empty()) {
             continue;
         }
@@ -459,7 +487,7 @@ int EditHistory::adjacentLane(int index, int direction) const {
         return !lane.empty() && nodes[lane.front()].at.y == at.y;
     });
     const int target = (int) (row - rows.begin()) + direction;
-    if (!isPositiveAndBelow(target, model.lanes) || rows[target].empty()) {
+    if (!isPositiveAndBelow(target, laneCount()) || rows[target].empty()) {
         return -1;
     }
     const auto& lane = rows[target];
@@ -509,7 +537,8 @@ void EditHistory::choose(int index, bool first, bool scroll) {
     const int b = first ? after.index : index;
     const int start = nodes[b].collapsed ? model.points[b].run.getStart() : b;
     int prior = model.points[start].before;
-    if (saved.getToggleState() && (!model.points[b].revision || (prior >= 0 && nodes[prior].column < 0))) {
+    if (hiddenScore(prior) || (saved.getToggleState() && (!model.points[b].revision
+            || (prior >= 0 && nodes[prior].column < 0)))) {
         prior = nodes[b].parent;
     }
     const int a = pinned ? (first ? index : before.index) : (prior < 0 ? b : prior);

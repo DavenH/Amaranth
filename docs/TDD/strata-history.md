@@ -1,10 +1,11 @@
 # Strata project history
 
 In Progress. Project identity, local snapshot storage, named versions,
-variations, automatic and manual recovery, read-only MIDI note review,
+variations, automatic and manual recovery, MIDI note review,
 the local score edit journal, history tree, isolated audition and explicit
-export are implemented. Cycle 2 provides semantic state reports. Strata
-capture, plug-in review and selective transfer remain open.
+export are implemented. MIDI transfer, conflict resolution and audition are
+available through commands and native review. Cycle 2 provides semantic
+state reports. Strata capture and plug-in review remain open.
 
 ## Capture and recall
 
@@ -197,7 +198,7 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
    Group a drag or batch as one edit. Keep navigation independent of the
    undo cursor and test a new edit after undo. Selective retrieval belongs
    with the same dependency and conflict checks as variation transfers.
-3. Add selective transfer and conflict handling.
+3. Implemented selective MIDI transfer in the history and saved comparison views.
 4. Capture Cycle 2 provider reports with saved revisions, including the
    isolated host path. Expose detached comparisons and retain whole-state
    fallback for unavailable providers or incompatible schemas.
@@ -300,9 +301,13 @@ versions to their parent versions. Give each variation a named lane even
 before its first edit. Use the active journal baseline for its starting
 point. Fork at sourceEdit when retained or at the recorded parent and
 give lanes subtle background tints and right-aligned names. Label retained
-tips by cause (Undone edit or Before load) and number them within each
-cause. Show both endpoint summaries and compact rounded ages. Right-align
-ages in muted text in the tree and the history menus. A keyframe alone is not a user checkpoint.
+tips by cause (Undone edit or Prior score) and number them within each
+cause. Keep reload tips hidden until Prior scores is enabled. Skip hidden
+tips in navigation, comparisons and the time strip without dropping their
+journal IDs. Preserve deliberate variations and undo branches.
+Show both endpoint summaries and compact rounded ages. Right-align ages
+in muted text in the tree and the history menus. A keyframe alone is not
+a user checkpoint.
 Retain the two endpoints in checkpoint mode.
 Collapse four or more consecutive changes to one property of one stable
 element. Linked note and automation edits use the pattern ID. Placement
@@ -323,6 +328,7 @@ without loading scores or changing selection. Keep undated baselines off
 the strip. Draw a centred 16-point edit icon inside each 32 by 30 target,
 including the selected comparison marks. Use operation and single-property
 metadata for keys, knobs, sliders, automation, clip moves and undo or redo.
+Distinguish mute, solo, effect bypass and loaded scores in the edit tree.
 Draw both clip placements on a common beat scale. Use a pencil
 for mixed or unknown edits. Keep checkpoint shapes distinct.
 Group the filter and navigation on the tree canvas.
@@ -410,6 +416,65 @@ checks MIDI chase, independent state and cancellation. Workspace coverage
 exercises both palettes and preservation of selection, journal and undo.
 Large recordings can still take time to decode on the control thread.
 Switches seek the destination graph without crossfading processor tails.
+
+### Selective MIDI retrieval
+
+Prepare a proposal for one MIDI pattern from two explicit history points.
+Apply the difference from the first to the second against the current score.
+Reversing the pair retrieves a removed passage. Allow restoring a selected
+set of events directly from a point. Keep placement trim, offset, tempo,
+other lanes and routing local. Use clip and track identity to locate the
+owner and enumerate every linked destination before accepting a change.
+
+Match events by ID in pattern time. Merge beat, duration, pitch and velocity
+independently. Treat omitted velocity as 100. A delete against an edit or
+different additions with the same ID need a whole-note decision. Reject
+unknown selections and stale decisions. Coalesce identical changes. Index
+each array once and preserve destination order followed by source additions.
+
+Bind one immutable proposal to a session revision. Expose detached notes,
+conflicts, accepted fields and placement scope for review. Audition only
+resolved proposals through the existing detached history engine. Reject
+stale requests and require acknowledgement of linked destinations. Save
+a recovery checkpoint and the resulting revision with explicit provenance
+in one publication. Apply through normal validation and undo as a single
+transaction. Never advance the source branch. No writes during preview.
+
+For automatic branch comparisons walk the two parent chains to a common
+revision, stopping at a journal fork whose recorded parent may be a
+displaced score. Replay only accepted fields from matching source ancestry
+and destination placement, in destination revision order. Store accepted
+values in the resulting revision so later source edits can advance a field
+without consuming any other note. Explicit endpoints always win.
+
+A beat range uses pattern coordinates and includes a move if either onset
+is in the half-open interval. Keep whole notes. To retrieve a deleted clip,
+create an independent placement on the original or explicitly chosen MIDI
+track. Carry the selected notes, name, trim and timing settings. Validate
+overlap before offering a proposal. Leave plug-ins, automation and routing
+alone. Do not link the new clip to a source pattern.
+
+Verify audition with a hosted probe and isolate its current state. Test
+repeated partial merges, undo, competing writers, missing lineage, a failed
+publication and sparse changes in a long pattern. The UI study keeps the
+two-way browser intact and adds Main, Overlay and Result only during transfer.
+
+### Native transfer view
+
+Open Retrieve on the selected MIDI row in the history dock or saved
+comparison. Use the selected side as the incoming endpoint and the other
+as the base. When the selected side is the current journal tip, offer the
+opposite endpoint. Direct comparisons to another variation use ancestry.
+Same-variation snapshots restore chosen events. An absent live clip can
+return as an independent copy when its original placement is available.
+
+Keep NoteReview's roll, passage navigation, keyboard, linked indicator
+and note painting. Show Main (or active variation), Overlay and Result in
+fixed thirds. Use font weight for the selected tab. Keep check targets
+centred under changed onsets, address them by event ID across pages and
+offer individual decisions on conflicting notes and in one bottom bar.
+The link tooltip lists the live placement bars. Apply is the only commit.
+Stop preview on dismissal or invalidation and return to the same browser.
 
 ### State provider 1.0
 
