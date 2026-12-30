@@ -99,7 +99,7 @@ void paintCell(Graphics& g, Rectangle<int> bounds, Tree slot, const Theme& palet
     const auto toggle = Strip::toggle(bounds);
     const bool bypassed = slot["bypass"];
     const auto ink = missing ? palette.destructive : bypassed ? palette.mutedText : tint;
-    g.setColour(hovered == body ? palette.areaSelection : palette.raisedSurface);
+    g.setColour(hovered == bounds ? palette.areaSelection : palette.raisedSurface);
     g.fillRoundedRectangle(bounds.withTrimmedRight(3).toFloat(), 3.f);
     paintPower(g, toggle, hovered == toggle ? palette.text : ink);
     g.setColour(bypassed || missing ? ink : palette.text);
@@ -328,7 +328,8 @@ Workspace::Area Workspace::mixerControlAt(Point<int> point, bool reverse, String
                 return link;
             }
             hint = "Open " + slot["name"].toString();
-            return strip.body(cell).withTrimmedRight(link.getWidth());
+            // Hover paints the whole chip. Invalidate the power and link backgrounds too.
+            return cell;
         }
     }
     const auto next = TrackHeader::nextSignal(signalMode(row->track["id"]), reverse);

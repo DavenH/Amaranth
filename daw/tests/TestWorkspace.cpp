@@ -1073,6 +1073,50 @@ TEST_CASE("Automation header follows the playhead and ignores clip hover", "[daw
     REQUIRE(samePixels(afterSeek, readout()));
 }
 
+TEST_CASE("Leaving an FX label repaints the power button background", "[daw][ui][mixer]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addConnection" }, { "trackId", "a" },
+            { "connection", "send" } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setSize(1392, 872);
+    window.setVisible(true);
+    struct Damage final : CachedComponentImage {
+        void paint(Graphics&) override {}
+        void releaseResources() override {}
+        bool invalidateAll() override {
+            area.add({ 0, 0, 1392, 872 });
+            return true;
+        }
+        bool invalidate(const Rectangle<int>& bounds) override {
+            area.add(bounds);
+            return true;
+        }
+        RectangleList<int> area;
+    };
+    auto* damage = new Damage();
+    window.setCachedComponentImage(damage);
+    const auto power = pointer(window, { 49.f, 195.f });
+    const auto label = pointer(window, { 62.f, 195.f });
+    window.mouseMove(power);
+    REQUIRE(window.getTooltip().startsWith("Bypass"));
+    window.mouseMove(label);
+    REQUIRE(window.getTooltip().startsWith("Open"));
+    for (bool entering : { false, true }) {
+        damage->area.clear();
+        if (entering) {
+            window.mouseMove(label);
+        } else {
+            window.mouseExit(label);
+        }
+        REQUIRE(damage->area.containsPoint(power.x, power.y));
+        REQUIRE(damage->area.containsPoint(label.x, label.y));
+    }
+}
+
 TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
