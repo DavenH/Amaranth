@@ -76,7 +76,7 @@ void EditHistory::Action::paintButton(Graphics& g, bool over, bool down) {
     }
     area.removeFromLeft(2);
     if (icon == Icon::History || icon == Icon::Undo || icon == Icon::Redo) {
-        g.setFont(FontOptions(14.f, Font::bold));
+        g.setFont(Theme::boldFont(14.f));
         g.drawText(getButtonText(), area.removeFromLeft(icon == Icon::History ? area.getWidth() : 42),
                 Justification::centredLeft);
         g.setColour(palette.mutedText);
@@ -93,7 +93,7 @@ void EditHistory::paintSubject(Graphics& g, const String& name) const {
     g.fillRect(tools);
     g.setColour(palette.border);
     g.fillRect(tools.removeFromTop(1));
-    g.setFont(FontOptions(15.f, Font::bold));
+    g.setFont(Theme::boldFont(15.f));
     g.setColour(palette.text);
     g.drawText(loading ? "Loading..." : name, tools.withLeft(16).withRight(headphones.getX() - 4), Justification::centredLeft);
 }
@@ -111,7 +111,7 @@ void EditHistory::paint(Graphics& g) {
     g.fillRect(0, details().getBottom(), getWidth(), 1);
     g.fillRect(bottom.withHeight(1));
     g.fillRect(redo.getX(), bottom.getY() + 9, 1, footer - 18);
-    g.setFont(FontOptions(16.f, Font::bold));
+    g.setFont(Theme::boldFont(16.f));
     g.setColour(palette.master);
     paintIcon(g, Icon::History, { 22.f, header / 2.f }, 20.f);
     g.setColour(palette.text);

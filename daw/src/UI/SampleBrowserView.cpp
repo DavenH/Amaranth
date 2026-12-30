@@ -99,7 +99,7 @@ static void rowBackground(Graphics& g, const Theme& theme, int w, int h, bool se
         g.setColour(theme.border.withAlpha(0.26f));
         g.fillRect(9, h - 1, w - 18, 1);
     }
-    g.setFont(FontOptions(14.f, selected ? Font::bold : Font::plain));
+    g.setFont(selected ? Theme::boldFont(14.f) : Font(FontOptions(14.f)));
     g.setColour(theme.text);
 }
 
@@ -171,7 +171,7 @@ void SampleBrowser::paint(Graphics& g) {
         g.fillRect(x, sidebar.getY(), 1, sidebar.getHeight());
     }
     g.fillRect(0, sidebar.getBottom(), getWidth(), 1);
-    g.setFont(FontOptions(13.f, Font::bold));
+    g.setFont(Theme::boldFont(13.f));
     g.setColour(palette.text);
     const auto root = library.root();
     g.drawText(root == File() ? String("Library") : root.getFileName(), sidebar.withHeight(28).reduced(12, 0),
@@ -201,7 +201,7 @@ void SampleBrowser::paintFooter(Graphics& g) {
         return;
     }
     const Font labelFont(FontOptions(13.f));
-    const Font keyFont(FontOptions(12.f, Font::bold));
+    const auto keyFont = Theme::boldFont(12.f);
     auto shortcut = [&](const String& key, const String& action) {
         g.setFont(labelFont);
         g.setColour(palette.mutedText);
@@ -270,7 +270,7 @@ void SampleBrowser::paintPreview(Graphics& g) {
     }
     auto box = inspector.reduced(13, 7);
     g.setColour(palette.text);
-    g.setFont(FontOptions(16.f, Font::bold));
+    g.setFont(Theme::boldFont(16.f));
     g.drawText(library.name(selected), box.removeFromTop(26).withTrimmedRight(88),
             Justification::centredLeft);
     const auto asset = source();

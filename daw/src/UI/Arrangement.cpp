@@ -156,7 +156,7 @@ void Workspace::paintTimeline(Graphics& g) {
     g.setColour(palette.rulerSurface);
     g.fillRect(top);
     g.setColour(palette.text);
-    g.setFont(FontOptions(13.f, Font::bold));
+    g.setFont(Theme::boldFont(13.f));
     g.drawText("Arrangement", top.withLeft(12).withRight(samples.getX() - 10), Justification::centredLeft);
     for (int i = firstRow; i < (int) rows.size() && trackBounds(i).intersects(timeline); ++i) {
         paintTrack(g, i, trackBounds(i));
@@ -465,7 +465,7 @@ void Workspace::paintClip(Graphics& g, Tree clip, Area area, bool selected) {
         }
     }
     g.setColour(selected && !automation ? palette.inkOn(tint) : palette.text);
-    g.setFont(FontOptions(audio ? 13.f : 12.f, Font::bold));
+    g.setFont(Theme::boldFont(audio ? 13.f : 12.f));
     auto title = area.withHeight(titleHeight).reduced(6, 0);
     if (linked && title.getWidth() >= 16) {
         paintClipLink(g, { (float) title.getRight() - 7.f, (float) title.getCentreY() });

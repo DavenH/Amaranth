@@ -417,7 +417,7 @@ static void paintCheck(Graphics& g, const Theme& palette, Point<int> centre, boo
     g.fillEllipse(circle);
     g.setColour(palette.inkOn(colour));
     if (pending) {
-        g.setFont(FontOptions(15.f, Font::bold));
+        g.setFont(Theme::boldFont(15.f));
         g.drawText("?", circle, Justification::centred);
     } else if (partial) {
         g.fillRect(circle.reduced(3.f, 6.5f));
@@ -540,7 +540,7 @@ void MidiTransferView::resized() {
     headphones.setBounds(top.removeFromRight(32));
     top.removeFromLeft(12);
     const auto measure = [&](const String& label) {
-        return jmin(getWidth() / 7, GlyphArrangement::getStringWidthInt(Font(FontOptions(15.f, Font::bold)), label) + 8);
+        return jmin(getWidth() / 7, GlyphArrangement::getStringWidthInt(Theme::boldFont(15.f), label) + 8);
     };
     trackName = top.removeFromLeft(measure(roll.notes().track));
     clipName = top.removeFromLeft(measure(roll.notes().pattern));
@@ -574,7 +574,7 @@ void MidiTransferView::paint(Graphics& g) {
     g.fillRect(footer.withHeight(1));
     g.setColour(palette.copper);
     g.fillRect(10, 11, 4, 16);
-    g.setFont(FontOptions(15.f, Font::bold));
+    g.setFont(Theme::boldFont(15.f));
     g.setColour(palette.text);
     g.drawText(roll.notes().track, trackName, Justification::centredLeft);
     g.setColour(palette.mutedText);

@@ -59,7 +59,7 @@ void StepEditor::paintHeader(Graphics& g) {
     g.fillRoundedRectangle(roll.getUnion(active).toFloat(), 4.f);
     g.setColour(palette.areaSelection);
     g.fillRoundedRectangle(active.reduced(1).toFloat(), 4.f);
-    g.setFont(FontOptions(14.f, Font::bold));
+    g.setFont(Theme::boldFont(14.f));
     g.setColour(palette.text);
     g.drawText("Steps", active, Justification::centred);
     const int titleEnd = pages > 1 ? previous.getX() : next.getRight();
@@ -126,7 +126,7 @@ void StepEditor::paintLane(Graphics& g, int row) {
     g.setColour(tone);
     g.fillRect(title.removeFromLeft(3));
     paintSymbol(g, row, title.removeFromLeft(34).getCentre().toFloat());
-    g.setFont(FontOptions(14.f, Font::bold));
+    g.setFont(Theme::boldFont(14.f));
     g.setColour(muted ? palette.mutedText : palette.text);
     g.drawText(Kit::names[row], title.removeFromLeft(75), Justification::centredLeft);
     g.setFont(FontOptions(12.f));
@@ -215,7 +215,7 @@ void StepEditor::paintVelocity(Graphics& g) {
     g.fillRect(velocity.withX(0).withWidth(getWidth()));
     auto title = velocity.withX(12).withWidth(grid.getX() - 20);
     g.setColour(tone);
-    g.setFont(FontOptions(14.f, Font::bold));
+    g.setFont(Theme::boldFont(14.f));
     g.drawText(Kit::names[selected], title.translated(0, -9), Justification::centredLeft);
     g.setColour(palette.mutedText);
     g.setFont(FontOptions(13.f));

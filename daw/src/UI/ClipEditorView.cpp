@@ -96,7 +96,7 @@ void ClipEditor::resized() {
 
 void ClipEditor::paint(Graphics& g) {
     g.fillAll(palette.surface);
-    g.setFont(FontOptions(16.f, Font::bold));
+    g.setFont(Theme::boldFont(16.f));
     g.setColour(palette.text);
     auto title = duration.withLeft(listen.getRight() + 8).withRight(duration.getX() - 10);
     g.drawText(clip["name"].toString(), title, Justification::centredLeft);
@@ -111,7 +111,7 @@ void ClipEditor::paint(Graphics& g) {
     g.drawText("Gain", gainTitle, Justification::centredLeft);
     g.drawText("dB", level.getBounds().withX(level.getRight() + 5).withWidth(25), Justification::centredLeft);
     g.drawText("Root note", pitch.withHeight(24), Justification::centred);
-    g.setFont(FontOptions(16.f, Font::bold));
+    g.setFont(Theme::boldFont(16.f));
     g.setColour(palette.text);
     g.drawText(pitchName(root), pitch.withTrimmedTop(24), Justification::centred);
     paintSource(g);

@@ -671,7 +671,7 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.setColour(palette.insetBackground);
         g.fillRoundedRectangle(hint.toFloat(), 6.f);
         g.setColour(palette.text);
-        g.setFont(FontOptions(15.f, Font::bold));
+        g.setFont(Theme::boldFont(15.f));
         g.drawText("Piano roll", hint.withHeight(34), Justification::centred);
         g.setColour(palette.mutedText.brighter(0.28f));
         g.setFont(FontOptions(13.f));

@@ -19,13 +19,13 @@ TrackHeader::TrackHeader(Box row) {
 }
 
 Font TrackHeader::font(float height, bool bold) {
-    Font result(FontOptions(height, bold ? Font::bold : Font::plain));
+    auto result = bold ? Theme::boldFont(height) : Font(FontOptions(height));
     result.setHorizontalScale(1.08f);
     return result;
 }
 
 static Font titleFont() {
-    return FontOptions(16.f, Font::bold);
+    return Theme::boldFont(16.f);
 }
 
 TrackHeader::Box TrackHeader::instrument(Tree track) const {

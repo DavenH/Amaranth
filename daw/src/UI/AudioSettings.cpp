@@ -34,7 +34,7 @@ public:
 
     void paint(Graphics& g) override {
         g.fillAll(palette.surface);
-        g.setFont(FontOptions(16.f, Font::bold));
+        g.setFont(Theme::boldFont(16.f));
         g.setColour(palette.text);
         g.drawText("Audio settings", 16, 10, 240, 28, Justification::centredLeft);
         g.setFont(FontOptions(14.f));
@@ -100,9 +100,9 @@ private:
         g.setColour(palette.insetBackground);
         g.fillRoundedRectangle(16.f, 162.f, 368.f, 84.f, 5.f);
         g.setColour(palette.text);
-        g.setFont(FontOptions(14.f, Font::bold));
+        g.setFont(Theme::boldFont(14.f));
         g.drawText("Estimated latency", 28, 170, 184, 28, Justification::centredLeft);
-        g.setFont(FontOptions(19.f, Font::bold));
+        g.setFont(Theme::boldFont(19.f));
         g.setColour(palette.copper);
         g.drawText(duration(hardware + plugins), 216, 170, 156, 28, Justification::centredRight);
         g.setFont(FontOptions(13.f));

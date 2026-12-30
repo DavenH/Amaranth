@@ -34,7 +34,7 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
             g.fillRoundedRectangle(face, 4.f);
         }
         g.setColour(getToggleState() ? ink : palette.mutedText);
-        g.setFont(FontOptions(14.f, getToggleState() ? Font::bold : Font::plain));
+        g.setFont(getToggleState() ? Theme::boldFont(14.f) : Font(FontOptions(14.f)));
         g.drawText(getButtonText(), area, Justification::centred);
         return;
     } else {
@@ -47,8 +47,8 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     constexpr int markWidth = 22;
     constexpr int gap = 10;
     const int iconWidth = index == 1 ? markWidth + 6 : markWidth;
-    g.setFont(FontOptions(transferTab ? 16.f : 21.f,
-            transferTab && !getToggleState() ? Font::plain : Font::bold));
+    const float height = transferTab ? 16.f : 21.f;
+    g.setFont(transferTab && !getToggleState() ? Font(FontOptions(height)) : Theme::boldFont(height));
     auto label = area.reduced(14, 0);
     const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
     const int width = jmin(label.getWidth(), iconWidth + gap + textWidth);
@@ -368,7 +368,7 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
     g.setColour(palette.border);
     g.fillRect(area.removeFromBottom(1));
     area.reduce(12, 5);
-    g.setFont(FontOptions(15.f, Font::bold));
+    g.setFont(Theme::boldFont(15.f));
     g.setColour(palette.text);
     g.drawText(patterns[row].track, area.removeFromTop(21), Justification::centredLeft);
     g.setFont(FontOptions(13.f));
@@ -550,7 +550,7 @@ void NoteReview::paintDetails(Graphics& g) {
     g.setColour(palette.border);
     g.fillRect(title.withTop(title.getBottom() - 1));
     g.setColour(palette.text);
-    g.setFont(FontOptions(16.f, Font::bold));
+    g.setFont(Theme::boldFont(16.f));
     g.drawText("Change", area.removeFromLeft(72), Justification::centredLeft);
     g.setFont(FontOptions(15.f));
     g.drawText(summary, area, Justification::centredLeft);
@@ -563,7 +563,7 @@ void NoteReview::paint(Graphics& g) {
     if (history) {
         paintDetails(g);
     } else if (!title.isEmpty()) {
-        g.setFont(FontOptions(15.f, Font::bold));
+        g.setFont(Theme::boldFont(15.f));
         g.setColour(palette.text);
         g.drawText(read ? "Changes" : "Note changes", title, Justification::centredLeft);
     }
@@ -646,7 +646,7 @@ static void paintNote(Graphics& g, const Theme& palette, const NoteComparison::M
     }
     const auto ink = current ? colour : palette.inkOn(colour);
     if (mark.velocityChanged && box.getHeight() >= PianoRollNote::minimumLabelHeight && box.getWidth() >= 24.f) {
-        g.setFont(FontOptions(jmin(12.f, box.getHeight() + 1.f), Font::bold));
+        g.setFont(Theme::boldFont(jmin(12.f, box.getHeight() + 1.f)));
         g.setColour(ink);
         g.drawText(String(mark.velocity), box, Justification::centred);
     } else {

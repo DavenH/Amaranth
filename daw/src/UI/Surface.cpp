@@ -169,6 +169,11 @@ Theme::Theme(bool light) :
     };
 }
 
+Font Theme::boldFont(float height) {
+    static const bool available = Font::findAllTypefaceStyles("Avenir Next").contains("Demi Bold");
+    return available ? FontOptions("Avenir Next", "Demi Bold", height) : FontOptions(height, Font::bold);
+}
+
 Colour Theme::inkOn(Colour fill) const {
     const bool darkInk = fill.getPerceivedBrightness() > 0.53f;
     return darkInk == mesa ? text : surface;

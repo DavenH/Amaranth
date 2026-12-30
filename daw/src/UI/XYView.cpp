@@ -39,11 +39,11 @@ void XYRecorder::paintPad(Graphics& g) {
     g.fillRect(0, 0, width, getHeight());
     g.setColour(palette.divider);
     g.fillRect(width, 0, 3, getHeight());
-    g.setFont(FontOptions(14.f, Font::bold));
+    g.setFont(Theme::boldFont(14.f));
     g.setColour(palette.text);
     g.drawText(track["name"].toString(), 46, 6, width - 140, 28, Justification::centredLeft);
     g.setColour(armed ? palette.destructive : palette.navigationAccent);
-    g.setFont(FontOptions(12.f, Font::bold));
+    g.setFont(Theme::boldFont(12.f));
     g.drawText(armed ? active ? "RECORDING" : "ARMED" : active ? "AUDITION" : "READ",
             width - 95, 6, 84, 28, Justification::centredRight);
     const auto grid = pad.toFloat();
@@ -86,7 +86,7 @@ void XYRecorder::paintPad(Graphics& g) {
         g.setColour(palette.surface);
         g.fillRoundedRectangle(box.toFloat(), 4.f);
         g.setColour(i == 0 ? palette.copper : palette.focus);
-        g.setFont(FontOptions(14.f, Font::bold));
+        g.setFont(Theme::boldFont(14.f));
         g.drawText(i == 0 ? "X" : "Y", box.reduced(7, 0), Justification::centredLeft);
         g.drawText(String(axes[i].value), box.reduced(7, 0), Justification::centredRight);
         if (box.getWidth() >= 106) {

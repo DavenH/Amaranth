@@ -373,7 +373,7 @@ void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) 
             g.fillRect(bar.withWidth(roundToInt(fraction * bar.getWidth())));
             g.setFont(FontOptions(15.f));
             g.drawText(name, row, Justification::centredLeft);
-            g.setFont(FontOptions(16.f, Font::bold));
+            g.setFont(Theme::boldFont(16.f));
             g.drawText(value.text, row, Justification::centredRight);
         };
         level(rows.removeFromTop(rows.getHeight() / 2), "Original", before, theme.periwinkle);
