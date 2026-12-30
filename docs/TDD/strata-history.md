@@ -331,6 +331,21 @@ Test both themes at compact and wide sizes, keyboard and pointer navigation,
 audition and retrieval, filtering and stable selection through undo.
 Set STRATA_TREE to an absolute PNG path for native workspace captures.
 
+### Compact review rows
+
+Use one 32-point row per edit. Keep graph markers and operation icons separate.
+Align Edit, Before, After, Branch and Age with a fixed header. Leave absent
+values blank. A collapsed group compares the first input with the last
+output. Keep its disclosure separate from row selection. Preserve the
+current ring and the separate inspection highlight. Only show tooltips
+for clipped fields, hidden information or non-obvious actions.
+
+Reserve six visible edits at minimum height and nine at the default size.
+Use single-line navigation and undo controls. Put the subject in the
+audition toolbar, deduplicate equal clip and track names and keep Change
+fixed above the preview. Give the remaining height to the comparison.
+Check a multi-passage note diff at minimum size and both themes.
+
 ### Comparing score edits
 
 Match detached score nodes by identity. Compare the actual endpoints,

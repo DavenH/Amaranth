@@ -122,9 +122,7 @@ void EditHistory::bindTravel(Button& back, Button& forward) {
         if (index >= 0 && description.isNotEmpty()) {
             const auto& point = model.points[index];
             if (point.original.isNotEmpty() && point.edited.isNotEmpty()) {
-                const bool back = &action == &undo;
-                summary = description + "   " + (back ? point.edited : point.original)
-                        + String::fromUTF8(" → ") + (back ? point.original : point.edited);
+                summary = point.caption() + String::fromUTF8(" → ") + (&action == &undo ? point.original : point.edited);
             }
         }
         action.describe(source.getName(), summary);
@@ -149,7 +147,7 @@ Rectangle<int> EditHistory::sideTabs() const {
 
 void EditHistory::resized() {
     auto area = getLocalBounds();
-    jump.setBounds(area.removeFromTop(header).withTrimmedRight(50).removeFromRight(174));
+    jump.setBounds(area.removeFromTop(header).withTrimmedRight(50).removeFromRight(134));
     auto filters = area.removeFromTop(header).reduced(10, 5);
     if (priorScores.isVisible()) {
         priorScores.setBounds(filters.removeFromRight(94));
@@ -160,15 +158,16 @@ void EditHistory::resized() {
     main.setBounds(filters.removeFromLeft(width));
     saved.setBounds(filters);
 
-    auto actions = area.removeFromBottom(footer).reduced(8, 3);
+    area.removeFromTop(columnsHeight);
+    auto actions = area.removeFromBottom(footer).reduced(6, 2);
     undo.setBounds(actions.removeFromLeft(actions.getWidth() / 2));
     redo.setBounds(actions);
-    auto links = area.removeFromBottom(rowHeight).reduced(8, 2);
+    auto links = area.removeFromBottom(rowHeight).reduced(6, 0);
     previous.setBounds(links.removeFromLeft(links.getWidth() / 2));
     other.setBounds(links);
 
-    const int inspector = jlimit(158, 260, getHeight() / 4);
-    const int rows = jmax(1, (area.getHeight() - header - inspector) / rowHeight);
+    // Split the available height evenly, leaving any partial row to the preview.
+    const int rows = jmax(1, (area.getHeight() - header) / (2 * rowHeight));
     viewport.setBounds(area.removeFromTop(rows * rowHeight));
     auto tools = area.removeFromTop(header).reduced(12, 5);
     restore.setBounds(tools.removeFromRight(30));
@@ -243,8 +242,8 @@ void EditHistory::filter() {
         visible.push_back(i);
     }
     rails.assign(lanes, {});
-    railWidth = 38 + 16 * jmin(6, lanes - 1);
-    laneSpacing = (float) (railWidth - 38) / jmax(1, lanes - 1);
+    railWidth = 32 + 12 * jmin(5, lanes - 1);
+    laneSpacing = (float) (railWidth - 32) / jmax(1, lanes - 1);
     std::reverse(visible.begin(), visible.end());
     for (int row = 0; row < (int) visible.size(); ++row) {
         auto& node = nodes[visible[row]];
@@ -351,8 +350,7 @@ void EditHistory::updateLinks() {
     const String title = node.alternative >= 0 ? "Other choice at this fork" : "Next on this path";
     const auto label = [&](int index) {
         const auto& point = model.points[index];
-        return point.edited.isEmpty() || point.plugin.isObject() ? point.description()
-                : point.description() + "  " + point.edited;
+        return point.edited.isEmpty() ? point.caption() : point.caption() + "  " + point.edited;
     };
     previous.setVisible(previousIndex >= 0);
     if (previousIndex >= 0) {
@@ -360,6 +358,7 @@ void EditHistory::updateLinks() {
     }
     other.setVisible(otherIndex >= 0);
     if (otherIndex >= 0) {
+        other.icon = node.alternative >= 0 ? Icon::Branch : Icon::Later;
         other.describe(title, label(otherIndex));
     }
 }

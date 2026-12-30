@@ -11,6 +11,27 @@ String HistoryTimeline::Point::description() const {
     return named ? "Version " + label : label;
 }
 
+String HistoryTimeline::Point::caption() const {
+    if (plugin.isObject() && plugin["preset"].toString().isNotEmpty()) {
+        return subject + " preset";
+    }
+    if (property == "pitchOffset") {
+        return "Pitch offset";
+    }
+    if (property == "tempo") {
+        return "Tempo";
+    }
+    if (subject.isNotEmpty()) {
+        if (property == "gain" || property == "pan" || property == "solo" || property == "mute") {
+            return subject + " " + property;
+        }
+        if (property == "notes") {
+            return "Notes in " + subject;
+        }
+    }
+    return description();
+}
+
 var HistoryTimeline::Point::request(String operation) const {
     if (operation.isEmpty()) {
         operation = revision ? "inspectScore" : "inspectEditScore";

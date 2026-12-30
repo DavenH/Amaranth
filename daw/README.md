@@ -730,8 +730,10 @@ Click the branch icon after Redo, press **Shift Cmd H** or choose **Edit
 history** from the variation menu. The sidebar opens on the right, with
 the newest edits at the top and the selected edit’s details below the log.
 You can keep editing in the arrangement or piano roll while history is
-open. Press Escape to close the sidebar. Each row shows the edit and its
-age. After 24 hours the short date replaces the age.
+open. Press Escape to close the sidebar. Each row shows an edit, its
+branch and its age. After 24 hours the short date replaces the age.
+**Before** and **After** show values for edits such as gain, pan, tempo
+and plug-in parameters. Note edits use the piano roll below the log.
 
 The orange ring marks the project's current position. The highlighted
 row is the edit you're inspecting. Click a row or use Up and Down to
@@ -740,8 +742,8 @@ predecessor, even when another branch appears between them.
 
 ![Strata showing the inspected gain edit and the current solo edit on a branched history](images/edit-history.png)
 
-Use **Previous on this path** to trace a branch back to its source.
-**Other choice at this fork** selects the alternative edit. **Current only**
+The arrows below the inspector name the previous and next edits on the
+path. At a fork, the branch icon takes you to the other choice. **Current only**
 hides other branches. **Checkpoints** hides intermediate edits. Diamonds
 mark named versions, rings mark checkpoints and automatic backups stay in
 recovery. **Prior scores** reveals scores left behind when a different
@@ -765,8 +767,8 @@ The inspector shows original and edited levels on a shared scale.
 For a mixed edit, choose a setting or MIDI pattern in the changes list.
 Select **Linked clips** to see which clips share edits. For MIDI, switch
 between **Before** (**1**) and **After** (**2**) to see each set of notes.
-Hover over the piano keys for the track name or the bar ruler for the
-clip name and linked clip count.
+The audition toolbar names the track and clip. Hover over the bar ruler
+to see how many clips share the pattern.
 
 ![Strata showing the gain of the Bass track before and after an edit](images/history-gain.png)
 

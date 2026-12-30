@@ -453,7 +453,7 @@ TEST_CASE_METHOD(HistoryFixture, "Auditing either side of a fork keeps the edit 
         FAIL("Missing action " << name);
     };
     const auto heading = [&] {
-        const auto area = history->details().reduced(16, 0).withTrimmedTop(30).withWidth(70).withHeight(34);
+        const auto area = history->details().reduced(16, 0).withWidth(70).withHeight(34);
         return panel->createComponentSnapshot(area);
     };
     const auto reference = heading();
@@ -1512,7 +1512,7 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     };
     auto* list = show();
     REQUIRE_FALSE(list->isVisible());
-    REQUIRE(list->getModel()->getTooltipForRow(0).contains("-8.5 dB"));
+    REQUIRE(list->getModel()->getTooltipForRow(0).isEmpty());
     capture("-gain");
     REQUIRE(window.keyPressed(KeyPress('A')));
     REQUIRE((double) find(session.transportProject(), "bass")["gain"] == -8.5);
@@ -1532,15 +1532,15 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     list = show();
     REQUIRE(list->isVisible());
     REQUIRE(list->getModel()->getNumRows() == 3);
-    REQUIRE(list->getModel()->getTooltipForRow(0).contains("35% L"));
-    REQUIRE(list->getModel()->getTooltipForRow(1).contains("Mute"));
-    REQUIRE(list->getModel()->getTooltipForRow(2).contains("Clip"));
+    REQUIRE(list->getModel()->getTooltipForRow(0).isEmpty());
+    REQUIRE(list->getModel()->getTooltipForRow(1).contains("On"));
+    REQUIRE(list->getModel()->getTooltipForRow(2) == "Bass");
     const auto sidebar = list->getBounds();
     capture("-pan");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
     REQUIRE_FALSE(list->isVisible());
     REQUIRE(list->getModel()->getNumRows() == 1);
-    REQUIRE(list->getModel()->getTooltipForRow(0).contains("-8.5 dB"));
+    REQUIRE(list->getModel()->getTooltipForRow(0).isEmpty());
     REQUIRE(window.keyPressed(KeyPress(KeyPress::rightKey)));
     REQUIRE(list->getBounds() == sidebar);
     REQUIRE(list->getModel()->getNumRows() == 3);
@@ -1564,6 +1564,94 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     REQUIRE(linked.front().after.detail == "Bars 1, 2");
     show();
     capture("-links");
+}
+
+TEST_CASE_METHOD(HistoryFixture, "History tips follow clipped cells as the sidebar resizes", "[daw][history][ui]") {
+    run(object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Orchestral strings" } }));
+    run(object({ { "type", "setTrackGain" }, { "trackId", "a" }, { "gain", -4.25 } }));
+    const auto log = run(object({ { "type", "inspectEditHistory" }, { "review", true } }));
+    EditHistory history(fold, HistoryTimeline(log, inspect()), [&](var request) { return run(request); },
+            [](const var&, const var&) {});
+    history.setSize(432, 616);
+    auto* viewport = dynamic_cast<Viewport*>(history.findChildWithID("branches"));
+    REQUIRE(viewport);
+    auto* tree = viewport->getViewedComponent();
+    auto* tips = dynamic_cast<TooltipClient*>(tree);
+    REQUIRE(tips);
+    const auto hover = [&](float x) {
+        const Point<float> pos(x, 16.f);
+        const auto time = Time::getCurrentTime();
+        tree->mouseMove({ Desktop::getInstance().getMainMouseSource(), pos, {}, 0.f, 0.f, 0.f, 0.f, 0.f,
+                tree, tree, time, pos, time, 0, false });
+        return tips->getTooltip();
+    };
+    REQUIRE(hover(80.f) == "Orchestral strings gain");
+    REQUIRE(hover(260.f).isEmpty());
+    history.setSize(512, 828);
+    REQUIRE(hover(80.f).isEmpty());
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Dense history passages retain vertical space and navigation in the sidebar",
+        "[daw][history][ui][dense]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    run(object({ { "type", "renameProject" }, { "name", "Low Orbit" } }));
+    run(object({ { "type", "addTrack" }, { "trackId", "lead" }, { "name", "PWM Lead" } }));
+    Array<var> notes, edits;
+    for (int i = 0; i < 154; ++i) {
+        const int pitch = 42 + i * 7 % 29;
+        notes.add(object({ { "beat", i * .25 }, { "duration", .24 }, { "pitch", pitch } }));
+        edits.add(object({ { "index", i }, { "pitch", pitch + 3 } }));
+    }
+    run(object({ { "type", "createClip" }, { "trackId", "lead" }, { "clipId", "riff" }, { "name", "PWM Lead" },
+            { "startBeat", 0 }, { "lengthBeats", 40 }, { "notes", notes } }));
+    run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    run(object({ { "type", "createVariation" }, { "name", "transpose" } }));
+    run(object({ { "type", "editNotes" }, { "clipId", "riff" }, { "edits", edits } }));
+    run(object({ { "type", "setTrackGain" }, { "trackId", "lead" }, { "gain", -4.25 } }));
+    run(object({ { "type", "setPan" }, { "trackId", "lead" }, { "pan", .3 } }));
+    run(object({ { "type", "setPitchOffset" }, { "pitchOffset", 3 } }));
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setVisible(true);
+    REQUIRE(window.keyPressed(KeyPress('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)));
+    for (int i = 0; i < 3; ++i) {
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+    }
+    NoteReview* panel = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (auto* review = dynamic_cast<NoteReview*>(child)) {
+            panel = review;
+        }
+    }
+    REQUIRE(panel);
+    const auto capture = [&](const String& suffix) {
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            path = path.replace(".png", "-dense" + suffix + (light ? "-mesa.png" : ".png"));
+            REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
+        }
+    };
+    capture("");
+    window.setSize(980, 660);
+    capture("-small");
+    // Measure actual note hit regions on the first page across the pitch range.
+    panel->createComponentSnapshot(panel->getLocalBounds());
+    Rectangle<int> marks;
+    const auto time = Time::getCurrentTime();
+    for (int y = 0; y < panel->getHeight(); ++y) {
+        for (int x = 80; x < panel->getWidth(); x += 8) {
+            const Point<float> pos((float) x, (float) y);
+            panel->mouseMove({ Desktop::getInstance().getMainMouseSource(), pos, {}, 0.f, 0.f, 0.f, 0.f, 0.f,
+                    panel, panel, time, pos, time, 0, false });
+            if (panel->getTooltip().contains("Velocity")) {
+                marks = marks.getUnion(panel->hoverBounds());
+                break;
+            }
+        }
+    }
+    REQUIRE(marks.getHeight() >= 90);
+    REQUIRE(window.keyPressed(KeyPress(']')));
+    REQUIRE(window.keyPressed(KeyPress('[')));
 }
 
 TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and saved branches without moving undo",
@@ -1683,7 +1771,9 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         REQUIRE(before.getY() >= viewport->getBottom());
         REQUIRE(after.getBottom() < history->details().getY());
         REQUIRE(viewport->getWidth() == panel->getWidth());
-        REQUIRE(viewport->getHeight() >= 5 * 46);
+        REQUIRE(viewport->getHeight() >= 6 * 32);
+        REQUIRE(viewport->getHeight() % 32 == 0);
+        REQUIRE(history->details().getHeight() >= 214);
         REQUIRE(panel->getComponentAt(before.getCentre()) == child(*panel, "Before"));
         REQUIRE(panel->getComponentAt(after.getCentre()) == child(*panel, "After"));
         const auto close = child(*panel, "Close comparison")->getBounds();
@@ -1758,7 +1848,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     auto* tips = dynamic_cast<TooltipClient*>(tree);
     REQUIRE(tips);
     tree->mouseMove(locatePoint(lift));
-    REQUIRE(tips->getTooltip().startsWith("Version Lift in High tide"));
+    REQUIRE(tips->getTooltip().isEmpty());
     REQUIRE(history->target(false).point.id == points[lift].id);
     capture("-hover");
     tree->mouseExit(locatePoint(lift));
@@ -1767,13 +1857,12 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         const auto now = Time::getCurrentTime();
         panel->mouseMove({ Desktop::getInstance().getMainMouseSource(), p, ModifierKeys(),
                 1.f, 0.f, 0.f, 0.f, 0.f, panel, panel, now, p, now, 0, false });
-        REQUIRE(panel->hoverBounds().contains(p.toInt()));
+        REQUIRE((panel->getTooltip().isEmpty() || panel->hoverBounds().contains(p.toInt())));
         return panel->getTooltip();
     };
-    const auto origin = history->details().getTopLeft().toFloat().translated(0.f, 74.f);
-    REQUIRE(hover(origin + Point<float>(40.f, 100.f)).contains("Keys"));
+    const auto origin = history->details().getTopLeft().toFloat().translated(0.f, 42.f);
+    REQUIRE(hover(origin + Point<float>(40.f, 100.f)).isEmpty());
     const auto bar = hover(origin + Point<float>(200.f, 16.f));
-    REQUIRE(bar.contains("Glass"));
     REQUIRE(bar.contains("2 linked clips"));
     window.setSize(980, 660);
     verifyLayout();
@@ -2030,7 +2119,8 @@ TEST_CASE_METHOD(HistoryFixture, "An open edit review follows live edits and kee
         REQUIRE(panel);
         REQUIRE(panel->isVisible());
         REQUIRE(changes->getModel()->getNumRows() == 1);
-        REQUIRE(changes->getModel()->getTooltipForRow(0).contains(text));
+        REQUIRE(tree->target(false).point.edited == text);
+        REQUIRE(changes->getModel()->getTooltipForRow(0).isEmpty());
     };
     tempo(111);
     check("111 BPM");
@@ -2446,7 +2536,7 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     // The count has its own target so the row can be inspected without expanding it.
     const auto click = [&](String tipText) {
         const auto time = Time::getCurrentTime();
-        const Point<float> pos((float) canvas->getWidth() - 124, 23.f);
+        const Point<float> pos(122.f, 16.f);
         REQUIRE(viewport->getViewArea().contains(pos.roundToInt()));
         const MouseEvent event(Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier,
                 1.f, 0.f, 0.f, 0.f, 0.f, canvas, canvas, time, pos, time, 1, false);
@@ -2456,7 +2546,7 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
         canvas->mouseUp(event);
     };
     click("Expand 72 edits");
-    REQUIRE(canvas->getHeight() == folded + 71 * 46);
+    REQUIRE(canvas->getHeight() == folded + 71 * 32);
     REQUIRE(history->target(true).point.id == entries[entries.size() - 2]["id"].toString());
     REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(pitch(session.transportProject()) == 84);

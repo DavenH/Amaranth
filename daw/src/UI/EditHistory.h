@@ -32,6 +32,7 @@ public:
     void bindTravel(juce::Button& undo, juce::Button& redo);
     juce::Rectangle<int> details() const;
     juce::Rectangle<int> sideTabs() const;
+    void paintSubject(juce::Graphics&, const juce::String&) const;
     std::function<void(Target, bool branch)> usePoint;
     void stopListening();
     bool listening() const { return headphones.getToggleState() && !loading; }
@@ -66,12 +67,13 @@ private:
 
         EditHistory& owner;
         int hover = -1;
-        bool overCount = false;
+        Position pointer;
     };
 
     struct Action final : juce::TextButton {
         Action(const Theme&, juce::String name, Icon);
         void paintButton(juce::Graphics&, bool over, bool down) override;
+        juce::String getTooltip() override;
         void describe(const juce::String& name, const juce::String& detail);
 
         const Theme& palette;
@@ -140,8 +142,9 @@ private:
     Action other { palette, "Other choice", Icon::Later };
     Action previous { palette, "Previous edit", Icon::Earlier };
     static constexpr int header = 38;
-    static constexpr int footer = 48;
-    static constexpr int rowHeight = 46;
+    static constexpr int columnsHeight = 24;
+    static constexpr int footer = 36;
+    static constexpr int rowHeight = 32;
 };
 
 }

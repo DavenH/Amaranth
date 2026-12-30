@@ -29,6 +29,7 @@ struct HistoryTimeline {
         juce::var plugin;
 
         juce::String description() const;
+        juce::String caption() const;
         juce::var request(juce::String operation = {}) const;
     };
 
