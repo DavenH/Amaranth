@@ -441,7 +441,7 @@ Start with an independent batch executor. Keep Engine and Routing as the
 authorities for tracks, signal dependencies, plugins and latency. JUCE's
 AudioProcessorGraph executes a serial render plan and reuses temporary
 buffers. Dispatching its individual operations concurrently would race.
-Leave it serial until a graph plan owns independent buffers and dependencies.
+Keep each JUCE render plan serial and dispatch only independent graphs.
 
 Prepare the pool off the callback for a specific device configuration.
 The callback submits one batch of independent chains and participates
@@ -468,3 +468,75 @@ reuse a batch after finished() succeeds.
 Verify serial output, exact-once dispatch, delayed wake, overlap rejection,
 output visibility and repeated shutdown. Keep the scheduler independent of
 native handles and device policy.
+
+### Live instrument scheduling
+
+Give each hosted instrument its own JUCE graph and scratch space. Put its
+MIDI sources and independent stereo inserts there, stopping before the
+first detector. Keep a shared instrument together across routing edits and
+process its output pairs and their inserts in the parent graph. Route
+kit taps, sends, detectors, returns, levels and master in the existing mix
+graph. Publish child latency before rebuilding the parent. Retain flat
+offline export as a reference.
+
+Submit eligible graphs after applying automation for each segment. Wait
+for completion before consuming buffers and advancing the shared timeline.
+Use serial execution for a lone instrument or an unavailable worker pool.
+Compare samples against serial playback and measure actual callback time
+at 128 frames, including synchronization.
+
+Session creates the pool on the message thread when matching the open
+output device. It swaps pools while the callback is quiescent, and joins
+the previous workers outside the session lock. History playback uses the
+same pool. The default limit is three threads including the callback,
+capped by the device workgroup. macOS chooses the cores.
+
+Time each eligible source and smooth its elapsed ticks with a weight of
+1/16 for the newest sample. One reverse pass over adjacent jobs after
+each batch brings the most expensive job to the front. The callback takes
+that job immediately, before other workers finish waking. The next jobs
+converge toward descending cost over successive buffers. This changes no
+JUCE connection or summing order.
+
+The playback tests force two instruments to overlap, then compare samples
+with serial playback across loop splits and with flat export outside loops.
+The fixture includes compensation, parameter automation, bypass, a ducker
+between inserts, two sends, a wet return, master delay, device changes,
+live audition and low-latency monitoring. Offline export ignores transport
+loops. The existing multi-output test also checks instrument identity
+when a private instrument becomes shared.
+
+### Afterglow worker measurements
+
+One headless release pass per setting through bars 85–96 of the optimized
+project, starting at beat 336 on the same Mac. Each pass covered 7,752
+callbacks at 44.1 kHz and 128 frames, with a 2.902 ms deadline. Measure
+elapsed time around transport rendering and audition mixing, then clear
+output before sending it to the device. All five passes had zero blocks
+over budget and zero reported device overloads. Times include scheduling
+and waiting. CPU time summed across cores can grow even as elapsed time
+falls.
+
+| Total threads | Mean ms | P99 ms | Peak ms | Mean wait µs |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.628 | 1.072 | 1.746 | 0 |
+| 2 | 0.413 | 0.686 | 1.138 | 5.7 |
+| 3 | 0.330 | 0.584 | 0.948 | 7.3 |
+| 4 | 0.319 | 0.565 | 0.781 | 5.7 |
+| 6 | 0.314 | 0.534 | 0.783 | 2.7 |
+
+At three threads, the second job started about 18 µs after submission on
+average. Ordering by cost reduced mean time waiting for the last worker
+from 46 to 7 µs and P99 wait from 180 to 65 µs. Three threads captured
+most of the improvement. Six saved another 51 µs at P99 in this trial
+while waking three more workers per block.
+
+A complete three-thread pass through all 108 bars recorded 69,768
+callbacks. Mean elapsed time was 0.326 ms, P99 was 0.556 ms (19.2% of
+the deadline) and the longest callback took 0.981 ms in bar 88. No
+callback exceeded the deadline and the device reported no overloads.
+The earlier serial pass with per-processor instrumentation measured
+1.061 ms at P99. Use the matched excerpt above for the direct comparison.
+The earlier idealized estimate of 0.445 ms assumed eleven independent
+chains, unchanged processor speed and no wake or synchronization cost.
+This implementation dispatched eight stereo synth chains.

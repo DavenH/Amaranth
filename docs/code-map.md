@@ -47,7 +47,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
 - `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/src/Playback/Routing.cpp`, `daw/src/Playback/ChannelLink.cpp`, `daw/tests/` — Clip schedules, channel routing, sidechains, Room returns, timing and VST3 tests.
-- `daw/src/Playback/Engine.cpp`, `daw/src/Playback/Render.cpp`, `daw/src/Playback/RenderPool.h`, `daw/src/Playback/DeviceRenderPool.cpp` — Serial mixer graph, WAV export, independent batch dispatch and device worker policy.
+- `daw/src/Playback/Engine.cpp`, `daw/src/Playback/Render.cpp`, `daw/src/Playback/InstrumentGraph.cpp`, `daw/src/Playback/RenderPool.h`, `daw/src/Playback/DeviceRenderPool.cpp` — Mixer routing, WAV export, independent instrument graphs, batch dispatch and device workers.
 
 ## Stereo Effects
 
