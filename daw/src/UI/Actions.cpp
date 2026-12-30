@@ -1,5 +1,6 @@
 #include "UI/Workspace.h"
 #include "UI/DialogLookAndFeel.h"
+#include "UI/PluginMenu.h"
 
 namespace Daw {
 
@@ -199,13 +200,14 @@ PopupMenu Workspace::fileMenu() {
     }
     for (int i = 0; i < recent.getNumFiles(); ++i) {
         const File file = recent.getFile(i);
-        String label = names[i];
+        PopupMenu::Item item(names[i]);
         if (std::count(filenames.begin(), filenames.end(), filenames[i]) > 1) {
-            label += " — " + file.getParentDirectory().getFileName();
+            item.shortcutKeyDescription = file.getParentDirectory().getFileName();
         } else if (std::count(names.begin(), names.end(), names[i]) > 1) {
-            label = filenames[i];
+            item.text = filenames[i];
         }
-        list.addItem(label, [this, file] { filesDropped({ file.getFullPathName() }, 0, 0); });
+        item.action = [this, file] { filesDropped({ file.getFullPathName() }, 0, 0); };
+        list.addItem(std::move(item));
     }
     if (list.getNumItems() > 0) {
         list.addSeparator();
@@ -277,16 +279,24 @@ void Workspace::addRelinkMenu(PopupMenu& items, Tree slot) {
     const auto displayed = loaded.isObject() ? loaded : disk;
     const bool pinned = slot.hasProperty("pinnedBuild");
     copies.addSectionHeader(current->name);
+    const auto addBuild = [&](const String& label, const var& build, bool ticked = false) {
+        PopupMenu::Item item(label);
+        item.shortcutKeyDescription = PluginBuild::label(build);
+        copies.addItem(item.setEnabled(false).setTicked(ticked));
+    };
     if (displayed.isObject()) {
-        copies.addItem(PluginBuild::label(displayed), false, loaded.isObject(), [] {});
+        addBuild(loaded.isObject() ? "Loaded" : "On disk", displayed, loaded.isObject());
     }
     copies.addItem(path, false, !displayed.isObject(), [] {});
     if (PluginBuild::differs(slot["savedBuild"], displayed)) {
-        copies.addItem("Saved   " + PluginBuild::label(slot["savedBuild"]), false, false, [] {});
+        addBuild("Saved", slot["savedBuild"]);
     }
     if (PluginBuild::differs(loaded, disk)) {
-        copies.addItem(disk.isObject() ? "On disk   " + PluginBuild::label(disk) : String("Missing on disk"),
-                false, false, [] {});
+        if (disk.isObject()) {
+            addBuild("On disk", disk);
+        } else {
+            copies.addItem("Missing on disk", false, false, [] {});
+        }
     }
     for (const auto& [type, build] : session.catalog.choices()) {
         if (Catalog::canRelink(*current, type)) {
@@ -314,28 +324,14 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     if (effect) {
         addConnections(items, track, insert);
     }
-    const auto plugins = session.catalog.choices();
-    std::map<std::pair<String, String>, int> counts;
-    for (const auto& [plugin, build] : plugins) {
-        if (plugin.isInstrument != effect) {
-            ++counts[{ plugin.name, plugin.pluginFormatName }];
-        }
-    }
-    for (const auto& [plugin, build] : plugins) {
-        if (plugin.isInstrument == effect) {
-            continue;
-        }
-        auto label = plugin.name + "      " + plugin.pluginFormatName;
-        if (counts[{ plugin.name, plugin.pluginFormatName }] > 1) {
-            label += "  —  " + (build.isObject() ? PluginBuild::label(build) : plugin.fileOrIdentifier);
-        }
+    addPluginChoices(items, session.catalog.choices(), !effect, [this, track, effect, insert](String plugin) {
         auto cmd = object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
-                { "plugin", plugin.createIdentifierString() } });
+                { "plugin", plugin } });
         if (insert >= 0) {
             cmd.getDynamicObject()->setProperty("insertIndex", insert);
         }
-        items.addItem(label, [this, cmd] { send(cmd); });
-    }
+        send(cmd);
+    });
     items.addSeparator();
     items.addItem("Scan VST3...", [this] { scanPlugins(); });
     menu(items, at);
@@ -362,17 +358,20 @@ String controllerLabel(int controller, bool compact, Tree track) {
         return number;
     }
     if (const auto* name = MidiMessage::getControllerName(controller)) {
-        return number + "      " + String(name);
+        return number + String::fromUTF8("  ·  ") + String(name);
     }
     return number;
 }
 
 PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disabled, bool mixOnly) {
     PopupMenu lanes;
-    auto addLane = [&](PopupMenu& parent, int controller, const String& label) {
-        parent.addItem(label, controller != disabled, controller == current, [choose, controller] {
-            choose(controller);
-        });
+    auto addLane = [&](PopupMenu& parent, int controller, const String& label, const String& detail = {}) {
+        PopupMenu::Item item(label);
+        item.shortcutKeyDescription = detail;
+        item.isEnabled = controller != disabled;
+        item.isTicked = controller == current;
+        item.action = [choose, controller] { choose(controller); };
+        parent.addItem(std::move(item));
     };
     for (int lane : { trackVolume, trackPan }) {
         addLane(lanes, lane, controllerName(lane));
@@ -382,7 +381,7 @@ PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disab
     }
     lanes.addSeparator();
     for (const auto& entry : commonControllers) {
-        addLane(lanes, entry.first, controllerLabel(entry.first));
+        addLane(lanes, entry.first, entry.second, "CC " + String(entry.first));
     }
     lanes.addSeparator();
     PopupMenu other;
@@ -390,7 +389,7 @@ PopupMenu controllerMenu(std::function<void(int)> choose, int current, int disab
         PopupMenu group;
         for (int controller = first; controller < first + 16; ++controller) {
             if (!commonControllers.count(controller)) {
-                addLane(group, controller, controllerLabel(controller));
+                addLane(group, controller, "CC " + String(controller), MidiMessage::getControllerName(controller));
             }
         }
         other.addSubMenu("CC " + String(first) + String::fromUTF8(" – ") + String(first + 15), group);

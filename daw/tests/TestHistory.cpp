@@ -1713,7 +1713,8 @@ TEST_CASE_METHOD(HistoryFixture, "History menu ages share a muted trailing edge"
                 }
             }
         }
-        REQUIRE(right > rows.getWidth() - 14 * scale);
+        REQUIRE(right > rows.getWidth() - 24 * scale);
+        REQUIRE(right <= rows.getWidth() - 20 * scale);
         if (edge >= 0) {
             REQUIRE(std::abs(edge - right) <= scale);
         }

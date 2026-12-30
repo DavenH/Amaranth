@@ -60,27 +60,56 @@ Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int
     return Area(target.getCentreX() - width / 2, y, width, height).constrainedWithin(parent);
 }
 
+static void drawColumns(Graphics& g, Rectangle<int> bounds, const PopupMenu::Item& item,
+        const Font& font, Colour detailColour) {
+    const auto detailFont = font.withHeight(jmin(15.f, font.getHeight()));
+    const int labelWidth = GlyphArrangement::getStringWidthInt(font, item.text) + 10;
+    const int available = bounds.getWidth() - jmin(bounds.getWidth() / 3, labelWidth);
+    const int width = GlyphArrangement::getStringWidthInt(detailFont, item.shortcutKeyDescription) + 1;
+    const auto trailing = bounds.removeFromRight(jmin(available, width));
+    g.setFont(font);
+    g.drawText(item.text, bounds.withTrimmedRight(10), Justification::centredLeft);
+    g.setColour(detailColour);
+    g.setFont(detailFont);
+    g.drawText(item.shortcutKeyDescription, trailing, Justification::centredRight);
+}
+
+void Workspace::Style::drawLabel(Graphics& g, Label& label) {
+    if (auto* box = dynamic_cast<ComboBox*>(label.getParentComponent()); box && !box->isTextEditable()) {
+        const int selected = box->getSelectedIdAsValue().getValue();
+        PopupMenu::MenuItemIterator items(*box->getRootMenu());
+        while (items.next()) {
+            const auto& item = items.getItem();
+            if (item.itemID != selected) {
+                continue;
+            }
+            if (item.shortcutKeyDescription.isNotEmpty()) {
+                g.setColour(label.findColour(Label::textColourId));
+                drawColumns(g, label.getBorderSize().subtractedFrom(label.getLocalBounds()), item,
+                        label.getFont(), owner.palette.mutedText);
+                return;
+            }
+            break;
+        }
+    }
+    LookAndFeel_V4::drawLabel(g, label);
+}
+
 void Workspace::Style::drawPopupMenuItemWithOptions(Graphics& g, const Area& area, bool highlighted,
         const PopupMenu::Item& item, const PopupMenu::Options& options) {
     const auto& detail = item.shortcutKeyDescription;
-    if (detail.isEmpty() || item.commandManager) {
+    if (detail.isEmpty() || item.commandManager || item.image) {
         LookAndFeel_V4::drawPopupMenuItemWithOptions(g, area, highlighted, item, options);
         return;
     }
-    // JUCE already includes the trailing text when sizing the menu.
-    const auto font = getPopupMenuFont().withHeight(jmin(15.f, area.getHeight() * .7f));
-    const int width = jmin(area.getWidth() * 2 / 3, GlyphArrangement::getStringWidthInt(font, detail) + 16);
-    auto label = area;
-    auto trailing = label.removeFromRight(width);
-    drawPopupMenuItem(g, label.withWidth(label.getWidth() + 1), false, item.isEnabled, highlighted, false, false,
-            item.text, {}, nullptr, nullptr);
-    if (highlighted) {
-        g.setColour(owner.palette.areaSelection);
-        g.fillRect(trailing.withTrimmedRight(1).reduced(0, 1));
-    }
-    g.setColour(highlighted ? owner.palette.text.withAlpha(.78f) : owner.palette.mutedText);
-    g.setFont(font);
-    g.drawText(detail, trailing.withTrimmedRight(10), Justification::centredRight);
+    // Let JUCE paint the full highlight, tick and submenu arrow before laying out the two columns.
+    drawPopupMenuItem(g, area, false, item.isEnabled, highlighted, item.isTicked, item.subMenu != nullptr,
+            {}, {}, nullptr, item.colour.isTransparent() ? nullptr : &item.colour);
+    const float iconWidth = (area.getHeight() - 2) / 1.3f;
+    const auto font = getPopupMenuFont();
+    const auto bounds = area.withTrimmedLeft(6 + roundToInt(iconWidth)).withTrimmedRight(20);
+    const auto ink = highlighted && item.isEnabled ? owner.palette.text.withAlpha(.78f) : owner.palette.mutedText;
+    drawColumns(g, bounds, item, font.withHeight(jmin(font.getHeight(), iconWidth)), ink);
 }
 
 void Workspace::Style::drawTooltip(Graphics& g, const String& text, int width, int height) {

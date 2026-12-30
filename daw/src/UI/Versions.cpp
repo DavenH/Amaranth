@@ -46,7 +46,9 @@ void Workspace::openHistory() {
         });
     }
     if ((int) state["unavailable"] > 0) {
-        items.addItem("Unreadable histories    " + state["unavailable"].toString(), false, false, [] {});
+        PopupMenu::Item item("Unreadable histories");
+        item.shortcutKeyDescription = state["unavailable"].toString();
+        items.addItem(item.setEnabled(false));
     }
     if (!items.getNumItems()) {
         notice("No local versions yet");

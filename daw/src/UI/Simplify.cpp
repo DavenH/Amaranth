@@ -26,13 +26,15 @@ public:
         for (const auto& target : targets) {
             const auto clip = target.clip;
             String name = isParameterLane(laneOf(clip)) ? clip["name"].toString() : controllerName(laneOf(clip));
-            if (targets.size() > 1) {
-                name += "      Bar " + String(1. + (double) clip["startBeat"] / 4., 2);
-            }
             if (clip.hasProperty("patternId")) {
-                name += "  (linked)";
+                name += " (linked)";
             }
-            lane.addItem(name, lane.getNumItems() + 1);
+            PopupMenu::Item item(name);
+            item.itemID = lane.getNumItems() + 1;
+            if (targets.size() > 1) {
+                item.shortcutKeyDescription = "Bar " + String(1. + (double) clip["startBeat"] / 4., 2);
+            }
+            lane.getRootMenu()->addItem(std::move(item));
         }
         lane.setSelectedItemIndex(0, dontSendNotification);
         lane.setBounds(146, 8, 202, 25);
