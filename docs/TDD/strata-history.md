@@ -468,3 +468,15 @@ displaced score. Replay only accepted fields from matching source ancestry
 and destination placement, in destination revision order. Store accepted
 values in the resulting revision so later source edits can advance a field
 without consuming any other note. Explicit endpoints always win.
+
+A beat range uses pattern coordinates and includes a move if either onset
+is in the half-open interval. Keep whole notes. To retrieve a deleted clip,
+create an independent placement on the original or explicitly chosen MIDI
+track. Carry the selected notes, name, trim and timing settings. Validate
+overlap before offering a proposal. Leave plug-ins, automation and routing
+alone. Do not link the new clip to a source pattern.
+
+Verify audition with a hosted probe and isolate its current state. Test
+repeated partial merges, undo, competing writers, missing lineage, a failed
+publication and sparse changes in a long pattern. The UI study keeps the
+two-way browser intact and adds Main, Overlay and Result only during transfer.

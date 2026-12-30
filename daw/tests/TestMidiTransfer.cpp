@@ -390,4 +390,48 @@ TEST_CASE("A sparse fill in a long pattern leaves unrelated event objects shared
     REQUIRE(replaced == 2);
 }
 
+TEST_CASE_METHOD(TransferFixture, "A transfer cannot overwrite a variation advanced in a second session",
+        "[daw][transfer]") {
+    start();
+    const auto from = tip();
+    set(68, 100);
+    const auto to = tip();
+    run(object({ { "type", "undo" } }));
+    const auto saved = pin("Start");
+    auto preview = run(merge(from, to));
+    const auto previous = session.revision();
+    Session other(catalog, {}, folder.getFile());
+    REQUIRE((bool) other.dispatch(object({ { "type", "openVersion" }, { "projectId", session.project()["projectId"] },
+            { "revisionId", saved["revisionId"] } }))["ok"]);
+    REQUIRE((bool) other.dispatch(object({ { "type", "setTempo" }, { "tempo", 97. } }))["ok"]);
+    REQUIRE((bool) other.dispatch(object({ { "type", "createVersion" }, { "name", "Later" } }))["ok"]);
+    const auto records = history();
+    const auto rejected = session.dispatch(apply(preview));
+    REQUIRE_FALSE((bool) rejected["ok"]);
+    REQUIRE(rejected["message"].toString().contains("variation changed"));
+    REQUIRE(session.revision() == previous);
+    REQUIRE(JSONUtils::deepEqual(records, history()));
+    REQUIRE((int) lane()[0]["pitch"] == 60);
+    run(object({ { "type", "redo" } }));
+    REQUIRE((int) lane()[0]["pitch"] == 68);
+}
+
+TEST_CASE_METHOD(TransferFixture, "An edit fork needs explicit endpoints when the displaced score is not its base",
+        "[daw][transfer]") {
+    start();
+    const auto fork = tip();
+    set(67, 100);
+    run(object({ { "type", "createVariation" }, { "name", "Earlier" }, { "editId", fork["editId"] } }));
+    set(60, 90);
+    const auto source = pin("Old draft");
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "previewMidiTransfer" }, { "clipId", "fill" },
+            { "to", source } }))["ok"]);
+    const auto proposal = run(merge(fork, source));
+    REQUIRE(proposal["accepted"].size() == 1);
+    run(apply(proposal));
+    REQUIRE((int) lane()[0]["pitch"] == 67);
+    REQUIRE((int) lane()[0]["velocity"] == 90);
+}
+
 }
