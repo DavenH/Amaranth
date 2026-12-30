@@ -434,3 +434,37 @@ first page took 8.90 seconds with compilation in progress and 5.50 seconds
 on refresh. Folder rows read their totals by index. The worker accumulates
 direct counts and adds each folder's new matches to its ancestors once per
 page. Searching never recomputes the counts.
+
+## Parallel mixer worker pool
+
+Start with an independent batch executor. Keep Engine and Routing as the
+authorities for tracks, signal dependencies, plugins and latency. JUCE's
+AudioProcessorGraph executes a serial render plan and reuses temporary
+buffers. Dispatching its individual operations concurrently would race.
+Leave it serial until a graph plan owns independent buffers and dependencies.
+
+Prepare the pool off the callback for a specific device configuration.
+The callback submits one batch of independent chains and participates
+in rendering. Workers claim pending jobs from the same counter. A late
+wake can find no work. Never wait for an idle worker or use the mutex in
+Thread::notify on the callback. The host can do unrelated work until
+completion. Keep batch storage alive and exclusive until completion,
+then sum the outputs in fixed order. Do not start a second batch over
+unfinished work. Quiesce the caller before tearing down the pool.
+
+The platform owns thread launch, workgroup membership, wake and join.
+Use the JUCE device workgroup and realtime thread support on macOS.
+Limit the total including the caller. Retain only started workers. Fall
+back to caller-only rendering if none start or the platform has no backend.
+
+To add Ubuntu support, implement RenderPool::Worker and select it in
+DeviceRenderPool.cpp. Each worker calls renderAvailable() on wake and
+joins before its destructor returns. Keep priority, wake primitives and
+device policy local to the backend. RenderPool.cpp needs only C++17.
+submit() reserves index zero for the caller. A true return means accepted,
+including when worker jobs are still outstanding. Only consume outputs or
+reuse a batch after finished() succeeds.
+
+Verify serial output, exact-once dispatch, delayed wake, overlap rejection,
+output visibility and repeated shutdown. Keep the scheduler independent of
+native handles and device policy.

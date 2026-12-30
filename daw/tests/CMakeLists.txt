@@ -5,6 +5,9 @@ add_executable(AmaranthDaw_tests
     ../src/Project/Connection.cpp
     TestOutput.cpp
     TestPlayback.cpp
+    TestRenderPool.cpp
+    ../src/Playback/RenderPool.cpp
+    ../src/Playback/DeviceRenderPool.cpp
     TestSpectrum.cpp
     ../src/UI/SpectrumLane.cpp
     TestAutomationFit.cpp

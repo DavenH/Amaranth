@@ -43,6 +43,8 @@ leave the live solo, mute and edit history untouched.
 
 ## 4. Render independent mixer chains in parallel
 
+The [worker pool](strata-performance.md#parallel-mixer-worker-pool) is
+available for prepared batches. Graph integration remains open.
 Strata builds one JUCE AudioProcessorGraph. Its render operations execute
 serially and reuse scratch buffers. The 128-frame deadline at 44.1 kHz is
 2.902 ms for the whole mix. Test a bounded set of persistent realtime
