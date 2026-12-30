@@ -39,12 +39,12 @@ static var recordChange(ProjectHistory& versions, const String& op, const String
     return op == "switchVariation" ? target : recovery;
 }
 
-static void captureForTransfer(Engine& engine, Tree project) {
-    if (const auto error = engine.failedHelper(); error.isNotEmpty()) {
+void Session::captureForTransfer() {
+    if (const auto error = live->failedHelper(); error.isNotEmpty()) {
         throw error;
     }
-    engine.capture(project);
-    if (const auto error = engine.failedHelper(); error.isNotEmpty()) {
+    live->capture(root);
+    if (const auto error = live->failedHelper(); error.isNotEmpty()) {
         throw error;
     }
 }
@@ -162,7 +162,7 @@ var Session::versionCommand(const var& command) {
         if (const auto error = journalError(); error.isNotEmpty()) {
             throw error;
         }
-        captureForTransfer(*live, root);
+        captureForTransfer();
         requireSuccess(versions->exportTo(File(path), root, selected, journal));
         return path;
     }
@@ -179,7 +179,7 @@ var Session::versionCommand(const var& command) {
             throw String("Choose either an edit or a version");
         }
         const auto score = editScore(command["editId"]);
-        captureForTransfer(*live, root);
+        captureForTransfer();
         requireSuccess(restoreEdit(score, root, next, command["useCurrentPluginState"]));
     } else if (switching || op == "restoreVersion" || (branching && command.hasProperty("revisionId"))) {
         target = switching ? versions->head(name) : versions->findRevision(command["revisionId"]);

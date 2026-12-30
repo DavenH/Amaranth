@@ -20,7 +20,7 @@ var Session::inspect(const var& command) {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
                 "listHistories openVersion exportHistory inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
-                "inspectEditHistory inspectEditScore inspectEditNotes "
+                "inspectEditHistory inspectEditScore inspectEditNotes previewMidiTransfer applyMidiTransfer "
                 "listPlugins loadInstrument routeInstrument relinkPlugin pinPlugin addConnection setConnection addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "

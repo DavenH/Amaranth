@@ -59,7 +59,15 @@ private:
     const juce::File& historyDirectory();
     juce::var execute(const juce::var& command);
     juce::var pluginCommand(const juce::var& command);
-    juce::var apply(const juce::var& command);
+    juce::var apply(const juce::var& command, const juce::String& label = {});
+    struct MidiProposal {
+        juce::String id, head;
+        juce::var command, receipt;
+    };
+    juce::var previewMidiTransfer(const juce::var& command);
+    juce::var applyMidiTransfer(const juce::var& command);
+    Tree proposedMidiProject(const juce::String& id);
+    void captureForTransfer();
     juce::var files(const juce::var& command);
     juce::var jobs(const juce::var& command);
     juce::var inspect(const juce::var& command);
@@ -84,6 +92,7 @@ private:
 
     Tree root = newProject();
     EditJournal journal { root };
+    std::optional<MidiProposal> proposal;
     juce::UndoManager history;
     juce::File historyLibrary;
     std::shared_ptr<JournalFile> journalFile;

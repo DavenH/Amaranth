@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "Commands/Session.h"
+#include "Project/History.h"
 #include "Project/MidiMerge.h"
 
 namespace {
@@ -60,6 +62,176 @@ TEST_CASE("MIDI merge respects defaults and rejects ambiguous event selections",
     REQUIRE_THROWS_AS(MidiMerge::prepare(base, local, Array<var> { implicit, implicit }, {}), String);
     REQUIRE_THROWS_AS(MidiMerge::prepare(base, local, source, object({ { "eventIds", Array<var> { "missing" } } })), String);
     REQUIRE_THROWS_AS(MidiMerge::prepare(base, local, source, object({ { "eventIds", Array<var>() } })), String);
+}
+
+}
+
+namespace {
+
+struct TransferFixture {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache { ".xml" };
+    TemporaryFile folder;
+    Catalog catalog { cache.getFile() };
+    Session session { catalog, {}, folder.getFile() };
+
+    var run(const var& command) {
+        const auto answer = session.dispatch(command);
+        INFO(answer["message"].toString().toStdString());
+        REQUIRE((bool) answer["ok"]);
+        return answer["data"];
+    }
+
+    void start() {
+        run(object({ { "type", "addTrack" }, { "trackId", "drums" } }));
+        run(object({ { "type", "createClip" }, { "trackId", "drums" }, { "clipId", "fill" },
+                { "startBeat", 4 }, { "lengthBeats", 4 }, { "notes", Array<var> { note("a", 60), note("b", 62) } } }));
+    }
+
+    var edits() {
+        return run(object({ { "type", "inspectEditHistory" } }))["entries"];
+    }
+
+    var history() {
+        return run(object({ { "type", "inspectHistory" } }))["revisions"];
+    }
+
+    var tip() {
+        const auto list = edits();
+        return object({ { "editId", list[list.size() - 1]["id"] } });
+    }
+
+    var pin(const String& name) {
+        const auto saved = run(object({ { "type", "createVersion" }, { "name", name } }));
+        return object({ { "revisionId", saved["revisionId"] } });
+    }
+
+    void set(int pitch, int velocity, int other = 62) {
+        run(object({ { "type", "setNotes" }, { "clipId", "fill" },
+                { "notes", Array<var> { note("a", pitch, velocity), note("b", other) } } }));
+    }
+
+    var lane(const String& id = "fill") {
+        return locate(session.project(), id)["notes"];
+    }
+
+    var merge(const var& from, const var& to) {
+        return object({ { "type", "previewMidiTransfer" }, { "from", from }, { "to", to }, { "clipId", "fill" } });
+    }
+
+    var apply(const var& preview, bool linked = false) {
+        return object({ { "type", "applyMidiTransfer" }, { "proposalId", preview["proposalId"] },
+                { "includeLinked", linked } });
+    }
+};
+
+TEST_CASE_METHOD(TransferFixture, "Recover one abandoned MIDI change across linked placements with one undo",
+        "[daw][transfer]") {
+    start();
+    const auto from = tip();
+    set(65, 100, 67);
+    const auto to = tip();
+    run(object({ { "type", "undo" } }));
+    set(60, 85);
+    run(object({ { "type", "duplicateClip" }, { "clipId", "fill" }, { "newId", "repeat" } }));
+    run(object({ { "type", "resizeClip" }, { "clipId", "repeat" }, { "offset", 1. }, { "lengthBeats", 3. } }));
+    const auto selected = session.selection();
+    const auto revision = session.revision();
+    auto request = merge(from, to);
+    request.getDynamicObject()->setProperty("eventIds", Array<var> { "a" });
+    auto preview = run(request);
+    REQUIRE(preview["placements"].size() == 2);
+    REQUIRE(preview["accepted"].size() == 1);
+    REQUIRE_FALSE((bool) session.dispatch(apply(preview))["ok"]);
+    REQUIRE(history().size() == 0);
+    REQUIRE(session.revision() == revision);
+    REQUIRE((int) lane()[0]["pitch"] == 60);
+    preview["notes"][0].getDynamicObject()->setProperty("velocity", 1);
+    preview["accepted"][0].getDynamicObject()->setProperty("field", "velocity");
+    const auto result = run(apply(preview, true));
+    REQUIRE(session.revision() == revision + 1);
+    REQUIRE(session.selection() == selected);
+    REQUIRE((int) lane()[0]["pitch"] == 65);
+    REQUIRE((int) lane()[0]["velocity"] == 85);
+    REQUIRE((int) lane()[1]["pitch"] == 62);
+    REQUIRE(lane().getArray() == lane("repeat").getArray());
+    REQUIRE((double) locate(session.project(), "repeat")["offset"] == 1.);
+    REQUIRE((bool) session.dispatch(apply(preview, true))["ok"] == false);
+    const auto journal = edits();
+    REQUIRE(journal[journal.size() - 1]["operation"].toString() == "applyMidiTransfer");
+    const auto revisions = history();
+    REQUIRE(revisions.size() == 2);
+    REQUIRE(revisions[1]["parent"] == result["checkpoint"]);
+    REQUIRE(revisions[1]["id"] == result["revisionId"]);
+    REQUIRE(revisions[1]["midiTransfer"]["accepted"][0]["field"].toString() == "pitch");
+    REQUIRE(revisions[1]["midiTransfer"]["to"]["editId"] == to["editId"]);
+    REQUIRE_FALSE(run(request).hasProperty("proposalId"));
+    run(object({ { "type", "undo" } }));
+    REQUIRE((int) lane("repeat")[0]["pitch"] == 60);
+    run(object({ { "type", "redo" } }));
+    REQUIRE((int) lane("repeat")[0]["pitch"] == 65);
+    run(object({ { "type", "restoreVersion" }, { "revisionId", result["checkpoint"] } }));
+    REQUIRE((int) lane()[0]["pitch"] == 60);
+    REQUIRE((int) lane()[0]["velocity"] == 85);
+}
+
+TEST_CASE_METHOD(TransferFixture, "Merging a variation preserves its source and rejects unresolved and stale proposals",
+        "[daw][transfer]") {
+    start();
+    const auto from = pin("Start");
+    run(object({ { "type", "createVariation" }, { "name", "Alternate" } }));
+    set(63, 100, 70);
+    const auto to = pin("Fill");
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    set(65, 80);
+    const auto prior = history();
+    auto request = merge(from, to);
+    auto preview = run(request);
+    REQUIRE((int) preview["unresolved"] == 1);
+    REQUIRE(preview["conflicts"][0]["field"].toString() == "pitch");
+    REQUIRE_FALSE(preview.hasProperty("proposalId"));
+    REQUIRE_FALSE((bool) session.dispatch(apply(preview))["ok"]);
+    request.getDynamicObject()->setProperty("resolutions", Array<var> { take("a", "pitch", "current") });
+    preview = run(request);
+    REQUIRE(preview.hasProperty("proposalId"));
+    run(object({ { "type", "setTempo" }, { "tempo", 111. } }));
+    REQUIRE_FALSE((bool) session.dispatch(apply(preview))["ok"]);
+    REQUIRE(JSONUtils::deepEqual(history(), prior));
+    preview = run(request);
+    run(apply(preview));
+    REQUIRE((int) lane()[0]["pitch"] == 65);
+    REQUIRE((int) lane()[0]["velocity"] == 80);
+    REQUIRE((int) lane()[1]["pitch"] == 70);
+    REQUIRE((double) session.project()["tempo"] == 111.);
+    const auto records = history();
+    REQUIRE(records[records.size() - 1]["midiTransfer"]["accepted"].size() == 1);
+    run(object({ { "type", "switchVariation" }, { "name", "Alternate" } }));
+    REQUIRE((int) lane()[0]["pitch"] == 63);
+    REQUIRE((int) lane()[0]["velocity"] == 100);
+}
+
+TEST_CASE_METHOD(TransferFixture, "Direct retrieval needs an explicit scope and refuses unsafe history writes",
+        "[daw][transfer]") {
+    start();
+    const auto initial = tip();
+    set(70, 95, 71);
+    auto request = object({ { "type", "previewMidiTransfer" }, { "mode", "restore" },
+            { "clipId", "fill" }, { "to", initial } });
+    REQUIRE_FALSE((bool) session.dispatch(request)["ok"]);
+    request.getDynamicObject()->setProperty("eventIds", Array<var> { "a" });
+    auto preview = run(request);
+    REQUIRE((int) preview["notes"][1]["pitch"] == 71);
+    const auto newer = run(request);
+    REQUIRE_FALSE((bool) session.dispatch(apply(preview))["ok"]);
+    REQUIRE(folder.getFile().replaceWithText("occupied"));
+    const auto before = session.revision();
+    REQUIRE_FALSE((bool) session.dispatch(apply(newer))["ok"]);
+    REQUIRE(session.revision() == before);
+    REQUIRE((int) lane()[0]["pitch"] == 70);
+    REQUIRE(folder.getFile().deleteFile());
+    run(apply(newer));
+    REQUIRE((int) lane()[0]["pitch"] == 60);
+    REQUIRE((int) lane()[1]["pitch"] == 71);
 }
 
 }

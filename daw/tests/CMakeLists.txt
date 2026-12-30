@@ -45,6 +45,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/MidiMerge.cpp
     ../src/Commands/Versions.cpp
     ../src/Commands/HistoryAudition.cpp
+    ../src/Commands/MidiTransfer.cpp
     ../src/Commands/Recovery.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp

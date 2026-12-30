@@ -824,6 +824,47 @@ made inside a processor. Check `inspectEditHistory.error` for a damaged
 journal or a conflict with another session. Either leaves the existing
 journal untouched and allows project saves to continue.
 
+### Selective MIDI retrieval
+
+The scripting command `previewMidiTransfer` applies a historical change
+to a **preview** of the current pattern. Use the same `clipId` on the
+same track in each score. The endpoints can be journal edits or saved
+revisions from any variation in this project's library.
+
+```json
+{
+  "type": "previewMidiTransfer",
+  "clipId": "fill",
+  "from": { "editId": "before-id" },
+  "to": { "editId": "after-id" },
+  "eventIds": ["note-id"]
+}
+```
+
+For a single edit, use its `beforeId` and `id`. Reverse them to undo
+just those changes. For a branch, supply the common starting revision
+and the source revision as `{"revisionId":"…"}`. Omit `eventIds` to
+consider all changes in the pattern. Match notes in pattern time. Beat,
+duration, pitch and velocity merge independently. New notes retain
+their IDs. Local placement, trim, effects and automation stay in place.
+
+To take the exact historical values, use `"mode":"restore"` with `to`
+and no `from`. Select events or set `"wholePattern":true` to replace
+the entire note lane, including notes outside the visible trim.
+
+Review `notes`, `placements`, `accepted` and `conflicts`. Repeat the
+preview with `resolutions` such as
+`[{"eventId":"note-id","field":"pitch","take":"current"}]`.
+Use `current` or `incoming` for each conflict. The field `note`
+covers an edit against deletion or competing additions with the same ID.
+Only a resolved preview with changes yields a `proposalId`.
+
+Pass that ID to `applyMidiTransfer`. Set `includeLinked` to true if
+multiple placements share the destination. A new preview or project
+edit invalidates the previous proposal. Apply creates a recovery
+checkpoint and a revision whose `midiTransfer` records the endpoints,
+placements and accepted fields. One Undo reverts the transfer.
+
 ### Recovery and saved versions
 
 The desktop app automatically checkpoints unsaved edits after 15 quiet
