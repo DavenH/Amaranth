@@ -147,7 +147,7 @@ struct Pair {
         text(kind == "kitSample" ? "Sample" : "Name", a["name"], b["name"]);
         if (kind == "project") {
             number("tempo", "Tempo", " BPM");
-            number("pitchOffset", "Pitch", " st", 0., { -pitchOffsetLimit, pitchOffsetLimit });
+            number("pitchOffset", "Pitch", " semis", 0., { -pitchOffsetLimit, pitchOffsetLimit });
             flag("loop", "Loop");
             number("loopStart", "Loop start", " beats");
             number("loopEnd", "Loop end", " beats");

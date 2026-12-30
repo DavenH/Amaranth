@@ -1225,7 +1225,7 @@ TEST_CASE_METHOD(HistoryFixture, "History compares project controls and automati
     const auto controls = HistoryChange::compare(initial, describe(session.project()));
     REQUIRE(controls.size() == 3);
     REQUIRE(controls[0].after.text == "96 BPM");
-    REQUIRE(controls[1].after.text == "7 st");
+    REQUIRE(controls[1].after.text == "7 semis");
     REQUIRE(controls[1].display == HistoryChange::Display::Slider);
     REQUIRE(controls[2].before.text == "8 dB");
     REQUIRE(controls[2].after.text == "5.5 dB");
@@ -1820,7 +1820,7 @@ TEST_CASE_METHOD(HistoryFixture, "An open edit review follows live edits and kee
     REQUIRE(start.parent >= 0);
     REQUIRE(fresh.points[start.parent].id == saved["revisionId"].toString());
     run(object({ { "type", "setPitchOffset" }, { "pitchOffset", 3 } }));
-    check("3 st");
+    check("3 semis");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey, ModifierKeys::shiftModifier, 0)));
     tempo(114);
     flush();

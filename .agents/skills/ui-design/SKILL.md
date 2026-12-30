@@ -232,7 +232,8 @@ scales and their readable separation, not to an unassigned central gulf.
   fractional value. Compare the occupied text width with the field on screen.
   Give excess width to the editable content.
 - Read the rendered copy as a practitioner. Use familiar names and units
-  (e.g. `smp` for sample positions in Strata). Never use slashes as visual
+  (e.g. `smp` for sample positions in Strata). For pitch intervals use
+  `semis` or `semitones`. Never abbreviate to `st`. Never use slashes as visual
   separators. Use spacing and alignment for related values and breadcrumbs
   for hierarchy. Preserve literal characters in user content, paths and units.
   Remove redundant headings, sublabels, identifiers and totals that do not
