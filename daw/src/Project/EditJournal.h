@@ -25,9 +25,10 @@ class EditJournal {
 
     struct Review {
         bool changed = false;
-        juce::String element, property;
+        juce::String element, property, subject;
+        juce::var original, edited;
 
-        void record(const juce::var& node, const juce::Identifier& key);
+        void record(const juce::var& node, const juce::Identifier& key, const juce::var& next);
         void compare(const juce::var& before, const juce::var& after);
     };
 

@@ -171,6 +171,12 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
         host.setControl("lead", "Unison Detune", 0.75f);
         const auto status = host.call(object({ { "type", "inspectSession" } }));
         REQUIRE(status["undo"].toString().contains("Unison Detune"));
+        const auto journal = host.call(object({ { "type", "inspectEditHistory" }, { "review", true } }));
+        const auto& review = journal["entries"].getArray()->getLast()["pluginReview"];
+        REQUIRE((int) review["count"] == 1);
+        REQUIRE(review["parameters"][0]["name"] == "Unison Detune");
+        REQUIRE((float) review["parameters"][0]["from"] == before);
+        REQUIRE((float) review["parameters"][0]["to"] == .75f);
         host.call(object({ { "type", "undo" } }));
         REQUIRE((float) host.cycleControl("lead", "Unison Detune")["value"] == before);
         host.call(object({ { "type", "redo" } }));
@@ -228,6 +234,10 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
         REQUIRE((float) host.cycleControl("lead", "Morph Blue (Mod Wheel)")["value"] == 0.5f);
         REQUIRE((float) host.cycleControl("lead", "Delay Feedback")["value"] == 0.25f);
         REQUIRE((float) host.cycleControl("lead", "Modulation Utility 20")["value"] == 0.375f);
+        const auto log = host.call(object({ { "type", "inspectEditHistory" }, { "review", true } }));
+        const auto& edit = log["entries"].getArray()->getLast();
+        REQUIRE(edit["pluginReview"]["parameters"][0]["name"] == "Modulation Utility 20");
+        REQUIRE_FALSE(edit.hasProperty("pluginEdit"));
         REQUIRE(host.call(object({ { "type", "inspectSession" } }))["undo"].toString().contains("Modulation Utility 20"));
         host.call(object({ { "type", "undo" } }));
         REQUIRE((float) host.cycleControl("lead", "Modulation Utility 20")["value"] != 0.375f);

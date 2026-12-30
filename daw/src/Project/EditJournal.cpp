@@ -427,11 +427,20 @@ static bool sameProperty(const var& node, const Identifier& key, const var& prev
 
 // Note and CC arrays are shared by a pattern. Placement properties belong
 // to individual clips, even when their pattern is the same.
-void EditJournal::Review::record(const var& node, const Identifier& key) {
+void EditJournal::Review::record(const var& node, const Identifier& key, const var& next) {
     const auto name = key.toString();
     const auto id = name == "notes" || name == "cc" ? node.getProperty("patternId", node["id"])
             : node["kind"] == "project" ? node["projectId"] : node["id"];
     if (!changed) {
+        // Keep the review cache independent of score and plug-in payloads.
+        const auto scalar = [](const var& v) {
+            return v.isVoid() || v.isBool() || v.isInt() || v.isDouble() || v.isInt64();
+        };
+        subject = node["name"].toString();
+        if (scalar(node[key]) && scalar(next)) {
+            original = node[key];
+            edited = next;
+        }
         property = name;
         element = id.toString();
     } else {
@@ -440,6 +449,7 @@ void EditJournal::Review::record(const var& node, const Identifier& key) {
         }
         if (element != id.toString()) {
             element.clear();
+            subject.clear();
         }
     }
     changed = true;
@@ -458,12 +468,12 @@ void EditJournal::Review::compare(const var& a, const var& b) {
     }
     for (const auto& field : a.getDynamicObject()->getProperties()) {
         if (field.name != Identifier("children") && !sameProperty(b, field.name, field.value)) {
-            record(a, field.name);
+            record(a, field.name, b[field.name]);
         }
     }
     for (const auto& field : b.getDynamicObject()->getProperties()) {
         if (!a.hasProperty(field.name) && !sameProperty(a, field.name, field.value)) {
-            record(b, field.name);
+            record(a, field.name, field.value);
         }
     }
     for (int i = 0; i < left.size() && !(changed && property.isEmpty()); ++i) {
@@ -490,7 +500,7 @@ EditJournal::Review EditJournal::Entry::advanceReview(var& score) const {
             if (changes.size() == 1 || seen.emplace(it->path, it->key.toString()).second) {
                 const auto node = it->target(score);
                 if (!sameProperty(node, it->key, it->value)) {
-                    result.record(node, it->key);
+                    result.record(node, it->key, it->value);
                 }
             }
         }
@@ -536,13 +546,22 @@ var EditJournal::inspect(bool review) const {
             } else {
                 score = var();
             }
+            if (entry.plugin["review"].isObject()) {
+                item.getDynamicObject()->setProperty("pluginReview", entry.plugin["review"]);
+            }
             const auto& detail = *entry.review;
             if (!detail.changed) {
                 item.getDynamicObject()->setProperty("unchanged", true);
             } else if (detail.property.isNotEmpty()) {
                 item.getDynamicObject()->setProperty("property", detail.property);
                 if (detail.element.isNotEmpty()) {
-                    item.getDynamicObject()->setProperty("elementId", detail.element);
+                    auto* fields = item.getDynamicObject();
+                    fields->setProperty("elementId", detail.element);
+                    fields->setProperty("subject", detail.subject);
+                    if (!detail.original.isVoid() || !detail.edited.isVoid()) {
+                        fields->setProperty("original", detail.original);
+                        fields->setProperty("edited", detail.edited);
+                    }
                 }
             }
         }

@@ -69,6 +69,40 @@ struct Session::PluginWatch final : AudioProcessorListener {
             title = reader.title;
         }
         label = reader.label;
+        values.clear();
+        for (auto* control : processor.getParameters()) {
+            values.push_back(control->getValue());
+        }
+    }
+
+    // Only the UI thread visits controls. Keep the stored review independent
+    // of the processor and bound it for instruments with thousands of slots.
+    var describeChanges(const std::vector<float>& previous) const {
+        Array<var> changes;
+        int count = 0;
+        if (previous.size() == values.size()) {
+            for (auto* control : processor.getParameters()) {
+                const auto index = control->getParameterIndex();
+                if (!isPositiveAndBelow(index, (int) values.size()) || previous[index] == values[index]
+                        || !control->isAutomatable()) {
+                    continue;
+                }
+                if (++count > 64) {
+                    continue;
+                }
+                const auto from = previous[index];
+                const auto to = values[index];
+                auto left = control->getText(from, 48);
+                auto right = control->getText(to, 48);
+                if (left.isEmpty() || right.isEmpty() || left == right) {
+                    left = String(from, 5);
+                    right = String(to, 5);
+                }
+                changes.add(object({ { "name", control->getName(80) }, { "from", from }, { "to", to },
+                        { "original", left.substring(0, 48) }, { "edited", right.substring(0, 48) } }));
+            }
+        }
+        return object({ { "count", count }, { "parameters", changes } });
     }
 
     void audioProcessorParameterChanged(AudioProcessor*, int, float) override {}
@@ -85,6 +119,7 @@ struct Session::PluginWatch final : AudioProcessorListener {
 
     AudioPluginInstance& processor;
     MemoryBlock state;
+    std::vector<float> values;
     String title, label;
     static constexpr int idle = -2;
     std::atomic<int> pending { idle };
@@ -116,6 +151,7 @@ void Session::recordPlugin(const String& id, int parameter, const String& operat
     MemoryBlock before;
     before.swapWith(watch.state);
     const auto previousTitle = watch.title;
+    auto previousValues = std::move(watch.values);
     watch.capture();
     if (before.isEmpty() || watch.state.isEmpty()) {
         mayHavePluginEdits = true;
@@ -147,6 +183,15 @@ void Session::recordPlugin(const String& id, int parameter, const String& operat
     const auto digest = SHA256(watch.state).toHexString();
     auto payload = object({ { "id", id }, { "type", slot["plugin"] }, { "digest", digest },
             { "before", encode(before) }, { "after", encode(watch.state) } });
+    auto review = watch.describeChanges(previousValues);
+    auto* fields = review.getDynamicObject();
+    fields->setProperty("subject", owner);
+    fields->setProperty("setting", setting);
+    if (watch.title != previousTitle || operation == "selectProgram") {
+        fields->setProperty("previousPreset", previousTitle);
+        fields->setProperty("preset", watch.title);
+    }
+    payload.getDynamicObject()->setProperty("review", review);
     slot.setProperty("state", var(before), nullptr);
     EditJournal::Transaction transaction(root);
     history.beginNewTransaction("Plugin\t" + id + "\t" + label);
