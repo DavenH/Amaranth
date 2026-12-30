@@ -466,6 +466,13 @@ var Session::execute(const var& command) {
     if (busy() && op != "play" && op != "seek") {
         throw String("Plugin loading in progress");
     }
+    if (op == "auditionMidiTransfer") {
+        return auditionMidiTransfer(command);
+    }
+    if (op == "stopMidiAudition") {
+        stopMidiAudition();
+        return {};
+    }
     if (op == "previewMidiTransfer") {
         return previewMidiTransfer(command);
     }

@@ -859,6 +859,10 @@ Use `current` or `incoming` for each conflict. The field `note`
 covers an edit against deletion or competing additions with the same ID.
 Only a resolved preview with changes yields a `proposalId`.
 
+Pass that ID to `auditionMidiTransfer` to hear the proposed score through
+the transport. Check `inspectSession.midiTransfer` for `loading`, `active`
+or `error`. Use `stopMidiAudition` to return to current playback.
+
 Pass that ID to `applyMidiTransfer`. Set `includeLinked` to true if
 multiple placements share the destination. A new preview or project
 edit invalidates the previous proposal. Apply creates a recovery

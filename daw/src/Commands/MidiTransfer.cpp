@@ -56,6 +56,7 @@ StringArray destinations(Tree clip) {
 }
 
 var Session::previewMidiTransfer(const var& command) {
+    stopMidiAudition();
     proposal.reset();
     const auto clip = locate(root, command["clipId"]);
     if (!clip.hasType("clip") || laneOf(clip) >= 0 || !clip["notes"].isArray()) {
@@ -116,6 +117,39 @@ Tree Session::proposedMidiProject(const String& id) {
     requireOk(edit(staged, proposal->command, undo, catalog, changes));
     requireOk(scope.validate());
     return staged;
+}
+
+var Session::midiTransferStatus() const {
+    if (!proposal) {
+        return {};
+    }
+    const auto id = "midi:" + proposal->id;
+    return object({ { "proposalId", proposal->id }, { "active", preview && preview->id == id },
+            { "loading", alternate && alternate->id == id && !alternate->ready }, { "error", proposal->auditionError } });
+}
+
+var Session::auditionMidiTransfer(const var& command) {
+    const String id = command["proposalId"];
+    if (!proposal || proposal->id != id) {
+        throw String("Preview this MIDI transfer again");
+    }
+    proposal->auditionError.clear();
+    auditionHistory(object({ { "proposalId", id } }), [this, id](String error) {
+        if (proposal && proposal->id == id) {
+            proposal->auditionError = error;
+        }
+    });
+    if (proposal->auditionError.isNotEmpty()) {
+        throw proposal->auditionError;
+    }
+    return midiTransferStatus();
+}
+
+void Session::stopMidiAudition() {
+    if ((preview && preview->id.startsWith("midi:"))
+            || (alternate && !alternate->ready && alternate->id.startsWith("midi:"))) {
+        endHistoryAudition();
+    }
 }
 
 var Session::applyMidiTransfer(const var& command) {

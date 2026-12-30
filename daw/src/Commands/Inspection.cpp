@@ -21,6 +21,7 @@ var Session::inspect(const var& command) {
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
                 "listHistories openVersion exportHistory inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
                 "inspectEditHistory inspectEditScore inspectEditNotes previewMidiTransfer applyMidiTransfer "
+                "auditionMidiTransfer stopMidiAudition "
                 "listPlugins loadInstrument routeInstrument relinkPlugin pinPlugin addConnection setConnection addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
@@ -60,6 +61,7 @@ var Session::inspect(const var& command) {
     if (op == "inspectSession") {
         return object({ { "project", root["name"] }, { "modified", dirty() },
                 { "playing", transport().playing.load() }, { "loading", busy() },
+                { "midiTransfer", midiTransferStatus() },
                 { "automaticRecovery", recovery.status() }, { "editHistoryError", journalError() },
                 { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }

@@ -63,9 +63,13 @@ private:
     struct MidiProposal {
         juce::String id, head;
         juce::var command, receipt;
+        juce::String auditionError;
     };
     juce::var previewMidiTransfer(const juce::var& command);
     juce::var applyMidiTransfer(const juce::var& command);
+    juce::var midiTransferStatus() const;
+    juce::var auditionMidiTransfer(const juce::var& command);
+    void stopMidiAudition();
     Tree proposedMidiProject(const juce::String& id);
     void captureForTransfer();
     juce::var files(const juce::var& command);

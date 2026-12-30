@@ -850,6 +850,17 @@ TEST_CASE_METHOD(Fixture, "Audition isolates hosted state, chases MIDI and disca
     };
     check(edit, live->preset, 55);
     check(version, MemoryBlock("saved", 5), 48);
+
+    run(session, object({ { "type", "editNotes" }, { "clipId", "riff" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "pitch", 51 } }) } } }));
+    const auto entries = run(session, object({ { "type", "inspectEditHistory" } }))["entries"];
+    const auto source = object({ { "editId", entries.getArray()->getLast()["id"] } });
+    run(session, object({ { "type", "undo" } }));
+    const auto proposal = run(session, object({ { "type", "previewMidiTransfer" },
+            { "clipId", "riff" }, { "from", version }, { "to", source } }));
+    REQUIRE(proposal.hasProperty("proposalId"));
+    check(object({ { "proposalId", proposal["proposalId"] } }), live->preset, 58);
+    REQUIRE((int) locate(session.project(), "riff")["notes"][0]["pitch"] == 48);
     REQUIRE(*locate(session.project(), "synth")["state"].getBinaryData() == MemoryBlock("saved", 5));
     REQUIRE(live->preset == MemoryBlock("live", 4));
     session.endHistoryAudition();

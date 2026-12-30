@@ -10,8 +10,19 @@ void Session::auditionHistory(const var& point, std::function<void(String)> read
         failPreview("Wait for plug-ins to finish loading");
         return;
     }
-    const auto id = point.hasProperty("revisionId") ? "version:" + point["revisionId"].toString()
-                                                    : "edit:" + point["editId"].toString();
+    String id;
+    if (point.hasProperty("proposalId")) {
+        if (!proposal || proposal->id != point["proposalId"].toString()
+                || point.hasProperty("editId") || point.hasProperty("revisionId")) {
+            failPreview("Preview this MIDI transfer again");
+            return;
+        }
+        id = "midi:" + proposal->id;
+    } else if (point.hasProperty("revisionId")) {
+        id = "version:" + point["revisionId"].toString();
+    } else {
+        id = "edit:" + point["editId"].toString();
+    }
     if (preview && preview->id == id) {
         if (alternate && !alternate->ready) {
             alternate.reset();

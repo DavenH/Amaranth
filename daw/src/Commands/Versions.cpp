@@ -75,7 +75,13 @@ static Result restoreEdit(const var& score, Tree current, Tree& next, bool reuse
 
 Tree Session::historyProject(const var& point) {
     Tree project;
-    if (point.hasProperty("revisionId")) {
+    if (point.hasProperty("proposalId")) {
+        project = proposedMidiProject(point["proposalId"]);
+        live->capture(project);
+        if (auto error = live->failedHelper(); error.isNotEmpty()) {
+            throw error;
+        }
+    } else if (point.hasProperty("revisionId")) {
         ProjectHistory library(historyDirectory(), root["projectId"]);
         requireSuccess(library.refresh());
         const auto target = library.findRevision(point["revisionId"]);

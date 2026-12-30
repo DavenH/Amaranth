@@ -235,3 +235,48 @@ TEST_CASE_METHOD(TransferFixture, "Direct retrieval needs an explicit scope and 
 }
 
 }
+
+namespace {
+
+TEST_CASE_METHOD(TransferFixture, "Audition a merged pattern without editing the live transport or undo",
+        "[daw][transfer][audition]") {
+    start();
+    const auto from = tip();
+    set(68, 100);
+    const auto to = tip();
+    set(60, 84);
+    const auto request = merge(from, to);
+    const auto preview = run(request);
+    const auto revision = session.revision();
+    const auto original = edits();
+    session.audio().seek(4., true);
+    auto listen = object({ { "type", "auditionMidiTransfer" }, { "proposalId", preview["proposalId"] } });
+    REQUIRE((bool) run(listen)["active"]);
+    REQUIRE(&session.transport() != &session.audio());
+    const auto notes = locate(session.transportProject(), "fill")["notes"];
+    REQUIRE((int) notes[0]["pitch"] == 68);
+    REQUIRE((int) notes[0]["velocity"] == 84);
+    REQUIRE((int) lane()[0]["pitch"] == 60);
+    REQUIRE(session.transport().playing.load());
+    run(object({ { "type", "stopMidiAudition" } }));
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE(session.audio().playing.load());
+    REQUIRE(session.revision() == revision);
+    REQUIRE(JSONUtils::deepEqual(edits(), original));
+    REQUIRE(history().size() == 0);
+    run(listen);
+    const auto next = run(request);
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE_FALSE((bool) session.dispatch(listen)["ok"]);
+    listen.getDynamicObject()->setProperty("proposalId", next["proposalId"]);
+    run(listen);
+    run(apply(next));
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE((int) lane()[0]["pitch"] == 68);
+    REQUIRE_FALSE((bool) session.dispatch(listen)["ok"]);
+    run(object({ { "type", "undo" } }));
+    REQUIRE((int) lane()[0]["pitch"] == 60);
+    REQUIRE((int) lane()[0]["velocity"] == 84);
+}
+
+}
