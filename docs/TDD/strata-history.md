@@ -298,9 +298,13 @@ versions to their parent versions. Give each variation a named lane even
 before its first edit. Use the active journal baseline for its starting
 point. Fork at sourceEdit when retained or at the recorded parent and
 give lanes subtle background tints and right-aligned names. Label retained
-tips by cause (Undone edit or Before load) and number them within each
-cause. Show both endpoint summaries and compact rounded ages. Right-align
-ages in muted text in the tree and the history menus. A keyframe alone is not a user checkpoint.
+tips by cause (Undone edit or Prior score) and number them within each
+cause. Keep reload tips hidden until Prior scores is enabled. Skip hidden
+tips in navigation, comparisons and the time strip without dropping their
+journal IDs. Preserve deliberate variations and undo branches.
+Show both endpoint summaries and compact rounded ages. Right-align ages
+in muted text in the tree and the history menus. A keyframe alone is not
+a user checkpoint.
 Retain the two endpoints in checkpoint mode.
 Collapse four or more consecutive changes to one property of one stable
 element. Linked note and automation edits use the pattern ID. Placement
@@ -321,6 +325,7 @@ without loading scores or changing selection. Keep undated baselines off
 the strip. Draw a centred 16-point edit icon inside each 32 by 30 target,
 including the selected comparison marks. Use operation and single-property
 metadata for keys, knobs, sliders, automation, clip moves and undo or redo.
+Distinguish mute, solo, effect bypass and loaded scores in the edit tree.
 Draw both clip placements on a common beat scale. Use a pencil
 for mixed or unknown edits. Keep checkpoint shapes distinct.
 Group the filter and navigation on the tree canvas.

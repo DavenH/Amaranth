@@ -77,8 +77,20 @@ static Icon editIcon(const var& item) {
     if (op == "undo" || op == "redo") {
         return op == "undo" ? Icon::Undo : Icon::Redo;
     }
+    if (op == "resume") {
+        return Icon::RestorePoint;
+    }
     if (op == "moveClip" || (op == "batch" && key == "startBeat")) {
         return Icon::MoveClip;
+    }
+    if (op == "setMute" || key == "mute") {
+        return Icon::Mute;
+    }
+    if (op == "setSolo" || key == "solo") {
+        return Icon::Solo;
+    }
+    if (op == "bypassEffect" || key == "bypass") {
+        return Icon::Power;
     }
     if (op == "setTrackGain" || key == "gain") {
         return Icon::Knob;
@@ -190,7 +202,7 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         }
     }
     int v = 0;
-    int undone = 0, reloaded = 0;
+    int undone = 0;
     for (int e = 0; e < edits.size(); ++e) {
         const auto time = created(edits[e]);
         while (v < saved.size() && (v <= fork || created(saved[v]) < time)) {
@@ -207,8 +219,13 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         }
         const String abandoned = edits[e]["abandonedId"];
         if (const auto it = indices.find(abandoned); it != indices.end() && points[it->second].id == abandoned) {
-            points[it->second].retainedLabel = edits[e]["operation"] == "resume"
-                    ? "Before load " + String(++reloaded) : "Undone edit " + String(++undone);
+            auto& tip = points[it->second];
+            if (edits[e]["operation"] != "resume") {
+                tip.retainedLabel = "Undone edit " + String(++undone);
+            } else if (tip.id != base) {
+                tip.priorScore = true;
+                tip.retainedLabel = "Prior score " + String(++priorScores);
+            }
         }
         append(editPoint(edits[e], active));
     }
@@ -219,6 +236,12 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         append({ base, active, "Start" });
     }
     assignLanes(active);
+    // Number optional lanes last so hiding them keeps named variations compact.
+    for (auto& point : points) {
+        if (point.priorScore) {
+            point.lane = lanes++;
+        }
+    }
     groupEdits();
 }
 
@@ -275,7 +298,9 @@ void HistoryTimeline::assignLanes(const String& active) {
             }
         }
         if (point.retainedLabel.isNotEmpty()) {
-            point.lane = lanes++;
+            if (!point.priorScore) {
+                point.lane = lanes++;
+            }
             point.end = true;
             continue;
         }
