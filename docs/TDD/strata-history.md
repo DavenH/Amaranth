@@ -1,10 +1,11 @@
 # Strata project history
 
 In Progress. Project identity, local snapshot storage, named versions,
-variations, automatic and manual recovery, read-only MIDI note review,
+variations, automatic and manual recovery, MIDI note review,
 the local score edit journal, history tree, isolated audition and explicit
-export are implemented. Plug-in semantic comparisons and selective transfer
-remain open.
+export are implemented. MIDI transfer, conflict resolution and audition are
+available through commands and native review. Cycle 2 provides semantic
+state reports. Strata capture and plug-in review remain open.
 
 ## Capture and recall
 
@@ -197,8 +198,10 @@ Set `STRATA_REVIEW` to an absolute PNG path for a pair of native snapshots.
    Group a drag or batch as one edit. Keep navigation independent of the
    undo cursor and test a new edit after undo. Selective retrieval belongs
    with the same dependency and conflict checks as variation transfers.
-3. Add selective transfer and conflict handling. Then
-   support richer provider-owned plug-in comparisons, starting with Cycle v2.
+3. Implemented selective MIDI transfer in the history and saved comparison views.
+4. Capture Cycle 2 provider reports with saved revisions, including the
+   isolated host path. Expose detached comparisons and retain whole-state
+   fallback for unavailable providers or incompatible schemas.
 
 ### Current-project edit journal
 
@@ -413,3 +416,89 @@ checks MIDI chase, independent state and cancellation. Workspace coverage
 exercises both palettes and preservation of selection, journal and undo.
 Large recordings can still take time to decode on the control thread.
 Switches seek the destination graph without crossfading processor tails.
+
+### Selective MIDI retrieval
+
+Prepare a proposal for one MIDI pattern from two explicit history points.
+Apply the difference from the first to the second against the current score.
+Reversing the pair retrieves a removed passage. Allow restoring a selected
+set of events directly from a point. Keep placement trim, offset, tempo,
+other lanes and routing local. Use clip and track identity to locate the
+owner and enumerate every linked destination before accepting a change.
+
+Match events by ID in pattern time. Merge beat, duration, pitch and velocity
+independently. Treat omitted velocity as 100. A delete against an edit or
+different additions with the same ID need a whole-note decision. Reject
+unknown selections and stale decisions. Coalesce identical changes. Index
+each array once and preserve destination order followed by source additions.
+
+Bind one immutable proposal to a session revision. Expose detached notes,
+conflicts, accepted fields and placement scope for review. Audition only
+resolved proposals through the existing detached history engine. Reject
+stale requests and require acknowledgement of linked destinations. Save
+a recovery checkpoint and the resulting revision with explicit provenance
+in one publication. Apply through normal validation and undo as a single
+transaction. Never advance the source branch. No writes during preview.
+
+For automatic branch comparisons walk the two parent chains to a common
+revision, stopping at a journal fork whose recorded parent may be a
+displaced score. Replay only accepted fields from matching source ancestry
+and destination placement, in destination revision order. Store accepted
+values in the resulting revision so later source edits can advance a field
+without consuming any other note. Explicit endpoints always win.
+
+A beat range uses pattern coordinates and includes a move if either onset
+is in the half-open interval. Keep whole notes. To retrieve a deleted clip,
+create an independent placement on the original or explicitly chosen MIDI
+track. Carry the selected notes, name, trim and timing settings. Validate
+overlap before offering a proposal. Leave plug-ins, automation and routing
+alone. Do not link the new clip to a source pattern.
+
+Verify audition with a hosted probe and isolate its current state. Test
+repeated partial merges, undo, competing writers, missing lineage, a failed
+publication and sparse changes in a long pattern. The UI study keeps the
+two-way browser intact and adds Main, Overlay and Result only during transfer.
+
+### Native transfer view
+
+Open Retrieve on the selected MIDI row in the history dock or saved
+comparison. Use the selected side as the incoming endpoint and the other
+as the base. When the selected side is the current journal tip, offer the
+opposite endpoint. Direct comparisons to another variation use ancestry.
+Same-variation snapshots restore chosen events. An absent live clip can
+return as an independent copy when its original placement is available.
+
+Keep NoteReview's roll, passage navigation, keyboard, linked indicator
+and note painting. Show Main (or active variation), Overlay and Result in
+fixed thirds. Use font weight for the selected tab. Keep check targets
+centred under changed onsets, address them by event ID across pages and
+offer individual decisions on conflicting notes and in one bottom bar.
+The link tooltip lists the live placement bars. Apply is the only commit.
+Stop preview on dismissal or invalidation and return to the same browser.
+
+### State provider 1.0
+
+Expose the [public state protocol](../../sdk/state-provider/README.md) on
+Cycle 2's VST3 processor. No Cycle 1 counterpart exists. Keep a JUCE-independent
+header, independent schema IDs, and a single VST3 adapter. Cycle's existing
+processor owns capture. Extract the version 1 snapshot and assignment codec
+from its save and restore methods. Resolve assignments with PatchControls,
+validate with GraphSerializer and GraphCompiler, and keep normal recall
+compatible. Never interpret the host wrapper.
+
+Use a single change walk for comparing and composing detached snapshots.
+Work on the control thread scales with the two saved graphs and their validation,
+with no new audio-block or gesture work. Exercise actual VST3 discovery without
+an editor, independent third-party host compilation, saved versus live captures,
+selective composition, failed dependencies, incompatible versions and unchanged
+live state. Keep host storage, apply, isolation forwarding, UI and Cycle document
+history for separate work.
+
+The processor keeps one saved capture. StateProvider owns VST3 discovery,
+lifetime and transport. PatchState owns the snapshot schema and checks.
+PatchDiff keeps the two directions of each change together in one traversal,
+so composing a subset cannot diverge from the IDs offered by comparison.
+It builds ordered indexes per collection and clones one candidate for
+composition. Graph validation and compilation remain in Cycle. The host
+contract test uses only the public header and the actual JUCE VST3 runtime.
+The factory test replays complete selections between consecutive presets.

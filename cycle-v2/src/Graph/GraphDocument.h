@@ -5,7 +5,7 @@
 #include <variant>
 #include <vector>
 
-#include "Graph/GraphDelta.h"
+#include "Graph/DocumentHistory.h"
 #include "Graph/GraphEditTypes.h"
 #include "Graph/GraphSerializer.h"
 
@@ -17,8 +17,9 @@ class GraphDocument {
 public:
     using Listener = std::function<void(uint64_t, const GraphChangeSet&)>;
 
-    GraphDocument() = default;
-    explicit GraphDocument(NodeGraph initialGraph);
+    GraphDocument();
+    explicit GraphDocument(NodeGraph initialGraph, size_t historyBudget = 32 * 1024 * 1024);
+    const DocumentHistory& history() const { return journal; }
     static GraphDocument openOrDefault(
             const juce::File& source,
             NodeGraph fallback);
@@ -33,7 +34,7 @@ public:
     const PresetPresentation& presentation() const { return presetPresentation; }
     void setPresentation(PresetPresentation presentation);
 
-    bool save(const juce::File& destination);
+    bool save(const juce::File& destination, std::optional<PresetPreviewImage> preview = {});
     bool load(const juce::File& source);
     bool loadJson(const juce::String& json, bool recordUndo = true);
     juce::String toJson() const;
@@ -53,7 +54,8 @@ public:
 private:
     friend class GraphCommandDispatcher;
 
-    void publishPresentationChange();
+    void publishPresentationChange(bool silent = false);
+    bool endCompound(bool graphChanged, bool cancel);
     void setOutputSpyPosition(std::optional<juce::Point<float>> position);
 
     NodeGraph& graphForCommand() { return currentGraph; }
@@ -61,38 +63,29 @@ private:
     void recordDelta(GraphDelta delta);
     void publishChange(GraphChangeSet change);
     void publishChangeAtState(GraphChangeSet change, uint64_t stateId);
-    bool restoreGraph(NodeGraph graph, uint64_t stateId);
+    bool travel(bool forward);
 
     static constexpr size_t maximumHistoryDepth = 64;
 
     NodeGraph currentGraph;
     PresetPresentation presetPresentation;
     juce::File currentFile;
-    struct ExplanationTextEdit {
-        juce::String before;
-        juce::String after;
-    };
-    struct InformationCardPlacementEdit {
-        std::optional<juce::Point<float>> before;
-        std::optional<juce::Point<float>> after;
-    };
-    struct ExplanationEdit {
-        ExplanationTarget target;
-        std::variant<ExplanationTextEdit, InformationCardPlacementEdit> value;
-    };
-    juce::String* explanationTextForEditing(const ExplanationTarget& target);
+    DocumentHistory journal;
     void recordExplanation(ExplanationEdit edit);
-    void applyExplanation(const ExplanationEdit& edit, bool forward);
 
     struct GraphSnapshot {
         NodeGraph graph;
         std::optional<PresetPresentation> presentation;
     };
     struct HistoryEntry {
-        std::variant<GraphSnapshot, GraphDelta, ExplanationEdit> edit;
+        std::variant<GraphSnapshot, DocumentHistory::Delta, ExplanationEdit> edit;
         uint64_t beforeStateId {};
         uint64_t afterStateId {};
+        DocumentEvent transaction;
     };
+    void record(HistoryEntry entry);
+    void journalEntry(HistoryEntry& entry, bool forward);
+    void syncPack(const String& pack);
 
     std::vector<HistoryEntry> undoHistory;
     std::vector<HistoryEntry> redoHistory;
@@ -105,6 +98,8 @@ private:
     uint64_t presentationRevision {};
     uint64_t savedPresentationRevision {};
     std::optional<uint64_t> pendingStateId;
+    bool grouping {};
+    bool stagedPresentation {};
 };
 
 }

@@ -28,10 +28,10 @@ namespace CycleV2 {
 
 namespace {
 
-NodeGraph scaledGraph(int unrelatedNodeCount, size_t audioSampleCount) {
+NodeGraph scaledGraph(int unrelatedNodeCount, size_t audioSampleCount, NodeKind target = NodeKind::GlobalOutput) {
     GraphNodeFactory factory;
     NodeGraph graph;
-    graph.addNode(factory.createNode(NodeKind::GlobalOutput, "output", {}));
+    graph.addNode(factory.createNode(target, "output", {}));
     for (int index = 0; index < unrelatedNodeCount; ++index) {
         graph.addNode(factory.createNode(
                 NodeKind::Add,
@@ -439,14 +439,17 @@ TEST_CASE("Modulation bundle preview ignores disconnected graph scale",
         NodeGraph graph = scaledGraph(unrelatedNodes, 16384);
         graph.addNode(factory.createNode(NodeKind::ModulationTriple, "mod", {}));
         graph.addNode(factory.createNode(NodeKind::Envelope, "envelope", {}));
-        const GraphValidationContext context(graph);
+        GraphDocument document(std::move(graph));
+        REQUIRE(GraphCommandDispatcher(document).setMeshDimensions("envelope", 3).succeeded());
+        const auto& source = document.graph();
+        const GraphValidationContext context(source);
         InteractionComplexityDiagnostics::reset();
 
         const bool accepted = ModulationCableBundle::canConnect(
-                graph,
+                source,
                 context,
-                ModulationCableBundle::sourceAddress(*graph.findNode("mod")),
-                ModulationCableBundle::destinationAddress(*graph.findNode("envelope")));
+                ModulationCableBundle::sourceAddress(*source.findNode("mod")),
+                ModulationCableBundle::destinationAddress(*source.findNode("envelope")));
 
         REQUIRE(accepted);
         const auto counts = InteractionComplexityDiagnostics::counts();
@@ -510,11 +513,18 @@ TEST_CASE("Splice commit does not copy unrelated graph or audio resources",
 }
 
 TEST_CASE("Scalar gesture cost is independent of unrelated graph and audio data",
-        "[cycle-v2][complexity][gesture][parameter]") {
+        "[cycle-v2][complexity][document-history][gesture][parameter]") {
     for (const auto& scale : std::vector<std::pair<int, size_t>> {
             { 0, 0 }, { 128, 16384 } }) {
         CAPTURE(scale.first, scale.second);
-        GraphDocument document(scaledGraph(scale.first, scale.second));
+        auto graph = scaledGraph(scale.first, scale.second, NodeKind::Gain);
+        if (scale.first > 0) {
+            EnvelopeNodeModel envelope;
+            auto unrelated = GraphNodeFactory().createNode(NodeKind::Envelope, "unrelatedEnvelope", {});
+            unrelated.model = CurveNodeModelState::copyOf(envelope, 0.5f, 0.5f, 1);
+            graph.addNode(std::move(unrelated));
+        }
+        GraphDocument document(std::move(graph));
         GraphCommandDispatcher commands(document);
         int causalPublications {};
         GraphChangeSet causalChange;
@@ -546,7 +556,11 @@ TEST_CASE("Scalar gesture cost is independent of unrelated graph and audio data"
         REQUIRE(document.undo());
         REQUIRE(document.redo());
         REQUIRE(causalPublications == 3);
+        REQUIRE(document.history().sequence() == 3);
+        REQUIRE(document.history().changes(1)[0]["id"] == "node/output/parameter/gain");
         const auto counts = InteractionComplexityDiagnostics::counts();
+        REQUIRE(counts.meshCopies == 0);
+        REQUIRE(counts.modelSerializations == 0);
         REQUIRE(counts.graphCopies == 0);
         REQUIRE(counts.audioSamplesCopied == 0);
         REQUIRE(counts.nodeLinearScans == 0);
@@ -627,9 +641,9 @@ TEST_CASE("Two transient preview morph movements commit once and undo together",
 }
 
 TEST_CASE("Shared parameter gesture snapshots scale with its edited node",
-        "[cycle-v2][complexity][gesture][presentation-session]") {
+        "[cycle-v2][complexity][document-history][gesture][presentation-session]") {
     for (const int unrelatedNodes : { 0, 128 }) {
-        GraphDocument document(scaledGraph(unrelatedNodes, 16384));
+        GraphDocument document(scaledGraph(unrelatedNodes, 16384, NodeKind::Gain));
         GraphCommandDispatcher commands(document);
         PresentationGestureSession session;
         REQUIRE(session.beginGraphGesture(
@@ -666,9 +680,9 @@ TEST_CASE("Shared parameter gesture snapshots scale with its edited node",
 }
 
 TEST_CASE("On release parameter gesture starts without copying the graph",
-        "[cycle-v2][complexity][gesture][presentation-session]") {
+        "[cycle-v2][complexity][document-history][gesture][presentation-session]") {
     for (const int unrelatedNodes : { 0, 128 }) {
-        GraphDocument document(scaledGraph(unrelatedNodes, 16384));
+        GraphDocument document(scaledGraph(unrelatedNodes, 16384, NodeKind::Gain));
         GraphCommandDispatcher commands(document);
         PresentationGestureSession session;
         InteractionComplexityDiagnostics::reset();

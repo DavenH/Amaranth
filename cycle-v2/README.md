@@ -41,6 +41,50 @@ The DAW session stores the graph, assignments and control values. A saved
 `.cyclegraph` contains the authored patch. Automation overrides and slot
 assignments stay in the DAW session.
 
+### State comparison for hosts
+
+Cycle 2 supports [Amaranth State Provider 1.0](../sdk/state-provider/v1/README.md)
+over VST3. The provider ID is `com.amaranth.cycle2` and the schema is `1`.
+Use `describeState` with `current` to inspect the live patch or `lastCapture`
+immediately after a normal state save. Both work with the editor closed.
+The provider retains one capture per instance and no edit log.
+
+A snapshot contains the title, graph, assignments and normalized host values.
+The graph is expanded into a JSON object using the same migrations as session
+recall. The ordinary session format still stores the graph as a string.
+Use the provider to interpret its snapshot and keep the original host bytes
+for recall. The snapshot does not include the host's automation timeline.
+
+`compareStates` and `composeState` use the following selection units.
+
+| Change | Scope |
+| --- | --- |
+| Host parameter | One normalized control value, independent of the authored graph |
+| Assignment | One Unison, Delay, Reverb or Utility target |
+| Node | Add, remove or replace a node by ID |
+| Parameter | One persisted value on a matching node |
+| Model | One complete mesh, envelope or other node model |
+| Connection | One pair of source and destination ports |
+| Guide or probe | One identified object |
+| Presentation | One layout or editor property on a node |
+| Order | Relative order of shared nodes, connections, guides or probes |
+| Other patch data | Title, groups, resources, bindings, heatmaps, guide assignments and preset metadata each form a unit |
+
+Choosing an assignment without its target, or removing a node and leaving a
+dangling connection, fails validation. Choose the related changes together.
+Composition returns a candidate and leaves the instance playing its original
+patch. Use `validateState` to check a snapshot independently.
+
+To test the ABI from a separate JUCE host, first build the plug-in as above.
+From the repository root run
+
+```bash
+cmake --preset tests -DBUILD_DAW=ON
+cmake --build --preset tests --target CycleAutomation_tests CycleV2_tests --parallel 10
+DAW_PLUGIN="$PWD/build/plugin-debug/cycle-v2/CycleV2.vst3" build/tests/daw/tests/CycleAutomation_tests '[plugin-host]'
+build/tests/cycle-v2/CycleV2_tests '[.state-library]'
+```
+
 ## UI Smoke Checks
 
 Use the Cycle 2 wrapper so the capture cannot silently fall back to the Cycle

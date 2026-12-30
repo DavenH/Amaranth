@@ -38,11 +38,11 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
 - `daw/src/UI/Ruler.cpp` — Arrangement time scale, scrubbing, grid snapping and loop range gestures.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
-- `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp`, `daw/src/UI/Versions.cpp`, `daw/src/UI/NoteReview.cpp`, `daw/src/UI/HistoryTimeline.cpp`, `daw/src/UI/EditHistory.cpp`, `daw/src/UI/HistoryTree.cpp`, `daw/src/UI/HistoryChange.cpp` — Arrangement, automation, channel signals, history tree and read-only score and MIDI comparisons.
+- `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp`, `daw/src/UI/Versions.cpp`, `daw/src/UI/NoteReview.cpp`, `daw/src/UI/MidiTransferView.cpp`, `daw/src/UI/HistoryTimeline.cpp`, `daw/src/UI/EditHistory.cpp`, `daw/src/UI/HistoryTree.cpp`, `daw/src/UI/HistoryChange.cpp` — Arrangement, automation, channel signals, history tree, score comparisons and MIDI retrieval.
 - `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp`, `daw/src/UI/ConnectionMenu.cpp`, `daw/src/UI/ConnectionPanel.cpp` — Channel layout, gain, meters, inserts, routing editors and playhead CC values.
 - `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/AGENTS.md`, `daw/README.md`, `scripts/daw_happy_arp.py` — Composition, mixing, scripting, builds, tests and a linked MIDI pattern demo.
-- `daw/src/Commands/`, `daw/src/Commands/Recovery.cpp`, `daw/src/Commands/HistoryAudition.cpp`, `daw/src/Project/`, `daw/src/Project/Connection.h`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp` — Commands, routing validation, archives, recovery scheduling, version history, isolated audition and MIDI differences.
+- `daw/src/Commands/`, `daw/src/Commands/Recovery.cpp`, `daw/src/Commands/HistoryAudition.cpp`, `daw/src/Commands/MidiTransfer.cpp`, `daw/src/Project/`, `daw/src/Project/Connection.h`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp`, `daw/src/Project/MidiMerge.cpp`, `daw/src/Project/MidiLineage.cpp` — Commands, routing validation, archives, recovery, version history, isolated audition and MIDI comparison and merge.
 - `daw/src/Project/EditJournal.h`, `daw/src/Project/EditJournal.cpp`, `daw/src/Project/JournalFile.cpp`, `daw/src/Project/HistoryFile.cpp`, `daw/src/Project/HistoryExport.cpp` — Per-variation journals, verified local history publication and project history export.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
@@ -107,21 +107,21 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Cycle 2
 
-- `cycle-v2/README.md` — Node-workflow overview, current controls, build, test, and automation commands.
-- `cycle-v2/CMakeLists.txt` — CycleV2 app, VST3, graph migrator and test targets.
-- `cycle-v2/Plugin/` — VST3 document and playback, embedded NodeWorkspace and automatic host parameter binding.
+- `cycle-v2/README.md`, `cycle-v2/CMakeLists.txt` — App, VST3, migrator, tests and automation workflows.
+- `cycle-v2/Plugin/`, `sdk/state-provider/` — VST3 playback, editor, parameter binding and the public versioned state provider API.
 - `cycle-v2/src/App/WorkspaceAudioEngine.h` — Shared renderer, MIDI, meters and audition. StandaloneAudioEngine owns devices.
 - `cycle-v2/src/Main.cpp` — App composition root; App/ owns audio engine, graph files and library lifecycle.
 - `cycle-v2/src/App/SpyMovieExport.h`, `cycle-v2/src/UI/SpyMovieExportWindow.h`, `scripts/test_cycle_v2_movie_export.py` — Native movie settings, isolated job worker, cancellation, ffmpeg and executable acceptance checks.
 - `cycle-v2/src/App/Automation/` — Session binding, input, inspection, command routing and semantic authoring adapters.
 - `cycle-v2/src/Reference/` — Five-second reference loads, cycle-resolution analysis, session view modes, numerical exports.
 - `cycle-v2/src/Graph/NodeGraph.h` — Durable graph data model; read through dispatcher-owned edit views in UI code.
-- `cycle-v2/src/Graph/GraphDocument.h` — Committed graph ownership, publication, and document observers.
+- `cycle-v2/src/Graph/GraphDocument.h` — Committed graph, undo, publication and journal transactions.
+- `cycle-v2/src/Graph/DocumentHistory.h`, `cycle-v2/src/Graph/JournalDelta.h` — Session events, bounded replay and retained storage estimates.
+- `cycle-v2/src/Graph/DocumentReport.h`, `cycle-v2/src/Graph/PatchDiff.h`, `scripts/test_cycle_v2_document_history.py` — Automation and VST3 history reports, shared comparisons and two-client regression.
 - `cycle-v2/src/Graph/GraphCommandDispatcher.h` — Semantic values, topology, Guides, gestures and staged undoable publication.
 - `cycle-v2/src/Graph/GraphDelta.h` — Ordered semantic deltas for atomic graph edits, rollback, undo, and redo.
 - `cycle-v2/src/Graph/GraphSerializer.h` — Graph persistence; OutputStageRepresentationMigration splits legacy Gain and Global Out.
-- `cycle-v2/src/Graph/GraphCompiler.h` — Compiles graph topology into executable runtime structure.
-- `cycle-v2/src/Graph/GraphValidator.h` — Coordinates graph validation; reuse focused validators beneath it.
+- `cycle-v2/src/Graph/GraphCompiler.h`, `cycle-v2/src/Graph/GraphValidator.h` — Graph validation and compilation to executable runtime structures.
 - `cycle-v2/src/Graph/NodeDefinition.h` — Node types, ports, defaults, constraints, and synthesis capability metadata.
 - `cycle-v2/src/Runtime/GraphRuntime.h` — Owns compiled runtime state and graph execution lifecycle.
 - `cycle-v2/src/Runtime/NodePerformance.h` — Sampled per-step CPU costs for AudioPerformanceMetrics and graph benchmarks.

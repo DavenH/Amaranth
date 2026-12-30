@@ -1,8 +1,14 @@
 #include "DefaultPatch.h"
-#include "PatchControls.h"
+#include "PatchState.h"
+#include "Graph/DocumentReport.h"
+#include "StateProvider.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/NodeWorkspace.h"
 #include "UI/PresetBrowserPage.h"
+
+#if CYCLE_V2_HISTORY_TEST
+#include "../tests/Support/DocumentGesture.h"
+#endif
 
 namespace CycleV2 {
 
@@ -94,23 +100,17 @@ public:
         midi.clear();
     }
 
+  #if CYCLE_V2_HISTORY_TEST
+    VST3ClientExtensions* getVST3ClientExtensions() override { return &gestureExtensions; }
+  #else
+    VST3ClientExtensions* getVST3ClientExtensions() override { return &stateProvider; }
+  #endif
+
     void getStateInformation(MemoryBlock& data) override {
         const ScopedLock guard(preparation);
-        auto state = std::make_unique<DynamicObject>();
-        state->setProperty("version", 1);
-        state->setProperty("patch", json);
-        state->setProperty("title", title);
-        state->setProperty("unison", assignments.unison);
-        state->setProperty("delay", assignments.delay);
-        state->setProperty("reverb", assignments.reverb);
-        Array<var> utilities;
-        for (const auto& id : assignments.utilities) {
-            utilities.add(id);
-        }
-        state->setProperty("utilities", utilities);
-        state->setProperty("values", parameters.snapshot());
+        lastCapture = { State::capture(json, title, assignments, parameters), position };
         MemoryOutputStream stream(data, false);
-        JSON::writeToStream(stream, var(state.release()), true);
+        JSON::writeToStream(stream, lastCapture.state, true);
     }
 
     void setStateInformation(const void* data, int size) override {
@@ -119,12 +119,7 @@ public:
         }
         const auto state = JSON::parse(String::fromUTF8(static_cast<const char*>(data), size));
         if ((int) state["version"] == 1) {
-            Assignments ids { state["unison"].toString(), state["delay"].toString(), state["reverb"].toString() };
-            const auto utilities = state["utilities"];
-            for (int i = 0; i < jmin((int) utilityCount, utilities.size()); ++i) {
-                ids.assignUtility((size_t) i, utilities[i].toString());
-            }
-            load(state["patch"].toString(), state["title"].toString(), std::move(ids), state["values"], false);
+            load(state["patch"].toString(), state["title"].toString(), State::readAssignments(state), state["values"], false);
         }
     }
 
@@ -138,7 +133,11 @@ private:
     }
 
     bool load(String source, String name, Assignments ids, var values, bool notify) {
+      #if CYCLE_V2_HISTORY_TEST
+        auto replacement = std::make_shared<GraphDocument>(NodeGraph(), 16384);
+      #else
         auto replacement = std::make_shared<GraphDocument>();
+      #endif
         if (!replacement->loadJson(source, false)) {
             return false;
         }
@@ -155,6 +154,7 @@ private:
         plan = std::move(compiled.plan);
         title = std::move(name);
         json = std::move(source);
+        position = State::documentPosition(document->history());
         assignments = std::move(ids);
         parameters.resolveAssignments(assignments, document->graph(), &values);
         preparePatch(notify ? Publication::Load : Publication::Restore, values);
@@ -167,6 +167,7 @@ private:
             return;
         }
         json = origin.toJson();
+        position = State::documentPosition(origin.history());
         if (GraphPresentationModel::affectsAudio(change)) {
             auto compiled = GraphCompiler().compile(origin.graph());
             if (compiled.succeeded()) {
@@ -225,6 +226,18 @@ private:
     std::atomic<double> tempo { 120. };
     double time {};
     PluginParameters parameters;
+    var position;
+    StateProvider::Snapshot lastCapture;
+    StateProvider stateProvider { parameters, [this](bool saved) {
+        const ScopedLock guard(preparation);
+        return saved ? lastCapture : StateProvider::Snapshot { State::capture(json, title, assignments, parameters), position };
+    }, [this] {
+        const ScopedLock guard(preparation);
+        return document;
+    } };
+  #if CYCLE_V2_HISTORY_TEST
+    Test::GestureExtensions gestureExtensions { stateProvider, document };
+  #endif
     std::unique_ptr<PatchControls> controls;
     std::unique_ptr<RealtimeGraphRenderer::PreparedGraph> graph;
 };

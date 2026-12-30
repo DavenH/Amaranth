@@ -44,6 +44,7 @@ public:
     void apply(PatchControls& controls, RealtimeGraphRenderer& renderer);
     void restore(const PatchControls& patch, const var& values, bool notify);
     var snapshot() const;
+    bool acceptsSnapshot(const var& values) const;
     void applyEdits(const PatchControls& patch);
 
 private:

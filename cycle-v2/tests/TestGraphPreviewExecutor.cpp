@@ -890,6 +890,7 @@ TEST_CASE("Incremental preview rendering preserves clean cached nodes",
     const uint64_t dirtyRevision = findPreview(result, "env").contentRevision;
 
     GraphAudioResultView audioView;
+    audioView.previewReleaseDuration = audio.previewReleaseDuration;
     for (const auto& node : audio.nodes) {
         audioView.nodes.push_back(&node);
     }

@@ -412,6 +412,8 @@ public:
 
 private:
     friend class GraphDocument;
+    friend struct ExplanationEdit;
+    friend struct DetachedDocument;
     friend class GraphCommandDispatcher;
     friend class GraphDelta;
     friend class GraphEditor;

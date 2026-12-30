@@ -3210,12 +3210,7 @@ bool NodeCanvas::savePresetPreviewForAutomation(
         return false;
     }
 
-    PresetPresentation original = document.presentation();
-    PresetPresentation updated = original;
-    updated.preview = std::move(image);
-    document.setPresentation(std::move(updated));
-    if (!saveGraphToFile(target)) {
-        document.setPresentation(std::move(original));
+    if (!applyAuthoringResult(authoring.saveGraph(target, std::move(image)))) {
         errorMessage = "Could not save the preset preview";
         return false;
     }

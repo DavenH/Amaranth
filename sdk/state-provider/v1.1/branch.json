@@ -1,0 +1,116 @@
+{
+  "api": 1,
+  "ok": true,
+  "epoch": "e",
+  "oldestCursor": "0",
+  "through": "5",
+  "head": "6",
+  "next": "5",
+  "hasMore": false,
+  "oversized": false,
+  "events": [
+    {
+      "seq": "1",
+      "operation": "edit",
+      "before": "1",
+      "after": "2",
+      "created": "2026-12-29T22:10:00Z",
+      "label": "delay · wet",
+      "changes": [
+        {
+          "id": "node/delay/parameter/wet",
+          "kind": "parameter",
+          "owner": "delay",
+          "field": "wet",
+          "operation": "replace",
+          "label": "delay · wet",
+          "before": 0.5,
+          "after": 0.83
+        }
+      ]
+    },
+    {
+      "seq": "2",
+      "operation": "undo",
+      "before": "2",
+      "after": "1",
+      "created": "2026-12-29T22:10:01Z",
+      "label": "Undo delay · wet",
+      "changes": [
+        {
+          "id": "node/delay/parameter/wet",
+          "kind": "parameter",
+          "owner": "delay",
+          "field": "wet",
+          "operation": "replace",
+          "label": "delay · wet",
+          "before": 0.83,
+          "after": 0.5
+        }
+      ],
+      "of": "1"
+    },
+    {
+      "seq": "3",
+      "operation": "redo",
+      "before": "1",
+      "after": "2",
+      "created": "2026-12-29T22:10:02Z",
+      "label": "Redo delay · wet",
+      "changes": [
+        {
+          "id": "node/delay/parameter/wet",
+          "kind": "parameter",
+          "owner": "delay",
+          "field": "wet",
+          "operation": "replace",
+          "label": "delay · wet",
+          "before": 0.5,
+          "after": 0.83
+        }
+      ],
+      "of": "1"
+    },
+    {
+      "seq": "4",
+      "operation": "undo",
+      "before": "2",
+      "after": "1",
+      "created": "2026-12-29T22:10:03Z",
+      "label": "Undo delay · wet",
+      "changes": [
+        {
+          "id": "node/delay/parameter/wet",
+          "kind": "parameter",
+          "owner": "delay",
+          "field": "wet",
+          "operation": "replace",
+          "label": "delay · wet",
+          "before": 0.83,
+          "after": 0.5
+        }
+      ],
+      "of": "1"
+    },
+    {
+      "seq": "5",
+      "operation": "edit",
+      "before": "1",
+      "after": "6",
+      "created": "2026-12-29T22:10:04Z",
+      "label": "delay · wet",
+      "changes": [
+        {
+          "id": "node/delay/parameter/wet",
+          "kind": "parameter",
+          "owner": "delay",
+          "field": "wet",
+          "operation": "replace",
+          "label": "delay · wet",
+          "before": 0.5,
+          "after": 0.42
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 #include <algorithm>
 
 #include "Midi/PlaybackCursor.h"
+#include "UI/MidiTransferView.h"
 #include "UI/NoteReview.h"
 
 namespace Daw {
@@ -20,7 +21,13 @@ NoteReview::Tab::Tab(const Theme& theme, int number, const String& title) :
 void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     const auto ink = index == 0 ? palette.periwinkle : index == 2 ? palette.master : palette.text;
     const auto area = getLocalBounds();
-    if (historyTab) {
+    if (transferTab) {
+        g.fillAll(over || down ? palette.raisedSurface : palette.rulerSurface);
+        g.setColour(palette.border);
+        if (index != 0) {
+            g.fillRect(area.withWidth(1).reduced(0, 8));
+        }
+    } else if (historyTab) {
         const auto face = area.withSizeKeepingCentre(132, 28).toFloat();
         g.fillAll(palette.rulerSurface);
         g.setColour(palette.border);
@@ -45,7 +52,8 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     constexpr int markWidth = 22;
     constexpr int gap = 10;
     const int iconWidth = index == 1 ? markWidth + 6 : markWidth;
-    g.setFont(FontOptions(historyTab ? 18.f : 21.f, Font::bold));
+    g.setFont(FontOptions(transferTab ? 16.f : historyTab ? 18.f : 21.f,
+            transferTab && !getToggleState() ? Font::plain : Font::bold));
     auto label = area.reduced(14, 0);
     const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
     const int width = jmin(label.getWidth(), iconWidth + gap + textWidth);
@@ -91,7 +99,55 @@ NoteReview::NoteReview(const Theme& theme, int version, const String& active, co
 }
 
 NoteReview::~NoteReview() {
+    transfer.reset();
     list.setModel(nullptr);
+}
+
+bool NoteReview::transferring() const {
+    return transfer && transfer->isVisible();
+}
+
+void NoteReview::enableRetrieval(EditHistory::Reader reader, EditHistory::Audition audition,
+        std::function<void(String)> notice, var saved, String label) {
+    read = std::move(reader);
+    listen = std::move(audition);
+    notify = std::move(notice);
+    savedPoint = saved;
+    savedLabel = label;
+    addChildComponent(retrieve);
+    retrieve.setWantsKeyboardFocus(false);
+    retrieve.onClick = [this] { retrieveNotes(); };
+    resized();
+}
+
+bool NoteReview::retrieveBefore() const {
+    if (!history || !notes().hasClip(true)) {
+        return false;
+    }
+    return !notes().hasClip(false) || (view == 0 ? !history->target(true).current : history->target(false).current);
+}
+
+void NoteReview::updateRetrieval() {
+    const bool first = read && showingNotes() && retrieveBefore();
+    retrieve.setVisible(read && showingNotes() && notes().hasClip(first) && (!history || !history->target(first).current));
+    if (retrieve.isVisible()) {
+        retrieve.setButtonText(history ? (first ? "Get Before" : "Get After") : "Retrieve");
+        retrieve.setTooltip("Retrieve notes from " + (history ? history->target(first).point.label : savedLabel));
+    }
+}
+
+void NoteReview::retrieveNotes() {
+    if (history) {
+        history->stopListening();
+    }
+    transfer = MidiTransferView::open(*this);
+    if (transfer) {
+        transfer->setBounds(getLocalBounds());
+        addAndMakeVisible(*transfer);
+        if (isShowing()) {
+            transfer->grabKeyboardFocus();
+        }
+    }
 }
 
 void NoteReview::close() {
@@ -102,6 +158,9 @@ void NoteReview::close() {
 }
 
 void NoteReview::visibilityChanged() {
+    if (!isVisible()) {
+        transfer.reset();
+    }
     if (history && !isVisible()) {
         history->stopListening();
     }
@@ -130,6 +189,7 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
 }
 
 void NoteReview::refreshHistory(int version, HistoryTimeline timeline) {
+    transfer.reset();
     scoreRevision = version;
     highlightView(incoming.index);
     history->refresh(std::move(timeline));
@@ -168,6 +228,7 @@ void NoteReview::selectView(int index) {
 
 void NoteReview::highlightView(int index) {
     view = index;
+    updateRetrieval();
     for (auto* tab : { &current, &overlay, &incoming }) {
         tab->setToggleState(view == tab->index, dontSendNotification);
     }
@@ -191,8 +252,11 @@ void NoteReview::showPassage(int index) {
 }
 
 bool NoteReview::keyPressed(const KeyPress& key) {
+    if (transferring()) {
+        return transfer->keyPressed(key);
+    }
     const int code = key.getKeyCode();
-    if (key == KeyPress::escapeKey) {
+    if (key == KeyPress::escapeKey && !transferRoll) {
         close();
     } else if (history && history->keyPressed(key)) {
         return true;
@@ -281,9 +345,12 @@ void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, b
 
 void NoteReview::resized() {
     auto area = getLocalBounds();
+    if (transfer) {
+        transfer->setBounds(area);
+    }
     title = {};
     sidebar = {};
-    const int tabHeight = history ? 36 : 44;
+    const int tabHeight = history || transferRoll ? 36 : 44;
     if (history) {
         const int comparison = jmin(216, (area.getHeight() + 1) / 2);
         const int treeHeight = jmin(history->preferredHeight(), jmax(118, area.getHeight() - comparison - tabHeight));
@@ -291,10 +358,15 @@ void NoteReview::resized() {
         done.setBounds(getWidth() - 42, 4, 30, 28);
         sidebar = area.removeFromLeft(jlimit(196, 244, getWidth() / 5));
         title = sidebar.withHeight(tabHeight).reduced(12, 0);
-    } else {
+    } else if (!transferRoll) {
         sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
         title = sidebar.withHeight(44).reduced(12, 0);
         done.setBounds(title.removeFromRight(30).reduced(0, 8));
+    }
+    updateRetrieval();
+    if (retrieve.isVisible()) {
+        const int width = jmin(history ? 104 : 86, title.getWidth() - 70);
+        retrieve.setBounds(title.removeFromRight(width).withSizeKeepingCentre(width, 26));
     }
     auto tabs = area.removeFromTop(tabHeight);
     const int width = tabs.getWidth() / (history ? 2 : 3);
@@ -307,7 +379,7 @@ void NoteReview::resized() {
     list.setBounds(sidebar.withTrimmedTop(tabHeight));
     area = area.withTrimmedRight(14).reduced(0, 8);
     overview = {};
-    if (!history || next.isVisible()) {
+    if ((!history && !transferRoll) || next.isVisible()) {
         auto nav = area.removeFromTop(26);
         const auto full = nav;
         next.setBounds(nav.removeFromRight(28));
@@ -315,7 +387,7 @@ void NoteReview::resized() {
         previous.setBounds(nav.removeFromRight(28));
         overview = (next.isVisible() ? nav.withTrimmedRight(12) : full).withTrimmedLeft(PianoRollGrid::keyboardWidth).reduced(0, 3);
     }
-    grid = area.withTrimmedLeft(PianoRollGrid::keyboardWidth).withTrimmedTop(24).withTrimmedBottom(4);
+    grid = area.withTrimmedLeft(PianoRollGrid::keyboardWidth).withTrimmedTop(24).withTrimmedBottom(transferRoll ? 26 : 4);
 }
 
 NoteReview::Area NoteReview::interval(const Passage& page) const {
@@ -326,6 +398,9 @@ NoteReview::Area NoteReview::interval(const Passage& page) const {
 }
 
 void NoteReview::mouseDown(const MouseEvent& event) {
+    if (transferRoll && view == 1 && transferRoll->choose(event.getPosition())) {
+        return;
+    }
     if (showingNotes() && overview.contains(event.getPosition())) {
         const auto& pages = notes().passages;
         const auto distance = [&](int index) {
@@ -344,6 +419,13 @@ void NoteReview::mouseDown(const MouseEvent& event) {
 
 void NoteReview::mouseMove(const MouseEvent& event) {
     hovered = {};
+    if (transferRoll && view == 1) {
+        const auto tip = transferRoll->hint(event.getPosition(), hovered);
+        if (tip.isNotEmpty()) {
+            setTooltip(tip);
+            return;
+        }
+    }
     for (const auto& [bounds, text] : hints) {
         if (bounds.contains(event.getPosition())) {
             hovered = bounds;
@@ -366,11 +448,15 @@ void NoteReview::mouseMove(const MouseEvent& event) {
 }
 
 void NoteReview::setPlaybackPosition(double beat) {
+    if (transferring()) {
+        transfer->setPlaybackPosition(beat);
+        return;
+    }
     float x = -1.f;
-    if (history && history->listening() && showingNotes()) {
+    if (showingNotes() && ((history && history->listening()) || (transferRoll && transferRoll->sounding()))) {
         const auto& change = notes();
         const auto& page = change.passages[passage];
-        const double local = change.patternBeat(beat, history->listeningBefore()) - 4. * page.firstBar;
+        const double local = change.patternBeat(beat, history && history->listeningBefore()) - 4. * page.firstBar;
         const int beats = 4 * (page.lastBar - page.firstBar + 1);
         if (local >= 0. && local < beats) {
             x = grid.getX() + (float) (local * grid.getWidth() / beats);
@@ -401,7 +487,7 @@ void NoteReview::paint(Graphics& g) {
     g.setFont(FontOptions(15.f, Font::bold));
     if (!title.isEmpty()) {
         g.setColour(palette.text);
-        g.drawText(history ? "Changes" : "Note changes", title, Justification::centredLeft);
+        g.drawText(history || read ? "Changes" : "Note changes", title, Justification::centredLeft);
     }
     const auto body = getLocalBounds().withTrimmedTop(incoming.getBottom()).withTrimmedLeft(sidebar.getWidth());
     if (selectedRow < (int) settings.size()) {
@@ -433,8 +519,14 @@ void NoteReview::paint(Graphics& g) {
         g.setColour(palette.text);
         g.drawRect(interval(page));
     }
+    if (transferRoll) {
+        transferRoll->beginPage();
+    }
     paintGrid(g, page);
-    if (cursor >= 0.f && history && history->listening()) {
+    if (transferRoll && view == 1) {
+        transferRoll->paintChecks(g, grid);
+    }
+    if (cursor >= 0.f && ((history && history->listening()) || (transferRoll && transferRoll->sounding()))) {
         g.setColour(palette.text);
         Amaranth::PlaybackCursor::paint(g, cursor, (float) grid.getY() - 15.f, (float) grid.getBottom(), 15.f);
     }
@@ -448,11 +540,16 @@ static bool overlapsOtherSide(const NoteComparison::Mark& mark, const NoteCompar
     });
 }
 
-static void paintNote(Graphics& g, const Theme& palette, const NoteComparison::Mark& mark, Rectangle<float> box) {
+static void paintNote(Graphics& g, const Theme& palette, const NoteComparison::Mark& mark,
+        Rectangle<float> box, bool muted) {
     const PianoRollNote note { box };
     const bool current = mark.side == Side::Current;
     const bool shared = mark.side == Side::Shared;
     const auto colour = current ? palette.periwinkle : shared ? palette.mutedText : palette.master;
+    if (muted) {
+        note.fill(g, colour.withAlpha(.2f));
+        return;
+    }
     if (current) {
         note.fill(g, colour.withAlpha(.12f));
         note.outline(g, colour, 1.25f);
@@ -483,6 +580,11 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     for (const auto& mark : page.marks) {
         lowest = jmin(lowest, mark.pitch);
         highest = jmax(highest, mark.pitch);
+        // A move and a pitch decision can combine across distant passages.
+        if (transferRoll && mark.otherPitch >= 0) {
+            lowest = jmin(lowest, mark.otherPitch);
+            highest = jmax(highest, mark.otherPitch);
+        }
         if (mark.side != Side::Shared) {
             changed.add((int) (mark.beat / 4.));
         }
@@ -514,11 +616,11 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     Graphics::ScopedSaveState notes(g);
     g.reduceClipRegion(grid);
     for (auto side : { Side::Shared, Side::Current, Side::Incoming }) {
-        if ((view == 0 && side == Side::Incoming) || (view == 2 && side == Side::Current)) {
+        if ((view == 0 && side == Side::Incoming) || (!transferRoll && view == 2 && side == Side::Current)) {
             continue;
         }
-        for (const auto& mark : page.marks) {
-            if (mark.side != side) {
+        for (auto mark : page.marks) {
+            if (mark.side != side || (transferRoll && !transferRoll->display(mark, view))) {
                 continue;
             }
             auto lane = roll.pitchRow(mark.pitch);
@@ -530,7 +632,14 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
             const auto width = jmax(3.f, (float) mark.duration * unit - 1.f);
             const auto box = lane.withX(left).withWidth(width).reduced(0.f, jmin(1.5f, lane.getHeight() * .075f))
                     .getIntersection(roll.grid);
-            paintNote(g, palette, mark, box);
+            if (box.isEmpty()) {
+                continue;
+            }
+            const bool selectable = transferRoll && view == 1 && side != Side::Shared;
+            if (selectable) {
+                transferRoll->addHit(mark, box.getSmallestIntegerContainer());
+            }
+            paintNote(g, palette, mark, box, selectable && transferRoll->muted(mark));
             const auto pitch = MidiMessage::getMidiNoteName(mark.pitch, true, true, 3);
             hints.emplace_back(box.getSmallestIntegerContainer(), pitch + "   Velocity " + String(mark.velocity)
                     + "   Length " + String(mark.duration, 3) + " beats");

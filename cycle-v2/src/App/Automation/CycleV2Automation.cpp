@@ -15,6 +15,7 @@
 #include "App/Automation/OfflineAudioCaptureAutomation.h"
 #include "App/Automation/PatternScheduleAutomation.h"
 #include "App/Automation/SpyFrameAutomation.h"
+#include "Graph/DocumentReport.h"
 #include "Graph/NodeDefinition.h"
 #include "UI/NodePalette.h"
 #include "UI/NodeWorkspace.h"
@@ -413,6 +414,17 @@ var CycleV2Automation::runCommand(const var& commandValue) {
             return workspaceCommands->loadGuideHeatmap(commandValue);
         case Command::ClearGuideHeatmap:
             return workspaceCommands->clearGuideHeatmap(commandValue);
+        case Command::ReadDocumentEdits:
+        case Command::DescribeDocumentAt:
+        case Command::CompareDocumentEdits: {
+            auto result = State::documentReport(workspace.getCanvas().documentHistory(), command, commandValue);
+            if (!(bool) result["ok"]) {
+                auto failure = failedResult(command, result["error"]["message"].toString());
+                failure.getDynamicObject()->setProperty("data", result);
+                return failure;
+            }
+            return okResult(command, result);
+        }
         case Command::Undo:
             return workspaceCommands->undo();
         case Command::Redo:

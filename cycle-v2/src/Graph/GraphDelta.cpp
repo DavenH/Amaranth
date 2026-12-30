@@ -85,17 +85,21 @@ void GraphDelta::apply(NodeGraph& graph, bool forward) const {
         graph.applyNodeModelState(delta.nodeId, forward ? delta.after : delta.before);
     }
     for (const auto& delta : editorStates) {
-        graph.applyNodeEditorState(delta.nodeId, forward ? delta.after : delta.before);
+        graph.applyNodeEditorState(delta.nodeId, (forward ? delta.after : delta.before).clone());
     }
     for (const auto& delta : bounds) {
         graph.applyNodeBounds(delta.nodeId, forward ? delta.after : delta.before);
     }
-    for (const auto& delta : nodeGroups) {
+    for (size_t i = 0; i < nodeGroups.size(); ++i) {
+        const auto& delta = nodeGroups[forward ? i : nodeGroups.size() - 1 - i];
         const auto& state = forward ? delta.after : delta.before;
         if (!state.has_value()) {
             graph.removeNodeGroup(delta.groupId);
-        } else if (!graph.replaceNodeGroup(*state)) {
-            graph.addNodeGroup(*state);
+        } else if (!graph.replaceNodeGroup(*state) && graph.addNodeGroup(*state)
+                && !forward && delta.beforeIndex + 1 < graph.nodeGroups.size()) {
+            std::rotate(graph.nodeGroups.begin() + (int) delta.beforeIndex,
+                    graph.nodeGroups.end() - 1, graph.nodeGroups.end());
+            graph.rebuildNodeGroupIndex();
         }
     }
     for (const auto& delta : probePositions) {
@@ -156,6 +160,7 @@ void GraphDelta::applyCableDeletion(
     if (deletion.pan.has_value()) {
         const size_t index = std::min(deletion.pan->index, graph.nodes.size());
         graph.nodes.insert(graph.nodes.begin() + (int) index, deletion.pan->node);
+        graph.nodes[index].editorState = deletion.pan->node.editorState.clone();
         graph.rebuildNodeIndex();
         ++graph.revision;
     }
@@ -259,7 +264,7 @@ void GraphDeltaBuilder::captureNodeGroup(const NodeGraph& graph, const String& g
     const NodeGroup* group = graph.findNodeGroup(groupId);
     nodeGroups.push_back({ groupId,
             group != nullptr ? std::optional<NodeGroup>(*group) : std::nullopt,
-            std::nullopt });
+            std::nullopt, group ? (size_t) (group - graph.getNodeGroups().data()) : 0 });
 }
 
 void GraphDeltaBuilder::captureSignalProbePosition(
@@ -335,6 +340,9 @@ void GraphDeltaBuilder::captureCableDeletion(
             state.probes.push_back({ index, probes[index] });
         }
     }
+    if (state.pan) {
+        state.pan->node.editorState = state.pan->node.editorState.clone();
+    }
     cableDeletions.push_back(std::move(state));
 }
 
@@ -385,7 +393,8 @@ GraphDelta GraphDeltaBuilder::finish(
     }
     for (auto& delta : result.editorStates) {
         const Node* node = graph.findNode(delta.nodeId);
-        delta.after = node != nullptr ? node->editorState : var();
+        delta.before = delta.before.clone();
+        delta.after = node != nullptr ? node->editorState.clone() : var();
     }
     for (auto& delta : result.bounds) {
         const Node* node = graph.findNode(delta.nodeId);

@@ -461,7 +461,7 @@ TEST_CASE("A newly authored Scratch envelope connects to Voice Context after pub
 }
 
 TEST_CASE("Deleting a cable removes its Spy and restores both with undo",
-        "[cycle-v2][canvas][authoring][probe][cable]") {
+        "[cycle-v2][document-history][canvas][authoring][probe][cable]") {
     GraphNodeFactory factory;
     NodeGraph graph;
     graph.addNode(factory.createNode(NodeKind::WaveSource, "wave", {}));
@@ -480,7 +480,11 @@ TEST_CASE("Deleting a cable removes its Spy and restores both with undo",
     REQUIRE(authoring.deleteEdge(0).succeeded);
     REQUIRE(document.graph().getEdges().empty());
     REQUIRE(document.graph().getSignalProbes().empty());
+    const auto& history = document.history();
+    REQUIRE(history.describe(history.head())->toJson() == document.toJson());
+    REQUIRE(history.changes(history.sequence()).size() > 0);
     REQUIRE(authoring.undo().succeeded);
+    REQUIRE(history.describe(history.head())->toJson() == document.toJson());
     REQUIRE(document.graph().getEdges().size() == 1);
     REQUIRE(document.graph().getSignalProbes().size() == 1);
 }
@@ -758,6 +762,7 @@ TEST_CASE("Bundled modulation connection captures only affected edge state",
     graph.addAudioResource(std::move(audio));
     GraphDocument document(std::move(graph));
     GraphCommandDispatcher commands(document);
+    REQUIRE(commands.setMeshDimensions("mesh", 3).succeeded());
     GraphPresentationModel presentation;
     NullEditorCommands editorCommands;
     auto authoring = makeAuthoring(document, commands, presentation, editorCommands);

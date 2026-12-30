@@ -516,3 +516,26 @@ TEST_CASE("Saved pack changes preserve unrelated unsaved work and graph history"
     REQUIRE(document.revision() == revision);
     REQUIRE_FALSE(document.canUndo());
 }
+
+TEST_CASE("Preview save publishes only synchronized metadata after a successful write",
+        "[cycle-v2][document-history][preset]") {
+    GraphDocument document(graphWithOutput());
+    GraphCommandDispatcher commands(document);
+    REQUIRE(commands.setPresetTitle("Before preview"));
+    const auto& history = document.history();
+    const auto point = history.head();
+    const auto json = document.toJson();
+    TemporaryFile target(".cyclegraph");
+    REQUIRE(target.getFile().replaceWithText("blocked"));
+    REQUIRE_FALSE(document.save(target.getFile().getChildFile("preset.cyclegraph"), jpegPreview()));
+    REQUIRE(history.sequence() == 1);
+    REQUIRE(history.head() == point);
+    REQUIRE(document.isDirty());
+    REQUIRE(document.toJson() == json);
+    REQUIRE(document.save(target.getFile(), jpegPreview()));
+    REQUIRE_FALSE(document.isDirty());
+    REQUIRE(history.sequence() == 1);
+    REQUIRE(history.head() != point);
+    REQUIRE(history.describe(point)->toJson() == json);
+    REQUIRE(history.describe(history.head())->toJson() == target.getFile().loadFileAsString());
+}

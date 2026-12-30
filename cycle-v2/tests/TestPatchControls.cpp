@@ -1,7 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "../Plugin/PatchControls.h"
+#include "../Plugin/PatchState.h"
 #include "../bench/RealtimeDiagnostics.h"
 #include "Graph/GraphNodeFactory.h"
 #include "Graph/GraphNodeStateEditor.h"
@@ -122,4 +122,44 @@ TEST_CASE("Live unison and delay automation uses prepared storage on a held note
     REQUIRE(output.getMagnitude(0, 512) > 0.f);
     REQUIRE(controls.group.detuneWidthCents == CycleDsp::maximumUnisonDetuneCents);
     REQUIRE(controls.delay->wet == 0.f);
+}
+
+TEST_CASE("Cycle state reports survive JSON and full selection between factory patches",
+        "[cycle-v2][.state-library]") {
+    ScopedJuceInitialiser_GUI gui;
+    const auto folder = File(CYCLE_V2_SOURCE_DIR).getChildFile("content/presets");
+    auto files = folder.findChildFiles(File::findFiles, false, "*.cyclegraph");
+    files.sort();
+    REQUIRE(files.size() > 1);
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    AudioProcessorGraph host;
+    PluginParameters parameters(host);
+    var previous;
+    for (const auto& file : files) {
+        const auto title = file.getFileNameWithoutExtension();
+        INFO(title.toStdString());
+        const auto saved = JSON::toString(State::object({ { "version", 1 }, { "title", title },
+                { "patch", file.loadFileAsString() } }), true);
+        plugin->setStateInformation(saved.toRawUTF8(), (int) saved.getNumBytesAsUTF8());
+        REQUIRE(plugin->getProgramName(0) == title);
+        MemoryBlock bytes;
+        plugin->getStateInformation(bytes);
+        try {
+            const auto report = State::describe(JSON::parse(bytes.toString()));
+            const auto snapshot = JSON::parse(JSON::toString(report, true, 17));
+            State::validate(snapshot, parameters);
+            if (previous.isObject()) {
+                const auto changes = State::compare(previous, snapshot);
+                Array<var> all;
+                for (const auto& change : *changes.getArray()) {
+                    all.add(change["id"]);
+                }
+                const auto result = State::compose(previous, snapshot, all);
+                CHECK(JSONUtils::deepEqual(result, snapshot));
+            }
+            previous = snapshot;
+        } catch (const State::Error& error) {
+            FAIL_CHECK(error.message.toStdString());
+        }
+    }
 }

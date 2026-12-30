@@ -39,6 +39,7 @@ struct NodeGroupDelta {
     juce::String groupId;
     std::optional<NodeGroup> before;
     std::optional<NodeGroup> after;
+    size_t beforeIndex {};
 };
 
 struct SignalProbePositionDelta {
@@ -92,6 +93,7 @@ public:
 
 private:
     friend class GraphDeltaBuilder;
+    friend struct JournalDelta;
 
     void apply(NodeGraph& graph, bool forward) const;
     static void applyRouting(NodeGraph& graph, const RoutingDelta& delta, bool forward);

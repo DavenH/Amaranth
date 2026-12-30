@@ -6,6 +6,7 @@ namespace Daw {
 
 struct Theme;
 
+void paintClipLink(juce::Graphics&, juce::Point<float> centre);
 void paintComparisonMark(juce::Graphics&, const Theme&, juce::Point<int> centre, int view, int width);
 
 enum class FaderAxis { Horizontal, Vertical };

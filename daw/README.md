@@ -711,6 +711,7 @@ notes and shared notes stay neutral. Bar numbers are local to the pattern.
 Click the overview or press `[` and `]` to move between passages. Each
 passage shows at most 64 marks across both sides. Hover for note details.
 Escape closes the review. Playback continues to use the current score.
+Choose **Retrieve** to [bring selected changes into the current pattern](#selective-midi-retrieval).
 
 ### Current-project edits
 
@@ -827,6 +828,95 @@ on open. The journal excludes decoded audio, plug-in state and changes
 made inside a processor. Check `inspectEditHistory.error` for a damaged
 journal or a conflict with another session. Either leaves the existing
 journal untouched and allows project saves to continue.
+
+### Selective MIDI retrieval
+
+In **Edit history**, select a note change and choose **Get Before** or
+**Get After**. The button follows the selected side. If that side is the
+live score, the button offers the other side. Strata applies the difference
+between the two points to the live pattern. In **Compare notes**, choose
+**Retrieve** to merge another variation from its common version or restore
+notes from a saved point on the active variation.
+
+Use **1** for the active variation, **2** for Overlay and **3** for Result.
+In Overlay, click a note or the check below it to include or exclude a change.
+A shared check toggles a group. Click an individual note to refine it.
+Selections persist across passages. **All** and **None** cover the entire
+pattern. A question mark means both sides changed the same value. Pick a
+note in the roll or choose a value in the bottom bar. Use the arrows to
+revisit decisions. **Reset** restores the initial selection and choices.
+
+![Resolving a pitch conflict between Main and Lift in the MIDI retrieval overlay](images/midi-retrieval.png)
+
+Hover over the link beside the clip name to see which placements share the
+edit. If the clip was deleted, Strata can create an independent copy at
+its original position when the track and space are available.
+
+Once the selection has changes and all its conflicts are resolved, press
+**A** to audition the result. **Esc** returns to the comparison without an
+edit. **Apply** records a recovery checkpoint and updates all linked
+placements in one undoable edit.
+
+#### Scripting
+
+The scripting command `previewMidiTransfer` applies a historical change
+to a **preview** of the current pattern. Use the same `clipId` on the
+same track in each score. The endpoints can be journal edits or saved
+revisions from any variation in this project's library.
+
+```json
+{
+  "type": "previewMidiTransfer",
+  "clipId": "fill",
+  "from": { "editId": "before-id" },
+  "to": { "editId": "after-id" },
+  "eventIds": ["note-id"]
+}
+```
+
+For a single edit, use its `beforeId` and `id`. Reverse them to undo
+just those changes. For another variation, supply its saved revision
+as `"to":{"revisionId":"…"}` and omit `from`. Strata finds the common
+version and advances the comparison base only for fields already taken
+from that branch. An explicit `from` compares the exact range again.
+Choose it yourself when the fork came from a journal edit and there is
+no shared version.
+
+Use `"beats":[4,8]` instead of `eventIds` for a passage. This selects
+notes starting at or after beat 4 and before beat 8 in pattern time.
+A move counts once if either endpoint starts in range. Notes keep their
+full durations. Omit both filters for all pattern changes. Beat,
+duration, pitch and velocity merge independently. New notes retain
+their IDs. Local placement, trim, effects and automation stay in place.
+
+To take the exact historical values, use `"mode":"restore"` with `to`
+and no `from`. Select events, supply `beats` or set `"wholePattern":true` to replace
+the entire note lane, including notes outside the visible trim.
+
+Use `"mode":"copy"` with `to` and the original `clipId` to recover
+a deleted fill as a new independent clip. Optionally specify a MIDI
+`targetTrackId`, a new `startBeat` or selected `eventIds`. The original
+trim and timing settings travel with the notes. Overlaps are rejected
+during preview. Use the returned `clipId` to identify the new copy.
+
+Review `notes`, `placements`, `accepted` and `conflicts`. Set
+`includeAlternatives` to true for an unresolved preview to also receive
+`alternatives`, the pattern with all incoming conflict choices. Repeat the
+preview with `resolutions` such as
+`[{"eventId":"note-id","field":"pitch","take":"current"}]`.
+Use `current` or `incoming` for each conflict. The field `note`
+covers an edit against deletion or competing additions with the same ID.
+Only a resolved preview with changes yields a `proposalId`.
+
+Pass that ID to `auditionMidiTransfer` to hear the proposed score through
+the transport. Check `inspectSession.midiTransfer` for `loading`, `active`
+or `error`. Use `stopMidiAudition` to return to current playback.
+
+Pass that ID to `applyMidiTransfer`. Set `includeLinked` to true if
+multiple placements share the destination. A new preview or project
+edit invalidates the previous proposal. Apply creates a recovery
+checkpoint and a revision whose `midiTransfer` records the endpoints,
+placements and accepted fields. One Undo reverts the transfer.
 
 ### Recovery and saved versions
 

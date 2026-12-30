@@ -142,6 +142,10 @@ set(GRAPH_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphCurveStateCommands.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphGuideCurveEdits.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphDocument.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/PatchDiff.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/DocumentHistory.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/JournalDelta.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/DocumentReport.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphExplanationCommands.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphNodeStateEditor.cpp"
@@ -414,7 +418,8 @@ if(BUILD_TYPE STREQUAL "Plugin" OR BUILD_TESTING)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_patch}")
     file(READ "${default_patch}" PATCH_JSON)
     configure_file(Plugin/DefaultPatch.h.in "${SVG_DATA_DIR}/DefaultPatch.h" @ONLY)
-    set(PLUGIN_SOURCES Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp)
+    set(PLUGIN_SOURCES Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp
+        Plugin/PatchState.cpp Plugin/StateProvider.cpp)
 endif()
 
 if(BUILD_TYPE STREQUAL "Plugin")
@@ -426,6 +431,10 @@ if(BUILD_TYPE STREQUAL "Plugin")
     endif()
     list(FILTER APP_SOURCES EXCLUDE REGEX "/src/(Main|App/Automation/CycleV2Automation(Capabilities)?)[.]cpp$")
     add_library(CycleV2 MODULE ${APP_SOURCES} ${client} ${PLUGIN_SOURCES})
+    option(CYCLE_V2_HISTORY_TEST "Include the hosted document gesture test fixture" OFF)
+    if(CYCLE_V2_HISTORY_TEST AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set_source_files_properties(Plugin/CycleV2Plugin.cpp PROPERTIES COMPILE_DEFINITIONS CYCLE_V2_HISTORY_TEST=1)
+    endif()
     target_link_libraries(CycleV2 PRIVATE AmaranthLib)
     target_include_directories(CycleV2 PRIVATE src ${SVG_DATA_DIR})
     amaranth_version_code("${PROJECT_VERSION}" version_code)

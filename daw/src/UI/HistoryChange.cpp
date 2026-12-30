@@ -229,23 +229,6 @@ String identity(const var& node) {
     return kind + "/" + (kind == "kitSample" ? node["kitLane"] : node["id"]).toString();
 }
 
-static HistoryChange::Value linkedClips(const var& track, const var& clip) {
-    std::vector<double> starts;
-    for (const auto& other : *track["children"].getArray()) {
-        if (other["id"] == clip["id"] || (clip.hasProperty("patternId") && other["patternId"] == clip["patternId"])) {
-            starts.push_back(other["startBeat"]);
-        }
-    }
-    std::sort(starts.begin(), starts.end());
-    StringArray bars;
-    for (double beat : starts) {
-        bars.add(String(1 + (int) (beat / 4.)));
-    }
-    const bool single = starts.size() == 1;
-    return { single ? String("Only this clip") : String((int) starts.size()) + " clips share edits",
-            0., {}, (single ? "Bar " : "Bars ") + bars.joinIntoString(", ") };
-}
-
 void Pair::compareChildren() const {
     const auto parent = a["kind"] == "project" ? String() : subject;
     std::map<String, var> other;
@@ -273,8 +256,8 @@ void Pair::compareChildren() const {
             const auto& next = it->second;
             const auto name = next["kind"] == "clip" ? nodeName(next) + " on " + parent : caption(parent, nodeName(next));
             if (next["kind"] == "clip" && child["patternId"] != next["patternId"]) {
-                auto left = linkedClips(a, child);
-                auto right = linkedClips(b, next);
+                auto left = HistoryChange::linkedClips(a, child);
+                auto right = HistoryChange::linkedClips(b, next);
                 if (left.text != right.text || left.detail != right.detail) {
                     changes.push_back({ name, "Linked clips", std::move(left), std::move(right) });
                 }
@@ -292,6 +275,23 @@ void Pair::compareChildren() const {
     }
 }
 
+}
+
+HistoryChange::Value HistoryChange::linkedClips(const var& track, const var& clip) {
+    std::vector<double> starts;
+    for (const auto& other : *track["children"].getArray()) {
+        if (other["id"] == clip["id"] || (clip.hasProperty("patternId") && other["patternId"] == clip["patternId"])) {
+            starts.push_back(other["startBeat"]);
+        }
+    }
+    std::sort(starts.begin(), starts.end());
+    StringArray bars;
+    for (double beat : starts) {
+        bars.add(String(1 + (int) (beat / 4.)));
+    }
+    const bool single = starts.size() == 1;
+    return { single ? String("Only this clip") : String((int) starts.size()) + " clips share edits",
+            0., {}, (single ? "Bar " : "Bars ") + bars.joinIntoString(", ") };
 }
 
 std::vector<HistoryChange> HistoryChange::compare(const var& before, const var& after) {
