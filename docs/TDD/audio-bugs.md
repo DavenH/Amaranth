@@ -589,3 +589,16 @@ These are elapsed times, including scheduling and timing overhead.
   processing from thread interruptions. Compare aligned tail processing and
   Cycle 2 work bursts before changing DSP. Keep the device and callback
   counters separate when reporting incidents.
+
+### Afterglow follow-up with shared convolution
+
+A second instrumented host measured both audio-thread CPU and elapsed
+time over 69,768 callbacks per build at the original 128 frames. Mean
+thread CPU as a fraction of one deadline fell from 3.28% to 0.81% for
+Porcelain Reverb, 2.61% to 0.27% for Reverse light Reverb and 6.91% to
+5.89% for the complete Horizon synth. P99 elapsed mix time was 2.593 ms
+before and 1.061 ms after. The optimized pass peaked at 1.573 ms and had
+no device overloads. Background compilation was heavier during this
+baseline, which had 601 device overloads versus 12 in the earlier run.
+Use the [isolated comparisons](effects.md#reverb-verification) to estimate
+the DSP savings. The live passes cannot isolate scheduling differences.

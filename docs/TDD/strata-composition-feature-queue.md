@@ -40,3 +40,31 @@ outputs and a shared range and tail. Preserve the kick as a detector input
 when printing a ducked pad. Export a shared return once. Confirm the stems
 line up from beat zero, sum to the pre-master mix with linear routing, and
 leave the live solo, mute and edit history untouched.
+
+## 4. Render independent mixer chains in parallel
+
+Strata builds one JUCE AudioProcessorGraph. Its render operations execute
+serially and reuse scratch buffers. The 128-frame deadline at 44.1 kHz is
+2.902 ms for the whole mix. Test a bounded set of persistent realtime
+workers in the output device's [audio workgroup](https://developer.apple.com/documentation/audiotoolbox/adding-parallel-real-time-threads-to-audio-workgroups).
+Read its parallelism recommendation when the device changes. This Mac's
+default output reported six. Start with the callback and two workers.
+
+Prepare dependencies and independent buffers off the audio thread. Schedule
+ready chains, keeping each plugin instance and its stereo data together.
+Preserve insert order. Run Pulse early so its detector can feed seven
+duckers. Sum the five sends to Room in stable order before processing
+the return. Run the master once after every contributor finishes.
+
+Compare serial playback with two, three, four and six total render threads.
+Measure callback P99, device overloads, worker wake-up time and time waiting
+for the last chain. Check the rendered samples, latency compensation, live
+MIDI, automation, bypass and graph changes. Keep the callback free of
+allocation and blocking locks. Retain serial playback for light sessions.
+
+On the optimized builds a 108-bar Afterglow pass at 44.1 kHz took 1.062 ms
+at P99 with no device overloads. Replaying individual timings with eleven
+independent instrument and insert chains, longest average first, gave
+0.445 ms with three threads and 0.441 ms with six. This is a scheduling
+estimate only. It leaves Pulse, native links, returns and master serial
+and assumes no synchronization cost or change in processor speed.
