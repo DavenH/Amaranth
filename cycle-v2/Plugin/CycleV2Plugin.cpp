@@ -1,5 +1,6 @@
 #include "DefaultPatch.h"
-#include "PatchControls.h"
+#include "PatchState.h"
+#include "StateProvider.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/NodeWorkspace.h"
 #include "UI/PresetBrowserPage.h"
@@ -94,23 +95,13 @@ public:
         midi.clear();
     }
 
+    VST3ClientExtensions* getVST3ClientExtensions() override { return &stateProvider; }
+
     void getStateInformation(MemoryBlock& data) override {
         const ScopedLock guard(preparation);
-        auto state = std::make_unique<DynamicObject>();
-        state->setProperty("version", 1);
-        state->setProperty("patch", json);
-        state->setProperty("title", title);
-        state->setProperty("unison", assignments.unison);
-        state->setProperty("delay", assignments.delay);
-        state->setProperty("reverb", assignments.reverb);
-        Array<var> utilities;
-        for (const auto& id : assignments.utilities) {
-            utilities.add(id);
-        }
-        state->setProperty("utilities", utilities);
-        state->setProperty("values", parameters.snapshot());
+        lastCapture = State::capture(json, title, assignments, parameters);
         MemoryOutputStream stream(data, false);
-        JSON::writeToStream(stream, var(state.release()), true);
+        JSON::writeToStream(stream, lastCapture, true);
     }
 
     void setStateInformation(const void* data, int size) override {
@@ -119,12 +110,7 @@ public:
         }
         const auto state = JSON::parse(String::fromUTF8(static_cast<const char*>(data), size));
         if ((int) state["version"] == 1) {
-            Assignments ids { state["unison"].toString(), state["delay"].toString(), state["reverb"].toString() };
-            const auto utilities = state["utilities"];
-            for (int i = 0; i < jmin((int) utilityCount, utilities.size()); ++i) {
-                ids.assignUtility((size_t) i, utilities[i].toString());
-            }
-            load(state["patch"].toString(), state["title"].toString(), std::move(ids), state["values"], false);
+            load(state["patch"].toString(), state["title"].toString(), State::readAssignments(state), state["values"], false);
         }
     }
 
@@ -225,6 +211,11 @@ private:
     std::atomic<double> tempo { 120. };
     double time {};
     PluginParameters parameters;
+    var lastCapture;
+    StateProvider stateProvider { parameters, [this](bool saved) {
+        const ScopedLock guard(preparation);
+        return saved ? lastCapture : State::capture(json, title, assignments, parameters);
+    } };
     std::unique_ptr<PatchControls> controls;
     std::unique_ptr<RealtimeGraphRenderer::PreparedGraph> graph;
 };

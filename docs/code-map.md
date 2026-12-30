@@ -109,7 +109,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `cycle-v2/README.md` — Node-workflow overview, current controls, build, test, and automation commands.
 - `cycle-v2/CMakeLists.txt` — CycleV2 app, VST3, graph migrator and test targets.
-- `cycle-v2/Plugin/` — VST3 document and playback, embedded NodeWorkspace and automatic host parameter binding.
+- `cycle-v2/Plugin/`, `sdk/state-provider/` — VST3 playback, editor, parameter binding and the public versioned state provider API.
 - `cycle-v2/src/App/WorkspaceAudioEngine.h` — Shared renderer, MIDI, meters and audition. StandaloneAudioEngine owns devices.
 - `cycle-v2/src/Main.cpp` — App composition root; App/ owns audio engine, graph files and library lifecycle.
 - `cycle-v2/src/App/SpyMovieExport.h`, `cycle-v2/src/UI/SpyMovieExportWindow.h`, `scripts/test_cycle_v2_movie_export.py` — Native movie settings, isolated job worker, cancellation, ffmpeg and executable acceptance checks.
