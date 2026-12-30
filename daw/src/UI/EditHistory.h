@@ -13,10 +13,18 @@ public:
 
     using Audition = std::function<void(const juce::var&, std::function<void(juce::String)>)>;
 
+    struct Target {
+        const HistoryTimeline::Point& point;
+        const juce::var& score;
+        bool first;
+        bool current;
+    };
+
     EditHistory(const Theme&, HistoryTimeline, Reader, Selection, Audition = {});
     ~EditHistory() override;
     void refresh(HistoryTimeline);
     juce::String forkDescription() const;
+    Target target(bool first) const;
     void selectSide(bool first);
     std::function<void(bool)> markerMoved;
     void stopListening();

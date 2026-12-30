@@ -55,27 +55,51 @@ void Workspace::openHistory() {
     menu(items, project.getBounds().getBottomLeft());
 }
 
-void Workspace::nameVersion(bool branching) {
+static bool hasPluginSlots(const var& score) {
+    const auto& tracks = score["children"];
+    for (int t = 0; t < tracks.size(); ++t) {
+        const auto& slots = tracks[t]["children"];
+        for (int s = 0; s < slots.size(); ++s) {
+            if (slots[s].hasProperty("plugin")) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void Workspace::promptVersion(var command, const String& title, const String& body) {
     const auto revision = session.revision();
-    auto* dialog = prompt(branching ? "New variation" : "Save version", {});
-    dialog->addTextEditor("name", {});
-    auto* editor = dialog->getTextEditor("name");
-    editor->setTextToShowWhenEmpty(branching ? "Optional name" : "Version name", palette.text.withAlpha(0.7f));
-    dialog->addButton(branching ? "Create" : "Save", 1, KeyPress(KeyPress::returnKey));
+    const bool branching = command["type"] == "createVariation";
+    const bool restoring = command["type"] == "restoreVersion";
+    auto* dialog = prompt(title, body);
+    if (!restoring) {
+        dialog->addTextEditor("name", {}, body.isEmpty() ? "" : "Variation name (optional)");
+        dialog->getTextEditor("name")->setTextToShowWhenEmpty(branching ? "Optional name" : "Version name",
+                palette.text.withAlpha(0.7f));
+    }
+    dialog->addButton(restoring ? "Restore" : branching ? "Create" : "Save", 1, KeyPress(KeyPress::returnKey));
     dialog->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
-    dialog->setBounds(dialog->getBounds().withSizeKeepingCentre(292, dialog->getHeight()));
+    if (body.isEmpty()) {
+        dialog->setBounds(dialog->getBounds().withSizeKeepingCentre(292, dialog->getHeight()));
+    }
     dialog->enterModalState(true, ModalCallbackFunction::create(
-            [safe = SafePointer<Workspace>(this), dialog, revision, branching](int accepted) {
+            [safe = SafePointer<Workspace>(this), dialog, revision, command, branching, restoring](int accepted) {
         if (!safe || !accepted || revision != safe->session.revision()) {
             return;
         }
-        const auto result = safe->send(object({ { "type", branching ? "createVariation" : "createVersion" },
-                { "name", dialog->getTextEditorContents("name") } }));
+        if (!restoring) {
+            command.getDynamicObject()->setProperty("name", dialog->getTextEditorContents("name"));
+        }
+        const auto result = safe->send(command);
         if (result.isObject()) {
-            safe->notice(branching ? "Editing " + result["variation"].toString() : String("Version saved"));
+            const String variation = result["variation"];
+            safe->notice(restoring ? "Restored " + variation : branching ? "Editing " + variation : String("Version saved"));
         }
     }), true);
-    editor->grabKeyboardFocus();
+    if (!restoring) {
+        dialog->getTextEditor("name")->grabKeyboardFocus();
+    }
 }
 
 void Workspace::compareNotes(const String& id, const String& name) {
@@ -154,6 +178,24 @@ void Workspace::refreshEditHistory() {
         });
     };
     panel->browse(std::move(timeline), [this](var command) { return send(command); }, listen);
+    panel->usePoint = [this](EditHistory::Target target, bool branch) {
+        const auto& point = target.point;
+        const auto age = HistoryTimeline::age(point.created, Time::getCurrentTime());
+        const String side = target.first ? "Before" : "After";
+        const String active = session.project().getProperty("variation", "Main");
+        const auto title = branch ? "New variation from " + side : "Restore " + active + " to " + side + "?";
+        auto body = point.label + " in " + point.branch;
+        if (age.isNotEmpty()) {
+            body += " (" + age.toLowerCase() + ")";
+        }
+        body += branch ? "\n" + active + " stays intact. Undo resets." : "\nStrata keeps a checkpoint. Undo resets.";
+        auto command = point.request(branch ? "createVariation" : "restoreVersion");
+        if (!point.revision && hasPluginSlots(target.score)) {
+            body += "\nUse current settings for matching plug-ins?";
+            command.getDynamicObject()->setProperty("useCurrentPluginState", true);
+        }
+        promptVersion(command, title, body);
+    };
     showReview(std::move(panel));
 }
 
@@ -191,8 +233,9 @@ PopupMenu Workspace::versionMenu() {
             safe->send(command);
         }
     };
-    items.addItem("New variation...", [this] { nameVersion(true); });
-    items.addItem("Save version...", [this] { nameVersion(false); });
+    items.addItem("New variation...", [this] { promptVersion(object({ { "type", "createVariation" } }), "New variation"); });
+    items.addItem("Save version...", [this] { promptVersion(object({ { "type", "createVersion" } }), "Save version"); });
+    items.addItem("Edit history", true, editHistory.getToggleState(), [this] { toggleEditHistory(); });
     items.addSeparator();
     PopupMenu comparisons;
     const auto compare = [safe = SafePointer<Workspace>(this), revision](const String& id, const String& name) {

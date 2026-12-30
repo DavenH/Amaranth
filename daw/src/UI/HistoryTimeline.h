@@ -23,7 +23,7 @@ struct HistoryTimeline {
         bool fork = false;
         std::optional<Icon> icon;
 
-        juce::var request() const;
+        juce::var request(juce::String operation = {}) const;
     };
 
     HistoryTimeline(const juce::var& journal, const juce::var& versions);

@@ -5,11 +5,11 @@ namespace Daw {
 
 using namespace juce;
 
-var HistoryTimeline::Point::request() const {
-    if (revision) {
-        return object({ { "type", "inspectScore" }, { "revisionId", id } });
+var HistoryTimeline::Point::request(String operation) const {
+    if (operation.isEmpty()) {
+        operation = revision ? "inspectScore" : "inspectEditScore";
     }
-    return object({ { "type", "inspectEditScore" }, { "editId", id } });
+    return object({ { "type", operation }, { revision ? "revisionId" : "editId", id } });
 }
 
 String HistoryTimeline::age(Time created, Time now) {
@@ -51,7 +51,7 @@ String HistoryTimeline::age(Time created, Time now) {
 
 static String operationLabel(const String& operation) {
     if (operation == "resume") {
-        return "Reopened project";
+        return "Loaded score";
     }
     String label;
     for (auto c : operation) {

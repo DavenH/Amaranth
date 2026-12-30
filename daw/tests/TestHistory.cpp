@@ -395,6 +395,10 @@ TEST_CASE_METHOD(HistoryFixture, "A variation from an edit requires consent to r
     REQUIRE_FALSE((bool) session.dispatch(branch)["ok"]);
     REQUIRE(inspect()["revisions"].size() == 0);
     REQUIRE((double) session.project()["tempo"] == 90.);
+    auto restore = object({ { "type", "restoreVersion" }, { "editId", edits()["baseId"] } });
+    REQUIRE_FALSE((bool) session.dispatch(restore)["ok"]);
+    REQUIRE(inspect()["revisions"].size() == 0);
+    REQUIRE((double) session.project()["tempo"] == 90.);
     branch.getDynamicObject()->setProperty("useCurrentPluginState", true);
     run(branch);
     REQUIRE((double) session.project()["tempo"] == 120.);
@@ -1842,4 +1846,120 @@ TEST_CASE_METHOD(HistoryFixture, "An open edit review follows live edits and kee
     REQUIRE_FALSE(panel);
 }
 
+}
+
+TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and protect the departing score",
+        "[daw][history][tree][ui]") {
+    tempo(96);
+    tempo(112);
+    TemporaryFile theme(".theme");
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(980, 660);
+    window.setVisible(true);
+    const auto flush = [] { MessageManager::getInstance()->runDispatchLoopUntil(60); };
+    auto menu = window.fileMenu();
+    PopupMenu::MenuItemIterator items(menu, true);
+    while (items.next()) {
+        if (items.getItem().text == "Edit history") {
+            items.getItem().action();
+            break;
+        }
+    }
+    Component::SafePointer<NoteReview> panel;
+    for (auto* child : window.getChildren()) {
+        if (auto* review = dynamic_cast<NoteReview*>(child)) {
+            panel = review;
+        }
+    }
+    REQUIRE(panel);
+    const auto button = [&](String name) -> TextButton* {
+        for (auto* child : panel->getChildren()) {
+            if (auto* item = dynamic_cast<TextButton*>(child); item && item->getName() == name) {
+                return item;
+            }
+        }
+        FAIL("Missing " << name);
+    };
+    const auto prompt = [&](TextButton* action) {
+        REQUIRE(action->isEnabled());
+        REQUIRE(panel->getComponentAt(action->getBounds().getCentre()) == action);
+        action->onClick();
+        flush();
+        auto* dialog = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
+        REQUIRE(dialog);
+        if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+            File file(path.replace(".png", "-" + action->getButtonText().upToFirstOccurrenceOf(".", false, false) + ".png"));
+            file.deleteFile();
+            FileOutputStream out(file);
+            REQUIRE(PNGImageFormat().writeImageToStream(dialog->createComponentSnapshot(dialog->getLocalBounds()), out));
+        }
+        return dialog;
+    };
+    auto* restore = button("Restore...");
+    auto* branch = button("Branch...");
+    REQUIRE_FALSE(restore->isEnabled());
+    REQUIRE(button("After")->getBounds().contains(branch->getBounds()));
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    REQUIRE(button("Before")->getBounds().contains(restore->getBounds()));
+    prompt(restore)->triggerButtonClick("Cancel");
+    flush();
+    REQUIRE(inspect()["revisions"].size() == 0);
+    REQUIRE((int) session.project()["tempo"] == 112);
+
+    SECTION("Restore appends the selected edit and leaves a working recovery point") {
+        prompt(restore)->triggerButtonClick("Restore");
+        flush();
+        REQUIRE(panel);
+        REQUIRE(panel->isVisible());
+        REQUIRE((int) session.project()["tempo"] == 96);
+        const auto revisions = inspect()["revisions"];
+        REQUIRE(revisions.size() == 2);
+        REQUIRE(revisions[1]["parent"] == revisions[0]["id"]);
+        run(object({ { "type", "restoreVersion" }, { "revisionId", revisions[0]["id"] } }));
+        REQUIRE((int) session.project()["tempo"] == 112);
+    }
+    SECTION("The variation starts from Before and Main keeps After") {
+        auto* dialog = prompt(branch);
+        dialog->getTextEditor("name")->setText("Slow");
+        dialog->triggerButtonClick("Create");
+        flush();
+        REQUIRE(panel);
+        REQUIRE(panel->isVisible());
+        REQUIRE(inspect()["active"].toString() == "Slow");
+        REQUIRE((int) session.project()["tempo"] == 96);
+        run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+        REQUIRE((int) session.project()["tempo"] == 112);
+    }
+    SECTION("After can restore a previous edit as well") {
+        REQUIRE(window.keyPressed(KeyPress('2')));
+        REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
+        REQUIRE(button("After")->getBounds().contains(restore->getBounds()));
+        prompt(restore)->triggerButtonClick("Restore");
+        flush();
+        REQUIRE((int) session.project()["tempo"] == 96);
+    }
+    SECTION("A stale confirmation cannot replace intervening work") {
+        auto* dialog = prompt(restore);
+        tempo(128);
+        dialog->triggerButtonClick("Restore");
+        flush();
+        REQUIRE((int) session.project()["tempo"] == 128);
+        REQUIRE(inspect()["revisions"].size() == 0);
+    }
+}
+
+TEST_CASE_METHOD(HistoryFixture, "A variation may start at a saved version instead of the latest edit",
+        "[daw][history][tree]") {
+    tempo(105);
+    const auto saved = run(object({ { "type", "createVersion" }, { "name", "Sketch" } }));
+    tempo(144);
+    const auto branch = run(object({ { "type", "createVariation" }, { "name", "Alternate" },
+            { "revisionId", saved["revisionId"] } }));
+    REQUIRE((int) session.project()["tempo"] == 105);
+    const auto revisions = inspect()["revisions"];
+    REQUIRE(revisions.size() == 3);
+    REQUIRE(revisions[2]["source"] == saved["revisionId"]);
+    REQUIRE(revisions[2]["id"] == branch["revisionId"]);
+    run(object({ { "type", "switchVariation" }, { "name", "Main" } }));
+    REQUIRE((int) session.project()["tempo"] == 144);
 }

@@ -318,6 +318,14 @@ and the diagonal cross. Give Before and After equal width above the
 comparison. Keep Overlay only for the File menu’s MIDI comparison.
 In history, 1 and 2 choose the displayed and auditioned side. Moving a
 marker selects that side.
+Expose Restore and Branch on the displayed tab, including for a pinned
+Before. Confirm the side, source, active variation and undo reset. Reject
+stale confirmations. Disable Restore for the live edit. Restore the entire
+score to the active variation or branch into a new one, preserving the
+departing state through the same Session checkpoint path as the menu.
+Saved versions carry their own plug-in state. For journal targets with
+plug-ins, request explicit consent to reuse current matching state.
+Keep individual change selection independent of these whole-score actions.
 Match endpoint shapes to their tabs. Keep a stable changes sidebar,
 including for one item. Browse consecutive edits by default. Pin Before
 explicitly or by Shift-clicking or dragging it. Keep the two markers

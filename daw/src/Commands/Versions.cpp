@@ -31,7 +31,7 @@ static String requestedName(ProjectHistory& versions, const String& active, cons
 static var recordChange(ProjectHistory& versions, const String& op, const String& name,
         const String& active, const var& recovery, const var& target) {
     if (op == "createVariation") {
-        return versions.advance(name, recovery);
+        return versions.advance(name, target.isVoid() ? recovery : target);
     }
     if (op == "restoreVersion") {
         return versions.advance(active, target);
@@ -172,12 +172,16 @@ var Session::versionCommand(const var& command) {
     Prepared buffers;
     var target;
     const bool switching = op == "switchVariation";
-    const bool fromEdit = op == "createVariation" && command.hasProperty("editId");
+    const bool branching = op == "createVariation";
+    const bool fromEdit = (branching || op == "restoreVersion") && command.hasProperty("editId");
     if (fromEdit) {
+        if (command.hasProperty("revisionId")) {
+            throw String("Choose either an edit or a version");
+        }
         const auto score = editScore(command["editId"]);
         captureForTransfer(*live, root);
         requireSuccess(restoreEdit(score, root, next, command["useCurrentPluginState"]));
-    } else if (switching || op == "restoreVersion") {
+    } else if (switching || op == "restoreVersion" || (branching && command.hasProperty("revisionId"))) {
         target = switching ? versions->head(name) : versions->findRevision(command["revisionId"]);
         if (target.isVoid() || (switching && name == active)) {
             throw String("Choose another variation or an existing version");
@@ -194,8 +198,10 @@ var Session::versionCommand(const var& command) {
     var checkpoint;
     requireSuccess(versions->checkpoint(root, selected, active, op == "createVersion" ? name : String(), checkpoint));
     var result;
-    if (fromEdit) {
+    if (fromEdit && branching) {
         requireSuccess(versions->branchFromEdit(next, name, checkpoint, command["editId"], result));
+    } else if (fromEdit) {
+        requireSuccess(versions->checkpoint(next, {}, active, {}, result));
     } else {
         result = recordChange(*versions, op, name, active, checkpoint, target);
     }

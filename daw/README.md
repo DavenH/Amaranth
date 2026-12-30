@@ -714,8 +714,8 @@ Escape closes the review. Playback continues to use the current score.
 
 ### Current-project edits
 
-Click the branch icon after Redo or press **Shift Cmd H** to open Edit
-history in the piano roll area. The arrangement stays visible. The tree
+Click the branch icon after Redo, press **Shift Cmd H** or choose **Edit
+history** from the variation menu. The arrangement stays visible. The tree
 shows score edits on the active variation and saved checkpoints across
 variations. It skips transactions with no net change and leaves automatic
 backups in recovery. Diamonds mark named versions, rings mark checkpoints
@@ -729,13 +729,21 @@ dials mark gain changes, and sliders mark controls such as pan and pitch.
 A pencil marks other or mixed edits. Choose **Checkpoints** to hide
 intermediate edits.
 
-![Strata edit history with two branches and the After score playing in the piano roll](images/edit-history.png)
+![Strata edit history with a hovered version linked to its time and actions on After](images/edit-history.png)
 
 History opens on the last edit. Click an edit or use Left and Right
 to compare it with its predecessor. Up and Down move between branches.
 Pin **Before** to keep it fixed while moving **After**. Shift-click,
 Shift-arrow or drag the Before marker to set the pin. Release the pin
 to resume comparing consecutive edits.
+
+Select **Before** or **After** to act on that point. **Restore...** replaces
+the active variation with the selected score after checkpointing your
+current work. **Branch...** starts a new variation there and leaves the
+original intact. Both act on the whole project, including changes outside
+the selected row. Check the point and variation in the confirmation.
+Both actions reset undo. The saved project file stays unchanged until you
+save. You can return to the previous score through the version menu.
 
 Keep history open while editing the arrangement. Each edit, undo or redo
 moves After to the new point and ends any active audition. A pinned Before
@@ -811,9 +819,10 @@ unavailable recording can prevent capture. Strata shows a notice and retries.
 
 Use `createVersion` with a `name` to pin the current state. Use
 `createVariation` with an optional `name` to checkpoint and begin editing a
-copy. Supply `editId` to start from a retained edit on the current variation.
-Strata checkpoints the departing score and records `sourceEdit` on the new
-revision. Referenced recordings must still be available. Scores with
+copy. Both `createVariation` and `restoreVersion` accept a saved `revisionId`
+or an `editId` from the current variation. Strata checkpoints the departing
+score and records `sourceEdit` when branching from a retained edit.
+Referenced recordings must still be available. Journal edits with
 plug-ins require `useCurrentPluginState: true` and matching current slot
 IDs, plug-ins and state bytes. Choose a saved version for historical
 plug-in settings. `switchVariation` takes a `name` and checkpoints the

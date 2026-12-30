@@ -64,6 +64,11 @@ String EditHistory::forkDescription() const {
     return {};
 }
 
+EditHistory::Target EditHistory::target(bool first) const {
+    const auto& side = first ? before : after;
+    return { model.points[side.index], side.score, first, side.index == model.current };
+}
+
 EditHistory::~EditHistory() {
     stopListening();
 }

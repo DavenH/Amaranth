@@ -124,7 +124,7 @@ private:
     void layoutEdits(Area cells, int transportLeft);
     void showReview(std::unique_ptr<NoteReview>);
     juce::PopupMenu versionMenu();
-    void nameVersion(bool branching);
+    void promptVersion(juce::var command, const juce::String& title, const juce::String& body = {});
     void compareNotes(const juce::String& id, const juce::String& name);
     std::unique_ptr<NoteReview> review;
     bool showingDirty = false;

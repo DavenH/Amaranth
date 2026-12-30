@@ -26,6 +26,7 @@ public:
     juce::Rectangle<int> hoverBounds() const { return hovered; }
     bool browsing() const { return history != nullptr; }
     std::function<void()> dismissed;
+    std::function<void(EditHistory::Target, bool branch)> usePoint;
     int revision() const { return scoreRevision; }
     void refreshHistory(int version, HistoryTimeline);
 
@@ -39,6 +40,7 @@ private:
 
         const Theme& palette;
         const int index;
+        int actionWidth = 0;
     };
 
     int getNumRows() override;
@@ -48,6 +50,7 @@ private:
     void updateComparison(const juce::var&, const juce::var&);
     void selectView(int index);
     void highlightView(int index);
+    void layoutActions();
     bool showingNotes() const;
     const NoteComparison& notes() const;
     void showPassage(int index);
@@ -62,6 +65,7 @@ private:
     Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
     Tab current, overlay, incoming;
+    juce::TextButton restore { "Restore..." }, branch { "Branch..." };
     IconButton done { Icon::Close };
     juce::TextButton previous { "<" }, next { ">" };
     Area title, counter, overview, grid, sidebar, hovered;

@@ -32,7 +32,8 @@ void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
     auto label = area.reduced(14, 0);
     const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
     const int width = jmin(label.getWidth(), iconWidth + gap + textWidth);
-    label = label.withSizeKeepingCentre(width, 28);
+    const int left = jmin(area.getCentreX() - width / 2, label.getRight() - actionWidth - width);
+    label = label.withWidth(width).withX(jmax(label.getX(), left));
     paintComparisonMark(g, palette, label.removeFromLeft(iconWidth).getCentre(), index, markWidth);
     label.removeFromLeft(gap);
     g.setColour(ink);
@@ -101,6 +102,16 @@ void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, Ed
             [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
     history->markerMoved = [this](bool first) { highlightView(first ? 0 : 2); };
     addAndMakeVisible(*history);
+    for (auto* action : { &restore, &branch }) {
+        addAndMakeVisible(action);
+        action->setWantsKeyboardFocus(false);
+        action->onClick = [this, action] {
+            if (const auto target = history->target(view == 0); target.score.isObject() && usePoint) {
+                usePoint(target, action == &branch);
+            }
+        };
+    }
+    branch.setTooltip("Create a new variation from this point");
     done.toFront(false);
     resized();
 }
@@ -147,7 +158,31 @@ void NoteReview::highlightView(int index) {
     for (auto* tab : { &current, &overlay, &incoming }) {
         tab->setToggleState(view == tab->index, dontSendNotification);
     }
+    layoutActions();
     repaint();
+}
+
+void NoteReview::layoutActions() {
+    if (!history) {
+        return;
+    }
+    const bool first = view == 0;
+    constexpr int restoreWidth = 80;
+    constexpr int branchWidth = 76;
+    constexpr int gap = 4;
+    constexpr int actions = restoreWidth + branchWidth + 2 * gap;
+    current.actionWidth = first ? actions : 0;
+    incoming.actionWidth = first ? 0 : actions;
+    auto area = (first ? current : incoming).getBounds().reduced(6, 4);
+    branch.setBounds(area.removeFromRight(branchWidth));
+    area.removeFromRight(gap);
+    restore.setBounds(area.removeFromRight(restoreWidth));
+    const auto target = history->target(first);
+    const bool available = target.score.isObject();
+    branch.setEnabled(available);
+    restore.setEnabled(available && !target.current);
+    restore.setTooltip(target.current ? "This is the current edit"
+            : "Restore the active variation to this point");
 }
 
 void NoteReview::showPassage(int index) {
@@ -267,6 +302,7 @@ void NoteReview::resized() {
         overlay.setBounds(tabs.removeFromLeft(width));
     }
     incoming.setBounds(tabs);
+    layoutActions();
     list.setVisible(!sidebar.isEmpty());
     list.setBounds(sidebar.withTrimmedTop(tabHeight));
     area = area.withTrimmedRight(14).reduced(0, 8);
