@@ -48,6 +48,7 @@ void Workspace::itemDropped(const SourceDetails& source) {
 }
 
 void Workspace::audioDrop(const File& file, int x, int y, Range<int> range) {
+    handleUpdateNowIfNeeded();
     const bool onTimeline = timeline.contains(x, y) && x >= laneStart();
     const int index = onTimeline ? rowAt(y) : -1;
     auto track = onTimeline ? (index >= 0 ? rows[index].track : Tree()) : selectedTrack();

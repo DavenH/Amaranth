@@ -29,8 +29,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, scans, build selection, relinking, probes and shared-memory plugin helpers.
 - `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Hosted view selection, local preferences and grouped parameter controls.
-- `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp` — Paged MIDI step gestures, drum lanes, velocities and clip previews.
-- `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps timing, lane map, built-in voices and per-lane sample playback.
+- `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp`, `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps gestures, velocity, drum lanes, timing, clip previews, built-in voices and per-lane samples.
 - `daw/src/Hosting/Automation.h`, `daw/src/UI/Automation.cpp` — Hosted parameter menus and slot-bound automation lanes.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
 - `daw/src/Project/AutomationFit.h`, `daw/src/UI/Simplify.cpp` — Error-bounded rational quadratic fitting and automation preview.
@@ -39,11 +38,12 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
 - `daw/src/UI/Ruler.cpp` — Arrangement time scale, scrubbing, grid snapping and loop range gestures.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
-- `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp` — Arrangement, automation, roll split and live channel waveforms and spectra.
+- `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp`, `daw/src/UI/Versions.cpp`, `daw/src/UI/NoteReview.cpp`, `daw/src/UI/HistoryTimeline.cpp`, `daw/src/UI/EditHistory.cpp`, `daw/src/UI/HistoryTree.cpp`, `daw/src/UI/HistoryChange.cpp` — Arrangement, automation, channel signals, history tree and read-only score and MIDI comparisons.
 - `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp`, `daw/src/UI/ConnectionMenu.cpp`, `daw/src/UI/ConnectionPanel.cpp` — Channel layout, gain, meters, inserts, routing editors and playhead CC values.
 - `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/README.md`, `scripts/daw_happy_arp.py` — Build, scripting and test guide with a linked MIDI pattern demo.
-- `daw/src/Commands/`, `daw/src/Project/`, `daw/src/Project/Connection.h` — Shared edits, routing validation, undo and archives.
+- `daw/src/Commands/`, `daw/src/Commands/Recovery.cpp`, `daw/src/Commands/HistoryAudition.cpp`, `daw/src/Project/`, `daw/src/Project/Connection.h`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp` — Commands, routing validation, archives, recovery scheduling, version history, isolated audition and MIDI differences.
+- `daw/src/Project/EditJournal.h`, `daw/src/Project/EditJournal.cpp`, `daw/src/Project/JournalFile.cpp`, `daw/src/Project/HistoryFile.cpp`, `daw/src/Project/HistoryExport.cpp` — Per-variation journals, verified local history publication and project history export.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
 - `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
 - `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/src/Playback/Routing.cpp`, `daw/src/Playback/ChannelLink.cpp`, `daw/tests/` — Clip schedules, channel routing, sidechains, Room returns, timing and VST3 tests.
@@ -160,7 +160,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/MidiPatternEditorWindow.h`, `lib/src/Midi/PresetMidiEditorSelection.cpp` — Preset-owned pattern drafts, explicit copy saves and MIDI group resizing.
 - `lib/src/Midi/MidiPatternMiniMap.h` — Clip previews and incremental recording traces for the roll and arrangement.
 - `lib/src/Automation/CurveSegment.h`, `lib/src/Midi/ControlBend.h`, `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — Shared rational bend geometry, grip gestures, MIDI editing and incremental previews.
-- `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Compact MIDI authoring, aligned timelines, notes-only overview and scrollable CC lanes.
+- `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — MIDI authoring, shared piano roll rows, keys and notes, notes overview and scrollable CC lanes.
 - `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py`, `scripts/fixtures/cycle-v2-agent-midi-playhead.json`, `scripts/fixtures/cycle-v2-agent-midi-scroll-tail.json` — MIDI authoring/transport, keys, CC dials, cached waveform/cursors, playhead seeking and two-bar scroll padding.
 - `cycle-v2/tests/` — Graph, runtime, node, UI, serialization, operation-count, and automation contracts.
 - `cycle-v2/tests/fixtures/presets/`, `cycle-v2/tests/AudioPresetFixture.h` — Frozen audio inputs shared by runtime tests, capture automation, and parity manifests.

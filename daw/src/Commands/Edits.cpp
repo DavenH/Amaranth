@@ -157,8 +157,11 @@ static var mergeVisible(Tree clip, const Identifier& key, var input) {
         const double beat = start + (double) event["beat"];
         shifted.getDynamicObject()->setProperty("beat", beat);
         if (!crossing.empty()) {
-            auto match = crossing.find(span(event, beat, beat + (double) event["duration"]));
-            if (match != crossing.end()) {
+            auto [first, last] = crossing.equal_range(span(event, beat, beat + (double) event["duration"]));
+            auto match = std::find_if(first, last, [&](const auto& candidate) {
+                return !event.hasProperty("eventId") || event["eventId"] == candidate.second["eventId"];
+            });
+            if (match != last) {
                 shifted.getDynamicObject()->setProperty("beat", match->second["beat"]);
                 shifted.getDynamicObject()->setProperty("duration", match->second["duration"]);
                 crossing.erase(match);
@@ -237,6 +240,9 @@ static Result editEvents(Tree clip, const Identifier& key, const var& cmd, UndoM
             return Result::fail("Invalid event");
         }
         for (auto& field : patch.getDynamicObject()->getProperties()) {
+            if (field.name == Identifier("eventId")) {
+                return Result::fail("Cannot change event identity");
+            }
             if (field.name != Identifier("index")) {
                 const bool optional = key == Identifier("notes") ? field.name == Identifier("velocity")
                         : field.name == Identifier("bend");
@@ -345,7 +351,7 @@ static Result editClip(Tree clip, const var& cmd, UndoManager& undo, EditResult&
                     }
                     value = mergeVisible(clip, key, value);
                 }
-                replaceLane(clip, key, value, undo);
+                replaceLane(clip, key, identifyEvents(value), undo);
             }
         }
     } else {
@@ -505,7 +511,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
         }
         Tree clip = automation ? automationClip(controller, cmd["startBeat"], cmd["lengthBeats"])
                 : Tree("clip", { { "startBeat", cmd["startBeat"] }, { "lengthBeats", cmd["lengthBeats"] },
-                        { "notes", cmd.getProperty("notes", Array<var>()) }, { "name", "Phrase" } });
+                        { "notes", identifyEvents(cmd.getProperty("notes", Array<var>())) }, { "name", "Phrase" } });
         if (automation && isParameterLane(controller)) {
             const auto prior = track.getChildWithProperty("controller", controller);
             const String slotId = cmd.getProperty("slotId", prior["slotId"]);
@@ -522,7 +528,7 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
             clip.setProperty("name", cmd["name"], nullptr);
         }
         if (cmd.hasProperty("cc")) {
-            clip.setProperty("cc", cmd["cc"], nullptr);
+            clip.setProperty("cc", identifyEvents(cmd["cc"]), nullptr);
         }
         for (auto key : { "swing", "humanize", "timingSeed" }) {
             if (!automation && cmd.hasProperty(key)) {
@@ -586,7 +592,10 @@ Result edit(Tree root, const var& cmd, UndoManager& undo, Catalog& catalog, Edit
     if (key == properties.end() || !cmd.hasProperty(key->second)) {
         return Result::fail("Unknown edit or missing value");
     }
-    track.setProperty(key->second, cmd[Identifier(key->second)], &undo);
+    const Identifier property(key->second);
+    if (track.hasProperty(property) || !isDefaultMixValue(property, cmd[property])) {
+        track.setProperty(property, cmd[property], &undo);
+    }
     return Result::ok();
 }
 

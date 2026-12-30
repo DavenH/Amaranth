@@ -1,5 +1,6 @@
 add_executable(AmaranthDaw_tests
     TestAudioClips.cpp
+    TestHistory.cpp
     TestConnections.cpp
     ../src/Project/Connection.cpp
     TestOutput.cpp
@@ -33,6 +34,16 @@ add_executable(AmaranthDaw_tests
     ../src/Project/AudioAsset.cpp
     ../src/Project/Project.cpp
     ../src/Project/Archive.cpp
+    ../src/Project/RevisionStore.cpp
+    ../src/Project/History.cpp
+    ../src/Project/HistoryExport.cpp
+    ../src/Project/HistoryFile.cpp
+    ../src/Project/JournalFile.cpp
+    ../src/Project/EditJournal.cpp
+    ../src/Project/NoteComparison.cpp
+    ../src/Commands/Versions.cpp
+    ../src/Commands/HistoryAudition.cpp
+    ../src/Commands/Recovery.cpp
     ../src/Playback/Render.cpp
     ../src/Commands/Session.cpp
     ../src/Commands/Edits.cpp
@@ -54,6 +65,12 @@ add_executable(AmaranthDaw_tests
     ../src/UI/StepEditor.cpp
     ../src/UI/StepView.cpp
     ../src/UI/Workspace.cpp
+    ../src/UI/Versions.cpp
+    ../src/UI/NoteReview.cpp
+    ../src/UI/EditHistory.cpp
+    ../src/UI/HistoryTree.cpp
+    ../src/UI/HistoryTimeline.cpp
+    ../src/UI/HistoryChange.cpp
     ../src/UI/Surface.cpp
     ../src/UI/Trackpad.cpp
     ../src/UI/Actions.cpp

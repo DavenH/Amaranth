@@ -1,21 +1,52 @@
 #include "Commands/Session.h"
 #include "Hosting/Automation.h"
+#include "Project/NoteComparison.h"
 
 namespace Daw {
 
 using namespace juce;
+
+var Session::editScore(const String& id) const {
+    auto score = journal.score(id);
+    if (score.isVoid()) {
+        throw String("Unknown or expired edit");
+    }
+    return score;
+}
 
 var Session::inspect(const var& command) {
     const auto op = action(command);
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
                 "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
+                "listHistories openVersion exportHistory inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
+                "inspectEditHistory inspectEditScore inspectEditNotes "
                 "listPlugins loadInstrument routeInstrument relinkPlugin pinPlugin addConnection setConnection addEffect removeEffect moveEffect bypassEffect inspectPlugin "
                 "listParameters setParameter listPrograms selectProgram openPluginEditor closePluginEditor "
                 "addTrack deleteTrack setSteps setSwing setHumanize setKitMix setKitSample renameTrack setTrackColour setTrackGain setPan setMute setSolo inspectTrack readMeters "
                 "createAudioClip setAudioClip createClip createAutomationClip selectClip inspectClip moveClip resizeClip splitClip duplicateClip makeClipUnique deleteClip "
                 "setNotes editNotes setCCLane editCCPoints inspectCCLane setPitchOffset setTempo setLoop play stop seek audition "
                 "renderAudio getRenderStatus cancelRender screenshot quit", false) } });
+    }
+    if (op == "inspectEditHistory") {
+        auto data = journal.inspect((bool) command["review"]);
+        if (const auto error = journalError(); error.isNotEmpty()) {
+            data.getDynamicObject()->setProperty("error", error);
+        }
+        return data;
+    }
+    if (op == "inspectEditScore") {
+        return editScore(command["editId"]);
+    }
+    if (op == "inspectEditNotes") {
+        const auto from = editScore(command["fromId"]);
+        const auto to = editScore(command["toId"]);
+        Array<var> patterns;
+        for (const auto& item : NoteComparison::compare(from, to)) {
+            patterns.add(object({ { "track", item.track }, { "pattern", item.pattern }, { "placements", item.placements },
+                    { "added", item.added }, { "removed", item.removed }, { "modified", item.modified } }));
+        }
+        return patterns;
     }
     if (op == "listPlugins") {
         Array<var> list;
@@ -28,7 +59,8 @@ var Session::inspect(const var& command) {
     }
     if (op == "inspectSession") {
         return object({ { "project", root["name"] }, { "modified", dirty() },
-                { "playing", live->playing.load() }, { "loading", busy() },
+                { "playing", transport().playing.load() }, { "loading", busy() },
+                { "automaticRecovery", recovery.status() }, { "editHistoryError", journalError() },
                 { "executable", File::getSpecialLocation(File::currentExecutableFile).getFullPathName() } });
     }
     if (op == "inspectProject") {
@@ -36,8 +68,8 @@ var Session::inspect(const var& command) {
         if (auto failure = live->failedHelper(); failure.isNotEmpty()) {
             errors.add(failure);
         }
-        return object({ { "project", describe(root) }, { "beat", live->position.load() },
-                { "playing", live->playing.load() }, { "loading", busy() }, { "errors", errors },
+        return object({ { "project", describe(root) }, { "beat", transport().position.load() },
+                { "playing", transport().playing.load() }, { "loading", busy() }, { "errors", errors },
                 { "selected", selected }, { "modified", dirty() } });
     }
     if (op == "readMeters") {

@@ -65,7 +65,7 @@ std::shared_ptr<AudioAsset::Samples> AudioAsset::allocate(int channels, int fram
     return data;
 }
 
-bool AudioAsset::matches(const File& file) const {
+bool AudioAsset::Source::matches(const File& file) const {
     return file == path && bytes == file.getSize() && modified == file.getLastModificationTime();
 }
 
@@ -90,9 +90,7 @@ AudioAsset::Ptr AudioAsset::read(const File& file, String* failure, std::shared_
     }
     Ptr asset = new AudioAsset();
     asset->rate = reader->sampleRate;
-    asset->path = file;
-    asset->bytes = file.getSize();
-    asset->modified = file.getLastModificationTime();
+    asset->original = { file, file.getLastModificationTime(), file.getSize() };
     asset->budget = pool ? std::move(pool) : sharedBudget;
     asset->samples = asset->allocate((int) reader->numChannels, (int) reader->lengthInSamples);
     if (!asset->samples) {

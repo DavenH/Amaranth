@@ -3,15 +3,20 @@
 #include <optional>
 
 #include "Commands/Edits.h"
+#include "Commands/Recovery.h"
 #include "Hosting/EditorWindow.h"
 #include "Playback/Render.h"
 #include "Playback/SampleAudition.h"
+#include "Project/EditJournal.h"
 
 namespace Daw {
 
+class ProjectHistory;
+class JournalFile;
+
 class Session final : public juce::AudioSource {
 public:
-    explicit Session(Catalog& registry, juce::File preferences = {});
+    explicit Session(Catalog& registry, juce::File preferences = {}, juce::File library = {});
     ~Session() override;
 
     juce::String startDevice();
@@ -25,11 +30,21 @@ public:
     juce::var dispatch(const juce::var& command);
     Tree project() const { return root; }
     Engine& audio() const { return *live; }
-    bool playRequested() const { return queuedPlay.has_value() || live->playing.load(); }
+    Tree transportProject() const { return preview ? preview->project : root; }
+    Engine& transport() const { return preview ? *preview->engine : *live; }
+    bool playRequested() const { return queuedPlay.has_value() || transport().playing.load(); }
+    // The status callback stays registered until the next request or dismissal.
+    void auditionHistory(const juce::var& point, std::function<void(juce::String)> ready);
+    void endHistoryAudition();
     bool busy() const { return pending != nullptr; }
     const juce::String& selection() const { return selected; }
     int revision() const { return version; }
+    int versionListRevision() const { return versionListGeneration; }
     bool dirty() const { return version != savedVersion || mayHavePluginEdits; }
+
+    juce::String pollRecovery(juce::uint32 now, bool interacting) {
+        return recovery.poll(*this, now, interacting);
+    }
 
     Catalog& catalog;
     juce::File renderDirectory;
@@ -40,6 +55,8 @@ public:
     std::function<bool(const juce::File&)> screenshot;
 
 private:
+    friend class AutomaticRecovery;
+    const juce::File& historyDirectory();
     juce::var execute(const juce::var& command);
     juce::var pluginCommand(const juce::var& command);
     juce::var apply(const juce::var& command);
@@ -48,17 +65,33 @@ private:
     juce::var inspect(const juce::var& command);
     using Prepared = std::vector<std::shared_ptr<const AudioAsset::Samples>>;
     static bool prepareAudio(Tree project, double rate, Prepared& buffers, const ProjectChanges* changes = nullptr);
+    juce::var editScore(const juce::String& id) const;
+    juce::var openVersion(const juce::var& command);
+    juce::var versionCommand(const juce::var& command);
+    void installProject(Tree next, Prepared buffers, const juce::File* opened);
     void reload(Prepared buffers);
     void matchOutput();
+    Tree historyProject(const juce::var& point);
+    void activatePreview();
+    void failPreview(const juce::String& error);
     void publish();
+    void saveJournal(juce::ThreadPool* writer = nullptr);
+    void beginJournal();
+    juce::String journalError() const;
     void prepareToPlay(int size, double rate) override;
     void releaseResources() override {}
     void getNextAudioBlock(const juce::AudioSourceChannelInfo&) override;
 
     Tree root = newProject();
+    EditJournal journal { root };
     juce::UndoManager history;
+    juce::File historyLibrary;
+    std::shared_ptr<JournalFile> journalFile;
+    AutomaticRecovery recovery;
+    std::unique_ptr<ProjectHistory> versions;
     int version = 0;
     int savedVersion = 0;
+    int versionListGeneration = 0;
     bool mayHavePluginEdits = false;
     juce::String selected;
     juce::String job;
@@ -77,6 +110,16 @@ private:
     bool outputReady = true;
     std::shared_ptr<Engine> live;
     std::shared_ptr<Engine> pending;
+    struct HistoryPreview {
+        juce::String id;
+        Tree project;
+        std::shared_ptr<Engine> engine;
+        bool ready = false;
+
+        bool matchOutput(const Engine& live);
+    };
+    std::unique_ptr<HistoryPreview> preview, alternate;
+    std::function<void(juce::String)> previewStatus;
     std::optional<double> queuedPlay;
     std::map<juce::String, std::unique_ptr<EditorWindow>> windows;
     std::unique_ptr<Render> render;

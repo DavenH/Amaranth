@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "UI/NoteReview.h"
 
 namespace Daw {
 
@@ -62,7 +63,8 @@ void Workspace::shortcuts() {
             "Transpose the selection or all notes if none are selected\n\n"
             "Cmd C, X, V   Copy, cut, paste at playhead\n"
             "Cmd D   Duplicate      Backspace   Delete selection\n"
-            "Cmd Z or Shift Cmd Z   Undo or redo\n"
+            "Cmd Z or Shift Cmd Z   Undo or redo      Shift Cmd H   Edit history\n"
+            "History   Arrows move After, Shift moves Before      1 Before, 2 After\n"
             "Cmd N, O, S   New, open, save      Shift Cmd S   Save as\n"
             "Cmd T   Add track      Cmd R   Render      Cmd ,   Audio settings");
 }
@@ -145,10 +147,21 @@ bool Workspace::keyPressed(const KeyPress& key) {
     const bool cmd = mods.isCommandDown() || mods.isCtrlDown();
     const auto code = key.getKeyCode();
     const auto letter = CharacterFunctions::toUpperCase((juce_wchar) code);
+    if (cmd && mods.isShiftDown() && letter == 'H') {
+        toggleEditHistory();
+        return true;
+    }
+    const bool reviewing = review && review->isVisible();
+    const bool undoRedo = reviewing && review->browsing() && cmd && (letter == 'Z' || letter == 'Y');
+    const bool fileCommand = cmd && (letter == 'S' || letter == 'O' || letter == 'N');
+    if (reviewing && !undoRedo && !fileCommand && key != KeyPress::spaceKey) {
+        review->keyPressed(key);
+        return true;
+    }
     const bool focused = roll && roll->hasKeyboardFocus(true);
     const bool expanded = mode == Mode::Roll && roll && roll->isVisible();
     const bool editing = focused || expanded;
-    if (rollShortcut(key, focused, expanded)) {
+    if (!reviewing && rollShortcut(key, focused, expanded)) {
         return true;
     }
     if (!cmd && letter == 'B' && !tempo.hasKeyboardFocus(false)) {

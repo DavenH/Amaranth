@@ -27,14 +27,13 @@ void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highligh
 }
 
 Rectangle<float> PresetMidiEditor::miniMap() const {
-    if (fixedClip) {
-        return { 80.f, 0.f, (float) getWidth() - 96.f, 0.f };
-    }
-    return { 80.f, 44.f, (float) getWidth() - 96.f, 32.f };
+    const float width = (float) getWidth() - PianoRollGrid::keyboardWidth - 16.f;
+    return { PianoRollGrid::keyboardWidth, fixedClip ? 0.f : 44.f, width, fixedClip ? 0.f : 32.f };
 }
 
 Rectangle<float> PresetMidiEditor::playbackRuler() const {
-    return { noteGrid().getX(), miniMap().getBottom(), noteGrid().getWidth(), 24.f };
+    const auto map = miniMap();
+    return { map.getX(), map.getBottom(), map.getWidth(), 24.f };
 }
 
 int PresetMidiEditor::velocityHeight() const {
@@ -42,26 +41,29 @@ int PresetMidiEditor::velocityHeight() const {
 }
 
 Rectangle<float> PresetMidiEditor::noteGrid() const {
-    const float top = fixedClip ? 24.f : 100.f;
+    const auto ruler = playbackRuler();
+    const auto grid = ruler.withY(ruler.getBottom());
     if (automationOnly) {
-        return { 80.f, top, (float) getWidth() - 96.f, 0.f };
+        return grid.withHeight(0.f);
     }
     const float velocitySpace = showVelocity ? velocityHeight() + laneGap : 0;
-    const float available = (float) getHeight() - top - velocitySpace - laneGap;
+    const float available = (float) getHeight() - grid.getY() - velocitySpace - laneGap;
     if (!showControllers) {
-        return { 80.f, top, (float) getWidth() - 96.f, jmax(0.f, available) };
+        return grid.withHeight(jmax(0.f, available));
     }
     const float bodyHeight = jmax(fixedClip ? 180.f : 240.f, available - laneGap);
     const float laneHeight = (float) controllerStride * (float) controllers.size() - laneGap;
     const float automationHeight = jmin(jmax((float) controllerHeight, laneHeight), bodyHeight * 0.4f);
-    return { 80.f, top, (float) getWidth() - 96.f,
-            jmax(fixedClip ? 96.f : 180.f, bodyHeight - automationHeight) };
+    return grid.withHeight(jmax(fixedClip ? 96.f : 180.f, bodyHeight - automationHeight));
 }
 
 Rectangle<float> PresetMidiEditor::pitchRow(int pitch) const {
-    const auto grid = noteGrid();
-    const float height = grid.getHeight() / (float) visiblePitches;
-    return { grid.getX(), grid.getY() + height * (float) (lowestPitch() + visiblePitches - 1 - pitch),
+    return PianoRollGrid { noteGrid(), visiblePitchRange() }.pitchRow(pitch);
+}
+
+Rectangle<float> PianoRollGrid::pitchRow(int pitch) const {
+    const float height = grid.getHeight() / (float) pitches.getLength();
+    return { grid.getX(), grid.getY() + height * (float) (pitches.getEnd() - 1 - pitch),
             grid.getWidth(), height };
 }
 
@@ -241,11 +243,11 @@ void PresetMidiEditor::paintMiniMap(Graphics& graphics) const {
 static constexpr float pitchStripeInset = 5.f;
 static constexpr float keyUnderlay = 3.f;
 
-void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
-    const auto grid = noteGrid();
+void PianoRollGrid::paintKeyboard(Graphics& graphics, const MidiEditorPalette& palette,
+        const VectorKeyPainter& keyPainter, int auditionPitch) const {
     Graphics::ScopedSaveState keys(graphics);
     const float inset = palette.pitches ? pitchStripeInset : 2.f;
-    const Rectangle<float> keyboard(0.f, grid.getY(), grid.getX() - inset, grid.getHeight());
+    const Rectangle<float> keyboard(grid.getX() - keyboardWidth, grid.getY(), keyboardWidth - inset, grid.getHeight());
     if (!graphics.reduceClipRegion(keyboard.getSmallestIntegerContainer())) {
         return;
     }
@@ -255,7 +257,7 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
 
     // Keep accidentals on their pitch rows and divide each C-to-C span into seven naturals.
     for (bool black : { false, true }) {
-        for (int pitch = jmax(0, lowestPitch() - 1); pitch <= jmin(127, lowestPitch() + visiblePitches); ++pitch) {
+        for (int pitch = jmax(0, pitches.getStart() - 1); pitch <= jmin(127, pitches.getEnd()); ++pitch) {
             if (MidiMessage::isMidiNoteBlack(pitch) != black) {
                 continue;
             }
@@ -266,24 +268,23 @@ void PresetMidiEditor::paintKeyboard(Graphics& graphics) const {
             const float bottom = black ? row.getBottom()
                     : row.getBottom() + semitone * row.getHeight() - natural * width;
             const float length = black ? accidentalLength : keyboard.getWidth();
-            keyPainter.paint(graphics, { 0.f, bottom - width, length, width }, palette.rollKeys, pitch,
+            keyPainter.paint(graphics, { keyboard.getX(), bottom - width, length, width }, palette.rollKeys, pitch,
                     { pitch == auditionPitch }, 3, true);
         }
     }
 }
 
-void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
-    const auto grid = noteGrid();
+void PianoRollGrid::paint(Graphics& graphics, const MidiEditorPalette& palette,
+        const VectorKeyPainter& keyPainter, int auditionPitch) const {
     graphics.setColour(palette.raisedSurface);
     graphics.fillRect(grid);
-    for (int row = 0; row < visiblePitches; ++row) {
-        const int pitch = lowestPitch() + visiblePitches - 1 - row;
+    for (int pitch = pitches.getEnd() - 1; pitch >= pitches.getStart(); --pitch) {
         const auto area = pitchRow(pitch);
         const float y = area.getY();
         const bool black = MidiMessage::isMidiNoteBlack(pitch);
         if (palette.pitches) {
             const auto base = black ? palette.canvasBackground : palette.raisedSurface;
-            const auto tint = noteTint(pitch);
+            const auto tint = (*palette.pitches)[pitch % 12];
             graphics.setColour(tint);
             // Continue the pitch stripe behind the rounded tips of the keys.
             graphics.fillRect(area.withX(grid.getX() - pitchStripeInset - keyUnderlay).withRight(grid.getX() - 1.f));
@@ -297,7 +298,12 @@ void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
         graphics.setColour(palette.grid.withAlpha(0.035f));
         graphics.drawHorizontalLine(roundToInt(y), grid.getX(), grid.getRight());
     }
-    paintKeyboard(graphics);
+    paintKeyboard(graphics, palette, keyPainter, auditionPitch);
+}
+
+void PresetMidiEditor::paintNoteGrid(Graphics& graphics) const {
+    const auto grid = noteGrid();
+    PianoRollGrid { grid, visiblePitchRange() }.paint(graphics, palette, keyPainter, auditionPitch);
     for (int step = firstGridStep(); step <= lastGridStep(); ++step) {
         const float x = xForTime(step * gridStep());
         graphics.setColour(palette.grid.withAlpha(
@@ -311,18 +317,32 @@ Colour PresetMidiEditor::noteTint(int pitch) const {
     return palette.pitches ? (*palette.pitches)[pitch % 12] : noteColour;
 }
 
-void PresetMidiEditor::paintPitchLabel(Graphics& g, int pitch, Rectangle<float> bar) const {
-    if (!palette.pitches || bar.getHeight() < 8.45f || bar.getWidth() < 25.f) {
+void PianoRollNote::fill(Graphics& g, Colour colour) const {
+    g.setColour(colour);
+    g.fillRoundedRectangle(bounds, 2.f);
+}
+
+void PianoRollNote::paintEdge(Graphics& g, const MidiEditorPalette& palette) const {
+    outline(g, palette.canvasBackground.withAlpha(.92f), palette.pitches ? .75f : 1.25f);
+}
+
+void PianoRollNote::outline(Graphics& g, Colour colour, float thickness) const {
+    g.setColour(colour);
+    g.drawRoundedRectangle(bounds, 2.f, thickness);
+}
+
+void PianoRollNote::paintPitchLabel(Graphics& g, int pitch, Colour ink) const {
+    if (bounds.getHeight() < minimumLabelHeight || bounds.getWidth() < 25.f) {
         return;
     }
     const auto label = MidiMessage::getMidiNoteName(pitch, true, true, 3);
-    const Font font(FontOptions(jmin(11.f, bar.getHeight() + 1.f), Font::bold));
-    if (GlyphArrangement::getStringWidthInt(font, label) + 7 > bar.getWidth()) {
+    const Font font(FontOptions(jmin(11.f, bounds.getHeight() + 1.f), Font::bold));
+    if (GlyphArrangement::getStringWidthInt(font, label) + 7 > bounds.getWidth()) {
         return;
     }
     g.setFont(font);
-    g.setColour(palette.canvasBackground.withAlpha(0.73f));
-    g.drawText(label, bar.reduced(3.f, 0.f), Justification::centredLeft, false);
+    g.setColour(ink);
+    g.drawText(label, bounds.reduced(3.f, 0.f), Justification::centredLeft, false);
 }
 
 void PresetMidiEditor::paintNotes(Graphics& graphics) const {
@@ -333,26 +353,26 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     const float inset = palette.pitches ? 0.5f : 1.5f;
     // Draw edges after every fill so a later, longer note cannot hide a shorter one.
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, inset);
-        if (graphics.clipRegionIntersects(bar.getSmallestIntegerContainer())) {
-            graphics.setColour(noteTint(sequence.notes[index].pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
-            graphics.fillRoundedRectangle(bar, 2.f);
-            paintPitchLabel(graphics, sequence.notes[index].pitch, bar);
+        const auto& note = sequence.notes[index];
+        const PianoRollNote bar { noteBounds(note).reduced(0.f, inset) };
+        if (graphics.clipRegionIntersects(bar.bounds.getSmallestIntegerContainer())) {
+            bar.fill(graphics, noteTint(note.pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
+            if (palette.pitches) {
+                bar.paintPitchLabel(graphics, note.pitch, palette.canvasBackground.withAlpha(0.73f));
+            }
         }
     }
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        const auto bar = noteBounds(sequence.notes[index]).reduced(0.f, inset);
-        if (!graphics.clipRegionIntersects(bar.expanded(1.f).getSmallestIntegerContainer())) {
+        const PianoRollNote bar { noteBounds(sequence.notes[index]).reduced(0.f, inset) };
+        if (!graphics.clipRegionIntersects(bar.bounds.expanded(1.f).getSmallestIntegerContainer())) {
             continue;
         }
-        const float x = bar.getX();
-        const float right = bar.getRight();
-        const float y = bar.getY() - inset;
-        graphics.setColour(palette.canvasBackground.withAlpha(0.92f));
-        graphics.drawRoundedRectangle(bar, 2.f, palette.pitches ? 0.75f : 1.25f);
+        const float x = bar.bounds.getX();
+        const float right = bar.bounds.getRight();
+        const float y = bar.bounds.getY() - inset;
+        bar.paintEdge(graphics, palette);
         if (isNoteSelected((int) index)) {
-            graphics.setColour(palette.grid.withAlpha(0.9f));
-            graphics.drawRoundedRectangle(bar, 2.f, 1.f);
+            bar.outline(graphics, palette.grid.withAlpha(0.9f), 1.f);
             if (right - x >= 8.f && right >= grid.getX() && right <= grid.getRight()) {
                 graphics.setColour(palette.canvasBackground.withAlpha(0.9f));
                 graphics.drawVerticalLine(roundToInt(right - 5.f),

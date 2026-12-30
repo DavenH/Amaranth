@@ -1,5 +1,14 @@
 # UI bug notes
 
+## Strata could route consecutive audio drops to different tracks
+
+On 2026-12-29 the playback suite with seed 1678287117 twice saw three
+project children instead of two in `Dropped audio shares one track`.
+Dropping at (336, 150) then (336, 160) without a message loop turn
+reproduced it in isolation. The second drop used stale row geometry.
+Drain the pending workspace update before hit testing. The regression
+case now delivers both drops back to back.
+
 ## Cycle 2 contextual keyboard fixture stops on the yellow axis
 
 On 2026-12-29 a clean standalone-debug run of
@@ -675,7 +684,9 @@ The same temporary peer lost Apply at TestAutomationFit.cpp:181 with seed
 468165814 while a separate Strata launch overlapped the test run. The
 sequential rerun passed. Seed 2466607226 reproduced the selection failure
 at line 181 during a standalone build. The isolated test and full suite
-both passed on rerun.
+both passed on rerun. Seed 2950743120 also lost Apply at line 181 on
+2026-12-29 with the native connection history test followed by Simplify.
+Simplify passed alone and the full suite passed on rerun.
 
 ## Strata audio settings test harness
 

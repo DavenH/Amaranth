@@ -7,6 +7,7 @@
 
 namespace Amaranth::MidiPatternMiniMap {
 
+juce::Range<int> pitchRange(int lowest, int highest, int minimumSpan, int margin);
 juce::Range<int> pitchRange(
         const PresetMidiSequence& sequence, int minimumSpan, int margin);
 void paintNotes(

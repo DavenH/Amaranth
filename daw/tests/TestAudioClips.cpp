@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Project/AudioAsset.h"
+#include "Project/RevisionStore.h"
 #include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
 
@@ -55,6 +56,67 @@ struct AudioFixture {
         return result;
     }
 };
+
+TEST_CASE_METHOD(AudioFixture, "History playback changes the device mix and follows the live loop",
+        "[daw][history][audition]") {
+    write(1);
+    add();
+    const auto log = run(object({ { "type", "inspectEditHistory" } }));
+    const auto audible = object({ { "editId", log["entries"].getArray()->getLast()["id"] } });
+    const auto silent = object({ { "editId", log["baseId"] } });
+    run(object({ { "type", "setMute" }, { "trackId", "audio" }, { "mute", true } }));
+    run(object({ { "type", "setLoop" }, { "enabled", true }, { "startBeat", .25 }, { "endBeat", 1. } }));
+    const auto selection = session.selection();
+    const int revision = session.revision();
+    auto& device = static_cast<AudioSource&>(session);
+    AudioBuffer<float> block(2, 128);
+    const auto render = [&] { device.getNextAudioBlock({ &block, 0, block.getNumSamples() }); };
+    String status;
+    const auto listen = [&](const var& point) {
+        status = "waiting";
+        session.auditionHistory(point, [&](String error) { status = error; });
+        INFO(status.toStdString());
+        REQUIRE(status.isEmpty());
+    };
+    session.audio().seek(1. - 32. / 24000., true);
+    listen(audible);
+    const auto* first = &session.transport();
+    REQUIRE(first != &session.audio());
+    render();
+    REQUIRE(std::abs(block.getSample(0, 0) - .25f) < .0001f);
+    REQUIRE(std::abs(block.getSample(0, 32) - .125f) < .0001f);
+    REQUIRE(std::abs(session.audibleBeat() - (.25 + 96. / 24000.)) < 1.e-8);
+    const auto beat = session.audibleBeat();
+    listen(silent);
+    REQUIRE(session.audibleBeat() == beat);
+    render();
+    REQUIRE(block.getMagnitude(0, 128) == 0.f);
+    REQUIRE(session.audibleBeat() > beat);
+    device.prepareToPlay(64, 44100.);
+    listen(audible);
+    REQUIRE(&session.transport() == first);
+    REQUIRE(session.transport().sampleRate() == 44100.);
+    run(object({ { "type", "seek" }, { "beat", .75 } }));
+    render();
+    REQUIRE(std::abs(block.getSample(0, 0) - .25f) < .0001f);
+    const auto last = session.audibleBeat();
+    session.endHistoryAudition();
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE(session.playRequested());
+    REQUIRE(session.audibleBeat() == last);
+    render();
+    REQUIRE(block.getMagnitude(0, 128) == 0.f);
+    REQUIRE(session.revision() == revision);
+    REQUIRE(session.selection() == selection);
+
+    REQUIRE(source.getFile().deleteFile());
+    listen(silent);
+    String failure;
+    session.auditionHistory(audible, [&](String error) { failure = error; });
+    REQUIRE(failure.isNotEmpty());
+    REQUIRE(&session.transport() == &session.audio());
+    REQUIRE(session.playRequested());
+}
 
 TEST_CASE_METHOD(AudioFixture, "Ducker follows the selected source across solo, bypass and offline render", "[connections]") {
     write();
@@ -257,6 +319,72 @@ struct SamplePack {
 
     ~SamplePack() { root.deleteRecursively(); }
 };
+
+TEST_CASE_METHOD(AudioFixture, "History shares recordings and states and verifies them before recall", "[daw][history]") {
+    SamplePack pack;
+    write();
+    add();
+    run(object({ { "type", "addTrack" }, { "trackId", "kit" } }));
+    run(object({ { "type", "setSteps" }, { "trackId", "kit" }, { "steps", true } }));
+    run(object({ { "type", "setKitSample" }, { "trackId", "kit" }, { "lane", 0 },
+            { "path", source.getFile().getFullPathName() } }));
+    auto project = session.project();
+    auto master = find(project, "master");
+    const MemoryBlock block("a\0b", 3);
+    for (auto id : { "a", "b", "empty" }) {
+        Tree slot("effect", { { "id", id }, { "plugin", "missing" },
+                { "state", var(String(id) == "empty" ? MemoryBlock() : block) } });
+        master.appendChild(slot, nullptr);
+    }
+    RevisionStore store(pack.root);
+    String first, again, edited;
+    REQUIRE(store.capture(project, "one", first).wasOk());
+    REQUIRE(source.getFile().deleteFile());
+    REQUIRE(store.capture(project, "one", again).wasOk());
+    REQUIRE(again == first);
+    project.setProperty("tempo", 150., nullptr);
+    REQUIRE(store.capture(project, "one", edited).wasOk());
+    REQUIRE(edited != first);
+    const auto objects = pack.root.getChildFile("objects");
+    const auto media = pack.root.getChildFile("media");
+    REQUIRE(objects.getNumberOfChildFiles(File::findFiles) == 4);
+    REQUIRE(media.getNumberOfChildFiles(File::findFiles) == 1);
+
+    RevisionStore reopened(pack.root);
+    Tree recalled;
+    REQUIRE(reopened.read(first, recalled).wasOk());
+    REQUIRE((double) recalled["tempo"] == 120.);
+    REQUIRE(recalled["selectedClip"].toString() == "one");
+    REQUIRE(locate(recalled, "b")["state"] == var(block));
+    REQUIRE(locate(recalled, "empty")["state"].isBinaryData());
+    auto clip = locate(recalled, "one");
+    REQUIRE(AudioAsset::from(clip));
+    REQUIRE(AudioAsset::from(clip) == AudioAsset::from(find(recalled, "kit").getChildWithName("kitSample")));
+    REQUIRE(AudioAsset::from(clip)->samples->getSample(0, 0) == .125f);
+    const auto original = recalled;
+    TemporaryFile backup;
+    RevisionStore copy(backup.getFile());
+    REQUIRE(reopened.copySnapshot(first, project["projectId"], copy).wasOk());
+    REQUIRE_FALSE(backup.getFile().getChildFile("objects").getChildFile(edited).exists());
+    SECTION("substituted state") {
+        REQUIRE(objects.getChildFile(SHA256(block).toHexString()).replaceWithText("abc"));
+    }
+    SECTION("missing recording") {
+        REQUIRE(File(clip["audioPath"].toString()).deleteFile());
+    }
+    SECTION("damaged manifest") {
+        REQUIRE(objects.getChildFile(edited).replaceWithText("{}"));
+    }
+    TemporaryFile damaged;
+    REQUIRE(reopened.copySnapshot(edited, project["projectId"], RevisionStore(damaged.getFile())).failed());
+    Tree exported;
+    REQUIRE(copy.read(first, exported).wasOk());
+    REQUIRE(locate(exported, "a")["state"] == var(block));
+    REQUIRE(AudioAsset::from(locate(exported, "one"))->samples->getSample(0, 0) == .125f);
+    REQUIRE(reopened.read(edited, recalled).failed());
+    REQUIRE(recalled == original);
+    REQUIRE(reopened.read("../outside", recalled).failed());
+}
 
 TEST_CASE_METHOD(AudioFixture, "A Studio kit region plays in stereo through undo, reload and missing files", "[daw][steps]") {
     write();
@@ -978,7 +1106,7 @@ TEST_CASE_METHOD(AudioFixture, "Dropped audio shares one track and overlapping r
     const StringArray paths { source.getFile().getFullPathName() };
     REQUIRE(view.isInterestedInFileDrag(paths));
     view.filesDropped(paths, 336, 150);
-    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    // A second drop can arrive before the pending layout update runs.
     const auto first = session.selection();
     REQUIRE(first.isNotEmpty());
     view.filesDropped(paths, 336, 160);

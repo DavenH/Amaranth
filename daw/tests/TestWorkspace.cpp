@@ -648,6 +648,7 @@ TEST_CASE("Steps paints a linked page in one gesture and returns to the roll wit
     };
     run(object({ { "type", "resizeClip" }, { "clipId", a["id"] }, { "offset", 1. }, { "lengthBeats", 8. } }));
     run(object({ { "type", "setNotes" }, { "clipId", a["id"] }, { "notes", original } }));
+    const auto beforePaint = a["notes"];
     run(object({ { "type", "duplicateClip" }, { "clipId", a["id"] }, { "newId", "b" } }));
     auto b = find(track, "b");
     StepEditor* editor = nullptr;
@@ -673,7 +674,7 @@ TEST_CASE("Steps paints a linked page in one gesture and returns to the roll wit
     REQUIRE((double) a["notes"][3]["beat"] == 5.);
     REQUIRE((double) a["notes"][6]["beat"] == 5.75);
     run(object({ { "type", "undo" } }));
-    REQUIRE(JSON::toString(a["notes"]) == JSON::toString(var(original)));
+    REQUIRE(a["notes"].getArray() == beforePaint.getArray());
     run(object({ { "type", "redo" } }));
     run(object({ { "type", "makeClipUnique" }, { "clipId", "b" } }));
     editor->mouseDown(first);
@@ -1522,7 +1523,10 @@ TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[da
     }
     REQUIRE(tip);
     REQUIRE(slider);
-    REQUIRE(slider->getTooltip() == "Transpose");
+    REQUIRE(slider->getTooltip() == "Global pitch (semitones)");
+    REQUIRE(slider->getTextFromValue(0) == "0");
+    REQUIRE(slider->getTextFromValue(pitchOffsetLimit) == "+12");
+    REQUIRE(slider->getTextFromValue(-pitchOffsetLimit) == "-12");
     for (int width : { 980, 1392 }) {
         window.setSize(width, 660);
         const auto control = slider->getBounds();
@@ -1532,7 +1536,7 @@ TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[da
                 const Point<int> point(x, y);
                 auto* hit = dynamic_cast<TooltipClient*>(window.getComponentAt(point));
                 REQUIRE(hit);
-                REQUIRE(hit->getTooltip() == "Transpose");
+                REQUIRE(hit->getTooltip() == slider->getTooltip());
                 tip->displayTip(window.localPointToGlobal(point), hit->getTooltip());
                 REQUIRE(tip->isVisible());
                 REQUIRE(tip->getY() > control.getBottom());
@@ -1913,6 +1917,10 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
     }
     SECTION("A provisional point can cross linked clips and be removed by Backspace") {
         auto& roll = editor();
+        const auto editCount = [&] {
+            return session.dispatch(object({ { "type", "inspectEditHistory" } }))["data"]["entries"].size();
+        };
+        const int before = editCount();
         auto snapshot = [&] { return roll.createComponentSnapshot(roll.getLocalBounds()); };
         const auto check = [&] {
             const auto partial = snapshot();
@@ -1926,10 +1934,13 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
         roll.mouseDown(down);
         REQUIRE_FALSE(samePixels(original, snapshot()));
         check();
+        roll.mouseDrag(down.withNewPosition(grid.getRelativePoint(0.45f, 0.5f)));
         roll.mouseDrag(move);
         check();
         REQUIRE(a["cc"].size() == 2);
+        REQUIRE(editCount() == before);
         roll.mouseUp(move);
+        REQUIRE(editCount() == before + 1);
         REQUIRE(a["cc"].size() == 3);
         REQUIRE(b["cc"].size() == 3);
         check();

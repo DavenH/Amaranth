@@ -1,5 +1,6 @@
 #include "UI/Workspace.h"
 #include "UI/ConnectionPanel.h"
+#include "UI/NoteReview.h"
 #include "UserSettings.h"
 #include "UI/SampleBrowser.h"
 #include "Midi/PlaybackCursor.h"
@@ -16,7 +17,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
     tooltips.setOpaque(false);
     tooltips.setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(true);
-    for (auto* button : std::initializer_list<TextButton*> { &project, &undo, &redo, &home, &play, &stop, &loop, &agent, &render,
+    for (auto* button : std::initializer_list<TextButton*> { &project, &variation, &undo, &redo, &editHistory, &home, &play, &stop, &loop, &agent, &render,
             &addPlugin, &addSteps, &stepMode, &routing, &samples, &xy, &expand, &velocity, &controllers, &focus, &zoomIn, &zoomOut, &rollIn, &rollOut, &clear, &snap, &simplify }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
@@ -88,8 +89,15 @@ Workspace::Workspace(Session& owner, File recentStore) :
         auto items = fileMenu();
         menu(items, project.getBounds().getBottomLeft());
     };
+    variation.setName("Variations and versions");
+    variation.setTooltip("Variations and versions");
+    variation.onClick = [this] {
+        auto items = versionMenu();
+        menu(items, variation.getBounds().getBottomLeft());
+    };
     undo.onClick = [this] { simple("undo"); };
     redo.onClick = [this] { simple("redo"); };
+    editHistory.onClick = [this] { toggleEditHistory(); };
     home.onClick = [this] { seekTimeline(0.); };
     play.onClick = [this] { togglePlay(); };
     stop.onClick = [this] {
@@ -164,6 +172,7 @@ Workspace::Workspace(Session& owner, File recentStore) :
 }
 
 Workspace::~Workspace() {
+    review.reset();
     stopTimer();
     display = {};
     session.changed = {};
@@ -191,9 +200,20 @@ bool Workspace::snapshot(const File& path) {
 }
 
 void Workspace::handleAsyncUpdate() {
-    displayPosition = session.audiblePosition();
     const auto root = session.project();
     const bool opening = displayedProject != root;
+    if (review) {
+        const bool edited = review->revision() != session.revision();
+        if (!review->isVisible() || (opening && displayedProject["projectId"] != root["projectId"])
+                || (edited && !review->browsing())) {
+            review.reset();
+            savedVersions = var();
+            editHistory.setToggleState(false, dontSendNotification);
+        } else if (review->browsing() && (edited || versionListRevision != session.versionListRevision())) {
+            refreshEditHistory();
+        }
+    }
+    displayPosition = session.audiblePosition();
     if (opening) {
         signals.clear();
         signals.try_emplace("master");
@@ -226,7 +246,6 @@ void Workspace::handleAsyncUpdate() {
     if (browser && browser->isVisible()) {
         browser->updateProject();
     }
-    waveforms.refresh(root);
     refreshLanes(root);
     connections->refresh();
     const double bpm = root["tempo"];
@@ -255,15 +274,7 @@ void Workspace::handleAsyncUpdate() {
         roll->setSnapEnabled(snap.getToggleState());
     }
     updateProjectTitle();
-    if (pitchSlider.getThumbBeingDragged() < 0) {
-        pitchSlider.setValue(root.getProperty("pitchOffset", 0), dontSendNotification);
-    }
-    pitchSlider.setEnabled(!session.busy());
-    const String value(bpm, bpm == (int) bpm ? 0 : 1);
-    if (displayedTempo != value) {
-        displayedTempo = value;
-        tempo.setText(displayedTempo, false);
-    }
+    updatePlaybackSettings(true);
     loop.setToggleState(root["loop"], dontSendNotification);
     if (!session.busy() && !session.audio().errors.isEmpty()) {
         notice(session.audio().errors.joinIntoString("    "));
@@ -452,21 +463,21 @@ void Workspace::resized() {
     auto top = area.removeFromTop(header).reduced(10, 7);
     top.removeFromLeft(32);
     project.setBounds(top.removeFromLeft(110));
-    undo.setBounds(top.removeFromLeft(30).reduced(0, 1));
-    redo.setBounds(top.removeFromLeft(30).reduced(0, 1));
+    const auto cells = top.removeFromLeft(90);
     render.setBounds(top.removeFromRight(78));
     agent.setBounds(top.removeFromRight(112).reduced(3, 0));
-    auto centre = top.withSizeKeepingCentre(390, 28);
+    auto centre = top.withSizeKeepingCentre(420, 28);
     constexpr int pitchStart = 4 * 34 - 2 + 10 + clockWidth + 8;
-    constexpr int minimumPitchWidth = 148;
+    constexpr int minimumPitchWidth = 116;
     centre.setX(jmin(centre.getX(), top.getRight() - pitchStart - minimumPitchWidth));
+    layoutEdits(cells, centre.getX());
     const int pitchLeft = centre.getX() + pitchStart;
     for (auto* control : { &home, &play, &stop, &loop }) {
         control->setBounds(centre.removeFromLeft(34).reduced(2, 0));
     }
     centre.removeFromLeft(146);
     tempo.setBounds(centre.removeFromLeft(52));
-    pitchSlider.setBounds(pitchLeft, top.getY(), jmin(190, top.getRight() - pitchLeft), top.getHeight());
+    pitchSlider.setBounds(pitchLeft, top.getY(), jmin(158, top.getRight() - pitchLeft), top.getHeight());
     const bool singleKit = rows.size() == 1 && (bool) rows.front().track["steps"] && splitRatio == defaultSplit;
     const int height = singleKit ? minTracks : jlimit(minTracks, area.getHeight() - minRoll - splitHeight,
             roundToInt(area.getHeight() * splitRatio));
@@ -490,6 +501,15 @@ void Workspace::resized() {
         const auto popup = getLocalBounds().withSizeKeepingCentre(jmin(1160, getWidth() - 48), jmin(520, getHeight() - 120));
         browser->setBounds(sampleLane >= 0 ? popup : area);
         browser->setVisible(browsing || sampleLane >= 0);
+    }
+    if (review && review->isVisible()) {
+        if (browsing || sampleLane >= 0 || (!review->browsing() && review->revision() != session.revision())) {
+            review->setVisible(false);
+            editHistory.setToggleState(false, dontSendNotification);
+        } else {
+            review->setBounds(area);
+            review->toFront(false);
+        }
     }
     const bool editingAudio = !browsing && isAudioClip(boundClip);
     rail = area.removeFromRight(browsing || editingAudio ? 0 : 34);
@@ -614,7 +634,7 @@ void Workspace::paint(Graphics& g) {
 
 void Workspace::paintOverChildren(Graphics& g) {
     paintConnection(g);
-    if (idleRoll.isVisible() && !connections->isVisible()) {
+    if (idleRoll.isVisible() && !connections->isVisible() && !(review && review->isVisible())) {
         const auto grid = idleRoll.noteGrid().toNearestInt().translated(detail.getX(), detail.getY());
         const auto hint = grid.withSizeKeepingCentre(jmin(320, grid.getWidth()), 66);
         g.setColour(palette.insetBackground);
@@ -646,10 +666,14 @@ void Workspace::paintOverChildren(Graphics& g) {
 }
 
 void Workspace::timerCallback() {
+    if (auto error = session.pollRecovery(Time::getMillisecondCounter(),
+            ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown()); error.isNotEmpty()) {
+        notice("Automatic recovery failed. " + error);
+    }
     if (showingDirty != session.dirty()) {
         updateProjectTitle();
     }
-    session.audio().refreshLatency();
+    session.transport().refreshLatency();
     if (!session.busy() && --buildCheck <= 0) {
         buildCheck = 50;
         if (const auto warning = session.audio().buildNotice(); warning != buildWarning) {
@@ -659,7 +683,7 @@ void Workspace::timerCallback() {
             }
         }
     }
-    if (auto failure = session.audio().failedHelper(); failure != helperFailure) {
+    if (auto failure = session.transport().failedHelper(); failure != helperFailure) {
         helperFailure = failure;
         if (failure.isNotEmpty()) {
             notice(failure);
@@ -712,9 +736,32 @@ void Workspace::timerCallback() {
     updateTransport();
 }
 
+void Workspace::updatePlaybackSettings(bool lanesChanged) {
+    const auto root = session.transportProject();
+    const bool listening = root != session.project();
+    const double bpm = root["tempo"];
+    const auto score = listening ? root : Tree();
+    if (lanesChanged || auditionScore != score) {
+        if (listening || auditionScore.isValid()) {
+            refreshAuditionClips(score);
+        }
+        waveforms.refresh(root);
+        repaint(timeline);
+    }
+    tempo.setReadOnly(listening);
+    if (pitchSlider.getThumbBeingDragged() < 0) {
+        pitchSlider.setValue(root.getProperty("pitchOffset", 0), dontSendNotification);
+    }
+    pitchSlider.setEnabled(!listening && !session.busy());
+    const String value(bpm, bpm == (int) bpm ? 0 : 1);
+    if (displayedTempo != value) {
+        displayedTempo = value;
+        tempo.setText(displayedTempo, false);
+    }
+}
+
 void Workspace::updateTransport() {
-    auto& audio = session.audio();
-    const bool playing = audio.playing;
+    const bool playing = session.transport().playing;
     play.show(session.playRequested() ? Icon::Pause : Icon::Play);
     const bool auditioning = browser && browser->auditioning();
     if (playing || auditioning) {
@@ -752,7 +799,7 @@ void Workspace::displayFrame(double seconds) {
     }
     lastDisplayTime = seconds;
     lastFrameMs = Time::getMillisecondCounter();
-    if (session.audio().playing) {
+    if (session.transport().playing) {
         updatePlayhead(session.audiblePosition(seconds));
     }
     if (browser && browser->auditioning()) {
@@ -773,6 +820,9 @@ void Workspace::updatePlayhead(OutputClock::Position position) {
         }
     }
     displayPosition = position;
+    if (review && review->isVisible()) {
+        review->setPlaybackPosition(beat);
+    }
     if (steps.isVisible()) {
         steps.setPosition(beat, session.playRequested());
     }

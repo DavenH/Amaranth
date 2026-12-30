@@ -15,6 +15,8 @@ struct Glyph {
 constexpr Glyph glyphs[] {
     { "Undo", "M7 3 L2.5 7.5 L7 12 M3 7.5 H12 Q17 7.5 17 12.5 V16" },
     { "Redo", "M13 3 L17.5 7.5 L13 12 M17 7.5 H8 Q3 7.5 3 12.5 V16" },
+    { "Edit history", "M2 14 H13 M5 14 C10 14 7 5 13 5 M13 5 A2.25 2.25 0 1 0 17.5 5 A2.25 2.25 0 1 0 13 5 Z "
+            "M13 14 A2.25 2.25 0 1 0 17.5 14 A2.25 2.25 0 1 0 13 14 Z" },
     { "Return to start\tEnter", "M3 3 H5 V17 H3 Z M16 3 L6 10 L16 17 Z", true },
     { "Play\tSpace", "M5 2.5 L17 10 L5 17.5 Z", true },
     { "Pause\tSpace", "M4 3 H8 V17 H4 Z M12 3 H16 V17 H12 Z", true },
@@ -35,8 +37,22 @@ constexpr Glyph glyphs[] {
             "M12 3 V5 M12 10 V17 M3 7.5 H9.5 M14.5 7.5 H17 M12 5 A2.5 2.5 0 1 1 12 10 A2.5 2.5 0 1 1 12 5 Z" },
     { "Simplify automation", "M4 15 C12 15 8 5 16 5 M2 13 H5 V16 H2 Z M15 4 H18 V7 H15 Z M3 5 H9" },
     { "Steps", "M2 3H6V7H2Z M8 3H12V7H8Z M14 3H18V7H14Z M2 9H6V13H2Z M8 9H12V13H8Z M14 9H18V13H14Z M2 16H6V18H2Z M14 16H18V18H14Z", true },
+    { "Pin before", "M12 2 L18 8 L15 9 L12 12 L12 16 L4 8 H8 L11 5 Z M8 12 L2.5 17.5" },
+    { "Previous edit\tLeft", "M14 2.5 L6 10 L14 17.5" },
+    { "Next edit\tRight", "M6 2.5 L14 10 L6 17.5" },
+    { "Close comparison\tEsc", "M4 4 L16 16 M4 16 L16 4" },
+    { "Audition history\tA", "M2.5 13 V10 A7.5 7.5 0 0 1 17.5 10 V13 M2.5 11 H6 V17 H4 Q2.5 17 2.5 15.5 Z "
+            "M17.5 11 H14 V17 H16 Q17.5 17 17.5 15.5 Z" },
     { "Connections", "M2 8H6V12H2Z M14 2H18V6H14Z M14 14H18V18H14Z M6 10H10 M14 4H12Q10 4 10 6V14Q10 16 12 16H14" },
-    { "Bypass connection", "M10 2V10 M5.5 4.8A7 7 0 1 0 14.5 4.8" }
+    { "Bypass connection", "M10 2V10 M5.5 4.8A7 7 0 1 0 14.5 4.8" },
+    { "Gain", "M5 16 A7.5 7.5 0 1 1 15 16 M10 10.5 L13 7" },
+    { "Notes", "M1.25 3.75 H18.75 V16.25 H13.75 V11.25 H15 V5 H11.25 V11.25 H12.5 V16.25 "
+            "H7.5 V11.25 H8.75 V5 H5 V11.25 H6.25 V16.25 H1.25 Z", true },
+    { "Slider", "M2 6 H18 M2 14 H18 M6 3.5 V8.5 M7.5 3.5 V8.5 M12.5 11.5 V16.5 M14 11.5 V16.5" },
+    { "Edit", "M3 17 L4 12 L13.5 2.5 L17.5 6.5 L8 16 Z M11 5 L15 9" },
+    { "Move clip", "M6 5 L2 10 L6 15 M14 5 L18 10 L14 15 M3 10 H17" },
+    { "Branch from this point", "M3 3 V17 M3 14 C3 9 12 14 12 8 M12 2 V8 M9 5 H15 M1.5 17 H4.5" },
+    { "Restore this point", "M2.5 4 V9 H7.5 M3 9 A7.25 7.25 0 1 1 4.5 14.5 M10 6 V10 L13 12" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 
@@ -51,6 +67,18 @@ const Path& artwork(Icon icon) {
     return paths[(size_t) icon];
 }
 
+}
+
+void paintComparisonMark(Graphics& g, const Theme& palette, Point<int> centre, int view, int width) {
+    const auto icon = Rectangle<int>(width, roundToInt(width * .7f)).withCentre(centre).toFloat();
+    if (view != 2) {
+        const auto box = view == 1 ? icon.translated(-3.f, -2.f) : icon;
+        Amaranth::PianoRollNote { box.reduced(1.f) }.outline(g, palette.periwinkle, 2.f);
+    }
+    if (view != 0) {
+        const auto box = view == 1 ? icon.translated(3.f, 2.f) : icon;
+        Amaranth::PianoRollNote { box }.fill(g, palette.master);
+    }
 }
 
 void paintFaderThumb(Graphics& g, Point<float> centre, FaderAxis axis, const Theme& palette, Colour fill) {
@@ -78,6 +106,9 @@ void IconButton::show(Icon icon) {
             const int shift = icon == Icon::Redo ? ModifierKeys::shiftModifier : 0;
             tip += "\t" + KeyPress('Z', ModifierKeys::commandModifier | shift, 0).getTextDescriptionWithIcons();
         }
+        if (icon == Icon::History) {
+            tip += "\t" + KeyPress('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0).getTextDescriptionWithIcons();
+        }
         setTooltip(icon == Icon::Stop ? String() : tip);
         repaint();
     }
@@ -92,11 +123,16 @@ void IconButton::paintButton(Graphics& g, bool over, bool down) {
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));
-    const auto origin = AffineTransform::translation((getWidth() - 20) * 0.5f, (getHeight() - 20) * 0.5f);
+    paintIcon(g, symbol, getLocalBounds().toFloat().getCentre(), 20.f);
+}
+
+void paintIcon(Graphics& g, Icon symbol, Point<float> centre, float size) {
+    const auto origin = AffineTransform::scale(size / 20.f).translated(centre.x - size * .5f, centre.y - size * .5f);
     if (glyphs[(size_t) symbol].solid) {
         g.fillPath(artwork(symbol), origin);
     } else {
-        g.strokePath(artwork(symbol), PathStrokeType(1.65f, PathStrokeType::curved, PathStrokeType::rounded), origin);
+        const float stroke = jmax(1.5f, 1.65f * size / 20.f);
+        g.strokePath(artwork(symbol), PathStrokeType(stroke, PathStrokeType::curved, PathStrokeType::rounded), origin);
     }
 }
 

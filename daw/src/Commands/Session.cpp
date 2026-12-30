@@ -1,22 +1,46 @@
 #include "Commands/Session.h"
+#include "Project/History.h"
+#include "Project/JournalFile.h"
 
 namespace Daw {
 
 using namespace juce;
 
-Session::Session(Catalog& registry, File preferences) :
+Session::Session(Catalog& registry, File preferences, File library) :
         catalog(registry)
+    ,   historyLibrary(std::move(library))
     ,   outputPreferences(std::move(preferences))
     ,   live(std::make_shared<Engine>(outputRate, outputBlock, false)) {
+    if (historyLibrary != File()) {
+        journalFile = std::make_shared<JournalFile>(historyLibrary, root, journal);
+    }
     live->load(root, catalog, [] {});
 }
 
 Session::~Session() {
     *alive = false;
+    saveJournal();
     if (device) {
         device->removeAudioCallback(&player);
         player.setSource(nullptr);
         device->closeAudioDevice();
+    }
+}
+
+void Session::saveJournal(ThreadPool* writer) {
+    if (journalFile) {
+        journalFile->save(journal, writer);
+    }
+}
+
+String Session::journalError() const {
+    return journalFile ? journalFile->error() : String();
+}
+
+void Session::beginJournal() {
+    journal.reset(root);
+    if (journalFile) {
+        journalFile = std::make_shared<JournalFile>(historyLibrary, root, journal);
     }
 }
 
@@ -85,7 +109,7 @@ double Session::displayTime(double frameSeconds) const {
 }
 
 OutputClock::Position Session::audiblePosition(double frameSeconds) const {
-    return live->outputClock.positionAt(displayTime(frameSeconds), live->position.load());
+    return transport().outputClock.positionAt(displayTime(frameSeconds), transport().position.load());
 }
 
 void Session::prepareToPlay(int size, double rate) {
@@ -129,6 +153,9 @@ void Session::matchOutput() {
     live->errors.removeString(AudioAsset::memoryError);
     live->outputClock.reset(live->transportPass.load());
     live->prepareOutput(root, rate, size);
+    if (preview && !preview->matchOutput(*live)) {
+        failPreview(AudioAsset::memoryError);
+    }
     const SpinLock::ScopedLockType guard(lock);
     outputReady = rate == outputRate && size == outputBlock;
 }
@@ -140,7 +167,7 @@ void Session::getNextAudioBlock(const AudioSourceChannelInfo& info) {
         return;
     }
     AudioBuffer<float> view(info.buffer->getArrayOfWritePointers(), 2, info.startSample, info.numSamples);
-    live->process(view, player.presentationTime());
+    transport().process(view, player.presentationTime());
     audition.mix(view, outputRate, player.presentationTime());
 }
 
@@ -179,6 +206,7 @@ bool Session::prepareAudio(Tree project, double rate, Prepared& buffers, const P
 }
 
 void Session::reload(Prepared buffers) {
+    endHistoryAudition();
     pending = std::make_shared<Engine>(live->sampleRate(), live->blockSize(), false);
     // Hand the existing graph to the loader while the device runs a silent
     // transport. Do not construct a second copy of a shared instrument.
@@ -208,6 +236,7 @@ void Session::reload(Prepared buffers) {
 }
 
 void Session::publish() {
+    endHistoryAudition();
     ++version;
     if (changed) {
         changed();
@@ -216,6 +245,7 @@ void Session::publish() {
 
 var Session::apply(const var& command) {
     Prepared buffers;
+    EditJournal::Transaction transaction(root);
     ProjectChanges scope(root);
     var response;
     const auto op = action(command);
@@ -280,6 +310,7 @@ var Session::apply(const var& command) {
     if (!scope.removedTracks.empty() && selected.isNotEmpty() && !locate(root, selected).hasType("clip")) {
         selected.clear();
     }
+    transaction.commit(journal, op);
     publish();
     return response;
 }
@@ -299,7 +330,9 @@ var Session::files(const var& command) {
             if (saved.failed()) {
                 throw saved.getErrorMessage();
             }
+            saveJournal();
             savedVersion = version;
+            recovery.protectedThrough(version);
             mayHavePluginEdits = false;
             if (fileChanged) {
                 fileChanged(File(path));
@@ -316,23 +349,33 @@ var Session::files(const var& command) {
     if (!prepareAudio(next, live->sampleRate(), buffers)) {
         throw String(AudioAsset::memoryError);
     }
+    const auto file = op == "newProject" ? File() : File(command["path"].toString());
+    versions.reset();
+    installProject(next, std::move(buffers), &file);
+    return object({ { "loading", busy() } });
+}
+
+void Session::installProject(Tree next, Prepared buffers, const File* opened) {
+    endHistoryAudition();
+    saveJournal();
     audition.stop();
     live->seek(0, false);
     root = next;
-    if (fileChanged) {
-        fileChanged(op == "newProject" ? File() : File(command["path"].toString()));
+    if (opened && fileChanged) {
+        fileChanged(*opened);
     }
     selected = root["selectedClip"].toString();
     root.removeProperty("selectedClip", nullptr);
     if (!locate(root, selected).hasType("clip")) {
         selected.clear();
     }
-    savedVersion = version + 1;
+    savedVersion = opened ? version + 1 : -1;
+    recovery.protectedThrough(version + 1);
     mayHavePluginEdits = false;
     history.clearUndoHistory();
+    beginJournal();
     reload(std::move(buffers));
     publish();
-    return object({ { "loading", busy() } });
 }
 
 var Session::jobs(const var& command) {
@@ -401,6 +444,9 @@ var Session::execute(const var& command) {
     if (op == "ping" || op == "quit") {
         return "Strata";
     }
+    if (op == "inspectHistory" || op == "listHistories" || op == "inspectScore") {
+        return versionCommand(command);
+    }
     if (op.startsWith("inspect") || op == "readMeters" || op == "capabilities" || op == "listPlugins") {
         return inspect(command);
     }
@@ -413,7 +459,7 @@ var Session::execute(const var& command) {
     }
     if (op == "stop") {
         queuedPlay.reset();
-        live->seek(audibleBeat(), false);
+        transport().seek(audibleBeat(), false);
         return {};
     }
     if (busy() && op != "play" && op != "seek") {
@@ -421,6 +467,10 @@ var Session::execute(const var& command) {
     }
     if (op == "newProject" || op == "saveProject" || op == "openProject") {
         return files(command);
+    }
+    if (op == "openVersion" || op == "createVersion" || op == "restoreVersion" || op == "exportHistory"
+            || op == "createVariation" || op == "switchVariation") {
+        return versionCommand(command);
     }
     if (op == "selectClip") {
         const String id = command["clipId"];
@@ -444,7 +494,7 @@ var Session::execute(const var& command) {
             live->audition(command["trackId"], jlimit(-1, 127, (int) command["pitch"]));
             return {};
         }
-        const double beat = command.getProperty("beat", live->position.load());
+        const double beat = command.getProperty("beat", transport().position.load());
         if (!(beat >= 0 && beat <= 1000000)) {
             throw String("Invalid beat");
         }
@@ -452,7 +502,7 @@ var Session::execute(const var& command) {
             // Never start the previous project's graph while the new one is loading.
             queuedPlay = beat;
         } else {
-            live->seek(beat, op == "play" || live->playing);
+            transport().seek(beat, op == "play" || transport().playing);
         }
         return {};
     }

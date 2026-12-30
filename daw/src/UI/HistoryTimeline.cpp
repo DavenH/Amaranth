@@ -1,0 +1,294 @@
+#include "Project/Connection.h"
+#include "UI/HistoryTimeline.h"
+
+namespace Daw {
+
+using namespace juce;
+
+var HistoryTimeline::Point::request(String operation) const {
+    if (operation.isEmpty()) {
+        operation = revision ? "inspectScore" : "inspectEditScore";
+    }
+    return object({ { "type", operation }, { revision ? "revisionId" : "editId", id } });
+}
+
+String HistoryTimeline::age(Time created, Time now) {
+    if (created == Time()) {
+        return {};
+    }
+    const auto seconds = (now - created).inSeconds();
+    if (seconds < 10.) {
+        return "Just now";
+    }
+    const auto minutes = roundToInt(seconds / 60.);
+    if (seconds < 295.) {
+        const int ticks = roundToInt(seconds / 10.);
+        StringArray parts;
+        if (ticks >= 6) {
+            parts.add(String(ticks / 6) + "m");
+        }
+        if (ticks % 6) {
+            parts.add(String(ticks % 6 * 10) + "s");
+        }
+        return parts.joinIntoString(" ") + " ago";
+    }
+    if (minutes < 60) {
+        return String(minutes) + "m ago";
+    }
+    const auto hours = roundToInt(seconds / 3600.);
+    if (hours < 24) {
+        return String(hours) + "h ago";
+    }
+    const auto days = roundToInt(seconds / 86400.);
+    if (days < 14) {
+        return String(days) + "d ago";
+    }
+    if (days < 60) {
+        return String(roundToInt(days / 7.)) + "w ago";
+    }
+    return days < 365 ? String(roundToInt(days / 30.)) + "mo ago" : String(roundToInt(days / 365.)) + "y ago";
+}
+
+static String operationLabel(const String& operation) {
+    if (operation == "setCCLane" || operation == "editCCPoints") {
+        return "Edit automation";
+    }
+    if (operation == "resume") {
+        return "Loaded score";
+    }
+    String label;
+    for (auto c : operation) {
+        if (CharacterFunctions::isUpperCase(c) && !CharacterFunctions::isUpperCase(label.getLastCharacter())) {
+            label += " ";
+            c = CharacterFunctions::toLowerCase(c);
+        }
+        label += label.isEmpty() ? CharacterFunctions::toUpperCase(c) : c;
+    }
+    return label;
+}
+
+static Time created(const var& item) {
+    return Time::fromISO8601(item["created"].toString());
+}
+
+static Icon editIcon(const var& item) {
+    const String op = item["operation"];
+    const String key = item["property"];
+    if (op == "undo" || op == "redo") {
+        return op == "undo" ? Icon::Undo : Icon::Redo;
+    }
+    if (op == "moveClip" || (op == "batch" && key == "startBeat")) {
+        return Icon::MoveClip;
+    }
+    if (op == "setTrackGain" || key == "gain") {
+        return Icon::Knob;
+    }
+    if (op == "setConnection") {
+        for (auto control : Connection::controls) {
+            if (key == control.key) {
+                return Icon::Knob;
+            }
+        }
+    }
+    if (op == "setNotes" || op == "editNotes" || key == "notes") {
+        return Icon::Keys;
+    }
+    if (op == "setCCLane" || op == "editCCPoints" || key == "cc") {
+        return Icon::Controllers;
+    }
+    if (op == "setPitchOffset" || op == "setPan" || op == "setSwing" || op == "setHumanize"
+            || key == "pitchOffset" || key == "pan" || key == "swing" || key == "humanize") {
+        return Icon::Slider;
+    }
+    return Icon::Edit;
+}
+
+static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
+    HistoryTimeline::Point point;
+    point.id = item["id"];
+    point.branch = branch;
+    point.dayCheckpoint = item["operation"].toString() == "dayCheckpoint";
+    if (!point.dayCheckpoint) {
+        point.icon = editIcon(item);
+    }
+    const String op = item["operation"];
+    if (!point.dayCheckpoint && op != "undo" && op != "redo" && op != "resume") {
+        point.element = item["elementId"];
+        point.property = item["property"];
+    }
+    point.label = operationLabel(op);
+    point.created = created(item);
+    return point;
+}
+
+static HistoryTimeline::Point revisionPoint(const var& item, const std::map<String, int>& indices) {
+    HistoryTimeline::Point point;
+    point.id = item["id"];
+    point.branch = item["variation"];
+    point.revision = true;
+    point.named = item["name"].toString().isNotEmpty();
+    point.label = point.named ? item["name"].toString() : "Checkpoint";
+    point.created = created(item);
+    for (auto key : { "sourceEdit", "parent" }) {
+        if (const auto it = indices.find(item[key]); it != indices.end()) {
+            point.parent = it->second;
+            break;
+        }
+    }
+    return point;
+}
+
+HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
+    const String active = journal["variation"];
+    const auto& edits = journal["entries"];
+    const auto& saved = versions["revisions"];
+    std::map<String, int> indices;
+    points.reserve(1 + edits.size() + saved.size());
+    const auto append = [&](Point point) {
+        indices.emplace(point.id, (int) points.size());
+        points.push_back(std::move(point));
+    };
+
+    // Recovery writes protect edits already in the journal. Preserve the
+    // parent of a hidden point for branches referencing it.
+    const String base = journal["baseId"];
+    std::map<String, String> snapshots;
+    const auto addRevision = [&](const var& item) {
+        auto point = revisionPoint(item, indices);
+        const auto parent = snapshots.find(item["parent"]);
+        point.fork = point.parent >= 0 && points[point.parent].branch != point.branch;
+        const bool copy = !point.named && !point.fork && parent != snapshots.end()
+                && parent->second == item["snapshot"].toString();
+        if ((bool) item["automatic"] || copy) {
+            if (point.parent >= 0) {
+                indices.emplace(point.id, point.parent);
+            }
+            return;
+        }
+        snapshots.emplace(point.id, item["snapshot"]);
+        if (point.fork) {
+            point.label = "From " + points[point.parent].branch;
+            // The new variation and its first journal baseline are one location.
+            if (point.branch == active && !indices.count(base)) {
+                indices.emplace(point.id, (int) points.size());
+                point.id = base;
+                point.revision = false;
+            }
+        }
+        append(std::move(point));
+    };
+
+    // A variation may be created and edited in one millisecond. Its source
+    // and fork must appear before the journal, even on a timestamp tie.
+    int fork = -1;
+    for (int i = 0; i < saved.size(); ++i) {
+        if (saved[i]["variation"] == active && !(bool) saved[i]["automatic"]) {
+            if (saved[i]["source"].toString().isNotEmpty()) {
+                fork = i;
+            }
+            break;
+        }
+    }
+    int v = 0;
+    int undone = 0, reloaded = 0;
+    for (int e = 0; e < edits.size(); ++e) {
+        const auto time = created(edits[e]);
+        while (v < saved.size() && (v <= fork || created(saved[v]) < time)) {
+            addRevision(saved[v++]);
+        }
+        if (e == 0 && !indices.count(base)) {
+            append({ base, active, "Start" });
+        }
+        if ((bool) edits[e]["unchanged"]) {
+            if (const auto it = indices.find(edits[e]["beforeId"]); it != indices.end()) {
+                indices.emplace(edits[e]["id"], it->second);
+            }
+            continue;
+        }
+        const String abandoned = edits[e]["abandonedId"];
+        if (const auto it = indices.find(abandoned); it != indices.end() && points[it->second].id == abandoned) {
+            points[it->second].retainedLabel = edits[e]["operation"] == "resume"
+                    ? "Before load " + String(++reloaded) : "Undone edit " + String(++undone);
+        }
+        append(editPoint(edits[e], active));
+    }
+    while (v < saved.size()) {
+        addRevision(saved[v++]);
+    }
+    if (!indices.count(base)) {
+        append({ base, active, "Start" });
+    }
+    assignLanes(active);
+    groupEdits();
+}
+
+// A run ends at a branch source so its outgoing edge always has a visible
+// origin. All indices and requests continue to identify real journal edits.
+void HistoryTimeline::groupEdits() {
+    std::vector<bool> boundary(points.size());
+    for (const auto& point : points) {
+        if (point.parent >= 0 && (point.fork || point.retainedLabel.isNotEmpty())) {
+            boundary[point.parent] = true;
+        }
+    }
+    const int count = (int) points.size();
+    for (int first = 0, end = 0; first < count; first = end) {
+        const auto& start = points[first];
+        end = first + 1;
+        if (start.element.isEmpty() || start.property.isEmpty()) {
+            continue;
+        }
+        while (end < count && !boundary[end - 1] && points[end].parent == end - 1
+                && points[end].lane == start.lane && points[end].element == start.element
+                && points[end].property == start.property) {
+            ++end;
+        }
+        if (end - first >= 4) {
+            for (int i = first; i < end; ++i) {
+                points[i].run = { first, end };
+            }
+        }
+    }
+}
+
+void HistoryTimeline::assignLanes(const String& active) {
+    std::map<String, int> heads;
+    int baseline = -1;
+    std::map<String, int> rows { { active, 0 } };
+    current = -1;
+    for (int i = 0; i < (int) points.size(); ++i) {
+        auto& point = points[i];
+        // Compare a saved version with its previous version. The nearest
+        // journal point often contains exactly the score that was saved.
+        if (point.revision || point.fork) {
+            point.before = point.parent >= 0 ? point.parent : baseline;
+        } else {
+            point.before = current;
+        }
+        if (const auto it = heads.find(point.branch); it != heads.end()) {
+            point.parent = it->second;
+        }
+        if (!point.revision) {
+            current = i;
+            if (baseline < 0) {
+                baseline = i;
+            }
+        }
+        if (point.retainedLabel.isNotEmpty()) {
+            point.lane = lanes++;
+            point.end = true;
+            continue;
+        }
+        const auto [row, added] = rows.emplace(point.branch, lanes);
+        if (added) {
+            ++lanes;
+        }
+        point.lane = row->second;
+        heads[point.branch] = i;
+    }
+    for (const auto& [branch, tip] : heads) {
+        points[tip].end = true;
+    }
+}
+
+}

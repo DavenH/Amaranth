@@ -13,6 +13,8 @@ struct TrackHeader {
     void paint(juce::Graphics&, Tree track, const Theme&, juce::Colour tint, SignalMode,
             Box hovered, bool missing) const;
     Box hover(juce::Point<int>, Tree track, SignalMode next, juce::String& hint, juce::MouseCursor&) const;
+    static void paintGainDial(juce::Graphics&, juce::Point<float> centre, float radius,
+            const Theme&, juce::Colour tint, double gain, bool active);
     static juce::Font font(float height, bool bold = false);
     static SignalMode nextSignal(SignalMode, bool reverse);
 

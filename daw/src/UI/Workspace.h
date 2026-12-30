@@ -16,6 +16,7 @@
 namespace Daw {
 
 class ConnectionPanel;
+class NoteReview;
 class SampleBrowser;
 class SpectrumLane;
 
@@ -68,6 +69,8 @@ private:
     void paintTexture(juce::Graphics&, Area) const;
     void timerCallback() override;
     void updateTransport();
+    void updatePlaybackSettings(bool lanesChanged = false);
+    void refreshAuditionClips(Tree score);
     void updatePlayhead(OutputClock::Position position);
     void startDisplay();
     void displayFrame(double seconds);
@@ -114,6 +117,17 @@ private:
     void saveTo(const juce::File& file, const std::function<void()>& afterSave);
     void confirmClear();
     void updateProjectTitle();
+    void openHistory();
+    void toggleEditHistory();
+    void refreshEditHistory();
+    juce::var savedVersions;
+    int versionListRevision = -1;
+    void layoutEdits(Area cells, int transportLeft);
+    void showReview(std::unique_ptr<NoteReview>);
+    juce::PopupMenu versionMenu();
+    void promptVersion(juce::var command, const juce::String& title, const juce::String& body = {});
+    void compareNotes(const juce::String& id, const juce::String& name);
+    std::unique_ptr<NoteReview> review;
     bool showingDirty = false;
     void newProjectPrompt();
     bool rollShortcut(const juce::KeyPress& key, bool focused, bool expanded);
@@ -300,6 +314,7 @@ private:
         Lane(Tree owner, int cc) : track(owner), controller(cc) {}
 
         Tree track;
+        Tree sounding;
         int controller;
         double end = 0.;
         int top = 0;
@@ -337,6 +352,8 @@ private:
     };
 
     std::map<juce::String, Preview> previews;
+    Tree auditionScore;
+    std::map<juce::String, Preview> auditionPreviews;
     std::unique_ptr<juce::FileChooser> chooser;
     const juce::Image texture { makeTexture() };
     bool boundSteps = false;
@@ -361,6 +378,8 @@ private:
     struct Style final : juce::LookAndFeel_V4 {
         explicit Style(Workspace& workspace) : owner(workspace) {}
         Workspace& owner;
+        void drawPopupMenuItemWithOptions(juce::Graphics&, const Area&, bool highlighted,
+                const juce::PopupMenu::Item&, const juce::PopupMenu::Options&) override;
         Area getTooltipBounds(const juce::String&, juce::Point<int>, Area) override;
         void drawTooltip(juce::Graphics&, const juce::String&, int width, int height) override;
 
@@ -368,7 +387,7 @@ private:
     };
     Style style { *this };
     juce::TooltipWindow tooltips { this, 0 };
-    juce::TextButton project, agent { "Agent activity" }, render { "Render" };
+    juce::TextButton project, variation, agent { "Agent activity" }, render { "Render" };
     juce::TextButton samples { "Samples" };
     std::unique_ptr<SampleBrowser> browser;
     std::unique_ptr<ConnectionPanel> connections;
@@ -376,6 +395,7 @@ private:
     IconButton simplify { Icon::Simplify };
     IconButton clear { Icon::Clear }, snap { Icon::Snap };
     IconButton velocity { Icon::Velocity }, controllers { Icon::Controllers };
+    IconButton editHistory { Icon::History };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, home { Icon::Home },
             play { Icon::Play }, stop { Icon::Stop }, loop { Icon::Loop },
             expand { Icon::Mixer }, focus { Icon::Expand },

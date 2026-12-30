@@ -337,8 +337,8 @@ resize the loop. Hold Option for fine timing or press Escape to cancel.
 Right-click a clip and choose **Loop clip** to replace the current loop.
 Press **L** to switch looping off or loop the selected clip.
 
-Drag **Pitch** in the top bar to transpose MIDI instruments by up to 12
-semitones in either direction. Double-click to reset. The offset applies to
+Drag the slider beside the top-bar time signature to transpose MIDI
+instruments by up to 12 semitones in either direction. Double-click to reset. The offset applies to
 audition, playback and exports, leaving the original notes, Steps tracks,
 Studio Kit and audio clips unchanged. Notes outside the MIDI range are silent.
 The project stores the offset. Scripts can use `setPitchOffset` with an
@@ -643,6 +643,12 @@ index order. Pass a zero-based index to `selectProgram`. Use `editNotes` or
 {"id":4,"command":{"type":"editNotes","clipId":"riff","edits":[{"index":0,"velocity":110}]}}
 ```
 
+Projects expose a persistent `projectId`. Notes and controller points expose
+an `eventId` within their pattern or independent lane. Keep it when returning
+edited events via `setNotes` or `setCCLane`. Omit it for new events. Indexed
+patches preserve it automatically. Linked placements share event identities.
+Opening an older file assigns missing IDs. Save once to persist the migration.
+
 ## Tests
 
 Run the graph, editing and project recovery tests without third-party plugins.
@@ -686,3 +692,202 @@ Optional assignments use normalized values. The probe checks their state recall,
 processes an impulse and a 1 kHz tone at 48 kHz in 511-frame blocks, reports
 per-channel peaks, RMS windows and quarter/half-second taps, then opens the editor.
 Use the temporary catalog flag to avoid changing the user's plugin list.
+
+## Local versions and variations
+
+Choose the variation beside the project title, or File → Versions and
+variations. Save a named version to return to a milestone. New variation
+starts from the current state and accepts a blank name. Select another
+variation to switch, or use Restore version and Recovery points to revisit
+earlier work in the current variation. The right column shows the age
+of each saved version or recovery point, rounded to the nearest ten
+seconds for recent changes and larger units for older work.
+
+Choose Compare notes and a variation, version or recovery point to review MIDI changes
+in the lower editor. The list follows track order and groups linked clips.
+Use 1 for the current variation, 2 for the overlay and 3 for the selected
+source. Blue outlines show current notes, solid green marks show incoming
+notes and shared notes stay neutral. Bar numbers are local to the pattern.
+Click the overview or press `[` and `]` to move between passages. Each
+passage shows at most 64 marks across both sides. Hover for note details.
+Escape closes the review. Playback continues to use the current score.
+
+### Current-project edits
+
+Click the branch icon after Redo, press **Shift Cmd H** or choose **Edit
+history** from the variation menu. The arrangement stays visible. The tree
+shows score edits on the active variation and saved checkpoints across
+variations. It skips transactions with no net change and leaves automatic
+backups in recovery. Diamonds mark named versions, rings mark checkpoints
+and the orange ring marks the current edit. Each variation has a tinted
+lane. Dashed lines lead to scores kept after undoing an edit (**Undone
+edit 1**) or loading an older score (**Before load 1**). You can revisit
+these points without creating a variation. A curve between named lanes shows where
+a variation started, even before its first edit. The two summaries above
+the tree identify the selected points and their ages. Hover over any
+point to see when it happened on the time strip. Nodes stay evenly spaced.
+Taller marks on the strip show bursts of activity. Keys mark note edits,
+dials mark gain changes, and sliders mark controls such as pan and pitch.
+A horizontal arrow marks clip moves. The comparison shows both clip
+positions on the same beat scale. A pencil marks other or mixed edits.
+Choose **Checkpoints** to hide intermediate edits.
+
+![Strata edit history with a hovered version linked to its time and actions above the selected point](images/edit-history.png)
+
+Four or more consecutive edits to one property of the same item appear
+as one icon with a count. Edits to a linked pattern count together.
+Moving two linked clips still changes two separate placements. The
+activity strip retains every edit time.
+
+![Eight groups of repeated edits with three variations branching from the first group](images/history-groups.png)
+
+A closed group compares the score before the first edit with the score
+after the last. Click the icon or count to expand it. Step through the
+individual edits with the arrow keys and click the count to collapse.
+**Return** toggles the selected group. Unpin **Before** if it would be
+hidden. Branch and Restore always use the displayed edit.
+
+History opens on the last edit. Click an edit or use Left and Right
+to compare it with its predecessor. Up and Down move between branches.
+Pin **Before** to keep it fixed while moving **After**. Shift-click,
+Shift-arrow or drag the Before marker to set the pin. Release the pin
+to resume comparing consecutive edits.
+
+Select **Before** or **After** to show actions above that point.
+The fork with a plus (**Branch**) starts a new variation there and leaves
+the original intact. On an earlier point, the clock arrow (**Restore**)
+checkpoints your current work and replaces the active variation with the
+selected score. Both act on the whole project, including changes outside
+the selected row. Check the point and variation in the confirmation.
+Both actions reset undo. The saved project file stays unchanged until you
+save. You can return to the previous score through the version menu.
+
+Keep history open while editing the arrangement. Each edit, undo or redo
+moves After to the new point and ends any active audition. A pinned Before
+stays in place while its point remains available. Opening a different
+project closes the panel.
+
+Controls such as gain and pan show both values side by side. Automation
+curves share a time scale. The Changes list stays in place as you browse.
+Choose a setting or MIDI pattern there. Select **Linked clips** to see
+which clips share edits. For MIDI, switch between **Before** (**1**)
+and **After** (**2**) to see each set of notes. Hover over the piano keys
+for the track name or the bar ruler for the clip name and linked clip count.
+Press Escape to return to the previous editor.
+
+![Strata showing the gain of the Bass track before and after an edit](images/history-gain.png)
+
+Browsing leaves playback alone. Click the **headphones** or press **A**
+to audition the whole arrangement. Press **1** for Before or **2** for
+After, or drag either marker to hear that side. The label by the headphones
+shows which side is active. Space plays or pauses.
+
+Audition keeps the current beat and loop boundaries. Tempo and pitch
+follow the selected score. The arrangement shows the auditioned clips
+on matching lanes. Turn off the headphones to edit their placements.
+Saved versions use their recorded plug-in
+settings. Individual edits use copies of the current settings for matching
+plug-ins. History cannot show individual knobs inside saved plug-in state.
+If audio or plug-in state is unavailable, Strata reports the problem and
+returns to live playback. Press **A** again or close history to return at
+the same beat without changing the project or undo history.
+
+`inspectEditHistory` returns `baseId` and chronological `entries` for the
+open project and variation. Each entry includes an `id`, its `beforeId`,
+the command `operation` and a `created` timestamp. A completed drag or
+batch contributes one transaction. Undo and redo append entries. Editing
+after undo leaves the earlier path available for inspection. The new
+entry's `abandonedId` identifies the tip of that path while retained.
+With `review: true`, neutral entries have `unchanged` set. Single-property
+edits include `property` and, for a single stable target, `elementId`.
+Grouping only affects the tree. The journal retains each original ID.
+
+Pass an endpoint as `editId` to `inspectEditScore` for a detached score.
+Use `inspectEditNotes` with `fromId` and `toId` to count added, removed
+and modified notes by pattern, including linked placements. Use an entry's
+`beforeId` and `id` for one edit, or any two retained endpoints in either
+order. Reading history leaves playback and the undo cursor alone.
+
+A keyframe bounds replay to 31 edits. Heavy edits can trigger one sooner.
+Strata keeps full detail for 30 active editing dates per variation, then
+combines older days into their final scores. The estimated 32 MiB budget
+covers edits and keyframes in addition to the base. The newest edit survives
+even when oversized. Refresh the list if an endpoint expires.
+
+Strata saves each variation's journal in the local history library on
+save, automatic recovery, project or variation changes and normal exit.
+Renaming the file keeps its history on this machine. Ordinary `.amr`
+archives exclude the journal. Opening an older score adds a `resume`
+entry and keeps the later edits available for review. Undo starts fresh
+on open. The journal excludes decoded audio, plug-in state and changes
+made inside a processor. Check `inspectEditHistory.error` for a damaged
+journal or a conflict with another session. Either leaves the existing
+journal untouched and allows project saves to continue.
+
+### Recovery and saved versions
+
+The desktop app automatically checkpoints unsaved edits after 15 quiet
+seconds, at most once a minute between edits. Playback, plug-in loading and
+mouse gestures delay capture. A crash before the next successful checkpoint
+can lose recent changes. Recovery runs independently of the saved file and
+undo. Headless commands can still create explicit versions.
+
+Use File → Open from history after a restart. To review an earlier point in
+the current song before restoring, use Compare notes → Recovery points.
+Auto identifies automatic points. Retained plug-in state means an unavailable
+plug-in contributed its previously saved bytes. Missing plug-in state means
+no bytes were available for at least one slot. A failed plug-in helper or
+unavailable recording can prevent capture. Strata shows a notice and retries.
+
+Use `createVersion` with a `name` to pin the current state. Use
+`createVariation` with an optional `name` to checkpoint and begin editing a
+copy. Both `createVariation` and `restoreVersion` accept a saved `revisionId`
+or an `editId` from the current variation. Strata checkpoints the departing
+score and records `sourceEdit` when branching from a retained edit.
+Referenced recordings must still be available. Journal edits with
+plug-ins require `useCurrentPluginState: true` and matching current slot
+IDs, plug-ins and state bytes. Choose a saved version for historical
+plug-in settings. `switchVariation` takes a `name` and checkpoints the
+departing variation.
+`inspectHistory` returns the active name, variation heads and chronological
+revisions. Pass a revision's `id` as `revisionId` to `restoreVersion`. Restore
+creates a recovery checkpoint first and returns its ID as `checkpoint`.
+Wait for `inspectSession.loading` to clear before continuing edits.
+Use `inspectScore` with a `revisionId` to read the stored project manifest
+without restoring plug-in state or opening media. `inspectSession.automaticRecovery`
+reports write activity, errors and the last protected session revision.
+Automatic history entries carry `automatic`, `retainedSlots` and `missingSlots`.
+They leave variation heads unchanged. Strata keeps up to 12 recent automatic
+points per project within a 512 MiB budget for unique score and plug-in
+objects. The newest point survives even if it exceeds that budget.
+Named versions, sources of explicit restores and shared recordings are
+retained separately. Saved archives may still use those recordings.
+
+Versions are local to this user and project ID in the `History` subfolder
+of the Strata settings directory. Choose File → Open
+from history to recover a local checkpoint, even for an untitled project
+that never had an archive. The recovered document has no file association.
+The scripting equivalent is `listHistories` followed by `openVersion` with
+the selected `projectId` and `revisionId`. Save to keep the current working
+state and active variation in an archive. Save As retains the project ID.
+Ordinary saves write the current working state and flush the local edit
+journal without creating a version. Switching and restoring leave the file untouched until Save, begin a
+fresh undo history and stop transport. The history store protects referenced
+recordings and kit samples. Plug-in internal libraries remain external.
+A recalled clip can reference a managed recording in the local library.
+
+### Export with history
+
+Use `exportHistory` with an absolute `path` to a new folder outside the
+history library. The folder contains a single project's local history,
+including retained automatic points, named versions, variations and edit
+journals. The copy includes a checkpoint of the current score, even if
+unsaved. Export leaves the original project, version list and undo alone.
+
+Treat the export as private. It contains discarded edits, source paths,
+saved plug-in states and recordings referenced by checkpoints. Edits
+alone do not archive media. Plug-ins and their external libraries must
+still be available. To restore on another Mac, close Strata, copy the
+export's project subfolder into `~/Library/Application Support/Strata/History`
+and use File → Open from history. Keep an existing folder with the same
+project ID separate. Strata does not merge two copies of a history.

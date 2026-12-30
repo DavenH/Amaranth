@@ -312,6 +312,7 @@ TEST_CASE("Strata hides only the complete JUCE VST3 MIDI bank and leaves host in
 
 class ProbeFormat final : public AudioPluginFormat {
 public:
+    int creations = 0;
     String getName() const override { return "Probe"; }
     void findAllTypesForFile(OwnedArray<PluginDescription>&, const String&) override {}
     bool fileMightContainThisPluginType(const String&) override { return true; }
@@ -324,6 +325,7 @@ public:
     FileSearchPath getDefaultLocationsToSearch() override { return {}; }
     bool requiresUnblockedMessageThreadDuringCreation(const PluginDescription&) const override { return false; }
     void createPluginInstance(const PluginDescription& desc, double, int, PluginCreationCallback callback) override {
+        ++creations;
         auto processor = std::make_unique<Probe>(desc);
         if (desc.isInstrument || desc.name == "Trim") {
             processor->addHostedParameterGroup(std::make_unique<AudioProcessorParameterGroup>("main", "Main", " ",
@@ -343,8 +345,10 @@ struct Fixture {
     Tree project = newProject();
     std::shared_ptr<Engine> engine;
 
+    ProbeFormat* probes = new ProbeFormat();
+
     Fixture() {
-        catalog.formats.addFormat(new ProbeFormat());
+        catalog.formats.addFormat(probes);
     }
 
     Tree append(Tree track, String name) {
@@ -799,6 +803,149 @@ static void waitForGraph(Session& session) {
     }
     REQUIRE_FALSE(session.busy());
     REQUIRE(session.audio().errors.isEmpty());
+}
+
+TEST_CASE_METHOD(Fixture, "Audition isolates hosted state, chases MIDI and discards obsolete loads",
+        "[daw][history][audition]") {
+    TemporaryFile library;
+    const ScopeGuard cleanup { [&] { library.getFile().deleteRecursively(); } };
+    Session session(catalog, {}, library.getFile());
+    const auto plugin = append(project, "Step")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "synth" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    auto* live = dynamic_cast<Probe*>(session.audio().plugin("synth"));
+    REQUIRE(live);
+    live->preset = MemoryBlock("saved", 5);
+    const auto saved = run(session, object({ { "type", "createVersion" }, { "name", "Original" } }));
+    const auto version = object({ { "revisionId", saved["revisionId"] } });
+    run(session, object({ { "type", "setPitchOffset" }, { "pitchOffset", 7 } }));
+    const auto log = run(session, object({ { "type", "inspectEditHistory" } }));
+    const auto edit = object({ { "editId", log["entries"].getArray()->getLast()["id"] } });
+    live->preset = MemoryBlock("live", 4);
+    session.audio().seek(1., true);
+    bool stale = false;
+    session.auditionHistory(version, [&](String) { stale = true; });
+    REQUIRE(&session.transport() == &session.audio());
+    String status;
+    const auto check = [&](const var& point, const MemoryBlock& state, int pitch) {
+        status = "waiting";
+        session.auditionHistory(point, [&](String error) { status = error; });
+        for (int i = 0; status == "waiting" && i < 100; ++i) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        INFO(status.toStdString());
+        REQUIRE(status.isEmpty());
+        auto* copy = dynamic_cast<Probe*>(session.transport().plugin("synth"));
+        REQUIRE(copy);
+        REQUIRE(copy != live);
+        REQUIRE(copy->preset == state);
+        AudioBuffer<float> block(2, 64);
+        static_cast<AudioSource&>(session).getNextAudioBlock({ &block, 0, 64 });
+        REQUIRE(copy->lastNote == pitch);
+        REQUIRE(block.getSample(0, 0) == 1.f);
+        REQUIRE_FALSE(stale);
+    };
+    check(edit, live->preset, 55);
+    check(version, MemoryBlock("saved", 5), 48);
+    REQUIRE(*locate(session.project(), "synth")["state"].getBinaryData() == MemoryBlock("saved", 5));
+    REQUIRE(live->preset == MemoryBlock("live", 4));
+    session.endHistoryAudition();
+    session.auditionHistory(edit, [&](String) { stale = true; });
+    session.endHistoryAudition();
+    MessageManager::getInstance()->runDispatchLoopUntil(30);
+    REQUIRE_FALSE(stale);
+    REQUIRE(session.transport().plugin("synth") == live);
+    REQUIRE(session.playRequested());
+}
+
+TEST_CASE_METHOD(Fixture, "Audition reschedules moved clips on the two detached instruments",
+        "[daw][history][audition]") {
+    TemporaryFile library;
+    const ScopeGuard cleanup { [&] { library.getFile().deleteRecursively(); } };
+    Session session(catalog, {}, library.getFile());
+    const auto plugin = append(project, "Step")["plugin"];
+    run(session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "slotId", "synth" }, { "plugin", plugin } }));
+    waitForGraph(session);
+    run(session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "riff" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0., 4.) } } }));
+    for (int beat : { 8, 16, 24, 32 }) {
+        run(session, object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", beat } }));
+    }
+    const auto entries = run(session, object({ { "type", "inspectEditHistory" } }))["entries"];
+    auto* live = dynamic_cast<Probe*>(session.audio().plugin("synth"));
+    REQUIRE(live);
+    live->preset = MemoryBlock("a", 1);
+    const int initial = probes->creations;
+    const auto listen = [&](int i) {
+        String status = "loading";
+        session.auditionHistory(object({ { "editId", entries[i + 2]["id"] } }), [&](String error) { status = error; });
+        for (int n = 0; n < 100 && status == "loading"; ++n) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        REQUIRE(status.isEmpty());
+        REQUIRE(session.transport().plugin("synth") != live);
+        const auto at = [&](double beat) {
+            session.transport().seek(beat, true);
+            AudioBuffer<float> buffer(2, 64);
+            static_cast<AudioSource&>(session).getNextAudioBlock({ &buffer, 0, 64 });
+            return buffer.getMagnitude(0, 64);
+        };
+        REQUIRE(at(8 * i + 1.) == 1.f);
+        REQUIRE(at(8 * i + 5.) == 0.f);
+        REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 32);
+    };
+    for (int i : { 0, 1, 2, 3, 2 }) {
+        listen(i);
+    }
+    REQUIRE(probes->creations == initial + 2);
+    live->preset = MemoryBlock("b", 1);
+    listen(4);
+    REQUIRE(probes->creations == initial + 3);
+    REQUIRE(dynamic_cast<Probe*>(session.transport().plugin("synth"))->preset == live->preset);
+    session.endHistoryAudition();
+}
+
+TEST_CASE_METHOD(Fixture, "Variations restore shared instrument state and stereo returns together", "[daw][multi][history]") {
+    TemporaryFile library;
+    const ScopeGuard cleanup { [&] { library.getFile().deleteRecursively(); } };
+    Session session(catalog, {}, library.getFile());
+    const auto synth = append(project, "Multi")["plugin"];
+    for (String id : { "a", "b" }) {
+        run(session, object({ { "type", "addTrack" }, { "trackId", id } }));
+    }
+    run(session, object({ { "type", "loadInstrument" }, { "trackId", "a" },
+            { "slotId", "rack" }, { "plugin", synth } }));
+    waitForGraph(session);
+    const auto route = [&](int pair) {
+        run(session, object({ { "type", "routeInstrument" }, { "trackId", "b" },
+                { "slotId", "rack" }, { "channel", 2 }, { "outputPair", pair } }));
+        waitForGraph(session);
+    };
+    const auto verify = [&](const String& name, int pair, const MemoryBlock& state) {
+        run(session, object({ { "type", "switchVariation" }, { "name", name } }));
+        waitForGraph(session);
+        auto a = find(session.project(), "a");
+        auto b = find(session.project(), "b");
+        REQUIRE(instrumentSlot(a) == instrumentSlot(b));
+        REQUIRE(session.project().getChildWithName("instruments").getNumChildren() == 1);
+        REQUIRE((int) b["outputPair"] == pair);
+        auto* plugin = dynamic_cast<Probe*>(session.audio().plugin("rack"));
+        REQUIRE(plugin);
+        REQUIRE(plugin->preset == state);
+    };
+    route(2);
+    auto* plugin = dynamic_cast<Probe*>(session.audio().plugin("rack"));
+    REQUIRE(plugin);
+    plugin->preset = MemoryBlock("dry", 3);
+    run(session, object({ { "type", "createVariation" }, { "name", "Wide" } }));
+    plugin->preset = MemoryBlock("wide", 4);
+    route(3);
+    verify("Main", 2, MemoryBlock("dry", 3));
+    verify("Wide", 3, MemoryBlock("wide", 4));
 }
 
 TEST_CASE_METHOD(Fixture, "Shared MIDI routes retain one instrument and isolate stereo strips", "[daw][multi]") {
@@ -1274,6 +1421,67 @@ TEST_CASE_METHOD(Fixture, "Expanded mixer drops follow the audio row past automa
     REQUIRE(effectSlots(lane).front()["id"].toString() == "Delay");
 }
 
+TEST_CASE_METHOD(Fixture, "A frozen project owns nested events and captured processor bytes", "[daw][snapshot]") {
+    auto event = note(0, 1);
+    auto lane = track("lane", { event });
+    auto synth = lane.getChildWithName("instrument");
+    synth.setProperty("state", var("old", 3), nullptr);
+    auto fx = append(lane, "Trim");
+    fx.setProperty("state", var(MemoryBlock()), nullptr);
+    const ProjectSnapshot snapshot(project, "lane-clip");
+
+    event.getDynamicObject()->setProperty("pitch", 72);
+    synth.setProperty("state", var("new", 3), nullptr);
+    lane.removeChild(fx, nullptr);
+
+    TemporaryFile file(".amr");
+    REQUIRE(snapshot.write(file.getFile()).wasOk());
+    Tree restored;
+    REQUIRE(readProject(file.getFile(), restored).wasOk());
+    REQUIRE(restored["selectedClip"].toString() == "lane-clip");
+    REQUIRE((int) locate(restored, "lane-clip")["notes"][0]["pitch"] == 48);
+    REQUIRE(locate(restored, synth["id"])["state"] == var("old", 3));
+    REQUIRE(locate(restored, fx["id"])["state"] == var(MemoryBlock()));
+}
+
+TEST_CASE_METHOD(Fixture, "Archive references protect state while legacy projects remain readable", "[daw][snapshot]") {
+    auto slot = track("lane", {}).getChildWithName("instrument");
+    slot.setProperty("id", "s", nullptr);
+    slot.setProperty("state", var("old", 3), nullptr);
+    TemporaryFile source(".amr");
+    REQUIRE(saveProject(project, source.getFile(), {}).wasOk());
+    ZipFile archive(source.getFile());
+    ZipFile::Builder builder;
+    const auto now = Time::getCurrentTime();
+    const auto legacy = GENERATE(false, true);
+    const auto missing = GENERATE(false, true);
+    if (legacy) {
+        const auto json = JSON::toString(describe(project));
+        builder.addEntry(new MemoryInputStream(json.toRawUTF8(), json.getNumBytesAsUTF8(), true),
+                5, "manifest.json", now);
+    } else {
+        builder.addEntry(archive.createStreamForEntry(*archive.getEntry("manifest.json")), 5, "manifest.json", now);
+    }
+    if (!missing) {
+        builder.addEntry(new MemoryInputStream("new", 3, true), 5, "states/73.bin", now);
+    }
+    TemporaryFile file(".amr");
+    {
+        FileOutputStream out(file.getFile());
+        REQUIRE(builder.writeToStream(out, nullptr));
+    }
+    Tree restored = project;
+    const auto result = readProject(file.getFile(), restored);
+    if (legacy) {
+        REQUIRE(result.wasOk());
+        REQUIRE(locate(restored, "s")["state"] == (missing ? var() : var("new", 3)));
+    } else {
+        REQUIRE(result.failed());
+        REQUIRE(restored == project);
+        REQUIRE(slot["state"] == var("old", 3));
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "Resaving with a missing instrument preserves its opaque state", "[daw]") {
     auto slot = track("lane", {}).getChildWithName("instrument");
     const MemoryBlock bytes("\x01\0\xff", 3);
@@ -1658,13 +1866,15 @@ TEST_CASE_METHOD(Fixture, "Timeline drag and agent move produce the same events 
     auto lane = track("seed", {});
     auto pluginId = lane.getChildWithName("instrument")["plugin"];
     Session manual(catalog), scripted(catalog);
-    for (auto* session : { &manual, &scripted }) {
-        run(*session, object({ { "type", "addTrack" }, { "trackId", "a" } }));
-        run(*session, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", pluginId } }));
-        waitForGraph(*session);
-        run(*session, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "phrase" },
-                { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0, 0.25) } } }));
-    }
+    run(manual, object({ { "type", "addTrack" }, { "trackId", "a" } }));
+    run(manual, object({ { "type", "loadInstrument" }, { "trackId", "a" }, { "plugin", pluginId } }));
+    waitForGraph(manual);
+    run(manual, object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "phrase" },
+            { "startBeat", 0 }, { "lengthBeats", 4 }, { "notes", Array<var> { note(0, 0.25) } } }));
+    TemporaryFile shared(".amr");
+    REQUIRE(saveProject(manual.project(), shared.getFile(), "phrase").wasOk());
+    run(scripted, object({ { "type", "openProject" }, { "path", shared.getFile().getFullPathName() } }));
+    waitForGraph(scripted);
     Workspace window(manual);
     window.setSize(1336, 780);
     const Point<float> start(358, 170);
@@ -1790,6 +2000,63 @@ TEST_CASE_METHOD(Fixture, "Steps shares swing and schedules audible kit lanes th
     REQUIRE(schedule().front().at == 103200);
 }
 
+TEST_CASE_METHOD(Fixture, "Reordered coincident notes keep their own hidden spans and identities", "[daw][identity]") {
+    Session session(catalog);
+    run(session, object({ { "type", "addTrack" }, { "trackId", "lane" } }));
+    const auto input = Array<var> { note(0., 4.), note(.5, 3.), note(6., .5) };
+    run(session, object({ { "type", "createClip" }, { "trackId", "lane" }, { "clipId", "a" },
+            { "startBeat", 0 }, { "lengthBeats", 2 }, { "offset", 1 }, { "notes", input } }));
+    const auto clip = locate(session.project(), "a");
+    const auto original = clip["notes"];
+    REQUIRE_FALSE(input[0].hasProperty("eventId"));
+    auto visible = phrase(clip, 120.);
+    REQUIRE(visible.notes.size() == 2);
+    REQUIRE(visible.notes[0].eventId.isNotEmpty());
+    REQUIRE(visible.notes[0].eventId != visible.notes[1].eventId);
+    std::swap(visible.notes[0], visible.notes[1]);
+    visible.notes[0].velocity = 88;
+    run(session, object({ { "type", "setNotes" }, { "clipId", "a" }, { "visibleOnly", true },
+            { "notes", events(visible)["notes"] } }));
+    const auto result = clip["notes"];
+    REQUIRE(result[0]["eventId"] == original[2]["eventId"]);
+    REQUIRE(result[1]["eventId"] == original[1]["eventId"]);
+    REQUIRE((double) result[1]["beat"] == .5);
+    REQUIRE((double) result[1]["duration"] == 3.);
+    REQUIRE((int) result[1]["velocity"] == 88);
+    REQUIRE(result[2]["eventId"] == original[0]["eventId"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setNotes" }, { "clipId", "a" },
+            { "notes", Array<var> { result[1], result[1] } } }))["ok"]);
+    REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "editNotes" }, { "clipId", "a" },
+            { "edits", Array<var> { object({ { "index", 0 }, { "eventId", "replacement" } }) } } }))["ok"]);
+    REQUIRE(clip["notes"] == result);
+    run(session, object({ { "type", "undo" } }));
+    REQUIRE(clip["notes"] == original);
+}
+
+TEST_CASE_METHOD(Fixture, "Legacy linked patterns migrate once and survive resaving", "[daw][identity]") {
+    project.removeProperty("projectId", nullptr);
+    auto lane = track("lane", { note(0., 1.) });
+    auto first = lane.getChildWithName("clip");
+    first.setProperty("patternId", "shared", nullptr);
+    auto second = first.createCopy();
+    second.setProperty("id", "repeat", nullptr);
+    second.setProperty("startBeat", 4., nullptr);
+    lane.appendChild(second, nullptr);
+    TemporaryFile file(".amr");
+    REQUIRE(saveProject(project, file.getFile(), {}).wasOk());
+    Tree loaded;
+    REQUIRE(readProject(file.getFile(), loaded).wasOk());
+    const auto lineage = loaded["projectId"];
+    const auto notes = locate(loaded, "repeat")["notes"];
+    REQUIRE(lineage.toString().isNotEmpty());
+    REQUIRE(notes[0]["eventId"].toString().isNotEmpty());
+    REQUIRE(notes.getArray() == locate(loaded, first["id"])["notes"].getArray());
+    REQUIRE(saveProject(loaded, file.getFile(), {}).wasOk());
+    REQUIRE(readProject(file.getFile(), loaded).wasOk());
+    REQUIRE(loaded["projectId"] == lineage);
+    REQUIRE(locate(loaded, "repeat")["notes"][0]["eventId"] == notes[0]["eventId"]);
+}
+
 TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent through trim, history and reload", "[daw]") {
     Session session(catalog);
     auto clip = [&](const String& id) { return locate(session.project(), id); };
@@ -1835,7 +2102,10 @@ TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent t
     const auto mod = lane.getChildWithProperty("controller", 1)["id"].toString();
     auto cc = object({ { "type", "editCCPoints" }, { "clipId", mod },
             { "edits", Array<var> { object({ { "index", 0 }, { "value", 88 } }) } } });
+    const auto pointId = clip(mod)["cc"][0]["eventId"];
+    REQUIRE(pointId.toString().isNotEmpty());
     run(session, cc);
+    REQUIRE(events(phrase(clip(mod), 120.))["cc"][0]["eventId"] == pointId);
     REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
     const auto malformed = object({ { "x", 0.2 }, { "y", 1.1 }, { "sharpness", 0.12 } });
     const auto badEdit = object({ { "index", 0 }, { "bend", malformed } });
@@ -1860,6 +2130,8 @@ TEST_CASE_METHOD(Fixture, "Linked note placements leave automation independent t
             { "edits", Array<var> { object({ { "index", 1 }, { "pitch", 60 } }) } } }));
     REQUIRE(phrase(clip("b"), 120.).notes.front().pitch == 60);
     REQUIRE(phrase(clip("a"), 120.).notes.back().pitch == 55);
+    REQUIRE(phrase(clip("b"), 120.).notes.front().eventId == visible.notes.front().eventId);
+    REQUIRE(clip(mod)["cc"][0]["eventId"] == pointId);
     REQUIRE(phrase(clip(mod), 120.).controls.front().value == 88);
     REQUIRE_FALSE((bool) session.dispatch(object({ { "type", "setCCLane" }, { "clipId", "b" },
             { "cc", Array<var>() } }))["ok"]);

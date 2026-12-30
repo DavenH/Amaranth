@@ -20,6 +20,8 @@ inline bool isProjectFile(const juce::File& file) {
 }
 
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> fields);
+bool isDefaultMixValue(const juce::Identifier& key, const juce::var& value);
+bool isScoreProperty(const juce::Identifier& key);
 juce::var describe(Tree node);
 Tree newProject();
 Tree instrumentSlot(Tree track);
@@ -43,6 +45,7 @@ void reorderEffects(juce::Span<Tree> slots, int source, int target);
 int controllerDefault(int controller);
 juce::String controllerName(int controller);
 Tree automationClip(int controller, double start, double length);
+juce::var identifyEvents(const juce::var& events);
 void separateControllers(Tree clip, juce::UndoManager* undo);
 Phrase phrase(Tree clip, double tempo);
 Amaranth::ControlBend readBend(const juce::var& value);
@@ -88,6 +91,23 @@ private:
     std::vector<Tree> events;
 
     JUCE_DECLARE_NON_COPYABLE(ProjectChanges)
+};
+
+class ProjectSnapshot {
+public:
+    ProjectSnapshot(Tree project, const juce::String& selection, bool managed = false);
+    juce::Result write(const juce::File& file) const;
+    const juce::String& json() const { return manifest; }
+    const auto& pluginStates() const { return states; }
+
+    using LoadState = std::function<juce::Result(Tree, const juce::String&)>;
+    static juce::Result restore(const juce::var& document, Tree& project, const LoadState& loadState);
+    static constexpr int manifestLimit = 64000000;
+    static constexpr int stateLimit = 256000000;
+
+private:
+    juce::String manifest;
+    std::map<juce::String, juce::MemoryBlock> states;
 };
 
 juce::Result saveProject(Tree project, const juce::File& file, const juce::String& selection);

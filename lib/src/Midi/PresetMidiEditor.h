@@ -30,6 +30,29 @@ struct MidiEditorPalette {
     std::optional<std::array<juce::Colour, 12>> pitches;
 };
 
+struct PianoRollNote {
+    static constexpr float minimumLabelHeight = 8.45f;
+    juce::Rectangle<float> bounds;
+
+    void fill(juce::Graphics&, juce::Colour) const;
+    void paintEdge(juce::Graphics&, const MidiEditorPalette&) const;
+    void outline(juce::Graphics&, juce::Colour, float thickness) const;
+    void paintPitchLabel(juce::Graphics&, int pitch, juce::Colour ink) const;
+};
+
+struct PianoRollGrid {
+    static constexpr int keyboardWidth = 80;
+    static constexpr double maximumRowHeight = 22.;
+    juce::Rectangle<float> grid;
+    juce::Range<int> pitches;
+
+    juce::Rectangle<float> pitchRow(int pitch) const;
+    void paint(juce::Graphics&, const MidiEditorPalette&, const VectorKeyPainter&, int auditionPitch = -1) const;
+
+private:
+    void paintKeyboard(juce::Graphics&, const MidiEditorPalette&, const VectorKeyPainter&, int auditionPitch) const;
+};
+
 class PresetMidiEditor final :
         public juce::Component
     ,   private juce::Timer
@@ -121,7 +144,6 @@ private:
     VectorKeyPainter keyPainter;
     juce::Colour noteColour;
     juce::Colour noteTint(int pitch) const;
-    void paintPitchLabel(juce::Graphics&, int pitch, juce::Rectangle<float> bar) const;
     static constexpr int laneGap = 4;
     static constexpr int controllerHeight = 76;
     static constexpr int controllerStride = controllerHeight + laneGap;
@@ -138,7 +160,6 @@ private:
     void scrollBarMoved(juce::ScrollBar*, double) override;
     juce::Rectangle<float> automationBounds() const;
 
-    void paintKeyboard(juce::Graphics&) const;
     void paintNoteGrid(juce::Graphics& graphics) const;
     void paintNotes(juce::Graphics& graphics) const;
     void paintVelocity(juce::Graphics& graphics) const;

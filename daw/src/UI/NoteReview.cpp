@@ -1,0 +1,540 @@
+#include <algorithm>
+
+#include "Midi/PlaybackCursor.h"
+#include "UI/NoteReview.h"
+
+namespace Daw {
+
+using namespace juce;
+using Amaranth::PianoRollGrid;
+using Amaranth::PianoRollNote;
+using Side = NoteComparison::Side;
+
+NoteReview::Tab::Tab(const Theme& theme, int number, const String& title) :
+        TextButton(title)
+    ,   palette(theme)
+    ,   index(number) {
+    setTooltip(title + "\t" + String(index + 1));
+}
+
+void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
+    const auto ink = index == 0 ? palette.periwinkle : index == 2 ? palette.master : palette.text;
+    const auto area = getLocalBounds();
+    if (historyTab) {
+        const auto face = area.withSizeKeepingCentre(132, 28).toFloat();
+        g.fillAll(palette.rulerSurface);
+        g.setColour(palette.border);
+        g.fillRect(area.withHeight(1));
+        g.fillRect(area.withTop(area.getBottom() - 1));
+        if (index == 2) {
+            g.fillRect(area.withWidth(1).reduced(0, 8));
+        }
+        if (getToggleState() || over || down) {
+            g.setColour(palette.surface.interpolatedWith(ink, getToggleState() ? .14f : .06f));
+            g.fillRoundedRectangle(face, 5.f);
+            g.setColour(getToggleState() ? ink : palette.strongBorder);
+            g.drawRoundedRectangle(face.reduced(.5f), 5.f, 1.f);
+        }
+    } else {
+        g.fillAll(getToggleState() ? palette.areaSelection : over || down ? palette.rulerSurface : palette.surface);
+        if (getToggleState()) {
+            g.setColour(ink);
+            g.fillRect(area.withHeight(3).withBottomY(area.getBottom()));
+        }
+    }
+    constexpr int markWidth = 22;
+    constexpr int gap = 10;
+    const int iconWidth = index == 1 ? markWidth + 6 : markWidth;
+    g.setFont(FontOptions(historyTab ? 18.f : 21.f, Font::bold));
+    auto label = area.reduced(14, 0);
+    const int textWidth = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), getButtonText());
+    const int width = jmin(label.getWidth(), iconWidth + gap + textWidth);
+    label = label.withSizeKeepingCentre(width, 28);
+    paintComparisonMark(g, palette, label.removeFromLeft(iconWidth).getCentre(), index, markWidth);
+    label.removeFromLeft(gap);
+    g.setColour(ink);
+    g.drawText(getButtonText(), label, Justification::centredLeft);
+}
+
+NoteReview::NoteReview(const Theme& theme, int version, const String& active, const String& source,
+        std::vector<NoteComparison> changes) :
+        scoreRevision(version)
+    ,   palette(theme)
+    ,   patterns(std::move(changes))
+    ,   current(theme, 0, active)
+    ,   overlay(theme, 1, "Overlay")
+    ,   incoming(theme, 2, "New  " + source) {
+    setOpaque(true);
+    setWantsKeyboardFocus(true);
+    for (auto* tab : { &current, &overlay, &incoming }) {
+        addAndMakeVisible(tab);
+        tab->setWantsKeyboardFocus(false);
+        tab->onClick = [this, tab] { selectView(tab->index); };
+    }
+    for (auto* button : std::initializer_list<TextButton*> { &done, &previous, &next }) {
+        addAndMakeVisible(button);
+        button->setWantsKeyboardFocus(false);
+    }
+    previous.setTooltip("Previous passage\t[");
+    next.setTooltip("Next passage\t]");
+    done.onClick = [this] { close(); };
+    previous.onClick = [this] { showPassage(passage - 1); };
+    next.onClick = [this] { showPassage(passage + 1); };
+    list.setColour(ListBox::backgroundColourId, Colours::transparentBlack);
+    list.setRowHeight(50);
+    list.setModel(this);
+    addAndMakeVisible(list);
+    if (!patterns.empty()) {
+        list.selectRow(0);
+    }
+    selectView(1);
+}
+
+NoteReview::~NoteReview() {
+    list.setModel(nullptr);
+}
+
+void NoteReview::close() {
+    setVisible(false);
+    if (dismissed) {
+        dismissed();
+    }
+}
+
+void NoteReview::visibilityChanged() {
+    if (history && !isVisible()) {
+        history->stopListening();
+    }
+}
+
+void NoteReview::browse(HistoryTimeline timeline, EditHistory::Reader reader, EditHistory::Audition audition) {
+    current.historyTab = incoming.historyTab = true;
+    incoming.setButtonText("After");
+    incoming.setName("After");
+    incoming.setTooltip("After\t2");
+    overlay.setVisible(false);
+    list.setRowHeight(44);
+    highlightView(2);
+    history = std::make_unique<EditHistory>(palette, std::move(timeline), std::move(reader),
+            [this](const var& a, const var& b) { updateComparison(a, b); }, std::move(audition));
+    history->markerMoved = [this](bool first) { highlightView(first ? 0 : 2); };
+    addAndMakeVisible(*history);
+    history->usePoint = [this](EditHistory::Target target, bool branch) {
+        if (usePoint) {
+            usePoint(target, branch);
+        }
+    };
+    done.toFront(false);
+    resized();
+}
+
+void NoteReview::refreshHistory(int version, HistoryTimeline timeline) {
+    scoreRevision = version;
+    highlightView(incoming.index);
+    history->refresh(std::move(timeline));
+    resized();
+}
+
+void NoteReview::updateComparison(const var& a, const var& b) {
+    hints.clear();
+    hovered = {};
+    setTooltip({});
+    list.deselectAllRows();
+    selectedRow = 0;
+    passage = 0;
+    const bool available = a.isObject() && b.isObject();
+    emptyMessage = !available ? "Score unavailable" : a.getDynamicObject() == b.getDynamicObject()
+            ? "No edits yet" : "No net change in the compared controls or notes";
+    settings = HistoryChange::compare(a, b);
+    patterns = available ? NoteComparison::compare(a, b) : std::vector<NoteComparison>();
+    list.updateContent();
+    if (getNumRows() > 0) {
+        list.selectRow(0);
+    } else {
+        previous.setVisible(false);
+        next.setVisible(false);
+    }
+    resized();
+    repaint();
+}
+
+void NoteReview::selectView(int index) {
+    highlightView(index);
+    if (history) {
+        history->selectSide(index == 0);
+    }
+}
+
+void NoteReview::highlightView(int index) {
+    view = index;
+    for (auto* tab : { &current, &overlay, &incoming }) {
+        tab->setToggleState(view == tab->index, dontSendNotification);
+    }
+    repaint();
+}
+
+void NoteReview::showPassage(int index) {
+    if (!showingNotes()) {
+        previous.setVisible(false);
+        next.setVisible(false);
+        repaint();
+        return;
+    }
+    const auto count = (int) notes().passages.size();
+    passage = jlimit(0, count - 1, index);
+    previous.setEnabled(passage > 0);
+    next.setEnabled(passage + 1 < count);
+    previous.setVisible(count > 1);
+    next.setVisible(count > 1);
+    repaint();
+}
+
+bool NoteReview::keyPressed(const KeyPress& key) {
+    const int code = key.getKeyCode();
+    if (key == KeyPress::escapeKey) {
+        close();
+    } else if (history && history->keyPressed(key)) {
+        return true;
+    } else if (!key.getModifiers().isAnyModifierKeyDown() && code >= '1' && code <= (history ? '2' : '3')) {
+        selectView(history && code == '2' ? incoming.index : code - '1');
+    } else if (key == KeyPress('[') || key == KeyPress(']')) {
+        showPassage(passage + (code == '[' ? -1 : 1));
+    } else {
+        return false;
+    }
+    return true;
+}
+
+int NoteReview::getNumRows() {
+    return (int) (settings.size() + patterns.size());
+}
+
+bool NoteReview::showingNotes() const {
+    return isPositiveAndBelow(selectedRow - (int) settings.size(), (int) patterns.size());
+}
+
+const NoteComparison& NoteReview::notes() const {
+    return patterns[selectedRow - settings.size()];
+}
+
+void NoteReview::selectedRowsChanged(int row) {
+    if (isPositiveAndBelow(row, getNumRows())) {
+        selectedRow = row;
+        hints.clear();
+        hovered = {};
+        setTooltip({});
+        cursor = -1.f;
+        showPassage(0);
+        resized();
+    }
+}
+
+String NoteReview::getTooltipForRow(int row) {
+    if (!isPositiveAndBelow(row, getNumRows())) {
+        return {};
+    }
+    if (row < (int) settings.size()) {
+        const auto& item = settings[row];
+        return item.subject + "  " + item.label + "\t" + item.before.text + String::fromUTF8(" → ") + item.after.text;
+    }
+    const auto& item = patterns[row - settings.size()];
+    const int count = item.placements.size();
+    return "Clip  " + item.pattern + (count > 1 ? "\t" + String(count) + " linked clips" : String());
+}
+
+void NoteReview::paintListBoxItem(int row, Graphics& g, int width, int height, bool selected) {
+    if (!isPositiveAndBelow(row, getNumRows())) {
+        return;
+    }
+    auto area = Area(0, 0, width, height);
+    const bool control = row < (int) settings.size();
+    const auto& name = control ? settings[row].subject : patterns[row - settings.size()].track;
+    const auto detail = control ? settings[row].label
+            : (history ? "Notes in " : "Clip  ") + patterns[row - settings.size()].pattern;
+    if (history) {
+        area.reduce(6, 2);
+        if (selected) {
+            g.setColour(palette.surface.interpolatedWith(palette.areaSelection, .68f));
+            g.fillRoundedRectangle(area.toFloat(), 5.f);
+            g.setColour(palette.copper);
+            g.fillRoundedRectangle(area.reduced(0, 5).withWidth(3).toFloat(), 1.5f);
+        }
+        area.reduce(10, 2);
+    } else {
+        if (selected) {
+            g.fillAll(palette.areaSelection);
+            g.setColour(palette.copper);
+            g.fillRect(area.removeFromLeft(3));
+        }
+        g.setColour(palette.border);
+        g.fillRect(area.removeFromBottom(1));
+        area.reduce(12, 5);
+    }
+    g.setFont(FontOptions(15.f, Font::bold));
+    g.setColour(palette.text);
+    g.drawText(history ? detail : name, area.removeFromTop(history ? 19 : 21), Justification::centredLeft);
+    g.setFont(FontOptions(13.f));
+    g.setColour(selected ? palette.text.interpolatedWith(palette.mutedText, history ? .55f : 0.f) : palette.mutedText);
+    g.drawText(history ? name : detail, area, Justification::centredLeft);
+}
+
+void NoteReview::resized() {
+    auto area = getLocalBounds();
+    title = {};
+    sidebar = {};
+    const int tabHeight = history ? 36 : 44;
+    if (history) {
+        const int comparison = jmin(216, (area.getHeight() + 1) / 2);
+        const int treeHeight = jmin(history->preferredHeight(), jmax(118, area.getHeight() - comparison - tabHeight));
+        history->setBounds(area.removeFromTop(treeHeight));
+        done.setBounds(getWidth() - 42, 4, 30, 28);
+        sidebar = area.removeFromLeft(jlimit(196, 244, getWidth() / 5));
+        title = sidebar.withHeight(tabHeight).reduced(12, 0);
+    } else {
+        sidebar = area.removeFromLeft(jlimit(220, 336, getWidth() / 4));
+        title = sidebar.withHeight(44).reduced(12, 0);
+        done.setBounds(title.removeFromRight(30).reduced(0, 8));
+    }
+    auto tabs = area.removeFromTop(tabHeight);
+    const int width = tabs.getWidth() / (history ? 2 : 3);
+    current.setBounds(tabs.removeFromLeft(width));
+    if (!history) {
+        overlay.setBounds(tabs.removeFromLeft(width));
+    }
+    incoming.setBounds(tabs);
+    list.setVisible(!sidebar.isEmpty());
+    list.setBounds(sidebar.withTrimmedTop(tabHeight));
+    area = area.withTrimmedRight(14).reduced(0, 8);
+    overview = {};
+    if (!history || next.isVisible()) {
+        auto nav = area.removeFromTop(26);
+        const auto full = nav;
+        next.setBounds(nav.removeFromRight(28));
+        counter = nav.removeFromRight(106);
+        previous.setBounds(nav.removeFromRight(28));
+        overview = (next.isVisible() ? nav.withTrimmedRight(12) : full).withTrimmedLeft(PianoRollGrid::keyboardWidth).reduced(0, 3);
+    }
+    grid = area.withTrimmedLeft(PianoRollGrid::keyboardWidth).withTrimmedTop(24).withTrimmedBottom(4);
+}
+
+NoteReview::Area NoteReview::interval(const Passage& page) const {
+    const double unit = (double) overview.getWidth() / notes().bars;
+    const int width = jlimit(4, jmax(4, overview.getWidth()), roundToInt(unit * page.changedBars.getLength()));
+    const int x = jmin(overview.getRight() - width, overview.getX() + roundToInt(page.changedBars.getStart() * unit));
+    return overview.withX(x).withWidth(width);
+}
+
+void NoteReview::mouseDown(const MouseEvent& event) {
+    if (showingNotes() && overview.contains(event.getPosition())) {
+        const auto& pages = notes().passages;
+        const auto distance = [&](int index) {
+            const auto bounds = interval(pages[index]);
+            return std::abs(event.x - jlimit(bounds.getX(), bounds.getRight() - 1, event.x));
+        };
+        int nearest = 0;
+        for (int i = 1; i < (int) pages.size(); ++i) {
+            if (distance(i) < distance(nearest)) {
+                nearest = i;
+            }
+        }
+        showPassage(nearest);
+    }
+}
+
+void NoteReview::mouseMove(const MouseEvent& event) {
+    hovered = {};
+    for (const auto& [bounds, text] : hints) {
+        if (bounds.contains(event.getPosition())) {
+            hovered = bounds;
+            setTooltip(text);
+            return;
+        }
+    }
+    if (overview.contains(event.getPosition())) {
+        hovered = overview;
+        setTooltip("Jump to a changed passage");
+    } else if (history && showingNotes() && event.y >= incoming.getBottom() && event.x < grid.getX()) {
+        hovered = grid.withWidth(PianoRollGrid::keyboardWidth).withRightX(grid.getX());
+        setTooltip("Track  " + notes().track);
+    } else if (history && showingNotes() && event.y >= incoming.getBottom() && event.y < grid.getY()) {
+        hovered = grid.withY(grid.getY() - 24).withHeight(24);
+        setTooltip(getTooltipForRow(selectedRow));
+    } else {
+        setTooltip({});
+    }
+}
+
+void NoteReview::setPlaybackPosition(double beat) {
+    float x = -1.f;
+    if (history && history->listening() && showingNotes()) {
+        const auto& change = notes();
+        const auto& page = change.passages[passage];
+        const double local = change.patternBeat(beat, history->listeningBefore()) - 4. * page.firstBar;
+        const int beats = 4 * (page.lastBar - page.firstBar + 1);
+        if (local >= 0. && local < beats) {
+            x = grid.getX() + (float) (local * grid.getWidth() / beats);
+        }
+    }
+    if (x != cursor) {
+        for (auto at : { cursor, x }) {
+            if (at >= 0.f) {
+                repaint(Amaranth::PlaybackCursor::bounds(at, grid.getHeight() + 16).withY(grid.getY() - 16));
+            }
+        }
+        cursor = x;
+    }
+}
+
+void NoteReview::paint(Graphics& g) {
+    g.fillAll(palette.canvasBackground);
+    g.setColour(palette.surface);
+    g.fillRect(sidebar);
+    if (history) {
+        g.setColour(palette.rulerSurface);
+        g.fillRect(sidebar.withHeight(title.getHeight()));
+        g.setColour(palette.border);
+        g.fillRect(sidebar.withHeight(1));
+        g.fillRect(sidebar.withHeight(1).withBottomY(title.getBottom()));
+        g.fillRect(sidebar.withLeft(sidebar.getRight() - 1));
+    }
+    g.setFont(FontOptions(15.f, Font::bold));
+    if (!title.isEmpty()) {
+        g.setColour(palette.text);
+        g.drawText(history ? "Changes" : "Note changes", title, Justification::centredLeft);
+    }
+    const auto body = getLocalBounds().withTrimmedTop(incoming.getBottom()).withTrimmedLeft(sidebar.getWidth());
+    if (selectedRow < (int) settings.size()) {
+        settings[selectedRow].paint(g, palette, body);
+        return;
+    }
+    if (!showingNotes()) {
+        g.setColour(palette.mutedText);
+        const auto fork = history ? history->forkDescription() : String();
+        g.drawFittedText(fork.isEmpty() ? emptyMessage : fork, body.reduced(12, 0), Justification::centred, 2);
+        return;
+    }
+    const auto& pages = notes().passages;
+    const auto& page = pages[passage];
+    g.setFont(FontOptions(13.f));
+    if (pages.size() > 1) {
+        g.setColour(palette.text);
+        g.drawText(String(passage + 1) + " of " + String(pages.size()), counter, Justification::centred);
+    }
+    if (!overview.isEmpty()) {
+        g.setColour(palette.rulerSurface);
+        g.fillRect(overview);
+        g.setColour(palette.mutedText);
+        for (const auto& part : pages) {
+            g.fillRect(interval(part).reduced(0, 6));
+        }
+        g.setColour(palette.copper);
+        g.fillRect(interval(page).reduced(0, 4));
+        g.setColour(palette.text);
+        g.drawRect(interval(page));
+    }
+    paintGrid(g, page);
+    if (cursor >= 0.f && history && history->listening()) {
+        g.setColour(palette.text);
+        Amaranth::PlaybackCursor::paint(g, cursor, (float) grid.getY() - 15.f, (float) grid.getBottom(), 15.f);
+    }
+}
+
+static bool overlapsOtherSide(const NoteComparison::Mark& mark, const NoteComparison::Passage& page) {
+    const auto other = mark.side == Side::Current ? Side::Incoming : Side::Current;
+    return std::any_of(page.marks.begin(), page.marks.end(), [&](const auto& candidate) {
+        return candidate.side == other && candidate.pitch == mark.pitch
+                && candidate.beat < mark.beat + mark.duration && mark.beat < candidate.beat + candidate.duration;
+    });
+}
+
+static void paintNote(Graphics& g, const Theme& palette, const NoteComparison::Mark& mark, Rectangle<float> box) {
+    const PianoRollNote note { box };
+    const bool current = mark.side == Side::Current;
+    const bool shared = mark.side == Side::Shared;
+    const auto colour = current ? palette.periwinkle : shared ? palette.mutedText : palette.master;
+    if (current) {
+        note.fill(g, colour.withAlpha(.12f));
+        note.outline(g, colour, 1.25f);
+    } else {
+        note.fill(g, colour.withAlpha(shared ? .77f : .9f));
+        if (box.getHeight() >= 4.f) {
+            if (palette.mesa) {
+                note.outline(g, palette.text.withAlpha(.8f), 1.f);
+            } else {
+                note.paintEdge(g, palette);
+            }
+        }
+    }
+    const auto ink = current ? colour : palette.inkOn(colour);
+    if (mark.velocityChanged && box.getHeight() >= PianoRollNote::minimumLabelHeight && box.getWidth() >= 24.f) {
+        g.setFont(FontOptions(jmin(12.f, box.getHeight() + 1.f), Font::bold));
+        g.setColour(ink);
+        g.drawText(String(mark.velocity), box, Justification::centred);
+    } else {
+        note.paintPitchLabel(g, mark.pitch, ink);
+    }
+}
+
+void NoteReview::paintGrid(Graphics& g, const Passage& page) {
+    // Keep the axes fixed across all three views, including entirely added or removed passages.
+    SortedSet<int> changed;
+    int lowest = 127, highest = 0;
+    for (const auto& mark : page.marks) {
+        lowest = jmin(lowest, mark.pitch);
+        highest = jmax(highest, mark.pitch);
+        if (mark.side != Side::Shared) {
+            changed.add((int) (mark.beat / 4.));
+        }
+    }
+    const int span = jlimit(12, 128, roundToInt(grid.getHeight() / PianoRollGrid::maximumRowHeight));
+    const auto pitches = Amaranth::MidiPatternMiniMap::pitchRange(lowest, highest, span, 1);
+    const PianoRollGrid roll { grid.toFloat(), pitches };
+    Amaranth::MidiEditorPalette neutral = palette;
+    neutral.pitches.reset();
+    roll.paint(g, neutral, keyPainter);
+    g.setFont(FontOptions(12.f));
+    const int beats = 4 * (page.lastBar - page.firstBar + 1);
+    const float unit = (float) grid.getWidth() / beats;
+    for (int beat = 0; beat < beats; ++beat) {
+        const int x = grid.getX() + roundToInt(beat * unit);
+        g.setColour(beat % 4 ? palette.border.withAlpha(.45f) : palette.strongBorder);
+        g.drawVerticalLine(x, (float) grid.getY(), (float) grid.getBottom());
+        if (beat % 4 == 0) {
+            const auto bar = page.firstBar + beat / 4;
+            if (changed.contains(bar)) {
+                g.setColour(palette.copper);
+                g.fillRect(x, grid.getY() - 2, roundToInt(unit * 4.f), 2);
+            }
+            g.setColour(palette.text);
+            g.drawText(String(bar + 1), x + 4, grid.getY() - 21, 60, 20, Justification::centredLeft);
+        }
+    }
+    hints.clear();
+    Graphics::ScopedSaveState notes(g);
+    g.reduceClipRegion(grid);
+    for (auto side : { Side::Shared, Side::Current, Side::Incoming }) {
+        if ((view == 0 && side == Side::Incoming) || (view == 2 && side == Side::Current)) {
+            continue;
+        }
+        for (const auto& mark : page.marks) {
+            if (mark.side != side) {
+                continue;
+            }
+            auto lane = roll.pitchRow(mark.pitch);
+            if (view == 1 && side != Side::Shared && overlapsOtherSide(mark, page)) {
+                const auto half = lane.getHeight() * .5f;
+                lane = side == Side::Current ? lane.withTrimmedBottom(half) : lane.withTrimmedTop(half);
+            }
+            const auto left = grid.getX() + (float) (mark.beat - 4. * page.firstBar) * unit;
+            const auto width = jmax(3.f, (float) mark.duration * unit - 1.f);
+            const auto box = lane.withX(left).withWidth(width).reduced(0.f, jmin(1.5f, lane.getHeight() * .075f))
+                    .getIntersection(roll.grid);
+            paintNote(g, palette, mark, box);
+            const auto pitch = MidiMessage::getMidiNoteName(mark.pitch, true, true, 3);
+            hints.emplace_back(box.getSmallestIntegerContainer(), pitch + "   Velocity " + String(mark.velocity)
+                    + "   Length " + String(mark.duration, 3) + " beats");
+        }
+    }
+}
+
+}
