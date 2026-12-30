@@ -39,15 +39,6 @@ bool readRequiredString(
         const Identifier& name,
         String& result);
 
-var parameterToJSON(const NodeParameter& parameter, const ParameterDefinition& definition) {
-    switch (definition.type) {
-        case ParameterType::Boolean: return parameter.value.getIntValue() != 0;
-        case ParameterType::Integer: return parameter.value.getIntValue();
-        case ParameterType::Float:   return parameter.value.getDoubleValue();
-        default:                     return parameter.value;
-    }
-}
-
 bool parameterFromJSON(
         const var& value,
         const ParameterDefinition& definition,
@@ -596,6 +587,15 @@ void appendCanonicalJSON(
     }
 }
 
+}
+
+var GraphSerializer::parameterToJSON(const NodeParameter& parameter, const ParameterDefinition& definition) {
+    switch (definition.type) {
+        case ParameterType::Boolean: return parameter.value.getIntValue() != 0;
+        case ParameterType::Integer: return parameter.value.getIntValue();
+        case ParameterType::Float:   return parameter.value.getDoubleValue();
+        default:                     return parameter.value;
+    }
 }
 
 var GraphSerializer::writeJSON(const NodeGraph& graph) const {

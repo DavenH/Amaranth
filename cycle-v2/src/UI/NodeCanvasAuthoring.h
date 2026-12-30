@@ -52,7 +52,7 @@ public:
     void selectEdge(int edgeIndex);
     bool clearSelection();
 
-    NodeCanvasAuthoringResult saveGraph(const File& file);
+    NodeCanvasAuthoringResult saveGraph(const File& file, std::optional<PresetPreviewImage> preview = {});
     NodeCanvasAuthoringResult loadGraph(const File& file);
     NodeCanvasAuthoringResult saveSnapshot(const File& file);
     NodeCanvasAuthoringResult loadSnapshot(const File& file);

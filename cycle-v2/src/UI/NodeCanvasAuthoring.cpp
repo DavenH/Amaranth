@@ -145,8 +145,8 @@ bool NodeCanvasAuthoring::clearSelection() {
     return true;
 }
 
-NodeCanvasAuthoringResult NodeCanvasAuthoring::saveGraph(const File& file) {
-    const bool saved = document.save(file);
+NodeCanvasAuthoringResult NodeCanvasAuthoring::saveGraph(const File& file, std::optional<PresetPreviewImage> preview) {
+    const bool saved = document.save(file, std::move(preview));
     return handledResult(saved, saved ? "Saved " + file.getFileName() : "Save failed", { true });
 }
 

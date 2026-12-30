@@ -2,7 +2,7 @@
 #include <map>
 #include <set>
 
-#include "PatchState.h"
+#include "Graph/PatchDiff.h"
 
 namespace CycleV2::State {
 
@@ -13,8 +13,17 @@ String segment(const String& text) {
 }
 
 struct Entry {
-    String id, kind, label;
+    String id;
+    String kind;
+    String label;
+    String owner;
+    String field;
 };
+
+Entry parameterEntry(const String& node, const String& field) {
+    return { "node/" + segment(node) + "/parameter/" + segment(field), "parameter",
+            node + String::fromUTF8(" · ") + field, node, field };
+}
 
 bool scalar(const var& value) {
     return !value.isVoid() && !value.isObject() && !value.isArray()
@@ -75,7 +84,7 @@ public:
         for (const auto key : { "unison", "delay", "reverb" }) {
             field(a, b, target, key, { "assignment/" + String(key), "assignment", String(key) + " target" });
         }
-        for (int i = 0; i < (int) utilityCount; ++i) {
+        for (int i = 0; i < a["utilities"].size(); ++i) {
             const auto index = String(i + 1);
             if (choose({ "utility/" + index, "assignment", "Utility " + index + " target" },
                     a["utilities"][i], b["utilities"][i])) {
@@ -90,6 +99,18 @@ public:
         return composing ? candidate : var(std::move(rows));
     }
 
+    var document(const var& before, const var& after) {
+        documentOnly = true;
+        graph(before, after, {});
+        return var(std::move(rows));
+    }
+
+    var parameter(const String& node, const String& field, const var& before, const var& after) {
+        documentOnly = true;
+        choose(parameterEntry(node, field), before, after);
+        return rows.isEmpty() ? var() : rows[0];
+    }
+
 private:
     bool choose(const Entry& item, const var& a, const var& b) {
         if (JSONUtils::deepEqual(a, b)) {
@@ -100,6 +121,10 @@ private:
         }
         auto row = object({ { "id", item.id }, { "kind", item.kind }, { "label", item.label },
                 { "operation", a.isVoid() ? "add" : b.isVoid() ? "remove" : "replace" } });
+        if (documentOnly && item.owner.isNotEmpty()) {
+            row.getDynamicObject()->setProperty("owner", item.owner);
+            row.getDynamicObject()->setProperty("field", item.field);
+        }
         if (scalar(a)) {
             row.getDynamicObject()->setProperty("before", a);
         }
@@ -129,7 +154,9 @@ private:
             }
         }
         for (const auto& key : keys) {
-            field(a, b, target, key, { prefix + "/" + segment(key), kind, label + String::fromUTF8(" · ") + key });
+            const auto entry = kind == "parameter" ? parameterEntry(label, key)
+                    : Entry { prefix + "/" + segment(key), kind, label + String::fromUTF8(" · ") + key };
+            field(a, b, target, key, entry);
         }
     }
 
@@ -137,9 +164,11 @@ private:
         const auto name = a["id"].toString();
         const auto prefix = "node/" + id;
         properties(a["parameters"], b["parameters"], result["parameters"], prefix + "/parameter", "parameter", name);
-        field(a, b, result, "model", { prefix + "/model", "model", name + String::fromUTF8(" · ") + a["kind"].toString() });
+        field(a, b, result, "model", { prefix + "/model", "model",
+                name + String::fromUTF8(" · ") + a["kind"].toString(), name, "model" });
         for (const auto key : { "position", "rationale", "portSides", "reverseInputPortOrder", "editor" }) {
-            field(a, b, result, key, { prefix + "/" + key, "presentation", name + String::fromUTF8(" · ") + key });
+            field(a, b, result, key, { prefix + "/" + key, "presentation",
+                    name + String::fromUTF8(" · ") + key, name, key });
         }
     }
 
@@ -208,11 +237,26 @@ private:
         }
     }
 
+    bool documentOnly {};
     bool composing;
     std::set<String> remaining;
     Array<var> rows;
 };
 
+}
+
+var object(std::initializer_list<NamedValueSet::NamedValue> fields) {
+    auto result = std::make_unique<DynamicObject>();
+    result->getProperties() = NamedValueSet(fields);
+    return var(result.release());
+}
+
+var parameterChange(const String& node, const String& field, const var& before, const var& after) {
+    return Changes(nullptr).parameter(node, field, before, after);
+}
+
+var compareGraph(const var& before, const var& after) {
+    return Changes(nullptr).document(before, after);
 }
 
 var compare(const var& before, const var& after) {

@@ -30,10 +30,13 @@ struct GraphLoadResult {
     bool succeeded() const { return issues.empty(); }
 };
 
+struct ParameterDefinition;
+
 class GraphSerializer {
 public:
     static constexpr int currentFormatVersion = 10;
 
+    static var parameterToJSON(const NodeParameter&, const ParameterDefinition&);
     var writeJSON(const NodeGraph& graph) const;
     var writeJSON(
             const NodeGraph& graph,

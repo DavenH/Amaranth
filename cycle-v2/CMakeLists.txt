@@ -142,6 +142,10 @@ set(GRAPH_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphCurveStateCommands.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphGuideCurveEdits.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphDocument.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/PatchDiff.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/DocumentHistory.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/JournalDelta.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/DocumentReport.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphExplanationCommands.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/GraphNodeStateEditor.cpp"
@@ -415,7 +419,7 @@ if(BUILD_TYPE STREQUAL "Plugin" OR BUILD_TESTING)
     file(READ "${default_patch}" PATCH_JSON)
     configure_file(Plugin/DefaultPatch.h.in "${SVG_DATA_DIR}/DefaultPatch.h" @ONLY)
     set(PLUGIN_SOURCES Plugin/CycleV2Plugin.cpp Plugin/PatchControls.cpp
-        Plugin/PatchState.cpp Plugin/PatchDiff.cpp Plugin/StateProvider.cpp)
+        Plugin/PatchState.cpp Plugin/StateProvider.cpp)
 endif()
 
 if(BUILD_TYPE STREQUAL "Plugin")
