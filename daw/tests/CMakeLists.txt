@@ -1,6 +1,7 @@
 add_executable(AmaranthDaw_tests
     TestAudioClips.cpp
     TestHistory.cpp
+    TestMidiTransfer.cpp
     TestConnections.cpp
     ../src/Project/Connection.cpp
     TestOutput.cpp
@@ -41,6 +42,7 @@ add_executable(AmaranthDaw_tests
     ../src/Project/JournalFile.cpp
     ../src/Project/EditJournal.cpp
     ../src/Project/NoteComparison.cpp
+    ../src/Project/MidiMerge.cpp
     ../src/Commands/Versions.cpp
     ../src/Commands/HistoryAudition.cpp
     ../src/Commands/Recovery.cpp

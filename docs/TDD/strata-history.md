@@ -437,3 +437,26 @@ It builds ordered indexes per collection and clones one candidate for
 composition. Graph validation and compilation remain in Cycle. The host
 contract test uses only the public header and the actual JUCE VST3 runtime.
 The factory test replays complete selections between consecutive presets.
+
+### Selective MIDI retrieval
+
+Prepare a proposal for one MIDI pattern from two explicit history points.
+Apply the difference from the first to the second against the current score.
+Reversing the pair retrieves a removed passage. Allow restoring a selected
+set of events directly from a point. Keep placement trim, offset, tempo,
+other lanes and routing local. Use clip and track identity to locate the
+owner and enumerate every linked destination before accepting a change.
+
+Match events by ID in pattern time. Merge beat, duration, pitch and velocity
+independently. Treat omitted velocity as 100. A delete against an edit or
+different additions with the same ID need a whole-note decision. Reject
+unknown selections and stale decisions. Coalesce identical changes. Index
+each array once and preserve destination order followed by source additions.
+
+Bind one immutable proposal to a session revision. Expose detached notes,
+conflicts, accepted fields and placement scope for review. Audition only
+resolved proposals through the existing detached history engine. Reject
+stale requests and require acknowledgement of linked destinations. Save
+a recovery checkpoint and the resulting revision with explicit provenance
+in one publication. Apply through normal validation and undo as a single
+transaction. Never advance the source branch. No writes during preview.
