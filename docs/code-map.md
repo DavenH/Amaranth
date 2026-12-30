@@ -107,8 +107,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Cycle 2
 
-- `cycle-v2/README.md` — Node-workflow overview, current controls, build, test, and automation commands.
-- `cycle-v2/CMakeLists.txt` — CycleV2 app, VST3, graph migrator and test targets.
+- `cycle-v2/README.md`, `cycle-v2/CMakeLists.txt` — App, VST3, migrator, tests and automation workflows.
 - `cycle-v2/Plugin/`, `sdk/state-provider/` — VST3 playback, editor, parameter binding and the public versioned state provider API.
 - `cycle-v2/src/App/WorkspaceAudioEngine.h` — Shared renderer, MIDI, meters and audition. StandaloneAudioEngine owns devices.
 - `cycle-v2/src/Main.cpp` — App composition root; App/ owns audio engine, graph files and library lifecycle.
@@ -116,12 +115,13 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/App/Automation/` — Session binding, input, inspection, command routing and semantic authoring adapters.
 - `cycle-v2/src/Reference/` — Five-second reference loads, cycle-resolution analysis, session view modes, numerical exports.
 - `cycle-v2/src/Graph/NodeGraph.h` — Durable graph data model; read through dispatcher-owned edit views in UI code.
-- `cycle-v2/src/Graph/GraphDocument.h` — Committed graph ownership, publication, and document observers.
+- `cycle-v2/src/Graph/GraphDocument.h` — Committed graph, undo, publication and journal transactions.
+- `cycle-v2/src/Graph/DocumentHistory.h`, `cycle-v2/src/Graph/JournalDelta.h` — Session events, bounded replay and retained storage estimates.
+- `cycle-v2/src/Graph/DocumentReport.h`, `cycle-v2/src/Graph/PatchDiff.h`, `scripts/test_cycle_v2_document_history.py` — Automation and VST3 history reports, shared comparisons and two-client regression.
 - `cycle-v2/src/Graph/GraphCommandDispatcher.h` — Semantic values, topology, Guides, gestures and staged undoable publication.
 - `cycle-v2/src/Graph/GraphDelta.h` — Ordered semantic deltas for atomic graph edits, rollback, undo, and redo.
 - `cycle-v2/src/Graph/GraphSerializer.h` — Graph persistence; OutputStageRepresentationMigration splits legacy Gain and Global Out.
-- `cycle-v2/src/Graph/GraphCompiler.h` — Compiles graph topology into executable runtime structure.
-- `cycle-v2/src/Graph/GraphValidator.h` — Coordinates graph validation; reuse focused validators beneath it.
+- `cycle-v2/src/Graph/GraphCompiler.h`, `cycle-v2/src/Graph/GraphValidator.h` — Graph validation and compilation to executable runtime structures.
 - `cycle-v2/src/Graph/NodeDefinition.h` — Node types, ports, defaults, constraints, and synthesis capability metadata.
 - `cycle-v2/src/Runtime/GraphRuntime.h` — Owns compiled runtime state and graph execution lifecycle.
 - `cycle-v2/src/Runtime/NodePerformance.h` — Sampled per-step CPU costs for AudioPerformanceMetrics and graph benchmarks.

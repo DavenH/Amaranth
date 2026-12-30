@@ -65,6 +65,8 @@ var CycleV2Automation::inspectSynthesisCapabilities(const var& command) const {
     }
     fields.setProperty("lifecycleCommands", lifecycle);
     objectFor(capabilities)->setProperty("authoring", authoring);
+    objectFor(capabilities)->setProperty("documentHistory",
+            Array<var> { "readDocumentEdits", "describeDocumentAt", "compareDocumentEdits" });
     var guideAuthoring = makeObject();
     auto& guideFields = *objectFor(guideAuthoring);
     guideFields.setProperty("inspectCommand", automationCommandName(CycleV2AutomationCommand::InspectGuideCurve));

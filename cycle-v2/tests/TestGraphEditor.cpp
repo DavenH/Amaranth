@@ -603,9 +603,16 @@ TEST_CASE("Guide resource edits replace the resource model without creating a no
     REQUIRE(graph.findNode("guide1") == nullptr);
 }
 
+static NodeGraph graphWithGuideTargets() {
+    auto graph = NodeGraph::createDemoGraph();
+    REQUIRE(graph.replaceNodeModel("waveMesh",
+            TrimeshNodeModelState::takeOwnership(TrimeshMeshFactory::createDefaultMesh(), 2)));
+    return graph;
+}
+
 TEST_CASE("Guide resource gestures publish two transient updates and undo once",
-        "[cycle-v2][graph][guides][gesture]") {
-    GraphDocument document(NodeGraph::createDemoGraph());
+        "[cycle-v2][document-history][graph][guides][gesture]") {
+    GraphDocument document(graphWithGuideTargets());
     GraphCommandDispatcher commands(document);
     REQUIRE(commands.createGuideCurve().succeeded());
     REQUIRE(commands.assignGuideCurve("guide1", "waveMesh", 2, "amp").succeeded());
@@ -645,7 +652,11 @@ TEST_CASE("Guide resource gestures publish two transient updates and undo once",
     incomplete.controls.pop_back();
     REQUIRE(commands.publishGuideCurveState(incomplete).code
             == GraphEditCode::InvalidControlValue);
+    const auto& history = document.history();
+    REQUIRE(history.describe(history.head())->toJson() == document.toJson());
+    REQUIRE(history.changes(history.sequence()).size() > 0);
     REQUIRE(document.undo());
+    REQUIRE(history.describe(history.head())->toJson() == document.toJson());
     REQUIRE(document.graph().findGuideCurve("guide1")->noise == 0.f);
     REQUIRE(document.graph().getGuideAssignments().size() == 1);
 }
@@ -730,8 +741,8 @@ TEST_CASE("Graph editor replaces existing Trimesh guide attachment target", "[cy
 }
 
 TEST_CASE("Trimesh topology edits reconcile Guide assignments in one undoable command",
-        "[cycle-v2][graph][guides]") {
-    NodeGraph graph = NodeGraph::createDemoGraph();
+        "[cycle-v2][document-history][graph][guides]") {
+    NodeGraph graph = graphWithGuideTargets();
     REQUIRE(GuideGraphEditor().createGuideCurve(graph).succeeded());
     REQUIRE(graph.findNode("waveMesh") != nullptr);
     REQUIRE(graph.assignGuideCurve({
@@ -768,7 +779,11 @@ TEST_CASE("Trimesh topology edits reconcile Guide assignments in one undoable co
     REQUIRE(document.graph().guideUsageCount("guide1") == 1);
     REQUIRE(GraphValidator().isValid(document.graph()));
 
+    const auto& history = document.history();
+    REQUIRE(history.describe(history.head())->toJson() == document.toJson());
+    REQUIRE(history.changes(history.sequence()).size() > 0);
     REQUIRE(document.undo());
+    REQUIRE(history.describe(history.head())->toJson() == document.toJson());
     REQUIRE(document.graph().getGuideAssignments().size() == 2);
     REQUIRE(document.graph().guideUsageCount("guide1") == 2);
     REQUIRE(GraphValidator().isValid(document.graph()));

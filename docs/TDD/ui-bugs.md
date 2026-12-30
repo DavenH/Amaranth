@@ -1,5 +1,12 @@
 # UI bug notes
 
+## Cycle 2 preview save with an invalid parent directory (fixed)
+
+On 2026-12-29 the document history preview test tried to save beneath an
+existing regular file. JUCE asserted at `juce_TemporaryFile.cpp:126` after
+directory creation failed. GraphDocument now returns failure immediately
+and preserves the original presentation, dirty state and journal cursor.
+
 ## Strata could route consecutive audio drops to different tracks
 
 On 2026-12-29 the playback suite with seed 1678287117 twice saw three

@@ -60,7 +60,7 @@ bool GraphCommandDispatcher::setPresetPatternId(const juce::String& id) {
 
 void GraphCommandDispatcher::syncSavedPresetPack(const juce::String& pack) {
     // The library already saved this field. Preserve any unrelated unsaved edits.
-    document.presetPresentation.pack = pack;
+    document.syncPack(pack);
 }
 
 bool GraphCommandDispatcher::setPresetTags(juce::StringArray tags) {
@@ -643,6 +643,7 @@ void GraphCommandDispatcher::beginCompoundEdit() {
     compoundDelta = {};
     compoundChanges = {};
     compoundActive = true;
+    document.grouping = true;
     compoundChanged = false;
     compoundDepth = 1;
     compoundGraphRevision = document.graph().getRevision();
@@ -655,7 +656,7 @@ bool GraphCommandDispatcher::commitCompoundEdit() {
     if (--compoundDepth > 0) {
         return false;
     }
-    const bool changed = compoundChanged;
+    const bool changed = document.endCompound(compoundChanged, false) || compoundChanged;
     if (compoundChanged) {
         if (compoundBefore.has_value()) {
             document.recordBeforeChange(std::move(*compoundBefore));
@@ -675,6 +676,7 @@ bool GraphCommandDispatcher::commitCompoundEdit() {
 }
 
 void GraphCommandDispatcher::cancelCompoundEdit() {
+    document.endCompound(false, true);
     if (compoundActive && compoundChanged) {
         if (compoundBefore.has_value()) {
             document.graphForCommand() = std::move(*compoundBefore);
@@ -749,7 +751,7 @@ GraphEditResult GraphCommandDispatcher::apply(
         compoundDelta.restore(before, compoundChanges);
         compoundBefore.emplace(std::move(before));
     }
-    const NodeGraph before = compoundActive ? NodeGraph() : document.graph();
+    NodeGraph before = compoundActive ? NodeGraph() : document.graph();
     GraphEditResult result = command(document.graphForCommand());
     if (!result.succeeded()) {
         return result;
@@ -762,7 +764,7 @@ GraphEditResult GraphCommandDispatcher::apply(
         compoundChanged = true;
         accumulateCompoundChange(result.changes);
     } else {
-        document.recordBeforeChange(before);
+        document.recordBeforeChange(std::move(before));
         document.publishChange(result.changes);
     }
     return result;

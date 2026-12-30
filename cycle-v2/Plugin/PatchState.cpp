@@ -3,12 +3,6 @@
 
 namespace CycleV2::State {
 
-var object(std::initializer_list<NamedValueSet::NamedValue> fields) {
-    auto result = std::make_unique<DynamicObject>();
-    result->getProperties() = NamedValueSet(fields);
-    return var(result.release());
-}
-
 var capture(const String& patch, const String& title, const Assignments& ids, const PluginParameters& parameters) {
     Array<var> utilities;
     for (const auto& id : ids.utilities) {
