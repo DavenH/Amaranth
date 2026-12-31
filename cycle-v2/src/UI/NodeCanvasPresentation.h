@@ -69,6 +69,7 @@ struct NodeCanvasPresentationFrame {
     juce::String focusedInformationGroup;
     std::optional<GroupInformationCardPreview> informationCardPreview;
     Rectangle<float> probeDetailBounds;
+    bool zooming {};
 };
 
 struct NodePortPresentation {
@@ -118,6 +119,7 @@ private:
     void prepareCachedEdge(
             const NodeSceneEdge& sceneEdge,
             const NodeCableStyle& style,
+            Rectangle<float> logicalBounds,
             float zoom,
             float physicalScale);
     void paintPendingConnection(Graphics& graphics, const NodeCanvasPresentationFrame& frame);
@@ -133,6 +135,7 @@ private:
             Graphics& graphics,
             const NodeCanvasPresentationFrame& frame,
             const Node& node,
+            Rectangle<float> visualBounds,
             float physicalScale);
     void paintNode(
             Graphics& graphics,

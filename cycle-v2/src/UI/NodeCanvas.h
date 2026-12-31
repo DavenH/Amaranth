@@ -254,6 +254,7 @@ private:
     std::optional<InformationCardDrag> informationCardDrag;
     NodeCanvasRenderer renderer;
     mutable NodeCanvasViewport viewport;
+    double zoomSettleAtMs {};
     uint64_t fittedViewportRevision {};
     mutable NodeCanvasScene sceneBuilder;
     Settings settings;

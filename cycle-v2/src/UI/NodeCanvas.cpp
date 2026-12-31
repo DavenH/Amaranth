@@ -1329,7 +1329,12 @@ void NodeCanvas::mouseMagnify(const MouseEvent& event, float scaleFactor) {
         probeDetailPanel->mouseMagnify(event.getEventRelativeTo(probeDetailPanel.get()), scaleFactor);
         return;
     }
+    const float previousZoom = viewport.getZoom();
     viewport.zoomAround(event.position, scaleFactor);
+    if (viewport.getZoom() == previousZoom) {
+        return;
+    }
+    zoomSettleAtMs = Time::getMillisecondCounterHiRes() + 150.0;
     requestCanvasRepaint();
 }
 
@@ -1539,6 +1544,10 @@ void NodeCanvas::openGLContextClosing() {
 
 void NodeCanvas::timerCallback() {
     auto measurement = performanceMetrics.measure(CanvasPerformanceMetrics::Trigger::Timer);
+    if (zoomSettleAtMs > 0.0 && Time::getMillisecondCounterHiRes() >= zoomSettleAtMs) {
+        zoomSettleAtMs = 0.0;
+        requestCanvasRepaint();
+    }
     auto* window = getTopLevelComponent();
     const auto pointer = Desktop::getInstance().getMainMouseSource().getScreenPosition();
     // Poll for dynamic control help only. JUCE routes graph hover through mouseMove.
@@ -1643,7 +1652,8 @@ NodeCanvasPresentationFrame NodeCanvas::presentationFrame() const {
             &informationCards,
             focusedInformationGroup,
             informationCardPreview(),
-            probeDetailBounds()
+            probeDetailBounds(),
+            zoomSettleAtMs > 0.0
     };
 }
 

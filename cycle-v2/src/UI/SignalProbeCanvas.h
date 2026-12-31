@@ -94,7 +94,8 @@ public:
             const NodeCanvasViewport& viewport,
             const GraphPresentationSnapshot& snapshot,
             const GraphPresentationFacts& facts,
-            const SignalProbeCanvasState& state);
+            const SignalProbeCanvasState& state,
+            bool zooming = false);
     void clearPreviewCache() { previewTileCache.clear(); }
 
 private:
@@ -115,7 +116,8 @@ private:
             const GraphPreviewResult::SignalProbePreview& preview,
             const GraphPresentationFacts& facts,
             Rectangle<float> previewBounds,
-            float physicalScale);
+            float physicalScale,
+            bool zooming);
 
     NodePreviewRenderer& renderer;
     NodeCanvasPresentationPerformanceObserver* performanceObserver;

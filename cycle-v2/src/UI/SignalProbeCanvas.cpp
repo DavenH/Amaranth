@@ -462,7 +462,8 @@ void SignalProbeCanvas::paintCachedPreview(
         const GraphPreviewResult::SignalProbePreview& preview,
         const GraphPresentationFacts& facts,
         Rectangle<float> previewBounds,
-        float physicalScale) {
+        float physicalScale,
+        bool zooming) {
     const NodeRenderSemantic semantic = GraphRenderSemanticResolver::semanticForDisplay(
             facts.renderSemanticForNodeOutput(
                     graph, probe.sourceNodeId, probe.sourcePortId),
@@ -474,7 +475,8 @@ void SignalProbeCanvas::paintCachedPreview(
             preview,
             semantic,
             logicalBounds,
-            physicalScale);
+            physicalScale,
+            zooming);
     if (!cache.hit) {
         NodePreviewResult compactResult {
                 "probe-preview-" + probe.id,
@@ -524,7 +526,8 @@ void SignalProbeCanvas::paintCards(
         const NodeCanvasViewport& viewport,
         const GraphPresentationSnapshot& snapshot,
         const GraphPresentationFacts& facts,
-        const SignalProbeCanvasState& state) {
+        const SignalProbeCanvasState& state,
+        bool zooming) {
     const auto ids = orderedProbeIds(graph);
     const float physicalScale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
     uint64_t previewElapsed {};
@@ -534,7 +537,7 @@ void SignalProbeCanvas::paintCards(
         const bool defaultOutput = probeId == DefaultOutputProbeResolver::probeId;
         const Rectangle<float> card = cardBoundsFor(
                 probeId, graph, scene, viewport, state);
-        if (card.isEmpty()) {
+        if (card.isEmpty() || !graphics.clipRegionIntersects(card.expanded(2.f).getSmallestIntegerContainer())) {
             continue;
         }
         const SignalProbe* probe = graph.findSignalProbe(probeId);
@@ -592,7 +595,7 @@ void SignalProbeCanvas::paintCards(
                 ? performanceObserver->presentationTimestamp()
                 : 0;
         paintCachedPreview(graphics, graph, *probe, *preview,
-                facts, previewBounds, physicalScale);
+                facts, previewBounds, physicalScale, zooming);
         if (performanceObserver != nullptr) {
             previewElapsed += performanceObserver->presentationTimestamp() - startedAt;
         }

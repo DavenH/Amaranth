@@ -448,6 +448,14 @@ var CycleV2AutomationInput::pointer(const var& commandValue) {
     } else if (eventType == "move") {
         safeEventComponent->mouseMove(makePointerEvent(
                 *safeEventComponent, position, position, commandValue, false, false, 0));
+    } else if (eventType == "magnify") {
+        const float factor = floatProperty(commandValue, "scaleFactor", 1.f);
+        if (!(factor > 0.f)) {
+            return failedResult("pointer", "Magnification requires a positive scale factor");
+        }
+        safeEventComponent->mouseMagnify(
+                makePointerEvent(*safeEventComponent, position, position, commandValue, false, false, 0),
+                factor);
     } else if (eventType == "wheel") {
         MouseWheelDetails wheel {
                 floatProperty(commandValue, "deltaX"),

@@ -143,7 +143,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/NodeCanvas.h` — Canvas orchestrator; delegate interaction, scene, presentation, and commands.
 - `cycle-v2/src/UI/NodeCanvasNodeMenu.cpp`, `scripts/test_cycle_v2_daily_usability.py` — JUCE node menu bar, hover switching, placement and the canvas context menu share one catalogue.
 - `cycle-v2/src/UI/NodeCanvasInteraction.h` — Pointer/gesture routing; preserve semantic command and cost boundaries.
-- `cycle-v2/src/UI/NodeCanvasPresentation.h` — Graph and runtime presentation, canvas legend and shared console and reference footer.
+- `cycle-v2/src/UI/NodeCanvasPresentation.h`, `cycle-v2/src/UI/NodeCanvasNodeLayerCache.h`, `cycle-v2/src/UI/SignalProbePreviewTileCache.h`, `scripts/fixtures/cycle-v2-agent-canvas-zoom.json` — Graph presentation, legend, console and reference footer, zoom tile reuse and display-scale refresh.
 - `cycle-v2/src/UI/NodeCanvasScene.h` — Retained node scene and geometry used by hit-testing and rendering.
 - `cycle-v2/src/UI/NodeEditorHost.h` — Expanded editor lifecycle and factory-owned placement; PanelPlaybackOverlay draws bounded audio cursor frames.
 - `cycle-v2/src/UI/NodeCanvasExplanations.cpp` — Preset/node/group explanations, shared editor and attached card orchestration.

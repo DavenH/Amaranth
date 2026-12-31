@@ -733,7 +733,8 @@ void NodeCanvasPresentation::paintContent(
                 frame.viewport,
                 frame.snapshot,
                 frame.facts,
-                frame.probeCanvasState);
+                frame.probeCanvasState,
+                frame.zooming);
         for (const auto& group : frame.graph.getNodeGroups()) {
             if (!group.collapsed) {
                 NodeGroupPresentation::paintControls(
@@ -793,7 +794,9 @@ bool NodeCanvasPresentation::renderOpenGL(
             scaleFactor,
             frame.viewport.getZoom(),
             frame.viewport.getPan());
-    renderOpenGLEffectPreviews(frame, scaleFactor);
+    if (!frame.zooming) {
+        renderOpenGLEffectPreviews(frame, scaleFactor);
+    }
     if (!frame.canvasOcclusion.isEmpty()) {
         return false;
     }
@@ -876,7 +879,8 @@ void NodeCanvasPresentation::paintEdges(
             frame.documentRevision,
             &frame.facts.edgeIndex());
 
-    if (!frame.nodeDragActive) {
+    const bool drawDirect = frame.nodeDragActive || frame.zooming;
+    if (!drawDirect) {
         cableLayerCache.beginFrame(frame.canvasBounds.toNearestInt(), physicalScale);
     }
     const NodeSceneEdge* hovered = nullptr;
@@ -886,8 +890,8 @@ void NodeCanvasPresentation::paintEdges(
             continue;
         }
 
-        if (!NodeCableRenderer::visibleBounds(sceneEdge, zoom)
-                    .intersects(frame.canvasBounds.expanded(160.f))) {
+        const auto visible = NodeCableRenderer::visibleBounds(sceneEdge, zoom).getIntersection(frame.canvasBounds);
+        if (visible.isEmpty()) {
             continue;
         }
 
@@ -904,12 +908,12 @@ void NodeCanvasPresentation::paintEdges(
                 sceneEdge.modulationBundle,
                 sceneEdge.inactive
         };
-        if (frame.nodeDragActive) {
+        if (drawDirect) {
             style.selected = style.selected || sceneEdge.edgeIndex == frame.hoveredEdgeIndex;
             NodeCableRenderer::paint(graphics, sceneEdge, style, zoom);
             continue;
         }
-        prepareCachedEdge(sceneEdge, style, zoom, physicalScale);
+        prepareCachedEdge(sceneEdge, style, visible, zoom, physicalScale);
         // Hover changes on every crossing. Keep it out of the stable sprite and composite keys.
         if (sceneEdge.edgeIndex == frame.hoveredEdgeIndex && !style.selected && !style.spliceTarget) {
             hovered = &sceneEdge;
@@ -917,7 +921,7 @@ void NodeCanvasPresentation::paintEdges(
             hoverStyle.selected = true;
         }
     }
-    if (frame.nodeDragActive) {
+    if (drawDirect) {
         return;
     }
     const NodeCanvasCableLayerCacheFrame cacheFrame = cableLayerCache.endFrame();
@@ -940,9 +944,9 @@ void NodeCanvasPresentation::paintEdges(
 void NodeCanvasPresentation::prepareCachedEdge(
         const NodeSceneEdge& sceneEdge,
         const NodeCableStyle& style,
+        Rectangle<float> logicalBounds,
         float zoom,
         float physicalScale) {
-    const Rectangle<float> logicalBounds = NodeCableRenderer::visibleBounds(sceneEdge, zoom);
     const NodeCanvasCableLayerCacheAccess cache = cableLayerCache.access(
             sceneEdge,
             style,
@@ -1055,7 +1059,7 @@ void NodeCanvasPresentation::paintCachedNodes(
             : 0;
     nodeLayerCache.beginFrame();
     const float physicalScale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
-    const Rectangle<float> visibleArea = frame.canvasBounds.expanded(120.f);
+    const auto visibleArea = frame.canvasBounds.expanded(12.f * portScale(frame.viewport.getZoom()));
     for (const Node& node : frame.graph.getNodes()) {
         if (!frame.graph.isNodeVisible(node.id)) {
             continue;
@@ -1063,11 +1067,12 @@ void NodeCanvasPresentation::paintCachedNodes(
         const Rectangle<float> nodeBounds = frame.viewport.toScreen(
                 NodeCanvasScene::presentationWorldBounds(
                         frame.graph, node, frame.facts.edgeIndex()));
-        if (!nodeBounds.intersects(visibleArea)
-                || frame.canvasOcclusion.contains(nodeBounds)) {
+        const auto visual = GraphEndpointNodeRenderer::visualBounds(
+                node.kind, nodeBounds, frame.viewport.getBounds(), frame.viewport.getZoom());
+        if (!visual.intersects(visibleArea) || frame.canvasOcclusion.contains(visual)) {
             continue;
         }
-        paintCachedNode(graphics, frame, node, physicalScale);
+        paintCachedNode(graphics, frame, node, visual, physicalScale);
     }
     const NodeCanvasNodeLayerCacheStats stats = nodeLayerCache.endFrame();
     if (performanceObserver != nullptr) {
@@ -1111,14 +1116,9 @@ void NodeCanvasPresentation::paintCachedNode(
         Graphics& graphics,
         const NodeCanvasPresentationFrame& frame,
         const Node& node,
+        Rectangle<float> visualBounds,
         float physicalScale) {
-    const Rectangle<float> nodeBounds = frame.viewport.toScreen(
-            NodeCanvasScene::presentationWorldBounds(
-                    frame.graph, node, frame.facts.edgeIndex()));
-    const Rectangle<float> logicalBounds = GraphEndpointNodeRenderer::visualBounds(
-            node.kind, nodeBounds, frame.viewport.getBounds(),
-            frame.viewport.getZoom())
-            .expanded(32.f * portScale(frame.viewport.getZoom()));
+    const auto logicalBounds = visualBounds.expanded(32.f * portScale(frame.viewport.getZoom()));
     const NodePreviewResult* runtimePreview = frame.facts.previewFor(
             frame.snapshot, node.id);
     const bool selected = isNodeSelected(frame, node.id);
@@ -1134,7 +1134,8 @@ void NodeCanvasPresentation::paintCachedNode(
                 renderContextFingerprintFor(frame, node),
                 runtimePreview,
                 selected,
-                physicalScale);
+                physicalScale,
+                frame.zooming);
     }
     if (!cache.hit) {
         const uint64_t tileStartedAt = performanceObserver != nullptr
@@ -1292,22 +1293,18 @@ void NodeCanvasPresentation::paintNode(
                     zoom);
         }
 
-        const float titleSize = node.kind == NodeKind::TrilinearMesh || node.kind == NodeKind::Envelope
-                ? 21.f : CanvasChromeMetrics::editorTitleFontSize;
-        graphics.setFont(Amaranth::headingFont(jmax(9.f, titleSize * zoom)));
+        graphics.setFont(Amaranth::headingFont(jmax(CanvasChromeMetrics::labelFontSize, 21.f * zoom)));
         graphics.setColour(CanvasChromePalette::text);
         const float existingReservation = globalProcessing
                 ? (reservesHeaderRight ? 65.f : 24.f)
-                : reservesHeaderRight ? 65.f : 0.f;
+                : reservesHeaderRight ? 30.f : 0.f;
         const float titleRightReservation = ExplanationBadge::isVisible(node, frame.selectedNodeId)
                 ? jmax(existingReservation, ExplanationBadge::titleReservation(node, globalProcessing))
                 : existingReservation;
         Rectangle<float> titleBounds = header.reduced(13.f * zoom, 4.f * zoom)
                 .withTrimmedRight(titleRightReservation * zoom);
-        graphics.drawText(
-                labelForNodeKind(node.kind),
-                titleBounds,
-                Justification::centredLeft);
+        graphics.drawFittedText(labelForNodeKind(node.kind), titleBounds.toNearestInt(),
+                Justification::centredLeft, 1, 0.8f);
         if (node.kind == NodeKind::Envelope) {
             paintEnvelopePurposeIcon(graphics, node, header, zoom);
         }
@@ -1514,7 +1511,7 @@ uint64_t NodeCanvasPresentation::renderContextFingerprintFor(
 void NodeCanvasPresentation::renderOpenGLEffectPreviews(
         const NodeCanvasPresentationFrame& frame,
         float scaleFactor) {
-    const Rectangle<float> visibleArea = frame.canvasBounds.expanded(120.f);
+    const auto visibleArea = frame.canvasBounds;
     for (const auto& node : frame.graph.getNodes()) {
         if (!frame.graph.isNodeVisible(node.id)) {
             continue;

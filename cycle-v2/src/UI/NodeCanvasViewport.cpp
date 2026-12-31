@@ -45,6 +45,9 @@ void NodeCanvasViewport::panBy(juce::Point<float> delta) {
 void NodeCanvasViewport::zoomAround(juce::Point<float> screenAnchor, float scaleFactor) {
     const juce::Point<float> anchorWorld = toWorld(screenAnchor);
     const float nextZoom = juce::jlimit(minimumZoom, maximumZoom, zoom * scaleFactor);
+    if (nextZoom == zoom) {
+        return;
+    }
     const juce::Point<float> nextPan = screenAnchor - anchorWorld * nextZoom;
     setTransform(nextPan, nextZoom);
 }

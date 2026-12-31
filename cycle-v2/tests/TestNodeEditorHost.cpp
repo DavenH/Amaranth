@@ -615,6 +615,43 @@ public:
     std::vector<float> numericValues;
 };
 
+TEST_CASE("Fourier and arithmetic symbols preserve vector edges on a 2x display",
+        "[cycle-v2][canvas][preview][zoom]") {
+    ScopedJuceInitialiser_GUI juce;
+    Component canvas;
+    GraphDocument document;
+    GraphCommandDispatcher dispatcher(document);
+    NullPresentation presentation;
+    NullResources editorResources;
+    NodeEditorCommandService commands(canvas, document, dispatcher, presentation, editorResources);
+    NodePreviewResources resources(commands);
+    NodePreviewRenderer renderer(resources);
+    for (const auto kind : { NodeKind::Fft, NodeKind::Ifft, NodeKind::Add, NodeKind::Multiply }) {
+        const auto node = GraphNodeFactory().createNode(kind, "symbol", {});
+        const auto render = [&](bool cache) {
+            Image image(Image::ARGB, 66, 66, true);
+            Graphics graphics(image);
+            graphics.addTransform(AffineTransform::scale(2.f));
+            renderer.paint(graphics, { node, nullptr, { 33.f, 33.f },
+                    TrimeshRenderProfile::fromDomain(PortDomain::TimeSignal), 0.58f, cache });
+            return image;
+        };
+        const auto original = render(false);
+        const auto cached = render(true);
+        int visible = 0;
+        int differing = 0;
+        for (int y = 0; y < original.getHeight(); ++y) {
+            for (int x = 0; x < original.getWidth(); ++x) {
+                const auto pixel = original.getPixelAt(x, y);
+                visible += pixel.getAlpha() > 0;
+                differing += pixel != cached.getPixelAt(x, y);
+            }
+        }
+        REQUIRE(visible > 0);
+        REQUIRE(differing == 0);
+    }
+}
+
 TEST_CASE("Trimesh compact preview ignores a divergent captured heatmap",
         "[cycle-v2][canvas][preview][trimesh][regression]") {
     ScopedJuceInitialiser_GUI juce;

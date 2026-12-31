@@ -175,3 +175,29 @@ TEST_CASE("Moving a node reuses its preview tile through updates and release",
     REQUIRE_FALSE(cache.access(node, tileBounds, 3, 5, nullptr, false, 1.f).hit);
     REQUIRE(cache.endFrame().misses == 1);
 }
+
+TEST_CASE("Pinching reuses a node tile until the full resolution repaint",
+        "[cycle-v2][canvas][performance][cache][zoom]") {
+    NodeCanvasNodeLayerCache cache;
+    const auto node = GraphNodeFactory().createNode(NodeKind::Fft, "fft", {});
+    const auto tile = [&](float size, bool zooming) {
+        cache.beginFrame();
+        const auto result = cache.access(node, { size, size }, 2, 3, nullptr, false, 2.f, zooming);
+        cache.endFrame();
+        return result;
+    };
+    const auto initial = tile(40.f, false);
+    Graphics(*initial.image).fillAll(Colours::orange);
+    const auto moving = tile(100.f, true);
+    REQUIRE(moving.hit);
+    REQUIRE(moving.image->getWidth() == 80);
+    Image output(Image::ARGB, 100, 100, true);
+    Graphics graphics(output);
+    cache.draw(graphics, moving);
+    REQUIRE(output.getPixelAt(95, 95) == Colours::orange);
+
+    const auto settled = tile(100.f, false);
+    REQUIRE_FALSE(settled.hit);
+    REQUIRE(settled.image->getWidth() == 200);
+    REQUIRE(tile(100.f, false).hit);
+}

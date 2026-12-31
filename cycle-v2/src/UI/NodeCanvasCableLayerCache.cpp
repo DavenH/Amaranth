@@ -21,7 +21,7 @@ uint64_t addGeometryValue(uint64_t hash, float value) {
     return hash * 1099511628211ull;
 }
 
-uint64_t cableGeometryFingerprint(const NodeSceneEdge& edge) {
+uint64_t cableGeometryFingerprint(const NodeSceneEdge& edge, Rectangle<float> bounds) {
     uint64_t hash = 1469598103934665603ull;
     auto addPoint = [&](Point<float> point) {
         const Point<float> local = point - edge.source;
@@ -29,7 +29,8 @@ uint64_t cableGeometryFingerprint(const NodeSceneEdge& edge) {
         hash = addGeometryValue(hash, local.y);
     };
 
-    addPoint(edge.source);
+    // The visible crop can move along a cable without changing its size.
+    addPoint(bounds.getPosition());
     addPoint(edge.destination);
     Path::Iterator iterator(edge.cablePath);
     while (iterator.next()) {
@@ -57,7 +58,7 @@ bool NodeCanvasCableLayerCache::Entry::matches(
         Rectangle<float> bounds,
         float currentZoom,
         float scale) const {
-    return geometryFingerprint == cableGeometryFingerprint(edge)
+    return geometryFingerprint == cableGeometryFingerprint(edge, bounds)
             && destinationPortLike == edge.destinationPortLike
             && destinationMorphMask == edge.destinationMorphMask
             && modulationBundle == edge.modulationBundle
@@ -132,7 +133,7 @@ void NodeCanvasCableLayerCache::replaceEntry(
     const int imageWidth = jmax(1, roundToInt(logicalBounds.getWidth() * physicalScale));
     const int imageHeight = jmax(1, roundToInt(logicalBounds.getHeight() * physicalScale));
     entry.edgeIndex = sceneEdge.edgeIndex;
-    entry.geometryFingerprint = cableGeometryFingerprint(sceneEdge);
+    entry.geometryFingerprint = cableGeometryFingerprint(sceneEdge, logicalBounds);
     entry.styleSnapshot = style;
     entry.logicalBounds = logicalBounds;
     entry.zoom = zoom;

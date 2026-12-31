@@ -183,3 +183,19 @@ TEST_CASE("Cable composite cache invalidates ordered visible membership",
     REQUIRE_FALSE(clipped.compositeHit);
     REQUIRE(clipped.compositeBounds == Rectangle<int>(0, 20, 80, 120));
 }
+
+TEST_CASE("A fixed-size viewport can pan along a clipped cable",
+        "[cycle-v2][canvas][performance][cache][zoom]") {
+    NodeCanvasCableLayerCache cache;
+    const auto paint = [&](float offset) {
+        cache.beginFrame({ 35, 40, 20, 80 }, 2.f);
+        const auto tile = cache.access(makeSceneEdge(4, offset), { Colours::cyan },
+                { 35.f, 40.f, 20.f, 80.f }, 0.58f, 2.f);
+        cache.endFrame();
+        return tile.hit;
+    };
+    REQUIRE_FALSE(paint(0.f));
+    REQUIRE(paint(0.f));
+    REQUIRE_FALSE(paint(10.f));
+    REQUIRE(paint(10.f));
+}

@@ -2,6 +2,7 @@
 #include "UI/CanvasChromePalette.h"
 
 #include <Audio/CycleDsp/EffectParameterMapping.h>
+#include <UI/HeadingFont.h>
 #include <UI/Properties/RotaryDial.h>
 
 namespace CycleV2 {
@@ -98,8 +99,7 @@ void OutputMeterPresentation::paint(
     }
 
     graphics.setColour(juce::Colours::white.withAlpha(0.74f));
-    graphics.setFont(juce::jmax(8.5f, juce::jmin(
-            12.f * zoom, control.gainLabel.getHeight() * 0.85f)));
+    graphics.setFont(Amaranth::headingFont(juce::jlimit(11.f, 15.f, 18.f * zoom)));
     graphics.drawFittedText(
             gainLabel(gainUnitValue),
             control.gainLabel.toNearestInt(),

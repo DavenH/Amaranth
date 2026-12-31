@@ -14,6 +14,7 @@ struct NodeCanvasNodeLayerCacheAccess {
     Image* image {};
     Rectangle<float> logicalBounds;
     bool hit {};
+    bool scaled {};
 };
 
 struct NodeCanvasNodeLayerCacheStats {
@@ -32,7 +33,8 @@ public:
             uint64_t renderContextFingerprint,
             const NodePreviewResult* runtimePreview,
             bool selected,
-            float physicalScale);
+            float physicalScale,
+            bool zooming = false);
     NodeCanvasNodeLayerCacheAccess accessDuringMove(
             const Node& node,
             Rectangle<float> logicalBounds,
@@ -57,7 +59,7 @@ private:
 
         bool matches(
                 const Node& node,
-                Rectangle<float> bounds,
+                Point<float> size,
                 uint64_t resourceFingerprint,
                 uint64_t contextFingerprint,
                 const NodePreviewResult* runtimePreview,

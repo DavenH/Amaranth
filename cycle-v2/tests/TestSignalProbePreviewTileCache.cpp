@@ -137,3 +137,23 @@ TEST_CASE("Cyclogram Spy tiles follow the shared surface material selection",
     REQUIRE(cache.access(preview, semantic, bounds, 2.f).hit);
     ScalarSurfaceMaterial::setTimeSurfaceStyle(previous);
 }
+
+TEST_CASE("A zoomed Spy preview refreshes after settling or when its signal changes",
+        "[cycle-v2][canvas][performance][cache][zoom]") {
+    SignalProbePreviewTileCache cache;
+    auto preview = makePreview();
+    const auto tile = [&](int size, bool zooming) {
+        cache.beginFrame();
+        const auto result = cache.access(preview, {}, { size, size }, 2.f, zooming);
+        cache.endFrame();
+        return result;
+    };
+    REQUIRE_FALSE(tile(40, false).hit);
+    REQUIRE(tile(90, true).hit);
+    preview.values.front() = 0.95f;
+    REQUIRE_FALSE(tile(100, true).hit);
+    REQUIRE(tile(120, true).hit);
+    const auto settled = tile(120, false);
+    REQUIRE_FALSE(settled.hit);
+    REQUIRE(settled.image->getWidth() == 240);
+}

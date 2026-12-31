@@ -394,7 +394,10 @@ Common command families:
 - `pointer`: targeted mouse events against a registered component. A move can
   supply `expectedCursor` (`pointingHand`, `leftRightResize`, `upDownResize`,
   `move`, `crosshair`, or `normal`) to fail at the actual event target when its
-  hover affordance regresses; successful pointer results also report `cursor`.
+  hover affordance regresses. Successful pointer results also report `cursor`.
+  In Cycle 2, `event: "magnify"` with a positive `scaleFactor` dispatches a
+  pinch step around the pointer. See `cycle-v2-agent-canvas-zoom.json` for
+  the high-zoom and settled-paint check.
 - `key`: dispatch a named keyboard event (`tab`, `shiftTab`, arrow directions,
   `return`, `space`, `escape`, or `delete`) to a registered area and report
   whether its real component interaction path handled the event.
