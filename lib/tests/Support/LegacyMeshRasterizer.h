@@ -199,7 +199,6 @@ protected:
     void updateBuffers(int size);
     void calcWaveform();
     Rasterization::CurveResolutionPolicy::Context createCurveResolutionContext() const;
-    Rasterization::WaveformBakePolicy::Context createWaveformBakeContext();
     void prepareCurvesForWaveform();
     const Rasterization::RenderResult& renderMeshSlice(Mesh* usedMesh, float oscPhase);
     void publishMeshSliceOutput(const Rasterization::RenderResult& output);

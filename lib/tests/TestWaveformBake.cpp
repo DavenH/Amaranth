@@ -125,7 +125,9 @@ TEST_CASE("Harmonic spans blend a stationary guide endpoint at the coarser resol
     curves.front().b.padAfter = true;
     curves.back().setResIndex(2);
     Rasterization::CurveWaveformPreparationPolicy().apply(curves, &HarmonicCurveTable::get());
-    Rasterization::WaveformBakePolicy::Context context;
+    Rasterization::RasterizationRequest request;
+    Rasterization::GuideCurveOffsetSeeds offsets;
+    Rasterization::WaveformBakePolicy::Context context { request, offsets };
     Rasterization::WaveformBuffers waveform;
     ScopedAlloc<float> memory;
     REQUIRE(Rasterization::WaveformBakePolicy().build(curves, context, [&](int size) {
@@ -147,7 +149,9 @@ TEST_CASE("Waveform baking aligns both curve halves at the coarser resolution", 
     curves.reserve(2);
     curves.emplace_back(Intercept(-1.f, 0.f), Intercept(0.f, 0.f), Intercept(1.f, 1.f));
     curves.emplace_back(Intercept(0.f, 0.f), Intercept(1.f, 1.f), Intercept(2.f, 0.f));
-    Rasterization::WaveformBakePolicy::Context context;
+    Rasterization::RasterizationRequest request;
+    Rasterization::GuideCurveOffsetSeeds offsets;
+    Rasterization::WaveformBakePolicy::Context context { request, offsets };
     Rasterization::WaveformBuffers waveform;
     ScopedAlloc<float> memory;
 

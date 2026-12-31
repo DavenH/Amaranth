@@ -3,7 +3,7 @@
 #include "Graph/GraphCompiler.h"
 #include "Nodes/Trimesh/Dsp/TrimeshBlockwiseDsp.h"
 #include "Nodes/Trimesh/Dsp/TrimeshPhaseAccumulator.h"
-#include "Nodes/Trimesh/Model/TrimeshMeshDeltaOverlay.h"
+#include "Nodes/Trimesh/Dsp/TrimeshVoiceRasterizer.h"
 #include "Runtime/PreparedCycleEnvelopeBank.h"
 #include "Runtime/PreparedOscillatorRegion.h"
 #include "Runtime/PreparedTrimeshMorphBinding.h"
@@ -13,7 +13,6 @@
 #include <Audio/CycleDsp/OscillatorLaneRasterizer.h>
 #include <Audio/CycleDsp/SpectralLayerCore.h>
 #include <Curve/Curve.h>
-#include <Curve/Rasterization/Rasterizer/VoiceRasterizer.h>
 #include <Util/LogRegionMapping.h>
 
 #include <array>
@@ -182,21 +181,7 @@ public:
         if (!core.prepare(plan, step)) {
             return false;
         }
-        rasterizer.setDimensionality(
-                core.configuration->dimensionCount, core.configuration->staticSlice.get(), MorphDimensions::Plane::YellowRed);
-        rasterizer.setCalcDepthDimensions(false);
-        rasterizer.setPrepareIntegrals(false);
-        rasterizer.setGuideCurveProvider(core.configuration->guideCurveProvider.get());
-        rasterizer.setCubeResolver(
-                core.configuration->deltaOverlay.get(),
-                core.configuration->deltaOverlay != nullptr
-                        ? &TrimeshMeshDeltaOverlay::resolveFromContext
-                        : nullptr);
-        rasterizer.setScalingMode(Rasterization::PointScalingMode::Bipolar);
-        rasterizer.prepare(
-                Rasterization::VoiceRasterizerPreparation::forMesh(
-                        *const_cast<Mesh*>(core.configuration->mesh.get())),
-                { &state });
+        voice.prepare(*core.configuration);
         const int buffer = core.varyingScratchBuffer(envelopes);
         if (buffer >= 0) {
             prepareVariants(buffer, laneCount, maximumFrameSize);
@@ -211,18 +196,14 @@ public:
     void reset() override {
         cachedFrameSize = 0;
         core.reset();
-        state.reset();
-        rasterizer.orphanOldVerts();
+        voice.reset();
     }
 
     void setVoiceLifecycleSeeds(
             uint32_t timeSeed,
             uint32_t,
             uint32_t) override {
-        rasterizer.updateOffsetSeeds(
-                (int) core.configuration->guideAssignmentCount,
-                GuideCurveProvider::tableSize,
-                Rasterization::GuideCurveSeed::voiceLifecycle(timeSeed));
+        voice.setVoiceLifecycleSeed(timeSeed, 0);
     }
 
     FrameResult render(
@@ -275,7 +256,7 @@ private:
             int noiseSeed,
             Buffer<float> left) {
         CycleDsp::OscillatorLaneRasterizer::renderFixedFrame(
-                rasterizer,
+                voice.rasterizer,
                 {
                         const_cast<Mesh*>(core.configuration->mesh.get()),
                         morph,
@@ -294,8 +275,7 @@ private:
 
     int cachedFrameSize {};
     PreparedSourceCore core;
-    Rasterization::VoiceCycleState state;
-    Rasterization::VoiceRasterizer rasterizer;
+    TrimeshVoiceRasterizer voice;
     ScopedAlloc<float> cachedFrame;
 };
 
@@ -355,8 +335,7 @@ public:
         rasterizer.setVoiceLifecycleSeed(
                 core.outputDomain == PortDomain::SpectralPhaseSignal
                         ? phaseSeed
-                        : magnitudeSeed,
-                1);
+                        : magnitudeSeed);
     }
 
     FrameResult render(

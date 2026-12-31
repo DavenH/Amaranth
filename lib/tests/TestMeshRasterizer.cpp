@@ -44,6 +44,8 @@ namespace {
     class ConstantGuideCurveProvider :
             public GuideCurveProvider {
     public:
+        int guideSlotCount() const override { return (int) std::size(values); }
+
         float getTableValue(int guideIndex, float, const GuideCurveProvider::NoiseContext&) override {
             return values[guideIndex];
         }

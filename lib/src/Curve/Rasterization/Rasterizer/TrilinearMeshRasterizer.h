@@ -249,11 +249,8 @@ namespace Rasterization {
             request.morph.time.setValueDirect(yellow);
         }
 
-        void updateOffsetSeeds(
-                int layerSize,
-                int tableSize,
-                GuideCurveSeed seed) {
-            guideCurveOffsetSeeds.derive(layerSize, tableSize, seed);
+        void updateOffsetSeeds(GuideCurveSeed seed) {
+            guideCurveOffsetSeeds.deriveForGuides(guideCurveProvider, seed);
         }
 
         void reserveGeometry(size_t interceptCapacity, size_t curveCapacity) {
@@ -266,6 +263,8 @@ namespace Rasterization {
         }
 
     protected:
+        const GuideCurveOffsetSeeds& offsetSeeds() const { return guideCurveOffsetSeeds; }
+
         void reserveTrilinearStorage(
                 size_t interceptCapacity,
                 size_t curveCapacity,
@@ -392,11 +391,11 @@ namespace Rasterization {
                 return;
             }
 
-            waveformBuilder.renderResult(
+            CurveWaveformBuilder::renderResult(
                     output,
                     renderRequest,
                     guideCurveProvider,
-                    &guideCurveOffsetSeeds);
+                    guideCurveOffsetSeeds);
         }
 
     private:
@@ -405,7 +404,6 @@ namespace Rasterization {
         RasterizationRequest request;
         GuideCurveOffsetSeeds guideCurveOffsetSeeds;
         TrilinearMeshSlicer meshSlicer;
-        CurveWaveformBuilder waveformBuilder;
         RenderResult output;
         VertCube::ReductionData reduction;
     };

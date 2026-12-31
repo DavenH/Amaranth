@@ -1,9 +1,8 @@
 #pragma once
 
 #include "Nodes/Trimesh/Dsp/TrimeshBlockwiseDsp.h"
+#include "Nodes/Trimesh/Dsp/TrimeshVoiceRasterizer.h"
 #include "Runtime/ChainedOscillatorRegionRuntime.h"
-
-#include <Curve/Rasterization/Rasterizer/VoiceRasterizer.h>
 
 #include <memory>
 
@@ -28,17 +27,9 @@ public:
             Buffer<float> right) override;
 
 private:
-    struct LaneRasterizer {
-        Rasterization::VoiceCycleState state;
-        Rasterization::VoiceRasterizer rasterizer;
-        bool primed {};
-    };
-
     int preparedLaneCount {};
-    std::unique_ptr<LaneRasterizer[]> lanes;
+    std::unique_ptr<TrimeshVoiceRasterizer[]> lanes;
     std::shared_ptr<const TrimeshConfiguration> configuration;
-    uint32_t lifecycleSeed {};
-    bool lifecycleSeedReady {};
 };
 
 }

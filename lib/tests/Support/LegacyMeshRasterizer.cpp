@@ -268,7 +268,14 @@ void MeshRasterizer::calcWaveform() {
         guideCurveRegions.clear();
     }
 
-    Rasterization::WaveformBakePolicy::Context context = createWaveformBakeContext();
+    Rasterization::RasterizationRequest request;
+    request.lowResCurves = lowResCurves;
+    request.decoupleComponentDeforms = decoupleComponentDfrms;
+    request.noiseSeed = noiseSeed;
+    request.morph = morph;
+    Rasterization::WaveformBakePolicy::Context context {
+            request, guideCurveOffsetSeeds, guideCurveProvider, &guideCurveRegions
+    };
 
     bool sampleable = Rasterization::WaveformBakePolicy().build(
             curves,
@@ -279,19 +286,6 @@ void MeshRasterizer::calcWaveform() {
             });
 
     unsampleable = !sampleable;
-}
-
-Rasterization::WaveformBakePolicy::Context MeshRasterizer::createWaveformBakeContext() {
-    Rasterization::WaveformBakePolicy::Context context;
-    context.lowResCurves = lowResCurves;
-    context.decoupleComponentDfrms = decoupleComponentDfrms;
-    context.noiseSeed = noiseSeed;
-    context.morph = morph;
-    context.guideCurveProvider = guideCurveProvider;
-    context.guideCurveRegions = &guideCurveRegions;
-    context.offsetSeeds = &guideCurveOffsetSeeds;
-
-    return context;
 }
 
 float MeshRasterizer::sampleAt(double angle) {

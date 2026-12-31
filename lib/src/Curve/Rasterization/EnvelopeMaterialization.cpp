@@ -4,10 +4,9 @@
 #include <chrono>
 
 #include <Curve/GuideCurveProvider.h>
+#include <Curve/Rasterization/Builders/CurveWaveformBuilder.h>
 #include <Curve/Rasterization/Interpolation/TrilinearMeshSlicer.h>
 #include <Curve/Rasterization/Policies/Core/InterceptPolicies.h>
-#include <Curve/Rasterization/Policies/Curves/CurvePolicies.h>
-#include <Curve/Rasterization/Policies/Curves/WaveformBakePolicy.h>
 #include <Curve/Rasterization/Policies/Envelope/EnvelopePolicies.h>
 #include <Curve/Rasterization/Policies/Mesh/GuideCurvePolicy.h>
 
@@ -66,48 +65,6 @@ namespace Rasterization {
             context.noiseSeed = request.noiseSeed;
             context.offsetSeeds = &offsetSeeds;
             return GuideCurveApplier(context);
-        }
-
-        bool bakeWaveform(
-                RenderResult& target,
-                const RasterizationRequest& request,
-                GuideCurveProvider* guideCurveProvider,
-                const GuideCurveOffsetSeeds& offsetSeeds) {
-            if (target.curves.size() < 2) {
-                return false;
-            }
-
-            CurveResolutionPolicy::Context resolutionContext;
-            resolutionContext.lowResCurves = request.lowResCurves;
-            resolutionContext.integralSampling = request.integralSampling;
-            resolutionContext.interpolateCurves = request.interpolateCurves;
-            resolutionContext.paddingSize = target.paddingSize;
-            CurveResolutionPolicy().apply(target.curves, resolutionContext);
-            CurveWaveformPreparationPolicy().apply(target.curves);
-
-            if (request.decoupleComponentDeforms) {
-                target.guideCurveRegions.clear();
-            }
-
-            WaveformBakePolicy::Context context;
-            context.lowResCurves = request.lowResCurves;
-            context.prepareIntegrals = request.prepareIntegrals;
-            context.decoupleComponentDfrms = request.decoupleComponentDeforms;
-            context.noiseSeed = request.noiseSeed;
-            context.morph = request.morph;
-            context.guideCurveProvider = guideCurveProvider;
-            context.guideCurveRegions = &target.guideCurveRegions;
-            context.offsetSeeds = &offsetSeeds;
-
-            return WaveformBakePolicy().build(
-                    target.curves,
-                    context,
-                    [&target](int totalResolution) {
-                        if (!target.placeWaveform(totalResolution)) {
-                            return WaveformBufferRefs();
-                        }
-                        return WaveformBufferRefs(target.waveform);
-                    });
         }
 
         void prewarmPlaybackStorage(RenderResult& target, const RenderResult& source) {
@@ -230,7 +187,7 @@ namespace Rasterization {
             display.waveform.nullify();
             return result;
         }
-        display.sampleable = bakeWaveform(
+        display.sampleable = CurveWaveformBuilder::bakePreparedCurves(
                 display,
                 request,
                 guideCurveProvider,
@@ -247,7 +204,7 @@ namespace Rasterization {
                     loop.intercepts,
                     loop.curves,
                     loopContext)) {
-                loop.sampleable = bakeWaveform(
+                loop.sampleable = CurveWaveformBuilder::bakePreparedCurves(
                         loop,
                         request,
                         guideCurveProvider,

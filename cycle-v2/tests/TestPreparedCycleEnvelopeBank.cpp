@@ -197,8 +197,6 @@ TEST_CASE("Pitch Envelope Guide phase is distinct per Unison lane and stable per
     legacy.ensureParamSize(3);
     Random lifecycleRandom(101);
     legacy.updateOffsetSeeds(
-            1,
-            GuideCurveProvider::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle(
                     (uint32_t) lifecycleRandom.nextInt()));
     legacy.setNoteOn();
@@ -286,15 +284,24 @@ TEST_CASE("Spectral envelope bank samples one shared position unless the assigne
         EnvelopeProcessorAdapter source(processor);
         PreparedCycleEnvelopeBank bank;
         REQUIRE(bank.prepare(plan, region, { &source }, 8));
-        bank.applyLifecycleEvent({ NoteLifecycleType::NoteOn, 0, 0 });
-        bank.setVoiceLifecycleSeed(101);
-        bank.advanceAll(4, 0.01);
-        processor.reads = 0;
-        bank.advanceAll(1, 0.01);
+        const auto play = [&](uint32_t seed) {
+            bank.reset();
+            bank.applyLifecycleEvent({ NoteLifecycleType::NoteOn, 0, 0 });
+            bank.setVoiceLifecycleSeed(seed);
+            bank.advanceAll(4, 0.01);
+            processor.reads = 0;
+            bank.advanceAll(1, 0.01);
+            return bank.value(0, 0);
+        };
+        const float first = play(101);
         if (enabled && (noise > 0.f || vertical > 0.f)) {
             REQUIRE(bank.value(0, 0) != bank.value(0, 7));
         } else if (processor.reads == 1) {
             REQUIRE(bank.value(0, 0) == bank.value(0, 7));
+        }
+        if (enabled && noise > 0.f) {
+            REQUIRE(play(101) == first);
+            REQUIRE(play(202) != first);
         }
         return processor.reads;
     };

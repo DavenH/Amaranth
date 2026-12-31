@@ -4,10 +4,9 @@
 #include <Curve/GuideCurveProvider.h>
 #include <Curve/Mesh/EnvelopeMesh.h>
 #include <Curve/Rasterization/EnvelopeMaterialization.h>
+#include <Curve/Rasterization/Builders/CurveWaveformBuilder.h>
 #include <Curve/Rasterization/Interpolation/TrilinearMeshSlicer.h>
 #include <Curve/Rasterization/Policies/Core/InterceptPolicies.h>
-#include <Curve/Rasterization/Policies/Curves/CurvePolicies.h>
-#include <Curve/Rasterization/Policies/Curves/WaveformBakePolicy.h>
 #include <Curve/Rasterization/Policies/Envelope/EnvelopePolicies.h>
 #include <Curve/Rasterization/Policies/Mesh/GuideCurvePolicy.h>
 #include <Curve/Rasterization/Sampling/GuideCurveSampler.h>
@@ -406,39 +405,8 @@ void EnvRasterizer::preparePlaybackResults() {
 }
 
 void EnvRasterizer::bakeWaveform(Rasterization::RenderResult& target) {
-    if (target.curves.size() < 2) {
-        return;
-    }
-
-    Rasterization::CurveResolutionPolicy::Context resolutionContext;
-    resolutionContext.lowResCurves = request.lowResCurves;
-    resolutionContext.integralSampling = request.integralSampling;
-    resolutionContext.interpolateCurves = request.interpolateCurves;
-    resolutionContext.paddingSize = target.paddingSize;
-    Rasterization::CurveResolutionPolicy().apply(target.curves, resolutionContext);
-
-    Rasterization::CurveWaveformPreparationPolicy().apply(target.curves);
-
-    if (request.decoupleComponentDeforms) {
-        target.guideCurveRegions.clear();
-    }
-
-    Rasterization::WaveformBakePolicy::Context context;
-    context.lowResCurves = request.lowResCurves;
-    context.decoupleComponentDfrms = request.decoupleComponentDeforms;
-    context.noiseSeed = request.noiseSeed;
-    context.morph = request.morph;
-    context.guideCurveProvider = guideCurveProvider;
-    context.guideCurveRegions = &target.guideCurveRegions;
-    context.offsetSeeds = &guideCurveOffsetSeeds;
-
-    target.sampleable = Rasterization::WaveformBakePolicy().build(
-            target.curves,
-            context,
-            [&target](int totalRes) {
-                target.waveform.place(target.waveformMemory, totalRes);
-                return Rasterization::WaveformBufferRefs(target.waveform);
-            });
+    target.sampleable = Rasterization::CurveWaveformBuilder::bakePreparedCurves(
+            target, request, guideCurveProvider, guideCurveOffsetSeeds);
 }
 
 void EnvRasterizer::publishCurrentResult() {
@@ -494,16 +462,13 @@ void EnvRasterizer::ensureParamSize(int numUnisonVoices) {
     playback.ensureVoiceCount(numUnisonVoices);
 }
 
-void EnvRasterizer::updateOffsetSeeds(
-        int layerSize,
-        int tableSize,
-        Rasterization::GuideCurveSeed seed) {
+void EnvRasterizer::updateOffsetSeeds(Rasterization::GuideCurveSeed seed) {
     if (playback.oneSamplePerCycle()) {
-        playback.deriveVoiceOffsets(tableSize, seed);
+        playback.deriveVoiceOffsets(GuideCurveProvider::tableSize, seed);
         return;
     }
 
-    guideCurveOffsetSeeds.derive(layerSize, tableSize, seed);
+    guideCurveOffsetSeeds.deriveForGuides(guideCurveProvider, seed);
 }
 
 Rasterization::PreparedEnvelopePlaybackView EnvRasterizer::preparedPlaybackView() const {

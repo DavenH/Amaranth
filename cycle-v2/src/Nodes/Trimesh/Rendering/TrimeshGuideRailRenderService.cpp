@@ -10,9 +10,8 @@ std::vector<std::vector<float>> TrimeshGuideRailRenderService::prepareTables(
         GuideCurveSnapshotProvider& provider,
         uint32_t visualizationSeed) {
     Rasterization::GuideCurveOffsetSeeds offsetSeeds;
-    offsetSeeds.derive(
-            provider.size(),
-            GuideCurveProvider::tableSize,
+    offsetSeeds.deriveForGuides(
+            &provider,
             Rasterization::GuideCurveSeed::visualization(visualizationSeed));
 
     std::vector<std::vector<float>> tables((size_t) provider.size());

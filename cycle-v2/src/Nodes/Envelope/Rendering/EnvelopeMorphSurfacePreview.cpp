@@ -113,8 +113,8 @@ struct EnvelopeMorphSurfacePreview::Impl final :
         rasterizer.setDimensionality(dimensions);
         rasterizer.setGuideCurveProvider(guides);
         const uint32_t seed = GuideCurveSnapshotProvider::visualizationSeed(PortDomain::EnvelopeSignal);
-        rasterizer.updateOffsetSeeds(guides != nullptr ? guides->size() : 0,
-                GuideCurveProvider::tableSize, Rasterization::GuideCurveSeed::visualization(seed));
+        rasterizer.updateOffsetSeeds(
+                Rasterization::GuideCurveSeed::visualization(seed));
         rasterizer.setNoiseSeed((int) (seed % GuideCurveProvider::tableSize));
         rasterizer.renderSurface(&mesh, morphColumns, rows, axis, morph, timeRange, &sectionMarkers);
         // E3 emits authored amplitude minus 0.5; scalar materials consume [0,1].

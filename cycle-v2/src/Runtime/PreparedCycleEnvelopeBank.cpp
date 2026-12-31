@@ -90,7 +90,6 @@ PreparedCycleEnvelopeBank::Entry& PreparedCycleEnvelopeBank::addEntry(
             ? spectralLaneCount(source, laneCount) : laneCount;
     entry.values.resize((size_t) entry.laneCount);
     entry.active.resize((size_t) entry.laneCount);
-    entry.noiseOffsets.resize((size_t) entry.laneCount);
     entry.playback.ensureVoiceCount(entry.laneCount);
     entry.playback.setOneSamplePerCycle(true);
     return entry;
@@ -118,11 +117,6 @@ void PreparedCycleEnvelopeBank::setVoiceLifecycleSeed(int64_t seed) {
         entry->playback.deriveVoiceOffsets(
                 GuideCurveProvider::tableSize,
                 Rasterization::GuideCurveSeed::voiceLifecycle(entrySeed));
-        // Keep the first lane and subsequent envelopes on their original sequences.
-        juce::Random noise(entrySeed);
-        for (int lane = 1; lane < entry->laneCount; ++lane) {
-            entry->noiseOffsets[(size_t) lane] = noise.nextInt(GuideCurveProvider::tableSize);
-        }
     }
 }
 
@@ -257,10 +251,8 @@ void PreparedCycleEnvelopeBank::advance(
 
     const int voiceIndex = Rasterization::EnvelopePlaybackEngine::firstAudioVoiceIndex
             + laneIndex;
-    auto view = entry.source->cycleEnvelopePlaybackView();
-    view.noiseSeed += entry.noiseOffsets[(size_t) laneIndex];
     entry.active[(size_t) laneIndex] = entry.playback.renderToBuffer(
-            view,
+            entry.source->cycleEnvelopePlaybackView(),
             sampleCount,
             normalizedTimeIncrement,
             voiceIndex,

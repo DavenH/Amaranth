@@ -50,7 +50,6 @@ private:
         Rasterization::EnvelopeLoopSpan adoptedLoop;
         Rasterization::EnvelopePlaybackEngine playback;
         MeshLibrary::EnvProps props;
-        std::vector<int> noiseOffsets;
         std::vector<float> values;
         std::vector<bool> active;
     };

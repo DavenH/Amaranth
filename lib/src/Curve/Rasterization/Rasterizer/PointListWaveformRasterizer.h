@@ -42,12 +42,12 @@ namespace Rasterization {
                 const RasterizationRequest& request,
                 GuideCurveProvider* guideCurveProvider = nullptr) {
             ++diagnostics.fullBakeCount;
-            builder.renderIntercepts(
+            CurveWaveformBuilder::renderIntercepts(
                     intercepts,
                     output,
                     request,
                     guideCurveProvider,
-                    &guideCurveOffsetSeeds);
+                    guideCurveOffsetSeeds);
 
             return output;
         }
@@ -94,7 +94,7 @@ namespace Rasterization {
                 }
             }
 
-            builder.rebakeAffectedRange(output, request, firstCurve, endCurve);
+            CurveWaveformBuilder::rebakeAffectedRange(output, request, firstCurve, endCurve);
             ++diagnostics.affectedRangeBakeCount;
             return true;
         }
@@ -143,23 +143,8 @@ namespace Rasterization {
                 PointListPaddingMode paddingMode = PointListPaddingMode::Request) {
             renderGeometry(intercepts, request, paddingMode);
 
-            if (output.curves.size() < 2) {
-                return output;
-            }
-
-            CurveWaveformBuilder::Context context;
-            context.request = &request;
-            context.offsetSeeds = &guideCurveOffsetSeeds;
-            context.paddingSize = output.paddingSize;
-
-            output.sampleable = builder.render(
-                    output.curves,
-                    context,
-                    [this](int totalRes) {
-                        output.waveform.place(output.waveformMemory, totalRes);
-                        return WaveformBufferRefs(output.waveform);
-                    });
-
+            output.sampleable = CurveWaveformBuilder::bakePreparedCurves(
+                    output, request, nullptr, guideCurveOffsetSeeds);
             return output;
         }
 
@@ -193,7 +178,6 @@ namespace Rasterization {
         }
 
         RenderResult output;
-        CurveWaveformBuilder builder;
         GuideCurveOffsetSeeds guideCurveOffsetSeeds;
         Diagnostics diagnostics;
     };

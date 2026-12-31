@@ -57,7 +57,7 @@ public:
     void setCyclic(bool shouldWrap);
     void setBipolar(bool shouldUseBipolarScaling);
     void setGuideCurveProvider(GuideCurveProvider* provider);
-    void setVoiceLifecycleSeed(uint32_t seed, int guideSeedCount = -1);
+    void setVoiceLifecycleSeed(uint32_t seed);
     void rasterizePrepared(
             int noiseSeed,
             Rasterization::WaveformBakeWork* work = nullptr,
@@ -119,12 +119,10 @@ private:
     MorphPosition morph { 0.5f, 0.5f, 0.5f };
     std::vector<float> frequencyPositions;
     Rasterization::TrilinearMeshRasterizer rasterizer;
-    GuideCurveProvider* guideCurveProvider {};
     Mesh* mesh {};
     std::shared_ptr<const TrimeshMeshDeltaOverlay> deltaOverlay;
     bool hasVoiceLifecycleSeed {};
     uint32_t voiceLifecycleSeed {};
-    int voiceGuideSeedCount { -1 };
     int noiseSeed { -1 };
 };
 

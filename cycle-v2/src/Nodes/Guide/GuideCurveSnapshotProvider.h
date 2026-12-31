@@ -33,7 +33,8 @@ public:
     Buffer<Float32> getTable(int guideIndex) override;
     int getTableDensity(int guideIndex) override;
 
-    int size() const { return (int) guides.size(); }
+    int guideSlotCount() const override { return (int) guides.size(); }
+    int size() const { return guideSlotCount(); }
     static uint32_t visualizationSeed(PortDomain domain);
 
 private:

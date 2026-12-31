@@ -89,15 +89,11 @@ void TrimeshBlockwiseDsp::setBipolar(bool shouldUseBipolarScaling) {
 }
 
 void TrimeshBlockwiseDsp::setGuideCurveProvider(GuideCurveProvider* provider) {
-    guideCurveProvider = provider;
     rasterizer.setGuideCurveProvider(provider);
 }
 
-void TrimeshBlockwiseDsp::setVoiceLifecycleSeed(
-        uint32_t seed,
-        int guideSeedCount) {
+void TrimeshBlockwiseDsp::setVoiceLifecycleSeed(uint32_t seed) {
     voiceLifecycleSeed = seed;
-    voiceGuideSeedCount = guideSeedCount;
     hasVoiceLifecycleSeed = true;
     configureGuideCurveSeeds(preparedDomain);
 }
@@ -130,24 +126,15 @@ void TrimeshBlockwiseDsp::prepareSampling(size_t maximumFrameCount) {
 }
 
 void TrimeshBlockwiseDsp::configureGuideCurveSeeds(PortDomain domain) {
-    if (guideCurveProvider == nullptr) {
+    if (rasterizer.getGuideCurveProvider() == nullptr) {
         return;
     }
 
-    const auto* snapshot = dynamic_cast<const GuideCurveSnapshotProvider*>(guideCurveProvider);
-    const int guideCount = voiceGuideSeedCount >= 0
-            ? voiceGuideSeedCount
-            : snapshot != nullptr
-                    ? snapshot->size()
-                    : Rasterization::GuideCurveOffsetSeeds::capacity;
     const uint32_t stableSeed = GuideCurveSnapshotProvider::visualizationSeed(domain);
     const auto seed = hasVoiceLifecycleSeed
             ? Rasterization::GuideCurveSeed::voiceLifecycle(voiceLifecycleSeed)
             : Rasterization::GuideCurveSeed::visualization(stableSeed);
-    rasterizer.updateOffsetSeeds(
-            guideCount,
-            GuideCurveProvider::tableSize,
-            seed);
+    rasterizer.updateOffsetSeeds(seed);
     noiseSeed = (int) (seed.value % GuideCurveProvider::tableSize);
 }
 

@@ -79,7 +79,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Curve/HarmonicCurveTable.h` — Time-domain oscillator projection and sharpness-dependent knot spacing for both Cycle versions.
 - `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
-- `lib/src/Curve/Rasterization/Rasterizer/` — Authoritative rasterizer interfaces and implementations.
+- `lib/src/Curve/Rasterization/Rasterizer/`, `lib/src/Curve/Rasterization/Builders/CurveWaveformBuilder.h` — Rasterizer interfaces and shared mesh, point-list and envelope baking.
 - `lib/src/Curve/Rasterization/EnvelopePlaybackEngine.h` — Shared envelope playback semantics; reuse across apps.
 - `lib/src/Inter/` — Mature mesh/curve interaction and collision behavior; reuse or extract, never copy.
 - `lib/src/UI/Panels/` — Shared panels/renderers; GLSurfaceCache owns baked 3D surfaces and framebuffer read bounds.
@@ -131,7 +131,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `scripts/test_cycle_v2_gain_spies.py` — Native Gain-to-Spy amplitude and undo regression with exported frames.
 - `cycle-v2/src/Runtime/NodeModuleRegistry.h` — Registration boundary for node model, DSP, preview, and view modules.
 - `cycle-v2/src/Runtime/NodeUpdateGraph.h` — Dependency-driven invalidation and preparation scheduling.
-- `cycle-v2/src/Nodes/Trimesh/` — Trimesh model, DSP, panels, editors, and rendering; reuse shared rasterization cores.
+- `cycle-v2/src/Nodes/Trimesh/`, `cycle-v2/src/Nodes/Trimesh/Dsp/TrimeshVoiceRasterizer.h` — Mesh editors and DSP. Shared time-source preparation and unison guide offsets live in TrimeshVoiceRasterizer.
 - `cycle-v2/src/Graph/MeshDimensionality.h` — Shared axis eligibility and projection; GraphMeshGuideRemap preserves rail targets.
 - `cycle-v2/src/UI/Editors/`, `cycle-v2/src/UI/PanelOverlayIconButton.h` — Shared morph, geometry, property, keyboard and inlaid icon controls.
 - `cycle-v2/src/Nodes/Curve/` — Curve codecs, identities and panel/zoom/GL hosts; snapshots for curves, direct GL for prepared surfaces.
