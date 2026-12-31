@@ -1161,55 +1161,35 @@ TEST_CASE("Output meters report captured mono and stereo peaks", "[cycle-v2][run
     REQUIRE(stereoContext.secondary == std::vector<float> { 1.f, 1.f, 1.f });
 }
 
-TEST_CASE("Gain dial stays compact with paired stereo meters on its right", "[cycle-v2][ui][output]") {
+TEST_CASE("Gain dial and peak arc share a centre above the gain label", "[cycle-v2][ui][output]") {
     for (const auto area : { Rectangle<float>(0.f, 0.f, 72.f, 64.f),
             Rectangle<float>(0.f, 0.f, 190.f, 104.f), Rectangle<float>(0.f, 0.f, 320.f, 220.f) }) {
         const auto layout = OutputMeterPresentation::layout(area);
-        REQUIRE(area.contains(layout.left));
-        REQUIRE(area.contains(layout.right));
         REQUIRE(area.contains(layout.gainHitTarget));
-        REQUIRE(layout.left.getWidth() == Catch::Approx(layout.right.getWidth()));
+        REQUIRE(layout.gainHitTarget.contains(layout.gainDial));
+        REQUIRE(layout.gainHitTarget.getCentre() == layout.gainDial.getCentre());
         REQUIRE(layout.gainHitTarget.getWidth() == layout.gainHitTarget.getHeight());
-        REQUIRE(layout.gainHitTarget.getWidth() <= 58.f);
-        REQUIRE(layout.gainHitTarget.getRight() < layout.left.getX());
-        REQUIRE(layout.left.getRight() < layout.right.getX());
-        REQUIRE(layout.left.getY() == layout.right.getY());
-        REQUIRE(layout.left.getHeight() == layout.right.getHeight());
-        const auto group = layout.gainHitTarget.getUnion(layout.gainLabel).getUnion(layout.right);
+        const auto group = layout.gainHitTarget.getUnion(layout.gainLabel);
         REQUIRE(group.getCentreX() == Catch::Approx(area.getCentreX()));
         REQUIRE(group.getCentreY() == Catch::Approx(area.getCentreY()));
         REQUIRE(layout.gainLabel.getCentreX() == layout.gainHitTarget.getCentreX());
         REQUIRE(layout.gainLabel.getY() >= layout.gainHitTarget.getBottom());
-        const auto low = OutputMeterPresentation::gainIndicatorBounds(area, 0.f);
-        const auto unity = OutputMeterPresentation::gainIndicatorBounds(area, 0.5f);
-        const auto high = OutputMeterPresentation::gainIndicatorBounds(area, 1.f);
-        REQUIRE(low.getCentreX() < unity.getCentreX());
-        REQUIRE(high.getCentreX() > unity.getCentreX());
-        REQUIRE(low.getCentreY() > unity.getCentreY());
-        REQUIRE(high.getCentreY() > unity.getCentreY());
     }
     REQUIRE(OutputMeterPresentation::gainLabel(0.5f) == "0 dB");
-    const Rectangle<float> channel(10.f, 20.f, 9.f, 100.f);
-    REQUIRE(OutputMeterPresentation::fillBounds(channel, 0.f).getHeight() == 0.f);
-    REQUIRE(OutputMeterPresentation::fillBounds(channel, 0.25f)
-            == Rectangle<float>(10.f, 95.f, 9.f, 25.f));
-    REQUIRE(OutputMeterPresentation::fillBounds(channel, 2.f) == channel);
 }
 
-TEST_CASE("Output meter painting reveals a low nonzero level", "[cycle-v2][ui]") {
-    auto render = [](float level) {
+TEST_CASE("A single gain arc follows the louder channel independently of the dial", "[cycle-v2][ui][output]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto render = [](float left, float right, float gain = 0.5f) {
         Image image(Image::ARGB, 190, 132, true);
         Graphics graphics(image);
-        OutputMeterPresentation::paint(
-                graphics,
-                image.getBounds().toFloat(),
-                level,
-                level,
-                Colour(0xff2fd9d2));
+        OutputMeterPresentation::paint(graphics, image.getBounds().toFloat(),
+                left, right, Colour(0xff2fd9d2), gain);
         return image;
     };
-
-    REQUIRE_FALSE(imagesMatch(render(0.f), render(0.01f)));
+    REQUIRE_FALSE(imagesMatch(render(0.f, 0.f), render(0.f, 0.01f)));
+    REQUIRE(imagesMatch(render(0.2f, 0.f), render(0.1f, 0.2f)));
+    REQUIRE_FALSE(imagesMatch(render(0.f, 0.f, 0.f), render(0.f, 0.f, 1.f)));
 }
 
 TEST_CASE("Output meter maps audio amplitudes onto a decibel scale", "[cycle-v2][ui]") {

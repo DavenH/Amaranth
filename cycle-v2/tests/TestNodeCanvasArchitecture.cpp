@@ -2166,3 +2166,13 @@ TEST_CASE("Transform editor exposes FFT and IFFT mode semantics through one geom
     REQUIRE(TransformCompactEditor::status(NodeKind::Ifft, TransformMode::Cyclic)
             == "Freq to time: cyclic overlap");
 }
+
+TEST_CASE("Level mesh and envelope side outputs align with the first gain input", "[cycle-v2][canvas][ports]") {
+    GraphNodeFactory factory;
+    const auto gain = factory.createNode(NodeKind::Gain, "gain", { 500.f, 120.f });
+    const auto input = NodeCanvasScene::portWorldCentre(gain, gain.inputs.front());
+    for (const auto kind : { NodeKind::Envelope, NodeKind::TrilinearMesh }) {
+        const auto node = factory.createNode(kind, "source", { 20.f, 120.f });
+        REQUIRE(NodeCanvasScene::portWorldCentre(node, node.outputs.front()).y == Catch::Approx(input.y));
+    }
+}

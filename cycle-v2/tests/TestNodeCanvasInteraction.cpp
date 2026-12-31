@@ -32,14 +32,13 @@ bool sameAddress(const PortAddress& left, const PortAddress& right) {
 
 }
 
-TEST_CASE("Trimesh centres its output and reveals context only for a direct cable",
+TEST_CASE("Trimesh aligns its side output and reveals context only for a direct cable",
         "[cycle-v2][canvas][ports][trimesh]") {
     GraphNodeFactory factory;
     NodeGraph graph;
     graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
     Node mesh = factory.createNode(NodeKind::TrilinearMesh, "mesh", { 500.f, 100.f });
     auto& output = mesh.outputs.front();
-    REQUIRE(NodeCanvasScene::portWorldCentre(mesh, output).y == mesh.bounds.getCentreY());
     output.side = PortSide::Bottom;
     graph.addNode(mesh);
     NodeCanvasScene builder;
