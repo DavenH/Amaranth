@@ -5,7 +5,7 @@
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/Editors/PropertyControlLookAndFeel.h"
-#include "UI/ReferenceWaveformPreview.h"
+#include "UI/LibraryIconRenderer.h"
 #include "UI/WorkspaceDock.h"
 
 namespace CycleV2 {
@@ -42,29 +42,50 @@ void PerformanceKeyboardPanel::PatternButton::paintButton(
     }
 }
 
+String PerformanceKeyboardPanel::PatternPicker::getTooltip() {
+    const auto current = getText().isEmpty() ? getTextWhenNothingSelected() : getText();
+    return "Choose audition pattern (" + current + ")";
+}
+
+void PerformanceKeyboardPanel::PatternPicker::paint(Graphics& graphics) {
+    const bool active = isPopupActive() || hasKeyboardFocus(true) || isMouseOver();
+    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+    paintPanelOverlayButton(graphics, bounds, isMouseOver(), isPopupActive(),
+            hasKeyboardFocus(true), isPopupActive());
+    LibraryIconRenderer::paint(graphics, LibraryIcon::Patterns,
+            bounds.withSizeKeepingCentre(24.f, 24.f).translated(-4.f, 0.f), active);
+    graphics.setColour(active ? CanvasChromePalette::text : CanvasChromePalette::mutedText);
+    const auto tip = bounds.getCentre().translated(12.f, 2.f);
+    Path arrow;
+    arrow.addTriangle(tip, tip.translated(-3.f, -4.f), tip.translated(3.f, -4.f));
+    graphics.fillPath(arrow);
+}
+
 void PerformanceKeyboardPanel::AuditionRail::paint(Graphics& graphics) {
-    graphics.fillAll(CanvasChromePalette::dockSurface);
     graphics.setColour(CanvasChromePalette::border);
-    graphics.drawVerticalLine(0, 0.f, (float) getHeight());
-    graphics.drawHorizontalLine(100, 10.f, (float) getWidth() - 10.f);
-    graphics.setFont(FontOptions(11.f).withStyle("Bold"));
-    graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.drawText("AUDITION", 0, 6, getWidth(), 17, Justification::centred);
-    graphics.drawText("MIDI CC", 0, 107, getWidth(), 17, Justification::centred);
+    graphics.drawHorizontalLine(owner.noteButton.getY() - 9, 10.f, (float) getWidth() - 10.f);
 }
 
 void PerformanceKeyboardPanel::AuditionRail::resized() {
-    auto row = getLocalBounds().reduced(8, 0).withY(26).withHeight(32);
-    owner.noteButton.setBounds(row.removeFromLeft(row.getWidth() / 2).withTrimmedRight(2));
-    owner.playButton.setBounds(row.withTrimmedLeft(2));
-    owner.picker.setBounds(8, 64, jmax(0, getWidth() - 16), 28);
-    owner.controllerViewport.setBounds(getLocalBounds().withTrimmedTop(129));
-    const int count = 1 + (int) owner.extraWheels.size();
-    const int width = jmax(0, (getWidth() - 6) / 2);
-    owner.controllerStrip.setSize(width * 2, ((count + 1) / 2) * 76);
-    owner.modWheel.setBounds(0, 0, width, 76);
-    for (int index = 1; index < count; ++index) {
-        owner.extraWheels[(size_t) index - 1]->setBounds(index % 2 * width, index / 2 * 76, width, 76);
+    auto bounds = getLocalBounds().withTrimmedBottom(8);
+    auto buttons = bounds.reduced(6, 0);
+    owner.picker.setBounds(buttons.removeFromBottom(32));
+    buttons.removeFromBottom(4);
+    owner.playButton.setBounds(buttons.removeFromBottom(32));
+    buttons.removeFromBottom(4);
+    owner.noteButton.setBounds(buttons.removeFromBottom(32));
+
+    constexpr int rowHeight = 76;
+    const int height = (1 + (int) owner.extraWheels.size()) * rowHeight;
+    bounds.setBottom(jmax(0, buttons.getBottom() - 18));
+    owner.controllerViewport.setBounds(bounds.removeFromBottom(height));
+    const int width = getWidth() - (height > owner.controllerViewport.getHeight()
+            ? owner.controllerViewport.getScrollBarThickness() : 0);
+    owner.controllerStrip.setSize(jmax(0, width), height);
+    auto rows = owner.controllerStrip.getLocalBounds();
+    owner.modWheel.setBounds(rows.removeFromTop(rowHeight));
+    for (auto& wheel : owner.extraWheels) {
+        wheel->setBounds(rows.removeFromTop(rowHeight));
     }
 }
 
@@ -94,18 +115,8 @@ void PerformanceKeyboardPanel::resized() {
     octaveUp.setBounds(keys.removeFromRight(28));
     keyboard.setBounds(keys.reduced(2, 0));
 
-    // Keep a simple ratio to the density grid as the space beside the keys changes.
-    int waveformWidth = 0;
-    for (const int divisor : { 2, 3, 4, 6 }) {
-        const int width = waveformHeatColumns / divisor;
-        if (width <= left.getWidth() * 4 / 5) {
-            waveformWidth = width;
-            break;
-        }
-    }
-    waveform.setVisible(waveformWidth > 0);
-    waveform.setBounds(left.withSizeKeepingCentre(
-            waveformWidth + 2 * ReferenceWaveformView::shadowMargin, left.getHeight()));
+    waveform.setVisible(left.getWidth() >= 64);
+    waveform.setBounds(left.reduced(6, 0));
 }
 
 PerformanceKeyboardPanel::ModWheel::ModWheel(int controller) :
@@ -172,16 +183,16 @@ String PerformanceKeyboardPanel::ModWheel::getTooltip() {
 void PerformanceKeyboardPanel::ModWheel::paint(Graphics& graphics) {
     const auto bounds = getLocalBounds().toFloat();
     Amaranth::Properties::paintRotaryDial(graphics,
-            bounds.withSizeKeepingCentre(44.f, 44.f).withY(1.f), (float) getValue() / 127.f, 0.f,
+            bounds.withSizeKeepingCentre(44.f, 44.f), (float) getValue() / 127.f, 0.f,
             { CanvasChromePalette::strongBorder, CanvasChromePalette::focus, CanvasChromePalette::mutedText,
               CanvasChromePalette::raisedSurface, CanvasChromePalette::strongBorder, CanvasChromePalette::text },
             isMouseOverOrDragging() || hasKeyboardFocus(false));
     graphics.setColour(CanvasChromePalette::text);
     graphics.setFont(FontOptions(11.f));
     graphics.drawText(controllerNumber == 1 ? "MOD" : "CC " + String(controllerNumber),
-            bounds.withY(45.f).withHeight(13.f), Justification::centred);
+            bounds.withY(2.f).withHeight(13.f), Justification::centred);
     graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.drawText(String(value()), bounds.withY(58.f).withHeight(13.f), Justification::centred);
+    graphics.drawText(String(value()), bounds.withHeight(13.f).withBottomY(bounds.getBottom() - 2.f), Justification::centred);
     if (hasKeyboardFocus(false)) {
         graphics.setColour(CanvasChromePalette::focus);
         graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 3.f, 1.f);

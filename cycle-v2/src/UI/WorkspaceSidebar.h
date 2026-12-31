@@ -29,7 +29,7 @@ public:
     using ActionCallback = std::function<void()>;
 
     WorkspaceSidebar(ActionCallback browseCallback, ActionCallback tabCallback,
-            ActionCallback collapseCallback);
+            ActionCallback collapseCallback, juce::Component* auditionControls = nullptr);
     ~WorkspaceSidebar() override;
 
     void setMinimized(bool minimized);
@@ -56,6 +56,7 @@ private:
     ActionCallback onBrowse;
     ActionCallback onCollapse;
     ActionCallback onTabChanged;
+    juce::Component::SafePointer<juce::Component> audition;
     PresetBrowserLookAndFeel lookAndFeel;
     juce::ScrollBar nodeScroll { true };
     juce::TextButton curves { "CURVES" };

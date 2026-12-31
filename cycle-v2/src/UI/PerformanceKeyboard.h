@@ -185,6 +185,13 @@ private:
         Action action;
     };
 
+    class PatternPicker final : public ComboBox {
+    public:
+        void paint(Graphics& graphics) override;
+        void resized() override {} // Leave the native text label unpositioned for the icon-only control.
+        String getTooltip() override;
+    };
+
     class ModWheel final : public Slider {
     public:
         explicit ModWheel(int controllerNumber = 1);
@@ -253,7 +260,7 @@ private:
     OctaveButton octaveDown { false };
     OctaveButton octaveUp { true };
     AuditionRail rail { *this };
-    ComboBox picker;
+    PatternPicker picker;
     Component controllerStrip;
     Viewport controllerViewport;
     ModWheel modWheel;

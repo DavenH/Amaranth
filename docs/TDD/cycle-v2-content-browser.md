@@ -20,17 +20,18 @@ top and bottom layouts and compact inline node placement. Replace paired gain
 bars with the louder channel on a single decibel arc and share Strata dial
 drawing while retaining the existing gain gesture, scale and label.
 
-Audition lives on a right rail, with a factory pattern picker and a separate
-scrollable CC group. Space toggles the preview note, platform Command plus
-Space toggles the pattern. Switch modes by releasing the old source before
-scheduling the next. Preserve the stored sequence and pattern format.
+Audition sits below navigation on the left, with a factory pattern menu
+and a scrollable CC group. Space toggles the preview note. Command-Space
+on macOS or Ctrl-Space on Windows and Linux toggles the pattern. Release
+the previous source before scheduling the next. Preserve the stored
+sequence and pattern format.
 Remove Cycle 2 pattern authoring, recording, the browser for patterns, and
 the wordmark toggle. Strata retains shared MIDI editing. No external launch.
 
 ## Verification and scope
 
-The right rail owns playback controls. The workspace resolves a stored pattern
-through the existing alias table, keeps a saved phrase playable, and offers
+The workspace resolves a stored pattern through the existing alias table,
+keeps a saved phrase playable, and offers
 only playable factory records in the picker. Choosing a pattern leaves graph
 state alone. Opening the sample browser from the comparison tray preserves
 the expanded node. Adding a sample returns to the tray. Cycle 2 drops the
@@ -55,3 +56,29 @@ coordinates visibility and layout. ReferenceAssetBrowser handles sample
 actions and visible requests. Automation translates modal coordinates without
 introducing interaction state in the canvas. The audio change only deletes the
 duplicate recording queue. No changes to graph persistence or rendering.
+
+## Single left rail
+
+Keep the three navigation targets fixed at the top of the 54 px rail. Reserve
+a gap below Browse and anchor note, pattern and the existing MIDI pattern
+icon to the bottom. Separate controllers with a short rule. A single column
+grows upward and scrolls on overflow. Each 76 px row centres a 44 px dial
+between its name and value. Keep the existing 32 px ordinary and 2540 px
+Shift range for 127 increments, with one-step arrow keys and Home/End.
+Use the native picker menu, current selection tick and tooltip. Removing
+the right panel restores the canvas width. WorkspaceSidebar owns rail
+placement, PerformanceKeyboardPanel owns its content and NodeWorkspace
+translates automation positions. No graph or scheduling changes.
+
+Use the available left wing of the keyboard for the waveform with 6 px
+outer margins plus 4 px for its shadow. The existing renderer sizes trace
+coverage to the physical view and resamples its cached 768-column colour
+field independently. Keep cursors aligned with trace bounds and verify that
+resizing does not recapture the source or rebuild the colour field.
+
+At 1240 × 760 the rail spans x = 0–54. The play buttons and menu are
+42 px wide, centred at x = 27. The menu ends 8 px above the bottom. With
+two controls, both dials share that centre, 76 px apart. The 299 px area
+beside the keyboard provides a 279 px trace centred at x = 203.5. Native
+checks cover compact and expanded layouts, menu selection indication,
+controller drags, waveform cursor movement and cache reuse on resize.

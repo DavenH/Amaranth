@@ -36,10 +36,11 @@ juce::String workspaceSidebarTabName(WorkspaceSidebarTab tab) {
 }
 
 WorkspaceSidebar::WorkspaceSidebar(ActionCallback browseCallback, ActionCallback tabCallback,
-        ActionCallback collapseCallback) :
+        ActionCallback collapseCallback, juce::Component* auditionControls) :
         onBrowse      (std::move(browseCallback))
     ,   onCollapse    (std::move(collapseCallback))
-    ,   onTabChanged  (std::move(tabCallback)) {
+    ,   onTabChanged  (std::move(tabCallback))
+    ,   audition      (auditionControls) {
     setComponentID("workspace.sidebar");
     setLookAndFeel(&lookAndFeel);
     setWantsKeyboardFocus(true);
@@ -63,6 +64,9 @@ WorkspaceSidebar::WorkspaceSidebar(ActionCallback browseCallback, ActionCallback
     addAndMakeVisible(nodes);
     addAndMakeVisible(curves);
     addAndMakeVisible(presets);
+    if (audition != nullptr) {
+        addAndMakeVisible(*audition);
+    }
 
     nodeScroll.setComponentID("workspace.sidebar.nodeScroll");
     nodeScroll.setColour(juce::ScrollBar::thumbColourId, CanvasChromePalette::strongBorder);
@@ -161,6 +165,10 @@ void WorkspaceSidebar::resized() {
     curves.setBounds(rail.removeFromTop(CanvasChromeMetrics::sidebarTabHeight));
     rail.removeFromTop(16);
     presets.setBounds(rail.removeFromTop(CanvasChromeMetrics::sidebarTabHeight));
+    if (audition != nullptr) {
+        rail.removeFromTop(16);
+        audition->setBounds(rail);
+    }
     nodeScroll.setBounds(getLocalBounds().removeFromRight(12));
 }
 

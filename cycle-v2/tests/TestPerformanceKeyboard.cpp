@@ -7,6 +7,7 @@
 #include "Runtime/RealtimeGraphRenderer.h"
 #include "UI/CanvasUtilityDock.h"
 #include "UI/PerformanceKeyboard.h"
+#include "UI/WorkspaceDock.h"
 
 using namespace CycleV2;
 
@@ -452,7 +453,7 @@ TEST_CASE("Audition buttons switch sources and stop the active voice", "[cycle-v
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
-    panel.auditionRail().setSize(136, 500);
+    panel.auditionRail().setSize((int) WorkspaceDock::railWidth, 500);
     PresetMidiSequence sequence;
     sequence.notes.push_back({ 72, 95, 0., 1. });
     panel.setSequence(sequence);
@@ -478,7 +479,7 @@ TEST_CASE("Performance mod wheel drag controls preview CC 1 and audition start",
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
-    panel.auditionRail().setSize(136, 320);
+    panel.auditionRail().setSize((int) WorkspaceDock::railWidth, 320);
     panel.setBounds(0, 0, 489, 140);
     std::vector<int> previewValues;
     int gestureStarts = 0;
@@ -560,13 +561,13 @@ TEST_CASE("Performance mod wheel drag controls preview CC 1 and audition start",
     REQUIRE(sink.messages.back().getNoteNumber() == 55);
 }
 
-TEST_CASE("Mapped CC wheels send live MIDI from the expanded performance bar",
+TEST_CASE("Mapped CC wheels send live MIDI from the scrollable left rail",
         "[cycle-v2][keyboard][midi-cc][ui]") {
     ScopedJuceInitialiser_GUI gui;
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
-    panel.auditionRail().setSize(136, 320);
+    panel.auditionRail().setSize((int) WorkspaceDock::railWidth, 320);
     panel.setMappedControllers({ 1, 73 });
     panel.setBounds(0, 0,
             640 + 38,
@@ -574,7 +575,8 @@ TEST_CASE("Mapped CC wheels send live MIDI from the expanded performance bar",
 
     const auto ccBounds = panel.controllerBounds(73);
     REQUIRE(ccBounds.getWidth() > 44.f);
-    REQUIRE(ccBounds.getX() == panel.modWheelBounds().getRight());
+    REQUIRE(ccBounds.getCentreX() == panel.modWheelBounds().getCentreX());
+    REQUIRE(ccBounds.getY() == panel.modWheelBounds().getBottom());
     REQUIRE(panel.noteBounds(60).getWidth() >= 10.f);
 
     Component* ccWheel = namedControl(panel.auditionRail(), "PerformanceKeyboard.CC73");
@@ -608,14 +610,15 @@ TEST_CASE("Mapped CC wheels send live MIDI from the expanded performance bar",
     REQUIRE(dial != nullptr);
     auto* viewport = dial->findParentComponentOfClass<Viewport>();
     REQUIRE(viewport != nullptr);
-    viewport->setViewPosition(44, 0);
     REQUIRE(panel.auditionRail().getLocalBounds().toFloat().contains(panel.controllerBounds(73)));
     panel.setMappedControllers({ 1, 11, 14, 15, 16, 17, 18, 19, 73, 120 });
     dial = namedControl(panel.auditionRail(), "PerformanceKeyboard.CC120");
     REQUIRE(dial != nullptr);
     viewport = dial->findParentComponentOfClass<Viewport>();
     viewport->setViewPosition(0, 10000);
-    REQUIRE(panel.auditionRail().getLocalBounds().toFloat().contains(panel.controllerBounds(120)));
+    REQUIRE(panel.controllerBounds(120).getHeight() == dial->getHeight());
+    REQUIRE(panel.controllerBounds(120).getBottom() < panel.notePlayBounds().getY());
+    REQUIRE(panel.modWheelBounds().isEmpty());
     REQUIRE(dial->keyPressed(KeyPress(KeyPress::endKey)));
     REQUIRE(sink.messages.back().getControllerNumber() == 120);
     REQUIRE(sink.messages.back().getControllerValue() == 127);
@@ -631,14 +634,32 @@ TEST_CASE("Controller mappings leave the keys and waveform fixed", "[cycle-v2][k
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
     panel.setSize(1100, 56);
-    panel.auditionRail().setSize(136, 400);
+    panel.auditionRail().setSize((int) WorkspaceDock::railWidth, 400);
     const auto waveform = panel.waveformPreview().getBounds();
     const auto key = panel.noteBounds(60);
-    REQUIRE_FALSE(waveform.isEmpty());
+    REQUIRE(waveform.getX() == 6);
+    REQUIRE(waveform.getRight() + 6 == panel.octaveDownBounds().getX());
+    REQUIRE(waveform.getCentreY() == panel.getHeight() / 2);
+    const auto chooser = panel.patternPicker().getBounds();
+    REQUIRE(chooser.getCentreX() == panel.auditionRail().getWidth() / 2);
+    REQUIRE(chooser.getBottom() == panel.auditionRail().getHeight() - 8);
+    REQUIRE(panel.playBounds().getCentreX() == chooser.getCentreX());
+    REQUIRE(panel.notePlayBounds().getCentreX() == chooser.getCentreX());
+    REQUIRE(panel.playBounds().getY() - panel.notePlayBounds().getBottom()
+            == chooser.getY() - panel.playBounds().getBottom());
+    REQUIRE(panel.modWheelBounds().getCentreX() == chooser.getCentreX());
+    const auto play = panel.playBounds();
     panel.setMappedControllers({ 1, 11, 73, 74, 75 });
     REQUIRE(panel.waveformPreview().getBounds() == waveform);
     REQUIRE(panel.noteBounds(60) == key);
     REQUIRE(panel.controllerBounds(73).getY() > panel.modWheelBounds().getY());
+    REQUIRE(panel.playBounds() == play);
+    REQUIRE(panel.patternPicker().getBounds() == chooser);
+    panel.setSize(740, 56);
+    const auto compact = panel.waveformPreview().getBounds();
+    REQUIRE(compact.getX() == 6);
+    REQUIRE(compact.getRight() + 6 == panel.octaveDownBounds().getX());
+    REQUIRE(compact.getWidth() < waveform.getWidth());
 }
 
 TEST_CASE("Performance keyboard preview transport follows its configured duration",

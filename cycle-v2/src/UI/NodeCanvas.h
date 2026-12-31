@@ -101,7 +101,7 @@ public:
     std::optional<ScalarSurfaceTimeStyle> bipolarSpectralSurfaceStyle() const;
     void setBipolarSpectralSurfaceStyle(std::optional<ScalarSurfaceTimeStyle> style);
     void setGraphDocumentStateChangedCallback(std::function<void()> callback);
-    void configureSidebar(std::function<void()> browseCallback);
+    void configureSidebar(std::function<void()> browseCallback, Component& audition);
     void showReferenceEditor(Component& editor);
     void closeReferenceEditor();
     void syncSavedPresetPack(const String& pack) { commands.syncSavedPresetPack(pack); }

@@ -280,7 +280,7 @@ NodeCanvas::~NodeCanvas() {
     setCanvasOpenGlAttached(false);
 }
 
-void NodeCanvas::configureSidebar(std::function<void()> browseCallback) {
+void NodeCanvas::configureSidebar(std::function<void()> browseCallback, Component& audition) {
     sidebar = std::make_unique<WorkspaceSidebar>(
             std::move(browseCallback),
             [this] {
@@ -291,7 +291,7 @@ void NodeCanvas::configureSidebar(std::function<void()> browseCallback) {
                 }
                 dockInteraction->clearFocus();
             },
-            [this] { dockInteraction->setMinimized(true); });
+            [this] { dockInteraction->setMinimized(true); }, &audition);
     sidebar->setCurveCount(graph.getGuideCurves().size());
     sidebar->onNodeScroll = [this](float offset) {
         palette.setScrollOffset(offset);

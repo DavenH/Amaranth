@@ -42,6 +42,12 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
     const int rail = sidebar->getWidth();
     REQUIRE(rail > 0);
     REQUIRE(rail < 60);
+    REQUIRE(workspace->getCanvas().getWidth() == editor->getWidth());
+    auto& panel = workspace->performanceKeyboardForAutomation();
+    const auto chooser = sidebar->getLocalArea(&panel.patternPicker(), panel.patternPicker().getLocalBounds());
+    REQUIRE(chooser.getCentreX() == rail / 2);
+    REQUIRE(chooser.getBottom() == sidebar->getHeight() - 8);
+    REQUIRE(sidebar->getComponentAt(chooser.getCentre()) == &panel.patternPicker());
     const auto keyboard = workspace->performanceKeyboardForAutomation().getBounds();
     auto click = [sidebar](const String& action) {
         auto* button = dynamic_cast<Button*>(sidebar->findChildWithID("workspace.sidebar." + action));
@@ -54,6 +60,8 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
     click("nodes");
     REQUIRE(sidebar->getWidth() > rail);
     REQUIRE(workspace->performanceKeyboardForAutomation().getX() > keyboard.getX());
+    REQUIRE(sidebar->getLocalArea(&panel.patternPicker(), panel.patternPicker().getLocalBounds()) == chooser);
+    REQUIRE(sidebar->getComponentAt(chooser.getCentre()) == &panel.patternPicker());
     REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Nodes);
     click("nodes");
     REQUIRE(sidebar->getWidth() == rail);
@@ -329,6 +337,7 @@ TEST_CASE("Workspace Space auditions a note and command Space toggles the chosen
     const auto before = workspace->exportGraphJson();
     REQUIRE(panel.baseNote() == 48);
     picker.setSelectedItemIndex(1, sendNotificationSync);
+    REQUIRE(picker.getTooltip().contains(picker.getItemText(1)));
     REQUIRE(panel.baseNote() == 48);
     const KeyPress pattern(KeyPress::spaceKey, ModifierKeys::commandModifier, 0);
     const KeyPress note(KeyPress::spaceKey);
