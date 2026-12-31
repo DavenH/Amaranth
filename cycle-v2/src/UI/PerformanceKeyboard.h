@@ -15,8 +15,6 @@
 
 namespace CycleV2 {
 
-class NodeCanvasViewport;
-
 class PerformanceKeyboard final : public AmaranthMidiKeyboard {
 public:
     static constexpr int visibleSemitones = 36;
@@ -105,9 +103,8 @@ public:
     Rectangle<float> octaveUpBounds() const;
     Component& controllerNode() { return controls; }
     const Component& controllerNode() const { return controls; }
-    void layoutControllers(const NodeCanvasViewport& viewport, Rectangle<int> area, Rectangle<float> editor);
-    std::function<Point<int>(Rectangle<int>, Point<int>)> controllerPosition;
-    void resetControllerPosition() { controls.anchor.reset(); }
+    Point<float> controllerNodeSize() const { return controls.worldSize(); }
+    void layoutControllers(Rectangle<int> bounds, float zoom) { controls.layout(bounds, zoom); }
     const ComboBox& patternPicker() const { return picker; }
     ComboBox& patternPicker() { return picker; }
     bool playingPattern() const { return playing && !noteOnly; }
@@ -164,26 +161,16 @@ private:
     class ControllerNode final : public Component {
     public:
         explicit ControllerNode(PerformanceKeyboardPanel& panel) : owner(panel) {}
-        void paint(Graphics& graphics) override;
+        Point<float> worldSize() const;
+        void layout(Rectangle<int> bounds, float zoom);
         void resized() override;
-        void mouseDown(const MouseEvent& event) override;
-        void mouseDrag(const MouseEvent& event) override;
-        void mouseDoubleClick(const MouseEvent&) override { anchor.reset(); }
-        void layout(const NodeCanvasViewport& viewport, Rectangle<int> area);
-        std::optional<Point<float>> anchor;
 
     private:
         PerformanceKeyboardPanel& owner;
-        static constexpr int headerHeight = 22;
-        int cellHeight {};
-        float dialScale {};
         static constexpr int maxRows = 2;
+        float dialScale { 1.f };
         int columns() const;
         int rows() const;
-        const NodeCanvasViewport* canvas {};
-        Rectangle<int> available;
-        Point<int> dragOrigin;
-        bool moved {};
     };
 
     class OctaveButton final : public Button {
@@ -216,8 +203,7 @@ private:
     class ModWheel final : public Slider {
     public:
         explicit ModWheel(int controllerNumber = 1);
-        static constexpr int labelHeight = 16;
-        void layout(Rectangle<int> bounds, float scale);
+        void layout(Rectangle<int> bounds, float scale, float diameter);
         int value() const { return roundToInt(getValue()); }
         int controller() const { return controllerNumber; }
         void setValue(int value, bool sendNotification);
@@ -234,6 +220,7 @@ private:
         void startedDragging() override;
         void stoppedDragging() override;
         int controllerNumber { 1 };
+        float labelHeight {};
         float dialScale { 1.f };
     };
 

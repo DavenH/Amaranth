@@ -7,7 +7,7 @@
 #include "Runtime/RealtimeGraphRenderer.h"
 #include "UI/CanvasUtilityDock.h"
 #include "UI/PerformanceKeyboard.h"
-#include "UI/NodeCanvasViewport.h"
+#include "UI/NodeCanvas.h"
 #include "UI/NodePreviewRenderer.h"
 
 using namespace CycleV2;
@@ -65,6 +65,11 @@ MouseEvent keyboardMouseEvent(
             1,
             false
     };
+}
+
+void layoutControllers(PerformanceKeyboardPanel& panel, float zoom = 0.58f) {
+    const auto size = panel.controllerNodeSize() * zoom;
+    panel.layoutControllers({ 0, 0, roundToInt(size.x), roundToInt(size.y) }, zoom);
 }
 
 Component* namedControl(Component& parent, const String& name) {
@@ -480,8 +485,7 @@ TEST_CASE("Performance mod wheel drag controls preview CC 1 and audition start",
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
-    NodeCanvasViewport viewportState;
-    panel.layoutControllers(viewportState, { 10, 70, 600, 400 }, {});
+    layoutControllers(panel);
     panel.setBounds(0, 0, 489, 140);
     std::vector<int> previewValues;
     int gestureStarts = 0;
@@ -570,13 +574,11 @@ TEST_CASE("MOD and mapped CCs draw the same dial diameter as Gain at working zoo
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
     panel.setMappedControllers({ 1, 73 });
-    NodeCanvasViewport viewport;
     Node gain;
     gain.kind = NodeKind::Gain;
     const auto size = naturalSizeForNode(gain);
-    for (float zoom : { 0.58f, 0.8f, 0.45f }) {
-        viewport.setTransform({}, zoom);
-        panel.layoutControllers(viewport, { 10, 70, 600, 400 }, {});
+    for (float zoom : { 0.3f, 0.45f, 0.58f, 0.8f, 1.6f, 2.4f }) {
+        layoutControllers(panel, zoom);
         const Rectangle<float> bounds(size.width * zoom, size.height * zoom);
         const auto preview = NodePreviewRenderer::boundsFor(gain, bounds, zoom);
         const auto expected = OutputMeterPresentation::layout(preview, zoom).gainDial.getWidth();
@@ -601,10 +603,9 @@ TEST_CASE("Mapped CC wheels send live MIDI from the scrollable canvas node",
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
-    NodeCanvasViewport viewportState;
-    panel.layoutControllers(viewportState, { 10, 70, 600, 400 }, {});
+    layoutControllers(panel);
     panel.setMappedControllers({ 1, 73 });
-    panel.layoutControllers(viewportState, { 10, 70, 600, 400 }, {});
+    layoutControllers(panel);
     panel.setBounds(0, 0,
             640 + 38,
             (int) CanvasUtilityDock::preferredKeyboardHeight);
@@ -665,14 +666,51 @@ TEST_CASE("Mapped CC wheels send live MIDI from the scrollable canvas node",
     REQUIRE(panel.controllerNode().getLocalBounds().toFloat().contains(panel.modWheelBounds()));
 }
 
+TEST_CASE("MIDI follows the graph immediately through zoom and offscreen pan",
+        "[cycle-v2][keyboard][canvas][zoom]") {
+    ScopedJuceInitialiser_GUI gui;
+    MidiKeyboardState state;
+    RecordingMidiSink sink;
+    PerformanceKeyboardPanel panel(state, sink);
+    NodeCanvas canvas;
+    canvas.attachMidiControllers(panel);
+    canvas.setSize(1280, 840);
+    const auto& node = panel.controllerNode();
+    const auto bounds = [&] { return canvas.getLocalArea(&node, node.getLocalBounds()); };
+    const auto& viewport = canvas.canvasViewport();
+    const auto initial = bounds();
+    REQUIRE(node.isVisible());
+    REQUIRE(canvas.getLocalBounds().contains(initial));
+    const auto pointer = keyboardMouseEvent(canvas, initial.getCentre().toFloat(), {});
+    const auto centre = viewport.toWorld(pointer.position);
+    const auto revision = canvas.documentRevisionForAutomation();
+    for (const float zoom : { 0.3f, 1.6f }) {
+        canvas.mouseMagnify(pointer, zoom / viewport.getZoom());
+        REQUIRE(bounds().getWidth() == Catch::Approx(panel.controllerNodeSize().x * zoom).margin(1));
+        REQUIRE(bounds().getHeight() == Catch::Approx(panel.controllerNodeSize().y * zoom).margin(1));
+        REQUIRE(bounds().getCentre().toFloat().getDistanceFrom(viewport.toScreen(centre)) < 5.f);
+    }
+
+    const auto beforePan = bounds();
+    MouseWheelDetails wheel;
+    wheel.deltaX = -3.f;
+    canvas.mouseWheelMove(pointer, wheel);
+    REQUIRE_FALSE(node.isVisible());
+    REQUIRE(bounds().getRight() < 0);
+    wheel.deltaX = 3.f;
+    canvas.mouseWheelMove(pointer, wheel);
+    REQUIRE(node.isVisible());
+    REQUIRE(bounds() == beforePan);
+    REQUIRE(canvas.documentRevisionForAutomation() == revision);
+}
+
 TEST_CASE("Controller mappings leave the keys and waveform fixed", "[cycle-v2][keyboard][performance-layout]") {
     ScopedJuceInitialiser_GUI gui;
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
     panel.setSize(1240, 56);
-    NodeCanvasViewport viewport;
-    panel.layoutControllers(viewport, { 10, 70, 600, 400 }, {});
+    layoutControllers(panel);
     const auto waveform = panel.waveformPreview().getBounds();
     const auto key = panel.noteBounds(60);
     REQUIRE(waveform.getWidth() >= 320);
@@ -693,12 +731,8 @@ TEST_CASE("Controller mappings leave the keys and waveform fixed", "[cycle-v2][k
     panel.setMappedControllers({ 1, 11, 73, 74, 75 });
     REQUIRE(panel.waveformPreview().getBounds() == waveform);
     REQUIRE(panel.noteBounds(60) == key);
-    panel.layoutControllers(viewport, { 10, 70, 600, 400 }, {});
+    layoutControllers(panel);
     REQUIRE(panel.controllerBounds(73).getX() > panel.modWheelBounds().getX());
-    const auto initial = panel.controllerNode().getPosition();
-    viewport.panBy({ 44.f, -55.f });
-    panel.layoutControllers(viewport, { 10, 70, 600, 400 }, {});
-    REQUIRE(panel.controllerNode().getPosition() == initial + Point<int>(44, -55));
     REQUIRE(panel.playBounds() == play);
     REQUIRE(panel.patternPicker().getBounds() == chooser);
     for (const int width : { 900, 1240, 1490 }) {

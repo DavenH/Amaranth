@@ -95,10 +95,7 @@ NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine
     canvas.setComparisonRenderCallbacks(
             [this](float scaleFactor) { comparisonDock.renderOpenGL(scaleFactor); },
             [this] { comparisonDock.releaseOpenGLResources(); });
-    keyboard.controllerPosition = [this](Rectangle<int> area, Point<int> size) {
-        return canvas.controllerPosition(area, size);
-    };
-    canvas.addAndMakeVisible(keyboard.controllerNode());
+    canvas.attachMidiControllers(keyboard);
     canvas.addAndMakeVisible(keyboard);
     canvas.addAndMakeVisible(presetStepper);
     canvas.setOverlayOcclusionChangedCallback([this] {
@@ -109,7 +106,6 @@ NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine
     });
     keyboard.setPreviewNote(canvas.previewMidiNote());
     keyboard.setSequence(canvas.presetSequence());
-    keyboard.setMappedControllers(canvas.mappedMidiControllers());
     keyboard.setPreviewNoteSelectedCallback([this](int midiNote) {
         canvas.setPreviewMidiNote(midiNote);
     });
@@ -226,7 +222,6 @@ bool NodeWorkspace::loadGraphFromFile(const File& file) {
     if (!canvas.loadGraphFromFile(file)) {
         return false;
     }
-    keyboard.resetControllerPosition();
     keyboard.setPreviewNote(canvas.previewMidiNote());
     refreshAuditionPattern();
     canvas.presetLoadWorkspaceStageCompleted(
@@ -905,7 +900,6 @@ void NodeWorkspace::layoutPerformanceKeyboard() {
     if (canvas.getWidth() <= 0 || canvas.getHeight() <= 0) {
         return;
     }
-    keyboard.setMappedControllers(canvas.mappedMidiControllers());
     const auto dock = canvas.utilityDockLayout();
     const Rectangle<int> screenBounds = dock.keyboard.toNearestInt();
     const Rectangle<float> expandedBounds = canvas.expandedEditorBoundsForOverlay();
@@ -920,9 +914,6 @@ void NodeWorkspace::layoutPerformanceKeyboard() {
     presetStepper.setCurrent(canvas.graphFile(), canvas.presetTitle(), canvas.isGraphDirty());
     presetStepper.setVisible(!occluded);
     keyboard.setVisible(!occluded);
-    const auto graph = Rectangle<float>::leftTopRightBottom(dock.footer.getX(),
-            dock.keyboard.getBottom() + WorkspaceDock::toolsHeight, dock.footer.getRight(), dock.footer.getY());
-    keyboard.layoutControllers(canvas.canvasViewport(), graph.reduced(12.f).toNearestInt(), expandedBounds);
     performanceOccludedByExpandedEditor = occluded;
 }
 

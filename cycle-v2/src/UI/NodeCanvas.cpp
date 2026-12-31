@@ -370,6 +370,7 @@ void NodeCanvas::resized() {
         fitDocumentInViewport();
         fittedViewportRevision = viewport.getRevision();
     }
+    layoutMidiControllers();
     if (referenceEditor != nullptr && referenceEditor->isVisible()) {
         referenceEditor->setBounds(NodeCanvasEditorCoordinator::boundsFor(nullptr, editorContentBounds()).toNearestInt());
     }
@@ -441,7 +442,8 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
     lastMousePosition = position;
     const auto dock = workspaceDockLayout();
     const bool overTools = dock.nodeMenus.contains(position) || dock.guides.contains(position);
-    if (occluded || overTools) {
+    const bool overControllers = controllerNodeAt(position);
+    if (occluded || overTools || overControllers) {
         resolvedHoverText = {};
         guideShelfState.hoveredGuideId = {};
         guideShelfState.hoveredNodeId = {};
@@ -455,8 +457,12 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
                 resolvedHoverText = label + "   Click to edit, right-click for options.";
             }
         }
+        if (overControllers) {
+            resolvedHoverText = "Drag to move the MIDI controls.";
+        }
         const bool releaseHandle = occluded && probeDetailState.releaseHitTest(probeDetailBounds(), position);
-        setMouseCursor(releaseHandle ? MouseCursor::LeftRightResizeCursor
+        setMouseCursor(overControllers ? MouseCursor::DraggingHandCursor
+                : releaseHandle ? MouseCursor::LeftRightResizeCursor
                 : guideShelfState.hoveredGuideId.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
         const bool canvasChanged = previousGuideId != guideShelfState.hoveredGuideId
                 || previousGuideNode.isNotEmpty()
@@ -603,6 +609,8 @@ void NodeCanvas::mouseDown(const MouseEvent& event) {
     pointerInsideCanvas = true;
     lastMousePosition = event.position;
     interaction.reset();
+    controllerSelected = false;
+    controllerDragStart.reset();
     focusedInformationGroup = {};
     informationCardDrag.reset();
     probeCardGesture.reset();
@@ -682,6 +690,16 @@ void NodeCanvas::mouseDown(const MouseEvent& event) {
             applyAuthoringResult(authoring.addNode(kind, centre - anchor));
         }
         setMouseCursor(MouseCursor::NormalCursor);
+        requestCanvasRepaint();
+        return;
+    }
+
+    if (controllerNodeAt(event.position)) {
+        authoring.selectNode({});
+        probeCanvasState.selectedProbeId = {};
+        probeCanvasState.selectedProbeIds.clear();
+        controllerSelected = true;
+        controllerDragStart = controllerWorldBounds.getPosition();
         requestCanvasRepaint();
         return;
     }
@@ -1023,6 +1041,13 @@ void NodeCanvas::mouseDrag(const MouseEvent& event) {
         repaint(probeDetailBounds().getSmallestIntegerContainer());
         return;
     }
+    if (controllerDragStart) {
+        controllerWorldBounds.setPosition(*controllerDragStart
+                + event.getOffsetFromDragStart().toFloat() / viewport.getZoom());
+        layoutMidiControllers();
+        requestCanvasRepaint();
+        return;
+    }
     if (informationCardMouseDrag(event)) {
         return;
     }
@@ -1091,6 +1116,7 @@ void NodeCanvas::mouseDrag(const MouseEvent& event) {
 
     if (const auto* pan = std::get_if<PanDragUpdate>(&update)) {
         viewport.setTransform(pan->pan, viewport.getZoom());
+        layoutMidiControllers();
     } else if (const auto* nodeDrag = std::get_if<NodeDragUpdate>(&update)) {
         if (nodeDrag->beginTransaction) {
             authoring.beginNodeMoveGesture();
@@ -1132,6 +1158,10 @@ void NodeCanvas::mouseUp(const MouseEvent& event) {
             refreshProbeDetail();
         }
         requestCanvasRepaint();
+        return;
+    }
+    if (controllerDragStart) {
+        controllerDragStart.reset();
         return;
     }
     if (informationCardMouseUp()) {
@@ -1320,6 +1350,7 @@ void NodeCanvas::mouseWheelMove(const MouseEvent& event, const MouseWheelDetails
 
     constexpr float panScale = 720.f;
     viewport.panBy(Point<float>(wheel.deltaX * panScale, wheel.deltaY * panScale));
+    layoutMidiControllers();
     requestCanvasRepaint();
 }
 
@@ -1334,6 +1365,7 @@ void NodeCanvas::mouseMagnify(const MouseEvent& event, float scaleFactor) {
     if (viewport.getZoom() == previousZoom) {
         return;
     }
+    layoutMidiControllers();
     zoomSettleAtMs = Time::getMillisecondCounterHiRes() + 150.0;
     requestCanvasRepaint();
 }
@@ -1587,7 +1619,8 @@ NodeCanvasPresentationFrame NodeCanvas::presentationFrame() const {
     const Rectangle<float> occlusion = editorCoordinator.blocksCanvas(expandedNode)
             ? editorCoordinator.boundsFor(expandedNode, editorContentBounds())
             : Rectangle<float> {};
-    const bool pointerOccluded = expandedEditorBoundsForOverlay().contains(lastMousePosition);
+    const auto overlay = expandedEditorBoundsForOverlay();
+    const bool pointerOccluded = overlay.contains(lastMousePosition);
     std::optional<PendingConnectionPresentation> pending;
     if (const auto* connection = std::get_if<PortConnectionGesture>(&interaction.gesture())) {
         pending = PendingConnectionPresentation { connection->source, connection->endpoint };
@@ -1653,7 +1686,9 @@ NodeCanvasPresentationFrame NodeCanvas::presentationFrame() const {
             focusedInformationGroup,
             informationCardPreview(),
             probeDetailBounds(),
-            zoomSettleAtMs > 0.0
+            zoomSettleAtMs > 0.0,
+            overlay.isEmpty() ? controllerWorldBounds : Rectangle<float> {},
+            controllerSelected
     };
 }
 
@@ -2293,6 +2328,10 @@ void NodeCanvas::flushScheduledCompiledStateRefresh() {
 }
 
 void NodeCanvas::resetDocumentPresentation() {
+    controllerSelected = false;
+    controllerDragStart.reset();
+    controllerWorldBounds = {};
+    refreshMidiControllers();
     focusedInformationGroup = {};
     informationCardDrag.reset();
     probeCanvasState.selectedProbeId = {};
@@ -2328,7 +2367,7 @@ void NodeCanvas::fitDocumentInViewport() {
     available.setTop(jmax(available.getY(), workspaceDockLayout().guides.getBottom() + dockClearance));
     available.setBottom(jmin(available.getBottom(), utilities.legend.getY() - dockClearance));
     viewport.setBounds(canvasContentBounds());
-    viewport.fit(graphBounds, available);
+    viewport.fit(graphBounds.getUnion(controllerWorldBounds), available);
 }
 
 var NodeCanvas::exportAutomationState() const {
@@ -2989,6 +3028,7 @@ void NodeCanvas::updateProbeDetailPanel() {
 }
 
 void NodeCanvas::notifyOverlayOcclusionChanged() {
+    layoutMidiControllers();
     nodeMenuBar->setVisible(!editorCoordinator.blocksCanvas(queries.findNode(expandedNodeId)));
     updateProbeDetailPanel();
     if (overlayOcclusionChanged) {
@@ -3134,7 +3174,8 @@ bool NodeCanvas::spliceSelectedNodeIntoEdgeAt(Point<float> screenPosition) {
 }
 
 bool NodeCanvas::clearSelection() {
-    const bool cleared = authoring.clearSelection();
+    const bool cleared = authoring.clearSelection() || controllerSelected;
+    controllerSelected = false;
     if (cleared) {
         editorCoordinator.updateHost(nullptr, editorContentBounds());
         requestCanvasRepaint();
@@ -3409,6 +3450,7 @@ void NodeCanvas::refreshNodeEditorPresentation() {
 }
 
 void NodeCanvas::notifyGraphDocumentStateChanged() {
+    refreshMidiControllers();
     const auto strip = WorkspaceDock::guideStrip(getLocalBounds().toFloat(), (int) graph.getGuideCurves().size());
     guideShelfState.offset = jmin(guideShelfState.offset, strip.maximumOffset);
     if (explanationEditor != nullptr && explanationEditorRevision != document.revision()) {

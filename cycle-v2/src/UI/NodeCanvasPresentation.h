@@ -70,6 +70,8 @@ struct NodeCanvasPresentationFrame {
     std::optional<GroupInformationCardPreview> informationCardPreview;
     Rectangle<float> probeDetailBounds;
     bool zooming {};
+    Rectangle<float> controllerWorldBounds;
+    bool controllerSelected {};
 };
 
 struct NodePortPresentation {

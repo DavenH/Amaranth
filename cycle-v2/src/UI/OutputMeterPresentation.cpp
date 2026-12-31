@@ -40,7 +40,7 @@ OutputMeterLayout OutputMeterPresentation::layout(
         juce::Rectangle<float> area,
         float zoom) {
     const auto content = area.reduced(2.f * zoom);
-    const float labelHeight = jmin(16.f, content.getHeight() * 0.2f);
+    const float labelHeight = jmin(20.f * zoom, content.getHeight() * 0.2f);
     const float diameter = jmax(0.f, jmin(content.getHeight() - labelHeight, content.getWidth()));
     auto group = content.withSizeKeepingCentre(diameter, diameter + labelHeight);
     const auto target = group.removeFromTop(diameter);
@@ -99,7 +99,7 @@ void OutputMeterPresentation::paint(
     }
 
     graphics.setColour(juce::Colours::white.withAlpha(0.74f));
-    graphics.setFont(Amaranth::headingFont(juce::jlimit(11.f, 15.f, 18.f * zoom)));
+    graphics.setFont(Amaranth::headingFont(18.f * zoom));
     graphics.drawFittedText(
             gainLabel(gainUnitValue),
             control.gainLabel.toNearestInt(),

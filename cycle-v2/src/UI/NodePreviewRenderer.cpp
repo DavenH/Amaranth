@@ -452,7 +452,7 @@ Rectangle<float> NodePreviewRenderer::boundsFor(
         const Node& node,
         Rectangle<float> nodeBounds,
         float zoom) {
-    Rectangle<float> preview = nodeBounds.withTrimmedTop(42.f * zoom).reduced(8.f * zoom);
+    Rectangle<float> preview = nodeBounds.withTrimmedTop(headerHeight * zoom).reduced(8.f * zoom);
 
     if (node.kind == NodeKind::Fft || node.kind == NodeKind::Ifft) {
         const Rectangle<float> content = nodeBounds.withTrimmedTop(40.f * zoom)
@@ -463,7 +463,7 @@ Rectangle<float> NodePreviewRenderer::boundsFor(
     }
 
     if (node.kind == NodeKind::Unison) {
-        return nodeBounds.withTrimmedTop(42.f * zoom).reduced(3.f * zoom);
+        return nodeBounds.withTrimmedTop(headerHeight * zoom).reduced(3.f * zoom);
     }
 
     if (node.kind == NodeKind::Waveshaper) {

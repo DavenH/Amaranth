@@ -42,6 +42,7 @@ public:
             float surfaceAspectRatio = 0.f,
             int displayHeight = 0);
 
+    static constexpr float headerHeight = 42.f;
     static Rectangle<float> boundsFor(
             const Node& node,
             Rectangle<float> nodeBounds,

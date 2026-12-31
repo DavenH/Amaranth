@@ -152,10 +152,18 @@ editor rendering for editing. No graph or audio state is added.
 ### Matching controller and Gain dials
 
 Use Gain's natural size, preview inset and meter layout for MOD and all mapped
-CCs. The controller label, dial and value occupy separate rows. Follow canvas
-zoom between 42% and 100% to keep controls usable in a whole-graph overview
-and avoid covering the graph at detail zoom. Test the painted diameter across
-working zooms. The automation Gain target uses the same zoom as hit testing.
+CCs. The controller label, dial and value occupy separate rows. Scale the
+node title, controller labels and Gain readout with the graph over the full
+zoom range. Check the painted dial diameter at overview and detail zooms.
+
+NodeCanvas owns the MIDI node in world coordinates, including selection,
+dragging and initial fit. NodeCanvasAuditionControllers lays out the live
+JUCE controls on viewport changes and updates mappings on document changes.
+NodeCanvasPresentation paints the shared frame and title. Keep MIDI out of
+the workspace timer, the DSP graph and patch serialization. The placement
+resets on patch replacement. Check offscreen pan and return synchronously.
+Keep layout and gesture geometry in the audition controller translation unit
+as canvas coordination grows. The workspace retains transport and CC routing.
 
 ### Workspace menu styling
 

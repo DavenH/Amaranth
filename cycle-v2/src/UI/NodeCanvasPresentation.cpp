@@ -83,6 +83,43 @@ float portScale(float zoom) {
     return zoom / NodePortGeometry::referenceZoom;
 }
 
+void paintNodeFrame(Graphics& graphics, Rectangle<float> nodeBounds, float zoom,
+        bool selected, const String& label, float titleRightReservation = 0.f) {
+    const float corner = CanvasChromeMetrics::panelCornerRadius * portScale(zoom);
+    const auto header = nodeBounds.withHeight(NodePreviewRenderer::headerHeight * zoom);
+
+    graphics.setColour(CanvasChromePalette::surface);
+    graphics.fillRoundedRectangle(nodeBounds, corner);
+    graphics.setColour(CanvasChromePalette::raisedSurface);
+    graphics.fillRoundedRectangle(header, corner);
+    graphics.fillRect(header.withTrimmedTop(header.getHeight() - corner));
+    graphics.setColour(CanvasChromePalette::border);
+    graphics.drawRoundedRectangle(
+            nodeBounds,
+            corner,
+            CanvasChromeMetrics::restingBorderWidth);
+
+    if (selected) {
+        graphics.setColour(CanvasChromePalette::selectionOutline.withAlpha(0.16f));
+        graphics.drawRoundedRectangle(
+                nodeBounds.expanded(4.f),
+                corner + 4.f,
+                3.f);
+        graphics.setColour(CanvasChromePalette::selectionOutline.withAlpha(0.92f));
+        graphics.drawRoundedRectangle(
+                nodeBounds.expanded(2.f),
+                corner + CanvasChromeMetrics::microCornerRadius,
+                CanvasChromeMetrics::activeBorderWidth);
+    }
+
+    graphics.setFont(Amaranth::headingFont(21.f * zoom));
+    graphics.setColour(CanvasChromePalette::text);
+    Rectangle<float> titleBounds = header.reduced(13.f * zoom, 4.f * zoom)
+            .withTrimmedRight(titleRightReservation * zoom);
+    graphics.drawFittedText(label, titleBounds.toNearestInt(),
+            Justification::centredLeft, 1, 0.8f);
+}
+
 void paintPanGestureArc(
         Graphics& graphics,
         Rectangle<float> nodeBounds,
@@ -749,6 +786,10 @@ void NodeCanvasPresentation::paintContent(
                 NodeCanvasPresentationStage::RelationshipHighlights);
         GuideRelationshipPresentation::paintHighlights(graphics, frame);
     }
+    const auto controllers = frame.viewport.toScreen(frame.controllerWorldBounds);
+    if (!controllers.isEmpty() && graphics.clipRegionIntersects(controllers.expanded(6.f).toNearestInt())) {
+        paintNodeFrame(graphics, controllers, frame.viewport.getZoom(), frame.controllerSelected, "MIDI");
+    }
     paintAreaSelection(graphics, frame);
     if (frame.informationCards != nullptr) {
         frame.informationCards->paint(graphics, frame.viewport,
@@ -1223,7 +1264,6 @@ void NodeCanvasPresentation::paintNode(
         const Node& node) {
     const float zoom = frame.viewport.getZoom();
     const float scale = portScale(zoom);
-    const float corner = CanvasChromeMetrics::panelCornerRadius * scale;
     const Rectangle<float> nodeBounds = frame.viewport.toScreen(
             NodeCanvasScene::presentationWorldBounds(
                     frame.graph, node, frame.facts.edgeIndex()));
@@ -1251,33 +1291,7 @@ void NodeCanvasPresentation::paintNode(
                 frame.unisonPreviewContext
         });
     } else {
-        Rectangle<float> body = nodeBounds;
-        const Rectangle<float> header = body.removeFromTop(42.f * zoom);
-
-        graphics.setColour(CanvasChromePalette::surface);
-        graphics.fillRoundedRectangle(nodeBounds, corner);
-        graphics.setColour(CanvasChromePalette::raisedSurface);
-        graphics.fillRoundedRectangle(header, corner);
-        graphics.fillRect(header.withTrimmedTop(header.getHeight() - corner));
-        graphics.setColour(CanvasChromePalette::border);
-        graphics.drawRoundedRectangle(
-                nodeBounds,
-                corner,
-                CanvasChromeMetrics::restingBorderWidth);
-
-        if (isNodeSelected(frame, node.id)) {
-            graphics.setColour(CanvasChromePalette::selectionOutline.withAlpha(0.16f));
-            graphics.drawRoundedRectangle(
-                    nodeBounds.expanded(4.f),
-                    corner + 4.f,
-                    3.f);
-            graphics.setColour(CanvasChromePalette::selectionOutline.withAlpha(0.92f));
-            graphics.drawRoundedRectangle(
-                    nodeBounds.expanded(2.f),
-                    corner + CanvasChromeMetrics::microCornerRadius,
-                    CanvasChromeMetrics::activeBorderWidth);
-        }
-
+        const auto header = nodeBounds.withHeight(NodePreviewRenderer::headerHeight * zoom);
         const auto& capabilities = NodeViewModuleRegistry::instance()
                 .moduleFor(node.kind).capabilities();
         const bool hasAction = supportsOperationPortLayout(node)
@@ -1286,6 +1300,14 @@ void NodeCanvasPresentation::paintNode(
         const bool reservesHeaderRight = hasAction || node.kind == NodeKind::Envelope;
         const bool globalProcessing = frame.facts.audioScopeAnalysis().scopeFor(node.id)
                 == AuthoredAudioScope::Global;
+        const float existingReservation = globalProcessing
+                ? (reservesHeaderRight ? 65.f : 24.f)
+                : reservesHeaderRight ? 30.f : 0.f;
+        const float titleRightReservation = ExplanationBadge::isVisible(node, frame.selectedNodeId)
+                ? jmax(existingReservation, ExplanationBadge::titleReservation(node, globalProcessing))
+                : existingReservation;
+        paintNodeFrame(graphics, nodeBounds, zoom, isNodeSelected(frame, node.id),
+                labelForNodeKind(node.kind), titleRightReservation);
         if (globalProcessing) {
             paintGlobalProcessingIcon(
                     graphics,
@@ -1293,18 +1315,6 @@ void NodeCanvasPresentation::paintNode(
                     zoom);
         }
 
-        graphics.setFont(Amaranth::headingFont(jmax(CanvasChromeMetrics::labelFontSize, 21.f * zoom)));
-        graphics.setColour(CanvasChromePalette::text);
-        const float existingReservation = globalProcessing
-                ? (reservesHeaderRight ? 65.f : 24.f)
-                : reservesHeaderRight ? 30.f : 0.f;
-        const float titleRightReservation = ExplanationBadge::isVisible(node, frame.selectedNodeId)
-                ? jmax(existingReservation, ExplanationBadge::titleReservation(node, globalProcessing))
-                : existingReservation;
-        Rectangle<float> titleBounds = header.reduced(13.f * zoom, 4.f * zoom)
-                .withTrimmedRight(titleRightReservation * zoom);
-        graphics.drawFittedText(labelForNodeKind(node.kind), titleBounds.toNearestInt(),
-                Justification::centredLeft, 1, 0.8f);
         if (node.kind == NodeKind::Envelope) {
             paintEnvelopePurposeIcon(graphics, node, header, zoom);
         }

@@ -31,7 +31,7 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
     addAndMakeVisible(picker);
     controls.setComponentID("midiControllers");
     controls.setName("MIDI controls");
-    controls.setMouseCursor(MouseCursor::DraggingHandCursor);
+    controls.setInterceptsMouseClicks(false, true);
     controls.addAndMakeVisible(controllerViewport);
     controllerViewport.setViewedComponent(&controllerStrip, false);
     controllerViewport.setScrollBarsShown(true, false, true, false);

@@ -45,6 +45,7 @@ namespace CycleV2 {
 
 enum class TransformMode;
 class SignalProbeDetailPanel;
+class PerformanceKeyboardPanel;
 struct SpyFrameRequest;
 struct SpyFrameResult;
 
@@ -103,7 +104,7 @@ public:
     void configureBrowser(std::function<void()> browseCallback);
     const String& presetTitle() const { return document.presentation().title; }
     const NodeCanvasViewport& canvasViewport() const { return viewport; }
-    Point<int> controllerPosition(Rectangle<int> area, Point<int> size) const;
+    void attachMidiControllers(PerformanceKeyboardPanel& panel);
     void showReferenceEditor(Component& editor);
     void closeReferenceEditor();
     void syncSavedPresetPack(const String& pack) { commands.syncSavedPresetPack(pack); }
@@ -254,6 +255,14 @@ private:
     std::optional<InformationCardDrag> informationCardDrag;
     NodeCanvasRenderer renderer;
     mutable NodeCanvasViewport viewport;
+    Component::SafePointer<PerformanceKeyboardPanel> midiControllers;
+    Component controllerClip;
+    Rectangle<float> controllerWorldBounds;
+    std::optional<Point<float>> controllerDragStart;
+    bool controllerSelected {};
+    void refreshMidiControllers();
+    void layoutMidiControllers();
+    bool controllerNodeAt(Point<float> position) const;
     double zoomSettleAtMs {};
     uint64_t fittedViewportRevision {};
     mutable NodeCanvasScene sceneBuilder;
