@@ -451,6 +451,28 @@ public:
                     kGuidePadding, kGuidePadding, 0.f, true)
         ,   SingletonAccessor(repo, "CycleV2GuideCurvePanel") {}
 
+    void drawCurvesAndSurfaces() override {
+        if (hostContext.editingOverlaysVisible) {
+            FlatCurvePanelBase::drawCurvesAndSurfaces();
+            return;
+        }
+
+        // The narrow guide strip only needs the contour of the prepared curve.
+        const auto snapshot = rasterizerSnapshot();
+        const auto x = snapshot.waveX();
+        const auto y = snapshot.waveY();
+        if (x.size() < 2 || x.size() != y.size()) {
+            return;
+        }
+        prepareBuffers(x.size());
+        xy.copyFrom(x, y);
+        auto* renderer = getPanelRenderer();
+        renderer->setCurrentColour(Color(0.76f, 0.83f, 0.9f, 0.95f));
+        renderer->setCurrentLineWidth(2.f);
+        renderer->drawLineStrip(xy, true);
+        renderer->setCurrentLineWidth(1.f);
+    }
+
     void setHeatmapPresentation(Image image, std::vector<float> nextOutput) override {
         if (image != contentImage) {
             setContentImage(std::move(image));

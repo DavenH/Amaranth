@@ -1,45 +1,26 @@
 {
   "commands": [
-    {
-      "command": "openGraph",
-      "path": "../../cycle-v2/content/presets/old/baroque-flute.cyclegraph"
-    },
-    { "command": "pointer", "event": "click", "targetId": "canvas", "targetX": 0.025, "targetY": 0.025 },
-    { "command": "pointer", "event": "click", "targetId": "guide:guide1" },
-    { "command": "pointer", "event": "click", "targetId": "guideShelf.add" },
-    { "command": "pointer", "event": "click", "targetId": "guideShelf.add" },
-    { "command": "pointer", "event": "click", "targetId": "guideShelf.add" },
-    { "command": "pointer", "event": "click", "targetId": "guideShelf.add" },
-    { "command": "pointer", "event": "click", "targetId": "guideShelf.add" },
-    { "command": "pointer", "event": "click", "targetId": "guideShelf.add" },
-    { "command": "pointer", "event": "click", "targetId": "guideShelf.add" },
-    {
-      "command": "pointer",
-      "event": "wheel",
-      "targetId": "guideShelf",
-      "deltaY": -1.0
-    },
-    {
-      "command": "assertState",
-      "path": "guideDock.selectedGuideId",
-      "op": "notEquals",
-      "value": ""
-    },
-    {
-      "command": "assertState",
-      "path": "guideDock.guideVerticalOffset",
-      "op": "greaterThan",
-      "value": 0
-    },
-    {
-      "command": "openGraph",
-      "path": "../../cycle-v2/resources/fft-sawtooth.cyclegraph"
-    },
-    { "command": "assertState", "path": "guideDock.selectedGuideId", "equals": "" },
-    { "command": "assertState", "path": "guideDock.hoveredGuideId", "equals": "" },
-    { "command": "assertState", "path": "guideDock.keyboardFocusTarget", "equals": "none" },
-    { "command": "assertState", "path": "guideDock.guideVerticalOffset", "equals": 0 },
-    { "command": "inspectTargets", "area": "canvas" }
+    {"command": "openGraph", "path": "../../cycle-v2/content/presets/old/baroque-flute.cyclegraph"},
+    {"command": "resizeWindow", "width": 800, "height": 660},
+    {"command": "pointer", "event": "click", "targetId": "guide:guide1"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "assertState", "path": "guideDock.keyboardFocusTarget", "equals": "guideTile"},
+    {"command": "assertState", "path": "guideDock.guideHorizontalOffset", "op": "greaterThan", "value": 0},
+    {"command": "openGraph", "path": "../../cycle-v2/resources/fft-sawtooth.cyclegraph"},
+    {"command": "assertState", "path": "guideDock.selectedGuideId", "equals": ""},
+    {"command": "assertState", "path": "guideDock.hoveredGuideId", "equals": ""},
+    {"command": "assertState", "path": "guideDock.keyboardFocusTarget", "equals": "none"},
+    {"command": "assertState", "path": "guideDock.guideHorizontalOffset", "equals": 0},
+    {"command": "inspectTargets", "area": "canvas"}
   ],
   "quit": true
 }

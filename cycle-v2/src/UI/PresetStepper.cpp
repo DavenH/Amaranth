@@ -1,6 +1,7 @@
 #include "UI/PresetStepper.h"
 
 #include <algorithm>
+#include <map>
 #include <UI/HeadingFont.h>
 
 #include "UI/CanvasChromePalette.h"
@@ -33,11 +34,16 @@ void PresetStepper::Control::paintButton(Graphics& graphics, bool hovered, bool 
                 step < 0 ? WorkspaceDockIcon::ChevronLeft : WorkspaceDockIcon::ChevronRight);
         return;
     }
-    graphics.setFont(Amaranth::headingFont(10.f));
-    graphics.drawText("PRESET", bounds.removeFromTop(15.f), Justification::centred);
+    graphics.setColour(active ? CanvasChromePalette::strongBorder : CanvasChromePalette::border);
+    graphics.drawRoundedRectangle(bounds.reduced(0.5f), 5.f, 1.f);
+    const auto arrow = bounds.removeFromRight(24.f).getCentre();
+    Path chevron;
+    chevron.addTriangle(arrow.x - 3.5f, arrow.y - 2.f, arrow.x + 3.5f, arrow.y - 2.f, arrow.x, arrow.y + 2.f);
+    graphics.setColour(CanvasChromePalette::mutedText);
+    graphics.fillPath(chevron);
     graphics.setColour(CanvasChromePalette::text);
     graphics.setFont(Amaranth::headingFont(15.f));
-    graphics.drawText(getButtonText(), bounds, Justification::centredTop, true);
+    graphics.drawText(getButtonText(), bounds.withTrimmedLeft(9.f), Justification::centredLeft, true);
 }
 
 PresetStepper::PresetStepper() {
@@ -46,8 +52,8 @@ PresetStepper::PresetStepper() {
         control->onClick = [this, control] {
             if (control->step != 0) {
                 advance(control->step);
-            } else if (onBrowse) {
-                onBrowse();
+            } else {
+                showMenu();
             }
         };
     }
@@ -65,14 +71,11 @@ void PresetStepper::configure(std::vector<File> roots,
     previous.setEnabled(false);
     next.setEnabled(false);
     index = std::make_unique<PresetLibraryIndex>(std::move(roots), [this](const auto& records, const auto&) {
-        files.clear();
-        for (const auto& record : records) {
-            files.push_back(record.file);
-        }
-        previous.setEnabled(!files.empty());
-        next.setEnabled(!files.empty());
+        presets = records;
+        previous.setEnabled(!presets.empty());
+        next.setEnabled(!presets.empty());
     });
-    index->start(PresetLibraryIndex::Scan::FileNames);
+    index->start();
 }
 
 void PresetStepper::setCurrent(const File& file, const String& title, bool dirty) {
@@ -91,17 +94,18 @@ void PresetStepper::setCurrent(const File& file, const String& title, bool dirty
 }
 
 void PresetStepper::advance(int direction) {
-    if (!onOpen || files.empty()) {
+    if (!onOpen || presets.empty()) {
         return;
     }
-    const auto found = std::find_if(files.begin(), files.end(), [this](const File& file) {
+    const auto found = std::find_if(presets.begin(), presets.end(), [this](const auto& preset) {
+        const auto& file = preset.file;
         return current != File() ? file == current : file.getFileNameWithoutExtension() == hostName;
     });
-    const int count = (int) files.size();
-    const int position = found == files.end()
-            ? (direction > 0 ? -1 : 0) : (int) (found - files.begin());
+    const int count = (int) presets.size();
+    const int position = found == presets.end()
+            ? (direction > 0 ? -1 : 0) : (int) (found - presets.begin());
     for (int offset = 1; offset <= count; ++offset) {
-        const auto& file = files[(size_t) ((position + count + direction * offset) % count)];
+        const auto& file = presets[(size_t) ((position + count + direction * offset) % count)].file;
         if (file != current && file.existsAsFile()) {
             onOpen(file);
             return;
@@ -109,18 +113,51 @@ void PresetStepper::advance(int direction) {
     }
 }
 
+void PresetStepper::showMenu() {
+    PopupMenu menu;
+    const SafePointer<PresetStepper> safe(this);
+    menu.addItem("Browse...", [safe] {
+        if (safe != nullptr && safe->onBrowse) {
+            safe->onBrowse();
+        }
+    });
+    menu.addSeparator();
+    std::map<String, PopupMenu> groups;
+    for (const auto& preset : presets) {
+        if (!preset.metadataReady) {
+            menu.addItem(1, "Reading preset tags...", false);
+            break;
+        }
+        const auto& tags = preset.presentation.tags;
+        const auto tag = tags.isEmpty() ? String() : tags[0].trim();
+        groups[tag.isEmpty() ? String("Untagged") : tag].addItem(preset.name, true,
+                preset.file == current, [safe, file = preset.file] {
+                    if (safe != nullptr && safe->onOpen) {
+                        safe->onOpen(file);
+                    }
+                });
+    }
+    for (auto& [tag, group] : groups) {
+        menu.addSubMenu(tag, group);
+    }
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&name)
+            .withTargetScreenArea(name.getScreenBounds()).withDeletionCheck(*this));
+}
+
 void PresetStepper::resized() {
-    auto bounds = getLocalBounds().reduced(7, 10);
-    previous.setBounds(bounds.removeFromLeft(24));
-    next.setBounds(bounds.removeFromRight(24));
+    auto bounds = getLocalBounds().reduced(0, 11);
+    const int step = getWidth() < 200 ? 22 : 24;
+    bounds.removeFromLeft(12);
+    bounds.removeFromRight(getWidth() < 200 ? 6 : 12);
+    next.setBounds(bounds.removeFromRight(step));
+    previous.setBounds(bounds.removeFromRight(step));
+    bounds.removeFromRight(5);
     name.setBounds(bounds);
 }
 
 void PresetStepper::paint(Graphics& graphics) {
-    graphics.fillAll(CanvasChromePalette::dockSurface);
     graphics.setColour(CanvasChromePalette::border);
-    graphics.drawHorizontalLine(getHeight() - 1, 0.f, (float) getWidth());
-    graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(5.5f, 8.5f), 5.f, 1.f);
+    graphics.drawVerticalLine(getWidth() - 1, 17.f, getHeight() - 17.f);
 }
 
 }

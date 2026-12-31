@@ -181,8 +181,8 @@ NodeWorkspace::~NodeWorkspace() {
     keyboard.releaseAllNotes();
 }
 
-void NodeWorkspace::configureSidebar(std::function<void(bool)> browse) {
-    canvas.configureSidebar([browse] { browse(false); });
+void NodeWorkspace::configureBrowser(std::function<void(bool)> browse) {
+    canvas.configureBrowser([browse] { browse(false); });
     presetStepper.onBrowse = [browse] { browse(false); };
     referenceTrayBar.onBrowse = [browse] { browse(true); };
 }
@@ -495,11 +495,10 @@ var NodeWorkspace::inspectPointerTargetsForAutomation() const {
         targets->add(pointerTarget(id, "referenceEditor", bounds.translated(
                 (float) canvas.getX(), (float) canvas.getY())));
     }
-    for (const auto& [id, bounds] : canvas.sidebarPointerTargetsForAutomation()) {
-        targets->add(pointerTarget(id, "sidebar", bounds));
-    }
     for (const auto& [id, bounds] : canvas.palettePointerTargetsForAutomation()) {
-        targets->add(pointerTarget(id, "nodePalette", bounds));
+        auto target = pointerTarget(id, "nodePalette", getLocalArea(&canvas, bounds));
+        target.getDynamicObject()->setProperty("screenBounds", rectangleToVar(canvas.localAreaToGlobal(bounds)));
+        targets->add(target);
     }
     const auto& controls = keyboard.controllerNode();
     if (controls.isVisible()) {
@@ -916,14 +915,13 @@ void NodeWorkspace::layoutPerformanceKeyboard() {
     if (occluded && keyboard.isVisible()) {
         keyboard.releaseAllNotes();
     }
-    auto instruments = screenBounds.withTrimmedLeft(WorkspaceSidebar::navigationWidth);
-    presetStepper.setBounds(instruments.removeFromLeft(jlimit(140, 228, getWidth() / 6)));
+    keyboard.setBounds(screenBounds);
+    presetStepper.setBounds(keyboard.presetBounds().translated(screenBounds.getX(), screenBounds.getY()));
     presetStepper.setCurrent(canvas.graphFile(), canvas.presetTitle(), canvas.isGraphDirty());
     presetStepper.setVisible(!occluded);
-    keyboard.setBounds(instruments);
     keyboard.setVisible(!occluded);
     const auto graph = Rectangle<float>::leftTopRightBottom(dock.footer.getX(),
-            dock.keyboard.getBottom(), dock.footer.getRight(), dock.footer.getY());
+            dock.keyboard.getBottom() + WorkspaceDock::toolsHeight, dock.footer.getRight(), dock.footer.getY());
     keyboard.layoutControllers(canvas.canvasViewport(), graph.reduced(12.f).toNearestInt(), expandedBounds);
     performanceOccludedByExpandedEditor = occluded;
 }

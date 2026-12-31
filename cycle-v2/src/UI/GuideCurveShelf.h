@@ -13,70 +13,22 @@
 namespace CycleV2 {
 
 struct GuideCurveShelfState {
-    bool minimized {};
-    bool hiddenBySidebar {};
-    float verticalOffset {};
+    float offset {};
+    String hoveredNodeId;
     String selectedGuideId;
     String hoveredGuideId;
 };
 
 class GuideCurveShelf {
 public:
-    static constexpr float minimizedWidth = WorkspaceDock::drawerWidth;
-
     static Colour colourForGuide(const GuideCurveResource& guide);
-
-    static Rectangle<float> guideWorkspace(
-            Rectangle<float> workspace,
-            bool guidesMinimized = false);
-    static Rectangle<float> boundsFor(
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state);
-    static Rectangle<float> listBoundsFor(
-            Rectangle<float> workspace, const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state);
-    static Rectangle<float> addButtonBounds(
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state);
-    static Rectangle<float> minimizeButtonBounds(
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state);
-    static Rectangle<float> tileBoundsFor(
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state,
-            int tileIndex);
-    static Rectangle<float> deleteButtonBoundsFor(
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state,
-            int tileIndex);
-    static String guideAt(
-            Point<float> position,
-            const NodeGraph& graph,
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state);
-    static String guideDeleteAt(
-            Point<float> position,
-            const NodeGraph& graph,
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state);
-    static float maximumVerticalOffset(
-            Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
-            const GuideCurveShelfState& state,
-            int guideCount);
+    static String guideAt(Point<float> position, const NodeGraph& graph,
+            Rectangle<float> workspace, const GuideCurveShelfState& state);
 
     void paint(
             Graphics& graphics,
             const NodeGraph& graph,
             Rectangle<float> workspace,
-            const SignalProbeCanvasState& dockState,
             const GuideCurveShelfState& state,
             const WorkspaceDockFocus& focus) const;
     bool needsOpenGLPreviewRender() const;
@@ -85,7 +37,6 @@ public:
             const NodeGraph& graph,
             Rectangle<float> workspace,
             Rectangle<float> captureWorkspace,
-            const SignalProbeCanvasState& dockState,
             const GuideCurveShelfState& state,
             float scaleFactor);
     void resetDocumentPreviews();
@@ -99,7 +50,9 @@ private:
         float dcOffset {};
         float phase {};
         String heatmapAssetId;
+        int capturedWidth {};
         bool needsOpenGLRender {};
+        bool visible {};
     };
 
     Preview& previewFor(const GuideCurveResource& guide, const NodeGraph& graph) const;

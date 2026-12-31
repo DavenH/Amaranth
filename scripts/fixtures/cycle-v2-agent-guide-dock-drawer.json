@@ -1,78 +1,26 @@
 {
   "commands": [
-    {
-      "command": "openGraph",
-      "path": "../../cycle-v2/content/presets/old/baroque-flute.cyclegraph"
-    },
-    {
-      "command": "pointer",
-      "event": "click",
-      "targetId": "guideShelf.add"
-    },
-    {
-      "command": "pointer",
-      "event": "click",
-      "targetId": "guideShelf.add"
-    },
-    {
-      "command": "pointer",
-      "event": "click",
-      "targetId": "guideShelf.add"
-    },
-    {
-      "command": "pointer",
-      "event": "click",
-      "targetId": "guideShelf.add"
-    },
-    {
-      "command": "pointer",
-      "event": "wheel",
-      "targetId": "guideShelf",
-      "deltaY": -1.0
-    },
-    {
-      "command": "assertState",
-      "path": "guideDock.guideVerticalOffset",
-      "op": "greaterThan",
-      "value": 0
-    },
-    {
-      "command": "pointer",
-      "event": "click",
-      "targetId": "guideShelf.minimize"
-    },
-    {
-      "command": "assertState",
-      "path": "guideDock.guidesMinimized",
-      "equals": true
-    },
-    {
-      "command": "pointer",
-      "event": "click",
-      "targetId": "guideShelf"
-    },
-    {
-      "command": "assertState",
-      "path": "guideDock.guidesMinimized",
-      "equals": false
-    },
-    {
-      "command": "assertState",
-      "path": "guideDock.guideVerticalOffset",
-      "op": "greaterThan",
-      "value": 0
-    },
-    {
-      "command": "pointer",
-      "event": "click",
-      "targetId": "guideShelf.minimize",
-      "waitForIdle": true,
-      "idleDelayMs": 200
-    },
-    {
-      "command": "inspectTargets",
-      "area": "canvas"
-    }
+    {"command": "openGraph", "path": "../../cycle-v2/content/presets/old/baroque-flute.cyclegraph"},
+    {"command": "resizeWindow", "width": 800, "height": 660},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "pointer", "event": "click", "targetId": "guideShelf.add"},
+    {"command": "assertState", "path": "guideDock.guideHorizontalOffset", "op": "greaterThan", "value": 0},
+    {"command": "pointer", "event": "wheel", "targetId": "guideShelf", "deltaY": 1.0},
+    {"command": "assertState", "path": "guideDock.guideHorizontalOffset", "equals": 0},
+    {"command": "pointer", "event": "wheel", "targetId": "guideShelf", "deltaY": -1.0},
+    {"command": "assertState", "path": "guideDock.guideHorizontalOffset", "op": "greaterThan", "value": 0},
+    {"command": "resizeWindow", "width": 1490, "height": 660},
+    {"command": "assertState", "path": "guideDock.guideHorizontalOffset", "equals": 0},
+    {"command": "pointer", "event": "click", "targetId": "guide:guide1"},
+    {"command": "assertState", "path": "guideDock.selectedGuideId", "equals": "guide1"}
   ],
-  "quit": false
+  "quit": true
 }

@@ -117,6 +117,7 @@ public:
     PerformanceWaveformPreview& waveformPreview() { return waveform; }
     const PerformanceWaveformPreview& waveformPreview() const { return waveform; }
     Rectangle<float> notePlayBounds() const { return noteButton.getBounds().toFloat(); }
+    Rectangle<int> presetBounds() const { return selector; }
     Rectangle<float> playBounds() const { return playButton.getBounds().toFloat(); }
     size_t sequenceNoteCount() const {
         return sequence.has_value() ? sequence->notes.size() : 0;
@@ -273,6 +274,7 @@ private:
     MidiKeyboardState& keyboardState;
     MidiEventSink& eventSink;
     PerformanceKeyboard keyboard;
+    Rectangle<int> selector;
     PerformanceWaveformPreview waveform;
     OctaveButton octaveDown { false };
     OctaveButton octaveUp { true };

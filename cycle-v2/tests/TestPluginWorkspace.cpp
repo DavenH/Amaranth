@@ -29,7 +29,7 @@ AudioProcessorParameter& parameter(AudioProcessor& plugin, const String& id) {
 
 }
 
-TEST_CASE("Plugin toolbar opens panels and presets in the full editor",
+TEST_CASE("Plugin toolbar opens the content browser in the full editor",
         "[cycle-v2][sidebar][plugin-workspace]") {
     ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
@@ -37,35 +37,19 @@ TEST_CASE("Plugin toolbar opens panels and presets in the full editor",
     auto* workspace = findChild<NodeWorkspace>(*editor);
     REQUIRE(workspace != nullptr);
     REQUIRE(workspace->getBounds() == editor->getLocalBounds());
-    auto* sidebar = findChild<WorkspaceSidebar>(workspace->getCanvas());
-    REQUIRE(sidebar != nullptr);
-    const int rail = sidebar->getWidth();
-    REQUIRE(rail > 0);
-    REQUIRE(rail == WorkspaceSidebar::navigationWidth);
-    REQUIRE(workspace->getCanvas().getWidth() == editor->getWidth());
+    auto& canvas = workspace->getCanvas();
     auto& panel = workspace->performanceKeyboardForAutomation();
-    const auto chooser = workspace->getLocalArea(&panel.patternPicker(), panel.patternPicker().getLocalBounds());
-    REQUIRE(chooser.getCentreY() == sidebar->getHeight() / 2);
-    REQUIRE(workspace->getComponentAt(chooser.getCentre()) == &panel.patternPicker());
-    const auto keyboard = workspace->performanceKeyboardForAutomation().getBounds();
-    auto click = [sidebar](const String& action) {
-        auto* button = dynamic_cast<Button*>(sidebar->findChildWithID("workspace.sidebar." + action));
-        REQUIRE(button != nullptr);
-        REQUIRE(button->isVisible());
-        REQUIRE(sidebar->getComponentAt(button->getBounds().getCentre()) == button);
-        button->onClick();
+    auto* stepper = findChild<PresetStepper>(canvas);
+    REQUIRE(stepper != nullptr);
+    const auto checkToolbar = [&] {
+        REQUIRE(panel.getWidth() == editor->getWidth());
+        const auto chooser = workspace->getLocalArea(&panel.patternPicker(), panel.patternPicker().getLocalBounds());
+        REQUIRE(workspace->getComponentAt(chooser.getCentre()) == &panel.patternPicker());
+        REQUIRE(stepper->getRight() <= chooser.getX());
+        REQUIRE(canvas.palettePointerTargetsForAutomation().size() == 6);
     };
-
-    click("nodes");
-    REQUIRE(sidebar->getWidth() > rail);
-    REQUIRE(workspace->performanceKeyboardForAutomation().getBounds() == keyboard);
-    REQUIRE(workspace->getLocalArea(&panel.patternPicker(), panel.patternPicker().getLocalBounds()) == chooser);
-    REQUIRE(workspace->getComponentAt(chooser.getCentre()) == &panel.patternPicker());
-    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Nodes);
-    click("nodes");
-    REQUIRE(sidebar->getWidth() == rail);
-    REQUIRE(workspace->performanceKeyboardForAutomation().getBounds() == keyboard);
-    click("presets");
+    checkToolbar();
+    stepper->onBrowse();
     auto* browser = findChild<PresetBrowserPage>(*editor);
     REQUIRE(browser != nullptr);
     REQUIRE(browser->isVisible());
@@ -74,7 +58,6 @@ TEST_CASE("Plugin toolbar opens panels and presets in the full editor",
     samples->onClick();
     REQUIRE(findChild<ReferenceAssetBrowser>(*browser)->isVisible());
     REQUIRE_FALSE(browser->findChildWithID("presetBrowser.viewport")->isVisible());
-    REQUIRE_FALSE(sidebar->findChildWithID("workspace.sidebar.patterns"));
     REQUIRE_FALSE(workspace->isVisible());
     editor->setSize(900, 600);
     REQUIRE(browser->getBounds() == editor->getLocalBounds());
@@ -86,27 +69,9 @@ TEST_CASE("Plugin toolbar opens panels and presets in the full editor",
     REQUIRE_FALSE(favorites->isVisible());
     REQUIRE(browser->keyPressed(KeyPress(KeyPress::escapeKey)));
     REQUIRE(workspace->isVisible());
-    REQUIRE(sidebar->getWidth() == rail);
-    click("curves");
-    REQUIRE(sidebar->getWidth() > rail);
-    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Curves);
-
-    click("nodes");
-    auto* bar = dynamic_cast<ScrollBar*>(sidebar->findChildWithID("workspace.sidebar.nodeScroll"));
-    REQUIRE(bar != nullptr);
-    REQUIRE(bar->isVisible());
-    auto& canvas = workspace->getCanvas();
-    const auto before = workspace->exportAutomationState();
-    const Point<float> position { 100.f, 120.f };
-    const Time now = Time::getCurrentTime();
-    const MouseEvent wheel(Desktop::getInstance().getMainMouseSource(), position, {},
-            1.f, 0.f, 0.f, 0.f, 0.f, &canvas, &canvas, now, position, now, 1, false);
-    canvas.mouseWheelMove(wheel, { 0.f, -1.f, false, true, false });
-    REQUIRE(bar->getCurrentRangeStart() > 0.);
-    REQUIRE(workspace->exportAutomationState()["panY"] == before["panY"]);
+    checkToolbar();
     editor->setSize(1240, 800);
-    REQUIRE_FALSE(bar->isVisible());
-    REQUIRE(bar->getCurrentRangeStart() == 0.);
+    checkToolbar();
 }
 
 TEST_CASE("The reference toggle stays in the console when the comparison tray opens",

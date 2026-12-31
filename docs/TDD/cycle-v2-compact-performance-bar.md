@@ -1,6 +1,6 @@
 # Compact performance bar
 
-Status: Complete (2026-11-07).
+The [centred keyboard and canvas tools](cycle-v2-content-browser.md#centred-keyboard-and-canvas-tools) supersede this layout.
 
 Implement the approved dark-keyboard mockup in the existing Cycle 2 shell.
 The canvas-wide 56 px band follows the left library boundary. Its occupied

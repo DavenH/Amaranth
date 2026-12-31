@@ -769,3 +769,13 @@ Opening the new picker in a debug build logged `juce_String.cpp:327` and
 displayed broken punctuation in the close control and new pack action.
 The control now draws a cross and the labels use ASCII punctuation.
 The pack tests separately cover UTF-8 names supplied by the user.
+
+### Cycle 2 canvas test failures on the toolbar baseline
+
+Running CycleV2_tests with `[canvas]` on aa2a205c reproduced seven failures
+also seen with the centred keyboard. Two modulation bundle connections
+return false in TestNodeCanvasAuthoring. TestNodeCanvasQueryModel expects
+different scratch inheritance and output help. TestNodeCanvasHitRouter
+expects an envelope layout action instead of output rotation.
+TestNodeCanvasArchitecture expects different Trimesh editor centring and
+a 116 px modulation editor where the registry returns 166 px.

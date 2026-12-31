@@ -22,8 +22,9 @@ void PerformanceKeyboardPanel::PatternButton::paintButton(
         Graphics& graphics, bool hovered, bool down) {
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
     const bool active = getToggleState();
-    paintPanelOverlayButton(graphics, bounds, hovered, down,
-            hasKeyboardFocus(false), active);
+    if (active || hovered || down || hasKeyboardFocus(false)) {
+        paintPanelOverlayButton(graphics, bounds, hovered, down, hasKeyboardFocus(false), active);
+    }
     graphics.setColour(isEnabled() ? CanvasChromePalette::text : CanvasChromePalette::strongBorder);
     const bool pattern = action == Action::Pattern;
     const auto icon = bounds.withSizeKeepingCentre(14.f, 14.f).translated(pattern ? -4.f : 0.f, 0.f);
@@ -51,8 +52,10 @@ String PerformanceKeyboardPanel::PatternPicker::getTooltip() {
 void PerformanceKeyboardPanel::PatternPicker::paint(Graphics& graphics) {
     const bool active = isPopupActive() || hasKeyboardFocus(true) || isMouseOver();
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    paintPanelOverlayButton(graphics, bounds, isMouseOver(), isPopupActive(),
-            hasKeyboardFocus(true), isPopupActive());
+    if (active) {
+        paintPanelOverlayButton(graphics, bounds, isMouseOver(), isPopupActive(),
+                hasKeyboardFocus(true), isPopupActive());
+    }
     LibraryIconRenderer::paint(graphics, LibraryIcon::Patterns,
             bounds.withSizeKeepingCentre(24.f, 24.f).translated(-3.f, 0.f), active);
     graphics.setColour(active ? CanvasChromePalette::text : CanvasChromePalette::mutedText);
@@ -144,32 +147,44 @@ void PerformanceKeyboardPanel::paint(Graphics& graphics) {
 }
 
 void PerformanceKeyboardPanel::resized() {
-    constexpr int playWidth = 112;
-    constexpr int octaveWidth = 56;
-    constexpr int keyMinimum = PerformanceKeyboard::whiteKeyCount * 10;
-    constexpr int keyMaximum = PerformanceKeyboard::whiteKeyCount * 24;
-    const int spare = jmax(0, getWidth() - playWidth - octaveWidth - keyMinimum);
-    auto row = getLocalBounds().reduced(0, 3);
-    constexpr int waveInset = 6;
-    const int waveWidth = jmin(spare, getWidth() / 6, 160 + 2 * waveInset);
-    const auto preview = row.removeFromRight(waveWidth >= 64 + 2 * waveInset ? waveWidth : 0);
-    waveform.setVisible(!preview.isEmpty());
-    waveform.setBounds(preview.reduced(waveInset, 0));
+    const int width = getWidth();
+    const bool narrow = width < 1000;
+    const int inset = narrow ? 6 : 12;
+    const int button = narrow ? 30 : 33;
+    const int gap = narrow ? 1 : 3;
+    const int transportWidth = 3 * button + 2 * gap;
+    constexpr int minKeys = PerformanceKeyboard::whiteKeyCount * 10;
+    constexpr int octaveWidth = 22;
 
-    // Centre the play buttons, keys and octave pair together between the patch and preview.
-    const int freeWidth = row.getWidth() - playWidth - octaveWidth;
-    const int gap = jlimit(0, 6, (freeWidth - keyMinimum) / 8);
-    const int margin = jmax(3 * gap, (freeWidth - keyMaximum) / 2 - gap);
-    row.reduce(margin, 0);
-    auto transport = row.removeFromLeft(playWidth).withSizeKeepingCentre(104, 34);
-    noteButton.setBounds(transport.removeFromLeft(32));
-    transport.removeFromLeft(4);
-    playButton.setBounds(transport.removeFromLeft(32));
-    transport.removeFromLeft(4);
+    // Keep the keys centred in the window, including the space occupied by the preset.
+    const int white = jlimit(10, 23, roundToInt(14.f + (width - 900) / 50.f));
+    const int keyWidth = white * PerformanceKeyboard::whiteKeyCount;
+    const int wing = (width - keyWidth) / 2;
+    const int selectorLimit = wing - inset - transportWidth - 10;
+    const int preferred = jlimit(187, 259, 187 + (width - 900) / 6);
+    const int selectorWidth = width < 600 ? 0 : jmin(preferred, jmax(144, selectorLimit));
+    selector = getLocalBounds().withWidth(selectorWidth);
+
+    auto row = getLocalBounds().withSizeKeepingCentre(width, 44);
+    auto transport = row.withX(selectorWidth + inset).withWidth(transportWidth)
+            .withSizeKeepingCentre(transportWidth, 34);
+    noteButton.setBounds(transport.removeFromLeft(button));
+    transport.removeFromLeft(gap);
+    playButton.setBounds(transport.removeFromLeft(button));
+    transport.removeFromLeft(gap);
     picker.setBounds(transport);
-    octaveUp.setBounds(row.removeFromRight(28));
-    octaveDown.setBounds(row.removeFromRight(28));
-    keyboard.setBounds(row.reduced(gap, 0));
+
+    const int start = jmax(wing, transport.getRight() + 5);
+    row.removeFromLeft(start);
+    keyboard.setBounds(row.removeFromLeft(jmin(keyWidth, jmax(minKeys, row.getWidth() - octaveWidth - 3))));
+    row.removeFromLeft(3);
+    auto octaves = row.removeFromLeft(octaveWidth);
+    octaveUp.setBounds(octaves.removeFromTop(22));
+    octaveDown.setBounds(octaves);
+    row.removeFromLeft(narrow ? 8 : 15);
+    row.removeFromRight(12);
+    waveform.setVisible(row.getWidth() >= 64);
+    waveform.setBounds(row);
 }
 
 PerformanceKeyboardPanel::ModWheel::ModWheel(int controller) :
@@ -278,6 +293,8 @@ void PerformanceKeyboardPanel::OctaveButton::paintButton(
     }
     graphics.setColour(highlighted || down || focused
             ? CanvasChromePalette::text : CanvasChromePalette::mutedText);
+    const auto centre = bounds.getCentre();
+    graphics.addTransform(AffineTransform::rotation(-MathConstants<float>::halfPi, centre.x, centre.y));
     WorkspaceDock::paintIcon(graphics, bounds,
             advances ? WorkspaceDockIcon::ChevronRight : WorkspaceDockIcon::ChevronLeft);
 }

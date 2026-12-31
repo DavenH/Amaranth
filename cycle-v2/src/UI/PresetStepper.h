@@ -24,6 +24,7 @@ private:
     };
 
     void advance(int direction);
+    void showMenu();
     Control previous { "preset.previous", "Previous preset", -1 };
     Control name { "preset.name", "Browse presets", 0 };
     Control next { "preset.next", "Next preset", 1 };
@@ -32,7 +33,7 @@ private:
     juce::String currentTitle;
     bool modified {};
     std::function<void(const juce::File&)> onOpen;
-    std::vector<juce::File> files;
+    std::vector<PresetLibraryRecord> presets;
     std::unique_ptr<PresetLibraryIndex> index;
 };
 

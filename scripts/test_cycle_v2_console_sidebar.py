@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check grouped sidebar navigation, footer help, and native canvas captures."""
+"""Check canvas menus, the curve strip, footer help, and native canvas captures."""
 import argparse
 import json
 import os
@@ -38,25 +38,46 @@ def check():
         send(command='resizeWindow', width=1728, height=994)
         native.focus_app()
         observed = targets()
-        ids = ['nodes', 'curves', 'presets']
-        rail = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
-        assert all(rail[i]['x'] < rail[i+1]['x'] for i in range(len(ids) - 1)), rail
-        send(command='pointer', targetId='workspace.sidebar.nodes', event='click')
-        observed = targets()
-        tabs = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
-        assert tabs == rail, tabs
-        assert tabs[2]['x'] - tabs[1]['x'] > tabs[1]['x'] - tabs[0]['x'], tabs
+        ids = ['palette:' + category for category in ('Context', 'Transform', 'Math', 'Source', 'Control', 'FX')]
+        ids += ['guide:guide1', 'guideShelf.add']
+        tools = [observed[name]['bounds'] for name in ids]
+        assert all(a['x'] + a['width'] <= b['x'] + .01 for a, b in zip(tools, tools[1:])), tools
+        assert len({b['y'] + b['height'] / 2 for b in tools}) == 1, tools
         origin = observed['comparisonWorkspace']['screenBounds']
         info = observed['workspace.presetInformation']['bounds']
         tray = observed['comparison.drop']['bounds']
         assert tray['y'] == info['y'] == origin['height'] - 29, (origin, tray, info)
         assert tray['x'] + tray['width'] == observed['canvas']['bounds']['width'] - 18, (origin, tray)
-        evidence = {'rail': rail, 'tabs': tabs, 'informationButton': info, 'tray': tray}
-        native.capture('nodes', origin)
-        for label in ('curves', 'collapsed'):
-            send(command='pointer', targetId='workspace.sidebar.curves', event='click')
-            assert [targets()['workspace.sidebar.' + name]['bounds'] for name in ids] == rail
-            native.capture(label, origin)
+        evidence = {'tools': tools, 'informationButton': info, 'tray': tray}
+        native.capture('tools', origin)
+
+        def choose(identifier, *keys):
+            b = observed[identifier]['bounds']
+            x = round(origin['x'] + b['x'] + b['width'] / 2)
+            y = round(origin['y'] + b['y'] + b['height'] / 2)
+            native.click(f'c:{x},{y}', 'w:250', *('kp:' + key for key in keys))
+
+        def state():
+            return send(command='snapshotState')
+
+        before = state()['nodeCount']
+        choose('palette:Math', 'arrow-down', 'arrow-down', 'return')
+        native.click(f"m:{round(origin['x'] + 120)},{round(origin['y'] + 240)}")
+        assert 'Multiply' in state()['consoleText']
+        native.press_native_key('escape')
+        time.sleep(.15)
+        assert 'Click to place' not in state()['consoleText']
+        assert state()['nodeCount'] == before
+        choose('palette:Math', 'arrow-down', 'return')
+        native.click(f"c:{round(origin['x'] + 120)},{round(origin['y'] + 240)}")
+        placed = state()
+        assert placed['nodeCount'] == before + 1 and placed['nodes'][-1]['kind'] == 'Add'
+        send(command='undo')
+        assert state()['nodeCount'] == before
+        choose('preset.name', 'arrow-down', 'return')
+        send(command='key', area='modal', key='escape')
+        time.sleep(.3)
+        assert [targets()[name]['bounds'] for name in ids] == tools
         mod = targets()['PerformanceKeyboard.ModWheel']['bounds']
         point = (round(origin['x'] + mod['x'] + mod['width']/2),
                 round(origin['y'] + mod['y'] + mod['height']/2))

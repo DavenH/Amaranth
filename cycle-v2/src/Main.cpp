@@ -102,7 +102,7 @@ public:
             workspace->setGraphDocumentStateChangedCallback([this] {
                 updateDocumentPresentation();
             });
-            workspace->configureSidebar([this](bool samples) { chooseOpenGraph(samples); });
+            workspace->configureBrowser([this](bool samples) { chooseOpenGraph(samples); });
             workspace->configurePresets(presetDirectories(),
                     [this](const File& file) { requestOpenGraphFile(file); });
             workspace->configurePatternLibrary(

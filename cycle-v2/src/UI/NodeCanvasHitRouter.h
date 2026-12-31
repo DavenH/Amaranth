@@ -47,16 +47,6 @@ public:
             const NodeCanvasSceneSnapshot& scene,
             Point<float> screenPosition) const;
 
-    Point<float> paletteCreationWorldPosition(
-            const NodeCanvasViewport& viewport,
-            Rectangle<float> canvasBounds,
-            NodeKind kind,
-            Point<float> paletteClickPosition) const;
-    Rectangle<float> paletteDragBounds(
-            const NodeCanvasViewport& viewport,
-            const Node& node,
-            Point<float> paletteClickPosition) const;
-
 private:
     const NodeGraph& graph;
     const NodePalette& palette;

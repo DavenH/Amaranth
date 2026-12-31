@@ -1,6 +1,6 @@
 # Content browser and canvas controls
 
-The browser is the only home for presets and samples. Keep
+The modal browser hosts the preset and sample libraries. Keep
 workspace-owned selection, editing, audition and file actions. Host the same
 pages in the standalone and plug-in browser. Keep search, tags, favorites,
 pack editing and audition separate from the active tab. Show sample folders
@@ -8,19 +8,18 @@ relative to the library root. Measure a fixed viewport with ordinary and
 large libraries, bounding thumbnail requests to
 intersecting cards. Background indexing remains independent of painting.
 
-WorkspaceSidebar owns fixed Nodes, Curves and browser buttons.
-WorkspaceDock (212) owns the adjoining panel bounds. Remove the moving
-header, redundant collapse control and content panel plumbing from NodeCanvas
-(3742), which remains the canvas routing and presentation coordinator.
-PresetBrowserPage (449) owns mode selection. ReferenceAssetBrowser retains sample actions. Avoid duplicating card geometry for hit
-testing, automation and visible paint ranges. Keep the graph format and audio rendering unchanged.
+WorkspaceDock owns the shared node menu and curve strip geometry.
+NodeCanvas routes gestures to the palette and dock controllers.
+PresetBrowserPage owns mode selection. ReferenceAssetBrowser retains
+sample actions. Use the same card geometry for hit testing, automation
+and visible paint ranges. Keep graph serialization and rendering unchanged.
 
 Use the existing first side-port offset for ordinary Trimesh outputs. Retain
 top and bottom layouts and compact inline node placement. Replace paired gain
 bars with the louder channel on a single decibel arc and share Strata dial
 drawing while retaining the existing gain gesture, scale and label.
 
-Audition sits beside the keyboard with a factory pattern menu. Mapped CC
+Audition sits beside the preset selector with a factory pattern menu. Mapped CC
 knobs live on the canvas. Space toggles the preview note. Command-Space
 on macOS or Ctrl-Space on Windows and Linux toggles the pattern. Release
 the previous source before scheduling the next. Preserve the stored
@@ -83,7 +82,7 @@ beside the keyboard provides a 279 px trace centred at x = 203.5. Native
 checks cover compact and expanded layouts, menu selection indication,
 controller drags, waveform cursor movement and cache reuse on resize.
 
-## Fixed toolbar and MIDI controls on the canvas
+## Fixed toolbar and MIDI controls on the canvas (layout superseded)
 
 This replaces the vertical rail experiment. Keep Nodes, Curves, Browse and
 the current preset in the upper left. Drawers start below the 56 px header.
@@ -111,7 +110,7 @@ The waveform check covers cursor overlays and cache reuse on resize.
 
 ## Centred keyboard and canvas tools
 
-In progress. The approved toolbar replaces the preceding drawer experiment.
+The approved toolbar replaces the preceding drawer experiment.
 Keep the preset name and caret in one menu button. Outside it, step through
 the library, then separate transport with a divider. Use the existing async
 library scan for first-tag submenus with Browse first. Both hosts retain
@@ -130,3 +129,20 @@ and cross-highlighting without introducing a second model or undo path.
 Remove the old sidebar and its vertical palette, minimized layout and
 obsolete fixture expectations. Verify placement, geometry at 900, 1240 and
 1490 px, menu routing, hover, curve add/edit, undo, playback and resize.
+
+### Implementation and review
+
+The preset menu opens the browser or a first-tag submenu. Untagged presets
+remain accessible. Both paths use the host’s existing file actions. The
+background library index publishes filenames for stepping before tags arrive.
+It requests no preview images. The C shortcut focuses the first curve or
+Add in an empty strip. P opens the preset browser. Click a curve to select,
+double-click to edit, or right-click for editing and deletion.
+
+NodeCanvas and its header shrink as the drawer lifecycle and palette
+dragging disappear. Keep popup construction in NodeCanvasNodeMenu and
+thumbnail rendering in GuideCurveShelf. NodeCanvasPresentation and
+NodeCanvasAutomationInspector consume the same strip layout. NodeWorkspace
+retains host layout and transport. GuideCurvePanel in FlatCurvePanels
+draws the prepared rasterizer contour in the strip and retains the full
+editor rendering for editing. No graph or audio state is added.

@@ -166,11 +166,10 @@ uint64_t imageChecksum(const Image& image) {
 
 TEST_CASE("Canvas spies leave the full canvas available", "[cycle-v2][canvas][probe]") {
     const Rectangle<float> workspace { 0.f, 0.f, 1200.f, 800.f };
-    const WorkspaceDockLayout dock = WorkspaceDock::layout(workspace, {});
+    const WorkspaceDockLayout dock = WorkspaceDock::layout(workspace);
     const Rectangle<float> content = dock.content;
     REQUIRE(content == workspace);
-    REQUIRE(dock.leftShelf.getBottom() == Catch::Approx(
-            workspace.getBottom()));
+    REQUIRE(dock.guides.getRight() == workspace.getRight());
 
     GraphNodeFactory factory;
     const Node trimesh = factory.createNode(NodeKind::TrilinearMesh, "mesh", {});
@@ -180,53 +179,26 @@ TEST_CASE("Canvas spies leave the full canvas available", "[cycle-v2][canvas][pr
     REQUIRE(editor.getCentre() == content.getCentre());
     REQUIRE(editor.getWidth() == Catch::Approx(content.getWidth() * 0.86f));
     REQUIRE(editor.getHeight() == Catch::Approx(content.getHeight() * 0.82f));
-
-    REQUIRE(WorkspaceDock::layout(workspace, { true }).content == workspace);
 }
 
-TEST_CASE("Guide shelf occupies the left side without a Spy tray",
+TEST_CASE("Canvas tools reserve a single row above the editor at every width",
         "[cycle-v2][canvas][guide-dock]") {
-    const Rectangle<float> workspace { 0.f, 0.f, 1000.f, 700.f };
-    WorkspaceDockState state;
-    const WorkspaceDockLayout balanced = WorkspaceDock::layout(workspace, state);
+    for (const float width : { 900.f, 1240.f, 1490.f }) {
+        const Rectangle<float> workspace { 20.f, 10.f, width, 700.f };
+        const auto dock = WorkspaceDock::layout(workspace);
+        REQUIRE(dock.nodeMenus.getY() == workspace.getY() + CanvasUtilityDock::preferredKeyboardHeight);
+        REQUIRE(dock.nodeMenus.getRight() == dock.guides.getX());
+        REQUIRE(dock.nodeMenus.getBottom() == dock.guides.getBottom());
+        const auto editor = WorkspaceDock::editorAvailableBounds(dock);
+        REQUIRE(editor.getWidth() == workspace.getWidth());
+        REQUIRE(editor.getY() >= dock.guides.getBottom());
 
-    REQUIRE(balanced.content == workspace);
-    REQUIRE(balanced.leftShelf.getY() == workspace.getY() + CanvasUtilityDock::preferredKeyboardHeight);
-    REQUIRE(balanced.leftShelf.getX() == workspace.getX());
-    REQUIRE(balanced.leftShelf.getRight() == Catch::Approx(274.f));
-    REQUIRE(balanced.leftShelf.getHeight() > WorkspaceDock::guideTileHeight);
-
-    const auto first = WorkspaceDock::guideTileBounds(balanced.leftShelf, 0, 0.f);
-    const auto second = WorkspaceDock::guideTileBounds(balanced.leftShelf, 1, 0.f);
-    REQUIRE(first.getY() < second.getY());
-    REQUIRE(first.getWidth() > first.getHeight());
-    REQUIRE(first.getRight() == second.getRight());
-    REQUIRE(first.getBottom() + WorkspaceDock::tileGap == second.getY());
-
-    state.leftMinimized = true;
-    const WorkspaceDockLayout leftDrawer = WorkspaceDock::layout(workspace, state);
-    REQUIRE(leftDrawer.leftShelf.getWidth() == Catch::Approx(WorkspaceDock::drawerWidth));
-    state.leftMinimized = false;
-
-    const Rectangle<float> smallWorkspace { 0.f, 0.f, 360.f, 400.f };
-    const WorkspaceDockLayout small = WorkspaceDock::layout(smallWorkspace, state);
-    REQUIRE(small.content == smallWorkspace);
-
-    const Rectangle<float> narrowWorkspace { 0.f, 0.f, 800.f, 600.f };
-    const WorkspaceDockLayout narrow = WorkspaceDock::layout(narrowWorkspace, state);
-    REQUIRE(narrow.leftShelf.getHeight()
-            >= WorkspaceDock::guideTopInset + WorkspaceDock::guideTileHeight);
-
-    GraphNodeFactory factory;
-    const Node trimesh = factory.createNode(NodeKind::TrilinearMesh, "mesh", {});
-    for (const WorkspaceDockLayout& layout : { balanced, narrow }) {
-        const Rectangle<float> available = WorkspaceDock::editorAvailableBounds(layout);
-        const Rectangle<float> editor = NodeCanvasEditorCoordinator::boundsFor(&trimesh, available);
-        REQUIRE(available.contains(editor));
-        REQUIRE_FALSE(editor.intersects(layout.leftShelf));
+        const auto strip = WorkspaceDock::guideStrip(workspace, 12);
+        REQUIRE(strip.maximumOffset == Catch::Approx(0.f).margin(0.001f));
+        REQUIRE(strip.visible.expanded(0.001f).contains(strip.tile(11, 0.f)));
+        REQUIRE(strip.add.getX() > strip.visible.getRight());
+        REQUIRE(strip.add == WorkspaceDock::guideStrip(workspace, 0).add);
     }
-    REQUIRE(WorkspaceDock::editorAvailableBounds(balanced).getX()
-            > balanced.leftShelf.getRight());
 }
 
 TEST_CASE("Workspace dock keyboard traversal exposes every visible action",
@@ -235,76 +207,38 @@ TEST_CASE("Workspace dock keyboard traversal exposes every visible action",
     model.guideIds = { "guide1", "guide2" };
 
     const auto order = WorkspaceDockKeyboardNavigation::focusOrder(model);
-    REQUIRE(order.front().target == WorkspaceDockFocusTarget::GuideMinimize);
+    REQUIRE(order.front().target == WorkspaceDockFocusTarget::GuideTile);
     REQUIRE(std::count(order.begin(), order.end(), WorkspaceDockFocus {
             WorkspaceDockFocusTarget::GuideTile, "guide1" }) == 1);
-    REQUIRE(order.size() == 4);
+    REQUIRE(order.size() == 3);
 
     WorkspaceDockFocus focus;
     REQUIRE(WorkspaceDockKeyboardNavigation::moveFocus(
             KeyPress(KeyPress::tabKey), model, focus));
-    REQUIRE(focus.target == WorkspaceDockFocusTarget::GuideMinimize);
+    REQUIRE(focus == order.front());
     REQUIRE(WorkspaceDockKeyboardNavigation::moveFocus(
             KeyPress(KeyPress::tabKey, ModifierKeys::shiftModifier, 0), model, focus));
     REQUIRE(focus == order.back());
 
     focus = { WorkspaceDockFocusTarget::GuideTile, "guide1" };
     REQUIRE(WorkspaceDockKeyboardNavigation::moveFocus(
-            KeyPress(KeyPress::downKey), model, focus));
+            KeyPress(KeyPress::rightKey), model, focus));
     REQUIRE(focus.itemId == "guide2");
     REQUIRE(WorkspaceDockKeyboardNavigation::moveFocus(
             KeyPress(KeyPress::tabKey), model, focus));
-    REQUIRE(focus.target == WorkspaceDockFocusTarget::GuideMinimize);
-
-    model.guidesMinimized = true;
-    const auto minimizedOrder = WorkspaceDockKeyboardNavigation::focusOrder(model);
-    REQUIRE(minimizedOrder.size() == 1);
-    REQUIRE(minimizedOrder.front().target == WorkspaceDockFocusTarget::GuideDrawer);
+    REQUIRE(focus.target == WorkspaceDockFocusTarget::GuideAdd);
 }
 
-TEST_CASE("Workspace dock reveals keyboard-focused overflow tiles",
-        "[cycle-v2][canvas][guide-dock][keyboard]") {
-    const float maximumOffset = 900.f;
-    REQUIRE(WorkspaceDock::offsetToRevealGuideTile(420.f, maximumOffset, 300.f, 0)
-            == Catch::Approx(0.f));
-    REQUIRE(WorkspaceDock::offsetToRevealGuideTile(0.f, maximumOffset, 300.f, 5) > 0.f);
-}
-
-TEST_CASE("Guide shelf keeps actions in the footer and exposes per-tile deletion",
-        "[cycle-v2][canvas][guide-dock][interaction]") {
-    NodeGraph graph;
-    GuideCurveResource guide;
-    guide.id = "guide1";
-    REQUIRE(graph.addGuideCurve(std::move(guide)));
-
-    const Rectangle<float> workspace { 0.f, 0.f, 1200.f, 800.f };
-    SignalProbeCanvasState dockState;
-    GuideCurveShelfState guideState;
-    const Rectangle<float> shelf = GuideCurveShelf::boundsFor(
-            workspace, dockState, guideState);
-    const Rectangle<float> add = GuideCurveShelf::addButtonBounds(
-            workspace, dockState, guideState);
-    const Rectangle<float> minimize = GuideCurveShelf::minimizeButtonBounds(
-            workspace, dockState, guideState);
-    const Rectangle<float> tile = GuideCurveShelf::tileBoundsFor(
-            workspace, dockState, guideState, 0);
-    const Rectangle<float> remove = GuideCurveShelf::deleteButtonBoundsFor(
-            workspace, dockState, guideState, 0);
-
-    REQUIRE(add.getY() > tile.getY());
-    REQUIRE(add.getWidth() > minimize.getWidth());
-    REQUIRE_FALSE(add.intersects(minimize));
-    REQUIRE(shelf.contains(add));
-    REQUIRE(tile.contains(remove));
-    REQUIRE(remove.getCentreX() > tile.getCentreX());
-    REQUIRE(remove.getCentreY() < tile.getCentreY());
-    REQUIRE(GuideCurveShelf::guideDeleteAt(
-            remove.getCentre(), graph, workspace, dockState, guideState) == "guide1");
-    REQUIRE(GuideCurveShelf::guideDeleteAt(
-            tile.getCentre(), graph, workspace, dockState, guideState).isEmpty());
-    guideState.hiddenBySidebar = true;
-    REQUIRE(GuideCurveShelf::guideAt(
-            tile.getCentre(), graph, workspace, dockState, guideState).isEmpty());
+TEST_CASE("Guide overflow reveals keyboard focus without displacing Add",
+        "[cycle-v2][canvas][guide-dock]") {
+    const Rectangle<float> workspace { 0.f, 0.f, 900.f, 650.f };
+    const auto strip = WorkspaceDock::guideStrip(workspace, 60);
+    REQUIRE(strip.maximumOffset > 0.f);
+    const float offset = strip.reveal(59, 0.f);
+    REQUIRE(offset == Catch::Approx(strip.maximumOffset));
+    REQUIRE(strip.visible.contains(strip.tile(59, offset)));
+    REQUIRE(strip.reveal(0, offset) == Catch::Approx(0.f));
+    REQUIRE(strip.add == WorkspaceDock::guideStrip(workspace, 1).add);
 }
 
 TEST_CASE("Guide relationship selection highlights without drawing a persistent tether",
@@ -318,17 +252,12 @@ TEST_CASE("Guide relationship selection highlights without drawing a persistent 
     state.hoveredGuideId = "guide2";
     REQUIRE(GuideRelationshipPresentation::highlightGuideId(state) == "guide2");
     REQUIRE(GuideRelationshipPresentation::tetherGuideId(state) == "guide2");
-
-    state.hiddenBySidebar = true;
-    REQUIRE(GuideRelationshipPresentation::highlightGuideId(state).isEmpty());
-    REQUIRE(GuideRelationshipPresentation::tetherGuideId(state).isEmpty());
 }
 
-TEST_CASE("Expanded Trimesh editor occludes intersecting workspace sidebar content",
-        "[cycle-v2][canvas][editor][sidebar][regression]") {
+TEST_CASE("Blocking Trimesh editor occludes intersecting canvas menus",
+        "[cycle-v2][canvas][editor][guide-dock][regression]") {
     const Rectangle<float> workspace { 0.f, 0.f, 1200.f, 800.f };
-    const Rectangle<float> sidebar = GuideCurveShelf::guideWorkspace(
-            workspace, false);
+    const auto menus = WorkspaceDock::layout(workspace).nodeMenus;
     const Node mesh = GraphNodeFactory().createNode(
             NodeKind::TrilinearMesh,
             "mesh",
@@ -336,11 +265,11 @@ TEST_CASE("Expanded Trimesh editor occludes intersecting workspace sidebar conte
     const Rectangle<float> editor = NodeCanvasEditorCoordinator::boundsFor(
             &mesh, workspace);
 
-    REQUIRE(editor.intersects(sidebar));
-    REQUIRE_FALSE(WorkspaceDock::isOverlayComponentVisible(sidebar, editor));
-    REQUIRE(WorkspaceDock::isOverlayComponentVisible(sidebar, {}));
+    REQUIRE(editor.intersects(menus));
+    REQUIRE_FALSE(WorkspaceDock::isOverlayComponentVisible(menus, editor));
+    REQUIRE(WorkspaceDock::isOverlayComponentVisible(menus, {}));
     REQUIRE(WorkspaceDock::isOverlayComponentVisible(
-            sidebar,
+            menus,
             editor.translated(-workspace.getWidth(), 0.f)));
 }
 
@@ -402,11 +331,11 @@ TEST_CASE("Guide relationship tethers reach every visible unique target behind e
     NodeGraph graph;
     Node firstTarget;
     firstTarget.id = "mesh1";
-    firstTarget.bounds = { 310.f, 20.f, 70.f, 60.f };
+    firstTarget.bounds = { 310.f, 220.f, 70.f, 60.f };
     graph.addNode(std::move(firstTarget));
     Node secondTarget;
     secondTarget.id = "mesh2";
-    secondTarget.bounds = { 10.f, 20.f, 70.f, 60.f };
+    secondTarget.bounds = { 10.f, 220.f, 70.f, 60.f };
     graph.addNode(std::move(secondTarget));
     GuideCurveResource guide;
     guide.id = "guide1";
@@ -499,23 +428,18 @@ TEST_CASE("Guide relationship tethers reach every visible unique target behind e
         }
         return count;
     };
-    REQUIRE(alphaCount({ 304, 44, 12, 12 }) > 0);
-    REQUIRE(alphaCount({ 4, 44, 12, 12 }) > 0);
-    const auto dock = WorkspaceDock::layout(
-            frame.workspaceBounds, { guideState.minimized });
-    const auto guideTile = GuideCurveShelf::tileBoundsFor(
-            frame.workspaceBounds,
-            dockState,
-            guideState,
-            0);
+    REQUIRE(alphaCount({ 339, 214, 12, 12 }) > 0);
+    REQUIRE(alphaCount({ 39, 214, 12, 12 }) > 0);
+    const auto strip = WorkspaceDock::guideStrip(frame.workspaceBounds, 1);
+    const auto guideTile = strip.tile(0, 0.f);
     GuideRelationshipPresentation::paintTetherTerminal(graphics, frame);
     const Point<int> terminal {
-            roundToInt(dock.leftShelf.getRight()),
-            roundToInt(guideTile.getCentreY())
+            roundToInt(guideTile.getCentreX()),
+            roundToInt(strip.visible.getBottom())
     };
     REQUIRE(alphaCount(Rectangle<int>(12, 12).withCentre(terminal)) > 0);
 
-    frame.canvasOcclusion = { 0.f, 10.f, 400.f, 80.f };
+    frame.canvasOcclusion = { 0.f, 210.f, 400.f, 80.f };
     image.clear(image.getBounds(), Colours::transparentBlack);
     GuideRelationshipPresentation::paintTether(graphics, frame);
     REQUIRE(imageChecksum(image) == imageChecksum(
@@ -1063,19 +987,15 @@ TEST_CASE("Spectral preview excludes DC and preserves low harmonic detail",
     REQUIRE(mappedWithDc[rows / 8] > 0.1f);
 }
 
-TEST_CASE("Node palette resolves every authored node kind from its visible entry",
+TEST_CASE("Node menus expose the authored categories and registered kinds",
         "[cycle-v2][canvas][palette]") {
     NodePalette palette;
-
-    for (int sectionIndex = 0; sectionIndex < palette.sectionCount(); ++sectionIndex) {
-        const auto& section = palette.section(sectionIndex);
-        REQUIRE(palette.activeSection() == -1);
-        REQUIRE(String(section.title) != "Channel");
-
-        for (int entryIndex = 0; entryIndex < section.entryCount; ++entryIndex) {
-            NodeKind resolvedKind {};
-            REQUIRE(palette.findKindAt(palette.entryBounds(sectionIndex, entryIndex).getCentre(), resolvedKind));
-            REQUIRE(resolvedKind == section.entries[entryIndex].kind);
+    REQUIRE(palette.sectionCount() == 6);
+    for (int i = 0; i < palette.sectionCount(); ++i) {
+        const auto& section = palette.section(i);
+        REQUIRE(section.entryCount > 0);
+        for (int j = 0; j < section.entryCount; ++j) {
+            REQUIRE(NodeDefinitionRegistry::instance().find(section.entries[j].kind) != nullptr);
         }
     }
 }
@@ -1315,104 +1235,25 @@ TEST_CASE("Envelope mode selector presents one contiguous highlighted choice",
     REQUIRE(changes == 3);
 }
 
-TEST_CASE("Node palette hover tracks direct entries without hiding other groups",
-        "[cycle-v2][canvas][palette]") {
-    NodePalette palette;
-    const int sourceSection = 3;
-    const int adjacentSection = 4;
-
-    REQUIRE(palette.updateHover(palette.entryBounds(sourceSection, 0).getCentre()));
-    REQUIRE_FALSE(palette.updateHover(palette.entryBounds(sourceSection, 0).getCentre()));
-    REQUIRE(palette.activeSection() == sourceSection);
-    REQUIRE(palette.updateHover(palette.entryBounds(sourceSection, 1).getCentre()));
-    REQUIRE(palette.activeEntry() == 1);
-    REQUIRE_FALSE(palette.updateHover(palette.entryBounds(sourceSection, 1).getCentre()));
-
-    REQUIRE(palette.updateHover(palette.entryBounds(adjacentSection, 0).getCentre()));
-    REQUIRE(palette.activeSection() == adjacentSection);
-
-    REQUIRE(palette.updateHover({ 800.f, 700.f }));
-    REQUIRE(palette.activeSection() == -1);
-    REQUIRE_FALSE(palette.close());
-    palette.setVisible(false);
-    NodeKind kind {};
-    REQUIRE_FALSE(palette.findKindAt(palette.entryBounds(0, 0).getCentre(), kind));
-    REQUIRE(palette.pointerTargets().empty());
-    palette.setVisible(true);
-    REQUIRE(palette.findKindAt(palette.entryBounds(0, 0).getCentre(), kind));
-
-}
-
-TEST_CASE("Node palette has aligned ragged rows and three directly accessible FX rows",
-        "[cycle-v2][canvas][palette]") {
-    NodePalette palette;
-    const auto first = palette.entryBounds(0, 0);
-    for (int sectionIndex = 0; sectionIndex < palette.sectionCount(); ++sectionIndex) {
-        const auto& section = palette.section(sectionIndex);
-        const auto group = palette.groupBounds(sectionIndex);
-        REQUIRE(group.getX() == first.getX());
-        if (sectionIndex > 0) {
-            REQUIRE(group.getY() - palette.groupBounds(sectionIndex - 1).getBottom()
-                    == Catch::Approx(24.f));
-        }
-        for (int index = 0; index < section.entryCount; ++index) {
-            const auto tile = palette.entryBounds(sectionIndex, index);
-            REQUIRE(tile.getWidth() == Catch::Approx(83.f * 0.8f));
-            REQUIRE(tile.getHeight() == Catch::Approx(78.f * 0.8f));
-            REQUIRE(tile.getY() == Catch::Approx(group.getY() + 25.f + (index / 3) * 68.4f));
-            if (index % 3 == 0) {
-                REQUIRE(tile.getX() == first.getX());
-            }
-        }
-    }
-    const int fx = palette.sectionCount() - 1;
-    REQUIRE(palette.section(fx).entryCount == 8);
-    REQUIRE(palette.entryBounds(fx, 7).getBottom() == Catch::Approx(palette.groupBounds(fx).getBottom()));
-    NodeKind kind {};
-    REQUIRE(palette.findKindAt(palette.entryBounds(fx, 7).getCentre(), kind));
-    REQUIRE(kind == NodeKind::Equalizer);
-    const auto emptyCell = palette.entryBounds(4, 3).getCentre().translated(75.f, 0.f);
-    REQUIRE_FALSE(palette.findKindAt(emptyCell, kind));
-    REQUIRE(palette.findSectionAt(emptyCell) == -1);
-}
-
-TEST_CASE("Nodes palette scrolls within the sidebar and clamps on resize",
+TEST_CASE("All node menus remain directly accessible when the canvas resizes",
         "[cycle-v2][canvas][palette][guide-dock]") {
     NodePalette palette;
-    for (const Rectangle<float> workspace : {
-            Rectangle<float>(0.f, 0.f, 900.f, 600.f),
-            Rectangle<float>(0.f, 0.f, 1000.f, 700.f),
-            Rectangle<float>(40.f, 20.f, 1400.f, 900.f) }) {
-        const auto dock = WorkspaceDock::layout(workspace, {});
-        const auto browser = dock.leftShelf;
-        palette.setWorkspaceBounds(browser);
-        REQUIRE(browser.getX() == workspace.getX());
-        REQUIRE(palette.groupBounds(0).getCentreX() == Catch::Approx(browser.getCentreX()));
-        if (workspace.getHeight() <= 700.f) {
-            palette.setScrollOffset(0.f);
-            REQUIRE(palette.viewportBounds().contains(palette.entryBounds(0, 0)));
-            REQUIRE(palette.maximumScrollOffset() > 0.f);
-            palette.setScrollOffset(palette.maximumScrollOffset());
-            REQUIRE(palette.findSectionAt(palette.groupBounds(0).getTopLeft()) == -1);
-            if (workspace.getHeight() == 600.f) {
-                REQUIRE_FALSE(palette.viewportBounds().intersects(palette.entryBounds(0, 0)));
-            }
-        } else {
-            REQUIRE(palette.getScrollOffset() == 0.f);
+    for (const float width : { 900.f, 1240.f, 1490.f }) {
+        const auto dock = WorkspaceDock::layout({ 20.f, 10.f, width, 700.f });
+        palette.setWorkspaceBounds(dock.nodeMenus);
+        const auto targets = palette.pointerTargets();
+        REQUIRE((int) targets.size() == palette.sectionCount());
+        for (const auto& [id, bounds] : targets) {
+            REQUIRE(dock.nodeMenus.expanded(0.001f).contains(bounds));
+            const int section = palette.findSectionAt(bounds.getCentre());
+            REQUIRE(section >= 0);
+            REQUIRE(id == "palette:" + String(palette.section(section).title));
+            REQUIRE(palette.updateHover(bounds.getCentre()));
+            REQUIRE(palette.activeSection() == section);
+            REQUIRE_FALSE(palette.updateHover(bounds.getCentre()));
         }
-        const auto last = palette.entryBounds(palette.sectionCount() - 1, 7);
-        REQUIRE(palette.viewportBounds().contains(last));
-        NodeKind lastKind {};
-        REQUIRE(palette.findKindAt(last.getCentre(), lastKind));
-        REQUIRE(lastKind == NodeKind::Equalizer);
-        REQUIRE(WorkspaceDock::editorAvailableBounds(dock).getX()
-                == dock.leftShelf.getRight() + CanvasUtilityDock::gap);
-        for (const auto& [id, bounds] : palette.pointerTargets()) {
-            NodeKind kind {};
-            REQUIRE(palette.findKindAt(bounds.getCentre(), kind));
-            REQUIRE(id == "palette:" + NodeDefinitionRegistry::instance().find(kind)->typeId);
-            REQUIRE(palette.railBounds().expanded(0.001f).contains(bounds));
-        }
+        REQUIRE(palette.updateHover(dock.guides.getCentre()));
+        REQUIRE(palette.activeSection() == -1);
     }
 }
 

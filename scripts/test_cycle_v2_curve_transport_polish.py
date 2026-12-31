@@ -38,32 +38,20 @@ def main():
 
         def check_count(expected):
             assert state()['guideCount'] == expected
-            script = f'''tell application "System Events"
-set p to first application process whose unix id is {os.environ['CYCLE_APP_PID']}
-set xs to entire contents of first window of p
-repeat with x in xs
-try
-if role of x is "AXButton" and name of x starts with "Curves (" then return name of x
-end try
-end repeat
-end tell'''
-            label = subprocess.check_output(['osascript', '-e', script], text=True).strip()
-            assert label == f'Curves ({expected} in this preset)', label
+            tiles = [t for t in command(command='inspectPointerTargets')['targets']
+                    if t['id'].startswith('guide:')]
+            assert len(tiles) == expected, tiles
 
         command(command='openGraph', path=str(ROOT / 'cycle-v2/content/presets/sitar-pad.cyclegraph'))
         command(command='waitForIdle', idleDelayMs=350)
         subprocess.run([str(compiled_helper('launch_cycle_app.swift')), '--focus', os.environ['CYCLE_APP_PID']], check=True)
         time.sleep(.2)
         def check_list_alignment():
-            if state()['guideDock']['guidesMinimized'] or state()['sidebarTab'] != 'Curves':
-                click('workspace.sidebar.curves')
-            curve_targets = command(command='inspectPointerTargets')['targets']
-            first_curve = next(t['bounds'] for t in curve_targets if t['id'] == 'guide:guide1')
-            shelf = next(t['bounds'] for t in curve_targets if t['id'] == 'guideShelf')
-            assert abs(first_curve['x'] - (shelf['x'] + 8)) < .001
-            assert abs(first_curve['x'] + first_curve['width']
-                       - (shelf['x'] + shelf['width'] - 8)) < .001
-            assert abs(first_curve['y'] - (shelf['y'] + 8)) < .001
+            curve_targets = {t['id']: t['bounds'] for t in command(command='inspectPointerTargets')['targets']}
+            first = curve_targets['guide:guide1']
+            add = curve_targets['guideShelf.add']
+            assert first['y'] == add['y'] and first['height'] == add['height']
+            assert first['x'] + first['width'] < add['x']
 
         baseline_count = len(state()['guides'])
         check_list_alignment()

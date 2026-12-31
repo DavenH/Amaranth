@@ -335,7 +335,7 @@ private:
                 .getChildFile("Amaranth Audio/Cycle V2");
         factoryPresets = factory.getChildFile("presets");
         userPresets = user.getChildFile("Presets");
-        workspace->configureSidebar([this](bool samples) { showBrowser(samples); });
+        workspace->configureBrowser([this](bool samples) { showBrowser(samples); });
         workspace->configurePresets({ factoryPresets, userPresets },
                 [this](const File& file) { loadGraph(file); }, plugin.getProgramName(0));
         workspace->configurePatternLibrary(factory.getChildFile("patterns"), user.getChildFile("Patterns"));

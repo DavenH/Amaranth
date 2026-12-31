@@ -49,7 +49,7 @@ def check(output):
         assert before['visible'] and before['colourStyle'] == 'live-density', before
         assert before['background'] == 'toolbar'
         assert before['pixelWidth'] > 0 and before['heatColumns'] == 768, before
-        assert first['performance']['whiteKeyHeight'] == 50
+        assert first['performance']['whiteKeyHeight'] == 44
         assert first['performance']['screenHeight'] == 56
         send(command='sendMidi', type='noteOn', note=60, velocity=.7)
         time.sleep(.12)
@@ -78,7 +78,7 @@ def check(output):
         requests = restored['performance']['waveform']['captureRequests']
         send(command='resizeWindow', width=800, height=700)
         small = wait(lambda s: s['performance']['screenWidth'] <= 800 and s['performance']['waveform']['ready'])
-        assert small['performance']['whiteKeyHeight'] == 50
+        assert small['performance']['whiteKeyHeight'] == 44
         send(command='resizeWindow', width=1728, height=994)
         large = wait(lambda s: s['performance']['screenWidth'] > 800 and s['performance']['waveform']['ready'])
         assert large['performance']['waveform']['captureRequests'] == requests

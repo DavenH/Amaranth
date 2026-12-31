@@ -737,7 +737,6 @@ var NodeCanvasAutomationInspector::exportState(const NodeCanvasAutomationPresent
     root->setProperty("selectedNodeIds", selectedNodeIds);
     root->setProperty("selectedNodeCount", selectedNodeIds.size());
     root->setProperty("expandedNodeId", state.expandedNodeId);
-    root->setProperty("sidebarTab", state.sidebarTab);
     root->setProperty("selectedEdgeIndex", state.selectedEdgeIndex);
     root->setProperty("hoveredEdgeIndex", state.hoveredEdgeIndex);
     root->setProperty("documentDirty", context.document.isDirty());
@@ -807,8 +806,7 @@ var NodeCanvasAutomationInspector::exportState(const NodeCanvasAutomationPresent
 
     auto* guideDock = new DynamicObject();
     guideDock->setProperty("expanded", state.guideDock.expanded);
-    guideDock->setProperty("guidesMinimized", state.guideDock.guidesMinimized);
-    guideDock->setProperty("guideVerticalOffset", state.guideDock.guideVerticalOffset);
+    guideDock->setProperty("guideHorizontalOffset", state.guideDock.guideHorizontalOffset);
     guideDock->setProperty("selectedGuideId", state.guideDock.selectedGuideId);
     guideDock->setProperty("hoveredGuideId", state.guideDock.hoveredGuideId);
     guideDock->setProperty("hoveredProbeId", state.guideDock.hoveredProbeId);
@@ -1091,29 +1089,14 @@ var NodeCanvasAutomationInspector::inspectPointerTargets(const NodeCanvasAutomat
                 "guideShelf",
                 "guideShelf",
                 state.guideDock.guideShelfBounds));
-        if (!state.guideDock.guideMinimizeBounds.isEmpty()) {
-            targets.add(AutomationValueEncoder::pointerTargetToVar(
-                    "guideShelf.minimize",
-                    "guideShelfMinimize",
-                    state.guideDock.guideMinimizeBounds));
-        }
         if (!state.guideDock.addGuideBounds.isEmpty()) {
             targets.add(AutomationValueEncoder::pointerTargetToVar(
                     "guideShelf.add",
                     "guideShelfAdd",
                     state.guideDock.addGuideBounds));
         }
-        if (!state.guideDock.guidesMinimized) {
-            for (const auto& tile : state.guideDock.guideTiles) {
-                targets.add(AutomationValueEncoder::pointerTargetToVar(
-                        "guide:" + tile.guideId,
-                        "guide",
-                        tile.bounds));
-                targets.add(AutomationValueEncoder::pointerTargetToVar(
-                        "guide:" + tile.guideId + ".delete",
-                        "guideDelete",
-                        tile.deleteBounds));
-            }
+        for (const auto& tile : state.guideDock.guideTiles) {
+            targets.add(AutomationValueEncoder::pointerTargetToVar("guide:" + tile.guideId, "guide", tile.bounds));
         }
     }
     for (const auto& card : state.spyCards) {

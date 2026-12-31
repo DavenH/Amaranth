@@ -29,7 +29,7 @@
     {
       "command": "assertState",
       "path": "performance.whiteKeyWidth",
-      "equals": 24
+      "equals": 23
     },
     {
       "command": "assertState",
@@ -40,12 +40,12 @@
     {
       "command": "assertState",
       "path": "performance.octaveButtonWidth",
-      "equals": 28
+      "equals": 22
     },
     {
       "command": "assertState",
       "path": "performance.octaveButtonHeight",
-      "equals": 50
+      "equals": 22
     },
     {
       "command": "assertState",

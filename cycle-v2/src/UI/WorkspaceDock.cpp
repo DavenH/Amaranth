@@ -32,79 +32,45 @@ void WorkspaceDock::paintIcon(
             juce::PathStrokeType::rounded));
 }
 
-WorkspaceDockLayout WorkspaceDock::layout(
-        juce::Rectangle<float> workspace,
-        const WorkspaceDockState& state) {
-    WorkspaceDockLayout result;
-    result.workspace = workspace;
-    result.content = workspace;
-    if (workspace.isEmpty()) {
-        return result;
-    }
+WorkspaceDockLayout WorkspaceDock::layout(juce::Rectangle<float> workspace) {
+    auto tools = workspace.withTrimmedTop(CanvasUtilityDock::preferredKeyboardHeight);
+    tools.setHeight(juce::jmin(toolsHeight, tools.getHeight()));
+    const float width = juce::jlimit(390.f, 540.f, workspace.getWidth() * 0.5f);
+    const auto menus = tools.removeFromLeft(width);
+    return { workspace, workspace, menus, tools };
+}
 
-    const float guideWidth = juce::jmin(maximumGuideShelfWidth,
-            juce::jmax(drawerWidth, workspace.getWidth() * guideShelfWidthFraction));
-    if (state.leftMinimized) {
-        result.leftShelf = { workspace.getX() + CanvasUtilityDock::margin,
-                workspace.getY() + CanvasUtilityDock::margin, drawerWidth,
-                juce::jmax(0.f, workspace.getHeight() - CanvasUtilityDock::margin * 2.f) };
-    } else {
-        result.leftShelf = workspace.withWidth(guideWidth + CanvasUtilityDock::margin)
-                .withTrimmedTop(CanvasUtilityDock::preferredKeyboardHeight);
-    }
-    return result;
+GuideStripLayout WorkspaceDock::guideStrip(juce::Rectangle<float> workspace, int count) {
+    auto strip = layout(workspace).guides.reduced(0.f, 6.f);
+    strip.removeFromLeft(82.f);
+    strip.removeFromRight(12.f);
+    const auto add = strip.removeFromRight(25.f);
+    strip.removeFromRight(6.f);
+    constexpr float gap = 3.f;
+    const float width = juce::jlimit(20.f, 86.f, (strip.getWidth() + gap) / juce::jmax(1, count) - gap);
+    const float overflow = count * (width + gap) - gap - strip.getWidth();
+    return { strip, add, width, width + gap, juce::jmax(0.f, overflow) };
+}
+
+juce::Rectangle<float> GuideStripLayout::tile(int index, float offset) const {
+    return visible.withWidth(width).translated(index * stride - juce::jlimit(0.f, maximumOffset, offset), 0.f);
+}
+
+float GuideStripLayout::reveal(int index, float offset) const {
+    const auto bounds = tile(index, offset);
+    const float shift = juce::jmin(0.f, bounds.getX() - visible.getX())
+            + juce::jmax(0.f, bounds.getRight() - visible.getRight());
+    return juce::jlimit(0.f, maximumOffset, offset + shift);
 }
 
 juce::Rectangle<float> WorkspaceDock::editorAvailableBounds(const WorkspaceDockLayout& layout) {
-    if (layout.leftShelf.isEmpty()) {
-        return layout.content;
-    }
-    return layout.content.withLeft(juce::jmin(
-            layout.content.getRight(), layout.leftShelf.getRight() + CanvasUtilityDock::gap));
+    return layout.content.withTop(layout.guides.getBottom());
 }
 
 bool WorkspaceDock::isOverlayComponentVisible(
         juce::Rectangle<float> componentBounds,
         juce::Rectangle<float> overlayBounds) {
     return overlayBounds.isEmpty() || !overlayBounds.intersects(componentBounds);
-}
-
-juce::Rectangle<float> WorkspaceDock::guideTileBounds(
-        juce::Rectangle<float> shelf,
-        int tileIndex,
-        float verticalOffset) {
-    return {
-            shelf.getX() + shelfPadding,
-            shelf.getY() + guideTopInset
-                    + (float) tileIndex * (guideTileHeight + tileGap) - verticalOffset,
-            juce::jmax(0.f, shelf.getWidth() - shelfPadding * 2.f),
-            guideTileHeight
-    };
-}
-
-float WorkspaceDock::offsetToRevealGuideTile(
-        float currentOffset,
-        float maximumOffset,
-        float shelfHeight,
-        int tileIndex) {
-    const float tileTop = guideTopInset + (float) tileIndex * (guideTileHeight + tileGap);
-    const float visibleBottom = currentOffset + shelfHeight - tileBottomPadding;
-    if (tileTop < currentOffset + guideTopInset) {
-        currentOffset = tileTop - guideTopInset;
-    } else if (tileTop + guideTileHeight > visibleBottom) {
-        currentOffset = tileTop + guideTileHeight - shelfHeight + tileBottomPadding;
-    }
-    return juce::jlimit(0.f, maximumOffset, currentOffset);
-}
-
-juce::Rectangle<float> WorkspaceDock::vacancyBounds(juce::Rectangle<float> shelf) {
-    const float width = juce::jmax(0.f, shelf.getWidth() - shelfPadding * 2.f);
-    return {
-            shelf.getX() + shelfPadding,
-            shelf.getY() + guideTopInset,
-            width,
-            juce::jmin(58.f, juce::jmax(36.f, shelf.getHeight() - guideTopInset - tileBottomPadding))
-    };
 }
 
 WorkspaceDockFocus WorkspaceDock::advanceFocus(
@@ -184,27 +150,5 @@ void WorkspaceDock::paintTileChrome(
     }
 }
 
-void WorkspaceDock::paintVerticalOverflowFeedback(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> shelf,
-        float verticalOffset,
-        float maximumOffset) {
-    if (maximumOffset <= 0.f) {
-        return;
-    }
-    const auto track = shelf.withTrimmedRight(5.f).removeFromRight(3.f)
-            .withTrimmedTop(guideTopInset)
-            .withTrimmedBottom(tileBottomPadding);
-    const float visibleHeight = shelf.getHeight() - guideTopInset - tileBottomPadding;
-    const float thumbHeight = juce::jmax(22.f,
-            track.getHeight() * visibleHeight / (visibleHeight + maximumOffset));
-    const float travel = juce::jmax(0.f, track.getHeight() - thumbHeight);
-    graphics.setColour(CanvasChromePalette::border.withAlpha(0.5f));
-    graphics.fillRoundedRectangle(track, 1.5f);
-    graphics.setColour(CanvasChromePalette::text.withAlpha(0.7f));
-    graphics.fillRoundedRectangle({ track.getX(),
-            track.getY() + travel * verticalOffset / maximumOffset,
-            track.getWidth(), thumbHeight }, 1.5f);
-}
 
 }

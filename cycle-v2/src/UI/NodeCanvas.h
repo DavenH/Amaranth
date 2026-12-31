@@ -31,7 +31,6 @@
 #include "UI/NodeCableRenderer.h"
 #include "UI/NodeCanvasGlRenderer.h"
 #include "UI/NodeCanvasHitRouter.h"
-#include "UI/WorkspaceSidebar.h"
 #include "UI/NodeCanvasInteraction.h"
 #include "UI/NodeCanvasScene.h"
 #include "UI/NodeCanvasViewport.h"
@@ -101,7 +100,7 @@ public:
     std::optional<ScalarSurfaceTimeStyle> bipolarSpectralSurfaceStyle() const;
     void setBipolarSpectralSurfaceStyle(std::optional<ScalarSurfaceTimeStyle> style);
     void setGraphDocumentStateChangedCallback(std::function<void()> callback);
-    void configureSidebar(std::function<void()> browseCallback);
+    void configureBrowser(std::function<void()> browseCallback);
     const String& presetTitle() const { return document.presentation().title; }
     const NodeCanvasViewport& canvasViewport() const { return viewport; }
     Point<int> controllerPosition(Rectangle<int> area, Point<int> size) const;
@@ -150,8 +149,6 @@ public:
     var inspectNodeControlsForAutomation(const String& nodeId) const;
     var importImpulseResponseForAutomation(const var& command, const File& file, String& error);
     var inspectPointerTargetsForAutomation() const;
-    std::vector<std::pair<String, Rectangle<float>>>
-            sidebarPointerTargetsForAutomation() const;
     std::vector<std::pair<String, Rectangle<float>>> palettePointerTargetsForAutomation() const;
     var inspectOpenGLDiagnosticsForAutomation() const;
     var inspectPerformanceMetricsForAutomation() const;
@@ -314,7 +311,8 @@ private:
     OutputMeterBallistics outputMeterBallistics;
     std::optional<OutputMeterLevels> liveOutputMeterLevels;
     std::unique_ptr<WorkspaceDockInteractionController> dockInteraction;
-    std::unique_ptr<WorkspaceSidebar> sidebar;
+    std::function<void()> browsePresets;
+    std::optional<NodeKind> pendingNodeKind;
     Component::SafePointer<Component> referenceEditor;
     UnisonPreviewContext globalUnisonPreviewContext;
     std::function<void()> graphDocumentStateChangedCallback;
@@ -339,8 +337,6 @@ private:
     void requestCanvasRepaint();
     void requestCanvasStatusRepaint();
     void requestHoverRepaint(HoverRepaint repaint);
-    void updateSidebarLayout(bool widthChanged);
-    void updateSidebarVisibility();
     void notifyOverlayOcclusionChanged();
     void updateProbeDetailPanel();
     std::optional<NodeAudioResourceSummary> audioResourceSummary(
@@ -402,7 +398,8 @@ private:
     Rectangle<float> canvasUtilityBounds() const;
     Rectangle<float> editorContentBounds() const;
     WorkspaceDockLayout workspaceDockLayout() const;
-    void showNodeCreationMenu(Point<float> canvasPosition);
+    void showNodeCreationMenu(Point<float> canvasPosition, int category = -1);
+    void showGuideMenu(const String& id, Point<float> position);
     void showEdgeMenu(int edgeIndex, Point<float> canvasPosition);
     void showNodeGroupMenu(const String& groupId, Point<float> canvasPosition);
     void promptRenameNodeGroup(const String& groupId);

@@ -643,15 +643,7 @@ void NodeCanvasPresentation::paint(
         ScopedNodeCanvasPresentationStage measurement(
                 performanceObserver,
                 NodeCanvasPresentationStage::GuideShelf);
-        if (!frame.guideShelfState.hiddenBySidebar) {
-            guideCurveShelf.paint(
-                    graphics,
-                    frame.graph,
-                    frame.workspaceBounds,
-                    frame.probeCanvasState,
-                    frame.guideShelfState,
-                    frame.dockFocus);
-        }
+        guideCurveShelf.paint(graphics, frame.graph, frame.workspaceBounds, frame.guideShelfState, frame.dockFocus);
     }
     {
         ScopedNodeCanvasPresentationStage measurement(
@@ -806,14 +798,10 @@ bool NodeCanvasPresentation::renderOpenGL(
     if (!frame.canvasOcclusion.isEmpty()) {
         return false;
     }
-    if (frame.guideShelfState.hiddenBySidebar) {
-        return false;
-    }
     const bool guideSnapshotUpdated = guideCurveShelf.renderOpenGL(
             frame.graph,
             frame.workspaceBounds,
             frame.canvasBounds,
-            frame.probeCanvasState,
             frame.guideShelfState,
             scaleFactor);
     if (guideSnapshotUpdated) {

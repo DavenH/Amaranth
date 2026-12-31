@@ -65,14 +65,12 @@ def main():
             region = ','.join(str(round(bounds[k])) for k in ('x', 'y', 'width', 'height'))
             subprocess.run(['screencapture', '-x', '-R' + region, str(ROOT / '.context' / name)], check=True)
 
-        native_click('workspace.sidebar.nodes')
-        native_click('workspace.sidebar.nodes')
-        assert command(command='snapshotState')['guideDock']['guidesMinimized']
-        native_click('workspace.sidebar.presets')
+        menu = target('palette:Math')['bounds']
+        add = target('guideShelf.add')['bounds']
+        command(command='key', area='canvas', key='p')
         command(command='key', area='modal', key='escape')
-        assert command(command='snapshotState')['guideDock']['guidesMinimized']
-        native_click('workspace.sidebar.nodes')
-        assert not command(command='snapshotState')['guideDock']['guidesMinimized']
+        assert target('palette:Math')['bounds'] == menu
+        assert target('guideShelf.add')['bounds'] == add
         assert json.loads(command(command='exportGraph')['json']) == graph
 
         node_targets = [t for t in targets() if t['kind'] == 'node']

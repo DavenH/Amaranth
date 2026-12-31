@@ -34,8 +34,7 @@ public:
             ResultsCallback resultsCallback);
     ~PresetLibraryIndex() override;
 
-    enum class Scan { FileNames, Metadata };
-    void start(Scan scan = Scan::Metadata);
+    void start();
     void setQuery(const juce::String& query);
     void applyPackChanges(const std::vector<PresetPackChange>& changes);
     void refreshRecord(const juce::File& file);

@@ -4,7 +4,7 @@
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/CanvasUtilityDock.h"
-#include "UI/NodePaletteEntryIconRenderer.h"
+#include <UI/HeadingFont.h>
 
 namespace CycleV2 {
 
@@ -99,98 +99,33 @@ void NodeCanvasPresentation::paintStatus(
 void NodeCanvasPresentation::paintPalette(
         Graphics& graphics,
         const NodeCanvasPresentationFrame& frame) {
-    if (!frame.palette.isVisible()) {
-        return;
-    }
+    const auto& palette = frame.palette;
+    const auto row = palette.workspaceBounds();
     graphics.setColour(CanvasChromePalette::dockSurface);
-    graphics.fillRect(frame.palette.workspaceBounds());
-    Graphics::ScopedSaveState clip(graphics);
-    graphics.reduceClipRegion(frame.palette.viewportBounds().toNearestInt());
-    const int activeSectionIndex = frame.palette.activeSection();
-    const int hoveredEntryIndex = frame.palette.activeEntry();
-
-    const float physicalScale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
-    const Rectangle<float> bounds = frame.palette.railBounds();
-    const int imageWidth = jmax(1, roundToInt(bounds.getWidth() * physicalScale));
-    const int imageHeight = jmax(1, roundToInt(bounds.getHeight() * physicalScale));
-    const bool cacheHit = paletteCacheImage.isValid()
-            && paletteCacheImage.getWidth() == imageWidth
-            && paletteCacheImage.getHeight() == imageHeight
-            && paletteCacheBounds.withY(bounds.getY()) == bounds
-            && paletteCacheScale == physicalScale
-            && paletteCacheActiveSection == activeSectionIndex
-            && paletteCacheHoveredEntry == hoveredEntryIndex;
-    if (!cacheHit) {
-        paletteCacheImage = Image(Image::ARGB, imageWidth, imageHeight, true);
-        paletteCacheBounds = bounds;
-        paletteCacheScale = physicalScale;
-        paletteCacheActiveSection = activeSectionIndex;
-        paletteCacheHoveredEntry = hoveredEntryIndex;
-
-        Graphics imageGraphics(paletteCacheImage);
-        imageGraphics.addTransform(AffineTransform(
-                physicalScale,
-                0.f,
-                -bounds.getX() * physicalScale,
-                0.f,
-                physicalScale,
-                -bounds.getY() * physicalScale));
-        paintPaletteContent(imageGraphics, frame);
-    }
-
-    const float imageToLogicalX = paletteCacheBounds.getWidth()
-            / (float) paletteCacheImage.getWidth();
-    const float imageToLogicalY = paletteCacheBounds.getHeight()
-            / (float) paletteCacheImage.getHeight();
-    graphics.drawImageTransformed(
-            paletteCacheImage,
-            AffineTransform(
-                    imageToLogicalX,
-                    0.f,
-                    paletteCacheBounds.getX(),
-                    0.f,
-                    imageToLogicalY,
-                    bounds.getY()),
-            false);
-}
-
-void NodeCanvasPresentation::paintPaletteContent(
-        Graphics& graphics,
-        const NodeCanvasPresentationFrame& frame) {
-    for (int sectionIndex = 0; sectionIndex < frame.palette.sectionCount(); ++sectionIndex) {
-        const auto& section = frame.palette.section(sectionIndex);
-        const auto group = frame.palette.groupBounds(sectionIndex);
-        graphics.setColour(Colour(section.accentColour));
-        graphics.fillRoundedRectangle(
-                group.withX(group.getX() - 10.f).withWidth(3.f), 1.5f);
-        graphics.setFont(FontOptions(14.f).withStyle("Bold"));
-        graphics.setColour(CanvasChromePalette::mutedText);
-        graphics.drawText(section.title, group.withHeight(20.f), Justification::centredLeft);
-
-        for (int entryIndex = 0; entryIndex < section.entryCount; ++entryIndex) {
-            const auto& entry = section.entries[entryIndex];
-            const auto tile = frame.palette.entryBounds(sectionIndex, entryIndex);
-            const bool hover = sectionIndex == frame.palette.activeSection()
-                    && entryIndex == frame.palette.activeEntry();
-            const auto colours = CanvasChromePalette::control(hover
-                    ? CanvasChromeControlState::Hovered
-                    : CanvasChromeControlState::Resting);
-            graphics.setColour(colours.surface);
-            graphics.fillRoundedRectangle(tile, CanvasChromeMetrics::controlCornerRadius);
-            graphics.setColour(colours.border);
-            graphics.drawRoundedRectangle(tile, CanvasChromeMetrics::controlCornerRadius,
-                    hover ? CanvasChromeMetrics::activeBorderWidth : CanvasChromeMetrics::restingBorderWidth);
-
-            const float iconSize = jmin(41.6f, tile.getHeight() - 20.8f);
-            const Rectangle<float> icon(tile.getCentreX() - iconSize * 0.5f,
-                    tile.getY() + 4.f, iconSize, iconSize);
-            NodePaletteEntryIconRenderer::paint(graphics, entry.kind, icon, hover);
-            graphics.setFont(FontOptions(10.5f));
-            graphics.setColour(CanvasChromePalette::text);
-            graphics.drawFittedText(String::fromUTF8(entry.label),
-                    tile.withTop(tile.getBottom() - 16.f).reduced(3.f, 0.f).toNearestInt(),
-                    Justification::centred, 1, 0.8f);
+    graphics.fillRect(row);
+    graphics.setColour(CanvasChromePalette::border);
+    graphics.drawHorizontalLine(roundToInt(row.getBottom()) - 1, row.getX(), row.getRight());
+    graphics.setColour(CanvasChromePalette::mutedText);
+    graphics.setFont(Amaranth::headingFont(12.f));
+    graphics.drawText("NODES", row.withWidth(65.f), Justification::centred);
+    graphics.setFont(Amaranth::headingFont(row.getWidth() < 480.f ? 12.5f : 13.5f));
+    for (int i = 0; i < palette.sectionCount(); ++i) {
+        auto item = palette.groupBounds(i);
+        if (palette.activeSection() == i) {
+            graphics.setColour(CanvasChromePalette::raisedSurface);
+            graphics.fillRoundedRectangle(item, 4.f);
         }
+        graphics.setColour(CanvasChromePalette::text);
+        auto label = item.withTrimmedRight(12.f);
+        graphics.drawText(palette.section(i).title, label, Justification::centred);
+        const auto centre = item.getCentre().translated(
+                GlyphArrangement::getStringWidth(graphics.getCurrentFont(), palette.section(i).title) * 0.5f + 3.f, 0.f);
+        Path arrow;
+        arrow.startNewSubPath(centre.translated(-3.f, -1.f));
+        arrow.lineTo(centre.translated(0.f, 2.f));
+        arrow.lineTo(centre.translated(3.f, -1.f));
+        graphics.setColour(CanvasChromePalette::mutedText);
+        graphics.strokePath(arrow, PathStrokeType(1.25f));
     }
 }
 

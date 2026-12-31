@@ -29,11 +29,7 @@
       "targetId": "comparison.toggle",
       "event": "click"
     },
-    {
-      "command": "pointer",
-      "targetId": "workspace.sidebar.presets",
-      "event": "click"
-    },
+    {"command": "key", "area": "canvas", "key": "p"},
     {
       "command": "waitForIdle",
       "idleDelayMs": 100

@@ -64,7 +64,7 @@ public:
     void setGraphDocumentStateChangedCallback(std::function<void()> callback) {
         canvas.setGraphDocumentStateChangedCallback(std::move(callback));
     }
-    void configureSidebar(std::function<void(bool)> browseCallback);
+    void configureBrowser(std::function<void(bool)> browseCallback);
     void configurePresets(std::vector<File> directories, std::function<void(const File&)> open, String hostName = {}) {
         presetStepper.configure(std::move(directories), std::move(open), std::move(hostName));
     }

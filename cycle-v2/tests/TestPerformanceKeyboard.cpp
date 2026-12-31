@@ -638,13 +638,13 @@ TEST_CASE("Controller mappings leave the keys and waveform fixed", "[cycle-v2][k
     MidiKeyboardState state;
     RecordingMidiSink sink;
     PerformanceKeyboardPanel panel(state, sink);
-    panel.setSize(1100, 56);
+    panel.setSize(1240, 56);
     NodeCanvasViewport viewport;
     panel.layoutControllers(viewport, { 10, 70, 600, 400 }, {});
     const auto waveform = panel.waveformPreview().getBounds();
     const auto key = panel.noteBounds(60);
-    REQUIRE(waveform.getWidth() == 160);
-    REQUIRE(waveform.getRight() == panel.getWidth() - 6);
+    REQUIRE(waveform.getWidth() >= 320);
+    REQUIRE(waveform.getRight() == panel.getWidth() - 12);
     REQUIRE(waveform.getX() > panel.octaveUpBounds().getRight() + 6);
     REQUIRE(panel.notePlayBounds().getX() > 4);
     REQUIRE(waveform.getCentreY() == panel.getHeight() / 2);
@@ -654,7 +654,8 @@ TEST_CASE("Controller mappings leave the keys and waveform fixed", "[cycle-v2][k
     REQUIRE(panel.notePlayBounds().getCentreY() == chooser.getCentreY());
     REQUIRE(panel.playBounds().getX() - panel.notePlayBounds().getRight()
             == chooser.getX() - panel.playBounds().getRight());
-    REQUIRE(panel.octaveDownBounds().getRight() == panel.octaveUpBounds().getX());
+    REQUIRE(panel.octaveDownBounds().getY() == panel.octaveUpBounds().getBottom());
+    REQUIRE(panel.octaveDownBounds().getX() == panel.octaveUpBounds().getX());
     REQUIRE(panel.octaveDownBounds().getX() > key.getRight());
     const auto play = panel.playBounds();
     panel.setMappedControllers({ 1, 11, 73, 74, 75 });
@@ -668,20 +669,18 @@ TEST_CASE("Controller mappings leave the keys and waveform fixed", "[cycle-v2][k
     REQUIRE(panel.controllerNode().getPosition() == initial + Point<int>(44, -55));
     REQUIRE(panel.playBounds() == play);
     REQUIRE(panel.patternPicker().getBounds() == chooser);
-    panel.setSize(740, 56);
-    const auto compact = panel.waveformPreview().getBounds();
-    REQUIRE(compact.getRight() == panel.getWidth() - 6);
-    REQUIRE(compact.getX() > panel.octaveUpBounds().getRight() + 6);
-    REQUIRE(panel.notePlayBounds().getX() > 4);
-    REQUIRE(compact.getWidth() < waveform.getWidth());
-    panel.setSize(1700, 56);
-    REQUIRE(panel.waveformPreview().getWidth() == 160);
-    REQUIRE(panel.noteBounds(60).getWidth() == key.getWidth());
-    REQUIRE(panel.notePlayBounds().getX() > play.getX());
-    panel.setSize(390, 56);
-    REQUIRE_FALSE(panel.waveformPreview().isVisible());
-    REQUIRE(panel.octaveUpBounds().getRight() == panel.getWidth());
-    REQUIRE(panel.noteBounds(60).getWidth() >= 10.f);
+    for (const int width : { 900, 1240, 1490 }) {
+        panel.setSize(width, 56);
+        const auto first = panel.noteBounds(panel.baseNote());
+        const auto last = panel.noteBounds(panel.highestNote());
+        REQUIRE(first.getHeight() == 44);
+        REQUIRE(first.getUnion(last).getCentreX() == Catch::Approx(width * 0.5f).margin(1));
+        REQUIRE(panel.presetBounds().getRight() < panel.notePlayBounds().getX());
+        REQUIRE(panel.patternPicker().getRight() < first.getX());
+        REQUIRE(panel.octaveUpBounds().getX() >= last.getRight());
+        REQUIRE(panel.waveformPreview().getX() > panel.octaveUpBounds().getRight());
+        REQUIRE(panel.waveformPreview().getWidth() > 220);
+    }
 }
 
 TEST_CASE("Performance keyboard preview transport follows its configured duration",

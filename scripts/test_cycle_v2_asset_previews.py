@@ -43,7 +43,7 @@ def check(record, output, baseline):
             call({"command": "openGraph", "path": str(ROOT / "cycle-v2/content/presets/baroque-flute.cyclegraph")})
             call({"command": "resizeWindow", "width": 1000, "height": 760})
             initial = state("initial")
-            call({"command": "pointer", "event": "click", "targetId": "workspace.sidebar.presets"})
+            call({"command": "key", "area": "canvas", "key": "p"})
             call({"command": "waitForIdle", "idleDelayMs": 100})
             call({"command": "pointer", "event": "click", "targetId": "presetBrowser.samples"})
             first = settle()["assetPreviews"]

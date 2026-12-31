@@ -17,7 +17,6 @@ namespace CycleV2 {
 struct GuideTileAutomationPresentation {
     juce::String guideId;
     juce::Rectangle<float> bounds;
-    juce::Rectangle<float> deleteBounds;
 };
 
 struct SpyCardAutomationPresentation {
@@ -32,8 +31,7 @@ struct GuideEditorTargetAutomationPresentation {
 
 struct GuideDockAutomationPresentation {
     bool expanded { true };
-    bool guidesMinimized {};
-    float guideVerticalOffset {};
+    float guideHorizontalOffset {};
     juce::String selectedGuideId;
     juce::String hoveredGuideId;
     juce::String hoveredProbeId;
@@ -45,7 +43,6 @@ struct GuideDockAutomationPresentation {
     bool expandedGuideHeatmapActive {};
     juce::String expandedGuideHeatmapFilename;
     juce::Rectangle<float> guideShelfBounds;
-    juce::Rectangle<float> guideMinimizeBounds;
     juce::Rectangle<float> addGuideBounds;
     juce::Rectangle<float> guideEditorBounds;
     juce::var guideEditorState;
@@ -93,7 +90,6 @@ struct NodeCanvasAutomationPresentation {
     uint64_t statusRepaintRequestCount {};
     std::vector<juce::String> selectedNodeIds;
     int hoveredEdgeIndex { -1 };
-    juce::String sidebarTab;
     juce::Rectangle<float> presetInformationBounds;
     juce::var explanationEditor;
     std::vector<std::pair<juce::String, juce::Rectangle<float>>> explanationTargets;
