@@ -353,6 +353,7 @@ void Workspace::bindRoll(Tree clip) {
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, Amaranth::PresetMidiEditor::PlaybackTimeCallback {},
             std::vector<int> { 1 }, seek, cursor, true);
+    roll->noteClipboard = &copiedNotes;
     roll->setPalette(palette);
     roll->setOpaque(true);
     roll->controlLabel = [owner = clip.getParent()](int lane) { return controllerLabel(lane, true, owner); };

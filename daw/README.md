@@ -575,11 +575,42 @@ On the right of the roll, the magnet toggles snap and the eraser clears
 events. New notes start in the clicked cell. Drag a note's right edge to
 resize in quarter-cell increments.
 
+The toolbar hides below 240 px tall or 550 px wide. The active tool then
+appears above the keys. With the roll focused or expanded, press **D** for
+Draw, **V** for Select, **B** for Bend, **S** for Slide or **R** for Brush.
+**Escape** cancels a tool drag or returns to Draw.
+
+- **Draw** inserts on click and deletes on right-click. Shift-drag from
+  empty space to extend a selection. **Select** makes a fresh selection
+  when you drag from empty space. Shift-click toggles individual notes.
+- Drag **Velocity** or **Length** left or right to scale selected notes.
+  Length keeps note starts fixed. Drag the copper handle above a group or
+  choose a fraction to scale both timing and duration around the first note.
+  The phrase must fit in the clip.
+- **Brush** multiplies velocities near the pointer. Drag **Factor** below
+  100% to soften notes or above 100% to accent them. Drag **Radius** to
+  change the reach. Only the strongest contact counts in each stroke.
+- **Bend** adds points directly on the note. Drag up or down to bend the
+  pitch. Right-click a point to remove it. **Slide** curves the note bar
+  toward another pitch. Drag horizontally to move the start of a slide,
+  vertically to set its destination. Right-click the bar to clear a slide.
+- Copy or cut notes with **Command-C** or **Command-X**. Open another pattern
+  or project in Strata, click the ruler to preview placement, then use
+  **Command-V**. Beat spacing, velocities and pitch shapes travel together.
+
+For independent pitch playback, use an instrument that accepts multiple MIDI
+channels and responds to each channel's pitch wheel separately. Set the
+instrument's wheel range to match the range shown in Bend or Slide. Click
+the range to switch between ±2 and ±12 semitones for newly shaped notes.
+Strata reserves the track channel for ordinary notes. Up to 15 simultaneous
+notes can have independent pitch curves. Additional notes play at base pitch.
+
+
 | Keys | Action |
 | --- | --- |
 | Space, Enter, L | Play or pause, return to start, loop |
 | Tab, F, Escape | Switch editor focus, expand or restore, dismiss selection or return to dock |
-| M, S | Mute or solo selected track |
+| M, S in arrangement | Mute or solo selected track |
 | Left / Right, Up / Down in arrangement | Seek by bar, select adjacent track |
 | Shift Left / Right in arrangement | Move selected clip by one sixteenth |
 | Arrows on notes | Move by a sixteenth or semitone. Shift-Left/Right moves by a beat |

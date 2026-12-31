@@ -94,6 +94,7 @@ public:
     void zoom(double factor, double anchor = 0.5);
     bool keyPressed(const juce::KeyPress& key) override;
 
+    const PresetMidiSequence* noteClipboard = nullptr;
     PresetMidiSequence copyNotes() const;
     bool pasteNotes(const PresetMidiSequence& notes, double startSeconds);
     struct ControlRegion {
@@ -134,6 +135,9 @@ public:
     std::function<void()> onCloseRequest;
 
 private:
+    friend class NoteTools;
+    std::unique_ptr<class NoteTools> tools;
+
     class SnapToggle final : public juce::ToggleButton {
         void paintButton(juce::Graphics&, bool highlighted, bool down) override;
     };
@@ -225,6 +229,7 @@ private:
     void updateDurationRange();
     void extendDurationTo(double endTime);
     double minimumNoteDuration() const;
+    std::optional<juce::Point<double>> pasteTiming(const PresetMidiSequence&, double start) const;
     bool clipShortcut(const juce::KeyPress& key);
     bool moveSelectedNotes(int semitones, double seconds);
     bool isNoteSelected(int index) const;
@@ -238,7 +243,7 @@ private:
     void configureControllers(std::vector<int> mappedControllers);
     int controllerAt(juce::Point<float> point) const;
     void editControl(juce::Point<float> point, int controller);
-    void publish();
+    void publish(bool fromTool = false);
 
     PresetMidiSequence sequence;
     MidiEditHistory history;

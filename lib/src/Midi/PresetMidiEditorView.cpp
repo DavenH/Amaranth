@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "Midi/PresetMidiEditor.h"
+#include "Midi/NoteTools.h"
 #include "Midi/CanvasChromePalette.h"
 #include "Midi/MidiPatternMiniMap.h"
 #include "Midi/PlaybackCursor.h"
@@ -28,7 +29,7 @@ void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highligh
 
 Rectangle<float> PresetMidiEditor::miniMap() const {
     const float width = (float) getWidth() - PianoRollGrid::keyboardWidth - 16.f;
-    return { PianoRollGrid::keyboardWidth, fixedClip ? 0.f : 44.f, width, fixedClip ? 0.f : 32.f };
+    return { PianoRollGrid::keyboardWidth, tools ? (float) tools->height() : 44.f, width, fixedClip ? 0.f : 32.f };
 }
 
 Rectangle<float> PresetMidiEditor::playbackRuler() const {
@@ -215,6 +216,9 @@ void PresetMidiEditor::paint(Graphics& graphics) {
     }
     paintNoteGrid(graphics);
     paintNotes(graphics);
+    if (tools) {
+        tools->paint(graphics);
+    }
     if (selectionBox.has_value()) {
         graphics.setColour(palette.focus.withAlpha(0.15f));
         graphics.fillRect(*selectionBox);
@@ -357,15 +361,21 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     // Draw edges after every fill so a later, longer note cannot hide a shorter one.
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto& note = sequence.notes[index];
+        if (note.expression.slide) {
+            continue;
+        }
         const PianoRollNote bar { noteBounds(note).reduced(0.f, inset) };
         if (graphics.clipRegionIntersects(bar.bounds.getSmallestIntegerContainer())) {
             bar.fill(graphics, noteTint(note.pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
-            if (palette.pitches) {
+            if (palette.pitches && note.expression.bends.empty()) {
                 bar.paintPitchLabel(graphics, note.pitch, palette.canvasBackground.withAlpha(0.73f));
             }
         }
     }
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        if (sequence.notes[index].expression.slide) {
+            continue;
+        }
         const PianoRollNote bar { noteBounds(sequence.notes[index]).reduced(0.f, inset) };
         if (!graphics.clipRegionIntersects(bar.bounds.expanded(1.f).getSmallestIntegerContainer())) {
             continue;
@@ -399,7 +409,7 @@ void PresetMidiEditor::paintVelocity(Graphics& graphics) const {
     graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto& note = sequence.notes[index];
-        const float x = xForTime(note.startSeconds);
+        const float x = tools ? tools->velocityX(index) : xForTime(note.startSeconds);
         const float height = grid.getHeight() * note.velocity / 127.f;
         graphics.setColour(noteTint(note.pitch).withAlpha(
                 isNoteSelected((int) index) ? 0.96f : 0.54f));

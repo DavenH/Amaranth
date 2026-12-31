@@ -315,6 +315,99 @@ TEST_CASE("Piano roll transposes the score or selected notes without clipping in
     REQUIRE(changes == 8);
 }
 
+TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 80, 0., .5 }, { 64, 64, .5, .5 } };
+    int changes = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++changes;
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setLaneVisibility(true, false);
+    roll.setSize(960, 240);
+    const auto full = roll.noteGrid();
+    roll.setSize(960, 239);
+    REQUIRE(roll.playbackRuler().getY() == 0.f);
+    REQUIRE(roll.noteGrid().getHeight() > full.getHeight() + 25.f);
+    const auto at = [&](float t, int pitch) {
+        const auto row = roll.pitchRow(pitch);
+        return row.getRelativePoint(t, .5f);
+    };
+    const auto drag = [&](Point<float> start, Point<float> end) {
+        const auto down = pointer(roll, start);
+        const int count = changes;
+        roll.mouseDown(down);
+        roll.mouseDrag(down.withNewPosition(end));
+        roll.mouseDrag(down.withNewPosition(end));
+        REQUIRE(changes == count);
+        roll.mouseUp(down.withNewPosition(end));
+    };
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    drag(at(.06f, 60), at(.06f, 61));
+    REQUIRE(changes == 1);
+    REQUIRE(phrase.notes[0].expression.bends.size() == 1);
+    REQUIRE(phrase.notes[0].expression.bends.front().y == 1.f);
+    REQUIRE(roll.keyPressed(KeyPress('S')));
+    drag(at(.16f, 64), at(.16f, 62));
+    REQUIRE(phrase.notes[1].expression.slide == -2);
+    REQUIRE(roll.keyPressed(KeyPress('R')));
+    drag(at(.04f, 60), at(.05f, 60));
+    REQUIRE(phrase.notes[0].velocity == 112);
+    REQUIRE(changes == 3);
+    REQUIRE(roll.keyPressed(KeyPress('V')));
+    drag(at(.001f, 66), at(.27f, 59));
+    REQUIRE(roll.copyNotes().notes.size() == 2);
+    REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+    roll.setSize(960, 400);
+    REQUIRE(roll.playbackRuler().getY() > 0.f);
+    const auto grip = Point<float>(at(.25f, 64).x, roll.pitchRow(64).getY() - 7.f);
+    drag(grip, grip.translated(roll.noteGrid().getWidth() / 4, 0.f));
+    REQUIRE(phrase.notes[1].startSeconds == 1.);
+    REQUIRE(phrase.notes[0].durationSeconds == 1.);
+    drag({ 780.f, 17.f }, { 730.f, 17.f });
+    REQUIRE(phrase.notes[1].startSeconds == 1.);
+    REQUIRE(phrase.notes[0].durationSeconds == .5);
+    drag({ 620.f, 17.f }, { 720.f, 17.f });
+    REQUIRE(phrase.notes[0].velocity == 127);
+    drag({ 620.f, 17.f }, { 520.f, 17.f });
+    REQUIRE(phrase.notes[0].velocity == 112);
+    const auto copied = roll.copyNotes();
+    Phrase other;
+    other.tempoBpm = 60.;
+    Amaranth::PresetMidiEditor target(other, [&](Phrase next) { other = std::move(next); },
+            {}, {}, {}, {}, {}, 0., true);
+    REQUIRE(target.pasteNotes(copied, .25));
+    REQUIRE(other.notes[1].startSeconds == 2.25);
+    REQUIRE(other.notes[0].expression == phrase.notes[0].expression);
+    REQUIRE(other.notes[1].expression == phrase.notes[1].expression);
+    REQUIRE(other.notes[1].eventId.isNotEmpty());
+    if (const auto path = SystemStats::getEnvironmentVariable("DAW_ROLL_REVIEW", {}); path.isNotEmpty()) {
+        Phrase context;
+        context.notes = { { 55, 74, 0., .9 }, { 62, 80, .5, .375 }, { 57, 64, 1., .75 },
+                { 67, 90, 1.5, .5 }, { 60, 78, 1.875, .875 }, { 69, 105, 2., .75 },
+                { 67, 92, 2.75, .25 }, { 64, 82, 3., .375 }, { 55, 70, 3.125, .875 },
+                { 62, 100, 3.5, .5 } };
+        context.notes[3].expression.slide = 2;
+        context.notes[5].expression.bends = { { .32f, 1.7f }, { .68f, -.8f } };
+        REQUIRE(roll.pasteNotes(context, 0.));
+        REQUIRE(roll.keyPressed(KeyPress('V')));
+        drag(at(.001f, 66), at(.36f, 59));
+        REQUIRE(roll.keyPressed(KeyPress('D')));
+        roll.setPlaybackPosition(2.);
+        for (bool mesa : { false, true }) {
+            roll.setPalette(Theme(mesa));
+            for (int height : { 400, 195 }) {
+                roll.setSize(960, height);
+                FileOutputStream out(File(path).getChildFile(String(mesa ? "Mesa" : "Fold") + String(height) + ".png"));
+                REQUIRE(out.setPosition(0));
+                REQUIRE(out.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(roll.createComponentSnapshot(roll.getLocalBounds()), out));
+            }
+        }
+    }
+}
+
 TEST_CASE("Piano roll inserts in the clicked cell and resizes by quarter cells", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;
@@ -1155,7 +1248,8 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
             auto* editor = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
             if (editor && editor->isVisible() && editor->isEnabled()) {
                 const auto grid = editor->noteGrid();
-                REQUIRE(grid.getY() == 24.f);
+                REQUIRE(grid.getY() == editor->playbackRuler().getBottom());
+                REQUIRE(editor->playbackRuler().getHeight() == 24.f);
                 REQUIRE(grid.contains(editor->pitchRow(60).getCentre()));
                 return roundToInt(grid.getHeight() / editor->pitchRow(60).getHeight());
             }
@@ -2798,6 +2892,51 @@ TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "
         }
     }
     REQUIRE(second.project()["name"].toString() == "Recent test");
+}
+
+TEST_CASE("Copy expression across Strata projects, undo and reopen", "[daw][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    TemporaryFile saved(".amr");
+    Catalog catalog(cache.getFile());
+    auto create = [](Session& session, const Phrase& notes) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+        REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+                { "clipId", "part" }, { "startBeat", 0 }, { "lengthBeats", 8 },
+                { "notes", events(notes)["notes"] } }))["ok"]);
+    };
+    const auto cmd = [](int key) { return KeyPress(key, ModifierKeys::commandModifier, 0); };
+    {
+        Session source(catalog);
+        Phrase notes;
+        notes.notes = { { 60, 94, 0., .5 }, { 67, 80, .5, 1. } };
+        notes.notes[0].expression.slide = 2;
+        notes.notes[1].expression.bends = { { .5f, -1.f } };
+        create(source, notes);
+        Workspace window(source);
+        REQUIRE(window.keyPressed(KeyPress('F')));
+        MessageManager::getInstance()->runDispatchLoopUntil(80);
+        REQUIRE(window.keyPressed(cmd('A')));
+        REQUIRE(window.keyPressed(cmd('C')));
+    }
+    Session target(catalog);
+    create(target, {});
+    Workspace window(target);
+    REQUIRE(window.keyPressed(KeyPress('F')));
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    REQUIRE(window.keyPressed(cmd('V')));
+    auto part = [&] { return locate(target.project(), "part"); };
+    REQUIRE(part()["notes"].size() == 2);
+    REQUIRE(saveProject(target.project(), saved.getFile(), "part").wasOk());
+    REQUIRE(window.keyPressed(cmd('Z')));
+    REQUIRE(part()["notes"].size() == 0);
+    Tree reopened;
+    REQUIRE(readProject(saved.getFile(), reopened).wasOk());
+    auto result = phrase(locate(reopened, "part"), 120.);
+    REQUIRE(result.notes.size() == 2);
+    REQUIRE(result.notes[0].expression.slide == 2);
+    REQUIRE(result.notes[1].expression.bends.size() == 1);
+    REQUIRE(result.notes[1].expression.bends.front().y == -1.f);
 }
 
 TEST_CASE("Clip clipboard preserves trim and pasted notes keep their beat spacing", "[daw][ui]") {

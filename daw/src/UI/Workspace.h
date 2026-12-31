@@ -246,7 +246,7 @@ private:
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;
     const juce::File recentFile;
-    Phrase copiedNotes;
+    inline static Phrase copiedNotes;
     Tree copiedClip;
     Mode mode = Mode::Dock;
     juce::Point<int> connectionPoint;
