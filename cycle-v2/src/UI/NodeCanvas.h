@@ -101,22 +101,12 @@ public:
     std::optional<ScalarSurfaceTimeStyle> bipolarSpectralSurfaceStyle() const;
     void setBipolarSpectralSurfaceStyle(std::optional<ScalarSurfaceTimeStyle> style);
     void setGraphDocumentStateChangedCallback(std::function<void()> callback);
-    void configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites = nullptr);
-    void configureReferenceSidebar(ReferenceAssetBrowser& browser);
-    void showReferenceAssets();
+    void configureSidebar(std::function<void()> browseCallback);
     void showReferenceEditor(Component& editor);
     void closeReferenceEditor();
     void syncSavedPresetPack(const String& pack) { commands.syncSavedPresetPack(pack); }
     void setCurrentPresetTitle(const String& title) { commands.setPresetTitle(title); }
     void setCurrentPresetTags(juce::StringArray tags);
-    void configurePatternSidebar(
-            PatternBrowser::SelectCallback select,
-            PatternBrowser::EditCallback edit,
-            PatternBrowser::CreateCallback create,
-            PatternBrowser::RenameCallback rename,
-            PatternBrowser::DeleteCallback remove);
-    void setPatternSidebarRecords(
-            std::vector<PatternRecord> records, const String& selectedId);
     var exportAutomationState() const;
     String exportGraphJson() const;
     bool openNodeEditorForAutomation(const String& nodeId);
@@ -217,7 +207,7 @@ public:
     CanvasUtilityDockLayout utilityDockLayout() const;
     Rectangle<float> expandedEditorBoundsForOverlay() const;
     void setOverlayOcclusionChangedCallback(std::function<void()> callback);
-    void setPreviewPlaybackToggleCallback(std::function<void()> callback) {
+    void setPreviewPlaybackToggleCallback(std::function<void(bool)> callback) {
         previewPlaybackToggle = std::move(callback);
     }
     void setRealtimeOutputMeterLevels(std::optional<OutputMeterLevels> measured);
@@ -327,7 +317,7 @@ private:
     std::function<void()> graphDocumentStateChangedCallback;
     uint32 compiledStateRefreshDueMs {};
     std::function<void()> overlayOcclusionChanged;
-    std::function<void()> previewPlaybackToggle;
+    std::function<void(bool)> previewPlaybackToggle;
     std::function<void()> comparisonRefreshCallback;
     std::function<void(float)> comparisonRenderCallback;
     std::function<void()> comparisonGlClosingCallback;

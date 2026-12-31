@@ -1,8 +1,6 @@
 {
   "commands": [
     { "command": "openGraph", "path": "../../cycle-v2/content/presets/altosax-2.cyclegraph" },
-    { "command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click" },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": true },
     { "command": "invokeMenuItem", "id": "file.spyRefreshLive" },
     { "command": "assertState", "path": "probeRefreshMode", "equals": "Live" },
     { "command": "resetCanvasPerformance" },

@@ -102,7 +102,7 @@ public:
             workspace->setGraphDocumentStateChangedCallback([this] {
                 updateDocumentPresentation();
             });
-            workspace->configureSidebar([this] { chooseOpenGraph(); }, &favorites);
+            workspace->configureSidebar([this](bool samples) { chooseOpenGraph(samples); });
             workspace->configurePatternLibrary(
                     repositoryPresetDirectory().getSiblingFile("patterns"),
                     agentPatternDirectory != File()
@@ -480,7 +480,7 @@ public:
             menuItemsChanged();
         }
 
-        void chooseOpenGraph() {
+        void chooseOpenGraph(bool samples = false) {
             if (presetBrowserWindow != nullptr) {
                 presetBrowserWindow->toFront(true);
                 return;
@@ -538,9 +538,10 @@ public:
                     safeThis->createPresetFromCurrent();
                 }
             };
+            workspace->attachBrowser(*page, samples);
             page->setSize(1180, 760);
             DialogWindow::LaunchOptions options;
-            options.dialogTitle = "Preset Browser";
+            options.dialogTitle = "Library";
             options.dialogBackgroundColour = Colour(0xff111922);
             options.content.setOwned(page);
             options.componentToCentreAround = this;

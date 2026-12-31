@@ -126,7 +126,7 @@ TEST_CASE("Nodes tab exposes palette hits while consuming empty sidebar space",
         "[cycle-v2][browser][sidebar][palette]") {
     ScopedJuceInitialiser_GUI gui;
     int requests {};
-    WorkspaceSidebar browser([&] { ++requests; }, [] {}, [] {}, nullptr);
+    WorkspaceSidebar browser([&] { ++requests; }, [] {}, [] {});
     browser.setBounds(0, 0, 290, 700);
     browser.nodePaletteHitTest = [](Point<int> point) {
         return Rectangle<int>(80, 80, 40, 40).contains(point);
@@ -168,26 +168,24 @@ TEST_CASE("Tag cloud paints distinct membership filter and combined colours",
     }
 }
 
-TEST_CASE("Sidebar groups sound content before authoring objects with a content divider",
-        "[cycle-v2][sidebar][layout]") {
+TEST_CASE("Authoring rail stays fixed and toggles the same panel", "[cycle-v2][sidebar][layout]") {
     ScopedJuceInitialiser_GUI gui;
-    WorkspaceSidebar browser([] {}, [] {}, [] {}, nullptr);
+    int closed = 0;
+    WorkspaceSidebar browser([] {}, [] {}, [&] { ++closed; });
+    browser.setSize(54, 600);
+    browser.setMinimized(true);
+    auto* nodes = dynamic_cast<Button*>(browser.findChildWithID("workspace.sidebar.nodes"));
+    REQUIRE(nodes != nullptr);
+    const auto bounds = nodes->getBounds();
+    nodes->onClick();
+    REQUIRE(closed == 0);
     browser.setSize(290, 600);
-    const std::array<String, 5> ids {
-        "workspace.sidebar.assets", "workspace.sidebar.presets", "workspace.sidebar.patterns",
-        "workspace.sidebar.nodes", "workspace.sidebar.curves"
-    };
-    Component* previous = nullptr;
-    for (const auto& id : ids) {
-        auto* tab = browser.findChildWithID(id);
-        REQUIRE(tab != nullptr);
-        REQUIRE(tab->getHeight() == 46);
-        if (previous != nullptr) {
-            REQUIRE(tab->getX() - previous->getRight() == (id == "workspace.sidebar.nodes" ? 16 : 0));
-        }
-        previous = tab;
-    }
-    browser.setActiveTab(WorkspaceSidebarTab::Nodes);
-    const auto image = browser.createComponentSnapshot(browser.getLocalBounds());
-    REQUIRE(image.getPixelAt(100, 46).getAlpha() == 255);
+    browser.setMinimized(false);
+    REQUIRE(nodes->getBounds() == bounds);
+    nodes->onClick();
+    REQUIRE(closed == 1);
+    const auto curves = targetBounds(browser, "workspace.sidebar.curves");
+    REQUIRE(curves.getY() == bounds.getBottom());
+    REQUIRE(targetBounds(browser, "workspace.sidebar.presets").getY() > curves.getBottom());
+    REQUIRE(browser.pointerTargetsForAutomation().size() == 3);
 }

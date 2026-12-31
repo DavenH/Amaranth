@@ -16,6 +16,7 @@ struct ReferenceRecord {
     bool factory {};
     int editedFundamental { -1 };
     std::vector<Vertex2> editedPitchPath;
+    juce::String folder { "Imported" };
 };
 
 class ReferenceLibrary {

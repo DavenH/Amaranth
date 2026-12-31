@@ -1,5 +1,11 @@
 # UI bug notes
 
+## Cycle 2 isolated gain dial test (fixed)
+
+On 2026-12-30 the isolated gain paint test created JUCE typefaces without
+initialising the GUI and asserted on shutdown. A scoped GUI initialiser now
+covers the test. The isolated run and combined UI checks exit cleanly.
+
 ## Strata Simplify popover closed during the preview test
 
 On 2026-12-30 a full Strata test run with seed 3502650158 lost the

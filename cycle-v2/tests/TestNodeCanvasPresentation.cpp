@@ -261,10 +261,10 @@ TEST_CASE("Guide column retains its full-height scroll room",
     REQUIRE(guides.getY() == Catch::Approx(workspace.getY()));
     const auto shelf = GuideCurveShelf::boundsFor(workspace, dockState, guideState);
     const auto tile = GuideCurveShelf::tileBoundsFor(workspace, dockState, guideState, 0);
-    REQUIRE(shelf.getX() == guides.getX());
-    REQUIRE(shelf.getWidth() == guides.getWidth());
-    REQUIRE(shelf.getY() == workspace.getY() + CanvasChromeMetrics::sidebarTabHeight);
-    REQUIRE(tile.getX() - guides.getX() == Catch::Approx(8.f));
+    REQUIRE(shelf.getX() == guides.getX() + WorkspaceDock::railWidth);
+    REQUIRE(shelf.getRight() == guides.getRight());
+    REQUIRE(shelf.getY() == workspace.getY());
+    REQUIRE(tile.getX() - shelf.getX() == Catch::Approx(8.f));
     REQUIRE(guides.getRight() - tile.getRight() == Catch::Approx(8.f));
     REQUIRE(tile.getY() - shelf.getY() == Catch::Approx(8.f));
 

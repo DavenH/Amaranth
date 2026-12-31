@@ -31,12 +31,21 @@
     },
     {
       "command": "pointer",
-      "targetId": "workspace.sidebar.assets",
+      "targetId": "workspace.sidebar.presets",
+      "event": "click"
+    },
+    {
+      "command": "waitForIdle",
+      "idleDelayMs": 100
+    },
+    {
+      "command": "pointer",
+      "targetId": "presetBrowser.samples",
       "event": "click"
     },
     {
       "command": "pointer",
-      "targetId": "workspace.sidebar.assetPlay.factory:sax-growl",
+      "targetId": "presetBrowser.assetPlay.factory:sax-growl",
       "event": "click"
     },
     {
@@ -61,7 +70,7 @@
     },
     {
       "command": "pointer",
-      "targetId": "workspace.sidebar.assetPlay.factory:sax-growl",
+      "targetId": "presetBrowser.assetPlay.factory:sax-growl",
       "event": "click"
     },
     {
@@ -71,7 +80,7 @@
     },
     {
       "command": "pointer",
-      "targetId": "workspace.sidebar.assetAdd",
+      "targetId": "presetBrowser.assetAdd",
       "event": "click",
       "waitForIdle": true,
       "idleDelayMs": 400
@@ -153,17 +162,22 @@
     {
       "command": "assertState",
       "path": "expandedNodeId",
-      "equals": ""
-    },
-    {
-      "command": "assertState",
-      "path": "sidebarTab",
-      "equals": "Assets"
+      "equals": "timeLayer1"
     },
     {
       "command": "waitForIdle",
       "idleDelayMs": 500
+    },
+    {
+      "command": "pointer",
+      "targetId": "presetBrowser.presets",
+      "event": "click"
+    },
+    {
+      "command": "key",
+      "area": "modal",
+      "key": "escape"
     }
   ],
-  "quit": false
+  "quit": true
 }

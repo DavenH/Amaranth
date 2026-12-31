@@ -55,15 +55,15 @@ end tell'''
         subprocess.run([str(compiled_helper('launch_cycle_app.swift')), '--focus', os.environ['CYCLE_APP_PID']], check=True)
         time.sleep(.2)
         def check_list_alignment():
-            click('workspace.sidebar.curves')
+            if state()['guideDock']['guidesMinimized'] or state()['sidebarTab'] != 'Curves':
+                click('workspace.sidebar.curves')
             curve_targets = command(command='inspectPointerTargets')['targets']
             first_curve = next(t['bounds'] for t in curve_targets if t['id'] == 'guide:guide1')
-            curve_tab = next(t['bounds'] for t in curve_targets if t['id'] == 'workspace.sidebar.curves')
             shelf = next(t['bounds'] for t in curve_targets if t['id'] == 'guideShelf')
             assert abs(first_curve['x'] - (shelf['x'] + 8)) < .001
             assert abs(first_curve['x'] + first_curve['width']
                        - (shelf['x'] + shelf['width'] - 8)) < .001
-            assert abs(first_curve['y'] - (curve_tab['y'] + curve_tab['height'] + 8)) < .001
+            assert abs(first_curve['y'] - (shelf['y'] + 8)) < .001
 
         baseline_count = len(state()['guides'])
         check_list_alignment()
@@ -99,7 +99,6 @@ end tell'''
             'notes': [{'pitch': 60, 'velocity': 100, 'startSeconds': 0., 'durationSeconds': .2}],
             'controls': [{'controller': 1, 'value': 20, 'timeSeconds': 0.},
                          {'controller': 1, 'value': 100, 'timeSeconds': 1.2}]})
-        click('PerformanceKeyboard.MidiControls')
         click('PerformanceKeyboard.PlaySequence')
         time.sleep(.45)
         after_note = state()['performance']

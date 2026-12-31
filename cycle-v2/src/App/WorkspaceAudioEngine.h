@@ -50,10 +50,6 @@ public:
             MidiEventSource source,
             double timestampSeconds) override;
     void releaseMidiSource(MidiEventSource source) override;
-    void setMidiRecordingEnabled(bool enabled) { midiRecordingEnabled.store(enabled); }
-    bool dequeueRecordedMidi(RealtimeMidiEvent& event) {
-        return recordedMidiEvents.dequeue(event);
-    }
 
 protected:
     void setPlaybackFormat(double sampleRate, int blockSize);
@@ -65,8 +61,6 @@ protected:
     static double currentTimeSeconds();
 
     RealtimeMidiEventQueue midiEvents;
-    RealtimeMidiEventQueue recordedMidiEvents;
-    std::atomic<bool> midiRecordingEnabled {};
     RealtimeGraphRenderer renderer;
     AudioPerformanceMetrics audioPerformanceMetrics;
     AudioPerformanceMetrics::RealtimeSample realtimePerformanceSample;

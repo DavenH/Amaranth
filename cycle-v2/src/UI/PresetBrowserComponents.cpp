@@ -9,9 +9,6 @@ namespace CycleV2 {
 
 namespace {
 
-constexpr int minimumWidth = 162;
-constexpr int cardHeight = 106;
-constexpr int cardGap = 9;
 constexpr int cardInset = 6;
 
 }
@@ -128,7 +125,7 @@ void PresetCardGrid::moveSelection(int columnDelta, int rowDelta) {
     if (indices.empty()) {
         return;
     }
-    const int columns = columnCount(getWidth());
+    const int columns = LibraryCardLayout(getWidth()).columns;
     select(juce::jlimit(0, (int) indices.size() - 1,
             selected + columnDelta + rowDelta * columns));
 }
@@ -145,9 +142,7 @@ const PresetLibraryRecord* PresetCardGrid::selectedRecord() const {
 }
 
 int PresetCardGrid::contentHeightForWidth(int width) const {
-    const int columns = columnCount(width);
-    const int rows = ((int) indices.size() + columns - 1) / columns;
-    return juce::jmax(1, rows) * (cardHeight + cardGap) + cardGap;
+    return LibraryCardLayout(width).height((int) indices.size());
 }
 
 juce::String PresetCardGrid::getTooltip() {
@@ -172,7 +167,8 @@ void PresetCardGrid::paint(juce::Graphics& graphics) {
         return;
     }
     const auto clip = graphics.getClipBounds();
-    for (int visibleIndex = 0; visibleIndex < (int) indices.size(); ++visibleIndex) {
+    const auto range = LibraryCardLayout(getWidth()).candidates(clip, (int) indices.size());
+    for (int visibleIndex = range.getStart(); visibleIndex < range.getEnd(); ++visibleIndex) {
         const int recordIndex = indices[(size_t) visibleIndex];
         const auto& record = library[(size_t) recordIndex];
         const auto card = cardBounds(visibleIndex).toFloat();
@@ -289,30 +285,12 @@ void PresetCardGrid::mouseExit(const juce::MouseEvent&) {
     }
 }
 
-int PresetCardGrid::columnCount(int width) const {
-    return juce::jmax(1, (width - cardGap) / (minimumWidth + cardGap));
-}
-
 int PresetCardGrid::indexAt(juce::Point<int> position) const {
-    for (int index = 0; index < (int) indices.size(); ++index) {
-        if (cardBounds(index).contains(position)) {
-            return index;
-        }
-    }
-    return -1;
+    return LibraryCardLayout(getWidth()).indexAt(position, (int) indices.size());
 }
 
 juce::Rectangle<int> PresetCardGrid::cardBounds(int visibleIndex) const {
-    const int columns = columnCount(getWidth());
-    const int cardWidth = (getWidth() - cardGap) / columns - cardGap;
-    const int column = visibleIndex % columns;
-    const int row = visibleIndex / columns;
-    return {
-            cardGap + column * (cardWidth + cardGap),
-            cardGap + row * (cardHeight + cardGap),
-            cardWidth,
-            cardHeight
-    };
+    return LibraryCardLayout(getWidth()).card(visibleIndex);
 }
 
 juce::Rectangle<float> PresetCardGrid::favoriteBounds(int visibleIndex) const {

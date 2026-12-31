@@ -51,17 +51,23 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
         button->onClick();
     };
 
-    click("patterns");
+    click("nodes");
     REQUIRE(sidebar->getWidth() > rail);
     REQUIRE(workspace->performanceKeyboardForAutomation().getX() > keyboard.getX());
-    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Patterns);
-    click("collapse");
+    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Nodes);
+    click("nodes");
     REQUIRE(sidebar->getWidth() == rail);
     REQUIRE(workspace->performanceKeyboardForAutomation().getBounds() == keyboard);
     click("presets");
     auto* browser = findChild<PresetBrowserPage>(*editor);
     REQUIRE(browser != nullptr);
     REQUIRE(browser->isVisible());
+    auto* samples = dynamic_cast<Button*>(browser->findChildWithID("presetBrowser.samples"));
+    REQUIRE(samples != nullptr);
+    samples->onClick();
+    REQUIRE(findChild<ReferenceAssetBrowser>(*browser)->isVisible());
+    REQUIRE_FALSE(browser->findChildWithID("presetBrowser.viewport")->isVisible());
+    REQUIRE_FALSE(sidebar->findChildWithID("workspace.sidebar.patterns"));
     REQUIRE_FALSE(workspace->isVisible());
     editor->setSize(900, 600);
     REQUIRE(browser->getBounds() == editor->getLocalBounds());
@@ -307,4 +313,36 @@ TEST_CASE("Cycle 2 binds a delay by kind when the saved session had no target",
     MemoryBlock rebound;
     plugin->getStateInformation(rebound);
     CHECK(JSON::parse(rebound.toString())["delay"].toString() == "echo");
+}
+
+TEST_CASE("Workspace Space auditions a note and command Space toggles the chosen pattern",
+        "[cycle-v2][keyboard][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace != nullptr);
+    workspace->configurePatternLibrary(File(CYCLE_V2_SOURCE_DIR).getChildFile("content/patterns"), {});
+    auto& panel = workspace->performanceKeyboardForAutomation();
+    auto& picker = panel.patternPicker();
+    REQUIRE(picker.getNumItems() > 1);
+    const auto before = workspace->exportGraphJson();
+    REQUIRE(panel.baseNote() == 48);
+    picker.setSelectedItemIndex(1, sendNotificationSync);
+    REQUIRE(panel.baseNote() == 48);
+    const KeyPress pattern(KeyPress::spaceKey, ModifierKeys::commandModifier, 0);
+    const KeyPress note(KeyPress::spaceKey);
+    REQUIRE(workspace->getCanvas().keyPressed(note));
+    REQUIRE(panel.isPlaying());
+    REQUIRE_FALSE(panel.playingPattern());
+    REQUIRE(workspace->getCanvas().keyPressed(pattern));
+    REQUIRE(panel.playingPattern());
+    REQUIRE(workspace->keyPressed(pattern));
+    REQUIRE_FALSE(panel.isPlaying());
+    REQUIRE(workspace->keyPressed(note));
+    REQUIRE_FALSE(panel.playingPattern());
+    REQUIRE(workspace->keyPressed(note));
+    REQUIRE_FALSE(panel.isPlaying());
+    REQUIRE(picker.getSelectedItemIndex() == 1);
+    REQUIRE(workspace->exportGraphJson() == before);
 }

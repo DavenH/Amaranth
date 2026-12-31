@@ -1,4 +1,5 @@
 #include "UI/NodeWorkspace.h"
+#include "UI/PresetBrowserPage.h"
 #include "App/StandaloneAudioEngine.h"
 #include "UI/SpyMovieExportWindow.h"
 #include "UI/SurfaceAppearanceDialog.h"
@@ -71,12 +72,9 @@ NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine
     setOpaque(true);
     canvas.addAndMakeVisible(referenceTrayBar);
     referenceTrayBar.onToggle = [this] { toggleComparisonShelf(); };
-    referenceTrayBar.onBrowse = [this] { canvas.showReferenceAssets(); };
     referenceTrayBar.onImport = [this] { importWaveReference(); };
     referenceTrayBar.onDrop = [this](const String& id) { openWaveReference(id); };
-    referenceAssets.onAdd = referenceTrayBar.onDrop;
     referenceAssets.onImport = referenceTrayBar.onImport;
-    referenceAssets.onShowTray = [this] { revealComparisonShelf(); };
     comparisonDock.onReferenceDropped = referenceTrayBar.onDrop;
     addAndMakeVisible(canvas);
     addAndMakeVisible(comparisonDock);
@@ -98,30 +96,16 @@ NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine
             [this](float scaleFactor) { comparisonDock.renderOpenGL(scaleFactor); },
             [this] { comparisonDock.releaseOpenGLResources(); });
     canvas.addAndMakeVisible(keyboard);
+    addAndMakeVisible(keyboard.auditionRail());
     canvas.setOverlayOcclusionChangedCallback([this] {
         layoutCanvasOverlays();
     });
-    canvas.setPreviewPlaybackToggleCallback([this] {
-        togglePreviewPlayback();
+    canvas.setPreviewPlaybackToggleCallback([this](bool pattern) {
+        keyboard.toggleAudition(pattern);
     });
     keyboard.setPreviewNote(canvas.previewMidiNote());
     keyboard.setSequence(canvas.presetSequence());
     keyboard.setMappedControllers(canvas.mappedMidiControllers());
-    keyboard.setSequenceEditorRequestedCallback([this] {
-        const auto id = canvas.presetPatternId();
-        if (patternLibrary == nullptr || patternLibrary->find(id) == nullptr) {
-            return false;
-        }
-        editPattern(id);
-        return true;
-    });
-    keyboard.setSequenceChangedCallback([this](PresetMidiSequence sequence) {
-        applyEditedSequence(std::move(sequence));
-    });
-    keyboard.setRecordingChangedCallback([this](bool enabled) {
-        audioEngine.setMidiRecordingEnabled(enabled);
-    });
-    keyboard.setFlushRecordingInputCallback([this] { drainRecordedMidi(); });
     keyboard.setPreviewNoteSelectedCallback([this](int midiNote) {
         canvas.setPreviewMidiNote(midiNote);
     });
@@ -181,7 +165,6 @@ NodeWorkspace::~NodeWorkspace() {
         delete surfaceAppearanceWindow.getComponent();
     }
     stopTimer();
-    audioEngine.setMidiRecordingEnabled(false);
     audioEngine.stopReferenceAudition();
     canvas.setOverlayOcclusionChangedCallback({});
     canvas.setComparisonRefreshCallback({});
@@ -194,20 +177,35 @@ NodeWorkspace::~NodeWorkspace() {
     keyboard.releaseAllNotes();
 }
 
-void NodeWorkspace::configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites) {
-    canvas.configureSidebar(std::move(browseCallback), favorites);
-    canvas.configurePatternSidebar(
-            [this](const String& id) { selectPattern(id); },
-            [this](const String& id) { editPattern(id); },
-            [this](const String& name, const StringArray& tags) {
-                createPattern(name, tags);
-            },
-            [this](const String& id, const String& name) {
-                renamePattern(id, name);
-            },
-            [this](const String& id) { deletePattern(id); });
-    canvas.configureReferenceSidebar(referenceAssets);
-    refreshPatternSidebar();
+void NodeWorkspace::configureSidebar(std::function<void(bool)> browse) {
+    canvas.configureSidebar([browse] { browse(false); });
+    referenceTrayBar.onBrowse = [browse] { browse(true); };
+}
+
+void NodeWorkspace::attachBrowser(PresetBrowserPage& page, bool samples) {
+    const auto close = [browser = SafePointer<PresetBrowserPage>(&page)] {
+        if (browser != nullptr) {
+            browser->dismiss();
+        }
+    };
+    referenceAssets.onAdd = [this, close](const String& id) {
+        openWaveReference(id);
+        close();
+    };
+    referenceAssets.onShowTray = [this, close] {
+        revealComparisonShelf();
+        close();
+    };
+    page.showSamples(referenceAssets, samples);
+    page.onPattern = [safe = SafePointer<NodeWorkspace>(this)] {
+        if (safe != nullptr) {
+            safe->keyboard.toggleAudition(true);
+        }
+    };
+}
+
+bool NodeWorkspace::keyPressed(const KeyPress& key) {
+    return key.getKeyCode() == KeyPress::spaceKey && canvas.keyPressed(key);
 }
 
 void NodeWorkspace::setCurrentPresetTags(StringArray tags) {
@@ -224,8 +222,7 @@ bool NodeWorkspace::loadGraphFromFile(const File& file) {
         return false;
     }
     keyboard.setPreviewNote(canvas.previewMidiNote());
-    keyboard.setSequence(resolvedPresetSequence());
-    refreshPatternSidebar();
+    refreshAuditionPattern();
     canvas.presetLoadWorkspaceStageCompleted(
             CanvasPerformanceMetrics::PresetLoadWorkspaceStage::KeyboardAndSidebar);
     const auto status = audioEngine.status();
@@ -509,21 +506,23 @@ var NodeWorkspace::inspectPointerTargetsForAutomation() const {
                     bounds.translated(keyboardBounds.getX(), keyboardBounds.getY())));
         }
     };
-    addPerformanceTarget("MidiControls", "performanceMidiControls", keyboard.midiToggleBounds());
     addPerformanceTarget("OctaveDown", "performanceOctave", keyboard.octaveDownBounds());
     addPerformanceTarget("OctaveUp", "performanceOctave", keyboard.octaveUpBounds());
-    if (keyboard.midiControlsVisible()) {
-        addPerformanceTarget("ModWheel", "performanceModWheel", keyboard.modWheelBounds());
-        for (const int controller : keyboard.mappedControllerNumbers()) {
-            if (controller != 1) {
-                addPerformanceTarget("CC" + String(controller), "performanceController",
-                        keyboard.controllerBounds(controller));
-            }
+    const auto rail = keyboard.auditionRail().getBounds().toFloat();
+    const auto addRailTarget = [&](const String& id, const String& role, Rectangle<float> bounds) {
+        if (!bounds.isEmpty()) {
+            targets->add(pointerTarget("PerformanceKeyboard." + id, role, bounds.translated(rail.getX(), rail.getY())));
         }
-        addPerformanceTarget("PlaySequence", "performanceSequencePlay", keyboard.playBounds());
-        addPerformanceTarget("EditSequence", "performanceSequenceEdit", keyboard.editBounds());
-        addPerformanceTarget("RecordSequence", "performanceSequenceRecord", keyboard.recordBounds());
+    };
+    addRailTarget("ModWheel", "performanceModWheel", keyboard.modWheelBounds());
+    for (const int controller : keyboard.mappedControllerNumbers()) {
+        if (controller != 1) {
+            addRailTarget("CC" + String(controller), "performanceController", keyboard.controllerBounds(controller));
+        }
     }
+    addRailTarget("PlayNote", "performanceNotePlay", keyboard.notePlayBounds());
+    addRailTarget("PlaySequence", "performanceSequencePlay", keyboard.playBounds());
+    addRailTarget("Pattern", "performancePattern", keyboard.patternPicker().getBounds().toFloat());
     for (int note = keyboard.baseNote(); note <= keyboard.highestNote(); ++note) {
         targets->add(pointerTarget(
                 "PerformanceKeyboard.Note" + String(note),
@@ -596,7 +595,7 @@ var NodeWorkspace::performanceStateForAutomation() const {
     }
     object->setProperty("previewNote", keyboard.previewNote());
     object->setProperty("previewPlaying", keyboard.isPlaying());
-    object->setProperty("previewRecording", keyboard.isRecording());
+    object->setProperty("playingPattern", keyboard.playingPattern());
     object->setProperty("previewSequenceNoteCount", (int) keyboard.sequenceNoteCount());
     object->setProperty("previewSequenceControlCount", (int) keyboard.sequenceControlCount());
     object->setProperty("previewPatternId", canvas.presetPatternId());
@@ -632,7 +631,6 @@ var NodeWorkspace::performanceStateForAutomation() const {
     object->setProperty("screenY", keyboard.getY());
     object->setProperty("screenWidth", keyboard.getWidth());
     object->setProperty("screenHeight", keyboard.getHeight());
-    object->setProperty("midiControlsVisible", keyboard.midiControlsVisible());
     object->setProperty("whiteKeyWidth", whiteKey.getWidth());
     object->setProperty("whiteKeyHeight", whiteKey.getHeight());
     object->setProperty("whiteKeyAspect", whiteKeyAspect);
@@ -745,7 +743,7 @@ var NodeWorkspace::inspectPreviewControllersForAutomation() const {
 }
 
 bool NodeWorkspace::togglePreviewPlayback() {
-    keyboard.togglePlayback();
+    keyboard.toggleAudition(false);
     return true;
 }
 
@@ -770,6 +768,7 @@ void NodeWorkspace::resized() {
         comparisonDock.setBounds(bounds.removeFromBottom(
                 juce::jmin(comparisonDockHeight, juce::jmax(0, bounds.getHeight() - 380))));
     }
+    keyboard.auditionRail().setBounds(bounds.removeFromRight(jlimit(108, 148, getWidth() / 10)));
     canvas.setBounds(bounds);
     layoutCanvasOverlays();
 }
@@ -797,7 +796,6 @@ void NodeWorkspace::setComparisonShelfVisible(bool shouldShow) {
 
 void NodeWorkspace::timerCallback() {
     comparisonDock.syncAuditionState();
-    drainRecordedMidi();
     const auto status = audioEngine.status();
     updateOutputMeter(status);
     const auto cursors = status.deviceReady
@@ -814,13 +812,6 @@ void NodeWorkspace::timerCallback() {
     layoutPerformanceKeyboard();
 
     publishAudioPlan(status, false);
-}
-
-void NodeWorkspace::drainRecordedMidi() {
-    RealtimeMidiEvent recorded;
-    while (audioEngine.dequeueRecordedMidi(recorded)) {
-        keyboard.recordMidiMessage(recorded.toMidiMessage(), recorded.timestampSeconds);
-    }
 }
 
 bool NodeWorkspace::publishAudioPlan(

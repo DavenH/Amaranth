@@ -52,9 +52,6 @@
       "path": "performance.modWheelValue",
       "equals": 0
     },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": false },
-    { "command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click" },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": true },
     {
       "command": "pointer",
       "targetId": "PerformanceKeyboard.ModWheel",
@@ -78,9 +75,6 @@
       "path": "performance.modWheelValue",
       "equals": 95
     },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": true },
-    { "command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click" },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": false },
     {
       "command": "assertState",
       "path": "performance.baseNote",

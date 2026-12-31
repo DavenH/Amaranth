@@ -6,17 +6,17 @@
 #include "UI/LibraryIconRenderer.h"
 #include "UI/ReferenceWaveformPreview.h"
 #include "UI/LibraryThumbnailCache.h"
+#include "UI/PresetPacks.h"
 #include "Runtime/PerformanceDistribution.h"
 
 namespace CycleV2 {
 
 namespace {
 
-constexpr int rowHeight = 82;
 const juce::String dragPrefix { "cycle-reference:" };
 
 juce::Rectangle<float> playBounds(juce::Rectangle<float> row) {
-    return SidebarMediaRow::cardBounds(row).reduced(5.f)
+    return row.reduced(5.f)
             .removeFromTop(24.f).removeFromRight(26.f);
 }
 
@@ -26,7 +26,7 @@ class ReferenceAssetBrowser::List final : public juce::Component {
 public:
     explicit List(ReferenceAssetBrowser& browser) : owner(browser) {
         setWantsKeyboardFocus(true);
-        setComponentID("workspace.sidebar.assetList");
+        setComponentID("presetBrowser.assetList");
         images.setReadyCallback([safeThis = juce::Component::SafePointer<List>(this)] {
             if (safeThis != nullptr) {
                 safeThis->repaint();
@@ -36,30 +36,36 @@ public:
 
     void refresh() {
         entries.clear();
+        juce::StringArray paths;
         for (const auto& record : owner.library.records()) {
+            paths.add(record.folder);
             entries.push_back({ record, record.audioFile.getLastModificationTime().toMilliseconds() });
         }
+        owner.folders.setFolders(paths);
         filter();
     }
 
     void moved() override { preload(); }
     void resized() override { preload(); }
 
+    void updateSize() {
+        const int width = juce::jmax(1, owner.viewport.getWidth() - owner.viewport.getScrollBarThickness());
+        setSize(width, LibraryCardLayout(width).height((int) visible.size()));
+        preload();
+    }
+
     void preload() {
         if (!owner.isShowing() || visible.empty()) {
             return;
         }
-        const int first = owner.viewport.getViewPositionY() / rowHeight;
-        const int page = juce::jmax(1, (owner.viewport.getViewHeight() + rowHeight - 1) / rowHeight);
-        const auto request = [&](int start, int end) {
-            for (int index = juce::jmax(0, start); index < juce::jmin((int) visible.size(), end); ++index) {
+        const auto view = getLocalArea(&owner.viewport, owner.viewport.getLocalBounds());
+        const auto range = LibraryCardLayout(getWidth()).candidates(view, (int) visible.size());
+        for (int index = range.getStart(); index < range.getEnd(); ++index) {
+            if (view.intersects(row(index).toNearestInt())) {
                 const auto& entry = entries[visible[(size_t) index]];
                 images.imageFor(entry.record.audioFile, entry.modificationTime);
             }
-        };
-        request(first, first + page + 1);
-        request(first + page + 1, first + 2 * page + 1);
-        request(first - page, first);
+        }
     }
 
     void filter() {
@@ -67,7 +73,11 @@ public:
         const auto words = juce::StringArray::fromTokens(
                 owner.toolbar.searchField().getText().toLowerCase(), true);
         for (size_t index = 0; index < entries.size(); ++index) {
-            const auto name = entries[index].record.name.toLowerCase();
+            const auto& record = entries[index].record;
+            if (!PresetPacks::contains(owner.folders.currentPack(), record.folder)) {
+                continue;
+            }
+            const auto name = record.name.toLowerCase();
             if (std::all_of(words.begin(), words.end(),
                     [&](const auto& word) { return name.contains(word); })) {
                 visible.push_back(index);
@@ -77,9 +87,9 @@ public:
                 [&](size_t index) { return entries[index].record.id == selectedId; })) {
             selectedId = visible.empty() ? juce::String() : entries[visible.front()].record.id;
         }
-        owner.toolbar.editButton().setEnabled(selectedId.isNotEmpty());
-        setSize(getWidth(), juce::jmax(rowHeight, (int) visible.size() * rowHeight));
-        preload();
+        owner.toolbar.addButton().setEnabled(selectedId.isNotEmpty());
+        owner.viewport.setViewPosition(0, 0);
+        updateSize();
         repaint();
     }
 
@@ -93,18 +103,17 @@ public:
                     juce::Justification::centredTop);
         }
         const auto clip = graphics.getClipBounds();
-        const int first = juce::jmax(0, clip.getY() / rowHeight);
-        const int last = juce::jmin((int) visible.size(), (clip.getBottom() + rowHeight - 1) / rowHeight);
-        for (int index = first; index < last; ++index) {
-            ++rowVisits;
-            auto& entry = entries[visible[(size_t) index]];
+        const auto range = LibraryCardLayout(getWidth()).candidates(clip, (int) visible.size());
+        for (int index = range.getStart(); index < range.getEnd(); ++index) {
             const auto slot = row(index);
-            if (!graphics.getClipBounds().toFloat().intersects(slot)) {
+            if (!clip.intersects(slot.toNearestInt())) {
                 continue;
             }
-            const auto preview = SidebarMediaRow::paintPatternFrame(
+            ++rowVisits;
+            const auto& entry = entries[visible[(size_t) index]];
+            const auto preview = SidebarMediaRow::paintSampleFrame(
                     graphics, slot, entry.record.id == selectedId);
-            auto title = SidebarMediaRow::cardBounds(slot).reduced(7.f, 3.f)
+            auto title = slot.reduced(7.f, 3.f)
                     .removeFromTop(24.f).withTrimmedRight(30.f);
             graphics.setColour(CanvasChromePalette::text);
             graphics.setFont(13.f);
@@ -139,8 +148,9 @@ public:
         result->setProperty("paintDecodes", (juce::int64) paintDecodes);
         result->setProperty("imageBuilds", (juce::int64) images.loadCount());
         result->setProperty("cachedImages", (int) images.cachedImageCount());
-        result->setProperty("visibleRows", juce::jmin((int) visible.size(),
-                (owner.viewport.getViewHeight() + rowHeight - 1) / rowHeight + 1));
+        const auto view = getLocalArea(&owner.viewport, owner.viewport.getLocalBounds());
+        const auto range = LibraryCardLayout(getWidth()).candidates(view, (int) visible.size());
+        result->setProperty("visibleCards", range.getLength());
         result->setProperty("rowCount", (int) visible.size());
         result->setProperty("viewY", owner.viewport.getViewPositionY());
         result->setProperty("viewHeight", owner.viewport.getViewHeight());
@@ -149,18 +159,18 @@ public:
     }
 
     void mouseDown(const juce::MouseEvent& event) override {
-        const int index = event.y / rowHeight;
+        const int index = LibraryCardLayout(getWidth()).indexAt(event.getPosition(), (int) visible.size());
         if (!juce::isPositiveAndBelow(index, (int) visible.size())) {
             return;
         }
         selectedId = entries[visible[(size_t) index]].record.id;
-        owner.toolbar.editButton().setEnabled(true);
+        owner.toolbar.addButton().setEnabled(true);
         grabKeyboardFocus();
         repaint();
     }
 
     void mouseUp(const juce::MouseEvent& event) override {
-        const int index = event.y / rowHeight;
+        const int index = LibraryCardLayout(getWidth()).indexAt(event.getPosition(), (int) visible.size());
         if (!event.mouseWasDraggedSinceMouseDown()
                 && juce::isPositiveAndBelow(index, (int) visible.size())
                 && playBounds(row(index)).contains(event.position)) {
@@ -169,7 +179,7 @@ public:
     }
 
     void mouseDoubleClick(const juce::MouseEvent& event) override {
-        const int index = event.y / rowHeight;
+        const int index = LibraryCardLayout(getWidth()).indexAt(event.getPosition(), (int) visible.size());
         if (juce::isPositiveAndBelow(index, (int) visible.size())
                 && !playBounds(row(index)).contains(event.position)) {
             owner.addSelected();
@@ -188,7 +198,7 @@ public:
                         }));
                 auto image = createComponentSnapshot(row(index).toNearestInt(), true, 2.f);
                 image.multiplyAllAlphas(0.9f);
-                const juce::Point<int> offset(-getWidth() / 2, -rowHeight);
+                const juce::Point<int> offset(-image.getWidth() / 4, -image.getHeight() / 2);
                 // A desktop image stays above the canvas's native OpenGL view.
                 container->startDragging(dragDescription(selectedId), this,
                         juce::ScaledImage(image, 2.0), true, &offset, &event.source);
@@ -199,17 +209,24 @@ public:
     bool keyPressed(const juce::KeyPress& key) override {
         if (key == juce::KeyPress::returnKey) {
             owner.addSelected();
-        } else if (key == juce::KeyPress::spaceKey) {
-            owner.audition(selectedId);
-        } else if (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey) {
+        } else if (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey
+                || key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey) {
             const auto current = std::find_if(visible.begin(), visible.end(),
                     [&](size_t index) { return entries[index].record.id == selectedId; });
+            const int columns = LibraryCardLayout(getWidth()).columns;
+            const int delta = key == juce::KeyPress::leftKey ? -1 : key == juce::KeyPress::rightKey ? 1
+                    : key == juce::KeyPress::upKey ? -columns : columns;
             const int index = juce::jlimit(0, juce::jmax(0, (int) visible.size() - 1),
                     (int) std::distance(visible.begin(), current)
-                            + (key == juce::KeyPress::upKey ? -1 : 1));
+                            + delta);
             if (!visible.empty()) {
                 selectedId = entries[visible[(size_t) index]].record.id;
-                owner.viewport.setViewPosition(0, index * rowHeight);
+                const auto view = owner.viewport.getViewArea();
+                const auto card = row(index).toNearestInt();
+                if (!view.contains(card)) {
+                    owner.viewport.setViewPosition(0, card.getY() < view.getY()
+                            ? card.getY() : card.getBottom() - view.getHeight());
+                }
                 repaint();
             }
         } else {
@@ -220,15 +237,16 @@ public:
 
     std::vector<std::pair<juce::String, juce::Rectangle<float>>> targets() const {
         std::vector<std::pair<juce::String, juce::Rectangle<float>>> result;
-        for (int index = 0; index < (int) visible.size(); ++index) {
+        const auto range = LibraryCardLayout(getWidth()).candidates(owner.viewport.getViewArea(), (int) visible.size());
+        for (int index = range.getStart(); index < range.getEnd(); ++index) {
             const auto bounds = row(index).translated((float) owner.viewport.getX(),
                     (float) owner.viewport.getY() - owner.viewport.getViewPositionY());
             if (!owner.viewport.getBounds().toFloat().intersects(bounds)) {
                 continue;
             }
             const auto& id = entries[visible[(size_t) index]].record.id;
-            result.push_back({ "workspace.sidebar.asset." + id, bounds });
-            result.push_back({ "workspace.sidebar.assetPlay." + id, playBounds(bounds) });
+            result.push_back({ "presetBrowser.asset." + id, bounds });
+            result.push_back({ "presetBrowser.assetPlay." + id, playBounds(bounds) });
         }
         return result;
     }
@@ -242,7 +260,7 @@ private:
     };
 
     juce::Rectangle<float> row(int index) const {
-        return { 0.f, (float) (index * rowHeight), (float) getWidth(), (float) rowHeight };
+        return LibraryCardLayout(getWidth()).card(index).toFloat();
     }
 
     ReferenceAssetBrowser& owner;
@@ -260,34 +278,39 @@ ReferenceAssetBrowser::ReferenceAssetBrowser(ReferenceLibrary& libraryToUse,
         library(libraryToUse)
     ,   engine(engineToUse)
     ,   list(std::make_unique<List>(*this)) {
-    addAndMakeVisible(toolbar);
+    setComponentID("presetBrowser.sampleLibrary");
+    folders.setComponentID("presetBrowser.folders");
+    folders.onFilter = [this] { list->filter(); };
+    folderViewport.setViewedComponent(&folders, false);
+    folderViewport.setScrollBarsShown(true, false);
+    addAndMakeVisible(folderViewport);
     addAndMakeVisible(viewport);
+    viewport.setComponentID("presetBrowser.sampleViewport");
     viewport.setViewedComponent(list.get(), false);
     viewport.setScrollBarsShown(true, false);
     viewport.setScrollBarThickness(7);
     viewport.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId,
             CanvasChromePalette::mutedText);
     auto& search = toolbar.searchField();
-    search.setComponentID("workspace.sidebar.assetSearch");
+    search.setComponentID("presetBrowser.assetSearch");
     search.onTextChange = [this] { list->filter(); };
-    LibraryIconRenderer::configure(toolbar.newButton(), LibraryIcon::Import, "Import audio...");
-    toolbar.newButton().setComponentID("workspace.sidebar.assetImport");
-    toolbar.newButton().onClick = [this] {
+    LibraryIconRenderer::configure(toolbar.importButton(), LibraryIcon::Import, "Import audio...");
+    toolbar.importButton().setComponentID("presetBrowser.assetImport");
+    toolbar.importButton().onClick = [this] {
         if (onImport) {
             onImport();
         }
     };
-    LibraryIconRenderer::configure(toolbar.editButton(), LibraryIcon::AddReference, "Add selected audio to Wave References");
-    toolbar.editButton().setComponentID("workspace.sidebar.assetAdd");
-    toolbar.editButton().onClick = [this] { addSelected(); };
-    LibraryIconRenderer::configure(toolbar.renameButton(), LibraryIcon::Tray, "Show Wave References");
-    toolbar.renameButton().setComponentID("workspace.sidebar.assetTray");
-    toolbar.renameButton().onClick = [this] {
+    LibraryIconRenderer::configure(toolbar.addButton(), LibraryIcon::AddReference, "Add selected audio to Wave References");
+    toolbar.addButton().setComponentID("presetBrowser.assetAdd");
+    toolbar.addButton().onClick = [this] { addSelected(); };
+    LibraryIconRenderer::configure(toolbar.trayButton(), LibraryIcon::Tray, "Show Wave References");
+    toolbar.trayButton().setComponentID("presetBrowser.assetTray");
+    toolbar.trayButton().onClick = [this] {
         if (onShowTray) {
             onShowTray();
         }
     };
-    toolbar.deleteButton().setVisible(false);
     refresh();
     startTimerHz(10);
 }
@@ -349,23 +372,34 @@ juce::String ReferenceAssetBrowser::referenceIdFromDrag(const juce::var& descrip
 std::vector<std::pair<juce::String, juce::Rectangle<float>>>
 ReferenceAssetBrowser::pointerTargetsForAutomation() const {
     auto targets = list->targets();
-    targets.emplace_back("workspace.sidebar.assetList", viewport.getBounds().toFloat());
+    targets.emplace_back("presetBrowser.assetList", viewport.getBounds().toFloat());
     for (const auto& [id, bounds] : toolbar.pointerTargetsForAutomation()) {
         if (id.isNotEmpty()) {
-            targets.push_back({ id, bounds.translated((float) toolbar.getX(), (float) toolbar.getY()) });
+            targets.push_back({ id, getLocalArea(&toolbar, bounds) });
         }
     }
     return targets;
 }
 
-void ReferenceAssetBrowser::visibilityChanged() { list->preload(); }
+void ReferenceAssetBrowser::parentHierarchyChanged() {
+    list->preload();
+}
+
+void ReferenceAssetBrowser::visibilityChanged() {
+    if (isVisible()) {
+        list->preload();
+    } else if (lastAuditioning || engine.isReferenceAuditioning()) {
+        engine.stopReferenceAudition();
+    }
+}
 
 void ReferenceAssetBrowser::resized() {
     auto bounds = getLocalBounds();
-    toolbar.setBounds(bounds.removeFromTop(SidebarLibraryToolbar::height));
-    viewport.setBounds(bounds.reduced(6, 0));
-    list->setSize(juce::jmax(1, viewport.getMaximumVisibleWidth()), list->getHeight());
-    list->preload();
+    auto filters = bounds.removeFromLeft(194);
+    folderViewport.setBounds(filters);
+    folders.setSize(filters.getWidth() - folderViewport.getScrollBarThickness(), folders.getHeight());
+    viewport.setBounds(bounds);
+    list->updateSize();
 }
 
 }

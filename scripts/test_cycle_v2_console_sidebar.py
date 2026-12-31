@@ -38,25 +38,25 @@ def check():
         send(command='resizeWindow', width=1728, height=994)
         native.focus_app()
         observed = targets()
-        ids = ['assets', 'presets', 'patterns', 'nodes', 'curves']
+        ids = ['nodes', 'curves', 'presets']
         rail = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
-        assert all(rail[i]['y'] < rail[i+1]['y'] for i in range(4)), rail
+        assert all(rail[i]['y'] < rail[i+1]['y'] for i in range(len(ids) - 1)), rail
         send(command='pointer', targetId='workspace.sidebar.nodes', event='click')
         observed = targets()
         tabs = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
-        assert all(tabs[i]['x'] < tabs[i+1]['x'] for i in range(4)), tabs
-        assert tabs[3]['x'] - tabs[2]['x'] - tabs[2]['width'] == 16, tabs
+        assert tabs == rail, tabs
+        assert tabs[2]['y'] - tabs[1]['y'] > tabs[1]['y'] - tabs[0]['y'], tabs
         origin = observed['comparisonWorkspace']['screenBounds']
         info = observed['workspace.presetInformation']['bounds']
         tray = observed['comparison.drop']['bounds']
         assert tray['y'] == info['y'] == origin['height'] - 29, (origin, tray, info)
-        assert tray['x'] + tray['width'] == origin['width'] - 18, (origin, tray)
+        assert tray['x'] + tray['width'] == observed['canvas']['bounds']['width'] - 18, (origin, tray)
         evidence = {'rail': rail, 'tabs': tabs, 'informationButton': info, 'tray': tray}
-        for tab in ('nodes', 'curves', 'collapse'):
-            send(command='pointer', targetId='workspace.sidebar.' + tab, event='click')
-            time.sleep(.25)
-            native.capture(tab, origin)
-        send(command='pointer', targetId='PerformanceKeyboard.MidiControls', event='click')
+        native.capture('nodes', origin)
+        for label in ('curves', 'collapsed'):
+            send(command='pointer', targetId='workspace.sidebar.curves', event='click')
+            assert [targets()['workspace.sidebar.' + name]['bounds'] for name in ids] == rail
+            native.capture(label, origin)
         mod = targets()['PerformanceKeyboard.ModWheel']['bounds']
         point = (round(origin['x'] + mod['x'] + mod['width']/2),
                 round(origin['y'] + mod['y'] + mod['height']/2))
@@ -67,17 +67,6 @@ def check():
         assert not any(c in current['consoleText'] for c in '\r\n\t')
         evidence['hoverState'] = current
         native.capture('console-hover', origin)
-        send(command='pointer', targetId='workspace.sidebar.patterns', event='click')
-        send(command='pointer', targetId='workspace.sidebar.tag.keys', event='click')
-        send(command='pointer', targetId='workspace.sidebar.pattern.factory-basic-keys', event='click')
-        edit = targets()['workspace.sidebar.patternEdit']['bounds']
-        native.click(f"m:{round(origin['x'] + edit['x'] + edit['width']/2)},"
-                f"{round(origin['y'] + edit['y'] + edit['height']/2)}")
-        time.sleep(.3)
-        edit_help = send(command='snapshotState')['consoleText']
-        assert edit_help == 'Create an editable copy of the selected factory MIDI pattern', edit_help
-        evidence['patternEditHelp'] = edit_help
-        native.capture('pattern-edit-help', origin)
         wide_zoom = send(command='snapshotState')['zoom']
         send(command='resizeWindow', width=800, height=700)
         assert send(command='snapshotState')['zoom'] < wide_zoom

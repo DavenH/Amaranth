@@ -1,9 +1,9 @@
 {
   "commands": [
     { "command": "assertState", "path": "guideDock.guidesMinimized", "equals": true },
-    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.patterns" },
-    { "command": "assertState", "path": "sidebarTab", "equals": "Patterns" },
-    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.collapse" },
+    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.nodes" },
+    { "command": "assertState", "path": "sidebarTab", "equals": "Nodes" },
+    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.nodes" },
     { "command": "assertState", "path": "guideDock.guidesMinimized", "equals": true },
     { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.presets", "waitForIdle": true },
     { "command": "key", "area": "modal", "key": "escape" },

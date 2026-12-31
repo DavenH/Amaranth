@@ -79,7 +79,7 @@ juce::var ReferenceLibrary::writeRecord(const ReferenceRecord& record) {
 }
 
 juce::File ReferenceLibrary::metadataFile(const ReferenceRecord& record) const {
-    return userDirectory.getChildFile(record.id.replaceCharacter(':', '_') + ".ref.json");
+    return userDirectory.getChildFile(record.id.replaceCharacter(':', '_').replace("/", "%2F") + ".ref.json");
 }
 
 void ReferenceLibrary::saveRecord(const ReferenceRecord& record) const {
@@ -95,18 +95,21 @@ void ReferenceLibrary::reload() {
     redoStack.clear();
 
     for (const auto& file : factoryDirectory.findChildFiles(
-            juce::File::findFiles, false)) {
+            juce::File::findFiles, true, "*", juce::File::FollowSymlinks::no)) {
         if (!supportedAudioFile(file)) {
             continue;
         }
         ReferenceRecord record;
-        record.id = "factory:" + file.getFileNameWithoutExtension();
+        const auto path = file.getRelativePathFrom(factoryDirectory).replaceCharacter('\\', '/');
+        const auto folder = path.substring(0, juce::jmax(0, path.lastIndexOfChar('/')));
+        record.id = "factory:" + (folder.isEmpty() ? file.getFileNameWithoutExtension() : path);
         record.name = file.getFileNameWithoutExtension();
         record.audioFile = file;
         record.factory = true;
         if (auto override = readRecord(metadataFile(record), file, true)) {
             record = std::move(*override);
         }
+        record.folder = "Factory" + (folder.isEmpty() ? juce::String() : "/" + folder);
         entries.push_back(std::move(record));
     }
 

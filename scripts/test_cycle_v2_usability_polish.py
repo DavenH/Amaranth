@@ -66,7 +66,7 @@ def main():
             subprocess.run(['screencapture', '-x', '-R' + region, str(ROOT / '.context' / name)], check=True)
 
         native_click('workspace.sidebar.nodes')
-        native_click('workspace.sidebar.collapse')
+        native_click('workspace.sidebar.nodes')
         assert command(command='snapshotState')['guideDock']['guidesMinimized']
         native_click('workspace.sidebar.presets')
         command(command='key', area='modal', key='escape')

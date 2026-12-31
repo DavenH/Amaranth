@@ -280,7 +280,7 @@ NodeCanvas::~NodeCanvas() {
     setCanvasOpenGlAttached(false);
 }
 
-void NodeCanvas::configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites) {
+void NodeCanvas::configureSidebar(std::function<void()> browseCallback) {
     sidebar = std::make_unique<WorkspaceSidebar>(
             std::move(browseCallback),
             [this] {
@@ -291,14 +291,8 @@ void NodeCanvas::configureSidebar(std::function<void()> browseCallback, LibraryF
                 }
                 dockInteraction->clearFocus();
             },
-            [this] { dockInteraction->setMinimized(true); },
-            favorites);
+            [this] { dockInteraction->setMinimized(true); });
     sidebar->setCurveCount(graph.getGuideCurves().size());
-    sidebar->setPlaybackToggleCallback([this] {
-        if (previewPlaybackToggle) {
-            previewPlaybackToggle();
-        }
-    });
     sidebar->onNodeScroll = [this](float offset) {
         palette.setScrollOffset(offset);
         requestCanvasRepaint();
@@ -331,22 +325,6 @@ void NodeCanvas::updateSidebarLayout(bool widthChanged) {
     }
 }
 
-void NodeCanvas::configureReferenceSidebar(ReferenceAssetBrowser& browser) {
-    if (sidebar != nullptr) {
-        sidebar->configureAssets(browser);
-    }
-}
-
-void NodeCanvas::showReferenceAssets() {
-    if (sidebar == nullptr) {
-        return;
-    }
-    closeReferenceEditor();
-    closeNodeEditor();
-    closeGuideEditor();
-    sidebar->setActiveTab(WorkspaceSidebarTab::Assets);
-}
-
 void NodeCanvas::showReferenceEditor(Component& editor) {
     closeNodeEditor();
     closeGuideEditor();
@@ -371,26 +349,6 @@ void NodeCanvas::closeReferenceEditor() {
 
 void NodeCanvas::setCurrentPresetTags(juce::StringArray tags) {
     commands.setPresetTags(std::move(tags));
-}
-
-void NodeCanvas::configurePatternSidebar(
-        PatternBrowser::SelectCallback select,
-        PatternBrowser::EditCallback edit,
-        PatternBrowser::CreateCallback create,
-        PatternBrowser::RenameCallback rename,
-        PatternBrowser::DeleteCallback remove) {
-    if (sidebar != nullptr) {
-        sidebar->configurePatterns(
-                std::move(select), std::move(edit), std::move(create),
-                std::move(rename), std::move(remove));
-    }
-}
-
-void NodeCanvas::setPatternSidebarRecords(
-        std::vector<PatternRecord> records, const String& selectedId) {
-    if (sidebar != nullptr) {
-        sidebar->setPatterns(std::move(records), selectedId);
-    }
 }
 
 std::vector<std::pair<String, Rectangle<float>>>
@@ -451,8 +409,8 @@ std::vector<std::pair<String, Rectangle<float>>> NodeCanvas::palettePointerTarge
 void NodeCanvas::resized() {
     auto measurement = performanceMetrics.measure(
             CanvasPerformanceMetrics::Trigger::LayoutLifecycle);
-    palette.setWorkspaceBounds(GuideCurveShelf::guideWorkspace(
-            getLocalBounds().toFloat(), guideShelfState.minimized));
+    const auto dockBounds = GuideCurveShelf::guideWorkspace(getLocalBounds().toFloat(), guideShelfState.minimized);
+    palette.setWorkspaceBounds(dockBounds.withTrimmedLeft(WorkspaceDock::railWidth));
     const bool refit = fittedViewportRevision == 0
             || (viewport.getRevision() == fittedViewportRevision
                     && viewport.getBounds() != canvasContentBounds());
@@ -472,7 +430,7 @@ void NodeCanvas::resized() {
     guideEditorCoordinator.layout(editorContentBounds());
     editorCoordinator.updateHost(queries.findNode(expandedNodeId), editorContentBounds());
     if (sidebar != nullptr) {
-        sidebar->setBounds(palette.workspaceBounds().toNearestInt());
+        sidebar->setBounds(dockBounds.toNearestInt());
         sidebar->setNodeScrollRange(palette.viewportBounds().getHeight(),
                 palette.maximumScrollOffset(), palette.getScrollOffset());
         updateSidebarVisibility();
@@ -1451,8 +1409,9 @@ bool NodeCanvas::keyPressed(const KeyPress& key) {
     }
     const juce_wchar keyChar = CharacterFunctions::toLowerCase(key.getTextCharacter());
 
-    if (!commandDown && keyCode == KeyPress::spaceKey && previewPlaybackToggle) {
-        previewPlaybackToggle();
+    if (keyCode == KeyPress::spaceKey && previewPlaybackToggle
+            && (key.getModifiers().isCommandDown() || !key.getModifiers().isAnyModifierKeyDown())) {
+        previewPlaybackToggle(key.getModifiers().isCommandDown());
         return true;
     }
 

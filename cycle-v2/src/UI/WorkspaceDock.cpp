@@ -49,10 +49,8 @@ WorkspaceDockLayout WorkspaceDock::layout(
                 workspace.getY() + CanvasUtilityDock::margin, drawerWidth,
                 juce::jmax(0.f, workspace.getHeight() - CanvasUtilityDock::margin * 2.f) };
     } else {
-        result.leftShelf = { workspace.getX(),
-                workspace.getY() + CanvasChromeMetrics::sidebarTabHeight,
-                guideWidth + CanvasUtilityDock::margin,
-                juce::jmax(0.f, workspace.getHeight() - CanvasChromeMetrics::sidebarTabHeight) };
+        result.leftShelf = workspace.withWidth(guideWidth + CanvasUtilityDock::margin)
+                .withTrimmedLeft(railWidth);
     }
     return result;
 }

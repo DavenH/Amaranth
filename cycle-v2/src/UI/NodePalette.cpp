@@ -8,7 +8,7 @@ namespace CycleV2 {
 
 namespace {
 
-constexpr float kY = 64.f;
+constexpr float kY = 12.f;
 constexpr float kGap = 6.f;
 constexpr float kHeadingHeight = 25.f;
 constexpr float kGroupGap = 24.f;
@@ -88,7 +88,7 @@ void NodePalette::setWorkspaceBounds(Rectangle<float> bounds) {
 }
 
 Rectangle<float> NodePalette::viewportBounds() const {
-    return workspace.withTrimmedTop(CanvasChromeMetrics::sidebarTabHeight);
+    return workspace;
 }
 
 float NodePalette::maximumScrollOffset() const {

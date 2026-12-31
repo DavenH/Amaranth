@@ -1,6 +1,7 @@
 #include "UI/PresetBrowserPage.h"
 
 #include "UI/PresetMetadataEditor.h"
+#include "UI/ReferenceAssetBrowser.h"
 #include "UI/CanvasChromePalette.h"
 
 namespace CycleV2 {
@@ -29,10 +30,19 @@ PresetBrowserPage::PresetBrowserPage(
     setComponentID("presetBrowser");
     setWantsKeyboardFocus(true);
 
-    title.setText("PRESET LIBRARY", dontSendNotification);
-    title.setFont(FontOptions(19.f).withStyle("Bold"));
-    title.setColour(Label::textColourId, CanvasChromePalette::text);
-    addAndMakeVisible(title);
+    presetsTab.setComponentID("presetBrowser.presets");
+    samplesTab.setComponentID("presetBrowser.samples");
+    for (auto* tab : { &presetsTab, &samplesTab }) {
+        tab->setColour(TextButton::buttonColourId, CanvasChromePalette::surface);
+        tab->setColour(TextButton::buttonOnColourId, CanvasChromePalette::strongBorder);
+        tab->setColour(TextButton::textColourOffId, CanvasChromePalette::mutedText);
+        tab->setColour(TextButton::textColourOnId, CanvasChromePalette::text);
+        addAndMakeVisible(tab);
+    }
+    presetsTab.onClick = [this] { selectSamples(false); };
+    samplesTab.onClick = [this] { selectSamples(true); };
+    presetsTab.setToggleState(true, dontSendNotification);
+    samplesTab.setEnabled(false);
     search.setColour(TextEditor::backgroundColourId, CanvasChromePalette::raisedSurface);
     search.setColour(TextEditor::outlineColourId, CanvasChromePalette::strongBorder);
     search.setColour(TextEditor::focusedOutlineColourId, CanvasChromePalette::focus);
@@ -116,6 +126,12 @@ PresetBrowserPage::PresetBrowserPage(
 }
 
 PresetBrowserPage::~PresetBrowserPage() {
+    if (samples != nullptr && samples->getParentComponent() == this) {
+        samples->header().searchField().setPlaybackToggleCallback({});
+        removeChildComponent(&samples->header());
+        samples->setVisible(false);
+        removeChildComponent(samples);
+    }
     thumbnails.setReadyCallback({});
     setLookAndFeel(nullptr);
 }
@@ -131,17 +147,57 @@ void PresetBrowserPage::paint(Graphics& graphics) {
     graphics.drawVerticalLine(filterViewport.getRight(), 56.f, (float) getHeight());
 }
 
+void PresetBrowserPage::showSamples(ReferenceAssetBrowser& browser, bool initial) {
+    samples = &browser;
+    addChildComponent(browser);
+    addChildComponent(browser.header());
+    browser.header().searchField().setPlaybackToggleCallback(onTogglePlayback);
+    samplesTab.setEnabled(true);
+    selectSamples(initial);
+}
+
+void PresetBrowserPage::selectSamples(bool enabled) {
+    if (packs.busy() || packMenu.isVisible()) {
+        return;
+    }
+    samplesTab.setToggleState(enabled, dontSendNotification);
+    presetsTab.setToggleState(!enabled, dontSendNotification);
+    for (Component* control : std::initializer_list<Component*> {
+            &viewport, &filterViewport, &search, &status, &actions, &browse }) {
+        control->setVisible(!enabled);
+    }
+    favoritesOnly.setVisible(!enabled && favorites != nullptr);
+    undoPack.setVisible(!enabled && packs.canUndo());
+    resized();
+    if (samples != nullptr) {
+        samples->setVisible(enabled);
+        samples->header().setVisible(enabled);
+    }
+    if (isShowing() && !enabled) {
+        search.grabKeyboardFocus();
+    }
+    repaint();
+}
+
 void PresetBrowserPage::resized() {
     auto bounds = getLocalBounds();
     auto header = bounds.removeFromTop(56).reduced(14, 10);
-    title.setBounds(header.removeFromLeft(190));
+    presetsTab.setBounds(header.removeFromLeft(82));
+    samplesTab.setBounds(header.removeFromLeft(86));
+    header.removeFromLeft(12);
+    if (samples != nullptr) {
+        samples->setBounds(bounds);
+    }
     if (close.isVisible() && close.getParentComponent() == this) {
         close.setBounds(header.removeFromRight(60));
+    }
+    if (samples != nullptr) {
+        samples->header().setBounds(header);
     }
     actions.setBounds(header.removeFromRight(72));
     browse.setBounds(header.removeFromRight(84));
     undoPack.setBounds(header.removeFromRight(undoPack.isVisible() ? 60 : 0).reduced(2, 3));
-    status.setBounds(header.removeFromRight(getWidth() < 1000 ? 152 : 212).reduced(6, 0));
+    status.setBounds(header.removeFromRight(getWidth() < 850 ? 0 : 152).reduced(6, 0));
     packMenu.setBounds(getLocalBounds());
     search.setBounds(header);
 
@@ -209,7 +265,7 @@ void PresetBrowserPage::packSaved(const PresetPacks::Edit& edit) {
             onPackChanges(edit.changes);
         }
     }
-    undoPack.setVisible(packs.canUndo());
+    undoPack.setVisible(!samplesTab.getToggleState() && packs.canUndo());
     undoPack.setTooltip(edit.message);
     resized();
     status.setText(edit.message, dontSendNotification);
@@ -236,6 +292,21 @@ bool PresetBrowserPage::keyPressed(const KeyPress& key, Component* source) {
     }
     if (packs.busy()) {
         return true;
+    }
+    if (key.getKeyCode() == KeyPress::spaceKey && key.getModifiers().isCommandDown() && onPattern) {
+        onPattern();
+        return true;
+    }
+    if (samplesTab.getToggleState()) {
+        if (key == KeyPress::spaceKey && onTogglePlayback) {
+            onTogglePlayback();
+            return true;
+        }
+        if (key == KeyPress::escapeKey) {
+            onClose();
+            return true;
+        }
+        return false;
     }
     if (source != &search && key == KeyPress('z', ModifierKeys::commandModifier, 0) && packs.canUndo()) {
         finishPackEdit(packs.undo());

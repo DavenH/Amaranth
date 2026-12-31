@@ -105,7 +105,6 @@ def check(output):
             native.release_drag(last_key)
         wait(lambda s: s['performance']['heldNote'] == -1
                 and s['performance']['waveform']['cursorCount'] == 0)
-        send(command='pointer', targetId='PerformanceKeyboard.MidiControls', event='click')
         targets = send(command='inspectPointerTargets')['targets']
         control = next(t for t in targets if t['id'] == 'PerformanceKeyboard.ModWheel')['bounds']
         source = (round(origin['x'] + control['x'] + control['width'] / 2),

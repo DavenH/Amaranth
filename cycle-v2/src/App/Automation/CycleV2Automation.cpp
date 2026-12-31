@@ -1103,6 +1103,12 @@ var CycleV2Automation::waitForIdle(const var& commandValue) const {
 }
 
 Component* CycleV2Automation::componentForArea(const String& area) const {
+    if (area == "presetBrowser") {
+        if (auto* dialog = dynamic_cast<DialogWindow*>(Component::getCurrentlyModalComponent())) {
+            return dialog->findChildWithID("presetBrowser");
+        }
+        return nullptr;
+    }
     if (area == "modal") {
         return Component::getCurrentlyModalComponent();
     }
@@ -1126,14 +1132,8 @@ Component* CycleV2Automation::componentForArea(const String& area) const {
     if (area == "focused") {
         return Component::getCurrentlyFocusedComponent();
     }
-    if (area == "presetMidiEditor") {
-        auto& desktop = Desktop::getInstance();
-        for (int index = 0; index < desktop.getNumComponents(); ++index) {
-            if (auto* match = findNamedComponent(
-                    *desktop.getComponent(index), "PresetMidiEditor")) {
-                return match;
-            }
-        }
+    if (area == "audition") {
+        return &workspace.performanceKeyboardForAutomation().auditionRail();
     }
     if (area == "window" || area == "AreaWindow") {
         return const_cast<Component*>(&window);
