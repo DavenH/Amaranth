@@ -1,61 +1,43 @@
 # Content browser and canvas controls
 
-## Follow-up queue · 31 December 2026
+## Audition and canvas follow-up · 31 December 2026
 
-These requests apply to the current toolbar and canvas. The layout and
-shortcut notes below describe the previous implementation.
+- [x] Fit guided scratch envelopes after binding the component contour.
+  Reset the binding on preset load, even for a reused node ID. Preparing
+  an existing panel leaves manual zoom intact.
+- [x] Use **Mod Mappings** for the canvas title, accessible name and hover help.
+- [x] Share the independent effects gradient and accent with both EQ views.
+- [x] Space starts or stops the last audition button clicked. The selected
+  triangle stays blue when stopped. A square indicates active playback.
+- [x] Place Undo and Redo before Nodes. Use the existing canvas actions and
+  reflect document history availability after edits and history travel.
+- [x] Offer 35 audition choices, including three distinct CC1 gestures.
+  Keep the remaining 27 performances as `presetOnly` records for saved
+  references. Right-click sets the optional MIDI `auditionNote` in preset
+  presentation. Older files fall back to the graph's preview pitch.
+  Seed 17 factory presets from their one-note phrases.
+- [x] Increase the phase span contrast on compact guide previews.
+- [x] Right-click → Duplicate appends and reveals a detached guide. The
+  dispatcher owns the copy, its settings and its undo step.
+- [x] Paint hover tethers above the graph and clear them on pointer exit.
+- [x] Use one border for guide hover, selection and focus. Keep the tether
+  handle and the existing signal probe treatment.
 
-- [ ] **Fit scratch envelopes on preset load.** With a component guide
-  assigned, the first preview can clip both peaks and troughs (17:43:54
-  screenshot). Fit the vertical range to the resulting contour once the
-  guide is available. Check a fresh load and switching away and back,
-  without a manual fit. Preserve subsequent manual zoom.
-- [ ] **Rename the MIDI node to Mod Mappings.** Update the canvas title
-  and corresponding user-facing descriptions. Check that the full title
-  fits with just the MOD knob present. Keep MIDI terminology for the
-  keyboard, messages and patterns.
-- [ ] **Remove cyan from the EQ response.** Cycle 2's `EqualizerPreviewPainter`
-  uses the cyan `EffectPlotPalette::accent` in the node and expanded editor.
-  Prefer the [independent effects](effects.md) fill in `Plot::trace`, with
-  the compressor gradient as the alternative. Compare boost and cut against
-  the zero line and check that the active band stays legible.
-- [ ] **Remember the last audition button clicked.** Clicking note or
-  pattern selects that mode and plays or stops it. Space toggles that
-  mode through repeated starts and stops until the other button is clicked.
-  Release the previous source on a switch. Retire the Command/Ctrl-Space
-  pattern shortcut and update the tooltips. Keep selection distinguishable
-  from active playback when stopped.
-- [ ] **Show Undo and Redo icons.** Route both buttons through the existing
-  canvas actions. Reflect `canUndo` and `canRedo` after an edit, a keyboard
-  shortcut, a button click and a divergent edit.
-- [ ] **Trim the pattern picker and remember each preset's audition key.**
-  Keep a representative of each distinct phrase. Compare intervals and
-  rhythm across transpositions and stretched versions. Retire pitch-only
-  single-note choices. Right-click already selects a preview key. Make the
-  single-note audition pitch survive saving, switching presets and reloading,
-  including patches without a key-scale mapping. Left-click still plays
-  normally. Resolve retired IDs through `PatternLibrary` and preserve
-  saved phrases. Of 62 bundled files, 12 contain one note and some carry
-  changing CC1 data. Check those gestures before consolidating them.
-- [ ] **Increase contrast on the Curves strip.** The horizontal randomness
-  span blends into the thumbnail background (17:50:25 screenshot). Make its
-  extent legible at rest and on hover without obscuring the curve. Compare
-  zero, partial and full spans side by side.
-- [ ] **Duplicate a guide curve without attachments.** Add **Duplicate**
-  to the right-click menu on each guide curve. Append an independently
-  editable copy of its shape and settings to the end of the Curves list.
-  Leave all attachments on the original and start the copy with none.
-- [ ] **Show guide tethers on hover.** Hovering over a guide thumbnail
-  should reveal its attachment tethers while the canvas is unobscured.
-  Switch tethers as the pointer moves between guides and clear the hover
-  preview on exit. A single click still opens the guide editor.
-- [ ] **Use one outline per guide thumbnail.** A click sets both selection
-  and keyboard focus. `WorkspaceDock::paintTileChrome` then draws a grey
-  border, an inset blue focus ring and a faint grey outer halo (17:54:26
-  screenshot). Remove the halo and extra ring on guides. Show focus by
-  changing the one border's colour. Check mouse selection, hover and
-  keyboard navigation together. Preserve the tether handle and leave
-  signal probe cards unchanged.
+### Verification and ownership
+
+Check ICycle 3 on load and after switching away and back. G4 links to
+the scratch envelope and a mesh. The guide shelf fixture checks switching
+hover, leaving the strip and single-click editing. The audition tests cover
+button changes, Space, file round trips and undoing a preset change.
+The original 62 performances retain their sequence data. All 206 factory
+preset references resolve by ID.
+
+Keep the history controls and popup actions in NodeCanvasNodeMenu. The large
+NodeCanvas translation unit and header retain component lifetime, layout
+and notification wiring. NodeCanvasPresentation only changes paint order
+and a title. NodeCanvasAuthoring restores controls at document boundaries.
+NodeWorkspace routes Space to the keyboard, and CurvePanelController owns
+the initial fit because it binds both the envelope and its guide provider.
 
 **Separate session — edit history.** Use [Strata's history](strata-history.md)
 as the reference for exploring edits and visualizing branches. Build on
@@ -84,10 +66,9 @@ bars with the louder channel on a single decibel arc and share Strata dial
 drawing while retaining the existing gain gesture, scale and label.
 
 Audition sits beside the preset selector with a factory pattern menu. Mapped CC
-knobs live on the canvas. Space toggles the preview note. Command-Space
-on macOS or Ctrl-Space on Windows and Linux toggles the pattern. Release
-the previous source before scheduling the next. Preserve the stored
-sequence and pattern format.
+knobs live on the canvas. Space defaults to the preview note and follows
+the selected audition mode. Release the previous source before scheduling
+the next. Preserve the stored sequence and pattern format.
 Remove Cycle 2 pattern authoring, recording, the browser for patterns, and
 the wordmark toggle. Strata retains shared MIDI editing. No external launch.
 
@@ -95,7 +76,7 @@ the wordmark toggle. Strata retains shared MIDI editing. No external launch.
 
 The workspace resolves a stored pattern through the existing alias table,
 keeps a saved phrase playable, and offers
-only playable factory records in the picker. Choosing a pattern leaves graph
+only curated playable factory records in the picker. Choosing a pattern leaves graph
 state alone. Opening the sample browser from the comparison tray preserves
 the expanded node. Adding a sample returns to the tray. Cycle 2 drops the
 unused recording queue and editor adapters. Shared editing stays in the library.
@@ -202,7 +183,7 @@ remain accessible. Both paths use the host’s existing file actions. The
 background library index publishes filenames for stepping before tags arrive.
 It requests no preview images. The C shortcut focuses the first curve or
 Add in an empty strip. P opens the preset browser. A single click selects
-a curve and opens its editor. Right-click offers editing and deletion.
+a curve and opens its editor. Right-click offers editing, duplication and deletion.
 Keep the Curves heading, count and previews together against Add. Both
 toolbar headings use the same muted uppercase style.
 
