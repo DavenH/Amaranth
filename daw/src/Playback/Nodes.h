@@ -91,6 +91,7 @@ public:
     struct Event {
         juce::int64 at;
         juce::MidiMessage message;
+        bool expressive = false;
     };
 
     SequenceNode(const Timeline& clock, int midiChannel);
@@ -108,6 +109,7 @@ public:
         int humanize;
         int timingSeed;
         std::vector<Amaranth::PatternPlaybackEvent> events;
+        std::vector<Amaranth::PresetMidiNote> expressive;
     };
     using ClipCache = std::map<juce::String, ClipEvents>;
     static std::vector<Event> prepare(Tree track, double tempo, double rate, ClipCache* cache = nullptr);
@@ -117,9 +119,16 @@ public:
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return true; }
 
+    struct Voice {
+        int pitch = -1;
+        int wheel = 8192;
+        juce::uint8 velocity = 0;
+    };
+
     struct State {
         State() { controls.fill(-1); }
-        void apply(const juce::MidiMessage& message);
+        void apply(const juce::MidiMessage& message, bool expressive = false);
+        std::array<Voice, 16> voices {};
         std::array<juce::uint8, 128> notes {};
         std::array<short, 128> controls {};
     };
@@ -147,7 +156,7 @@ private:
     using Pair = std::array<Touch, 2>;
     static_assert(std::atomic<Pair>::is_always_lock_free);
 
-    void emit(juce::MidiBuffer& midi, juce::MidiMessage message, int offset) const;
+    void emit(juce::MidiBuffer& midi, juce::MidiMessage message, int offset);
     void chase(juce::MidiBuffer& midi, bool restart, const Pair& live, int offset);
     Schedule schedule;
     bool changed = true;
@@ -157,6 +166,7 @@ private:
     const Timeline& clock;
     const int channel;
     size_t next = 0;
+    std::array<int, 16> sounding {};
     int preview = -1;
     int semitones = 0;
 };

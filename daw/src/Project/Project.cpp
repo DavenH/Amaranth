@@ -164,6 +164,32 @@ void separateControllers(Tree clip, UndoManager* undo) {
     }
 }
 
+Amaranth::NoteExpression readExpression(const var& data) {
+    Amaranth::NoteExpression result;
+    if (data.isObject()) {
+        result.range = data["range"];
+        result.slide = data["slide"];
+        result.slideStart = data["slideStart"];
+        result.start = data.getProperty("start", 0.);
+        result.end = data.getProperty("end", 1.);
+        if (const auto* points = data["bends"].getArray()) {
+            for (const auto& point : *points) {
+                result.bends.emplace_back((float) point["time"], (float) point["pitch"]);
+            }
+        }
+    }
+    return result;
+}
+
+static var writeExpression(const Amaranth::NoteExpression& shape) {
+    Array<var> points;
+    for (const auto point : shape.bends) {
+        points.add(object({ { "time", point.x }, { "pitch", point.y } }));
+    }
+    return object({ { "range", shape.range }, { "slide", shape.slide }, { "slideStart", shape.slideStart },
+            { "start", shape.start }, { "end", shape.end }, { "bends", points } });
+}
+
 Phrase phrase(Tree clip, double tempo) {
     Phrase result;
     const double scale = 60.0 / tempo;
@@ -179,6 +205,14 @@ Phrase phrase(Tree clip, double tempo) {
             if (to > jmax(0.0, from)) {
                 result.notes.push_back({ note[EventKey::pitch], note.getProperty(EventKey::velocity, 100),
                         jmax(0.0, from) * scale, (to - jmax(0.0, from)) * scale, note[EventKey::id].toString() });
+                if (note.hasProperty("expression")) {
+                    auto& shape = result.notes.back().expression;
+                    shape = readExpression(note["expression"]);
+                    const double duration = note[EventKey::duration];
+                    const float start = shape.source((float) (jmax(0., -from) / duration));
+                    shape.end = shape.source((float) ((to - from) / duration));
+                    shape.start = start;
+                }
             }
         }
     }
@@ -234,6 +268,9 @@ var events(const Phrase& sequence) {
         if (note.eventId.isNotEmpty()) {
             event.getDynamicObject()->setProperty(EventKey::id, note.eventId);
         }
+        if (!note.expression.empty()) {
+            event.getDynamicObject()->setProperty("expression", writeExpression(note.expression));
+        }
         notes.add(std::move(event));
     }
     for (auto& point : sequence.controls) {
@@ -248,6 +285,30 @@ static bool number(const var& value, double low, double high, bool integer = fal
     }
     const double v = value;
     return v >= low && v <= high && (!integer || v == (int) v);
+}
+
+static bool validExpression(const var& data) {
+    if (data.isVoid()) {
+        return true;
+    }
+    const auto* points = data["bends"].getArray();
+    const auto start = data.getProperty("start", 0.);
+    const auto end = data.getProperty("end", 1.);
+    if (!points || !number(data["range"], 1, 48, true)
+            || !number(data["slide"], -(double) data["range"], data["range"], true)
+            || !number(data["slideStart"], 0., .999)
+            || !number(start, 0., 1.) || !number(end, 0., 1.) || (float) start >= (float) end) {
+        return false;
+    }
+    float previous = 0.f;
+    for (const auto& point : *points) {
+        if (!number(point["time"], 0., 1.) || !number(point["pitch"], -48., 48.)
+                || (float) point["time"] <= previous || (float) point["time"] >= 1.f) {
+            return false;
+        }
+        previous = point["time"];
+    }
+    return true;
 }
 
 static bool validBend(const var& value) {
@@ -274,7 +335,8 @@ static bool validEvents(Tree clip, bool notes) {
             return false;
         }
         if (notes) {
-            if (!number(event[EventKey::duration], 0.0001, 1000000)
+            if (!validExpression(event["expression"])
+                    || !number(event[EventKey::duration], 0.0001, 1000000)
                     || !number(event[EventKey::pitch], 0, 127, true)
                     || !number(event.getProperty(EventKey::velocity, 100), 1, 127, true)) {
                 return false;

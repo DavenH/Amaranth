@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Midi/ControlBend.h"
+#include "Midi/NoteExpression.h"
 
 namespace Amaranth {
 
@@ -14,6 +15,7 @@ struct PresetMidiNote {
     double startSeconds {};
     double durationSeconds { 0.5 };
     juce::String eventId;
+    NoteExpression expression;
 };
 
 struct PresetMidiControl {

@@ -15,6 +15,7 @@ struct NoteComparison {
         juce::String id;
         bool velocityChanged = false;
         int otherPitch = -1;
+        Amaranth::NoteExpression expression;
     };
     struct Passage {
         int firstBar;

@@ -49,11 +49,12 @@ Lanes lanes(const var& document, StringArray& order, const Lanes& known) {
 }
 
 Mark mark(const var& note, Side side) {
-    return { note["beat"], note["duration"], note["pitch"], note.getProperty("velocity", 100), side, note["eventId"] };
+    return { note["beat"], note["duration"], note["pitch"], note.getProperty("velocity", 100), side, note["eventId"],
+            false, -1, readExpression(note["expression"]) };
 }
 
 bool sameNote(const Mark& a, const Mark& b) {
-    return a.pitch == b.pitch && a.velocity == b.velocity && std::abs(a.beat - b.beat) < 1.e-8
+    return a.expression == b.expression && a.pitch == b.pitch && a.velocity == b.velocity && std::abs(a.beat - b.beat) < 1.e-8
             && std::abs(a.duration - b.duration) < 1.e-8;
 }
 

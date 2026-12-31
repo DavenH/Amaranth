@@ -613,6 +613,36 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
     REQUIRE(opacity(second, 0) == fresh);
 }
 
+TEST_CASE_METHOD(Fixture, "Note expression survives edits and isolates held pitches across seeks", "[daw][expression]") {
+    auto lane = track("a", {});
+    lane.setProperty("channel", 3, nullptr);
+    auto clip = lane.getChildWithName("clip");
+    Phrase source;
+    source.notes = { { 60, 90, 0., 1. }, { 64, 80, 0., 1. }, { 67, 70, 0., 1. } };
+    source.notes[0].expression.slide = 2;
+    source.notes[1].expression.bends = { { .5f, -1.f } };
+    clip.setProperty("notes", events(source)["notes"], nullptr);
+    REQUIRE(validate(project).wasOk());
+    const auto restored = phrase(clip, 120.);
+    REQUIRE(restored.notes[0].expression == source.notes[0].expression);
+    REQUIRE(restored.notes[1].expression == source.notes[1].expression);
+
+    SequenceNode::Schedule schedule(SequenceNode::prepare(lane, 120., 48000.));
+    size_t index = 0;
+    const auto middle = schedule.before(24001, index);
+    REQUIRE(middle.notes[67] == 70);
+    REQUIRE(middle.voices[0].velocity == 90);
+    REQUIRE(middle.voices[1].wheel == 4096);
+    REQUIRE(schedule.before(47000, index).voices[0].wheel == 16383);
+    const auto end = schedule.before(48001, index);
+    REQUIRE(end.voices[0].velocity == 0);
+    REQUIRE(end.voices[0].wheel == 8192);
+    REQUIRE(end.voices[1].wheel == 8192);
+    clip.setProperty("offset", 1., nullptr);
+    const auto trimmed = phrase(clip, 120.).notes[1].expression;
+    REQUIRE(trimmed.pitchAt(trimmed.source(0.f)) == -1.f);
+}
+
 TEST_CASE_METHOD(Fixture, "Touching and overlapping notes retrigger at each distinct onset", "[daw][retrigger]") {
     auto second = note(5.75, .5);
     second.getDynamicObject()->setProperty("velocity", 73);
