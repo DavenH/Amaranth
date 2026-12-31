@@ -829,6 +829,7 @@ bool NodeCanvasPresentation::renderOpenGL(
         NodeCanvasRenderer& renderer,
         const NodeCanvasPresentationFrame& frame,
         float scaleFactor) {
+    renderer.prepareViewport(frame.canvasBounds, frame.workspaceBounds.getHeight(), scaleFactor);
     // Compact previews use the back buffer for readback. Cover every capture
     // with the grid before JUCE composites the nodes, even on a failed read.
     if (!frame.zooming) {

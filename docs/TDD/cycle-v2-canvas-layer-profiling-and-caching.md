@@ -160,7 +160,9 @@ rectangle. Using the visible node position for capture can erase grid lines or
 leave black rectangles when a node crosses an edge. The presentation pass owns
 capture order and the existing preview renderer owns readback. Zoom Acid Stab
 until the envelope crosses the left edge and Waveshaper crosses the bottom.
-Check for continuous grid lines around both clipped previews.
+Check for continuous grid lines around both clipped previews. Set the viewport
+and projection before capturing and restore them for the grid. Resize from
+1728 to 800 px wide and ensure the previews still fill their nodes.
 
 During magnification only, the node and Spy tile caches can stretch existing
 content across a size change. Content, selection and physical scale checks

@@ -36,12 +36,10 @@ void NodeCanvasGlRenderer::initialize() {
 void NodeCanvasGlRenderer::shutdown() {
 }
 
-void NodeCanvasGlRenderer::renderBackground(
+void NodeCanvasGlRenderer::prepareViewport(
         Rectangle<float> bounds,
         float framebufferHeight,
-        float renderingScale,
-        float zoom,
-        Point<float> pan) {
+        float renderingScale) {
     if (bounds.isEmpty() || framebufferHeight <= 0.f) {
         return;
     }
@@ -69,7 +67,20 @@ void NodeCanvasGlRenderer::renderBackground(
             1.0);
     gl::glMatrixMode(gl::GL_MODELVIEW);
     gl::glLoadIdentity();
+}
 
+void NodeCanvasGlRenderer::renderBackground(
+        Rectangle<float> bounds,
+        float framebufferHeight,
+        float renderingScale,
+        float zoom,
+        Point<float> pan) {
+    if (bounds.isEmpty() || framebufferHeight <= 0.f) {
+        return;
+    }
+
+    // Panel rendering may have changed the viewport and projection.
+    prepareViewport(bounds, framebufferHeight, renderingScale);
     const float minorStep = 32.f * zoom;
     const float majorStep = minorStep * 4.f;
 

@@ -10,6 +10,7 @@ public:
 
     void initialize();
     void shutdown();
+    void prepareViewport(juce::Rectangle<float> bounds, float framebufferHeight, float renderingScale);
     void renderBackground(
             juce::Rectangle<float> bounds,
             float framebufferHeight,
