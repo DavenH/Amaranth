@@ -1,5 +1,54 @@
 # Content browser and canvas controls
 
+## Follow-up queue · 31 December 2026
+
+These requests apply to the current toolbar and canvas. The layout and
+shortcut notes below describe the previous implementation.
+
+- [ ] **Fit scratch envelopes on preset load.** With a component guide
+  assigned, the first preview can clip both peaks and troughs (17:43:54
+  screenshot). Fit the vertical range to the resulting contour once the
+  guide is available. Check a fresh load and switching away and back,
+  without a manual fit. Preserve subsequent manual zoom.
+- [ ] **Rename the MIDI node to Mod Mappings.** Update the canvas title
+  and corresponding user-facing descriptions. Check that the full title
+  fits with just the MOD knob present. Keep MIDI terminology for the
+  keyboard, messages and patterns.
+- [ ] **Remove cyan from the EQ response.** Cycle 2's `EqualizerPreviewPainter`
+  uses the cyan `EffectPlotPalette::accent` in the node and expanded editor.
+  Prefer the [independent effects](effects.md) fill in `Plot::trace`, with
+  the compressor gradient as the alternative. Compare boost and cut against
+  the zero line and check that the active band stays legible.
+- [ ] **Remember the last audition button clicked.** Clicking note or
+  pattern selects that mode and plays or stops it. Space toggles that
+  mode through repeated starts and stops until the other button is clicked.
+  Release the previous source on a switch. Retire the Command/Ctrl-Space
+  pattern shortcut and update the tooltips. Keep selection distinguishable
+  from active playback when stopped.
+- [ ] **Show Undo and Redo icons.** Route both buttons through the existing
+  canvas actions. Reflect `canUndo` and `canRedo` after an edit, a keyboard
+  shortcut, a button click and a divergent edit.
+- [ ] **Trim the pattern picker and remember each preset's audition key.**
+  Keep a representative of each distinct phrase. Compare intervals and
+  rhythm across transpositions and stretched versions. Retire pitch-only
+  single-note choices. Right-click already selects a preview key. Make the
+  single-note audition pitch survive saving, switching presets and reloading,
+  including patches without a key-scale mapping. Left-click still plays
+  normally. Resolve retired IDs through `PatternLibrary` and preserve
+  saved phrases. Of 62 bundled files, 12 contain one note and some carry
+  changing CC1 data. Check those gestures before consolidating them.
+- [ ] **Increase contrast on the Curves strip.** The horizontal randomness
+  span blends into the thumbnail background (17:50:25 screenshot). Make its
+  extent legible at rest and on hover without obscuring the curve. Compare
+  zero, partial and full spans side by side.
+
+**Separate session — edit history.** Use [Strata's history](strata-history.md)
+as the reference for exploring edits and visualizing branches. Build on
+[Cycle 2's existing document history](cycle-v2-document-history.md). The
+two toolbar buttons can ship independently.
+
+## Existing implementation
+
 The modal browser hosts the preset and sample libraries. Keep
 workspace-owned selection, editing, audition and file actions. Host the same
 pages in the standalone and plug-in browser. Keep search, tags, favorites,
