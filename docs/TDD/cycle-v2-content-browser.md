@@ -45,6 +45,10 @@ shortcut notes below describe the previous implementation.
   to the right-click menu on each guide curve. Append an independently
   editable copy of its shape and settings to the end of the Curves list.
   Leave all attachments on the original and start the copy with none.
+- [ ] **Show guide tethers on hover.** Hovering over a guide thumbnail
+  should reveal its attachment tethers while the canvas is unobscured.
+  Switch tethers as the pointer moves between guides and clear the hover
+  preview on exit. A single click still opens the guide editor.
 
 **Separate session — edit history.** Use [Strata's history](strata-history.md)
 as the reference for exploring edits and visualizing branches. Build on
