@@ -100,7 +100,7 @@ TEST_CASE("Accidental groups leave matching E and F and B and C shoulders", "[ke
     keyboard.setAvailableRange(60, 73);
     keyboard.setLowestVisibleKey(60);
     keyboard.setSize(240, 80);
-    for (const float width : { 14.4f, 24.f }) {
+    for (const float width : { 14.4f, 16.8f, 24.f }) {
         keyboard.setKeyWidth(width);
         const auto key = [&](int note) { return keyboard.getRectangleForKey(note); };
         const float e = key(64).getRight() - key(63).getRight();

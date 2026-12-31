@@ -255,23 +255,23 @@ void PianoRollGrid::paintKeyboard(Graphics& graphics, const MidiEditorPalette& p
     graphics.fillRect(palette.pitches ? keyboard.withTrimmedRight(keyUnderlay) : keyboard);
     const float accidentalLength = keyboard.getWidth() * VectorKeyPainter::accidentalLength(palette.rollKeys);
 
-    // Keep accidentals on their pitch rows and divide each C-to-C span into seven naturals.
+    // Anchor each octave to the grid, keeping the same shoulder widths as the strips.
+    const float rowHeight = pitchRow(0).getHeight();
+    const float keyWidth = rowHeight * 12.f / 7.f;
+    const auto keyBounds = [&](int pitch) {
+        const auto position = VectorKeyPainter::stripPosition(pitch, keyWidth);
+        const float bottom = grid.getY() + pitches.getEnd() * rowHeight - position.getStart();
+        const bool accidental = MidiMessage::isMidiNoteBlack(pitch);
+        return Rectangle<float>(keyboard.getX(), bottom - position.getLength(),
+                accidental ? accidentalLength : keyboard.getWidth(), position.getLength());
+    };
     for (bool black : { false, true }) {
         for (int pitch = jmax(0, pitches.getStart() - 1); pitch <= jmin(127, pitches.getEnd()); ++pitch) {
             if (MidiMessage::isMidiNoteBlack(pitch) != black) {
                 continue;
             }
-            const auto row = pitchRow(pitch);
-            const float width = black ? row.getHeight() : row.getHeight() * 12.f / 7.f;
-            const int semitone = pitch % 12;
-            const int natural = (semitone + 1) / 2;
-            const float bottom = black ? row.getBottom()
-                    : row.getBottom() + semitone * row.getHeight() - natural * width;
-            const float length = black ? accidentalLength : keyboard.getWidth();
-            const auto cutouts = VectorKeyPainter::cutoutsFor(pitch, 0, 127, [&](int next) {
-                return Rectangle<float>(keyboard.getX(), pitchRow(next).getY(), accidentalLength, row.getHeight());
-            });
-            keyPainter.paint(graphics, { keyboard.getX(), bottom - width, length, width }, palette.rollKeys, pitch,
+            const auto cutouts = VectorKeyPainter::cutoutsFor(pitch, 0, 127, keyBounds);
+            keyPainter.paint(graphics, keyBounds(pitch), palette.rollKeys, pitch,
                     { pitch == auditionPitch }, 3, true, cutouts);
         }
     }

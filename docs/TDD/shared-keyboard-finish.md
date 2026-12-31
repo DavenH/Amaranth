@@ -9,7 +9,7 @@ and Oscillo in smoked silver, and Mesa in ivory. All six views use one
 vector painter. The painter owns the outline, lighting, cached bloom, grain,
 C labels, held edge, hover outline, reference dot and mapped range mark.
 Hover follows the sides and playing tip, leaving the back seam intact.
-Octave labels use 44% opacity. Cycle 1 uses 14.4 logical pixels per natural
+Octave labels use 44% opacity. Cycle 1 uses 16.8 logical pixels per natural
 key and keeps the panel width fixed. Shared strip positions drive JUCE
 hit testing and overlap. JUCE retains velocity handling.
 PresetMidiEditor retains the pitch rows and equal naturals. The roll rotates
@@ -55,6 +55,6 @@ accidentals. Leave the square back edges unlit with one common visible start
 regardless of side stroke width. Retain the playing tips and existing states.
 Use a 4.5% natural-width offset either side of each group, with G sharp
 centred. Both horizontal controls supply this layout to JUCE for painting
-and hit testing. Keep the roll on its pitch rows. Derive each cutout from
+and hit testing. Anchor each roll octave to its pitch rows and use the same offsets within it. Derive each cutout from
 the actual adjacent key bounds, including at the ends of a partial range.
 Check the seam, rim, opposing widths and hit targets at fractional key widths.
