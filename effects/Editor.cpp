@@ -1,4 +1,3 @@
-#include <Binary/Gradients.h>
 #include <UI/GrainWash.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
@@ -64,8 +63,7 @@ void Plot::frequencyGrid(float upperHz) const {
 }
 
 Colour Plot::accent(float level) const {
-    static const Image ramp = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
-    return ramp.getPixelAt(roundToInt((ramp.getWidth() - 1) * jmap(jlimit(0.f, 1.f, level), 0.65f, 0.95f)), 0);
+    return Amaranth::effectPlotAccent(level);
 }
 
 // Layer broad, uneven pools and smaller blooms once. Keep the pigment
@@ -101,8 +99,7 @@ void Plot::trace(Path line, float baseline, int textureOffset) const {
     {
         Graphics::ScopedSaveState save(g);
         g.reduceClipRegion(fill);
-        g.setGradientFill(ColourGradient(accent(0.72f).withAlpha(0.5f), 0, area.getY(),
-                accent(0.25f).withAlpha(0.1f), 0, area.getBottom(), false));
+        g.setGradientFill(Amaranth::effectPlotFill(area));
         g.fillRect(area);
         static const Image wash = pigmentWash();
         g.setOpacity(0.31f);

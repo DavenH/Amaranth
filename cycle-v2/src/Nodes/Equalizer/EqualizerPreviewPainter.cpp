@@ -1,6 +1,8 @@
 #include <Audio/CycleDsp/EqualizerCore.h>
 #include <Audio/CycleDsp/EffectParameterMapping.h>
 
+#include <UI/GrainWash.h>
+
 #include <cmath>
 
 #include "Nodes/Equalizer/EqualizerPreviewPainter.h"
@@ -99,9 +101,13 @@ void EqualizerPreviewPainter::paintResponse(
     }
     fill.lineTo(area.getRight(), area.getCentreY());
     fill.closeSubPath();
-    graphics.setColour(colour(EffectPlotPalette::label.withAlpha(0.20f)));
+    auto gradient = Amaranth::effectPlotFill(area);
+    for (int i = 0; i < gradient.getNumColours(); ++i) {
+        gradient.setColour(i, colour(gradient.getColour(i)));
+    }
+    graphics.setGradientFill(gradient);
     graphics.fillPath(fill);
-    graphics.setColour(colour(EffectPlotPalette::accent));
+    graphics.setColour(colour(Amaranth::effectPlotAccent(0.84f)));
     graphics.strokePath(path, PathStrokeType(showDetails ? 2.f : 1.6f, PathStrokeType::curved));
 
     if (!showDetails) {
@@ -117,7 +123,7 @@ void EqualizerPreviewPainter::paintResponse(
                 bandControlPoint(area, node, band));
         graphics.setColour(colour(EffectPlotPalette::background.withAlpha(0.92f)));
         graphics.fillEllipse(marker);
-        graphics.setColour(colour(EffectPlotPalette::accent.withAlpha(0.92f)));
+        graphics.setColour(colour(Amaranth::effectPlotAccent(1.f).withAlpha(0.92f)));
         graphics.drawEllipse(marker, 1.f);
         if (expandedMarkers) {
             graphics.drawText(String(band + 1), marker, Justification::centred);
