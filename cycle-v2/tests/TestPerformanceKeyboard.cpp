@@ -692,7 +692,7 @@ TEST_CASE("MIDI follows the graph immediately through zoom and offscreen pan",
     }
 
     const auto beforePan = bounds();
-    MouseWheelDetails wheel;
+    MouseWheelDetails wheel {};
     wheel.deltaX = -3.f;
     canvas.mouseWheelMove(pointer, wheel);
     REQUIRE_FALSE(node.isVisible());
