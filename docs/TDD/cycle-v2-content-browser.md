@@ -49,10 +49,13 @@ shortcut notes below describe the previous implementation.
   should reveal its attachment tethers while the canvas is unobscured.
   Switch tethers as the pointer moves between guides and clear the hover
   preview on exit. A single click still opens the guide editor.
-- [ ] **Remove the double outline on selected guide curves.** The 17:54:26
-  screenshot shows a pale outer border and a second blue inset border on
-  the same thumbnail. Show one selection outline, including when the tile
-  is hovered or focused. Keep keyboard focus and the tether handle visible.
+- [ ] **Use one outline per guide thumbnail.** A click sets both selection
+  and keyboard focus. `WorkspaceDock::paintTileChrome` then draws a grey
+  border, an inset blue focus ring and a faint grey outer halo (17:54:26
+  screenshot). Remove the halo and extra ring on guides. Show focus by
+  changing the one border's colour. Check mouse selection, hover and
+  keyboard navigation together. Preserve the tether handle and leave
+  signal probe cards unchanged.
 
 **Separate session — edit history.** Use [Strata's history](strata-history.md)
 as the reference for exploring edits and visualizing branches. Build on
