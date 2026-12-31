@@ -174,7 +174,9 @@ private:
 
     private:
         PerformanceKeyboardPanel& owner;
-        static constexpr int cellHeight = 60;
+        static constexpr int headerHeight = 22;
+        int cellHeight {};
+        float dialScale {};
         static constexpr int maxRows = 2;
         int columns() const;
         int rows() const;
@@ -214,6 +216,8 @@ private:
     class ModWheel final : public Slider {
     public:
         explicit ModWheel(int controllerNumber = 1);
+        static constexpr int labelHeight = 16;
+        void layout(Rectangle<int> bounds, float scale);
         int value() const { return roundToInt(getValue()); }
         int controller() const { return controllerNumber; }
         void setValue(int value, bool sendNotification);
@@ -230,6 +234,7 @@ private:
         void startedDragging() override;
         void stoppedDragging() override;
         int controllerNumber { 1 };
+        float dialScale { 1.f };
     };
 
     void timerCallback() override;

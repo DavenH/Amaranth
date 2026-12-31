@@ -8,6 +8,7 @@
 #include "UI/CanvasUtilityDock.h"
 #include "UI/PerformanceKeyboard.h"
 #include "UI/NodeCanvasViewport.h"
+#include "UI/NodePreviewRenderer.h"
 
 using namespace CycleV2;
 
@@ -562,6 +563,38 @@ TEST_CASE("Performance mod wheel drag controls preview CC 1 and audition start",
     REQUIRE(sink.messages.back().getNoteNumber() == 55);
 }
 
+TEST_CASE("MOD and mapped CCs draw the same dial diameter as Gain at working zooms",
+        "[cycle-v2][keyboard][midi-cc][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    MidiKeyboardState state;
+    RecordingMidiSink sink;
+    PerformanceKeyboardPanel panel(state, sink);
+    panel.setMappedControllers({ 1, 73 });
+    NodeCanvasViewport viewport;
+    Node gain;
+    gain.kind = NodeKind::Gain;
+    const auto size = naturalSizeForNode(gain);
+    for (float zoom : { 0.58f, 0.8f, 0.45f }) {
+        viewport.setTransform({}, zoom);
+        panel.layoutControllers(viewport, { 10, 70, 600, 400 }, {});
+        const Rectangle<float> bounds(size.width * zoom, size.height * zoom);
+        const auto preview = NodePreviewRenderer::boundsFor(gain, bounds, zoom);
+        const auto expected = OutputMeterPresentation::layout(preview, zoom).gainDial.getWidth();
+        for (const auto& control : { "PerformanceKeyboard.ModWheel", "PerformanceKeyboard.CC73" }) {
+            auto* wheel = namedControl(panel.controllerNode(), control);
+            REQUIRE(wheel != nullptr);
+            const auto image = wheel->createComponentSnapshot(wheel->getLocalBounds(), true, 2.f);
+            const int y = image.getHeight() / 2;
+            int left = 0;
+            while (left < image.getWidth() && image.getPixelAt(left, y).getAlpha() == 0) {
+                ++left;
+            }
+            const float diameter = (image.getWidth() - 2 * left) * 0.5f;
+            REQUIRE(diameter == Catch::Approx(expected - 5.f * zoom).margin(1.5f));
+        }
+    }
+}
+
 TEST_CASE("Mapped CC wheels send live MIDI from the scrollable canvas node",
         "[cycle-v2][keyboard][midi-cc][ui]") {
     ScopedJuceInitialiser_GUI gui;
@@ -578,8 +611,7 @@ TEST_CASE("Mapped CC wheels send live MIDI from the scrollable canvas node",
 
     const auto ccBounds = panel.controllerBounds(73);
     REQUIRE(ccBounds.getWidth() > 44.f);
-    REQUIRE(panel.controllerNode().getWidth() <= 96);
-    REQUIRE(panel.controllerNode().getHeight() <= 84);
+    REQUIRE(ccBounds.withPosition(0, 0) == panel.modWheelBounds().withPosition(0, 0));
     REQUIRE(ccBounds.getCentreY() == panel.modWheelBounds().getCentreY());
     REQUIRE(ccBounds.getX() == panel.modWheelBounds().getRight());
     REQUIRE(panel.noteBounds(60).getWidth() >= 10.f);

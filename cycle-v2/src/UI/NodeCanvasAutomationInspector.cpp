@@ -1215,7 +1215,7 @@ var NodeCanvasAutomationInspector::inspectPointerTargets(const NodeCanvasAutomat
             targets.add(AutomationValueEncoder::pointerTargetToVar(
                     "outputGain:" + node->id,
                     "outputGain",
-                    OutputMeterPresentation::layout(preview).gainHitTarget,
+                    OutputMeterPresentation::layout(preview, context.viewport.getZoom()).gainHitTarget,
                     node->id));
         }
     }

@@ -148,3 +148,11 @@ NodeCanvasAutomationInspector consume the same strip layout. NodeWorkspace
 retains host layout and transport. GuideCurvePanel in FlatCurvePanels
 draws the prepared rasterizer contour in the strip and retains the full
 editor rendering for editing. No graph or audio state is added.
+
+### Matching controller and Gain dials
+
+Use Gain's natural size, preview inset and meter layout for MOD and all mapped
+CCs. The controller label, dial and value occupy separate rows. Follow canvas
+zoom between 42% and 100% to keep controls usable in a whole-graph overview
+and avoid covering the graph at detail zoom. Test the painted diameter across
+working zooms. The automation Gain target uses the same zoom as hit testing.

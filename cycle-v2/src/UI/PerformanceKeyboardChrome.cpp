@@ -7,6 +7,7 @@
 #include "UI/Editors/PropertyControlLookAndFeel.h"
 #include "UI/LibraryIconRenderer.h"
 #include "UI/NodeCanvasViewport.h"
+#include "UI/NodePreviewRenderer.h"
 #include "UI/WorkspaceDock.h"
 
 namespace CycleV2 {
@@ -81,7 +82,21 @@ int PerformanceKeyboardPanel::ControllerNode::rows() const {
 
 void PerformanceKeyboardPanel::ControllerNode::layout(const NodeCanvasViewport& viewport, Rectangle<int> area) {
     canvas = &viewport;
-    const Point<int> size { columns() * 46 + 2, 21 + jmin(rows(), maxRows) * cellHeight };
+    // Follow the Gain preview at working zooms. Keep the floating controls usable at overview and detail zooms.
+    const float zoom = jlimit(0.42f, 1.f, viewport.getZoom());
+    if (dialScale != zoom) {
+        dialScale = zoom;
+        Node gain;
+        gain.kind = NodeKind::Gain;
+        const auto size = naturalSizeForNode(gain);
+        const auto preview = NodePreviewRenderer::boundsFor(gain, { size.width * zoom, size.height * zoom }, zoom);
+        const auto dial = OutputMeterPresentation::layout(preview, zoom).gainDial;
+        cellHeight = roundToInt(dial.getHeight()) + 2 * ModWheel::labelHeight;
+    }
+    const int cellWidth = cellHeight - 2 * ModWheel::labelHeight + 12;
+    const int scroll = rows() > maxRows ? owner.controllerViewport.getScrollBarThickness() : 0;
+    const Point<int> size { columns() * cellWidth + 2 + scroll,
+            headerHeight + 3 + jmin(rows(), maxRows) * cellHeight };
     if (!anchor || (!moved && (area != available || size != getLocalBounds().getBottomRight()))) {
         const auto start = owner.controllerPosition ? owner.controllerPosition(area, size)
                 : Point<int>(area.getX(), area.getBottom() - size.y);
@@ -112,15 +127,15 @@ void PerformanceKeyboardPanel::ControllerNode::paint(Graphics& graphics) {
     graphics.setColour(CanvasChromePalette::surface);
     graphics.fillRoundedRectangle(bounds, 5.f);
     graphics.setColour(CanvasChromePalette::raisedSurface);
-    graphics.fillRoundedRectangle(bounds.withHeight(17.f), 5.f);
+    graphics.fillRoundedRectangle(bounds.withHeight(headerHeight), 5.f);
     graphics.setColour(CanvasChromePalette::border);
     graphics.drawRoundedRectangle(bounds, 5.f, 1.f);
     graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(Amaranth::headingFont(10.5f));
-    graphics.drawText("MIDI", bounds.withHeight(17.f).withTrimmedLeft(5.f), Justification::centredLeft);
+    graphics.setFont(Amaranth::headingFont(14.f));
+    graphics.drawText("MIDI", bounds.withHeight(headerHeight).withTrimmedLeft(6.f), Justification::centredLeft);
     graphics.setColour(CanvasChromePalette::mutedText);
     for (int i = 0; i < 3; ++i) {
-        graphics.fillEllipse(bounds.getRight() - 15.f + i * 4.f, 8.f, 2.f, 2.f);
+        graphics.fillEllipse(bounds.getRight() - 15.f + i * 4.f, headerHeight * 0.5f - 1.f, 2.f, 2.f);
     }
 }
 
@@ -128,15 +143,16 @@ void PerformanceKeyboardPanel::ControllerNode::resized() {
     const int count = 1 + (int) owner.extraWheels.size();
     const int across = columns();
     const int height = rows() * cellHeight;
-    auto bounds = getLocalBounds().withTrimmedTop(18).withTrimmedBottom(3).reduced(1, 0);
+    auto bounds = getLocalBounds().withTrimmedTop(headerHeight).withTrimmedBottom(3).reduced(1, 0);
     owner.controllerViewport.setBounds(bounds);
     const int width = bounds.getWidth() - (height > bounds.getHeight()
             ? owner.controllerViewport.getScrollBarThickness() : 0);
     owner.controllerStrip.setSize(jmax(0, width), height);
     const int cell = jmax(0, width / across);
-    owner.modWheel.setBounds(0, 0, cell, cellHeight);
+    owner.modWheel.layout({ 0, 0, cell, cellHeight }, dialScale);
     for (int i = 1; i < count; ++i) {
-        owner.extraWheels[(size_t) i - 1]->setBounds(i % across * cell, i / across * cellHeight, cell, cellHeight);
+        owner.extraWheels[(size_t) i - 1]->layout(
+                { i % across * cell, i / across * cellHeight, cell, cellHeight }, dialScale);
     }
 }
 
@@ -248,19 +264,24 @@ String PerformanceKeyboardPanel::ModWheel::getTooltip() {
             + ": " + String(value()) + " / 127. Drag to adjust; Shift for fine control.";
 }
 
+void PerformanceKeyboardPanel::ModWheel::layout(Rectangle<int> bounds, float scale) {
+    dialScale = scale;
+    setBounds(bounds);
+}
+
 void PerformanceKeyboardPanel::ModWheel::paint(Graphics& graphics) {
     const auto bounds = getLocalBounds().toFloat();
     Amaranth::Properties::paintRotaryDial(graphics,
-            bounds.withSizeKeepingCentre(34.f, 34.f), (float) getValue() / 127.f, 0.f,
+            bounds.reduced(0.f, labelHeight), (float) getValue() / 127.f, 0.f,
             { CanvasChromePalette::strongBorder, CanvasChromePalette::focus, CanvasChromePalette::mutedText,
               CanvasChromePalette::raisedSurface, CanvasChromePalette::strongBorder, CanvasChromePalette::text },
-            isMouseOverOrDragging() || hasKeyboardFocus(false));
+            isMouseOverOrDragging() || hasKeyboardFocus(false), dialScale);
     graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(Amaranth::headingFont(10.f));
+    graphics.setFont(Amaranth::headingFont(13.5f));
     graphics.drawText(controllerNumber == 1 ? "MOD" : "CC " + String(controllerNumber),
-            bounds.withY(0.f).withHeight(13.f), Justification::centred);
+            bounds.withY(0.f).withHeight(labelHeight), Justification::centred);
     graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.drawText(String(value()), bounds.withHeight(13.f).withBottomY(bounds.getBottom()), Justification::centred);
+    graphics.drawText(String(value()), bounds.withHeight(labelHeight).withBottomY(bounds.getBottom()), Justification::centred);
     if (hasKeyboardFocus(false)) {
         graphics.setColour(CanvasChromePalette::focus);
         graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 3.f, 1.f);
