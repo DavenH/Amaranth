@@ -101,9 +101,9 @@ void NodeCanvasPresentation::paintPalette(
     const auto& palette = frame.palette;
     const auto row = palette.workspaceBounds();
     graphics.setColour(CanvasChromePalette::dockSurface);
-    graphics.fillRect(row);
+    graphics.fillRect(row.withLeft(frame.workspaceBounds.getX()));
     graphics.setColour(CanvasChromePalette::border);
-    graphics.drawHorizontalLine(roundToInt(row.getBottom()) - 1, row.getX(), row.getRight());
+    graphics.drawHorizontalLine(roundToInt(row.getBottom()) - 1, frame.workspaceBounds.getX(), row.getRight());
     WorkspaceDock::paintSectionLabel(graphics, row.withRight(palette.menuBounds().getX()), "Nodes");
 }
 

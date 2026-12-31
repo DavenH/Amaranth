@@ -97,7 +97,7 @@ void WorkspaceDock::paintIcon(
 WorkspaceDockLayout WorkspaceDock::layout(juce::Rectangle<float> workspace) {
     auto tools = workspace.withTrimmedTop(CanvasUtilityDock::preferredKeyboardHeight);
     tools.setHeight(juce::jmin(toolsHeight, tools.getHeight()));
-    const float width = juce::jlimit(390.f, 540.f, workspace.getWidth() * 0.5f);
+    const float width = juce::jlimit(450.f, 600.f, workspace.getWidth() * 0.5f + 60.f);
     const auto menus = tools.removeFromLeft(width);
     return { workspace, workspace, menus, tools };
 }

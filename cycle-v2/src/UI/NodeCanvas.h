@@ -293,6 +293,8 @@ private:
     RenderInvalidationAccumulator renderInvalidation;
     NodePalette palette;
     std::unique_ptr<MenuBarComponent> nodeMenuBar;
+    std::unique_ptr<Button> undoButton;
+    std::unique_ptr<Button> redoButton;
     NodeCanvasHitRouter hitRouter;
     int hoveredEdgeIndex { -1 };
     Point<float> lastMousePosition;
@@ -410,6 +412,7 @@ private:
     Rectangle<float> editorContentBounds() const;
     WorkspaceDockLayout workspaceDockLayout() const;
     void createNodeMenuBar();
+    void updateHistoryButtons();
     void showNodeCreationMenu(Point<float> canvasPosition);
     void showGuideMenu(const String& id, Point<float> position);
     void showEdgeMenu(int edgeIndex, Point<float> canvasPosition);

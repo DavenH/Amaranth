@@ -334,6 +334,35 @@ TEST_CASE("Workspace Space toggles the last audition button through stops and pa
     REQUIRE(workspace->exportGraphJson() == before);
 }
 
+TEST_CASE("Canvas history buttons follow shortcuts and divergent edits",
+        "[cycle-v2][plugin-workspace][history-buttons]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace != nullptr);
+    auto& canvas = workspace->getCanvas();
+    auto* undo = dynamic_cast<Button*>(canvas.findChildWithID("history.undo"));
+    auto* redo = dynamic_cast<Button*>(canvas.findChildWithID("history.redo"));
+    REQUIRE(undo != nullptr);
+    REQUIRE(redo != nullptr);
+    REQUIRE_FALSE(undo->isEnabled());
+    REQUIRE_FALSE(redo->isEnabled());
+    String id;
+    REQUIRE(workspace->addNodeForAutomation("reverb", { 400.f, 300.f }, id));
+    REQUIRE(undo->isEnabled());
+    undo->onClick();
+    REQUIRE_FALSE(undo->isEnabled());
+    REQUIRE(redo->isEnabled());
+    redo->onClick();
+    REQUIRE(undo->isEnabled());
+    REQUIRE_FALSE(redo->isEnabled());
+    REQUIRE(canvas.keyPressed(KeyPress('z', ModifierKeys::commandModifier, 'z')));
+    REQUIRE(redo->isEnabled());
+    REQUIRE(workspace->addNodeForAutomation("compressor", { 320.f, 200.f }, id));
+    REQUIRE_FALSE(redo->isEnabled());
+}
+
 TEST_CASE("Workspace audition note follows preset changes and survives a save",
         "[cycle-v2][plugin-workspace][audition-note]") {
     ScopedJuceInitialiser_GUI gui;
