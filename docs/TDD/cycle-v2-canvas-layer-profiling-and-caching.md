@@ -151,8 +151,16 @@ paint API. No compatibility adapter or duplicated renderer is introduced.
 
 A node sprite already renders at display resolution. The extra preview cache
 rounded Fourier SVGs and arithmetic paths to logical points first. Render these
-four vector marks directly into the node tile. Node titles and Gain values now
-have a readable minimum size with fitting inside the available header or label.
+four vector marks directly into the node tile. Node titles, MIDI labels and
+Gain values scale proportionally with zoom, including at overview sizes.
+
+Capture compact curve previews at the canvas origin before drawing the grid.
+The OpenGL scissor clamps negative coordinates while readback requires a full
+rectangle. Using the visible node position for capture can erase grid lines or
+leave black rectangles when a node crosses an edge. The presentation pass owns
+capture order and the existing preview renderer owns readback. Zoom Acid Stab
+until the envelope crosses the left edge and Waveshaper crosses the bottom.
+Check for continuous grid lines around both clipped previews.
 
 During magnification only, the node and Spy tile caches can stretch existing
 content across a size change. Content, selection and physical scale checks

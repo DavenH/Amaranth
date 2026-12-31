@@ -829,32 +829,20 @@ bool NodeCanvasPresentation::renderOpenGL(
         NodeCanvasRenderer& renderer,
         const NodeCanvasPresentationFrame& frame,
         float scaleFactor) {
+    // Compact previews use the back buffer for readback. Cover every capture
+    // with the grid before JUCE composites the nodes, even on a failed read.
+    if (!frame.zooming) {
+        renderOpenGLEffectPreviews(frame, scaleFactor);
+    }
+    const bool guideSnapshotUpdated = frame.canvasOcclusion.isEmpty()
+            && guideCurveShelf.renderOpenGL(frame.graph, frame.workspaceBounds,
+                    frame.canvasBounds, frame.guideShelfState, scaleFactor);
     renderer.renderBackground(
             frame.canvasBounds,
             frame.workspaceBounds.getHeight(),
             scaleFactor,
             frame.viewport.getZoom(),
             frame.viewport.getPan());
-    if (!frame.zooming) {
-        renderOpenGLEffectPreviews(frame, scaleFactor);
-    }
-    if (!frame.canvasOcclusion.isEmpty()) {
-        return false;
-    }
-    const bool guideSnapshotUpdated = guideCurveShelf.renderOpenGL(
-            frame.graph,
-            frame.workspaceBounds,
-            frame.canvasBounds,
-            frame.guideShelfState,
-            scaleFactor);
-    if (guideSnapshotUpdated) {
-        renderer.renderBackground(
-                frame.canvasBounds,
-                frame.workspaceBounds.getHeight(),
-                scaleFactor,
-                frame.viewport.getZoom(),
-                frame.viewport.getPan());
-    }
     return guideSnapshotUpdated;
 }
 
@@ -1535,10 +1523,9 @@ void NodeCanvasPresentation::renderOpenGLEffectPreviews(
             continue;
         }
 
-        previewRenderer.renderOpenGL(
-                node,
-                previewRenderer.boundsFor(node, nodeBounds, frame.viewport.getZoom()),
-                scaleFactor);
+        // Capture the whole tile even when only a sliver of the node is visible.
+        const auto preview = NodePreviewRenderer::boundsFor(node, nodeBounds, frame.viewport.getZoom());
+        previewRenderer.renderOpenGL(node, preview.withPosition(frame.canvasBounds.getPosition()), scaleFactor);
     }
 }
 
