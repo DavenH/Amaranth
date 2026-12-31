@@ -1,3 +1,5 @@
+#include "Graph/GraphAudioValidationFacts.h"
+#include "Graph/GraphEdgeValidator.h"
 #include "Runtime/GraphPresentationFacts.h"
 
 namespace CycleV2 {
@@ -20,7 +22,8 @@ void indexItems(
 GraphPresentationFacts::Structure::Structure(const NodeGraph& graph) :
         indexedEdges(graph.getEdges())
     ,   resolvedDomains(GraphDomainResolver().resolve(graph))
-    ,   audioScopes(GraphAudioScopeAnalyzer().analyze(graph)) {
+    ,   audioScopes(GraphAudioScopeAnalyzer().analyze(graph))
+    ,   explicitAudioGraph(GraphAudioValidationFacts::usesExplicitAudioGraph(graph)) {
     for (const auto& edge : graph.getEdges()) {
         attachments += edge.isAttachment() ? 1 : 0;
     }
@@ -89,6 +92,13 @@ const GraphPreviewResult::SignalProbePreview* GraphPresentationFacts::probeSpect
 int GraphPresentationFacts::executionIndexFor(const String& nodeId) const {
     const auto found = executionIndices.find(nodeId);
     return found == executionIndices.end() ? -1 : (int) found->second;
+}
+
+GraphValidationIssue GraphPresentationFacts::validationIssueForEdge(
+        const NodeGraph& graph,
+        const Edge& edge) const {
+    return GraphEdgeValidator().firstIssue(graph, edge, domainForEdge(graph, edge),
+            structure->explicitAudioGraph ? &structure->audioScopes : nullptr);
 }
 
 PortDomain GraphPresentationFacts::domainForEdge(

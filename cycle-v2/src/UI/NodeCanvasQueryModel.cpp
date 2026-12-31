@@ -139,11 +139,11 @@ TrimeshRenderProfile NodeCanvasQueryModel::renderProfileForNodeOutput(
 }
 
 bool NodeCanvasQueryModel::edgeHasValidationIssue(const Edge& edge) const {
-    return GraphValidator().edgeHasValidationIssue(graph, edge);
+    return validationIssueForEdge(edge).message.isNotEmpty();
 }
 
 GraphValidationIssue NodeCanvasQueryModel::validationIssueForEdge(const Edge& edge) const {
-    return GraphValidator().validationIssueForEdge(graph, edge);
+    return presentationFacts().validationIssueForEdge(graph, edge);
 }
 
 int NodeCanvasQueryModel::executionIndexForNode(const String& nodeId) const {

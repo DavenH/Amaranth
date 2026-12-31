@@ -6,6 +6,7 @@
 #include "Graph/GraphDomainResolver.h"
 #include "Graph/GraphEdgeIndex.h"
 #include "Graph/GraphRenderSemanticResolver.h"
+#include "Graph/GraphValidationTypes.h"
 #include "Runtime/GraphPresentationSnapshot.h"
 
 namespace CycleV2 {
@@ -30,6 +31,7 @@ public:
             const GraphPresentationSnapshot& snapshot,
             const String& probeId) const;
     int executionIndexFor(const String& nodeId) const;
+    GraphValidationIssue validationIssueForEdge(const NodeGraph& graph, const Edge& edge) const;
     PortDomain domainForEdge(const NodeGraph& graph, const Edge& edge) const;
     NodeRenderSemantic renderSemanticForNodeOutput(
             const NodeGraph& graph,
@@ -60,6 +62,7 @@ private:
         GraphEdgeIndex indexedEdges;
         GraphDomainResolution resolvedDomains;
         GraphAudioScopeAnalysis audioScopes;
+        bool explicitAudioGraph {};
         int attachments {};
     };
 

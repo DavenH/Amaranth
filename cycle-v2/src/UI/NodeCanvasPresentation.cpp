@@ -25,7 +25,6 @@
 #include "UI/VoiceContextCompactEditor.h"
 #include "UI/NodeInputQuickCreate.h"
 #include "Graph/GraphRenderSemanticResolver.h"
-#include "Graph/GraphValidator.h"
 #include "Nodes/Envelope/EnvelopePurpose.h"
 #include "Nodes/Guide/GuideCurveMeshPreparation.h"
 #include "Nodes/Trimesh/Rendering/TrimeshRenderProfile.h"
@@ -880,6 +879,8 @@ void NodeCanvasPresentation::paintEdges(
     if (!frame.nodeDragActive) {
         cableLayerCache.beginFrame(frame.canvasBounds.toNearestInt(), physicalScale);
     }
+    const NodeSceneEdge* hovered = nullptr;
+    NodeCableStyle hoverStyle;
     for (const auto& sceneEdge : snapshot.edges) {
         if (sceneEdge.edgeIndex < 0 || sceneEdge.edgeIndex >= (int) edges.size()) {
             continue;
@@ -891,23 +892,29 @@ void NodeCanvasPresentation::paintEdges(
         }
 
         const auto& edge = edges[(size_t) sceneEdge.edgeIndex];
-        const bool invalid = GraphValidator().edgeHasValidationIssue(frame.graph, edge);
+        const bool invalid = frame.facts.validationIssueForEdge(frame.graph, edge).message.isNotEmpty();
         const Colour colour = sceneEdge.inactive ? Colour(0xff76808c)
                 : invalid ? Colour(0xffff5a5f)
                 : colourForDomain(frame.facts.domainForEdge(frame.graph, edge));
-        const NodeCableStyle style {
+        NodeCableStyle style {
                 colour,
                 invalid,
-                sceneEdge.edgeIndex == frame.selectedEdgeIndex
-                        || sceneEdge.edgeIndex == frame.hoveredEdgeIndex,
+                sceneEdge.edgeIndex == frame.selectedEdgeIndex,
                 sceneEdge.edgeIndex == frame.spliceTargetEdgeIndex,
                 sceneEdge.modulationBundle,
                 sceneEdge.inactive
         };
         if (frame.nodeDragActive) {
+            style.selected = style.selected || sceneEdge.edgeIndex == frame.hoveredEdgeIndex;
             NodeCableRenderer::paint(graphics, sceneEdge, style, zoom);
-        } else {
-            prepareCachedEdge(sceneEdge, style, zoom, physicalScale);
+            continue;
+        }
+        prepareCachedEdge(sceneEdge, style, zoom, physicalScale);
+        // Hover changes on every crossing. Keep it out of the stable sprite and composite keys.
+        if (sceneEdge.edgeIndex == frame.hoveredEdgeIndex && !style.selected && !style.spliceTarget) {
+            hovered = &sceneEdge;
+            hoverStyle = style;
+            hoverStyle.selected = true;
         }
     }
     if (frame.nodeDragActive) {
@@ -915,6 +922,9 @@ void NodeCanvasPresentation::paintEdges(
     }
     const NodeCanvasCableLayerCacheFrame cacheFrame = cableLayerCache.endFrame();
     cableLayerCache.drawComposite(graphics, cacheFrame);
+    if (hovered != nullptr) {
+        NodeCableRenderer::paint(graphics, *hovered, hoverStyle, zoom);
+    }
     if (performanceObserver != nullptr) {
         const uint64_t elapsed = performanceObserver->presentationTimestamp() - startedAt;
         performanceObserver->cableLayerCacheCompleted(

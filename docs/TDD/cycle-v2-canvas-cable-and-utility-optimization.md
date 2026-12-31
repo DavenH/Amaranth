@@ -111,3 +111,26 @@ regression in `TestNodeCanvasHitRouter.cpp`, already recorded in
 Substage metrics remain diagnostic infrastructure. Any cache is a narrow
 presentation implementation detail and does not duplicate geometry,
 rasterization, interaction, or graph behavior.
+
+## Cable hover follow-up
+
+The static cable composite now excludes transient hover. Paint the hovered
+cable last with NodeCableRenderer so it stays visible at crossings. Keep
+selection, splice feedback and drag handling in the existing paths.
+GraphPresentationFacts now supplies the resolved domain and explicit audio
+scope to GraphEdgeValidator for both cable paint and hover text. This keeps
+per-edge validation live without resolving the entire graph on each visit.
+
+In the macOS debug standalone at 1240 × 760, warm the first eight edge
+midpoints and traverse them in reverse, forward and reverse with a 180 ms
+pause per move. For 21 paints on altosax-2 the composite hit count rose
+from 0 to 21. Mean cable time fell from 45.75 to 4.52 ms and mean JUCE
+paint from 57.46 to 22.34 ms. For sitar-pad the corresponding figures
+were 0 to 21 hits, 26.30 to 3.79 ms and 34.50 to 19.31 ms. These timings
+exclude presentation to the display. Normal graph hover still redraws
+other layers, including node tiles and status.
+
+NodeCanvasPresentation (1528 to 1538 lines) coordinates paint order. Keep
+sprite lifetime in NodeCanvasCableLayerCache and graph policy in the graph
+validator. NodeCanvasAutomationInspector retains target export and delegates
+Gain dial sizing to OutputMeterPresentation with the actual viewport zoom.

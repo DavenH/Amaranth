@@ -169,5 +169,36 @@ TEST_CASE("Indexed canvas presentation queries ignore disconnected graph scale",
         REQUIRE(counts.domainTransfers == 0);
         REQUIRE(counts.validationEdgeVisits == 0);
         REQUIRE(counts.nodeLinearScans == 0);
+
+        const auto& edge = graph.getEdges().front();
+        const auto expected = GraphValidator().validationIssueForEdge(graph, edge);
+        InteractionComplexityDiagnostics::reset();
+        REQUIRE(queries.validationIssueForEdge(edge).message == expected.message);
+        const auto validation = InteractionComplexityDiagnostics::counts();
+        REQUIRE(validation.domainTransfers == 0);
+        REQUIRE(validation.validationNodeVisits == 0);
+        REQUIRE(validation.validationEdgeVisits == 1);
     }
+}
+
+TEST_CASE("Canvas cable validation preserves explicit voice and global scope errors",
+        "[cycle-v2][canvas][queries][validation]") {
+    GraphNodeFactory factory;
+    NodeGraph graph;
+    graph.addNode(factory.createNode(NodeKind::WaveSource, "wave", {}));
+    graph.addNode(factory.createNode(NodeKind::VoiceOutput, "voiceOut", {}));
+    graph.addNode(factory.createNode(NodeKind::GlobalInput, "mix", {}));
+    graph.addNode(factory.createNode(NodeKind::GlobalOutput, "output", {}));
+    graph.addEdge({ "wave", "out", "voiceOut", "time", PortDomain::TimeSignal, ConnectionKind::Signal });
+    graph.addEdge({ "mix", "time", "output", "time", PortDomain::TimeSignal, ConnectionKind::Signal });
+    graph.addEdge({ "mix", "time", "voiceOut", "time", PortDomain::TimeSignal, ConnectionKind::Signal });
+
+    GraphPresentationSnapshot snapshot;
+    NodeCanvasQueryModel queries(graph, snapshot);
+    const auto& edge = graph.getEdges().back();
+    const auto expected = GraphValidator().validationIssueForEdge(graph, edge);
+    REQUIRE(expected.code == GraphValidationCode::ProcessingScopeMismatch);
+    REQUIRE_FALSE(queries.edgeHasValidationIssue(graph.getEdges().front()));
+    REQUIRE(queries.edgeHasValidationIssue(edge));
+    REQUIRE(queries.validationIssueForEdge(edge).message == expected.message);
 }
