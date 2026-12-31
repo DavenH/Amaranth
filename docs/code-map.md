@@ -64,7 +64,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/UI/Properties/`, `lib/src/UI/Properties/RotaryDial.h` — Property rows, precision sliders, value editing, segmented selectors and the shared Strata dial.
 - `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Amaranth dialogs, buttons and Cycle 2 pan display.
 - `lib/src/Midi/` — Shared MIDI editor, edit history, palette, playback order and controller interpolation.
-- `lib/src/Midi/VectorKey.cpp`, `lib/src/UI/Widgets/AmaranthMidiKeyboard.h` — Key faces, note state and labels for performance, tuning, root selection and piano rolls.
+- `lib/src/Midi/VectorKey.cpp`, `lib/src/UI/Widgets/AmaranthMidiKeyboard.h` — Shared key faces, cutout lighting, strip layout and note state for keyboards and piano rolls.
 
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.

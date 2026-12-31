@@ -47,6 +47,10 @@ bool ClipEditor::Keys::keyPressed(const KeyPress& key) {
     return false;
 }
 
+Range<float> ClipEditor::Keys::getKeyPosition(int note, float keyWidth) const {
+    return Amaranth::VectorKeyPainter::stripPosition(note, keyWidth);
+}
+
 void ClipEditor::Keys::drawKeyboardBackground(Graphics& g, Rectangle<float> area) {
     g.setColour(editor.palette.divider);
     g.fillRect(area);
@@ -61,7 +65,8 @@ void ClipEditor::Keys::drawBlackKey(int note, Graphics& g, Rectangle<float> area
 }
 
 void ClipEditor::Keys::drawKey(int note, Graphics& g, Rectangle<float> area) {
-    painter.paint(g, area, editor.palette.rollKeys, note, { false, note == hover, note == editor.root });
+    painter.paintStripKey(g, *this, area, editor.palette.rollKeys, note,
+            { false, note == hover, note == editor.root });
 }
 
 void ClipEditor::Gain::paint(Graphics& g) {

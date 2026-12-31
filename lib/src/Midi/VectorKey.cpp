@@ -62,6 +62,37 @@ void fillBloom(Graphics& g, const Path& key, Rectangle<float> face, Image& mask,
     g.fillPath(key);
 }
 
+float tipRadius(float width, bool silverTip) {
+    return silverTip ? width * 0.435f : jmin(2.625f, width * 0.18f);
+}
+
+void paintCutouts(Graphics& g, const Path& key, const VectorKeyPainter::Cutouts& cutouts,
+        Rectangle<float> area, bool vertical, bool dark) {
+    Graphics::ScopedSaveState clip(g);
+    g.reduceClipRegion(key);
+    const float edge = jmax(0.6f, (vertical ? area.getHeight() : area.getWidth()) * 0.032f);
+    constexpr float light = 0.45f;
+    const Colour tint(dark ? 0xffdeefff : 0xfffffffc);
+    for (const auto& cut : cutouts) {
+        if (cut.isEmpty()) {
+            continue;
+        }
+        const float x = vertical ? cut.getY() - area.getY() : cut.getX() - area.getX();
+        const float width = vertical ? cut.getHeight() : cut.getWidth();
+        const float length = vertical ? cut.getWidth() : cut.getHeight();
+        const float radius = tipRadius(width, dark) + width * 0.05f;
+        // Close the path behind the keyboard so only the sides and tip reflect.
+        Path notch;
+        notch.addRoundedRectangle(x, -width, width, length + width, radius, radius, false, false, true, true);
+        g.setColour(dark ? tint.withAlpha(light * 0.105f) : Colour(0xff55361f).withAlpha(light * 0.32f));
+        g.strokePath(notch, PathStrokeType(edge * 4.f));
+        ColourGradient reflection(tint.withAlpha(light * 0.26f), 0.f, length - radius,
+                tint.withAlpha(light * 0.7f), 0.f, length, false);
+        g.setGradientFill(reflection);
+        g.strokePath(notch, PathStrokeType(edge * 2.f));
+    }
+}
+
 void paintReflection(Graphics& g, Rectangle<float> face, float radius, bool silverTip, float opacity) {
     const float width = face.getWidth();
     const float line = jmax(0.6f, width * (silverTip ? 0.095f : 0.072f));
@@ -114,8 +145,28 @@ void paintMarks(Graphics& g, Rectangle<float> face, int note, int middleC,
 }
 }
 
+Range<float> VectorKeyPainter::stripPosition(int note, float keyWidth) {
+    constexpr float offset = 0.045f;
+    // Natural positions are left edges. Accidental positions are centres.
+    constexpr float positions[] = { 0.f, 1.f - offset, 1.f, 2.f + offset, 2.f, 3.f,
+                                    4.f - offset, 4.f, 5.f, 5.f, 6.f + offset, 6.f };
+    const float position = (7 * (note / 12) + positions[note % 12]) * keyWidth;
+    if (MidiMessage::isMidiNoteBlack(note)) {
+        return Range<float>::withStartAndLength(position - keyWidth * accidentalWidth * 0.5f,
+                keyWidth * accidentalWidth);
+    }
+    return { position, position + keyWidth };
+}
+
+void VectorKeyPainter::paintStripKey(Graphics& g, const KeyboardComponentBase& keyboard, Rectangle<float> area,
+        VectorKeyPalette palette, int note, VectorKeyState state, int middleC) const {
+    const auto cutouts = cutoutsFor(note, keyboard.getRangeStart(), keyboard.getRangeEnd(),
+            [&](int pitch) { return keyboard.getRectangleForKey(pitch); });
+    paint(g, area, palette, note, state, middleC, false, cutouts);
+}
+
 void VectorKeyPainter::paint(Graphics& g, Rectangle<float> area, VectorKeyPalette palette,
-        int note, VectorKeyState state, int middleC, bool vertical) const {
+        int note, VectorKeyState state, int middleC, bool vertical, Cutouts cutouts) const {
     if (!g.clipRegionIntersects(area.getSmallestIntegerContainer()) || area.isEmpty()) {
         return;
     }
@@ -126,8 +177,10 @@ void VectorKeyPainter::paint(Graphics& g, Rectangle<float> area, VectorKeyPalett
     const float length = vertical ? area.getWidth() : area.getHeight();
     const float seam = jmin(width * 0.25f, jmax(0.6f, width * (black ? 0.1f : 0.065f)));
     const float border = black ? seam : jmin(1.f, width * 0.25f);
-    const auto face = Rectangle<float>(width, length).reduced(seam * 0.5f, border * 0.5f);
-    const float radius = silverTip ? width * 0.435f : jmin(2.625f, width * 0.18f);
+    // Align the visible back edges even when the accidental has a heavier outline.
+    const auto face = Rectangle<float>(width, length).reduced(seam * 0.5f, border * 0.5f)
+            .withTop(1.f - border * 0.5f);
+    const float radius = tipRadius(width, silverTip);
     const auto finish = finishFor(palette, black, state.pressed);
     Path key;
     key.addRoundedRectangle(face.getX(), face.getY(), face.getWidth(), face.getHeight(),
@@ -138,6 +191,9 @@ void VectorKeyPainter::paint(Graphics& g, Rectangle<float> area, VectorKeyPalett
         // Reflect across the diagonal so the left highlight becomes the upper one.
         g.addTransform(vertical ? AffineTransform(0.f, 1.f, area.getX(), 1.f, 0.f, area.getY())
                                 : AffineTransform::translation(area.getX(), area.getY()));
+        if (border > 1.f) {
+            g.reduceClipRegion(Rectangle<float>(width, length).getSmallestIntegerContainer());
+        }
         ColourGradient fill(finish.base, 0.f, 0.f, finish.tip, 0.f, length, false);
         if (black && !state.pressed && palette == VectorKeyPalette::SmokedSilver) {
             fill.addColour(0.73, Colour(0xff85868a));
@@ -155,6 +211,9 @@ void VectorKeyPainter::paint(Graphics& g, Rectangle<float> area, VectorKeyPalett
             g.fillPath(key);
         }
         paintReflection(g, face, radius, silverTip, finish.reflection);
+        if (!cutouts.front().isEmpty() || !cutouts.back().isEmpty()) {
+            paintCutouts(g, key, cutouts, area, vertical, dark);
+        }
         g.setColour(Colour(0xff090c10));
         g.strokePath(key, PathStrokeType(border));
         if (state.pressed) {

@@ -268,8 +268,11 @@ void PianoRollGrid::paintKeyboard(Graphics& graphics, const MidiEditorPalette& p
             const float bottom = black ? row.getBottom()
                     : row.getBottom() + semitone * row.getHeight() - natural * width;
             const float length = black ? accidentalLength : keyboard.getWidth();
+            const auto cutouts = VectorKeyPainter::cutoutsFor(pitch, 0, 127, [&](int next) {
+                return Rectangle<float>(keyboard.getX(), pitchRow(next).getY(), accidentalLength, row.getHeight());
+            });
             keyPainter.paint(graphics, { keyboard.getX(), bottom - width, length, width }, palette.rollKeys, pitch,
-                    { pitch == auditionPitch }, 3, true);
+                    { pitch == auditionPitch }, 3, true, cutouts);
         }
     }
 }

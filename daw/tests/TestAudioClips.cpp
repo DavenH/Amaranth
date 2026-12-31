@@ -934,6 +934,14 @@ TEST_CASE_METHOD(AudioFixture, "Inline clip editor moves and trims the source wi
     REQUIRE(keys->getX() == 250);
     REQUIRE(editor->getWidth() - keys->getRight() == 14);
     REQUIRE(editor->getHeight() - keys->getBottom() == 12);
+    for (const int note : { 61, 63, 66, 68, 70 }) {
+        const auto bounds = keys->getRectangleForKey(note);
+        const auto hit = [&](float x) { return keys->getNoteAndVelocityAtPosition({ x, 10.f }).note; };
+        REQUIRE(hit(bounds.getX() - 0.1f) == note - 1);
+        REQUIRE(hit(bounds.getX() + 0.1f) == note);
+        REQUIRE(hit(bounds.getRight() - 0.1f) == note);
+        REQUIRE(hit(bounds.getRight() + 0.1f) == note + 1);
+    }
     const auto now = Time::getCurrentTime();
     for (int note : { 0, 61, 127 }) {
         const auto key = keys->getRectangleForKey(note);
