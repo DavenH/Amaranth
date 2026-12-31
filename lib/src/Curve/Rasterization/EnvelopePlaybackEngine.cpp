@@ -511,8 +511,10 @@ namespace Rasterization {
     void EnvelopePlaybackEngine::deriveVoiceOffsets(int tableSize, GuideCurveSeed seed) {
         GuideCurveOffsetSeeds offsets;
         offsets.derive((int) state.allVoices().size(), tableSize, seed);
+        juce::Random noise(seed.value);
         int voiceIndex = 0;
         for (auto& voice : state.allVoices()) {
+            voice.guideCurveContext.noiseOffset = tableSize > 0 ? noise.nextInt(tableSize) : 0;
             voice.guideCurveContext.phaseOffsetSeed = offsets.phaseAt(voiceIndex);
             voice.guideCurveContext.vertOffsetSeed = offsets.verticalAt(voiceIndex);
             ++voiceIndex;

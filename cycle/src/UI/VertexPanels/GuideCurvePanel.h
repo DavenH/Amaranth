@@ -38,6 +38,7 @@ public:
     bool isEffectEnabled() const override;
     bool setGuideBuffers();
     int getNumGuides();
+    int guideSlotCount() const override { return (int) guideTables.size(); }
     int getTableDensity(int index) override;
 
     Mesh* getCurrentMesh() override;

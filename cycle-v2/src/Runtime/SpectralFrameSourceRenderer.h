@@ -3,8 +3,10 @@
 #include <Array/Buffer.h>
 #include <Audio/CycleDsp/SourceRenderPerformance.h>
 #include <Audio/CycleDsp/SpectralStageCapture.h>
+#include <Obj/MorphPosition.h>
 
 #include <memory>
+#include <vector>
 
 namespace CycleV2 {
 
@@ -36,7 +38,13 @@ public:
     static std::unique_ptr<SpectralFrameSourceRenderer> create(
             const GraphExecutionPlan& plan,
             const GraphExecutionStep& step,
-            int maximumFrameSize);
+            int maximumFrameSize,
+            const PreparedCycleEnvelopeBank* envelopes = nullptr,
+            int laneCount = 1);
+
+    bool hasVariants() const { return !variants.empty(); }
+    int variantFor(int lane) const { return variants[(size_t) lane].owner; }
+    void copyVariant(int lane, Buffer<float> left, Buffer<float> right);
 
     virtual void reset() = 0;
     virtual void setVoiceLifecycleSeeds(
@@ -50,6 +58,23 @@ public:
             Buffer<float> right) = 0;
     virtual bool isTimeSource() const = 0;
     virtual bool hasActiveSpectralMesh() const = 0;
+
+protected:
+    struct Variant {
+        float position {};
+        int owner {};
+        Buffer<float> samples;
+    };
+
+    void prepareVariants(int buffer, int laneCount, int capacity);
+    template<typename Render>
+    void renderPositions(const PreparedCycleEnvelopeBank& envelopes,
+            const MorphPosition& morph, int count, Render render);
+    void retainDistinctOutputs(int count);
+
+    int scratchBuffer { -1 };
+    std::vector<Variant> variants;
+    std::vector<float> storage;
 };
 
 }

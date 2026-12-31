@@ -356,16 +356,13 @@ harmonic failure and offline capture expectation reproduce at the preceding
 commit and remain tracked in `audio-bugs.md`. All renderer deletion targets in
 this item are complete.
 
-## Trimesh voice-rasterizer preparation policy
+## Addressed: Trimesh voice-rasterizer preparation policy
 
-`SpectralFrameSourceRenderer` and `TrimeshOscillatorCycleRenderer` configure a
-`VoiceRasterizer` with the same guide provider, delta resolver, depth and
-integral settings, bipolar scaling, mesh preparation, reset, and lifecycle
-seed translation. Their render contracts must remain separate: one caches a
-fixed frame and the other advances a chained lane. Extract the common
-preparation and seed mechanics into a narrow Trimesh rasterizer primitive used
-by both owners. Completion reduces the preparation and lifecycle-seed decision
-sites from two to one without adding a mode branch to either renderer.
+`TrimeshVoiceRasterizer` owns preparation, reset and lane seed translation
+for both time-source renderers. The fixed-frame renderer retains its cache
+and the chained renderer retains its per-lane timing. The sparse Guide 4
+regression in `TestTrimeshGuideSeeds.cpp` exercises both paths. See
+`deterministic-guide-curve-seeds.md` for the shared baking contract.
 
 ## Migrated factory guide-curve attack boundaries
 

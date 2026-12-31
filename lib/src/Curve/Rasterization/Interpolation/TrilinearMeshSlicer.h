@@ -297,6 +297,10 @@ namespace Rasterization {
                 GuideApplier&& applyGuide,
                 std::vector<ColorPoint>& colorPoints,
                 VertCube::ReductionData& reductionData) const {
+            if (!request.calcDepthDimensions) {
+                return;
+            }
+
             DepthProjectionPolicy::Context context;
             context.enabled          = request.calcDepthDimensions;
             context.cyclic           = request.cyclic;

@@ -13,6 +13,7 @@ namespace Rasterization {
         int phaseOffsetSeed {};
         int vertOffsetSeed {};
         int currentIndex {};
+        int noiseOffset {};
     };
 
     struct GuideCurveRegion {
@@ -44,7 +45,8 @@ namespace Rasterization {
 
                     if (diff > 0) {
                         GuideCurveProvider::NoiseContext noise;
-                        noise.noiseSeed   = noiseSeed;
+                        noise.noiseSeed = (int) ((uint32_t(noiseSeed) + uint32_t(context.noiseOffset))
+                                % GuideCurveProvider::tableSize);
                         noise.phaseOffset = context.phaseOffsetSeed;
                         noise.vertOffset  = context.vertOffsetSeed;
 

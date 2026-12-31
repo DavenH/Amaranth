@@ -197,8 +197,6 @@ TEST_CASE("Pitch Envelope Guide phase is distinct per Unison lane and stable per
     legacy.ensureParamSize(3);
     Random lifecycleRandom(101);
     legacy.updateOffsetSeeds(
-            1,
-            GuideCurveProvider::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle(
                     (uint32_t) lifecycleRandom.nextInt()));
     legacy.setNoteOn();
@@ -243,4 +241,74 @@ TEST_CASE("Pitch Envelope Guide phase is distinct per Unison lane and stable per
 #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
 #endif
+}
+
+TEST_CASE("Spectral envelope bank samples one shared position unless the assigned guide varies",
+        "[cycle-v2][runtime][envelope][unison][guide]") {
+    class MeasuredEnvelope final : public EnvelopeSignalProcessor {
+    public:
+        Rasterization::PreparedEnvelopePlaybackView cycleEnvelopePlaybackView() const override {
+            ++reads;
+            return EnvelopeSignalProcessor::cycleEnvelopePlaybackView();
+        }
+
+        mutable int reads {};
+    };
+
+    auto graph = loadAudioPreset("filter-saw");
+    const auto* scratch = graph.findNode("scratchEnvelope1");
+    REQUIRE(scratch != nullptr);
+    REQUIRE(graph.assignGuideCurve({ "guide1", scratch->id,
+            { 3, GuideCurveField::Time }, GuideCurveTargetKind::EnvelopeCubeComponent }));
+    GraphExecutionPlan plan;
+    plan.steps.resize(2);
+    plan.steps[0].nodeId = scratch->id;
+    plan.steps[1].attachments.push_back({ scratch->id, "env", "scratch", PortDomain::EnvelopeSignal, 0 });
+    plan.buffers.resize(1);
+    plan.buffers.front().firstProducerStep = 0;
+    OscillatorRegionPlan region;
+    region.strategy = OscillatorExecutionStrategy::SharedSpectralFrame;
+    region.stepIndices = { 1 };
+    const auto measure = [&](float noise, float vertical, float phase, bool enabled) {
+        auto guide = *graph.findGuideCurve("guide1");
+        guide.noise = noise;
+        guide.dcOffset = vertical;
+        guide.phase = phase;
+        guide.enabled = enabled;
+        REQUIRE(graph.replaceGuideCurve(guide));
+        const auto config = EnvelopeSignalProcessor::buildConfiguration(
+                scratch->parameters, scratch->model, &graph, scratch->id);
+        REQUIRE(config != nullptr);
+        MeasuredEnvelope processor;
+        prepareProcessor(processor, scratch->id, config);
+        EnvelopeProcessorAdapter source(processor);
+        PreparedCycleEnvelopeBank bank;
+        REQUIRE(bank.prepare(plan, region, { &source }, 8));
+        const auto play = [&](uint32_t seed) {
+            bank.reset();
+            bank.applyLifecycleEvent({ NoteLifecycleType::NoteOn, 0, 0 });
+            bank.setVoiceLifecycleSeed(seed);
+            bank.advanceAll(4, 0.01);
+            processor.reads = 0;
+            bank.advanceAll(1, 0.01);
+            return bank.value(0, 0);
+        };
+        const float first = play(101);
+        if (enabled && (noise > 0.f || vertical > 0.f)) {
+            REQUIRE(bank.value(0, 0) != bank.value(0, 7));
+        } else if (processor.reads == 1) {
+            REQUIRE(bank.value(0, 0) == bank.value(0, 7));
+        }
+        if (enabled && noise > 0.f) {
+            REQUIRE(play(101) == first);
+            REQUIRE(play(202) != first);
+        }
+        return processor.reads;
+    };
+
+    REQUIRE(measure(0.f, 0.f, 0.f, true) == 1);
+    REQUIRE(measure(0.2f, 0.f, 0.f, true) == 8);
+    REQUIRE(measure(0.f, 0.2f, 0.f, true) == 8);
+    REQUIRE(measure(0.f, 0.f, 0.2f, true) == 8);
+    REQUIRE(measure(0.2f, 0.2f, 0.2f, false) == 1);
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Runtime/ChainedOscillatorRegionRuntime.h"
+#include "Runtime/OscillatorGuideRandom.h"
 #include "Runtime/PreparedCycleEnvelopeBank.h"
 #include "Runtime/PreparedTrimeshMorphBinding.h"
 #include "Graph/GraphCompiler.h"
@@ -77,9 +78,7 @@ private:
     std::vector<Operation> operations;
     PreparedCycleEnvelopeBank cycleEnvelopes;
     ScopedAlloc<float> operationMemory;
-    Random frameRandom;
-    int64_t frameRandomSeed {};
-    bool lifecycleSeedReady {};
+    OscillatorGuideRandom guideRandom;
 };
 
 }

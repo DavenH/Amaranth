@@ -90,10 +90,7 @@ void CycleBasedVoice::initialiseNote(const int midiNoteNumber, const float veloc
         unisonVoiceCountChanged();
     }
 
-    const int timeLayerSize = getTimeLayerGroup().size();
     timeRasterizer.updateOffsetSeeds(
-            timeLayerSize,
-            GuideCurvePanel::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle((uint32_t) random.nextInt()));
 
     float pitchEnvVal = 0.5f;

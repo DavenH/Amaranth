@@ -1,7 +1,6 @@
 #include "Runtime/SpectralOscillatorFrameRenderer.h"
 
 #include "Graph/NodeParameterMap.h"
-#include "Nodes/Guide/GuideCurveSnapshotProvider.h"
 #include "Runtime/AudioPerformanceMetrics.h"
 #include "Runtime/OscillatorRegionPlanView.h"
 #include "Runtime/PreparedTrimeshMorphBinding.h"
@@ -89,6 +88,7 @@ bool SpectralOscillatorFrameRenderer::prepare(
         return false;
     }
 
+    preparedLaneCount = laneCount;
     maximumFrameSize = maximumFrameSizeToUse;
     if (!cycleEnvelopes.prepare(
             plan,
@@ -100,6 +100,7 @@ bool SpectralOscillatorFrameRenderer::prepare(
     }
     outputSlot = -1;
     hasSpectralMesh = false;
+    varyingSources.clear();
     operations.clear();
     operations.reserve(region.stepIndices.size());
     const OscillatorRegionPlanView regionView(plan, region);
@@ -165,7 +166,7 @@ bool SpectralOscillatorFrameRenderer::prepare(
             case AudioModuleRole::MeshSource:
             case AudioModuleRole::WaveSource: {
                 operation.source = SpectralFrameSourceRenderer::create(
-                        plan, step, maximumFrameSize);
+                        plan, step, maximumFrameSize, &cycleEnvelopes, laneCount);
                 if (operation.source == nullptr) {
                     return false;
                 }
@@ -173,6 +174,9 @@ bool SpectralOscillatorFrameRenderer::prepare(
                     operation.type = OperationType::TimeTrimesh;
                 } else {
                     operation.type = OperationType::SpectralTrimesh;
+                }
+                if (operation.source->hasVariants()) {
+                    varyingSources.push_back(operation.source.get());
                 }
                 hasSpectralMesh |= operation.source->hasActiveSpectralMesh();
                 break;
@@ -211,6 +215,18 @@ bool SpectralOscillatorFrameRenderer::prepare(
     slotMemory.withSize(2 * slotCount * (warmFrameSize + 2)).zero();
     const int maximumBinCount = RealFftFullPolarSpectrum::binCountForBufferSize(
             maximumFrameSize);
+    if (hasVaryingScratch()) {
+        std::vector<const SpectralFrameSourceRenderer*> timeSources((size_t) slotCount);
+        for (auto& operation : operations) {
+            if (operation.type == OperationType::TimeTrimesh && operation.source->hasVariants()) {
+                timeSources[(size_t) operation.outputs[0]] = operation.source.get();
+            } else if (operation.type == OperationType::Fft && timeSources[(size_t) operation.leftInput]) {
+                operation.heldSpectra = std::make_unique<HeldSpectra>();
+                operation.heldSpectra->source = timeSources[(size_t) operation.leftInput];
+                operation.heldSpectra->storage.resize((size_t) laneCount * 2 * maximumBinCount);
+            }
+        }
+    }
     magnitudeScratch.resize(maximumFrameSize);
     phaseScratch.resize(maximumBinCount);
     magnitudeScratch.zero();
@@ -228,7 +244,7 @@ bool SpectralOscillatorFrameRenderer::prepare(
 
 void SpectralOscillatorFrameRenderer::reset() {
     renderCount = 0;
-    lifecycleSeedReady = false;
+    guideRandom.reset();
     cycleEnvelopes.reset();
     for (auto& operation : operations) {
         if (operation.source != nullptr) {
@@ -240,7 +256,7 @@ void SpectralOscillatorFrameRenderer::reset() {
 void SpectralOscillatorFrameRenderer::applyLifecycleEvent(
         const NoteLifecycleEvent& event) {
     if (event.type == NoteLifecycleType::NoteOn) {
-        lifecycleSeedReady = false;
+        guideRandom.reset();
         for (auto& operation : operations) {
             if (operation.source != nullptr) {
                 operation.source->reset();
@@ -276,7 +292,8 @@ bool SpectralOscillatorFrameRenderer::renderFrame(
         size_t elapsedSamples,
         Buffer<float> left,
         Buffer<float> right,
-        bool refreshTimeSources) {
+        bool refreshTimeSources,
+        SpectralFrameSet* targets) {
     return renderFrameInternal(
             frameSize,
             midiNote,
@@ -286,7 +303,8 @@ bool SpectralOscillatorFrameRenderer::renderFrame(
             elapsedSamples,
             left,
             right,
-            refreshTimeSources);
+            refreshTimeSources,
+            targets);
 }
 
 bool SpectralOscillatorFrameRenderer::renderFrameInternal(
@@ -298,7 +316,8 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
         size_t elapsedSamples,
         Buffer<float> left,
         Buffer<float> right,
-        bool refreshTimeSources) {
+        bool refreshTimeSources,
+        SpectralFrameSet* targets) {
     Transform* transform = transformStage.transformFor(frameSize);
     if (transform == nullptr
             || frameSize > maximumFrameSize
@@ -320,16 +339,54 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                 context->voice->controls.normalizedVoiceTimeIncrement,
                 context->voice->playbackCursor);
     }
+    const int bins = RealFftFullPolarSpectrum::binCountForBufferSize(frameSize);
+    const int harmonics = jmin(bins - 1,
+            LogRegionMapping(midiNote + LogRegionMapping::legacyMidiNoteBias).regionSize());
+    SpectralFrameSourceRenderRequest request {
+            frameSize, midiNote, harmonics, blockSampleOffset, voiceSamplePosition,
+            elapsedSamples, refreshTimeSources, context, &cycleEnvelopes, &guideRandom.noise(),
+            nullptr, nullptr, phaseHarmonicScale.withSize(bins - 1)
+    };
+    renderRecipe(*transform, request, { left, right }, 0);
+    if (targets != nullptr && hasVaryingScratch()) {
+        for (int lane = 1; lane < (int) targets->frames.size(); ++lane) {
+            const int owner = matchingLane(lane);
+            targets->owners[(size_t) lane] = owner;
+            if (owner == lane) {
+                auto& frame = targets->frames[(size_t) lane];
+                renderRecipe(*transform, request,
+                        { frame[0].withSize(frameSize), frame[1].withSize(frameSize) }, lane);
+            }
+        }
+    }
+    return true;
+}
+
+int SpectralOscillatorFrameRenderer::matchingLane(int lane) const {
+    for (int other = 0; other < lane; ++other) {
+        if (std::all_of(varyingSources.begin(), varyingSources.end(), [&](const auto* source) {
+            return source->variantFor(lane) == source->variantFor(other);
+        })) {
+            return other;
+        }
+    }
+    return lane;
+}
+
+void SpectralOscillatorFrameRenderer::renderRecipe(
+        Transform& transform,
+        SpectralFrameSourceRenderRequest request,
+        StereoBuffer output,
+        int lane) {
+    const auto* context = request.context;
     CycleDsp::SpectralFrameCapture frameCapture(
             context != nullptr && context->voice != nullptr
                     ? context->voice->spectralStageCapture : nullptr,
-            renderCount,
-            (uint64_t) voiceSamplePosition,
-            midiNote);
+            renderCount, (uint64_t) request.voiceSamplePosition, request.midiNote);
+    request.capture = &frameCapture;
+    const int frameSize = request.frameSize;
     const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(frameSize);
-    const int activeHarmonicCount = jmin(
-            binCount - 1,
-            LogRegionMapping(midiNote + LogRegionMapping::legacyMidiNoteBias).regionSize());
+    const int activeHarmonicCount = request.activeHarmonicCount;
     const SpectralFrameGraphCombiner graphCombiner(
             frameCapture, activeHarmonicCount);
     const auto stereoSlot = [&](int index, int size) {
@@ -365,29 +422,19 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
         switch (operation.type) {
             case OperationType::TimeTrimesh:
             case OperationType::SpectralTrimesh: {
-                auto* sourcePerformance = performanceCounts == nullptr
+                // All variants at this frontier share the source's noise draw and morph clock.
+                if (lane != 0) {
+                    if (operation.source->hasVariants()) {
+                        operation.source->copyVariant(lane, leftOutput, rightOutput);
+                    }
+                    break;
+                }
+                request.performance = performanceCounts == nullptr
                         ? nullptr
                         : operation.type == OperationType::SpectralTrimesh
                                 ? &performanceCounts->spectralSources
                                 : &performanceCounts->timeSources;
-                const auto result = operation.source->render(
-                        {
-                                frameSize,
-                                midiNote,
-                                activeHarmonicCount,
-                                blockSampleOffset,
-                                voiceSamplePosition,
-                                elapsedSamples,
-                                refreshTimeSources,
-                                context,
-                                &cycleEnvelopes,
-                                &frameRandom,
-                                &frameCapture,
-                                sourcePerformance,
-                                phaseHarmonicScale.withSize(binCount - 1)
-                        },
-                        leftOutput,
-                        rightOutput);
+                const auto result = operation.source->render(request, leftOutput, rightOutput);
                 // Slots have one writer. Computed inputs never inherit a source's hold.
                 heldSourceSlots[(size_t) operation.outputs[0]] =
                         result == SpectralFrameSourceRenderer::FrameResult::Held;
@@ -405,16 +452,20 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                         operation.multiplicative);
                 break;
 
-            case OperationType::Fft:
-                transformStage.forward(
-                        *transform,
-                        stereoSlot(operation.leftInput, frameSize),
-                        { leftOutput, rightOutput },
-                        stereoSlot(operation.outputs[1], binCount),
-                        activeHarmonicCount,
-                        frameCapture,
-                        heldSourceSlots[(size_t) operation.leftInput] != 0);
+            case OperationType::Fft: {
+                StereoBuffer magnitude(leftOutput, rightOutput);
+                auto phase = stereoSlot(operation.outputs[1], binCount);
+                bool held = heldSourceSlots[(size_t) operation.leftInput] != 0;
+                if (operation.heldSpectra) {
+                    held = operation.heldSpectra->restore(lane, held, magnitude, phase);
+                }
+                transformStage.forward(transform, stereoSlot(operation.leftInput, frameSize),
+                        magnitude, phase, activeHarmonicCount, frameCapture, held);
+                if (operation.heldSpectra && !held) {
+                    operation.heldSpectra->save(lane, magnitude.left, phase.left);
+                }
                 break;
+            }
             case OperationType::Ifft: {
                 const bool mono = !operation.leftTransfer.isActive()
                         && SpectralFrameTransformStage::identicalSpectrum(
@@ -443,7 +494,7 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
                         slot(operation.rightInput, channel, binCount).copyTo(phase);
                     }
                     transformStage.inverse(
-                            *transform,
+                            transform,
                             magnitude,
                             phase,
                             slot(operation.outputs[0], channel, frameSize),
@@ -486,10 +537,33 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
         }
     }
 
-    slot(outputSlot, 0, frameSize).copyTo(left);
-    slot(outputSlot, 1, frameSize).copyTo(right);
+    slot(outputSlot, 0, frameSize).copyTo(output.left);
+    slot(outputSlot, 1, frameSize).copyTo(output.right);
     ++renderCount;
+}
+
+bool SpectralOscillatorFrameRenderer::HeldSpectra::restore(
+        int lane, bool held, StereoBuffer magnitude, StereoBuffer phase) {
+    const int owner = source->variantFor(lane);
+    if (!held && owner == lane) {
+        return false;
+    }
+    // Direct time sources are mono. A frame-size change forces a fresh raster.
+    const int bins = magnitude.size();
+    Buffer<float> spectrum(storage.data() + 2 * owner * bins, 2 * bins);
+    for (int channel = 0; channel < 2; ++channel) {
+        spectrum.withSize(bins).copyTo(magnitude[channel]);
+        spectrum.offset(bins).copyTo(phase[channel]);
+    }
     return true;
+}
+
+void SpectralOscillatorFrameRenderer::HeldSpectra::save(
+        int lane, Buffer<float> magnitude, Buffer<float> phase) {
+    const int bins = magnitude.size();
+    Buffer<float> spectrum(storage.data() + 2 * lane * bins, 2 * bins);
+    magnitude.copyTo(spectrum.withSize(bins));
+    phase.copyTo(spectrum.offset(bins));
 }
 
 int SpectralOscillatorFrameRenderer::valueCount(
@@ -513,46 +587,15 @@ Buffer<float> SpectralOscillatorFrameRenderer::slot(
 
 void SpectralOscillatorFrameRenderer::prepareFrameRandom(
         const PreparedOscillatorProcessContext* context) {
-    const bool hasDeterministicRandomSeed = context != nullptr
-            && context->voice != nullptr
-            && context->voice->hasDeterministicRandomSeed;
-    const bool hasLifecycleSeed = context != nullptr
-            && context->voice != nullptr
-            && context->voice->hasLifecycleSeed;
-    int64_t seed = GuideCurveSnapshotProvider::visualizationSeed(PortDomain::TimeSignal);
-    if (hasDeterministicRandomSeed) {
-        seed = context->voice->deterministicRandomSeed + 1;
-    } else if (hasLifecycleSeed) {
-        seed = context->voice->lifecycleSeed;
-    }
-    if (lifecycleSeedReady && frameRandomSeed == seed) {
+    const auto offsets = guideRandom.prepare(
+            context, OscillatorExecutionStrategy::SharedSpectralFrame, cycleEnvelopes);
+    if (!offsets) {
         return;
-    }
-
-    frameRandomSeed = seed;
-    lifecycleSeedReady = true;
-    cycleEnvelopes.setVoiceLifecycleSeed(hasDeterministicRandomSeed
-            ? context->voice->deterministicRandomSeed
-            : seed);
-    frameRandom.setSeed(seed);
-    uint32_t timeOffsetSeed = (uint32_t) seed;
-    uint32_t magnitudeOffsetSeed = (uint32_t) seed;
-    uint32_t phaseOffsetSeed = (uint32_t) seed;
-    if (hasDeterministicRandomSeed) {
-        // Cycle 1 takes only the time-offset draw from the filter voice stream.
-        // Keep the other offset translation from advancing retained layer noise.
-        Random offsetRandom(seed);
-        timeOffsetSeed = (uint32_t) offsetRandom.nextInt();
-        magnitudeOffsetSeed = (uint32_t) offsetRandom.nextInt();
-        phaseOffsetSeed = (uint32_t) offsetRandom.nextInt();
-        frameRandom.nextInt();
     }
     for (auto& operation : operations) {
         if (operation.source != nullptr) {
             operation.source->setVoiceLifecycleSeeds(
-                    timeOffsetSeed,
-                    magnitudeOffsetSeed,
-                    phaseOffsetSeed);
+                    offsets->time, offsets->magnitude, offsets->phase);
         }
     }
 }

@@ -195,3 +195,48 @@ The fresh Cycle 1/Cycle V2 full-output comparison remains far from parity:
 best correlation in that window is 0.062 and gain-matched normalized residual
 is 0.998. Exact Cycle 1 PRNG draw translation and the other full-preset
 boundaries must be resolved before marking this TDD complete.
+
+### Sharing envelopes and spectral frames in unison
+
+At a spectral refresh all unison lanes use the same elapsed time. Prepare one
+playback voice for each ordinary pitch or scratch envelope. Keep independent
+playback for assigned component guides with phase, vertical or noise variation,
+and for chained oscillators whose cycle lengths differ. Keep note offsets stable
+and preserve oscillator component-noise draws per source refresh.
+
+Replace the implicit final-lane scratch selection in spectral rendering.
+Rasterize each distinct effective scratch position and reuse sources across
+lanes. Keep held time frames until their cycle boundary and respect integrated
+phase history. Reconstruct one frame for each distinct combination, then
+crossfade each lane from its own previous frame on both control clocks.
+Prepare storage outside the audio callback. Verify ordinary and randomized
+envelopes, frame counts, deterministic replay, convergence and block boundaries.
+
+The bank and spectral renderer own eligibility and group matching.
+GraphAudioExecutor.cpp grows from 1,334 to 1,336 lines to ask its existing
+prepared regions whether a replacement envelope changed their storage needs.
+This belongs with the existing preparation check. Keep guide policy out of
+the executor. A morph update within a prepared configuration keeps the same
+storage. Sources group on clamped scratch values. Phase velocity can retain
+distinct integrated phases after positions coincide. Each active source draws
+component noise once per refresh, irrespective of how many frames it feeds.
+
+On the four-note Release replay at 48 kHz, 256 samples per block and four
+unison lanes, Filter Saw with a deterministic component on scratch cube 2
+stayed at 2,048 rendered frames. Median block time across 15 alternating pairs
+was 83.4 µs before and 84.5 µs after. Changing the component noise to 0.2
+kept the voices apart through most of the measured window. Rendering rose
+from 2,048 to 7,531 frames and from 83.4 to 213.6 µs per block. This stress
+case trades CPU for the newly audible independent scratch movement.
+A separate comparison of held FFT reuse with recomputation produced identical
+samples. Baroque Flute retained its 943 renders and identical audio. These
+offline timings measure throughput. The instrumented runs reported zero
+callback heap operations, locks or waits.
+
+The eight-lane steady-state test observed one playback read for a plain or
+disabled guide and eight for noise, vertical offset or phase. Filter Saw
+with a short randomized segment split and rejoined on both clocks, including
+after an in-place configuration change. The two cases passed 127 assertions.
+The wider Debug selection passed 145 of 154 cases. Its nine failures matched
+the same assertions on ed6ec624 (scratch inheritance and help, magnitude and
+phase heatmaps, and the phase velocity Spy).

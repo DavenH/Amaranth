@@ -80,12 +80,8 @@ void SynthFilterVoice::initialiseNoteExtra(const int midiNoteNumber, const float
     }
 
     freqRasterizer.updateOffsetSeeds(
-            1,
-            GuideCurvePanel::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle((uint32_t) parent->random.nextInt()));
     phaseRasterizer.updateOffsetSeeds(
-            1,
-            GuideCurvePanel::tableSize,
             Rasterization::GuideCurveSeed::voiceLifecycle((uint32_t) parent->random.nextInt()));
 
     if (parent->flags.haveFFTPhase) {

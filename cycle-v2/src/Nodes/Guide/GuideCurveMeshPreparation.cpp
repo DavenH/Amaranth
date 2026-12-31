@@ -110,8 +110,14 @@ PreparedMeshGuideAssignments GuideCurveMeshPreparation::apply(
             continue;
         }
         const auto slot = slots.find(assignment.guideId);
-        if (slot != slots.end()) {
-            result.assignmentCount += applyTarget(mesh, assignment.target, slot->second);
+        if (slot == slots.end() || !applyTarget(mesh, assignment.target, slot->second)) {
+            continue;
+        }
+        ++result.assignmentCount;
+        if (assignment.target.field == GuideCurveField::Time && !result.randomizedComponent) {
+            const auto* guide = graph.findGuideCurve(assignment.guideId);
+            result.randomizedComponent = guide != nullptr && guide->enabled
+                    && (guide->phase > 0.f || guide->dcOffset > 0.f || guide->noise > 0.f);
         }
     }
     return result;

@@ -14,6 +14,7 @@ public:
             const GraphExecutionPlan& plan,
             const GraphExecutionStep& step);
 
+    int scratchBufferIndex() const { return scratchBuffer; }
     void bind(
             const GraphExecutionPlan& plan,
             const GraphExecutionStep& step);

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "../GuideCurveProvider.h"
+
 namespace Rasterization {
     struct GuideCurveSeed {
         enum class Scope {
@@ -25,9 +27,21 @@ namespace Rasterization {
     struct GuideCurveOffsetSeeds {
         static constexpr int capacity = 128;
 
+        // Each lane owns a disjoint range of paired draws. Lane zero retains
+        // the single-voice stream without advancing oscillator noise.
+        static GuideCurveSeed unisonLane(uint32_t lifecycleSeed, int lane) {
+            return GuideCurveSeed::voiceLifecycle(
+                    lifecycleSeed + uint32_t(lane) * capacity * 2u * increment);
+        }
+
         void reset() {
             std::fill_n(phaseSeeds, capacity, short());
             std::fill_n(verticalSeeds, capacity, short());
+        }
+
+        void deriveForGuides(const GuideCurveProvider* provider, GuideCurveSeed seed) {
+            derive(provider != nullptr ? provider->guideSlotCount() : 0,
+                    GuideCurveProvider::tableSize, seed);
         }
 
         void derive(int count, int tableSize, GuideCurveSeed seed) {
@@ -59,8 +73,10 @@ namespace Rasterization {
         short verticalSeeds[capacity] {};
 
     private:
+        static constexpr uint32_t increment = 0x9e3779b9u;
+
         static uint32_t next(uint32_t& state) {
-            state += 0x9e3779b9u;
+            state += increment;
             uint32_t value = state;
             value = (value ^ (value >> 16u)) * 0x21f0aaadu;
             value = (value ^ (value >> 15u)) * 0x735a2d97u;

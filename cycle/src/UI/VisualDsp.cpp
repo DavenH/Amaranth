@@ -144,8 +144,6 @@ void VisualDsp::rasterizeEnv(Buffer<Float32> env,
             // degrade curve for surface rendering (accuracy not important)
             const uint32_t stableSeed = 0x454e5600u + (uint32_t) layerGroup;
             rasterizer.updateOffsetSeeds(
-                    getObj(MeshLibrary).getLayerGroup(layerGroup).size(),
-                    GuideCurvePanel::tableSize,
                     Rasterization::GuideCurveSeed::visualization(stableSeed));
             rasterizer.setNoiseSeed((int) (stableSeed % GuideCurvePanel::tableSize));
             rasterizer.setLowresCurves(!isScratchGroup);
@@ -282,11 +280,9 @@ void VisualDsp::rasterizeEnv(int envEnum, int numColumns) {
 
         // calculates graphic curve (update() makes a copy)
         rast->setNoteOn();
-        rast->updateOffsetSeeds(
-                1,
-                GuideCurvePanel::tableSize,
-                Rasterization::GuideCurveSeed::visualization(0x50495443u));
         rast->setWantOneSamplePerCycle(false);
+        rast->updateOffsetSeeds(
+                Rasterization::GuideCurveSeed::visualization(0x50495443u));
         rast->setCalcDepthDimensions(true);
         rast->setDecoupleComponentDfrm(false);
         rast->setLowresCurves(false);
@@ -417,8 +413,6 @@ void VisualDsp::calcTimeDomain(int numColumns) {
 
     timeRasterizer->restoreStateFrom(batchState);
     timeRasterizer->updateOffsetSeeds(
-            timeGroup.size(),
-            GuideCurvePanel::tableSize,
             Rasterization::GuideCurveSeed::visualization(0x54494d45u));
 
     int numActiveLayers = surface->getNumActiveLayers();
@@ -544,15 +538,9 @@ void VisualDsp::calcSpectrogram(int numColumns) {
     batchState.scalingType = static_cast<int>(GraphicRasterizer::Scaling::Unipolar);
     spectRasterizer->restoreStateFrom(batchState);
 
-    int numPhaseLayers = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupPhase).size();
-    int numSpectLayers = getObj(MeshLibrary).getLayerGroup(LayerGroups::GroupSpect).size();
     phaseRasterizer->updateOffsetSeeds(
-            numPhaseLayers,
-            GuideCurvePanel::tableSize,
             Rasterization::GuideCurveSeed::visualization(0x50484153u));
     spectRasterizer->updateOffsetSeeds(
-            numSpectLayers,
-            GuideCurvePanel::tableSize,
             Rasterization::GuideCurveSeed::visualization(0x53504543u));
 
     Buffer magBuf(fft.getMagnitudes(), numHarmonics);

@@ -14,46 +14,47 @@
 namespace Rasterization {
     class CurveWaveformBuilder {
     public:
-        struct Context {
-            const RasterizationRequest* request {};
-            GuideCurveOffsetSeeds* offsetSeeds {};
-            GuideCurveProvider* guideCurveProvider {};
-            std::vector<GuideCurveRegion>* guideCurveRegions {};
-            int paddingSize { 2 };
-        };
+        static bool bakePreparedCurves(
+                RenderResult& output,
+                const RasterizationRequest& request,
+                GuideCurveProvider* provider,
+                const GuideCurveOffsetSeeds& offsets) {
+            if (output.curves.size() < 2) {
+                return false;
+            }
 
-        template<typename AllocateTarget>
-        bool render(std::vector<Curve>& curves, Context context, AllocateTarget allocateTarget) const {
-            jassert(context.request != nullptr);
-            jassert(context.offsetSeeds != nullptr);
-
-            applyResolution(curves, *context.request, context.paddingSize);
-            return bakeWaveform(
-                    curves,
-                    *context.request,
-                    *context.offsetSeeds,
-                    context.guideCurveProvider,
-                    context.guideCurveRegions,
-                    allocateTarget);
+            applyResolution(output.curves, request, output.paddingSize);
+            if (request.decoupleComponentDeforms) {
+                output.guideCurveRegions.clear();
+            }
+            WaveformBakePolicy::Context context {
+                    request, offsets, provider, &output.guideCurveRegions
+            };
+            return WaveformBakePolicy().build(output.curves, context, [&output](int totalRes) {
+                if (!output.placeWaveform(totalRes)) {
+                    return WaveformBufferRefs();
+                }
+                return WaveformBufferRefs(output.waveform);
+            });
         }
 
-        const RenderResult& renderIntercepts(
+        static const RenderResult& renderIntercepts(
                 std::vector<Intercept>& intercepts,
                 RenderResult& output,
                 const RasterizationRequest& request,
-            GuideCurveProvider* guideCurveProvider = nullptr,
-            GuideCurveOffsetSeeds* offsetSeeds = nullptr) {
+                GuideCurveProvider* guideCurveProvider = nullptr,
+                const GuideCurveOffsetSeeds& offsets = noOffsets) {
             output.clear();
             std::sort(intercepts.begin(), intercepts.end());
             output.intercepts = intercepts;
-            return renderResult(output, request, guideCurveProvider, offsetSeeds);
+            return renderResult(output, request, guideCurveProvider, offsets);
         }
 
-        const RenderResult& renderResult(
+        static const RenderResult& renderResult(
                 RenderResult& output,
                 const RasterizationRequest& request,
-                GuideCurveProvider* guideCurveProvider = nullptr,
-                GuideCurveOffsetSeeds* offsetSeeds = nullptr) {
+                GuideCurveProvider* guideCurveProvider,
+                const GuideCurveOffsetSeeds& offsets) {
             output.clearDerivedOutput();
             output.paddingSize = 2;
 
@@ -64,63 +65,30 @@ namespace Rasterization {
             std::sort(output.intercepts.begin(), output.intercepts.end());
             buildCurves(output.intercepts, output, request);
 
-            if (output.curves.size() < 2) {
-                return output;
-            }
-
-            Context context;
-            context.request = &request;
-            context.offsetSeeds = offsetSeeds != nullptr ? offsetSeeds : &fallbackOffsetSeeds;
-            context.guideCurveProvider = guideCurveProvider;
-            context.guideCurveRegions = &output.guideCurveRegions;
-            context.paddingSize = output.paddingSize;
-
-            output.sampleable = render(
-                    output.curves,
-                    context,
-                    [&output](int totalRes) {
-                        if (!output.placeWaveform(totalRes)) {
-                            return WaveformBufferRefs();
-                        }
-                        return WaveformBufferRefs(output.waveform);
-                    });
-
+            output.sampleable = bakePreparedCurves(output, request, guideCurveProvider, offsets);
             return output;
         }
 
-        void rebakeAffectedRange(
+        static void rebakeAffectedRange(
                 RenderResult& output,
                 const RasterizationRequest& request,
                 int firstCurve,
                 int endCurve,
                 GuideCurveProvider* guideCurveProvider = nullptr,
-                GuideCurveOffsetSeeds* offsetSeeds = nullptr) {
+                const GuideCurveOffsetSeeds& offsets = noOffsets) {
             if ((!output.curves.empty() && output.curves.front().harmonicCurves != request.harmonicCurves)
                     || (request.prepareIntegrals && output.waveform.area.empty())
                     || (output.waveform.slope.empty() && !WaveformBakePolicy::deferSlopes(
                             request.intervalSampleCount, output.waveform.waveX.size()))
                     || !output.waveform.isSampleable()) {
-                renderResult(output, request, guideCurveProvider, offsetSeeds);
+                renderResult(output, request, guideCurveProvider, offsets);
                 return;
             }
-            GuideCurveOffsetSeeds* resolvedOffsetSeeds = offsetSeeds != nullptr
-                    ? offsetSeeds
-                    : &fallbackOffsetSeeds;
-
-            WaveformBakePolicy::Context bakeContext;
-            bakeContext.lowResCurves = request.lowResCurves;
-            bakeContext.prepareIntegrals = request.prepareIntegrals;
-            bakeContext.intervalSampleCount = request.intervalSampleCount;
-            bakeContext.work = request.waveformWork;
-            bakeContext.morph = request.morph;
-            bakeContext.decoupleComponentDfrms = request.decoupleComponentDeforms;
-            bakeContext.noiseSeed = request.noiseSeed;
-            bakeContext.guideCurveProvider = guideCurveProvider;
-            bakeContext.guideCurveRegions = &output.guideCurveRegions;
-            bakeContext.offsetSeeds = resolvedOffsetSeeds;
-            bakeContext.waveform = WaveformBufferRefs(output.waveform);
-
-            waveformBuilder.rebakeRange(output.curves, bakeContext, firstCurve, endCurve);
+            WaveformBakePolicy::Context bakeContext {
+                    request, offsets,
+                    guideCurveProvider, &output.guideCurveRegions, WaveformBufferRefs(output.waveform)
+            };
+            WaveformBakePolicy().rebakeRange(output.curves, bakeContext, firstCurve, endCurve);
             output.sampleable = bakeContext.waveform.isSampleable();
         }
 
@@ -159,30 +127,6 @@ namespace Rasterization {
             CurveWaveformPreparationPolicy().apply(curves, request.harmonicCurves);
         }
 
-        template<typename AllocateTarget>
-        bool bakeWaveform(
-                std::vector<Curve>& curves,
-                const RasterizationRequest& request,
-                GuideCurveOffsetSeeds& offsetSeeds,
-                GuideCurveProvider* guideCurveProvider,
-                std::vector<GuideCurveRegion>* guideCurveRegions,
-                AllocateTarget allocateTarget) const {
-            WaveformBakePolicy::Context bakeContext;
-            bakeContext.lowResCurves = request.lowResCurves;
-            bakeContext.prepareIntegrals = request.prepareIntegrals;
-            bakeContext.intervalSampleCount = request.intervalSampleCount;
-            bakeContext.work = request.waveformWork;
-            bakeContext.morph = request.morph;
-            bakeContext.decoupleComponentDfrms = request.decoupleComponentDeforms;
-            bakeContext.noiseSeed = request.noiseSeed;
-            bakeContext.guideCurveProvider = guideCurveProvider;
-            bakeContext.guideCurveRegions = guideCurveRegions;
-            bakeContext.offsetSeeds = &offsetSeeds;
-
-            return waveformBuilder.build(curves, bakeContext, allocateTarget);
-        }
-
-        WaveformBakePolicy waveformBuilder;
-        GuideCurveOffsetSeeds fallbackOffsetSeeds;
+        inline static const GuideCurveOffsetSeeds noOffsets;
     };
 }

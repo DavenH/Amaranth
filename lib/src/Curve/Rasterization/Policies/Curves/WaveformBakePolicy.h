@@ -9,7 +9,7 @@
 #include <Curve/HarmonicCurveTable.h>
 
 #include "../../WaveformBuffers.h"
-#include "../../WaveformBakeWork.h"
+#include "../../RasterizationRequest.h"
 #include "../../GuideCurveOffsetSeeds.h"
 #include "CurvePolicies.h"
 #include "../../../Curve.h"
@@ -21,18 +21,10 @@ namespace Rasterization {
     class WaveformBakePolicy {
     public:
         struct Context {
-            bool lowResCurves {};
-            bool decoupleComponentDfrms {};
-            bool prepareIntegrals { true };
-            int intervalSampleCount {};
-            int noiseSeed {};
-            WaveformBakeWork* work {};
-
-            MorphPosition morph;
+            const RasterizationRequest& request;
+            const GuideCurveOffsetSeeds& offsetSeeds;
             GuideCurveProvider* guideCurveProvider {};
             std::vector<GuideCurveRegion>* guideCurveRegions {};
-            const GuideCurveOffsetSeeds* offsetSeeds {};
-
             WaveformBufferRefs waveform;
         };
 
@@ -72,7 +64,7 @@ namespace Rasterization {
 
                 if (hasComponentGuide(cube, context.guideCurveProvider)) {
                     int numVerts = context.guideCurveProvider->getTableDensity(cube->getCompGuideCurve());
-                    int desiredRes = thisRes * (int) ((context.lowResCurves ? 2 : 8) * sqrtf(numVerts) + 0.49f);
+                    int desiredRes = thisRes * (int) ((context.request.lowResCurves ? 2 : 8) * sqrtf(numVerts) + 0.49f);
                     float scaleRatio = tableSize / float(desiredRes);
 
                     if (curves.size() == 6) {
@@ -173,12 +165,11 @@ namespace Rasterization {
             Intercept& nextCentre = nextCurve.b;
 
             GuideCurveProvider::NoiseContext noise;
-            noise.noiseSeed   = context.noiseSeed < 0 ? context.morph.time.getCurrentValue() * (float) INT_MAX : context.noiseSeed;
-
-            if (context.offsetSeeds != nullptr) {
-                noise.phaseOffset = context.offsetSeeds->phaseAt(compDfrm);
-                noise.vertOffset = context.offsetSeeds->verticalAt(compDfrm);
-            }
+            noise.noiseSeed = context.request.noiseSeed < 0
+                    ? context.request.morph.time.getCurrentValue() * (float) INT_MAX
+                    : context.request.noiseSeed;
+            noise.phaseOffset = context.offsetSeeds.phaseAt(compDfrm);
+            noise.vertOffset = context.offsetSeeds.verticalAt(compDfrm);
 
             Buffer<float>& waveX = *context.waveform.waveX;
             Buffer<float>& waveY = *context.waveform.waveY;
@@ -187,7 +178,7 @@ namespace Rasterization {
             Buffer<Float32> xPortion(waveX + waveIdx, curveRes);
             float multiplier = thisCentre.shp * cube->guideCurveAbsGain(Vertex::Time);
 
-            if (context.decoupleComponentDfrms) {
+            if (context.request.decoupleComponentDeforms) {
                 yPortion.zero();
 
                 GuideCurveRegion region;
@@ -319,12 +310,12 @@ namespace Rasterization {
             const int derivativeEnd = jmin(waveX.size() - 1, waveEnd);
             const int derivativeSize = derivativeEnd - derivativeStart;
 
-            if (context.work != nullptr) {
-                context.work->waveformSegments += (uint64_t) derivativeSize;
+            if (context.request.waveformWork != nullptr) {
+                context.request.waveformWork->waveformSegments += (uint64_t) derivativeSize;
             }
-            if (!context.prepareIntegrals) {
+            if (!context.request.prepareIntegrals) {
                 area.nullify();
-                if (deferSlopes(context.intervalSampleCount, waveX.size())) {
+                if (deferSlopes(context.request.intervalSampleCount, waveX.size())) {
                     diffX.nullify();
                     slope.nullify();
                     return;
@@ -338,10 +329,10 @@ namespace Rasterization {
                 VecOps::sub(waveY + derivativeStart + 1, waveY + derivativeStart, slp);
                 dif.threshLT(minimumSegmentWidth);
                 slp.div(dif);
-                if (context.work != nullptr) {
-                    context.work->preparedSlopes += (uint64_t) derivativeSize;
+                if (context.request.waveformWork != nullptr) {
+                    context.request.waveformWork->preparedSlopes += (uint64_t) derivativeSize;
                 }
-                if (context.prepareIntegrals) {
+                if (context.request.prepareIntegrals) {
                     prepareSegmentIntegrals(context, derivativeStart, derivativeSize);
                 }
             }
@@ -361,8 +352,8 @@ namespace Rasterization {
             auto diff = context.waveform.diffX->section(start, size);
             VecOps::add(*context.waveform.waveY + start + 1, *context.waveform.waveY + start, area);
             area.mul(diff).mul(0.5f);
-            if (context.work != nullptr) {
-                context.work->integralSegments += (uint64_t) size;
+            if (context.request.waveformWork != nullptr) {
+                context.request.waveformWork->integralSegments += (uint64_t) size;
             }
         }
 

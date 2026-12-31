@@ -32,6 +32,8 @@ public:
             PlaybackCursorCapture* cursor = nullptr);
 
     bool contains(int bufferIndex) const;
+    bool hasLaneVariation(int bufferIndex) const;
+    bool matchesSpectralLayout(int laneCount) const;
     float value(int bufferIndex, int laneIndex = -1) const;
     bool hasPitchEnvelope() const;
     float pitchValue(int laneIndex) const;
@@ -52,6 +54,11 @@ private:
         std::vector<bool> active;
     };
 
+    Entry& addEntry(
+            const CycleEnvelopePlaybackSource& source,
+            const String& nodeId,
+            int laneCount,
+            OscillatorExecutionStrategy strategy);
     static const EnvelopeConfiguration* adopt(Entry& entry);
     static void advance(
             Entry& entry,

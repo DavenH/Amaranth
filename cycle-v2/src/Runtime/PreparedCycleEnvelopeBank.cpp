@@ -7,6 +7,15 @@
 
 namespace CycleV2 {
 
+namespace {
+
+int spectralLaneCount(const CycleEnvelopePlaybackSource& source, int laneCount) {
+    const auto* configuration = source.cycleEnvelopeConfiguration();
+    return configuration != nullptr && !configuration->randomizedCycleGuide ? 1 : laneCount;
+}
+
+}
+
 bool PreparedCycleEnvelopeBank::prepare(
         const GraphExecutionPlan& plan,
         const OscillatorRegionPlan& region,
@@ -42,16 +51,9 @@ bool PreparedCycleEnvelopeBank::prepare(
                 continue;
             }
 
-            auto entry = std::make_unique<Entry>();
-            entry->bufferIndex = attachment.sourceBufferIndex;
-            entry->nodeKey = (uint64_t) plan.steps[(size_t) sourceStep].nodeId.hashCode64();
-            entry->laneCount = laneCount;
-            entry->source = source;
-            entry->values.resize((size_t) laneCount);
-            entry->active.resize((size_t) laneCount);
-            entry->playback.ensureVoiceCount(laneCount);
-            entry->playback.setOneSamplePerCycle(true);
-            entries.push_back(std::move(entry));
+            auto& entry = addEntry(*source, plan.steps[(size_t) sourceStep].nodeId,
+                    laneCount, region.strategy);
+            entry.bufferIndex = attachment.sourceBufferIndex;
         }
     }
     if (pitchEnvelopeNodeId.isNotEmpty()) {
@@ -68,20 +70,29 @@ bool PreparedCycleEnvelopeBank::prepare(
         if (source == nullptr) {
             return false;
         }
-        auto entry = std::make_unique<Entry>();
-        entry->laneCount = laneCount;
-        entry->pitch = true;
-        entry->nodeKey = (uint64_t) pitchEnvelopeNodeId.hashCode64();
-        entry->source = source;
-        entry->values.resize((size_t) laneCount, 0.5f);
-        entry->active.resize((size_t) laneCount);
-        entry->playback.ensureVoiceCount(laneCount);
-        entry->playback.setOneSamplePerCycle(true);
-        entries.push_back(std::move(entry));
-        pitchEntryIndex = (int) entries.size() - 1;
+        pitchEntryIndex = (int) entries.size();
+        addEntry(*source, pitchEnvelopeNodeId, laneCount, region.strategy).pitch = true;
     }
     reset();
     return true;
+}
+
+PreparedCycleEnvelopeBank::Entry& PreparedCycleEnvelopeBank::addEntry(
+        const CycleEnvelopePlaybackSource& source,
+        const String& nodeId,
+        int laneCount,
+        OscillatorExecutionStrategy strategy) {
+    auto& entry = *entries.emplace_back(std::make_unique<Entry>());
+    entry.nodeKey = (uint64_t) nodeId.hashCode64();
+    entry.source = &source;
+    // Chained lanes advance on independent clocks even with identical guides.
+    entry.laneCount = strategy == OscillatorExecutionStrategy::SharedSpectralFrame
+            ? spectralLaneCount(source, laneCount) : laneCount;
+    entry.values.resize((size_t) entry.laneCount);
+    entry.active.resize((size_t) entry.laneCount);
+    entry.playback.ensureVoiceCount(entry.laneCount);
+    entry.playback.setOneSamplePerCycle(true);
+    return entry;
 }
 
 void PreparedCycleEnvelopeBank::reset() {
@@ -102,10 +113,10 @@ void PreparedCycleEnvelopeBank::reset() {
 void PreparedCycleEnvelopeBank::setVoiceLifecycleSeed(int64_t seed) {
     juce::Random random(seed);
     for (auto& entry : entries) {
+        const uint32_t entrySeed = (uint32_t) random.nextInt();
         entry->playback.deriveVoiceOffsets(
                 GuideCurveProvider::tableSize,
-                Rasterization::GuideCurveSeed::voiceLifecycle(
-                        (uint32_t) random.nextInt()));
+                Rasterization::GuideCurveSeed::voiceLifecycle(entrySeed));
     }
 }
 
@@ -153,6 +164,17 @@ void PreparedCycleEnvelopeBank::advanceAll(
 
 bool PreparedCycleEnvelopeBank::contains(int bufferIndex) const {
     return entryFor(bufferIndex) != nullptr;
+}
+
+bool PreparedCycleEnvelopeBank::matchesSpectralLayout(int laneCount) const {
+    return std::all_of(entries.begin(), entries.end(), [laneCount](const auto& entry) {
+        return entry->laneCount == spectralLaneCount(*entry->source, laneCount);
+    });
+}
+
+bool PreparedCycleEnvelopeBank::hasLaneVariation(int bufferIndex) const {
+    const auto* entry = entryFor(bufferIndex);
+    return entry != nullptr && entry->laneCount > 1;
 }
 
 float PreparedCycleEnvelopeBank::value(int bufferIndex, int laneIndex) const {

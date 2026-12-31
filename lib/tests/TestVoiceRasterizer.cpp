@@ -394,6 +394,8 @@ TEST_CASE("Prepared voice rendering performs no heap allocation", "[rasterizatio
 
     Rasterization::VoiceCycleState state;
     Rasterization::VoiceRasterizer rasterizer;
+    // Hidden dimensions own storage, so copying the request would allocate.
+    rasterizer.setDims(Dimensions(Vertex::Phase, Vertex::Amp, Vertex::Time, Vertex::Red, Vertex::Blue));
     rasterizer.setMesh(&mesh);
     rasterizer.setState(&state);
     rasterizer.prepare(Rasterization::VoiceRasterizerPreparation::forMesh(mesh), { &state });

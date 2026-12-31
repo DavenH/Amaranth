@@ -56,10 +56,8 @@ public:
         const MorphPosition morph = dimensions.constrain(
                 smoothedMorph.current().withTime(time), fallback);
         const auto scratchDomain = domainFor(outputDomain);
-        if (!dimensions.active(Vertex::Time) || !scratchEnabled
-                || (!inputs.hasScratchOverride && inputs.scratch == nullptr)
-                || !Rasterization::ScratchPositionPolicy::shouldApply(
-                        scratchDomain, primaryAxis)) {
+        if (!usesScratch(dimensions, outputDomain, primaryAxis, scratchEnabled)
+                || (!inputs.hasScratchOverride && inputs.scratch == nullptr)) {
             return capture(inputs, morph);
         }
         return capture(inputs, Rasterization::ScratchPositionPolicy::resolve(
@@ -75,6 +73,15 @@ public:
     }
 
     const MorphPosition& current() const { return smoothedMorph.current(); }
+
+    static bool usesScratch(
+            MorphDimensions dimensions,
+            PortDomain domain,
+            int primaryAxis,
+            bool scratchEnabled) {
+        return scratchEnabled && dimensions.active(Vertex::Time)
+                && Rasterization::ScratchPositionPolicy::shouldApply(domainFor(domain), primaryAxis);
+    }
 
     static Rasterization::ScratchSourceDomain domainFor(PortDomain domain) {
         if (domain == PortDomain::TimeSignal) {

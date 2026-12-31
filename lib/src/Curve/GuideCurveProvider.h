@@ -13,6 +13,7 @@ public:
         NoiseContext() : noiseSeed(0), vertOffset(0), phaseOffset(0) {}
     };
 
+    virtual int guideSlotCount() const = 0;
     virtual float getTableValue(int guideIndex, float progress, const NoiseContext& context) = 0;
     virtual void sampleDownAddNoise(int index, Buffer<float> dest, const NoiseContext& context) = 0;
     virtual void sampleScaled(

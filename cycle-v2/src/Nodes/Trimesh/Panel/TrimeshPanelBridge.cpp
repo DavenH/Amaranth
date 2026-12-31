@@ -442,8 +442,6 @@ void TrimeshPanelBridge::updateGuideCurveSeeds() {
     const uint32_t stableSeed = GuideCurveSnapshotProvider::visualizationSeed(
             renderProfile.getDomain());
     panelRasterizer.getRasterizer().updateOffsetSeeds(
-            guideCurveProvider->size(),
-            GuideCurveProvider::tableSize,
             Rasterization::GuideCurveSeed::visualization(stableSeed));
     panelRasterizer.getRasterizer().setNoiseSeed(
             (int) (stableSeed % GuideCurveProvider::tableSize));

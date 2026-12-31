@@ -611,3 +611,12 @@ no device overloads. Background compilation was heavier during this
 baseline, which had 601 device overloads versus 12 in the earlier run.
 Use the [isolated comparisons](effects.md#reverb-verification) to estimate
 the DSP savings. The live passes cannot isolate scheduling differences.
+
+## Fixed: hidden dimensions allocated in prepared voice rendering
+
+Giving the two-cube allocation test in TestVoiceRasterizer.cpp three hidden
+dimensions exposed two heap allocations in the ordinary render even after
+removing the request copy. TrilinearMeshSlicer copied the dimensions vector
+once per cube before checking whether depth projection was enabled. Disabled
+projection now skips setup. Both ordinary and chained renders borrow the
+request and scope the instrumentation pointer to the bake.

@@ -89,8 +89,8 @@ const RenderResult& VoiceRasterizer::renderOrdinary(Mesh* mesh, float phase, Wav
     }
 
     setMesh(mesh);
-    auto request = getRequest();
-    request.waveformWork = work;
+    auto& request = compatibilityRequest();
+    const juce::ScopedValueSetter<WaveformBakeWork*> trackWork(request.waveformWork, work);
     renderTrilinearWaveform(
             *mesh,
             request,
@@ -183,17 +183,11 @@ bool VoiceRasterizer::bakeChainedWaveform(WaveformBakeWork* work) {
     Rasterization::VoiceCurveResolutionPolicy().apply(chainResult.curves);
     Rasterization::CurveWaveformPreparationPolicy().apply(chainResult.curves, getRequest().harmonicCurves);
 
-    Rasterization::WaveformBakePolicy::Context context;
-    context.lowResCurves = getRequest().lowResCurves;
-    context.prepareIntegrals = getRequest().prepareIntegrals;
-    context.work = work;
-    context.decoupleComponentDfrms = getRequest().decoupleComponentDeforms;
-    context.noiseSeed = getRequest().noiseSeed;
-    context.morph = getRequest().morph;
-    context.guideCurveProvider = getGuideCurveProvider();
-    context.guideCurveRegions = &chainResult.guideCurveRegions;
-    context.offsetSeeds = nullptr;
-
+    auto& request = compatibilityRequest();
+    const juce::ScopedValueSetter<WaveformBakeWork*> trackWork(request.waveformWork, work);
+    Rasterization::WaveformBakePolicy::Context context {
+            request, offsetSeeds(), getGuideCurveProvider(), &chainResult.guideCurveRegions
+    };
     Rasterization::WaveformBakePolicy bakePolicy;
     const int waveformSize = bakePolicy.prepare(chainResult.curves, context);
     if (waveformSize <= 0 || waveformSize > preparation.waveformCapacity

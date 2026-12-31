@@ -29,6 +29,7 @@ struct EnvelopeConfiguration final : public INodeDspConfiguration {
     bool enabled { true };
     bool lowResolution {};
     bool cycleGuideRequired {};
+    bool randomizedCycleGuide {};
     bool volumePurpose {};
     bool declick {};
 };
