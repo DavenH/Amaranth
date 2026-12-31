@@ -1,5 +1,51 @@
 # Content browser and canvas controls
 
+## Audition and canvas follow-up · 31 December 2026
+
+- [x] Fit guided scratch envelopes after binding the component contour.
+  Reset the binding on preset load, even for a reused node ID. Preparing
+  an existing panel leaves manual zoom intact.
+- [x] Use **Mod Mappings** for the canvas title, accessible name and hover help.
+- [x] Share the independent effects gradient and accent with both EQ views.
+- [x] Space starts or stops the last audition button clicked. The selected
+  triangle stays blue when stopped. A square indicates active playback.
+- [x] Place Undo and Redo before Nodes. Use the existing canvas actions and
+  reflect document history availability after edits and history travel.
+- [x] Offer 35 audition choices, including three distinct CC1 gestures.
+  Keep the remaining 27 performances as `presetOnly` records for saved
+  references. Right-click sets the optional MIDI `auditionNote` in preset
+  presentation. Older files fall back to the graph's preview pitch.
+  Seed 17 factory presets from their one-note phrases.
+- [x] Increase the phase span contrast on compact guide previews.
+- [x] Right-click → Duplicate appends and reveals a detached guide. The
+  dispatcher owns the copy, its settings and its undo step.
+- [x] Paint hover tethers above the graph and clear them on pointer exit.
+- [x] Use one border for guide hover, selection and focus. Keep the tether
+  handle and the existing signal probe treatment.
+
+### Verification and ownership
+
+Check ICycle 3 on load and after switching away and back. G4 links to
+the scratch envelope and a mesh. The guide shelf fixture checks switching
+hover, leaving the strip and single-click editing. The audition tests cover
+button changes, Space, file round trips and undoing a preset change.
+The original 62 performances retain their sequence data. All 206 factory
+preset references resolve by ID.
+
+Keep the history controls and popup actions in NodeCanvasNodeMenu. The large
+NodeCanvas translation unit and header retain component lifetime, layout
+and notification wiring. NodeCanvasPresentation only changes paint order
+and a title. NodeCanvasAuthoring restores controls at document boundaries.
+NodeWorkspace routes Space to the keyboard, and CurvePanelController owns
+the initial fit because it binds both the envelope and its guide provider.
+
+**Separate session — edit history.** Use [Strata's history](strata-history.md)
+as the reference for exploring edits and visualizing branches. Build on
+[Cycle 2's existing document history](cycle-v2-document-history.md). The
+two toolbar buttons can ship independently.
+
+## Existing implementation
+
 The modal browser hosts the preset and sample libraries. Keep
 workspace-owned selection, editing, audition and file actions. Host the same
 pages in the standalone and plug-in browser. Keep search, tags, favorites,
@@ -20,10 +66,9 @@ bars with the louder channel on a single decibel arc and share Strata dial
 drawing while retaining the existing gain gesture, scale and label.
 
 Audition sits beside the preset selector with a factory pattern menu. Mapped CC
-knobs live on the canvas. Space toggles the preview note. Command-Space
-on macOS or Ctrl-Space on Windows and Linux toggles the pattern. Release
-the previous source before scheduling the next. Preserve the stored
-sequence and pattern format.
+knobs live on the canvas. Space defaults to the preview note and follows
+the selected audition mode. Release the previous source before scheduling
+the next. Preserve the stored sequence and pattern format.
 Remove Cycle 2 pattern authoring, recording, the browser for patterns, and
 the wordmark toggle. Strata retains shared MIDI editing. No external launch.
 
@@ -31,7 +76,7 @@ the wordmark toggle. Strata retains shared MIDI editing. No external launch.
 
 The workspace resolves a stored pattern through the existing alias table,
 keeps a saved phrase playable, and offers
-only playable factory records in the picker. Choosing a pattern leaves graph
+only curated playable factory records in the picker. Choosing a pattern leaves graph
 state alone. Opening the sample browser from the comparison tray preserves
 the expanded node. Adding a sample returns to the tray. Cycle 2 drops the
 unused recording queue and editor adapters. Shared editing stays in the library.
@@ -138,7 +183,7 @@ remain accessible. Both paths use the host’s existing file actions. The
 background library index publishes filenames for stepping before tags arrive.
 It requests no preview images. The C shortcut focuses the first curve or
 Add in an empty strip. P opens the preset browser. A single click selects
-a curve and opens its editor. Right-click offers editing and deletion.
+a curve and opens its editor. Right-click offers editing, duplication and deletion.
 Keep the Curves heading, count and previews together against Add. Both
 toolbar headings use the same muted uppercase style.
 

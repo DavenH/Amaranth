@@ -26,6 +26,9 @@ void NodeCanvas::refreshMidiControllers() {
     if (midiControllers == nullptr) {
         return;
     }
+    if (midiControllers->previewNote() != presentation.previewMidiNote()) {
+        midiControllers->setPreviewNote(presentation.previewMidiNote());
+    }
     auto mapped = mappedMidiControllers();
     if (!controllerWorldBounds.isEmpty() && midiControllers->mappedControllerNumbers() == mapped) {
         return;

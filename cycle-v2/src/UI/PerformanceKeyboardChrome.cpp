@@ -18,6 +18,11 @@ PerformanceKeyboardPanel::PatternButton::PatternButton(Action buttonAction) :
     setMouseCursor(MouseCursor::PointingHandCursor);
 }
 
+void PerformanceKeyboardPanel::PatternButton::setSelected(bool selected) {
+    selectedForAudition = selected;
+    repaint();
+}
+
 void PerformanceKeyboardPanel::PatternButton::paintButton(
         Graphics& graphics, bool hovered, bool down) {
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
@@ -25,7 +30,8 @@ void PerformanceKeyboardPanel::PatternButton::paintButton(
     if (active || hovered || down || hasKeyboardFocus(false)) {
         paintPanelOverlayButton(graphics, bounds, hovered, down, hasKeyboardFocus(false), active);
     }
-    graphics.setColour(isEnabled() ? CanvasChromePalette::text : CanvasChromePalette::strongBorder);
+    graphics.setColour(!isEnabled() ? CanvasChromePalette::border
+            : selectedForAudition ? CanvasChromePalette::focus : CanvasChromePalette::mutedText);
     const bool pattern = action == Action::Pattern;
     const auto icon = bounds.withSizeKeepingCentre(14.f, 14.f).translated(pattern ? -4.f : 0.f, 0.f);
     if (active) {

@@ -42,6 +42,7 @@ struct PresetPresentation {
     bool tagsSpecified {};
     int rating {};
     std::optional<PresetPreviewImage> preview;
+    std::optional<int> auditionNote;
     juce::String patternId;
     std::optional<PresetMidiSequence> sequence;
     std::optional<juce::Point<float>> outputSpyPosition;

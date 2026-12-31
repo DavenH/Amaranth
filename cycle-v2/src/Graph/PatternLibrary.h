@@ -17,6 +17,11 @@ struct PatternRecord {
     bool factory {};
     juce::String tag;
     juce::StringArray tags;
+    bool presetOnly {};
+
+    bool isAuditionChoice() const {
+        return factory && !presetOnly && !sequence.notes.empty();
+    }
 };
 
 class PatternLibrary {

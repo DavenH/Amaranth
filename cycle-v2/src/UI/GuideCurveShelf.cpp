@@ -107,7 +107,7 @@ void GuideCurveShelf::paint(
                 || std::find(linked.begin(), linked.end(), guide.id) != linked.end();
         const bool focused = focus.target == WorkspaceDockFocusTarget::GuideTile && focus.itemId == guide.id;
         const auto bounds = tile.reduced(0.5f);
-        WorkspaceDock::paintTileChrome(graphics, bounds, selected, hovered, focused);
+        WorkspaceDock::paintTileChrome(graphics, bounds, selected || hovered || focused, false, focused);
         Preview& preview = previewFor(guide, graph);
         preview.visible = true;
         const auto thumbnail = previewBoundsFor(tile);

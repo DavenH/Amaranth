@@ -78,6 +78,34 @@ TEST_CASE("Pattern library validates and updates a stable user ID",
     REQUIRE(temporary.deleteRecursively());
 }
 
+TEST_CASE("The audition picker keeps distinct gestures while preset-only phrases still resolve",
+        "[cycle-v2][pattern][audition-picker]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    const File content = File(CYCLE_V2_SOURCE_DIR).getChildFile("content");
+    PatternLibrary library(content.getChildFile("patterns"), {});
+    StringArray choices;
+    int gestures = 0;
+    for (const auto& record : library.records()) {
+        if (!record.isAuditionChoice()) {
+            REQUIRE(library.find(record.id) == &record);
+            continue;
+        }
+        REQUIRE_FALSE(choices.contains(record.name, true));
+        choices.add(record.name);
+        if (record.sequence.notes.size() == 1) {
+            const auto& controls = record.sequence.controls;
+            REQUIRE_FALSE(controls.empty());
+            REQUIRE(std::any_of(controls.begin(), controls.end(), [&](const auto& cc) {
+                return cc.controller == 1 && cc.value != controls.front().value;
+            }));
+            ++gestures;
+        }
+    }
+    REQUIRE(gestures == 3);
+    REQUIRE(choices.size() == 35);
+  #endif
+}
+
 TEST_CASE("Factory preset references resolve through the curated pattern library",
         "[cycle-v2][pattern][factory]") {
   #if defined(CYCLE_V2_SOURCE_DIR)

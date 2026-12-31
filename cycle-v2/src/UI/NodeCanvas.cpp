@@ -247,7 +247,7 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
     probeCanvasState.outputSpyVisible = document.presentation().outputSpyVisible;
     probeCanvasState.defaultOutputView = document.presentation().outputSpyView;
     presentation.setOutputSpyView(probeCanvasState.defaultOutputView);
-    presentation.setProbeNoteOffTimes(document.presentation().spyNoteOffTimes);
+    presentation.restorePresetControls(document.presentation());
     dockInteraction = std::make_unique<WorkspaceDockInteractionController>(
             commands,
             graph,
@@ -258,7 +258,10 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
             WorkspaceDockInteractionCallbacks {
                     [this](const String& guideId) { openGuideEditor(guideId); },
                     [this](const String& guideId) { requestDeleteGuideCurve(guideId); },
-                    [this]() { requestCanvasRepaint(); }
+                    [this]() {
+                        updateHistoryButtons();
+                        requestCanvasRepaint();
+                    }
             });
     editorCoordinator.previewResources().setPreviewControls(presentation);
     refreshCompiledState();
@@ -354,7 +357,10 @@ void NodeCanvas::resized() {
     auto measurement = performanceMetrics.measure(
             CanvasPerformanceMetrics::Trigger::LayoutLifecycle);
     const auto dock = workspaceDockLayout();
-    palette.setWorkspaceBounds(dock.nodeMenus);
+    auto menus = dock.nodeMenus;
+    undoButton->setBounds(menus.removeFromLeft(30.f).toNearestInt());
+    redoButton->setBounds(menus.removeFromLeft(30.f).toNearestInt());
+    palette.setWorkspaceBounds(menus);
     nodeMenuBar->setBounds(palette.menuBounds().toNearestInt());
     const auto strip = WorkspaceDock::guideStrip(dock.workspace, (int) graph.getGuideCurves().size());
     guideShelfState.offset = jmin(guideShelfState.offset, strip.maximumOffset);
@@ -458,7 +464,7 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
             }
         }
         if (overControllers) {
-            resolvedHoverText = "Drag to move the MIDI controls.";
+            resolvedHoverText = "Drag to move Mod Mappings.";
         }
         const bool releaseHandle = occluded && probeDetailState.releaseHitTest(probeDetailBounds(), position);
         setMouseCursor(overControllers ? MouseCursor::DraggingHandCursor
@@ -643,7 +649,7 @@ void NodeCanvas::mouseDown(const MouseEvent& event) {
         }
     }
 
-    if (palette.workspaceBounds().contains(event.position)) {
+    if (workspaceDockLayout().nodeMenus.contains(event.position)) {
         return;
     }
     if (workspaceDockLayout().guides.contains(event.position)) {
@@ -1377,8 +1383,8 @@ bool NodeCanvas::keyPressed(const KeyPress& key) {
     const juce_wchar keyChar = CharacterFunctions::toLowerCase(key.getTextCharacter());
 
     if (keyCode == KeyPress::spaceKey && previewPlaybackToggle
-            && (key.getModifiers().isCommandDown() || !key.getModifiers().isAnyModifierKeyDown())) {
-        previewPlaybackToggle(key.getModifiers().isCommandDown());
+            && !key.getModifiers().isAnyModifierKeyDown()) {
+        previewPlaybackToggle();
         return true;
     }
 
@@ -2335,6 +2341,8 @@ void NodeCanvas::resetDocumentPresentation() {
     probeCanvasState.defaultOutputView = document.presentation().outputSpyView;
     presentation.setOutputSpyView(probeCanvasState.defaultOutputView);
     editorCoordinator.resetDocumentPreviews();
+    editorCoordinator.previewResources().setPreviewMidiNote(presentation.previewMidiNote());
+    globalUnisonPreviewContext.midiNote = presentation.previewMidiNote();
     canvasPresentation.clearDocumentCaches();
     openGLContext.triggerRepaint();
     requestCanvasRepaint();
@@ -2662,6 +2670,9 @@ void NodeCanvas::setProbeRefreshMode(ProbeRefreshMode mode) {
 bool NodeCanvas::setPreviewMidiNote(int midiNote) {
     const int selectedNote = jlimit(0, 127, midiNote);
     if (selectedNote == presentation.previewMidiNote()) {
+        if (commands.setAuditionNote(selectedNote)) {
+            notifyGraphDocumentStateChanged();
+        }
         return true;
     }
     const auto edit = editPreviewMorph(selectedNote, PreviewMorphEditScope::KeyScale);
@@ -2671,7 +2682,6 @@ bool NodeCanvas::setPreviewMidiNote(int midiNote) {
     if (edit.changed) {
         editorCoordinator.clearPreviewCache();
         editorCoordinator.previewResources().refreshGraph(commands.editingGraph(), edit.changes);
-        notifyGraphDocumentStateChanged();
     }
     if (!presentation.refreshPreviewMidiNote(
                 commands.editingGraph(),
@@ -2679,6 +2689,9 @@ bool NodeCanvas::setPreviewMidiNote(int midiNote) {
                 selectedNote,
                 edit.changes.nodeIds)) {
         return false;
+    }
+    if (commands.setAuditionNote(selectedNote) || edit.changed) {
+        notifyGraphDocumentStateChanged();
     }
     editorCoordinator.previewResources().setPreviewMidiNote(selectedNote);
     rebindNodeEditor();
@@ -3027,7 +3040,10 @@ void NodeCanvas::updateProbeDetailPanel() {
 
 void NodeCanvas::notifyOverlayOcclusionChanged() {
     layoutMidiControllers();
-    nodeMenuBar->setVisible(!editorCoordinator.blocksCanvas(queries.findNode(expandedNodeId)));
+    const bool showTools = !editorCoordinator.blocksCanvas(queries.findNode(expandedNodeId));
+    nodeMenuBar->setVisible(showTools);
+    undoButton->setVisible(showTools);
+    redoButton->setVisible(showTools);
     updateProbeDetailPanel();
     if (overlayOcclusionChanged) {
         overlayOcclusionChanged();
@@ -3448,6 +3464,7 @@ void NodeCanvas::refreshNodeEditorPresentation() {
 }
 
 void NodeCanvas::notifyGraphDocumentStateChanged() {
+    updateHistoryButtons();
     refreshMidiControllers();
     const auto strip = WorkspaceDock::guideStrip(getLocalBounds().toFloat(), (int) graph.getGuideCurves().size());
     guideShelfState.offset = jmin(guideShelfState.offset, strip.maximumOffset);

@@ -653,7 +653,6 @@ void NodeCanvasPresentation::paint(
                 performanceObserver,
                 NodeCanvasPresentationStage::Backdrop);
         paintGrid(graphics, frame);
-        GuideRelationshipPresentation::paintTether(graphics, frame);
     }
 
     {
@@ -685,6 +684,7 @@ void NodeCanvasPresentation::paint(
         ScopedNodeCanvasPresentationStage measurement(
                 performanceObserver,
                 NodeCanvasPresentationStage::DockAndDetail);
+        GuideRelationshipPresentation::paintTether(graphics, frame);
         GuideRelationshipPresentation::paintTetherTerminal(graphics, frame);
         if (frame.probeDetailState != nullptr) {
             signalProbeDetailView.paint(
@@ -788,7 +788,7 @@ void NodeCanvasPresentation::paintContent(
     }
     const auto controllers = frame.viewport.toScreen(frame.controllerWorldBounds);
     if (!controllers.isEmpty() && graphics.clipRegionIntersects(controllers.expanded(6.f).toNearestInt())) {
-        paintNodeFrame(graphics, controllers, frame.viewport.getZoom(), frame.controllerSelected, "MIDI");
+        paintNodeFrame(graphics, controllers, frame.viewport.getZoom(), frame.controllerSelected, "Mod Mappings");
     }
     paintAreaSelection(graphics, frame);
     if (frame.informationCards != nullptr) {

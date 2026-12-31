@@ -157,7 +157,7 @@ NodeCanvasAuthoringResult NodeCanvasAuthoring::loadGraph(const File& file) {
     }
 
     clearDocumentSelection();
-    presentation.setProbeNoteOffTimes(document.presentation().spyNoteOffTimes);
+    presentation.restorePresetControls(document.presentation());
     refreshPresentation();
     return restoredDocumentResult("Opened " + file.getFileName());
 }
@@ -177,7 +177,7 @@ NodeCanvasAuthoringResult NodeCanvasAuthoring::loadSnapshot(const File& file) {
     }
 
     clearDocumentSelection();
-    presentation.setProbeNoteOffTimes(document.presentation().spyNoteOffTimes);
+    presentation.restorePresetControls(document.presentation());
     refreshPresentation();
     return restoredDocumentResult("Loaded snapshot");
 }
@@ -213,6 +213,9 @@ NodeCanvasAuthoringResult NodeCanvasAuthoring::restoreGraphJson(
 
     if (json.isEmpty() && document.lastChange().explanationsChanged) {
         return handledResult(true, statusMessage, { true });
+    }
+    if (json.isNotEmpty() || document.lastChange().topologyChanged) {
+        presentation.restorePresetControls(document.presentation());
     }
     reconcileDocumentSelection();
     refreshPresentation();

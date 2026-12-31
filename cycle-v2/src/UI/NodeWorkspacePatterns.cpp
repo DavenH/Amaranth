@@ -10,7 +10,7 @@ void NodeWorkspace::configurePatternLibrary(File factoryDirectory, File userDire
     const auto& records = patternLibrary->records();
     for (size_t index = 0; index < records.size(); ++index) {
         const auto& record = records[index];
-        if (record.factory && !record.sequence.notes.empty()) {
+        if (record.isAuditionChoice()) {
             picker.addItem(record.name, (int) index + 1);
         }
     }
@@ -35,7 +35,7 @@ std::optional<PresetMidiSequence> NodeWorkspace::resolvedPresetSequence() const 
 void NodeWorkspace::refreshAuditionPattern() {
     auto& picker = keyboard.patternPicker();
     const auto* saved = patternLibrary ? patternLibrary->find(canvas.presetPatternId()) : nullptr;
-    if (saved && saved->factory && !saved->sequence.notes.empty()) {
+    if (saved && saved->isAuditionChoice()) {
         const auto& records = patternLibrary->records();
         for (int item = 0; item < picker.getNumItems(); ++item) {
             if (&records[(size_t) picker.getItemId(item) - 1] == saved) {

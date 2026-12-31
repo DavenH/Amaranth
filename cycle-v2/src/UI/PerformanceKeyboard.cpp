@@ -30,7 +30,7 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
     addAndMakeVisible(playButton);
     addAndMakeVisible(picker);
     controls.setComponentID("midiControllers");
-    controls.setName("MIDI controls");
+    controls.setName("Mod Mappings");
     controls.setInterceptsMouseClicks(false, true);
     controls.addAndMakeVisible(controllerViewport);
     controllerViewport.setViewedComponent(&controllerStrip, false);
@@ -45,9 +45,9 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
     picker.setComponentID("audition.pattern");
     picker.setTextWhenNothingSelected("Select pattern");
     playButton.setEnabled(false);
-    playButton.setTooltip("Play pattern (" + KeyPress(KeyPress::spaceKey, ModifierKeys::commandModifier, 0)
-            .getTextDescription() + ")");
-    noteButton.setTooltip("Play note (Space)");
+    selectAuditionMode(false);
+    playButton.setTooltip("Audition pattern (Space toggles the selected mode)");
+    noteButton.setTooltip("Audition note (Space toggles the selected mode)");
     playButton.onClick = [this] { toggleAudition(true); };
     noteButton.onClick = [this] { toggleAudition(false); };
 
@@ -354,6 +354,7 @@ void PerformanceKeyboardPanel::toggleAudition(bool pattern) {
     if (pattern && !playButton.isEnabled()) {
         return;
     }
+    selectAuditionMode(pattern);
     const bool playNote = !pattern;
     if (noteOnly != playNote) {
         stopPlayback();
@@ -363,6 +364,15 @@ void PerformanceKeyboardPanel::toggleAudition(bool pattern) {
         }
     }
     togglePlayback();
+}
+
+void PerformanceKeyboardPanel::selectAuditionMode(bool pattern) {
+    playButton.setSelected(pattern);
+    noteButton.setSelected(!pattern);
+}
+
+void PerformanceKeyboardPanel::toggleSelectedAudition() {
+    toggleAudition(patternSelected());
 }
 
 void PerformanceKeyboardPanel::togglePlayback() {

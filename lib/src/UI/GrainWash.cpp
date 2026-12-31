@@ -1,8 +1,20 @@
 #include "GrainWash.h"
 
+#include "Binary/Gradients.h"
+
 namespace Amaranth {
 
 using namespace juce;
+
+Colour effectPlotAccent(float level) {
+    static const Image ramp = PNGImageFormat::loadFrom(Gradients::burntalum_png, Gradients::burntalum_pngSize);
+    return ramp.getPixelAt(roundToInt((ramp.getWidth() - 1) * jmap(jlimit(0.f, 1.f, level), 0.65f, 0.95f)), 0);
+}
+
+ColourGradient effectPlotFill(Rectangle<float> area) {
+    return ColourGradient(effectPlotAccent(0.72f).withAlpha(0.5f), 0, area.getY(),
+            effectPlotAccent(0.25f).withAlpha(0.1f), 0, area.getBottom(), false);
+}
 
 Image makeGrainWash() {
     Image texture(Image::ARGB, 512, 128, true);

@@ -57,6 +57,7 @@ std::optional<PatternRecord> readPattern(const juce::File& file, bool factory) {
     result.name = object->getProperty("name").toString();
     result.file = file;
     result.factory = factory;
+    result.presetOnly = (bool) object->getProperty("presetOnly");
     result.tag = object->getProperty("tag").toString();
     const auto tagsValue = object->getProperty("tags");
     if (const auto* tags = tagsValue.getArray()) {

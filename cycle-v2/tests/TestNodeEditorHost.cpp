@@ -3172,6 +3172,40 @@ TEST_CASE("Selected flat curve state binds before its panel host exists",
   #endif
 }
 
+TEST_CASE("Scratch fits the first component contour and preserves later manual zoom",
+        "[cycle-v2][node-editor-host][scratch-fit]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    ScopedJuceInitialiser_GUI juce;
+    CurveTableScope curveTable;
+    const auto graph = GraphSerializer().fromJsonString(File(CYCLE_V2_SOURCE_DIR)
+            .getChildFile("content/presets/icycle-3.cyclegraph").loadFileAsString());
+    const auto* scratch = graph.findNode("scratchEnvelope1");
+    REQUIRE(scratch != nullptr);
+    CurveEditorWidget widget(NodeKind::Envelope);
+    for (int pass = 0; pass < 2; ++pass) {
+        widget.syncFromNode(*scratch);
+        widget.syncGuideContext(graph, *scratch);
+        REQUIRE(widget.prepareExpandedPanelComponent(*scratch, { 0.f, 0.f, 300.f, 160.f }) != nullptr);
+        const auto fit = widget.automationState();
+        const auto height = (float) fit.getProperty("verticalZoomHeight", {});
+        const auto top = (float) fit.getProperty("verticalZoomY", {});
+        CAPTURE(pass, top, height);
+        const auto points = fit.getProperty("waveformPoints", {});
+        REQUIRE(points.size() > 1);
+        for (int i = 0; i < points.size(); ++i) {
+            const auto y = 1.f - (float) points[i].getProperty("y", {});
+            REQUIRE(y >= top - 0.0001f);
+            REQUIRE(y <= top + height + 0.0001f);
+        }
+        widget.resetEnvelopeVerticalRange();
+        widget.syncFromNode(*scratch);
+        widget.syncGuideContext(graph, *scratch);
+        REQUIRE((float) widget.automationState().getProperty("verticalZoomHeight", {}) == 1.f);
+        widget.resetDocumentPresentation();
+    }
+  #endif
+}
+
 TEST_CASE("Envelope purpose selector publishes bipolar pitch presentation",
         "[cycle-v2][node-editor-host][envelope][purpose]") {
     ScopedJuceInitialiser_GUI juce;

@@ -46,6 +46,16 @@ bool GraphCommandDispatcher::setPresetSequence(PresetMidiSequence sequence) {
     return true;
 }
 
+bool GraphCommandDispatcher::setAuditionNote(int midiNote) {
+    if (hasTransientEdit() || !juce::isPositiveAndBelow(midiNote, 128)
+            || document.presetPresentation.auditionNote == midiNote) {
+        return false;
+    }
+    document.presetPresentation.auditionNote = midiNote;
+    document.publishPresentationChange();
+    return true;
+}
+
 bool GraphCommandDispatcher::setPresetPatternId(const juce::String& id) {
     if (hasTransientEdit() || id.isEmpty()
             || (document.presetPresentation.patternId == id

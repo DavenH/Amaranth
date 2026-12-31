@@ -22,6 +22,40 @@ PopupMenu sectionMenu(const NodePalette::Section& section) {
     return menu;
 }
 
+class HistoryButton final : public Button {
+public:
+    explicit HistoryButton(bool forward) : Button(forward ? "Redo" : "Undo") {
+        setComponentID(forward ? "history.redo" : "history.undo");
+        setTooltip(getName());
+        setMouseClickGrabsKeyboardFocus(false);
+        setMouseCursor(MouseCursor::PointingHandCursor);
+        arrow.startNewSubPath(8.f, 4.f);
+        arrow.lineTo(3.f, 9.f);
+        arrow.lineTo(8.f, 14.f);
+        arrow.startNewSubPath(3.f, 9.f);
+        arrow.lineTo(13.f, 9.f);
+        arrow.quadraticTo(21.f, 9.f, 21.f, 19.f);
+        if (forward) {
+            arrow.applyTransform(AffineTransform::scale(-1.f, 1.f, 12.f, 12.f));
+        }
+    }
+
+    void paintButton(Graphics& graphics, bool hovered, bool down) override {
+        const auto bounds = getLocalBounds().toFloat();
+        if (isEnabled() && (hovered || down || hasKeyboardFocus(false))) {
+            graphics.setColour(CanvasChromePalette::raisedSurface);
+            graphics.fillRoundedRectangle(bounds.reduced(1.f, 4.f), 4.f);
+        }
+        graphics.setColour(!isEnabled() ? CanvasChromePalette::strongBorder.withAlpha(0.36f)
+                : down || hasKeyboardFocus(false) ? CanvasChromePalette::focus : CanvasChromePalette::text);
+        graphics.strokePath(arrow, PathStrokeType(1.7f, PathStrokeType::curved, PathStrokeType::rounded),
+                AffineTransform::translation(bounds.getCentreX() - 12.f, bounds.getCentreY() - 12.f));
+    }
+
+private:
+    Path arrow;
+};
+
 class NodeMenuBar final : public MenuBarComponent, private MenuBarModel, public TooltipClient {
 public:
     explicit NodeMenuBar(const NodePalette& catalogue) : style(catalogue) {
@@ -107,7 +141,19 @@ private:
 
 }
 
+void NodeCanvas::updateHistoryButtons() {
+    undoButton->setEnabled(document.canUndo());
+    redoButton->setEnabled(document.canRedo());
+}
+
 void NodeCanvas::createNodeMenuBar() {
+    undoButton = std::make_unique<HistoryButton>(false);
+    redoButton = std::make_unique<HistoryButton>(true);
+    undoButton->onClick = [this] { undo(); };
+    redoButton->onClick = [this] { redo(); };
+    updateHistoryButtons();
+    addAndMakeVisible(*undoButton);
+    addAndMakeVisible(*redoButton);
     auto bar = std::make_unique<NodeMenuBar>(palette);
     bar->onPlacement = [this](std::optional<NodeKind> kind) {
         if (pendingNodeKind == kind) {
@@ -155,6 +201,22 @@ void NodeCanvas::showGuideMenu(const String& id, Point<float> position) {
     menu.addItem("Edit curve", [safe, id] {
         if (safe != nullptr) {
             safe->openGuideEditor(id);
+        }
+    });
+    menu.addItem("Duplicate", [safe, id] {
+        if (safe == nullptr) {
+            return;
+        }
+        const auto result = safe->commands.duplicateGuideCurve(id);
+        if (result.succeeded()) {
+            auto& state = safe->guideShelfState;
+            state.selectedGuideId = result.nodeId;
+            state.hoveredGuideId.clear();
+            state.offset = WorkspaceDock::guideStrip(safe->workspaceDockLayout().workspace,
+                    (int) safe->graph.getGuideCurves().size()).maximumOffset;
+            safe->dockInteraction->setFocus({ WorkspaceDockFocusTarget::GuideTile, result.nodeId });
+            safe->notifyGraphDocumentStateChanged();
+            safe->requestCanvasRepaint();
         }
     });
     menu.addItem("Delete curve", [safe, id] {

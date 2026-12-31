@@ -208,7 +208,7 @@ public:
     CanvasUtilityDockLayout utilityDockLayout() const;
     Rectangle<float> expandedEditorBoundsForOverlay() const;
     void setOverlayOcclusionChangedCallback(std::function<void()> callback);
-    void setPreviewPlaybackToggleCallback(std::function<void(bool)> callback) {
+    void setPreviewPlaybackToggleCallback(std::function<void()> callback) {
         previewPlaybackToggle = std::move(callback);
     }
     void setRealtimeOutputMeterLevels(std::optional<OutputMeterLevels> measured);
@@ -293,6 +293,8 @@ private:
     RenderInvalidationAccumulator renderInvalidation;
     NodePalette palette;
     std::unique_ptr<MenuBarComponent> nodeMenuBar;
+    std::unique_ptr<Button> undoButton;
+    std::unique_ptr<Button> redoButton;
     NodeCanvasHitRouter hitRouter;
     int hoveredEdgeIndex { -1 };
     Point<float> lastMousePosition;
@@ -329,7 +331,7 @@ private:
     std::function<void()> graphDocumentStateChangedCallback;
     uint32 compiledStateRefreshDueMs {};
     std::function<void()> overlayOcclusionChanged;
-    std::function<void(bool)> previewPlaybackToggle;
+    std::function<void()> previewPlaybackToggle;
     std::function<void()> comparisonRefreshCallback;
     std::function<void(float)> comparisonRenderCallback;
     std::function<void()> comparisonGlClosingCallback;
@@ -410,6 +412,7 @@ private:
     Rectangle<float> editorContentBounds() const;
     WorkspaceDockLayout workspaceDockLayout() const;
     void createNodeMenuBar();
+    void updateHistoryButtons();
     void showNodeCreationMenu(Point<float> canvasPosition);
     void showGuideMenu(const String& id, Point<float> position);
     void showEdgeMenu(int edgeIndex, Point<float> canvasPosition);
