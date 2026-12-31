@@ -157,6 +157,22 @@ void NodeCanvas::showGuideMenu(const String& id, Point<float> position) {
             safe->openGuideEditor(id);
         }
     });
+    menu.addItem("Duplicate", [safe, id] {
+        if (safe == nullptr) {
+            return;
+        }
+        const auto result = safe->commands.duplicateGuideCurve(id);
+        if (result.succeeded()) {
+            auto& state = safe->guideShelfState;
+            state.selectedGuideId = result.nodeId;
+            state.hoveredGuideId.clear();
+            state.offset = WorkspaceDock::guideStrip(safe->workspaceDockLayout().workspace,
+                    (int) safe->graph.getGuideCurves().size()).maximumOffset;
+            safe->dockInteraction->setFocus({ WorkspaceDockFocusTarget::GuideTile, result.nodeId });
+            safe->notifyGraphDocumentStateChanged();
+            safe->requestCanvasRepaint();
+        }
+    });
     menu.addItem("Delete curve", [safe, id] {
         if (safe != nullptr) {
             safe->requestDeleteGuideCurve(id);

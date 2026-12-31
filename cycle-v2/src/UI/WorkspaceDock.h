@@ -80,8 +80,8 @@ public:
     static void paintTileChrome(
             juce::Graphics& graphics,
             juce::Rectangle<float> tile,
-            bool selected,
-            bool hovered,
+            bool active,
+            bool halo,
             bool focused);
 };
 

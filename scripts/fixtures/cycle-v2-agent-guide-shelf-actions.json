@@ -1,9 +1,17 @@
 {
   "commands": [
-    {"command": "openGraph", "path": "../../cycle-v2/content/presets/old/baroque-flute.cyclegraph"},
+    {"command": "openGraph", "path": "../../cycle-v2/content/presets/icycle-3.cyclegraph"},
     {"command": "waitForIdle", "idleDelayMs": 800},
     {"command": "pointer", "event": "move", "targetId": "guide:guide1"},
     {"command": "assertState", "path": "guideDock.hoveredGuideId", "equals": "guide1"},
+    {"command": "pointer", "event": "move", "targetId": "guide:guide4"},
+    {"command": "assertState", "path": "guideDock.hoveredGuideId", "equals": "guide4"},
+    {"command": "assertState", "path": "expandedGuideId", "equals": ""},
+    {"command": "pointer", "event": "move", "targetId": "canvas"},
+    {"command": "assertState", "path": "guideDock.hoveredGuideId", "equals": ""},
+    {"command": "pointer", "event": "click", "targetId": "guide:guide4"},
+    {"command": "assertState", "path": "expandedGuideId", "equals": "guide4"},
+    {"command": "key", "area": "canvas", "key": "escape"},
     {"command": "inspectTargets", "area": "canvas"}
   ],
   "quit": false

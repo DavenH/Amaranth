@@ -672,7 +672,7 @@ TEST_CASE("Guide resource names are document content and undoable", "[cycle-v2][
 }
 
 TEST_CASE("Guide resource duplication copies content without copying assignments", "[cycle-v2][graph]") {
-    GraphDocument document(NodeGraph::createDemoGraph());
+    GraphDocument document(graphWithGuideTargets());
     GraphCommandDispatcher commands(document);
     REQUIRE(commands.createGuideCurve().succeeded());
     REQUIRE(commands.renameGuideCurve("guide1", "Vibrato Bend").succeeded());
@@ -684,6 +684,9 @@ TEST_CASE("Guide resource duplication copies content without copying assignments
     const GuideCurveResource* copy = document.graph().findGuideCurve("guide2");
     REQUIRE(copy != nullptr);
     REQUIRE(copy->shortLabel == "G2");
+    REQUIRE(document.graph().getGuideCurves().back().id == duplicated.nodeId);
+    REQUIRE(document.graph().guideTargetNodeIds(duplicated.nodeId).empty());
+    REQUIRE(document.graph().guideTargetNodeIds("guide1") == std::vector<String> { "waveMesh" });
     REQUIRE(copy->name == "Vibrato Bend Copy");
     REQUIRE(copy->model == document.graph().findGuideCurve("guide1")->model);
     REQUIRE(document.graph().getGuideAssignments().size() == 1);
@@ -693,7 +696,7 @@ TEST_CASE("Guide resource duplication copies content without copying assignments
 }
 
 TEST_CASE("Guide resource reordering preserves its identity and assignments", "[cycle-v2][graph]") {
-    GraphDocument document(NodeGraph::createDemoGraph());
+    GraphDocument document(graphWithGuideTargets());
     GraphCommandDispatcher commands(document);
     REQUIRE(commands.createGuideCurve().succeeded());
     REQUIRE(commands.createGuideCurve().succeeded());

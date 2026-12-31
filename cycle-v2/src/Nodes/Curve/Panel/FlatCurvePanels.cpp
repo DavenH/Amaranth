@@ -525,7 +525,8 @@ public:
         }
         auto canvas = drawingCanvas();
         CurvePanelDrawing::drawGuideBackground(canvas, {
-            kGuidePadding, firstControl(), secondControl(), thirdControl()
+            kGuidePadding, firstControl(), secondControl(), thirdControl(),
+            hostContext.editingOverlaysVisible ? 0.17f : 0.42f
         });
     }
 

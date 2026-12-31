@@ -183,14 +183,14 @@ void WorkspaceDock::paintIconButton(
 void WorkspaceDock::paintTileChrome(
         juce::Graphics& graphics,
         juce::Rectangle<float> tile,
-        bool selected,
-        bool hovered,
+        bool active,
+        bool halo,
         bool focused) {
     graphics.setColour(CanvasChromePalette::insetBackground);
     graphics.fillRoundedRectangle(tile, CanvasChromeMetrics::tileCornerRadius);
 
-    const bool active = selected || hovered || focused;
-    const juce::Colour border = active
+    const juce::Colour border = focused ? CanvasChromePalette::focus
+            : active
             ? CanvasChromePalette::selectionOutline
             : CanvasChromePalette::border.withAlpha(0.56f);
     graphics.setColour(border);
@@ -200,15 +200,7 @@ void WorkspaceDock::paintTileChrome(
             active
                     ? CanvasChromeMetrics::activeBorderWidth
                     : CanvasChromeMetrics::restingBorderWidth);
-    if (focused) {
-        graphics.setColour(CanvasChromePalette::focus.withAlpha(0.9f));
-        graphics.drawRoundedRectangle(
-                tile.reduced(3.f),
-                CanvasChromeMetrics::controlCornerRadius,
-                CanvasChromeMetrics::focusRingWidth);
-    }
-
-    if (selected) {
+    if (halo) {
         graphics.setColour(CanvasChromePalette::selectionOutline.withAlpha(0.16f));
         graphics.drawRoundedRectangle(
                 tile.expanded(2.f),

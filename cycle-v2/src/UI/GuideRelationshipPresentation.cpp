@@ -147,7 +147,7 @@ void GuideRelationshipPresentation::paintTether(
     if (!frame.canvasOcclusion.isEmpty()) {
         graphics.excludeClipRegion(frame.canvasOcclusion.toNearestInt());
     }
-    graphics.setColour(GuideCurveShelf::colourForGuide(*guide).withAlpha(0.48f));
+    graphics.setColour(GuideCurveShelf::colourForGuide(*guide).withAlpha(0.86f));
     graphics.strokePath(tethers, PathStrokeType(1.6f));
 }
 

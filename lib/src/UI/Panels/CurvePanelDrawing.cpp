@@ -47,7 +47,7 @@ void drawGuideBackground(Canvas& canvas, const GuideView& view) {
     canvas.gfx.setCurrentColour(0.7f, 0.08f, 0.5f, 0.17f);
     canvas.gfx.fillRect(view.padding, 0.5f + 0.5f * view.dcOffset,
             right, 0.5f - 0.5f * view.dcOffset, true);
-    canvas.gfx.setCurrentColour(0.3f, 0.6f, 0.9f, 0.17f);
+    canvas.gfx.setCurrentColour(0.3f, 0.6f, 0.9f, view.phaseOpacity);
     canvas.gfx.fillRect(0.5f - 0.5f * size * view.phase, 0.f,
             0.5f + 0.5f * size * view.phase, 1.f, true);
 }

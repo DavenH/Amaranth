@@ -653,7 +653,6 @@ void NodeCanvasPresentation::paint(
                 performanceObserver,
                 NodeCanvasPresentationStage::Backdrop);
         paintGrid(graphics, frame);
-        GuideRelationshipPresentation::paintTether(graphics, frame);
     }
 
     {
@@ -685,6 +684,7 @@ void NodeCanvasPresentation::paint(
         ScopedNodeCanvasPresentationStage measurement(
                 performanceObserver,
                 NodeCanvasPresentationStage::DockAndDetail);
+        GuideRelationshipPresentation::paintTether(graphics, frame);
         GuideRelationshipPresentation::paintTetherTerminal(graphics, frame);
         if (frame.probeDetailState != nullptr) {
             signalProbeDetailView.paint(

@@ -19,6 +19,7 @@ struct GuideView {
     float noise {};
     float dcOffset {};
     float phase {};
+    float phaseOpacity { 0.17f };
 };
 
 void drawWaveshaperBounds(Canvas& canvas, float padding);
