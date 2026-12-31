@@ -114,8 +114,9 @@ The approved toolbar replaces the preceding drawer experiment.
 Keep the preset name and caret in one menu button. Outside it, step through
 the library, then separate transport with a divider. Use the existing async
 library scan for first-tag submenus with Browse first. Both hosts retain
-their open and unsaved-change paths. Centre the 44 px keys in the full
-window, stack octave arrows, and use the remaining right space for the wave.
+their open and unsaved-change paths. Centre the keys in the full window.
+Extend them to the top edge for a 50 px key height in the 56 px toolbar.
+Keep the original lower edge, stacked octave arrows and waveform bounds.
 
 Shrink mapped CC controls and grow the gain control without changing their
 gesture or audio mappings. Keep the gain dial and meter concentric.

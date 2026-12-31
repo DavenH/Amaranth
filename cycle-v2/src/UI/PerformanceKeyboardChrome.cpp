@@ -152,7 +152,8 @@ void PerformanceKeyboardPanel::resized() {
 
     const int start = jmax(wing, transport.getRight() + 5);
     row.removeFromLeft(start);
-    keyboard.setBounds(row.removeFromLeft(jmin(keyWidth, jmax(minKeys, row.getWidth() - octaveWidth - 3))));
+    const auto keys = row.removeFromLeft(jmin(keyWidth, jmax(minKeys, row.getWidth() - octaveWidth - 3)));
+    keyboard.setBounds(keys.withTop(0));
     row.removeFromLeft(3);
     auto octaves = row.removeFromLeft(octaveWidth);
     octaveUp.setBounds(octaves.removeFromTop(22));

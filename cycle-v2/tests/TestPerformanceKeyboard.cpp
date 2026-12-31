@@ -739,7 +739,10 @@ TEST_CASE("Controller mappings leave the keys and waveform fixed", "[cycle-v2][k
         panel.setSize(width, 56);
         const auto first = panel.noteBounds(panel.baseNote());
         const auto last = panel.noteBounds(panel.highestNote());
-        REQUIRE(first.getHeight() == 44);
+        REQUIRE(first.getY() == 0.f);
+        REQUIRE(first.getHeight() == 50.f);
+        REQUIRE(first.getBottom() == panel.octaveDownBounds().getBottom());
+        REQUIRE(last.getY() == 0.f);
         REQUIRE(first.getUnion(last).getCentreX() == Catch::Approx(width * 0.5f).margin(1));
         REQUIRE(panel.presetBounds().getRight() < panel.notePlayBounds().getX());
         REQUIRE(panel.patternPicker().getRight() < first.getX());
