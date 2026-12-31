@@ -131,10 +131,11 @@ public:
     ScanJob(
             PresetLibraryIndex& ownerToUse,
             std::vector<juce::File> directoriesToScan,
-            uint64_t generationToPublish) :
+            Scan scanToRun, uint64_t generationToPublish) :
             ThreadPoolJob("Cycle V2 preset scan")
         ,   owner(&ownerToUse)
         ,   directories(std::move(directoriesToScan))
+        ,   scan(scanToRun)
         ,   generation(generationToPublish) {
     }
 
@@ -153,6 +154,10 @@ public:
             return left.name.compareIgnoreCase(right.name) < 0;
         });
 
+        if (scan == Scan::FileNames) {
+            publish(std::move(found));
+            return jobHasFinished;
+        }
         publish(found);
         for (auto& record : found) {
             if (shouldExit()) {
@@ -207,6 +212,7 @@ private:
     std::set<juce::String> seen;
     juce::WeakReference<PresetLibraryIndex> owner;
     std::vector<juce::File> directories;
+    Scan scan;
     uint64_t generation {};
 };
 
@@ -259,9 +265,9 @@ PresetLibraryIndex::~PresetLibraryIndex() {
     worker.removeAllJobs(true, 2000);
 }
 
-void PresetLibraryIndex::start() {
+void PresetLibraryIndex::start(Scan scan) {
     const uint64_t generation = ++requested;
-    worker.addJob(new ScanJob(*this, directories, generation), true);
+    worker.addJob(new ScanJob(*this, directories, scan, generation), true);
 }
 
 void PresetLibraryIndex::setQuery(const juce::String& query) {

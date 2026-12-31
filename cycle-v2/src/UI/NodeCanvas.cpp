@@ -280,7 +280,7 @@ NodeCanvas::~NodeCanvas() {
     setCanvasOpenGlAttached(false);
 }
 
-void NodeCanvas::configureSidebar(std::function<void()> browseCallback, Component& audition) {
+void NodeCanvas::configureSidebar(std::function<void()> browseCallback) {
     sidebar = std::make_unique<WorkspaceSidebar>(
             std::move(browseCallback),
             [this] {
@@ -291,7 +291,7 @@ void NodeCanvas::configureSidebar(std::function<void()> browseCallback, Componen
                 }
                 dockInteraction->clearFocus();
             },
-            [this] { dockInteraction->setMinimized(true); }, &audition);
+            [this] { dockInteraction->setMinimized(true); });
     sidebar->setCurveCount(graph.getGuideCurves().size());
     sidebar->onNodeScroll = [this](float offset) {
         palette.setScrollOffset(offset);
@@ -409,8 +409,8 @@ std::vector<std::pair<String, Rectangle<float>>> NodeCanvas::palettePointerTarge
 void NodeCanvas::resized() {
     auto measurement = performanceMetrics.measure(
             CanvasPerformanceMetrics::Trigger::LayoutLifecycle);
-    const auto dockBounds = GuideCurveShelf::guideWorkspace(getLocalBounds().toFloat(), guideShelfState.minimized);
-    palette.setWorkspaceBounds(dockBounds.withTrimmedLeft(WorkspaceDock::railWidth));
+    const auto dock = workspaceDockLayout();
+    palette.setWorkspaceBounds(dock.leftShelf);
     const bool refit = fittedViewportRevision == 0
             || (viewport.getRevision() == fittedViewportRevision
                     && viewport.getBounds() != canvasContentBounds());
@@ -430,7 +430,9 @@ void NodeCanvas::resized() {
     guideEditorCoordinator.layout(editorContentBounds());
     editorCoordinator.updateHost(queries.findNode(expandedNodeId), editorContentBounds());
     if (sidebar != nullptr) {
-        sidebar->setBounds(dockBounds.toNearestInt());
+        auto header = getLocalBounds().withSize(WorkspaceSidebar::navigationWidth,
+                (int) CanvasUtilityDock::preferredKeyboardHeight);
+        sidebar->setBounds(guideShelfState.minimized ? header : header.getUnion(dock.leftShelf.toNearestInt()));
         sidebar->setNodeScrollRange(palette.viewportBounds().getHeight(),
                 palette.maximumScrollOffset(), palette.getScrollOffset());
         updateSidebarVisibility();
@@ -1752,7 +1754,7 @@ Rectangle<float> NodeCanvas::probeDetailBounds() const {
 
 Rectangle<float> NodeCanvas::canvasUtilityBounds() const {
     const auto dock = workspaceDockLayout();
-    return dock.content.withLeft(dock.leftShelf.getRight());
+    return guideShelfState.minimized ? dock.content : dock.content.withLeft(dock.leftShelf.getRight());
 }
 
 Rectangle<float> NodeCanvas::editorContentBounds() const {
@@ -2930,7 +2932,9 @@ void NodeCanvas::finishPreviewControllerRefresh() {
 }
 
 CanvasUtilityDockLayout NodeCanvas::utilityDockLayout() const {
-    return CanvasUtilityDock::layout(canvasUtilityBounds());
+    auto layout = CanvasUtilityDock::layout(canvasUtilityBounds());
+    layout.keyboard = getLocalBounds().toFloat().withHeight(layout.keyboard.getHeight());
+    return layout;
 }
 
 Rectangle<float> NodeCanvas::expandedEditorBoundsForOverlay() const {

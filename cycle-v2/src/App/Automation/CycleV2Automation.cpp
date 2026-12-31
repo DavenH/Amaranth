@@ -1133,7 +1133,7 @@ Component* CycleV2Automation::componentForArea(const String& area) const {
         return Component::getCurrentlyFocusedComponent();
     }
     if (area == "audition") {
-        return &workspace.performanceKeyboardForAutomation().auditionRail();
+        return &workspace.performanceKeyboardForAutomation();
     }
     if (area == "window" || area == "AreaWindow") {
         return const_cast<Component*>(&window);

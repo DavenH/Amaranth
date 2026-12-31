@@ -50,7 +50,7 @@ WorkspaceDockLayout WorkspaceDock::layout(
                 juce::jmax(0.f, workspace.getHeight() - CanvasUtilityDock::margin * 2.f) };
     } else {
         result.leftShelf = workspace.withWidth(guideWidth + CanvasUtilityDock::margin)
-                .withTrimmedLeft(railWidth);
+                .withTrimmedTop(CanvasUtilityDock::preferredKeyboardHeight);
     }
     return result;
 }

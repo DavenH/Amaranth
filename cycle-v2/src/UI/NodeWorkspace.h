@@ -9,6 +9,7 @@
 #include "UI/ReferenceAssetBrowser.h"
 #include "UI/ReferenceTrayBar.h"
 #include "UI/PerformanceKeyboard.h"
+#include "UI/PresetStepper.h"
 #include "Graph/PatternLibrary.h"
 #include "Reference/ReferenceLibrary.h"
 
@@ -64,6 +65,9 @@ public:
         canvas.setGraphDocumentStateChangedCallback(std::move(callback));
     }
     void configureSidebar(std::function<void(bool)> browseCallback);
+    void configurePresets(std::vector<File> directories, std::function<void(const File&)> open, String hostName = {}) {
+        presetStepper.configure(std::move(directories), std::move(open), std::move(hostName));
+    }
     void attachBrowser(class PresetBrowserPage& page, bool samples);
     bool keyPressed(const KeyPress& key) override;
     void syncSavedPresetPack(const String& pack) { canvas.syncSavedPresetPack(pack); }
@@ -185,6 +189,7 @@ private:
     bool comparisonDockVisible {};
     MidiKeyboardState keyboardState;
     PerformanceKeyboardPanel keyboard;
+    PresetStepper presetStepper;
     std::unique_ptr<PatternLibrary> patternLibrary;
     bool performanceOccludedByExpandedEditor {};
     uint64_t publishedPlanRevision {};

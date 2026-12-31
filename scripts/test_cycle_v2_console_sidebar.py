@@ -40,12 +40,12 @@ def check():
         observed = targets()
         ids = ['nodes', 'curves', 'presets']
         rail = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
-        assert all(rail[i]['y'] < rail[i+1]['y'] for i in range(len(ids) - 1)), rail
+        assert all(rail[i]['x'] < rail[i+1]['x'] for i in range(len(ids) - 1)), rail
         send(command='pointer', targetId='workspace.sidebar.nodes', event='click')
         observed = targets()
         tabs = [observed['workspace.sidebar.' + name]['bounds'] for name in ids]
         assert tabs == rail, tabs
-        assert tabs[2]['y'] - tabs[1]['y'] > tabs[1]['y'] - tabs[0]['y'], tabs
+        assert tabs[2]['x'] - tabs[1]['x'] > tabs[1]['x'] - tabs[0]['x'], tabs
         origin = observed['comparisonWorkspace']['screenBounds']
         info = observed['workspace.presetInformation']['bounds']
         tray = observed['comparison.drop']['bounds']

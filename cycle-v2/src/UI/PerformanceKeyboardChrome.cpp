@@ -1,11 +1,12 @@
 #include "UI/PerformanceKeyboard.h"
 
+#include <UI/HeadingFont.h>
 #include <UI/Properties/RotaryDial.h>
-#include "CycleWordmark.h"
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/Editors/PropertyControlLookAndFeel.h"
 #include "UI/LibraryIconRenderer.h"
+#include "UI/NodeCanvasViewport.h"
 #include "UI/WorkspaceDock.h"
 
 namespace CycleV2 {
@@ -53,39 +54,86 @@ void PerformanceKeyboardPanel::PatternPicker::paint(Graphics& graphics) {
     paintPanelOverlayButton(graphics, bounds, isMouseOver(), isPopupActive(),
             hasKeyboardFocus(true), isPopupActive());
     LibraryIconRenderer::paint(graphics, LibraryIcon::Patterns,
-            bounds.withSizeKeepingCentre(24.f, 24.f).translated(-4.f, 0.f), active);
+            bounds.withSizeKeepingCentre(24.f, 24.f).translated(-3.f, 0.f), active);
     graphics.setColour(active ? CanvasChromePalette::text : CanvasChromePalette::mutedText);
-    const auto tip = bounds.getCentre().translated(12.f, 2.f);
+    const auto tip = bounds.getCentre().translated(11.f, 2.f);
     Path arrow;
     arrow.addTriangle(tip, tip.translated(-3.f, -4.f), tip.translated(3.f, -4.f));
     graphics.fillPath(arrow);
 }
 
-void PerformanceKeyboardPanel::AuditionRail::paint(Graphics& graphics) {
-    graphics.setColour(CanvasChromePalette::border);
-    graphics.drawHorizontalLine(owner.noteButton.getY() - 9, 10.f, (float) getWidth() - 10.f);
+void PerformanceKeyboardPanel::layoutControllers(const NodeCanvasViewport& viewport,
+        Rectangle<int> area, Rectangle<float> editor) {
+    controls.layout(viewport, area);
+    controls.setVisible(!area.isEmpty() && editor.isEmpty());
 }
 
-void PerformanceKeyboardPanel::AuditionRail::resized() {
-    auto bounds = getLocalBounds().withTrimmedBottom(8);
-    auto buttons = bounds.reduced(6, 0);
-    owner.picker.setBounds(buttons.removeFromBottom(32));
-    buttons.removeFromBottom(4);
-    owner.playButton.setBounds(buttons.removeFromBottom(32));
-    buttons.removeFromBottom(4);
-    owner.noteButton.setBounds(buttons.removeFromBottom(32));
+int PerformanceKeyboardPanel::ControllerNode::columns() const {
+    return jmin(4, 1 + (int) owner.extraWheels.size());
+}
 
-    constexpr int rowHeight = 76;
-    const int height = (1 + (int) owner.extraWheels.size()) * rowHeight;
-    bounds.setBottom(jmax(0, buttons.getBottom() - 18));
-    owner.controllerViewport.setBounds(bounds.removeFromBottom(height));
-    const int width = getWidth() - (height > owner.controllerViewport.getHeight()
+int PerformanceKeyboardPanel::ControllerNode::rows() const {
+    return 1 + (int) owner.extraWheels.size() / columns();
+}
+
+void PerformanceKeyboardPanel::ControllerNode::layout(const NodeCanvasViewport& viewport, Rectangle<int> area) {
+    canvas = &viewport;
+    const Point<int> size { columns() * 56 + 16, 30 + jmin(rows(), maxRows) * cellHeight };
+    if (!anchor || (!moved && (area != available || size != getLocalBounds().getBottomRight()))) {
+        const auto start = owner.controllerPosition ? owner.controllerPosition(area, size)
+                : Point<int>(area.getX(), area.getBottom() - size.y);
+        anchor = viewport.toWorld(start.toFloat());
+        moved = false;
+    }
+    available = area;
+    const auto position = viewport.toScreen(*anchor).roundToInt();
+    setBounds(Rectangle<int>(position.x, position.y, size.x, size.y).constrainedWithin(area));
+}
+
+void PerformanceKeyboardPanel::ControllerNode::mouseDown(const MouseEvent&) {
+    dragOrigin = getPosition();
+}
+
+void PerformanceKeyboardPanel::ControllerNode::mouseDrag(const MouseEvent& event) {
+    if (canvas == nullptr || !event.mouseWasDraggedSinceMouseDown()) {
+        return;
+    }
+    const auto position = dragOrigin + event.getOffsetFromDragStart();
+    setBounds(getBounds().withPosition(position).constrainedWithin(available));
+    anchor = canvas->toWorld(getPosition().toFloat());
+    moved = true;
+}
+
+void PerformanceKeyboardPanel::ControllerNode::paint(Graphics& graphics) {
+    auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+    graphics.setColour(CanvasChromePalette::surface);
+    graphics.fillRoundedRectangle(bounds, 5.f);
+    graphics.setColour(CanvasChromePalette::raisedSurface);
+    graphics.fillRoundedRectangle(bounds.withHeight(23.f), 5.f);
+    graphics.setColour(CanvasChromePalette::border);
+    graphics.drawRoundedRectangle(bounds, 5.f, 1.f);
+    graphics.setColour(CanvasChromePalette::text);
+    graphics.setFont(Amaranth::headingFont(12.f));
+    graphics.drawText("MIDI", bounds.withHeight(23.f).withTrimmedLeft(8.f), Justification::centredLeft);
+    graphics.setColour(CanvasChromePalette::mutedText);
+    for (int i = 0; i < 3; ++i) {
+        graphics.fillEllipse(bounds.getRight() - 18.f + i * 4.f, 11.f, 2.f, 2.f);
+    }
+}
+
+void PerformanceKeyboardPanel::ControllerNode::resized() {
+    const int count = 1 + (int) owner.extraWheels.size();
+    const int across = columns();
+    const int height = rows() * cellHeight;
+    auto bounds = getLocalBounds().withTrimmedTop(26).withTrimmedBottom(4);
+    owner.controllerViewport.setBounds(bounds);
+    const int width = bounds.getWidth() - (height > bounds.getHeight()
             ? owner.controllerViewport.getScrollBarThickness() : 0);
     owner.controllerStrip.setSize(jmax(0, width), height);
-    auto rows = owner.controllerStrip.getLocalBounds();
-    owner.modWheel.setBounds(rows.removeFromTop(rowHeight));
-    for (auto& wheel : owner.extraWheels) {
-        wheel->setBounds(rows.removeFromTop(rowHeight));
+    const int cell = jmax(0, width / across);
+    owner.modWheel.setBounds(0, 0, cell, cellHeight);
+    for (int i = 1; i < count; ++i) {
+        owner.extraWheels[(size_t) i - 1]->setBounds(i % across * cell, i / across * cellHeight, cell, cellHeight);
     }
 }
 
@@ -93,30 +141,35 @@ void PerformanceKeyboardPanel::paint(Graphics& graphics) {
     graphics.fillAll(CanvasChromePalette::dockSurface);
     graphics.setColour(CanvasChromePalette::border);
     graphics.drawHorizontalLine(getHeight() - 1, 0.f, (float) getWidth());
-    const auto area = getLocalBounds().withTrimmedLeft(octaveUp.getRight()).reduced(8, 0);
-    if (wordmark.isNull()) {
-        wordmark = ImageCache::getFromMemory(cycleWordmark, sizeof(cycleWordmark));
-    }
-    graphics.setImageResamplingQuality(Graphics::highResamplingQuality);
-    graphics.drawImage(wordmark, area.toFloat(), RectanglePlacement::centred);
 }
 
 void PerformanceKeyboardPanel::resized() {
-    constexpr int octaveSpace = 60;
-    constexpr int preferredWidth = PerformanceKeyboard::whiteKeyCount * 24 + octaveSpace;
-    constexpr int minimumWidth = PerformanceKeyboard::whiteKeyCount * 10 + octaveSpace;
-    const int spare = jmax(0, getWidth() - minimumWidth);
-    constexpr int minimumWaveSpace = 168;
-    const int wing = jmin(spare / 2, jmax(minimumWaveSpace, (getWidth() - preferredWidth) / 2));
-    auto keys = getLocalBounds().reduced(0, 3);
-    keys.removeFromRight(jmax(wing, getWidth() - preferredWidth - wing));
-    const auto left = keys.removeFromLeft(wing);
-    octaveDown.setBounds(keys.removeFromLeft(28));
-    octaveUp.setBounds(keys.removeFromRight(28));
-    keyboard.setBounds(keys.reduced(2, 0));
+    constexpr int playWidth = 112;
+    constexpr int octaveWidth = 56;
+    constexpr int keyMinimum = PerformanceKeyboard::whiteKeyCount * 10;
+    constexpr int keyMaximum = PerformanceKeyboard::whiteKeyCount * 24;
+    const int spare = jmax(0, getWidth() - playWidth - octaveWidth - keyMinimum);
+    auto row = getLocalBounds().reduced(0, 3);
+    constexpr int waveInset = 6;
+    const int waveWidth = jmin(spare, getWidth() / 6, 160 + 2 * waveInset);
+    const auto preview = row.removeFromRight(waveWidth >= 64 + 2 * waveInset ? waveWidth : 0);
+    waveform.setVisible(!preview.isEmpty());
+    waveform.setBounds(preview.reduced(waveInset, 0));
 
-    waveform.setVisible(left.getWidth() >= 64);
-    waveform.setBounds(left.reduced(6, 0));
+    // Centre the play buttons, keys and octave pair together between the patch and preview.
+    const int freeWidth = row.getWidth() - playWidth - octaveWidth;
+    const int gap = jlimit(0, 6, (freeWidth - keyMinimum) / 8);
+    const int margin = jmax(3 * gap, (freeWidth - keyMaximum) / 2 - gap);
+    row.reduce(margin, 0);
+    auto transport = row.removeFromLeft(playWidth).withSizeKeepingCentre(104, 34);
+    noteButton.setBounds(transport.removeFromLeft(32));
+    transport.removeFromLeft(4);
+    playButton.setBounds(transport.removeFromLeft(32));
+    transport.removeFromLeft(4);
+    picker.setBounds(transport);
+    octaveUp.setBounds(row.removeFromRight(28));
+    octaveDown.setBounds(row.removeFromRight(28));
+    keyboard.setBounds(row.reduced(gap, 0));
 }
 
 PerformanceKeyboardPanel::ModWheel::ModWheel(int controller) :
@@ -188,7 +241,7 @@ void PerformanceKeyboardPanel::ModWheel::paint(Graphics& graphics) {
               CanvasChromePalette::raisedSurface, CanvasChromePalette::strongBorder, CanvasChromePalette::text },
             isMouseOverOrDragging() || hasKeyboardFocus(false));
     graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(FontOptions(11.f));
+    graphics.setFont(Amaranth::headingFont(11.f));
     graphics.drawText(controllerNumber == 1 ? "MOD" : "CC " + String(controllerNumber),
             bounds.withY(2.f).withHeight(13.f), Justification::centred);
     graphics.setColour(CanvasChromePalette::mutedText);

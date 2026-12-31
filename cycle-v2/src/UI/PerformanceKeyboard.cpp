@@ -25,11 +25,13 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
     addAndMakeVisible(waveform);
     addAndMakeVisible(octaveDown);
     addAndMakeVisible(octaveUp);
-    rail.setComponentID("audition");
-    rail.addAndMakeVisible(noteButton);
-    rail.addAndMakeVisible(playButton);
-    rail.addAndMakeVisible(picker);
-    rail.addAndMakeVisible(controllerViewport);
+    addAndMakeVisible(noteButton);
+    addAndMakeVisible(playButton);
+    addAndMakeVisible(picker);
+    controls.setComponentID("midiControllers");
+    controls.setName("MIDI controls");
+    controls.setMouseCursor(MouseCursor::DraggingHandCursor);
+    controls.addAndMakeVisible(controllerViewport);
     controllerViewport.setViewedComponent(&controllerStrip, false);
     controllerViewport.setScrollBarsShown(true, false, true, false);
     controllerViewport.setScrollBarThickness(5);
@@ -103,7 +105,7 @@ Rectangle<float> PerformanceKeyboardPanel::octaveUpBounds() const {
 }
 
 Rectangle<float> PerformanceKeyboardPanel::modWheelBounds() const {
-    return rail.getLocalArea(&modWheel, modWheel.getLocalBounds()).toFloat()
+    return controls.getLocalArea(&modWheel, modWheel.getLocalBounds()).toFloat()
             .getIntersection(controllerViewport.getBounds().toFloat());
 }
 
@@ -113,7 +115,7 @@ Rectangle<float> PerformanceKeyboardPanel::controllerBounds(int controller) cons
     }
     for (const auto& wheel : extraWheels) {
         if (wheel->controller() == controller) {
-            return rail.getLocalArea(wheel.get(), wheel->getLocalBounds()).toFloat()
+            return controls.getLocalArea(wheel.get(), wheel->getLocalBounds()).toFloat()
                     .getIntersection(controllerViewport.getBounds().toFloat());
         }
     }
@@ -251,7 +253,7 @@ void PerformanceKeyboardPanel::setMappedControllers(std::vector<int> controllers
     }
     extraWheels = std::move(nextWheels);
     controllerViewport.setViewPosition(0, 0);
-    rail.resized();
+    controls.resized();
 }
 
 bool PerformanceKeyboardPanel::hasSequenceNotes() const {

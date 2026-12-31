@@ -125,10 +125,10 @@ Evidence: `.context/three-octave-tests.log`, `.context/three-octave-fixture.log`
 Code-map, architecture audit, production style/diff and whitespace checks pass.
 No new incidental runtime assertions or crashes were observed.
 
-## Cycle 2 wordmark and MIDI controls
+## Cycle 2 wordmark and MIDI controls (superseded)
 
-The [single left rail](cycle-v2-content-browser.md#single-left-rail)
-supersedes the original MIDI toggle and fixed waveform widths below.
+The [fixed toolbar](cycle-v2-content-browser.md#fixed-toolbar-and-midi-controls-on-the-canvas)
+replaces the logo with the waveform and moves MIDI controls onto the canvas.
 
 Use the approved one-line 30 BMI mark at 106% letter size, weight 35, a
 symmetric 10% y inset and a shared 70% halo. The transparent PNG in

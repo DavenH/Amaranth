@@ -1,3 +1,4 @@
+#include <UI/HeadingFont.h>
 #include "UI/NoteReview.h"
 #include "UI/SampleBrowser.h"
 #include "UI/Workspace.h"
@@ -170,8 +171,7 @@ Theme::Theme(bool light) :
 }
 
 Font Theme::boldFont(float height) {
-    static const bool available = Font::findAllTypefaceStyles("Avenir Next").contains("Demi Bold");
-    return available ? FontOptions("Avenir Next", "Demi Bold", height) : FontOptions(height, Font::bold);
+    return Amaranth::headingFont(height);
 }
 
 Colour Theme::inkOn(Colour fill) const {

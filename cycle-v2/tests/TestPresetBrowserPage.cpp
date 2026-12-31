@@ -5,6 +5,7 @@
 #include "Graph/PresetMetadataStore.h"
 #include "UI/LibrarySearchField.h"
 #include "UI/PresetBrowserPage.h"
+#include "UI/PresetStepper.h"
 
 using namespace CycleV2;
 using namespace juce;
@@ -628,4 +629,38 @@ TEST_CASE("Sample folders distinguish identical filenames and keep existing root
         }
     }
     REQUIRE(folder.deleteRecursively());
+}
+
+TEST_CASE("Preset navigation wraps in library order and retains the saved title until a load succeeds",
+        "[cycle-v2][browser][preset-stepper]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile temporary;
+    const auto root = temporary.getFile();
+    REQUIRE(root.getChildFile("Pack").createDirectory().wasOk());
+    const auto first = root.getChildFile("Pack/Alpha.cyclegraph");
+    const auto last = root.getChildFile("Zulu.cyclegraph");
+    REQUIRE(last.create().wasOk());
+    REQUIRE(first.create().wasOk());
+    File requested;
+    PresetStepper stepper;
+    stepper.configure({ root }, [&](const File& file) { requested = file; }, {});
+    stepper.setCurrent(first, "My title", true);
+    auto* previous = dynamic_cast<Button*>(stepper.findChildWithID("preset.previous"));
+    auto* next = dynamic_cast<Button*>(stepper.findChildWithID("preset.next"));
+    auto* name = dynamic_cast<Button*>(stepper.findChildWithID("preset.name"));
+    REQUIRE(previous);
+    REQUIRE(next);
+    REQUIRE(name);
+    for (int tries = 0; tries < 50 && !previous->isEnabled(); ++tries) {
+        MessageManager::getInstance()->runDispatchLoopUntil(20);
+    }
+    REQUIRE(previous->isEnabled());
+    previous->onClick();
+    REQUIRE(requested == last);
+    REQUIRE(name->getButtonText() == "My title *");
+    stepper.setCurrent(last, {}, false);
+    REQUIRE(name->getButtonText() == "Zulu");
+    next->onClick();
+    REQUIRE(requested == first);
+    REQUIRE(root.deleteRecursively());
 }

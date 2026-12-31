@@ -2,6 +2,7 @@
 #include <cstring>
 #include <algorithm>
 
+#include <UI/HeadingFont.h>
 #include "UI/NodeCanvasPresentation.h"
 #include "UI/CanvasUtilityDock.h"
 #include "UI/ExplanationEditor.h"
@@ -1295,8 +1296,7 @@ void NodeCanvasPresentation::paintNode(
 
         const float titleSize = node.kind == NodeKind::TrilinearMesh || node.kind == NodeKind::Envelope
                 ? 21.f : CanvasChromeMetrics::editorTitleFontSize;
-        graphics.setFont(FontOptions("Helvetica Neue", jmax(9.f, titleSize * zoom), Font::plain)
-                .withStyle("Medium"));
+        graphics.setFont(Amaranth::headingFont(jmax(9.f, titleSize * zoom)));
         graphics.setColour(CanvasChromePalette::text);
         const float existingReservation = globalProcessing
                 ? (reservesHeaderRight ? 65.f : 24.f)

@@ -8,7 +8,7 @@ relative to the library root. Measure a fixed viewport with ordinary and
 large libraries, bounding thumbnail requests to
 intersecting cards. Background indexing remains independent of painting.
 
-WorkspaceSidebar (298 lines) becomes a fixed Nodes, Curves and browser rail.
+WorkspaceSidebar owns fixed Nodes, Curves and browser buttons.
 WorkspaceDock (212) owns the adjoining panel bounds. Remove the moving
 header, redundant collapse control and content panel plumbing from NodeCanvas
 (3742), which remains the canvas routing and presentation coordinator.
@@ -20,8 +20,8 @@ top and bottom layouts and compact inline node placement. Replace paired gain
 bars with the louder channel on a single decibel arc and share Strata dial
 drawing while retaining the existing gain gesture, scale and label.
 
-Audition sits below navigation on the left, with a factory pattern menu
-and a scrollable CC group. Space toggles the preview note. Command-Space
+Audition sits beside the keyboard with a factory pattern menu. Mapped CC
+knobs live on the canvas. Space toggles the preview note. Command-Space
 on macOS or Ctrl-Space on Windows and Linux toggles the pattern. Release
 the previous source before scheduling the next. Preserve the stored
 sequence and pattern format.
@@ -57,7 +57,7 @@ actions and visible requests. Automation translates modal coordinates without
 introducing interaction state in the canvas. The audio change only deletes the
 duplicate recording queue. No changes to graph persistence or rendering.
 
-## Single left rail
+## Single left rail experiment (superseded)
 
 Keep the three navigation targets fixed at the top of the 54 px rail. Reserve
 a gap below Browse and anchor note, pattern and the existing MIDI pattern
@@ -82,3 +82,29 @@ two controls, both dials share that centre, 76 px apart. The 299 px area
 beside the keyboard provides a 279 px trace centred at x = 203.5. Native
 checks cover compact and expanded layouts, menu selection indication,
 controller drags, waveform cursor movement and cache reuse on resize.
+
+## Fixed toolbar and MIDI controls on the canvas
+
+This replaces the vertical rail experiment. Keep Nodes, Curves, Browse and
+the current preset in the upper left. Drawers start below the 56 px header.
+Their visibility must not move the keyboard or its controls. Group note and
+pattern play, pattern menu, keys and the two octave arrows in order. Replace
+the wordmark with the waveform on the right. Cap the trace at 160 px
+and centre the play, keyboard and octave group in the remaining space.
+At small widths protect 10 px white keys and hide the preview below 64 px.
+Use the same Avenir Next Demi Bold heading font as Strata for the patch,
+node titles and MIDI controls, with the platform bold fallback.
+
+Step through the browser's unfiltered file order, wrapping at both ends.
+Reuse the browser scan with metadata reads disabled. Step via each host's
+existing preset-open path. Prefer the document title, then file or host name.
+Use a draggable MIDI control node on the canvas with a row of mapped controls,
+wrapping and scrolling on overflow. It is a view onto existing CCs. Keep
+placement local to the workspace and preserve MIDI routing and serialization.
+
+NodeCanvas (3705 lines) delegates initial placement to its audition controller
+file. NodeWorkspace (931 lines) coordinates bounds and host callbacks.
+PresetStepper owns file discovery via PresetLibraryIndex, display and stepping.
+Native checks at 900, 1240 and 1490 px cover drawer toggles, stepping and
+dirty-state protection, controller dragging, and note and pattern playback.
+The waveform check covers cursor overlays and cache reuse on resize.

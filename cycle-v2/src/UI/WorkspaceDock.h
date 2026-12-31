@@ -48,7 +48,6 @@ struct WorkspaceDockFocus {
 class WorkspaceDock {
 public:
     static constexpr float drawerWidth = 36.f;
-    static constexpr float railWidth = drawerWidth + CanvasUtilityDock::margin;
     static constexpr float guideShelfWidthFraction = 0.256f;
     static constexpr float maximumGuideShelfWidth = 272.f;
     static constexpr float shelfPadding = 8.f;

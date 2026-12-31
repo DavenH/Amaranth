@@ -95,7 +95,12 @@ NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine
     canvas.setComparisonRenderCallbacks(
             [this](float scaleFactor) { comparisonDock.renderOpenGL(scaleFactor); },
             [this] { comparisonDock.releaseOpenGLResources(); });
+    keyboard.controllerPosition = [this](Rectangle<int> area, Point<int> size) {
+        return canvas.controllerPosition(area, size);
+    };
+    canvas.addAndMakeVisible(keyboard.controllerNode());
     canvas.addAndMakeVisible(keyboard);
+    canvas.addAndMakeVisible(presetStepper);
     canvas.setOverlayOcclusionChangedCallback([this] {
         layoutCanvasOverlays();
     });
@@ -177,7 +182,8 @@ NodeWorkspace::~NodeWorkspace() {
 }
 
 void NodeWorkspace::configureSidebar(std::function<void(bool)> browse) {
-    canvas.configureSidebar([browse] { browse(false); }, keyboard.auditionRail());
+    canvas.configureSidebar([browse] { browse(false); });
+    presetStepper.onBrowse = [browse] { browse(false); };
     referenceTrayBar.onBrowse = [browse] { browse(true); };
 }
 
@@ -220,6 +226,7 @@ bool NodeWorkspace::loadGraphFromFile(const File& file) {
     if (!canvas.loadGraphFromFile(file)) {
         return false;
     }
+    keyboard.resetControllerPosition();
     keyboard.setPreviewNote(canvas.previewMidiNote());
     refreshAuditionPattern();
     canvas.presetLoadWorkspaceStageCompleted(
@@ -494,22 +501,19 @@ var NodeWorkspace::inspectPointerTargetsForAutomation() const {
     for (const auto& [id, bounds] : canvas.palettePointerTargetsForAutomation()) {
         targets->add(pointerTarget(id, "nodePalette", bounds));
     }
-    const auto& rail = keyboard.auditionRail();
-    if (rail.isVisible() && rail.getParentComponent() != nullptr && rail.getParentComponent()->isVisible()) {
-        const auto addRailTarget = [&](const String& id, const String& role, Rectangle<float> bounds) {
+    const auto& controls = keyboard.controllerNode();
+    if (controls.isVisible()) {
+        const auto addControl = [&](const String& id, const String& role, Rectangle<float> bounds) {
             if (!bounds.isEmpty()) {
-                targets->add(pointerTarget("PerformanceKeyboard." + id, role, getLocalArea(&rail, bounds)));
+                targets->add(pointerTarget("PerformanceKeyboard." + id, role, getLocalArea(&controls, bounds)));
             }
         };
-        addRailTarget("ModWheel", "performanceModWheel", keyboard.modWheelBounds());
+        addControl("ModWheel", "performanceModWheel", keyboard.modWheelBounds());
         for (const int controller : keyboard.mappedControllerNumbers()) {
             if (controller != 1) {
-                addRailTarget("CC" + String(controller), "performanceController", keyboard.controllerBounds(controller));
+                addControl("CC" + String(controller), "performanceController", keyboard.controllerBounds(controller));
             }
         }
-        addRailTarget("PlayNote", "performanceNotePlay", keyboard.notePlayBounds());
-        addRailTarget("PlaySequence", "performanceSequencePlay", keyboard.playBounds());
-        addRailTarget("Pattern", "performancePattern", keyboard.patternPicker().getBounds().toFloat());
     }
     if (!keyboard.isVisible()) {
         return result;
@@ -522,6 +526,13 @@ var NodeWorkspace::inspectPointerTargetsForAutomation() const {
                     bounds.translated(keyboardBounds.getX(), keyboardBounds.getY())));
         }
     };
+    addPerformanceTarget("PlayNote", "performanceNotePlay", keyboard.notePlayBounds());
+    addPerformanceTarget("PlaySequence", "performanceSequencePlay", keyboard.playBounds());
+    addPerformanceTarget("Pattern", "performancePattern", keyboard.patternPicker().getBounds().toFloat());
+    for (auto* button : presetStepper.getChildren()) {
+        targets->add(pointerTarget(button->getComponentID(), "preset",
+                getLocalArea(button, button->getLocalBounds()).toFloat()));
+    }
     addPerformanceTarget("OctaveDown", "performanceOctave", keyboard.octaveDownBounds());
     addPerformanceTarget("OctaveUp", "performanceOctave", keyboard.octaveUpBounds());
     for (int note = keyboard.baseNote(); note <= keyboard.highestNote(); ++note) {
@@ -896,7 +907,8 @@ void NodeWorkspace::layoutPerformanceKeyboard() {
         return;
     }
     keyboard.setMappedControllers(canvas.mappedMidiControllers());
-    const Rectangle<int> screenBounds = canvas.utilityDockLayout().keyboard.toNearestInt();
+    const auto dock = canvas.utilityDockLayout();
+    const Rectangle<int> screenBounds = dock.keyboard.toNearestInt();
     const Rectangle<float> expandedBounds = canvas.expandedEditorBoundsForOverlay();
     const bool occluded = !expandedBounds.isEmpty()
             && expandedBounds.intersects(screenBounds.toFloat());
@@ -904,8 +916,15 @@ void NodeWorkspace::layoutPerformanceKeyboard() {
     if (occluded && keyboard.isVisible()) {
         keyboard.releaseAllNotes();
     }
-    keyboard.setBounds(screenBounds);
+    auto instruments = screenBounds.withTrimmedLeft(WorkspaceSidebar::navigationWidth);
+    presetStepper.setBounds(instruments.removeFromLeft(jlimit(140, 228, getWidth() / 6)));
+    presetStepper.setCurrent(canvas.graphFile(), canvas.presetTitle(), canvas.isGraphDirty());
+    presetStepper.setVisible(!occluded);
+    keyboard.setBounds(instruments);
     keyboard.setVisible(!occluded);
+    const auto graph = Rectangle<float>::leftTopRightBottom(dock.footer.getX(),
+            dock.keyboard.getBottom(), dock.footer.getRight(), dock.footer.getY());
+    keyboard.layoutControllers(canvas.canvasViewport(), graph.reduced(12.f).toNearestInt(), expandedBounds);
     performanceOccludedByExpandedEditor = occluded;
 }
 

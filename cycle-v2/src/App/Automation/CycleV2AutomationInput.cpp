@@ -225,7 +225,7 @@ var CycleV2AutomationInput::pointer(const var& commandValue) {
 
     if (targetId.startsWith("presetBrowser.") || downTargetId.startsWith("presetBrowser.")) {
         area = "presetBrowser";
-    } else if (targetId.startsWith("PerformanceKeyboard.")
+    } else if (targetId.startsWith("preset.") || targetId.startsWith("PerformanceKeyboard.")
             || downTargetId.startsWith("PerformanceKeyboard.")
             || targetId.startsWith("referencePitch.")
             || downTargetId.startsWith("referencePitch.")

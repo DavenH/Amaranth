@@ -191,8 +191,8 @@ TEST_CASE("Guide shelf occupies the left side without a Spy tray",
     const WorkspaceDockLayout balanced = WorkspaceDock::layout(workspace, state);
 
     REQUIRE(balanced.content == workspace);
-    REQUIRE(balanced.leftShelf.getY() == workspace.getY());
-    REQUIRE(balanced.leftShelf.getX() == workspace.getX() + WorkspaceDock::railWidth);
+    REQUIRE(balanced.leftShelf.getY() == workspace.getY() + CanvasUtilityDock::preferredKeyboardHeight);
+    REQUIRE(balanced.leftShelf.getX() == workspace.getX());
     REQUIRE(balanced.leftShelf.getRight() == Catch::Approx(274.f));
     REQUIRE(balanced.leftShelf.getHeight() > WorkspaceDock::guideTileHeight);
 
@@ -1384,16 +1384,19 @@ TEST_CASE("Nodes palette scrolls within the sidebar and clamps on resize",
             Rectangle<float>(0.f, 0.f, 1000.f, 700.f),
             Rectangle<float>(40.f, 20.f, 1400.f, 900.f) }) {
         const auto dock = WorkspaceDock::layout(workspace, {});
-        const auto browser = GuideCurveShelf::guideWorkspace(workspace).withTrimmedLeft(WorkspaceDock::railWidth);
+        const auto browser = dock.leftShelf;
         palette.setWorkspaceBounds(browser);
-        REQUIRE(browser.getX() == workspace.getX() + WorkspaceDock::railWidth);
+        REQUIRE(browser.getX() == workspace.getX());
         REQUIRE(palette.groupBounds(0).getCentreX() == Catch::Approx(browser.getCentreX()));
-        if (workspace.getHeight() == 600.f) {
+        if (workspace.getHeight() <= 700.f) {
+            palette.setScrollOffset(0.f);
             REQUIRE(palette.viewportBounds().contains(palette.entryBounds(0, 0)));
             REQUIRE(palette.maximumScrollOffset() > 0.f);
             palette.setScrollOffset(palette.maximumScrollOffset());
             REQUIRE(palette.findSectionAt(palette.groupBounds(0).getTopLeft()) == -1);
-            REQUIRE_FALSE(palette.viewportBounds().intersects(palette.entryBounds(0, 0)));
+            if (workspace.getHeight() == 600.f) {
+                REQUIRE_FALSE(palette.viewportBounds().intersects(palette.entryBounds(0, 0)));
+            }
         } else {
             REQUIRE(palette.getScrollOffset() == 0.f);
         }

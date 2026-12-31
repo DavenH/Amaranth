@@ -249,7 +249,7 @@ TEST_CASE("Signal and attachment sockets share one presentation diameter",
     REQUIRE(unison.bounds.getWidth() == Catch::Approx(8.4f));
 }
 
-TEST_CASE("Guide column retains its full-height scroll room",
+TEST_CASE("Guide column begins below the fixed toolbar",
         "[cycle-v2][canvas][presentation][guide-dock]") {
     const Rectangle<float> workspace(0.f, 0.f, 1000.f, 700.f);
     SignalProbeCanvasState dockState;
@@ -261,9 +261,9 @@ TEST_CASE("Guide column retains its full-height scroll room",
     REQUIRE(guides.getY() == Catch::Approx(workspace.getY()));
     const auto shelf = GuideCurveShelf::boundsFor(workspace, dockState, guideState);
     const auto tile = GuideCurveShelf::tileBoundsFor(workspace, dockState, guideState, 0);
-    REQUIRE(shelf.getX() == guides.getX() + WorkspaceDock::railWidth);
+    REQUIRE(shelf.getX() == guides.getX());
     REQUIRE(shelf.getRight() == guides.getRight());
-    REQUIRE(shelf.getY() == workspace.getY());
+    REQUIRE(shelf.getY() == workspace.getY() + CanvasUtilityDock::preferredKeyboardHeight);
     REQUIRE(tile.getX() - shelf.getX() == Catch::Approx(8.f));
     REQUIRE(guides.getRight() - tile.getRight() == Catch::Approx(8.f));
     REQUIRE(tile.getY() - shelf.getY() == Catch::Approx(8.f));

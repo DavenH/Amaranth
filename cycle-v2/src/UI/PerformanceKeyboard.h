@@ -15,6 +15,8 @@
 
 namespace CycleV2 {
 
+class NodeCanvasViewport;
+
 class PerformanceKeyboard final : public AmaranthMidiKeyboard {
 public:
     static constexpr int visibleSemitones = 36;
@@ -101,8 +103,11 @@ public:
     Rectangle<float> noteBounds(int noteNumber) const;
     Rectangle<float> octaveDownBounds() const;
     Rectangle<float> octaveUpBounds() const;
-    Component& auditionRail() { return rail; }
-    const Component& auditionRail() const { return rail; }
+    Component& controllerNode() { return controls; }
+    const Component& controllerNode() const { return controls; }
+    void layoutControllers(const NodeCanvasViewport& viewport, Rectangle<int> area, Rectangle<float> editor);
+    std::function<Point<int>(Rectangle<int>, Point<int>)> controllerPosition;
+    void resetControllerPosition() { controls.anchor.reset(); }
     const ComboBox& patternPicker() const { return picker; }
     ComboBox& patternPicker() { return picker; }
     bool playingPattern() const { return playing && !noteOnly; }
@@ -155,14 +160,27 @@ public:
     void resized() override;
 
 private:
-    class AuditionRail final : public Component {
+    class ControllerNode final : public Component {
     public:
-        explicit AuditionRail(PerformanceKeyboardPanel& panel) : owner(panel) {}
+        explicit ControllerNode(PerformanceKeyboardPanel& panel) : owner(panel) {}
         void paint(Graphics& graphics) override;
         void resized() override;
+        void mouseDown(const MouseEvent& event) override;
+        void mouseDrag(const MouseEvent& event) override;
+        void mouseDoubleClick(const MouseEvent&) override { anchor.reset(); }
+        void layout(const NodeCanvasViewport& viewport, Rectangle<int> area);
+        std::optional<Point<float>> anchor;
 
     private:
         PerformanceKeyboardPanel& owner;
+        static constexpr int cellHeight = 76;
+        static constexpr int maxRows = 2;
+        int columns() const;
+        int rows() const;
+        const NodeCanvasViewport* canvas {};
+        Rectangle<int> available;
+        Point<int> dragOrigin;
+        bool moved {};
     };
 
     class OctaveButton final : public Button {
@@ -255,11 +273,10 @@ private:
     MidiKeyboardState& keyboardState;
     MidiEventSink& eventSink;
     PerformanceKeyboard keyboard;
-    Image wordmark;
     PerformanceWaveformPreview waveform;
     OctaveButton octaveDown { false };
     OctaveButton octaveUp { true };
-    AuditionRail rail { *this };
+    ControllerNode controls { *this };
     PatternPicker picker;
     Component controllerStrip;
     Viewport controllerViewport;

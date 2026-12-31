@@ -36,11 +36,10 @@ juce::String workspaceSidebarTabName(WorkspaceSidebarTab tab) {
 }
 
 WorkspaceSidebar::WorkspaceSidebar(ActionCallback browseCallback, ActionCallback tabCallback,
-        ActionCallback collapseCallback, juce::Component* auditionControls) :
+        ActionCallback collapseCallback) :
         onBrowse      (std::move(browseCallback))
     ,   onCollapse    (std::move(collapseCallback))
-    ,   onTabChanged  (std::move(tabCallback))
-    ,   audition      (auditionControls) {
+    ,   onTabChanged  (std::move(tabCallback)) {
     setComponentID("workspace.sidebar");
     setLookAndFeel(&lookAndFeel);
     setWantsKeyboardFocus(true);
@@ -64,9 +63,6 @@ WorkspaceSidebar::WorkspaceSidebar(ActionCallback browseCallback, ActionCallback
     addAndMakeVisible(nodes);
     addAndMakeVisible(curves);
     addAndMakeVisible(presets);
-    if (audition != nullptr) {
-        addAndMakeVisible(*audition);
-    }
 
     nodeScroll.setComponentID("workspace.sidebar.nodeScroll");
     nodeScroll.setColour(juce::ScrollBar::thumbColourId, CanvasChromePalette::strongBorder);
@@ -125,27 +121,24 @@ void WorkspaceSidebar::scrollBarMoved(juce::ScrollBar*, double offset) {
 }
 
 bool WorkspaceSidebar::hitTest(int x, int y) {
-    if (minimized) {
-        return true;
+    if (y < CanvasUtilityDock::preferredKeyboardHeight) {
+        return x < navigationWidth;
     }
-    if (tab == WorkspaceSidebarTab::Nodes && nodePaletteHitTest != nullptr
-            && nodePaletteHitTest({ x, y })) {
-        return false;
-    }
-    return tab != WorkspaceSidebarTab::Curves || x < nodes.getRight();
+    return !minimized && tab == WorkspaceSidebarTab::Nodes
+            && (!nodePaletteHitTest || !nodePaletteHitTest({ x, y }));
 }
 
 void WorkspaceSidebar::paint(juce::Graphics& graphics) {
-    auto rail = getLocalBounds().withWidth(nodes.getWidth());
+    const auto header = getLocalBounds().withSize(navigationWidth, (int) CanvasUtilityDock::preferredKeyboardHeight);
     graphics.setColour(CanvasChromePalette::dockSurface);
-    graphics.fillRect(rail);
+    graphics.fillRect(header);
     graphics.setColour(CanvasChromePalette::border);
-    graphics.drawHorizontalLine(curves.getBottom() + 8, 10.f, (float) rail.getRight() - 10.f);
-    graphics.drawVerticalLine(rail.getRight() - 1, 0.f, (float) rail.getBottom());
+    graphics.drawHorizontalLine(header.getBottom() - 1, 0.f, (float) header.getRight());
+    graphics.drawVerticalLine(curves.getRight() + 3, 14.f, header.getBottom() - 14.f);
     if (!minimized) {
         const auto& active = tab == WorkspaceSidebarTab::Nodes ? nodes : curves;
         graphics.setColour(CanvasChromePalette::navigationAccent);
-        graphics.fillRoundedRectangle(active.getBounds().toFloat().removeFromLeft(3.f).reduced(0.f, 8.f), 1.5f);
+        graphics.fillRoundedRectangle(active.getBounds().toFloat().removeFromBottom(3.f).reduced(6.f, 0.f), 1.5f);
     }
 }
 
@@ -160,16 +153,14 @@ void WorkspaceSidebar::setCurveCount(size_t count) {
 }
 
 void WorkspaceSidebar::resized() {
-    auto rail = getLocalBounds().removeFromLeft(juce::roundToInt(WorkspaceDock::railWidth));
-    nodes.setBounds(rail.removeFromTop(CanvasChromeMetrics::sidebarTabHeight));
-    curves.setBounds(rail.removeFromTop(CanvasChromeMetrics::sidebarTabHeight));
-    rail.removeFromTop(16);
-    presets.setBounds(rail.removeFromTop(CanvasChromeMetrics::sidebarTabHeight));
-    if (audition != nullptr) {
-        rail.removeFromTop(16);
-        audition->setBounds(rail);
-    }
-    nodeScroll.setBounds(getLocalBounds().removeFromRight(12));
+    auto area = getLocalBounds();
+    auto header = area.removeFromTop((int) CanvasUtilityDock::preferredKeyboardHeight).withWidth(navigationWidth);
+    header.removeFromLeft(6);
+    nodes.setBounds(header.removeFromLeft(40));
+    curves.setBounds(header.removeFromLeft(40));
+    header.removeFromLeft(6);
+    presets.setBounds(header);
+    nodeScroll.setBounds(area.removeFromRight(12));
 }
 
 void WorkspaceSidebar::updateVisibility() {

@@ -1,5 +1,13 @@
 # UI bug notes
 
+## Cycle 2 native last key release
+
+On 2026-12-30 the performance waveform smoke test timed out once at
+`test_cycle_v2_performance_waveform.py:108` on macOS after the 800 to 1728 px
+resize. The last key registered the press, then one cursor still showed
+`cursorReleased = false` after the synthetic mouse up. The same build passed
+the complete check on rerun. The cause is unconfirmed.
+
 ## Cycle 2 isolated gain dial test (fixed)
 
 On 2026-12-30 the isolated gain paint test created JUCE typefaces without

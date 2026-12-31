@@ -168,11 +168,11 @@ TEST_CASE("Tag cloud paints distinct membership filter and combined colours",
     }
 }
 
-TEST_CASE("Authoring rail stays fixed and toggles the same panel", "[cycle-v2][sidebar][layout]") {
+TEST_CASE("Authoring toolbar stays fixed and toggles the same panel", "[cycle-v2][sidebar][layout]") {
     ScopedJuceInitialiser_GUI gui;
     int closed = 0;
     WorkspaceSidebar browser([] {}, [] {}, [&] { ++closed; });
-    browser.setSize(54, 600);
+    browser.setSize(WorkspaceSidebar::navigationWidth, 56);
     browser.setMinimized(true);
     auto* nodes = dynamic_cast<Button*>(browser.findChildWithID("workspace.sidebar.nodes"));
     REQUIRE(nodes != nullptr);
@@ -185,7 +185,8 @@ TEST_CASE("Authoring rail stays fixed and toggles the same panel", "[cycle-v2][s
     nodes->onClick();
     REQUIRE(closed == 1);
     const auto curves = targetBounds(browser, "workspace.sidebar.curves");
-    REQUIRE(curves.getY() == bounds.getBottom());
-    REQUIRE(targetBounds(browser, "workspace.sidebar.presets").getY() > curves.getBottom());
+    REQUIRE(curves.getX() == bounds.getRight());
+    REQUIRE(curves.getCentreY() == bounds.getCentreY());
+    REQUIRE(targetBounds(browser, "workspace.sidebar.presets").getX() > curves.getRight());
     REQUIRE(browser.pointerTargetsForAutomation().size() == 3);
 }

@@ -26,10 +26,11 @@ class WorkspaceSidebar final :
         public juce::Component
     ,   private juce::ScrollBar::Listener {
 public:
+    static constexpr int navigationWidth = 132;
     using ActionCallback = std::function<void()>;
 
     WorkspaceSidebar(ActionCallback browseCallback, ActionCallback tabCallback,
-            ActionCallback collapseCallback, juce::Component* auditionControls = nullptr);
+            ActionCallback collapseCallback);
     ~WorkspaceSidebar() override;
 
     void setMinimized(bool minimized);
@@ -56,7 +57,6 @@ private:
     ActionCallback onBrowse;
     ActionCallback onCollapse;
     ActionCallback onTabChanged;
-    juce::Component::SafePointer<juce::Component> audition;
     PresetBrowserLookAndFeel lookAndFeel;
     juce::ScrollBar nodeScroll { true };
     juce::TextButton curves { "CURVES" };
