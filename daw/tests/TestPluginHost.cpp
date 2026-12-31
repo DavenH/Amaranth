@@ -167,7 +167,20 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
     }
     if (cycleV2) {
         host.call(object({ { "type", "openPluginEditor" }, { "trackId", "lead" } }));
+        const auto before = (float) host.cycleControl("lead", "Unison Detune")["value"];
         host.setControl("lead", "Unison Detune", 0.75f);
+        const auto status = host.call(object({ { "type", "inspectSession" } }));
+        REQUIRE(status["undo"].toString().contains("Unison Detune"));
+        const auto journal = host.call(object({ { "type", "inspectEditHistory" }, { "review", true } }));
+        const auto& review = journal["entries"].getArray()->getLast()["pluginReview"];
+        REQUIRE((int) review["count"] == 1);
+        REQUIRE(review["parameters"][0]["name"] == "Unison Detune");
+        REQUIRE((float) review["parameters"][0]["from"] == before);
+        REQUIRE((float) review["parameters"][0]["to"] == .75f);
+        host.call(object({ { "type", "undo" } }));
+        REQUIRE((float) host.cycleControl("lead", "Unison Detune")["value"] == before);
+        host.call(object({ { "type", "redo" } }));
+        REQUIRE((float) host.cycleControl("lead", "Unison Detune")["value"] == 0.75f);
         host.setControl("bass", "Unison Detune", 0.125f);
         host.setControl("lead", "Morph Blue (Mod Wheel)", 0.5f);
         host.setControl("lead", "Delay Feedback", 0.25f);
@@ -189,7 +202,14 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
         REQUIRE(state.getBinaryData()->getSize() > 0);
         // Save adds build provenance to loaded slots. Check it on reopen, and
         // compare the remaining score with the one before capture.
-        locate(saved, slot).removeProperty("savedBuild", nullptr);
+        auto node = locate(saved, slot);
+        node.removeProperty("savedBuild", nullptr);
+        if (cycleV2 || cycle) {
+            REQUIRE(node["pluginSetting"].toString().isNotEmpty());
+            REQUIRE(node["pluginEditId"].toString().length() == 64);
+            node.removeProperty("pluginSetting", nullptr);
+            node.removeProperty("pluginEditId", nullptr);
+        }
     }
     REQUIRE(JSON::toString(describe(saved)) == JSON::toString(original["project"]));
     const auto first = host.render(folder.getChildFile("first.wav"), 48000, 512);
@@ -213,6 +233,15 @@ TEST_CASE("A standalone host reloads independent VST3 states and renders at both
         REQUIRE((float) host.cycleControl("bass", "Unison Detune")["value"] == 0.125f);
         REQUIRE((float) host.cycleControl("lead", "Morph Blue (Mod Wheel)")["value"] == 0.5f);
         REQUIRE((float) host.cycleControl("lead", "Delay Feedback")["value"] == 0.25f);
+        REQUIRE((float) host.cycleControl("lead", "Modulation Utility 20")["value"] == 0.375f);
+        const auto log = host.call(object({ { "type", "inspectEditHistory" }, { "review", true } }));
+        const auto& edit = log["entries"].getArray()->getLast();
+        REQUIRE(edit["pluginReview"]["parameters"][0]["name"] == "Modulation Utility 20");
+        REQUIRE_FALSE(edit.hasProperty("pluginEdit"));
+        REQUIRE(host.call(object({ { "type", "inspectSession" } }))["undo"].toString().contains("Modulation Utility 20"));
+        host.call(object({ { "type", "undo" } }));
+        REQUIRE((float) host.cycleControl("lead", "Modulation Utility 20")["value"] != 0.375f);
+        host.call(object({ { "type", "redo" } }));
         REQUIRE((float) host.cycleControl("lead", "Modulation Utility 20")["value"] == 0.375f);
         host.setControl("bass", "Output Level", 0.25f);
         host.setControl("lead", "Output Level", 0.25f);

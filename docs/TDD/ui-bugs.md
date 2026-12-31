@@ -1,5 +1,19 @@
 # UI bug notes
 
+## Strata Simplify popover closed during the preview test
+
+On 2026-12-30 a full Strata test run with seed 3502650158 lost the
+Apply button while waiting for the selected-run preview at
+`TestAutomationFit.cpp:181`. The same full suite and seed passed on
+rerun. No change to the popover.
+
+## Strata undo descriptions (fixed)
+
+On 2026-12-30 the reopened mixer test asserted at `juce_String.cpp:327`
+when a new description passed a UTF-8 separator to the ASCII constructor.
+The description now uses an ASCII separator. The copied project, linked
+notes and saved redo tests passed without the assertion.
+
 ## Cycle 2 preview save with an invalid parent directory (fixed)
 
 On 2026-12-29 the document history preview test tried to save beneath an

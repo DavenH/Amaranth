@@ -115,7 +115,13 @@ def render_chain(session, directory, incremental=False):
         assert 2 <= len(programs) <= 10 and len(set(programs)) == len(programs), programs
         before = values(name)
         call("selectProgram", slotId=name, index=2)
-        assert values(name) != before, name
+        selected = values(name)
+        assert selected != before, name
+        assert programs[2] in call("inspectSession")["undo"]
+        call("undo")
+        assert values(name) == before, name
+        call("redo")
+        assert values(name) == selected, name
         call("selectProgram", slotId=name, index=0)
         assert all(abs(a - b) < 0.001 for a, b in zip(before, values(name))), name
     params = call("listParameters", slotId="Equalizer")

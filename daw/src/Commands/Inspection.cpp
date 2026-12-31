@@ -60,6 +60,7 @@ var Session::inspect(const var& command) {
     }
     if (op == "inspectSession") {
         return object({ { "project", root["name"] }, { "modified", dirty() },
+                { "undo", nextEdit(true) }, { "redo", nextEdit(false) },
                 { "playing", transport().playing.load() }, { "loading", busy() },
                 { "midiTransfer", midiTransferStatus() },
                 { "automaticRecovery", recovery.status() }, { "editHistoryError", journalError() },
@@ -143,6 +144,7 @@ var Session::pluginCommand(const var& command) {
     if (op == "openPluginEditor") {
         // A native editor may change opaque state without notifying the host.
         mayHavePluginEdits = true;
+        watchPlugin(id);
         auto& window = windows[id];
         if (!window) {
             const auto store = outputPreferences == File() ? File() : outputPreferences.getSiblingFile("editors.xml");
@@ -162,6 +164,8 @@ var Session::pluginCommand(const var& command) {
     }
     if (op == "closePluginEditor") {
         windows.erase(id);
+        flushPluginEdits();
+        watches.erase(id);
         return id;
     }
     if (op == "listPrograms") {
@@ -181,10 +185,12 @@ var Session::pluginCommand(const var& command) {
     }
     const int index = command.getProperty("index", -1);
     if (op == "selectProgram" && isPositiveAndBelow(index, instance->getNumPrograms())) {
+        watchPlugin(id);
         instance->setCurrentProgram(index);
         live->programChanged(id);
     } else if (op == "setParameter" && isPositiveAndBelow(index, parameters.size())
             && isPositiveAndNotGreaterThan((float) command.getProperty("value", -1), 1.f)) {
+        watchPlugin(id);
         auto* parameter = parameters[index];
         parameter->beginChangeGesture();
         parameter->setValueNotifyingHost(command["value"]);
@@ -192,7 +198,10 @@ var Session::pluginCommand(const var& command) {
     } else {
         throw String("Invalid program or parameter");
     }
-    publish();
+    recordPlugin(id, op == "setParameter" ? index : -1, op);
+    if (!windows.count(id)) {
+        watches.erase(id);
+    }
     return index;
 }
 

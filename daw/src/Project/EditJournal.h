@@ -25,9 +25,10 @@ class EditJournal {
 
     struct Review {
         bool changed = false;
-        juce::String element, property;
+        juce::String element, property, subject;
+        juce::var original, edited;
 
-        void record(const juce::var& node, const juce::Identifier& key);
+        void record(const juce::var& node, const juce::Identifier& key, const juce::var& next);
         void compare(const juce::var& before, const juce::var& after);
     };
 
@@ -36,8 +37,10 @@ class EditJournal {
         std::vector<Change> changes;
         size_t bytes = 0;
         juce::var frame;
-        juce::String abandoned;
+        juce::String abandoned, resumedFrom;
 
+        juce::String label;
+        juce::var plugin;
         mutable std::optional<Review> review;
         Review advanceReview(juce::var& score) const;
     };
@@ -51,7 +54,8 @@ public:
     public:
         explicit Transaction(Tree root);
         ~Transaction() override;
-        void commit(EditJournal&, const juce::String& operation, juce::Time now = juce::Time::getCurrentTime());
+        void commit(EditJournal&, const juce::String& operation, juce::Time now = juce::Time::getCurrentTime(),
+                const juce::String& label = {}, juce::var plugin = {});
 
     private:
         void valueTreePropertyChanged(Tree&, const juce::Identifier&) override;
@@ -67,6 +71,20 @@ public:
         JUCE_DECLARE_NON_COPYABLE(Transaction)
     };
 
+    struct Step {
+        juce::String before, after, operation, label;
+        std::vector<int> owner;
+        juce::var plugin;
+        std::vector<Tree> detachedSlots;
+    };
+    struct Cursor {
+        std::vector<Step> undo, redo;
+    };
+    Cursor cursor() const;
+    bool restoreSetting(Tree slot) const;
+    void travel(Tree project, bool undo, const juce::String& label);
+    static juce::String describeOperation(const juce::String& operation);
+
     explicit EditJournal(Tree project, size_t byteBudget = budget);
     void reset(Tree project);
     const juce::String& tip() const { return entries.empty() ? baseId : entries.back().id; }
@@ -74,6 +92,12 @@ public:
     juce::var score(const juce::String& id) const;
 
 private:
+    struct Position {
+        int undo = -1;
+        int redo = -1;
+        int target = -1;
+    };
+    std::vector<Position> positions() const;
     static juce::var copyNodes(const juce::var&);
     static size_t cost(const Entry&);
     juce::var reconstruct(size_t index) const;

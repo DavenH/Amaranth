@@ -5,7 +5,8 @@ variations, automatic and manual recovery, MIDI note review,
 the local score edit journal, history tree, isolated audition and explicit
 export are implemented. MIDI transfer, conflict resolution and audition are
 available through commands and native review. Cycle 2 provides semantic
-state reports. Strata capture and plug-in review remain open.
+state reports. Strata captures hosted edits for in-process plug-ins.
+Isolated processor edits and detailed plug-in comparisons remain open.
 
 ## Capture and recall
 
@@ -66,8 +67,8 @@ the local manifest is handled by the revision store.
 
 ## History interaction
 
-Keep the variation beside the project title. Use the full workspace for
-edit history. For a direct version comparison, keep the arrangement above
+Keep the variation beside the project title. Show edit history in a
+right sidebar. For a direct version comparison, keep the arrangement above
 the lower editor split, with a compact pattern list on
 the left, affected musical material taking the remaining width and actions
 along the bottom. Align bar marks and notes to one grid. Browsing never
@@ -235,8 +236,8 @@ paths before replay. A different opened score starts a fresh frame in
 the same history, never an implicit change to the opened file. Keep the
 abandoned endpoint on a new edit after undo. Promote retained scores as
 new variations through Session and normal project validation. Persist the
-source edit ID and parent checkpoint in the new revision. Historical
-edits cannot reconstruct opaque processor state. Require explicit opt-in
+source edit ID and parent checkpoint in the new revision. Use exact retained processor state for the matching slot and digest.
+When state is absent, require explicit opt-in
 to reuse state from the same slot, type and plug-in in the current score.
 
 Expose metadata, detached endpoint scores and MIDI comparisons by stable
@@ -282,13 +283,16 @@ shared media because an archive may reference its managed path. Use the
 existing recovery menu and history commands. Test rapid edits, playback
 deferral, failure, restart, retention, restore, pinning and stale writes.
 
-### Docked edit history
+### Edit history sidebar
 
 Reserve a third 30-point toolbar cell after Redo. Keep the pitch offset
 visible and move its label and units into the tooltip.
-Toggle with Shift Command H. Use the existing editor dock below the
-arrangement. Preserve the splitter and the live editor underneath. Dismiss
-on Escape, Close or opening another project. Opening starts on After
+Toggle with Shift Command H. Overlay the right edge below the transport.
+Keep the arrangement, splitter and live editor at their original bounds.
+Allow editing in the exposed workspace and route navigation keys to the
+focused view. Stack the scrollable log above the inspector. Keep Go to
+current at the top and Undo and Redo at the bottom. Dismiss on Escape,
+Close or opening another project. Opening starts on After
 with the latest effective edit and its predecessor, even if a checkpoint
 was saved between transactions. Browsing must not issue editing commands.
 
@@ -300,74 +304,47 @@ Reject redundant mixer resets before they enter undo. Compare saved
 versions to their parent versions. Give each variation a named lane even
 before its first edit. Use the active journal baseline for its starting
 point. Fork at sourceEdit when retained or at the recorded parent and
-give lanes subtle background tints and right-aligned names. Label retained
-tips by cause (Undone edit or Prior score) and number them within each
-cause. Keep reload tips hidden until Prior scores is enabled. Skip hidden
-tips in navigation, comparisons and the time strip without dropping their
-journal IDs. Preserve deliberate variations and undo branches.
-Show both endpoint summaries and compact rounded ages. Right-align ages
-in muted text in the tree and the history menus. A keyframe alone is not
-a user checkpoint.
-Retain the two endpoints in checkpoint mode.
-Collapse four or more consecutive changes to one property of one stable
-element. Linked note and automation edits use the pattern ID. Placement
-edits use the clip ID. Infer the same identity across storage keyframes
-during the cached review pass without changing the journal format. Keep
-fork sources, retained tips, undo, redo, loads and versions accessible.
-Show the count just right of the normal icon, inside the same lane and
-hit target. Compare the score before the run with its last score. Expand
-in place to inspect individual edits, keeping exact IDs for pinning,
-audition and recall. Keep all dates in the activity strip. Test hundreds
-of edits across linked clips and distinct tracks, then revisit variations,
-audition, filter, restore a checkpoint and verify the working score.
-Use at least 34 points per event and 28 per lane in a scrollable viewport.
-Keep nodes evenly spaced. Draw a fixed 20-point time strip below the tree,
-from the earliest to the latest dated point in the filter. Count events
-in four-point bins on layout. Hover connects a node to its exact time
-without loading scores or changing selection. Keep undated baselines off
-the strip. Draw a centred 16-point edit icon inside each 32 by 30 target,
-including the selected comparison marks. Use operation and single-property
-metadata for keys, knobs, sliders, automation, clip moves and undo or redo.
-Distinguish mute, solo, effect bypass and loaded scores in the edit tree.
-Draw both clip placements on a common beat scale. Use a pencil
-for mixed or unknown edits. Keep checkpoint shapes distinct.
-Group the filter and navigation on the tree canvas.
-Put close at the opposite corner. Use 30 by 28 point controls with a
-centred 20-point icon canvas, 5 and 4 point margins, and 14 to 16 points
-of live ink. Keep the pin distinct from the mirrored navigation chevrons
-and the diagonal cross. Give Before and After equal width above the
-comparison. Keep Overlay only for the File menu’s MIDI comparison.
-In history, 1 and 2 choose the displayed and auditioned side. Moving a
-marker selects that side.
-Reserve 24 points above the first row for the Branch and Restore icons.
-Keep the icons above the selected endpoint while scrolling, including
-for a pinned Before. Hide Restore for the live edit. Confirm the side,
-source, active variation and undo reset. Reject stale confirmations.
-Restore the entire score to the active variation or branch into a new
-one, preserving the departing state through the same Session checkpoint
-path as the menu.
-Saved versions carry their own plug-in state. For journal targets with
-plug-ins, request explicit consent to reuse current matching state.
-Keep individual change selection independent of these whole-score actions.
-Match endpoint shapes to their tabs. Keep a stable changes sidebar,
-including for one item. Browse consecutive edits by default. Pin Before
-explicitly or by Shift-clicking or dragging it. Keep the two markers
-distinct whenever there are multiple points. Use the existing NoteReview
-renderer and NoteComparison for both version and edit
-comparisons. Resolve only changed endpoints by ID, cache the current pair
-and clear the previous display if either score is unavailable.
+use a narrow graph beside newest-first rows. Show secondary paths in
+All paths and hide them in Current only. Keep checkpoints and prior
+scores accessible. Annotate the current position separately from the
+inspected row. Never add an edit for undo or redo. Go to current resumes
+following live changes. Preserve manual inspection by stable ID on refresh.
+Reuse Session's next action descriptions and toolbar commands for travel.
 
-Refresh the open tree after committed edits, undo, redo and version changes.
-Follow the latest edit, retaining the checkpoint filter and a pinned Before
-by ID while available. Return from audition to live playback on an edit.
-Keep the File comparison tied to the score revision it opened on.
-Edits and saved revisions are separate ordered streams interleaved by
-creation time. Left and right step through
-events, up and down select the nearest event in the adjacent lane. Hold
-Shift to move Before. A fresh project has a selectable baseline. Test both
-palettes at 980 and 1392 points, history beyond the viewport, checkpoint
-filtering, live updates and preservation of undo. Set STRATA_TREE to
-an absolute PNG path for native workspace captures.
+Store small scalar summary values during the existing review pass. Avoid
+retaining score trees, processor state or arrays in row metadata. Use
+relative minutes and hours for the first 24 hours and a short date after.
+Keep the Change heading and both value columns at fixed positions across
+edit types. Show the selected edit against its logical predecessor even
+when another path intervenes. Remove the time axis, pin, draggable
+endpoints and horizontal lanes. Up and Down inspect adjacent rows. Keep
+Left for older and Right for newer. Offer direct navigation to the parent
+and the other choice at a fork. Keep repeated-property disclosure separate
+from selection. A closed group identifies its range explicitly. A current
+position inside the run must remain visible.
+
+Use NoteReview, HistoryChange and NoteComparison for detached inspection.
+Keep side selection local to audition, note review and explicit whole-score
+actions. Confirm branch and restore against the exact displayed target
+and protect the departing score as before. Cache only the selected pair.
+Test both themes at compact and wide sizes, keyboard and pointer navigation,
+audition and retrieval, filtering and stable selection through undo.
+Set STRATA_TREE to an absolute PNG path for native workspace captures.
+
+### Compact review rows
+
+Use one 32-point row per edit. Keep graph markers and operation icons separate.
+Align Edit, Before, After, Branch and Age with a fixed header. Leave absent
+values blank. A collapsed group compares the first input with the last
+output. Keep its disclosure separate from row selection. Preserve the
+current ring and the separate inspection highlight. Only show tooltips
+for clipped fields, hidden information or non-obvious actions.
+
+Reserve six visible edits at minimum height and nine at the default size.
+Use single-line navigation and undo controls. Put the subject in the
+audition toolbar, deduplicate equal clip and track names and keep Change
+fixed above the preview. Give the remaining height to the comparison.
+Check a multi-passage note diff at minimum size and both themes.
 
 ### Comparing score edits
 
@@ -375,9 +352,11 @@ Match detached score nodes by identity. Compare the actual endpoints,
 including defaults for previously unset controls. Combine read-only
 setting changes with the existing linked MIDI comparisons in a single
 list. Name the track and control in the sidebar. Show which clip placements
-share edits. Keep the two values aligned below their tabs.
-Use the mixer gain dial and the shared fader thumb, with no listeners
-or editable controls. Draw automation with the arrangement preview on
+share edits. Show gain, tempo and slider values on aligned read-only
+scales. Capture automatable plug-in values alongside UI-thread state
+captures. Keep the names and formatted values of the first 64 changed
+parameters, the total count and available preset titles with the private
+journal payload. Expose only the review metadata in the log. Draw automation with the arrangement preview on
 a shared time scale and resolve channel references in each score. Keep
 comparison and audition independent from the undo cursor. Verify a
 first gain drag, mixed edits, branch navigation, keyboard switching
@@ -386,8 +365,7 @@ and empty results. Do not infer parameters from opaque plug-in state.
 ### History audition
 
 Keep browsing silent until the headphones control is enabled. Let Before
-and After select the sounding side. Follow the marker moved, initially
-After. Use Space and the existing transport. Show the sounding side
+and After select the sounding side. Start on After when selecting an edit. Use Space and the existing transport. Show the sounding side
 while enabled and return to live playback on dismissal or failure.
 
 Prepare a detached project and Engine on the control thread. Recall
@@ -502,3 +480,56 @@ It builds ordered indexes per collection and clones one candidate for
 composition. Graph validation and compilation remain in Cycle. The host
 contract test uses only the public header and the actual JUCE VST3 runtime.
 The factory test replays complete selections between consecutive presets.
+
+## Reopen and hosted edits
+
+An ordinary Open resumes undo and redo at the matching local journal
+tip. Stop at an unmatched load, compacted day or unavailable endpoint.
+Preserve JUCE incremental transactions for live score edits. Validate detached
+scores before fallback travel and preserve matching processors for mixer
+edits. Show the next operation and owner on each toolbar action. Explicit
+version restores retain their reset boundary.
+
+Capture a hosted edit at the program command, parameter gesture end or
+processor dirty notification. The audio callback may only flag pending work.
+Keep exact before/after state outside score JSON and ordinary project files.
+Use the existing journal for ordering, branching and labels. Validate saved
+state identity before applying to a slot. Never manufacture historical
+settings for legacy entries. Cycle preset selection belongs to the existing
+document undo transaction, including host assignments, values and title.
+Host state restoration remains a document reset.
+
+EditJournal reconstructs the logical stacks once on Open. A divergent
+load records its matching source ID if the last 64 earlier entries include
+the saved score. Ignore variation spelling and build provenance during
+matching. JUCE owns new edits. At the boundary Session holds the exact
+tree referenced by outstanding live redo actions until the user returns
+to it or branches. Retained travel rebuilds and validates a detached
+endpoint, publishes a keyframe and refreshes the engine. Structural
+changes reload routing. Missing plug-in state prevents unsafe travel.
+
+PluginEdits observes in-process editor notifications. Only an atomic flag
+and parameter index cross the audio boundary. Strata consumes notifications
+on its UI timer and before commands. This coalesces bursts between polls.
+The local journal counts encoded pairs toward its budget and omits the
+pair above 24 MiB raw. Public score data carries the setting label and
+digest. The provider can name a Cycle edit or preset. A normal archive
+retains its existing current state bytes. Earlier unobserved changes,
+isolated editor activity and changes without notifications remain gaps.
+
+Verification used a copied archive and private journal with three later
+unsaved edits. The saved endpoint resumed at Solo. Two undos cleared solo
+and restored the lead gain from −4.25 dB to −2.5 dB. Redo restored both.
+The in-process VST3 test verified a Cycle parameter before and after
+reopening. Each of the six Amaranth effects restored its parameter list
+on program undo and redo. Workspace delegates descriptions to Session
+and keeps toolbar layout unchanged.
+
+## History cursor
+
+Draw authored edits once. Undo and redo move the current marker across
+the existing points, keeping future edits on the same lane until a new
+edit forks from the cursor. Draw the entire abandoned suffix on a separate
+lane. Compare a fork's first edit against its actual parent. The journal
+keeps chronological events for replay, persistent redo and stable external
+IDs. Resolve navigation targets using the same stack links as Open.

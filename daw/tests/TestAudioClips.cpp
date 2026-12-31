@@ -761,7 +761,7 @@ TEST_CASE_METHOD(AudioFixture, "Sample browser inserts trimmed ranges by drop an
     REQUIRE(browser);
     REQUIRE(samples);
     const auto buttonBounds = samples->getBounds();
-    const Font title(FontOptions(13.f, Font::bold));
+    const auto title = Theme::boldFont(13.f);
     REQUIRE(buttonBounds.getX() >= 12 + GlyphArrangement::getStringWidthInt(title, "Arrangement") + 12);
     ListBox* results = nullptr;
     TextEditor* search = nullptr;

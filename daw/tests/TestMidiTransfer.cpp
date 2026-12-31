@@ -566,7 +566,16 @@ TEST_CASE_METHOD(TransferFixture, "Compare notes resolves a variation conflict a
         FileOutputStream out(file);
         REQUIRE(PNGImageFormat().writeImageToStream(image, out));
     }
-    visibleChild<TextButton>(transfer, "Main").onClick();
+    // The same conflict controls also open inside the history sidebar.
+    transfer.setSize(432, 616);
+    auto& keep = visibleChild<TextButton>(transfer, "Main");
+    auto& take = visibleChild<TextButton>(transfer, "Lift");
+    REQUIRE(keep.getRight() < take.getX());
+    REQUIRE(take.getBottom() <= applyButton.getY());
+    for (auto* button : { &keep, &take, &applyButton }) {
+        REQUIRE(transfer.getComponentAt(button->getBounds().getCentre()) == button);
+    }
+    keep.onClick();
     REQUIRE(applyButton.isEnabled());
     visibleChild<TextButton>(transfer, "Reset").onClick();
     REQUIRE_FALSE(applyButton.isEnabled());

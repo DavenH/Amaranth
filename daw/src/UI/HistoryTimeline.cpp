@@ -1,9 +1,36 @@
 #include "Project/Connection.h"
+#include "Project/EditJournal.h"
+#include "UI/HistoryChange.h"
 #include "UI/HistoryTimeline.h"
 
 namespace Daw {
 
 using namespace juce;
+
+String HistoryTimeline::Point::description() const {
+    return named ? "Version " + label : label;
+}
+
+String HistoryTimeline::Point::caption() const {
+    if (plugin.isObject() && plugin["preset"].toString().isNotEmpty()) {
+        return subject + " preset";
+    }
+    if (property == "pitchOffset") {
+        return "Pitch offset";
+    }
+    if (property == "tempo") {
+        return "Tempo";
+    }
+    if (subject.isNotEmpty()) {
+        if (property == "gain" || property == "pan" || property == "solo" || property == "mute") {
+            return subject + " " + property;
+        }
+        if (property == "notes") {
+            return "Notes in " + subject;
+        }
+    }
+    return description();
+}
 
 var HistoryTimeline::Point::request(String operation) const {
     if (operation.isEmpty()) {
@@ -16,55 +43,17 @@ String HistoryTimeline::age(Time created, Time now) {
     if (created == Time()) {
         return {};
     }
-    const auto seconds = (now - created).inSeconds();
-    if (seconds < 10.) {
+    const auto minutes = (now - created).inMilliseconds() / 60000;
+    if (minutes < 1) {
         return "Just now";
     }
-    const auto minutes = roundToInt(seconds / 60.);
-    if (seconds < 295.) {
-        const int ticks = roundToInt(seconds / 10.);
-        StringArray parts;
-        if (ticks >= 6) {
-            parts.add(String(ticks / 6) + "m");
-        }
-        if (ticks % 6) {
-            parts.add(String(ticks % 6 * 10) + "s");
-        }
-        return parts.joinIntoString(" ") + " ago";
-    }
     if (minutes < 60) {
-        return String(minutes) + "m ago";
+        return String(minutes) + " min ago";
     }
-    const auto hours = roundToInt(seconds / 3600.);
-    if (hours < 24) {
-        return String(hours) + "h ago";
+    if (minutes < 1440) {
+        return String(minutes / 60) + " hr ago";
     }
-    const auto days = roundToInt(seconds / 86400.);
-    if (days < 14) {
-        return String(days) + "d ago";
-    }
-    if (days < 60) {
-        return String(roundToInt(days / 7.)) + "w ago";
-    }
-    return days < 365 ? String(roundToInt(days / 30.)) + "mo ago" : String(roundToInt(days / 365.)) + "y ago";
-}
-
-static String operationLabel(const String& operation) {
-    if (operation == "setCCLane" || operation == "editCCPoints") {
-        return "Edit automation";
-    }
-    if (operation == "resume") {
-        return "Loaded score";
-    }
-    String label;
-    for (auto c : operation) {
-        if (CharacterFunctions::isUpperCase(c) && !CharacterFunctions::isUpperCase(label.getLastCharacter())) {
-            label += " ";
-            c = CharacterFunctions::toLowerCase(c);
-        }
-        label += label.isEmpty() ? CharacterFunctions::toUpperCase(c) : c;
-    }
-    return label;
+    return created.getMonthName(true) + " " + String(created.getDayOfMonth());
 }
 
 static Time created(const var& item) {
@@ -74,9 +63,6 @@ static Time created(const var& item) {
 static Icon editIcon(const var& item) {
     const String op = item["operation"];
     const String key = item["property"];
-    if (op == "undo" || op == "redo") {
-        return op == "undo" ? Icon::Undo : Icon::Redo;
-    }
     if (op == "resume") {
         return Icon::RestorePoint;
     }
@@ -124,11 +110,50 @@ static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
         point.icon = editIcon(item);
     }
     const String op = item["operation"];
-    if (!point.dayCheckpoint && op != "undo" && op != "redo" && op != "resume") {
+    if (op == "undo" || op == "redo") {
+        // The original edge predates the retained journal.
+        point.icon.reset();
+        point.label = "Retained score";
+        point.created = created(item);
+        return point;
+    }
+    if (!point.dayCheckpoint && op != "resume") {
         point.element = item["elementId"];
         point.property = item["property"];
+        point.subject = item["subject"];
+        if (item.hasProperty("edited")) {
+            point.original = HistoryChange::summary(point.property, item["original"]);
+            point.edited = HistoryChange::summary(point.property, item["edited"]);
+        }
     }
-    point.label = operationLabel(op);
+    point.label = item.getProperty("label", EditJournal::describeOperation(op)).toString();
+    if (point.subject.isNotEmpty() && item.hasProperty("edited")) {
+        if (point.property == "gain") {
+            const bool lower = (double) item["edited"] < (double) item["original"];
+            point.label = (lower ? "Lowered " : "Raised ") + point.subject + " gain";
+        } else if (point.property == "solo") {
+            point.label = ((bool) item["edited"] ? "Soloed " : "Unsoloed ") + point.subject;
+        } else if (point.property == "mute") {
+            point.label = ((bool) item["edited"] ? "Muted " : "Unmuted ") + point.subject;
+        } else if (point.property == "pan") {
+            point.label = "Panned " + point.subject;
+        }
+    }
+    point.plugin = item["pluginReview"];
+    if (point.plugin.isObject()) {
+        point.subject = point.plugin["subject"];
+        point.label = point.plugin["setting"];
+        const auto& controls = point.plugin["parameters"];
+        if (point.plugin["preset"].toString().isNotEmpty()) {
+            point.original = point.plugin["previousPreset"];
+            point.edited = point.plugin["preset"];
+            point.label = "Loaded " + point.edited;
+        } else if (controls.size() == 1) {
+            point.original = controls[0]["original"];
+            point.edited = controls[0]["edited"];
+            point.label = controls[0]["name"];
+        }
+    }
     point.created = created(item);
     return point;
 }
@@ -202,32 +227,45 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         }
     }
     int v = 0;
-    int undone = 0;
+    std::vector<std::pair<int, int>> branches;
     for (int e = 0; e < edits.size(); ++e) {
         const auto time = created(edits[e]);
         while (v < saved.size() && (v <= fork || created(saved[v]) < time)) {
             addRevision(saved[v++]);
         }
-        if (e == 0 && !indices.count(base)) {
-            append({ base, active, "Start" });
-        }
-        if ((bool) edits[e]["unchanged"]) {
-            if (const auto it = indices.find(edits[e]["beforeId"]); it != indices.end()) {
-                indices.emplace(edits[e]["id"], it->second);
+        if (e == 0) {
+            if (!indices.count(base)) {
+                append({ base, active, "Start" });
             }
+            current = indices.at(base);
+        }
+        const auto& item = edits[e];
+        // Travel records remain addressable for older version references,
+        // but resolve to the authored point instead of adding a row.
+        if (const auto target = indices.find(item["targetId"]); target != indices.end()) {
+            current = target->second;
+            indices.emplace(item["id"], current);
             continue;
         }
-        const String abandoned = edits[e]["abandonedId"];
-        if (const auto it = indices.find(abandoned); it != indices.end() && points[it->second].id == abandoned) {
+        if ((bool) item["unchanged"]) {
+            indices.emplace(item["id"], current);
+            continue;
+        }
+        auto point = editPoint(item, active);
+        point.before = current;
+        if (const auto it = indices.find(item["abandonedId"]); it != indices.end()) {
             auto& tip = points[it->second];
-            if (edits[e]["operation"] != "resume") {
-                tip.retainedLabel = "Undone edit " + String(++undone);
-            } else if (tip.id != base) {
+            if (item["operation"] != "resume" && it->second != current) {
+                branches.emplace_back(it->second, current);
+                tip.retainedLabel = "Undone edit " + String((int) branches.size());
+                point.parent = current;
+            } else if (item["operation"] == "resume" && tip.id != base) {
                 tip.priorScore = true;
                 tip.retainedLabel = "Prior score " + String(++priorScores);
             }
         }
-        append(editPoint(edits[e], active));
+        current = (int) points.size();
+        append(std::move(point));
     }
     while (v < saved.size()) {
         addRevision(saved[v++]);
@@ -235,7 +273,16 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
     if (!indices.count(base)) {
         append({ base, active, "Start" });
     }
+    if (edits.size() == 0) {
+        current = indices.at(base);
+    }
     assignLanes(active);
+    // Keep every edit past the fork on the same retained lane.
+    for (const auto& [tip, root] : branches) {
+        for (int i = tip; i > root; i = points[i].before) {
+            points[i].lane = points[tip].lane;
+        }
+    }
     // Number optional lanes last so hiding them keeps named variations compact.
     for (auto& point : points) {
         if (point.priorScore) {
@@ -278,24 +325,19 @@ void HistoryTimeline::assignLanes(const String& active) {
     std::map<String, int> heads;
     int baseline = -1;
     std::map<String, int> rows { { active, 0 } };
-    current = -1;
     for (int i = 0; i < (int) points.size(); ++i) {
         auto& point = points[i];
         // Compare a saved version with its previous version. The nearest
         // journal point often contains exactly the score that was saved.
         if (point.revision || point.fork) {
             point.before = point.parent >= 0 ? point.parent : baseline;
-        } else {
-            point.before = current;
         }
-        if (const auto it = heads.find(point.branch); it != heads.end()) {
+        if (const auto it = heads.find(point.branch); it != heads.end()
+                && (point.parent < 0 || point.revision || point.fork)) {
             point.parent = it->second;
         }
-        if (!point.revision) {
-            current = i;
-            if (baseline < 0) {
-                baseline = i;
-            }
+        if (!point.revision && baseline < 0) {
+            baseline = i;
         }
         if (point.retainedLabel.isNotEmpty()) {
             if (!point.priorScore) {

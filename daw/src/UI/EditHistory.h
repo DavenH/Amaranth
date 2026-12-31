@@ -8,7 +8,7 @@
 
 namespace Daw {
 
-class EditHistory final : public juce::Component, private juce::Timer {
+class EditHistory final : public juce::Component {
 public:
     using Reader = std::function<juce::var(juce::var)>;
     using Selection = std::function<void(const juce::var&, const juce::var&)>;
@@ -29,16 +29,18 @@ public:
     Target target(bool first) const;
     void selectSide(bool first);
     std::function<void(bool)> markerMoved;
-    std::function<void()> heightChanged;
+    void bindTravel(juce::Button& undo, juce::Button& redo);
+    juce::Rectangle<int> details() const;
+    juce::Rectangle<int> sideTabs() const;
+    void paintSubject(juce::Graphics&, const juce::String&) const;
     std::function<void(Target, bool branch)> usePoint;
     void stopListening();
-    bool listening() const { return headphones.getToggleState() && !loading && !isTimerRunning(); }
+    bool listening() const { return headphones.getToggleState() && !loading; }
     bool listeningBefore() const { return hearBefore; }
     void resized() override;
     void paint(juce::Graphics&) override;
     void lookAndFeelChanged() override;
     bool keyPressed(const juce::KeyPress&) override;
-    int preferredHeight() const;
     juce::Rectangle<int> hoverBounds() const;
 
 private:
@@ -53,28 +55,38 @@ private:
         void mouseMove(const juce::MouseEvent&) override;
         void mouseExit(const juce::MouseEvent&) override;
         void mouseDown(const juce::MouseEvent&) override;
-        void mouseDrag(const juce::MouseEvent&) override;
-        void mouseUp(const juce::MouseEvent&) override;
 
+        float laneX(int lane) const;
+        juce::Colour laneColour(int lane) const;
         int hit(Position) const;
         void setHover(int index);
-        void drawPoint(juce::Graphics&, int index);
-        void drawCount(juce::Graphics&, int index);
+        void drawRow(juce::Graphics&, int index, juce::Time);
         void drawEdge(juce::Graphics&, int index);
+        juce::Rectangle<int> rowBounds(int index) const;
+        juce::Rectangle<int> disclosure(int index) const;
 
         EditHistory& owner;
         int hover = -1;
-        bool draggingA = false;
-        bool dragged = false;
-        bool acquired = false;
+        Position pointer;
+    };
+
+    struct Action final : juce::TextButton {
+        Action(const Theme&, juce::String name, Icon);
+        void paintButton(juce::Graphics&, bool over, bool down) override;
+        juce::String getTooltip() override;
+        void describe(const juce::String& name, const juce::String& detail);
+
+        const Theme& palette;
+        Icon icon;
+        juce::String detail;
     };
 
     struct Node {
-        Position at;
+        int row = -1;
         int parent = -1;
-        int path = 0;
-        int column = -1;
-        int extra = 0;
+        int lane = 0;
+        int next = -1;
+        int alternative = -1;
         bool collapsed = false;
     };
 
@@ -83,39 +95,18 @@ private:
         juce::var score;
     };
 
-    struct TimeAxis {
-        void layout(const HistoryTimeline&, const std::vector<int>& visible, juce::Rectangle<int>);
-        float position(juce::Time) const;
-        void paint(juce::Graphics&, const Theme&, juce::Time now) const;
-        void tether(juce::Graphics&, const Theme&, Position from, juce::Time) const;
-
-        static constexpr int margin = 104;
-        static constexpr int bin = 4;
-        juce::Time first, last;
-        juce::Rectangle<int> bounds;
-        std::vector<int> counts;
-    };
-
     void configureControls();
     void positionActions();
-    void paintLanes(juce::Graphics&) const;
-    juce::Colour laneColour(int lane) const;
-    void reset(const juce::String& pinnedId);
-    void paintSummary(juce::Graphics&, juce::Rectangle<int>, int index, bool first, juce::Time now) const;
-    void listen(bool defer);
-    void timerCallback() override;
+    void updateLinks();
+    void reset(const juce::String& selection);
+    void listen();
+    void updateCurrent();
     void layoutTree();
-    void filter(bool checkpoints);
+    void filter();
     bool hiddenScore(int index) const;
-    int laneCount() const { return (int) rows.size(); }
     bool toggleRun(int index);
-    bool pinnedInside(juce::Range<int>) const;
-    void layoutColumns(bool checkpoints);
-    void highlight();
     void reveal(int index);
-    int neighbour(int index, int direction, bool first = false) const;
-    int adjacentLane(int index, int direction) const;
-    void choose(int index, bool first, bool scroll);
+    void choose(int index, bool trackCurrent = false);
     void compare(int a, int b);
     void load(Endpoint&, int index);
 
@@ -131,26 +122,29 @@ private:
     std::vector<Node> nodes;
     std::set<juce::String> expanded;
     std::vector<int> visible;
-    std::vector<int> dated;
-    int countWidth = 0;
-    std::vector<int> highlighted;
-    std::vector<std::vector<int>> rows;
-    TimeAxis axis;
+    bool follow = true;
+    std::vector<std::vector<int>> rails;
+    int railWidth = 0;
+    float laneSpacing = 16.f;
+    int redoIndex = -1;
+    int otherIndex = -1;
+    int previousIndex = -1;
     TreeView tree { *this };
     juce::Viewport viewport;
-    juce::TextButton all { "All edits" }, saved { "Checkpoints" };
+    juce::TextButton all { "All paths" }, main { "Current only" }, saved { "Checkpoints" };
     juce::TextButton priorScores { "Prior scores" };
-    IconButton pin { Icon::Pin };
-    IconButton previous { Icon::Earlier };
-    IconButton next { Icon::Later };
     IconButton headphones { Icon::Headphones };
     IconButton branch { Icon::Branch };
     IconButton restore { Icon::RestorePoint };
-    static constexpr int actionHeight = 24;
-    static constexpr int header = 36;
-    static constexpr int strip = 20;
-    static constexpr int laneHeight = 28;
-    static constexpr int inset = 32;
+    Action jump { palette, "Go to current", Icon::History };
+    Action undo { palette, "Undo", Icon::Undo };
+    Action redo { palette, "Redo", Icon::Redo };
+    Action other { palette, "Other choice", Icon::Later };
+    Action previous { palette, "Previous edit", Icon::Earlier };
+    static constexpr int header = 38;
+    static constexpr int columnsHeight = 24;
+    static constexpr int footer = 36;
+    static constexpr int rowHeight = 32;
 };
 
 }

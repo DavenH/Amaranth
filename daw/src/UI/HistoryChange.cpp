@@ -6,7 +6,6 @@
 #include "Project/Connection.h"
 #include "Project/Kit.h"
 #include "UI/Palette.h"
-#include "UI/TrackHeader.h"
 
 namespace Daw {
 
@@ -19,6 +18,13 @@ using Display = HistoryChange::Display;
 
 String decimal(double value) {
     return String(value, 4).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+}
+
+String parameterText(const String& key, double value, const String& unit) {
+    if (key == "pan") {
+        return value == 0. ? String("Centre") : decimal(std::abs(value) * 100.) + (value < 0. ? "% L" : "% R");
+    }
+    return (key == "gain" && value == (int) value ? String(value, 1) : decimal(value)) + unit;
 }
 
 String caption(const String& name, const String& detail) {
@@ -104,10 +110,7 @@ struct Pair {
         }
         const bool gain = String(key) == "gain";
         const auto format = [&](double v) -> HistoryChange::Value {
-            if (String(key) == "pan") {
-                return { v == 0. ? String("Centre") : decimal(std::abs(v) * 100.) + (v < 0. ? "% L" : "% R"), v };
-            }
-            return { (gain && v == (int) v ? String(v, 1) : decimal(v)) + unit, v };
+            return { parameterText(key, v, unit), v };
         };
         changes.push_back({ subject, name, format(left), format(right),
                 gain ? Display::Gain : range.isEmpty() ? Display::Text : Display::Slider, range });
@@ -196,6 +199,8 @@ struct Pair {
             automation();
         } else if (kind == "effect" || kind == "instrument") {
             flag("bypass", "Bypass");
+            text("Settings", a.getProperty("pluginSetting", "Previous settings"),
+                    b.getProperty("pluginSetting", "Previous settings"));
             if (kind == "effect") {
                 const auto left = from.positions.find(a["id"]);
                 const auto right = to.positions.find(b["id"]);
@@ -277,6 +282,19 @@ void Pair::compareChildren() const {
 
 }
 
+String HistoryChange::summary(const String& key, const var& value) {
+    if (key == "mute" || key == "solo" || key == "loop" || key == "bypass" || key == "steps") {
+        return (bool) value ? "On" : "Off";
+    }
+    if (key == "gain" || key == "pan" || key == "tempo" || key == "pitchOffset") {
+        return parameterText(key, value, key == "gain" ? " dB" : key == "tempo" ? " BPM" : key == "pitchOffset" ? " semis" : "");
+    }
+    if (key == "startBeat" || key == "lengthBeats" || key == "loopStart" || key == "loopEnd") {
+        return parameterText(key, value, " beats");
+    }
+    return {};
+}
+
 HistoryChange::Value HistoryChange::linkedClips(const var& track, const var& clip) {
     std::vector<double> starts;
     for (const auto& other : *track["children"].getArray()) {
@@ -303,8 +321,66 @@ std::vector<HistoryChange> HistoryChange::compare(const var& before, const var& 
     return changes;
 }
 
+void HistoryChange::paintParameter(Graphics& g, const Theme& theme, Rectangle<int> row, const var& item) {
+    const auto rail = row.removeFromBottom(13).reduced(4, 5);
+    g.setColour(theme.text);
+    g.setFont(FontOptions(15.f));
+    g.drawText(item["name"].toString(), row.removeFromLeft(row.getWidth() / 2).withTrimmedRight(6), Justification::centredLeft);
+    const auto half = row.removeFromLeft(row.getWidth() / 2);
+    g.setColour(theme.mutedText);
+    g.drawText(item["original"].toString(), half.withTrimmedRight(12), Justification::centredRight);
+    g.drawText(String::fromUTF8("→"), Rectangle<int>(20, row.getHeight()).withCentre({ row.getX(), row.getCentreY() }),
+            Justification::centred);
+    g.setColour(theme.master);
+    g.drawText(item["edited"].toString(), row.withTrimmedLeft(12), Justification::centredLeft);
+    const auto x = [&](float value) { return rail.getX() + rail.getWidth() * jlimit(0.f, 1.f, value); };
+    const auto a = x(item["from"]);
+    const auto b = x(item["to"]);
+    const float y = rail.getCentreY();
+    g.setColour(theme.strongBorder);
+    g.fillRect(rail);
+    g.setColour(theme.master);
+    g.drawArrow({ a, y, b, y }, 3.f, 9.f, 6.f);
+    g.setColour(theme.periwinkle);
+    g.fillRect(a - 1.f, y - 5.f, 2.f, 10.f);
+}
+
+String HistoryChange::difference() const {
+    if (display == Display::Gain || display == Display::Slider || label == "Tempo") {
+        const auto delta = after.number - before.number;
+        const auto unit = display == Display::Gain ? " dB" : label == "Tempo" ? " BPM" : label == "Pitch" ? " semis" : "";
+        if (label == "Pan") {
+            return decimal(std::abs(delta) * 100.) + (delta < 0 ? "% left" : "% right");
+        }
+        return (delta > 0 ? "+" : "") + decimal(delta) + unit;
+    }
+    return before.text + String::fromUTF8(" → ") + after.text;
+}
+
 void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) const {
-    const int height = display == Display::Gain || display == Display::Automation ? 156 : 84;
+    if (display == Display::Gain || display == Display::Slider || label == "Tempo") {
+        const auto low = jmin(before.number, after.number);
+        const auto high = jmax(before.number, after.number);
+        const auto scale = !range.isEmpty() ? range : display == Display::Gain
+                ? Range<double>(jmin(-12., low), jmax(6., high)) : Range<double>(low - 10., high + 10.);
+        auto rows = area.withSizeKeepingCentre(area.getWidth(), jmin(136, area.getHeight())).reduced(20, 0);
+        const auto level = [&](Rectangle<int> row, const String& name, const Value& value, Colour tint) {
+            auto bar = row.removeFromBottom(jmin(16, row.getHeight() / 3)).withHeight(6);
+            g.setColour(theme.strongBorder);
+            g.fillRect(bar);
+            g.setColour(tint);
+            const auto fraction = (scale.clipValue(value.number) - scale.getStart()) / scale.getLength();
+            g.fillRect(bar.withWidth(roundToInt(fraction * bar.getWidth())));
+            g.setFont(FontOptions(15.f));
+            g.drawText(name, row, Justification::centredLeft);
+            g.setFont(Theme::boldFont(16.f));
+            g.drawText(value.text, row, Justification::centredRight);
+        };
+        level(rows.removeFromTop(rows.getHeight() / 2), "Original", before, theme.periwinkle);
+        level(rows, "Edited", after, theme.master);
+        return;
+    }
+    const int height = display == Display::Automation ? 156 : 84;
     auto body = area.withSizeKeepingCentre(area.getWidth(), jmin(height, area.getHeight() - 8));
     g.setColour(theme.border);
     g.drawVerticalLine(body.getCentreX(), (float) body.getY(), (float) body.getBottom());
@@ -312,11 +388,7 @@ void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) 
         auto text = side.reduced(16, 0);
         if (display != Display::Text) {
             text = side.removeFromBottom(32);
-            const auto centre = side.getCentre().toFloat();
-            if (display == Display::Gain) {
-                const float radius = jmin(46.f, side.getHeight() * .4f);
-                TrackHeader::paintGainDial(g, centre, radius, theme, tint, value.number, false);
-            } else if (display == Display::Placement) {
+            if (display == Display::Placement) {
                 const auto lane = side.toFloat().withSizeKeepingCentre(side.getWidth() * .76f, 24.f);
                 const auto scale = lane.getWidth() / range.getLength();
                 const float width = jmax(2.f, (float) (value.length * scale));
@@ -345,19 +417,6 @@ void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) 
                         g.fillEllipse(p.x - 3.f, p.y - 3.f, 6.f, 6.f);
                     }
                 }
-            } else {
-                const auto rail = side.toFloat().withSizeKeepingCentre(jmin(264.f, side.getWidth() * .64f), 4.f);
-                const auto x = [&](double v) {
-                    return rail.getX() + rail.getWidth() * (float) ((v - range.getStart()) / range.getLength());
-                };
-                const float origin = x(range.clipValue(0.));
-                const float pos = x(range.clipValue(value.number));
-                g.setColour(theme.strongBorder);
-                g.fillRoundedRectangle(rail, 2.f);
-                g.fillRect(origin - .5f, centre.y - 9.f, 1.f, 18.f);
-                g.setColour(tint);
-                g.fillRect(jmin(origin, pos), rail.getY(), std::abs(pos - origin), rail.getHeight());
-                paintFaderThumb(g, { pos, centre.y }, FaderAxis::Horizontal, theme, tint);
             }
         }
         if (value.detail.isNotEmpty()) {

@@ -76,27 +76,44 @@ bool GraphDocument::load(const juce::File& source) {
 }
 
 bool GraphDocument::loadJson(const juce::String& json, bool recordUndo) {
-    GraphLoadResult loaded = GraphSerializer().loadJsonString(json);
+    auto loaded = GraphSerializer().loadJsonString(json);
+    if (recordUndo) {
+        return replacePreset(std::move(loaded));
+    }
+    if (!loaded.succeeded() || loaded.graph.getNodes().empty()) {
+        return false;
+    }
+    undoHistory.clear();
+    redoHistory.clear();
+    currentGraph = std::move(loaded.graph);
+    presetPresentation = std::move(loaded.presentation);
+    journal.reset(currentGraph, presetPresentation);
+    publishPreset();
+    return true;
+}
+
+bool GraphDocument::replacePreset(GraphLoadResult loaded, std::function<void()> exchange) {
     if (!loaded.succeeded() || loaded.graph.getNodes().empty()) {
         return false;
     }
 
-    if (recordUndo) {
-        recordBeforeChange(currentGraph, true);
-    }
+    GraphSnapshot snapshot { std::move(currentGraph), std::move(presetPresentation), std::move(exchange) };
     currentGraph = std::move(loaded.graph);
     presetPresentation = std::move(loaded.presentation);
-    if (!recordUndo) {
-        undoHistory.clear();
-        redoHistory.clear();
-        journal.reset(currentGraph, presetPresentation);
+    if (snapshot.exchange) {
+        snapshot.exchange();
     }
+    record({ std::move(snapshot), currentStateId, nextStateId++ });
+    publishPreset();
+    return true;
+}
+
+void GraphDocument::publishPreset() {
     ++presentationRevision;
     GraphChangeSet change;
     change.topologyChanged = true;
     change.layoutChanged = true;
     publishChange(std::move(change));
-    return true;
 }
 
 juce::String GraphDocument::toJson() const {
@@ -173,6 +190,9 @@ bool GraphDocument::travel(bool forward) {
         std::swap(currentGraph, snapshot->graph);
         if (snapshot->presentation) {
             std::swap(presetPresentation, *snapshot->presentation);
+            if (snapshot->exchange) {
+                snapshot->exchange();
+            }
         }
         change.topologyChanged = true;
         change.layoutChanged = true;
@@ -217,12 +237,9 @@ void GraphDocument::recordExternalChange(NodeGraph beforeGraph, GraphChangeSet c
     publishChange(std::move(change));
 }
 
-void GraphDocument::recordBeforeChange(NodeGraph graph, bool includePresentation) {
+void GraphDocument::recordBeforeChange(NodeGraph graph) {
     const uint64_t newStateId = nextStateId++;
-    GraphSnapshot snapshot { std::move(graph), {} };
-    if (includePresentation) {
-        snapshot.presentation = presetPresentation;
-    }
+    GraphSnapshot snapshot { std::move(graph), {}, {} };
     record({ std::move(snapshot), currentStateId, newStateId });
 }
 

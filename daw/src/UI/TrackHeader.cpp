@@ -19,13 +19,13 @@ TrackHeader::TrackHeader(Box row) {
 }
 
 Font TrackHeader::font(float height, bool bold) {
-    Font result(FontOptions(height, bold ? Font::bold : Font::plain));
+    auto result = bold ? Theme::boldFont(height) : Font(FontOptions(height));
     result.setHorizontalScale(1.08f);
     return result;
 }
 
 static Font titleFont() {
-    return FontOptions(16.f, Font::bold);
+    return Theme::boldFont(16.f);
 }
 
 TrackHeader::Box TrackHeader::instrument(Tree track) const {
@@ -66,9 +66,13 @@ TrackHeader::Box TrackHeader::hover(Point<int> p, Tree track, SignalMode next, S
         if (title.contains(p)) {
             const auto plugin = instrument(track);
             if (plugin.contains(p)) {
-                auto slot = instrumentSlot(track);
-                hint = (bool) track["room"] ? "Room return" : (bool) track["audio"] ? String("Import audio")
-                        : slot.isValid() ? "Open " + slot["name"].toString() : String("Add instrument");
+                const auto slot = instrumentSlot(track);
+                const String name = slot["name"];
+                if ((bool) track["audio"]) {
+                    hint = "Import audio";
+                } else if (GlyphArrangement::getStringWidthInt(font(13.f), name) > plugin.getWidth()) {
+                    hint = name;
+                }
                 if (track.hasProperty("instrumentId")) {
                     const int pair = track["outputPair"];
                     hint += "   MIDI " + track.getProperty("channel", 1).toString()

@@ -37,6 +37,7 @@ public:
     bool save(const juce::File& destination, std::optional<PresetPreviewImage> preview = {});
     bool load(const juce::File& source);
     bool loadJson(const juce::String& json, bool recordUndo = true);
+    bool replacePreset(GraphLoadResult loaded, std::function<void()> exchange = {});
     juce::String toJson() const;
     bool undo();
     bool redo();
@@ -59,7 +60,8 @@ private:
     void setOutputSpyPosition(std::optional<juce::Point<float>> position);
 
     NodeGraph& graphForCommand() { return currentGraph; }
-    void recordBeforeChange(NodeGraph graph, bool includePresentation = false);
+    void publishPreset();
+    void recordBeforeChange(NodeGraph graph);
     void recordDelta(GraphDelta delta);
     void publishChange(GraphChangeSet change);
     void publishChangeAtState(GraphChangeSet change, uint64_t stateId);
@@ -76,6 +78,7 @@ private:
     struct GraphSnapshot {
         NodeGraph graph;
         std::optional<PresetPresentation> presentation;
+        std::function<void()> exchange;
     };
     struct HistoryEntry {
         std::variant<GraphSnapshot, DocumentHistory::Delta, ExplanationEdit> edit;

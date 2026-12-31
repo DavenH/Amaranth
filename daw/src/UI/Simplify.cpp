@@ -54,7 +54,7 @@ public:
 
     void paint(Graphics& g) override {
         g.fillAll(palette.surface);
-        g.setFont(FontOptions(15.f, Font::bold));
+        g.setFont(Theme::boldFont(15.f));
         g.setColour(palette.text);
         g.drawText("Simplify automation", 12, 8, 136, 25, Justification::centredLeft);
         g.setFont(FontOptions(13.f));

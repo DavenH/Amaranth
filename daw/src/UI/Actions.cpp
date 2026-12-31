@@ -21,7 +21,11 @@ var Workspace::send(var command) {
 }
 
 void Workspace::simple(const String& op) {
-    send(object({ { "type", op } }));
+    const auto result = send(object({ { "type", op } }));
+    if ((op == "undo" || op == "redo") && result.hasProperty("action")) {
+        notice((op == "undo" ? "Undid " : "Redid ") + result["action"].toString());
+        expires = Time::getMillisecondCounter() + 1300;
+    }
 }
 
 void Workspace::configurePitch() {

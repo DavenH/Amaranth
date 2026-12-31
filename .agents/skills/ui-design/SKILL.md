@@ -348,8 +348,14 @@ between columns even when a long label needs an ellipsis.
 
 - Make the rendered affordance, hit geometry, cursor, and actual event target
   agree. Test the real routed event, not only a classification helper.
-- Skip popups for obvious controls and fully visible labels. Use tooltips
-  when they reveal a truncated name, a shortcut or a non-obvious action.
+- Default to no tooltip. Ask what hovering teaches beyond the visible label,
+  value, state and surrounding controls. If the answer is nothing, remove
+  the tooltip. Rephrasing the label or adding "Open", "Show" or "Click"
+  still repeats it. Keep accessible names and descriptions independent.
+- Use a tooltip for a shortcut, a non-obvious action or a hidden consequence.
+  Reveal a full name or value only while it is actually clipped. Recheck
+  after resize and content changes. Hover every changed control and row
+  in review and verify that fully readable labels stay quiet.
 - Keep every tooltip readable in one second or less. Use a single phrase
   of at most five words. No sentence breaks or line breaks. Check the
   rendered phrase including dynamic values. Put longer explanations in help.

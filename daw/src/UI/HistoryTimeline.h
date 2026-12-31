@@ -25,7 +25,11 @@ struct HistoryTimeline {
         std::optional<Icon> icon;
         juce::String element, property;
         juce::Range<int> run;
+        juce::String original, edited, subject;
+        juce::var plugin;
 
+        juce::String description() const;
+        juce::String caption() const;
         juce::var request(juce::String operation = {}) const;
     };
 

@@ -135,8 +135,8 @@ MidiTransferView::MidiTransferView(NoteReview& parent, var command, var preview,
         link.setTooltip(links);
         link.setName(links);
         addAndMakeVisible(link);
+        commit.setTooltip("Apply to all linked clips\t" + links);
     }
-    commit.setTooltip(links.isEmpty() ? "Apply selected notes" : "Apply to all linked clips\t" + links);
     all.onClick = [this] { selectAll(true); };
     none.onClick = [this] { selectAll(false); };
     reset.onClick = [this] {
@@ -417,7 +417,7 @@ static void paintCheck(Graphics& g, const Theme& palette, Point<int> centre, boo
     g.fillEllipse(circle);
     g.setColour(palette.inkOn(colour));
     if (pending) {
-        g.setFont(FontOptions(15.f, Font::bold));
+        g.setFont(Theme::boldFont(15.f));
         g.drawText("?", circle, Justification::centred);
     } else if (partial) {
         g.fillRect(circle.reduced(3.f, 6.5f));
@@ -532,19 +532,22 @@ void MidiTransferView::lookAndFeelChanged() {
 void MidiTransferView::resized() {
     auto area = getLocalBounds();
     header = area.removeFromTop(38);
-    footer = area.removeFromBottom(44);
+    const bool stacked = !conflicts.empty() && getWidth() < 700;
+    footer = area.removeFromBottom(stacked ? 82 : 44);
     roll.setBounds(area);
     auto top = header.reduced(10, 5);
     close.setBounds(top.removeFromRight(30));
     headphones.setBounds(top.removeFromRight(32));
     top.removeFromLeft(12);
     const auto measure = [&](const String& label) {
-        return jmin(getWidth() / 7, GlyphArrangement::getStringWidthInt(Font(FontOptions(15.f, Font::bold)), label) + 8);
+        return jmin(getWidth() / 7, GlyphArrangement::getStringWidthInt(Theme::boldFont(15.f), label) + 8);
     };
     trackName = top.removeFromLeft(measure(roll.notes().track));
     clipName = top.removeFromLeft(measure(roll.notes().pattern));
     link.setBounds(top.removeFromLeft(18));
-    auto bottom = footer.reduced(12, 8);
+    auto controls = footer;
+    const auto choices = stacked ? controls.removeFromTop(38) : footer;
+    auto bottom = controls.reduced(12, 8);
     all.setBounds(bottom.removeFromLeft(40));
     bottom.removeFromLeft(6);
     none.setBounds(bottom.removeFromLeft(54));
@@ -552,15 +555,16 @@ void MidiTransferView::resized() {
     bottom.removeFromRight(8);
     reset.setBounds(bottom.removeFromRight(62));
     const int arrows = conflicts.size() > 1 ? 28 : 0;
-    const int width = jmin(150, (getWidth() / 2 - 192 - arrows));
-    indicator = footer.withSizeKeepingCentre(26, 28);
-    auto left = bottom.withRight(indicator.getX());
-    auto right = bottom.withLeft(indicator.getRight());
+    const int width = stacked ? 150 : jlimit(0, 150, getWidth() / 2 - 192 - arrows);
+    indicator = choices.withSizeKeepingCentre(26, 28);
+    const auto row = stacked ? choices.reduced(12, 5) : bottom;
+    auto left = row.withRight(indicator.getX());
+    auto right = row.withLeft(indicator.getRight());
     keep.setBounds(left.removeFromRight(width));
     take.setBounds(right.removeFromLeft(width));
     earlier.setBounds(left.removeFromRight(arrows));
     later.setBounds(right.removeFromLeft(arrows));
-    count = (conflicts.empty() ? bottom : left).reduced(10, 0);
+    count = (stacked || conflicts.empty() ? bottom : left).reduced(10, 0);
 }
 
 void MidiTransferView::paint(Graphics& g) {
@@ -570,7 +574,7 @@ void MidiTransferView::paint(Graphics& g) {
     g.fillRect(footer.withHeight(1));
     g.setColour(palette.copper);
     g.fillRect(10, 11, 4, 16);
-    g.setFont(FontOptions(15.f, Font::bold));
+    g.setFont(Theme::boldFont(15.f));
     g.setColour(palette.text);
     g.drawText(roll.notes().track, trackName, Justification::centredLeft);
     g.setColour(palette.mutedText);

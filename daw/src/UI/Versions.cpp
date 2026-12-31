@@ -209,6 +209,7 @@ void Workspace::refreshEditHistory() {
     };
     panel->browse(std::move(timeline), [this](var command) { return send(command); }, listen);
     panel->enableRetrieval([this](var request) { return send(request); }, listen, [this](String message) { notice(message); });
+    panel->bindTravel(undo, redo);
     panel->usePoint = [this](EditHistory::Target target, bool branch) {
         const auto& point = target.point;
         const auto age = HistoryTimeline::age(point.created, Time::getCurrentTime());
@@ -217,12 +218,12 @@ void Workspace::refreshEditHistory() {
         const auto title = branch ? "New variation from " + side : "Restore " + active + " to " + side + "?";
         auto body = point.label + " in " + point.branch;
         if (age.isNotEmpty()) {
-            body += " (" + age.toLowerCase() + ")";
+            body += " (" + age + ")";
         }
         body += branch ? "\n" + active + " stays intact. Undo resets." : "\nStrata keeps a checkpoint. Undo resets.";
         auto command = point.request(branch ? "createVariation" : "restoreVersion");
         if (!point.revision && hasPluginSlots(target.score)) {
-            body += "\nUse current settings for matching plug-ins?";
+            body += "\nUse current settings where recorded plug-in settings are unavailable?";
             command.getDynamicObject()->setProperty("useCurrentPluginState", true);
         }
         promptVersion(command, title, body);

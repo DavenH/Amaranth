@@ -20,7 +20,7 @@ public:
     Plugin() :
             AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true))
         ,   parameters(*this) {
-        load(String::fromUTF8(defaultPatch), "Ooh Aah", {}, {}, false);
+        load(String::fromUTF8(defaultPatch), "Ooh Aah", {}, {});
         startTimerHz(30);
     }
 
@@ -119,7 +119,7 @@ public:
         }
         const auto state = JSON::parse(String::fromUTF8(static_cast<const char*>(data), size));
         if ((int) state["version"] == 1) {
-            load(state["patch"].toString(), state["title"].toString(), State::readAssignments(state), state["values"], false);
+            load(state["patch"].toString(), state["title"].toString(), State::readAssignments(state), state["values"]);
         }
     }
 
@@ -132,7 +132,34 @@ private:
         return nextBlockTime.load() + jmax(0., timestampSeconds - currentTimeSeconds());
     }
 
-    bool load(String source, String name, Assignments ids, var values, bool notify) {
+    struct PresetControls {
+        String title;
+        Assignments ids;
+        var values;
+    };
+
+    bool selectPreset(const File& file) {
+        auto loaded = GraphSerializer().loadJsonString(file.loadFileAsString());
+        if (!loaded.succeeded() || loaded.graph.getNodes().empty()) {
+            return false;
+        }
+        auto compiled = GraphCompiler().compile(loaded.graph);
+        if (!compiled.succeeded()) {
+            return false;
+        }
+        const ScopedLock guard(preparation);
+        presetPlan = std::move(compiled);
+        PresetControls target { file.getFileNameWithoutExtension(), {}, {} };
+        return document->replacePreset(std::move(loaded),
+                [this, origin = document.get(), target = std::move(target)]() mutable {
+                    const ScopedLock lock(preparation);
+                    if (origin == document.get()) {
+                        pendingPreset = std::exchange(target, PresetControls { title, assignments, parameters.snapshot() });
+                    }
+                });
+    }
+
+    bool load(String source, String name, Assignments ids, var values) {
       #if CYCLE_V2_HISTORY_TEST
         auto replacement = std::make_shared<GraphDocument>(NodeGraph(), 16384);
       #else
@@ -150,6 +177,7 @@ private:
         });
 
         const ScopedLock guard(preparation);
+        pendingPreset.reset();
         document = std::move(replacement);
         plan = std::move(compiled.plan);
         title = std::move(name);
@@ -157,7 +185,7 @@ private:
         position = State::documentPosition(document->history());
         assignments = std::move(ids);
         parameters.resolveAssignments(assignments, document->graph(), &values);
-        preparePatch(notify ? Publication::Load : Publication::Restore, values);
+        preparePatch(Publication::Restore, values);
         return true;
     }
 
@@ -169,11 +197,20 @@ private:
         json = origin.toJson();
         position = State::documentPosition(origin.history());
         if (GraphPresentationModel::affectsAudio(change)) {
-            auto compiled = GraphCompiler().compile(origin.graph());
+            auto compiled = presetPlan ? std::move(*presetPlan) : GraphCompiler().compile(origin.graph());
+            presetPlan.reset();
             if (compiled.succeeded()) {
                 plan = std::move(compiled.plan);
-                parameters.resolveAssignments(assignments, origin.graph());
-                preparePatch(Publication::Edit);
+                if (pendingPreset) {
+                    title = std::move(pendingPreset->title);
+                    assignments = std::move(pendingPreset->ids);
+                    parameters.resolveAssignments(assignments, origin.graph(), &pendingPreset->values);
+                    preparePatch(Publication::Load, pendingPreset->values);
+                    pendingPreset.reset();
+                } else {
+                    parameters.resolveAssignments(assignments, origin.graph());
+                    preparePatch(Publication::Edit);
+                }
             }
         }
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
@@ -201,6 +238,8 @@ private:
         }
     }
 
+    std::optional<PresetControls> pendingPreset;
+    std::optional<GraphCompileResult> presetPlan;
     String title;
     Assignments assignments;
     std::shared_ptr<GraphDocument> document;
@@ -236,7 +275,8 @@ private:
         return document;
     } };
   #if CYCLE_V2_HISTORY_TEST
-    Test::GestureExtensions gestureExtensions { stateProvider, document };
+    Test::GestureExtensions gestureExtensions { stateProvider, document,
+            [this](const File& file) { return selectPreset(file); } };
   #endif
     std::unique_ptr<PatchControls> controls;
     std::unique_ptr<RealtimeGraphRenderer::PreparedGraph> graph;
@@ -272,11 +312,12 @@ private:
         std::shared_ptr<GraphDocument> current;
         {
             const ScopedLock guard(plugin.preparation);
-            if (document == plugin.document) {
+            if (!refreshWorkspace && document == plugin.document) {
                 return;
             }
             current = plugin.document;
         }
+        refreshWorkspace = false;
         attachWorkspace(std::move(current));
     }
 
@@ -335,10 +376,11 @@ private:
     }
 
     bool loadGraph(const File& file) {
-        if (!plugin.load(file.loadFileAsString(), file.getFileNameWithoutExtension(), {}, {}, true)) {
+        if (!plugin.selectPreset(file)) {
             return false;
         }
-        plugin.updateHostDisplay(AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
+        // Rebuild the workspace after the browser's selection callback returns.
+        refreshWorkspace = true;
         return true;
     }
 
@@ -376,6 +418,7 @@ private:
                 });
     }
 
+    bool refreshWorkspace = false;
     Plugin& plugin;
     File factoryPresets;
     File userPresets;

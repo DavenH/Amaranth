@@ -23,18 +23,41 @@ void EditJournal::reset(Tree project) {
 
 void EditJournal::resume(Tree project) {
     auto current = describe(project);
-    auto previous = entries.empty() ? copyNodes(base) : reconstruct(entries.size() - 1);
-    // Recalled revisions have explicit variation names, even on the original Main.
-    if (current.hasProperty("variation")) {
-        previous.getDynamicObject()->setProperty("variation", current["variation"]);
-    } else {
-        previous.getDynamicObject()->removeProperty("variation");
-    }
-    if (!JSONUtils::deepEqual(previous, current)) {
+    const auto matches = [&](var previous) {
+        // Explicit variation and installed build metadata can change during save.
+        if (current.hasProperty("variation")) {
+            previous.getDynamicObject()->setProperty("variation", current["variation"]);
+        } else {
+            previous.getDynamicObject()->removeProperty("variation");
+        }
+        for (int t = 0; t < jmin(previous["children"].size(), current["children"].size()); ++t) {
+            auto& slots = previous["children"][t]["children"];
+            const auto& now = current["children"][t]["children"];
+            for (int i = 0; i < jmin(slots.size(), now.size()); ++i) {
+                if (slots[i].hasProperty("plugin")) {
+                    if (now[i].hasProperty("savedBuild")) {
+                        slots[i].getDynamicObject()->setProperty("savedBuild", now[i]["savedBuild"]);
+                    } else {
+                        slots[i].getDynamicObject()->removeProperty("savedBuild");
+                    }
+                }
+            }
+        }
+        return JSONUtils::deepEqual(previous, current);
+    };
+    if (!matches(entries.empty() ? copyNodes(base) : reconstruct(entries.size() - 1))) {
         // Opening an older archive must not patch its edits onto the later score.
         Entry point { Uuid().toString(), "resume", Time::getCurrentTime().toISO8601(true), {} };
         point.frame = current.clone();
         point.abandoned = tip();
+        // A file can be reopened after later unsaved edits. Resume only from
+        // an exact retained score, never by undoing the intervening branch.
+        for (size_t i = entries.size(); i > 1 && entries.size() - i < 2 * interval; --i) {
+            if (matches(reconstruct(i - 2))) {
+                point.resumedFrom = entries[i - 2].id;
+                break;
+            }
+        }
         append(std::move(point));
     }
 }
@@ -102,10 +125,119 @@ static size_t payloadSize(const var& value) {
     return total;
 }
 
-void EditJournal::Transaction::commit(EditJournal& journal, const String& operation, Time now) {
-    if (!changes.empty()) {
-        journal.append({ Uuid().toString(), operation, now.toISO8601(true), std::move(changes) });
+String EditJournal::describeOperation(const String& operation) {
+    if (operation == "setCCLane" || operation == "editCCPoints") {
+        return "Edit automation";
     }
+    if (operation == "resume") {
+        return "Loaded score";
+    }
+    String label;
+    for (auto c : operation) {
+        if (CharacterFunctions::isUpperCase(c) && !CharacterFunctions::isUpperCase(label.getLastCharacter())) {
+            label += " ";
+            c = CharacterFunctions::toLowerCase(c);
+        }
+        label += label.isEmpty() ? CharacterFunctions::toUpperCase(c) : c;
+    }
+    return label;
+}
+
+void EditJournal::Transaction::commit(EditJournal& journal, const String& operation, Time now,
+        const String& label, var plugin) {
+    if (!changes.empty()) {
+        Entry entry { Uuid().toString(), operation, now.toISO8601(true), std::move(changes) };
+        entry.label = label;
+        entry.plugin = std::move(plugin);
+        journal.append(std::move(entry));
+    }
+}
+
+void EditJournal::travel(Tree project, bool undo, const String& label) {
+    Entry entry { Uuid().toString(), undo ? "undo" : "redo", Time::getCurrentTime().toISO8601(true), {} };
+    entry.label = (undo ? "Undo " : "Redo ") + label;
+    entry.frame = describe(project).clone();
+    append(std::move(entry));
+}
+
+bool EditJournal::restoreSetting(Tree slot) const {
+    const String digest = slot["pluginEditId"];
+    if (digest.isEmpty()) {
+        return false;
+    }
+    for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
+        const auto& plugin = it->plugin;
+        if (plugin["id"] == slot["id"] && plugin["type"] == slot["plugin"] && plugin["digest"] == digest) {
+            MemoryOutputStream data;
+            if (Base64::convertFromBase64(data, plugin["after"].toString()) && data.getDataSize()
+                    && SHA256(data.getData(), data.getDataSize()).toHexString() == digest) {
+                slot.setProperty("state", var(data.getMemoryBlock()), nullptr);
+                return true;
+            }
+            break;
+        }
+    }
+    return false;
+}
+
+// Stack heads are indices into the chronological log. Each edit links to
+// its previous undo head. Each undo links to its previous redo head. This
+// keeps earlier positions available for resume without copying stacks.
+std::vector<EditJournal::Position> EditJournal::positions() const {
+    std::vector<Position> result(entries.size() + 1);
+    std::map<String, int> sources;
+    for (const auto& entry : entries) {
+        if (entry.resumedFrom.isNotEmpty()) {
+            sources.emplace(entry.resumedFrom, 0);
+        }
+    }
+    for (int i = 0; i < (int) entries.size(); ++i) {
+        const auto& entry = entries[i];
+        const auto& prior = result[i];
+        auto& next = result[i + 1];
+        if (entry.operation == "undo") {
+            if (prior.undo >= 0) {
+                next = { result[prior.undo].undo, i, prior.undo };
+            }
+        } else if (entry.operation == "redo") {
+            if (prior.redo >= 0) {
+                const auto& reverted = result[prior.redo];
+                next = { reverted.undo, reverted.redo, reverted.undo + 1 };
+            }
+        } else if (entry.operation == "resume") {
+            if (const auto it = sources.find(entry.resumedFrom); it != sources.end()) {
+                next = result[it->second];
+                next.target = -1;
+            }
+        } else if (entry.operation != "dayCheckpoint"
+                && !(entry.plugin.isObject() && entry.plugin["before"].toString().isEmpty())) {
+            next.undo = i;
+        }
+        if (const auto it = sources.find(entry.id); it != sources.end()) {
+            it->second = i + 1;
+        }
+    }
+    return result;
+}
+
+EditJournal::Cursor EditJournal::cursor() const {
+    const auto path = positions();
+    const auto step = [&](int i) {
+        const auto& entry = entries[i];
+        const auto label = entry.label.isEmpty() ? describeOperation(entry.operation) : entry.label;
+        const auto owner = entry.changes.empty() ? std::vector<int>() : entry.changes.front().path;
+        return Step { i ? entries[i - 1].id : baseId, entry.id, entry.operation, label, owner, entry.plugin };
+    };
+    Cursor result;
+    for (int i = path.back().undo; i >= 0; i = path[i].undo) {
+        result.undo.push_back(step(i));
+    }
+    for (int i = path.back().redo; i >= 0; i = path[i].redo) {
+        result.redo.push_back(step(path[i].undo));
+    }
+    std::reverse(result.undo.begin(), result.undo.end());
+    std::reverse(result.redo.begin(), result.redo.end());
+    return result;
 }
 
 // Replay only mutates node properties and child lists. Share frozen event arrays
@@ -178,10 +310,10 @@ bool EditJournal::Change::apply(var& score) const {
 }
 
 size_t EditJournal::cost(const Entry& entry) {
+    size_t size = sizeof(Entry) + entry.label.getNumBytesAsUTF8() + payloadSize(entry.plugin);
     if (entry.frame.isObject()) {
-        return payloadSize(entry.frame);
+        return size + payloadSize(entry.frame);
     }
-    size_t size = sizeof(Entry);
     const Array<var>* last = nullptr;
     for (const auto& change : entry.changes) {
         size += sizeof(Change) + change.path.size() * sizeof(int);
@@ -256,6 +388,9 @@ void EditJournal::compactDays() {
         }
         end.frame = std::move(frame);
         end.operation = "dayCheckpoint";
+        end.resumedFrom.clear();
+        end.label.clear();
+        end.plugin = var();
         end.review.reset();
         end.changes.clear();
         end.bytes = cost(end);
@@ -292,11 +427,20 @@ static bool sameProperty(const var& node, const Identifier& key, const var& prev
 
 // Note and CC arrays are shared by a pattern. Placement properties belong
 // to individual clips, even when their pattern is the same.
-void EditJournal::Review::record(const var& node, const Identifier& key) {
+void EditJournal::Review::record(const var& node, const Identifier& key, const var& next) {
     const auto name = key.toString();
     const auto id = name == "notes" || name == "cc" ? node.getProperty("patternId", node["id"])
             : node["kind"] == "project" ? node["projectId"] : node["id"];
     if (!changed) {
+        // Keep the review cache independent of score and plug-in payloads.
+        const auto scalar = [](const var& v) {
+            return v.isVoid() || v.isBool() || v.isInt() || v.isDouble() || v.isInt64();
+        };
+        subject = node["name"].toString();
+        if (scalar(node[key]) && scalar(next)) {
+            original = node[key];
+            edited = next;
+        }
         property = name;
         element = id.toString();
     } else {
@@ -305,6 +449,7 @@ void EditJournal::Review::record(const var& node, const Identifier& key) {
         }
         if (element != id.toString()) {
             element.clear();
+            subject.clear();
         }
     }
     changed = true;
@@ -323,12 +468,12 @@ void EditJournal::Review::compare(const var& a, const var& b) {
     }
     for (const auto& field : a.getDynamicObject()->getProperties()) {
         if (field.name != Identifier("children") && !sameProperty(b, field.name, field.value)) {
-            record(a, field.name);
+            record(a, field.name, b[field.name]);
         }
     }
     for (const auto& field : b.getDynamicObject()->getProperties()) {
         if (!a.hasProperty(field.name) && !sameProperty(a, field.name, field.value)) {
-            record(b, field.name);
+            record(a, field.name, field.value);
         }
     }
     for (int i = 0; i < left.size() && !(changed && property.isEmpty()); ++i) {
@@ -355,7 +500,7 @@ EditJournal::Review EditJournal::Entry::advanceReview(var& score) const {
             if (changes.size() == 1 || seen.emplace(it->path, it->key.toString()).second) {
                 const auto node = it->target(score);
                 if (!sameProperty(node, it->key, it->value)) {
-                    result.record(node, it->key);
+                    result.record(node, it->key, it->value);
                 }
             }
         }
@@ -377,10 +522,20 @@ var EditJournal::inspect(bool review) const {
     var score;
     Array<var> edits;
     auto before = baseId;
+    const auto path = positions();
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         auto item = object({ { "id", entry.id }, { "beforeId", before }, { "operation", entry.operation },
                 { "created", entry.created }, { "keyframe", entry.frame.isObject() } });
+        if (const int target = path[i + 1].target; target >= 0) {
+            item.getDynamicObject()->setProperty("targetId", target ? entries[target - 1].id : baseId);
+        }
+        if (entry.resumedFrom.isNotEmpty()) {
+            item.getDynamicObject()->setProperty("resumedFrom", entry.resumedFrom);
+        }
+        if (entry.label.isNotEmpty()) {
+            item.getDynamicObject()->setProperty("label", entry.label);
+        }
         if (review) {
             // While history is open, replay only new transactions from the nearest frame.
             if (!entry.review) {
@@ -391,13 +546,22 @@ var EditJournal::inspect(bool review) const {
             } else {
                 score = var();
             }
+            if (entry.plugin["review"].isObject()) {
+                item.getDynamicObject()->setProperty("pluginReview", entry.plugin["review"]);
+            }
             const auto& detail = *entry.review;
             if (!detail.changed) {
                 item.getDynamicObject()->setProperty("unchanged", true);
             } else if (detail.property.isNotEmpty()) {
                 item.getDynamicObject()->setProperty("property", detail.property);
                 if (detail.element.isNotEmpty()) {
-                    item.getDynamicObject()->setProperty("elementId", detail.element);
+                    auto* fields = item.getDynamicObject();
+                    fields->setProperty("elementId", detail.element);
+                    fields->setProperty("subject", detail.subject);
+                    if (!detail.original.isVoid() || !detail.edited.isVoid()) {
+                        fields->setProperty("original", detail.original);
+                        fields->setProperty("edited", detail.edited);
+                    }
                 }
             }
         }
