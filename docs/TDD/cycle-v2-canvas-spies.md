@@ -21,7 +21,11 @@ selected by that resolver. Its card position belongs to preset presentation,
 since the implicit Spy is not a graph node or probe record. Its position is
 saved with preset metadata, but presentation-only edits do not currently enter
 graph undo history. Existing presets without positions place cards near their
-cables until moved.
+cables until moved. Include visible cards when fitting the document. Once
+fitted, both automatic and saved positions may leave the viewport entirely.
+Pan and zoom must preserve the world-space offset to the cable marker.
+The canvas coordinates the initial fit using SignalProbeCanvas geometry.
+Keep placement and hit testing together there as the canvas evolves.
 
 The bottom Spy rail, its tray sizing, scrolling, minimization, and keyboard
 navigation are deletion targets. The Guide shelf remains a left overlay on the

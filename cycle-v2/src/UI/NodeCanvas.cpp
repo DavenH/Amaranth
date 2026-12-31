@@ -2367,6 +2367,12 @@ void NodeCanvas::fitDocumentInViewport() {
     available.setTop(jmax(available.getY(), workspaceDockLayout().guides.getBottom() + dockClearance));
     available.setBottom(jmin(available.getBottom(), utilities.legend.getY() - dockClearance));
     viewport.setBounds(canvasContentBounds());
+    const auto& scene = sceneBuilder.build(graph, viewport, presentation.revision(),
+            document.revision(), &queries.presentationFacts().edgeIndex());
+    for (const auto& id : SignalProbeCanvas::orderedProbeIds(graph)) {
+        const auto card = SignalProbeCanvas::cardBoundsFor(id, graph, scene, viewport, probeCanvasState);
+        graphBounds = graphBounds.getUnion(viewport.toWorld(card));
+    }
     viewport.fit(graphBounds.getUnion(controllerWorldBounds), available);
 }
 
