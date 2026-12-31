@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "factory-midi-saxytime",
-  "name": "Saxytime",
+  "presetOnly": true, "name": "Saxytime",
   "tag": "Lead",
   "tags": ["Lead", "Melody"],
   "sequence": {
