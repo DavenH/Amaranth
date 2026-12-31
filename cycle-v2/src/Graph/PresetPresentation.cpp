@@ -197,6 +197,10 @@ PresetPresentationDecodeResult readPresentation(
     result.presentation.waveformColourStyle = object->getProperty("waveformColourStyle").toString();
     result.presentation.bipolarSpectralSurfaceStyle =
             object->getProperty("bipolarSpectralSurfaceStyle").toString();
+    const auto& note = object->getProperty("auditionNote");
+    if (note.isInt() && juce::isPositiveAndBelow((int) note, 128)) {
+        result.presentation.auditionNote = (int) note;
+    }
     result.presentation.patternId = object->getProperty("patternId").toString();
     result.presentation.rating = juce::jlimit(0, 5, (int) object->getProperty("rating"));
     if (object->hasProperty("outputSpyVisible")) {
@@ -275,6 +279,7 @@ bool PresetPresentation::empty() const {
             && !tagsSpecified
             && rating == 0
             && !preview.has_value()
+            && !auditionNote.has_value()
             && patternId.isEmpty()
             && !sequence.has_value()
             && !outputSpyPosition.has_value()
@@ -330,6 +335,9 @@ juce::var PresetPresentationCodec::writeJSON(const PresetPresentation& presentat
         encoded->setProperty("data", juce::Base64::toBase64(
                 preview.jpegData.getData(), preview.jpegData.getSize()));
         result->setProperty("preview", juce::var(encoded.release()));
+    }
+    if (presentation.auditionNote.has_value()) {
+        result->setProperty("auditionNote", *presentation.auditionNote);
     }
     if (presentation.patternId.isNotEmpty()) {
         result->setProperty("patternId", presentation.patternId);

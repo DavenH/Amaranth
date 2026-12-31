@@ -293,7 +293,7 @@ TEST_CASE("Cycle 2 binds a delay by kind when the saved session had no target",
     CHECK(JSON::parse(rebound.toString())["delay"].toString() == "echo");
 }
 
-TEST_CASE("Workspace Space auditions a note and command Space toggles the chosen pattern",
+TEST_CASE("Workspace Space toggles the last audition button through stops and pattern changes",
         "[cycle-v2][keyboard][plugin-workspace]") {
     ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
@@ -314,16 +314,50 @@ TEST_CASE("Workspace Space auditions a note and command Space toggles the chosen
     REQUIRE(workspace->getCanvas().keyPressed(note));
     REQUIRE(panel.isPlaying());
     REQUIRE_FALSE(panel.playingPattern());
-    REQUIRE(workspace->getCanvas().keyPressed(pattern));
+    REQUIRE_FALSE(workspace->getCanvas().keyPressed(pattern));
+    REQUIRE_FALSE(panel.playingPattern());
+    panel.toggleAudition(true);
     REQUIRE(panel.playingPattern());
-    REQUIRE(workspace->keyPressed(pattern));
-    REQUIRE_FALSE(panel.isPlaying());
     REQUIRE(workspace->keyPressed(note));
+    REQUIRE_FALSE(panel.isPlaying());
+    picker.setSelectedItemIndex(0, sendNotificationSync);
+    REQUIRE(workspace->keyPressed(note));
+    REQUIRE(panel.playingPattern());
+    panel.toggleAudition(false);
     REQUIRE_FALSE(panel.playingPattern());
     REQUIRE(workspace->keyPressed(note));
     REQUIRE_FALSE(panel.isPlaying());
-    REQUIRE(picker.getSelectedItemIndex() == 1);
+    REQUIRE(workspace->keyPressed(note));
+    REQUIRE(panel.isPlaying());
+    REQUIRE_FALSE(panel.playingPattern());
+    REQUIRE(picker.getSelectedItemIndex() == 0);
     REQUIRE(workspace->exportGraphJson() == before);
+}
+
+TEST_CASE("Workspace audition note follows preset changes and survives a save",
+        "[cycle-v2][plugin-workspace][audition-note]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace);
+    auto& keyboard = workspace->performanceKeyboardForAutomation();
+    const int original = keyboard.previewNote();
+    const int selected = keyboard.baseNote() + (original == keyboard.baseNote() ? 1 : 0);
+    TemporaryFile legacy(".cyclegraph");
+    TemporaryFile patch(".cyclegraph");
+    REQUIRE(workspace->saveGraphToFile(legacy.getFile()));
+    REQUIRE(workspace->performanceSelectPreviewNoteForAutomation(selected));
+    REQUIRE(workspace->saveGraphToFile(patch.getFile()));
+    REQUIRE(workspace->loadGraphFromFile(legacy.getFile()));
+    REQUIRE(keyboard.previewNote() == original);
+    REQUIRE(workspace->loadGraphFromFile(patch.getFile()));
+    REQUIRE(keyboard.previewNote() == selected);
+    REQUIRE(workspace->getCanvas().previewMidiNote() == selected);
+    REQUIRE(workspace->undoForAutomation());
+    REQUIRE(keyboard.previewNote() == original);
+    REQUIRE(workspace->redoForAutomation());
+    REQUIRE(keyboard.previewNote() == selected);
 }
 
 TEST_CASE("Plug-in toolbar steps to adjacent patches and survives editor recreation",

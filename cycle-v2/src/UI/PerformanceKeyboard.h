@@ -110,6 +110,9 @@ public:
     ComboBox& patternPicker() { return picker; }
     bool playingPattern() const { return playing && !noteOnly; }
     void toggleAudition(bool pattern);
+    void toggleSelectedAudition();
+    void selectAuditionMode(bool pattern);
+    bool patternSelected() const { return playButton.isSelected(); }
     Rectangle<float> modWheelBounds() const;
     Rectangle<float> controllerBounds(int controller) const;
     PerformanceWaveformPreview& waveformPreview() { return waveform; }
@@ -188,10 +191,13 @@ private:
     public:
         enum class Action { Note, Pattern };
         explicit PatternButton(Action action);
+        void setSelected(bool selected);
+        bool isSelected() const { return selectedForAudition; }
         void paintButton(Graphics& graphics, bool hovered, bool down) override;
 
     private:
         Action action;
+        bool selectedForAudition {};
     };
 
     class PatternPicker final : public ComboBox {

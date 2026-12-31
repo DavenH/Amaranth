@@ -247,7 +247,7 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
     probeCanvasState.outputSpyVisible = document.presentation().outputSpyVisible;
     probeCanvasState.defaultOutputView = document.presentation().outputSpyView;
     presentation.setOutputSpyView(probeCanvasState.defaultOutputView);
-    presentation.setProbeNoteOffTimes(document.presentation().spyNoteOffTimes);
+    presentation.restorePresetControls(document.presentation());
     dockInteraction = std::make_unique<WorkspaceDockInteractionController>(
             commands,
             graph,
@@ -1377,8 +1377,8 @@ bool NodeCanvas::keyPressed(const KeyPress& key) {
     const juce_wchar keyChar = CharacterFunctions::toLowerCase(key.getTextCharacter());
 
     if (keyCode == KeyPress::spaceKey && previewPlaybackToggle
-            && (key.getModifiers().isCommandDown() || !key.getModifiers().isAnyModifierKeyDown())) {
-        previewPlaybackToggle(key.getModifiers().isCommandDown());
+            && !key.getModifiers().isAnyModifierKeyDown()) {
+        previewPlaybackToggle();
         return true;
     }
 
@@ -2335,6 +2335,8 @@ void NodeCanvas::resetDocumentPresentation() {
     probeCanvasState.defaultOutputView = document.presentation().outputSpyView;
     presentation.setOutputSpyView(probeCanvasState.defaultOutputView);
     editorCoordinator.resetDocumentPreviews();
+    editorCoordinator.previewResources().setPreviewMidiNote(presentation.previewMidiNote());
+    globalUnisonPreviewContext.midiNote = presentation.previewMidiNote();
     canvasPresentation.clearDocumentCaches();
     openGLContext.triggerRepaint();
     requestCanvasRepaint();
@@ -2662,6 +2664,9 @@ void NodeCanvas::setProbeRefreshMode(ProbeRefreshMode mode) {
 bool NodeCanvas::setPreviewMidiNote(int midiNote) {
     const int selectedNote = jlimit(0, 127, midiNote);
     if (selectedNote == presentation.previewMidiNote()) {
+        if (commands.setAuditionNote(selectedNote)) {
+            notifyGraphDocumentStateChanged();
+        }
         return true;
     }
     const auto edit = editPreviewMorph(selectedNote, PreviewMorphEditScope::KeyScale);
@@ -2671,7 +2676,6 @@ bool NodeCanvas::setPreviewMidiNote(int midiNote) {
     if (edit.changed) {
         editorCoordinator.clearPreviewCache();
         editorCoordinator.previewResources().refreshGraph(commands.editingGraph(), edit.changes);
-        notifyGraphDocumentStateChanged();
     }
     if (!presentation.refreshPreviewMidiNote(
                 commands.editingGraph(),
@@ -2679,6 +2683,9 @@ bool NodeCanvas::setPreviewMidiNote(int midiNote) {
                 selectedNote,
                 edit.changes.nodeIds)) {
         return false;
+    }
+    if (commands.setAuditionNote(selectedNote) || edit.changed) {
+        notifyGraphDocumentStateChanged();
     }
     editorCoordinator.previewResources().setPreviewMidiNote(selectedNote);
     rebindNodeEditor();

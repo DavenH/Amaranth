@@ -309,6 +309,24 @@ TEST_CASE("Factory embedded and library sequences retain their canonical numeric
 #endif
 }
 
+TEST_CASE("An audition pitch persists without key scaling or graph revisions",
+        "[cycle-v2][preset][audition-note]") {
+    GraphDocument document(graphWithOutput());
+    GraphCommandDispatcher commands(document);
+    const auto revision = document.revision();
+    const int pitch = GENERATE(0, 38, 127);
+    REQUIRE_FALSE(commands.setAuditionNote(-1));
+    REQUIRE_FALSE(commands.setAuditionNote(128));
+    REQUIRE(commands.setAuditionNote(pitch));
+    REQUIRE_FALSE(commands.setAuditionNote(pitch));
+    REQUIRE(document.isDirty());
+    REQUIRE_FALSE(document.canUndo());
+    REQUIRE(document.revision() == revision);
+    GraphDocument loaded(graphWithOutput());
+    REQUIRE(loaded.loadJson(document.toJson(), false));
+    REQUIRE(loaded.presentation().auditionNote == pitch);
+}
+
 TEST_CASE("Time surface styles belong to each preset without changing graph or audio revisions",
         "[cycle-v2][preset][surface-program]") {
     const String savedStyle = GENERATE("icy-hot", "icy-hot-raw");

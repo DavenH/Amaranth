@@ -73,6 +73,8 @@ public:
     void syncSavedPresetPack(const String& pack) { canvas.syncSavedPresetPack(pack); }
     void setCurrentPresetTitle(const String& title) { canvas.setCurrentPresetTitle(title); }
     void setCurrentPresetTags(StringArray tags);
+    bool patternAuditionSelected() const { return keyboard.patternSelected(); }
+    void selectAuditionMode(bool pattern) { keyboard.selectAuditionMode(pattern); }
     void configurePatternLibrary(File factoryDirectory, File userDirectory);
     var exportAutomationState() const;
     String exportGraphJson() const;

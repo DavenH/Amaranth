@@ -208,7 +208,7 @@ public:
     CanvasUtilityDockLayout utilityDockLayout() const;
     Rectangle<float> expandedEditorBoundsForOverlay() const;
     void setOverlayOcclusionChangedCallback(std::function<void()> callback);
-    void setPreviewPlaybackToggleCallback(std::function<void(bool)> callback) {
+    void setPreviewPlaybackToggleCallback(std::function<void()> callback) {
         previewPlaybackToggle = std::move(callback);
     }
     void setRealtimeOutputMeterLevels(std::optional<OutputMeterLevels> measured);
@@ -329,7 +329,7 @@ private:
     std::function<void()> graphDocumentStateChangedCallback;
     uint32 compiledStateRefreshDueMs {};
     std::function<void()> overlayOcclusionChanged;
-    std::function<void(bool)> previewPlaybackToggle;
+    std::function<void()> previewPlaybackToggle;
     std::function<void()> comparisonRefreshCallback;
     std::function<void(float)> comparisonRenderCallback;
     std::function<void()> comparisonGlClosingCallback;

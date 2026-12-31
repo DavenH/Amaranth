@@ -322,6 +322,7 @@ private:
     }
 
     void attachWorkspace(std::shared_ptr<GraphDocument> current) {
+        const bool usePattern = workspace != nullptr && workspace->patternAuditionSelected();
         browser.reset();
         workspace.reset();
         document = std::move(current);
@@ -339,6 +340,7 @@ private:
         workspace->configurePresets({ factoryPresets, userPresets },
                 [this](const File& file) { loadGraph(file); }, plugin.getProgramName(0));
         workspace->configurePatternLibrary(factory.getChildFile("patterns"), user.getChildFile("Patterns"));
+        workspace->selectAuditionMode(usePattern);
         addAndMakeVisible(*workspace);
         resized();
     }

@@ -14,6 +14,7 @@
 #include "Runtime/PresentationRefreshScheduler.h"
 #include "Graph/GraphCompiler.h"
 #include "Graph/GraphEditTypes.h"
+#include "Graph/PresetPresentation.h"
 #include "Graph/PreviewMorphTarget.h"
 
 namespace CycleV2 {
@@ -135,6 +136,13 @@ public:
             int midiNote);
     double probeNoteOffTime(const String& probeId) const;
     void commitProbePreview(GraphPreviewResult::SignalProbePreview preview);
+    void restorePresetControls(const PresetPresentation& preset) {
+        current.probeNoteOffTimes = preset.spyNoteOffTimes;
+        hasExplicitPreviewMidiNote = preset.auditionNote.has_value();
+        if (hasExplicitPreviewMidiNote) {
+            current.previewMidiNote = *preset.auditionNote;
+        }
+    }
     void setProbeNoteOffTimes(const std::map<String, double>& times) {
         current.probeNoteOffTimes = times;
     }

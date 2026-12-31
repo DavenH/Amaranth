@@ -101,8 +101,8 @@ NodeWorkspace::NodeWorkspace(WorkspaceAudioEngine& engine, StandaloneAudioEngine
     canvas.setOverlayOcclusionChangedCallback([this] {
         layoutCanvasOverlays();
     });
-    canvas.setPreviewPlaybackToggleCallback([this](bool pattern) {
-        keyboard.toggleAudition(pattern);
+    canvas.setPreviewPlaybackToggleCallback([this] {
+        keyboard.toggleSelectedAudition();
     });
     keyboard.setPreviewNote(canvas.previewMidiNote());
     keyboard.setSequence(canvas.presetSequence());

@@ -39,6 +39,7 @@ public:
     bool setTimeSurfaceStyle(const juce::String& styleId);
     bool setBipolarSpectralSurfaceStyle(const juce::String& styleId);
     bool setPresetSequence(PresetMidiSequence sequence);
+    bool setAuditionNote(int midiNote);
     bool setPresetPatternId(const juce::String& id);
     void syncSavedPresetPack(const juce::String& pack);
     bool setPresetTags(juce::StringArray tags);
