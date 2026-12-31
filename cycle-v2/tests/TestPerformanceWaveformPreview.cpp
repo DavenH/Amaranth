@@ -81,6 +81,29 @@ TEST_CASE("The keyboard waveform stays sharp over a soft symmetric black shadow"
     }
 }
 
+TEST_CASE("Sparse audio stays in density mode in the toolbar while a reference can show the line",
+        "[cycle-v2][ui][performance-waveform][waveform][resolution]") {
+    ScopedJuceInitialiser_GUI gui;
+    auto audio = std::make_shared<std::vector<float>>(4096, 0.5f);
+    std::fill_n(audio->begin(), 2048, -0.5f);
+    for (const auto appearance : { ReferenceWaveformView::Appearance::Performance,
+            ReferenceWaveformView::Appearance::Standard }) {
+        ReferenceWaveformView view(appearance);
+        view.setSize(550, 44);
+        view.addToDesktop(ComponentPeer::windowIsTemporary);
+        view.setVisible(true);
+        view.setSignal(audio);
+        for (int attempt = 0; attempt < 200 && !bool(view.diagnostics()["ready"]); ++attempt) {
+            MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        const auto result = view.diagnostics();
+        REQUIRE(bool(result["ready"]));
+        const bool standard = appearance == ReferenceWaveformView::Appearance::Standard;
+        REQUIRE(result["mode"].toString() == (standard ? "line" : "density"));
+        REQUIRE(bool(result["filled"]) == standard);
+    }
+}
+
 TEST_CASE("Performance waveform retains density through cursor updates and keeps the live density palette",
         "[cycle-v2][ui][performance-waveform][waveform][cache]") {
     ScopedJuceInitialiser_GUI gui;

@@ -173,9 +173,11 @@ the waveform colour lab. WaveformPreviewSource uses the existing trace sampler
 and normalizes each time slice with WaveformDensity. The coverage mask owns
 transparency. At the outer edge a covered pixel can sample zero density from
 the higher-resolution grid. Keep that stop dark (#303030) to avoid bright tips.
-Standard references and Spies keep their global normalization and user-selected
-palette. Strata’s live Fold waveforms share the keyboard’s Soft Alum lookup
-table and clear the zero entry in their own copy.
+The toolbar always renders density, including low notes with fewer zero
+crossings than display pixels. Verify Bass 6 at MIDI note 48 after resizing.
+Standard references and Spies retain adaptive line rendering, global
+normalization and their user-selected palette. Strata’s live Fold waveforms
+share the keyboard’s Soft Alum lookup table and clear the zero entry in their own copy.
 
 ReferenceWaveformView's render job derives a black shadow from the published
 coverage shape. Expand the mask by one logical pixel, apply a Gaussian
