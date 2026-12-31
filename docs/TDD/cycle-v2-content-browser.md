@@ -41,6 +41,10 @@ shortcut notes below describe the previous implementation.
   span blends into the thumbnail background (17:50:25 screenshot). Make its
   extent legible at rest and on hover without obscuring the curve. Compare
   zero, partial and full spans side by side.
+- [ ] **Duplicate a guide curve without attachments.** Add **Duplicate**
+  to the right-click menu on each guide curve. Append an independently
+  editable copy of its shape and settings to the end of the Curves list.
+  Leave all attachments on the original and start the copy with none.
 
 **Separate session — edit history.** Use [Strata's history](strata-history.md)
 as the reference for exploring edits and visualizing branches. Build on
