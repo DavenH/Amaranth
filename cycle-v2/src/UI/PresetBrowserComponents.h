@@ -60,7 +60,6 @@ public:
     void mouseExit(const juce::MouseEvent& event) override;
 
 private:
-    int columnCount(int width) const;
     int indexAt(juce::Point<int> position) const;
     juce::Rectangle<int> cardBounds(int visibleIndex) const;
     juce::Rectangle<float> favoriteBounds(int visibleIndex) const;

@@ -410,32 +410,16 @@ Rectangle<float> SignalProbeCanvas::cardBoundsFor(
             outputProbe.tapPosition = 0.5f;
         }
     }
-    const auto visibleDefaultCard = [&](Rectangle<float> candidate) {
-        const Rectangle<float> canvas = viewport.getBounds();
-        const float leftClearance = jmin(272.f, canvas.getWidth() * 0.256f) + 28.f;
-        return candidate.withPosition(
-                jlimit(canvas.getX() + leftClearance,
-                        jmax(canvas.getX() + leftClearance,
-                                canvas.getRight() - candidate.getWidth() - 18.f),
-                        candidate.getX()),
-                jlimit(canvas.getY() + 145.f,
-                        jmax(canvas.getY() + 145.f,
-                                canvas.getBottom() - candidate.getHeight() - 18.f),
-                        candidate.getY()));
-    };
     const Point<float> marker = markerCentre(defaultOutput ? outputProbe : *probe, graph, scene);
     if (marker != Point<float>()) {
-        return visibleDefaultCard(viewport.toScreen(cardSize.withPosition(
-                viewport.toWorld(marker)
-                        + (defaultOutput
-                                ? Point<float>(360.f, -242.f)
-                                : Point<float>(52.f, -242.f)))));
+        const Point<float> offset(defaultOutput ? 360.f : 52.f, -242.f);
+        return viewport.toScreen(cardSize.withPosition(viewport.toWorld(marker) + offset));
     }
     const auto output = std::find_if(graph.getNodes().begin(), graph.getNodes().end(),
             [](const Node& node) { return node.kind == NodeKind::GlobalOutput; });
     if (defaultOutput && output != graph.getNodes().end()) {
-        return visibleDefaultCard(viewport.toScreen(cardSize.withPosition(
-                output->bounds.getPosition() + Point<float>(58.f, -245.f))));
+        return viewport.toScreen(cardSize.withPosition(
+                output->bounds.getPosition() + Point<float>(58.f, -245.f)));
     }
     return {};
 }
@@ -462,7 +446,8 @@ void SignalProbeCanvas::paintCachedPreview(
         const GraphPreviewResult::SignalProbePreview& preview,
         const GraphPresentationFacts& facts,
         Rectangle<float> previewBounds,
-        float physicalScale) {
+        float physicalScale,
+        bool zooming) {
     const NodeRenderSemantic semantic = GraphRenderSemanticResolver::semanticForDisplay(
             facts.renderSemanticForNodeOutput(
                     graph, probe.sourceNodeId, probe.sourcePortId),
@@ -474,7 +459,8 @@ void SignalProbeCanvas::paintCachedPreview(
             preview,
             semantic,
             logicalBounds,
-            physicalScale);
+            physicalScale,
+            zooming);
     if (!cache.hit) {
         NodePreviewResult compactResult {
                 "probe-preview-" + probe.id,
@@ -524,7 +510,8 @@ void SignalProbeCanvas::paintCards(
         const NodeCanvasViewport& viewport,
         const GraphPresentationSnapshot& snapshot,
         const GraphPresentationFacts& facts,
-        const SignalProbeCanvasState& state) {
+        const SignalProbeCanvasState& state,
+        bool zooming) {
     const auto ids = orderedProbeIds(graph);
     const float physicalScale = graphics.getInternalContext().getPhysicalPixelScaleFactor();
     uint64_t previewElapsed {};
@@ -534,7 +521,7 @@ void SignalProbeCanvas::paintCards(
         const bool defaultOutput = probeId == DefaultOutputProbeResolver::probeId;
         const Rectangle<float> card = cardBoundsFor(
                 probeId, graph, scene, viewport, state);
-        if (card.isEmpty()) {
+        if (card.isEmpty() || !graphics.clipRegionIntersects(card.expanded(2.f).getSmallestIntegerContainer())) {
             continue;
         }
         const SignalProbe* probe = graph.findSignalProbe(probeId);
@@ -592,7 +579,7 @@ void SignalProbeCanvas::paintCards(
                 ? performanceObserver->presentationTimestamp()
                 : 0;
         paintCachedPreview(graphics, graph, *probe, *preview,
-                facts, previewBounds, physicalScale);
+                facts, previewBounds, physicalScale, zooming);
         if (performanceObserver != nullptr) {
             previewElapsed += performanceObserver->presentationTimestamp() - startedAt;
         }

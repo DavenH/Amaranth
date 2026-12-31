@@ -1,6 +1,6 @@
 # Compact performance bar
 
-Status: Complete (2026-11-07).
+The [centred keyboard and canvas tools](cycle-v2-content-browser.md#centred-keyboard-and-canvas-tools) supersede this layout.
 
 Implement the approved dark-keyboard mockup in the existing Cycle 2 shell.
 The canvas-wide 56 px band follows the left library boundary. Its occupied
@@ -125,7 +125,10 @@ Evidence: `.context/three-octave-tests.log`, `.context/three-octave-fixture.log`
 Code-map, architecture audit, production style/diff and whitespace checks pass.
 No new incidental runtime assertions or crashes were observed.
 
-## Cycle 2 wordmark and MIDI controls
+## Cycle 2 wordmark and MIDI controls (superseded)
+
+The [fixed toolbar](cycle-v2-content-browser.md#fixed-toolbar-and-midi-controls-on-the-canvas)
+replaces the logo with the waveform and moves MIDI controls onto the canvas.
 
 Use the approved one-line 30 BMI mark at 106% letter size, weight 35, a
 symmetric 10% y inset and a shared 70% halo. The transparent PNG in

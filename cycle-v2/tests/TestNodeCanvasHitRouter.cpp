@@ -8,7 +8,7 @@
 
 using namespace CycleV2;
 
-TEST_CASE("Node canvas hit routing preserves action edge and palette placement semantics",
+TEST_CASE("Node canvas hit routing preserves action and edge semantics",
         "[cycle-v2][canvas][hit-router]") {
     GraphNodeFactory factory;
     NodeGraph graph;
@@ -27,8 +27,7 @@ TEST_CASE("Node canvas hit routing preserves action edge and palette placement s
     GraphPresentationSnapshot snapshot;
     snapshot.compileResult = compileResult;
     NodeCanvasQueryModel queries(graph, snapshot);
-    NodePalette palette;
-    NodeCanvasHitRouter router(graph, palette, queries);
+    NodeCanvasHitRouter router(graph, queries);
     NodeCanvasViewport viewport;
     viewport.setBounds({ 0.f, 0.f, 900.f, 700.f });
     viewport.setTransform({}, 1.f);
@@ -90,28 +89,6 @@ TEST_CASE("Node canvas hit routing preserves action edge and palette placement s
     const String edgeHelp = router.hoverTextFor(viewport, scene, edgePoint);
     REQUIRE(edgeHelp == queries.hoverTextForEdge(graph.getEdges().front()));
     REQUIRE(edgeHelp == "Audio flows from Wave to Output.");
-
-    palette.setWorkspaceBounds({ 0.f, 0.f, 272.f, 700.f });
-    const Point<float> paletteClick = palette.entryBounds(2, 1).getCentre();
-    const Point<float> creationPosition = router.paletteCreationWorldPosition(
-            viewport,
-            { 0.f, 0.f, 900.f, 700.f },
-            NodeKind::Multiply,
-            paletteClick);
-    const Node created = factory.createNode(NodeKind::Multiply, "created", creationPosition);
-    REQUIRE(created.bounds.getX() == Catch::Approx(palette.workspaceBounds().getRight() + 32.f));
-    REQUIRE(!created.inputs.empty());
-    REQUIRE(NodeCanvasScene::portWorldCentre(created, created.inputs.front()).y
-            == Catch::Approx(paletteClick.y));
-
-    const Rectangle<float> dragBounds = router.paletteDragBounds(
-            viewport,
-            created,
-            { 300.f, 500.f });
-    Node dragged = created;
-    dragged.bounds = dragBounds;
-    REQUIRE(NodeCanvasScene::portWorldCentre(dragged, dragged.inputs.front()).y
-            == Catch::Approx(500.f));
 }
 
 TEST_CASE("Cable hit routing remains available near overlapping node bounds",
@@ -121,8 +98,7 @@ TEST_CASE("Cable hit routing remains available near overlapping node bounds",
     GraphPresentationSnapshot snapshot;
     snapshot.compileResult = compileResult;
     NodeCanvasQueryModel queries(graph, snapshot);
-    NodePalette palette;
-    NodeCanvasHitRouter router(graph, palette, queries);
+    NodeCanvasHitRouter router(graph, queries);
     NodeCanvasSceneSnapshot scene;
     NodeSceneEdge edge;
     edge.edgeIndex = 0;
@@ -156,9 +132,7 @@ TEST_CASE("Single input and output nodes expose a port layout action",
     GraphPresentationSnapshot snapshot;
     snapshot.compileResult = compileResult;
     NodeCanvasQueryModel queries(graph, snapshot);
-    NodePalette palette;
-    palette.setVisible(false);
-    NodeCanvasHitRouter router(graph, palette, queries);
+    NodeCanvasHitRouter router(graph, queries);
     NodeCanvasViewport viewport;
     viewport.setBounds({ 0.f, 0.f, 900.f, 700.f });
     viewport.setTransform({}, 1.f);

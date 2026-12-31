@@ -57,10 +57,10 @@ including departure and a dwell beyond the previous tooltip delay. Evidence:
 The architecture audit and semantic code-map check pass; existing canvas size
 triggers retain the extraction plan above.
 
-The older `cycle-v2-agent-hover-help.json` fixture is stale: it addresses removed
-`magnitudeLayer1Process` and its synthetic-pointer repaint totals differ from
-native timer activity. Its failure is recorded in `ui-bugs.md`; it does not
-establish a regression in the new native control-help checks.
+The restored `cycle-v2-agent-hover-help.json` fixture moves between
+`magnitudeLayer1` and `voice` after the graph settles. It passes with two
+status-only repaint requests. JUCE mouse events now drive graph hover,
+while the timer still updates help for controls.
 
 ## Design feedback
 

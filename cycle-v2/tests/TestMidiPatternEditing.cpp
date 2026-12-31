@@ -1,8 +1,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "UI/PresetMidiEditor.h"
-#include "UI/MidiPatternEditorWindow.h"
+#include "Graph/PresetPresentation.h"
+#include "Midi/MidiEditHistory.h"
+#include "Midi/PresetMidiEditor.h"
+
+using Amaranth::MidiEditHistory;
+using Amaranth::PresetMidiEditor;
 
 using namespace CycleV2;
 using namespace juce;
@@ -94,41 +98,6 @@ TEST_CASE("Shift A selects all notes without publishing and preserves controller
     REQUIRE(publications == 2);
 }
 
-TEST_CASE("MIDI pattern draft saves only on request and cancellation retains the draft",
-        "[cycle-v2][midi-editing][pattern]") {
-    ScopedJuceInitialiser_GUI gui;
-    PresetMidiSequence phrase;
-    phrase.notes = {{60, 100, 0.0, 0.25}};
-    int saves = 0;
-    int dismissals = 0;
-    std::function<void(bool)> completion;
-    auto editor = std::make_unique<PresetMidiEditor>(phrase, [](auto) {});
-    auto* content = editor.get();
-    MidiPatternEditorWindow window(std::move(editor), phrase,
-            [&](auto draft, bool closing, auto complete) {
-                REQUIRE(draft.notes[0].pitch == 61);
-                REQUIRE_FALSE(closing);
-                ++saves;
-                completion = complete;
-            }, [&] { ++dismissals; });
-    window.requestSave(false);
-    REQUIRE(saves == 0);
-    auto draft = phrase;
-    draft.notes[0].pitch = 61;
-    window.draftChanged(draft);
-    REQUIRE(saves == 0);
-    content->keyPressed(KeyPress('S', ModifierKeys::ctrlModifier, 0));
-    REQUIRE(saves == 1);
-    completion(false);
-    REQUIRE(dismissals == 0);
-    content->keyPressed(KeyPress('S', ModifierKeys::commandModifier, 0));
-    REQUIRE(saves == 2);
-    completion(true);
-    window.closeButtonPressed();
-    REQUIRE(saves == 2);
-    REQUIRE(dismissals == 1);
-}
-
 TEST_CASE("Selected note edges resize independently and undo as one gesture",
         "[cycle-v2][midi-editing]") {
     ScopedJuceInitialiser_GUI gui;
@@ -171,20 +140,6 @@ TEST_CASE("Selected note edges resize independently and undo as one gesture",
     REQUIRE(changed.notes.size() == 2);
     editor.keyPressed(KeyPress('Y', ModifierKeys::ctrlModifier, 0));
     REQUIRE(changed.notes.empty());
-}
-
-TEST_CASE("Closing a changed MIDI editor does not request a save",
-        "[cycle-v2][midi-editing][pattern]") {
-    ScopedJuceInitialiser_GUI gui;
-    PresetMidiSequence phrase;
-    int saves {}, dismissals {};
-    MidiPatternEditorWindow window(std::make_unique<PresetMidiEditor>(phrase, [](auto) {}),
-            phrase, [&](auto, bool, auto) { ++saves; }, [&] { ++dismissals; });
-    phrase.notes.push_back({60, 100, 0.0, 0.5});
-    window.draftChanged(phrase);
-    window.closeButtonPressed();
-    REQUIRE(saves == 0);
-    REQUIRE(dismissals == 1);
 }
 
 TEST_CASE("MIDI edit history restores automation tempo and length and replaces redo branches",

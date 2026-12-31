@@ -423,14 +423,10 @@ juce::Point<float> NodeCanvasScene::portWorldCentre(const Node& node, const Port
         };
     }
 
-    if (node.kind == NodeKind::TrilinearMesh && !port.input) {
-        const auto normal = outwardNormal(port.side);
-        return node.bounds.getCentre().translated(
-                normal.x * node.bounds.getWidth() * 0.5f,
-                normal.y * node.bounds.getHeight() * 0.5f);
-    }
-
     if (port.side == PortSide::Top || port.side == PortSide::Bottom) {
+        if (node.kind == NodeKind::TrilinearMesh && !port.input) {
+            return { node.bounds.getCentreX(), port.side == PortSide::Top ? node.bounds.getY() : node.bounds.getBottom() };
+        }
         const int index = portIndexOnSide(node, port);
         const int count = juce::jmax(1, portCountOnSide(node, port.side));
         return {

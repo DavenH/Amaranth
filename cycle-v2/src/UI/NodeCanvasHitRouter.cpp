@@ -77,10 +77,8 @@ String hoverTextForAction(const CanvasNodeAction& action, const NodeCanvasQueryM
 
 NodeCanvasHitRouter::NodeCanvasHitRouter(
         const NodeGraph& targetGraph,
-        const NodePalette& targetPalette,
         const NodeCanvasQueryModel& targetQueries)
     :   graph(targetGraph)
-    ,   palette(targetPalette)
     ,   queries(targetQueries) {
 }
 
@@ -157,19 +155,6 @@ String NodeCanvasHitRouter::hoverTextFor(
         const NodeCanvasViewport& viewport,
         const NodeCanvasSceneSnapshot& scene,
         Point<float> screenPosition) const {
-    NodeKind paletteKind;
-
-    if (palette.findKindAt(screenPosition, paletteKind)) {
-        const auto* definition = NodeDefinitionRegistry::instance().find(paletteKind);
-        const String help = definition != nullptr ? definition->helpText : String();
-        return "Click or drag to add " + labelForNodeKind(paletteKind) + ". " + help;
-    }
-
-    const int paletteSectionIndex = palette.findSectionAt(screenPosition);
-    if (paletteSectionIndex >= 0) {
-        return String(palette.section(paletteSectionIndex).title) + " nodes: click or drag to add.";
-    }
-
     if (const auto action = nodeActionAt(viewport, screenPosition)) {
         return hoverTextForAction(*action, queries);
     }
@@ -198,40 +183,5 @@ String NodeCanvasHitRouter::hoverTextFor(
     return {};
 }
 
-Point<float> NodeCanvasHitRouter::paletteCreationWorldPosition(
-        const NodeCanvasViewport& viewport,
-        Rectangle<float> canvasBounds,
-        NodeKind kind,
-        Point<float> paletteClickPosition) const {
-    const Node node = GraphNodeFactory().createNode(kind, {}, {});
-    const float x = jmax(canvasBounds.getX(), palette.workspaceBounds().getRight() + 32.f);
-    Point<float> position = viewport.toWorld(Point<float> { x, paletteClickPosition.y });
-
-    if (isOperationNode(kind)) {
-        if (!node.inputs.empty()) {
-            const float inputOffset = NodeCanvasScene::portWorldCentre(
-                    node,
-                    node.inputs.front()).y - node.bounds.getY();
-            position.y -= inputOffset;
-        }
-    }
-
-    return position;
-}
-
-Rectangle<float> NodeCanvasHitRouter::paletteDragBounds(
-        const NodeCanvasViewport& viewport,
-        const Node& node,
-        Point<float> paletteClickPosition) const {
-    if (!isOperationNode(node.kind) || node.inputs.empty()) {
-        return node.bounds;
-    }
-
-    const Point<float> mouseWorld = viewport.toWorld(paletteClickPosition);
-    const Point<float> inputCentre = NodeCanvasScene::portWorldCentre(node, node.inputs.front());
-    return node.bounds.translated(
-            mouseWorld.x - inputCentre.x,
-            mouseWorld.y - inputCentre.y);
-}
 
 }

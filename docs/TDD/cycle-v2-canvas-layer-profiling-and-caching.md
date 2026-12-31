@@ -146,3 +146,66 @@ paint/cache path.
 Presentation-stage metrics remain permanent diagnostic infrastructure. The
 first cache is a presentation-owned implementation detail behind the existing
 paint API. No compatibility adapter or duplicated renderer is introduced.
+
+## Pinch zoom and display-scale symbols
+
+A node sprite already renders at display resolution. The extra preview cache
+rounded Fourier SVGs and arithmetic paths to logical points first. Render these
+four vector marks directly into the node tile. Node titles, MIDI labels and
+Gain values scale proportionally with zoom, including at overview sizes.
+
+Capture compact curve previews at the canvas origin before drawing the grid.
+The OpenGL scissor clamps negative coordinates while readback requires a full
+rectangle. Using the visible node position for capture can erase grid lines or
+leave black rectangles when a node crosses an edge. The presentation pass owns
+capture order and the existing preview renderer owns readback. Zoom Acid Stab
+until the envelope crosses the left edge and Waveshaper crosses the bottom.
+Check for continuous grid lines around both clipped previews. Set the viewport
+and projection before capturing and restore them for the grid. Resize from
+1728 to 800 px wide and ensure the previews still fill their nodes.
+
+During magnification only, the node and Spy tile caches can stretch existing
+content across a size change. Content, selection and physical scale checks
+remain active. The existing 30 Hz canvas timer requests a full-quality paint
+after 150 ms without a zoom change. The settled pass uses the normal size
+keys and restores OpenGL effect preview preparation. At a zoom limit there is
+no pan drift, repaint request or fresh timer deadline.
+
+Use the node's visual bounds including connector captions plus a socket
+margin. Cull Spy cards against the clip before requesting preview images.
+Draw cable paths directly while magnifying, as during a drag. At rest the
+cable sprite is cropped to the viewport. Include the crop's position relative
+to the cable in the fingerprint so panning a fixed-size crop redraws it.
+
+### Verification
+
+Use `scripts/fixtures/cycle-v2-agent-canvas-zoom.json` for the automation
+event, settled cache counters and upper zoom limit. For timing comparisons
+on macOS, open the named preset at 1240 × 760 and centre the gesture on
+`node:fft` (sitar-pad uses `node:ifft`). Warm the starting zoom, reset
+canvas counters, then send eight equal multiplicative steps from 1.6 to
+2.35 with 18 ms pauses between responses. Inspect canvas performance
+750 ms after the last step. Before and after use the same Debug build
+configuration and include the final settled paint. Timings measure the
+JUCE paint callback, excluding event queuing and display latency.
+
+| Preset | Mean paint before / after | Node tile misses | Spy tile misses |
+| --- | --- | --- | --- |
+| altosax-2 | 278.5 / 27.1 ms | 32 / 3 | 48 / 2 |
+| sitar-pad | 217.9 / 24.0 ms | 51 / 4 | 8 / 0 |
+
+The run changed from eight paints to nine including the settled redraw.
+On altosax-2 the Debug cable stage went from 12.0 to 1.8 ms and nodes
+including Spy cards from 238.3 to 18.4 ms. The final Release build averaged
+16.8 ms across nine paints, with a 51.8 ms maximum. Visible node imagery
+is still the largest stage. This test uses dispatched magnify events.
+A physical trackpad may deliver different timing and coalescing.
+
+### Ownership
+
+NodeCanvas (3603 to 3613 lines, header 488 to 489) forwards gesture timing
+and requests one settled paint. NodeCanvasPresentation (1538 to 1535)
+coordinates visibility and painting. NodePreviewRenderer owns the direct
+vector route. NodeCanvasNodeLayerCache and SignalProbePreviewTileCache own
+reuse and invalidation. The viewport remains authoritative for transform
+limits. No separate gesture timer, graph changes or extra image cache.

@@ -1,9 +1,0 @@
-{
-  "commands": [
-    { "command": "openGraph", "path": "../../cycle-v2/content/presets/sitar-pad-2.cyclegraph" },
-    { "command": "pointer", "targetId": "workspace.sidebar.patterns", "event": "click" },
-    { "command": "pointer", "targetId": "workspace.sidebar.tag.ambient", "event": "click" },
-    { "command": "screenshot", "area": "canvas", "path": "/private/tmp/cycle-v2-pattern-tags-filtered.png" }
-  ],
-  "quit": true
-}

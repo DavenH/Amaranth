@@ -3,7 +3,7 @@
 
 #include "UI/PerformanceKeyboard.h"
 #include "UI/CanvasChromePalette.h"
-#include "UI/PresetMidiEditor.h"
+#include "UI/WorkspaceDock.h"
 
 namespace CycleV2 {
 
@@ -26,47 +26,30 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
     addAndMakeVisible(waveform);
     addAndMakeVisible(octaveDown);
     addAndMakeVisible(octaveUp);
-    addAndMakeVisible(midiToggle);
-    midiToggle.onClick = [this] {
-        midiToggle.setTooltip(midiControlsVisible() ? "Hide MIDI controls" : "Show MIDI pattern and controllers");
-        resized();
-        repaint();
-    };
-    addChildComponent(controllerViewport);
+    addAndMakeVisible(noteButton);
+    addAndMakeVisible(playButton);
+    addAndMakeVisible(picker);
+    controls.setComponentID("midiControllers");
+    controls.setName("MIDI controls");
+    controls.setInterceptsMouseClicks(false, true);
+    controls.addAndMakeVisible(controllerViewport);
     controllerViewport.setViewedComponent(&controllerStrip, false);
-    controllerViewport.setScrollBarsShown(false, true, false, true);
-    controllerViewport.setScrollBarThickness(3);
+    controllerViewport.setScrollBarsShown(true, false, true, false);
+    controllerViewport.setScrollBarThickness(5);
     controllerStrip.setInterceptsMouseClicks(false, true);
     controllerStrip.addAndMakeVisible(modWheel);
-    addChildComponent(playButton);
-    addChildComponent(editButton);
-    addChildComponent(recordButton);
     playButton.setName("PerformanceKeyboard.PlaySequence");
-    editButton.setName("PerformanceKeyboard.EditSequence");
-    recordButton.setName("PerformanceKeyboard.RecordSequence");
-    playButton.setTooltip("Play or stop this preset preview phrase");
-    editButton.setTooltip("Edit preset preview notes and modulation");
-    recordButton.setTooltip("Record MIDI input into this preset preview");
-    playButton.onClick = [this] { togglePlayback(); };
-    editButton.onClick = [this] { openSequenceEditor(); };
-    recordButton.onClick = [this] {
-        if (recording) {
-            stopRecording();
-            return;
-        }
-        stopPlayback();
-        if (!sequence.has_value()) {
-            sequence = PresetMidiSequence {};
-        }
-        recordingStartedAtSeconds = Time::getMillisecondCounterHiRes() / 1000.0;
-        recordedNoteStarts.fill(-1.0);
-        recording = true;
-        midiToggle.setEnabled(false);
-        recordButton.setToggleState(true, dontSendNotification);
-        if (recordingChanged) {
-            recordingChanged(true);
-        }
-    };
+    noteButton.setName("PerformanceKeyboard.PlayNote");
+    picker.setLookAndFeel(&WorkspaceDock::menuLookAndFeel());
+    picker.setName("Audition pattern");
+    picker.setComponentID("audition.pattern");
+    picker.setTextWhenNothingSelected("Select pattern");
+    playButton.setEnabled(false);
+    playButton.setTooltip("Play pattern (" + KeyPress(KeyPress::spaceKey, ModifierKeys::commandModifier, 0)
+            .getTextDescription() + ")");
+    noteButton.setTooltip("Play note (Space)");
+    playButton.onClick = [this] { toggleAudition(true); };
+    noteButton.onClick = [this] { toggleAudition(false); };
 
     octaveDown.setTooltip("Lower keyboard by one octave");
     octaveUp.setTooltip("Raise keyboard by one octave");
@@ -124,7 +107,7 @@ Rectangle<float> PerformanceKeyboardPanel::octaveUpBounds() const {
 }
 
 Rectangle<float> PerformanceKeyboardPanel::modWheelBounds() const {
-    return getLocalArea(&modWheel, modWheel.getLocalBounds()).toFloat()
+    return controls.getLocalArea(&modWheel, modWheel.getLocalBounds()).toFloat()
             .getIntersection(controllerViewport.getBounds().toFloat());
 }
 
@@ -134,7 +117,7 @@ Rectangle<float> PerformanceKeyboardPanel::controllerBounds(int controller) cons
     }
     for (const auto& wheel : extraWheels) {
         if (wheel->controller() == controller) {
-            return getLocalArea(wheel.get(), wheel->getLocalBounds()).toFloat()
+            return controls.getLocalArea(wheel.get(), wheel->getLocalBounds()).toFloat()
                     .getIntersection(controllerViewport.getBounds().toFloat());
         }
     }
@@ -225,27 +208,13 @@ void PerformanceKeyboardPanel::setPlaybackDurationSeconds(float seconds) {
 
 void PerformanceKeyboardPanel::setSequence(std::optional<PresetMidiSequence> nextSequence) {
     stopPlayback();
-    stopRecording();
-    releaseEditorAudition();
     usePatternDuration = false;
+    noteOnly = false;
     sequence = std::move(nextSequence);
+    playButton.setEnabled(hasSequenceNotes());
     eventSink.setPlaybackTempo(sequence ? sequence->tempoBpm : PresetMidiSequence::defaultTempoBpm);
     patternLoopDuration = sequence.has_value() ? PatternPlaybackSchedule::loopDuration(*sequence) : 0.0;
     rebuildPlaybackEvents();
-    if (sequence.has_value() && !sequence->notes.empty()) {
-        int lowest = 127;
-        int highest = 0;
-        for (const auto& note : sequence->notes) {
-            lowest = jmin(lowest, note.pitch);
-            highest = jmax(highest, note.pitch);
-        }
-        keyboard.revealRange(lowest, highest);
-    }
-}
-
-void PerformanceKeyboardPanel::setSequenceChangedCallback(
-        std::function<void(PresetMidiSequence)> callback) {
-    sequenceChanged = std::move(callback);
 }
 
 void PerformanceKeyboardPanel::setMappedControllers(std::vector<int> controllers) {
@@ -286,42 +255,17 @@ void PerformanceKeyboardPanel::setMappedControllers(std::vector<int> controllers
     }
     extraWheels = std::move(nextWheels);
     controllerViewport.setViewPosition(0, 0);
-    resized();
+    controls.resized();
 }
 
 bool PerformanceKeyboardPanel::hasSequenceNotes() const {
-    return sequence.has_value() && !sequence->notes.empty();
-}
-
-void PerformanceKeyboardPanel::auditionSequenceNote(
-        int pitch, int velocity, bool noteOn) {
-    if (noteOn) {
-        stopPlayback(false);
-        releaseEditorAudition();
-        eventSink.enqueueMidiMessage(MidiMessage::allSoundOff(1), MidiEventSource::EditorAudition);
-        editorAuditionPitch = pitch;
-        setPreviewNote(pitch);
-        eventSink.enqueueMidiMessage(MidiMessage::noteOn(1, pitch, (uint8) velocity),
-                MidiEventSource::EditorAudition);
-        keyboard.mirrorSequenceNote(pitch, (float) velocity / 127.f, true);
-    } else if (editorAuditionPitch == pitch) {
-        releaseEditorAudition();
-    }
-}
-
-void PerformanceKeyboardPanel::releaseEditorAudition() {
-    if (editorAuditionPitch >= 0) {
-        keyboard.mirrorSequenceNote(editorAuditionPitch, 0.f, false);
-        eventSink.enqueueMidiMessage(MidiMessage::noteOff(1, editorAuditionPitch),
-                MidiEventSource::EditorAudition);
-        editorAuditionPitch = -1;
-    }
+    return !noteOnly && sequence.has_value() && !sequence->notes.empty();
 }
 
 void PerformanceKeyboardPanel::rebuildPlaybackEvents(double startSeconds) {
     playbackEvents.clear();
     controlSchedulers.clear();
-    if (!sequence.has_value()) {
+    if (noteOnly || !sequence.has_value()) {
         return;
     }
     auto prepared = PatternPlaybackSchedule::prepare(*sequence, startSeconds, playbackLength());
@@ -333,19 +277,26 @@ double PerformanceKeyboardPanel::playbackLength() const {
     if (hasSequenceNotes()) {
         return patternLoopDuration;
     }
-    return sequence.has_value() && usePatternDuration
+    return !noteOnly && sequence.has_value() && usePatternDuration
             ? sequence->durationSeconds : (double) playbackDuration;
 }
 
 bool PerformanceKeyboardPanel::startPlayback(double nowMilliseconds) {
     const double startPosition = playbackPosition < playbackLength() ? playbackPosition : 0.0;
-    releaseEditorAudition();
     stopPlayback(false);
-    stopRecording();
     nextPlaybackEvent = 0;
     scheduledLoopStartSeconds = 0.0;
     displayedLoopStartSeconds = 0.0;
     rebuildPlaybackEvents(startPosition);
+    if (hasSequenceNotes()) {
+        int lowest = 127;
+        int highest = 0;
+        for (const auto& note : sequence->notes) {
+            lowest = jmin(lowest, note.pitch);
+            highest = jmax(highest, note.pitch);
+        }
+        keyboard.revealRange(lowest, highest);
+    }
     activePlaybackNoteCounts.fill(0);
     playbackNote = selectedPreviewNote;
     playbackPosition = startPosition;
@@ -353,7 +304,8 @@ bool PerformanceKeyboardPanel::startPlayback(double nowMilliseconds) {
     playbackStartedAtMilliseconds = nowMilliseconds - startPosition * 1000.0;
     const double scheduleOrigin = playbackStartedAtMilliseconds / 1000.0;
     playing = true;
-    playButton.setToggleState(true, dontSendNotification);
+    playButton.setToggleState(!noteOnly && sequence.has_value(), dontSendNotification);
+    noteButton.setToggleState(!playButton.getToggleState(), dontSendNotification);
     const auto seedController = [&](int controller) {
         return eventSink.enqueueMidiMessageAt(
                 MidiMessage::controllerEvent(1, controller, controllerValue(controller)),
@@ -378,7 +330,7 @@ bool PerformanceKeyboardPanel::startPlayback(double nowMilliseconds) {
     if (!hasSequenceNotes()) {
         keyboardState.noteOn(1, playbackNote, 0.8f);
     }
-    if (sequence.has_value()) {
+    if (!noteOnly && sequence.has_value()) {
         dispatchSequenceEvents(startPosition);
     }
     startTimerHz(60);
@@ -398,6 +350,21 @@ void PerformanceKeyboardPanel::seekPlayback(double seconds, double nowMillisecon
     repaint();
 }
 
+void PerformanceKeyboardPanel::toggleAudition(bool pattern) {
+    if (pattern && !playButton.isEnabled()) {
+        return;
+    }
+    const bool playNote = !pattern;
+    if (noteOnly != playNote) {
+        stopPlayback();
+        noteOnly = playNote;
+        if (noteOnly) {
+            keyboard.revealNote(selectedPreviewNote);
+        }
+    }
+    togglePlayback();
+}
+
 void PerformanceKeyboardPanel::togglePlayback() {
     if (playing) {
         updatePlayback(Time::getMillisecondCounterHiRes());
@@ -409,7 +376,7 @@ void PerformanceKeyboardPanel::togglePlayback() {
 
 void PerformanceKeyboardPanel::stopPlayback(bool resetProgress) {
     stopTimer();
-    if (playing && sequence.has_value()) {
+    if (playing && !noteOnly && sequence.has_value()) {
         eventSink.releaseMidiSource(MidiEventSource::PatternPlayback);
     }
     if (playing && !hasSequenceNotes() && playbackNote >= 0) {
@@ -424,6 +391,7 @@ void PerformanceKeyboardPanel::stopPlayback(bool resetProgress) {
     playbackNote = -1;
     playing = false;
     playButton.setToggleState(false, dontSendNotification);
+    noteButton.setToggleState(false, dontSendNotification);
     if (resetProgress) {
         progress = 0.f;
         playbackPosition = 0.0;
@@ -438,7 +406,7 @@ void PerformanceKeyboardPanel::updatePlayback(double nowMilliseconds) {
     const double elapsedSeconds = jmax(
             0.0,
             (nowMilliseconds - playbackStartedAtMilliseconds) / 1000.0);
-    if (sequence.has_value()) {
+    if (!noteOnly && sequence.has_value()) {
         const double loopStart = hasSequenceNotes()
                 ? std::floor(elapsedSeconds / playbackLength()) * playbackLength() : 0.0;
         if (loopStart > displayedLoopStartSeconds) {
@@ -534,155 +502,9 @@ bool PerformanceKeyboardPanel::scheduleControlEventsUntil(
     return true;
 }
 
-void PerformanceKeyboardPanel::recordMidiMessage(
-        const MidiMessage& message,
-        double nowSeconds) {
-    if (!recording || !sequence.has_value()) {
-        return;
-    }
-    const double time = jlimit(0.0,
-            PresetMidiSequence::maximumDurationSeconds - 0.2,
-            nowSeconds - recordingStartedAtSeconds);
-    if (message.isNoteOn()) {
-        const int note = message.getNoteNumber();
-        recordedNoteStarts[(size_t) note] = time;
-        recordedVelocities[(size_t) note] = message.getVelocity();
-    } else if (message.isNoteOff()) {
-        const int note = message.getNoteNumber();
-        const double start = recordedNoteStarts[(size_t) note];
-        if (start >= 0.0
-                && sequence->canAddNote()) {
-            sequence->notes.push_back({ note, recordedVelocities[(size_t) note],
-                    start, jmax(0.05, time - start) });
-            recordedNoteStarts[(size_t) note] = -1.0;
-        }
-    } else if (message.isController()
-            && sequence->canAddControl()) {
-        sequence->controls.push_back({
-                message.getControllerNumber(), message.getControllerValue(), time });
-    }
-    sequence->durationSeconds = jmax(sequence->durationSeconds, time + 0.1);
-}
-
-void PerformanceKeyboardPanel::stopRecording() {
-    if (!recording) {
-        return;
-    }
-    if (recordingChanged) {
-        recordingChanged(false);
-    }
-    if (flushRecordingInput) {
-        flushRecordingInput();
-    }
-    const double now = Time::getMillisecondCounterHiRes() / 1000.0;
-    const double end = jlimit(0.0,
-            PresetMidiSequence::maximumDurationSeconds - 0.2,
-            now - recordingStartedAtSeconds);
-    for (int note = 0; note < 128; ++note) {
-        const double start = recordedNoteStarts[(size_t) note];
-        if (start >= 0.0
-                && sequence->canAddNote()) {
-            sequence->notes.push_back({ note, recordedVelocities[(size_t) note],
-                    start, jmax(0.05, end - start) });
-        }
-    }
-    sequence->durationSeconds = jmax(sequence->durationSeconds, end + 0.1);
-    recording = false;
-    midiToggle.setEnabled(true);
-    recordButton.setToggleState(false, dontSendNotification);
-    setSequence(*sequence);
-    if (sequenceChanged) {
-        sequenceChanged(*sequence);
-    }
-}
-
 void PerformanceKeyboardPanel::releaseAllNotes() {
     stopPlayback();
-    stopRecording();
-    releaseEditorAudition();
     keyboard.releaseAllNotes();
-}
-
-void PerformanceKeyboardPanel::openSequenceEditor() {
-    if (sequenceEditorRequested && sequenceEditorRequested()) {
-        return;
-    }
-    showSequenceEditor(sequence.value_or(PresetMidiSequence {}),
-            [safeThis = Component::SafePointer<PerformanceKeyboardPanel>(this)](
-                    PresetMidiSequence edited) {
-                if (safeThis != nullptr && safeThis->sequenceChanged) {
-                    safeThis->sequenceChanged(std::move(edited));
-                }
-            });
-}
-
-void PerformanceKeyboardPanel::showSequenceEditor(
-        PresetMidiSequence initial,
-        std::function<void(PresetMidiSequence)> onEdit,
-        MidiPatternEditorWindow::SaveCallback onSave,
-        std::function<void()> onDismiss) {
-    if (recording) {
-        stopRecording();
-    }
-    Component::SafePointer<PerformanceKeyboardPanel> safeThis(this);
-    auto dialogPointer = std::make_shared<Component::SafePointer<MidiPatternEditorWindow>>();
-    auto editor = std::make_unique<PresetMidiEditor>(
-            initial,
-            [safeThis, dialogPointer, onEdit = std::move(onEdit)](PresetMidiSequence edited) {
-                if (*dialogPointer != nullptr) {
-                    (*dialogPointer)->draftChanged(edited);
-                }
-                if (safeThis == nullptr) {
-                    return;
-                }
-                const double position = safeThis->playbackPosition;
-                safeThis->setSequence(edited);
-                if (onEdit) {
-                    onEdit(std::move(edited));
-                }
-                if (safeThis != nullptr) {
-                    safeThis->seekPlayback(position, Time::getMillisecondCounterHiRes());
-                }
-            },
-            [safeThis] {
-                if (safeThis != nullptr) {
-                    safeThis->togglePlayback();
-                }
-            },
-            [safeThis](int pitch, int velocity, bool noteOn) {
-                if (safeThis != nullptr) {
-                    safeThis->auditionSequenceNote(pitch, velocity, noteOn);
-                }
-            },
-            [safeThis]() -> std::optional<double> {
-                if (safeThis == nullptr || !safeThis->playing) {
-                    return std::nullopt;
-                }
-                return safeThis->playbackPosition;
-            },
-            mappedControllers,
-            [safeThis](double seconds) {
-                if (safeThis != nullptr) {
-                    safeThis->seekPlayback(seconds, Time::getMillisecondCounterHiRes());
-                }
-            }, playbackPosition);
-    auto* editorContent = editor.get();
-    auto* parent = getTopLevelComponent();
-    const auto* display = Desktop::getInstance().getDisplays().getDisplayForRect(parent->getScreenBounds());
-    if (display != nullptr) {
-        editor->setSize(jmin(editor->getWidth(), display->userArea.getWidth() - 64),
-                jmin(editor->getHeight(), display->userArea.getHeight() - 100));
-    }
-    auto* dialog = new MidiPatternEditorWindow(std::move(editor), std::move(initial),
-            std::move(onSave), std::move(onDismiss));
-    *dialogPointer = dialog;
-    dialog->centreAroundComponent(parent, dialog->getWidth(), dialog->getHeight());
-    dialog->enterModalState(true, nullptr, true);
-    dialog->setResizeLimits(jmin(900, editorContent->getWidth()),
-            jmin(640, editorContent->getHeight()),
-            display != nullptr ? display->userArea.getWidth() : 1920,
-            display != nullptr ? display->userArea.getHeight() : 1200);
-    editorContent->grabKeyboardFocus();
 }
 
 void PerformanceKeyboardPanel::timerCallback() {

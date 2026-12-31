@@ -12,6 +12,10 @@ AmaranthMidiKeyboard::AmaranthMidiKeyboard(MidiKeyboardState& state, Orientation
     setColour(whiteNoteColourId, Colour(0xff090c10));
 }
 
+Range<float> AmaranthMidiKeyboard::getKeyPosition(int note, float keyWidth) const {
+    return Amaranth::VectorKeyPainter::stripPosition(note, keyWidth);
+}
+
 void AmaranthMidiKeyboard::drawBlackNote(int note, Graphics& g, Rectangle<float> area,
         bool down, bool over, Colour) {
     drawKey(note, g, area, down, over);
@@ -24,7 +28,7 @@ void AmaranthMidiKeyboard::drawWhiteNote(int note, Graphics& g, Rectangle<float>
 
 void AmaranthMidiKeyboard::drawKey(int note, Graphics& g, Rectangle<float> area, bool down, bool over) const {
     const Range<int> fullRange(Constants::LowestMidiNote, Constants::HighestMidiNote);
-    painter.paint(g, area, palette, note,
+    painter.paintStripKey(g, *this, area, palette, note,
             { down, over, note == highlightedNote, midiRange.contains(note) && midiRange != fullRange },
             getOctaveForMiddleC());
 }

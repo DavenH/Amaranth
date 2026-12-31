@@ -29,7 +29,8 @@ public:
             const GraphPreviewResult::SignalProbePreview& preview,
             NodeRenderSemantic semantic,
             Rectangle<int> logicalBounds,
-            float physicalScale);
+            float physicalScale,
+            bool zooming = false);
     void draw(Graphics& graphics, const SignalProbePreviewTileCacheAccess& access) const;
     SignalProbePreviewTileCacheStats endFrame();
 

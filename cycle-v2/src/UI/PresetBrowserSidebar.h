@@ -12,6 +12,7 @@ class PresetBrowserSidebar final :
         public juce::Component,
         public juce::DragAndDropTarget {
 public:
+    void setFolders(const juce::StringArray& folders);
     void setRecords(const std::vector<PresetLibraryRecord>& records, const juce::StringArray& paths);
     const juce::String& currentPack() const { return selectedPack; }
     void remapPack(const juce::String& from, const juce::String& to);
@@ -56,6 +57,7 @@ private:
     void rebuildRows();
     void paintTag(juce::Graphics& graphics, const Row& row, juce::Rectangle<float> marker,
             juce::Rectangle<float> edit, bool hovered, juce::Colour accent) const;
+    void addPath(const juce::String& path, int count);
     void appendPacks(const Pack& parent, const juce::String& path, int depth);
     void paintRow(juce::Graphics& graphics, const Row& row, juce::Rectangle<int> bounds, bool hovered);
 
@@ -70,6 +72,7 @@ private:
     juce::Point<int> hover { -1, -1 };
     bool showMore {};
     bool editable {};
+    bool foldersOnly {};
 };
 
 }

@@ -5,8 +5,6 @@
 namespace CycleV2 {
 
 struct OutputMeterLayout {
-    juce::Rectangle<float> left;
-    juce::Rectangle<float> right;
     juce::Rectangle<float> gainHitTarget;
     juce::Rectangle<float> gainDial;
     juce::Rectangle<float> gainLabel;
@@ -43,13 +41,6 @@ public:
             juce::Rectangle<float> area,
             float zoom = 1.f);
     static float displayLevelForAmplitude(float amplitude);
-    static juce::Rectangle<float> fillBounds(
-            juce::Rectangle<float> channelBounds,
-            float level);
-    static juce::Rectangle<float> gainIndicatorBounds(
-            juce::Rectangle<float> area,
-            float gainUnitValue,
-            float zoom = 1.f);
     static juce::String gainLabel(float gainUnitValue);
     static void paint(
             juce::Graphics& graphics,

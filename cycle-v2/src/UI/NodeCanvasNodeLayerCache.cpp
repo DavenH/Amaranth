@@ -76,7 +76,7 @@ void NodeCanvasNodeLayerCache::clear() {
 
 bool NodeCanvasNodeLayerCache::Entry::matches(
         const Node& node,
-        Rectangle<float> bounds,
+        Point<float> size,
         uint64_t resourceFingerprint,
         uint64_t contextFingerprint,
         const NodePreviewResult* runtimePreview,
@@ -90,7 +90,7 @@ bool NodeCanvasNodeLayerCache::Entry::matches(
                     && nodeSnapshot.bounds.getHeight() == node.bounds.getHeight()
             : nodesEqualForPresentation(nodeSnapshot, node);
     return nodeMatches
-            && logicalSize == Point<float>(bounds.getWidth(), bounds.getHeight())
+            && logicalSize == size
             && previewResourceFingerprint == resourceFingerprint
             && renderContextFingerprint == contextFingerprint
             && hasRuntimePreview == (runtimePreview != nullptr)
@@ -115,13 +115,16 @@ NodeCanvasNodeLayerCacheAccess NodeCanvasNodeLayerCache::access(
         uint64_t renderContextFingerprint,
         const NodePreviewResult* runtimePreview,
         bool selected,
-        float physicalScale) {
+        float physicalScale,
+        bool zooming) {
     auto match = entries.find(node.id);
     Entry* entry = match != entries.end() ? &match->second : nullptr;
+    const Point<float> size { logicalBounds.getWidth(), logicalBounds.getHeight() };
+    const bool scaled = zooming && entry != nullptr && entry->logicalSize != size;
     const bool hit = entry != nullptr
             && entry->matches(
                     node,
-                    logicalBounds,
+                    scaled ? entry->logicalSize : size,
                     previewResourceFingerprint,
                     renderContextFingerprint,
                     runtimePreview,
@@ -146,7 +149,7 @@ NodeCanvasNodeLayerCacheAccess NodeCanvasNodeLayerCache::access(
         ++frameStats.hits;
     }
     entry->paintGeneration = paintGeneration;
-    return { &entry->image, logicalBounds, hit };
+    return { &entry->image, logicalBounds, hit, hit && scaled };
 }
 
 NodeCanvasNodeLayerCacheAccess NodeCanvasNodeLayerCache::accessDuringMove(
@@ -163,7 +166,7 @@ NodeCanvasNodeLayerCacheAccess NodeCanvasNodeLayerCache::accessDuringMove(
     Entry& entry = match->second;
     if (!entry.matches(
                 node,
-                logicalBounds,
+                { logicalBounds.getWidth(), logicalBounds.getHeight() },
                 entry.previewResourceFingerprint,
                 entry.renderContextFingerprint,
                 runtimePreview,
@@ -216,6 +219,10 @@ void NodeCanvasNodeLayerCache::draw(
             * imageToLogical;
     Graphics::ScopedSaveState saved(graphics);
     graphics.setOpacity(1.f);
+    if (access.scaled) {
+        graphics.drawImage(*access.image, access.logicalBounds, RectanglePlacement::stretchToFit);
+        return;
+    }
     graphics.drawImageTransformed(
             *access.image,
             AffineTransform(

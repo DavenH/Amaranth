@@ -506,11 +506,11 @@ class NativeEditSmoke:
 
     def create_from_palette(self, section_index, entry_index):
         canvas = self.target("canvas")
-        self.primary_click((round(canvas["x"] + 246), round(canvas["y"] + 22)))
-        palette_entries = {(4, 2): (218, 566), (5, 4): (145, 812)}
-        x, y = palette_entries[(section_index, entry_index)]
-        entry = (round(canvas["x"] + x), round(canvas["y"] + y))
-        self.primary_click(entry)
+        category = {4: "Control", 5: "FX"}[section_index]
+        menu = self.point(self.target("palette:" + category), .5, .5)
+        self.click(f"c:{menu[0]},{menu[1]}", "w:250",
+                   *(["kp:arrow-down"] * (entry_index + 1)), "kp:return")
+        self.primary_click(self.point(canvas, .45, .55))
         state = self.graph_state()
         assert state["selectedNodeId"], (section_index, entry_index,
                                          state["documentFile"], state["editStatusMessage"])
@@ -756,7 +756,7 @@ class NativeEditSmoke:
         })
 
         insertion_initial = self.graph_state()
-        created_delay = self.create_from_palette(5, 4)
+        created_delay = self.create_from_palette(5, 5)
         assert created_delay not in {node["id"] for node in insertion_initial["nodes"]}
         delay_node = self.target(f"node:{created_delay}")
         wave_output = self.target("output:globalInput.time")
@@ -2606,10 +2606,10 @@ class NativeEditSmoke:
             "y": round(state["height"] * 0.85),
         })
         self.press_native_key("c")
-        assert self.graph_state()["sidebarTab"] == "Curves"
+        assert self.graph_state()["guideDock"]["keyboardFocusTarget"] in ("guideTile", "guideAdd")
         self.press_native_key("p")
         self.command({"command": "key", "area": "modal", "key": "escape"})
-        assert self.graph_state()["sidebarTab"] == "Curves"
+        assert self.graph_state()["guideDock"]["guideShelfBounds"]["height"] > 0
 
         self.open_editor("env")
         self.primary_click(self.point(self.target("envelopeEditor.morph.blue"), 0.5, 0.5))

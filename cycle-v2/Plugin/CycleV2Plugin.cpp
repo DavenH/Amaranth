@@ -335,13 +335,15 @@ private:
                 .getChildFile("Amaranth Audio/Cycle V2");
         factoryPresets = factory.getChildFile("presets");
         userPresets = user.getChildFile("Presets");
-        workspace->configureSidebar([this] { showBrowser(); });
+        workspace->configureBrowser([this](bool samples) { showBrowser(samples); });
+        workspace->configurePresets({ factoryPresets, userPresets },
+                [this](const File& file) { loadGraph(file); }, plugin.getProgramName(0));
         workspace->configurePatternLibrary(factory.getChildFile("patterns"), user.getChildFile("Patterns"));
         addAndMakeVisible(*workspace);
         resized();
     }
 
-    void showBrowser() {
+    void showBrowser(bool samples = false) {
         browser = std::make_unique<PresetBrowserPage>(
                 std::vector<File> { factoryPresets, userPresets },
                 [this](const File& file) { return loadGraph(file); },
@@ -352,6 +354,7 @@ private:
                 [this] { closeBrowser(); },
                 [this] { workspace->togglePreviewPlayback(); },
                 nullptr, nullptr, &packSettings);
+        workspace->attachBrowser(*browser, samples);
         browser->showCloseButton();
         browser->onSaveCurrent = [this] {
             closeBrowser();

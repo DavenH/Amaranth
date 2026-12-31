@@ -7,16 +7,10 @@ namespace CycleV2 {
 std::vector<WorkspaceDockFocus> WorkspaceDockKeyboardNavigation::focusOrder(
         const WorkspaceDockKeyboardModel& model) {
     std::vector<WorkspaceDockFocus> order;
-    if (model.guidesMinimized) {
-        order.push_back({ WorkspaceDockFocusTarget::GuideDrawer, {} });
-    } else {
-        order.push_back({ WorkspaceDockFocusTarget::GuideMinimize, {} });
-        order.push_back({ WorkspaceDockFocusTarget::GuideAdd, {} });
-        for (const auto& guideId : model.guideIds) {
-            order.push_back({ WorkspaceDockFocusTarget::GuideTile, guideId });
-        }
+    for (const auto& guideId : model.guideIds) {
+        order.push_back({ WorkspaceDockFocusTarget::GuideTile, guideId });
     }
-
+    order.push_back({ WorkspaceDockFocusTarget::GuideAdd, {} });
     return order;
 }
 
@@ -31,10 +25,10 @@ bool WorkspaceDockKeyboardNavigation::moveFocus(
     }
 
     if (focus.target == WorkspaceDockFocusTarget::GuideTile) {
-        if (key.getKeyCode() == juce::KeyPress::upKey) {
+        if (key.getKeyCode() == juce::KeyPress::leftKey || key.getKeyCode() == juce::KeyPress::upKey) {
             return moveWithinTiles(model.guideIds, -1, focus.target, focus);
         }
-        if (key.getKeyCode() == juce::KeyPress::downKey) {
+        if (key.getKeyCode() == juce::KeyPress::rightKey || key.getKeyCode() == juce::KeyPress::downKey) {
             return moveWithinTiles(model.guideIds, 1, focus.target, focus);
         }
     }
@@ -44,7 +38,7 @@ bool WorkspaceDockKeyboardNavigation::moveFocus(
 bool WorkspaceDockKeyboardNavigation::keyPressed(
         const juce::KeyPress& key,
         const WorkspaceDockKeyboardModel& model,
-        const WorkspaceDockKeyboardLayout& layout,
+        const GuideStripLayout& layout,
         WorkspaceDockFocus& focus,
         float& guideOffset,
         WorkspaceDockKeyboardDelegate& delegate) {
@@ -58,7 +52,7 @@ bool WorkspaceDockKeyboardNavigation::keyPressed(
     }
     if (key.getKeyCode() == juce::KeyPress::returnKey
             || key.getKeyCode() == juce::KeyPress::spaceKey) {
-        return activate(model, focus, delegate);
+        return activate(focus, delegate);
     }
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {
         return remove(focus, delegate);
@@ -70,8 +64,6 @@ juce::String WorkspaceDockKeyboardNavigation::targetName(
         WorkspaceDockFocusTarget target) {
     switch (target) {
         case WorkspaceDockFocusTarget::None:            return "none";
-        case WorkspaceDockFocusTarget::GuideDrawer:     return "guideDrawer";
-        case WorkspaceDockFocusTarget::GuideMinimize:   return "guideMinimize";
         case WorkspaceDockFocusTarget::GuideAdd:        return "guideAdd";
         case WorkspaceDockFocusTarget::GuideTile:       return "guideTile";
     }
@@ -96,7 +88,7 @@ bool WorkspaceDockKeyboardNavigation::moveWithinTiles(
 
 void WorkspaceDockKeyboardNavigation::revealFocus(
         const WorkspaceDockKeyboardModel& model,
-        const WorkspaceDockKeyboardLayout& layout,
+        const GuideStripLayout& layout,
         const WorkspaceDockFocus& focus,
         float& guideOffset) {
     if (focus.target != WorkspaceDockFocusTarget::GuideTile) {
@@ -105,20 +97,14 @@ void WorkspaceDockKeyboardNavigation::revealFocus(
     const auto found = std::find(model.guideIds.begin(), model.guideIds.end(), focus.itemId);
     if (found != model.guideIds.end()) {
         const int index = (int) std::distance(model.guideIds.begin(), found);
-        guideOffset = WorkspaceDock::offsetToRevealGuideTile(
-                guideOffset, layout.maximumGuideOffset, layout.guideShelfHeight, index);
+        guideOffset = layout.reveal(index, guideOffset);
     }
 }
 
 bool WorkspaceDockKeyboardNavigation::activate(
-        const WorkspaceDockKeyboardModel& model,
         WorkspaceDockFocus& focus,
         WorkspaceDockKeyboardDelegate& delegate) {
     switch (focus.target) {
-        case WorkspaceDockFocusTarget::GuideDrawer:
-        case WorkspaceDockFocusTarget::GuideMinimize:
-            delegate.setMinimized(!model.guidesMinimized);
-            break;
         case WorkspaceDockFocusTarget::GuideAdd: {
             const juce::String guideId = delegate.createGuideFromKeyboard();
             if (guideId.isNotEmpty()) {
@@ -127,7 +113,7 @@ bool WorkspaceDockKeyboardNavigation::activate(
             break;
         }
         case WorkspaceDockFocusTarget::GuideTile:
-            delegate.selectGuideFromKeyboard(focus.itemId, true);
+            delegate.openGuide(focus.itemId);
             break;
         case WorkspaceDockFocusTarget::None:
             return false;

@@ -58,15 +58,9 @@ Point<float> tetherStart(
             break;
         }
     }
-    const Rectangle<float> tile = GuideCurveShelf::tileBoundsFor(
-            frame.workspaceBounds,
-            frame.probeCanvasState,
-            frame.guideShelfState,
-            tileIndex);
-    const WorkspaceDockLayout dock = WorkspaceDock::layout(
-            frame.workspaceBounds,
-            { frame.guideShelfState.minimized });
-    return { dock.leftShelf.getRight(), tile.getCentreY() };
+    const auto strip = WorkspaceDock::guideStrip(frame.workspaceBounds, (int) guides.size());
+    const auto tile = strip.tile(tileIndex, frame.guideShelfState.offset);
+    return { strip.visible.getConstrainedPoint(tile.getCentre()).x, strip.visible.getBottom() };
 }
 
 bool hasVisibleTarget(
@@ -85,9 +79,6 @@ bool hasVisibleTarget(
 
 String GuideRelationshipPresentation::highlightGuideId(
         const GuideCurveShelfState& state) {
-    if (state.hiddenBySidebar) {
-        return {};
-    }
     return state.hoveredGuideId.isNotEmpty()
             ? state.hoveredGuideId
             : state.selectedGuideId;
@@ -95,7 +86,7 @@ String GuideRelationshipPresentation::highlightGuideId(
 
 String GuideRelationshipPresentation::tetherGuideId(
         const GuideCurveShelfState& state) {
-    return state.hiddenBySidebar ? String() : state.hoveredGuideId;
+    return state.hoveredGuideId;
 }
 
 void GuideRelationshipPresentation::paintHighlights(
@@ -122,9 +113,6 @@ void GuideRelationshipPresentation::paintHighlights(
 void GuideRelationshipPresentation::paintTether(
         Graphics& graphics,
         const NodeCanvasPresentationFrame& frame) {
-    if (frame.guideShelfState.minimized) {
-        return;
-    }
 
     const String guideId = tetherGuideId(frame.guideShelfState);
     const GuideCurveResource* guide = frame.graph.findGuideCurve(guideId);
@@ -142,12 +130,12 @@ void GuideRelationshipPresentation::paintTether(
         }
 
         const Rectangle<float> destination = frame.viewport.toScreen(target->bounds);
-        const Point<float> end { destination.getX(), destination.getCentreY() };
-        const float controlDistance = jmax(48.f, (end.x - start.x) * 0.35f);
+        const Point<float> end { destination.getCentreX(), destination.getY() };
+        const float controlDistance = jmax(48.f, (end.y - start.y) * 0.35f);
         tethers.startNewSubPath(start);
         tethers.cubicTo(
-                start.x + controlDistance, start.y,
-                end.x - controlDistance, end.y,
+                start.x, start.y + controlDistance,
+                end.x, end.y - controlDistance,
                 end.x, end.y);
         ++visibleTargetCount;
     }
@@ -166,9 +154,6 @@ void GuideRelationshipPresentation::paintTether(
 void GuideRelationshipPresentation::paintTetherTerminal(
         Graphics& graphics,
         const NodeCanvasPresentationFrame& frame) {
-    if (frame.guideShelfState.minimized) {
-        return;
-    }
 
     const String guideId = tetherGuideId(frame.guideShelfState);
     const GuideCurveResource* guide = frame.graph.findGuideCurve(guideId);

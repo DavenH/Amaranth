@@ -31,7 +31,6 @@
 #include "UI/NodeCableRenderer.h"
 #include "UI/NodeCanvasGlRenderer.h"
 #include "UI/NodeCanvasHitRouter.h"
-#include "UI/WorkspaceSidebar.h"
 #include "UI/NodeCanvasInteraction.h"
 #include "UI/NodeCanvasScene.h"
 #include "UI/NodeCanvasViewport.h"
@@ -46,6 +45,7 @@ namespace CycleV2 {
 
 enum class TransformMode;
 class SignalProbeDetailPanel;
+class PerformanceKeyboardPanel;
 struct SpyFrameRequest;
 struct SpyFrameResult;
 
@@ -101,22 +101,15 @@ public:
     std::optional<ScalarSurfaceTimeStyle> bipolarSpectralSurfaceStyle() const;
     void setBipolarSpectralSurfaceStyle(std::optional<ScalarSurfaceTimeStyle> style);
     void setGraphDocumentStateChangedCallback(std::function<void()> callback);
-    void configureSidebar(std::function<void()> browseCallback, LibraryFavorites* favorites = nullptr);
-    void configureReferenceSidebar(ReferenceAssetBrowser& browser);
-    void showReferenceAssets();
+    void configureBrowser(std::function<void()> browseCallback);
+    const String& presetTitle() const { return document.presentation().title; }
+    const NodeCanvasViewport& canvasViewport() const { return viewport; }
+    void attachMidiControllers(PerformanceKeyboardPanel& panel);
     void showReferenceEditor(Component& editor);
     void closeReferenceEditor();
     void syncSavedPresetPack(const String& pack) { commands.syncSavedPresetPack(pack); }
     void setCurrentPresetTitle(const String& title) { commands.setPresetTitle(title); }
     void setCurrentPresetTags(juce::StringArray tags);
-    void configurePatternSidebar(
-            PatternBrowser::SelectCallback select,
-            PatternBrowser::EditCallback edit,
-            PatternBrowser::CreateCallback create,
-            PatternBrowser::RenameCallback rename,
-            PatternBrowser::DeleteCallback remove);
-    void setPatternSidebarRecords(
-            std::vector<PatternRecord> records, const String& selectedId);
     var exportAutomationState() const;
     String exportGraphJson() const;
     bool openNodeEditorForAutomation(const String& nodeId);
@@ -157,8 +150,6 @@ public:
     var inspectNodeControlsForAutomation(const String& nodeId) const;
     var importImpulseResponseForAutomation(const var& command, const File& file, String& error);
     var inspectPointerTargetsForAutomation() const;
-    std::vector<std::pair<String, Rectangle<float>>>
-            sidebarPointerTargetsForAutomation() const;
     std::vector<std::pair<String, Rectangle<float>>> palettePointerTargetsForAutomation() const;
     var inspectOpenGLDiagnosticsForAutomation() const;
     var inspectPerformanceMetricsForAutomation() const;
@@ -217,7 +208,7 @@ public:
     CanvasUtilityDockLayout utilityDockLayout() const;
     Rectangle<float> expandedEditorBoundsForOverlay() const;
     void setOverlayOcclusionChangedCallback(std::function<void()> callback);
-    void setPreviewPlaybackToggleCallback(std::function<void()> callback) {
+    void setPreviewPlaybackToggleCallback(std::function<void(bool)> callback) {
         previewPlaybackToggle = std::move(callback);
     }
     void setRealtimeOutputMeterLevels(std::optional<OutputMeterLevels> measured);
@@ -264,6 +255,15 @@ private:
     std::optional<InformationCardDrag> informationCardDrag;
     NodeCanvasRenderer renderer;
     mutable NodeCanvasViewport viewport;
+    Component::SafePointer<PerformanceKeyboardPanel> midiControllers;
+    Component controllerClip;
+    Rectangle<float> controllerWorldBounds;
+    std::optional<Point<float>> controllerDragStart;
+    bool controllerSelected {};
+    void refreshMidiControllers();
+    void layoutMidiControllers();
+    bool controllerNodeAt(Point<float> position) const;
+    double zoomSettleAtMs {};
     uint64_t fittedViewportRevision {};
     mutable NodeCanvasScene sceneBuilder;
     Settings settings;
@@ -292,6 +292,7 @@ private:
     NodeCanvasAutomationController automation;
     RenderInvalidationAccumulator renderInvalidation;
     NodePalette palette;
+    std::unique_ptr<MenuBarComponent> nodeMenuBar;
     NodeCanvasHitRouter hitRouter;
     int hoveredEdgeIndex { -1 };
     Point<float> lastMousePosition;
@@ -321,13 +322,14 @@ private:
     OutputMeterBallistics outputMeterBallistics;
     std::optional<OutputMeterLevels> liveOutputMeterLevels;
     std::unique_ptr<WorkspaceDockInteractionController> dockInteraction;
-    std::unique_ptr<WorkspaceSidebar> sidebar;
+    std::function<void()> browsePresets;
+    std::optional<NodeKind> pendingNodeKind;
     Component::SafePointer<Component> referenceEditor;
     UnisonPreviewContext globalUnisonPreviewContext;
     std::function<void()> graphDocumentStateChangedCallback;
     uint32 compiledStateRefreshDueMs {};
     std::function<void()> overlayOcclusionChanged;
-    std::function<void()> previewPlaybackToggle;
+    std::function<void(bool)> previewPlaybackToggle;
     std::function<void()> comparisonRefreshCallback;
     std::function<void(float)> comparisonRenderCallback;
     std::function<void()> comparisonGlClosingCallback;
@@ -346,8 +348,6 @@ private:
     void requestCanvasRepaint();
     void requestCanvasStatusRepaint();
     void requestHoverRepaint(HoverRepaint repaint);
-    void updateSidebarLayout(bool widthChanged);
-    void updateSidebarVisibility();
     void notifyOverlayOcclusionChanged();
     void updateProbeDetailPanel();
     std::optional<NodeAudioResourceSummary> audioResourceSummary(
@@ -409,7 +409,9 @@ private:
     Rectangle<float> canvasUtilityBounds() const;
     Rectangle<float> editorContentBounds() const;
     WorkspaceDockLayout workspaceDockLayout() const;
+    void createNodeMenuBar();
     void showNodeCreationMenu(Point<float> canvasPosition);
+    void showGuideMenu(const String& id, Point<float> position);
     void showEdgeMenu(int edgeIndex, Point<float> canvasPosition);
     void showNodeGroupMenu(const String& groupId, Point<float> canvasPosition);
     void promptRenameNodeGroup(const String& groupId);

@@ -8,7 +8,7 @@ SidebarLibraryToolbar::SidebarLibraryToolbar(
         const juce::String& searchPlaceholder) :
         search(searchPlaceholder) {
     addAndMakeVisible(search);
-    for (auto* button : { &create, &edit, &rename, &remove }) {
+    for (auto* button : { &import, &add, &tray }) {
         button->setColour(juce::TextButton::buttonColourId,
                 CanvasChromePalette::restingControlSurface);
         button->setColour(juce::TextButton::buttonOnColourId, CanvasChromePalette::border);
@@ -16,7 +16,7 @@ SidebarLibraryToolbar::SidebarLibraryToolbar(
                 CanvasChromePalette::text);
         addAndMakeVisible(*button);
     }
-    create.setColour(juce::TextButton::buttonColourId,
+    import.setColour(juce::TextButton::buttonColourId,
             CanvasChromePalette::navigationAccent.withAlpha(0.18f));
 }
 
@@ -24,10 +24,9 @@ std::vector<std::pair<juce::String, juce::Rectangle<float>>>
 SidebarLibraryToolbar::pointerTargetsForAutomation() const {
     std::vector<std::pair<juce::String, juce::Rectangle<float>>> targets;
     for (const auto* component : { static_cast<const juce::Component*>(&search),
-            static_cast<const juce::Component*>(&create),
-            static_cast<const juce::Component*>(&edit),
-            static_cast<const juce::Component*>(&rename),
-            static_cast<const juce::Component*>(&remove) }) {
+            static_cast<const juce::Component*>(&import),
+            static_cast<const juce::Component*>(&add),
+            static_cast<const juce::Component*>(&tray) }) {
         if (component->isVisible()) {
             targets.push_back({ component->getComponentID(),
                     component->getBounds().toFloat() });
@@ -37,12 +36,7 @@ SidebarLibraryToolbar::pointerTargetsForAutomation() const {
 }
 
 void SidebarLibraryToolbar::paint(juce::Graphics& graphics) {
-    auto groupBounds = create.getBounds();
-    for (const auto* button : { &edit, &rename, &remove }) {
-        if (button->isVisible()) {
-            groupBounds = groupBounds.getUnion(button->getBounds());
-        }
-    }
+    const auto groupBounds = import.getBounds().getUnion(tray.getBounds());
     const auto group = groupBounds.expanded(2, 2).toFloat();
     graphics.setColour(CanvasChromePalette::raisedSurface);
     graphics.fillRoundedRectangle(group, 5.f);
@@ -51,32 +45,12 @@ void SidebarLibraryToolbar::paint(juce::Graphics& graphics) {
 }
 
 void SidebarLibraryToolbar::resized() {
-    auto bounds = getLocalBounds().reduced(6, 0);
-    bounds.removeFromTop(7);
-    search.setBounds(bounds.removeFromTop(30));
-    bounds.removeFromTop(6);
-    auto actions = bounds.removeFromTop(28);
-    std::vector<juce::TextButton*> buttons;
-    for (auto* button : { &create, &edit, &rename, &remove }) {
-        if (button->isVisible()) {
-            buttons.push_back(button);
-        }
+    auto bounds = getLocalBounds().withTrimmedRight(6);
+    for (auto* button : { &tray, &add, &import }) {
+        button->setBounds(bounds.removeFromRight(32).withSizeKeepingCentre(32, 28));
+        bounds.removeFromRight(8);
     }
-    const bool iconActions = create.getProperties().contains("libraryIcon");
-    if (!iconActions) {
-        const int width = (actions.getWidth() - 4 * ((int) buttons.size() - 1)) / (int) buttons.size();
-        for (auto* button : buttons) {
-            button->setBounds(button == buttons.back() ? actions : actions.removeFromLeft(width));
-            actions.removeFromLeft(4);
-        }
-        return;
-    }
-    const int groupWidth = (int) buttons.size() * 32 + ((int) buttons.size() - 1) * 8;
-    actions = actions.withSizeKeepingCentre(groupWidth, 28);
-    for (auto* button : buttons) {
-        button->setBounds(actions.removeFromLeft(32));
-        actions.removeFromLeft(8);
-    }
+    search.setBounds(bounds.withTrimmedRight(8));
 }
 
 }

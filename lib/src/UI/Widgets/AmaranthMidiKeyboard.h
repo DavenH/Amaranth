@@ -17,6 +17,7 @@ public:
     void setMidiRange(const Range<int>& range);
 
 protected:
+    juce::Range<float> getKeyPosition(int note, float keyWidth) const override;
     void drawBlackNote(int note, Graphics&, Rectangle<float>, bool down, bool over, Colour) override;
     void drawWhiteNote(int note, Graphics&, Rectangle<float>, bool down, bool over, Colour, Colour) override;
     void drawUpDownButton(Graphics&, int w, int h, bool over, bool down, bool up) override;

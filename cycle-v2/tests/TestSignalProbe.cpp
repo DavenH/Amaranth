@@ -96,6 +96,29 @@ TEST_CASE("Default output spy has a canvas card without becoming graph state",
     REQUIRE(graph.getSignalProbes().size() == 1);
 }
 
+TEST_CASE("Unplaced cable and output spies stay anchored when the viewport moves past them",
+        "[cycle-v2][canvas][probe][zoom]") {
+    NodeGraph graph = probeGraph();
+    REQUIRE(GraphEditor().toggleSignalProbe(graph, 0, 0.5f).succeeded());
+    SignalProbeCanvasState state;
+    NodeCanvasViewport viewport;
+    viewport.setBounds({ 0.f, 0.f, 1000.f, 700.f });
+    NodeCanvasScene scene;
+    for (const auto& id : SignalProbeCanvas::orderedProbeIds(graph)) {
+        const auto card = [&] {
+            return SignalProbeCanvas::cardBoundsFor(id, graph, scene.build(graph, viewport, 1, 1), viewport, state);
+        };
+        viewport.setTransform({ 45.f, 375.f }, 0.8f);
+        const auto world = viewport.toWorld(card());
+        REQUIRE(viewport.getBounds().contains(card()));
+        viewport.zoomAround({ 800.f, 580.f }, 2.5f);
+        viewport.panBy({ -1800.f, -1400.f });
+        REQUIRE_FALSE(card().intersects(viewport.getBounds()));
+        REQUIRE(viewport.toWorld(card()).getCentre().getDistanceFrom(world.getCentre()) < 0.5f);
+        REQUIRE(card().getWidth() == Catch::Approx(world.getWidth() * viewport.getZoom()));
+    }
+}
+
 TEST_CASE("Canvas Spy positions serialize and undo as a small graph delta",
         "[cycle-v2][probe][canvas][undo]") {
     NodeGraph graph = probeGraph();

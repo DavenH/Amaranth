@@ -62,9 +62,9 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Automation/SessionTransport.h`, `lib/tests/Support/SocketClient.h` — Local JSON-lines server and test client for Cycle 2 and DAW.
 - `lib/src/UI/GrainWash.h` — Seeded grain and colour wash shared by the keyboard and effect plots.
 - `lib/src/UI/Properties/`, `lib/src/UI/Properties/RotaryDial.h` — Property rows, precision sliders, value editing, segmented selectors and the shared Strata dial.
-- `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadphonePan.h` — Amaranth dialogs, buttons and Cycle 2 pan display.
+- `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadingFont.h`, `lib/src/UI/HeadphonePan.h` — Shared dialogs, buttons, Strata and Cycle 2 headings and pan display.
 - `lib/src/Midi/` — Shared MIDI editor, edit history, palette, playback order and controller interpolation.
-- `lib/src/Midi/VectorKey.cpp`, `lib/src/UI/Widgets/AmaranthMidiKeyboard.h` — Key faces, note state and labels for performance, tuning, root selection and piano rolls.
+- `lib/src/Midi/VectorKey.cpp`, `lib/src/UI/Widgets/AmaranthMidiKeyboard.h` — Shared key faces, cutout lighting, strip layout and note state for keyboards and piano rolls.
 
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.
@@ -139,11 +139,11 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Nodes/Guide/` — Guide attachments, snapshots, heatmaps, preparation, and editing.
 - `cycle-v2/src/Nodes/Compressor/` — Global linked-stereo dynamics, JUCE detector, shared transfer preview and editor.
 - `cycle-v2/src/Nodes/ImpulseResponse/` — Canonical IR import/analysis; effect processors prepare playback-rate kernels.
-- `cycle-v2/src/UI/NodeWorkspace.h`, `cycle-v2/src/UI/NodeWorkspacePatterns.cpp` — Workspace composition and pattern-library persistence.
+- `cycle-v2/src/UI/NodeWorkspace.h`, `cycle-v2/src/UI/NodeWorkspacePatterns.cpp` — Workspace layout, factory audition choices and compatibility with saved phrases.
 - `cycle-v2/src/UI/NodeCanvas.h` — Canvas orchestrator; delegate interaction, scene, presentation, and commands.
-- `cycle-v2/src/UI/NodeCanvasNodeMenu.cpp`, `scripts/test_cycle_v2_daily_usability.py` — Empty-canvas node creation menu reuses palette catalogue and authoring commands.
+- `cycle-v2/src/UI/NodeCanvasNodeMenu.cpp`, `scripts/test_cycle_v2_daily_usability.py` — JUCE node menu bar, hover switching, placement and the canvas context menu share one catalogue.
 - `cycle-v2/src/UI/NodeCanvasInteraction.h` — Pointer/gesture routing; preserve semantic command and cost boundaries.
-- `cycle-v2/src/UI/NodeCanvasPresentation.h` — Graph and runtime presentation, canvas legend and shared console and reference footer.
+- `cycle-v2/src/UI/NodeCanvasPresentation.h`, `cycle-v2/src/UI/NodeCanvasNodeLayerCache.h`, `cycle-v2/src/UI/SignalProbePreviewTileCache.h`, `scripts/fixtures/cycle-v2-agent-canvas-zoom.json` — Graph presentation, legend, console and reference footer, zoom tile reuse and display-scale refresh.
 - `cycle-v2/src/UI/NodeCanvasScene.h` — Retained node scene and geometry used by hit-testing and rendering.
 - `cycle-v2/src/UI/NodeEditorHost.h` — Expanded editor lifecycle and factory-owned placement; PanelPlaybackOverlay draws bounded audio cursor frames.
 - `cycle-v2/src/UI/NodeCanvasExplanations.cpp` — Preset/node/group explanations, shared editor and attached card orchestration.
@@ -151,17 +151,17 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/NodePreviewRenderer.h`, `cycle-v2/src/UI/ComparisonSurfaceView.h`, `cycle-v2/src/UI/SignalProbeDetailPanel.h`, `cycle-v2/src/UI/SpyFrameRenderer.h`, `cycle-v2/src/UI/SpyPlaybackRipple.h` — Preview plots, expanded Spy capture and palette-preserving saturation playback ripples.
 - `cycle-v2/src/UI/SignalProbeCanvas.h`, `scripts/test_cycle_v2_spy_refresh.py` — Spy views; refresh-count, tray update and retained-waveform regression checks.
 - `cycle-v2/src/UI/PresetBrowserSidebar.h`, `cycle-v2/src/UI/PresetLibraryIndex.h`, `cycle-v2/src/UI/PresetPacks.h`, `cycle-v2/src/UI/PresetPackMenu.h`, `cycle-v2/src/Graph/PresetMetadataStore.h` — Preset search, tag filters, nested pack picker, undo and staged metadata writes.
-- `cycle-v2/src/UI/WorkspaceSidebar.h`, `cycle-v2/src/UI/GuideCurveShelf.h`, `cycle-v2/src/UI/PresetBrowserPage.h` — Retractable dock, curves and modal preset library for standalone and VST3. WorkspaceDock owns geometry.
-- `scripts/test_cycle_v2_console_sidebar.py`, `scripts/test_cycle_v2_curve_transport_polish.py`, `scripts/test_cycle_v2_pattern_loop.py` — Native sidebar, curve summaries, octave controls, pattern loops and Shift+A checks.
-- `cycle-v2/src/UI/LibraryThumbnailCache.h` — Async reference-asset thumbnails.
+- `cycle-v2/src/UI/NodePalette.h`, `cycle-v2/src/UI/PresetStepper.h`, `cycle-v2/src/UI/GuideCurveShelf.h`, `cycle-v2/src/UI/PresetBrowserPage.h` — Node menus, curve strip, tagged preset menu and modal Presets and Samples tabs in app and plug-in.
+- `scripts/test_cycle_v2_console_sidebar.py`, `scripts/test_cycle_v2_curve_transport_polish.py`, `scripts/test_cycle_v2_pattern_loop.py` — Native menu switching, repaint isolation, node placement, curve strip, browser and audition checks.
+- `cycle-v2/src/UI/ReferenceAssetBrowser.h`, `cycle-v2/src/UI/LibraryThumbnailCache.h`, `cycle-v2/src/UI/SidebarMediaRow.h`, `scripts/test_cycle_v2_asset_previews.py` — Sample folders, shared card layout and visible waveform preview requests.
 - `lib/src/Algo/WaveformDensity.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density shared with Strata, exact trace masks and cached previews.
 - `scripts/fixtures/cycle-v2-agent-spy-waveform-reuse.json` — Checks unchanged tray analysis and presentation invalidation.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
-- `cycle-v2/src/UI/MidiPatternEditorWindow.h`, `lib/src/Midi/PresetMidiEditorSelection.cpp` — Preset-owned pattern drafts, explicit copy saves and MIDI group resizing.
+- `cycle-v2/src/UI/NodePortGeometry.h`, `cycle-v2/src/UI/OutputMeterPresentation.h`, `cycle-v2/src/UI/VerticalDialDrag.h` — Side port offsets, gain dial, mono peak arc and relative drag sensitivity for Gain and MIDI.
 - `lib/src/Midi/MidiPatternMiniMap.h` — Clip previews and incremental recording traces for the roll and arrangement.
 - `lib/src/Automation/CurveSegment.h`, `lib/src/Midi/ControlBend.h`, `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — Shared rational bend geometry, grip gestures, MIDI editing and incremental previews.
-- `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — MIDI authoring, shared piano roll rows, keys and notes, notes overview and scrollable CC lanes.
-- `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py`, `scripts/fixtures/cycle-v2-agent-midi-playhead.json`, `scripts/fixtures/cycle-v2-agent-midi-scroll-tail.json` — Performance bar, wordmark MIDI toggle, CC dials, cached waveform, keyboard, transport and playhead seeking.
+- `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorSelection.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp` — Shared piano roll rows, keys, notes, selection, group resizing and scrollable CC lanes.
+- `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `cycle-v2/src/UI/NodeCanvasAuditionControllers.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py` — Keyboard, waveform, transport, canvas MIDI node layout and note and pattern playback.
 - `cycle-v2/tests/` — Graph, runtime, node, UI, serialization, operation-count, and automation contracts.
 - `cycle-v2/tests/fixtures/presets/`, `cycle-v2/tests/AudioPresetFixture.h` — Frozen audio inputs shared by runtime tests, capture automation, and parity manifests.
 - `cycle-v2/content/`, `scripts/align_cycle_v2_scratch_envelopes.py` — Factory assets and single-consumer scratch alignment.

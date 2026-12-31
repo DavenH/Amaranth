@@ -10,9 +10,9 @@
 
 #include "Graph/PresetPresentation.h"
 #include "Runtime/RealtimeMidiEventQueue.h"
-#include "UI/MidiPatternEditorWindow.h"
 #include "UI/PatternPlaybackSchedule.h"
 #include "UI/PerformanceWaveformPreview.h"
+#include "UI/VerticalDialDrag.h"
 
 namespace CycleV2 {
 
@@ -102,14 +102,20 @@ public:
     Rectangle<float> noteBounds(int noteNumber) const;
     Rectangle<float> octaveDownBounds() const;
     Rectangle<float> octaveUpBounds() const;
-    bool midiControlsVisible() const { return midiToggle.getToggleState(); }
-    Rectangle<float> midiToggleBounds() const { return midiToggle.getBounds().toFloat(); }
+    Component& controllerNode() { return controls; }
+    const Component& controllerNode() const { return controls; }
+    Point<float> controllerNodeSize() const { return controls.worldSize(); }
+    void layoutControllers(Rectangle<int> bounds, float zoom) { controls.layout(bounds, zoom); }
+    const ComboBox& patternPicker() const { return picker; }
+    ComboBox& patternPicker() { return picker; }
+    bool playingPattern() const { return playing && !noteOnly; }
+    void toggleAudition(bool pattern);
     Rectangle<float> modWheelBounds() const;
     Rectangle<float> controllerBounds(int controller) const;
     PerformanceWaveformPreview& waveformPreview() { return waveform; }
     const PerformanceWaveformPreview& waveformPreview() const { return waveform; }
-    Rectangle<float> editBounds() const { return editButton.getBounds().toFloat(); }
-    Rectangle<float> recordBounds() const { return recordButton.getBounds().toFloat(); }
+    Rectangle<float> notePlayBounds() const { return noteButton.getBounds().toFloat(); }
+    Rectangle<int> presetBounds() const { return selector; }
     Rectangle<float> playBounds() const { return playButton.getBounds().toFloat(); }
     size_t sequenceNoteCount() const {
         return sequence.has_value() ? sequence->notes.size() : 0;
@@ -126,24 +132,8 @@ public:
     double playbackPositionSeconds() const { return playbackPosition; }
     float playbackDurationSeconds() const { return playbackDuration; }
     bool isPlaying() const { return playing; }
-    bool isRecording() const { return recording; }
     void setSequence(std::optional<PresetMidiSequence> sequence);
-    void setSequenceChangedCallback(std::function<void(PresetMidiSequence)> callback);
-    void setSequenceEditorRequestedCallback(std::function<bool()> callback) {
-        sequenceEditorRequested = std::move(callback);
-    }
     void setMappedControllers(std::vector<int> controllers);
-    void showSequenceEditor(PresetMidiSequence initial,
-            std::function<void(PresetMidiSequence)> onEdit,
-            MidiPatternEditorWindow::SaveCallback onSave = {},
-            std::function<void()> onDismiss = {});
-    void setRecordingChangedCallback(std::function<void(bool)> callback) {
-        recordingChanged = std::move(callback);
-    }
-    void setFlushRecordingInputCallback(std::function<void()> callback) {
-        flushRecordingInput = std::move(callback);
-    }
-    void recordMidiMessage(const MidiMessage& message, double nowSeconds);
     void setPreviewNote(int midiNote);
     void setPreviewNoteSelectedCallback(std::function<void(int)> callback);
     void setModWheelValueChangedCallback(std::function<void(int)> callback);
@@ -169,21 +159,19 @@ public:
     void resized() override;
 
 private:
-    class MidiToggle final : public Button {
+    class ControllerNode final : public Component {
     public:
-        MidiToggle();
-        void paintButton(Graphics& graphics, bool highlighted, bool down) override;
+        explicit ControllerNode(PerformanceKeyboardPanel& panel) : owner(panel) {}
+        Point<float> worldSize() const;
+        void layout(Rectangle<int> bounds, float zoom);
+        void resized() override;
 
     private:
-        Image wordmark;
-    };
-
-    void layoutMidiControls(Rectangle<int> area);
-
-    class ControllerStrip final : public Component {
-    public:
-        void paint(Graphics& graphics) override;
-        int mappedSlots { 1 };
+        PerformanceKeyboardPanel& owner;
+        static constexpr int maxRows = 2;
+        float dialScale { 1.f };
+        int columns() const;
+        int rows() const;
     };
 
     class OctaveButton final : public Button {
@@ -198,7 +186,7 @@ private:
 
     class PatternButton final : public TextButton {
     public:
-        enum class Action { Play, Record, Edit };
+        enum class Action { Note, Pattern };
         explicit PatternButton(Action action);
         void paintButton(Graphics& graphics, bool hovered, bool down) override;
 
@@ -206,14 +194,23 @@ private:
         Action action;
     };
 
+    class PatternPicker final : public ComboBox {
+    public:
+        void paint(Graphics& graphics) override;
+        void resized() override {} // Leave the native text label unpositioned for the icon-only control.
+        String getTooltip() override;
+    };
+
     class ModWheel final : public Slider {
     public:
         explicit ModWheel(int controllerNumber = 1);
+        void layout(Rectangle<int> bounds, float scale, float diameter);
         int value() const { return roundToInt(getValue()); }
         int controller() const { return controllerNumber; }
         void setValue(int value, bool sendNotification);
         bool keyPressed(const KeyPress& key) override;
         void mouseDown(const MouseEvent& event) override;
+        void mouseDrag(const MouseEvent& event) override;
         void paint(Graphics& graphics) override;
         String getTooltip() override;
         std::function<void(int)> onValueChanged;
@@ -224,16 +221,15 @@ private:
         void valueChanged() override;
         void startedDragging() override;
         void stoppedDragging() override;
+        VerticalDialDrag drag;
         int controllerNumber { 1 };
+        float labelHeight {};
+        float dialScale { 1.f };
     };
 
     void timerCallback() override;
     void sendModWheelValue();
     void sendControllerValue(int controller, int value);
-    void openSequenceEditor();
-    void stopRecording();
-    void auditionSequenceNote(int pitch, int velocity, bool noteOn);
-    void releaseEditorAudition();
     void dispatchSequenceEvents(double elapsedSeconds);
     bool scheduleSequenceEvents(double startSeconds, const std::vector<PatternPlaybackEvent>& events);
     bool schedulePlaybackWindow(double elapsedSeconds);
@@ -243,11 +239,10 @@ private:
     bool hasSequenceNotes() const;
 
     bool playing {};
-    bool recording {};
+    bool noteOnly {};
     bool usePatternDuration {};
     int selectedPreviewNote { 48 };
     int playbackNote { -1 };
-    int editorAuditionPitch { -1 };
     float playbackDuration { 1.f };
     float progress {};
     double playbackStartedAtMilliseconds {};
@@ -255,20 +250,13 @@ private:
     double scheduledLoopStartSeconds {};
     double displayedLoopStartSeconds {};
     double patternLoopDuration {};
-    double recordingStartedAtSeconds {};
     size_t nextPlaybackEvent {};
-    std::array<double, 128> recordedNoteStarts {};
-    std::array<int, 128> recordedVelocities {};
     std::array<int, 128> activePlaybackNoteCounts {};
     std::optional<PresetMidiSequence> sequence;
     std::vector<PatternPlaybackEvent> playbackEvents;
     std::vector<PatternControlScheduler> controlSchedulers;
 
-    std::function<void(PresetMidiSequence)> sequenceChanged;
-    std::function<bool()> sequenceEditorRequested;
     std::vector<int> mappedControllers;
-    std::function<void(bool)> recordingChanged;
-    std::function<void()> flushRecordingInput;
 
     std::function<void(int)> modWheelValueChanged;
     std::function<int(int)> controllerValueProvider;
@@ -281,17 +269,18 @@ private:
     MidiKeyboardState& keyboardState;
     MidiEventSink& eventSink;
     PerformanceKeyboard keyboard;
+    Rectangle<int> selector;
     PerformanceWaveformPreview waveform;
     OctaveButton octaveDown { false };
     OctaveButton octaveUp { true };
-    MidiToggle midiToggle;
-    ControllerStrip controllerStrip;
+    ControllerNode controls { *this };
+    PatternPicker picker;
+    Component controllerStrip;
     Viewport controllerViewport;
     ModWheel modWheel;
     std::vector<std::unique_ptr<ModWheel>> extraWheels;
-    PatternButton playButton { PatternButton::Action::Play };
-    PatternButton editButton { PatternButton::Action::Edit };
-    PatternButton recordButton { PatternButton::Action::Record };
+    PatternButton playButton { PatternButton::Action::Pattern };
+    PatternButton noteButton { PatternButton::Action::Note };
 };
 
 }

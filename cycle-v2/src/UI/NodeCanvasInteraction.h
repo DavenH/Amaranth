@@ -9,6 +9,7 @@
 
 #include "UI/NodeCanvasScene.h"
 #include "UI/NodeCanvasViewport.h"
+#include "UI/VerticalDialDrag.h"
 #include "Graph/GraphEditTypes.h"
 #include "Graph/GraphValidationContext.h"
 
@@ -69,7 +70,11 @@ struct SpectralPanGesture {
 
 struct OutputGainGesture {
     String nodeId;
-    float startValue { 0.5f };
+    VerticalDialDrag drag;
+
+    float update(float offsetY, bool fine) {
+        return (float) drag.update(offsetY, fine ? 480. : 120.);
+    }
 };
 
 struct ProbeDragGesture {
@@ -163,7 +168,7 @@ public:
     const NodeCanvasGesture& gesture() const { return currentGesture; }
     bool isIdle() const;
     const SpectralPanGesture* spectralPan() const;
-    const OutputGainGesture* outputGain() const;
+    OutputGainGesture* outputGain();
     const ProbeDragGesture* probeDrag() const;
     const GraphValidationContext* gestureValidationContext() const {
         return validationContext.get();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify native node menus and explicit pattern copy saves.
+"""Verify native node menus and audition shortcuts.
 
 Run with cycle_automation.py exec --product cycle-v2 --clean --foreground --
 python3 scripts/test_cycle_v2_daily_usability.py after building the app.
@@ -46,44 +46,12 @@ def main():
             "click": [x, y], "beforeCount": before["nodeCount"],
             "createdCount": after["nodeCount"], "undoCount": restored["nodeCount"]}, indent=2) + "\n")
         command({"command": "openGraph", "path": str(ROOT / "cycle-v2/content/presets/trombone.cyclegraph")})
-        command({"command": "pointer", "targetId": "workspace.sidebar.patterns", "event": "click"})
-        command({"command": "pointer", "targetId": "workspace.sidebar.patternEdit", "event": "click"})
-        command({"command": "pointer", "area": "presetMidiEditor", "event": "down", "x": 900, "y": 250})
-        command({"command": "pointer", "area": "presetMidiEditor", "event": "up", "x": 900, "y": 250})
-        for modifier in ("command", "control"):
-            subprocess.run(["osascript", "-e",
-                            f'tell application "System Events" to keystroke "s" using {{{modifier} down}}'], check=True)
-            time.sleep(0.15)
-            prompt = command({"command": "screenshot", "area": "modal",
-                              "path": str(ROOT / f".context/pattern-{modifier}-save.png")})
-            assert prompt["width"] < 700, prompt
-            command({"command": "key", "area": "modal", "key": "escape"})
-            time.sleep(0.05)
-        command({"command": "key", "area": "presetMidiEditor", "key": "escape"})
-        command({"command": "key", "area": "modal", "key": "return"})
-        time.sleep(0.1)
-        saved = command({"command": "snapshotState"})
-        assert saved["performance"]["previewPatternId"].startswith("user-")
-        first_id = saved["performance"]["previewPatternId"]
-        first_file = ROOT / ".context/pattern-first-copy.cyclegraph"
-        command({"command": "saveGraph", "path": str(first_file)})
-        command({"command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click"})
-        command({"command": "pointer", "targetId": "PerformanceKeyboard.EditSequence", "event": "click"})
-        command({"command": "pointer", "area": "presetMidiEditor", "event": "down", "x": 700, "y": 180})
-        command({"command": "pointer", "area": "presetMidiEditor", "event": "up", "x": 700, "y": 180})
-        command({"command": "key", "area": "presetMidiEditor", "key": "escape"})
-        command({"command": "key", "area": "modal", "key": "return"})
-        time.sleep(0.1)
-        second = command({"command": "snapshotState"})
-        assert second["performance"]["previewPatternId"] != first_id
-        command({"command": "openGraph", "path": str(first_file)})
-        first = command({"command": "snapshotState"})
-        assert first["performance"]["previewPatternId"] == first_id
-        assert first["performance"]["previewSequenceNoteCount"] == 5
-        command({"command": "openGraph", "path": str(ROOT / "cycle-v2/content/presets/trombone.cyclegraph")})
-        source = command({"command": "snapshotState"})
-        assert source["performance"]["previewSequenceNoteCount"] == 4
-        print("Native Cmd-S/Ctrl-S, cancel, save on close and source preservation passed")
+        for key, playing, pattern in (("space", True, False), ("commandSpace", True, True),
+                                      ("commandSpace", False, False)):
+            command({"command": "key", "area": "canvas", "key": key})
+            performance = command({"command": "snapshotState"})["performance"]
+            assert performance["previewPlaying"] == playing, performance
+            assert performance["playingPattern"] == pattern, performance
         print("Native node menu placement, creation and undo passed")
 
 

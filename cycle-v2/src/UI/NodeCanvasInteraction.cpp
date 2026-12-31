@@ -170,7 +170,7 @@ void NodeCanvasInteraction::beginSpectralPan(const String& nodeId, float startVa
 }
 
 void NodeCanvasInteraction::beginOutputGain(const String& nodeId, float startValue) {
-    currentGesture = OutputGainGesture { nodeId, startValue };
+    currentGesture = OutputGainGesture { nodeId, VerticalDialDrag(startValue) };
 }
 
 void NodeCanvasInteraction::beginProbeDrag(const String& probeId) {
@@ -194,7 +194,7 @@ const SpectralPanGesture* NodeCanvasInteraction::spectralPan() const {
     return std::get_if<SpectralPanGesture>(&currentGesture);
 }
 
-const OutputGainGesture* NodeCanvasInteraction::outputGain() const {
+OutputGainGesture* NodeCanvasInteraction::outputGain() {
     return std::get_if<OutputGainGesture>(&currentGesture);
 }
 

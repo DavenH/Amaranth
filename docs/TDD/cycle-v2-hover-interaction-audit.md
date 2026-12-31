@@ -118,3 +118,33 @@ top-level canvas owns conventional tooltips, while the morph helper owns only
 its immediate local card. No new Envelope responsibility or duplicate policy
 site was introduced, so this slice does not require an additional extraction
 from the already-reviewed editor file.
+
+## Node menu hover and repaint isolation
+
+The category row now owns a JUCE MenuBarComponent. JUCE handles movement
+between open menus, arrow navigation and dismissal. The component paints
+opaque menu items above the canvas. NodePalette supplies category bounds,
+titles, hover help and the catalogue shared with the canvas context menu.
+NodeCanvasNodeMenu owns menu selection and delegates placement to the
+existing canvas command path. The canvas no longer resolves palette hits in
+the graph hit router. Its timer still reads dynamic control help but no
+longer synthesizes graph pointer moves underneath children or modal menus.
+Canvas mouse events resolve guide hits before testing the graph.
+
+In the macOS standalone debug build, open altosax-2 at 1240 × 760, warm
+the toolbar, open Context and sweep through Transform, Math, Source,
+Control, FX, Control, Source and Math with 120 ms between positions.
+Reset canvas performance counters immediately before the sweep.
+
+The old bar issued eight whole-canvas repaint requests and JUCE painted
+eight frames averaging 45.4 ms. Cable and node stages averaged 24.2 and
+10.7 ms per paint. With the menu bar, the same sweep recorded zero graph
+hover resolutions, canvas paint requests, node paints and cable paints.
+Traversing the closed bar ten times across item boundaries produced ten
+status-only requests. These counters exclude OS popup drawing and do
+not measure end-to-end pointer latency.
+
+The native console test covers cross-category movement, moving over an
+edge with a menu open, selecting Multiply, cancellation, placement and
+undo. Menu code remains in NodeCanvasNodeMenu.cpp. NodeCanvas.cpp shrinks
+from 3614 to 3603 lines and retains graph input and lifecycle coordination.

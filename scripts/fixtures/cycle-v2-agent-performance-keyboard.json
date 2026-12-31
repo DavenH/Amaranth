@@ -29,7 +29,7 @@
     {
       "command": "assertState",
       "path": "performance.whiteKeyWidth",
-      "equals": 24
+      "equals": 23
     },
     {
       "command": "assertState",
@@ -40,21 +40,18 @@
     {
       "command": "assertState",
       "path": "performance.octaveButtonWidth",
-      "equals": 28
+      "equals": 22
     },
     {
       "command": "assertState",
       "path": "performance.octaveButtonHeight",
-      "equals": 50
+      "equals": 22
     },
     {
       "command": "assertState",
       "path": "performance.modWheelValue",
       "equals": 0
     },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": false },
-    { "command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click" },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": true },
     {
       "command": "pointer",
       "targetId": "PerformanceKeyboard.ModWheel",
@@ -78,9 +75,6 @@
       "path": "performance.modWheelValue",
       "equals": 95
     },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": true },
-    { "command": "pointer", "targetId": "PerformanceKeyboard.MidiControls", "event": "click" },
-    { "command": "assertState", "path": "performance.midiControlsVisible", "equals": false },
     {
       "command": "assertState",
       "path": "performance.baseNote",

@@ -4,6 +4,7 @@
       "command": "openGraph",
       "path": "../../cycle-v2/content/presets/old/stengah.cyclegraph"
     },
+    { "command": "waitForIdle", "idleDelayMs": 500 },
     { "command": "resetCanvasPerformance" },
     {
       "command": "pointer",
@@ -42,7 +43,7 @@
     {
       "command": "pointer",
       "event": "move",
-      "targetId": "node:magnitudeLayer1Process",
+      "targetId": "node:voice",
       "targetX": 0.5,
       "targetY": 0.5
     },

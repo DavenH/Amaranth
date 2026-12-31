@@ -2,38 +2,24 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include <array>
+namespace CycleV2 {
 
-namespace CycleV2::SidebarMediaRow {
+struct LibraryCardLayout {
+    explicit LibraryCardLayout(int width);
+    int height(int count) const;
+    juce::Range<int> candidates(juce::Rectangle<int> clip, int count) const;
+    juce::Rectangle<int> card(int index) const;
+    int indexAt(juce::Point<int> position, int count) const;
 
-constexpr int height = 84;
-
-struct HeaderLabelsLayout {
-    juce::Rectangle<float> title;
-    std::array<juce::Rectangle<float>, 4> tags;
-    int tagCount {};
+    int columns;
+    int stride;
 };
 
-HeaderLabelsLayout headerLabelsLayout(
-        juce::Rectangle<float> card,
-        juce::Rectangle<float> favorite,
-        const juce::StringArray& tags);
+namespace SidebarMediaRow {
 
-juce::Rectangle<float> patternFavoriteBounds(juce::Rectangle<float> slot);
-juce::Rectangle<float> cardBounds(juce::Rectangle<float> slot);
-juce::Rectangle<float> patternPreviewBounds(juce::Rectangle<float> slot);
 void paintStar(juce::Graphics& graphics, juce::Rectangle<float> bounds, bool favorite);
 
-juce::Rectangle<float> paintPatternFrame(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> slot,
-        bool selected);
+juce::Rectangle<float> paintSampleFrame(juce::Graphics&, juce::Rectangle<float> card, bool selected);
 
-void paintPatternLabels(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> slot,
-        const juce::String& title,
-        const juce::StringArray& tags,
-        bool favorite);
-
+}
 }

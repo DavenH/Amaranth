@@ -122,9 +122,6 @@ bool WorkspaceAudioEngine::enqueueMidiMessageAt(
         const MidiMessage& message,
         MidiEventSource source,
         double timestampSeconds) {
-    if (midiRecordingEnabled.load(std::memory_order_relaxed)) {
-        recordedMidiEvents.enqueue(message, source, timestampSeconds);
-    }
     return midiEvents.enqueue(message, source, eventTime(timestampSeconds));
 }
 
@@ -150,9 +147,6 @@ void WorkspaceAudioEngine::setPlaybackFormat(double sampleRate, int blockSize) {
 }
 
 void WorkspaceAudioEngine::enqueueHardwareMidi(const MidiMessage& message, double blockStart, double offset) {
-    if (midiRecordingEnabled.load(std::memory_order_relaxed)) {
-        recordedMidiEvents.enqueue(message, MidiEventSource::Hardware, currentTimeSeconds() + offset);
-    }
     midiEvents.enqueue(message, MidiEventSource::Hardware, blockStart + offset);
 }
 

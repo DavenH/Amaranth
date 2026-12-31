@@ -60,6 +60,7 @@ public:
                     && view.imageViewport == view.viewport && view.imageScale == view.physicalScale
                     && view.image.getWidth() == width
                     && view.image.getHeight() == height ? view.image : juce::Image())
+        ,   allowLine(view.appearance == Appearance::Standard)
         ,   prepareSoftware(view.gpuHeatPaintCount == 0)
         ,   colourStyle(view.colourStyle)
         ,   viewport(view.viewport)
@@ -78,7 +79,7 @@ public:
         const int end = juce::jlimit(start + 1, length,
                 (int) std::ceil((viewport.x + viewport.w) * length));
         auto resolution = referenceWaveformResolution(source->zeroCrossings, start, end, width, physicalScale);
-        resolution.useLine = resolution.useLine && !source->silent;
+        resolution.useLine = allowLine && resolution.useLine && !source->silent;
         resolution.useFill = resolution.useFill && resolution.useLine;
         const bool line = resolution.useLine;
         const ReferenceWaveformLineStyle style {
@@ -124,6 +125,7 @@ private:
     juce::Component::SafePointer<ReferenceWaveformView> owner;
     std::shared_ptr<const WaveformPreviewSource> source;
     juce::Image cachedGeometry;
+    bool allowLine {};
     bool prepareSoftware {};
     WaveformColourStyles::Style colourStyle;
     ZoomRect viewport;

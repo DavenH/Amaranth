@@ -69,6 +69,9 @@ struct NodeCanvasPresentationFrame {
     juce::String focusedInformationGroup;
     std::optional<GroupInformationCardPreview> informationCardPreview;
     Rectangle<float> probeDetailBounds;
+    bool zooming {};
+    Rectangle<float> controllerWorldBounds;
+    bool controllerSelected {};
 };
 
 struct NodePortPresentation {
@@ -118,6 +121,7 @@ private:
     void prepareCachedEdge(
             const NodeSceneEdge& sceneEdge,
             const NodeCableStyle& style,
+            Rectangle<float> logicalBounds,
             float zoom,
             float physicalScale);
     void paintPendingConnection(Graphics& graphics, const NodeCanvasPresentationFrame& frame);
@@ -133,6 +137,7 @@ private:
             Graphics& graphics,
             const NodeCanvasPresentationFrame& frame,
             const Node& node,
+            Rectangle<float> visualBounds,
             float physicalScale);
     void paintNode(
             Graphics& graphics,
@@ -140,7 +145,6 @@ private:
             const Node& node);
     void paintLegend(Graphics& graphics, const NodeCanvasPresentationFrame& frame);
     void paintPalette(Graphics& graphics, const NodeCanvasPresentationFrame& frame);
-    void paintPaletteContent(Graphics& graphics, const NodeCanvasPresentationFrame& frame);
 
     void renderOpenGLEffectPreviews(
             const NodeCanvasPresentationFrame& frame,
@@ -162,11 +166,6 @@ private:
     NodeCanvasPresentationPerformanceObserver* performanceObserver;
     NodeCanvasCableLayerCache cableLayerCache;
     NodeCanvasNodeLayerCache nodeLayerCache;
-    Image paletteCacheImage;
-    Rectangle<float> paletteCacheBounds;
-    float paletteCacheScale {};
-    int paletteCacheActiveSection { -2 };
-    int paletteCacheHoveredEntry { -2 };
 };
 
 }

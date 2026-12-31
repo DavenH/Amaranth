@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
+#include "UI/ReferenceAssetBrowser.h"
+#include "App/WorkspaceAudioEngine.h"
 
 #include "Graph/PresetMetadataStore.h"
 #include "UI/LibrarySearchField.h"
 #include "UI/PresetBrowserPage.h"
+#include "UI/PresetStepper.h"
 
 using namespace CycleV2;
 using namespace juce;
@@ -538,4 +541,126 @@ TEST_CASE("Library search centres its icon, placeholder and query at both field 
         }
     }
     field.setLookAndFeel(nullptr);
+}
+
+TEST_CASE("Preset card preview work stays within the visible page", "[browser][preview-cost]") {
+    ScopedJuceInitialiser_GUI gui;
+    for (const int size : { 100, 2000 }) {
+        PresetThumbnailCache cache;
+        PresetCardGrid grid(cache);
+        std::vector<PresetLibraryRecord> records(size);
+        std::vector<int> indices;
+        for (int i = 0; i < size; ++i) {
+            records[(size_t) i].name = "Card " + String(i);
+            records[(size_t) i].file = File::getSpecialLocation(File::tempDirectory)
+                    .getChildFile("empty-preview-test-" + String(i) + ".cyclegraph");
+            indices.push_back(i);
+        }
+        grid.setResults(records, indices);
+        grid.setSize(900, grid.contentHeightForWidth(900));
+        REQUIRE(cache.pendingCount() == 0);
+        std::vector<double> times;
+        for (int trial = 0; trial < 13; ++trial) {
+            const double start = Time::getMillisecondCounterHiRes();
+            const auto image = grid.createComponentSnapshot({ 0, 0, 900, 460 });
+            times.push_back(Time::getMillisecondCounterHiRes() - start);
+            REQUIRE(image.isValid());
+        }
+        std::sort(times.begin() + 1, times.end());
+        INFO("Presets " << size << " first " << times[0] << " median " << times[7]
+                << " p90 " << times[11] << " ms, requests " << cache.pendingCount());
+        REQUIRE(cache.pendingCount() == 20);
+        grid.createComponentSnapshot({ 0, 115, 900, 460 });
+        REQUIRE(cache.pendingCount() == 25);
+    }
+}
+
+TEST_CASE("Sample browser queues density plots only for visible cards", "[browser][preview-cost]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile root;
+    const auto folder = root.getFile();
+    REQUIRE(folder.createDirectory().wasOk());
+    for (int i = 0; i < 120; ++i) {
+        REQUIRE(folder.getChildFile("Sound " + String(i) + ".wav").create().wasOk());
+    }
+    ReferenceLibrary library(folder, folder.getChildFile("User"));
+    WorkspaceAudioEngine engine;
+    {
+        ReferenceAssetBrowser browser(library, engine);
+        browser.setSize(1100, 640);
+        browser.addToDesktop(ComponentPeer::windowIsTemporary);
+        REQUIRE((int) browser.previewDiagnostics()["imageBuilds"] == 0);
+        browser.setVisible(true);
+        const auto snapshot = browser.createComponentSnapshot(browser.getLocalBounds());
+        const auto stats = browser.previewDiagnostics();
+        INFO("Sample requests " << (int) stats["imageBuilds"] << " visible " << (int) stats["rowVisits"]);
+        REQUIRE((int) stats["rowVisits"] > 0);
+        REQUIRE((int) stats["imageBuilds"] == (int) stats["rowVisits"]);
+        REQUIRE((int) stats["paintDecodes"] == 0);
+        browser.createComponentSnapshot(browser.getLocalBounds());
+        REQUIRE(browser.previewDiagnostics()["imageBuilds"] == stats["imageBuilds"]);
+        auto* view = dynamic_cast<Viewport*>(browser.findChildWithID("presetBrowser.sampleViewport"));
+        REQUIRE(view != nullptr);
+        view->setViewPosition(0, 115);
+        const auto scrolled = browser.previewDiagnostics();
+        REQUIRE((int) scrolled["imageBuilds"] == (int) stats["imageBuilds"] + 5);
+        view->setViewPosition(0, 0);
+        REQUIRE(browser.previewDiagnostics()["imageBuilds"] == scrolled["imageBuilds"]);
+    }
+    REQUIRE(folder.deleteRecursively());
+}
+
+TEST_CASE("Sample folders distinguish identical filenames and keep existing root ids", "[browser][library]") {
+    TemporaryFile root;
+    const auto folder = root.getFile();
+    const auto nested = folder.getChildFile("Drums/Hats");
+    REQUIRE(nested.createDirectory().wasOk());
+    REQUIRE(nested.getChildFile("Short.wav").create().wasOk());
+    REQUIRE(folder.getChildFile("Short.wav").create().wasOk());
+    ReferenceLibrary library(folder, folder.getChildFile("User"));
+    REQUIRE(library.records().size() == 2);
+    for (const auto& record : library.records()) {
+        if (record.audioFile.getParentDirectory() == nested) {
+            REQUIRE(record.folder == "Factory/Drums/Hats");
+            REQUIRE(record.id == "factory:Drums/Hats/Short.wav");
+        } else {
+            REQUIRE(record.folder == "Factory");
+            REQUIRE(record.id == "factory:Short");
+        }
+    }
+    REQUIRE(folder.deleteRecursively());
+}
+
+TEST_CASE("Preset navigation wraps in library order and retains the saved title until a load succeeds",
+        "[cycle-v2][browser][preset-stepper]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile temporary;
+    const auto root = temporary.getFile();
+    REQUIRE(root.getChildFile("Pack").createDirectory().wasOk());
+    const auto first = root.getChildFile("Pack/Alpha.cyclegraph");
+    const auto last = root.getChildFile("Zulu.cyclegraph");
+    REQUIRE(last.create().wasOk());
+    REQUIRE(first.create().wasOk());
+    File requested;
+    PresetStepper stepper;
+    stepper.configure({ root }, [&](const File& file) { requested = file; }, {});
+    stepper.setCurrent(first, "My title", true);
+    auto* previous = dynamic_cast<Button*>(stepper.findChildWithID("preset.previous"));
+    auto* next = dynamic_cast<Button*>(stepper.findChildWithID("preset.next"));
+    auto* name = dynamic_cast<Button*>(stepper.findChildWithID("preset.name"));
+    REQUIRE(previous);
+    REQUIRE(next);
+    REQUIRE(name);
+    for (int tries = 0; tries < 50 && !previous->isEnabled(); ++tries) {
+        MessageManager::getInstance()->runDispatchLoopUntil(20);
+    }
+    REQUIRE(previous->isEnabled());
+    previous->onClick();
+    REQUIRE(requested == last);
+    REQUIRE(name->getButtonText() == "My title *");
+    stepper.setCurrent(last, {}, false);
+    REQUIRE(name->getButtonText() == "Zulu");
+    next->onClick();
+    REQUIRE(requested == first);
+    REQUIRE(root.deleteRecursively());
 }

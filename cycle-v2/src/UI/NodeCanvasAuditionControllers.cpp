@@ -1,5 +1,9 @@
 #include "UI/NodeCanvas.h"
 
+#include <algorithm>
+
+#include "UI/PerformanceKeyboard.h"
+
 namespace CycleV2 {
 
 const GraphPresentationSnapshot* NodeCanvas::performanceWaveformSource() const {
@@ -10,6 +14,65 @@ const GraphPresentationSnapshot* NodeCanvas::performanceWaveformSource() const {
     return &presentation.snapshot();
 }
 
+void NodeCanvas::attachMidiControllers(PerformanceKeyboardPanel& panel) {
+    midiControllers = &panel;
+    controllerClip.setInterceptsMouseClicks(false, true);
+    addAndMakeVisible(controllerClip);
+    controllerClip.addAndMakeVisible(panel.controllerNode());
+    refreshMidiControllers();
+}
+
+void NodeCanvas::refreshMidiControllers() {
+    if (midiControllers == nullptr) {
+        return;
+    }
+    auto mapped = mappedMidiControllers();
+    if (!controllerWorldBounds.isEmpty() && midiControllers->mappedControllerNumbers() == mapped) {
+        return;
+    }
+    midiControllers->setMappedControllers(std::move(mapped));
+    const auto size = midiControllers->controllerNodeSize();
+    if (controllerWorldBounds.isEmpty()) {
+        // Place once per patch. Prefer a gap at the lower left, then extend the graph.
+        Rectangle<float> area;
+        for (const auto& node : graph.getNodes()) {
+            area = area.getUnion(node.bounds);
+        }
+        constexpr float gap = 20.f;
+        controllerWorldBounds = { area.getX(), area.getBottom() + gap, size.x, size.y };
+        for (float y = area.getBottom() - size.y; y >= area.getY(); y -= size.y * 0.5f) {
+            const auto candidate = controllerWorldBounds.withY(y);
+            if (std::none_of(graph.getNodes().begin(), graph.getNodes().end(), [&](const Node& node) {
+                    return node.bounds.intersects(candidate.expanded(gap));
+                })) {
+                controllerWorldBounds = candidate;
+                break;
+            }
+        }
+    } else {
+        controllerWorldBounds.setSize(size.x, size.y);
+    }
+    layoutMidiControllers();
+}
+
+void NodeCanvas::layoutMidiControllers() {
+    if (midiControllers == nullptr) {
+        return;
+    }
+    const auto area = WorkspaceDock::editorAvailableBounds(workspaceDockLayout())
+            .withBottom(utilityDockLayout().footer.getY()).toNearestInt();
+    const auto bounds = viewport.toScreen(controllerWorldBounds).toNearestInt();
+    controllerClip.setBounds(area);
+    midiControllers->layoutControllers(bounds - area.getPosition(), viewport.getZoom());
+    midiControllers->controllerNode().setVisible(bounds.intersects(area)
+            && expandedEditorBoundsForOverlay().isEmpty());
+}
+
+bool NodeCanvas::controllerNodeAt(Point<float> position) const {
+    return controllerClip.getBounds().toFloat().contains(position)
+            && viewport.toScreen(controllerWorldBounds).contains(position)
+            && expandedEditorBoundsForOverlay().isEmpty();
+}
 
 bool NodeCanvas::setAuditionControllerValue(int controller, int value) {
     if (!isPositiveAndBelow(controller, 128) || !isPositiveAndBelow(value, 128)) {

@@ -2,77 +2,37 @@
 
 #include "UI/CanvasChromePalette.h"
 
-namespace CycleV2::SidebarMediaRow {
-
-HeaderLabelsLayout headerLabelsLayout(
-        juce::Rectangle<float> card,
-        juce::Rectangle<float> favorite,
-        const juce::StringArray& tags) {
-    HeaderLabelsLayout layout;
-    const float labelLeft = favorite.getRight() + 5.f;
-    const juce::Font tagFont(juce::FontOptions(8.5f));
-    float totalTagWidth = 0.f;
-    const float tagBudget = card.getRight() - labelLeft - 77.f;
-    for (int index = 0; index < juce::jmin(2, tags.size()); ++index) {
-        const float width = juce::jmin(70.f,
-                tagFont.getStringWidthFloat(tags[index].toLowerCase()) + 11.f);
-        const float nextWidth = totalTagWidth + width
-                + (layout.tagCount == 0 ? 0.f : 3.f);
-        if (nextWidth > tagBudget) {
-            break;
-        }
-        layout.tags[(size_t) layout.tagCount].setWidth(width);
-        ++layout.tagCount;
-        totalTagWidth = nextWidth;
-    }
-    const float tagStart = card.getRight() - totalTagWidth - 5.f;
-    layout.title = { labelLeft, card.getY() + 3.f,
-            juce::jmax(1.f, tagStart - labelLeft - 5.f), 20.f };
-    float tagX = tagStart;
-    for (int index = 0; index < layout.tagCount; ++index) {
-        auto& chip = layout.tags[(size_t) index];
-        chip.setPosition(tagX, card.getY() + 6.f);
-        chip.setHeight(15.f);
-        tagX += chip.getWidth() + 3.f;
-    }
-    return layout;
-}
+namespace CycleV2 {
 
 namespace {
-
-void paintHeaderTags(
-        juce::Graphics& graphics,
-        const juce::StringArray& tags,
-        const HeaderLabelsLayout& layout,
-        float fontSize) {
-    const juce::Font tagFont { juce::FontOptions(fontSize) };
-    graphics.setFont(tagFont);
-    for (int index = 0; index < layout.tagCount; ++index) {
-        const auto chip = layout.tags[(size_t) index];
-        graphics.setColour(CanvasChromePalette::insetBackground);
-        graphics.fillRoundedRectangle(chip, 3.f);
-        graphics.setColour(CanvasChromePalette::text.withAlpha(0.9f));
-        graphics.drawFittedText(tags[index].toLowerCase(), chip.toNearestInt(),
-                juce::Justification::centred, 1);
-    }
+constexpr int gap = 9;
+constexpr int rowHeight = 106 + gap;
 }
 
+LibraryCardLayout::LibraryCardLayout(int width) :
+        columns(juce::jmax(1, (width - gap) / (162 + gap)))
+    ,   stride(juce::jmax(gap + 1, (width - gap) / columns)) {}
+
+int LibraryCardLayout::height(int count) const {
+    return juce::jmax(1, (count + columns - 1) / columns) * rowHeight + gap;
 }
 
-juce::Rectangle<float> cardBounds(juce::Rectangle<float> slot) {
-    return slot.reduced(2.f, 3.f);
+juce::Range<int> LibraryCardLayout::candidates(juce::Rectangle<int> clip, int count) const {
+    const int first = juce::jlimit(0, count, clip.getY() / rowHeight * columns);
+    const int last = juce::jlimit(first, count, (clip.getBottom() - gap + rowHeight - 1) / rowHeight * columns);
+    return { first, last };
 }
 
-juce::Rectangle<float> patternFavoriteBounds(juce::Rectangle<float> slot) {
-    const auto card = cardBounds(slot);
-    return { card.getX() + 4.f, card.getY() + 3.f, 22.f, 22.f };
+juce::Rectangle<int> LibraryCardLayout::card(int index) const {
+    return { gap + index % columns * stride, gap + index / columns * rowHeight, stride - gap, rowHeight - gap };
 }
 
-juce::Rectangle<float> patternPreviewBounds(juce::Rectangle<float> slot) {
-    const auto card = cardBounds(slot);
-    return { card.getX() + 5.f, card.getY() + 28.f,
-            card.getWidth() - 10.f, card.getHeight() - 33.f };
+int LibraryCardLayout::indexAt(juce::Point<int> position, int count) const {
+    const int index = position.y / rowHeight * columns + position.x / stride;
+    return juce::isPositiveAndBelow(index, count) && card(index).contains(position) ? index : -1;
 }
+
+namespace SidebarMediaRow {
 
 void paintStar(
         juce::Graphics& graphics,
@@ -91,11 +51,7 @@ void paintStar(
     }
 }
 
-juce::Rectangle<float> paintPatternFrame(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> slot,
-        bool selected) {
-    const auto card = cardBounds(slot);
+juce::Rectangle<float> paintSampleFrame(juce::Graphics& graphics, juce::Rectangle<float> card, bool selected) {
     graphics.setColour(selected
             ? CanvasChromePalette::raisedSurface
             : CanvasChromePalette::surface);
@@ -107,27 +63,11 @@ juce::Rectangle<float> paintPatternFrame(
     graphics.setColour(CanvasChromePalette::border.withAlpha(0.5f));
     graphics.drawHorizontalLine(juce::roundToInt(card.getY() + 26.f),
             card.getX() + 5.f, card.getRight() - 5.f);
-    const auto preview = patternPreviewBounds(slot);
+    const auto preview = card.reduced(5.f).withTrimmedTop(23.f);
     graphics.setColour(CanvasChromePalette::insetBackground);
     graphics.fillRoundedRectangle(preview, 3.f);
     return preview;
 }
 
-void paintPatternLabels(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> slot,
-        const juce::String& title,
-        const juce::StringArray& tags,
-        bool favorite) {
-    const auto card = cardBounds(slot);
-    const auto star = patternFavoriteBounds(slot);
-    const auto layout = headerLabelsLayout(card, star, tags);
-    paintStar(graphics, star, favorite);
-    graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(juce::FontOptions(13.f).withStyle("Bold"));
-    graphics.drawFittedText(title, layout.title.toNearestInt(),
-            juce::Justification::centredLeft, 1);
-    paintHeaderTags(graphics, tags, layout, 8.5f);
 }
-
 }

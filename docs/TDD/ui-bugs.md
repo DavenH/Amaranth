@@ -1,5 +1,19 @@
 # UI bug notes
 
+## Cycle 2 native last key release
+
+On 2026-12-30 the performance waveform smoke test timed out once at
+`test_cycle_v2_performance_waveform.py:108` on macOS after the 800 to 1728 px
+resize. The last key registered the press, then one cursor still showed
+`cursorReleased = false` after the synthetic mouse up. The same build passed
+the complete check on rerun. The cause is unconfirmed.
+
+## Cycle 2 isolated gain dial test (fixed)
+
+On 2026-12-30 the isolated gain paint test created JUCE typefaces without
+initialising the GUI and asserted on shutdown. A scoped GUI initialiser now
+covers the test. The isolated run and combined UI checks exit cleanly.
+
 ## Strata Simplify popover closed during the preview test
 
 On 2026-12-30 a full Strata test run with seed 3502650158 lost the
@@ -619,15 +633,17 @@ fixture selects through the same dialog handler used by popup callbacks, and
 checks routed dismissal, saved state, screenshots and unchanged rendering work.
 Native menu focus verification remains session-dependent.
 
-## P3: Old canvas hover fixture addresses a removed node
+## P3: Old canvas hover fixture addresses a removed node (fixed)
 
 2026-11-02: `cycle-v2-agent-hover-help.json` cannot resolve
 `node:magnitudeLayer1Process` in `old/stengah.cyclegraph`. Synthetic pointer moves
 also produced status/hover request totals of 2 instead of 1 while the native
 pointer timer remained active. Evidence: `.context/console-canvas-hover-report.json`.
 Current focused status/editor cases and real-pointer control-hover checks pass.
-Repair the fixture's graph targets and establish one authoritative pointer source
-before relying on its exact synthetic repaint counts.
+
+The fixture now waits for idle and uses `node:voice` as its second target.
+Removing the canvas timer's duplicate graph hover updates restored the exact
+repaint counts. The fixture passes.
 
 ## Intermittent isolated Spy export dispatch rejection
 
@@ -755,3 +771,13 @@ Opening the new picker in a debug build logged `juce_String.cpp:327` and
 displayed broken punctuation in the close control and new pack action.
 The control now draws a cross and the labels use ASCII punctuation.
 The pack tests separately cover UTF-8 names supplied by the user.
+
+### Cycle 2 canvas test failures on the toolbar baseline
+
+Running CycleV2_tests with `[canvas]` on aa2a205c reproduced seven failures
+also seen with the centred keyboard. Two modulation bundle connections
+return false in TestNodeCanvasAuthoring. TestNodeCanvasQueryModel expects
+different scratch inheritance and output help. TestNodeCanvasHitRouter
+expects an envelope layout action instead of output rotation.
+TestNodeCanvasArchitecture expects different Trimesh editor centring and
+a 116 px modulation editor where the registry returns 166 px.

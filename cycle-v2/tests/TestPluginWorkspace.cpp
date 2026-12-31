@@ -29,7 +29,7 @@ AudioProcessorParameter& parameter(AudioProcessor& plugin, const String& id) {
 
 }
 
-TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full editor",
+TEST_CASE("Plugin toolbar opens the content browser in the full editor",
         "[cycle-v2][sidebar][plugin-workspace]") {
     ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
@@ -37,31 +37,33 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
     auto* workspace = findChild<NodeWorkspace>(*editor);
     REQUIRE(workspace != nullptr);
     REQUIRE(workspace->getBounds() == editor->getLocalBounds());
-    auto* sidebar = findChild<WorkspaceSidebar>(workspace->getCanvas());
-    REQUIRE(sidebar != nullptr);
-    const int rail = sidebar->getWidth();
-    REQUIRE(rail > 0);
-    REQUIRE(rail < 60);
-    const auto keyboard = workspace->performanceKeyboardForAutomation().getBounds();
-    auto click = [sidebar](const String& action) {
-        auto* button = dynamic_cast<Button*>(sidebar->findChildWithID("workspace.sidebar." + action));
-        REQUIRE(button != nullptr);
-        REQUIRE(button->isVisible());
-        REQUIRE(sidebar->getComponentAt(button->getBounds().getCentre()) == button);
-        button->onClick();
+    auto& canvas = workspace->getCanvas();
+    auto& panel = workspace->performanceKeyboardForAutomation();
+    auto* stepper = findChild<PresetStepper>(canvas);
+    REQUIRE(stepper != nullptr);
+    const auto checkToolbar = [&] {
+        REQUIRE(panel.getWidth() == editor->getWidth());
+        const auto chooser = workspace->getLocalArea(&panel.patternPicker(), panel.patternPicker().getLocalBounds());
+        REQUIRE(workspace->getComponentAt(chooser.getCentre()) == &panel.patternPicker());
+        REQUIRE(stepper->getRight() <= chooser.getX());
+        const auto targets = canvas.palettePointerTargetsForAutomation();
+        REQUIRE(targets.size() == 6);
+        auto* bar = findChild<MenuBarComponent>(canvas);
+        REQUIRE(bar != nullptr);
+        for (const auto& [id, bounds] : targets) {
+            REQUIRE(canvas.getComponentAt(bounds.getCentre().roundToInt()) == bar);
+        }
     };
-
-    click("patterns");
-    REQUIRE(sidebar->getWidth() > rail);
-    REQUIRE(workspace->performanceKeyboardForAutomation().getX() > keyboard.getX());
-    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Patterns);
-    click("collapse");
-    REQUIRE(sidebar->getWidth() == rail);
-    REQUIRE(workspace->performanceKeyboardForAutomation().getBounds() == keyboard);
-    click("presets");
+    checkToolbar();
+    stepper->onBrowse();
     auto* browser = findChild<PresetBrowserPage>(*editor);
     REQUIRE(browser != nullptr);
     REQUIRE(browser->isVisible());
+    auto* samples = dynamic_cast<Button*>(browser->findChildWithID("presetBrowser.samples"));
+    REQUIRE(samples != nullptr);
+    samples->onClick();
+    REQUIRE(findChild<ReferenceAssetBrowser>(*browser)->isVisible());
+    REQUIRE_FALSE(browser->findChildWithID("presetBrowser.viewport")->isVisible());
     REQUIRE_FALSE(workspace->isVisible());
     editor->setSize(900, 600);
     REQUIRE(browser->getBounds() == editor->getLocalBounds());
@@ -73,27 +75,9 @@ TEST_CASE("Plugin sidebar opens panels from the rail and presets in the full edi
     REQUIRE_FALSE(favorites->isVisible());
     REQUIRE(browser->keyPressed(KeyPress(KeyPress::escapeKey)));
     REQUIRE(workspace->isVisible());
-    REQUIRE(sidebar->getWidth() == rail);
-    click("curves");
-    REQUIRE(sidebar->getWidth() > rail);
-    REQUIRE(sidebar->activeTab() == WorkspaceSidebarTab::Curves);
-
-    click("nodes");
-    auto* bar = dynamic_cast<ScrollBar*>(sidebar->findChildWithID("workspace.sidebar.nodeScroll"));
-    REQUIRE(bar != nullptr);
-    REQUIRE(bar->isVisible());
-    auto& canvas = workspace->getCanvas();
-    const auto before = workspace->exportAutomationState();
-    const Point<float> position { 100.f, 120.f };
-    const Time now = Time::getCurrentTime();
-    const MouseEvent wheel(Desktop::getInstance().getMainMouseSource(), position, {},
-            1.f, 0.f, 0.f, 0.f, 0.f, &canvas, &canvas, now, position, now, 1, false);
-    canvas.mouseWheelMove(wheel, { 0.f, -1.f, false, true, false });
-    REQUIRE(bar->getCurrentRangeStart() > 0.);
-    REQUIRE(workspace->exportAutomationState()["panY"] == before["panY"]);
+    checkToolbar();
     editor->setSize(1240, 800);
-    REQUIRE_FALSE(bar->isVisible());
-    REQUIRE(bar->getCurrentRangeStart() == 0.);
+    checkToolbar();
 }
 
 TEST_CASE("The reference toggle stays in the console when the comparison tray opens",
@@ -307,4 +291,65 @@ TEST_CASE("Cycle 2 binds a delay by kind when the saved session had no target",
     MemoryBlock rebound;
     plugin->getStateInformation(rebound);
     CHECK(JSON::parse(rebound.toString())["delay"].toString() == "echo");
+}
+
+TEST_CASE("Workspace Space auditions a note and command Space toggles the chosen pattern",
+        "[cycle-v2][keyboard][plugin-workspace]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto* workspace = findChild<NodeWorkspace>(*editor);
+    REQUIRE(workspace != nullptr);
+    workspace->configurePatternLibrary(File(CYCLE_V2_SOURCE_DIR).getChildFile("content/patterns"), {});
+    auto& panel = workspace->performanceKeyboardForAutomation();
+    auto& picker = panel.patternPicker();
+    REQUIRE(picker.getNumItems() > 1);
+    const auto before = workspace->exportGraphJson();
+    REQUIRE(panel.baseNote() == 48);
+    picker.setSelectedItemIndex(1, sendNotificationSync);
+    REQUIRE(picker.getTooltip().contains(picker.getItemText(1)));
+    REQUIRE(panel.baseNote() == 48);
+    const KeyPress pattern(KeyPress::spaceKey, ModifierKeys::commandModifier, 0);
+    const KeyPress note(KeyPress::spaceKey);
+    REQUIRE(workspace->getCanvas().keyPressed(note));
+    REQUIRE(panel.isPlaying());
+    REQUIRE_FALSE(panel.playingPattern());
+    REQUIRE(workspace->getCanvas().keyPressed(pattern));
+    REQUIRE(panel.playingPattern());
+    REQUIRE(workspace->keyPressed(pattern));
+    REQUIRE_FALSE(panel.isPlaying());
+    REQUIRE(workspace->keyPressed(note));
+    REQUIRE_FALSE(panel.playingPattern());
+    REQUIRE(workspace->keyPressed(note));
+    REQUIRE_FALSE(panel.isPlaying());
+    REQUIRE(picker.getSelectedItemIndex() == 1);
+    REQUIRE(workspace->exportGraphJson() == before);
+}
+
+TEST_CASE("Plug-in toolbar steps to adjacent patches and survives editor recreation",
+        "[cycle-v2][plugin-workspace][preset-stepper]") {
+    ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> editor(plugin->createEditor());
+    auto step = [&](const String& id) {
+        auto* workspace = findChild<NodeWorkspace>(*editor);
+        REQUIRE(workspace);
+        auto* stepper = findChild<PresetStepper>(workspace->getCanvas());
+        REQUIRE(stepper);
+        auto* button = dynamic_cast<Button*>(stepper->findChildWithID(id));
+        REQUIRE(button);
+        for (int tries = 0; tries < 50 && !button->isEnabled(); ++tries) {
+            MessageManager::getInstance()->runDispatchLoopUntil(20);
+        }
+        REQUIRE(button->isEnabled());
+        button->onClick();
+    };
+    step("preset.next");
+    const auto first = plugin->getProgramName(0);
+    editor.reset(plugin->createEditor());
+    step("preset.next");
+    REQUIRE(plugin->getProgramName(0) != first);
+    editor.reset(plugin->createEditor());
+    step("preset.previous");
+    REQUIRE(plugin->getProgramName(0) == first);
 }

@@ -1,20 +1,17 @@
 {
   "commands": [
-    { "command": "assertState", "path": "guideDock.guidesMinimized", "equals": true },
-    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.patterns" },
-    { "command": "assertState", "path": "sidebarTab", "equals": "Patterns" },
-    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.collapse" },
-    { "command": "assertState", "path": "guideDock.guidesMinimized", "equals": true },
-    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.presets", "waitForIdle": true },
-    { "command": "key", "area": "modal", "key": "escape" },
-    { "command": "assertState", "path": "guideDock.guidesMinimized", "equals": true },
-    { "command": "pointer", "event": "click", "targetId": "workspace.sidebar.curves" },
-    { "command": "assertState", "path": "guideDock.guidesMinimized", "equals": false },
-    { "command": "assertState", "path": "sidebarTab", "equals": "Curves" },
-    { "command": "pointer", "area": "canvas", "event": "click", "normalizedX": 0.8, "normalizedY": 0.85 },
-    { "command": "key", "area": "canvas", "key": "p", "waitForIdle": true },
-    { "command": "key", "area": "modal", "key": "escape" },
-    { "command": "assertState", "path": "sidebarTab", "equals": "Curves" }
+    {"command": "openGraph", "path": "../../cycle-v2/content/presets/old/baroque-flute.cyclegraph"},
+    {"command": "key", "area": "canvas", "key": "c"},
+    {"command": "assertState", "path": "guideDock.keyboardFocusItemId", "equals": "guide1"},
+    {"command": "key", "area": "canvas", "key": "p"},
+    {"command": "key", "area": "modal", "key": "escape"},
+    {"command": "pointer", "event": "click", "targetId": "guide:guide2"},
+    {"command": "assertState", "path": "expandedGuideId", "equals": "guide2"},
+    {"command": "key", "area": "canvas", "key": "escape"},
+    {"command": "assertState", "path": "guideDock.selectedGuideId", "equals": "guide2"},
+    {"command": "key", "area": "canvas", "key": "p"},
+    {"command": "key", "area": "modal", "key": "escape"},
+    {"command": "assertState", "path": "guideDock.selectedGuideId", "equals": "guide2"}
   ],
   "quit": true
 }

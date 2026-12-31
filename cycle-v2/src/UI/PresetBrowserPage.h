@@ -16,6 +16,8 @@
 
 namespace CycleV2 {
 
+class ReferenceAssetBrowser;
+
 class PresetBrowserPage final : public juce::Component,
                                 public juce::DragAndDropContainer,
                                 private juce::TextEditor::Listener,
@@ -39,6 +41,9 @@ public:
     std::function<void()> onSaveCurrent;
     std::function<void(const juce::File&, const juce::String&)> onTitleChanged;
     void showCloseButton();
+    void dismiss() { onClose(); }
+    void showSamples(ReferenceAssetBrowser& browser, bool initial);
+    std::function<void()> onPattern;
 
     void paint(juce::Graphics& graphics) override;
     void resized() override;
@@ -53,6 +58,7 @@ private:
             const std::vector<PresetLibraryRecord>& records,
             const std::vector<int>& visibleIndices);
     void configurePacks();
+    void selectSamples(bool enabled);
     void finishPackEdit(const juce::Result& result);
     void packSaved(const PresetPacks::Edit& edit);
     void resizeGrid();
@@ -73,7 +79,9 @@ private:
     LibraryFavorites* favorites {};
     PresetBrowserLookAndFeel browserLookAndFeel;
     PresetThumbnailCache thumbnails;
-    juce::Label title;
+    juce::TextButton presetsTab { "Presets" };
+    juce::TextButton samplesTab { "Samples" };
+    juce::Component::SafePointer<ReferenceAssetBrowser> samples;
     LibrarySearchField search { "Search presets, authors, packs, or tags" };
     juce::TextButton favoritesOnly { "Favorites" };
     juce::Viewport filterViewport;

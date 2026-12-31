@@ -64,14 +64,15 @@ SignalProbePreviewTileCacheAccess SignalProbePreviewTileCache::access(
         const GraphPreviewResult::SignalProbePreview& preview,
         NodeRenderSemantic semantic,
         Rectangle<int> logicalBounds,
-        float physicalScale) {
+        float physicalScale,
+        bool zooming) {
     auto match = std::find_if(
             entries.begin(),
             entries.end(),
             [&](const Entry& entry) { return entry.probeId == preview.probeId; });
     Entry* entry = match != entries.end() ? &*match : nullptr;
     const bool hit = entry != nullptr
-            && entry->matches(preview, semantic, logicalBounds, physicalScale);
+            && entry->matches(preview, semantic, zooming ? entry->logicalBounds : logicalBounds, physicalScale);
     if (!hit) {
         if (entry == nullptr) {
             entries.push_back({});

@@ -3,6 +3,8 @@
     { "command": "openGraph", "path": "../../cycle-v2/content/presets/old/baroque-flute.cyclegraph" },
     { "command": "pointer", "event": "click", "targetId": "canvas", "targetX": 0.025, "targetY": 0.025 },
     { "command": "pointer", "event": "click", "targetId": "guide:guide1" },
+    { "command": "assertState", "path": "expandedGuideId", "equals": "guide1" },
+    { "command": "key", "area": "canvas", "key": "escape" },
     { "command": "assertState", "path": "guideDock.selectedGuideId", "equals": "guide1" },
     {
       "command": "pointer",

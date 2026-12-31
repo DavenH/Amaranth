@@ -9,23 +9,15 @@
 namespace CycleV2 {
 
 struct WorkspaceDockKeyboardModel {
-    bool expanded { true };
-    bool guidesMinimized {};
     std::vector<juce::String> guideIds;
-};
-
-struct WorkspaceDockKeyboardLayout {
-    float guideShelfHeight {};
-    float maximumGuideOffset {};
 };
 
 class WorkspaceDockKeyboardDelegate {
 public:
     virtual ~WorkspaceDockKeyboardDelegate() = default;
 
-    virtual void setMinimized(bool minimized) = 0;
     virtual juce::String createGuideFromKeyboard() = 0;
-    virtual void selectGuideFromKeyboard(const juce::String& guideId, bool openEditor) = 0;
+    virtual void openGuide(const juce::String& guideId) = 0;
     virtual void removeGuideFromKeyboard(const juce::String& guideId) = 0;
     virtual void repaintDockFromKeyboard() = 0;
 };
@@ -41,7 +33,7 @@ public:
     static bool keyPressed(
             const juce::KeyPress& key,
             const WorkspaceDockKeyboardModel& model,
-            const WorkspaceDockKeyboardLayout& layout,
+            const GuideStripLayout& layout,
             WorkspaceDockFocus& focus,
             float& guideOffset,
             WorkspaceDockKeyboardDelegate& delegate);
@@ -55,12 +47,11 @@ private:
             WorkspaceDockFocus& focus);
     static void revealFocus(
             const WorkspaceDockKeyboardModel& model,
-            const WorkspaceDockKeyboardLayout& layout,
+            const GuideStripLayout& layout,
             const WorkspaceDockFocus& focus,
             float& guideOffset);
     static bool activate(
-            const WorkspaceDockKeyboardModel& model,
-            WorkspaceDockFocus& focus,
+        WorkspaceDockFocus& focus,
             WorkspaceDockKeyboardDelegate& delegate);
     static bool remove(
             WorkspaceDockFocus& focus,

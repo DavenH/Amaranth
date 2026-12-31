@@ -2,7 +2,6 @@
 
 #include <array>
 
-#include "UI/WorkspaceSidebar.h"
 #include "UI/LibrarySearchField.h"
 #include "UI/SidebarTagCloud.h"
 
@@ -10,17 +9,6 @@ using namespace CycleV2;
 using namespace juce;
 
 namespace {
-
-TEST_CASE("Canvas sidebar shortcuts select Curves and Presets",
-        "[cycle-v2][sidebar][keyboard]") {
-    REQUIRE(workspaceSidebarTabForShortcut(KeyPress('c'))
-            == WorkspaceSidebarTab::Curves);
-    REQUIRE(workspaceSidebarTabForShortcut(KeyPress('p'))
-            == WorkspaceSidebarTab::Presets);
-    REQUIRE_FALSE(workspaceSidebarTabForShortcut(KeyPress('r')).has_value());
-    REQUIRE_FALSE(workspaceSidebarTabForShortcut(KeyPress(
-            'p', ModifierKeys::commandModifier, 'p')).has_value());
-}
 
 bool clickTag(SidebarTagCloud& cloud, const String& tag, bool rightClick = true) {
     for (const auto& [id, bounds] : cloud.pointerTargetsForAutomation()) {
@@ -37,17 +25,6 @@ bool clickTag(SidebarTagCloud& cloud, const String& tag, bool rightClick = true)
         return true;
     }
     return false;
-}
-
-Rectangle<float> targetBounds(
-        const WorkspaceSidebar& browser,
-        const String& id) {
-    for (const auto& [targetId, bounds] : browser.pointerTargetsForAutomation()) {
-        if (targetId == id) {
-            return bounds;
-        }
-    }
-    return {};
 }
 
 }
@@ -122,29 +99,6 @@ TEST_CASE("Sidebar tag chips narrow results across selected tags",
     REQUIRE(cloud.matches({ "Keys" }));
 }
 
-TEST_CASE("Nodes tab exposes palette hits while consuming empty sidebar space",
-        "[cycle-v2][browser][sidebar][palette]") {
-    ScopedJuceInitialiser_GUI gui;
-    int requests {};
-    WorkspaceSidebar browser([&] { ++requests; }, [] {}, [] {}, nullptr);
-    browser.setBounds(0, 0, 290, 700);
-    browser.nodePaletteHitTest = [](Point<int> point) {
-        return Rectangle<int>(80, 80, 40, 40).contains(point);
-    };
-    REQUIRE_FALSE(targetBounds(browser, "workspace.sidebar.nodes").isEmpty());
-    browser.setActiveTab(WorkspaceSidebarTab::Nodes);
-    REQUIRE(browser.activeTab() == WorkspaceSidebarTab::Nodes);
-    REQUIRE_FALSE(browser.hitTest(100, 100));
-    REQUIRE(browser.hitTest(10, 300));
-    REQUIRE(browser.hitTest(100, 20));
-    REQUIRE(targetBounds(browser, "workspace.sidebar.search").isEmpty());
-    browser.setActiveTab(WorkspaceSidebarTab::Presets);
-    REQUIRE(requests == 1);
-    REQUIRE(browser.activeTab() == WorkspaceSidebarTab::Nodes);
-    REQUIRE_FALSE(browser.hitTest(100, 100));
-    REQUIRE(targetBounds(browser, "workspace.sidebar.search").isEmpty());
-}
-
 TEST_CASE("Tag cloud paints distinct membership filter and combined colours",
         "[cycle-v2][preset][browser][sidebar][tag-edit]") {
     ScopedJuceInitialiser_GUI gui;
@@ -166,28 +120,4 @@ TEST_CASE("Tag cloud paints distinct membership filter and combined colours",
         REQUIRE(stream.openedOk());
         REQUIRE(PNGImageFormat().writeImageToStream(rendered, stream));
     }
-}
-
-TEST_CASE("Sidebar groups sound content before authoring objects with a content divider",
-        "[cycle-v2][sidebar][layout]") {
-    ScopedJuceInitialiser_GUI gui;
-    WorkspaceSidebar browser([] {}, [] {}, [] {}, nullptr);
-    browser.setSize(290, 600);
-    const std::array<String, 5> ids {
-        "workspace.sidebar.assets", "workspace.sidebar.presets", "workspace.sidebar.patterns",
-        "workspace.sidebar.nodes", "workspace.sidebar.curves"
-    };
-    Component* previous = nullptr;
-    for (const auto& id : ids) {
-        auto* tab = browser.findChildWithID(id);
-        REQUIRE(tab != nullptr);
-        REQUIRE(tab->getHeight() == 46);
-        if (previous != nullptr) {
-            REQUIRE(tab->getX() - previous->getRight() == (id == "workspace.sidebar.nodes" ? 16 : 0));
-        }
-        previous = tab;
-    }
-    browser.setActiveTab(WorkspaceSidebarTab::Nodes);
-    const auto image = browser.createComponentSnapshot(browser.getLocalBounds());
-    REQUIRE(image.getPixelAt(100, 46).getAlpha() == 255);
 }

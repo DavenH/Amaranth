@@ -53,6 +53,29 @@ void toggle(StringArray& values, const String& value) {
 
 }
 
+void PresetBrowserSidebar::addPath(const String& path, int count) {
+    Pack* pack = &root;
+    pack->count += count;
+    for (const auto& part : StringArray::fromTokens(path, "/", "")) {
+        pack = &pack->children[part];
+        pack->count += count;
+    }
+}
+
+void PresetBrowserSidebar::setFolders(const StringArray& folders) {
+    foldersOnly = true;
+    root = {};
+    bool found = false;
+    for (const auto& path : folders) {
+        addPath(path, 1);
+        found = found || PresetPacks::contains(selectedPack, path);
+    }
+    if (!found) {
+        selectedPack.clear();
+    }
+    rebuildRows();
+}
+
 void PresetBrowserSidebar::setRecords(
         const std::vector<PresetLibraryRecord>& records, const StringArray& paths) {
     root = {};
@@ -60,14 +83,6 @@ void PresetBrowserSidebar::setRecords(
     for (auto& entry : counts) {
         entry.second = 0;
     }
-    auto addPath = [this](const String& path, int count) {
-        Pack* pack = &root;
-        pack->count += count;
-        for (const auto& part : StringArray::fromTokens(path, "/", "")) {
-            pack = &pack->children[part];
-            pack->count += count;
-        }
-    };
     for (const auto& path : paths) {
         addPath(path, 0);
     }
@@ -117,9 +132,11 @@ void PresetBrowserSidebar::appendPacks(const Pack& parent, const String& path, i
 }
 
 void PresetBrowserSidebar::rebuildRows() {
-    rows = { { Kind::Heading, "PACKS" }, { Kind::Pack, {}, root.count } };
+    rows = { { Kind::Heading, foldersOnly ? "FOLDERS" : "PACKS" }, { Kind::Pack, {}, root.count } };
     appendPacks(root, {}, 0);
-    rows.push_back({ Kind::Heading, "TAGS" });
+    if (!foldersOnly) {
+        rows.push_back({ Kind::Heading, "TAGS" });
+    }
     const auto start = rows.size();
     int hidden = 0;
     for (const auto& [tag, count] : counts) {
@@ -200,7 +217,7 @@ void PresetBrowserSidebar::paintRow(Graphics& graphics, const Row& row,
         PresetBrowserPainting::drawFolder(graphics, bounds.removeFromLeft(18).toFloat());
         bounds.removeFromLeft(4);
     }
-    if (pack && hovered) {
+    if (pack && hovered && onManage) {
         const auto point = bounds.removeFromRight(editWidth).toFloat().getCentre();
         graphics.setColour(text);
         for (int x : { -5, 0, 5 }) {
@@ -214,7 +231,7 @@ void PresetBrowserSidebar::paintRow(Graphics& graphics, const Row& row,
     graphics.setColour(active ? accent : text);
     graphics.setFont(FontOptions().withPointHeight(12.f).withStyle(active ? "Bold" : "Regular"));
     const auto label = row.kind != Kind::Pack ? row.name
-            : row.name.isEmpty() ? "All presets" : row.name.fromLastOccurrenceOf("/", false, false);
+            : row.name.isEmpty() ? (foldersOnly ? "All samples" : "All presets") : row.name.fromLastOccurrenceOf("/", false, false);
     graphics.drawText(label, bounds, Justification::centredLeft);
 }
 

@@ -2,7 +2,10 @@
 
 #include "Graph/GraphSerializer.h"
 #include "Graph/PresetMidiControllerMapping.h"
-#include "UI/PresetMidiEditor.h"
+#include "Graph/PresetPresentation.h"
+#include "Midi/PresetMidiEditor.h"
+
+using Amaranth::PresetMidiEditor;
 
 using namespace CycleV2;
 using namespace juce;

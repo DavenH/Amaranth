@@ -100,10 +100,10 @@
       "normalizedY": 0.85
     },
     { "command": "key", "area": "canvas", "key": "c" },
-    { "command": "assertState", "path": "sidebarTab", "equals": "Curves" },
+    { "command": "assertState", "path": "guideDock.guideShelfBounds.height", "op": "greaterThan", "value": 0 },
     { "command": "key", "area": "canvas", "key": "p" },
     { "command": "key", "area": "modal", "key": "escape" },
-    { "command": "assertState", "path": "sidebarTab", "equals": "Curves" },
+    { "command": "assertState", "path": "guideDock.guideShelfBounds.height", "op": "greaterThan", "value": 0 },
     {
       "command": "openNodeEditor",
       "nodeId": "scratchEnvelope1",

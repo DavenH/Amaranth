@@ -2,11 +2,73 @@
 
 #include "UI/WorkspaceDock.h"
 
+#include <UI/HeadingFont.h>
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/CanvasUtilityDock.h"
 
 namespace CycleV2 {
+
+namespace {
+
+class WorkspaceMenuStyle final : public juce::LookAndFeel_V4 {
+public:
+    WorkspaceMenuStyle() {
+        setColour(juce::PopupMenu::backgroundColourId, juce::Colours::transparentBlack);
+        setColour(juce::PopupMenu::textColourId, CanvasChromePalette::text);
+        setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colours::transparentBlack);
+    }
+
+    juce::Font getPopupMenuFont() override {
+        return Amaranth::headingFont(17.5f);
+    }
+
+    int getPopupMenuBorderSize() override { return 4; }
+
+    void getIdealPopupMenuItemSize(const juce::String& text, bool separator, int,
+            int& width, int& height) override {
+        LookAndFeel_V4::getIdealPopupMenuItemSize(text, separator, 28, width, height);
+        height = separator ? 9 : 28;
+        width = juce::jmax(174, width);
+    }
+
+    void drawPopupMenuBackground(juce::Graphics& graphics, int width, int height) override {
+        const auto bounds = juce::Rectangle<int>(width, height).toFloat().reduced(0.5f);
+        graphics.setColour(CanvasChromePalette::raisedSurface);
+        graphics.fillRoundedRectangle(bounds, 6.f);
+        graphics.setColour(juce::Colour(0xff455362));
+        graphics.drawRoundedRectangle(bounds, 6.f, 1.f);
+    }
+
+    void drawPopupMenuItem(juce::Graphics& graphics, const juce::Rectangle<int>& area,
+            bool separator, bool active, bool highlighted, bool ticked, bool subMenu,
+            const juce::String& text, const juce::String& shortcut,
+            const juce::Drawable* icon, const juce::Colour* colour) override {
+        if (active && highlighted && !separator) {
+            graphics.setColour(juce::Colour(0xff364756));
+            graphics.fillRoundedRectangle(area.toFloat(), 4.f);
+        }
+        LookAndFeel_V4::drawPopupMenuItem(graphics, area, separator, active, highlighted,
+                ticked, subMenu, text, shortcut, icon, colour);
+    }
+};
+
+}
+
+juce::LookAndFeel& WorkspaceDock::menuLookAndFeel() {
+    static WorkspaceMenuStyle style;
+    return style;
+}
+
+void WorkspaceDock::paintSectionLabel(
+        juce::Graphics& graphics,
+        juce::Rectangle<float> bounds,
+        const juce::String& text) {
+    graphics.setColour(CanvasChromePalette::mutedText);
+    graphics.setFont(Amaranth::headingFont(14.5f));
+    graphics.drawText(text.toUpperCase(), bounds, juce::Justification::centred);
+}
 
 void WorkspaceDock::paintIcon(
         juce::Graphics& graphics,
@@ -32,81 +94,50 @@ void WorkspaceDock::paintIcon(
             juce::PathStrokeType::rounded));
 }
 
-WorkspaceDockLayout WorkspaceDock::layout(
-        juce::Rectangle<float> workspace,
-        const WorkspaceDockState& state) {
-    WorkspaceDockLayout result;
-    result.workspace = workspace;
-    result.content = workspace;
-    if (workspace.isEmpty()) {
-        return result;
-    }
+WorkspaceDockLayout WorkspaceDock::layout(juce::Rectangle<float> workspace) {
+    auto tools = workspace.withTrimmedTop(CanvasUtilityDock::preferredKeyboardHeight);
+    tools.setHeight(juce::jmin(toolsHeight, tools.getHeight()));
+    const float width = juce::jlimit(390.f, 540.f, workspace.getWidth() * 0.5f);
+    const auto menus = tools.removeFromLeft(width);
+    return { workspace, workspace, menus, tools };
+}
 
-    const float guideWidth = juce::jmin(maximumGuideShelfWidth,
-            juce::jmax(drawerWidth, workspace.getWidth() * guideShelfWidthFraction));
-    if (state.leftMinimized) {
-        result.leftShelf = { workspace.getX() + CanvasUtilityDock::margin,
-                workspace.getY() + CanvasUtilityDock::margin, drawerWidth,
-                juce::jmax(0.f, workspace.getHeight() - CanvasUtilityDock::margin * 2.f) };
-    } else {
-        result.leftShelf = { workspace.getX(),
-                workspace.getY() + CanvasChromeMetrics::sidebarTabHeight,
-                guideWidth + CanvasUtilityDock::margin,
-                juce::jmax(0.f, workspace.getHeight() - CanvasChromeMetrics::sidebarTabHeight) };
-    }
-    return result;
+GuideStripLayout WorkspaceDock::guideStrip(juce::Rectangle<float> workspace, int count) {
+    auto strip = layout(workspace).guides.reduced(0.f, 6.f);
+    strip.removeFromRight(12.f);
+    const auto add = strip.removeFromRight(25.f);
+    strip.removeFromRight(6.f);
+
+    constexpr float headingWidth = 82.f;
+    constexpr float gap = 3.f;
+    const float available = juce::jmax(0.f, strip.getWidth() - headingWidth);
+    const float width = juce::jlimit(20.f, 86.f, (available + gap) / juce::jmax(1, count) - gap);
+    const float stride = width + gap;
+    const float content = juce::jmax(0.f, count * stride - gap);
+    const auto visible = strip.removeFromRight(juce::jmin(content, available));
+    const auto heading = strip.removeFromRight(headingWidth);
+    return { heading, visible, add, width, stride, juce::jmax(0.f, content - available) };
+}
+
+juce::Rectangle<float> GuideStripLayout::tile(int index, float offset) const {
+    return visible.withWidth(width).translated(index * stride - juce::jlimit(0.f, maximumOffset, offset), 0.f);
+}
+
+float GuideStripLayout::reveal(int index, float offset) const {
+    const auto bounds = tile(index, offset);
+    const float shift = juce::jmin(0.f, bounds.getX() - visible.getX())
+            + juce::jmax(0.f, bounds.getRight() - visible.getRight());
+    return juce::jlimit(0.f, maximumOffset, offset + shift);
 }
 
 juce::Rectangle<float> WorkspaceDock::editorAvailableBounds(const WorkspaceDockLayout& layout) {
-    if (layout.leftShelf.isEmpty()) {
-        return layout.content;
-    }
-    return layout.content.withLeft(juce::jmin(
-            layout.content.getRight(), layout.leftShelf.getRight() + CanvasUtilityDock::gap));
+    return layout.content.withTop(layout.guides.getBottom());
 }
 
 bool WorkspaceDock::isOverlayComponentVisible(
         juce::Rectangle<float> componentBounds,
         juce::Rectangle<float> overlayBounds) {
     return overlayBounds.isEmpty() || !overlayBounds.intersects(componentBounds);
-}
-
-juce::Rectangle<float> WorkspaceDock::guideTileBounds(
-        juce::Rectangle<float> shelf,
-        int tileIndex,
-        float verticalOffset) {
-    return {
-            shelf.getX() + shelfPadding,
-            shelf.getY() + guideTopInset
-                    + (float) tileIndex * (guideTileHeight + tileGap) - verticalOffset,
-            juce::jmax(0.f, shelf.getWidth() - shelfPadding * 2.f),
-            guideTileHeight
-    };
-}
-
-float WorkspaceDock::offsetToRevealGuideTile(
-        float currentOffset,
-        float maximumOffset,
-        float shelfHeight,
-        int tileIndex) {
-    const float tileTop = guideTopInset + (float) tileIndex * (guideTileHeight + tileGap);
-    const float visibleBottom = currentOffset + shelfHeight - tileBottomPadding;
-    if (tileTop < currentOffset + guideTopInset) {
-        currentOffset = tileTop - guideTopInset;
-    } else if (tileTop + guideTileHeight > visibleBottom) {
-        currentOffset = tileTop + guideTileHeight - shelfHeight + tileBottomPadding;
-    }
-    return juce::jlimit(0.f, maximumOffset, currentOffset);
-}
-
-juce::Rectangle<float> WorkspaceDock::vacancyBounds(juce::Rectangle<float> shelf) {
-    const float width = juce::jmax(0.f, shelf.getWidth() - shelfPadding * 2.f);
-    return {
-            shelf.getX() + shelfPadding,
-            shelf.getY() + guideTopInset,
-            width,
-            juce::jmin(58.f, juce::jmax(36.f, shelf.getHeight() - guideTopInset - tileBottomPadding))
-    };
 }
 
 WorkspaceDockFocus WorkspaceDock::advanceFocus(
@@ -186,27 +217,5 @@ void WorkspaceDock::paintTileChrome(
     }
 }
 
-void WorkspaceDock::paintVerticalOverflowFeedback(
-        juce::Graphics& graphics,
-        juce::Rectangle<float> shelf,
-        float verticalOffset,
-        float maximumOffset) {
-    if (maximumOffset <= 0.f) {
-        return;
-    }
-    const auto track = shelf.withTrimmedRight(5.f).removeFromRight(3.f)
-            .withTrimmedTop(guideTopInset)
-            .withTrimmedBottom(tileBottomPadding);
-    const float visibleHeight = shelf.getHeight() - guideTopInset - tileBottomPadding;
-    const float thumbHeight = juce::jmax(22.f,
-            track.getHeight() * visibleHeight / (visibleHeight + maximumOffset));
-    const float travel = juce::jmax(0.f, track.getHeight() - thumbHeight);
-    graphics.setColour(CanvasChromePalette::border.withAlpha(0.5f));
-    graphics.fillRoundedRectangle(track, 1.5f);
-    graphics.setColour(CanvasChromePalette::text.withAlpha(0.7f));
-    graphics.fillRoundedRectangle({ track.getX(),
-            track.getY() + travel * verticalOffset / maximumOffset,
-            track.getWidth(), thumbHeight }, 1.5f);
-}
 
 }

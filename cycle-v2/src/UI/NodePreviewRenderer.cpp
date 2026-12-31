@@ -452,7 +452,7 @@ Rectangle<float> NodePreviewRenderer::boundsFor(
         const Node& node,
         Rectangle<float> nodeBounds,
         float zoom) {
-    Rectangle<float> preview = nodeBounds.withTrimmedTop(42.f * zoom).reduced(8.f * zoom);
+    Rectangle<float> preview = nodeBounds.withTrimmedTop(headerHeight * zoom).reduced(8.f * zoom);
 
     if (node.kind == NodeKind::Fft || node.kind == NodeKind::Ifft) {
         const Rectangle<float> content = nodeBounds.withTrimmedTop(40.f * zoom)
@@ -463,7 +463,7 @@ Rectangle<float> NodePreviewRenderer::boundsFor(
     }
 
     if (node.kind == NodeKind::Unison) {
-        return nodeBounds.withTrimmedTop(42.f * zoom).reduced(3.f * zoom);
+        return nodeBounds.withTrimmedTop(headerHeight * zoom).reduced(3.f * zoom);
     }
 
     if (node.kind == NodeKind::Waveshaper) {
@@ -475,10 +475,18 @@ Rectangle<float> NodePreviewRenderer::boundsFor(
 }
 
 void NodePreviewRenderer::paint(Graphics& graphics, const NodePreviewRenderRequest& request) {
-    const bool compactSymbol = request.node.kind == NodeKind::SpectralLayer
-            || request.node.kind == NodeKind::Add || request.node.kind == NodeKind::Multiply;
+    const auto kind = request.node.kind;
+    const bool vectorSymbol = kind == NodeKind::Fft || kind == NodeKind::Ifft
+            || kind == NodeKind::Add || kind == NodeKind::Multiply;
+    const bool compactSymbol = vectorSymbol || kind == NodeKind::SpectralLayer;
     const float minimumDimension = compactSymbol ? 6.f : 20.f;
     if (request.area.getWidth() < minimumDimension || request.area.getHeight() < minimumDimension) {
+        return;
+    }
+
+    // Draw vector marks directly into the display-scale node tile, without a 1x preview bitmap.
+    if (vectorSymbol) {
+        paintQualitative(graphics, request);
         return;
     }
 

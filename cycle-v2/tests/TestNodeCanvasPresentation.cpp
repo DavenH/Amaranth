@@ -249,49 +249,26 @@ TEST_CASE("Signal and attachment sockets share one presentation diameter",
     REQUIRE(unison.bounds.getWidth() == Catch::Approx(8.4f));
 }
 
-TEST_CASE("Guide column retains its full-height scroll room",
+TEST_CASE("Curve hits follow visible tiles after scrolling and skip gaps and Add",
         "[cycle-v2][canvas][presentation][guide-dock]") {
-    const Rectangle<float> workspace(0.f, 0.f, 1000.f, 700.f);
-    SignalProbeCanvasState dockState;
-    GuideCurveShelfState guideState;
-    const Rectangle<float> guides = GuideCurveShelf::guideWorkspace(workspace);
-
-    REQUIRE(guides.getWidth() == Catch::Approx(274.f));
-    REQUIRE(guides.getX() == Catch::Approx(workspace.getX()));
-    REQUIRE(guides.getY() == Catch::Approx(workspace.getY()));
-    const auto shelf = GuideCurveShelf::boundsFor(workspace, dockState, guideState);
-    const auto tile = GuideCurveShelf::tileBoundsFor(workspace, dockState, guideState, 0);
-    REQUIRE(shelf.getX() == guides.getX());
-    REQUIRE(shelf.getWidth() == guides.getWidth());
-    REQUIRE(shelf.getY() == workspace.getY() + CanvasChromeMetrics::sidebarTabHeight);
-    REQUIRE(tile.getX() - guides.getX() == Catch::Approx(8.f));
-    REQUIRE(guides.getRight() - tile.getRight() == Catch::Approx(8.f));
-    REQUIRE(tile.getY() - shelf.getY() == Catch::Approx(8.f));
-
-    REQUIRE(GuideCurveShelf::maximumVerticalOffset(
-            workspace,
-            dockState,
-            guideState,
-            1) == Catch::Approx(0.f));
-    REQUIRE(GuideCurveShelf::maximumVerticalOffset(
-            workspace,
-            dockState,
-            guideState,
-            8) > 0.f);
-
-    const auto list = GuideCurveShelf::listBoundsFor(workspace, dockState, guideState);
-    const auto maximum = GuideCurveShelf::maximumVerticalOffset(workspace, dockState, guideState, 8);
-    const auto offset = WorkspaceDock::offsetToRevealGuideTile(
-            0.f, maximum, list.getBottom() - shelf.getY(), 7);
-    guideState.verticalOffset = offset;
-    const auto last = GuideCurveShelf::tileBoundsFor(workspace, dockState, guideState, 7);
-    REQUIRE(last.getBottom() <= list.getBottom());
-    REQUIRE(last.getY() >= list.getY());
-
-    guideState.minimized = true;
-    REQUIRE(GuideCurveShelf::boundsFor(workspace, dockState, guideState).getWidth()
-            == Catch::Approx(GuideCurveShelf::minimizedWidth));
-    guideState.minimized = false;
-    REQUIRE(GuideCurveShelf::guideWorkspace(workspace, false).getWidth()
-            == Catch::Approx(guides.getWidth()));
+    const Rectangle<float> workspace(0.f, 0.f, 900.f, 700.f);
+    NodeGraph graph;
+    for (int i = 0; i < 30; ++i) {
+        GuideCurveResource guide;
+        guide.id = "guide" + String(i);
+        guide.shelfOrder = i;
+        REQUIRE(graph.addGuideCurve(std::move(guide)));
+    }
+    GuideCurveShelfState state;
+    const auto strip = WorkspaceDock::guideStrip(workspace, 30);
+    const auto hit = [&](Point<float> point) {
+        return GuideCurveShelf::guideAt(point, graph, workspace, state);
+    };
+    const auto first = strip.tile(0, 0.f);
+    REQUIRE(hit(first.getCentre()) == "guide0");
+    REQUIRE(hit({ first.getRight() + 1.f, first.getCentreY() }).isEmpty());
+    REQUIRE(hit(strip.tile(29, 0.f).getCentre()).isEmpty());
+    state.offset = strip.maximumOffset;
+    REQUIRE(hit(strip.tile(29, state.offset).getCentre()) == "guide29");
+    REQUIRE(hit(strip.add.getCentre()).isEmpty());
 }

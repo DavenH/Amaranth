@@ -36,6 +36,7 @@ private:
 
     struct Keys final : juce::KeyboardComponentBase {
         explicit Keys(ClipEditor& parent);
+        juce::Range<float> getKeyPosition(int note, float keyWidth) const override;
         void drawKeyboardBackground(juce::Graphics&, juce::Rectangle<float>) override;
         void drawWhiteKey(int, juce::Graphics&, juce::Rectangle<float>) override;
         void drawBlackKey(int, juce::Graphics&, juce::Rectangle<float>) override;

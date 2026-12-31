@@ -13,6 +13,10 @@ using namespace AutomationProtocol;
 namespace {
 
 bool automationKeyPress(const String& name, KeyPress& result) {
+    if (name == "commandSpace") {
+        result = KeyPress(KeyPress::spaceKey, ModifierKeys::commandModifier, 0);
+        return true;
+    }
     if (name == "commandZ" || name == "commandShiftZ" || name == "commandS") {
         const ModifierKeys modifiers = ModifierKeys::commandModifier
                 | (name == "commandShiftZ" ? ModifierKeys::shiftModifier : 0);
@@ -219,7 +223,9 @@ var CycleV2AutomationInput::pointer(const var& commandValue) {
     const String targetId = stringProperty(commandValue, "targetId");
     const String downTargetId = stringProperty(commandValue, "downTargetId");
 
-    if (targetId.startsWith("PerformanceKeyboard.")
+    if (targetId.startsWith("presetBrowser.") || downTargetId.startsWith("presetBrowser.")) {
+        area = "presetBrowser";
+    } else if (targetId.startsWith("preset.") || targetId.startsWith("PerformanceKeyboard.")
             || downTargetId.startsWith("PerformanceKeyboard.")
             || targetId.startsWith("referencePitch.")
             || downTargetId.startsWith("referencePitch.")
@@ -318,9 +324,23 @@ var CycleV2AutomationInput::pointer(const var& commandValue) {
         }
 
         Rectangle<float> targetBounds;
-        const var targets = workspace.inspectPointerTargetsForAutomation();
-
-        if (!pointerTargetBounds(targets, id, targetBounds)) {
+        if (area == "presetBrowser") {
+            if (auto* child = component->findChildWithID(id); child != nullptr && child->isShowing()) {
+                targetBounds = child->getBounds().toFloat();
+            } else if (auto* samples = dynamic_cast<ReferenceAssetBrowser*>(
+                    component->findChildWithID("presetBrowser.sampleLibrary"));
+                    samples != nullptr && samples->isShowing()) {
+                for (const auto& [name, bounds] : samples->pointerTargetsForAutomation()) {
+                    if (name == id) {
+                        targetBounds = component->getLocalArea(samples, bounds);
+                        break;
+                    }
+                }
+            }
+        } else {
+            pointerTargetBounds(workspace.inspectPointerTargetsForAutomation(), id, targetBounds);
+        }
+        if (targetBounds.isEmpty()) {
             resolved = false;
             return getPointerPosition(commandValue, *component, down ? "downX" : "x", down ? "downY" : "y");
         }
@@ -428,6 +448,14 @@ var CycleV2AutomationInput::pointer(const var& commandValue) {
     } else if (eventType == "move") {
         safeEventComponent->mouseMove(makePointerEvent(
                 *safeEventComponent, position, position, commandValue, false, false, 0));
+    } else if (eventType == "magnify") {
+        const float factor = floatProperty(commandValue, "scaleFactor", 1.f);
+        if (!(factor > 0.f)) {
+            return failedResult("pointer", "Magnification requires a positive scale factor");
+        }
+        safeEventComponent->mouseMagnify(
+                makePointerEvent(*safeEventComponent, position, position, commandValue, false, false, 0),
+                factor);
     } else if (eventType == "wheel") {
         MouseWheelDetails wheel {
                 floatProperty(commandValue, "deltaX"),

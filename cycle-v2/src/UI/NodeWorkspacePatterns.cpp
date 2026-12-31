@@ -1,13 +1,26 @@
 #include "UI/NodeWorkspace.h"
-#include "UI/DialogLookAndFeel.h"
 
 namespace CycleV2 {
 
 void NodeWorkspace::configurePatternLibrary(File factoryDirectory, File userDirectory) {
     patternLibrary = std::make_unique<PatternLibrary>(
             std::move(factoryDirectory), std::move(userDirectory));
-    keyboard.setSequence(resolvedPresetSequence());
-    refreshPatternSidebar();
+    auto& picker = keyboard.patternPicker();
+    picker.clear(dontSendNotification);
+    const auto& records = patternLibrary->records();
+    for (size_t index = 0; index < records.size(); ++index) {
+        const auto& record = records[index];
+        if (record.factory && !record.sequence.notes.empty()) {
+            picker.addItem(record.name, (int) index + 1);
+        }
+    }
+    picker.onChange = [this] {
+        const int index = keyboard.patternPicker().getSelectedId() - 1;
+        if (isPositiveAndBelow(index, (int) patternLibrary->records().size())) {
+            keyboard.setSequence(patternLibrary->records()[(size_t) index].sequence);
+        }
+    };
+    refreshAuditionPattern();
 }
 
 std::optional<PresetMidiSequence> NodeWorkspace::resolvedPresetSequence() const {
@@ -19,163 +32,29 @@ std::optional<PresetMidiSequence> NodeWorkspace::resolvedPresetSequence() const 
     return canvas.presetSequence();
 }
 
-void NodeWorkspace::refreshPatternSidebar() {
-    if (patternLibrary != nullptr) {
-        canvas.setPatternSidebarRecords(
-                patternLibrary->records(), canvas.presetPatternId());
-    }
-}
-
-void NodeWorkspace::selectPattern(const String& id) {
-    if (patternLibrary == nullptr) {
+void NodeWorkspace::refreshAuditionPattern() {
+    auto& picker = keyboard.patternPicker();
+    const auto* saved = patternLibrary ? patternLibrary->find(canvas.presetPatternId()) : nullptr;
+    if (saved && saved->factory && !saved->sequence.notes.empty()) {
+        const auto& records = patternLibrary->records();
+        for (int item = 0; item < picker.getNumItems(); ++item) {
+            if (&records[(size_t) picker.getItemId(item) - 1] == saved) {
+                picker.setSelectedItemIndex(item, dontSendNotification);
+                break;
+            }
+        }
+    } else if (saved || canvas.presetSequence().has_value() || picker.getNumItems() == 0) {
+        // Keep legacy preset phrases playable without listing them as factory choices.
+        picker.setSelectedId(0, dontSendNotification);
+        const auto phrase = resolvedPresetSequence();
+        picker.setTextWhenNothingSelected(phrase ? "Preset phrase" : "No patterns");
+        keyboard.setSequence(phrase);
         return;
     }
-    const auto* pattern = patternLibrary->find(id);
-    if (pattern == nullptr) {
-        return;
+    if (picker.getSelectedId() == 0) {
+        picker.setSelectedItemIndex(0, dontSendNotification);
     }
-    if (canvas.setPresetPatternId(id)) {
-        keyboard.setSequence(pattern->sequence);
-        refreshPatternSidebar();
-    }
-}
-
-void NodeWorkspace::createPattern(const String& name, const StringArray& tags) {
-    if (patternLibrary == nullptr) {
-        return;
-    }
-    const auto sequence = resolvedPresetSequence().value_or(PresetMidiSequence {});
-    const auto saved = patternLibrary->saveUserPattern(
-            patternLibrary->newUserId(), name, sequence,
-            tags.isEmpty() ? String("Other") : tags[0], tags);
-    if (saved.has_value()) {
-        selectPattern(saved->id);
-        editPattern(saved->id);
-    } else {
-        showPatternSaveError();
-    }
-}
-
-void NodeWorkspace::editPattern(const String& id) {
-    if (patternLibrary == nullptr) {
-        return;
-    }
-    const auto* pattern = patternLibrary->find(id);
-    if (pattern == nullptr) {
-        return;
-    }
-    selectPattern(id);
-    const Component::SafePointer<NodeWorkspace> safe(this);
-    keyboard.showSequenceEditor(resolvedPresetSequence().value_or(pattern->sequence),
-            [safe](PresetMidiSequence sequence) {
-                if (safe != nullptr) {
-                    safe->applyEditedSequence(std::move(sequence));
-                }
-            },
-            [safe, id](PresetMidiSequence sequence, bool closing,
-                    std::function<void(bool)> complete) {
-                if (safe != nullptr) {
-                    safe->savePatternCopy(id, std::move(sequence), closing, std::move(complete));
-                } else {
-                    complete(false);
-                }
-            }, [safe] {
-                if (safe != nullptr) {
-                    safe->keyboard.setSequence(safe->resolvedPresetSequence());
-                }
-            });
-}
-
-void NodeWorkspace::renamePattern(const String& id, const String& name) {
-    if (patternLibrary == nullptr) {
-        return;
-    }
-    if (patternLibrary->renameUserPattern(id, name).has_value()) {
-        refreshPatternSidebar();
-        return;
-    }
-    AlertWindow::showMessageBoxAsync(
-            MessageBoxIconType::WarningIcon,
-            "Pattern not renamed",
-            "The selected user pattern could not be renamed.",
-            "OK");
-}
-
-void NodeWorkspace::deletePattern(const String& id) {
-    if (patternLibrary == nullptr) {
-        return;
-    }
-    if (patternLibrary->deleteUserPattern(id)) {
-        keyboard.setSequence(resolvedPresetSequence());
-        refreshPatternSidebar();
-        return;
-    }
-    AlertWindow::showMessageBoxAsync(
-            MessageBoxIconType::WarningIcon,
-            "Pattern not deleted",
-            "The selected user pattern could not be moved to Trash.",
-            "OK");
-}
-
-void NodeWorkspace::applyEditedSequence(
-        PresetMidiSequence sequence) {
-    canvas.setPresetSequence(std::move(sequence));
-    refreshPatternSidebar();
-}
-
-void NodeWorkspace::showPatternSaveError() {
-    AlertWindow::showMessageBoxAsync(
-            MessageBoxIconType::WarningIcon,
-            "Pattern not saved",
-            "The pattern library could not save this phrase.",
-            "OK");
-}
-
-
-void NodeWorkspace::savePatternCopy(const String& sourceId,
-        PresetMidiSequence sequence, bool closing, std::function<void(bool)> complete) {
-    const auto* source = patternLibrary != nullptr ? patternLibrary->find(sourceId) : nullptr;
-    if (source == nullptr) {
-        showPatternSaveError();
-        complete(false);
-        return;
-    }
-    const auto tag = source->tag;
-    const auto tags = source->tags;
-    auto* prompt = new Amaranth::StyledAlertWindow("Save pattern copy",
-            "Name a new pattern. The original pattern will stay unchanged.",
-            getTopLevelComponent());
-    prompt->setComponentID("PatternCopy.Prompt");
-    prompt->addTextEditor("name", source->name + " Variation", "Pattern name");
-    prompt->addButton("Save copy", 1, KeyPress(KeyPress::returnKey));
-    if (closing) {
-        prompt->addButton("Discard", 2);
-    }
-    prompt->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
-    auto* nameEditor = prompt->getTextEditor("name");
-    nameEditor->onTextChange = [prompt, nameEditor] {
-        prompt->getButton(0)->setEnabled(nameEditor->getText().trim().isNotEmpty());
-    };
-    prompt->getButton(0)->setEnabled(nameEditor->getText().trim().isNotEmpty());
-    const Component::SafePointer<NodeWorkspace> safe(this);
-    prompt->enterModalState(true, ModalCallbackFunction::create(
-            [safe, prompt, sequence = std::move(sequence), tag, tags,
-                    complete = std::move(complete)](int result) mutable {
-                if (result != 1 || safe == nullptr || safe->patternLibrary == nullptr) {
-                    complete(result == 2);
-                    return;
-                }
-                const auto saved = safe->patternLibrary->saveUserPattern(
-                        safe->patternLibrary->newUserId(),
-                        prompt->getTextEditorContents("name").trim(), sequence, tag, tags);
-                if (!saved.has_value()) {
-                    safe->showPatternSaveError();
-                    complete(false);
-                    return;
-                }
-                safe->selectPattern(saved->id);
-                complete(true);
-            }), true);
+    picker.onChange();
 }
 
 }
