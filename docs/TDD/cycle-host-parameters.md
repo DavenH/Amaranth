@@ -338,3 +338,25 @@ The workspace fills the width below the 38 px header at both 1240 × 800 and
 Keep the controls on the nodes and remove the separate parameter list,
 assignment menus and toggle. Verify a newly wired Reverb, a Delay with
 a custom ID and session recall of an existing Utility 20 assignment.
+
+### Patch-defined utility names
+
+Cycle 2 owns an optional presentation-only `displayName` on single modulation
+sources. The graph parameter command owns authoring, persistence and undo.
+After assignment resolution and on presentation edits, publish the assigned
+Constant names to the existing utility objects. Empty names restore the
+registered titles. Send one JUCE parameter-info change per changed set,
+outside the audio callback. A rename must preserve values and prepared voices.
+
+Strata reads the hosted names by stable slot and parameter identity. The
+processor listener only signals invalidation. The message thread refreshes
+labels, keeping the last known title available when loading without the plug-in.
+Verify through a real VST3 host, state recall, and bound automation lanes.
+
+The compact source renderer in `NodeCanvasPresentation.cpp` (1,546 lines)
+keeps its existing label selection and falls back to the source summary.
+`NodeDefinition.cpp` (1,044 lines) owns text normalization and presentation
+impact alongside the other modulation parameters. Neither file owns slot
+policy. Strata reuses the resolved playback target and existing processor
+listener. Archived `parameterLabel` is derived metadata outside score edits,
+so the clip name and edit history survive a host refresh.

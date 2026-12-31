@@ -265,6 +265,12 @@ String modulationParameterId(const String& prefix, const String& name) {
 }
 
 String modulationSourceLabel(const Node& node, const String& prefix = {}) {
+    if (prefix.isEmpty()) {
+        const auto name = parameterValueForNode(node, "displayName", {});
+        if (name.isNotEmpty()) {
+            return name;
+        }
+    }
     const String source = parameterValueForNode(
             node,
             modulationParameterId(prefix, "source"),
