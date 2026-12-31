@@ -590,14 +590,16 @@ Draw, **V** for Select, **B** for Pitch or **R** for Brush.
 - **Brush** multiplies velocities near the pointer. Drag **Factor** below
   100% to soften notes or above 100% to accent them. Drag **Radius** to
   change the reach. Only the strongest contact counts in each stroke.
-- **Pitch** bends the whole note bar. Hover to see the points. Drag the
-  first or last point vertically to change the starting or ending pitch.
-  For a slide, click where it should start and Shift-drag the last point
-  to a semitone. Add a point at the destination to hold it there.
-- Click a segment to insert a point. Drag a point to adjust time and pitch.
-  Right-click an interior point to delete it or an endpoint to reset it.
-  Drag a sloping segment or its teal grip to change curvature. Scroll over
-  a grip or during a segment drag to adjust sharpness, as in automation.
+- Use **Pitch** to start a bend, click a segment to insert a point or drag
+  a sloping segment to change its curvature. For a slide, click where it
+  should start and Shift-drag the last point to a semitone. Add a point at
+  the destination to hold it there.
+- In **Draw**, **Select** or **Pitch**, hover over a bent note to edit it.
+  Drag a point to adjust time and pitch. Endpoints move vertically. Hold
+  **Shift** to snap pitch to semitones. Right-click a point to remove it
+  or reset an endpoint. Drag a teal grip to bend the curve and scroll over
+  it or during the drag to adjust sharpness. In Draw and Select, drag the
+  bar away from handles to move it or its right edge to resize it.
 - Copy or cut notes with **Command-C** or **Command-X**. Open another pattern
   or project in Strata, click the ruler to preview placement, then use
   **Command-V**. Beat spacing, velocities and pitch shapes travel together.

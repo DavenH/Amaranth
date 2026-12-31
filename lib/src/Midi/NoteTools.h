@@ -56,6 +56,8 @@ private:
         int index = -1;
         int vertex = -1;
         ControlCurve::Hit segment = ControlCurve::Hit::None;
+
+        bool isHandle() const { return vertex >= 0 && segment != ControlCurve::Hit::Curve; }
     };
 
     PitchHit pitchHit(Point p) const;
@@ -67,7 +69,7 @@ private:
     void beginGroup(Action, float ratio);
     void transform(float factor);
     void stroke(Point);
-    bool editPitch(const juce::MouseEvent&);
+    void editPitch(const juce::MouseEvent&, PitchHit);
     void shapePitch(Point, bool snap);
     void insertPoint();
     void cancel();

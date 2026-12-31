@@ -388,6 +388,107 @@ TEST_CASE("Pitch uses automation grips, editable endpoints and non-destructive i
     REQUIRE(shape().points.size() == 2);
 }
 
+TEST_CASE("Draw and Select edit visible pitch handles without taking over the note bar", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 90, .5, 2. }, { 65, 83, 2.75, .5 } };
+    phrase.notes[0].expression.points = { { 0.f, 0.f }, { .5f, 1.25f }, { 1.f, 0.f } };
+    int commits = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++commits;
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setLaneVisibility(true, false);
+    roll.setSize(960, GENERATE(195, 400));
+    const auto tool = GENERATE('D', 'V');
+    REQUIRE(roll.keyPressed(KeyPress(tool)));
+    const auto row = roll.pitchRow(60);
+    const auto at = [&](float fraction, float pitch) {
+        return row.getRelativePoint(.125f + fraction * .5f, .5f - pitch);
+    };
+    const auto gesture = [&](Point<float> from, Point<float> to, int modifiers = 0) {
+        const int before = commits;
+        const auto down = pointer(roll, from, modifiers);
+        roll.mouseMove(down);
+        roll.mouseDown(down);
+        if (from != to) {
+            roll.mouseDrag(down.withNewPosition(to));
+        }
+        REQUIRE(commits == before);
+        roll.mouseUp(down.withNewPosition(to));
+    };
+    const auto shape = [&] { return phrase.notes[0].expression; };
+    const auto original = shape();
+    const auto middle = at(.5f, 1.25f);
+    const auto end = at(1.f, 0.f);
+    SECTION("Shift snaps points and returning to the origin keeps a fractional pitch and the group") {
+        REQUIRE(roll.keyPressed(KeyPress('A', ModifierKeys::commandModifier, 0)));
+        const auto down = pointer(roll, middle, ModifierKeys::shiftModifier);
+        roll.mouseDown(down);
+        roll.mouseDrag(down.withNewPosition(at(.4f, -.8f)));
+        roll.mouseDrag(down);
+        roll.mouseUp(down);
+        REQUIRE(commits == 0);
+        REQUIRE(roll.copyNotes().notes.size() == 2);
+        gesture(middle, at(.4f, -.8f), ModifierKeys::shiftModifier);
+        REQUIRE(commits == 1);
+        REQUIRE(shape().points[1].pitch == -1.f);
+        REQUIRE(std::abs(shape().points[1].time - .4f) < .001f);
+        REQUIRE(roll.copyNotes().notes.size() == 2);
+        const auto point = at(.4f, -1.f);
+        gesture(point, point, ModifierKeys::rightButtonModifier);
+        REQUIRE(commits == 2);
+        REQUIRE(phrase.notes.size() == 2);
+        REQUIRE(shape().empty());
+    }
+    SECTION("An endpoint takes priority over resizing and right-click resets it") {
+        roll.mouseMove(pointer(roll, end));
+        REQUIRE(roll.getMouseCursor() == MouseCursor::DraggingHandCursor);
+        gesture(end, at(.8f, 1.f));
+        REQUIRE(commits == 1);
+        REQUIRE(phrase.notes[0].durationSeconds == 2.);
+        REQUIRE(std::abs(shape().points.back().pitch - 1.f) < .001f);
+        gesture(at(1.f, 1.f), at(1.f, 1.f), ModifierKeys::rightButtonModifier);
+        REQUIRE(shape() == original);
+    }
+    SECTION("A grip changes curvature and sharpness without inserting points") {
+        const auto grip = [&] {
+            return Amaranth::ControlCurve::grip(at(0.f, 0.f), middle, shape().points[0].bend);
+        };
+        gesture(grip(), grip());
+        gesture(grip(), grip(), ModifierKeys::rightButtonModifier);
+        REQUIRE(commits == 0);
+        gesture(grip(), grip().translated(-25.f, 6.f));
+        REQUIRE(commits == 1);
+        REQUIRE(shape().points.size() == 3);
+        REQUIRE(shape().pitchAt(.25f) != original.pitchAt(.25f));
+        const auto sharpness = shape().points[0].bend.sharpness;
+        MouseWheelDetails scroll {};
+        scroll.deltaY = .25f;
+        roll.mouseWheelMove(pointer(roll, grip()), scroll);
+        REQUIRE(commits == 2);
+        REQUIRE(shape().points[0].bend.sharpness > sharpness);
+    }
+    SECTION("The edge next to the pitch endpoint still resizes the note") {
+        const auto edge = end.translated(-9.f, 0.f);
+        roll.mouseMove(pointer(roll, edge));
+        REQUIRE(roll.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+        gesture(edge, edge.translated(-65.f, 0.f));
+        REQUIRE(phrase.notes[0].durationSeconds < 2.);
+        REQUIRE(shape() == original);
+    }
+    SECTION("The bar still moves and flat notes have no hidden endpoints") {
+        const auto body = at(.1f, original.pitchAt(.1f));
+        gesture(body, body.translated(75.f, 0.f));
+        REQUIRE(phrase.notes[0].startSeconds > .5);
+        REQUIRE(shape() == original);
+        const auto edge = roll.pitchRow(65).getRelativePoint(.8125f, .5f).translated(-2.f, 0.f);
+        gesture(edge, edge.translated(-65.f, 0.f));
+        REQUIRE(phrase.notes[1].durationSeconds < .5);
+        REQUIRE(phrase.notes[1].expression.empty());
+    }
+}
+
 TEST_CASE("Earlier slides and bends import into a shared editable pitch contour", "[daw][expression]") {
     const auto old = object({ { "range", 2 }, { "slideStart", .5 }, { "slide", 2 },
             { "bends", Array<var> { object({ { "time", .25 }, { "pitch", -1. } }) } } });

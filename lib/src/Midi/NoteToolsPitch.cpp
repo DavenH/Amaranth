@@ -13,17 +13,20 @@ NoteTools::PitchHit NoteTools::pitchHit(Point p) const {
     if (!editor.noteGrid().contains(p)) {
         return {};
     }
-    // Prefer a point over its adjacent segment. Allow endpoint grabs just
-    // outside the note, including the right edge of a very short note.
+    // Points take precedence over grips, then segments and note bodies.
+    // Only Pitch exposes implicit endpoints on notes without a curve.
     PitchHit hit;
     float nearest = 7.f;
     for (int i = (int) editor.sequence.notes.size() - 1; i >= 0; --i) {
         const auto& n = editor.sequence.notes[i];
+        const auto& shape = n.expression;
+        if (shape.empty() && mode != Pitch) {
+            continue;
+        }
         const auto area = editor.noteBounds(n);
         if (p.x < area.getX() - nearest || p.x > area.getRight() + nearest) {
             continue;
         }
-        const auto& shape = n.expression;
         const auto point = [&](Point at, int j) {
             const float distance = p.getDistanceFrom(at);
             const float dx = std::abs(p.x - at.x);
@@ -42,12 +45,18 @@ NoteTools::PitchHit NoteTools::pitchHit(Point p) const {
             if (knot.time >= shape.start && knot.time <= shape.end) {
                 point(a, j);
             }
-            if (hit.index < 0 && j + 1 < (int) shape.points.size() && p.x >= area.getX() && p.x <= area.getRight()) {
-                const auto b = position(shape, area, shape.points[j + 1]);
-                const auto segment = ControlCurve::hitSegment(a, b, knot.bend, p);
-                if (segment != ControlCurve::Hit::None) {
+            if (hit.isHandle() || j + 1 == (int) shape.points.size() || p.x < area.getX() || p.x > area.getRight()) {
+                continue;
+            }
+            const auto b = position(shape, area, shape.points[j + 1]);
+            const auto segment = ControlCurve::hitSegment(a, b, knot.bend, p);
+            if (segment == ControlCurve::Hit::Grip) {
+                const float x = ControlCurve::grip(a, b, knot.bend).x;
+                if (x >= area.getX() && x <= area.getRight()) {
                     hit = { i, j, segment };
                 }
+            } else if (mode == Pitch && hit.index < 0 && segment == ControlCurve::Hit::Curve) {
+                hit = { i, j, segment };
             }
         }
         if (hit.index < 0 && contains(shape, area, p)) {
@@ -67,13 +76,11 @@ void NoteTools::insertPoint() {
     action = Curve;
 }
 
-bool NoteTools::editPitch(const MouseEvent& event) {
+void NoteTools::editPitch(const MouseEvent& event, PitchHit hit) {
     pointer = origin;
-    const auto hit = pitchHit(origin);
-    if (hit.index < 0) {
-        return true;
+    if (!editor.isNoteSelected(hit.index)) {
+        editor.selectNote(hit.index);
     }
-    editor.selectNote(hit.index);
     active = hit.index;
     vertex = hit.vertex;
     auto& n = editor.sequence.notes[active];
@@ -107,7 +114,6 @@ bool NoteTools::editPitch(const MouseEvent& event) {
         insertPoint();
     }
     editor.repaint();
-    return true;
 }
 
 void NoteTools::shapePitch(Point p, bool snap) {
@@ -129,20 +135,24 @@ void NoteTools::shapePitch(Point p, bool snap) {
                 initialPoint.x + delta.x * (shape.end - shape.start) / area.getWidth());
     }
     const float value = initialPoint.y - delta.y / area.getHeight();
-    knot.pitch = jlimit(-(float) shape.range, (float) shape.range, snap ? std::round(value) : value);
+    knot.pitch = jlimit(-(float) shape.range, (float) shape.range, snap && delta.y != 0.f ? std::round(value) : value);
 }
 
 bool NoteTools::wheel(const MouseEvent& event, const MouseWheelDetails& wheel) {
-    if (mode != Pitch || editor.automationOnly || !ControlCurve::sharpnessWheel(event, wheel)) {
+    if (mode == Brush || editor.automationOnly || !ControlCurve::sharpnessWheel(event, wheel)) {
         return false;
     }
     const bool dragging = action == Segment;
     if (!dragging) {
-        if (action != Idle || event.mods.isRightButtonDown() || pitchHit(event.position).segment != ControlCurve::Hit::Grip) {
+        if (action != Idle || event.mods.isRightButtonDown()) {
+            return false;
+        }
+        const auto hit = pitchHit(event.position);
+        if (hit.segment != ControlCurve::Hit::Grip) {
             return false;
         }
         origin = event.position;
-        editPitch(event);
+        editPitch(event, hit);
     }
     shaped = true;
     auto& bend = editor.sequence.notes[active].expression.points[vertex].bend;

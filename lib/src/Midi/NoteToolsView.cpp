@@ -321,10 +321,7 @@ void NoteTools::paint(Graphics& g) const {
     if (active >= 0 && !removing) {
         paintPitchControls(g, { active, vertex, action == Segment ? ControlCurve::Hit::Grip : ControlCurve::Hit::None });
     } else if (pointer && mode != Brush && grid.contains(*pointer)) {
-        const auto hit = pitchHit(*pointer);
-        if (mode == Pitch || (hit.index >= 0 && !editor.sequence.notes[hit.index].expression.empty())) {
-            paintPitchControls(g, hit);
-        }
+        paintPitchControls(g, pitchHit(*pointer));
     }
     if (mode == Brush && pointer && grid.contains(*pointer)) {
         const auto area = Area(radius * 2.f, radius * 2.f).withCentre(*pointer);

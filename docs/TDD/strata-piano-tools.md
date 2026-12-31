@@ -61,3 +61,10 @@ the earlier smoothstep shapes with editable quadratic segments, checking
 quarter points to a tolerance of 0.002 semitones before subdivision.
 The combined slide and bend fixture checks 1,001 positions against the
 earlier contour. No changes to the MIDI channel allocator are needed.
+
+Draw and Select reuse Pitch gestures on visible points and grips. Resolve
+points before grips and both before note resizing or movement. Only Pitch
+offers endpoints on flat notes, insertion and whole-segment dragging.
+Keep the group intact when editing one of its members. Returning a point
+to its origin with Shift held preserves fractional pitch without a commit.
+Test the same gestures with the toolbar visible and collapsed.

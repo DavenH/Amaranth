@@ -58,27 +58,26 @@ void NoteTools::previewAt(double seconds) {
 bool NoteTools::hover(Point point) {
     const auto grid = editor.noteGrid();
     const bool wasToolbar = pointer && pointer->y < height();
-    const auto invalidate = [&](Point p) {
+    const auto invalidate = [&](Point p) -> PitchHit {
         if (!grid.contains(p)) {
-            return;
+            return {};
         }
         if (mode == Brush) {
             editor.repaint(Area(radius * 2.f, radius * 2.f).withCentre(p).expanded(2.f).getSmallestIntegerContainer());
-        } else {
-            const auto hit = pitchHit(p);
-            if (hit.index >= 0) {
-                const auto& n = editor.sequence.notes[hit.index];
-                if (mode == Pitch || !n.expression.empty()) {
-                    editor.repaint(extent(n.expression, editor.noteBounds(n)).expanded(9.f).getSmallestIntegerContainer());
-                }
-            }
+            return {};
         }
+        const auto hit = pitchHit(p);
+        if (hit.index >= 0) {
+            const auto& n = editor.sequence.notes[hit.index];
+            editor.repaint(extent(n.expression, editor.noteBounds(n)).expanded(9.f).getSmallestIntegerContainer());
+        }
+        return hit;
     };
     if (pointer) {
         invalidate(*pointer);
     }
     pointer = editor.getLocalBounds().toFloat().contains(point) ? std::optional<Point>(point) : std::nullopt;
-    invalidate(point);
+    const auto hit = invalidate(point);
     if (wasToolbar || point.y < height()) {
         editor.repaint(0, 0, editor.getWidth(), height());
     }
@@ -91,7 +90,11 @@ bool NoteTools::hover(Point point) {
             }
         }
     }
-    if (editor.noteGrid().contains(point)) {
+    if (hit.isHandle()) {
+        editor.setMouseCursor(MouseCursor::DraggingHandCursor);
+        return true;
+    }
+    if (grid.contains(point)) {
         if (mode >= Pitch || grip().contains(point)) {
             editor.setMouseCursor(mode >= Pitch ? MouseCursor::CrosshairCursor : MouseCursor::LeftRightResizeCursor);
             return true;
@@ -229,8 +232,12 @@ bool NoteTools::press(const MouseEvent& event) {
         }
         return true;
     }
-    if (mode == Pitch) {
-        return editPitch(event);
+    const auto hit = pitchHit(origin);
+    if (mode == Pitch || hit.isHandle()) {
+        if (hit.index >= 0) {
+            editPitch(event, hit);
+        }
+        return true;
     }
     if (!right && !event.mods.isShiftDown()) {
         if (grip().contains(origin)) {
@@ -311,7 +318,7 @@ bool NoteTools::release() {
         return false;
     }
     if (active >= 0) {
-        if (action == Segment && !shaped && !removing) {
+        if (mode == Pitch && action == Segment && !shaped) {
             insertPoint();
         }
         auto& shape = editor.sequence.notes[active].expression;
