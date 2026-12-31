@@ -46,7 +46,13 @@ TEST_CASE("Plugin toolbar opens the content browser in the full editor",
         const auto chooser = workspace->getLocalArea(&panel.patternPicker(), panel.patternPicker().getLocalBounds());
         REQUIRE(workspace->getComponentAt(chooser.getCentre()) == &panel.patternPicker());
         REQUIRE(stepper->getRight() <= chooser.getX());
-        REQUIRE(canvas.palettePointerTargetsForAutomation().size() == 6);
+        const auto targets = canvas.palettePointerTargetsForAutomation();
+        REQUIRE(targets.size() == 6);
+        auto* bar = findChild<MenuBarComponent>(canvas);
+        REQUIRE(bar != nullptr);
+        for (const auto& [id, bounds] : targets) {
+            REQUIRE(canvas.getComponentAt(bounds.getCentre().roundToInt()) == bar);
+        }
     };
     checkToolbar();
     stepper->onBrowse();

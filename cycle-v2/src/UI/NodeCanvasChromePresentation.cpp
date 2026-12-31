@@ -4,7 +4,6 @@
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/CanvasUtilityDock.h"
-#include <UI/HeadingFont.h>
 
 namespace CycleV2 {
 
@@ -105,26 +104,7 @@ void NodeCanvasPresentation::paintPalette(
     graphics.fillRect(row);
     graphics.setColour(CanvasChromePalette::border);
     graphics.drawHorizontalLine(roundToInt(row.getBottom()) - 1, row.getX(), row.getRight());
-    WorkspaceDock::paintSectionLabel(graphics, row.withWidth(65.f), "Nodes");
-    graphics.setFont(Amaranth::headingFont(row.getWidth() < 480.f ? 12.5f : 13.5f));
-    for (int i = 0; i < palette.sectionCount(); ++i) {
-        auto item = palette.groupBounds(i);
-        if (palette.activeSection() == i) {
-            graphics.setColour(CanvasChromePalette::raisedSurface);
-            graphics.fillRoundedRectangle(item, 4.f);
-        }
-        graphics.setColour(CanvasChromePalette::text);
-        auto label = item.withTrimmedRight(12.f);
-        graphics.drawText(palette.section(i).title, label, Justification::centred);
-        const auto centre = item.getCentre().translated(
-                GlyphArrangement::getStringWidth(graphics.getCurrentFont(), palette.section(i).title) * 0.5f + 3.f, 0.f);
-        Path arrow;
-        arrow.startNewSubPath(centre.translated(-3.f, -1.f));
-        arrow.lineTo(centre.translated(0.f, 2.f));
-        arrow.lineTo(centre.translated(3.f, -1.f));
-        graphics.setColour(CanvasChromePalette::mutedText);
-        graphics.strokePath(arrow, PathStrokeType(1.25f));
-    }
+    WorkspaceDock::paintSectionLabel(graphics, row.withRight(palette.menuBounds().getX()), "Nodes");
 }
 
 }

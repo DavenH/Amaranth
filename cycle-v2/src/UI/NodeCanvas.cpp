@@ -222,7 +222,7 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
             editorCoordinator.previewResources()
         })
     ,   renderInvalidation(*this)
-    ,   hitRouter(graph, palette, queries)
+    ,   hitRouter(graph, queries)
     ,   addToSelectionCursor(MiscGraphics::createCursor(MiscGraphics::CrossAddCursor)) {
     settings.initialiseSettings();
     presetInformation.setComponentID("workspace.presetInformation");
@@ -235,6 +235,7 @@ NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
         requestCanvasStatusRepaint();
     };
     addAndMakeVisible(presetInformation);
+    createNodeMenuBar();
     ScalarSurfaceMaterial::setTimeSurfaceStyle(
             TimeSurfaceStyles::fromId(document.presentation().timeSurfaceStyle));
     ScalarSurfaceMaterial::setBipolarMagnitudeStyleIndex(-1);
@@ -354,6 +355,7 @@ void NodeCanvas::resized() {
             CanvasPerformanceMetrics::Trigger::LayoutLifecycle);
     const auto dock = workspaceDockLayout();
     palette.setWorkspaceBounds(dock.nodeMenus);
+    nodeMenuBar->setBounds(palette.menuBounds().toNearestInt());
     const auto strip = WorkspaceDock::guideStrip(dock.workspace, (int) graph.getGuideCurves().size());
     guideShelfState.offset = jmin(guideShelfState.offset, strip.maximumOffset);
     const bool refit = fittedViewportRevision == 0
@@ -405,13 +407,11 @@ void NodeCanvas::mouseMove(const MouseEvent& event) {
 
 void NodeCanvas::mouseExit(const MouseEvent&) {
     auto measurement = performanceMetrics.measure(CanvasPerformanceMetrics::Trigger::Hover);
-    const bool paletteChanged = palette.close();
     const bool canvasChanged = guideShelfState.hoveredGuideId.isNotEmpty()
             || guideShelfState.hoveredNodeId.isNotEmpty()
             || probeCanvasState.hoveredProbeId.isNotEmpty()
             || hoveredEdgeIndex >= 0
-            || hoveredQuickCreatePortId.isNotEmpty()
-            || paletteChanged;
+            || hoveredQuickCreatePortId.isNotEmpty();
     const bool statusChanged = resolvedHoverText.isNotEmpty();
     pointerInsideCanvas = false;
     resolvedHoverText = {};
@@ -430,7 +430,6 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
         Point<float> position,
         ModifierKeys modifiers) {
     const uint64_t startedAt = performanceMetrics.timestamp();
-    const int previousPaletteSection = palette.activeSection();
     const String previousGuideNode = guideShelfState.hoveredNodeId;
     const String previousGuideId = guideShelfState.hoveredGuideId;
     const String previousProbeId = probeCanvasState.hoveredProbeId;
@@ -440,32 +439,39 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
     const bool occluded = expandedEditorBoundsForOverlay().contains(position);
     pointerInsideCanvas = true;
     lastMousePosition = position;
-    if (occluded) {
-        const bool paletteChanged = palette.close();
+    const auto dock = workspaceDockLayout();
+    const bool overTools = dock.nodeMenus.contains(position) || dock.guides.contains(position);
+    if (occluded || overTools) {
         resolvedHoverText = {};
         guideShelfState.hoveredGuideId = {};
         guideShelfState.hoveredNodeId = {};
         probeCanvasState.hoveredProbeId = {};
         hoveredEdgeIndex = -1;
         hoveredQuickCreatePortId = {};
-        const bool releaseHandle = probeDetailState.releaseHitTest(
-                probeDetailBounds(), position);
-        setMouseCursor(releaseHandle ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
-        const bool canvasChanged = paletteChanged
-                || previousGuideId.isNotEmpty()
+        if (!occluded && dock.guides.contains(position)) {
+            guideShelfState.hoveredGuideId = GuideCurveShelf::guideAt(position, graph, dock.workspace, guideShelfState);
+            if (const auto* guide = graph.findGuideCurve(guideShelfState.hoveredGuideId)) {
+                const auto label = (guide->shortLabel + "  " + guide->name).trim();
+                resolvedHoverText = label + "   Click to edit, right-click for options.";
+            }
+        }
+        const bool releaseHandle = occluded && probeDetailState.releaseHitTest(probeDetailBounds(), position);
+        setMouseCursor(releaseHandle ? MouseCursor::LeftRightResizeCursor
+                : guideShelfState.hoveredGuideId.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+        const bool canvasChanged = previousGuideId != guideShelfState.hoveredGuideId
                 || previousGuideNode.isNotEmpty()
                 || previousProbeId.isNotEmpty()
                 || previousQuickCreatePortId.isNotEmpty()
                 || previousHoveredEdgeIndex >= 0;
-        const bool statusChanged = previousHoverText.isNotEmpty();
+        const bool statusChanged = previousHoverText != resolvedHoverText;
         const HoverRepaint repaint = hoverRepaintFor(canvasChanged, statusChanged);
         performanceMetrics.recordOperation(
                 CanvasPerformanceMetrics::Operation::HoverResolution,
                 performanceMetrics.timestamp() - startedAt);
-        performanceMetrics.recordHoverState(repaint != HoverRepaint::None, true);
+        performanceMetrics.recordHoverState(repaint != HoverRepaint::None, occluded);
         return repaint;
     }
-    palette.updateHover(position);
+    guideShelfState.hoveredGuideId.clear();
     const auto& scene = sceneBuilder.build(
             graph,
             viewport,
@@ -494,16 +500,10 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
         hovered = canvasPresentation.probeCanvas().markerProbeAt(position, graph, scene);
     }
     probeCanvasState.hoveredProbeId = std::move(hovered);
-    const auto workspace = getLocalBounds().toFloat();
-    guideShelfState.hoveredGuideId = GuideCurveShelf::guideAt(position, graph, workspace, guideShelfState);
     const auto* hoveredNode = queries.findNodeAt(viewport.toWorld(position));
     guideShelfState.hoveredNodeId = hoveredNode != nullptr && !graph.guideIdsForTargetNode(hoveredNode->id).empty()
-            && probeCanvasState.hoveredProbeId.isEmpty() && position.y > workspaceDockLayout().guides.getBottom()
-            ? hoveredNode->id : String();
-    if (const auto* guide = graph.findGuideCurve(guideShelfState.hoveredGuideId)) {
-        const auto label = (guide->shortLabel + "  " + guide->name).trim();
-        resolvedHoverText = label + "   Click to edit, right-click for options.";
-    } else if (guideShelfState.hoveredNodeId.isNotEmpty()) {
+            && probeCanvasState.hoveredProbeId.isEmpty() ? hoveredNode->id : String();
+    if (guideShelfState.hoveredNodeId.isNotEmpty()) {
         StringArray labels;
         for (const auto& id : graph.guideIdsForTargetNode(guideShelfState.hoveredNodeId)) {
             if (const auto* linked = graph.findGuideCurve(id)) {
@@ -554,16 +554,13 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
             break;
     }
     if (pendingNodeKind) {
-        resolvedHoverText = "Click to place " + labelForNodeKind(*pendingNodeKind) + ". Esc to cancel.";
+        resolvedHoverText.clear();
         setMouseCursor(MouseCursor::CrosshairCursor);
-    } else if (palette.activeSection() >= 0 || guideShelfState.hoveredGuideId.isNotEmpty()) {
-        setMouseCursor(MouseCursor::PointingHandCursor);
     }
     performanceMetrics.recordOperation(
             CanvasPerformanceMetrics::Operation::HoverResolution,
             performanceMetrics.timestamp() - startedAt);
-    const bool canvasChanged = previousPaletteSection != palette.activeSection()
-            || previousGuideNode != guideShelfState.hoveredNodeId
+    const bool canvasChanged = previousGuideNode != guideShelfState.hoveredNodeId
             || previousGuideId != guideShelfState.hoveredGuideId
             || previousProbeId != probeCanvasState.hoveredProbeId
             || previousQuickCreatePortId != hoveredQuickCreatePortId
@@ -575,7 +572,7 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
 }
 
 void NodeCanvas::modifierKeysChanged(const ModifierKeys& modifiers) {
-    if (pointerInsideCanvas) {
+    if (pointerInsideCanvas && !isCurrentlyBlockedByAnotherModalComponent()) {
         requestHoverRepaint(updateHoverAt(lastMousePosition, modifiers));
     }
 }
@@ -602,7 +599,6 @@ void NodeCanvas::mouseDown(const MouseEvent& event) {
         }
         return;
     }
-    palette.updateHover(event.position);
     editStatusMessage = {};
     pointerInsideCanvas = true;
     lastMousePosition = event.position;
@@ -640,11 +636,6 @@ void NodeCanvas::mouseDown(const MouseEvent& event) {
     }
 
     if (palette.workspaceBounds().contains(event.position)) {
-        const int category = palette.findSectionAt(event.position);
-        if (category >= 0) {
-            pendingNodeKind.reset();
-            showNodeCreationMenu(event.position, category);
-        }
         return;
     }
     if (workspaceDockLayout().guides.contains(event.position)) {
@@ -1379,7 +1370,8 @@ bool NodeCanvas::keyPressed(const KeyPress& key) {
         pendingNodeKind.reset();
         editStatusMessage.clear();
         setMouseCursor(MouseCursor::NormalCursor);
-        requestHoverRepaint(updateHoverAt(lastMousePosition, key.getModifiers()));
+        const auto repaint = updateHoverAt(getMouseXYRelative().toFloat(), key.getModifiers());
+        requestHoverRepaint(repaint == HoverRepaint::None ? HoverRepaint::Status : repaint);
         return true;
     }
     if (expandedNodeId.isEmpty() && !guideEditorCoordinator.isOpen()
@@ -1549,10 +1541,10 @@ void NodeCanvas::timerCallback() {
     auto measurement = performanceMetrics.measure(CanvasPerformanceMetrics::Trigger::Timer);
     auto* window = getTopLevelComponent();
     const auto pointer = Desktop::getInstance().getMainMouseSource().getScreenPosition();
-    const String help = NodeCanvasPresentation::controlHelpText(
-            window->isShowing() && Process::isForegroundProcess()
-                    ? window->getComponentAt(window->getLocalPoint(nullptr, pointer)) : nullptr,
-            *window);
+    // Poll for dynamic control help only. JUCE routes graph hover through mouseMove.
+    auto* hovered = window->isShowing() && Process::isForegroundProcess()
+            ? window->getComponentAt(window->getLocalPoint(nullptr, pointer)) : nullptr;
+    const String help = NodeCanvasPresentation::controlHelpText(hovered, *window);
     if (controlHoverText != help) {
         controlHoverText = help;
         requestHoverRepaint(HoverRepaint::Status);
@@ -1563,11 +1555,6 @@ void NodeCanvas::timerCallback() {
     }
 
     editorCoordinator.updateHost(queries.findNode(expandedNodeId), editorContentBounds());
-
-    const auto mouse = getMouseXYRelative().toFloat();
-    if (getLocalBounds().toFloat().contains(mouse) && mouse != lastMousePosition) {
-        requestHoverRepaint(updateHoverAt(mouse, ModifierKeys::getCurrentModifiersRealtime()));
-    }
 }
 
 void NodeCanvas::setCanvasOpenGlAttached(bool shouldAttach) {
@@ -1627,7 +1614,8 @@ NodeCanvasPresentationFrame NodeCanvas::presentationFrame() const {
             lastMousePosition,
             selectedNodeId,
             editStatusMessage,
-            controlHoverText.isNotEmpty() ? controlHoverText
+            pendingNodeKind ? String {}
+                    : controlHoverText.isNotEmpty() ? controlHoverText
                     : (pointerInsideCanvas || presetInformation.isMouseOver()) && !pointerOccluded
                             ? resolvedHoverText : String {},
             std::move(pending),
@@ -2991,6 +2979,7 @@ void NodeCanvas::updateProbeDetailPanel() {
 }
 
 void NodeCanvas::notifyOverlayOcclusionChanged() {
+    nodeMenuBar->setVisible(!editorCoordinator.blocksCanvas(queries.findNode(expandedNodeId)));
     updateProbeDetailPanel();
     if (overlayOcclusionChanged) {
         overlayOcclusionChanged();

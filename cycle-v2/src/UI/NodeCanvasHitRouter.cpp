@@ -77,10 +77,8 @@ String hoverTextForAction(const CanvasNodeAction& action, const NodeCanvasQueryM
 
 NodeCanvasHitRouter::NodeCanvasHitRouter(
         const NodeGraph& targetGraph,
-        const NodePalette& targetPalette,
         const NodeCanvasQueryModel& targetQueries)
     :   graph(targetGraph)
-    ,   palette(targetPalette)
     ,   queries(targetQueries) {
 }
 
@@ -157,11 +155,6 @@ String NodeCanvasHitRouter::hoverTextFor(
         const NodeCanvasViewport& viewport,
         const NodeCanvasSceneSnapshot& scene,
         Point<float> screenPosition) const {
-    const int paletteSectionIndex = palette.findSectionAt(screenPosition);
-    if (paletteSectionIndex >= 0) {
-        return String(palette.section(paletteSectionIndex).title) + " nodes. Choose a node, then click the canvas to place it.";
-    }
-
     if (const auto action = nodeActionAt(viewport, screenPosition)) {
         return hoverTextForAction(*action, queries);
     }

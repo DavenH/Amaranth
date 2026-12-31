@@ -7,7 +7,6 @@
 #include "UI/NodeCanvasQueryModel.h"
 #include "UI/NodeCanvasScene.h"
 #include "UI/NodeCanvasViewport.h"
-#include "UI/NodePalette.h"
 
 namespace CycleV2 {
 
@@ -28,7 +27,6 @@ class NodeCanvasHitRouter {
 public:
     NodeCanvasHitRouter(
             const NodeGraph& graph,
-            const NodePalette& palette,
             const NodeCanvasQueryModel& queries);
 
     std::optional<CanvasNodeAction> nodeActionAt(
@@ -49,7 +47,6 @@ public:
 
 private:
     const NodeGraph& graph;
-    const NodePalette& palette;
     const NodeCanvasQueryModel& queries;
     NodeCanvasHitTester hitTester;
 };

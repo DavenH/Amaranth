@@ -27,8 +27,7 @@ TEST_CASE("Node canvas hit routing preserves action and edge semantics",
     GraphPresentationSnapshot snapshot;
     snapshot.compileResult = compileResult;
     NodeCanvasQueryModel queries(graph, snapshot);
-    NodePalette palette;
-    NodeCanvasHitRouter router(graph, palette, queries);
+    NodeCanvasHitRouter router(graph, queries);
     NodeCanvasViewport viewport;
     viewport.setBounds({ 0.f, 0.f, 900.f, 700.f });
     viewport.setTransform({}, 1.f);
@@ -92,18 +91,6 @@ TEST_CASE("Node canvas hit routing preserves action and edge semantics",
     REQUIRE(edgeHelp == "Audio flows from Wave to Output.");
 }
 
-TEST_CASE("Node menu hover describes the placement gesture", "[cycle-v2][canvas][hit-router][palette]") {
-    NodeGraph graph;
-    GraphPresentationSnapshot snapshot;
-    NodeCanvasQueryModel queries(graph, snapshot);
-    NodePalette palette;
-    NodeCanvasHitRouter router(graph, palette, queries);
-    NodeCanvasViewport viewport;
-    palette.setWorkspaceBounds({ 0.f, 56.f, 450.f, 36.f });
-    const auto position = palette.groupBounds(2).getCentre();
-    REQUIRE(router.hoverTextFor(viewport, {}, position).contains("Math"));
-}
-
 TEST_CASE("Cable hit routing remains available near overlapping node bounds",
         "[cycle-v2][canvas][hit-router][cable]") {
     NodeGraph graph;
@@ -111,8 +98,7 @@ TEST_CASE("Cable hit routing remains available near overlapping node bounds",
     GraphPresentationSnapshot snapshot;
     snapshot.compileResult = compileResult;
     NodeCanvasQueryModel queries(graph, snapshot);
-    NodePalette palette;
-    NodeCanvasHitRouter router(graph, palette, queries);
+    NodeCanvasHitRouter router(graph, queries);
     NodeCanvasSceneSnapshot scene;
     NodeSceneEdge edge;
     edge.edgeIndex = 0;
@@ -146,8 +132,7 @@ TEST_CASE("Single input and output nodes expose a port layout action",
     GraphPresentationSnapshot snapshot;
     snapshot.compileResult = compileResult;
     NodeCanvasQueryModel queries(graph, snapshot);
-    NodePalette palette;
-    NodeCanvasHitRouter router(graph, palette, queries);
+    NodeCanvasHitRouter router(graph, queries);
     NodeCanvasViewport viewport;
     viewport.setBounds({ 0.f, 0.f, 900.f, 700.f });
     viewport.setTransform({}, 1.f);

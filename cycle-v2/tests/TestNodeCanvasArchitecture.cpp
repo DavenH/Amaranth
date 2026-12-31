@@ -1265,12 +1265,9 @@ TEST_CASE("All node menus remain directly accessible when the canvas resizes",
             const int section = palette.findSectionAt(bounds.getCentre());
             REQUIRE(section >= 0);
             REQUIRE(id == "palette:" + String(palette.section(section).title));
-            REQUIRE(palette.updateHover(bounds.getCentre()));
-            REQUIRE(palette.activeSection() == section);
-            REQUIRE_FALSE(palette.updateHover(bounds.getCentre()));
+            REQUIRE(palette.hoverTextAt(bounds.getCentre()).contains(palette.section(section).title));
         }
-        REQUIRE(palette.updateHover(dock.guides.getCentre()));
-        REQUIRE(palette.activeSection() == -1);
+        REQUIRE(palette.hoverTextAt(dock.guides.getCentre()).isEmpty());
     }
 }
 

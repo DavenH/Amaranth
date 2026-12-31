@@ -1,52 +1,149 @@
 #include "UI/NodeCanvas.h"
 #include "UI/NodePaletteEntryIconRenderer.h"
 
+#include <UI/HeadingFont.h>
+#include "UI/CanvasChromePalette.h"
+
 namespace CycleV2 {
 
-void NodeCanvas::showNodeCreationMenu(Point<float> canvasPosition, int category) {
+namespace {
+
+PopupMenu sectionMenu(const NodePalette::Section& section) {
     PopupMenu menu;
-    std::vector<NodeKind> kinds;
-    for (int index = 0; index < palette.sectionCount(); ++index) {
-        if (category >= 0 && category != index) {
-            continue;
+    for (int i = 0; i < section.entryCount; ++i) {
+        const auto& item = section.entries[i];
+        Image icon(Image::ARGB, 32, 32, true);
+        Graphics graphics(icon);
+        NodePaletteEntryIconRenderer::paint(graphics, item.kind, icon.getBounds().toFloat(), false);
+        menu.addItem((int) item.kind + 1, String::fromUTF8(item.label), true, false, icon);
+    }
+    return menu;
+}
+
+class NodeMenuBar final : public MenuBarComponent, private MenuBarModel, public TooltipClient {
+public:
+    explicit NodeMenuBar(const NodePalette& catalogue) : style(catalogue) {
+        setOpaque(true);
+        setMouseCursor(MouseCursor::PointingHandCursor);
+        setLookAndFeel(&style);
+        setModel(this);
+    }
+
+    ~NodeMenuBar() override {
+        setModel(nullptr);
+        setLookAndFeel(nullptr);
+    }
+
+    String getTooltip() override {
+        return style.palette.hoverTextAt(getMouseXYRelative().toFloat() + getPosition().toFloat());
+    }
+
+    std::function<void(std::optional<NodeKind>)> onPlacement;
+
+private:
+    struct Style final : LookAndFeel_V4 {
+        explicit Style(const NodePalette& catalogue) : palette(catalogue) {}
+
+        int getMenuBarItemWidth(MenuBarComponent&, int index, const String&) override {
+            return palette.groupBounds(index).toNearestInt().getWidth();
         }
-        const auto& section = palette.section(index);
-        PopupMenu entries;
-        for (int entry = 0; entry < section.entryCount; ++entry) {
-            const auto& item = section.entries[entry];
-            kinds.push_back(item.kind);
-            Image icon(Image::ARGB, 32, 32, true);
-            Graphics graphics(icon);
-            NodePaletteEntryIconRenderer::paint(graphics, item.kind, icon.getBounds().toFloat(), false);
-            entries.addItem((int) kinds.size(), String::fromUTF8(item.label), true, false, icon);
+
+        void drawMenuBarBackground(Graphics& graphics, int width, int height, bool, MenuBarComponent&) override {
+            graphics.fillAll(CanvasChromePalette::dockSurface);
+            graphics.setColour(CanvasChromePalette::border);
+            graphics.drawHorizontalLine(height - 1, 0.f, (float) width);
         }
-        if (category >= 0) {
-            menu = std::move(entries);
-        } else {
-            menu.addSubMenu(section.title, entries);
+
+        void drawMenuBarItem(Graphics& graphics, int width, int height, int, const String& title,
+                bool hovered, bool open, bool, MenuBarComponent&) override {
+            const auto item = Rectangle<float>((float) width, (float) height).reduced(0.f, 4.f);
+            if (hovered || open) {
+                graphics.setColour(CanvasChromePalette::raisedSurface);
+                graphics.fillRoundedRectangle(item, 4.f);
+            }
+            graphics.setFont(Amaranth::headingFont(palette.workspaceBounds().getWidth() < 480.f ? 12.5f : 13.5f));
+            graphics.setColour(CanvasChromePalette::text);
+            graphics.drawText(title, item.withTrimmedRight(12.f), Justification::centred);
+            const auto centre = item.getCentre().translated(
+                    GlyphArrangement::getStringWidth(graphics.getCurrentFont(), title) * 0.5f + 3.f, 0.f);
+            Path arrow;
+            arrow.startNewSubPath(centre.translated(-3.f, -1.f));
+            arrow.lineTo(centre.translated(0.f, 2.f));
+            arrow.lineTo(centre.translated(3.f, -1.f));
+            graphics.setColour(CanvasChromePalette::mutedText);
+            graphics.strokePath(arrow, PathStrokeType(1.25f));
+        }
+
+        const NodePalette& palette;
+    };
+
+    StringArray getMenuBarNames() override {
+        StringArray names;
+        for (int i = 0; i < style.palette.sectionCount(); ++i) {
+            names.add(style.palette.section(i).title);
+        }
+        return names;
+    }
+
+    PopupMenu getMenuForIndex(int index, const String&) override {
+        auto menu = sectionMenu(style.palette.section(index));
+        menu.setLookAndFeel(&getParentComponent()->getLookAndFeel());
+        return menu;
+    }
+
+    void menuBarActivated(bool active) override {
+        if (active) {
+            onPlacement(std::nullopt);
         }
     }
-    const Point<float> worldPosition = viewport.toWorld(canvasPosition);
-    const auto target = category >= 0 ? palette.groupBounds(category).toNearestInt()
-            : Rectangle<int>(1, 1).withPosition(canvasPosition.roundToInt());
-    const Component::SafePointer<NodeCanvas> safe(this);
+
+    void menuItemSelected(int item, int) override {
+        onPlacement((NodeKind) (item - 1));
+    }
+
+    Style style;
+};
+
+}
+
+void NodeCanvas::createNodeMenuBar() {
+    auto bar = std::make_unique<NodeMenuBar>(palette);
+    bar->onPlacement = [this](std::optional<NodeKind> kind) {
+        if (pendingNodeKind == kind) {
+            return;
+        }
+        pendingNodeKind = kind;
+        if (kind) {
+            grabKeyboardFocus();
+            setMouseCursor(MouseCursor::CrosshairCursor);
+            editStatusMessage = "Click to place " + labelForNodeKind(*kind) + ". Esc to cancel.";
+        } else {
+            setMouseCursor(MouseCursor::NormalCursor);
+            editStatusMessage.clear();
+        }
+        requestCanvasStatusRepaint();
+    };
+    addAndMakeVisible(*bar);
+    nodeMenuBar = std::move(bar);
+}
+
+void NodeCanvas::showNodeCreationMenu(Point<float> canvasPosition) {
+    PopupMenu menu;
+    for (int index = 0; index < palette.sectionCount(); ++index) {
+        const auto& section = palette.section(index);
+        menu.addSubMenu(section.title, sectionMenu(section));
+    }
+    const auto worldPosition = viewport.toWorld(canvasPosition);
+    const auto target = Rectangle<int>(1, 1).withPosition(canvasPosition.roundToInt());
+    const SafePointer<NodeCanvas> safe(this);
     const auto options = PopupMenu::Options().withTargetComponent(this)
             .withTargetScreenArea(localAreaToGlobal(target)).withDeletionCheck(*this);
     lastPopupMenuTargetScreenArea = options.getTargetScreenArea();
-    menu.showMenuAsync(options,
-            [safe, worldPosition, category, kinds = std::move(kinds)](int result) {
-                if (safe != nullptr && result > 0 && result <= (int) kinds.size()) {
-                    const auto kind = kinds[(size_t) result - 1];
-                    if (category >= 0) {
-                        safe->pendingNodeKind = kind;
-                        safe->grabKeyboardFocus();
-                        safe->updateHoverAt(safe->getMouseXYRelative().toFloat(), ModifierKeys::getCurrentModifiers());
-                    } else {
-                        safe->applyAuthoringResult(safe->authoring.addNode(kind, worldPosition));
-                    }
-                    safe->requestCanvasRepaint();
-                }
-            });
+    menu.showMenuAsync(options, [safe, worldPosition](int result) {
+        if (safe != nullptr && result > 0) {
+            safe->applyAuthoringResult(safe->authoring.addNode((NodeKind) (result - 1), worldPosition));
+        }
+    });
 }
 
 void NodeCanvas::showGuideMenu(const String& id, Point<float> position) {

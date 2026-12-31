@@ -633,15 +633,17 @@ fixture selects through the same dialog handler used by popup callbacks, and
 checks routed dismissal, saved state, screenshots and unchanged rendering work.
 Native menu focus verification remains session-dependent.
 
-## P3: Old canvas hover fixture addresses a removed node
+## P3: Old canvas hover fixture addresses a removed node (fixed)
 
 2026-11-02: `cycle-v2-agent-hover-help.json` cannot resolve
 `node:magnitudeLayer1Process` in `old/stengah.cyclegraph`. Synthetic pointer moves
 also produced status/hover request totals of 2 instead of 1 while the native
 pointer timer remained active. Evidence: `.context/console-canvas-hover-report.json`.
 Current focused status/editor cases and real-pointer control-hover checks pass.
-Repair the fixture's graph targets and establish one authoritative pointer source
-before relying on its exact synthetic repaint counts.
+
+The fixture now waits for idle and uses `node:voice` as its second target.
+Removing the canvas timer's duplicate graph hover updates restored the exact
+repaint counts. The fixture passes.
 
 ## Intermittent isolated Spy export dispatch rejection
 

@@ -25,14 +25,12 @@ public:
     const Section& section(int sectionIndex) const;
     std::vector<std::pair<String, Rectangle<float>>> pointerTargets() const;
     Rectangle<float> groupBounds(int sectionIndex) const;
-    int activeSection() const { return activeSectionIndex; }
+    Rectangle<float> menuBounds() const;
     int findSectionAt(Point<float> position) const;
-    bool updateHover(Point<float> position);
-    bool close();
+    String hoverTextAt(Point<float> position) const;
 
 private:
     Rectangle<float> workspace;
-    int activeSectionIndex { -1 };
 };
 
 }

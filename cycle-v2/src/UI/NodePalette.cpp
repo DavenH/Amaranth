@@ -72,11 +72,15 @@ std::vector<std::pair<String, Rectangle<float>>> NodePalette::pointerTargets() c
     return targets;
 }
 
+Rectangle<float> NodePalette::menuBounds() const {
+    return workspace.withTrimmedLeft(65.f);
+}
+
 Rectangle<float> NodePalette::groupBounds(int sectionIndex) const {
     // Allow more room for the longer menu titles than for FX.
     constexpr float stops[] = { 0, 83, 186, 251, 330, 413, 466 };
     static_assert(std::size(stops) == std::size(kSections) + 1);
-    auto row = workspace.withTrimmedLeft(65.f).reduced(0.f, 4.f);
+    const auto row = menuBounds();
     const float scale = row.getWidth() / stops[std::size(kSections)];
     return row.withLeft(row.getX() + scale * stops[sectionIndex])
             .withRight(row.getX() + scale * stops[sectionIndex + 1]);
@@ -93,16 +97,10 @@ int NodePalette::findSectionAt(Point<float> position) const {
     return -1;
 }
 
-bool NodePalette::updateHover(Point<float> position) {
-    const int previous = activeSectionIndex;
-    activeSectionIndex = findSectionAt(position);
-    return previous != activeSectionIndex;
-}
-
-bool NodePalette::close() {
-    const bool active = activeSectionIndex >= 0;
-    activeSectionIndex = -1;
-    return active;
+String NodePalette::hoverTextAt(Point<float> position) const {
+    const int index = findSectionAt(position);
+    return index < 0 ? String()
+            : String(section(index).title) + " nodes. Choose a node, then click the canvas to place it.";
 }
 
 }

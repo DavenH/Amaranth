@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def check():
     from cycle_automation_support.registry import registry
-    from test_cycle_v2_native_edit_smoke import NativeEditSmoke
+    from test_cycle_v2_native_edit_smoke import CLICK, NativeEditSmoke
     output = ROOT / '.context/tmp/console-sidebar'
     output.mkdir(parents=True, exist_ok=True)
     native = NativeEditSmoke()
@@ -51,19 +51,43 @@ def check():
         evidence = {'tools': tools, 'informationButton': info, 'tray': tray}
         native.capture('tools', origin)
 
-        def choose(identifier, *keys):
+        def centre(identifier):
             b = observed[identifier]['bounds']
             x = round(origin['x'] + b['x'] + b['width'] / 2)
             y = round(origin['y'] + b['y'] + b['height'] / 2)
-            native.click(f'c:{x},{y}', 'w:250', *('kp:' + key for key in keys))
+            return f'{x},{y}'
+
+        def choose(identifier, *keys):
+            native.click('c:' + centre(identifier), 'w:250', *('kp:' + key for key in keys))
 
         def state():
             return send(command='snapshotState')
 
         before = state()['nodeCount']
-        choose('palette:Math', 'arrow-down', 'arrow-down', 'return')
+        choose('palette:Context')
+        send(command='resetCanvasPerformance')
+        # Keep the popup focused while traversing the bar in both directions.
+        sweep = ['Transform', 'Math', 'Source', 'Control', 'FX', 'Control', 'Source', 'Math']
+        moves = ['m:' + centre('palette:' + category) for category in sweep]
+        moves.append('m:' + centre('edge:0'))
+        subprocess.run([CLICK, '-w', '120', *moves], check=True)
+        time.sleep(.2)
+        assert state()['hoveredEdgeIndex'] == -1
+        metrics = send(command='inspectCanvasPerformance')
+        evidence['menuSweep'] = metrics
+        assert metrics['repaintScopes']['canvas'] == 0, metrics['repaintScopes']
+        for stage in ('nodes', 'cables'):
+            assert metrics['presentationStages'][stage]['count'] == 0, stage
+        # Select the second row in the Math popup without clicking another heading.
+        math = observed['palette:Math']['bounds']
+        x = round(origin['x'] + math['x'] + math['width'] / 2)
+        y = round(origin['y'] + math['y'] + math['height'] + 34)
+        subprocess.run([CLICK, 'm:' + centre('palette:Math'), 'w:150',
+                        f'm:{x},{y}', 'w:120', f'c:{x},{y}'], check=True)
+        time.sleep(.3)
         native.click(f"m:{round(origin['x'] + 120)},{round(origin['y'] + 240)}")
-        assert 'Multiply' in state()['consoleText']
+        placement = state()['consoleText']
+        assert 'Multiply' in placement, placement
         native.press_native_key('escape')
         time.sleep(.15)
         assert 'Click to place' not in state()['consoleText']
