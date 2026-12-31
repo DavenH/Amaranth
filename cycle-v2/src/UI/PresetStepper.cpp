@@ -42,7 +42,7 @@ void PresetStepper::Control::paintButton(Graphics& graphics, bool hovered, bool 
     graphics.setColour(CanvasChromePalette::mutedText);
     graphics.fillPath(chevron);
     graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(Amaranth::headingFont(15.f));
+    graphics.setFont(Amaranth::headingFont(18.5f));
     graphics.drawText(getButtonText(), bounds.withTrimmedLeft(9.f), Justification::centredLeft, true);
 }
 
@@ -115,6 +115,7 @@ void PresetStepper::advance(int direction) {
 
 void PresetStepper::showMenu() {
     PopupMenu menu;
+    menu.setLookAndFeel(&WorkspaceDock::menuLookAndFeel());
     const SafePointer<PresetStepper> safe(this);
     menu.addItem("Browse...", [safe] {
         if (safe != nullptr && safe->onBrowse) {

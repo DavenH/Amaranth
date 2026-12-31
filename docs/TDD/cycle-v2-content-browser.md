@@ -156,3 +156,12 @@ CCs. The controller label, dial and value occupy separate rows. Follow canvas
 zoom between 42% and 100% to keep controls usable in a whole-graph overview
 and avoid covering the graph at detail zoom. Test the painted diameter across
 working zooms. The automation Gain target uses the same zoom as hit testing.
+
+### Workspace menu styling
+
+Use one local JUCE look and feel for the category, node creation, curve,
+preset and pattern popups. WorkspaceDock supplies the rounded background,
+inset highlight, 28-point rows and wider minimum. Keep the JUCE menu item
+painter for checkmarks, keyboard selection, icons, disabled items and nested
+menus. The preset name, tool categories and section labels use larger Avenir
+Next headings. This leaves the shared Amaranth theme unchanged.

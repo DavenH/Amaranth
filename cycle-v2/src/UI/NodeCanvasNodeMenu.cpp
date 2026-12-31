@@ -3,6 +3,7 @@
 
 #include <UI/HeadingFont.h>
 #include "UI/CanvasChromePalette.h"
+#include "UI/WorkspaceDock.h"
 
 namespace CycleV2 {
 
@@ -10,6 +11,7 @@ namespace {
 
 PopupMenu sectionMenu(const NodePalette::Section& section) {
     PopupMenu menu;
+    menu.setLookAndFeel(&WorkspaceDock::menuLookAndFeel());
     for (int i = 0; i < section.entryCount; ++i) {
         const auto& item = section.entries[i];
         Image icon(Image::ARGB, 32, 32, true);
@@ -61,7 +63,8 @@ private:
                 graphics.setColour(CanvasChromePalette::raisedSurface);
                 graphics.fillRoundedRectangle(item, 4.f);
             }
-            graphics.setFont(Amaranth::headingFont(palette.workspaceBounds().getWidth() < 480.f ? 12.5f : 13.5f));
+            const float fontHeight = jlimit(14.f, 17.f, palette.menuBounds().getWidth() / 26.f);
+            graphics.setFont(Amaranth::headingFont(fontHeight));
             graphics.setColour(CanvasChromePalette::text);
             graphics.drawText(title, item.withTrimmedRight(12.f), Justification::centred);
             const auto centre = item.getCentre().translated(
@@ -86,9 +89,7 @@ private:
     }
 
     PopupMenu getMenuForIndex(int index, const String&) override {
-        auto menu = sectionMenu(style.palette.section(index));
-        menu.setLookAndFeel(&getParentComponent()->getLookAndFeel());
-        return menu;
+        return sectionMenu(style.palette.section(index));
     }
 
     void menuBarActivated(bool active) override {
@@ -129,6 +130,7 @@ void NodeCanvas::createNodeMenuBar() {
 
 void NodeCanvas::showNodeCreationMenu(Point<float> canvasPosition) {
     PopupMenu menu;
+    menu.setLookAndFeel(&WorkspaceDock::menuLookAndFeel());
     for (int index = 0; index < palette.sectionCount(); ++index) {
         const auto& section = palette.section(index);
         menu.addSubMenu(section.title, sectionMenu(section));
@@ -149,6 +151,7 @@ void NodeCanvas::showNodeCreationMenu(Point<float> canvasPosition) {
 void NodeCanvas::showGuideMenu(const String& id, Point<float> position) {
     const SafePointer<NodeCanvas> safe(this);
     PopupMenu menu;
+    menu.setLookAndFeel(&WorkspaceDock::menuLookAndFeel());
     menu.addItem("Edit curve", [safe, id] {
         if (safe != nullptr) {
             safe->openGuideEditor(id);

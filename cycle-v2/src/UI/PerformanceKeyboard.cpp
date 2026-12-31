@@ -3,6 +3,7 @@
 
 #include "UI/PerformanceKeyboard.h"
 #include "UI/CanvasChromePalette.h"
+#include "UI/WorkspaceDock.h"
 
 namespace CycleV2 {
 
@@ -39,6 +40,7 @@ PerformanceKeyboardPanel::PerformanceKeyboardPanel(
     controllerStrip.addAndMakeVisible(modWheel);
     playButton.setName("PerformanceKeyboard.PlaySequence");
     noteButton.setName("PerformanceKeyboard.PlayNote");
+    picker.setLookAndFeel(&WorkspaceDock::menuLookAndFeel());
     picker.setName("Audition pattern");
     picker.setComponentID("audition.pattern");
     picker.setTextWhenNothingSelected("Select pattern");

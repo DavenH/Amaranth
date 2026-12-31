@@ -81,7 +81,7 @@ def check():
         # Select the second row in the Math popup without clicking another heading.
         math = observed['palette:Math']['bounds']
         x = round(origin['x'] + math['x'] + math['width'] / 2)
-        y = round(origin['y'] + math['y'] + math['height'] + 34)
+        y = round(origin['y'] + math['y'] + math['height'] + 46)
         subprocess.run([CLICK, 'm:' + centre('palette:Math'), 'w:150',
                         f'm:{x},{y}', 'w:120', f'c:{x},{y}'], check=True)
         time.sleep(.3)

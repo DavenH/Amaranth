@@ -9,12 +9,64 @@
 
 namespace CycleV2 {
 
+namespace {
+
+class WorkspaceMenuStyle final : public juce::LookAndFeel_V4 {
+public:
+    WorkspaceMenuStyle() {
+        setColour(juce::PopupMenu::backgroundColourId, juce::Colours::transparentBlack);
+        setColour(juce::PopupMenu::textColourId, CanvasChromePalette::text);
+        setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colours::transparentBlack);
+    }
+
+    juce::Font getPopupMenuFont() override {
+        return Amaranth::headingFont(17.5f);
+    }
+
+    int getPopupMenuBorderSize() override { return 4; }
+
+    void getIdealPopupMenuItemSize(const juce::String& text, bool separator, int,
+            int& width, int& height) override {
+        LookAndFeel_V4::getIdealPopupMenuItemSize(text, separator, 28, width, height);
+        height = separator ? 9 : 28;
+        width = juce::jmax(174, width);
+    }
+
+    void drawPopupMenuBackground(juce::Graphics& graphics, int width, int height) override {
+        const auto bounds = juce::Rectangle<int>(width, height).toFloat().reduced(0.5f);
+        graphics.setColour(CanvasChromePalette::raisedSurface);
+        graphics.fillRoundedRectangle(bounds, 6.f);
+        graphics.setColour(juce::Colour(0xff455362));
+        graphics.drawRoundedRectangle(bounds, 6.f, 1.f);
+    }
+
+    void drawPopupMenuItem(juce::Graphics& graphics, const juce::Rectangle<int>& area,
+            bool separator, bool active, bool highlighted, bool ticked, bool subMenu,
+            const juce::String& text, const juce::String& shortcut,
+            const juce::Drawable* icon, const juce::Colour* colour) override {
+        if (active && highlighted && !separator) {
+            graphics.setColour(juce::Colour(0xff364756));
+            graphics.fillRoundedRectangle(area.toFloat(), 4.f);
+        }
+        LookAndFeel_V4::drawPopupMenuItem(graphics, area, separator, active, highlighted,
+                ticked, subMenu, text, shortcut, icon, colour);
+    }
+};
+
+}
+
+juce::LookAndFeel& WorkspaceDock::menuLookAndFeel() {
+    static WorkspaceMenuStyle style;
+    return style;
+}
+
 void WorkspaceDock::paintSectionLabel(
         juce::Graphics& graphics,
         juce::Rectangle<float> bounds,
         const juce::String& text) {
     graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.setFont(Amaranth::headingFont(12.f));
+    graphics.setFont(Amaranth::headingFont(14.5f));
     graphics.drawText(text.toUpperCase(), bounds, juce::Justification::centred);
 }
 

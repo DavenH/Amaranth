@@ -66,6 +66,7 @@ public:
             const std::vector<WorkspaceDockFocus>& order,
             const WorkspaceDockFocus& current,
             int direction);
+    static juce::LookAndFeel& menuLookAndFeel();
     static void paintSectionLabel(
             juce::Graphics& graphics,
             juce::Rectangle<float> bounds,
