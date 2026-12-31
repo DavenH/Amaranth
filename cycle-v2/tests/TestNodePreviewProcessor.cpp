@@ -1167,6 +1167,7 @@ TEST_CASE("Gain dial and peak arc share a centre above the gain label", "[cycle-
         const auto layout = OutputMeterPresentation::layout(area);
         REQUIRE(area.contains(layout.gainHitTarget));
         REQUIRE(layout.gainHitTarget.contains(layout.gainDial));
+        REQUIRE(layout.gainDial.getWidth() >= area.getHeight() * 0.65f);
         REQUIRE(layout.gainHitTarget.getCentre() == layout.gainDial.getCentre());
         REQUIRE(layout.gainHitTarget.getWidth() == layout.gainHitTarget.getHeight());
         const auto group = layout.gainHitTarget.getUnion(layout.gainLabel);

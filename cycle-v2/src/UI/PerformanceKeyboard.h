@@ -173,7 +173,7 @@ private:
 
     private:
         PerformanceKeyboardPanel& owner;
-        static constexpr int cellHeight = 76;
+        static constexpr int cellHeight = 60;
         static constexpr int maxRows = 2;
         int columns() const;
         int rows() const;

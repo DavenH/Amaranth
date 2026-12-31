@@ -38,12 +38,12 @@ float OutputMeterBallistics::nextLevel(float current, float measured) {
 OutputMeterLayout OutputMeterPresentation::layout(
         juce::Rectangle<float> area,
         float zoom) {
-    const auto content = area.reduced(6.f * zoom);
-    const float labelHeight = jmin(20.f * zoom, content.getHeight() * 0.25f);
-    const float diameter = jmax(0.f, jmin(72.f * zoom, content.getHeight() - labelHeight, content.getWidth()));
+    const auto content = area.reduced(2.f * zoom);
+    const float labelHeight = jmin(16.f, content.getHeight() * 0.2f);
+    const float diameter = jmax(0.f, jmin(content.getHeight() - labelHeight, content.getWidth()));
     auto group = content.withSizeKeepingCentre(diameter, diameter + labelHeight);
     const auto target = group.removeFromTop(diameter);
-    return { target, target.reduced(5.f * zoom), group };
+    return { target, target.reduced(3.f * zoom), group };
 }
 
 float OutputMeterPresentation::displayLevelForAmplitude(float amplitude) {

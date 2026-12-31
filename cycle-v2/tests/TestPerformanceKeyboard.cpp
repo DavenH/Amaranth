@@ -578,6 +578,8 @@ TEST_CASE("Mapped CC wheels send live MIDI from the scrollable canvas node",
 
     const auto ccBounds = panel.controllerBounds(73);
     REQUIRE(ccBounds.getWidth() > 44.f);
+    REQUIRE(panel.controllerNode().getWidth() <= 96);
+    REQUIRE(panel.controllerNode().getHeight() <= 84);
     REQUIRE(ccBounds.getCentreY() == panel.modWheelBounds().getCentreY());
     REQUIRE(ccBounds.getX() == panel.modWheelBounds().getRight());
     REQUIRE(panel.noteBounds(60).getWidth() >= 10.f);

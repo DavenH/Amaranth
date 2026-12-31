@@ -78,7 +78,7 @@ int PerformanceKeyboardPanel::ControllerNode::rows() const {
 
 void PerformanceKeyboardPanel::ControllerNode::layout(const NodeCanvasViewport& viewport, Rectangle<int> area) {
     canvas = &viewport;
-    const Point<int> size { columns() * 56 + 16, 30 + jmin(rows(), maxRows) * cellHeight };
+    const Point<int> size { columns() * 46 + 2, 21 + jmin(rows(), maxRows) * cellHeight };
     if (!anchor || (!moved && (area != available || size != getLocalBounds().getBottomRight()))) {
         const auto start = owner.controllerPosition ? owner.controllerPosition(area, size)
                 : Point<int>(area.getX(), area.getBottom() - size.y);
@@ -109,15 +109,15 @@ void PerformanceKeyboardPanel::ControllerNode::paint(Graphics& graphics) {
     graphics.setColour(CanvasChromePalette::surface);
     graphics.fillRoundedRectangle(bounds, 5.f);
     graphics.setColour(CanvasChromePalette::raisedSurface);
-    graphics.fillRoundedRectangle(bounds.withHeight(23.f), 5.f);
+    graphics.fillRoundedRectangle(bounds.withHeight(17.f), 5.f);
     graphics.setColour(CanvasChromePalette::border);
     graphics.drawRoundedRectangle(bounds, 5.f, 1.f);
     graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(Amaranth::headingFont(12.f));
-    graphics.drawText("MIDI", bounds.withHeight(23.f).withTrimmedLeft(8.f), Justification::centredLeft);
+    graphics.setFont(Amaranth::headingFont(10.5f));
+    graphics.drawText("MIDI", bounds.withHeight(17.f).withTrimmedLeft(5.f), Justification::centredLeft);
     graphics.setColour(CanvasChromePalette::mutedText);
     for (int i = 0; i < 3; ++i) {
-        graphics.fillEllipse(bounds.getRight() - 18.f + i * 4.f, 11.f, 2.f, 2.f);
+        graphics.fillEllipse(bounds.getRight() - 15.f + i * 4.f, 8.f, 2.f, 2.f);
     }
 }
 
@@ -125,7 +125,7 @@ void PerformanceKeyboardPanel::ControllerNode::resized() {
     const int count = 1 + (int) owner.extraWheels.size();
     const int across = columns();
     const int height = rows() * cellHeight;
-    auto bounds = getLocalBounds().withTrimmedTop(26).withTrimmedBottom(4);
+    auto bounds = getLocalBounds().withTrimmedTop(18).withTrimmedBottom(3).reduced(1, 0);
     owner.controllerViewport.setBounds(bounds);
     const int width = bounds.getWidth() - (height > bounds.getHeight()
             ? owner.controllerViewport.getScrollBarThickness() : 0);
@@ -236,16 +236,16 @@ String PerformanceKeyboardPanel::ModWheel::getTooltip() {
 void PerformanceKeyboardPanel::ModWheel::paint(Graphics& graphics) {
     const auto bounds = getLocalBounds().toFloat();
     Amaranth::Properties::paintRotaryDial(graphics,
-            bounds.withSizeKeepingCentre(44.f, 44.f), (float) getValue() / 127.f, 0.f,
+            bounds.withSizeKeepingCentre(34.f, 34.f), (float) getValue() / 127.f, 0.f,
             { CanvasChromePalette::strongBorder, CanvasChromePalette::focus, CanvasChromePalette::mutedText,
               CanvasChromePalette::raisedSurface, CanvasChromePalette::strongBorder, CanvasChromePalette::text },
             isMouseOverOrDragging() || hasKeyboardFocus(false));
     graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(Amaranth::headingFont(11.f));
+    graphics.setFont(Amaranth::headingFont(10.f));
     graphics.drawText(controllerNumber == 1 ? "MOD" : "CC " + String(controllerNumber),
-            bounds.withY(2.f).withHeight(13.f), Justification::centred);
+            bounds.withY(0.f).withHeight(13.f), Justification::centred);
     graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.drawText(String(value()), bounds.withHeight(13.f).withBottomY(bounds.getBottom() - 2.f), Justification::centred);
+    graphics.drawText(String(value()), bounds.withHeight(13.f).withBottomY(bounds.getBottom()), Justification::centred);
     if (hasKeyboardFocus(false)) {
         graphics.setColour(CanvasChromePalette::focus);
         graphics.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 3.f, 1.f);

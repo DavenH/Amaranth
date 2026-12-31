@@ -108,3 +108,25 @@ PresetStepper owns file discovery via PresetLibraryIndex, display and stepping.
 Native checks at 900, 1240 and 1490 px cover drawer toggles, stepping and
 dirty-state protection, controller dragging, and note and pattern playback.
 The waveform check covers cursor overlays and cache reuse on resize.
+
+## Centred keyboard and canvas tools
+
+In progress. The approved toolbar replaces the preceding drawer experiment.
+Keep the preset name and caret in one menu button. Outside it, step through
+the library, then separate transport with a divider. Use the existing async
+library scan for first-tag submenus with Browse first. Both hosts retain
+their open and unsaved-change paths. Centre the 44 px keys in the full
+window, stack octave arrows, and use the remaining right space for the wave.
+
+Shrink mapped CC controls and grow the gain control without changing their
+gesture or audio mappings. Keep the gain dial and meter concentric.
+
+Replace the left drawers with one row above the graph. Use NodePalette as
+the catalogue for both popup paths. Reuse canvas authoring commands to place
+nodes. Reuse GuideCurveShelf, CurveEditorWidget, guide relationship queries
+and dock interaction for a single horizontally scrolling curve strip with
+a fixed add button. Keep editing, deletion, selection, keyboard navigation
+and cross-highlighting without introducing a second model or undo path.
+Remove the old sidebar and its vertical palette, minimized layout and
+obsolete fixture expectations. Verify placement, geometry at 900, 1240 and
+1490 px, menu routing, hover, curve add/edit, undo, playback and resize.
