@@ -105,9 +105,7 @@ void NodeCanvasPresentation::paintPalette(
     graphics.fillRect(row);
     graphics.setColour(CanvasChromePalette::border);
     graphics.drawHorizontalLine(roundToInt(row.getBottom()) - 1, row.getX(), row.getRight());
-    graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.setFont(Amaranth::headingFont(12.f));
-    graphics.drawText("NODES", row.withWidth(65.f), Justification::centred);
+    WorkspaceDock::paintSectionLabel(graphics, row.withWidth(65.f), "Nodes");
     graphics.setFont(Amaranth::headingFont(row.getWidth() < 480.f ? 12.5f : 13.5f));
     for (int i = 0; i < palette.sectionCount(); ++i) {
         auto item = palette.groupBounds(i);

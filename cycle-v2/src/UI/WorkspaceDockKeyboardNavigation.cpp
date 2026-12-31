@@ -113,7 +113,7 @@ bool WorkspaceDockKeyboardNavigation::activate(
             break;
         }
         case WorkspaceDockFocusTarget::GuideTile:
-            delegate.selectGuideFromKeyboard(focus.itemId, true);
+            delegate.openGuide(focus.itemId);
             break;
         case WorkspaceDockFocusTarget::None:
             return false;

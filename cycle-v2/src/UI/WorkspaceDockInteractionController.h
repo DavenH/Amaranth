@@ -48,7 +48,7 @@ private:
     bool handleGuideTileDown(const MouseEvent& event, Rectangle<float> workspace);
 
     String createGuideFromKeyboard() override;
-    void selectGuideFromKeyboard(const String& guideId, bool openEditor) override;
+    void openGuide(const String& guideId) override;
     void removeGuideFromKeyboard(const String& guideId) override;
     void repaintDockFromKeyboard() override;
 

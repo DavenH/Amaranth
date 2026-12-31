@@ -2,11 +2,21 @@
 
 #include "UI/WorkspaceDock.h"
 
+#include <UI/HeadingFont.h>
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/CanvasUtilityDock.h"
 
 namespace CycleV2 {
+
+void WorkspaceDock::paintSectionLabel(
+        juce::Graphics& graphics,
+        juce::Rectangle<float> bounds,
+        const juce::String& text) {
+    graphics.setColour(CanvasChromePalette::mutedText);
+    graphics.setFont(Amaranth::headingFont(12.f));
+    graphics.drawText(text.toUpperCase(), bounds, juce::Justification::centred);
+}
 
 void WorkspaceDock::paintIcon(
         juce::Graphics& graphics,
@@ -42,14 +52,19 @@ WorkspaceDockLayout WorkspaceDock::layout(juce::Rectangle<float> workspace) {
 
 GuideStripLayout WorkspaceDock::guideStrip(juce::Rectangle<float> workspace, int count) {
     auto strip = layout(workspace).guides.reduced(0.f, 6.f);
-    strip.removeFromLeft(82.f);
     strip.removeFromRight(12.f);
     const auto add = strip.removeFromRight(25.f);
     strip.removeFromRight(6.f);
+
+    constexpr float headingWidth = 82.f;
     constexpr float gap = 3.f;
-    const float width = juce::jlimit(20.f, 86.f, (strip.getWidth() + gap) / juce::jmax(1, count) - gap);
-    const float overflow = count * (width + gap) - gap - strip.getWidth();
-    return { strip, add, width, width + gap, juce::jmax(0.f, overflow) };
+    const float available = juce::jmax(0.f, strip.getWidth() - headingWidth);
+    const float width = juce::jlimit(20.f, 86.f, (available + gap) / juce::jmax(1, count) - gap);
+    const float stride = width + gap;
+    const float content = juce::jmax(0.f, count * stride - gap);
+    const auto visible = strip.removeFromRight(juce::jmin(content, available));
+    const auto heading = strip.removeFromRight(headingWidth);
+    return { heading, visible, add, width, stride, juce::jmax(0.f, content - available) };
 }
 
 juce::Rectangle<float> GuideStripLayout::tile(int index, float offset) const {

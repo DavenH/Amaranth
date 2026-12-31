@@ -502,7 +502,7 @@ NodeCanvas::HoverRepaint NodeCanvas::updateHoverAt(
             ? hoveredNode->id : String();
     if (const auto* guide = graph.findGuideCurve(guideShelfState.hoveredGuideId)) {
         const auto label = (guide->shortLabel + "  " + guide->name).trim();
-        resolvedHoverText = label + "   Double-click to edit, right-click for options.";
+        resolvedHoverText = label + "   Click to edit, right-click for options.";
     } else if (guideShelfState.hoveredNodeId.isNotEmpty()) {
         StringArray labels;
         for (const auto& id : graph.guideIdsForTargetNode(guideShelfState.hoveredNodeId)) {

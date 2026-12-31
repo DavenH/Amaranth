@@ -90,11 +90,7 @@ bool WorkspaceDockInteractionController::handleGuideTileDown(
     const String guideId = GuideCurveShelf::guideAt(event.position, graph, workspace, guideState);
     if (guideId.isNotEmpty()) {
         keyboardFocus = { WorkspaceDockFocusTarget::GuideTile, guideId };
-        guideState.selectedGuideId = guideState.selectedGuideId == guideId ? String() : guideId;
-        if (event.getNumberOfClicks() >= 2) {
-            guideState.selectedGuideId = guideId;
-            callbacks.openGuideEditor(guideId);
-        }
+        openGuide(guideId);
         callbacks.repaint();
         return true;
     }
@@ -113,13 +109,9 @@ String WorkspaceDockInteractionController::createGuideFromKeyboard() {
     return result.nodeId;
 }
 
-void WorkspaceDockInteractionController::selectGuideFromKeyboard(
-        const String& guideId,
-        bool openEditor) {
+void WorkspaceDockInteractionController::openGuide(const String& guideId) {
     guideState.selectedGuideId = guideId;
-    if (openEditor) {
-        callbacks.openGuideEditor(guideId);
-    }
+    callbacks.openGuideEditor(guideId);
 }
 
 void WorkspaceDockInteractionController::removeGuideFromKeyboard(const String& guideId) {

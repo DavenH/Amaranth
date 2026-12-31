@@ -66,7 +66,7 @@ def main():
         check_count(baseline_count + 1)
         command(command='deleteGuideCurve', guideId=created)
         check_count(baseline_count)
-        command(command='pointer', targetId='guide:guide1', event='doubleClick')
+        command(command='pointer', targetId='guide:guide1', event='click')
         assert state()['expandedGuideId'] == 'guide1'
         capture('expanded-guide-handles')
         command(command='key', area='canvas', key='escape')

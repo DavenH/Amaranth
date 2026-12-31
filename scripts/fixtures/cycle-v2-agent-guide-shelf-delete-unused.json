@@ -9,6 +9,8 @@
     {"command": "undo"},
     {"command": "assertState", "path": "guideCount", "equals": 4},
     {"command": "pointer", "event": "click", "targetId": "guide:guide3"},
+    {"command": "assertState", "path": "expandedGuideId", "equals": "guide3"},
+    {"command": "key", "area": "canvas", "key": "escape"},
     {"command": "key", "area": "canvas", "key": "delete"},
     {"command": "assertState", "path": "guideCount", "equals": 3},
     {"command": "undo"},

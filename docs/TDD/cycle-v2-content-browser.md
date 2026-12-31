@@ -136,8 +136,10 @@ The preset menu opens the browser or a first-tag submenu. Untagged presets
 remain accessible. Both paths use the host’s existing file actions. The
 background library index publishes filenames for stepping before tags arrive.
 It requests no preview images. The C shortcut focuses the first curve or
-Add in an empty strip. P opens the preset browser. Click a curve to select,
-double-click to edit, or right-click for editing and deletion.
+Add in an empty strip. P opens the preset browser. A single click selects
+a curve and opens its editor. Right-click offers editing and deletion.
+Keep the Curves heading, count and previews together against Add. Both
+toolbar headings use the same muted uppercase style.
 
 NodeCanvas and its header shrink as the drawer lifecycle and palette
 dragging disappear. Keep popup construction in NodeCanvasNodeMenu and

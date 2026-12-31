@@ -201,6 +201,23 @@ TEST_CASE("Canvas tools reserve a single row above the editor at every width",
     }
 }
 
+TEST_CASE("The curve heading and short rows stay together against Add",
+        "[cycle-v2][canvas][guide-dock]") {
+    for (const float width : { 900.f, 1240.f, 1490.f }) {
+        const Rectangle<float> workspace { 20.f, 10.f, width, 700.f };
+        const auto empty = WorkspaceDock::guideStrip(workspace, 0);
+        REQUIRE(empty.visible.isEmpty());
+        REQUIRE(empty.heading.getRight() == empty.add.getX() - 6.f);
+        for (const int count : { 1, 2, 3 }) {
+            const auto strip = WorkspaceDock::guideStrip(workspace, count);
+            REQUIRE(strip.add == empty.add);
+            REQUIRE(strip.heading.getRight() == strip.tile(0, 0.f).getX());
+            REQUIRE(strip.tile(count - 1, 0.f).getRight() == strip.add.getX() - 6.f);
+            REQUIRE(strip.maximumOffset == 0.f);
+        }
+    }
+}
+
 TEST_CASE("Workspace dock keyboard traversal exposes every visible action",
         "[cycle-v2][canvas][guide-dock][keyboard]") {
     WorkspaceDockKeyboardModel model;

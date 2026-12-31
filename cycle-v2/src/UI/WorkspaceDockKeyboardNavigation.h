@@ -17,7 +17,7 @@ public:
     virtual ~WorkspaceDockKeyboardDelegate() = default;
 
     virtual juce::String createGuideFromKeyboard() = 0;
-    virtual void selectGuideFromKeyboard(const juce::String& guideId, bool openEditor) = 0;
+    virtual void openGuide(const juce::String& guideId) = 0;
     virtual void removeGuideFromKeyboard(const juce::String& guideId) = 0;
     virtual void repaintDockFromKeyboard() = 0;
 };

@@ -4,7 +4,6 @@
 
 #include "UI/GuideCurveShelf.h"
 
-#include <UI/HeadingFont.h>
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/CanvasChromePalette.h"
 #include "UI/SignalProbeCanvas.h"
@@ -85,13 +84,9 @@ void GuideCurveShelf::paint(
     graphics.setColour(CanvasChromePalette::dockSurface);
     graphics.fillRect(shelf);
     graphics.setColour(CanvasChromePalette::border);
-    graphics.drawVerticalLine(roundToInt(shelf.getX()), shelf.getY() + 8.f, shelf.getBottom() - 8.f);
+    graphics.drawVerticalLine(roundToInt(strip.heading.getX()), shelf.getY() + 8.f, shelf.getBottom() - 8.f);
     graphics.drawHorizontalLine(roundToInt(shelf.getBottom()) - 1, shelf.getX(), shelf.getRight());
-    graphics.setColour(CanvasChromePalette::text);
-    graphics.setFont(Amaranth::headingFont(13.f));
-    graphics.drawText("Curves", shelf.withWidth(55.f).translated(4.f, 0.f), Justification::centred);
-    graphics.setColour(CanvasChromePalette::mutedText);
-    graphics.drawText(String((int) guides.size()), shelf.withWidth(24.f).translated(54.f, 0.f), Justification::centred);
+    WorkspaceDock::paintSectionLabel(graphics, strip.heading, "Curves  " + String((int) guides.size()));
     WorkspaceDock::paintIconButton(graphics, strip.add, WorkspaceDockIcon::Add,
             focus.target == WorkspaceDockFocusTarget::GuideAdd);
 

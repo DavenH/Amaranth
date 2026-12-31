@@ -16,6 +16,7 @@ struct WorkspaceDockLayout {
 };
 
 struct GuideStripLayout {
+    juce::Rectangle<float> heading;
     juce::Rectangle<float> visible;
     juce::Rectangle<float> add;
     float width {};
@@ -65,6 +66,10 @@ public:
             const std::vector<WorkspaceDockFocus>& order,
             const WorkspaceDockFocus& current,
             int direction);
+    static void paintSectionLabel(
+            juce::Graphics& graphics,
+            juce::Rectangle<float> bounds,
+            const juce::String& text);
     static void paintIcon(juce::Graphics& graphics, juce::Rectangle<float> bounds, WorkspaceDockIcon icon);
     static void paintIconButton(
             juce::Graphics& graphics,
