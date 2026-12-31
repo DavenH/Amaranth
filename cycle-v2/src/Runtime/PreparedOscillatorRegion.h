@@ -37,6 +37,7 @@ struct PreparedOscillatorProcessContext {
 class PreparedOscillatorRegion {
 public:
     virtual ~PreparedOscillatorRegion() = default;
+    virtual bool envelopeLayoutChanged() const { return false; }
     virtual size_t frameRenderCount() const { return 0; }
     virtual void reset() = 0;
     virtual void applyLifecycleEvent(const NoteLifecycleEvent& event) = 0;

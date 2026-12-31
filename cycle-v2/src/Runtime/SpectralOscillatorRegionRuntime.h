@@ -24,7 +24,8 @@ public:
             const CycleDsp::UnisonVoiceLayout& layoutToUse,
             int controlIntervalSamplesToUse = 16,
             bool pitchIndependentControlToUse = false,
-            int minimumFixedFrameSizeToUse = 0);
+            int minimumFixedFrameSizeToUse = 0,
+            bool varyingScratch = false);
     void reset();
     void setVoiceLayout(const CycleDsp::UnisonVoiceLayout& next) {
         if (layout.order == next.order) {
@@ -79,7 +80,14 @@ private:
             uint64_t frontier,
             const PreparedOscillatorProcessContext& context,
             SpectralOscillatorFrameRenderer& renderer);
-    void latchCurrentFrames();
+    bool renderFrames(
+            const PreparedOscillatorProcessContext& context,
+            SpectralOscillatorFrameRenderer& renderer,
+            int midiNote,
+            size_t blockOffset,
+            double position,
+            size_t elapsed,
+            bool refreshTimeSources);
     size_t blockSampleOffsetFor(
             uint64_t voiceSample,
             const PreparedOscillatorProcessContext& context) const;
@@ -94,6 +102,7 @@ private:
     bool pitchIndependentControl {};
     int controlStride { 1 };
     bool initialFramesReady {};
+    bool framesLatched {};
     double sharedFramePeriod {};
     double lastSharedFramePosition {};
     double nextSharedFramePosition {};
@@ -101,11 +110,11 @@ private:
     uint64_t lastSharedFrameFrontier {};
     uint64_t transitionStart {};
     CycleDsp::FixedTimeFrameClock fixedTimeClock;
-    CycleDsp::FixedTimeCyclicFrameCompositor compositor;
+    std::vector<CycleDsp::FixedTimeCyclicFrameCompositor> compositors;
     CycleDsp::UnisonVoiceLayout layout;
     std::vector<LaneState> lanes;
-    std::array<Buffer<float>, 2> currentFrames;
-    std::array<Buffer<float>, 2> previousFrames;
+    SpectralFrameSet currentFrames;
+    SpectralFrameSet previousFrames;
     Buffer<float> fadeIn;
     Buffer<float> fadeOut;
     Buffer<float> biasedFrame;

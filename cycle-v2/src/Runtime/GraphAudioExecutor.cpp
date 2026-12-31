@@ -918,7 +918,9 @@ void GraphAudioExecutor::prepareExecutionInternal(
     if (globalPreparation) {
         preparedVoice.oscillatorRegions.clear();
         preparedVoice.oscillatorRegionByStep.assign(plan.steps.size(), nullptr);
-    } else if (rebuildOscillatorRegions) {
+    } else if (rebuildOscillatorRegions || std::any_of(
+            preparedVoice.oscillatorRegions.begin(), preparedVoice.oscillatorRegions.end(),
+            [](const auto& region) { return region->processor->envelopeLayoutChanged(); })) {
         preparedVoice.oscillatorRegions.clear();
         preparedVoice.oscillatorRegionByStep.assign(plan.steps.size(), nullptr);
         for (int regionIndex = 0; regionIndex < (int) plan.oscillatorRegions.size(); ++regionIndex) {

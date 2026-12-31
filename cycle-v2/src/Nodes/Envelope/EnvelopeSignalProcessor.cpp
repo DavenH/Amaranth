@@ -47,6 +47,7 @@ std::shared_ptr<const EnvelopeConfiguration> prepareEnvelopeConfiguration(
                 nodeId,
                 GuideCurveTargetKind::EnvelopeCubeComponent);
         guideAssignmentCount = guides.assignmentCount;
+        result->randomizedCycleGuide = enabled && lowResolution && guides.randomizedComponent;
         result->guideCurveProvider = std::move(guides.provider);
     }
 

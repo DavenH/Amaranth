@@ -17,7 +17,8 @@ bool SpectralOscillatorRegionRuntime::prepare(
         const CycleDsp::UnisonVoiceLayout& layoutToUse,
         int controlIntervalSamplesToUse,
         bool pitchIndependentControlToUse,
-        int minimumFixedFrameSizeToUse) {
+        int minimumFixedFrameSizeToUse,
+        bool varyingScratch) {
     if (maximumFrameCountToUse == 0
             || maximumCycleSamplesToUse <= 0
             || maximumFixedFrameSizeToUse <= 2
@@ -40,11 +41,15 @@ bool SpectralOscillatorRegionRuntime::prepare(
     pitchIndependentControl = pitchIndependentControlToUse;
     layout = layoutToUse;
     lanes = std::vector<LaneState>((size_t) layout.order);
+    const size_t frameCount = varyingScratch ? (size_t) layout.order : 1;
     if (pitchIndependentControl) {
         if (!fixedTimeClock.prepare(controlIntervalSamples)) {
             return false;
         }
-        compositor.prepare(maximumFixedFrameSize, (size_t) controlIntervalSamples * layout.order);
+        compositors.resize(frameCount);
+        for (auto& compositor : compositors) {
+            compositor.prepare(maximumFixedFrameSize, (size_t) controlIntervalSamples * layout.order / frameCount);
+        }
     }
 
     const int laneBufferSize = (int) maximumFrameCount + maximumCycleSamples + 1;
@@ -57,8 +62,7 @@ bool SpectralOscillatorRegionRuntime::prepare(
     }
 
     const int maximumHalfSize = maximumFixedFrameSize / 2;
-    const int sharedFrameValues = 2 * maximumFixedFrameSize
-            + 2 * maximumFixedFrameSize
+    const int sharedFrameValues = 4 * (int) frameCount * maximumFixedFrameSize
             + 2 * maximumHalfSize
             + 3 * maximumFixedFrameSize
             + maximumHalfSize
@@ -67,11 +71,15 @@ bool SpectralOscillatorRegionRuntime::prepare(
             + 2 * maximumCycleSamples;
     frameMemory.resize(sharedFrameValues);
     frameMemory.resetPlacement();
-    for (int channel = 0; channel < 2; ++channel) {
-        currentFrames[(size_t) channel] = frameMemory.place(maximumFixedFrameSize);
-        previousFrames[(size_t) channel] = frameMemory.place(maximumFixedFrameSize);
-        currentFrames[(size_t) channel].zero();
-        previousFrames[(size_t) channel].zero();
+    for (auto* set : { &currentFrames, &previousFrames }) {
+        set->frames.resize(frameCount);
+        set->owners.assign(frameCount, 0);
+        for (auto& frame : set->frames) {
+            for (auto& channel : frame) {
+                channel = frameMemory.place(maximumFixedFrameSize);
+                channel.zero();
+            }
+        }
     }
     fadeIn = frameMemory.place(maximumHalfSize);
     fadeOut = frameMemory.place(maximumHalfSize);
@@ -171,7 +179,7 @@ bool SpectralOscillatorRegionRuntime::process(
             ++context.performanceCounts->mixedLaneCount;
         }
     }
-    latchCurrentFrames();
+    framesLatched = true;
     return true;
 }
 
@@ -203,6 +211,33 @@ int SpectralOscillatorRegionRuntime::fixedFrameSizeFor(int midiNote) const {
     return jmax(minimumFixedFrameSize, Arithmetic::getNextPow2((float) (1.0 / angleDelta)));
 }
 
+bool SpectralOscillatorRegionRuntime::renderFrames(
+        const PreparedOscillatorProcessContext& context,
+        SpectralOscillatorFrameRenderer& renderer,
+        int midiNote,
+        size_t blockOffset,
+        double position,
+        size_t elapsed,
+        bool refreshTimeSources) {
+    // Retain each lane's previous owner for interpolation when lanes split or rejoin.
+    framesLatched = false;
+    std::swap(previousFrames, currentFrames);
+    auto& target = currentFrames.frames.front();
+    const size_t before = renderer.frameRenderCount();
+    const uint64_t started = context.performanceCounts == nullptr
+            ? 0 : AudioPerformanceMetrics::timestampMicroseconds();
+    const bool rendered = renderer.renderFrame(
+            fixedFrameSize, midiNote, context, blockOffset, position, elapsed,
+            target[0].withSize(fixedFrameSize), target[1].withSize(fixedFrameSize),
+            refreshTimeSources, &currentFrames);
+    if (context.performanceCounts != nullptr) {
+        context.performanceCounts->recipeDurationMicroseconds
+                += AudioPerformanceMetrics::timestampMicroseconds() - started;
+        context.performanceCounts->recipeRenderCount += renderer.frameRenderCount() - before;
+    }
+    return rendered;
+}
+
 bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
         const PreparedOscillatorProcessContext& context,
         SpectralOscillatorFrameRenderer& renderer) {
@@ -231,36 +266,15 @@ bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
         fixedFrameSize = 0;
         return false;
     }
-    const uint64_t recipeStartedAt = context.performanceCounts == nullptr
-            ? 0
-            : AudioPerformanceMetrics::timestampMicroseconds();
-    const bool frameRendered = renderer.renderFrame(
-                    fixedFrameSize,
-                    roundToInt(context.midiPitchAt(context.blockSampleStart)),
-                    context,
-                    context.blockSampleStart,
-                    0,
-                    1,
-                    currentFrames[0].withSize(fixedFrameSize),
-                    currentFrames[1].withSize(fixedFrameSize));
-    if (context.performanceCounts != nullptr) {
-        context.performanceCounts->recipeDurationMicroseconds
-                += AudioPerformanceMetrics::timestampMicroseconds() - recipeStartedAt;
-        ++context.performanceCounts->recipeRenderCount;
-    }
-    if (!frameRendered) {
+    if (!renderFrames(context, renderer, roundToInt(context.midiPitchAt(context.blockSampleStart)),
+            context.blockSampleStart, 0, 1, true)) {
         fixedFrameSize = 0;
         return false;
     }
 
-    for (int channel = 0; channel < 2; ++channel) {
-        currentFrames[(size_t) channel]
-                .withSize(fixedFrameSize)
-                .copyTo(previousFrames[(size_t) channel].withSize(fixedFrameSize));
-    }
     for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
         for (int channel = 0; channel < 2; ++channel) {
-            previousFrames[(size_t) channel]
+            currentFrames.forLane(laneIndex)[(size_t) channel]
                     .withSize(halfSize)
                     .copyTo(lanes[(size_t) laneIndex]
                                     .lastLerpHalf[(size_t) channel]
@@ -275,7 +289,10 @@ bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
     transitionStart = 0;
     if (pitchIndependentControl) {
         fixedTimeClock.reset();
-        compositor.setFrames(previousFrames, currentFrames, fixedFrameSize);
+        for (int i = 0; i < (int) compositors.size(); ++i) {
+            const auto& frame = currentFrames.forLane(i);
+            compositors[(size_t) i].setFrames(frame, frame, fixedFrameSize);
+        }
         for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
             lanes[(size_t) laneIndex].phaseCycles
                     = CycleDsp::CyclicFrameLaneRenderer::periodicLookupPhase(
@@ -359,6 +376,7 @@ bool SpectralOscillatorRegionRuntime::processFixedTime(
         const float targetWeight = transitionWeights[weightIndex];
         for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
             auto& lane = lanes[(size_t) laneIndex];
+            const auto& compositor = compositors[compositors.size() == 1 ? 0 : (size_t) laneIndex];
             const auto stereo = compositor.composeStereo(lane.phaseCycles, targetWeight);
             left[sampleIndex] += stereo[0] * level * leftPans[(size_t) laneIndex];
             right[sampleIndex] += stereo[1] * level * rightPans[(size_t) laneIndex];
@@ -388,26 +406,9 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
             frontier - lastSharedFrameFrontier);
     const double cyclePeriod = sharedFramePeriod / controlStride;
     const bool refreshTimeSources = (double) frontier >= nextTimeSourceCycleStart;
-    const uint64_t recipeStartedAt = context.performanceCounts == nullptr
-            ? 0
-            : AudioPerformanceMetrics::timestampMicroseconds();
-    // Write into the expired frame so the old target and its coefficients stay valid.
-    const bool rendered = renderer.renderFrame(
-            fixedFrameSize,
-            roundToInt(context.midiPitchAt(blockSampleOffsetFor(frontier, context))),
-            context,
-            blockSampleOffsetFor(frontier, context),
-            (double) frontier,
-            elapsedSamples,
-            previousFrames[0].withSize(fixedFrameSize),
-            previousFrames[1].withSize(fixedFrameSize),
-            refreshTimeSources);
-    if (context.performanceCounts != nullptr) {
-        context.performanceCounts->recipeDurationMicroseconds
-                += AudioPerformanceMetrics::timestampMicroseconds() - recipeStartedAt;
-        ++context.performanceCounts->recipeRenderCount;
-    }
-    if (!rendered) {
+    const size_t offset = blockSampleOffsetFor(frontier, context);
+    if (!renderFrames(context, renderer, roundToInt(context.midiPitchAt(offset)),
+            offset, (double) frontier, elapsedSamples, refreshTimeSources)) {
         return false;
     }
     if (refreshTimeSources) {
@@ -418,8 +419,9 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
 
     lastSharedFrameFrontier = frontier;
     transitionStart = frontier;
-    std::swap(previousFrames, currentFrames);
-    compositor.advanceFrame(currentFrames);
+    for (int i = 0; i < (int) compositors.size(); ++i) {
+        compositors[(size_t) i].advanceFrame(currentFrames.forLane(i));
+    }
     fixedTimeClock.advance();
     return true;
 }
@@ -434,32 +436,9 @@ bool SpectralOscillatorRegionRuntime::refreshSharedFramesThrough(
         const size_t elapsedSamples = std::max<uint64_t>(
                 1,
                 frontier - lastSharedFrameFrontier);
-        for (int channel = 0; channel < 2; ++channel) {
-            currentFrames[(size_t) channel]
-                    .withSize(fixedFrameSize)
-                    .copyTo(previousFrames[(size_t) channel]
-                            .withSize(fixedFrameSize));
-        }
-        const uint64_t recipeStartedAt = context.performanceCounts == nullptr
-                ? 0
-                : AudioPerformanceMetrics::timestampMicroseconds();
-        const bool frameRendered = renderer.renderFrame(
-                fixedFrameSize,
-                roundToInt(context.midiPitchAt(std::min(
-                        pitchSampleOffset,
-                        blockSampleOffsetFor(frontier, context)))),
-                context,
-                blockSampleOffsetFor(frontier, context),
-                nextSharedFramePosition,
-                elapsedSamples,
-                currentFrames[0].withSize(fixedFrameSize),
-                currentFrames[1].withSize(fixedFrameSize));
-        if (context.performanceCounts != nullptr) {
-            context.performanceCounts->recipeDurationMicroseconds
-                    += AudioPerformanceMetrics::timestampMicroseconds() - recipeStartedAt;
-            ++context.performanceCounts->recipeRenderCount;
-        }
-        if (!frameRendered) {
+        const size_t offset = blockSampleOffsetFor(frontier, context);
+        const int note = roundToInt(context.midiPitchAt(std::min(pitchSampleOffset, offset)));
+        if (!renderFrames(context, renderer, note, offset, nextSharedFramePosition, elapsedSamples, true)) {
             return false;
         }
         lastSharedFramePosition = nextSharedFramePosition;
@@ -596,11 +575,13 @@ bool SpectralOscillatorRegionRuntime::renderLaneCycle(
                     cycleStartPosition,
                     sharedFramePeriod);
     const double sourceToDestRatio = fixedFrameSize * angleDelta;
+    const auto& current = currentFrames.forLane(laneIndex);
+    const auto& previous = framesLatched ? current : previousFrames.forLane(laneIndex);
     for (int channel = 0; channel < 2; ++channel) {
         auto composed = CycleDsp::CyclicFrameLaneRenderer::compose(
                 {
-                        currentFrames[(size_t) channel].withSize(fixedFrameSize),
-                        previousFrames[(size_t) channel].withSize(fixedFrameSize),
+                        current[(size_t) channel].withSize(fixedFrameSize),
+                        previous[(size_t) channel].withSize(fixedFrameSize),
                         fadeIn.withSize(fixedFrameSize / 2),
                         fadeOut.withSize(fixedFrameSize / 2),
                         layout[laneIndex].phaseCycles,
@@ -671,15 +652,6 @@ bool SpectralOscillatorRegionRuntime::renderLaneCycle(
         ++context.performanceCounts->laneCycleCount;
     }
     return true;
-}
-
-void SpectralOscillatorRegionRuntime::latchCurrentFrames() {
-    for (int channel = 0; channel < 2; ++channel) {
-        currentFrames[(size_t) channel]
-                .withSize(fixedFrameSize)
-                .copyTo(previousFrames[(size_t) channel]
-                        .withSize(fixedFrameSize));
-    }
 }
 
 size_t SpectralOscillatorRegionRuntime::blockSampleOffsetFor(

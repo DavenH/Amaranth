@@ -94,6 +94,7 @@ public:
     explicit PreparedSpectralOscillatorRegion(SpectralFrameTransformStage& transforms) :
             renderer(transforms) {}
 
+    bool envelopeLayoutChanged() const override { return renderer.envelopeLayoutChanged(); }
     size_t frameRenderCount() const override { return renderer.frameRenderCount(); }
 
     bool prepare(
@@ -123,7 +124,8 @@ public:
                         context.controlIntervalSamples,
                         context.pitchIndependentSpectralControl,
                         context.monophonicLegato
-                                ? plan.steps[(size_t) region.materializationStepIndex].cycleFrames : 0);
+                                ? plan.steps[(size_t) region.materializationStepIndex].cycleFrames : 0,
+                        renderer.hasVaryingScratch());
     }
 
     void reset() override {

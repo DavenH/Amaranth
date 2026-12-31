@@ -184,11 +184,13 @@ PartitionedRender renderPreparedGraph(
         int controllerEventOffset = -1,
         int midiNote = 72,
         float voiceDurationSeconds = 1.f,
-        CycleDsp::SpectralStageCaptureSink* stageCapture = nullptr) {
+        CycleDsp::SpectralStageCaptureSink* stageCapture = nullptr,
+        GraphAudioExecutor* preparedExecutor = nullptr) {
     AudioExecutionSpec spec;
     spec.maximumFrameCount = 512;
     spec.sampleRate = 48000.0;
-    GraphAudioExecutor executor;
+    GraphAudioExecutor localExecutor;
+    auto& executor = preparedExecutor == nullptr ? localExecutor : *preparedExecutor;
     executor.prepareExecution(plan, spec);
 
     PartitionedRender result;
@@ -1095,6 +1097,72 @@ TEST_CASE("Pitch-independent spectral frontiers preserve timed control causality
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif
+}
+
+TEST_CASE("Unison shares spectral frames before and after a randomized scratch segment",
+        "[cycle-v2][runtime][oscillator-region][spectral-frame][unison][scratch][guide]") {
+    for (const bool fixedTime : { true, false }) {
+        DYNAMIC_SECTION("Fixed time " << fixedTime) {
+            auto graph = loadFilterSawGraph();
+            REQUIRE(GraphNodeStateEditor().setNodeParameter(
+                    graph, "voice", "pitchIndependentSpectralControl", "Control",
+                    fixedTime ? "1" : "0").succeeded());
+            REQUIRE(graph.assignGuideCurve({ "guide1", "scratchEnvelope1",
+                    { 3, GuideCurveField::Time }, GuideCurveTargetKind::EnvelopeCubeComponent }));
+
+            auto component = *graph.findGuideCurve("guide1");
+            component.id = "component";
+            component.shortLabel = "G2";
+            component.noise = 0.06f;
+            REQUIRE(graph.addGuideCurve(component));
+            REQUIRE(graph.assignGuideCurve({ component.id, "timeLayer1", { 0, GuideCurveField::Time } }));
+            REQUIRE(graph.assignGuideCurve({ component.id, "magnitudeLayer1", { 0, GuideCurveField::Time } }));
+
+            const auto compile = [&] {
+                auto result = GraphCompiler().compile(graph);
+                REQUIRE(result.succeeded());
+                CycleDsp::UnisonIndividualConfiguration unison;
+                unison.order = 2;
+                unison.pans[0] = 0.f;
+                unison.pans[1] = 1.f;
+                result.plan.voiceContexts.front().lanes = CycleDsp::UnisonCore::makeIndividualLayout(unison);
+                return std::move(result.plan);
+            };
+            const auto plain = compile();
+            const auto baseline = renderPreparedGraph(plain, 256, 2048, -1, 72, 0.25f);
+            REQUIRE(baseline.left == baseline.right);
+            auto guide = *graph.findGuideCurve("guide1");
+            guide.noise = 0.2f;
+            REQUIRE(graph.replaceGuideCurve(guide));
+            const auto varying = compile();
+            const auto split = renderPreparedGraph(varying, 256, 2048, -1, 72, 0.25f);
+            CAPTURE(baseline.frameRenderCount, split.frameRenderCount);
+            REQUIRE(split.frameRenderCount > baseline.frameRenderCount);
+            REQUIRE(split.frameRenderCount < 2 * baseline.frameRenderCount);
+            REQUIRE(maximumDifference(split.left, split.right) > 1.e-6f);
+            REQUIRE(std::equal(split.left.begin(), split.left.begin() + 200, baseline.left.begin()));
+            REQUIRE(std::equal(split.left.end() - 256, split.left.end(), split.right.end() - 256));
+            // Rendering extra frames must not consume the next cycle's oscillator noise.
+            REQUIRE(std::equal(split.left.end() - 256, split.left.end(), baseline.left.end() - 256));
+            // Reprepare an existing plan after editing just the scratch guide.
+            auto edited = plain;
+            AudioExecutionSpec spec;
+            spec.maximumFrameCount = 512;
+            spec.sampleRate = 48000.;
+            GraphAudioExecutor executor;
+            executor.prepareExecution(edited, spec);
+            const auto step = edited.dependencyIndex.stepIndexById.at("scratchEnvelope1");
+            auto& replacement = edited.steps[(size_t) step].configuration;
+            const auto revision = replacement.revision;
+            replacement = varying.steps[(size_t) step].configuration;
+            replacement.revision = revision + 1;
+            const auto repeat = renderPreparedGraph(edited, fixedTime ? 127 : 256,
+                    2048, -1, 72, 0.25f, nullptr, &executor);
+            REQUIRE(repeat.frameRenderCount == split.frameRenderCount);
+            REQUIRE(repeat.left == split.left);
+            REQUIRE(repeat.right == split.right);
+        }
+    }
 }
 
 TEST_CASE("Pitch-independent spectral frame generation is shared across Unison lanes",

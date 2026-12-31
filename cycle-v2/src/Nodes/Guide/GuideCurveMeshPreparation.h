@@ -11,6 +11,7 @@ namespace CycleV2 {
 struct PreparedMeshGuideAssignments {
     std::shared_ptr<GuideCurveSnapshotProvider> provider;
     size_t assignmentCount {};
+    bool randomizedComponent {};
 };
 
 class GuideCurveMeshPreparation {

@@ -14,6 +14,17 @@
 
 namespace CycleV2 {
 
+struct SpectralFrameSet {
+    using StereoFrame = std::array<Buffer<float>, 2>;
+
+    const StereoFrame& forLane(int lane) const {
+        return frames[(size_t) owners[frames.size() == 1 ? 0 : (size_t) lane]];
+    }
+
+    std::vector<StereoFrame> frames;
+    std::vector<int> owners;
+};
+
 class SpectralOscillatorFrameRenderer {
 public:
     explicit SpectralOscillatorFrameRenderer(SpectralFrameTransformStage& transforms) :
@@ -46,7 +57,10 @@ public:
             size_t elapsedSamples,
             Buffer<float> left,
             Buffer<float> right,
-            bool refreshTimeSources = true);
+            bool refreshTimeSources = true,
+            SpectralFrameSet* targets = nullptr);
+    bool envelopeLayoutChanged() const { return !cycleEnvelopes.matchesSpectralLayout(preparedLaneCount); }
+    bool hasVaryingScratch() const { return !varyingSources.empty(); }
     size_t frameRenderCount() const { return renderCount; }
     bool hasPitchEnvelope() const { return cycleEnvelopes.hasPitchEnvelope(); }
     float pitchEnvelopeValue(int laneIndex) const {
@@ -64,6 +78,14 @@ private:
         Multiply
     };
 
+    struct HeldSpectra {
+        const SpectralFrameSourceRenderer* source {};
+        std::vector<float> storage;
+
+        bool restore(int lane, bool held, StereoBuffer magnitude, StereoBuffer phase);
+        void save(int lane, Buffer<float> magnitude, Buffer<float> phase);
+    };
+
     struct Operation {
         OperationType type { OperationType::TimeTrimesh };
         PortDomain outputDomain { PortDomain::TimeSignal };
@@ -73,6 +95,7 @@ private:
         SpectralMagnitudeTransfer rightTransfer;
         std::array<int, 2> outputs { -1, -1 };
         std::unique_ptr<SpectralFrameSourceRenderer> source;
+        std::unique_ptr<HeldSpectra> heldSpectra;
         float pan { 0.5f };
         bool multiplicative {};
     };
@@ -86,17 +109,26 @@ private:
             size_t elapsedSamples,
             Buffer<float> left,
             Buffer<float> right,
-            bool refreshTimeSources);
+            bool refreshTimeSources,
+            SpectralFrameSet* targets = nullptr);
+    void renderRecipe(
+            Transform& transform,
+            SpectralFrameSourceRenderRequest request,
+            StereoBuffer output,
+            int lane);
+    int matchingLane(int lane) const;
     static int valueCount(PortDomain domain, int frameSize);
     Buffer<float> slot(int slotIndex, int channel, int valueCount);
     void prepareFrameRandom(const PreparedOscillatorProcessContext* context);
 
+    int preparedLaneCount { 1 };
     int maximumFrameSize {};
     int slotStride {};
     int outputSlot { -1 };
     bool hasSpectralMesh {};
     size_t renderCount {};
     std::vector<Operation> operations;
+    std::vector<SpectralFrameSourceRenderer*> varyingSources;
     PreparedCycleEnvelopeBank cycleEnvelopes;
     SpectralFrameTransformStage& transformStage;
     ScopedAlloc<float> slotMemory;

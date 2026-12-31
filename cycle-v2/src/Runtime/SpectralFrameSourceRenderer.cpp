@@ -17,9 +17,62 @@
 #include <Util/LogRegionMapping.h>
 
 #include <array>
+#include <cstring>
 #include <vector>
 
 namespace CycleV2 {
+
+void SpectralFrameSourceRenderer::prepareVariants(int buffer, int laneCount, int capacity) {
+    scratchBuffer = buffer;
+    storage.resize((size_t) laneCount * capacity);
+    variants.resize((size_t) laneCount);
+    for (int lane = 0; lane < laneCount; ++lane) {
+        variants[(size_t) lane].samples = { storage.data() + lane * capacity, capacity };
+    }
+}
+
+template<typename Render>
+void SpectralFrameSourceRenderer::renderPositions(
+        const PreparedCycleEnvelopeBank& envelopes,
+        const MorphPosition& morph,
+        int count,
+        Render render) {
+    for (int i = 0; i < (int) variants.size(); ++i) {
+        auto& variant = variants[(size_t) i];
+        variant.position = jlimit(0.f, 1.f, envelopes.value(scratchBuffer, i));
+        variant.owner = i;
+        for (int j = 0; j < i; ++j) {
+            if (variant.position == variants[(size_t) j].position) {
+                variant.owner = j;
+                break;
+            }
+        }
+        if (variant.owner == i) {
+            render(morph.withTime(variant.position), variant.samples.withSize(count));
+        }
+    }
+}
+
+void SpectralFrameSourceRenderer::retainDistinctOutputs(int count) {
+    // Integrated phase can stay different after two scratch positions meet.
+    for (int i = 0; i < (int) variants.size(); ++i) {
+        auto& variant = variants[(size_t) i];
+        variant.owner = i;
+        for (int j = 0; j < i; ++j) {
+            if (std::memcmp(variant.samples.get(), variants[(size_t) j].samples.get(),
+                    (size_t) count * sizeof(float)) == 0) {
+                variant.owner = j;
+                break;
+            }
+        }
+    }
+}
+
+void SpectralFrameSourceRenderer::copyVariant(int lane, Buffer<float> left, Buffer<float> right) {
+    auto samples = variants[(size_t) variantFor(lane)].samples.withSize(left.size());
+    samples.copyTo(left);
+    samples.copyTo(right);
+}
 
 namespace {
 
@@ -47,6 +100,15 @@ public:
                 true);
     }
 
+    int varyingScratchBuffer(const PreparedCycleEnvelopeBank* envelopes) const {
+        const int buffer = morphBinding.scratchBufferIndex();
+        return configuration->enabled && envelopes != nullptr && envelopes->hasLaneVariation(buffer)
+                && TrimeshMorphResolver::usesScratch(
+                        MorphDimensions::trimesh(configuration->dimensionCount),
+                        outputDomain, configuration->primaryViewAxis, configuration->scratchSourceEnabled)
+                ? buffer : -1;
+    }
+
     MorphPosition resolveMorph(const SpectralFrameSourceRenderRequest& request) {
         CycleDsp::ScopedSourceRenderStage morphStage(
                 request.performance,
@@ -56,7 +118,7 @@ public:
                         *request.context,
                         request.blockSampleOffset,
                         request.voiceSamplePosition,
-                        request.cycleEnvelopes)
+                        request.cycleEnvelopes, 0)
                 : TrimeshMorphInputs {};
         return morphResolver.resolve(
                 inputs,
@@ -114,7 +176,9 @@ public:
     bool prepare(
             const GraphExecutionPlan& plan,
             const GraphExecutionStep& step,
-            int maximumFrameSize) {
+            int maximumFrameSize,
+            const PreparedCycleEnvelopeBank* envelopes,
+            int laneCount) {
         if (!core.prepare(plan, step)) {
             return false;
         }
@@ -133,8 +197,13 @@ public:
                 Rasterization::VoiceRasterizerPreparation::forMesh(
                         *const_cast<Mesh*>(core.configuration->mesh.get())),
                 { &state });
-        cachedFrame.resize(maximumFrameSize);
-        cachedFrame.zero();
+        const int buffer = core.varyingScratchBuffer(envelopes);
+        if (buffer >= 0) {
+            prepareVariants(buffer, laneCount, maximumFrameSize);
+        } else {
+            cachedFrame.resize(maximumFrameSize);
+            cachedFrame.zero();
+        }
         reset();
         return true;
     }
@@ -161,6 +230,10 @@ public:
             Buffer<float> left,
             Buffer<float> right) override {
         if (!request.refreshTimeSource && cachedFrameSize == request.frameSize) {
+            if (hasVariants()) {
+                copyVariant(0, left, right);
+                return FrameResult::Held;
+            }
             const auto frame = cachedFrame.withSize(request.frameSize);
             frame.copyTo(left);
             frame.copyTo(right);
@@ -171,9 +244,23 @@ public:
             left.zero();
             right.zero();
         } else {
-            renderEnabled(request, morph, left, right);
+            const int noiseSeed = request.random->nextInt(GuideCurveProvider::tableSize);
+            if (hasVariants()) {
+                renderPositions(*request.cycleEnvelopes, morph, request.frameSize,
+                        [&](const MorphPosition& position, Buffer<float> samples) {
+                            renderEnabled(request, position, noiseSeed, samples);
+                        });
+                copyVariant(0, left, right);
+            } else {
+                renderEnabled(request, morph, noiseSeed, left);
+                CycleDsp::ScopedSourceRenderStage copyStage(
+                        request.performance, CycleDsp::SourceRenderStage::StereoCopy);
+                left.copyTo(right);
+            }
         }
-        left.copyTo(cachedFrame.withSize(request.frameSize));
+        if (!hasVariants()) {
+            left.copyTo(cachedFrame.withSize(request.frameSize));
+        }
         cachedFrameSize = request.frameSize;
         return FrameResult::Rendered;
     }
@@ -185,15 +272,15 @@ private:
     void renderEnabled(
             const SpectralFrameSourceRenderRequest& request,
             const MorphPosition& morph,
-            Buffer<float> left,
-            Buffer<float> right) {
+            int noiseSeed,
+            Buffer<float> left) {
         CycleDsp::OscillatorLaneRasterizer::renderFixedFrame(
                 rasterizer,
                 {
                         const_cast<Mesh*>(core.configuration->mesh.get()),
                         morph,
                         0.f,
-                        request.random->nextInt(GuideCurveProvider::tableSize)
+                        noiseSeed
                 },
                 left,
                 request.performance);
@@ -203,9 +290,6 @@ private:
                     request.performance, CycleDsp::SourceRenderStage::Gain);
             left.mul(core.configuration->gain);
         }
-        CycleDsp::ScopedSourceRenderStage copyStage(
-                request.performance, CycleDsp::SourceRenderStage::StereoCopy);
-        left.copyTo(right);
     }
 
     int cachedFrameSize {};
@@ -220,7 +304,9 @@ public:
     bool prepare(
             const GraphExecutionPlan& plan,
             const GraphExecutionStep& step,
-            int maximumFrameSize) {
+            int maximumFrameSize,
+            const PreparedCycleEnvelopeBank* envelopes,
+            int laneCount) {
         if (!core.prepare(plan, step)) {
             return false;
         }
@@ -239,14 +325,25 @@ public:
                 core.outputDomain);
         rasterizer.prepareSampling((size_t) maximumFrameSize);
         segmentHints.resize((size_t) maximumFrameSize / 2);
-        phaseAccumulator.prepare((size_t) maximumFrameSize / 2 + 1);
+        const int buffer = core.varyingScratchBuffer(envelopes);
+        if (buffer >= 0) {
+            prepareVariants(buffer, laneCount, maximumFrameSize / 2 + 1);
+        }
+        if (core.configuration->phaseVelocity && core.outputDomain == PortDomain::SpectralPhaseSignal) {
+            phaseAccumulators.resize(hasVariants() ? (size_t) laneCount : 1);
+            for (auto& accumulator : phaseAccumulators) {
+                accumulator.prepare((size_t) maximumFrameSize / 2 + 1);
+            }
+        }
         reset();
         return true;
     }
 
     void reset() override {
         core.reset();
-        phaseAccumulator.reset();
+        for (auto& accumulator : phaseAccumulators) {
+            accumulator.reset();
+        }
         previousVoiceSamplePosition = 0.0;
         hasPreviousFrame = false;
     }
@@ -277,9 +374,22 @@ public:
             }
             return FrameResult::Rendered;
         }
-        rasterize(request, morph, left);
-        core.captureRaster(request, morph, left);
-        applyGainAndPhase(request, left);
+        const int noiseSeed = request.random->nextInt(GuideCurveProvider::tableSize);
+        if (hasVariants()) {
+            renderPositions(*request.cycleEnvelopes, morph, left.size(),
+                    [&](const MorphPosition& position, Buffer<float> samples) {
+                        rasterize(request, position, noiseSeed, samples);
+                    });
+            if (!phaseAccumulators.empty()) {
+                integrateVariants(request, left.size());
+            }
+            copyVariant(0, left, right);
+            return FrameResult::Rendered;
+        }
+        rasterize(request, morph, noiseSeed, left);
+        if (!phaseAccumulators.empty()) {
+            phaseAccumulators.front().integrate(left, elapsedSeconds(request));
+        }
         CycleDsp::ScopedSourceRenderStage copyStage(
                 request.performance, CycleDsp::SourceRenderStage::StereoCopy);
         left.copyTo(right);
@@ -293,6 +403,7 @@ private:
     void rasterize(
             const SpectralFrameSourceRenderRequest& request,
             const MorphPosition& morph,
+            int noiseSeed,
             Buffer<float> output) {
         {
             CycleDsp::ScopedSourceRenderStage rasterStage(
@@ -301,7 +412,7 @@ private:
                     request.midiNote + LogRegionMapping::legacyMidiNoteBias);
             rasterizer.setMorphPosition(morph);
             rasterizer.rasterizePrepared(
-                    request.random->nextInt(GuideCurveProvider::tableSize),
+                    noiseSeed,
                     request.performance == nullptr ? nullptr : &request.performance->waveform,
                     request.activeHarmonicCount);
         }
@@ -311,6 +422,9 @@ private:
         rasterizer.renderPreparedHarmonicsInto(
                 output.section(1, output.size() - 1),
                 { segmentHints.data(), (int) segmentHints.size() });
+        samplingStage.finish();
+        core.captureRaster(request, morph, output);
+        applyGainAndPhase(request, output);
     }
 
     void applyGainAndPhase(
@@ -332,18 +446,29 @@ private:
         }
         output.section(1, output.size() - 1).mul(
                 request.phaseHarmonicScale.withSize(output.size() - 1));
-        if (core.configuration->phaseVelocity) {
-            const double sampleRate = request.context != nullptr
-                    ? request.context->timing.sampleRate
-                    : 44100.0;
-            const double elapsedSeconds = hasPreviousFrame && sampleRate > 0.0
-                    ? std::max(0.0, request.voiceSamplePosition
-                            - previousVoiceSamplePosition) / sampleRate
-                    : 0.0;
-            phaseAccumulator.integrate(output, elapsedSeconds);
-            previousVoiceSamplePosition = request.voiceSamplePosition;
-            hasPreviousFrame = true;
+    }
+
+    double elapsedSeconds(const SpectralFrameSourceRenderRequest& request) {
+        const double sampleRate = request.context != nullptr ? request.context->timing.sampleRate : 44100.0;
+        const double seconds = hasPreviousFrame && sampleRate > 0.0
+                ? std::max(0.0, request.voiceSamplePosition - previousVoiceSamplePosition) / sampleRate
+                : 0.0;
+        previousVoiceSamplePosition = request.voiceSamplePosition;
+        hasPreviousFrame = true;
+        return seconds;
+    }
+
+    void integrateVariants(const SpectralFrameSourceRenderRequest& request, int count) {
+        const double seconds = elapsedSeconds(request);
+        // Visit followers first so they read the velocity before its owner integrates it.
+        for (int i = (int) variants.size() - 1; i >= 0; --i) {
+            auto samples = variants[(size_t) i].samples.withSize(count);
+            if (variantFor(i) != i) {
+                variants[(size_t) variantFor(i)].samples.withSize(count).copyTo(samples);
+            }
+            phaseAccumulators[(size_t) i].integrate(samples, seconds);
         }
+        retainDistinctOutputs(count);
     }
 
     bool activeMesh {};
@@ -351,7 +476,7 @@ private:
     double previousVoiceSamplePosition {};
     PreparedSourceCore core;
     TrimeshBlockwiseDsp rasterizer;
-    TrimeshPhaseAccumulator phaseAccumulator;
+    std::vector<TrimeshPhaseAccumulator> phaseAccumulators;
     std::vector<int> segmentHints;
 };
 
@@ -360,7 +485,9 @@ private:
 std::unique_ptr<SpectralFrameSourceRenderer> SpectralFrameSourceRenderer::create(
         const GraphExecutionPlan& plan,
         const GraphExecutionStep& step,
-        int maximumFrameSize) {
+        int maximumFrameSize,
+        const PreparedCycleEnvelopeBank* envelopes,
+        int laneCount) {
     if (step.outputs.empty()) {
         return {};
     }
@@ -369,13 +496,13 @@ std::unique_ptr<SpectralFrameSourceRenderer> SpectralFrameSourceRenderer::create
     }
     if (step.outputs.front().domain == PortDomain::TimeSignal) {
         auto source = std::make_unique<TimeFrameSourceRenderer>();
-        if (!source->prepare(plan, step, maximumFrameSize)) {
+        if (!source->prepare(plan, step, maximumFrameSize, envelopes, laneCount)) {
             return {};
         }
         return source;
     }
     auto source = std::make_unique<SpectralMeshSourceRenderer>();
-    if (!source->prepare(plan, step, maximumFrameSize)) {
+    if (!source->prepare(plan, step, maximumFrameSize, envelopes, laneCount)) {
         return {};
     }
     return source;
