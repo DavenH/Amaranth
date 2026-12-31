@@ -106,3 +106,19 @@ seed and remain stable across source noise draws in time, magnitude and phase
 frames. The scratch test exercises noise-only replay and retrigger on lane
 zero. The prepared voice allocation test with three hidden dimensions
 measured two allocations before the depth guard and zero after it.
+
+## Cycle 2 note initialization
+
+The two oscillator renderers independently selected replay, live and preview
+seeds, cached note identity and advanced the source noise stream. Move these
+decisions into one runtime owner. Leave the renderer responsible for routing
+the resulting offsets to its prepared sources. Replay must preserve Cycle 1's
+filter and chained stream offsets. Check the first two oscillator noise draws
+and retrigger behavior in both strategies, including an intervening call to
+prepare within the same note.
+
+`OscillatorGuideRandom` now owns that lifecycle in 79 lines. Chained recipe
+rendering shrank from 351 to 332 lines and spectral frame rendering from
+635 to 603. The live and deterministic stream tests pass on both strategies,
+including same-seed retriggers. Source noise still advances independently of
+the offset translation. Both renderers pass the same bank used for playback.

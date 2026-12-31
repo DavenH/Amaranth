@@ -157,7 +157,7 @@ bool ChainedOscillatorRecipeRenderer::prepare(
 }
 
 void ChainedOscillatorRecipeRenderer::reset() {
-    lifecycleSeedReady = false;
+    guideRandom.reset();
     cycleEnvelopes.reset();
     for (auto& operation : operations) {
         if (operation.trimesh != nullptr) {
@@ -173,7 +173,7 @@ void ChainedOscillatorRecipeRenderer::reset() {
 void ChainedOscillatorRecipeRenderer::applyLifecycleEvent(
         const NoteLifecycleEvent& event) {
     if (event.type == NoteLifecycleType::NoteOn) {
-        lifecycleSeedReady = false;
+        guideRandom.reset();
     }
     cycleEnvelopes.applyLifecycleEvent(event);
 }
@@ -252,7 +252,7 @@ void ChainedOscillatorRecipeRenderer::renderCycle(
             operation.trimesh->renderCycleAtMorph(
                     request,
                     morph,
-                    frameRandom.nextInt(GuideCurveProvider::tableSize),
+                    guideRandom.noise().nextInt(GuideCurveProvider::tableSize),
                     outputLeft,
                     outputRight);
             if (operation.gain != 1.f) {
@@ -309,33 +309,14 @@ void ChainedOscillatorRecipeRenderer::renderCycle(
 
 void ChainedOscillatorRecipeRenderer::prepareFrameRandom(
         const PreparedOscillatorProcessContext* context) {
-    const bool hasDeterministicRandomSeed = context != nullptr
-            && context->voice != nullptr
-            && context->voice->hasDeterministicRandomSeed;
-    const bool hasLifecycleSeed = context != nullptr
-            && context->voice != nullptr
-            && context->voice->hasLifecycleSeed;
-    int64_t seed = GuideCurveSnapshotProvider::visualizationSeed(PortDomain::TimeSignal);
-    if (hasDeterministicRandomSeed) {
-        seed = context->voice->deterministicRandomSeed + 2;
-    } else if (hasLifecycleSeed) {
-        seed = context->voice->lifecycleSeed;
-    }
-    if (lifecycleSeedReady && frameRandomSeed == seed) {
+    const auto offsets = guideRandom.prepare(
+            context, OscillatorExecutionStrategy::ChainedPerLane, cycleEnvelopes);
+    if (!offsets) {
         return;
     }
-    frameRandomSeed = seed;
-    lifecycleSeedReady = true;
-    cycleEnvelopes.setVoiceLifecycleSeed(hasDeterministicRandomSeed
-            ? context->voice->deterministicRandomSeed
-            : seed);
-    frameRandom.setSeed(seed);
-    const uint32_t offsetSeed = hasDeterministicRandomSeed
-            ? (uint32_t) frameRandom.nextInt()
-            : (uint32_t) seed;
     for (auto& operation : operations) {
         if (operation.trimesh != nullptr) {
-            operation.trimesh->setVoiceLifecycleSeed(offsetSeed);
+            operation.trimesh->setVoiceLifecycleSeed(offsets->time);
         }
     }
 }

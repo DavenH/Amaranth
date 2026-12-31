@@ -201,6 +201,7 @@ set(RUNTIME_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/OfflineGraphAudioRenderer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/OscillatorRegionPlanView.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/OscillatorRegionTraversalRenderer.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/OscillatorGuideRandom.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/PreparedCycleEnvelopeBank.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/PreparedOscillatorRegion.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/PreparedTrimeshMorphBinding.cpp"

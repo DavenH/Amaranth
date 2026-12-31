@@ -125,7 +125,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Graph/NodeDefinition.h` — Node types, ports, defaults, constraints, and synthesis capability metadata.
 - `cycle-v2/src/Runtime/GraphRuntime.h`, `cycle-v2/src/Runtime/NodePerformance.h` — Compiled graph lifecycle and sampled per-step CPU costs for audio telemetry and benchmarks.
 - `cycle-v2/src/Runtime/GraphAudioExecutor.h`, `cycle-v2/src/Runtime/SpectralFrameTransformStage.h` — Serial voices share executor FFT scratch. Audio cursors, delay tempo, pre-wet monitoring and PreviewTraversal timing.
-- `cycle-v2/src/Runtime/PreparedCycleEnvelopeBank.h`, `cycle-v2/src/Runtime/SpectralOscillatorFrameRenderer.h` — Unison shares spectral envelope clocks and reuses frames across matching scratch positions.
+- `cycle-v2/src/Runtime/OscillatorGuideRandom.h`, `cycle-v2/src/Runtime/PreparedCycleEnvelopeBank.h`, `cycle-v2/src/Runtime/SpectralOscillatorFrameRenderer.h` — Note seeds and oscillator noise. Unison shares spectral clocks and frames across matching scratch positions.
 - `cycle-v2/src/Runtime/GraphPreviewExecutor.h` — Scoped preview extraction, full-band spectrum sizing and view-specific row reduction.
 - `cycle-v2/src/Runtime/SignalProbeWaveformCapture.h` — Snapshot-scoped continuous Spy audition reuse and compatible multi-probe capture.
 - `scripts/test_cycle_v2_gain_spies.py` — Native Gain-to-Spy amplitude and undo regression with exported frames.

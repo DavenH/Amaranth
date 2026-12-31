@@ -2,6 +2,7 @@
 
 #include "Graph/GraphCompiler.h"
 #include "Runtime/PreparedOscillatorRegion.h"
+#include "Runtime/OscillatorGuideRandom.h"
 #include "Runtime/PreparedCycleEnvelopeBank.h"
 #include "Runtime/SpectralFrameSourceRenderer.h"
 #include "Runtime/SpectralFrameTransformStage.h"
@@ -136,9 +137,7 @@ private:
     ScopedAlloc<float> magnitudeScratch;
     ScopedAlloc<float> phaseScratch;
     ScopedAlloc<float> phaseHarmonicScale;
-    Random frameRandom;
-    int64_t frameRandomSeed {};
-    bool lifecycleSeedReady {};
+    OscillatorGuideRandom guideRandom;
 };
 
 }

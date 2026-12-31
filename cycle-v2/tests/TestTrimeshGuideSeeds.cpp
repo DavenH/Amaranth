@@ -9,6 +9,9 @@
 #include "Nodes/Trimesh/Dsp/TrimeshOscillatorCycleRenderer.h"
 #include "Nodes/Trimesh/Model/TrimeshMeshFactory.h"
 #include "Nodes/Trimesh/Model/TrimeshNodeModel.h"
+#include "Runtime/OscillatorGuideRandom.h"
+#include "Runtime/PreparedCycleEnvelopeBank.h"
+#include "Runtime/PreparedOscillatorRegion.h"
 #include "Runtime/SpectralFrameSourceRenderer.h"
 
 namespace CycleV2 {
@@ -98,6 +101,38 @@ TEST_CASE("Only Guide 4 assigned still receives note offsets in oscillator sourc
         REQUIRE(first == render());
         source->setVoiceLifecycleSeeds(202, 202, 202);
         REQUIRE(first != render());
+    }
+}
+
+TEST_CASE("Preparing guide offsets preserves the oscillator noise stream through a note",
+        "[cycle-v2][runtime][guide-noise][parity]") {
+    const auto strategy = GENERATE(OscillatorExecutionStrategy::ChainedPerLane,
+            OscillatorExecutionStrategy::SharedSpectralFrame);
+    const bool replay = GENERATE(false, true);
+    AudioVoiceContext voice;
+    voice.hasLifecycleSeed = true;
+    voice.lifecycleSeed = 123;
+    voice.hasDeterministicRandomSeed = replay;
+    voice.deterministicRandomSeed = 456;
+    PreparedOscillatorProcessContext context;
+    context.voice = &voice;
+    PreparedCycleEnvelopeBank bank;
+    OscillatorGuideRandom random;
+
+    // Cycle 1 uses the filter stream at +1 and chained stream at +2.
+    const int stream = strategy == OscillatorExecutionStrategy::SharedSpectralFrame ? 1 : 2;
+    Random reference(replay ? 456 + stream : 123);
+    if (replay) {
+        reference.nextInt();
+    }
+    const int first = reference.nextInt(GuideCurveProvider::tableSize);
+    const int second = reference.nextInt(GuideCurveProvider::tableSize);
+    for (int note = 0; note < 2; ++note) {
+        random.reset();
+        REQUIRE(random.prepare(&context, strategy, bank).has_value());
+        REQUIRE(random.noise().nextInt(GuideCurveProvider::tableSize) == first);
+        REQUIRE_FALSE(random.prepare(&context, strategy, bank).has_value());
+        REQUIRE(random.noise().nextInt(GuideCurveProvider::tableSize) == second);
     }
 }
 

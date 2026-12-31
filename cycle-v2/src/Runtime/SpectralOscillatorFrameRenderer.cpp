@@ -1,7 +1,6 @@
 #include "Runtime/SpectralOscillatorFrameRenderer.h"
 
 #include "Graph/NodeParameterMap.h"
-#include "Nodes/Guide/GuideCurveSnapshotProvider.h"
 #include "Runtime/AudioPerformanceMetrics.h"
 #include "Runtime/OscillatorRegionPlanView.h"
 #include "Runtime/PreparedTrimeshMorphBinding.h"
@@ -245,7 +244,7 @@ bool SpectralOscillatorFrameRenderer::prepare(
 
 void SpectralOscillatorFrameRenderer::reset() {
     renderCount = 0;
-    lifecycleSeedReady = false;
+    guideRandom.reset();
     cycleEnvelopes.reset();
     for (auto& operation : operations) {
         if (operation.source != nullptr) {
@@ -257,7 +256,7 @@ void SpectralOscillatorFrameRenderer::reset() {
 void SpectralOscillatorFrameRenderer::applyLifecycleEvent(
         const NoteLifecycleEvent& event) {
     if (event.type == NoteLifecycleType::NoteOn) {
-        lifecycleSeedReady = false;
+        guideRandom.reset();
         for (auto& operation : operations) {
             if (operation.source != nullptr) {
                 operation.source->reset();
@@ -345,7 +344,7 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
             LogRegionMapping(midiNote + LogRegionMapping::legacyMidiNoteBias).regionSize());
     SpectralFrameSourceRenderRequest request {
             frameSize, midiNote, harmonics, blockSampleOffset, voiceSamplePosition,
-            elapsedSamples, refreshTimeSources, context, &cycleEnvelopes, &frameRandom,
+            elapsedSamples, refreshTimeSources, context, &cycleEnvelopes, &guideRandom.noise(),
             nullptr, nullptr, phaseHarmonicScale.withSize(bins - 1)
     };
     renderRecipe(*transform, request, { left, right }, 0);
@@ -588,46 +587,15 @@ Buffer<float> SpectralOscillatorFrameRenderer::slot(
 
 void SpectralOscillatorFrameRenderer::prepareFrameRandom(
         const PreparedOscillatorProcessContext* context) {
-    const bool hasDeterministicRandomSeed = context != nullptr
-            && context->voice != nullptr
-            && context->voice->hasDeterministicRandomSeed;
-    const bool hasLifecycleSeed = context != nullptr
-            && context->voice != nullptr
-            && context->voice->hasLifecycleSeed;
-    int64_t seed = GuideCurveSnapshotProvider::visualizationSeed(PortDomain::TimeSignal);
-    if (hasDeterministicRandomSeed) {
-        seed = context->voice->deterministicRandomSeed + 1;
-    } else if (hasLifecycleSeed) {
-        seed = context->voice->lifecycleSeed;
-    }
-    if (lifecycleSeedReady && frameRandomSeed == seed) {
+    const auto offsets = guideRandom.prepare(
+            context, OscillatorExecutionStrategy::SharedSpectralFrame, cycleEnvelopes);
+    if (!offsets) {
         return;
-    }
-
-    frameRandomSeed = seed;
-    lifecycleSeedReady = true;
-    cycleEnvelopes.setVoiceLifecycleSeed(hasDeterministicRandomSeed
-            ? context->voice->deterministicRandomSeed
-            : seed);
-    frameRandom.setSeed(seed);
-    uint32_t timeOffsetSeed = (uint32_t) seed;
-    uint32_t magnitudeOffsetSeed = (uint32_t) seed;
-    uint32_t phaseOffsetSeed = (uint32_t) seed;
-    if (hasDeterministicRandomSeed) {
-        // Cycle 1 takes only the time-offset draw from the filter voice stream.
-        // Keep the other offset translation from advancing retained layer noise.
-        Random offsetRandom(seed);
-        timeOffsetSeed = (uint32_t) offsetRandom.nextInt();
-        magnitudeOffsetSeed = (uint32_t) offsetRandom.nextInt();
-        phaseOffsetSeed = (uint32_t) offsetRandom.nextInt();
-        frameRandom.nextInt();
     }
     for (auto& operation : operations) {
         if (operation.source != nullptr) {
             operation.source->setVoiceLifecycleSeeds(
-                    timeOffsetSeed,
-                    magnitudeOffsetSeed,
-                    phaseOffsetSeed);
+                    offsets->time, offsets->magnitude, offsets->phase);
         }
     }
 }
