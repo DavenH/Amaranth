@@ -171,7 +171,6 @@ PerformanceKeyboardPanel::ModWheel::ModWheel(int controller) :
     setSliderStyle(Slider::RotaryVerticalDrag);
     setTextBoxStyle(Slider::NoTextBox, false, 0, 0);
     setRange(0, 127, 1);
-    setMouseDragSensitivity(32);
     setVelocityBasedMode(false);
     setVelocityModeParameters(0.1, 1, 0.0, false);
     setWantsKeyboardFocus(true);
@@ -179,8 +178,15 @@ PerformanceKeyboardPanel::ModWheel::ModWheel(int controller) :
 }
 
 void PerformanceKeyboardPanel::ModWheel::mouseDown(const MouseEvent& event) {
-    setMouseDragSensitivity(event.mods.isShiftDown() ? 2540 : 32);
+    drag = VerticalDialDrag(valueToProportionOfLength(getValue()), event.position.y);
     Slider::mouseDown(event);
+}
+
+void PerformanceKeyboardPanel::ModWheel::mouseDrag(const MouseEvent& event) {
+    if (isEnabled() && getThumbBeingDragged() == 0) {
+        const double position = drag.update(event.position.y, event.mods.isShiftDown() ? 2540. : 32.);
+        Slider::setValue(proportionOfLengthToValue(position), sendNotificationSync);
+    }
 }
 
 void PerformanceKeyboardPanel::ModWheel::setValue(int nextValue, bool notify) {

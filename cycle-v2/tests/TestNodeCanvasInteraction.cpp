@@ -229,7 +229,12 @@ TEST_CASE("Node canvas interaction owns inline and probe gesture state",
     REQUIRE(interaction.spectralPan() == nullptr);
     REQUIRE(interaction.outputGain() != nullptr);
     REQUIRE(interaction.outputGain()->nodeId == "output");
-    REQUIRE(interaction.outputGain()->startValue == Catch::Approx(0.75f));
+    auto& gain = *interaction.outputGain();
+    REQUIRE(gain.update(12.f, false) == Catch::Approx(0.65f));
+    REQUIRE(gain.update(12.f, true) == Catch::Approx(0.65f));
+    REQUIRE(gain.update(24.f, true) == Catch::Approx(0.625f));
+    REQUIRE(gain.update(24.f, false) == Catch::Approx(0.625f));
+    REQUIRE(gain.update(12.f, false) == Catch::Approx(0.725f));
 
     interaction.beginProbeDrag("probe");
     REQUIRE(interaction.outputGain() == nullptr);

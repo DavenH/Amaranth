@@ -567,6 +567,48 @@ TEST_CASE("Performance mod wheel drag controls preview CC 1 and audition start",
     REQUIRE(sink.messages.back().getNoteNumber() == 55);
 }
 
+TEST_CASE("Shift changes MIDI dial sensitivity during one continuous drag",
+        "[cycle-v2][keyboard][mod-wheel][midi-cc]") {
+    ScopedJuceInitialiser_GUI gui;
+    MidiKeyboardState state;
+    RecordingMidiSink sink;
+    PerformanceKeyboardPanel panel(state, sink);
+    panel.setMappedControllers({ 1, 73 });
+    layoutControllers(panel);
+    for (int controller : { 1, 73 }) {
+        const String name = controller == 1 ? "PerformanceKeyboard.ModWheel" : "PerformanceKeyboard.CC73";
+        auto* dial = namedControl(panel.controllerNode(), name);
+        REQUIRE(dial != nullptr);
+        panel.reflectControllerValue(controller, 40);
+        int starts {};
+        int ends {};
+        panel.setControllerGestureStartedCallback([&](int) { ++starts; });
+        panel.setControllerGestureEndedCallback([&](int) { ++ends; });
+        const auto down = keyboardMouseEvent(*dial, { 22.f, 40.f }, ModifierKeys::leftButtonModifier);
+        const auto drag = [&](float y, bool fine) {
+            const auto mods = fine ? down.mods.withFlags(ModifierKeys::shiftModifier) : down.mods;
+            const auto event = keyboardMouseEvent(*dial, down.position, mods);
+            dial->mouseDrag(event.withNewPosition(Point<float>(22.f, y)));
+            return panel.controllerValue(controller);
+        };
+
+        dial->mouseDown(down);
+        REQUIRE(drag(32.f, false) == 72);
+        REQUIRE(drag(32.f, true) == 72);
+        for (int i = 1; i <= 40; ++i) {
+            drag(32.f - i, true);
+        }
+        REQUIRE(panel.controllerValue(controller) == 74);
+        REQUIRE(drag(-8.f, false) == 74);
+        REQUIRE(drag(0.f, false) == 42);
+        dial->mouseUp(keyboardMouseEvent(*dial, { 22.f, 0.f }, {}));
+        REQUIRE(starts == 1);
+        REQUIRE(ends == 1);
+        REQUIRE(sink.messages.back().getControllerNumber() == controller);
+        REQUIRE(sink.messages.back().getControllerValue() == 42);
+    }
+}
+
 TEST_CASE("MOD and mapped CCs draw the same dial diameter as Gain at working zooms",
         "[cycle-v2][keyboard][midi-cc][ui]") {
     ScopedJuceInitialiser_GUI gui;

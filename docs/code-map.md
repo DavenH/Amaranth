@@ -157,7 +157,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/WaveformDensity.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density shared with Strata, exact trace masks and cached previews.
 - `scripts/fixtures/cycle-v2-agent-spy-waveform-reuse.json` — Checks unchanged tray analysis and presentation invalidation.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
-- `cycle-v2/src/UI/NodePortGeometry.h`, `cycle-v2/src/UI/OutputMeterPresentation.h` — Side port offsets, Strata gain dial and mono peak arc.
+- `cycle-v2/src/UI/NodePortGeometry.h`, `cycle-v2/src/UI/OutputMeterPresentation.h`, `cycle-v2/src/UI/VerticalDialDrag.h` — Side port offsets, gain dial, mono peak arc and relative drag sensitivity for Gain and MIDI.
 - `lib/src/Midi/MidiPatternMiniMap.h` — Clip previews and incremental recording traces for the roll and arrangement.
 - `lib/src/Automation/CurveSegment.h`, `lib/src/Midi/ControlBend.h`, `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — Shared rational bend geometry, grip gestures, MIDI editing and incremental previews.
 - `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorSelection.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp` — Shared piano roll rows, keys, notes, selection, group resizing and scrollable CC lanes.

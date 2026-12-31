@@ -166,6 +166,19 @@ resets on patch replacement. Check offscreen pan and return synchronously.
 Keep layout and gesture geometry in the audition controller translation unit
 as canvas coordination grows. The workspace retains transport and CC routing.
 
+### Changing precision during a dial drag
+
+Apply Shift to each movement of the MIDI and Gain dials. Pressing or
+releasing Shift with the pointer still must preserve the current value.
+VerticalDialDrag retains the fractional position between events and clamps
+at the endpoints. MOD and CC use 32 px for the normal range and 2540 px
+for fine control. Gain retains its 120 px and 480 px ranges.
+
+NodeCanvas (3661 to 3653 lines) routes Gain movement to the interaction
+state and existing authoring gesture. JUCE still brackets controller drags
+and quantizes the accumulated value. Keep one gesture from press to release.
+Check normal to fine and back, sub-step movement, and a single Gain undo.
+
 ### Workspace menu styling
 
 Use one local JUCE look and feel for the category, node creation, curve,

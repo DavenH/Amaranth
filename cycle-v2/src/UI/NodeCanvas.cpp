@@ -1081,17 +1081,9 @@ void NodeCanvas::mouseDrag(const MouseEvent& event) {
         return;
     }
 
-    if (const OutputGainGesture* gesture = interaction.outputGain()) {
-        constexpr float ordinaryDragDistance = 120.f;
-        constexpr float fineAdjustmentMultiplier = 4.f;
-        const float adjustmentDistance = ordinaryDragDistance
-                * (event.mods.isShiftDown() ? fineAdjustmentMultiplier : 1.f);
-        const float value = jlimit(
-                0.f,
-                1.f,
-                gesture->startValue
-                        - event.getOffsetFromDragStart().y / adjustmentDistance);
-        authoring.updateOutputGainGesture(value);
+    if (auto* gesture = interaction.outputGain()) {
+        authoring.updateOutputGainGesture(gesture->update(
+                event.getOffsetFromDragStart().y, event.mods.isShiftDown()));
         requestCanvasRepaint();
         return;
     }

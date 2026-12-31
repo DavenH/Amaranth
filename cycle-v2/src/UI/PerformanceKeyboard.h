@@ -12,6 +12,7 @@
 #include "Runtime/RealtimeMidiEventQueue.h"
 #include "UI/PatternPlaybackSchedule.h"
 #include "UI/PerformanceWaveformPreview.h"
+#include "UI/VerticalDialDrag.h"
 
 namespace CycleV2 {
 
@@ -209,6 +210,7 @@ private:
         void setValue(int value, bool sendNotification);
         bool keyPressed(const KeyPress& key) override;
         void mouseDown(const MouseEvent& event) override;
+        void mouseDrag(const MouseEvent& event) override;
         void paint(Graphics& graphics) override;
         String getTooltip() override;
         std::function<void(int)> onValueChanged;
@@ -219,6 +221,7 @@ private:
         void valueChanged() override;
         void startedDragging() override;
         void stoppedDragging() override;
+        VerticalDialDrag drag;
         int controllerNumber { 1 };
         float labelHeight {};
         float dialScale { 1.f };
