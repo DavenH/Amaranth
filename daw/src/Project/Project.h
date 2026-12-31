@@ -30,6 +30,8 @@ Tree pluginTrack(Tree slot, Tree preferred = {});
 Tree find(Tree parent, const juce::String& id);
 double endBeat(Tree project);
 int laneOf(Tree clip);
+inline juce::String clipLabel(const Tree& clip) { return clip.getProperty("parameterLabel", clip["name"]).toString(); }
+
 // Track automation shares the editor's value range but never enters MIDI.
 inline constexpr int trackVolume = 128;
 inline constexpr int trackPan = 129;

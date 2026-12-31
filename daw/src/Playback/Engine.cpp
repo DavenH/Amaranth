@@ -200,6 +200,7 @@ Engine::Node Engine::inserts(Tree track, Node from) {
     if (liveTrack && track.hasType("track")) {
         level->revision.downstream = &levels.at("master")->revision.value;
     }
+    level->revision.parameterInfoChanged = &parameterInfoChanged;
     level->revision.latencyChanged = &latencyChanged;
     levels[track["id"]] = level.get();
     Chain chain;
@@ -535,6 +536,7 @@ void Engine::scheduleParameter(Tree track, int controller) {
             }
             auto& curve = prepared[key];
             curve.target = parameter;
+            parameterInfoChanged = true;
             curve.lane.bind(track, controller);
             for (const auto& region : curve.lane.regions()) {
                 if (!region.points.empty()) {
@@ -550,6 +552,35 @@ void Engine::scheduleParameter(Tree track, int controller) {
     const SpinLock::ScopedLockType guard(lock);
     previous = parameters.extract(key);
     parameters.merge(prepared);
+}
+
+bool Engine::refreshParameterLabels() {
+    if (!parameterInfoChanged.exchange(false)) {
+        return false;
+    }
+    // The message thread owns bindings. Reuse the resolved target for each
+    // lane and keep its last title in the project if the slot later goes away.
+    bool changed = false;
+    for (const auto& [key, curve] : parameters) {
+        const auto& regions = curve.lane.regions();
+        if (regions.empty()) {
+            continue;
+        }
+        const auto& first = regions.front().clip;
+        const auto slot = pluginSlot(first.getParent(), first["slotId"]);
+        if (!slot.isValid()) {
+            continue;
+        }
+        const auto label = automationLabel(parameterTitle(*curve.target), slot["name"]);
+        for (const auto& region : regions) {
+            auto clip = region.clip;
+            if (clipLabel(clip) != label) {
+                clip.setProperty("parameterLabel", label, nullptr);
+                changed = true;
+            }
+        }
+    }
+    return changed;
 }
 
 void Engine::applyParameters() {

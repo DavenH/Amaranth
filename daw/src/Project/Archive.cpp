@@ -13,7 +13,7 @@ static bool isPlugin(const Identifier& type) {
 }
 
 bool isScoreProperty(const Identifier& key) {
-    return key != Identifier("state") && key != Identifier("decodedAudio");
+    return key != Identifier("state") && key != Identifier("decodedAudio") && key != Identifier("parameterLabel");
 }
 
 static var describeNode(Tree node, StateBlocks* states) {
@@ -21,7 +21,8 @@ static var describeNode(Tree node, StateBlocks* states) {
     auto* out = result.getDynamicObject();
     for (int i = 0; i < node.getNumProperties(); ++i) {
         const auto key = node.getPropertyName(i);
-        if (isScoreProperty(key)) {
+        // Archive the last hosted title without recording metadata refreshes as score edits.
+        if (isScoreProperty(key) || (states && key == Identifier("parameterLabel"))) {
             out->setProperty(key, node[key]);
         }
     }

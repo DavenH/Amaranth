@@ -41,6 +41,7 @@ public:
 
     void advance();
     std::atomic<juce::uint64> value { 0 };
+    std::atomic<bool>* parameterInfoChanged = nullptr;
     std::atomic<bool>* latencyChanged = nullptr;
     std::atomic<juce::uint64>* downstream = nullptr;
 };

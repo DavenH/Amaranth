@@ -38,6 +38,7 @@ public:
     void process(juce::AudioBuffer<float>& buffer, double presentationTime = 0., RenderPool* pool = nullptr);
     void setLowLatency(bool enabled);
     void refreshLatency();
+    bool refreshParameterLabels();
     juce::String failedHelper() const;
     bool hasInstruments() const { return !instruments.empty(); }
     bool lowLatency() const { return monitoring; }
@@ -132,6 +133,7 @@ private:
     juce::MidiBuffer midi;
     bool monitoring = false;
     int skipped = 0;
+    std::atomic<bool> parameterInfoChanged { false };
     std::atomic<bool> latencyChanged { false };
     std::atomic<int> graphDelay { 0 };
     Graph graph;

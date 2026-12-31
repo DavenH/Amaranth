@@ -21,6 +21,9 @@ void ChannelRevision::audioProcessorParameterChangeGestureEnd(AudioProcessor*, i
 }
 
 void ChannelRevision::audioProcessorChanged(AudioProcessor*, const ChangeDetails& details) {
+    if (details.parameterInfoChanged && parameterInfoChanged) {
+        *parameterInfoChanged = true;
+    }
     if (details.latencyChanged && latencyChanged) {
         *latencyChanged = true;
     }

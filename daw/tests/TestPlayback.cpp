@@ -316,6 +316,15 @@ TEST_CASE("Strata hides only the complete JUCE VST3 MIDI bank and leaves host in
     REQUIRE(processor.getParameters().getLast()->getName(64) == "MIDI CC 15|129");
 }
 
+struct ProbeLevel final : AudioParameterFloat {
+    explicit ProbeLevel(const String& initial) :
+            AudioParameterFloat(ParameterID("level", 1), initial, NormalisableRange<float>(0.f, 1.f), 1.f)
+        ,   title(initial) {}
+
+    String getName(int length) const override { return title.substring(0, length); }
+    String title;
+};
+
 class ProbeFormat final : public AudioPluginFormat {
 public:
     int creations = 0;
@@ -335,8 +344,7 @@ public:
         auto processor = std::make_unique<Probe>(desc);
         if (desc.isInstrument || desc.name == "Trim") {
             processor->addHostedParameterGroup(std::make_unique<AudioProcessorParameterGroup>("main", "Main", " ",
-                    std::make_unique<AudioParameterFloat>(ParameterID("level", 1),
-                            desc.isInstrument ? "Output" : "Trim", NormalisableRange<float>(0.f, 1.f), 1.f),
+                    std::make_unique<ProbeLevel>(desc.isInstrument ? "Output" : "Trim"),
                     std::make_unique<AudioParameterBool>(ParameterID("meter", 1), "Meter", false,
                             AudioParameterBoolAttributes().withAutomatable(false))));
         }
@@ -1200,6 +1208,19 @@ TEST_CASE_METHOD(Fixture, "Track and editor menus route hosted curves by slot ac
     REQUIRE(isParameterLane(laneOf(fx)));
     REQUIRE(laneOf(fx) != laneOf(output));
     REQUIRE(choose(owner, "Trim") == fx);
+    auto* insert = session.audio().plugin("second");
+    auto& gain = dynamic_cast<ProbeLevel&>(*insert->getParameters()[0]);
+    const auto revision = session.revision();
+    gain.title = "Bow Pressure";
+    insert->updateHostDisplay(AudioProcessorListener::ChangeDetails().withParameterInfoChanged(true));
+    session.flushPluginEdits();
+    REQUIRE(session.revision() == revision);
+    REQUIRE(controllerLabel(laneOf(fx), false, owner).startsWith("Bow Pressure"));
+    REQUIRE(controllerLabel(laneOf(output), false, owner).startsWith("Output"));
+    REQUIRE(choose(find(owner, "second"), "Bow Pressure") == fx);
+    REQUIRE(fx["parameterId"].toString() == "level");
+    REQUIRE(fx["slotId"].toString() == "second");
+
     const auto master = choose(locate(session.project(), "masterFX"), "Trim");
     REQUIRE(master.getParent().hasType("master"));
     run(session, object({ { "type", "undo" } }));
@@ -1234,12 +1255,21 @@ TEST_CASE_METHOD(Fixture, "Track and editor menus route hosted curves by slot ac
     REQUIRE(std::abs(process(256).getSample(0, 0) - 0.5f) < 0.001f);
     REQUIRE(engine->plugin("first")->getParameters()[0]->getValue() == 1.f);
 
+    session.flushPluginEdits();
+    REQUIRE(controllerLabel(cc, false, owner).startsWith("Trim"));
+    auto* restored = session.audio().plugin("second");
+    dynamic_cast<ProbeLevel&>(*restored->getParameters()[0]).title = "Rosin";
+    restored->updateHostDisplay(AudioProcessorListener::ChangeDetails().withParameterInfoChanged(true));
     run(session, object({ { "type", "removeEffect" }, { "trackId", "a" }, { "slotId", "second" } }));
     waitForGraph(session);
     session.audio().seek(3., true);
     session.audio().process(block);
     REQUIRE(block.getSample(0, 0) == 1.f);
     REQUIRE(fx.getParent() == owner);
+    REQUIRE(controllerLabel(cc, false, owner).startsWith("Rosin"));
+    REQUIRE(saveProject(session.project(), file.getFile(), {}).wasOk());
+    REQUIRE(readProject(file.getFile(), project).wasOk());
+    REQUIRE(controllerLabel(cc, false, find(project, "a")).startsWith("Rosin"));
 }
 
 TEST_CASE_METHOD(Fixture, "Audio inserts support parameter lanes without MIDI routing", "[daw][plugin-automation]") {
