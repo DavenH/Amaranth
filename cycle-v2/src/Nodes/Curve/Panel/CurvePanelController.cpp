@@ -624,6 +624,7 @@ public:
         surfaceGestureActive = false;
         applyPanelSettings();
         frameOnNextNodeSync = true;
+        guideNeedsSync = true;
     }
 
     void syncFromNode(const Node& node) override {
@@ -676,7 +677,11 @@ public:
         guideCurveProvider = std::move(prepared.provider);
         envelopePanel().setEnvelopeGuideProvider(guideCurveProvider.get());
         ++transientContentRevision;
-        if (envelopePurposeFor(node) == EnvelopePurpose::Pitch) {
+        // The first vertex fit precedes the component contour. Only reframe scratch
+        // on initial binding, so live guide edits preserve the user's zoom.
+        const auto purpose = envelopePurposeFor(node);
+        if (purpose == EnvelopePurpose::Pitch || (purpose == EnvelopePurpose::Scratch
+                && guideNeedsSync && prepared.assignmentCount > 0)) {
             envelopePanel().fitEnvelopeVerticalRange();
         }
         guideConfigurationKey = key;
@@ -801,6 +806,9 @@ private:
     std::shared_ptr<GuideCurveSnapshotProvider> guideCurveProvider;
 
     void initialiseDefaultModel() override {
+        if (adapter.mesh().getNumVerts() != 0) {
+            return;
+        }
         adapter.initialiseDefaultMesh();
         panel->refreshRasterizer();
         panel->updateZoomBounds(true);
