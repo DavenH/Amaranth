@@ -72,6 +72,19 @@ inline ControlBend dragBend(const ControlBend& original, juce::Point<double> spa
     return moved.sharpness == sharpness ? moved : moved.withSharpness(sharpness);
 }
 
+inline bool dragSegment(ControlBend& bend, const ControlBend& original, juce::Point<double> span,
+        juce::Point<float> delta, bool dragging) {
+    if (!dragging && delta.getDistanceSquaredFromOrigin() < 4.f) {
+        return false;
+    }
+    bend = dragBend(original, span, delta, bend.sharpness);
+    return true;
+}
+
+inline bool sharpnessWheel(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
+    return !event.mods.isShiftDown() && !wheel.isInertial && std::abs(wheel.deltaY) > std::abs(wheel.deltaX);
+}
+
 inline ControlBend scrollBend(const ControlBend& bend, float delta) {
     return bend.withSharpness(bend.sharpness + 0.4 * delta);
 }

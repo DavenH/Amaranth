@@ -164,18 +164,79 @@ void separateControllers(Tree clip, UndoManager* undo) {
     }
 }
 
+// Earlier projects combined a smoothstep slide and a returning bend.
+// Convert each polynomial interval once to editable automation segments.
+static void importLegacyPitch(Amaranth::NoteExpression& result, const var& data) {
+    const float slide = data["slide"];
+    const float start = data["slideStart"];
+    const float stop = start + (1.f - start) * .83f;
+    std::vector<Point<float>> bends { { 0.f, 0.f } };
+    std::set<float> times { 0.f, 1.f };
+    if (slide != 0.f) {
+        times.insert(start);
+        times.insert(stop);
+    }
+    if (const auto* points = data["bends"].getArray()) {
+        for (const auto& point : *points) {
+            bends.emplace_back((float) point["time"], (float) point["pitch"]);
+            times.insert(bends.back().x);
+        }
+    }
+    bends.emplace_back(1.f, 0.f);
+    const auto smooth = [](float t) {
+        t = jlimit(0.f, 1.f, t);
+        return t * t * (3.f - 2.f * t);
+    };
+    size_t index = 1;
+    const auto pitch = [&](float t) {
+        const auto a = bends[index - 1];
+        const auto b = bends[index];
+        const float value = a.y + (b.y - a.y) * smooth((t - a.x) / (b.x - a.x));
+        return jlimit(-(float) result.range, (float) result.range, value + slide * smooth((t - start) / (stop - start)));
+    };
+    result.points.push_back({ 0.f, pitch(0.f) });
+    const auto append = [&](auto&& self, float t, int depth) -> void {
+        auto& from = result.points.back();
+        const float mid = (from.time + t) * .5f;
+        const float to = pitch(t);
+        const float delta = to - from.pitch;
+        Amaranth::ControlBend bend;
+        if (delta != 0.f) {
+            bend.elbow.y = jlimit(0., 1., 2. * (pitch(mid) - from.pitch) / delta - .5);
+        }
+        for (float u : { .25f, .5f, .75f }) {
+            const double error = from.pitch + delta * bend.value(u) - pitch(from.time + (t - from.time) * u);
+            if (std::abs(error) > .002 && depth < 12 && mid > from.time && mid < t) {
+                self(self, mid, depth + 1);
+                self(self, t, depth + 1);
+                return;
+            }
+        }
+        from.bend = bend;
+        result.points.push_back({ t, to });
+    };
+    for (float t : times) {
+        if (t > 0.f) {
+            while (index + 1 < bends.size() && t > bends[index].x) {
+                ++index;
+            }
+            append(append, t, 0);
+        }
+    }
+}
+
 Amaranth::NoteExpression readExpression(const var& data) {
     Amaranth::NoteExpression result;
     if (data.isObject()) {
         result.range = data["range"];
-        result.slide = data["slide"];
-        result.slideStart = data["slideStart"];
         result.start = data.getProperty("start", 0.);
         result.end = data.getProperty("end", 1.);
-        if (const auto* points = data["bends"].getArray()) {
+        if (const auto* points = data["points"].getArray()) {
             for (const auto& point : *points) {
-                result.bends.emplace_back((float) point["time"], (float) point["pitch"]);
+                result.points.push_back({ point["time"], point["pitch"], readBend(point["bend"]) });
             }
+        } else {
+            importLegacyPitch(result, data);
         }
     }
     return result;
@@ -183,11 +244,14 @@ Amaranth::NoteExpression readExpression(const var& data) {
 
 static var writeExpression(const Amaranth::NoteExpression& shape) {
     Array<var> points;
-    for (const auto point : shape.bends) {
-        points.add(object({ { "time", point.x }, { "pitch", point.y } }));
+    for (const auto& point : shape.points) {
+        auto value = object({ { "time", point.time }, { "pitch", point.pitch } });
+        if (!(point.bend == Amaranth::ControlBend())) {
+            value.getDynamicObject()->setProperty("bend", writeBend(point.bend));
+        }
+        points.add(value);
     }
-    return object({ { "range", shape.range }, { "slide", shape.slide }, { "slideStart", shape.slideStart },
-            { "start", shape.start }, { "end", shape.end }, { "bends", points } });
+    return object({ { "range", shape.range }, { "start", shape.start }, { "end", shape.end }, { "points", points } });
 }
 
 Phrase phrase(Tree clip, double tempo) {
@@ -287,34 +351,38 @@ static bool number(const var& value, double low, double high, bool integer = fal
     return v >= low && v <= high && (!integer || v == (int) v);
 }
 
-static bool validExpression(const var& data) {
-    if (data.isVoid()) {
-        return true;
-    }
-    const auto* points = data["bends"].getArray();
-    const auto start = data.getProperty("start", 0.);
-    const auto end = data.getProperty("end", 1.);
-    if (!points || !number(data["range"], 1, 48, true)
-            || !number(data["slide"], -(double) data["range"], data["range"], true)
-            || !number(data["slideStart"], 0., .999)
-            || !number(start, 0., 1.) || !number(end, 0., 1.) || (float) start >= (float) end) {
-        return false;
-    }
-    float previous = 0.f;
-    for (const auto& point : *points) {
-        if (!number(point["time"], 0., 1.) || !number(point["pitch"], -48., 48.)
-                || (float) point["time"] <= previous || (float) point["time"] >= 1.f) {
-            return false;
-        }
-        previous = point["time"];
-    }
-    return true;
-}
-
 static bool validBend(const var& value) {
     return value.isVoid() || (value.isObject() && number(value["x"], 0., 1.) && number(value["y"], 0., 1.)
             && number(value["sharpness"], 0., 1.)
             && number(value.getProperty("weight", 1.), 1., Amaranth::ControlBend::maximumWeight));
+}
+
+static bool validExpression(const var& data) {
+    if (data.isVoid()) {
+        return true;
+    }
+    const bool legacy = !data.hasProperty("points");
+    const auto* points = data[legacy ? "bends" : "points"].getArray();
+    const auto start = data.getProperty("start", 0.);
+    const auto end = data.getProperty("end", 1.);
+    if (!points || !number(data["range"], 1, 48, true)
+            || !number(start, 0., 1.) || !number(end, 0., 1.) || (float) start >= (float) end) {
+        return false;
+    }
+    const double limit = legacy ? 48. : (double) data["range"];
+    if (legacy && (!number(data["slide"], -(double) data["range"], data["range"], true)
+            || !number(data["slideStart"], 0., .999))) {
+        return false;
+    }
+    float previous = legacy ? 0.f : -1.f;
+    for (const auto& point : *points) {
+        if (!number(point["time"], 0., 1.) || !number(point["pitch"], -limit, limit)
+                || (float) point["time"] <= previous || !validBend(point["bend"])) {
+            return false;
+        }
+        previous = point["time"];
+    }
+    return legacy ? previous < 1.f : points->size() >= 2 && (float) points->getFirst()["time"] == 0.f && previous == 1.f;
 }
 
 static bool validEvents(Tree clip, bool notes) {

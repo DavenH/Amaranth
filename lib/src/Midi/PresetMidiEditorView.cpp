@@ -361,19 +361,19 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     // Draw edges after every fill so a later, longer note cannot hide a shorter one.
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto& note = sequence.notes[index];
-        if (note.expression.slide) {
+        if (!note.expression.empty()) {
             continue;
         }
         const PianoRollNote bar { noteBounds(note).reduced(0.f, inset) };
         if (graphics.clipRegionIntersects(bar.bounds.getSmallestIntegerContainer())) {
             bar.fill(graphics, noteTint(note.pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
-            if (palette.pitches && note.expression.bends.empty()) {
+            if (palette.pitches) {
                 bar.paintPitchLabel(graphics, note.pitch, palette.canvasBackground.withAlpha(0.73f));
             }
         }
     }
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        if (sequence.notes[index].expression.slide) {
+        if (!sequence.notes[index].expression.empty()) {
             continue;
         }
         const PianoRollNote bar { noteBounds(sequence.notes[index]).reduced(0.f, inset) };
@@ -468,11 +468,7 @@ void PresetMidiEditor::paintLaneLabel(Graphics& graphics, Rectangle<float> grid,
 
 namespace {
 
-Image controlMarker(float scale, bool selected, const MidiEditorPalette& palette) {
-    const int size = roundToInt(10.f * scale);
-    Image image(Image::ARGB, size, size, true);
-    Graphics g(image);
-    g.addTransform(AffineTransform::scale(scale));
+void paintPoint(Graphics& g, const MidiEditorPalette& palette, bool selected) {
     if (selected) {
         g.setColour(palette.focus);
         g.fillEllipse(0.5f, 0.5f, 9.f, 9.f);
@@ -481,6 +477,14 @@ Image controlMarker(float scale, bool selected, const MidiEditorPalette& palette
     g.fillEllipse(2.5f, 2.5f, 5.f, 5.f);
     g.setColour(palette.dockSurface);
     g.drawEllipse(2.5f, 2.5f, 5.f, 5.f, 0.75f);
+}
+
+Image controlMarker(float scale, bool selected, const MidiEditorPalette& palette) {
+    const int size = roundToInt(10.f * scale);
+    Image image(Image::ARGB, size, size, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(scale));
+    paintPoint(g, palette, selected);
     return image;
 }
 
@@ -574,6 +578,21 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
     }
 }
 
+void PresetMidiEditor::paintCurvePoint(Graphics& g, Point<float> p, bool selected) const {
+    Graphics::ScopedSaveState save(g);
+    g.addTransform(AffineTransform::translation(p.x - 5.f, p.y - 5.f));
+    paintPoint(g, palette, selected);
+}
+
+void PresetMidiEditor::paintCurveGrip(Graphics& graphics, Point<float> p, bool active) const {
+    const float radius = active ? 5.f : 3.5f;
+    const auto dot = Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(p);
+    graphics.setColour(palette.dockSurface);
+    graphics.fillEllipse(dot.expanded(1.25f));
+    graphics.setColour(palette.bendGrip);
+    graphics.fillEllipse(dot);
+}
+
 void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vertex>& vertices,
         size_t regionIndex) const {
     const auto clip = graphics.getClipBounds().expanded(10).toFloat();
@@ -592,12 +611,7 @@ void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vert
         if (!clip.contains(p)) {
             continue;
         }
-        const float radius = active ? 5.f : 3.5f;
-        const auto dot = Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(p);
-        graphics.setColour(palette.dockSurface);
-        graphics.fillEllipse(dot.expanded(1.25f));
-        graphics.setColour(palette.bendGrip);
-        graphics.fillEllipse(dot);
+        paintCurveGrip(graphics, p, active);
     }
 }
 

@@ -47,6 +47,7 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/Midi/VectorKey.cpp
     ../lib/src/Midi/NoteTools.cpp
     ../lib/src/Midi/NoteToolsView.cpp
+    ../lib/src/Midi/NoteToolsPitch.cpp
     ../lib/src/Midi/PresetMidiEditor.cpp
     ../lib/src/Midi/PresetMidiEditorSelection.cpp
     ../lib/src/Midi/PresetMidiEditorAutomation.cpp

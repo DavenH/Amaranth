@@ -204,6 +204,8 @@ private:
         bool onGrip;
         juce::Range<double> seconds;
     };
+    void paintCurvePoint(juce::Graphics&, juce::Point<float>, bool selected) const;
+    void paintCurveGrip(juce::Graphics&, juce::Point<float>, bool hot) const;
     void paintBendGrips(juce::Graphics&, const std::vector<Vertex>& vertices, size_t regionIndex) const;
     std::vector<Vertex> controlVertices(const ControlRegion&) const;
     juce::Point<float> controlPosition(const PresetMidiControl&) const;

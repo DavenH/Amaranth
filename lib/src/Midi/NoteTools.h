@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 
+#include "Automation/CurveSegment.h"
 #include "Midi/Sequence.h"
 
 namespace Amaranth {
@@ -18,7 +19,8 @@ public:
     int height() const;
     void paint(juce::Graphics&) const;
     bool press(const juce::MouseEvent&);
-    bool drag(juce::Point<float>);
+    bool drag(const juce::MouseEvent&);
+    bool wheel(const juce::MouseEvent&, const juce::MouseWheelDetails&);
     bool release();
     bool key(const juce::KeyPress&);
     void resetGroup();
@@ -34,8 +36,8 @@ public:
 private:
     using Point = juce::Point<float>;
     using Area = juce::Rectangle<float>;
-    enum Mode { Draw, Select, Bend, Slide, Brush };
-    enum Action { Idle, All, Velocity, Length, Phrase, Curve, Glide, Paint, Factor, Radius };
+    enum Mode { Draw, Select, Pitch, Brush };
+    enum Action { Idle, All, Velocity, Length, Phrase, Curve, Segment, Paint, Factor, Radius };
     struct Item {
         Area bounds;
         juce::String label;
@@ -50,14 +52,24 @@ private:
 
     std::vector<Item> toolbar() const;
     void paintToolbar(juce::Graphics&) const;
-    void paintExpression(juce::Graphics&, int index) const;
+    struct PitchHit {
+        int index = -1;
+        int vertex = -1;
+        ControlCurve::Hit segment = ControlCurve::Hit::None;
+    };
+
+    PitchHit pitchHit(Point p) const;
+    static Point position(const NoteExpression&, Area, const NoteExpression::Knot&);
+    void paintExpression(juce::Graphics&, const PresetMidiNote&, Area, bool selected, bool ghost) const;
+    void paintPitchControls(juce::Graphics&, PitchHit) const;
     Area group() const;
     Area grip() const;
     void beginGroup(Action, float ratio);
     void transform(float factor);
     void stroke(Point);
-    bool editPitch(Point, int, bool remove);
-    void shapePitch(Point);
+    bool editPitch(const juce::MouseEvent&);
+    void shapePitch(Point, bool snap);
+    void insertPoint();
     void cancel();
     void choose(Mode);
 
@@ -82,6 +94,8 @@ private:
     int active = -1;
     int vertex = -1;
     Point initialPoint;
+    juce::Point<double> segmentSpan;
+    bool shaped = false;
     NoteExpression original;
     bool changed = false;
     bool removing = false;

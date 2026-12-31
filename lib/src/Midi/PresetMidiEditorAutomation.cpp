@@ -181,21 +181,18 @@ PresetMidiControl& PresetMidiEditor::segmentStart() {
 }
 
 void PresetMidiEditor::bendSegment(Point<float> position) {
-    const auto delta = position - gestureStart;
-    if (!bending && delta.getDistanceSquaredFromOrigin() < 4.f) {
+    const auto& segment = *activeSegment;
+    bending = ControlCurve::dragSegment(segmentStart().bend, segment.original, segment.span,
+            position - gestureStart, bending);
+    if (!bending) {
         return;
     }
-    bending = true;
-    const auto& segment = *activeSegment;
-    auto& bend = segmentStart().bend;
-    bend = ControlCurve::dragBend(segment.original, segment.span, delta, bend.sharpness);
     invalidateControls(segment.seconds);
     repaint();
 }
 
 bool PresetMidiEditor::adjustSharpness(const MouseEvent& event, const MouseWheelDetails& wheel) {
-    if (!onCurveEdit || activeControl >= 0 || controlBox || event.mods.isShiftDown() || wheel.isInertial
-            || std::abs(wheel.deltaY) <= std::abs(wheel.deltaX)) {
+    if (!onCurveEdit || activeControl >= 0 || controlBox || !ControlCurve::sharpnessWheel(event, wheel)) {
         return false;
     }
     const bool dragging = activeSegment.has_value();

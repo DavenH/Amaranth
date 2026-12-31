@@ -315,6 +315,97 @@ TEST_CASE("Piano roll transposes the score or selected notes without clipping in
     REQUIRE(changes == 8);
 }
 
+TEST_CASE("Pitch uses automation grips, editable endpoints and non-destructive insertion", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 90, .5, 2. } };
+    int commits = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++commits;
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(960, 500);
+    roll.setLaneVisibility(true, false);
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    const auto area = roll.pitchRow(60);
+    const auto at = [&](float fraction, float pitch) {
+        return area.getRelativePoint(.125f + fraction * .5f, .5f - pitch);
+    };
+    const auto drag = [&](Point<float> from, Point<float> to, bool cancel = false) {
+        const auto event = pointer(roll, from);
+        const int before = commits;
+        roll.mouseDown(event);
+        roll.mouseDrag(event.withNewPosition(to));
+        REQUIRE(commits == before);
+        if (cancel) {
+            REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        }
+        roll.mouseUp(event.withNewPosition(to));
+    };
+    drag(at(0.f, 0.f), at(.1f, -.5f));
+    drag(at(1.f, 0.f), at(.9f, 1.5f));
+    REQUIRE(commits == 2);
+    const auto shape = [&] { return phrase.notes.front().expression; };
+    REQUIRE(shape().points.size() == 2);
+    REQUIRE(shape().points.front().time == 0.f);
+    REQUIRE(shape().points.back().time == 1.f);
+    REQUIRE(std::abs(shape().pitchAt(.5f) - .5f) < .001f);
+    roll.mouseExit(pointer(roll, at(1.f, 1.5f)));
+    const auto before = roll.createComponentSnapshot(roll.getLocalBounds());
+    const auto middle = at(.5f, .5f);
+    roll.mouseMove(pointer(roll, middle));
+    REQUIRE_FALSE(samePixels(before, roll.createComponentSnapshot(roll.getLocalBounds())));
+    roll.mouseExit(pointer(roll, middle));
+    REQUIRE(samePixels(before, roll.createComponentSnapshot(roll.getLocalBounds())));
+    drag(middle, middle.translated(0.f, 8.f));
+    REQUIRE(commits == 3);
+    REQUIRE(shape().pitchAt(.5f) < .4f);
+    const auto grip = [&] {
+        const auto s = shape();
+        return Amaranth::ControlCurve::grip(at(0.f, s.points[0].pitch), at(1.f, s.points[1].pitch), s.points[0].bend);
+    };
+    MouseWheelDetails scroll {};
+    scroll.deltaY = .25f;
+    const auto sharpness = shape().points[0].bend.sharpness;
+    roll.mouseWheelMove(pointer(roll, grip()), scroll);
+    REQUIRE(commits == 4);
+    REQUIRE(shape().points[0].bend.sharpness > sharpness);
+    const auto curved = shape();
+    drag(grip(), grip().translated(-40.f, -5.f), true);
+    REQUIRE(commits == 4);
+    REQUIRE(roll.copyNotes().notes.front().expression == curved);
+    const auto insert = pointer(roll, at(.4f, curved.pitchAt(.4f)));
+    roll.mouseDown(insert);
+    roll.mouseUp(insert);
+    REQUIRE(shape().points.size() == 3);
+    for (int i = 0; i <= 100; ++i) {
+        const float t = i / 100.f;
+        REQUIRE(std::abs(shape().pitchAt(t) - curved.pitchAt(t)) < .0001f);
+    }
+    const auto remove = pointer(roll, insert.position, ModifierKeys::rightButtonModifier);
+    roll.mouseDown(remove);
+    roll.mouseUp(remove);
+    REQUIRE(shape().points.size() == 2);
+}
+
+TEST_CASE("Earlier slides and bends import into a shared editable pitch contour", "[daw][expression]") {
+    const auto old = object({ { "range", 2 }, { "slideStart", .5 }, { "slide", 2 },
+            { "bends", Array<var> { object({ { "time", .25 }, { "pitch", -1. } }) } } });
+    const auto shape = readExpression(old);
+    REQUIRE(shape.pitchAt(.25f) == -1.f);
+    REQUIRE(shape.pitchAt(1.f) == 2.f);
+    const auto smooth = [](float t) {
+        t = jlimit(0.f, 1.f, t);
+        return t * t * (3.f - 2.f * t);
+    };
+    for (int i = 0; i <= 1000; ++i) {
+        const float t = i / 1000.f;
+        const float bend = t < .25f ? -smooth(4.f * t) : smooth((t - .25f) / .75f) - 1.f;
+        const float expected = bend + 2.f * smooth((t - .5f) / .415f);
+        REQUIRE(std::abs(shape.pitchAt(t) - expected) < .003f);
+    }
+}
+
 TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "[daw][ui][expression]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;
@@ -346,11 +437,14 @@ TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "
     REQUIRE(roll.keyPressed(KeyPress('B')));
     drag(at(.06f, 60), at(.06f, 61));
     REQUIRE(changes == 1);
-    REQUIRE(phrase.notes[0].expression.bends.size() == 1);
-    REQUIRE(phrase.notes[0].expression.bends.front().y == 1.f);
-    REQUIRE(roll.keyPressed(KeyPress('S')));
-    drag(at(.16f, 64), at(.16f, 62));
-    REQUIRE(phrase.notes[1].expression.slide == -2);
+    REQUIRE(phrase.notes[0].expression.points.size() == 3);
+    REQUIRE(std::abs(phrase.notes[0].expression.points[1].pitch - 1.f) < .001f);
+    REQUIRE_FALSE(roll.keyPressed(KeyPress('S')));
+    const auto end = pointer(roll, at(.249f, 64), ModifierKeys::shiftModifier);
+    roll.mouseDown(end);
+    roll.mouseDrag(end.withNewPosition(at(.249f, 62).translated(0.f, -1.f)));
+    roll.mouseUp(end);
+    REQUIRE(phrase.notes[1].expression.points.back().pitch == -2.f);
     REQUIRE(roll.keyPressed(KeyPress('R')));
     drag(at(.04f, 60), at(.05f, 60));
     REQUIRE(phrase.notes[0].velocity == 112);
@@ -388,17 +482,28 @@ TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "
                 { 67, 90, 1.5, .5 }, { 60, 78, 1.875, .875 }, { 69, 105, 2., .75 },
                 { 67, 92, 2.75, .25 }, { 64, 82, 3., .375 }, { 55, 70, 3.125, .875 },
                 { 62, 100, 3.5, .5 } };
-        context.notes[3].expression.slide = 2;
-        context.notes[5].expression.bends = { { .32f, 1.7f }, { .68f, -.8f } };
+        context.notes[3].expression.points = { { 0.f, 0.f }, { .5f, 0.f }, { .9f, 2.f }, { 1.f, 2.f } };
+        context.notes[5].expression.points = {
+            { 0.f, 0.f, { { .6, .1 }, .35 } }, { .32f, 1.7f, { { .6, .9 }, .45 } },
+            { .68f, -.8f, { { .5, .05 }, .25 } }, { 1.f, 0.f }
+        };
         REQUIRE(roll.pasteNotes(context, 0.));
         REQUIRE(roll.keyPressed(KeyPress('V')));
         drag(at(.001f, 66), at(.36f, 59));
         REQUIRE(roll.keyPressed(KeyPress('D')));
-        roll.setPlaybackPosition(2.);
+        REQUIRE(roll.keyPressed(KeyPress('B')));
+        roll.setPlaybackPosition(1.75);
         for (bool mesa : { false, true }) {
             roll.setPalette(Theme(mesa));
             for (int height : { 400, 195 }) {
                 roll.setSize(960, height);
+                const auto hover = pointer(roll, at(.56f, 69).translated(0.f, -1.7f * roll.pitchRow(69).getHeight()));
+                roll.mouseExit(hover);
+                FileOutputStream clean(File(path).getChildFile(String(mesa ? "Mesa" : "Fold") + String(height) + "Rest.png"));
+                REQUIRE(clean.setPosition(0));
+                REQUIRE(clean.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(roll.createComponentSnapshot(roll.getLocalBounds()), clean));
+                roll.mouseMove(hover);
                 FileOutputStream out(File(path).getChildFile(String(mesa ? "Mesa" : "Fold") + String(height) + ".png"));
                 REQUIRE(out.setPosition(0));
                 REQUIRE(out.truncate().wasOk());
@@ -2910,8 +3015,8 @@ TEST_CASE("Copy expression across Strata projects, undo and reopen", "[daw][expr
         Session source(catalog);
         Phrase notes;
         notes.notes = { { 60, 94, 0., .5 }, { 67, 80, .5, 1. } };
-        notes.notes[0].expression.slide = 2;
-        notes.notes[1].expression.bends = { { .5f, -1.f } };
+        notes.notes[0].expression.points = { { 0.f, 0.f }, { .5f, 0.f }, { .9f, 2.f }, { 1.f, 2.f } };
+        notes.notes[1].expression.points = { { 0.f, 0.f, { { .7, .3 }, .4 } }, { .5f, -1.f }, { 1.f, 0.f } };
         create(source, notes);
         Workspace window(source);
         REQUIRE(window.keyPressed(KeyPress('F')));
@@ -2934,9 +3039,10 @@ TEST_CASE("Copy expression across Strata projects, undo and reopen", "[daw][expr
     REQUIRE(readProject(saved.getFile(), reopened).wasOk());
     auto result = phrase(locate(reopened, "part"), 120.);
     REQUIRE(result.notes.size() == 2);
-    REQUIRE(result.notes[0].expression.slide == 2);
-    REQUIRE(result.notes[1].expression.bends.size() == 1);
-    REQUIRE(result.notes[1].expression.bends.front().y == -1.f);
+    REQUIRE(result.notes[0].expression.points.back().pitch == 2);
+    REQUIRE(result.notes[1].expression.points.size() == 3);
+    REQUIRE(result.notes[1].expression.points[1].pitch == -1.f);
+    REQUIRE(result.notes[1].expression.points[0].bend == Amaranth::ControlBend({ .7, .3 }, .4));
 }
 
 TEST_CASE("Clip clipboard preserves trim and pasted notes keep their beat spacing", "[daw][ui]") {

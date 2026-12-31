@@ -33,7 +33,7 @@ bool NoteTools::key(const KeyPress& key) {
     if (key.getModifiers().isAnyModifierKeyDown()) {
         return false;
     }
-    const int tool = String("DVBSR").indexOfChar(CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode()));
+    const int tool = String("DVBR").indexOfChar(CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode()));
     if (tool >= 0) {
         choose((Mode) tool);
         return true;
@@ -56,14 +56,31 @@ void NoteTools::previewAt(double seconds) {
 }
 
 bool NoteTools::hover(Point point) {
-    if (mode == Brush || height() || pointer) {
-        const bool wasToolbar = pointer && pointer->y < height();
-        pointer = editor.getLocalBounds().toFloat().contains(point) ? std::optional<Point>(point) : std::nullopt;
-        if (mode == Brush) {
-            editor.repaint();
-        } else if (wasToolbar || point.y < height()) {
-            editor.repaint(0, 0, editor.getWidth(), height());
+    const auto grid = editor.noteGrid();
+    const bool wasToolbar = pointer && pointer->y < height();
+    const auto invalidate = [&](Point p) {
+        if (!grid.contains(p)) {
+            return;
         }
+        if (mode == Brush) {
+            editor.repaint(Area(radius * 2.f, radius * 2.f).withCentre(p).expanded(2.f).getSmallestIntegerContainer());
+        } else {
+            const auto hit = pitchHit(p);
+            if (hit.index >= 0) {
+                const auto& n = editor.sequence.notes[hit.index];
+                if (mode == Pitch || !n.expression.empty()) {
+                    editor.repaint(extent(n.expression, editor.noteBounds(n)).expanded(9.f).getSmallestIntegerContainer());
+                }
+            }
+        }
+    };
+    if (pointer) {
+        invalidate(*pointer);
+    }
+    pointer = editor.getLocalBounds().toFloat().contains(point) ? std::optional<Point>(point) : std::nullopt;
+    invalidate(point);
+    if (wasToolbar || point.y < height()) {
+        editor.repaint(0, 0, editor.getWidth(), height());
     }
     if (point.y >= 0 && point.y < height()) {
         for (const auto& item : toolbar()) {
@@ -75,8 +92,8 @@ bool NoteTools::hover(Point point) {
         }
     }
     if (editor.noteGrid().contains(point)) {
-        if (mode >= Bend || grip().contains(point)) {
-            editor.setMouseCursor(mode >= Bend ? MouseCursor::CrosshairCursor : MouseCursor::LeftRightResizeCursor);
+        if (mode >= Pitch || grip().contains(point)) {
+            editor.setMouseCursor(mode >= Pitch ? MouseCursor::CrosshairCursor : MouseCursor::LeftRightResizeCursor);
             return true;
         }
     }
@@ -155,13 +172,14 @@ void NoteTools::stroke(Point point) {
             const auto p = path.getPointAlongLineProportionally((float) step / steps);
             const float x = jlimit(area.getX(), area.getRight(), p.x);
             const auto& shape = note.expression;
-            const float y = area.getCentreY() - area.getHeight() * shape.slideAt(
+            const float y = area.getCentreY() - area.getHeight() * shape.pitchAt(
                     shape.source((x - area.getX()) / area.getWidth()));
             distance = jmin(distance, p.getDistanceFrom({ x, y }));
         }
         if (distance < radius) {
             const int base = velocities.try_emplace(i, note.velocity).first->second;
-            const float weight = 1.f - NoteExpression::smooth(distance / radius);
+            const float t = distance / radius;
+            const float weight = 1.f - t * t * (3.f - 2.f * t);
             const int target = jlimit(1, 127, roundToInt(base * (1.f + weight * (factor * .01f - 1.f))));
             const int value = factor >= 100 ? jmax(target, note.velocity) : jmin(target, note.velocity);
             changed |= note.velocity != value;
@@ -169,102 +187,6 @@ void NoteTools::stroke(Point point) {
         }
     }
     last = point;
-}
-
-bool NoteTools::editPitch(Point p, int index, bool remove) {
-    vertex = -1;
-    if (mode == Bend) {
-        float nearest = 8.f;
-        for (int i = 0; i < (int) editor.sequence.notes.size(); ++i) {
-            const auto& n = editor.sequence.notes[i];
-            const auto& shape = n.expression;
-            const auto area = editor.noteBounds(n);
-            for (int j = 0; j < (int) shape.bends.size(); ++j) {
-                const auto t = shape.bends[j].x;
-                if (t < shape.start || t > shape.end) {
-                    continue;
-                }
-                const auto pos = area.getRelativePoint(shape.local(t), .5f - shape.pitchAt(t));
-                if (pos.getDistanceFrom(p) < nearest) {
-                    nearest = pos.getDistanceFrom(p);
-                    vertex = j;
-                    index = i;
-                }
-            }
-        }
-    }
-    if (index < 0) {
-        return true;
-    }
-    editor.selectNote(index);
-    auto& n = editor.sequence.notes[index];
-    auto& shape = n.expression;
-    active = index;
-    original = shape;
-    if (remove) {
-        removing = true;
-        if (mode == Slide) {
-            shape.slide = 0;
-        } else if (vertex >= 0) {
-            shape.bends.erase(shape.bends.begin() + vertex);
-        } else {
-            shape.bends.clear();
-        }
-        action = mode == Slide ? Glide : Curve;
-        changed = !(original == shape);
-        editor.repaint();
-        return true;
-    }
-    if (shape.empty()) {
-        shape.range = range;
-    }
-    const auto area = editor.noteBounds(n);
-    const float t = shape.source((p.x - area.getX()) / area.getWidth());
-    if (mode == Slide) {
-        action = Glide;
-        initialPoint = { shape.slide ? shape.slideStart : t, (float) shape.slide };
-    } else {
-        action = Curve;
-        if (vertex < 0) {
-            auto& points = shape.bends;
-            const auto it = std::lower_bound(points.begin(), points.end(), t,
-                    [](Point a, float x) { return a.x < x; });
-            vertex = (int) (it - points.begin());
-            points.insert(it, { jlimit(.001f, .999f, t), 0.f });
-        }
-        initialPoint = shape.bends[vertex];
-    }
-    shapePitch(p);
-    editor.repaint();
-    return true;
-}
-
-void NoteTools::shapePitch(Point p) {
-    auto& n = editor.sequence.notes[active];
-    auto& shape = n.expression;
-    const auto area = editor.noteBounds(n);
-    const float time = initialPoint.x + (p.x - origin.x) * (shape.end - shape.start) / area.getWidth();
-    const float pitch = initialPoint.y + (origin.y - p.y) / area.getHeight();
-    if (action == Glide) {
-        shape.slideStart = jlimit(.01f, .95f, time);
-        shape.slide = jlimit(jmax(-shape.range, -n.pitch), jmin(shape.range, 127 - n.pitch), roundToInt(pitch));
-    } else {
-        auto& points = shape.bends;
-        const auto left = vertex ? points[vertex - 1].x : 0.f;
-        const auto right = vertex + 1 < (int) points.size() ? points[vertex + 1].x : 1.f;
-        const float low = jmax(shape.start, std::nextafter(left, right));
-        const float high = jmin(shape.end, std::nextafter(right, left));
-        if (low > high) {
-            shape = original;
-            active = -1;
-            action = Idle;
-            return;
-        }
-        const float t = jlimit(low, high, time);
-        const float slide = shape.slideAt(t);
-        points[vertex] = { t, jlimit(-shape.range - slide, shape.range - slide, roundToInt(pitch * 10.f) * .1f) };
-    }
-    changed = !(original == shape);
 }
 
 bool NoteTools::press(const MouseEvent& event) {
@@ -307,16 +229,15 @@ bool NoteTools::press(const MouseEvent& event) {
         }
         return true;
     }
-    const int index = editor.noteAt(origin);
-    if (mode == Slide || mode == Bend) {
-        return editPitch(origin, index, right);
+    if (mode == Pitch) {
+        return editPitch(event);
     }
     if (!right && !event.mods.isShiftDown()) {
         if (grip().contains(origin)) {
             beginGroup(Phrase, 0.f);
             return true;
         }
-        if (mode == Select && index < 0) {
+        if (mode == Select && editor.noteAt(origin) < 0) {
             editor.selectNote(-1);
             editor.gestureStart = origin;
             editor.selectionBeforeBox.clear();
@@ -328,7 +249,8 @@ bool NoteTools::press(const MouseEvent& event) {
     return false;
 }
 
-bool NoteTools::drag(Point p) {
+bool NoteTools::drag(const MouseEvent& event) {
+    const auto p = event.position;
     if (removing) {
         return true;
     }
@@ -347,8 +269,8 @@ bool NoteTools::drag(Point p) {
             radius = jlimit(10, 160, (int) initial + delta);
             break;
         case Curve:
-        case Glide:
-            shapePitch(p);
+        case Segment:
+            shapePitch(p, event.mods.isShiftDown());
             break;
         case Phrase: {
             const float width = editor.xForTime(anchor + span) - editor.xForTime(anchor);
@@ -368,6 +290,7 @@ bool NoteTools::drag(Point p) {
 void NoteTools::cancel() {
     if (active >= 0) {
         editor.sequence.notes[active].expression = original;
+        active = -1;
     }
     for (const auto& [i, v] : velocities) {
         editor.sequence.notes[i].velocity = v;
@@ -387,9 +310,15 @@ bool NoteTools::release() {
     if (action == Idle) {
         return false;
     }
-    if (active >= 0 && editor.sequence.notes[active].expression.empty()) {
-        editor.sequence.notes[active].expression = {};
-        changed = !original.empty();
+    if (active >= 0) {
+        if (action == Segment && !shaped && !removing) {
+            insertPoint();
+        }
+        auto& shape = editor.sequence.notes[active].expression;
+        if (shape.points.size() == 2 && shape.points.front().pitch == 0.f && shape.points.back().pitch == 0.f) {
+            shape = {};
+        }
+        changed = !(original == shape);
     }
     if (action == Paint && changed) {
         resetGroup();

@@ -314,8 +314,8 @@ int PresetMidiEditor::noteAt(Point<float> point) const {
     const int pitch = pitchAt(point.y);
     for (size_t index = sequence.notes.size(); index > 0; --index) {
         const auto& note = sequence.notes[index - 1];
-        if (note.expression.slide ? NoteTools::contains(note.expression, noteBounds(note), point)
-                                  : note.pitch == pitch && noteBounds(note).contains(point)) {
+        if (note.expression.empty() ? note.pitch == pitch && noteBounds(note).contains(point)
+                                    : NoteTools::contains(note.expression, noteBounds(note), point)) {
             return (int) index - 1;
         }
     }
@@ -601,7 +601,7 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
-    if (tools && tools->drag(event.position)) {
+    if (tools && tools->drag(event)) {
         return;
     }
     if (controlBox) {
@@ -983,7 +983,7 @@ void PresetMidiEditor::mouseWheelMove(
         zoomAt(event, std::exp(wheel.deltaY * 2.f), false);
         return;
     }
-    if (adjustSharpness(event, wheel)) {
+    if ((tools && tools->wheel(event, wheel)) || adjustSharpness(event, wheel)) {
         return;
     }
     if (automationScroll.isVisible() && automationBounds().contains(event.position)

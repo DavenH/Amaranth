@@ -4,15 +4,15 @@ Strata uses the fixed-clip PresetMidiEditor. Keep note creation, selection,
 ruler seeking, clipboard beat conversion, audition and commit there. Enable the
 new tools for Strata note clips only. Leave Cycle's budget and CC editor intact.
 
-- Store optional normalized pitch curves and slides on each note. Keep source
+- Store optional normalized pitch curves on each note. Keep source
   timing through clip trims. Evaluate the same curve for drawing and playback.
   Prepare wheel samples off the audio thread. Give overlapping expression notes
   independent channels, chase on seek and centre on release. Match the receiver's
   bend range (Cycle defaults to two semitones).
 - Replace workspace-owned note clipboard with app lifetime. Keep clip copying,
   fresh event IDs, fixed clip limits and tempo conversion.
-- Draw by default, Shift to extend selection, V for marquee, B/S/R for bend,
-  slide and brush. Escape restores Draw. Hide tools below 240 px. Use the same
+- Draw by default, Shift to extend selection, V for marquee, B for pitch,
+  R for brush. Escape restores Draw. Hide tools below 240 px. Use the same
   pitch and time mapping for hit tests and drawing. No copy/paste buttons.
 - Drag from original note values. Group edits scale selected notes around the
   first onset, length keeps starts fixed. Brush uses strongest contact once
@@ -40,3 +40,24 @@ Run the Strata tests with [expression] for cross-project copy, undo, archive,
 trim, scheduling, gestures and compact mode. DAW_ROLL_REVIEW accepts a folder
 for Fold and Mesa snapshots at both heights. The shared editor and its view
 remain large, so new tool policy, gesture state and rendering live separately.
+
+## Unified Pitch revision
+
+Replace separate Bend and Slide modes with Pitch (B). Store one ordered
+curve including editable endpoint pitches and the outgoing ControlBend at
+each knot. Shift snaps pitch only. Reuse the automation segment path, grip,
+hit testing, curvature and sharpness gestures, marker style and subdivision.
+Preserve old projects by converting the previous smooth curves at import.
+Use the same contour for the full note bar, hover, selection, brush, preview
+and playback. Keep controls hidden until hover or drag. Verify shape edits,
+cancellation, wheel changes, serialization, old data, snapshots and compact mode.
+
+NoteToolsPitch owns note-local hit resolution, endpoint constraints and
+pitch snapping. The automation and pitch adapters share the drag threshold,
+sharpness wheel filter, grip geometry, segment interpolation, path, markers
+and subdivision. A pitch drag captures one expression and publishes once.
+The old slide state survives only in the project reader. It approximates
+the earlier smoothstep shapes with editable quadratic segments, checking
+quarter points to a tolerance of 0.002 semitones before subdivision.
+The combined slide and bend fixture checks 1,001 positions against the
+earlier contour. No changes to the MIDI channel allocator are needed.

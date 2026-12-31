@@ -55,7 +55,7 @@ void Workspace::shortcuts() {
             "Swing and Humanize   Shift-drag to fine-tune, double-click to reset\n"
             "Left or Right   Change bar      Up or Down   Adjust velocity\n\n"
             "Piano roll (select all and transpose also work from the arrangement)\n"
-            "D   Draw      V   Select      B   Bend      S   Slide      R   Velocity brush\n"
+            "D   Draw      V   Select      B   Pitch      Shift-drag   Snap semitones      R   Velocity brush\n"
             "Esc   Return to Draw      Shift-drag   Add notes to selection\n"
             "Vertical pinch or Shift-pinch   Zoom in pitch\n"
             "Cmd A   Select all notes      Esc   Deselect\n"

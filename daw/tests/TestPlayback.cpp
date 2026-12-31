@@ -619,8 +619,8 @@ TEST_CASE_METHOD(Fixture, "Note expression survives edits and isolates held pitc
     auto clip = lane.getChildWithName("clip");
     Phrase source;
     source.notes = { { 60, 90, 0., 1. }, { 64, 80, 0., 1. }, { 67, 70, 0., 1. } };
-    source.notes[0].expression.slide = 2;
-    source.notes[1].expression.bends = { { .5f, -1.f } };
+    source.notes[0].expression.points = { { 0.f, 0.f }, { .5f, 0.f }, { .9f, 2.f }, { 1.f, 2.f } };
+    source.notes[1].expression.points = { { 0.f, 0.f, { { .6, .1 }, .4 } }, { .5f, -1.f }, { 1.f, 0.f } };
     clip.setProperty("notes", events(source)["notes"], nullptr);
     REQUIRE(validate(project).wasOk());
     const auto restored = phrase(clip, 120.);
@@ -629,6 +629,10 @@ TEST_CASE_METHOD(Fixture, "Note expression survives edits and isolates held pitc
 
     SequenceNode::Schedule schedule(SequenceNode::prepare(lane, 120., 48000.));
     size_t index = 0;
+    const auto early = schedule.before(9601, index);
+    const auto expected = source.notes[1].expression.pitchAt(.2f);
+    REQUIRE(early.voices[1].wheel == 8192 + roundToInt(expected * 4096.f));
+    REQUIRE(early.voices[1].wheel > 8192 - roundToInt(.4f * 4096.f));
     const auto middle = schedule.before(24001, index);
     REQUIRE(middle.notes[67] == 70);
     REQUIRE(middle.voices[0].velocity == 90);

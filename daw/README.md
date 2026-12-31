@@ -577,7 +577,7 @@ resize in quarter-cell increments.
 
 The toolbar hides below 240 px tall or 550 px wide. The active tool then
 appears above the keys. With the roll focused or expanded, press **D** for
-Draw, **V** for Select, **B** for Bend, **S** for Slide or **R** for Brush.
+Draw, **V** for Select, **B** for Pitch or **R** for Brush.
 **Escape** cancels a tool drag or returns to Draw.
 
 - **Draw** inserts on click and deletes on right-click. Shift-drag from
@@ -590,21 +590,24 @@ Draw, **V** for Select, **B** for Bend, **S** for Slide or **R** for Brush.
 - **Brush** multiplies velocities near the pointer. Drag **Factor** below
   100% to soften notes or above 100% to accent them. Drag **Radius** to
   change the reach. Only the strongest contact counts in each stroke.
-- **Bend** adds points directly on the note. Drag up or down to bend the
-  pitch. Right-click a point to remove it. **Slide** curves the note bar
-  toward another pitch. Drag horizontally to move the start of a slide,
-  vertically to set its destination. Right-click the bar to clear a slide.
+- **Pitch** bends the whole note bar. Hover to see the points. Drag the
+  first or last point vertically to change the starting or ending pitch.
+  For a slide, click where it should start and Shift-drag the last point
+  to a semitone. Add a point at the destination to hold it there.
+- Click a segment to insert a point. Drag a point to adjust time and pitch.
+  Right-click an interior point to delete it or an endpoint to reset it.
+  Drag a sloping segment or its teal grip to change curvature. Scroll over
+  a grip or during a segment drag to adjust sharpness, as in automation.
 - Copy or cut notes with **Command-C** or **Command-X**. Open another pattern
   or project in Strata, click the ruler to preview placement, then use
   **Command-V**. Beat spacing, velocities and pitch shapes travel together.
 
 For independent pitch playback, use an instrument that accepts multiple MIDI
 channels and responds to each channel's pitch wheel separately. Set the
-instrument's wheel range to match the range shown in Bend or Slide. Click
+instrument's wheel range to match the range shown in Pitch. Click
 the range to switch between ±2 and ±12 semitones for newly shaped notes.
 Strata reserves the track channel for ordinary notes. Up to 15 simultaneous
 notes can have independent pitch curves. Additional notes play at base pitch.
-
 
 | Keys | Action |
 | --- | --- |

@@ -7,8 +7,8 @@ using namespace juce;
 
 namespace {
 
-constexpr const char* labels[] { "Draw", "Select", "Bend", "Slide", "Brush" };
-constexpr const char* keys[] { "D", "V", "B", "S", "R" };
+constexpr const char* labels[] { "Draw", "Select", "Pitch", "Brush" };
+constexpr const char* keys[] { "D", "V", "B", "R" };
 
 const Path& icon(int tool) {
     static const Path paths[] {
@@ -16,7 +16,6 @@ const Path& icon(int tool) {
         Drawable::parseSVGPath("M3 2 L17 10 L11 11 L8 17 Z M11 11 L16 18"),
         Drawable::parseSVGPath("M3 15 C10 15 9 5 17 5 M4 15 A1.5 1.5 0 1 1 1 15 A1.5 1.5 0 1 1 4 15 "
                 "M19 5 A1.5 1.5 0 1 1 16 5 A1.5 1.5 0 1 1 19 5"),
-        Drawable::parseSVGPath("M2 13 H6 C10 13 9 3 14 3 H18 V7 H14 C10 7 11 17 6 17 H2 Z"),
         Drawable::parseSVGPath("M7 11 L15 2 Q19 0 18 5 L10 13 Z M7 11 Q4 10 3.5 14 Q3 17 1.5 17 Q10 19 10 13")
     };
     return paths[tool];
@@ -35,7 +34,7 @@ std::vector<NoteTools::Item> NoteTools::toolbar() const {
     if (mode == Brush) {
         items.push_back({ row.removeFromRight(120.f), "Radius  " + String(radius) + " px", -1, Radius });
         items.push_back({ row.removeFromRight(120.f), "Factor  " + String(factor) + "%", -1, Factor });
-    } else if (mode == Bend || mode == Slide) {
+    } else if (mode == Pitch) {
         items.push_back({ row.removeFromRight(135.f), "New notes  +/-" + String(range) + " st" });
     } else {
         const char* ratios[] { "1/4", "1/2", "1", "2", "4" };
@@ -80,8 +79,18 @@ void NoteTools::paintToolbar(Graphics& g) const {
     }
     g.setColour(palette.raisedSurface);
     g.fillRect(0, 0, editor.getWidth(), height());
+    if (mode == Pitch && editor.getWidth() >= 760) {
+        g.setColour(palette.mutedText);
+        String hint = "Shift to snap  /  Scroll grip for sharpness";
+        if (active >= 0 && !removing) {
+            const auto& point = editor.sequence.notes[active].expression.points[vertex];
+            hint = action == Segment ? "Sharpness  " + String(roundToInt(100 * point.bend.sharpness)) + "%"
+                                     : "Pitch  " + String(point.pitch, 2) + " st";
+        }
+        g.drawText(hint, editor.getWidth() - 397, 0, 244, height(), Justification::centredRight);
+    }
     for (const auto& item : toolbar()) {
-        const bool enabled = item.tool >= 0 || item.action == All || mode >= Bend || !editor.selectedNotes.empty();
+        const bool enabled = item.tool >= 0 || item.action == All || mode >= Pitch || !editor.selectedNotes.empty();
         const bool active = item.tool == mode || (enabled && item.action == Phrase && scale == item.ratio);
         auto bounds = item.bounds;
         const bool hovered = enabled && pointer && bounds.contains(*pointer);
@@ -125,12 +134,30 @@ void NoteTools::paintToolbar(Graphics& g) const {
 }
 
 bool NoteTools::contains(const NoteExpression& shape, Area area, Point p) {
+    if (p.x < area.getX() || p.x >= area.getRight()) {
+        return false;
+    }
     const float fraction = (p.x - area.getX()) / area.getWidth();
-    return area.translated(0.f, -area.getHeight() * shape.slideAt(shape.source(fraction))).contains(p);
+    return area.translated(0.f, -area.getHeight() * shape.pitchAt(shape.source(fraction))).contains(p);
 }
 
 NoteTools::Area NoteTools::extent(const NoteExpression& shape, Area area) {
-    return area.getUnion(area.translated(0.f, -area.getHeight() * shape.slide));
+    if (shape.empty()) {
+        return area;
+    }
+    auto low = shape.pitchAt(shape.start);
+    auto high = low;
+    const auto include = [&](float pitch) {
+        low = jmin(low, pitch);
+        high = jmax(high, pitch);
+    };
+    include(shape.pitchAt(shape.end));
+    for (const auto& knot : shape.points) {
+        if (knot.time > shape.start && knot.time < shape.end) {
+            include(knot.pitch);
+        }
+    }
+    return area.translated(0.f, -area.getHeight() * high).withHeight(area.getHeight() * (1.f + high - low));
 }
 
 NoteTools::Area NoteTools::group() const {
@@ -154,59 +181,87 @@ NoteTools::Area NoteTools::grip() const {
             jmax(bounds.getY() - 7.f, grid.getY() + 7.f) });
 }
 
-void NoteTools::paintExpression(Graphics& g, int index) const {
-    const auto& n = editor.sequence.notes[index];
-    const auto& shape = n.expression;
-    const auto area = editor.noteBounds(n);
+void NoteTools::paintExpression(Graphics& g, const PresetMidiNote& n, Area area, bool selected, bool ghost) const {
+    if (!g.clipRegionIntersects(extent(n.expression, area).expanded(1.f).getSmallestIntegerContainer())) {
+        return;
+    }
     const auto& palette = editor.palette;
-    const auto at = [&](float fraction, bool bend) {
-        const float t = shape.source(fraction);
-        return area.getRelativePoint(fraction, .5f - (bend ? shape.pitchAt(t) : shape.slideAt(t)));
+    const auto& shape = n.expression;
+    const float half = jmax(.5f, (area.getHeight() - 1.f) * .5f);
+    Path line;
+    for (size_t i = 1; i < shape.points.size(); ++i) {
+        const auto& a = shape.points[i - 1];
+        const auto& b = shape.points[i];
+        if (a.time >= shape.end || b.time <= shape.start) {
+            continue;
+        }
+        const float from = jmax(a.time, shape.start);
+        const float to = jmin(b.time, shape.end);
+        if (line.isEmpty()) {
+            line.startNewSubPath(area.getRelativePoint(shape.local(from), .5f - shape.pitchAt(from)));
+        }
+        const auto end = area.getRelativePoint(shape.local(to), .5f - shape.pitchAt(to));
+        if (from == a.time && to == b.time) {
+            ControlCurve::append(line, end, a.bend);
+        } else {
+            ControlCurve::append(line, end, a.bend.retained((from - a.time) / (b.time - a.time),
+                    (to - a.time) / (b.time - a.time)));
+        }
+    }
+    // Translate the same polyline vertically so even steep glides keep a full row.
+    Path ribbon;
+    ribbon.addPath(line, AffineTransform::translation(0.f, -half));
+    std::vector<Point> lower;
+    for (Path::Iterator it(line); it.next();) {
+        lower.emplace_back(it.x1, it.y1 + half);
+    }
+    for (auto it = lower.rbegin(); it != lower.rend(); ++it) {
+        ribbon.lineTo(*it);
+    }
+    ribbon.closeSubPath();
+    g.setColour(editor.noteTint(n.pitch).withAlpha(ghost ? .38f : selected ? 1.f : .9f));
+    g.fillPath(ribbon);
+    g.setColour(ghost ? palette.text.withAlpha(.65f) : selected ? palette.grid : palette.canvasBackground);
+    g.strokePath(ribbon, PathStrokeType(1.f, PathStrokeType::curved));
+}
+
+void NoteTools::paintPitchControls(Graphics& g, PitchHit hit) const {
+    if (hit.index < 0) {
+        return;
+    }
+    const auto& n = editor.sequence.notes[hit.index];
+    const auto area = editor.noteBounds(n);
+    const auto& shape = n.expression;
+    const auto& palette = editor.palette;
+    const auto at = [&](int i) {
+        return shape.empty() ? area.getRelativePoint((float) i, .5f) : position(shape, area, shape.points[i]);
     };
-    if (area.getRight() < editor.noteGrid().getX() || area.getX() > editor.noteGrid().getRight()) {
-        return;
-    }
-    const int steps = jlimit(12, 256, roundToInt(area.getWidth() / 2.f));
-    if (shape.slide) {
-        Path ribbon;
-        const float half = (area.getHeight() - 1.f) * .5f;
-        ribbon.startNewSubPath(at(0.f, false).translated(0.f, -half));
-        for (int i = 1; i <= steps; ++i) {
-            ribbon.lineTo(at((float) i / steps, false).translated(0.f, -half));
-        }
-        for (int i = steps; i >= 0; --i) {
-            ribbon.lineTo(at((float) i / steps, false).translated(0.f, half));
-        }
-        ribbon.closeSubPath();
-        g.setColour(editor.noteTint(n.pitch));
-        g.fillPath(ribbon);
-        g.setColour(editor.isNoteSelected(index) ? palette.grid : palette.canvasBackground);
-        g.strokePath(ribbon, PathStrokeType(1.f));
-        if (mode == Slide) {
-            g.setColour(palette.canvasBackground);
-            g.fillEllipse(Area(6.f, 6.f).withCentre(at(jlimit(0.f, 1.f, shape.local(shape.slideStart)), false)));
+    const int count = shape.empty() ? 2 : (int) shape.points.size();
+    Graphics::ScopedSaveState save(g);
+    g.reduceClipRegion(area.withY(0.f).withHeight((float) editor.getHeight()).expanded(5.f, 0.f).toNearestInt());
+    for (int i = 0; i + 1 < count; ++i) {
+        const auto a = at(i);
+        const auto b = at(i + 1);
+        const auto bend = shape.empty() ? ControlBend() : shape.points[i].bend;
+        const bool hot = hit.segment != ControlCurve::Hit::None && hit.vertex == i;
+        Path path;
+        path.startNewSubPath(a);
+        ControlCurve::append(path, b, bend);
+        g.setColour(palette.canvasBackground);
+        g.strokePath(path, PathStrokeType(hot ? 4.f : 2.8f));
+        g.setColour(palette.text);
+        g.strokePath(path, PathStrokeType(hot ? 2.f : 1.2f));
+        if (b.x - a.x >= ControlCurve::gripWidth && a.y != b.y) {
+            const auto grip = ControlCurve::grip(a, b, bend);
+            if (grip.x >= area.getX() && grip.x <= area.getRight()) {
+                editor.paintCurveGrip(g, grip, hot);
+            }
         }
     }
-    if (shape.bends.empty() && mode != Bend) {
-        return;
-    }
-    Path path;
-    path.startNewSubPath(at(0.f, true));
-    for (int i = 1; i <= steps; ++i) {
-        path.lineTo(at((float) i / steps, true));
-    }
-    g.setColour(palette.canvasBackground);
-    g.strokePath(path, PathStrokeType(3.f));
-    g.setColour(palette.text);
-    g.strokePath(path, PathStrokeType(1.4f));
-    for (const auto point : shape.bends) {
-        const float t = shape.local(point.x);
-        if (t >= 0.f && t <= 1.f) {
-            const auto dot = Area(7.f, 7.f).withCentre(at(t, true));
-            g.setColour(palette.patternAutomation);
-            g.fillEllipse(dot);
-            g.setColour(palette.canvasBackground);
-            g.drawEllipse(dot, 1.2f);
+    for (int i = 0; i < count; ++i) {
+        const auto p = at(i);
+        if (p.x >= area.getX() && p.x <= area.getRight()) {
+            editor.paintCurvePoint(g, p, hit.vertex == i && hit.segment == ControlCurve::Hit::None);
         }
     }
 }
@@ -221,8 +276,8 @@ void NoteTools::paint(Graphics& g) const {
     g.reduceClipRegion(grid.toNearestInt());
     for (int i = 0; i < (int) editor.sequence.notes.size(); ++i) {
         const auto& n = editor.sequence.notes[i];
-        if (mode == Bend || !n.expression.empty()) {
-            paintExpression(g, i);
+        if (!n.expression.empty()) {
+            paintExpression(g, n, editor.noteBounds(n), editor.isNoteSelected(i), false);
         }
     }
     if (preview && editor.noteClipboard && !editor.noteClipboard->notes.empty()) {
@@ -234,6 +289,10 @@ void NoteTools::paint(Graphics& g) const {
                 const auto x = editor.xForTime(timing->x + n.startSeconds * timing->y);
                 const auto end = editor.xForTime(timing->x + (n.startSeconds + n.durationSeconds) * timing->y);
                 area = area.withX(x).withWidth(jmax(3.f, end - x));
+                if (!n.expression.empty()) {
+                    paintExpression(g, n, area, false, true);
+                    continue;
+                }
                 g.setColour(editor.noteTint(n.pitch).withAlpha(.38f));
                 g.fillRoundedRectangle(area, 2.f);
                 g.setColour(editor.palette.text.withAlpha(.65f));
@@ -257,6 +316,14 @@ void NoteTools::paint(Graphics& g) const {
             for (float dx : { -2.f, 2.f }) {
                 g.drawVerticalLine(roundToInt(handle.getCentreX() + dx), handle.getY() + 4.f, handle.getBottom() - 4.f);
             }
+        }
+    }
+    if (active >= 0 && !removing) {
+        paintPitchControls(g, { active, vertex, action == Segment ? ControlCurve::Hit::Grip : ControlCurve::Hit::None });
+    } else if (pointer && mode != Brush && grid.contains(*pointer)) {
+        const auto hit = pitchHit(*pointer);
+        if (mode == Pitch || (hit.index >= 0 && !editor.sequence.notes[hit.index].expression.empty())) {
+            paintPitchControls(g, hit);
         }
     }
     if (mode == Brush && pointer && grid.contains(*pointer)) {
