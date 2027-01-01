@@ -15,6 +15,11 @@
 namespace Amaranth {
 
 struct MidiEditorPalette {
+    static constexpr int dividerHeight = 8;
+    void paintDivider(juce::Graphics&, juce::Rectangle<int> strip, int centreX, bool active) const;
+
+    juce::Colour divider = CanvasChromePalette::insetBackground;
+    juce::Colour dividerGrip = CanvasChromePalette::strongBorder;
     juce::Colour canvasBackground = CanvasChromePalette::canvasBackground;
     juce::Colour dockSurface = CanvasChromePalette::dockSurface;
     juce::Colour raisedSurface = CanvasChromePalette::raisedSurface;

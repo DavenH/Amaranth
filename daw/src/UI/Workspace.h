@@ -419,7 +419,7 @@ private:
     static constexpr int masterHeight = 60;
     static constexpr int minExpandedWidth = 620;
     static constexpr double defaultSplit = 0.41;
-    static constexpr int splitHeight = 8;
+    static constexpr int splitHeight = Theme::dividerHeight;
     static constexpr int minTracks = 218;
     static constexpr int minRoll = 268;
     static constexpr double newClipLength = 16.;

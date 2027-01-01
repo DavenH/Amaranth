@@ -633,14 +633,12 @@ void Workspace::paint(Graphics& g) {
     if (g.clipRegionIntersects(masterLane)) {
         paintMaster(g);
     }
-    g.setColour(palette.divider);
     if (!rail.isEmpty()) {
+        g.setColour(palette.divider);
         g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
     }
     if (!divider.isEmpty()) {
-        g.fillRect(divider);
-        g.setColour(gesture == Gesture::Split || controlHover == divider ? palette.text : palette.strongBorder);
-        g.fillRoundedRectangle(divider.withSizeKeepingCentre(44, 2).toFloat(), 1.f);
+        palette.paintDivider(g, divider, detail.getCentreX(), gesture == Gesture::Split || controlHover == divider);
     }
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);

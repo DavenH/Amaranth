@@ -150,6 +150,7 @@ Theme::Theme(bool light) :
     grid = text;
     areaSelection = pair(0xff435d70, 0xffdfb394);
     divider = pair(0xff090f15, 0xff907e67);
+    dividerGrip = light ? text.withAlpha(.75f) : strongBorder;
     destructive = pair(0xffff7766, 0xffb72a17);
     meterRose = pair(0xffdc8483, 0xffa54844);
     meterPlum = pair(0xff82465e, 0xffd49491);

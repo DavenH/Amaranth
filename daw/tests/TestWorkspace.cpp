@@ -2089,6 +2089,59 @@ TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewpor
     REQUIRE(checked == 4);
 }
 
+TEST_CASE("Both piano roll dividers align and respond to the same gestures", "[daw][ui][divider]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    Phrase phrase;
+    phrase.notes = { { 55, 90, .5, 2.5 }, { 62, 76, 1.5, 2. } };
+    phrase.notes[0].expression.modulation[128].points = { { 0, -.5f }, { .4f, .7f }, { 1, -.25f } };
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 8. }, { "notes", events(phrase)["notes"] } }))["ok"]);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1200, 900);
+    auto& roll = activeRoll(window);
+    roll.setVoiceTargets({ { 128, "Brightness" } });
+    REQUIRE(roll.keyPressed(KeyPress('E')));
+    const auto revision = session.revision();
+    const float y = roll.noteGrid().getBottom();
+    const int centre = roll.getBounds().getCentreX();
+    const int top = roll.getY() - 8;
+    const int bottom = roll.getY() + roundToInt(y);
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_DIVIDERS", {}); path.isNotEmpty()) {
+        const auto view = window.getLocalBounds().withTop(top - 64);
+        FileOutputStream out(File(path).getChildFile(light ? "mesa.png" : "fold.png"));
+        REQUIRE(out.setPosition(0));
+        REQUIRE(out.truncate().wasOk());
+        REQUIRE(PNGImageFormat().writeImageToStream(window.createComponentSnapshot(view), out));
+    }
+    const auto handle = [&](int row, float scale) {
+        return window.createComponentSnapshot({ centre - 48, row, 96, 8 }, true, scale);
+    };
+    for (float scale : { 1.f, 2.f }) {
+        CHECK(samePixels(handle(top, scale), handle(bottom, scale)));
+    }
+    const auto before = handle(bottom, 1.f);
+    const auto grab = pointer(roll, { 150.f, y + 7.f });
+    roll.mouseMove(grab);
+    REQUIRE(roll.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    REQUIRE_FALSE(samePixels(before, handle(bottom, 1.f)));
+    const auto drag = grab.withNewPosition(grab.position.translated(0.f, 40.f));
+    roll.mouseDown(grab);
+    roll.mouseDrag(drag);
+    roll.mouseUp(drag);
+    REQUIRE(roll.noteGrid().getBottom() == y + 40.f);
+    const auto reset = pointer(roll, drag.position, 0, 2);
+    roll.mouseDown(reset);
+    roll.mouseUp(reset);
+    REQUIRE(roll.noteGrid().getBottom() == y);
+    REQUIRE(session.revision() == revision);
+}
+
 TEST_CASE("Divider and independent roll lanes return space without editing clips", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

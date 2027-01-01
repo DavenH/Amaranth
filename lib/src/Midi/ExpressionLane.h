@@ -20,6 +20,7 @@ public:
     void restoreView(const ExpressionLane&);
     int trackController() const;
     int focusedController() const { return trackActive ? trackController() : -1; }
+    juce::Rectangle<float> bar() const;
     juce::Rectangle<float> plot() const;
     bool hover(juce::Point<float>);
     bool press(const juce::MouseEvent&);
@@ -60,7 +61,7 @@ private:
     juce::String name(int id) const;
     juce::String voiceName(int index) const;
     juce::Colour colour(int id) const;
-    Area bar() const;
+    Area divider() const;
     void paintTrack(juce::Graphics&) const;
     Area span(int index) const;
     Point position(int index, const Knot&) const;
@@ -89,7 +90,8 @@ private:
     bool trackActive = false;
     View view = Focus;
     bool linked = false;
-    float fraction = .4f;
+    static constexpr float defaultFraction = .4f;
+    float fraction = defaultFraction;
     float initial = 0.f;
     Action action = Idle;
     Point origin, pointer { -1.f, -1.f };

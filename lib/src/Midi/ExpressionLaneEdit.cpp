@@ -75,19 +75,20 @@ ExpressionLane::Hit ExpressionLane::hit(Point p) const {
 }
 
 bool ExpressionLane::hover(Point p) {
-    if (focusedController() >= 0 && p.y >= bar().getBottom()) {
-        return false;
-    }
-    const bool inside = p.y >= bar().getY();
-    if (inside || pointer.y >= bar().getY()) {
-        pointer = p;
-        hovered = inside ? hit(p) : Hit{};
-        const int y = (int) bar().getY();
-        editor.repaint(0, y, editor.getWidth(), editor.getHeight() - y);
+    const auto strip = bar();
+    const bool onStrip = strip.contains(p);
+    const bool overCurves = p.y >= strip.getBottom() && focusedController() < 0;
+    const bool inside = onStrip || overCurves;
+    if (inside || pointer.y >= strip.getY()) {
+        const bool redrawCurves = overCurves || hovered.trace.note >= 0;
+        pointer = inside ? p : Point(-1.f, -1.f);
+        hovered = overCurves ? hit(p) : Hit{};
+        const int y = (int) strip.getY();
+        editor.repaint(0, y, editor.getWidth(), redrawCurves ? editor.getHeight() - y : (int) strip.getHeight());
     }
     if (inside) {
-        const auto cursor = p.y < bar().getY() + 6 ? MouseCursor::UpDownResizeCursor
-                : bar().contains(p) ? MouseCursor::PointingHandCursor
+        const auto cursor = divider().contains(p) ? MouseCursor::UpDownResizeCursor
+                : onStrip ? MouseCursor::PointingHandCursor
                 : hovered.point >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::CrosshairCursor;
         editor.setMouseCursor(cursor);
     }
@@ -107,9 +108,15 @@ bool ExpressionLane::press(const MouseEvent& event) {
         return false;
     }
     if (bar().contains(origin)) {
-        if (origin.y < bar().getY() + 6) {
-            action = Resize;
-            initial = fraction;
+        if (divider().contains(origin)) {
+            if (event.getNumberOfClicks() == 2) {
+                fraction = defaultFraction;
+                editor.resized();
+            } else {
+                action = Resize;
+                initial = fraction;
+            }
+            editor.repaint();
             return true;
         }
         for (const auto& tab : tabs()) {

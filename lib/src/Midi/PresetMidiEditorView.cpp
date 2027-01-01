@@ -14,6 +14,13 @@ namespace Amaranth {
 
 using namespace juce;
 
+void MidiEditorPalette::paintDivider(Graphics& g, Rectangle<int> strip, int centreX, bool active) const {
+    g.setColour(divider);
+    g.fillRect(strip);
+    g.setColour(active ? text : dividerGrip);
+    g.fillRoundedRectangle(Rectangle<int>(44, 2).withCentre({ centreX, strip.getCentreY() }).toFloat(), 1.f);
+}
+
 void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highlighted, bool down) {
     const bool enabled = getToggleState();
     const Rectangle<float> track(2.f, 7.f, 28.f, 14.f);
@@ -739,7 +746,13 @@ void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {
     if (x >= noteGrid().getX() && x <= noteGrid().getRight()) {
         graphics.setColour(palette.navigationAccent.withAlpha(0.92f));
         const float height = fixedClip ? 10.f : 5.f;
-        PlaybackCursor::paint(graphics, x + 0.5f, noteGrid().getY() - height, tools && tools->expressionMode() ? getHeight() : automationBounds().getBottom(), height);
+        Graphics::ScopedSaveState save(graphics);
+        const bool expression = tools && tools->expressionMode();
+        if (expression) {
+            graphics.excludeClipRegion(tools->lane.bar().toNearestInt());
+        }
+        PlaybackCursor::paint(graphics, x + 0.5f, noteGrid().getY() - height,
+                expression ? getHeight() : automationBounds().getBottom(), height);
     }
     if (fixedClip) {
         return;

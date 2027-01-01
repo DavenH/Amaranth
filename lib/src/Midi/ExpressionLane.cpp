@@ -124,11 +124,16 @@ String ExpressionLane::voiceName(int index) const {
 }
 
 float ExpressionLane::noteHeight(float available) const {
-    return jmax(0.f, jmin(available * fraction, jmax(available * .32f, available - 110.f)));
+    const float limit = jmax(available * .32f, available - 110.f);
+    return (float) roundToInt(jmax(0.f, jmin(available * fraction, limit)));
 }
 
 ExpressionLane::Area ExpressionLane::bar() const {
-    return { 0.f, editor.noteGrid().getBottom(), (float) editor.getWidth(), 36.f };
+    return { 0.f, editor.noteGrid().getBottom(), (float) editor.getWidth(), MidiEditorPalette::dividerHeight + 28.f };
+}
+
+ExpressionLane::Area ExpressionLane::divider() const {
+    return bar().withHeight(MidiEditorPalette::dividerHeight);
 }
 
 ExpressionLane::Area ExpressionLane::plot() const {
@@ -150,7 +155,7 @@ ExpressionLane::Point ExpressionLane::position(int index, const Knot& point) con
 
 std::vector<ExpressionLane::Tab> ExpressionLane::tabs() const {
     std::vector<Tab> items;
-    auto row = bar().withTrimmedTop(5).reduced(3, 2);
+    auto row = bar().withTrimmedTop(MidiEditorPalette::dividerHeight).reduced(3, 2);
     const bool compact = row.getWidth() < 580;
     items.push_back({ row.removeFromLeft(compact ? 50 : plot().getX() - 4), Voice, voiceName(primary()) });
     items.push_back({ row.removeFromRight(91), Visibility, modes[view] });

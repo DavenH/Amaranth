@@ -136,8 +136,8 @@ void ExpressionLane::paint(Graphics& g) const {
     const bool shared = focusedController() >= 0;
     g.setColour(palette.raisedSurface);
     g.fillRect(strip);
-    g.setColour(palette.mutedText.withAlpha(.5f));
-    g.fillRoundedRectangle(Area(36, 3).withCentre({ strip.getCentreX(), strip.getY() + 3 }), 1.5f);
+    const auto split = divider();
+    palette.paintDivider(g, split.toNearestInt(), editor.getWidth() / 2, action == Resize || split.contains(pointer));
     g.setFont(FontOptions(13.f));
     for (const auto& tab : tabs()) {
         auto box = tab.bounds.reduced(2, 0);
