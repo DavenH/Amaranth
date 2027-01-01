@@ -16,9 +16,10 @@ const Path& icon(int tool) {
     static const Path paths[] {
         Drawable::parseSVGPath("M2 18 L3 13 L14 2 Q15 1 16 2 L18 4 Q19 5 18 6 L7 17 Z M12 4 L16 8 M3 13 L7 17"),
         Drawable::parseSVGPath("M3 2 L17 10 L11 11 L8 17 Z M11 11 L16 18"),
-        Drawable::parseSVGPath("M1.5 2 V8 C1.5 13 9.5 13 9.5 8 V2 M5.5 11.75 V18 "
-                "M10 16 C16 16 12 6 18 6 M11.2 16 A1.2 1.2 0 1 1 8.8 16 A1.2 1.2 0 1 1 11.2 16 "
-                "M19.2 6 A1.2 1.2 0 1 1 16.8 6 A1.2 1.2 0 1 1 19.2 6"),
+        Drawable::parseSVGPath("M2.5 16.5 C12 16.5 8 3.5 17.5 3.5 "
+                "M4 16.5 A1.5 1.5 0 1 1 1 16.5 A1.5 1.5 0 1 1 4 16.5 "
+                "M19 3.5 A1.5 1.5 0 1 1 16 3.5 A1.5 1.5 0 1 1 19 3.5 "
+                "M2 2 V5.5 C2 8.5 6.5 8.5 6.5 5.5 V2 M4.25 7.75 V11"),
         Drawable::parseSVGPath("M7 11 L15 2 Q19 0 18 5 L10 13 Z M7 11 Q4 10 3.5 14 Q3 17 1.5 17 Q10 19 10 13"),
         Drawable::parseSVGPath("M1 16 C7 16 8 4 14 4 L19 4 M1 10 C8 10 11 16 19 16 M5 10 L5 14 M13 2 L13 6")
     };
