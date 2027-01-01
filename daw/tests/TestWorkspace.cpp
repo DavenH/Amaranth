@@ -392,6 +392,87 @@ TEST_CASE("Pitch uses automation grips, editable endpoints and non-destructive i
     REQUIRE(shape().points.size() == 2);
 }
 
+TEST_CASE("Pitch range choices apply to new bends and leave existing bends intact", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    const int width = GENERATE(550, 760, 920, 1200);
+    Phrase phrase;
+    phrase.notes = { { 60, 90, .5, .5 }, { 60, 90, 1.5, .5 } };
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(width, 400);
+    roll.setLaneVisibility(true, false);
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    const auto choose = [&](int x) {
+        const auto press = pointer(roll, { (float) x, 17.f });
+        roll.mouseMove(press);
+        REQUIRE(roll.getMouseCursor() == MouseCursor::PointingHandCursor);
+        REQUIRE(roll.getTooltip().isEmpty());
+        roll.mouseDown(press);
+        roll.mouseUp(press);
+    };
+    const auto snapshot = [&](int scale) {
+        return roll.createComponentSnapshot({ 0, 0, width, 34 }, true, (float) scale);
+    };
+    const auto row = roll.pitchRow(60);
+    const auto bend = [&](float fraction, float semitones) {
+        const auto down = pointer(roll, row.getRelativePoint(fraction, .5f));
+        roll.mouseMove(down);
+        roll.mouseDown(down);
+        const auto drag = down.withNewPosition(down.position.translated(0.f, -semitones * row.getHeight()));
+        roll.mouseDrag(drag);
+        roll.mouseUp(drag);
+    };
+    choose(width - 91);
+    choose(width - 91);
+    roll.mouseExit(pointer(roll, {}));
+    const auto idle = snapshot(1);
+    const auto end = pointer(roll, row.getRelativePoint(.25f, .5f));
+    roll.mouseMove(end);
+    REQUIRE_FALSE(samePixels(idle, snapshot(1)));
+    roll.mouseExit(end);
+    REQUIRE(samePixels(idle, snapshot(1)));
+    bend(.25f, -13.f);
+    REQUIRE(phrase.notes[0].expression.range == 12);
+    REQUIRE(phrase.notes[0].expression.points.back().pitch == -12.f);
+    choose(width - 133);
+    bend(.5f, 13.f);
+    REQUIRE(phrase.notes[1].expression.points.back().pitch == 2.f);
+    REQUIRE(phrase.notes[0].expression.range == 12);
+
+    roll.mouseMove(pointer(roll, row.getRelativePoint(.25f, 12.5f)));
+    for (bool mesa : { false, true }) {
+        roll.setPalette(Theme(mesa));
+        for (int scale : { 1, 2 }) {
+            const auto bar = snapshot(scale);
+            for (int centre : { width - 133, width - 91 }) {
+                const auto bounds = Rectangle<int>(centre - 20, 3, 40, 28) * scale;
+                const auto inner = bounds.reduced(3 * scale);
+                const auto fill = bar.getPixelAt(inner.getX(), inner.getCentreY());
+                Rectangle<int> ink;
+                for (int y = inner.getY(); y < inner.getBottom(); ++y) {
+                    for (int x = inner.getX(); x < inner.getRight(); ++x) {
+                        if (std::abs(bar.getPixelAt(x, y).getPerceivedBrightness() - fill.getPerceivedBrightness()) > .12f) {
+                            ink = ink.getUnion({ x, y, 1, 1 });
+                        }
+                    }
+                }
+                REQUIRE_FALSE(ink.isEmpty());
+                CHECK(ink.getX() >= bounds.getX() + 6 * scale);
+                CHECK(std::abs(ink.getX() + ink.getRight() - 2 * centre * scale) <= 1);
+                CHECK(std::abs(ink.getY() + ink.getBottom() - bar.getHeight()) <= 1);
+            }
+            if (const auto path = SystemStats::getEnvironmentVariable("DAW_ROLL_REVIEW", {}); path.isNotEmpty()) {
+                const auto name = String(mesa ? "Mesa" : "Fold") + String(width) + "Pitch" + String(scale) + ".png";
+                FileOutputStream out(File(path).getChildFile(name));
+                REQUIRE(out.setPosition(0));
+                REQUIRE(out.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(bar, out));
+            }
+        }
+    }
+}
+
 TEST_CASE("Pitch chooses the nearest point on either side of a shared note boundary", "[daw][ui][expression]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;
@@ -769,7 +850,7 @@ TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "
     const auto copied = roll.copyNotes();
     const auto reset = pointer(roll, { 780.f, 17.f }, 0, 2);
     roll.mouseMove(reset);
-    REQUIRE(roll.getTooltip().contains("selected lengths"));
+    REQUIRE(roll.getTooltip() == "Keeps note starts fixed");
     roll.mouseDown(reset);
     roll.mouseUp(reset);
     REQUIRE(phrase.notes[1].durationSeconds == 1.);
@@ -2120,6 +2201,31 @@ TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[da
         auto region = slider->getBounds().expanded(110, 60).getIntersection(window.getLocalBounds());
         REQUIRE(PNGImageFormat().writeImageToStream(window.createComponentSnapshot(region, true, 2.f), out));
     }
+}
+
+TEST_CASE("Piano roll tips follow the hovered slider and clear the toolbar", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 4. } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    auto& roll = activeRoll(window);
+    const auto tipAt = [&](int x) {
+        const Point<int> at(x, 17);
+        roll.mouseMove(pointer(roll, at.toFloat()));
+        REQUIRE(roll.getTooltip() == "Select notes first");
+        return window.getLookAndFeel().getTooltipBounds(roll.getTooltip(),
+                window.getLocalPoint(&roll, at), window.getLocalBounds());
+    };
+    const int middle = roll.getWidth() - 212;
+    const auto tip = tipAt(middle - 48);
+    CHECK(tip == tipAt(middle + 48));
+    CHECK(tip.getCentreX() == roll.getX() + middle);
+    CHECK(tip.getBottom() <= roll.getY() + 3);
 }
 
 TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {

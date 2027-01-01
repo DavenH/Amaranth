@@ -82,6 +82,7 @@ public:
     void setVoiceTargets(std::map<int, juce::String>);
     ~PresetMidiEditor() override;
 
+    juce::Rectangle<int> toolbarTipBounds() const { return toolbarTip; }
     juce::Rectangle<float> noteGrid() const;
     juce::Rectangle<float> pitchRow(int pitch) const;
     juce::Rectangle<float> velocityGrid() const;
@@ -148,6 +149,7 @@ private:
     friend class NoteTools;
     friend class ExpressionLane;
     std::unique_ptr<class NoteTools> tools;
+    juce::Rectangle<int> toolbarTip;
 
     class SnapToggle final : public juce::ToggleButton {
         void paintButton(juce::Graphics&, bool highlighted, bool down) override;

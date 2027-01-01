@@ -42,13 +42,13 @@ private:
     using Point = juce::Point<float>;
     using Area = juce::Rectangle<float>;
     enum Mode { Draw, Select, Pitch, Brush, Expression };
-    enum Action { Idle, All, Velocity, Length, Phrase, Curve, Segment, Paint, Factor, Radius };
+    enum Action { Idle, BendRange, All, Velocity, Length, Phrase, Curve, Segment, Paint, Factor, Radius };
     struct Item {
         Area bounds;
         juce::String label;
         int tool = -1;
         Action action = Idle;
-        float ratio = 0.f;
+        float value = 0.f;
 
         bool needsSelection() const { return action == Velocity || action == Length || action == Phrase; }
         juce::String tooltip() const;
@@ -58,8 +58,6 @@ private:
         double start, duration;
     };
 
-    std::vector<Item> toolbar() const;
-    void paintToolbar(juce::Graphics&) const;
     struct PitchHit {
         int index = -1;
         int vertex = -1;
@@ -68,6 +66,9 @@ private:
         bool isHandle() const { return vertex >= 0 && segment != ControlCurve::Hit::Curve; }
     };
 
+    std::vector<Item> toolbar(Area* remaining = nullptr) const;
+    void paintToolbar(juce::Graphics&, PitchHit) const;
+    void paintPitchStatus(juce::Graphics&, Area, PitchHit) const;
     PitchHit pitchHit(Point p) const;
     static Point position(const NoteExpression&, Area, const NoteExpression::Knot&);
     void paintExpression(juce::Graphics&, const PresetMidiNote&, Area, bool selected, bool ghost) const;

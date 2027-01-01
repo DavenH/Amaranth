@@ -611,8 +611,9 @@ Draw, **V** for Select, **B** for Pitch, **R** for Brush or **E** for Expression
 
 For independent pitch playback, use an instrument that accepts multiple MIDI
 channels and responds to each channel's pitch wheel separately. Set the
-instrument's wheel range to match the range shown in Pitch. Click
-the range to switch between ±2 and ±12 semitones for newly shaped notes.
+instrument's wheel range to match the note's bend range. In **Pitch**,
+choose ±2 or ±12 semitones under **New bends**. Existing bends keep
+their range. Hover over a point to see its pitch offset in semitones.
 Cycle 2 uses ±2 semitones. Bent notes follow the track's controllers unless
 a per-note curve overrides that controller. Strata reserves the track
 channel for ordinary notes. Up to 15 simultaneous notes can have independent

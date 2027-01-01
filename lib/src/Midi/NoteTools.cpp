@@ -31,6 +31,7 @@ void NoteTools::choose(Mode next) {
         editor.resized();
     }
     pointer.reset();
+    editor.setTooltip({});
     editor.repaint();
 }
 
@@ -96,12 +97,12 @@ bool NoteTools::hover(Point point) {
         }
         return hit;
     };
-    if (pointer) {
-        invalidate(*pointer);
-    }
+    const auto prior = pointer ? invalidate(*pointer) : PitchHit {};
     pointer = editor.getLocalBounds().toFloat().contains(point) ? std::optional<Point>(point) : std::nullopt;
     const auto hit = invalidate(point);
-    if (wasToolbar || point.y < height()) {
+    const bool status = mode == Pitch && (prior.isHandle() || hit.isHandle())
+            && (prior.index != hit.index || prior.vertex != hit.vertex || prior.segment != hit.segment);
+    if (wasToolbar || point.y < height() || status) {
         editor.repaint(0, 0, editor.getWidth(), height());
     }
     if (wasToolbar) {
@@ -112,8 +113,9 @@ bool NoteTools::hover(Point point) {
             if (!item.bounds.contains(point)) {
                 continue;
             }
+            editor.toolbarTip = item.bounds.toNearestInt();
             if (item.needsSelection() && editor.selectedNotes.empty()) {
-                editor.setTooltip("Select notes to scale them together");
+                editor.setTooltip("Select notes first");
                 editor.setMouseCursor(MouseCursor::NormalCursor);
                 return true;
             }
@@ -248,11 +250,11 @@ bool NoteTools::press(const MouseEvent& event) {
             } else if (item.action == Radius || item.action == Factor) {
                 action = item.action;
                 initial = (float) (action == Radius ? radius : factor);
-            } else if (item.action == Idle) {
-                range = range == 2 ? 12 : 2;
+            } else if (item.action == BendRange) {
+                range = (int) item.value;
             } else {
                 const bool reset = event.getNumberOfClicks() == 2 && item.action != Phrase;
-                beginGroup(item.action, reset ? 1.f : item.ratio);
+                beginGroup(item.action, reset ? 1.f : item.value);
             }
             editor.repaint();
             break;
