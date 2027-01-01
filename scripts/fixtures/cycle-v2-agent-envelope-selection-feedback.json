@@ -1,6 +1,6 @@
 {
   "commands": [
-    { "command": "openGraph", "path": "../../cycle-v2/resources/default.cyclegraph" },
+    { "command": "openGraph", "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph" },
     { "command": "resizeWindow", "width": 1400, "height": 900 },
     { "command": "openNodeEditor", "nodeId": "env", "waitForIdle": true, "idleDelayMs": 200 },
     { "command": "resetCanvasPerformance" },

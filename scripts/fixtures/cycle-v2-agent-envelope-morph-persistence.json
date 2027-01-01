@@ -1,6 +1,6 @@
 {
   "commands": [
-    {"command":"openGraph","path":"../../cycle-v2/resources/default.cyclegraph"},
+    {"command":"openGraph","path":"../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph"},
     {"command":"resizeWindow","width":1400,"height":900},
     {"command":"setPreviewController","controller":1,"value":32},
     {"command":"setNodeParameter","nodeId":"env","parameterId":"dimensionCount","value":"3"},
@@ -50,7 +50,7 @@
     {"command":"snapshotState"},
     {"command":"redo","waitForIdle":true,"idleDelayMs":150},
     {"command":"snapshotState"},
-    {"command":"openGraph","path":"../../cycle-v2/resources/default.cyclegraph"},
+    {"command":"openGraph","path":"../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph"},
     {"command":"setNodeParameter","nodeId":"env","parameterId":"dimensionCount","value":"3"},
     {"command":"openNodeEditor","nodeId":"env","waitForIdle":true,"idleDelayMs":150},
     {"command":"snapshotState"}

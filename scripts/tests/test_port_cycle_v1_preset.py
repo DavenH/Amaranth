@@ -456,7 +456,7 @@ class PortCycleV1PresetTest(unittest.TestCase):
 
     def test_canonical_graph_writer_is_serialization_idempotent(self):
         repository = Path(__file__).resolve().parents[2]
-        source = repository / "cycle-v2/resources/default.cyclegraph"
+        source = repository / "cycle-v2/tests/fixtures/editor-interactions.cyclegraph"
         graph = json.loads(source.read_text(encoding="utf-8"))
 
         with tempfile.TemporaryDirectory() as directory:

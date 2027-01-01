@@ -34,7 +34,7 @@ def check(output):
                 assert time.monotonic() < deadline, current['performance']['waveform']
                 time.sleep(.05)
 
-        send(command='openGraph', path=str(ROOT / 'cycle-v2/resources/default.cyclegraph'))
+        send(command='openGraph', path=str(ROOT / 'cycle-v2/tests/fixtures/editor-interactions.cyclegraph'))
         first = wait(lambda s: s['performance']['waveform']['ready'])
         assert first['performance']['highestNote'] - first['performance']['baseNote'] == 36
         last_note = first['performance']['highestNote']

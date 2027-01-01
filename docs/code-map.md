@@ -163,7 +163,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Midi/MidiPatternMiniMap.h`, `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorSelection.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `lib/src/Midi/NoteExpression.h`, `lib/src/Midi/NoteTools.cpp`, `lib/src/Midi/NoteToolsPitch.cpp`, `lib/src/Midi/NoteToolsView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Piano roll, CC lanes and overview. Strata tools for pitch curves, group timing, length and velocity brush.
 - `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `cycle-v2/src/UI/NodeCanvasAuditionControllers.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py` — Keyboard, waveform, transport, canvas MIDI node layout and note and pattern playback.
 - `cycle-v2/tests/` — Graph, runtime, node, UI, serialization, operation-count, and automation contracts.
-- `cycle-v2/tests/fixtures/presets/`, `cycle-v2/tests/AudioPresetFixture.h` — Frozen audio inputs shared by runtime tests, capture automation, and parity manifests.
+- `cycle-v2/tests/fixtures/editor-interactions.cyclegraph`, `cycle-v2/tests/fixtures/presets/`, `cycle-v2/tests/AudioPresetFixture.h` — Frozen editor and audio inputs for tests, automation and parity checks.
 - `cycle-v2/content/`, `scripts/align_cycle_v2_scratch_envelopes.py` — Factory assets and single-consumer scratch alignment.
 
 - `lib/src/Midi/MidiEditHistory.h`, `lib/src/Midi/MidiEditHistory.cpp` — Local MIDI event deltas and JUCE undo transactions at edit commits.

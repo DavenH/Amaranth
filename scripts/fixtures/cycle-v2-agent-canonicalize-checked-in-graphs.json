@@ -18,8 +18,6 @@
     { "command": "saveGraph", "path": "../../cycle-v2/content/presets/old/saw.cyclegraph" },
     { "command": "openGraph", "path": "../../cycle-v2/content/presets/old/stengah.cyclegraph" },
     { "command": "saveGraph", "path": "../../cycle-v2/content/presets/old/stengah.cyclegraph" },
-    { "command": "openGraph", "path": "../../cycle-v2/resources/default.cyclegraph" },
-    { "command": "saveGraph", "path": "../../cycle-v2/resources/default.cyclegraph" },
     { "command": "openGraph", "path": "../../cycle-v2/resources/fft-sawtooth.cyclegraph" },
     { "command": "saveGraph", "path": "../../cycle-v2/resources/fft-sawtooth.cyclegraph" },
     { "command": "openGraph", "path": "../../cycle-v2/resources/with-spies.cyclegraph" },

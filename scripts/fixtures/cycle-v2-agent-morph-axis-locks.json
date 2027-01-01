@@ -1,6 +1,6 @@
 {
   "commands": [
-    {"command": "openGraph", "path": "../../cycle-v2/resources/default.cyclegraph"},
+    {"command": "openGraph", "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph"},
     {"command": "openNodeEditor", "nodeId": "waveMesh", "waitForIdle": true, "idleDelayMs": 100},
     {"command": "pointer", "event": "click", "targetId": "expanded:waveMesh.meshDimensions.three", "waitForIdle": true, "idleDelayMs": 100},
     {"command": "pointer", "event": "click", "targetId": "expanded:waveMesh.trimeshLinkToggle.yellow", "waitForIdle": true, "idleDelayMs": 100},
@@ -22,7 +22,7 @@
     {"command": "pointer", "event": "click", "targetId": "expanded:waveMesh.trimeshLinkToggle.yellow", "waitForIdle": true, "idleDelayMs": 100},
     {"command": "pointer", "event": "click", "targetId": "expanded:waveMesh.meshDimensions.static", "waitForIdle": true, "idleDelayMs": 100},
     {"command": "assertState", "path": "expandedNodeControls.focusedMorphAxis", "equals": ""},
-    {"command": "openGraph", "path": "../../cycle-v2/resources/default.cyclegraph"},
+    {"command": "openGraph", "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph"},
     {"command": "openNodeEditor", "nodeId": "env", "waitForIdle": true, "idleDelayMs": 100},
     {"command": "pointer", "event": "click", "targetId": "expanded:env.meshDimensions.three", "waitForIdle": true, "idleDelayMs": 100},
     {"command": "saveGraph", "path": "/private/tmp/cycle-v2-axis-locks.cyclegraph"},

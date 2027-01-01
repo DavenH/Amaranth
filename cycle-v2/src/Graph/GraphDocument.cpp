@@ -26,22 +26,6 @@ GraphDocument::GraphDocument(NodeGraph initialGraph, size_t budget) :
         currentGraph(std::move(initialGraph))
     ,   journal(currentGraph, presetPresentation, budget) {}
 
-GraphDocument GraphDocument::openOrDefault(
-        const juce::File& source,
-        NodeGraph fallback) {
-    if (source.existsAsFile()) {
-        GraphLoadResult loaded = GraphSerializer().loadJsonString(source.loadFileAsString());
-        if (loaded.succeeded() && !loaded.graph.getNodes().empty()) {
-            GraphDocument document(std::move(loaded.graph));
-            document.presetPresentation = std::move(loaded.presentation);
-            document.journal.presentation(document.presetPresentation, true);
-            document.currentFile = source;
-            return document;
-        }
-    }
-    return GraphDocument(std::move(fallback));
-}
-
 bool GraphDocument::save(const juce::File& destination, std::optional<PresetPreviewImage> preview) {
     if (destination == juce::File() || destination.getParentDirectory().createDirectory().failed()) {
         return false;
