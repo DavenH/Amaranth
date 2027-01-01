@@ -842,7 +842,7 @@
             "id": "phaseLayer1",
             "kind": "trilinearMesh",
             "definitionVersion": 1,
-            "position": { "x": 1591.19983, "y": 1254.0 },
+            "position": { "x": 1591.19983, "y": 1296.0 },
             "portSides": {
                 "outputs": { "out": "top" }
             },
@@ -918,7 +918,7 @@
             "id": "phaseLayer2",
             "kind": "trilinearMesh",
             "definitionVersion": 1,
-            "position": { "x": 1957.19995, "y": 1254.0 },
+            "position": { "x": 1957.19995, "y": 1296.0 },
             "portSides": {
                 "outputs": { "out": "top" }
             },
@@ -2223,7 +2223,7 @@
         },
         "auditionNote": 43,
         "patternId": "user-fd895af7dac7496185dd17a8e4d45a74",
-        "outputSpyX": 726.08606,
-        "outputSpyY": 1349.65771
+        "outputSpyX": 992.06934,
+        "outputSpyY": 1317.2771
     }
 }

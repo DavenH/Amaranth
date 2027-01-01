@@ -920,20 +920,7 @@
         { "sourceNodeId": "volumeMultiply", "sourcePortId": "out", "destNodeId": "voiceOutput", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" },
         { "sourceNodeId": "output", "sourcePortId": "time", "destNodeId": "delay", "destPortId": "time", "connectionKind": "signal", "attachmentType": "none" }
     ],
-    "probes": [
-        {
-            "id": "probe",
-            "sourceNodeId": "globalInput",
-            "sourcePortId": "time",
-            "anchorDestNodeId": "delay",
-            "anchorDestPortId": "time",
-            "label": "Spy 1",
-            "tapPosition": 0.5,
-            "railOrder": 0,
-            "canvasX": 1020.34607,
-            "canvasY": 1272.16663
-        }
-    ],
+    "probes": [],
     "presetPresentation": {
         "version": 1,
         "tags": [ "Lead", "Bright" ],
@@ -962,7 +949,8 @@
             ],
             "controls": []
         },
-        "outputSpyX": 693.29663,
-        "outputSpyY": 1272.32568
+        "outputSpyX": 939.58539,
+        "outputSpyY": 1243.68738,
+        "outputSpyView": "time"
     }
 }
