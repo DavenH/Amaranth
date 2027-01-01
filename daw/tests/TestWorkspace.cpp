@@ -407,7 +407,7 @@ TEST_CASE("Pitch range choices apply to new bends and leave existing bends intac
         const auto press = pointer(roll, { (float) x, 17.f });
         roll.mouseMove(press);
         REQUIRE(roll.getMouseCursor() == MouseCursor::PointingHandCursor);
-        REQUIRE(roll.getTooltip().isEmpty());
+        REQUIRE(roll.getTooltip() == "Range for new bends");
         roll.mouseDown(press);
         roll.mouseUp(press);
     };
@@ -423,10 +423,14 @@ TEST_CASE("Pitch range choices apply to new bends and leave existing bends intac
         roll.mouseDrag(drag);
         roll.mouseUp(drag);
     };
-    choose(width - 91);
-    choose(width - 91);
+    const int split = width - 48;
+    choose(split + 21);
+    choose(split);
     roll.mouseExit(pointer(roll, {}));
     const auto idle = snapshot(1);
+    const auto selectedFill = idle.getPixelAt(split + 8, 17);
+    const auto trackFill = idle.getPixelAt(split - 8, 17);
+    REQUIRE(selectedFill != trackFill);
     const auto end = pointer(roll, row.getRelativePoint(.25f, .5f));
     roll.mouseMove(end);
     REQUIRE_FALSE(samePixels(idle, snapshot(1)));
@@ -435,19 +439,25 @@ TEST_CASE("Pitch range choices apply to new bends and leave existing bends intac
     bend(.25f, -13.f);
     REQUIRE(phrase.notes[0].expression.range == 12);
     REQUIRE(phrase.notes[0].expression.points.back().pitch == -12.f);
-    choose(width - 133);
+    choose(split - 1);
+    roll.mouseExit(pointer(roll, {}));
+    const auto narrowRange = snapshot(1);
+    CHECK(narrowRange.getPixelAt(split - 8, 17) == selectedFill);
+    CHECK(narrowRange.getPixelAt(split + 8, 17) == trackFill);
     bend(.5f, 13.f);
     REQUIRE(phrase.notes[1].expression.points.back().pitch == 2.f);
     REQUIRE(phrase.notes[0].expression.range == 12);
 
     roll.mouseMove(pointer(roll, row.getRelativePoint(.25f, 12.5f)));
     for (bool mesa : { false, true }) {
-        roll.setPalette(Theme(mesa));
+        const Theme palette(mesa);
+        roll.setPalette(palette);
         for (int scale : { 1, 2 }) {
             const auto bar = snapshot(scale);
-            for (int centre : { width - 133, width - 91 }) {
-                const auto bounds = Rectangle<int>(centre - 20, 3, 40, 28) * scale;
-                const auto inner = bounds.reduced(3 * scale);
+            CHECK(bar.getPixelAt(split * scale, 17 * scale) == palette.dockSurface);
+            for (int centre : { split - 21, split + 21 }) {
+                const auto bounds = Rectangle<int>(centre - 21, 3, 42, 28) * scale;
+                const auto inner = bounds.reduced(8 * scale, 6 * scale);
                 const auto fill = bar.getPixelAt(inner.getX(), inner.getCentreY());
                 Rectangle<int> ink;
                 for (int y = inner.getY(); y < inner.getBottom(); ++y) {
