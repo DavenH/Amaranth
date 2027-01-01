@@ -638,7 +638,8 @@ void Workspace::paint(Graphics& g) {
         g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
     }
     if (!divider.isEmpty()) {
-        palette.paintDivider(g, divider, detail.getCentreX(), gesture == Gesture::Split || controlHover == divider);
+        palette.paintDivider(g, divider, detail.getCentreX(), Theme::DividerStyle::Panel,
+                gesture == Gesture::Split || controlHover == divider);
     }
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);

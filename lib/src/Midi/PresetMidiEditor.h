@@ -15,8 +15,9 @@
 namespace Amaranth {
 
 struct MidiEditorPalette {
+    enum class DividerStyle { Panel, Lane };
     static constexpr int dividerHeight = 8;
-    void paintDivider(juce::Graphics&, juce::Rectangle<int> strip, int centreX, bool active) const;
+    void paintDivider(juce::Graphics&, juce::Rectangle<int> strip, int centreX, DividerStyle, bool active) const;
 
     juce::Colour divider = CanvasChromePalette::insetBackground;
     juce::Colour dividerGrip = CanvasChromePalette::strongBorder;

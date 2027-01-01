@@ -14,9 +14,14 @@ namespace Amaranth {
 
 using namespace juce;
 
-void MidiEditorPalette::paintDivider(Graphics& g, Rectangle<int> strip, int centreX, bool active) const {
+void MidiEditorPalette::paintDivider(Graphics& g, Rectangle<int> strip, int centreX, DividerStyle style, bool active) const {
+    const bool lane = style == DividerStyle::Lane;
+    if (lane) {
+        g.setColour(active ? raisedSurface.interpolatedWith(divider, .25f) : raisedSurface);
+        g.fillRect(strip);
+    }
     g.setColour(divider);
-    g.fillRect(strip);
+    g.fillRect(lane ? strip.withHeight(1) : strip);
     g.setColour(active ? text : dividerGrip);
     g.fillRoundedRectangle(Rectangle<int>(44, 2).withCentre({ centreX, strip.getCentreY() }).toFloat(), 1.f);
 }

@@ -2089,7 +2089,7 @@ TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewpor
     REQUIRE(checked == 4);
 }
 
-TEST_CASE("Both piano roll dividers align and respond to the same gestures", "[daw][ui][divider]") {
+TEST_CASE("Expression uses a fine divider with the same grip as the sequencer", "[daw][ui][divider]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), theme(".theme");
     const bool light = GENERATE(false, true);
@@ -2122,8 +2122,26 @@ TEST_CASE("Both piano roll dividers align and respond to the same gestures", "[d
     const auto handle = [&](int row, float scale) {
         return window.createComponentSnapshot({ centre - 48, row, 96, 8 }, true, scale);
     };
-    for (float scale : { 1.f, 2.f }) {
-        CHECK(samePixels(handle(top, scale), handle(bottom, scale)));
+    const Theme palette(light);
+    for (int scale : { 1, 2 }) {
+        const auto panel = handle(top, scale);
+        const auto lane = handle(bottom, scale);
+        for (int row = 0; row < lane.getHeight(); ++row) {
+            CHECK(panel.getPixelAt(0, row) == palette.divider);
+            CHECK(lane.getPixelAt(0, row) == (row < scale ? palette.divider : palette.raisedSurface));
+        }
+        for (const auto& image : { panel, lane }) {
+            const auto background = image.getPixelAt(0, 4 * scale);
+            Rectangle<int> grip;
+            for (int row = scale; row < image.getHeight(); ++row) {
+                for (int x = 0; x < image.getWidth(); ++x) {
+                    if (image.getPixelAt(x, row) != background) {
+                        grip = grip.getUnion({ x, row, 1, 1 });
+                    }
+                }
+            }
+            CHECK(grip == image.getBounds().withSizeKeepingCentre(44 * scale, 2 * scale));
+        }
     }
     const auto before = handle(bottom, 1.f);
     const auto grab = pointer(roll, { 150.f, y + 7.f });
