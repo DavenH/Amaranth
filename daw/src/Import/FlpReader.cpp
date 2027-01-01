@@ -1,3 +1,5 @@
+#include <optional>
+
 #include "Import/Flp.h"
 
 namespace Daw::Flp {
@@ -178,7 +180,31 @@ private:
         }
     }
 
+    void controller(int id, Bytes data) {
+        // A remote link (227) can have an immediately following mapping
+        // formula (230). Only consider mixer plug-in parameters on both ends.
+        if (pendingLink && id == 230 && data.size() <= 8192) {
+            const auto formula = text(data).toLowerCase().removeCharacters(" \t\r\n");
+            if (formula == "1-input" || formula == "0.8*(1-input)" || formula == "(0.8)*(1-input)") {
+                song.duckSources[pendingLink->target].insert(pendingLink->source);
+            }
+        }
+        pendingLink.reset();
+        if (id != 227 || data.size() != 20 || word(data) != 0x8001 || word(data, 8) != 0x8001) {
+            return;
+        }
+        const int source = word(data, 2);
+        const int target = word(data, 10);
+        if ((source >> 13) == 1 && (target >> 13) == 1) {
+            const auto slot = [](int id) { return MixerSlot { (id >> 6) & 127, id & 63 }; };
+            pendingLink = Link { slot(source), slot(target) };
+        }
+    }
+
     void event(int id, Bytes v) {
+        if (id == 227 || pendingLink) {
+            controller(id, v);
+        }
         if (id == 236 || insert >= 0 || (hasPlaylist && (id == 201 || id == 212 || id == 213 || id == 225))) {
             mixer(id, v);
             return;
@@ -294,6 +320,11 @@ private:
         }
     }
 
+    struct Link {
+        MixerSlot source, target;
+    };
+
+    std::optional<Link> pendingLink;
     MemoryBlock versionText, wrapper;
     Song song;
     int version = 0;

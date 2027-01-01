@@ -119,6 +119,13 @@ inserts. Direct mixer inserts are approximated per track. Master inserts
 apply once. Replacements use factory defaults and do not translate control
 values. Inspect the result before playing at full volume.
 
+An active Fruity Peak Controller linked to Fruity Balance volume by
+`1-Input` or `0.8*(1-Input)` can become a native Ducker. The trigger must
+resolve to a single imported track. Each directly routed destination gets
+its own Ducker at the Balance position. Check the import report for the
+trigger and target. Adjust Ducker by ear since FL's envelope and depth
+settings are not transferred.
+
 The reader targets FL 4–21 layouts with variable coverage. Only a single
 tempo is imported. Audio clips, sample relinking, standalone automation clips,
 slide expression, sends and third-party state other than Cycle are outside

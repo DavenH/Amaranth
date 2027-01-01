@@ -1,6 +1,7 @@
 #include "Hosting/Catalog.h"
 #include "Hosting/PluginHosting.h"
 #include "Import/Flp.h"
+#include "Project/Connection.h"
 
 namespace Daw::Flp {
 
@@ -99,6 +100,60 @@ static void attach(Tree track, const PluginDescription& type, const MemoryBlock&
     track.addChild(slot, type.isInstrument ? 0 : -1, nullptr);
 }
 
+using Routes = std::map<int, std::vector<Tree>>;
+
+static bool bypassed(const Song& song, MixerSlot slot) {
+    return song.bypassed.count({ slot.first, -1 }) || song.bypassed.count(slot);
+}
+
+static bool addDucker(Tree target, Tree detector) {
+    if (target == detector || effectSlots(target).size() >= effectSlotCount) {
+        return false;
+    }
+    UndoManager edits;
+    const auto command = object({ { "connection", "duck" }, { "peerId", detector["id"] } });
+    if (Connection::edit(target, {}, Uuid().toString(), command, edits).failed()
+            || Connection::validate(target.getParent()).failed()) {
+        edits.undo();
+        return false;
+    }
+    return true;
+}
+
+static bool mapDucking(Song& song, const Effect& effect, const Routes& routes,
+        const std::set<MixerSlot>& peaks) {
+    const auto link = song.duckSources.find({ effect.insert, effect.slot });
+    if (link == song.duckSources.end() || !effect.name.equalsIgnoreCase("Fruity Balance")) {
+        return false;
+    }
+    if (link->second.size() != 1) {
+        song.warnings.add("Balance " + String(effect.insert) + " - multiple controller sources, skipped Ducker");
+        return true;
+    }
+    const auto source = *link->second.begin();
+    if (!peaks.count(source)) {
+        return false;
+    }
+    const auto from = routes.find(source.first);
+    const auto to = routes.find(effect.insert);
+    const String label = "Peak Controller " + String(source.first) + " -> Balance " + String(effect.insert);
+    if (bypassed(song, source) || !source.first || !effect.insert || from == routes.end()
+            || from->second.size() != 1 || to == routes.end()) {
+        song.warnings.add(label + " - Ducker needs active, direct routing and one source");
+        return true;
+    }
+    for (auto target : to->second) {
+        const auto detector = from->second.front();
+        if (addDucker(target, detector)) {
+            song.warnings.add(label + " - Ducker on " + target["name"].toString()
+                    + " triggered by " + detector["name"].toString());
+        } else {
+            song.warnings.add(label + " - Ducker skipped, check routing or rack space");
+        }
+    }
+    return true;
+}
+
 void installPlugins(Song& song, Catalog& catalog, const std::map<int, Tree>& tracks, Tree project) {
     std::map<String, PluginDescription> available;
     for (const auto& entry : catalog.choices()) {
@@ -112,7 +167,7 @@ void installPlugins(Song& song, Catalog& catalog, const std::map<int, Tree>& tra
         }
     }
 
-    std::map<int, std::vector<Tree>> destinations;
+    Routes destinations;
     destinations[0].push_back(find(project, "master"));
     for (const auto& [index, track] : tracks) {
         const auto& channel = song.rack.at(index);
@@ -128,17 +183,30 @@ void installPlugins(Song& song, Catalog& catalog, const std::map<int, Tree>& tra
         }
     }
 
+    std::set<MixerSlot> peaks;
+    for (const auto& fx : song.effects) {
+        if (fx.name.equalsIgnoreCase("Fruity Peak Controller")) {
+            peaks.emplace(fx.insert, fx.slot);
+        }
+    }
     for (const auto& fx : song.effects) {
         String source = "Insert " + String(fx.insert) + " / " + fx.name;
-        if (song.bypassed.count({ fx.insert, -1 }) || song.bypassed.count({ fx.insert, fx.slot })) {
+        if (bypassed(song, { fx.insert, fx.slot })) {
             song.warnings.add(source + " - bypassed");
+            continue;
+        }
+        if (peaks.count({ fx.insert, fx.slot })) {
+            song.warnings.add(source + " - only inverse Balance links can drive Ducker");
+            continue;
+        }
+        if (mapDucking(song, fx, destinations, peaks)) {
             continue;
         }
         const auto name = replacement(fx.name);
         auto target = available.find(name);
         if (name.isEmpty() || target == available.end() || target->second.isInstrument) {
             song.warnings.add(source + (name.isEmpty() ? " - unmapped" : " - scan Amaranth " + name));
-        } else if (destinations[fx.insert].empty()) {
+        } else if (!destinations.count(fx.insert)) {
             song.warnings.add(source + " - no direct route");
         } else {
             for (auto track : destinations.at(fx.insert)) {

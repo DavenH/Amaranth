@@ -24,6 +24,20 @@ existing document loader owns legacy migration. The FL AU helper supplies its
 own fresh program envelope. Remove the need for scratch archives and external
 state injection. Never execute a plug-in path taken from an FLP.
 
+## Loop and sidechain
+
+Set the project loop from zero through the latest imported clip, including
+automation, with the minimum valid loop length of 1/16 beat. Preserve any
+lead-in before the first pattern.
+
+Pair a mixer controller link (227) with its immediately following formula
+(230). Recognize inverse volume and its 0.8-scaled variant on Fruity Balance.
+Resolve both effect slots before installing a native Ducker on the target.
+Require one active Peak Controller and one direct source track. Skip master,
+bypassed, ambiguous, missing and feedback routes. Use Strata connection
+validation and default Ducker settings. The whole trigger track replaces the
+original mixer tap. Sample-dependent tracks still need their sounds assigned.
+
 ## Verification
 
 Exercise corrupt and truncated files, repeats, automation accuracy, inactive
@@ -49,3 +63,7 @@ modulation points simplified to 103 with a measured 1.89% peak deviation
 at 32 subdivisions per source interval. The separate four-track audition
 used two hand-selected Cycle piano replacements. The generic importer
 keeps those missing sample parts unassigned.
+
+A private FLP with a scaled inverse link retained its Ducker target and
+trigger across a save and reopen. A second project with an absent trigger
+track produced a routing warning. Both retained their whole-song loops.

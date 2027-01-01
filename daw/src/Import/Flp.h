@@ -14,6 +14,8 @@ struct Channel {
     juce::MemoryBlock state;
 };
 
+using MixerSlot = std::pair<int, int>; // Insert and effect slot.
+
 struct Effect {
     int insert;
     int slot;
@@ -49,7 +51,8 @@ struct Song {
     std::map<int, Pattern> patterns;
     std::vector<Placement> playlist;
     std::vector<Effect> effects;
-    std::set<std::pair<int, int>> bypassed;
+    std::set<MixerSlot> bypassed;
+    std::map<MixerSlot, std::set<MixerSlot>> duckSources;
     juce::StringArray warnings;
 };
 

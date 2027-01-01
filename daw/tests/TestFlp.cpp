@@ -19,6 +19,19 @@ void block(MemoryOutputStream& stream, int id, const MemoryOutputStream& body) {
     stream.write(body.getData(), body.getDataSize());
 }
 
+void writeProject(const File& file, const MemoryOutputStream& events) {
+    MemoryOutputStream data;
+    data.write("FLhd", 4);
+    data.writeInt(6);
+    data.writeShort(0);
+    data.writeShort(1);
+    data.writeShort(96);
+    data.write("FLdt", 4);
+    data.writeInt((int) events.getDataSize());
+    data.write(events.getData(), events.getDataSize());
+    REQUIRE(file.replaceWithData(data.getData(), data.getDataSize()));
+}
+
 void fixture(const File& file, bool truncated) {
     MemoryOutputStream events;
     events.writeByte(66);
@@ -67,16 +80,7 @@ void fixture(const File& file, bool truncated) {
         events.writeByte((char) 224);
         events.writeByte((char) 128);
     }
-    MemoryOutputStream data;
-    data.write("FLhd", 4);
-    data.writeInt(6);
-    data.writeShort(0);
-    data.writeShort(1);
-    data.writeShort(96);
-    data.write("FLdt", 4);
-    data.writeInt((int) events.getDataSize());
-    data.write(events.getData(), events.getDataSize());
-    REQUIRE(file.replaceWithData(data.getData(), data.getDataSize()));
+    writeProject(file, events);
 }
 
 TEST_CASE("Import preserves linked FL patterns and bounds CC curve error on an unassigned track", "[daw][flp]") {
@@ -189,16 +193,7 @@ TEST_CASE("Older FL block rows select compact notes independently of the current
         block(events, 224, note);
     }
     const auto convert = [&] {
-        MemoryOutputStream data;
-        data.write("FLhd", 4);
-        data.writeInt(6);
-        data.writeShort(0);
-        data.writeShort(1);
-        data.writeShort(96);
-        data.write("FLdt", 4);
-        data.writeInt((int) events.getDataSize());
-        data.write(events.getData(), events.getDataSize());
-        REQUIRE(source.getFile().replaceWithData(data.getData(), data.getDataSize()));
+        writeProject(source.getFile(), events);
         Tree project;
         Flp::importProject(source.getFile(), catalog, project);
         return project;
@@ -220,6 +215,82 @@ TEST_CASE("Older FL block rows select compact notes independently of the current
     REQUIRE((double) project["loopEnd"] == 8.);
     REQUIRE((int) clip["notes"][0]["pitch"] == 61);
     REQUIRE((int) clip["notes"][0]["velocity"] == 81);
+}
+
+TEST_CASE("FLP inverse Peak Controller links duck the Balance track using the source track", "[daw][flp]") {
+    ScopedJuceInitialiser_GUI init;
+    TemporaryFile file(".flp"), cache(".xml"), output(".amr");
+    Catalog catalog(cache.getFile());
+    MemoryOutputStream events, link, formula;
+    link.writeShort((short) 0x8001);
+    link.writeShort(0x20c3); // Insert 3, slot 3.
+    link.writeInt(0);
+    link.writeShort((short) 0x8001);
+    link.writeShort(0x2084); // Insert 2, slot 4.
+    link.writeInt(8);
+    link.writeInt(469);
+    block(events, 227, link);
+    String expression = "1 - Input";
+    auto project = newProject();
+    Tree detector("track", { { "id", "kick" }, { "name", "Kick" } });
+    Tree target("track", { { "id", "pad" }, { "name", "Pad" } });
+    project.appendChild(detector, nullptr);
+    project.appendChild(target, nullptr);
+    std::map<int, Tree> tracks { { 0, detector }, { 1, target } };
+    bool expectDuck = false;
+    bool bypass = false;
+    String destination = "Fruity Balance";
+    SECTION("inverted volume") { expectDuck = true; }
+    SECTION("scaled inverted volume") {
+        expression = "0.8*(1-Input)";
+        expectDuck = true;
+    }
+    SECTION("positive modulation") { expression = "Input"; }
+    SECTION("unrelated formula") {
+        events.writeByte(66);
+        events.writeShort(120);
+    }
+    SECTION("multiple linked sources") {
+        MemoryOutputStream first;
+        first.writeString(expression);
+        block(events, 230, first);
+        link.setPosition(2);
+        link.writeShort(0x20c2);
+        block(events, 227, link);
+    }
+    SECTION("bypassed detector") { bypass = true; }
+    SECTION("ambiguous detector") {
+        Tree extra("track", { { "id", "snare" }, { "name", "Snare" } });
+        project.appendChild(extra, nullptr);
+        tracks.emplace(2, extra);
+    }
+    SECTION("another effect") { destination = "Fruity Filter"; }
+    formula.writeString(expression);
+    block(events, 230, formula);
+    writeProject(file.getFile(), events);
+    auto song = Flp::read(file.getFile());
+    song.rack[0].insert = 3;
+    song.rack[1].insert = 2;
+    song.effects = { { 3, 3, "Fruity Peak Controller" }, { 2, 4, destination } };
+    if (bypass) {
+        song.bypassed.emplace(3, 3);
+    }
+    if (tracks.size() > 2) {
+        song.rack[2].insert = 3;
+    }
+    Flp::installPlugins(song, catalog, tracks, project);
+    REQUIRE(saveProject(project, output.getFile(), {}).wasOk());
+    Tree saved;
+    REQUIRE(readProject(output.getFile(), saved).wasOk());
+    REQUIRE(effectSlots(find(saved, "kick")).empty());
+    const auto slots = effectSlots(find(saved, "pad"));
+    if (expectDuck) {
+        REQUIRE(slots.size() == 1);
+        REQUIRE(slots.front()["connection"].toString() == "duck");
+        REQUIRE(slots.front()["peerId"].toString() == "kick");
+    } else {
+        REQUIRE(slots.empty());
+    }
 }
 
 }
