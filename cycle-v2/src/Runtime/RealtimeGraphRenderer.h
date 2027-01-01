@@ -166,6 +166,7 @@ private:
     std::array<Voice, voiceCount> voices;
     std::array<std::array<std::array<uint16_t, 128>, 16>, RealtimeMidiEventQueue::sourceCount> pendingStolenNoteOffs {};
     MidiControlState midiControls;
+    std::array<float, MidiControlState::channelCount> pitchBends {};
     std::array<RealtimeMidiEvent, maximumScheduledEvents> scheduledEvents;
     size_t scheduledEventCount {};
     uint32_t patternPlaybackGeneration {};

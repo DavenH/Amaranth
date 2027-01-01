@@ -63,7 +63,7 @@ The combined slide and bend fixture checks 1,001 positions against the
 earlier contour. No changes to the MIDI channel allocator are needed.
 
 Draw and Select reuse Pitch gestures on visible points and grips. Resolve
-points before grips and both before note resizing or movement. Only Pitch
+the closest handle before note resizing or movement. Only Pitch
 offers endpoints on flat notes, insertion and whole-segment dragging.
 Keep the group intact when editing one of its members. Returning a point
 to its origin with Shift held preserves fractional pitch without a commit.
@@ -125,7 +125,7 @@ handle those controllers independently. With 15 overlapping expressive
 notes the next note falls back to the track channel. A released channel may
 be reused during a release tail. Plug-ins without the negotiated transport
 retain the utility data offline. Track and global controls are never used
-as a fallback. Cycle 2 pitch wheel support remains a separate change.
+as a fallback. Cycle 2 receives a two-semitone pitch wheel on each channel.
 
 ### Responsibility review
 
@@ -146,3 +146,29 @@ It checks a rename on the same slot and compares the rendered output for
 neutral, different-channel and same-channel offsets. Strata tests cover
 round trip, trims, chase, unsupported receivers, gesture cancellation,
 linked changes, point and track paste, editor rebinding and both palettes.
+
+## Pitch editing and playback follow-up
+
+Use the same nearest-handle search for hover and press. At a shared boundary prefer the side under the pointer. In Pitch, drag
+the last point in time using normal note resize limits and snap. Preserve
+normalized curves and publish duration and pitch together. Restore the current
+tool and selected IDs on same-clip refresh. Default to notes and velocity,
+keep shared CC editing available in Expression and through the lane switch.
+Distinguish selected notes, the active point and selection scale controls.
+
+Track controllers must follow member-channel notes from attack through changes
+and seek, except where the note supplies its own absolute CC. Keep utility
+offsets independent. Cycle 2 accepts the 14-bit pitch wheel on each channel,
+combines it with the existing oscillator glide buffer and keeps key tracking and
+note-off identity stable.
+
+RealtimeGraphRenderer grows from 842 to 856 lines. It advances existing
+voice pitch spans at wheel events just as it does on legato transitions.
+RealtimeMidiEventQueue preserves the two wheel bytes. No second oscillator
+or glide path is needed. SequenceNode owns track CC inheritance and releases
+pedals on previously used members. The UI reuses the editor's resize math
+and keeps the live gesture and its rollback in NoteTools.
+
+Pitch points have a 12 px acquisition radius in Pitch. Scale controls use
+one percentage point per pixel across 199 px of relative drag. Shift gives
+ten pixels per percentage point. Double-click restores the original factor.

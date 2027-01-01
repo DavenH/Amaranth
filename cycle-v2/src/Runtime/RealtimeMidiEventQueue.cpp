@@ -38,6 +38,9 @@ MidiMessage RealtimeMidiEvent::toMidiMessage() const {
         case Kind::Controller:
             return MidiMessage::controllerEvent((int) channel, (int) data1, (int) data2);
 
+        case Kind::PitchWheel:
+            return MidiMessage::pitchWheel(channel, data1 | (data2 << 7));
+
         case Kind::ChannelPressure:
             return MidiMessage::channelPressureChange((int) channel, (int) data1);
 
@@ -165,6 +168,12 @@ bool RealtimeMidiEventQueue::convert(
         event.kind = RealtimeMidiEvent::Kind::Controller;
         event.data1 = (uint8_t) message.getControllerNumber();
         event.data2 = (uint8_t) message.getControllerValue();
+        return true;
+    }
+    if (message.isPitchWheel()) {
+        event.kind = RealtimeMidiEvent::Kind::PitchWheel;
+        event.data1 = message.getRawData()[1];
+        event.data2 = message.getRawData()[2];
         return true;
     }
     if (message.isChannelPressure()) {

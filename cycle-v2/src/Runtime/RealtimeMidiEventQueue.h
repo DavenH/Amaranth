@@ -19,6 +19,7 @@ struct RealtimeMidiEvent {
         NoteOff,
         Controller,
         ChannelPressure,
+        PitchWheel,
         Utility,
         AllNotesOff,
         AllSoundOff
