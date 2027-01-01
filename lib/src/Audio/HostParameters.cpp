@@ -13,6 +13,21 @@ HostParameter::HostParameter(const juce::String& id, const juce::String& name, f
                     return juce::jlimit(0.f, 1.f, text.getFloatValue() / scale);
                 })) {}
 
+juce::String HostParameter::getName(int maximumLength) const {
+    const juce::ScopedLock guard(nameLock);
+    return (displayName.isEmpty() ? name : displayName).substring(0, maximumLength);
+}
+
+bool HostParameter::setDisplayName(const juce::String& title) {
+    const juce::ScopedLock guard(nameLock);
+    const auto next = title == name ? juce::String() : title;
+    if (displayName == next) {
+        return false;
+    }
+    displayName = next;
+    return true;
+}
+
 void HostParameter::restore(float value) {
     static_cast<juce::AudioProcessorParameter&>(*this).setValue(value);
 }

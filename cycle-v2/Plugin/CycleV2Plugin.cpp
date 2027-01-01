@@ -186,6 +186,9 @@ private:
         assignments = std::move(ids);
         parameters.resolveAssignments(assignments, document->graph(), &values);
         preparePatch(Publication::Restore, values);
+        if (parameters.refreshUtilityNames(assignments, document->graph())) {
+            updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
+        }
         return true;
     }
 
@@ -213,7 +216,8 @@ private:
                 }
             }
         }
-        updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+        const bool renamed = parameters.refreshUtilityNames(assignments, origin.graph());
+        updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true).withParameterInfoChanged(renamed));
     }
 
     void preparePatch(Publication publication, const var& values = {}) {

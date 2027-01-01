@@ -137,6 +137,9 @@ void Session::flushPluginEdits() {
     if (busy()) {
         return;
     }
+    if (live->refreshParameterLabels() && changed) {
+        changed();
+    }
     for (auto& [id, watch] : watches) {
         const auto index = watch->pending.exchange(PluginWatch::idle);
         if (index != PluginWatch::idle) {

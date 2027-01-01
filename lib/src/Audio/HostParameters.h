@@ -10,12 +10,16 @@ class HostParameter final : public juce::AudioParameterFloat {
 public:
     HostParameter(const juce::String& id, const juce::String& name, float initial,
             float scale = 100.f, const juce::String& unit = "%");
+    juce::String getName(int maximumLength) const override;
+    bool setDisplayName(const juce::String& title);
     bool consumeChange() noexcept { return changed.exchange(false, std::memory_order_acquire); }
     void restore(float value);
 
 private:
     void valueChanged(float) override { changed.store(true, std::memory_order_release); }
 
+    mutable juce::CriticalSection nameLock;
+    juce::String displayName;
     std::atomic<bool> changed { true };
 };
 

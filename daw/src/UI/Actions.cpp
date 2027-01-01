@@ -127,7 +127,7 @@ void Workspace::confirmClear() {
     }
     const auto revision = session.revision();
     const auto title = laneOf(boundClip) < 0 ? "Clear notes?" : "Clear automation?";
-    String messageText = "Clear events throughout " + boundClip["name"].toString() + "?";
+    String messageText = "Clear events throughout " + clipLabel(boundClip) + "?";
     if (boundClip.hasProperty("patternId")) {
         messageText += " This also affects linked copies.";
     }
@@ -348,7 +348,7 @@ static const std::map<int, String> commonControllers {
 
 String controllerLabel(int controller, bool compact, Tree track) {
     if (isParameterLane(controller)) {
-        return track.getChildWithProperty("controller", controller)["name"].toString();
+        return clipLabel(track.getChildWithProperty("controller", controller));
     }
     if (isMixLane(controller)) {
         return controllerName(controller);

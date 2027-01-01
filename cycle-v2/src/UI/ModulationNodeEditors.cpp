@@ -1,6 +1,7 @@
 #include "UI/ModulationNodeEditors.h"
 
 #include "Graph/NodeParameterMap.h"
+#include "UI/CanvasChromePalette.h"
 #include "UI/ExpandedEditorChrome.h"
 #include "UI/Editors/NodePropertyControlBinding.h"
 
@@ -14,6 +15,8 @@ String parameterId(const String& prefix, const String& name) {
     }
     return prefix + name.substring(0, 1).toUpperCase() + name.substring(1);
 }
+
+constexpr int nameHeight = 36;
 
 int sourceRowHeight(const String& source) {
     return source == "constant" || source == "midiCC" ? 88 : 44;
@@ -204,10 +207,16 @@ public:
             addRow("envelopeBlue", "B", "modWheel", commands);
         } else {
             addRow({}, {}, "modWheel", commands);
+            configureName(commands);
         }
     }
 
     void setNode(const Node& node) {
+        if (displayName) {
+            nodeId = node.id;
+            boundName = NodeParameterMap(node).stringValue("displayName");
+            displayName->setText(boundName, false);
+        }
         for (auto& row : rows) {
             row->setNode(node);
         }
@@ -240,13 +249,16 @@ public:
                 rows[axis + 3]->setBounds(area.removeFromTop(rowHeight));
             }
         } else {
-            rows.front()->setBounds(area.removeFromTop(jmax(48, area.getHeight())));
+            displayName->setBounds(area.removeFromBottom(nameHeight).reduced(2, 3));
+            rows.front()->setBounds(area);
         }
     }
 
     var automationState() const {
         if (kind != NodeKind::ModulationTriple) {
-            return rows.front()->automationState();
+            auto state = rows.front()->automationState();
+            state.getDynamicObject()->setProperty("displayName", displayName->getText());
+            return state;
         }
 
         auto* state = new DynamicObject();
@@ -262,6 +274,32 @@ public:
     }
 
 private:
+    void configureName(NodeEditorCommands& commands) {
+        displayName.emplace();
+        auto& field = *displayName;
+        field.setName("Display Name");
+        field.setComponentID("modulation.displayName");
+        field.setTextToShowWhenEmpty("Display Name", CanvasChromePalette::mutedText);
+        field.setColour(TextEditor::backgroundColourId, CanvasChromePalette::restingControlSurface);
+        field.setColour(TextEditor::outlineColourId, CanvasChromePalette::border);
+        field.setColour(TextEditor::focusedOutlineColourId, CanvasChromePalette::focus);
+        field.setColour(TextEditor::textColourId, CanvasChromePalette::text);
+        field.setTooltip("Name this source and its host utility when set to Constant.");
+        field.onReturnKey = [&field] { field.giveAwayKeyboardFocus(); };
+        field.onEscapeKey = [this, &field] {
+            field.setText(boundName, false);
+            field.giveAwayKeyboardFocus();
+        };
+        field.onFocusLost = [this, &commands, &field] {
+            const auto name = field.getText().trim();
+            field.setText(name, false);
+            if (name != boundName) {
+                commands.setNodeParameterText(nodeId, "displayName", "Display Name", name);
+            }
+        };
+        addAndMakeVisible(field);
+    }
+
     void addRow(
             String prefix,
             String axisLabel,
@@ -279,6 +317,9 @@ private:
     NodeKind kind;
     NodeEditorPresentation& presentation;
     ExpandedEditorChrome chrome;
+    String nodeId;
+    String boundName;
+    std::optional<TextEditor> displayName;
     std::vector<std::unique_ptr<ModulationSourceRow>> rows;
 };
 
@@ -320,7 +361,7 @@ public:
                         sourceRowHeight(parameters.stringValue("envelope" + axis + "Source")));
             }
         } else {
-            height += sourceRowHeight(parameters.stringValue("source"));
+            height += sourceRowHeight(parameters.stringValue("source")) + nameHeight;
         }
         return bounds.withHeight(jmin(bounds.getHeight(), (float) height));
     }

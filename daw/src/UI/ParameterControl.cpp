@@ -1,4 +1,5 @@
 #include "UI/ParameterControl.h"
+#include "Hosting/Automation.h"
 
 #include "UI/Icons.h"
 #include "UI/Palette.h"
@@ -106,10 +107,7 @@ std::optional<float> parseValue(AudioProcessorParameter& parameter, const String
 ParameterControl::ParameterControl(AudioProcessorParameter& target, std::function<void()> edited) :
         parameter(target)
     ,   onEdit(std::move(edited)) {
-    auto title = parameter.getName(80).trim();
-    if (title.isEmpty()) {
-        title = "Parameter " + String(parameter.getParameterIndex() + 1);
-    }
+    const auto title = parameterTitle(parameter);
     setName(title);
     addAndMakeVisible(name);
     name.setText(title, dontSendNotification);
@@ -242,6 +240,17 @@ void ParameterControl::endGesture() {
 }
 
 void ParameterControl::refresh() {
+    const auto title = parameterTitle(parameter);
+    if (title != getName()) {
+        setName(title);
+        name.setText(title, dontSendNotification);
+        for (auto* child : getChildren()) {
+            if (child != &name && child != &unit) {
+                child->setName(title);
+            }
+        }
+        resized();
+    }
     if (field.hasKeyboardFocus(true) || (dragging && displayed >= 0.f)) {
         return;
     }

@@ -119,6 +119,16 @@ void PluginParameters::resolveAssignments(Assignments& ids, const NodeGraph& gra
     }
 }
 
+bool PluginParameters::refreshUtilityNames(const Assignments& ids, const NodeGraph& graph) {
+    bool changed = false;
+    for (size_t i = 0; i < utilities.size(); ++i) {
+        const auto& id = ids.utilities[i];
+        const auto* name = id.isEmpty() ? nullptr : graph.findNodeParameter(id, "displayName");
+        changed |= utilities[i]->setDisplayName(name ? name->value : String());
+    }
+    return changed;
+}
+
 int PluginParameters::utilityIndex(const Parameter& parameter) const {
     const auto found = std::find(utilities.begin(), utilities.end(), &parameter);
     return found == utilities.end() ? -1 : (int) std::distance(utilities.begin(), found);

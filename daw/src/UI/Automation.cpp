@@ -22,10 +22,7 @@ static PopupMenu parameterItems(const AudioProcessorParameterGroup& group,
             if (id.isEmpty()) {
                 continue;
             }
-            auto name = parameter->getName(100).trim();
-            if (name.isEmpty()) {
-                name = "Parameter " + String(parameter->getParameterIndex() + 1);
-            }
+            const auto name = parameterTitle(*parameter);
             menu.addItem(name, [choose, id, name] { choose(id, name); });
         }
     }
@@ -47,7 +44,7 @@ PopupMenu Workspace::pluginAutomationMenu(Tree track, Tree slot, double start, d
         }
         const int lane = parameterLane(track, slot["id"], id);
         safe->insertClip(track, lane, start, length, object({ { "slotId", slot["id"] }, { "parameterId", id },
-                { "name", name + String::fromUTF8("  ·  ") + slot["name"].toString() } }));
+                { "name", automationLabel(name, slot["name"]) } }));
     });
     items.setLookAndFeel(&style);
     return items;
@@ -162,7 +159,8 @@ void Workspace::refreshLanes(Tree root) {
             if (isParameterLane(controller)) {
                 const auto source = lane.sources.front().clip;
                 const auto it = prefixes.find(source["slotId"]);
-                lane.parameterLabel = (it == prefixes.end() ? String("Missing  ") : it->second) + source["name"].toString();
+                lane.parameterLabel = (it == prefixes.end() ? String("Missing  ") : it->second)
+                        + clipLabel(source);
             }
             if (controller >= 0 && rows.size() < previousRows.size()) {
                 auto& prior = previousRows[rows.size()];

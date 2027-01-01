@@ -25,7 +25,9 @@ public:
         setSize(358, 220);
         for (const auto& target : targets) {
             const auto clip = target.clip;
-            String name = isParameterLane(laneOf(clip)) ? clip["name"].toString() : controllerName(laneOf(clip));
+            String name = isParameterLane(laneOf(clip))
+                    ? clipLabel(clip)
+                    : controllerName(laneOf(clip));
             if (clip.hasProperty("patternId")) {
                 name += " (linked)";
             }

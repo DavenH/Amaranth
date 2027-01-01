@@ -513,7 +513,9 @@ NodeDefinitionRegistry::NodeDefinitionRegistry() {
                                     "modWheel", "channelPressure", "midiCC", "constant"
                             }, dsp | preview | presentation),
                             integer("controller", "Controller", 1, 0, 127, dsp | preview | presentation),
-                            number("constant", "Constant", 0.5f, 0.f, 1.f, dsp | preview | presentation)
+                            number("constant", "Constant", 0.5f, 0.f, 1.f, dsp | preview | presentation),
+                            { "displayName", "Display Name", ParameterType::Text, {}, {}, presentation, true,
+                                    [](const String& text) { return text.replaceCharacters("\r\n\t", "   ").trim(); } }
                     }))
                     .help("Uses performance or MIDI data to control another parameter.")
                     .runtime(AudioModuleRole::ModulationSource, PreviewModuleRole::ModulationSource)

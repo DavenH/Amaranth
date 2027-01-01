@@ -91,6 +91,9 @@ are unchanged by the timestamp fix. Evidence: .context/initial-mod-tests.log.
 Focused transport, pattern scheduling, seek and MIDI-control checks pass.
 The 2026-12-28 host automation run reproduced the three canvas failures and
 the interaction complexity failure. All three host automation cases passed.
+On 2026-12-31 the mesh and envelope bundle connections failed at
+TestNodeCanvasAuthoring.cpp lines 728 and 841 on both 4b724b7c and the
+utility naming change. The focused hosted workspace tests passed.
 
 ## P3: Selected-capture test assumes an older Baroque Flute probe source
 

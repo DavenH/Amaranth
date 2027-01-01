@@ -9,10 +9,15 @@ using namespace CycleV2;
 namespace {
 
 template <typename Child>
-Child* findChild(Component& parent) {
+Child* findChild(Component& parent, const String& id = {}) {
     for (auto* component : parent.getChildren()) {
-        if (auto* child = dynamic_cast<Child*>(component)) {
+        if (auto* child = dynamic_cast<Child*>(component); child && (id.isEmpty() || component->getComponentID() == id)) {
             return child;
+        }
+        if (id.isNotEmpty()) {
+            if (auto* match = findChild<Child>(*component, id)) {
+                return match;
+            }
         }
     }
     return nullptr;
@@ -238,7 +243,22 @@ TEST_CASE("Cycle 2 binds new nodes automatically and recalls existing utility la
     REQUIRE(workspace->addNodeForAutomation("modulationSource", { 200.f, 300.f }, source));
     REQUIRE(workspace->setNodeParameterForAutomation(source, "source", "Source", "constant"));
     REQUIRE(workspace->setNodeParameterForAutomation(source, "constant", "Constant", "0.61"));
-    CHECK(parameter(*plugin, "mod.utility01").getValue() == Catch::Approx(0.61f));
+    auto& utility = parameter(*plugin, "mod.utility01");
+    CHECK(utility.getValue() == Catch::Approx(0.61f));
+    utility.setValue(0.47f);
+    REQUIRE(workspace->openNodeEditorForAutomation(source));
+    auto* field = findChild<TextEditor>(*workspace, "modulation.displayName");
+    REQUIRE(field);
+    REQUIRE_FALSE(field->getBounds().isEmpty());
+    field->setText(" Bow Pressure ", false);
+    field->onFocusLost();
+    CHECK(utility.getName(100) == "Bow Pressure");
+    CHECK(utility.getName(3) == "Bow");
+    CHECK(utility.getValue() == Catch::Approx(0.47f));
+    REQUIRE(workspace->undoForAutomation());
+    CHECK(utility.getName(100) == "Modulation Utility 01");
+    REQUIRE(workspace->redoForAutomation());
+    CHECK(utility.getName(100) == "Bow Pressure");
     MemoryBlock assigned;
     plugin->getStateInformation(assigned);
     auto state = JSON::parse(assigned.toString());
@@ -252,13 +272,21 @@ TEST_CASE("Cycle 2 binds new nodes automatically and recalls existing utility la
     const auto saved = JSON::toString(state);
     editor.reset();
     plugin->setStateInformation(saved.toRawUTF8(), (int) saved.getNumBytesAsUTF8());
-    CHECK(parameter(*plugin, "mod.utility20").getValue() == Catch::Approx(0.87f));
+    CHECK(utility.getName(100) == "Modulation Utility 01");
+    auto& reassigned = parameter(*plugin, "mod.utility20");
+    CHECK(reassigned.getValue() == Catch::Approx(0.87f));
+    CHECK(reassigned.getName(100) == "Bow Pressure");
     editor.reset(plugin->createEditor());
     workspace = findChild<NodeWorkspace>(*editor);
     REQUIRE(workspace);
     REQUIRE(workspace->setNodeParameterForAutomation(source, "constant", "Constant", "0.31"));
     CHECK(parameter(*plugin, "mod.utility20").getValue() == Catch::Approx(0.31f));
-    CHECK(parameter(*plugin, "mod.utility01").getValue() == Catch::Approx(0.61f));
+    CHECK(utility.getValue() == Catch::Approx(0.47f));
+    REQUIRE(workspace->setNodeParameterForAutomation(source, "displayName", "Display Name", "  "));
+    CHECK(reassigned.getName(100) == "Modulation Utility 20");
+    REQUIRE(workspace->undoForAutomation());
+    REQUIRE(workspace->setNodeParameterForAutomation(source, "source", "Source", "velocity"));
+    CHECK(reassigned.getName(100) == "Modulation Utility 20");
 }
 
 TEST_CASE("Cycle 2 binds a delay by kind when the saved session had no target",

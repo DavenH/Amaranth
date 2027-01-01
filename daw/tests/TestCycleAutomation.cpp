@@ -455,3 +455,46 @@ TEST_CASE("A hosted Cycle editor can close before reading a divergent document h
     REQUIRE(gap["head"] == fresh["head"]);
     request(api, "describeDocumentAt", { { "epoch", epoch }, { "point", fresh["events"][0]["before"] } });
 }
+
+TEST_CASE("Cycle 2 changes hosted utility titles on the same VST3 parameter", "[daw][.plugin-host][utility-names]") {
+    ScopedJuceInitialiser_GUI gui;
+    const auto file = File::getCurrentWorkingDirectory().getChildFile(
+            SystemStats::getEnvironmentVariable("DAW_PLUGIN", "build/plugin-debug/cycle-v2/CycleV2.vst3"));
+    if (file.getFileName() != "CycleV2.vst3") {
+        SKIP("Cycle 2 only");
+    }
+    auto instance = loadInstrument(file);
+    HostedAudioProcessorParameter* hosted = nullptr;
+    for (auto* parameter : instance->getParameters()) {
+        auto* candidate = dynamic_cast<HostedAudioProcessorParameter*>(parameter);
+        if (candidate && candidate->getParameterID() == "945785985") {
+            hosted = candidate;
+            break;
+        }
+    }
+    REQUIRE(hosted);
+    REQUIRE(hosted->getName(100) == "Modulation Utility 01");
+    MemoryBlock original;
+    instance->getStateInformation(original);
+    auto patch = JSON::parse(File::getCurrentWorkingDirectory().getChildFile(
+            "cycle-v2/content/presets/ooh-aah.cyclegraph").loadFileAsString());
+    auto node = JSON::parse(R"({"id":"bow","kind":"modulationSource","definitionVersion":1,
+            "position":{"x":0,"y":0},"parameters":{"source":"constant","constant":0.25}})");
+    patch["nodes"].getArray()->add(node);
+    for (auto title : { "Bow Pressure", "Spectral Tilt" }) {
+        node["parameters"].getDynamicObject()->setProperty("displayName", title);
+        auto state = JSON::parse(R"({"version":1,"title":"Strings"})");
+        state.getDynamicObject()->setProperty("patch", JSON::toString(patch, true, 17));
+        const auto text = JSON::toString(state, true);
+        MemoryBlock component(text.toRawUTF8(), text.getNumBytesAsUTF8());
+        XmlElement xml("VST3PluginState");
+        xml.createNewChildElement("IComponent")->addTextElement(component.toBase64Encoding());
+        MemoryBlock encoded;
+        AudioProcessor::copyXmlToBinary(xml, encoded);
+        instance->setStateInformation(encoded.getData(), (int) encoded.getSize());
+        REQUIRE(hosted->getName(100) == title);
+        REQUIRE(hosted->getParameterID() == "945785985");
+    }
+    instance->setStateInformation(original.getData(), (int) original.getSize());
+    REQUIRE(hosted->getName(100) == "Modulation Utility 01");
+}
