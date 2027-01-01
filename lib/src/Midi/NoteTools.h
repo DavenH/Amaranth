@@ -28,6 +28,7 @@ public:
     bool release();
     bool key(const juce::KeyPress&);
     void resetGroup();
+    void restore(const NoteTools& prior);
     bool hover(juce::Point<float>);
     void previewAt(double seconds);
     void updateChords();
@@ -48,6 +49,9 @@ private:
         int tool = -1;
         Action action = Idle;
         float ratio = 0.f;
+
+        bool needsSelection() const { return action == Velocity || action == Length || action == Phrase; }
+        juce::String tooltip() const;
     };
     struct Original {
         int velocity;
@@ -101,6 +105,8 @@ private:
     int vertex = -1;
     Point initialPoint;
     juce::Point<double> segmentSpan;
+    double originalDuration = 0.;
+    bool splitOnClick = false;
     bool shaped = false;
     NoteCurve original;
     bool changed = false;

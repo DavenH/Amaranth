@@ -411,7 +411,7 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
         const float y = bar.bounds.getY() - inset;
         bar.paintEdge(graphics, palette);
         if (isNoteSelected((int) index)) {
-            bar.outline(graphics, palette.grid.withAlpha(0.9f), 1.f);
+            bar.outline(graphics, tools ? palette.grid : palette.grid.withAlpha(.9f), tools ? 2.f : 1.f);
             if (right - x >= 8.f && right >= grid.getX() && right <= grid.getRight()) {
                 graphics.setColour(palette.canvasBackground.withAlpha(0.9f));
                 graphics.drawVerticalLine(roundToInt(right - 5.f),

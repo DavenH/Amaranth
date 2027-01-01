@@ -13,10 +13,11 @@ NoteTools::PitchHit NoteTools::pitchHit(Point p) const {
     if (!editor.noteGrid().contains(p)) {
         return {};
     }
-    // Points take precedence over grips, then segments and note bodies.
+    // Resolve the nearest handle before considering segments and note bodies.
     // Only Pitch exposes implicit endpoints on notes without a curve.
     PitchHit hit;
-    float nearest = 7.f;
+    float nearest = mode == Pitch ? 12.f : 7.f;
+    bool inside = false;
     for (int i = (int) editor.sequence.notes.size() - 1; i >= 0; --i) {
         const auto& n = editor.sequence.notes[i];
         const auto& shape = n.expression;
@@ -27,33 +28,35 @@ NoteTools::PitchHit NoteTools::pitchHit(Point p) const {
         if (p.x < area.getX() - nearest || p.x > area.getRight() + nearest) {
             continue;
         }
-        const auto point = [&](Point at, int j) {
+        const bool over = p.x >= area.getX() && p.x < area.getRight();
+        const auto consider = [&](Point at, int j, ControlCurve::Hit kind = ControlCurve::Hit::None) {
             const float distance = p.getDistanceFrom(at);
-            const float dx = std::abs(p.x - at.x);
-            if (distance < nearest && dx <= area.getWidth() * .3f) {
-                hit = { i, j };
+            // Touching endpoints share a pixel. The side under the pointer breaks the tie.
+            if (distance < nearest || (distance == nearest && over && !inside)) {
+                hit = { i, j, kind };
                 nearest = distance;
+                inside = over;
             }
         };
         if (shape.empty()) {
-            point(area.getCentre().withX(area.getX()), 0);
-            point(area.getCentre().withX(area.getRight()), 1);
+            consider(area.getCentre().withX(area.getX()), 0);
+            consider(area.getCentre().withX(area.getRight()), 1);
         }
         for (int j = 0; j < (int) shape.points.size(); ++j) {
             const auto& knot = shape.points[j];
             const auto a = position(shape, area, knot);
             if (knot.time >= shape.start && knot.time <= shape.end) {
-                point(a, j);
+                consider(a, j);
             }
-            if (hit.isHandle() || j + 1 == (int) shape.points.size() || p.x < area.getX() || p.x > area.getRight()) {
+            if (j + 1 == (int) shape.points.size() || !over) {
                 continue;
             }
             const auto b = position(shape, area, shape.points[j + 1]);
             const auto segment = ControlCurve::hitSegment(a, b, knot.bend, p);
             if (segment == ControlCurve::Hit::Grip) {
-                const float x = ControlCurve::grip(a, b, knot.bend).x;
-                if (x >= area.getX() && x <= area.getRight()) {
-                    hit = { i, j, segment };
+                const auto handle = ControlCurve::grip(a, b, knot.bend);
+                if (handle.x >= area.getX() && handle.x <= area.getRight()) {
+                    consider(handle, j, segment);
                 }
             } else if (mode == Pitch && hit.index < 0 && segment == ControlCurve::Hit::Curve) {
                 hit = { i, j, segment };
@@ -87,6 +90,8 @@ void NoteTools::editPitch(const MouseEvent& event, PitchHit hit) {
     auto& n = editor.sequence.notes[active];
     auto& shape = n.expression;
     original = shape;
+    originalDuration = n.durationSeconds;
+    splitOnClick = mode == Pitch && hit.segment == ControlCurve::Hit::Curve;
     if (shape.empty()) {
         shape.range = range;
         shape.points = { { 0.f, 0.f }, { 1.f, 0.f } };
@@ -128,7 +133,9 @@ void NoteTools::shapePitch(Point p, bool snap) {
         return;
     }
     const auto area = editor.noteBounds(n);
-    if (vertex > 0 && vertex + 1 < (int) shape.points.size()) {
+    if (mode == Pitch && vertex + 1 == (int) shape.points.size()) {
+        n.durationSeconds = editor.resizedDuration(n.startSeconds, originalDuration, delta.x);
+    } else if (vertex > 0 && vertex + 1 < (int) shape.points.size()) {
         const auto left = shape.points[vertex - 1].time;
         const auto right = shape.points[vertex + 1].time;
         knot.time = jlimit(jmax(shape.start, std::nextafter(left, right)),

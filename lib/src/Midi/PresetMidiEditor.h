@@ -61,6 +61,7 @@ private:
 
 class PresetMidiEditor final :
         public juce::Component
+    ,   public juce::SettableTooltipClient
     ,   private juce::Timer
     ,   private juce::ScrollBar::Listener {
 public:
@@ -76,7 +77,7 @@ public:
             std::vector<int> mappedControllers = {},
             SeekCallback seek = {}, double initialPlaybackPosition = 0.0,
             bool fixedLength = false);
-    void restoreExpression(const PresetMidiEditor& prior);
+    void restoreNoteTools(const PresetMidiEditor& prior);
     std::function<void(size_t, juce::Range<double>, const std::vector<PresetMidiControl>&)> onPasteControls;
     void setVoiceTargets(std::map<int, juce::String>);
     ~PresetMidiEditor() override;
@@ -241,6 +242,7 @@ private:
     void updateDurationRange();
     void extendDurationTo(double endTime);
     double minimumNoteDuration() const;
+    double resizedDuration(double start, double duration, float dx) const;
     std::optional<juce::Point<double>> pasteTiming(const PresetMidiSequence&, double start) const;
     bool clipShortcut(const juce::KeyPress& key);
     bool moveSelectedNotes(int semitones, double seconds);

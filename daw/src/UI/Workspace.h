@@ -306,7 +306,7 @@ private:
         }
     };
     std::vector<Source> automation;
-    bool showAutomation = true;
+    bool showAutomation = false;
     bool editEmptyModulation = false;
     std::vector<std::pair<size_t, int>> owners;
     Area masterLane;

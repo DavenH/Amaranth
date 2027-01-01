@@ -375,7 +375,7 @@ void Workspace::bindRoll(Tree clip) {
     }
     refreshAutomation(true);
     if (sameClip) {
-        roll->restoreExpression(*prior);
+        roll->restoreNoteTools(*prior);
     }
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
     if (preview.rollView) {

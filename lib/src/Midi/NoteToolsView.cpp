@@ -24,6 +24,15 @@ const Path& icon(int tool) {
 
 }
 
+String NoteTools::Item::tooltip() const {
+    switch (action) {
+        case Velocity: return "Drag to scale selected velocities. Double-click to reset.";
+        case Length:   return "Drag to scale selected lengths without moving starts. Double-click to reset.";
+        case Phrase:   return "Scale note starts and lengths from the first selected note";
+        default:       return {};
+    }
+}
+
 std::vector<NoteTools::Item> NoteTools::toolbar() const {
     std::vector<Item> items;
     const float width = (float) editor.getWidth();
@@ -43,8 +52,12 @@ std::vector<NoteTools::Item> NoteTools::toolbar() const {
             items.push_back({ row.removeFromRight(30.f).reduced(1.f, 0.f), ratios[i], -1, Phrase, .25f * (1 << i) });
         }
         row.removeFromRight(6.f);
-        items.push_back({ row.removeFromRight(100.f), "Length  " + String(roundToInt(length * 100)) + "%", -1, Length });
-        items.push_back({ row.removeFromRight(106.f), "Velocity  " + String(roundToInt(velocity * 100)) + "%", -1, Velocity });
+        const auto multiplier = [&](const String& name, float amount) {
+            const int digits = std::abs(amount * 100.f - roundToInt(amount * 100.f)) > .01f ? 3 : 2;
+            return editor.selectedNotes.empty() ? name : name + String::fromUTF8("  ×") + String(amount, digits);
+        };
+        items.push_back({ row.removeFromRight(100.f), multiplier("Length", length), -1, Length });
+        items.push_back({ row.removeFromRight(106.f), multiplier("Velocity", velocity), -1, Velocity });
     }
     if (row.getWidth() >= 84.f && (mode <= Select || mode == Expression)) {
         items.push_back({ row.removeFromLeft(80.f), "Select all", -1, All });
@@ -90,8 +103,15 @@ void NoteTools::paintToolbar(Graphics& g) const {
         }
         g.drawText(hint, editor.getWidth() - 397, 0, 244, height(), Justification::centredRight);
     }
+    if (mode != Pitch && mode != Brush && editor.getWidth() >= 1040) {
+        const auto count = (int) editor.selectedNotes.size();
+        const String scope = count == 0 ? "Select notes to scale"
+                : "Scale " + String(count) + (count == 1 ? " note" : " notes");
+        g.setColour(palette.mutedText);
+        g.drawText(scope, editor.getWidth() - 492, 0, 120, height(), Justification::centredRight);
+    }
     for (const auto& item : toolbar()) {
-        const bool enabled = item.tool >= 0 || item.action == All || mode >= Pitch || !editor.selectedNotes.empty();
+        const bool enabled = !item.needsSelection() || !editor.selectedNotes.empty();
         const bool active = item.tool == mode || (enabled && item.action == Phrase && scale == item.ratio);
         auto bounds = item.bounds;
         const bool hovered = enabled && pointer && bounds.contains(*pointer);
@@ -226,7 +246,7 @@ void NoteTools::paintExpression(Graphics& g, const PresetMidiNote& n, Area area,
     g.setColour(tint.withAlpha(alpha));
     g.fillPath(ribbon);
     g.setColour(ghost ? palette.text.withAlpha(.65f) : selected ? palette.grid : palette.canvasBackground);
-    g.strokePath(ribbon, PathStrokeType(1.f, PathStrokeType::curved));
+    g.strokePath(ribbon, PathStrokeType(selected ? 2.f : 1.f, PathStrokeType::curved));
 }
 
 void NoteTools::paintPitchControls(Graphics& g, PitchHit hit) const {
@@ -242,7 +262,7 @@ void NoteTools::paintPitchControls(Graphics& g, PitchHit hit) const {
     };
     const int count = shape.empty() ? 2 : (int) shape.points.size();
     Graphics::ScopedSaveState save(g);
-    g.reduceClipRegion(area.withY(0.f).withHeight((float) editor.getHeight()).expanded(5.f, 0.f).toNearestInt());
+    g.reduceClipRegion(area.withY(0.f).withHeight((float) editor.getHeight()).expanded(9.f, 0.f).toNearestInt());
     for (int i = 0; i + 1 < count; ++i) {
         const auto a = at(i);
         const auto b = at(i + 1);
@@ -258,15 +278,25 @@ void NoteTools::paintPitchControls(Graphics& g, PitchHit hit) const {
         if (b.x - a.x >= ControlCurve::gripWidth && a.y != b.y) {
             const auto grip = ControlCurve::grip(a, b, bend);
             if (grip.x >= area.getX() && grip.x <= area.getRight()) {
-                editor.paintCurveGrip(g, grip, hot);
+                editor.paintCurveGrip(g, grip, hot && hit.segment == ControlCurve::Hit::Grip);
             }
         }
     }
+    const int hot = hit.segment == ControlCurve::Hit::None ? hit.vertex : -1;
     for (int i = 0; i < count; ++i) {
         const auto p = at(i);
-        if (p.x >= area.getX() && p.x <= area.getRight()) {
-            editor.paintCurvePoint(g, p, hit.vertex == i && hit.segment == ControlCurve::Hit::None);
+        if (i != hot && p.x >= area.getX() && p.x <= area.getRight()) {
+            editor.paintCurvePoint(g, p, false);
         }
+    }
+    if (hot >= 0) {
+        const auto p = at(hot);
+        const auto ring = Area(14.f, 14.f).withCentre(p);
+        g.setColour(palette.canvasBackground);
+        g.fillEllipse(ring.expanded(1.f));
+        g.setColour(palette.patternAutomation);
+        g.drawEllipse(ring, 2.f);
+        editor.paintCurvePoint(g, p, true);
     }
 }
 

@@ -310,6 +310,15 @@ double PresetMidiEditor::minimumNoteDuration() const {
     return snapButton.getToggleState() ? gridStep() * (fixedClip ? 0.25 : 1.) : 0.01;
 }
 
+double PresetMidiEditor::resizedDuration(double start, double duration, float dx) const {
+    const double raw = dx * visibleDuration() / noteGrid().getWidth();
+    const double tick = minimumNoteDuration();
+    const double delta = snapButton.getToggleState() ? std::round(raw / tick) * tick : raw;
+    const double maximum = durationLimit() - start;
+    const double minimum = fixedClip ? jmin(tick, duration) : tick;
+    return delta == 0. ? duration : jlimit(jmin(minimum, maximum), maximum, duration + delta);
+}
+
 int PresetMidiEditor::noteAt(Point<float> point) const {
     const int pitch = pitchAt(point.y);
     for (size_t index = sequence.notes.size(); index > 0; --index) {
@@ -650,15 +659,10 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
     }
     auto& note = sequence.notes[(size_t) activeNote];
     if (resizingNote) {
-        const double raw = (event.position.x - gestureStart.x) * visibleDuration() / noteGrid().getWidth();
-        const double tick = minimumNoteDuration();
-        const double delta = snapButton.getToggleState() ? std::round(raw / tick) * tick : raw;
+        const float dx = event.position.x - gestureStart.x;
         for (const auto& [index, original] : draggedNotes) {
             auto& resized = sequence.notes[(size_t) index];
-            const double maximum = durationLimit() - original.startSeconds;
-            const double minimum = fixedClip ? jmin(tick, original.durationSeconds) : tick;
-            resized.durationSeconds = delta == 0. ? original.durationSeconds
-                    : jlimit(jmin(minimum, maximum), maximum, original.durationSeconds + delta);
+            resized.durationSeconds = resizedDuration(original.startSeconds, original.durationSeconds, dx);
             extendDurationTo(resized.startSeconds + resized.durationSeconds);
         }
     } else {

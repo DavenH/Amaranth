@@ -9,6 +9,14 @@ int NoteTools::height() const {
     return editor.getHeight() >= 240 && editor.getWidth() >= 550 && !editor.automationOnly ? 34 : 0;
 }
 
+void NoteTools::restore(const NoteTools& prior) {
+    mode = prior.mode;
+    range = prior.range;
+    radius = prior.radius;
+    factor = prior.factor;
+    lane.restoreView(prior.lane);
+}
+
 void NoteTools::choose(Mode next) {
     preview.reset();
     const bool changeLayout = (next == Expression) != expressionMode();
@@ -96,13 +104,23 @@ bool NoteTools::hover(Point point) {
     if (wasToolbar || point.y < height()) {
         editor.repaint(0, 0, editor.getWidth(), height());
     }
+    if (wasToolbar) {
+        editor.setTooltip({});
+    }
     if (point.y >= 0 && point.y < height()) {
         for (const auto& item : toolbar()) {
-            if (item.bounds.contains(point)) {
-                const bool drag = item.action > All && item.action != Phrase;
-                editor.setMouseCursor(drag ? MouseCursor::LeftRightResizeCursor : MouseCursor::PointingHandCursor);
+            if (!item.bounds.contains(point)) {
+                continue;
+            }
+            if (item.needsSelection() && editor.selectedNotes.empty()) {
+                editor.setTooltip("Select notes to scale them together");
+                editor.setMouseCursor(MouseCursor::NormalCursor);
                 return true;
             }
+            editor.setTooltip(item.tooltip());
+            const bool drag = item.action > All && item.action != Phrase;
+            editor.setMouseCursor(drag ? MouseCursor::LeftRightResizeCursor : MouseCursor::PointingHandCursor);
+            return true;
         }
     }
     if (expressionMode() && lane.hover(point)) {
@@ -233,7 +251,8 @@ bool NoteTools::press(const MouseEvent& event) {
             } else if (item.action == Idle) {
                 range = range == 2 ? 12 : 2;
             } else {
-                beginGroup(item.action, item.ratio);
+                const bool reset = event.getNumberOfClicks() == 2 && item.action != Phrase;
+                beginGroup(item.action, reset ? 1.f : item.ratio);
             }
             editor.repaint();
             break;
@@ -312,7 +331,7 @@ bool NoteTools::drag(const MouseEvent& event) {
             break;
         }
         default:
-            transform(jlimit(.01f, 2.f, initial + delta * .01f));
+            transform(jlimit(.01f, 2.f, initial + delta * (event.mods.isShiftDown() ? .001f : .01f)));
             break;
     }
     editor.repaint();
@@ -321,7 +340,9 @@ bool NoteTools::drag(const MouseEvent& event) {
 
 void NoteTools::cancel() {
     if (active >= 0) {
-        static_cast<NoteCurve&>(editor.sequence.notes[active].expression) = original;
+        auto& note = editor.sequence.notes[active];
+        static_cast<NoteCurve&>(note.expression) = original;
+        note.durationSeconds = originalDuration;
         active = -1;
     }
     for (const auto& [i, v] : velocities) {
@@ -346,14 +367,19 @@ bool NoteTools::release() {
         return false;
     }
     if (active >= 0) {
-        if (mode == Pitch && action == Segment && !shaped) {
+        if (action == Segment && splitOnClick && !shaped) {
             insertPoint();
         }
         NoteCurve& shape = editor.sequence.notes[active].expression;
         if (shape.points.size() == 2 && shape.points.front().pitch == 0.f && shape.points.back().pitch == 0.f) {
             shape.points.clear();
+            shape.range = original.range;
         }
-        changed = !(original == shape);
+        const bool resized = originalDuration != editor.sequence.notes[active].durationSeconds;
+        if (resized) {
+            resetGroup();
+        }
+        changed = resized || !(original == shape);
     }
     if (action == Paint && changed) {
         resetGroup();

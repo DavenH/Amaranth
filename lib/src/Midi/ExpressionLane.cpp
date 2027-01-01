@@ -19,13 +19,12 @@ void PresetMidiEditor::setVoiceTargets(std::map<int, String> names) {
     }
 }
 
-void PresetMidiEditor::restoreExpression(const PresetMidiEditor& prior) {
-    if (!tools || !prior.tools || !prior.tools->expressionMode() || automationOnly) {
+void PresetMidiEditor::restoreNoteTools(const PresetMidiEditor& prior) {
+    if (!tools || !prior.tools || automationOnly) {
         return;
     }
-    tools->key(KeyPress('E'));
     selectNote(-1);
-    tools->lane.restoreView(prior.tools->lane);
+    tools->restore(*prior.tools);
     std::map<String, int> ids;
     for (int i = 0; i < (int) sequence.notes.size(); ++i) {
         ids.emplace(sequence.notes[i].eventId, i);

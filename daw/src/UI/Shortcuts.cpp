@@ -56,6 +56,8 @@ void Workspace::shortcuts() {
             "Left or Right   Change bar      Up or Down   Adjust velocity\n\n"
             "Piano roll (select all and transpose also work from the arrangement)\n"
             "D   Draw      V   Select      B   Pitch      Shift-drag   Snap semitones      R   Velocity brush\n"
+            "E   Expression      Drag the last pitch point horizontally to resize\n"
+            "Velocity and Length   Drag to scale selected notes, double-click to reset\n"
             "Esc   Return to Draw      Shift-drag   Add notes to selection\n"
             "Vertical pinch or Shift-pinch   Zoom in pitch\n"
             "Cmd A   Select all notes      Esc   Deselect\n"
