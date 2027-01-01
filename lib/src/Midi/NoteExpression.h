@@ -1,13 +1,14 @@
 #pragma once
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 #include "Midi/ControlBend.h"
 
 namespace Amaranth {
 
-struct NoteExpression {
+struct NoteCurve {
     struct Knot {
         float time;
         float pitch;
@@ -25,7 +26,7 @@ struct NoteExpression {
     float end = 1.f;
 
     bool empty() const { return points.empty(); }
-    bool operator==(const NoteExpression& other) const {
+    bool operator==(const NoteCurve& other) const {
         return points == other.points && range == other.range && start == other.start && end == other.end;
     }
 
@@ -60,6 +61,16 @@ struct NoteExpression {
         a.bend = a.bend.retained(0., t);
         points.insert(it, point);
         return index;
+    }
+};
+
+struct NoteExpression : NoteCurve {
+    // Values are bipolar offsets for utilities and normalized MIDI values for CCs.
+    std::map<int, NoteCurve> modulation;
+
+    bool hasExpression() const { return !empty() || !modulation.empty(); }
+    bool operator==(const NoteExpression& other) const {
+        return NoteCurve::operator==(other) && modulation == other.modulation;
     }
 };
 

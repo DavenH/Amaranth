@@ -2,6 +2,7 @@
 #include <unordered_set>
 
 #include "Project/AudioAsset.h"
+#include "Midi/VoiceModulation.h"
 
 #include "Project/Project.h"
 #include "Project/Connection.h"
@@ -228,6 +229,16 @@ static void importLegacyPitch(Amaranth::NoteExpression& result, const var& data)
 Amaranth::NoteExpression readExpression(const var& data) {
     Amaranth::NoteExpression result;
     if (data.isObject()) {
+        if (const auto* lanes = data["modulation"].getArray()) {
+            for (const auto& lane : *lanes) {
+                auto& curve = result.modulation[(int) lane["target"]];
+                if (const auto* values = lane["points"].getArray()) {
+                    for (const auto& value : *values) {
+                        curve.points.push_back({ value["time"], value["value"], readBend(value["bend"]) });
+                    }
+                }
+            }
+        }
         result.range = data["range"];
         result.start = data.getProperty("start", 0.);
         result.end = data.getProperty("end", 1.);
@@ -251,7 +262,23 @@ static var writeExpression(const Amaranth::NoteExpression& shape) {
         }
         points.add(value);
     }
-    return object({ { "range", shape.range }, { "start", shape.start }, { "end", shape.end }, { "points", points } });
+    auto result = object({ { "range", shape.range }, { "start", shape.start }, { "end", shape.end }, { "points", points } });
+    if (!shape.modulation.empty()) {
+        Array<var> lanes;
+        for (const auto& [target, curve] : shape.modulation) {
+            Array<var> values;
+            for (const auto& knot : curve.points) {
+                auto value = object({ { "time", knot.time }, { "value", knot.pitch } });
+                if (!(knot.bend == Amaranth::ControlBend())) {
+                    value.getDynamicObject()->setProperty("bend", writeBend(knot.bend));
+                }
+                values.add(value);
+            }
+            lanes.add(object({ { "target", target }, { "points", values } }));
+        }
+        result.getDynamicObject()->setProperty("modulation", lanes);
+    }
+    return result;
 }
 
 Phrase phrase(Tree clip, double tempo) {
@@ -332,7 +359,7 @@ var events(const Phrase& sequence) {
         if (note.eventId.isNotEmpty()) {
             event.getDynamicObject()->setProperty(EventKey::id, note.eventId);
         }
-        if (!note.expression.empty()) {
+        if (note.expression.hasExpression()) {
             event.getDynamicObject()->setProperty("expression", writeExpression(note.expression));
         }
         notes.add(std::move(event));
@@ -368,6 +395,33 @@ static bool validExpression(const var& data) {
     if (!points || !number(data["range"], 1, 48, true)
             || !number(start, 0., 1.) || !number(end, 0., 1.) || (float) start >= (float) end) {
         return false;
+    }
+    if (data.hasProperty("modulation")) {
+        const auto* lanes = data["modulation"].getArray();
+        if (!lanes || lanes->isEmpty() || legacy) {
+            return false;
+        }
+        std::set<int> targets;
+        for (const auto& lane : *lanes) {
+            const int id = lane["target"];
+            const auto* values = lane["points"].getArray();
+            if (!lane["target"].isInt() || !Amaranth::VoiceModulation::validTarget(id)
+                    || !targets.insert(id).second || !values || values->size() < 2
+                    || (double) values->getFirst()["time"] != 0. || (double) values->getLast()["time"] != 1.) {
+                return false;
+            }
+            float last = -1.f;
+            for (const auto& point : *values) {
+                if (!number(point["time"], 0., 1.) || (float) point["time"] <= last
+                        || !number(point["value"], -1., 1.) || !validBend(point["bend"])) {
+                    return false;
+                }
+                last = point["time"];
+            }
+        }
+        if (points->isEmpty()) {
+            return true;
+        }
     }
     const double limit = legacy ? 48. : (double) data["range"];
     if (legacy && (!number(data["slide"], -(double) data["range"], data["range"], true)

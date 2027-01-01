@@ -613,6 +613,44 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
     REQUIRE(opacity(second, 0) == fresh);
 }
 
+TEST_CASE_METHOD(Fixture, "Modulation alone survives JSON, trims and chases independent channels", "[daw][expression]") {
+    auto lane = track("a", {});
+    auto clip = lane.getChildWithName("clip");
+    Phrase source;
+    source.notes = { { 60, 90, 0., 1. }, { 64, 80, 0., 1. } };
+    auto& curve = source.notes[0].expression.modulation[128];
+    curve.points = { { 0, -1 }, { .5f, .5f, { { .7, .2 }, .4 } }, { 1, 0 } };
+    source.notes[1].expression.modulation[17].points = { { 0, -.5f }, { 1, -.5f } };
+    clip.setProperty("notes", JSON::parse(JSON::toString(events(source)["notes"])), nullptr);
+    REQUIRE(validate(project).wasOk());
+    REQUIRE(phrase(clip, 120.).notes[0].expression == source.notes[0].expression);
+    REQUIRE(phrase(clip, 120.).notes[1].expression == source.notes[1].expression);
+    const auto offline = SequenceNode::prepare(lane, 120., 48000., nullptr, false);
+    REQUIRE(std::none_of(offline.begin(), offline.end(), [](const auto& event) {
+        return event.message.isAftertouch();
+    }));
+    REQUIRE(std::any_of(offline.begin(), offline.end(), [](const auto& event) {
+        return event.message.isNoteOn() && event.message.getNoteNumber() == 60 && !event.expressive;
+    }));
+    SequenceNode::Schedule schedule(SequenceNode::prepare(lane, 120., 48000.));
+    size_t index = 0;
+    const auto middle = schedule.before(24001, index);
+    REQUIRE(middle.voices[1].values[128] == 96);
+    REQUIRE(middle.voices[1].values[17] == -1);
+    REQUIRE(middle.voices[2].values[17] == 32);
+    REQUIRE(middle.voices[2].values[128] == -1);
+    const auto end = schedule.before(48001, index);
+    REQUIRE(end.voices[1].velocity == 0);
+    REQUIRE(end.voices[1].values[128] == 64);
+    clip.setProperty("offset", 1., nullptr);
+    const auto trimmed = phrase(clip, 120.).notes[0].expression;
+    REQUIRE(trimmed.modulation.at(128).pitchAt(trimmed.source(0.f)) == .5f);
+    const auto invalid = events(source)["notes"];
+    invalid[0]["expression"]["modulation"][0].getDynamicObject()->setProperty("target", 120);
+    clip.setProperty("notes", invalid, nullptr);
+    REQUIRE(validate(project).failed());
+}
+
 TEST_CASE_METHOD(Fixture, "Note expression survives edits and isolates held pitches across seeks", "[daw][expression]") {
     auto lane = track("a", {});
     lane.setProperty("channel", 3, nullptr);

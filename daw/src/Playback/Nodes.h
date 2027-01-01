@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Midi/PatternPlaybackSchedule.h"
+#include "Midi/VoiceModulation.h"
 #include "Project/AutomationLane.h"
 
 namespace Amaranth {
@@ -112,14 +113,18 @@ public:
         std::vector<Amaranth::PresetMidiNote> expressive;
     };
     using ClipCache = std::map<juce::String, ClipEvents>;
-    static std::vector<Event> prepare(Tree track, double tempo, double rate, ClipCache* cache = nullptr);
+    static std::vector<Event> prepare(Tree track, double tempo, double rate, ClipCache* cache = nullptr,
+            bool utilities = true);
     ClipCache clips;
+    bool acceptsUtilities = false;
 
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return true; }
 
     struct Voice {
+        Voice() { values.fill(-1); }
+        std::array<signed char, Amaranth::VoiceModulation::count> values;
         int pitch = -1;
         int wheel = 8192;
         juce::uint8 velocity = 0;
@@ -166,7 +171,7 @@ private:
     const Timeline& clock;
     const int channel;
     size_t next = 0;
-    std::array<int, 16> sounding {};
+    std::array<Voice, 16> sounding {};
     int preview = -1;
     int semitones = 0;
 };

@@ -201,7 +201,7 @@ static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
     }
     std::vector<PresetMidiNote> expressive;
     auto first = std::stable_partition(sequence.notes.begin(), sequence.notes.end(),
-            [](const auto& note) { return note.expression.empty(); });
+            [](const auto& note) { return !note.expression.hasExpression(); });
     std::move(first, sequence.notes.end(), std::back_inserter(expressive));
     sequence.notes.erase(first, sequence.notes.end());
     auto pattern = PatternPlaybackSchedule::prepare(sequence);
@@ -212,6 +212,33 @@ static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
     }
     return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, swing,
             humanize, seed, std::move(queue.events), std::move(expressive) };
+}
+
+static MidiMessage voiceValue(int channel, int target, int value) {
+    if (target < VoiceModulation::firstUtility) {
+        return MidiMessage::controllerEvent(channel, target, value);
+    }
+    return VoiceModulation::packet(channel, target - VoiceModulation::firstUtility, value);
+}
+
+static int neutral(int target) {
+    return target < VoiceModulation::firstUtility ? controllerDefault(target) : 64;
+}
+
+static void scheduleModulation(std::vector<SequenceNode::Event>& events, const NoteExpression& shape,
+        int member, int64 start, int64 end, int steps) {
+    for (const auto& [target, curve] : shape.modulation) {
+        int previous = -1;
+        for (int i = 0; i <= steps; ++i) {
+            const float level = curve.pitchAt(shape.source((float) i / steps));
+            const int value = jlimit(0, 127, 64 + roundToInt(level * (level < 0.f ? 64.f : 63.f)));
+            if (value != previous) {
+                const int64 at = start + (end - start - 1) * i / steps;
+                events.push_back({ at, voiceValue(member, target, value), true });
+                previous = value;
+            }
+        }
+    }
 }
 
 // Keep the track channel free for unbent notes. Member channels are
@@ -245,6 +272,7 @@ static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::ve
         const auto& shape = note.expression;
         // Sample at 4 ms and bound storage for long sustained notes.
         const int steps = (int) jlimit(1., 16384., std::ceil(note.durationSeconds * 250.));
+        scheduleModulation(result, shape, member, at, end, steps);
         int previous = 8192;
         for (int i = 0; i <= steps; ++i) {
             const float t = (float) i / steps;
@@ -259,11 +287,14 @@ static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::ve
         }
         result.push_back({ end, MidiMessage::noteOff(member, note.pitch), true });
         result.push_back({ end, MidiMessage::pitchWheel(member, 8192), true });
+        for (const auto& lane : shape.modulation) {
+            result.push_back({ end, voiceValue(member, lane.first, neutral(lane.first)), true });
+        }
     }
     std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.at < b.at; });
 }
 
-std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate, ClipCache* cache) {
+std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate, ClipCache* cache, bool utilities) {
     std::vector<PatternPlaybackEvent> events;
     ClipCache next;
     std::vector<PresetMidiNote> expressive;
@@ -290,6 +321,15 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
         }
         for (auto note : local.expressive) {
             note.startSeconds += start;
+            if (!utilities) {
+                auto& lanes = note.expression.modulation;
+                lanes.erase(lanes.lower_bound(VoiceModulation::firstUtility), lanes.end());
+                if (!note.expression.hasExpression()) {
+                    events.push_back({ note.startSeconds, MidiMessage::noteOn(1, note.pitch, (uint8) note.velocity) });
+                    events.push_back({ note.startSeconds + note.durationSeconds, MidiMessage::noteOff(1, note.pitch) });
+                    continue;
+                }
+            }
             expressive.push_back(std::move(note));
         }
         if (cache) {
@@ -342,10 +382,20 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
 
 void SequenceNode::State::apply(const MidiMessage& message, bool expressive) {
     if (expressive) {
+        if (VoiceModulation::matches(message)) {
+            const int target = VoiceModulation::firstUtility + VoiceModulation::slotOf(message);
+            voices[message.getChannel() - 1].values[target] = (signed char) message.getAfterTouchValue();
+            return;
+        }
         auto& voice = voices[message.getChannel() - 1];
-        if (message.isPitchWheel()) {
+        if (message.isController()) {
+            voice.values[message.getControllerNumber()] = (signed char) message.getControllerValue();
+        } else if (message.isPitchWheel()) {
             voice.wheel = message.getPitchWheelValue();
         } else if (message.isNoteOnOrOff()) {
+            if (message.isNoteOff()) {
+                voice.values.fill(-1);
+            }
             voice.pitch = message.getNoteNumber();
             voice.velocity = message.isNoteOn() ? message.getVelocity() : 0;
         }
@@ -400,14 +450,22 @@ void SequenceNode::monitor(int controller, int value, int second, int otherValue
 }
 
 void SequenceNode::emit(MidiBuffer& midi, MidiMessage message, int offset) {
-    if (message.isNoteOnOrOff()) {
+    if (VoiceModulation::matches(message)) {
+        if (!acceptsUtilities) {
+            return;
+        }
+        const int target = VoiceModulation::firstUtility + VoiceModulation::slotOf(message);
+        sounding[message.getChannel() - 1].values[target] = (signed char) message.getAfterTouchValue();
+    } else if (message.isController() && message.getChannel() != channel) {
+        sounding[message.getChannel() - 1].values[message.getControllerNumber()] = (signed char) message.getControllerValue();
+    } else if (message.isNoteOnOrOff()) {
         const int pitch = message.getNoteNumber() + semitones;
         if (!isPositiveAndBelow(pitch, 128)) {
             return;
         }
         message.setNoteNumber(pitch);
         if (message.getChannel() != channel) {
-            sounding[message.getChannel() - 1] = message.isNoteOn() ? pitch + 1 : 0;
+            sounding[message.getChannel() - 1].pitch = message.isNoteOn() ? pitch : -1;
         }
     }
     midi.addEvent(message, offset);
@@ -430,13 +488,23 @@ void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live, int o
         midi.addEvent(MidiMessage::allNotesOff(channel), 0);
         preview = -1;
         for (int i = 0; i < 16; ++i) {
-            if (sounding[i]) {
-                midi.addEvent(MidiMessage::noteOff(i + 1, sounding[i] - 1), 0);
+            if (sounding[i].pitch >= 0) {
+                midi.addEvent(MidiMessage::noteOff(i + 1, sounding[i].pitch), 0);
                 midi.addEvent(MidiMessage::pitchWheel(i + 1, 8192), 0);
-                sounding[i] = 0;
+                for (int target = 0; target < VoiceModulation::count; ++target) {
+                    if (sounding[i].values[target] >= 0) {
+                        midi.addEvent(voiceValue(i + 1, target, neutral(target)), 0);
+                    }
+                }
+                sounding[i] = {};
             }
             const auto& voice = state.voices[i];
             if (clock.playing && voice.velocity) {
+                for (int target = 0; target < VoiceModulation::count; ++target) {
+                    if (voice.values[target] >= 0) {
+                        emit(midi, voiceValue(i + 1, target, voice.values[target]), 0);
+                    }
+                }
                 midi.addEvent(MidiMessage::pitchWheel(i + 1, voice.wheel), 0);
                 emit(midi, MidiMessage::noteOn(i + 1, voice.pitch, voice.velocity), 0);
             }
@@ -498,7 +566,7 @@ void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     const auto& events = schedule.events;
     while (clock.playing && next < events.size() && events[next].at < clock.sample + clock.frames) {
         const auto& event = events[next++];
-        if (!event.message.isController() || (event.message.getControllerNumber() != live[0].cc
+        if (event.expressive || !event.message.isController() || (event.message.getControllerNumber() != live[0].cc
                 && event.message.getControllerNumber() != live[1].cc)) {
             emit(midi, event.message, (int) (event.at - clock.sample));
         }
