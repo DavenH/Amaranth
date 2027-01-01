@@ -16,6 +16,7 @@ public:
     void prepareVoice(AudioVoiceContext& voice) const;
     void setController(int controller, float value);
     void beginBlock();
+    void offsetUtility(int channel, int slot, int value, size_t sampleOffset);
     void ingest(const MidiMessage& message, size_t sampleOffset);
     void populateVoice(AudioVoiceContext& voice, int midiChannel) const;
     void reset();
@@ -23,6 +24,8 @@ public:
 
 private:
     struct ChannelState {
+        std::array<float, Amaranth::VoiceModulation::slots> offsets {};
+        std::array<float, Amaranth::VoiceModulation::slots> initialOffsets {};
         float pressure {};
         float blockStartPressure {};
         std::array<float, 128> controllers {};

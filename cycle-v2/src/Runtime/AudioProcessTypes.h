@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Midi/VoiceModulation.h"
+
+
 #include "Graph/NodeGraph.h"
 #include "Runtime/PreparedVector.h"
 #include "Runtime/PlaybackCursor.h"
@@ -145,6 +148,7 @@ struct NoteLifecycleEvent {
 
 enum class ControlEventKind {
     Controller,
+    Utility,
     ChannelPressure
 };
 
@@ -172,6 +176,7 @@ struct AudioVoiceControls {
     float channelPressure {};
     std::array<float, 128> controllers {};
     const std::array<float, 128>* controllerSnapshot {};
+    const std::array<float, Amaranth::VoiceModulation::slots>* utilityOffsets {};
 
     float controllerValue(int controller) const {
         const auto& values = controllerSnapshot == nullptr

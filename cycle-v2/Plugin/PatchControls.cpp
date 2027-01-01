@@ -39,6 +39,9 @@ PatchControls::PatchControls(GraphExecutionPlan& plan, const Assignments& ids) {
             if (match != ids.utilities.end() && source && source->mode == ModulationSourceMode::Constant) {
                 auto& target = utilities[(size_t) std::distance(ids.utilities.begin(), match)];
                 target = std::make_shared<ModulationSourceConfiguration>(*source);
+                if (step.ownershipScope != RuntimeOwnershipScope::Global) {
+                    target->utilitySlot = (int) std::distance(ids.utilities.begin(), match);
+                }
                 published = target;
             }
         }
@@ -127,6 +130,32 @@ bool PluginParameters::refreshUtilityNames(const Assignments& ids, const NodeGra
         changed |= utilities[i]->setDisplayName(name ? name->value : String());
     }
     return changed;
+}
+
+void PluginParameters::publishVoiceScope(const PatchControls& patch) {
+    static_assert(Amaranth::VoiceModulation::slots == utilityCount);
+    unsigned mask = 0;
+    for (size_t i = 0; i < utilities.size(); ++i) {
+        if (patch.utilities[i] && patch.utilities[i]->utilitySlot >= 0) {
+            mask |= 1u << i;
+        }
+    }
+    voiceScope.store(mask);
+}
+
+var PluginParameters::voiceTargets() const {
+    Array<var> targets;
+    const auto mask = voiceScope.load();
+    for (size_t i = 0; i < utilities.size(); ++i) {
+        if (mask & (1u << i)) {
+            auto item = std::make_unique<DynamicObject>();
+            item->setProperty("slot", (int) i);
+            item->setProperty("id", utilities[i]->getParameterID());
+            item->setProperty("name", utilities[i]->getName(100));
+            targets.add(var(item.release()));
+        }
+    }
+    return targets;
 }
 
 int PluginParameters::utilityIndex(const Parameter& parameter) const {

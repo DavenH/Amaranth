@@ -5,6 +5,7 @@
 #include <pluginterfaces/vst/ivstcomponent.h>
 
 #include "../../sdk/state-provider/v1/IStateProvider.h"
+#include "../../lib/src/Midi/VoiceModulation.h"
 #include "../../cycle-v2/tests/Support/IDocumentGesture.h"
 
 using namespace juce;
@@ -481,6 +482,16 @@ TEST_CASE("Cycle 2 changes hosted utility titles on the same VST3 parameter", "[
     auto node = JSON::parse(R"({"id":"bow","kind":"modulationSource","definitionVersion":1,
             "position":{"x":0,"y":0},"parameters":{"source":"constant","constant":0.25}})");
     patch["nodes"].getArray()->add(node);
+    patch["edges"].getArray()->add(JSON::parse(R"({"sourceNodeId":"bow","sourcePortId":"value",
+            "destNodeId":"magnitudeLayer1","destPortId":"blue","connectionKind":"signal","attachmentType":"none"})"));
+    Discovery discovery;
+    instance->getExtensions(discovery);
+    REQUIRE(discovery.provider);
+    const auto targets = [&] {
+        return request(*discovery.provider, "voiceTargets",
+                { { "transport", Amaranth::VoiceModulation::transport } })["targets"];
+    };
+    REQUIRE(targets().size() == 0);
     for (auto title : { "Bow Pressure", "Spectral Tilt" }) {
         node["parameters"].getDynamicObject()->setProperty("displayName", title);
         auto state = JSON::parse(R"({"version":1,"title":"Strings"})");
@@ -493,6 +504,47 @@ TEST_CASE("Cycle 2 changes hosted utility titles on the same VST3 parameter", "[
         AudioProcessor::copyXmlToBinary(xml, encoded);
         instance->setStateInformation(encoded.getData(), (int) encoded.getSize());
         REQUIRE(hosted->getName(100) == title);
+        const auto lanes = targets();
+        REQUIRE(lanes.size() == 1);
+        REQUIRE(lanes[0]["name"] == title);
+        REQUIRE(lanes[0]["id"] == "mod.utility01");
+        REQUIRE((int) lanes[0]["slot"] == 0);
+        if (String(title) == "Bow Pressure") {
+            const auto render = [&](int channel, int value) {
+                auto synth = loadInstrument(file);
+                synth->setStateInformation(encoded.getData(), (int) encoded.getSize());
+                Discovery ports;
+                synth->getExtensions(ports);
+                REQUIRE(ports.provider);
+                request(*ports.provider, "voiceTargets", { { "transport", Amaranth::VoiceModulation::transport } });
+                synth->prepareToPlay(48000., 512);
+                MidiBuffer midi;
+                midi.addEvent(Amaranth::VoiceModulation::packet(channel, 0, value), 0);
+                midi.addEvent(MidiMessage::noteOn(2, 60, (uint8) 108), 0);
+                AudioBuffer<float> block(2, 512);
+                std::vector<float> samples;
+                for (int i = 0; i < 16; ++i) {
+                    block.clear();
+                    synth->processBlock(block, midi);
+                    samples.insert(samples.end(), block.getReadPointer(0), block.getReadPointer(0) + 512);
+                    midi.clear();
+                }
+                synth->releaseResources();
+                return samples;
+            };
+            const auto baseline = render(2, 64);
+            const auto other = render(3, 127);
+            const auto bent = render(2, 127);
+            const auto distance = [&](const auto& samples) {
+                float difference = 0;
+                for (size_t i = 0; i < samples.size(); ++i) {
+                    difference = jmax(difference, std::abs(baseline[i] - samples[i]));
+                }
+                return difference;
+            };
+            CHECK(distance(other) < .00001f);
+            CHECK(distance(bent) > .001f);
+        }
         REQUIRE(hosted->getParameterID() == "945785985");
     }
     instance->setStateInformation(original.getData(), (int) original.getSize());

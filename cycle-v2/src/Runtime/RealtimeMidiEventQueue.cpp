@@ -1,4 +1,5 @@
 #include "Runtime/RealtimeMidiEventQueue.h"
+#include "Midi/VoiceModulation.h"
 
 namespace CycleV2 {
 
@@ -40,6 +41,9 @@ MidiMessage RealtimeMidiEvent::toMidiMessage() const {
         case Kind::ChannelPressure:
             return MidiMessage::channelPressureChange((int) channel, (int) data1);
 
+        case Kind::Utility:
+            return Amaranth::VoiceModulation::packet(channel, data1, data2);
+
         case Kind::AllNotesOff:
             return MidiMessage::allNotesOff((int) channel);
 
@@ -53,10 +57,11 @@ MidiMessage RealtimeMidiEvent::toMidiMessage() const {
 bool RealtimeMidiEventQueue::enqueue(
         const MidiMessage& message,
         MidiEventSource source,
-        double timestampSeconds) {
+        double timestampSeconds,
+        bool utilityBus) {
     RealtimeMidiEvent converted;
     const uint64_t sequence = nextSequence.fetch_add(1, std::memory_order_relaxed);
-    if (!convert(message, source, timestampSeconds, sequence, converted)) {
+    if (!convert(message, source, timestampSeconds, utilityBus, sequence, converted)) {
         return false;
     }
     converted.sourceGeneration = sourceGenerations[sourceIndex(source)].load(
@@ -121,6 +126,7 @@ bool RealtimeMidiEventQueue::convert(
         const MidiMessage& message,
         MidiEventSource source,
         double timestampSeconds,
+        bool utilityBus,
         uint64_t sequence,
         RealtimeMidiEvent& event) {
     event.source = source;
@@ -129,6 +135,12 @@ bool RealtimeMidiEventQueue::convert(
     event.sequence = sequence;
     event.lifecycleSeed = mixLifecycleSeed(timestampSeconds, sequence);
 
+    if (utilityBus && Amaranth::VoiceModulation::matches(message)) {
+        event.kind = RealtimeMidiEvent::Kind::Utility;
+        event.data1 = (uint8_t) Amaranth::VoiceModulation::slotOf(message);
+        event.data2 = (uint8_t) message.getAfterTouchValue();
+        return true;
+    }
     if (message.isNoteOn()) {
         event.kind = RealtimeMidiEvent::Kind::NoteOn;
         event.data1 = (uint8_t) message.getNoteNumber();

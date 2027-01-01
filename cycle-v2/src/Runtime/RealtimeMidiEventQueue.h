@@ -19,6 +19,7 @@ struct RealtimeMidiEvent {
         NoteOff,
         Controller,
         ChannelPressure,
+        Utility,
         AllNotesOff,
         AllSoundOff
     };
@@ -46,7 +47,8 @@ public:
     bool enqueue(
             const juce::MidiMessage& message,
             MidiEventSource source,
-            double timestampSeconds);
+            double timestampSeconds,
+            bool utilityBus = false);
     bool dequeue(RealtimeMidiEvent& event);
     bool consumeRecoveryRequest(MidiEventSource source);
     void cancelSource(MidiEventSource source);
@@ -64,6 +66,7 @@ private:
             const juce::MidiMessage& message,
             MidiEventSource source,
             double timestampSeconds,
+            bool utilityBus,
             uint64_t sequence,
             RealtimeMidiEvent& event);
     static size_t sourceIndex(MidiEventSource source);

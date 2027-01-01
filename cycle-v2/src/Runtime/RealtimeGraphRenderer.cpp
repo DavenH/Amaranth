@@ -443,6 +443,10 @@ void RealtimeGraphRenderer::applyEvent(
             return;
         }
 
+        case RealtimeMidiEvent::Kind::Utility:
+            midiControls.offsetUtility(event.channel, event.data1, event.data2, sampleOffset);
+            return;
+
         case RealtimeMidiEvent::Kind::Controller:
         case RealtimeMidiEvent::Kind::ChannelPressure:
             midiControls.ingest(event.toMidiMessage(), sampleOffset);

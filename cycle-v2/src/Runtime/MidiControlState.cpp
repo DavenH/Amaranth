@@ -24,9 +24,24 @@ void MidiControlState::setController(int controller, float value) {
 void MidiControlState::beginBlock() {
     droppedEvents = 0;
     for (auto& channel : channels) {
+        channel.initialOffsets = channel.offsets;
         channel.blockStartPressure = channel.pressure;
         channel.blockStartControllers = channel.controllers;
         channel.events.clear();
+    }
+}
+
+void MidiControlState::offsetUtility(int channel, int slot, int value, size_t sampleOffset) {
+    if (!isPositiveAndBelow(slot, Amaranth::VoiceModulation::slots)) {
+        return;
+    }
+    auto& state = channels[(size_t) channelIndex(channel)];
+    const float delta = (float) (value - 64) / (value < 64 ? 64.f : 63.f);
+    state.offsets[(size_t) slot] = delta;
+    if (state.events.size() < eventCapacity) {
+        state.events.push_back({ ControlEventKind::Utility, sampleOffset, slot, delta });
+    } else {
+        ++droppedEvents;
     }
 }
 
@@ -64,6 +79,7 @@ void MidiControlState::ingest(const MidiMessage& message, size_t sampleOffset) {
 
 void MidiControlState::populateVoice(AudioVoiceContext& voice, int midiChannel) const {
     const ChannelState& channel = channels[(size_t) channelIndex(midiChannel)];
+    voice.controls.utilityOffsets = &channel.initialOffsets;
     voice.controls.channelPressure = channel.blockStartPressure;
     voice.controls.controllerSnapshot = &channel.blockStartControllers;
     jassert(voice.controlEvents.capacity() >= eventCapacity);
@@ -77,6 +93,8 @@ void MidiControlState::populateVoice(AudioVoiceContext& voice, int midiChannel) 
 void MidiControlState::reset() {
     droppedEvents = 0;
     for (auto& channel : channels) {
+        channel.offsets.fill(0.f);
+        channel.initialOffsets.fill(0.f);
         channel.pressure = 0.f;
         channel.blockStartPressure = 0.f;
         channel.controllers.fill(0.f);

@@ -44,6 +44,9 @@ public:
     bool refreshUtilityNames(const Assignments& ids, const NodeGraph& graph);
     void apply(PatchControls& controls, RealtimeGraphRenderer& renderer);
     void restore(const PatchControls& patch, const var& values, bool notify);
+    void publishVoiceScope(const PatchControls&);
+    std::atomic<bool> utilityBus {};
+    var voiceTargets() const;
     var snapshot() const;
     bool acceptsSnapshot(const var& values) const;
     void applyEdits(const PatchControls& patch);
@@ -55,6 +58,7 @@ private:
 
     Parameter* level {};
     var authored;
+    std::atomic<unsigned> voiceScope {};
 };
 
 }

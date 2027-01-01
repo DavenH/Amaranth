@@ -722,3 +722,27 @@ TEST_CASE("Movie reference note fixes key scale across pitched and legato notes"
         CHECK(normal.back() == Catch::Approx(76.f / 127.f));
     }
 }
+
+TEST_CASE("Voice utility offsets follow the assigned channel, slot and sample without changing the base", "[cycle-v2][modulation][expression]") {
+    MidiControlState state;
+    state.prepare(12);
+    state.beginBlock();
+    state.offsetUtility(2, 3, 96, 2);
+    state.offsetUtility(2, 4, 0, 3);
+    state.offsetUtility(2, 3, 48, 4);
+    AudioVoiceContext voice;
+    state.prepareVoice(voice);
+    ModulationSourceConfiguration source;
+    source.mode = ModulationSourceMode::Constant;
+    source.utilitySlot = 3;
+    state.populateVoice(voice, 2);
+    REQUIRE(renderAudio(source, voice, 6) == std::vector<float> { .5f, .5f, 1.f, 1.f, .25f, .25f });
+    state.populateVoice(voice, 1);
+    REQUIRE(renderAudio(source, voice, 6) == std::vector<float>(6, .5f));
+    state.beginBlock();
+    state.populateVoice(voice, 2);
+    REQUIRE(renderAudio(source, voice, 6) == std::vector<float>(6, .25f));
+    state.reset();
+    state.populateVoice(voice, 2);
+    REQUIRE(renderAudio(source, voice, 6) == std::vector<float>(6, .5f));
+}
