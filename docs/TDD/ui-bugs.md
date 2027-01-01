@@ -790,3 +790,14 @@ different scratch inheritance and output help. TestNodeCanvasHitRouter
 expects an envelope layout action instead of output rotation.
 TestNodeCanvasArchitecture expects different Trimesh editor centring and
 a 116 px modulation editor where the registry returns 166 px.
+
+## Strata helper Dock icons (fixed)
+
+On macOS, loading an FLP with many isolated voices showed a Strata Dock
+icon for each plug-in child and the headless host. Verified accessory
+activation for a headless host and both FL AU children after loading a
+two-voice project. Regular windows retain their normal activation policy.
+
+The earlier shared debug log from headless FLP trials also contained five
+`juce_String.cpp:327` assertions. The triggering file is unknown. A repeat
+save and reopen of the two-voice project produced no new assertions.

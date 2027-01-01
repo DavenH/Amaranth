@@ -59,6 +59,10 @@ public:
     void initialise(const String&) override {
         const auto args = getCommandLineParameterArray();
       #if JUCE_MAC
+        if (args.contains("--headless") || args[0] == "--plugin-child"
+                || args[0] == "--scan-child" || args[0] == "--render-child") {
+            Process::setDockIconVisible(false);
+        }
         if (args[0] == "--plugin-child") {
             if (args.size() == 2 && File::isAbsolutePath(args[1])) {
                 worker = PluginWorker::start(File(args[1]));
