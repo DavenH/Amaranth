@@ -159,22 +159,11 @@ Rectangle<int> statusRepaintBounds(Rectangle<float> canvasBounds) {
             .status.toNearestInt();
 }
 
-GraphDocument createStartupDocument() {
-  #if defined(CYCLE_V2_SOURCE_DIR)
-    const File defaultGraph = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("resources")
-            .getChildFile("default.cyclegraph");
-    return GraphDocument::openOrDefault(defaultGraph, NodeGraph::createDemoGraph());
-  #else
-    return GraphDocument(NodeGraph::createDemoGraph());
-  #endif
-}
-
 }
 
 NodeCanvas::NodeCanvas(GraphDocument* sharedDocument) :
         settings(nullptr)
-    ,   ownedDocument(sharedDocument ? nullptr : std::make_unique<GraphDocument>(createStartupDocument()))
+    ,   ownedDocument(sharedDocument ? nullptr : std::make_unique<GraphDocument>(NodeGraph::createDemoGraph()))
     ,   document(sharedDocument ? *sharedDocument : *ownedDocument)
     ,   commands(document)
     ,   graph(document.graph())

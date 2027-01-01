@@ -1482,10 +1482,9 @@ TEST_CASE("Typed model edits refresh configuration without topology compilation"
 
 TEST_CASE("Graph presentation preserves configuration revision history across recompiles",
         "[cycle-v2][canvas][presentation]") {
-    const File defaultGraph = File(String(CYCLE_V2_SOURCE_DIR))
-            .getChildFile("resources")
-            .getChildFile("default.cyclegraph");
-    NodeGraph graph = GraphSerializer().fromJsonString(defaultGraph.loadFileAsString());
+    const File editorGraph = File(String(CYCLE_V2_SOURCE_DIR))
+            .getChildFile("tests/fixtures/editor-interactions.cyclegraph");
+    NodeGraph graph = GraphSerializer().fromJsonString(editorGraph.loadFileAsString());
     GraphNodeFactory factory;
     auto waveshaperParameters = factory.createNode(
             NodeKind::Waveshaper, "defaults", {}).parameters;

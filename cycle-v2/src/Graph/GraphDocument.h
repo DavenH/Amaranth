@@ -20,9 +20,6 @@ public:
     GraphDocument();
     explicit GraphDocument(NodeGraph initialGraph, size_t historyBudget = 32 * 1024 * 1024);
     const DocumentHistory& history() const { return journal; }
-    static GraphDocument openOrDefault(
-            const juce::File& source,
-            NodeGraph fallback);
 
     const NodeGraph& graph() const { return currentGraph; }
     uint64_t revision() const { return documentRevision; }

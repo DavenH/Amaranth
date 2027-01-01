@@ -1143,8 +1143,9 @@ TEST_CASE("Curve node definitions provide canonical typed defaults",
 
 TEST_CASE("Repository Cycle V2 presets contain canonical typed curve state",
         "[cycle-v2][curve-state][presets]") {
-    for (const String& filename : { String("default.cyclegraph"), String("with-spies.cyclegraph") }) {
-        const File file = File(CYCLE_V2_SOURCE_DIR).getChildFile("resources").getChildFile(filename);
+    const File source(CYCLE_V2_SOURCE_DIR);
+    for (const File& file : { source.getChildFile("tests/fixtures/editor-interactions.cyclegraph"),
+            source.getChildFile("resources/with-spies.cyclegraph") }) {
         const NodeGraph graph = GraphSerializer().fromJsonString(file.loadFileAsString());
         REQUIRE_FALSE(graph.getNodes().empty());
         for (const auto& node : graph.getNodes()) {
@@ -1182,8 +1183,7 @@ TEST_CASE("Loaded typed models require no JSON decoding during runtime consumpti
     NodeModelDecodeDiagnostics::reset();
     Mesh::resetJsonReadCount();
     const File file = File(CYCLE_V2_SOURCE_DIR)
-            .getChildFile("resources")
-            .getChildFile("default.cyclegraph");
+            .getChildFile("tests/fixtures/editor-interactions.cyclegraph");
     const GraphLoadResult loaded = GraphSerializer().loadJsonString(file.loadFileAsString());
     REQUIRE(loaded.succeeded());
     REQUIRE(NodeModelDecodeDiagnostics::count() > 0);

@@ -831,7 +831,6 @@ TEST_CASE("Every shipped graph is canonical JSON and compiles", "[cycle-v2][grap
             contentPreset("alto-sax.cyclegraph"),
             contentPreset("baroque-flute.cyclegraph"),
             contentPreset("stengah.cyclegraph"),
-            resource("default.cyclegraph"),
             resource("fft-sawtooth.cyclegraph"),
             resource("with-spies.cyclegraph")
     };

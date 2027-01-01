@@ -43,7 +43,7 @@ TEST_CASE("Graph file history persists recent files and the last opened director
     ScopedJuceInitialiser_GUI juce;
     PropertiesFile properties(testOptions());
     const File baroque = contentPreset("baroque-flute.cyclegraph");
-    const File saved = resource("default.cyclegraph");
+    const File saved = resource("with-spies.cyclegraph");
 
     REQUIRE(baroque.existsAsFile());
     REQUIRE(saved.existsAsFile());

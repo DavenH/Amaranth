@@ -1,6 +1,6 @@
 {
   "commands": [
-    { "command": "openGraph", "path": "../../cycle-v2/resources/default.cyclegraph" },
+    { "command": "openGraph", "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph" },
     { "command": "assertNodeParameter", "nodeId": "env", "parameterId": "blue", "equals": "0.5" },
     { "command": "assertNodeParameter", "nodeId": "waveMesh", "parameterId": "blue", "equals": "0.5" },
     { "command": "pointer", "targetId": "PerformanceKeyboard.ModWheel", "event": "down", "targetY": 0.8 },
