@@ -651,6 +651,60 @@ TEST_CASE_METHOD(Fixture, "Modulation alone survives JSON, trims and chases inde
     REQUIRE(validate(project).failed());
 }
 
+TEST_CASE_METHOD(Fixture, "PWM lead bends inherit track modulation unless the note overrides it", "[daw][expression]") {
+    auto lane = track("a", {});
+    auto clip = lane.getChildWithName("clip");
+    Phrase source;
+    source.tempoBpm = 130.;
+    const double beat = 60. / source.tempoBpm;
+    source.notes = { { 53, 101, 0., .75 * beat }, { 36, 83, .25 * beat, .75 * beat },
+            { 29, 83, .5 * beat, beat } };
+    source.notes[0].expression.points = { { 0, 0 }, { .36827725f, -2 }, { 1, .2147143f } };
+    source.notes[2].expression.modulation[1].points = { { 0, -1 }, { 1, -1 } };
+    clip.setProperty("notes", events(source)["notes"], nullptr);
+    auto prepared = SequenceNode::prepare(lane, 130., 48000.);
+    prepared.insert(prepared.begin(), { 0, MidiMessage::controllerEvent(1, 1, 127) });
+    const auto next = std::lower_bound(prepared.begin(), prepared.end(), 13000,
+            [](const auto& e, int sample) { return e.at < sample; });
+    prepared.insert(next, { 13000, MidiMessage::controllerEvent(1, 1, 92) });
+    SequenceNode::Schedule schedule(std::move(prepared));
+    Timeline clock { GENERATE(0, 12000), 15000, true, false };
+    clock.pitchOffset = 3;
+    SequenceNode node(clock, 1);
+    node.replace(schedule, false);
+    AudioBuffer<float> block(2, clock.frames);
+    MidiBuffer midi;
+    node.processBlock(block, midi);
+    std::array<int, 4> wheel { -1, -1, -1, -1 };
+    bool bent = false;
+    int attacks = 0;
+    for (const auto e : midi) {
+        const auto m = e.getMessage();
+        const int ch = m.getChannel();
+        REQUIRE(ch <= 3);
+        if (m.isControllerOfType(1)) {
+            wheel[ch] = m.getControllerValue();
+            if (ch == 3) {
+                REQUIRE(wheel[ch] == 0);
+            }
+        } else if (m.isNoteOn()) {
+            REQUIRE(wheel[ch] == (ch == 3 ? 0 : 127));
+            if (ch == 2) {
+                REQUIRE(m.getNoteNumber() == 56);
+            }
+            ++attacks;
+        } else if (m.isPitchWheel() && m.getPitchWheelValue() < 8192) {
+            REQUIRE(ch == 2);
+            bent = true;
+        }
+    }
+    REQUIRE(attacks == 3);
+    REQUIRE(bent);
+    REQUIRE(wheel[1] == 92);
+    REQUIRE(wheel[2] == 92);
+    REQUIRE(wheel[3] == 0);
+}
+
 TEST_CASE_METHOD(Fixture, "Note expression survives edits and isolates held pitches across seeks", "[daw][expression]") {
     auto lane = track("a", {});
     lane.setProperty("channel", 3, nullptr);
@@ -2516,6 +2570,31 @@ TEST_CASE("Dense automation chases up to but excluding the seek sample", "[daw]"
         REQUIRE(state.notes[54] == (sample == 0 || sample > 100000 ? 0 : 91));
         REQUIRE(state.controls[1] == (sample == 0 ? -1 : jmin(sample - 1, 99999) % 128));
     }
+}
+
+TEST_CASE("Sustained expression notes receive pedal up after their note-off", "[daw][expression]") {
+    Timeline clock { 0, 10, true, false };
+    SequenceNode node(clock, 1);
+    SequenceNode::Schedule schedule({
+        { 0, MidiMessage::controllerEvent(1, 64, 127) },
+        { 1, MidiMessage::noteOn(2, 56, (uint8) 101), true },
+        { 5, MidiMessage::noteOff(2, 56), true },
+        { 14, MidiMessage::controllerEvent(1, 64, 0) }
+    });
+    node.replace(schedule, false);
+    AudioBuffer<float> block(2, 10);
+    MidiBuffer midi;
+    std::vector<int> pedal;
+    for (clock.sample = 0; clock.sample < 20; clock.sample += 10) {
+        node.processBlock(block, midi);
+        for (const auto e : midi) {
+            const auto m = e.getMessage();
+            if (m.getChannel() == 2 && m.isControllerOfType(64)) {
+                pedal.push_back(m.getControllerValue());
+            }
+        }
+    }
+    REQUIRE(pedal == std::vector<int> { 127, 0 });
 }
 
 TEST_CASE("Touch overrides one controller without interrupting notes or other controllers", "[daw]") {

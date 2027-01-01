@@ -137,7 +137,9 @@ void Level::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
 SequenceNode::SequenceNode(const Timeline& timeline, int midiChannel) :
         InternalNode(BusesProperties())
     ,   clock(timeline)
-    ,   channel(midiChannel) {}
+    ,   channel(midiChannel) {
+    trackValues.fill(-1);
+}
 
 class ControlEvents final : public MidiEventSink {
 public:
@@ -288,7 +290,9 @@ static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::ve
         result.push_back({ end, MidiMessage::noteOff(member, note.pitch), true });
         result.push_back({ end, MidiMessage::pitchWheel(member, 8192), true });
         for (const auto& lane : shape.modulation) {
-            result.push_back({ end, voiceValue(member, lane.first, neutral(lane.first)), true });
+            if (lane.first >= VoiceModulation::firstUtility) {
+                result.push_back({ end, voiceValue(member, lane.first, neutral(lane.first)), true });
+            }
         }
     }
     std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.at < b.at; });
@@ -449,6 +453,43 @@ void SequenceNode::monitor(int controller, int value, int second, int otherValue
     touch.store(nextTouch);
 }
 
+void SequenceNode::trackControl(MidiBuffer& midi, int target, int value, int offset) {
+    midi.addEvent(MidiMessage::controllerEvent(channel, target, value), offset);
+    if (!VoiceModulation::validTarget(target)) {
+        return;
+    }
+    trackValues[target] = (short) value;
+    for (int i = 0; i < 16; ++i) {
+        // Keep release tails and held pedals in sync after note-off.
+        if (usedMembers[i] && sounding[i].values[target] < 0) {
+            midi.addEvent(MidiMessage::controllerEvent(i + 1, target, value), offset);
+        }
+    }
+}
+
+void SequenceNode::memberGate(MidiBuffer& midi, const MidiMessage& message, int offset) {
+    const int member = message.getChannel();
+    auto& voice = sounding[member - 1];
+    const bool attack = message.isNoteOn();
+    voice.pitch = attack ? message.getNoteNumber() : -1;
+    if (attack && usedMembers[member - 1]) {
+        return;
+    }
+    usedMembers[member - 1] = true;
+    // Note CCs precede attack and override the track until this channel is released.
+    for (int target = 1; target < 120; ++target) {
+        const bool local = voice.values[target] >= 0;
+        const int shared = trackValues[target];
+        if (attack ? !local && shared >= 0 : local) {
+            const int value = shared >= 0 ? shared : controllerDefault(target);
+            midi.addEvent(MidiMessage::controllerEvent(member, target, value), offset);
+        }
+    }
+    if (!attack) {
+        voice.values.fill(-1);
+    }
+}
+
 void SequenceNode::emit(MidiBuffer& midi, MidiMessage message, int offset) {
     if (VoiceModulation::matches(message)) {
         if (!acceptsUtilities) {
@@ -456,7 +497,11 @@ void SequenceNode::emit(MidiBuffer& midi, MidiMessage message, int offset) {
         }
         const int target = VoiceModulation::firstUtility + VoiceModulation::slotOf(message);
         sounding[message.getChannel() - 1].values[target] = (signed char) message.getAfterTouchValue();
-    } else if (message.isController() && message.getChannel() != channel) {
+    } else if (message.isController()) {
+        if (message.getChannel() == channel) {
+            trackControl(midi, message.getControllerNumber(), message.getControllerValue(), offset);
+            return;
+        }
         sounding[message.getChannel() - 1].values[message.getControllerNumber()] = (signed char) message.getControllerValue();
     } else if (message.isNoteOnOrOff()) {
         const int pitch = message.getNoteNumber() + semitones;
@@ -465,7 +510,7 @@ void SequenceNode::emit(MidiBuffer& midi, MidiMessage message, int offset) {
         }
         message.setNoteNumber(pitch);
         if (message.getChannel() != channel) {
-            sounding[message.getChannel() - 1].pitch = message.isNoteOn() ? pitch : -1;
+            memberGate(midi, message, offset);
         }
     }
     midi.addEvent(message, offset);
@@ -487,6 +532,18 @@ void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live, int o
         midi.addEvent(MidiMessage::controllerEvent(channel, 64, 0), 0);
         midi.addEvent(MidiMessage::allNotesOff(channel), 0);
         preview = -1;
+        for (int i = 0; i < 16; ++i) {
+            if (usedMembers[i]) {
+                midi.addEvent(MidiMessage::controllerEvent(i + 1, 64, 0), 0);
+            }
+        }
+        usedMembers.fill(false);
+        trackValues = state.controls;
+        for (const auto& axis : live) {
+            if (axis.cc >= 0) {
+                trackValues[axis.cc] = axis.value;
+            }
+        }
         for (int i = 0; i < 16; ++i) {
             if (sounding[i].pitch >= 0) {
                 midi.addEvent(MidiMessage::noteOff(i + 1, sounding[i].pitch), 0);
@@ -515,7 +572,7 @@ void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live, int o
             const int saved = state.controls[previous.cc];
             if (!clock.playing || saved < 0) {
                 const int value = saved < 0 ? controllerDefault(previous.cc) : saved;
-                midi.addEvent(MidiMessage::controllerEvent(channel, previous.cc, value), 0);
+                trackControl(midi, previous.cc, value, 0);
             }
         }
     }
@@ -524,7 +581,11 @@ void SequenceNode::chase(MidiBuffer& midi, bool restart, const Pair& live, int o
     }
     for (int i = 0; i < 128; ++i) {
         if (state.controls[i] >= 0 && i != live[0].cc && i != live[1].cc) {
-            midi.addEvent(MidiMessage::controllerEvent(channel, i, state.controls[i]), 0);
+            if (restart) {
+                midi.addEvent(MidiMessage::controllerEvent(channel, i, state.controls[i]), 0);
+            } else {
+                trackControl(midi, i, state.controls[i], 0);
+            }
         }
     }
     if (restart) {
@@ -549,7 +610,7 @@ void SequenceNode::processBlock(AudioBuffer<float>&, MidiBuffer& midi) {
     for (size_t i = 0; i < live.size(); ++i) {
         const auto axis = live[i];
         if (axis.cc >= 0 && (restart || axis.cc != lastTouch[i].cc || axis.value != lastTouch[i].value)) {
-            midi.addEvent(MidiMessage::controllerEvent(channel, axis.cc, axis.value), 0);
+            trackControl(midi, axis.cc, axis.value, 0);
         }
     }
     lastTouch = live;

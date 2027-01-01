@@ -162,6 +162,8 @@ private:
     static_assert(std::atomic<Pair>::is_always_lock_free);
 
     void emit(juce::MidiBuffer& midi, juce::MidiMessage message, int offset);
+    void trackControl(juce::MidiBuffer& midi, int target, int value, int offset);
+    void memberGate(juce::MidiBuffer& midi, const juce::MidiMessage& message, int offset);
     void chase(juce::MidiBuffer& midi, bool restart, const Pair& live, int offset);
     Schedule schedule;
     bool changed = true;
@@ -172,6 +174,8 @@ private:
     const int channel;
     size_t next = 0;
     std::array<Voice, 16> sounding {};
+    std::array<short, 128> trackValues;
+    std::array<bool, 16> usedMembers {};
     int preview = -1;
     int semitones = 0;
 };
