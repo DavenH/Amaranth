@@ -199,6 +199,8 @@ var importProject(const File& file, Catalog& catalog, Tree& project) {
         }
         placeClips(track, song, lane.second, parts);
     }
+    next.setProperty("loop", true, nullptr);
+    next.setProperty("loopEnd", jmax(0.0625, endBeat(next)), nullptr);
     installPlugins(song, catalog, tracks, next);
     if (auto result = validate(next); result.failed()) {
         throw result.getErrorMessage();

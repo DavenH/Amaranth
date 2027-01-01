@@ -96,6 +96,9 @@ TEST_CASE("Import preserves linked FL patterns and bounds CC curve error on an u
     Tree project;
     REQUIRE(readProject(output.getFile(), project).wasOk());
     REQUIRE((double) project["tempo"] == 144.);
+    REQUIRE((bool) project["loop"]);
+    REQUIRE((double) project["loopStart"] == 0.);
+    REQUIRE((double) project["loopEnd"] == 5.);
     auto track = project.getChild(1);
     REQUIRE(track.getNumChildren() == 4);
     auto first = track.getChild(0);
@@ -198,9 +201,11 @@ TEST_CASE("Older FL block rows select compact notes independently of the current
         REQUIRE(source.getFile().replaceWithData(data.getData(), data.getDataSize()));
         Tree project;
         Flp::importProject(source.getFile(), catalog, project);
-        return project.getChild(1).getChild(0);
+        return project;
     };
-    REQUIRE((int) convert()["notes"][0]["pitch"] == 62);
+    auto fallback = convert();
+    REQUIRE((int) fallback.getChild(1).getChild(0)["notes"][0]["pitch"] == 62);
+    REQUIRE((double) fallback["loopEnd"] == 1.);
     MemoryOutputStream blockRow;
     blockRow.writeInt(384);
     blockRow.writeInt(0x50000000);
@@ -208,8 +213,11 @@ TEST_CASE("Older FL block rows select compact notes independently of the current
     blockRow.writeInt(0x000378e6);
     blockRow.writeRepeatedByte(0, 12);
     block(events, 233, blockRow);
-    const auto clip = convert();
+    auto project = convert();
+    const auto clip = project.getChild(1).getChild(0);
     REQUIRE((double) clip["startBeat"] == 4.);
+    REQUIRE((double) project["loopStart"] == 0.);
+    REQUIRE((double) project["loopEnd"] == 8.);
     REQUIRE((int) clip["notes"][0]["pitch"] == 61);
     REQUIRE((int) clip["notes"][0]["velocity"] == 81);
 }

@@ -105,7 +105,8 @@ and `loading` in the response. Poll `inspectProject` for plug-in load errors.
 
 The importer reads pattern placements in the first playlist, including older
 block rows. When no usable clips exist it tries the selected pattern,
-then the first nonempty pattern. Repeats share edits. Overlaps on the same
+then the first nonempty pattern. Loop playback starts enabled from beat zero
+through the last imported clip. Repeats share edits. Overlaps on the same
 lane become one clip. Dense MIDI controller
 lanes use Simplify with a maximum deviation of 2.5 of 127 from the linear
 source curve. Track gains start at −12 dB for audition.
