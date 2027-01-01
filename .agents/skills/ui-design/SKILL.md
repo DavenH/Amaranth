@@ -228,6 +228,9 @@ scales and their readable separation, not to an unassigned central gulf.
 
 ## Build Hierarchy Without Waste
 
+- Use the fewest significant figures that preserve useful precision for the
+  task. Omit trailing fractional zeros and suppress negative zero. Round for
+  display only, keeping the full value for editing and storage.
 - Size fields against realistic values and the longest valid signed or
   fractional value. Compare the occupied text width with the field on screen.
   Give excess width to the editable content.
@@ -283,11 +286,12 @@ scales and their readable separation, not to an unassigned central gulf.
   to tell what property or action it controls and, for stateful controls, which
   state is active. Do not rely on a short noun, an unexplained icon, or a lone
   toggle label whose meaning changes with an implicit surrounding mode.
-- When a control chooses one of two named modes, prefer a labeled two-segment
-  selector over a context-free on/off toggle. Put the property being changed in
-  the group label above it, show both mode choices at once, and give the selected
-  segment an unmistakable non-colour indicator. Small diagrams may replace text
-  when they clearly depict the difference and remain legible at production size.
+- For a choice of exactly one among 2–4 peer options, use a single segmented
+  pill selector. Avoid separate buttons or a toggle that hides the other choice.
+  Show all options on one continuous track with a distinct inset thumb for the
+  selected segment. Label the group and its units once when context requires
+  them. Small diagrams may replace text when they clearly depict the difference
+  and remain legible at production size.
 - Name control groups for the shared operation, property, or outcome beneath
   them, not merely for the object currently selected. A heading should help the
   user predict what clicking its controls will do; if it does not, revise the

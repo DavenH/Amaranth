@@ -5,7 +5,7 @@ namespace Amaranth {
 namespace {
 
 bool equal(const PresetMidiNote& a, const PresetMidiNote& b) {
-    return a.pitch == b.pitch && a.velocity == b.velocity
+    return a.expression == b.expression && a.pitch == b.pitch && a.velocity == b.velocity
             && a.startSeconds == b.startSeconds && a.durationSeconds == b.durationSeconds;
 }
 

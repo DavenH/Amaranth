@@ -315,6 +315,610 @@ TEST_CASE("Piano roll transposes the score or selected notes without clipping in
     REQUIRE(changes == 8);
 }
 
+TEST_CASE("Pitch uses automation grips, editable endpoints and non-destructive insertion", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 90, .5, 2. } };
+    int commits = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++commits;
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(960, 500);
+    roll.setLaneVisibility(true, false);
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    const auto area = roll.pitchRow(60);
+    const auto at = [&](float fraction, float pitch) {
+        return area.getRelativePoint(.125f + fraction * .5f, .5f - pitch);
+    };
+    const auto drag = [&](Point<float> from, Point<float> to, bool cancel = false) {
+        const auto event = pointer(roll, from);
+        const int before = commits;
+        roll.mouseDown(event);
+        roll.mouseDrag(event.withNewPosition(to));
+        REQUIRE(commits == before);
+        if (cancel) {
+            REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        }
+        roll.mouseUp(event.withNewPosition(to));
+    };
+    drag(at(0.f, 0.f), at(.1f, -.5f));
+    drag(at(1.f, 0.f), at(1.f, 1.5f));
+    REQUIRE(commits == 2);
+    const auto shape = [&] { return phrase.notes.front().expression; };
+    REQUIRE(shape().points.size() == 2);
+    REQUIRE(shape().points.front().time == 0.f);
+    REQUIRE(shape().points.back().time == 1.f);
+    REQUIRE(std::abs(shape().pitchAt(.5f) - .5f) < .001f);
+    roll.mouseExit(pointer(roll, at(1.f, 1.5f)));
+    const auto before = roll.createComponentSnapshot(roll.getLocalBounds());
+    const auto middle = at(.5f, .5f);
+    roll.mouseMove(pointer(roll, middle));
+    REQUIRE_FALSE(samePixels(before, roll.createComponentSnapshot(roll.getLocalBounds())));
+    roll.mouseExit(pointer(roll, middle));
+    REQUIRE(samePixels(before, roll.createComponentSnapshot(roll.getLocalBounds())));
+    drag(middle, middle.translated(0.f, 8.f));
+    REQUIRE(commits == 3);
+    REQUIRE(shape().pitchAt(.5f) < .4f);
+    const auto grip = [&] {
+        const auto s = shape();
+        return Amaranth::ControlCurve::grip(at(0.f, s.points[0].pitch), at(1.f, s.points[1].pitch), s.points[0].bend);
+    };
+    MouseWheelDetails scroll {};
+    scroll.deltaY = .25f;
+    const auto sharpness = shape().points[0].bend.sharpness;
+    roll.mouseWheelMove(pointer(roll, grip()), scroll);
+    REQUIRE(commits == 4);
+    REQUIRE(shape().points[0].bend.sharpness > sharpness);
+    const auto curved = shape();
+    drag(grip(), grip().translated(-40.f, -5.f), true);
+    REQUIRE(commits == 4);
+    REQUIRE(roll.copyNotes().notes.front().expression == curved);
+    const auto handle = pointer(roll, grip());
+    roll.mouseDown(handle);
+    roll.mouseUp(handle);
+    REQUIRE(commits == 4);
+    const auto insert = pointer(roll, at(.22f, curved.pitchAt(.22f)));
+    roll.mouseDown(insert);
+    roll.mouseUp(insert);
+    REQUIRE(shape().points.size() == 3);
+    for (int i = 0; i <= 100; ++i) {
+        const float t = i / 100.f;
+        REQUIRE(std::abs(shape().pitchAt(t) - curved.pitchAt(t)) < .0001f);
+    }
+    const auto remove = pointer(roll, insert.position, ModifierKeys::rightButtonModifier);
+    roll.mouseDown(remove);
+    roll.mouseUp(remove);
+    REQUIRE(shape().points.size() == 2);
+}
+
+TEST_CASE("Pitch range choices apply to new bends and leave existing bends intact", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    const int width = GENERATE(550, 760, 920, 1200);
+    Phrase phrase;
+    phrase.notes = { { 60, 90, .5, .5 }, { 60, 90, 1.5, .5 } };
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(width, 400);
+    roll.setLaneVisibility(true, false);
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    const auto choose = [&](int x) {
+        const auto press = pointer(roll, { (float) x, 17.f });
+        roll.mouseMove(press);
+        REQUIRE(roll.getMouseCursor() == MouseCursor::PointingHandCursor);
+        REQUIRE(roll.getTooltip() == "Range for new bends");
+        roll.mouseDown(press);
+        roll.mouseUp(press);
+    };
+    const auto snapshot = [&](int scale) {
+        return roll.createComponentSnapshot({ 0, 0, width, 34 }, true, (float) scale);
+    };
+    const auto row = roll.pitchRow(60);
+    const auto bend = [&](float fraction, float semitones) {
+        const auto down = pointer(roll, row.getRelativePoint(fraction, .5f));
+        roll.mouseMove(down);
+        roll.mouseDown(down);
+        const auto drag = down.withNewPosition(down.position.translated(0.f, -semitones * row.getHeight()));
+        roll.mouseDrag(drag);
+        roll.mouseUp(drag);
+    };
+    const int split = width - 48;
+    choose(split + 21);
+    choose(split);
+    roll.mouseExit(pointer(roll, {}));
+    const auto idle = snapshot(1);
+    const auto selectedFill = idle.getPixelAt(split + 8, 17);
+    const auto trackFill = idle.getPixelAt(split - 8, 17);
+    REQUIRE(selectedFill != trackFill);
+    const auto end = pointer(roll, row.getRelativePoint(.25f, .5f));
+    roll.mouseMove(end);
+    REQUIRE_FALSE(samePixels(idle, snapshot(1)));
+    roll.mouseExit(end);
+    REQUIRE(samePixels(idle, snapshot(1)));
+    bend(.25f, -13.f);
+    REQUIRE(phrase.notes[0].expression.range == 12);
+    REQUIRE(phrase.notes[0].expression.points.back().pitch == -12.f);
+    choose(split - 1);
+    roll.mouseExit(pointer(roll, {}));
+    const auto narrowRange = snapshot(1);
+    CHECK(narrowRange.getPixelAt(split - 8, 17) == selectedFill);
+    CHECK(narrowRange.getPixelAt(split + 8, 17) == trackFill);
+    bend(.5f, 13.f);
+    REQUIRE(phrase.notes[1].expression.points.back().pitch == 2.f);
+    REQUIRE(phrase.notes[0].expression.range == 12);
+
+    roll.mouseMove(pointer(roll, row.getRelativePoint(.25f, 12.5f)));
+    for (bool mesa : { false, true }) {
+        const Theme palette(mesa);
+        roll.setPalette(palette);
+        for (int scale : { 1, 2 }) {
+            const auto bar = snapshot(scale);
+            CHECK(bar.getPixelAt(split * scale, 17 * scale) == palette.dockSurface);
+            for (int centre : { split - 21, split + 21 }) {
+                const auto bounds = Rectangle<int>(centre - 21, 3, 42, 28) * scale;
+                const auto inner = bounds.reduced(8 * scale, 6 * scale);
+                const auto fill = bar.getPixelAt(inner.getX(), inner.getCentreY());
+                Rectangle<int> ink;
+                for (int y = inner.getY(); y < inner.getBottom(); ++y) {
+                    for (int x = inner.getX(); x < inner.getRight(); ++x) {
+                        if (std::abs(bar.getPixelAt(x, y).getPerceivedBrightness() - fill.getPerceivedBrightness()) > .12f) {
+                            ink = ink.getUnion({ x, y, 1, 1 });
+                        }
+                    }
+                }
+                REQUIRE_FALSE(ink.isEmpty());
+                CHECK(ink.getX() >= bounds.getX() + 6 * scale);
+                CHECK(std::abs(ink.getX() + ink.getRight() - 2 * centre * scale) <= 1);
+                CHECK(std::abs(ink.getY() + ink.getBottom() - bar.getHeight()) <= 1);
+            }
+            if (const auto path = SystemStats::getEnvironmentVariable("DAW_ROLL_REVIEW", {}); path.isNotEmpty()) {
+                const auto name = String(mesa ? "Mesa" : "Fold") + String(width) + "Pitch" + String(scale) + ".png";
+                FileOutputStream out(File(path).getChildFile(name));
+                REQUIRE(out.setPosition(0));
+                REQUIRE(out.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(bar, out));
+            }
+        }
+    }
+}
+
+TEST_CASE("Pitch chooses the nearest point on either side of a shared note boundary", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 90, .5, .5 }, { 60, 95, 1., 1. } };
+    phrase.notes[0].expression.modulation[1].points = { { 0.f, 1.f }, { 1.f, .25f } };
+    const auto modulation = phrase.notes.front().expression.modulation;
+    int commits = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++commits;
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(960, GENERATE(195, 400));
+    roll.setLaneVisibility(true, false);
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    const auto row = roll.pitchRow(60);
+    const auto seam = row.getRelativePoint(.25f, .5f);
+    const auto gesture = [&](float dx, float move, bool cancel = false) {
+        const auto down = pointer(roll, seam.translated(dx, 0.f));
+        roll.mouseMove(down);
+        REQUIRE(roll.getMouseCursor() == MouseCursor::DraggingHandCursor);
+        roll.mouseDown(down);
+        const auto drag = down.withNewPosition(down.position.translated(move, -row.getHeight()));
+        roll.mouseDrag(drag);
+        if (cancel) {
+            REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        }
+        roll.mouseUp(drag);
+    };
+    SECTION("The final point changes length and pitch together and cancellation restores both") {
+        gesture(-10.f, -row.getWidth() / 16.f, true);
+        REQUIRE(commits == 0);
+        gesture(-10.f, -row.getWidth() / 16.f);
+        REQUIRE(commits == 1);
+        REQUIRE(phrase.notes[0].durationSeconds == .25);
+        REQUIRE(phrase.notes[0].expression.points.size() == 2);
+        REQUIRE(std::abs(phrase.notes[0].expression.points.back().pitch - 1.f) < .001f);
+        REQUIRE(phrase.notes[0].expression.modulation == modulation);
+        REQUIRE(phrase.notes[1].expression.empty());
+    }
+    SECTION("The next attack is independently reachable") {
+        gesture(2.f, 0.f);
+        REQUIRE(commits == 1);
+        REQUIRE(phrase.notes[0].expression.empty());
+        REQUIRE(phrase.notes[1].expression.points.size() == 2);
+        REQUIRE(std::abs(phrase.notes[1].expression.points.front().pitch - 1.f) < .001f);
+    }
+}
+
+TEST_CASE("Draw and Select edit visible pitch handles without taking over the note bar", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 90, .5, 2. }, { 65, 83, 2.75, .5 } };
+    phrase.notes[0].expression.points = { { 0.f, 0.f }, { .5f, 1.25f }, { 1.f, 0.f } };
+    int commits = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++commits;
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setLaneVisibility(true, false);
+    roll.setSize(960, GENERATE(195, 400));
+    const auto tool = GENERATE('D', 'V');
+    REQUIRE(roll.keyPressed(KeyPress(tool)));
+    const auto row = roll.pitchRow(60);
+    const auto at = [&](float fraction, float pitch) {
+        return row.getRelativePoint(.125f + fraction * .5f, .5f - pitch);
+    };
+    const auto gesture = [&](Point<float> from, Point<float> to, int modifiers = 0) {
+        const int before = commits;
+        const auto down = pointer(roll, from, modifiers);
+        roll.mouseMove(down);
+        roll.mouseDown(down);
+        if (from != to) {
+            roll.mouseDrag(down.withNewPosition(to));
+        }
+        REQUIRE(commits == before);
+        roll.mouseUp(down.withNewPosition(to));
+    };
+    const auto shape = [&] { return phrase.notes[0].expression; };
+    const auto original = shape();
+    const auto middle = at(.5f, 1.25f);
+    const auto end = at(1.f, 0.f);
+    SECTION("Shift snaps points and returning to the origin keeps a fractional pitch and the group") {
+        REQUIRE(roll.keyPressed(KeyPress('A', ModifierKeys::commandModifier, 0)));
+        const auto down = pointer(roll, middle, ModifierKeys::shiftModifier);
+        roll.mouseDown(down);
+        roll.mouseDrag(down.withNewPosition(at(.4f, -.8f)));
+        roll.mouseDrag(down);
+        roll.mouseUp(down);
+        REQUIRE(commits == 0);
+        REQUIRE(roll.copyNotes().notes.size() == 2);
+        gesture(middle, at(.4f, -.8f), ModifierKeys::shiftModifier);
+        REQUIRE(commits == 1);
+        REQUIRE(shape().points[1].pitch == -1.f);
+        REQUIRE(std::abs(shape().points[1].time - .4f) < .001f);
+        REQUIRE(roll.copyNotes().notes.size() == 2);
+        const auto point = at(.4f, -1.f);
+        gesture(point, point, ModifierKeys::rightButtonModifier);
+        REQUIRE(commits == 2);
+        REQUIRE(phrase.notes.size() == 2);
+        REQUIRE(shape().empty());
+    }
+    SECTION("An endpoint takes priority over resizing and right-click resets it") {
+        roll.mouseMove(pointer(roll, end));
+        REQUIRE(roll.getMouseCursor() == MouseCursor::DraggingHandCursor);
+        gesture(end, at(.8f, 1.f));
+        REQUIRE(commits == 1);
+        REQUIRE(phrase.notes[0].durationSeconds == 2.);
+        REQUIRE(std::abs(shape().points.back().pitch - 1.f) < .001f);
+        gesture(at(1.f, 1.f), at(1.f, 1.f), ModifierKeys::rightButtonModifier);
+        REQUIRE(shape() == original);
+    }
+    SECTION("A grip changes curvature and sharpness without inserting points") {
+        const auto grip = [&] {
+            return Amaranth::ControlCurve::grip(at(0.f, 0.f), middle, shape().points[0].bend);
+        };
+        gesture(grip(), grip());
+        gesture(grip(), grip(), ModifierKeys::rightButtonModifier);
+        REQUIRE(commits == 0);
+        gesture(grip(), grip().translated(-25.f, 6.f));
+        REQUIRE(commits == 1);
+        REQUIRE(shape().points.size() == 3);
+        REQUIRE(shape().pitchAt(.25f) != original.pitchAt(.25f));
+        const auto sharpness = shape().points[0].bend.sharpness;
+        MouseWheelDetails scroll {};
+        scroll.deltaY = .25f;
+        roll.mouseWheelMove(pointer(roll, grip()), scroll);
+        REQUIRE(commits == 2);
+        REQUIRE(shape().points[0].bend.sharpness > sharpness);
+    }
+    SECTION("The edge next to the pitch endpoint still resizes the note") {
+        const auto edge = end.translated(-9.f, 0.f);
+        roll.mouseMove(pointer(roll, edge));
+        REQUIRE(roll.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+        gesture(edge, edge.translated(-65.f, 0.f));
+        REQUIRE(phrase.notes[0].durationSeconds < 2.);
+        REQUIRE(shape() == original);
+    }
+    SECTION("The bar still moves and flat notes have no hidden endpoints") {
+        const auto body = at(.1f, original.pitchAt(.1f));
+        gesture(body, body.translated(75.f, 0.f));
+        REQUIRE(phrase.notes[0].startSeconds > .5);
+        REQUIRE(shape() == original);
+        const auto edge = roll.pitchRow(65).getRelativePoint(.8125f, .5f).translated(-2.f, 0.f);
+        gesture(edge, edge.translated(-65.f, 0.f));
+        REQUIRE(phrase.notes[1].durationSeconds < .5);
+        REQUIRE(phrase.notes[1].expression.empty());
+    }
+}
+
+TEST_CASE("Earlier slides and bends import into a shared editable pitch contour", "[daw][expression]") {
+    const auto old = object({ { "range", 2 }, { "slideStart", .5 }, { "slide", 2 },
+            { "bends", Array<var> { object({ { "time", .25 }, { "pitch", -1. } }) } } });
+    const auto shape = readExpression(old);
+    REQUIRE(shape.pitchAt(.25f) == -1.f);
+    REQUIRE(shape.pitchAt(1.f) == 2.f);
+    const auto smooth = [](float t) {
+        t = jlimit(0.f, 1.f, t);
+        return t * t * (3.f - 2.f * t);
+    };
+    for (int i = 0; i <= 1000; ++i) {
+        const float t = i / 1000.f;
+        const float bend = t < .25f ? -smooth(4.f * t) : smooth((t - .25f) / .75f) - 1.f;
+        const float expected = bend + 2.f * smooth((t - .5f) / .415f);
+        REQUIRE(std::abs(shape.pitchAt(t) - expected) < .003f);
+    }
+}
+
+TEST_CASE("Expression focuses one voice, links relative edits and pastes across rolls", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 55, 100, .5, 3. }, { 60, 90, .25, 2.5 }, { 64, 80, 1., 2.75 }, { 52, 88, .125, 3.125 } };
+    auto& voice = phrase.notes.front().expression;
+    voice.points = { { 0, 0 }, { .33f, 0 }, { .52f, 1 }, { .8f, 1 }, { 1, 0 } };
+    voice.modulation[128].points = { { 0, -.56f, { { .45, .94 }, .33 } }, { .5f, .48f },
+            { .74f, .65f, { { .75, .2 }, .45 } }, { 1, -.35f } };
+    voice.modulation[129].points = { { 0, .32f }, { .34f, -.7f }, { .53f, .4f }, { .8f, -.18f }, { 1, .2f } };
+    voice.modulation[130].points = { { 0, -.3f }, { .55f, .82f }, { .86f, -.4f }, { 1, -.12f } };
+    phrase.notes[1].expression.modulation[128].points = { { 0, .2f }, { .5f, -.2f }, { 1, .5f } };
+    phrase.notes[2].expression.modulation[128].points = { { 0, -.4f }, { .5f, -.8f }, { 1, .55f } };
+    int changes = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++changes;
+    }, {}, {}, {}, {}, {}, 1.75, true);
+    roll.setLaneVisibility(true, false);
+    roll.setControlRegions({ { 17, 8, .25 }, { 17, 88, 1.25 }, { 17, 44, 2.5 }, { 17, 107, 3.5 } },
+            { { 17, { 0., 4. }, 0, 4, {}, {} } }, -1);
+    roll.setVoiceTargets({ { 128, "Brightness" }, { 129, "Vibrato depth" }, { 130, "Breath" } });
+    roll.setSize(960, 520);
+    const auto cmd = [](int code) { return KeyPress(code, ModifierKeys::commandModifier, 0); };
+    REQUIRE(roll.keyPressed(cmd('A')));
+    REQUIRE(roll.keyPressed(KeyPress('E')));
+    REQUIRE(roll.velocityGrid().isEmpty());
+    const auto top = roll.noteGrid().getBottom();
+    const auto grid = roll.noteGrid().withBottom(520 - 14).withTop(top + 48);
+    const auto p = grid.getRelativePoint(.5f, .26f);
+    const auto gesture = [&](Point<float> from, Point<float> to, bool cancel = false) {
+        const auto down = pointer(roll, from);
+        roll.mouseDown(down);
+        const int before = changes;
+        roll.mouseDrag(down.withNewPosition(to));
+        REQUIRE(changes == before);
+        if (cancel) {
+            REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        }
+        roll.mouseUp(down.withNewPosition(to));
+    };
+    if (const auto path = SystemStats::getEnvironmentVariable("DAW_ROLL_REVIEW", {}); path.isNotEmpty()) {
+        for (bool mesa : { false, true }) {
+            roll.setPalette(Theme(mesa));
+            for (int height : { 195, 520 }) {
+                roll.setSize(960, height);
+                const auto file = String(mesa ? "Mesa" : "Fold") + String(height) + "Expression.png";
+                FileOutputStream out(File(path).getChildFile(file));
+                REQUIRE(out.setPosition(0));
+                REQUIRE(out.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(roll.createComponentSnapshot(roll.getLocalBounds()), out));
+            }
+        }
+    }
+    const auto level = [&](int i) { return phrase.notes[i].expression.modulation.at(128).points[1].pitch; };
+    SECTION("A gesture previews, cancels and commits once per drag") {
+        const auto to = p.translated(0, grid.getHeight() * .1f);
+        gesture(p, to, true);
+        REQUIRE(changes == 0);
+        gesture(p, to);
+        REQUIRE(changes == 1);
+        REQUIRE(std::abs(level(0) - .28f) < .001f);
+        REQUIRE(level(1) == -.2f);
+        const Point<float> link { 770, top + 18 };
+        gesture(link, link);
+        gesture(to, p);
+        REQUIRE(changes == 2);
+        REQUIRE(std::abs(level(0) - .48f) < .001f);
+        REQUIRE(std::abs(level(1)) < .001f);
+        REQUIRE(phrase.notes[3].expression.modulation.count(128) == 1);
+    }
+    SECTION("An inserted point follows the drag and cancels without leaving stale selection") {
+        const auto start = grid.getRelativePoint(.3f, .85f);
+        const auto down = pointer(roll, start, 0, 2);
+        const auto moved = down.withNewPosition(start.translated(12.f, -20.f));
+        roll.mouseDown(down);
+        roll.mouseDrag(moved);
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        roll.mouseUp(moved);
+        REQUIRE(changes == 0);
+        roll.mouseDown(down);
+        roll.mouseDrag(moved);
+        REQUIRE(changes == 0);
+        roll.mouseUp(moved);
+        REQUIRE(changes == 1);
+        REQUIRE(phrase.notes[0].expression.modulation.at(128).points.size() == 5);
+    }
+    SECTION("Box-selected points paste relative to the ruler, leaving other targets alone") {
+        gesture(p.translated(-25, -23), p.translated(23, 23));
+        REQUIRE(roll.keyPressed(cmd('C')));
+        roll.setPlaybackPosition(1.25);
+        REQUIRE(roll.keyPressed(cmd('V')));
+        REQUIRE(changes == 1);
+        const auto& points = phrase.notes[0].expression.modulation.at(128).points;
+        REQUIRE(points.size() == 5);
+        REQUIRE(points[1].time == .25f);
+        REQUIRE(points[1].pitch == .48f);
+        REQUIRE(phrase.notes[0].expression.modulation.at(129).points.size() == 5);
+    }
+    SECTION("The shared track lane edits its region without touching the selected notes") {
+        const Point<float> cc { 665, top + 18 };
+        roll.onRemoveControls = [](const auto&) { FAIL("Paste must be one transaction"); };
+        gesture(cc, cc);
+        const auto area = roll.controlGrid(17);
+        REQUIRE_FALSE(area.isEmpty());
+        const auto point = area.getRelativePoint(.3125f, 1.f - 88.f / 127.f);
+        const auto down = pointer(roll, point.translated(-20, -14), ModifierKeys::shiftModifier);
+        roll.mouseDown(down);
+        roll.mouseDrag(down.withNewPosition(point.translated(20, 14)));
+        roll.mouseUp(down);
+        REQUIRE(roll.controlSelection().size() == 1);
+        REQUIRE(roll.keyPressed(cmd('C')));
+        int pastes = 0;
+        roll.onPasteControls = [&](size_t i, Range<double> range, const auto& points) {
+            REQUIRE(i == 0);
+            REQUIRE(range.getStart() == 1.75);
+            REQUIRE(points.size() == 1);
+            REQUIRE(points[0].controller == 17);
+            REQUIRE(points[0].value == 88);
+            ++pastes;
+        };
+        REQUIRE(roll.keyPressed(cmd('V')));
+        REQUIRE(pastes == 1);
+        REQUIRE(changes == 0);
+        REQUIRE(roll.copyNotes().notes.size() == 4);
+    }
+    SECTION("Rebinding after undo restores the expression view and selection") {
+        Amaranth::PresetMidiEditor replacement(phrase, {}, {}, {}, {}, {}, {}, 0., true);
+        replacement.setSize(960, 520);
+        replacement.restoreNoteTools(roll);
+        REQUIRE(replacement.noteGrid() == roll.noteGrid());
+        REQUIRE(replacement.copyNotes().notes.size() == 4);
+        REQUIRE(replacement.velocityGrid().isEmpty());
+    }
+    SECTION("A full expression travels between projects with a different note length") {
+        REQUIRE(roll.keyPressed(cmd('C')));
+        Phrase other;
+        other.notes = { { 69, 70, .25, .75 } };
+        Amaranth::PresetMidiEditor destination(other, [&](Phrase next) { other = std::move(next); },
+                {}, {}, {}, {}, {}, 0., true);
+        destination.setSize(800, 198);
+        REQUIRE(destination.keyPressed(KeyPress('E')));
+        REQUIRE(destination.keyPressed(cmd('V')));
+        REQUIRE(other.notes[0].expression == phrase.notes[0].expression);
+        REQUIRE(other.notes[0].durationSeconds == .75);
+    }
+}
+
+TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 80, 0., .5 }, { 64, 64, .5, .5 } };
+    int changes = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++changes;
+    }, {}, {}, {}, {}, {}, 0., true);
+    roll.setLaneVisibility(true, false);
+    roll.setSize(960, 240);
+    const auto full = roll.noteGrid();
+    roll.setSize(960, 239);
+    REQUIRE(roll.playbackRuler().getY() == 0.f);
+    REQUIRE(roll.noteGrid().getHeight() > full.getHeight() + 25.f);
+    const auto at = [&](float t, int pitch) {
+        const auto row = roll.pitchRow(pitch);
+        return row.getRelativePoint(t, .5f);
+    };
+    const auto drag = [&](Point<float> start, Point<float> end) {
+        const auto down = pointer(roll, start);
+        const int count = changes;
+        roll.mouseDown(down);
+        roll.mouseDrag(down.withNewPosition(end));
+        roll.mouseDrag(down.withNewPosition(end));
+        REQUIRE(changes == count);
+        roll.mouseUp(down.withNewPosition(end));
+    };
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    drag(at(.06f, 60), at(.06f, 61));
+    REQUIRE(changes == 1);
+    REQUIRE(phrase.notes[0].expression.points.size() == 3);
+    REQUIRE(std::abs(phrase.notes[0].expression.points[1].pitch - 1.f) < .001f);
+    REQUIRE_FALSE(roll.keyPressed(KeyPress('S')));
+    const auto end = pointer(roll, at(.249f, 64), ModifierKeys::shiftModifier);
+    roll.mouseDown(end);
+    roll.mouseDrag(end.withNewPosition(at(.249f, 62).translated(0.f, -1.f)));
+    roll.mouseUp(end);
+    REQUIRE(phrase.notes[1].expression.points.back().pitch == -2.f);
+    REQUIRE(roll.keyPressed(KeyPress('R')));
+    drag(at(.04f, 60), at(.05f, 60));
+    REQUIRE(phrase.notes[0].velocity == 112);
+    REQUIRE(changes == 3);
+    REQUIRE(roll.keyPressed(KeyPress('V')));
+    drag(at(.001f, 66), at(.27f, 59));
+    REQUIRE(roll.copyNotes().notes.size() == 2);
+    REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+    roll.setSize(960, 400);
+    REQUIRE(roll.playbackRuler().getY() > 0.f);
+    const auto grip = Point<float>(at(.25f, 64).x, roll.pitchRow(64).getY() - 7.f);
+    drag(grip, grip.translated(roll.noteGrid().getWidth() / 4, 0.f));
+    REQUIRE(phrase.notes[1].startSeconds == 1.);
+    REQUIRE(phrase.notes[0].durationSeconds == 1.);
+    drag({ 780.f, 17.f }, { 730.f, 17.f });
+    REQUIRE(phrase.notes[1].startSeconds == 1.);
+    REQUIRE(phrase.notes[0].durationSeconds == .5);
+    drag({ 620.f, 17.f }, { 720.f, 17.f });
+    REQUIRE(phrase.notes[0].velocity == 127);
+    drag({ 620.f, 17.f }, { 520.f, 17.f });
+    REQUIRE(phrase.notes[0].velocity == 112);
+    const auto copied = roll.copyNotes();
+    const auto reset = pointer(roll, { 780.f, 17.f }, 0, 2);
+    roll.mouseMove(reset);
+    REQUIRE(roll.getTooltip() == "Keeps note starts fixed");
+    roll.mouseDown(reset);
+    roll.mouseUp(reset);
+    REQUIRE(phrase.notes[1].durationSeconds == 1.);
+    REQUIRE(phrase.notes[1].startSeconds == 1.);
+    Phrase other;
+    other.tempoBpm = 60.;
+    Amaranth::PresetMidiEditor target(other, [&](Phrase next) { other = std::move(next); },
+            {}, {}, {}, {}, {}, 0., true);
+    REQUIRE(target.pasteNotes(copied, .25));
+    REQUIRE(other.notes[1].startSeconds == 2.25);
+    REQUIRE(other.notes[0].expression == phrase.notes[0].expression);
+    REQUIRE(other.notes[1].expression == phrase.notes[1].expression);
+    REQUIRE(other.notes[1].eventId.isNotEmpty());
+    if (const auto path = SystemStats::getEnvironmentVariable("DAW_ROLL_REVIEW", {}); path.isNotEmpty()) {
+        Phrase context;
+        context.notes = { { 55, 74, 0., .9 }, { 62, 80, .5, .375 }, { 57, 64, 1., .75 },
+                { 67, 90, 1.5, .5 }, { 60, 78, 1.875, .875 }, { 69, 105, 2., .75 },
+                { 67, 92, 2.75, .25 }, { 64, 82, 3., .375 }, { 55, 70, 3.125, .875 },
+                { 62, 100, 3.5, .5 } };
+        context.notes[3].expression.points = { { 0.f, 0.f }, { .5f, 0.f }, { .9f, 2.f }, { 1.f, 2.f } };
+        context.notes[5].expression.points = {
+            { 0.f, 0.f, { { .6, .1 }, .35 } }, { .32f, 1.7f, { { .6, .9 }, .45 } },
+            { .68f, -.8f, { { .5, .05 }, .25 } }, { 1.f, 0.f }
+        };
+        REQUIRE(roll.pasteNotes(context, 0.));
+        REQUIRE(roll.keyPressed(KeyPress('V')));
+        drag(at(.001f, 66), at(.36f, 59));
+        roll.setSize(1200, 400);
+        for (bool mesa : { false, true }) {
+            roll.setPalette(Theme(mesa));
+            FileOutputStream out(File(path).getChildFile(mesa ? "MesaSelect.png" : "FoldSelect.png"));
+            REQUIRE(out.setPosition(0));
+            REQUIRE(out.truncate().wasOk());
+            REQUIRE(PNGImageFormat().writeImageToStream(roll.createComponentSnapshot(roll.getLocalBounds()), out));
+        }
+        REQUIRE(roll.keyPressed(KeyPress('D')));
+        REQUIRE(roll.keyPressed(KeyPress('B')));
+        roll.setPlaybackPosition(1.75);
+        for (bool mesa : { false, true }) {
+            roll.setPalette(Theme(mesa));
+            for (int height : { 400, 195 }) {
+                roll.setSize(960, height);
+                const auto hover = pointer(roll, at(.56f, 69).translated(0.f, -1.7f * roll.pitchRow(69).getHeight()));
+                roll.mouseExit(hover);
+                FileOutputStream clean(File(path).getChildFile(String(mesa ? "Mesa" : "Fold") + String(height) + "Rest.png"));
+                REQUIRE(clean.setPosition(0));
+                REQUIRE(clean.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(roll.createComponentSnapshot(roll.getLocalBounds()), clean));
+                roll.mouseMove(hover);
+                FileOutputStream out(File(path).getChildFile(String(mesa ? "Mesa" : "Fold") + String(height) + ".png"));
+                REQUIRE(out.setPosition(0));
+                REQUIRE(out.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(roll.createComponentSnapshot(roll.getLocalBounds()), out));
+            }
+        }
+    }
+}
+
 TEST_CASE("Piano roll inserts in the clicked cell and resizes by quarter cells", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;
@@ -1155,7 +1759,8 @@ TEST_CASE("Track slots and the expanded piano roll have distinct targets", "[daw
             auto* editor = dynamic_cast<Amaranth::PresetMidiEditor*>(child);
             if (editor && editor->isVisible() && editor->isEnabled()) {
                 const auto grid = editor->noteGrid();
-                REQUIRE(grid.getY() == 24.f);
+                REQUIRE(grid.getY() == editor->playbackRuler().getBottom());
+                REQUIRE(editor->playbackRuler().getHeight() == 24.f);
                 REQUIRE(grid.contains(editor->pitchRow(60).getCentre()));
                 return roundToInt(grid.getHeight() / editor->pitchRow(60).getHeight());
             }
@@ -1608,6 +2213,31 @@ TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[da
     }
 }
 
+TEST_CASE("Piano roll tips follow the hovered slider and clear the toolbar", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 4. } }))["ok"]);
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    auto& roll = activeRoll(window);
+    const auto tipAt = [&](int x) {
+        const Point<int> at(x, 17);
+        roll.mouseMove(pointer(roll, at.toFloat()));
+        REQUIRE(roll.getTooltip() == "Select notes first");
+        return window.getLookAndFeel().getTooltipBounds(roll.getTooltip(),
+                window.getLocalPoint(&roll, at), window.getLocalBounds());
+    };
+    const int middle = roll.getWidth() - 212;
+    const auto tip = tipAt(middle - 48);
+    CHECK(tip == tipAt(middle + 48));
+    CHECK(tip.getCentreX() == roll.getX() + middle);
+    CHECK(tip.getBottom() <= roll.getY() + 3);
+}
+
 TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewport]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");
@@ -1642,6 +2272,77 @@ TEST_CASE("Zoom tips clear their icons from either approach", "[daw][ui][viewpor
     REQUIRE(checked == 4);
 }
 
+TEST_CASE("Expression uses a fine divider with the same grip as the sequencer", "[daw][ui][divider]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    Phrase phrase;
+    phrase.notes = { { 55, 90, .5, 2.5 }, { 62, 76, 1.5, 2. } };
+    phrase.notes[0].expression.modulation[128].points = { { 0, -.5f }, { .4f, .7f }, { 1, -.25f } };
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 8. }, { "notes", events(phrase)["notes"] } }))["ok"]);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1200, 900);
+    auto& roll = activeRoll(window);
+    roll.setVoiceTargets({ { 128, "Brightness" } });
+    REQUIRE(roll.keyPressed(KeyPress('E')));
+    const auto revision = session.revision();
+    const float y = roll.noteGrid().getBottom();
+    const int centre = roll.getBounds().getCentreX();
+    const int top = roll.getY() - 8;
+    const int bottom = roll.getY() + roundToInt(y);
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_DIVIDERS", {}); path.isNotEmpty()) {
+        const auto view = window.getLocalBounds().withTop(top - 64);
+        FileOutputStream out(File(path).getChildFile(light ? "mesa.png" : "fold.png"));
+        REQUIRE(out.setPosition(0));
+        REQUIRE(out.truncate().wasOk());
+        REQUIRE(PNGImageFormat().writeImageToStream(window.createComponentSnapshot(view), out));
+    }
+    const auto handle = [&](int row, float scale) {
+        return window.createComponentSnapshot({ centre - 48, row, 96, 8 }, true, scale);
+    };
+    const Theme palette(light);
+    for (int scale : { 1, 2 }) {
+        const auto panel = handle(top, scale);
+        const auto lane = handle(bottom, scale);
+        for (int row = 0; row < lane.getHeight(); ++row) {
+            CHECK(panel.getPixelAt(0, row) == palette.divider);
+            CHECK(lane.getPixelAt(0, row) == (row < scale ? palette.divider : palette.raisedSurface));
+        }
+        for (const auto& image : { panel, lane }) {
+            const auto background = image.getPixelAt(0, 4 * scale);
+            Rectangle<int> grip;
+            for (int row = scale; row < image.getHeight(); ++row) {
+                for (int x = 0; x < image.getWidth(); ++x) {
+                    if (image.getPixelAt(x, row) != background) {
+                        grip = grip.getUnion({ x, row, 1, 1 });
+                    }
+                }
+            }
+            CHECK(grip == image.getBounds().withSizeKeepingCentre(44 * scale, 2 * scale));
+        }
+    }
+    const auto before = handle(bottom, 1.f);
+    const auto grab = pointer(roll, { 150.f, y + 7.f });
+    roll.mouseMove(grab);
+    REQUIRE(roll.getMouseCursor() == MouseCursor::UpDownResizeCursor);
+    REQUIRE_FALSE(samePixels(before, handle(bottom, 1.f)));
+    const auto drag = grab.withNewPosition(grab.position.translated(0.f, 40.f));
+    roll.mouseDown(grab);
+    roll.mouseDrag(drag);
+    roll.mouseUp(drag);
+    REQUIRE(roll.noteGrid().getBottom() == y + 40.f);
+    const auto reset = pointer(roll, drag.position, 0, 2);
+    roll.mouseDown(reset);
+    roll.mouseUp(reset);
+    REQUIRE(roll.noteGrid().getBottom() == y);
+    REQUIRE(session.revision() == revision);
+}
+
 TEST_CASE("Divider and independent roll lanes return space without editing clips", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -1660,6 +2361,8 @@ TEST_CASE("Divider and independent roll lanes return space without editing clips
     window.setSize(1392, 872);
     auto editor = [&]() -> auto& { return activeRoll(window); };
     const int revision = session.revision();
+    REQUIRE(editor().controlGrid().isEmpty());
+    toggleLane(window, "Show modulation and controllers");
     const auto grid = editor().noteGrid();
     REQUIRE(editor().getWidth() == window.getWidth() - 34);
     toggleLane(window, "Show velocity");
@@ -1809,6 +2512,7 @@ TEST_CASE("Automation selection and segment bends publish one undoable change", 
         }
         throw String("Missing piano roll");
     };
+    toggleLane(window, "Show modulation and controllers");
     auto drag = [&](float x, float y, float endX, float endY, bool shift) {
         const auto grid = editor().controlGrid();
         auto down = pointer(editor(), grid.getRelativePoint(x, y), shift ? ModifierKeys::shiftModifier : 0);
@@ -2400,6 +3104,40 @@ static void snapshotPicker(Component& popup, String name, bool light) {
     }
 }
 
+TEST_CASE("Expression menus share the workspace menu style", "[daw][ui][picker][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    Phrase phrase;
+    phrase.notes = { { 55, 90, 0., 1. }, { 64, 80, .5, 1. } };
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 8. }, { "notes", events(phrase)["notes"] } }))["ok"]);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1392, 940);
+    auto& roll = activeRoll(window);
+    REQUIRE(roll.keyPressed(KeyPress('E')));
+    REQUIRE(roll.keyPressed(KeyPress('A', ModifierKeys::commandModifier, 0)));
+    const auto check = [&](float x, String name) {
+        const auto click = pointer(roll, { x, roll.noteGrid().getBottom() + 18.f });
+        roll.mouseDown(click);
+        roll.mouseUp(click);
+        auto* popup = Component::getCurrentlyModalComponent();
+        REQUIRE(popup);
+        CHECK(&popup->getLookAndFeel() == &window.getLookAndFeel());
+        snapshotPicker(*popup, "expression-" + name, light);
+        PopupMenu::dismissAllActiveMenus();
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+    };
+    check(35.f, "voice");
+    check(94.f, "targets");
+    check(roll.getWidth() - 120.f, "edit");
+    check(roll.getWidth() - 45.f, "visibility");
+}
+
 TEST_CASE("Track colour swatches keep their fill on hover and apply the displayed colour", "[daw][ui][picker]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), theme(".theme");
@@ -2800,6 +3538,81 @@ TEST_CASE("Recent projects survive a fresh workspace and ignore failed opens", "
     REQUIRE(second.project()["name"].toString() == "Recent test");
 }
 
+TEST_CASE("Undo keeps the pitch tool active in the same clip", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    Phrase notes;
+    notes.notes = { { 60, 94, 0., 1. } };
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "clipId", "part" }, { "startBeat", 0 }, { "lengthBeats", 8 },
+            { "notes", events(notes)["notes"] } }))["ok"]);
+    Workspace window(session);
+    auto& editor = activeRoll(window);
+    REQUIRE(editor.keyPressed(KeyPress('B')));
+    const auto at = editor.pitchRow(60).getRelativePoint(.125f, .5f);
+    const auto down = pointer(editor, at);
+    editor.mouseDown(down);
+    editor.mouseDrag(down.withNewPosition(at.translated(0.f, -10.f)));
+    editor.mouseUp(down);
+    REQUIRE(locate(session.project(), "part")["notes"][0].hasProperty("expression"));
+    REQUIRE(window.keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)));
+    MessageManager::getInstance()->runDispatchLoopUntil(50);
+    REQUIRE_FALSE(locate(session.project(), "part")["notes"][0].hasProperty("expression"));
+    auto& restored = activeRoll(window);
+    restored.mouseMove(pointer(restored, restored.pitchRow(60).getRelativePoint(.125f, .5f)));
+    REQUIRE(restored.getMouseCursor() == MouseCursor::CrosshairCursor);
+    REQUIRE(restored.copyNotes().notes.size() == 1);
+}
+
+TEST_CASE("Copy expression across Strata projects, undo and reopen", "[daw][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml");
+    TemporaryFile saved(".amr");
+    Catalog catalog(cache.getFile());
+    auto create = [](Session& session, const Phrase& notes) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+        REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+                { "clipId", "part" }, { "startBeat", 0 }, { "lengthBeats", 8 },
+                { "notes", events(notes)["notes"] } }))["ok"]);
+    };
+    const auto cmd = [](int key) { return KeyPress(key, ModifierKeys::commandModifier, 0); };
+    {
+        Session source(catalog);
+        Phrase notes;
+        notes.notes = { { 60, 94, 0., .5 }, { 67, 80, .5, 1. } };
+        notes.notes[0].expression.points = { { 0.f, 0.f }, { .5f, 0.f }, { .9f, 2.f }, { 1.f, 2.f } };
+        notes.notes[1].expression.points = { { 0.f, 0.f, { { .7, .3 }, .4 } }, { .5f, -1.f }, { 1.f, 0.f } };
+        create(source, notes);
+        Workspace window(source);
+        REQUIRE(window.keyPressed(KeyPress('F')));
+        MessageManager::getInstance()->runDispatchLoopUntil(80);
+        REQUIRE(window.keyPressed(cmd('A')));
+        REQUIRE(window.keyPressed(cmd('C')));
+    }
+    Session target(catalog);
+    create(target, {});
+    Workspace window(target);
+    REQUIRE(window.keyPressed(KeyPress('F')));
+    MessageManager::getInstance()->runDispatchLoopUntil(80);
+    REQUIRE(window.keyPressed(cmd('V')));
+    auto part = [&] { return locate(target.project(), "part"); };
+    REQUIRE(part()["notes"].size() == 2);
+    REQUIRE(saveProject(target.project(), saved.getFile(), "part").wasOk());
+    REQUIRE(window.keyPressed(cmd('Z')));
+    REQUIRE(part()["notes"].size() == 0);
+    Tree reopened;
+    REQUIRE(readProject(saved.getFile(), reopened).wasOk());
+    auto result = phrase(locate(reopened, "part"), 120.);
+    REQUIRE(result.notes.size() == 2);
+    REQUIRE(result.notes[0].expression.points.back().pitch == 2);
+    REQUIRE(result.notes[1].expression.points.size() == 3);
+    REQUIRE(result.notes[1].expression.points[1].pitch == -1.f);
+    REQUIRE(result.notes[1].expression.points[0].bend == Amaranth::ControlBend({ .7, .3 }, .4));
+}
+
 TEST_CASE("Clip clipboard preserves trim and pasted notes keep their beat spacing", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -2861,6 +3674,7 @@ TEST_CASE("A MIDI clip edits its track's automation window without moving hidden
         }
         throw std::runtime_error("Missing piano roll");
     };
+    toggleLane(window, "Show modulation and controllers");
     const auto owner = locate(session.project(), "synth-cc");
     const auto grid = editor().controlGrid(1);
     run(object({ { "type", "moveClip" }, { "clipId", "midi" }, { "startBeat", 10. } }));

@@ -15,6 +15,12 @@
 namespace Amaranth {
 
 struct MidiEditorPalette {
+    enum class DividerStyle { Panel, Lane };
+    static constexpr int dividerHeight = 8;
+    void paintDivider(juce::Graphics&, juce::Rectangle<int> strip, int centreX, DividerStyle, bool active) const;
+
+    juce::Colour divider = CanvasChromePalette::insetBackground;
+    juce::Colour dividerGrip = CanvasChromePalette::strongBorder;
     juce::Colour canvasBackground = CanvasChromePalette::canvasBackground;
     juce::Colour dockSurface = CanvasChromePalette::dockSurface;
     juce::Colour raisedSurface = CanvasChromePalette::raisedSurface;
@@ -55,6 +61,7 @@ private:
 
 class PresetMidiEditor final :
         public juce::Component
+    ,   public juce::SettableTooltipClient
     ,   private juce::Timer
     ,   private juce::ScrollBar::Listener {
 public:
@@ -70,8 +77,12 @@ public:
             std::vector<int> mappedControllers = {},
             SeekCallback seek = {}, double initialPlaybackPosition = 0.0,
             bool fixedLength = false);
+    void restoreNoteTools(const PresetMidiEditor& prior);
+    std::function<void(size_t, juce::Range<double>, const std::vector<PresetMidiControl>&)> onPasteControls;
+    void setVoiceTargets(std::map<int, juce::String>);
     ~PresetMidiEditor() override;
 
+    juce::Rectangle<int> toolbarTipBounds() const { return toolbarTip; }
     juce::Rectangle<float> noteGrid() const;
     juce::Rectangle<float> pitchRow(int pitch) const;
     juce::Rectangle<float> velocityGrid() const;
@@ -94,6 +105,7 @@ public:
     void zoom(double factor, double anchor = 0.5);
     bool keyPressed(const juce::KeyPress& key) override;
 
+    const PresetMidiSequence* noteClipboard = nullptr;
     PresetMidiSequence copyNotes() const;
     bool pasteNotes(const PresetMidiSequence& notes, double startSeconds);
     struct ControlRegion {
@@ -134,6 +146,11 @@ public:
     std::function<void()> onCloseRequest;
 
 private:
+    friend class NoteTools;
+    friend class ExpressionLane;
+    std::unique_ptr<class NoteTools> tools;
+    juce::Rectangle<int> toolbarTip;
+
     class SnapToggle final : public juce::ToggleButton {
         void paintButton(juce::Graphics&, bool highlighted, bool down) override;
     };
@@ -200,6 +217,8 @@ private:
         bool onGrip;
         juce::Range<double> seconds;
     };
+    void paintCurvePoint(juce::Graphics&, juce::Point<float>, bool selected) const;
+    void paintCurveGrip(juce::Graphics&, juce::Point<float>, bool hot) const;
     void paintBendGrips(juce::Graphics&, const std::vector<Vertex>& vertices, size_t regionIndex) const;
     std::vector<Vertex> controlVertices(const ControlRegion&) const;
     juce::Point<float> controlPosition(const PresetMidiControl&) const;
@@ -225,6 +244,8 @@ private:
     void updateDurationRange();
     void extendDurationTo(double endTime);
     double minimumNoteDuration() const;
+    double resizedDuration(double start, double duration, float dx) const;
+    std::optional<juce::Point<double>> pasteTiming(const PresetMidiSequence&, double start) const;
     bool clipShortcut(const juce::KeyPress& key);
     bool moveSelectedNotes(int semitones, double seconds);
     bool isNoteSelected(int index) const;
@@ -238,7 +259,7 @@ private:
     void configureControllers(std::vector<int> mappedControllers);
     int controllerAt(juce::Point<float> point) const;
     void editControl(juce::Point<float> point, int controller);
-    void publish();
+    void publish(bool fromTool = false);
 
     PresetMidiSequence sequence;
     MidiEditHistory history;

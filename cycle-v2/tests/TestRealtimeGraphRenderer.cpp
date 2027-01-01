@@ -71,8 +71,8 @@ struct LegatoRender {
     static constexpr double sampleRate = 48000.;
 
     explicit LegatoRender(bool portamento = false, bool volumeEnvelope = false,
-            bool fixedTime = false) {
-        auto graph = legatoGraph(volumeEnvelope);
+            bool fixedTime = false, bool polyphonic = false) {
+        auto graph = polyphonic ? audibleDemoGraph() : legatoGraph(volumeEnvelope);
         REQUIRE(GraphNodeStateEditor().setNodeParameter(
                 graph, "voice", "portamento", "Portamento", portamento ? "true" : "false").succeeded());
         REQUIRE(GraphNodeStateEditor().setNodeParameter(
@@ -1406,6 +1406,32 @@ TEST_CASE("Legato oscillator pitch lookup preserves octave offsets and fractiona
     REQUIRE(context.midiPitchAt(12) == 73.);
     REQUIRE(CycleDsp::OscillatorLaneCore::angleDeltaForPitchUnit(72.5, 0.f, .5f, 48000.)
             == Catch::Approx(CycleDsp::UnisonCore::frequencyForMidiPitch(72.5) / 48000.));
+}
+
+TEST_CASE("Pitch wheel follows its channel and adds to glide at the event sample",
+        "[cycle-v2][realtime][expression]") {
+    const bool polyphonic = GENERATE(false, true);
+    LegatoRender render(true, false, false, polyphonic);
+    render.send(MidiMessage::noteOn(2, 56, (uint8) 101), 0);
+    render.send(MidiMessage::pitchWheel(1, 16383), 0);
+    render.send(MidiMessage::noteOn(1, 39, (uint8) 83), 0);
+    render.send(MidiMessage::pitchWheel(2, 0), 71);
+    if (!polyphonic) {
+        render.send(MidiMessage::noteOn(2, 68, (uint8) 101), 100);
+    }
+    render.send(MidiMessage::pitchWheel(2, 8192), 211);
+    render.process();
+    const auto offsets = render.prepared->pitchRamps.withSize(512);
+    REQUIRE(offsets[70] == 0.f);
+    REQUIRE(offsets[71] == -2.f);
+    REQUIRE(offsets[124] == (polyphonic ? -2.f : 4.f));
+    REQUIRE(offsets[210] == (polyphonic ? -2.f : 10.f));
+    REQUIRE(offsets[211] == (polyphonic ? 0.f : 12.f));
+    REQUIRE(offsets[256 + 124] == 2.f);
+    render.send(MidiMessage::pitchWheel(1, 8192), 300);
+    render.process(256);
+    REQUIRE(offsets[256 + 43] == 2.f);
+    REQUIRE(offsets[256 + 44] == 0.f);
 }
 
 TEST_CASE("Legato retargets and held-note return begin at their scheduled samples",

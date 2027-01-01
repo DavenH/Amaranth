@@ -18,7 +18,6 @@ struct Theme : Amaranth::MidiEditorPalette {
     juce::Colour strongBorder;
     juce::Colour selectionOutline;
     juce::Colour areaSelection;
-    juce::Colour divider;
     juce::Colour destructive;
     juce::Colour copper;
     juce::Colour periwinkle;

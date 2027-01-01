@@ -9,7 +9,7 @@ using namespace juce;
 
 namespace {
 
-const Identifier fields[] { "beat", "duration", "pitch", "velocity" };
+const Identifier fields[] { "beat", "duration", "pitch", "velocity", "expression" };
 
 var value(const var& note, const Identifier& field) {
     return field == Identifier("velocity") ? note.getProperty(field, 100) : note[field];
@@ -18,6 +18,9 @@ var value(const var& note, const Identifier& field) {
 bool equal(const var& a, const var& b, const Identifier& field) {
     const auto left = value(a, field);
     const auto right = value(b, field);
+    if (field == Identifier("expression")) {
+        return readExpression(left) == readExpression(right);
+    }
     return std::abs((double) left - (double) right) < 1.e-8;
 }
 

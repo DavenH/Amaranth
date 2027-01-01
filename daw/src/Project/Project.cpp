@@ -2,6 +2,7 @@
 #include <unordered_set>
 
 #include "Project/AudioAsset.h"
+#include "Midi/VoiceModulation.h"
 
 #include "Project/Project.h"
 #include "Project/Connection.h"
@@ -164,6 +165,122 @@ void separateControllers(Tree clip, UndoManager* undo) {
     }
 }
 
+// Earlier projects combined a smoothstep slide and a returning bend.
+// Convert each polynomial interval once to editable automation segments.
+static void importLegacyPitch(Amaranth::NoteExpression& result, const var& data) {
+    const float slide = data["slide"];
+    const float start = data["slideStart"];
+    const float stop = start + (1.f - start) * .83f;
+    std::vector<Point<float>> bends { { 0.f, 0.f } };
+    std::set<float> times { 0.f, 1.f };
+    if (slide != 0.f) {
+        times.insert(start);
+        times.insert(stop);
+    }
+    if (const auto* points = data["bends"].getArray()) {
+        for (const auto& point : *points) {
+            bends.emplace_back((float) point["time"], (float) point["pitch"]);
+            times.insert(bends.back().x);
+        }
+    }
+    bends.emplace_back(1.f, 0.f);
+    const auto smooth = [](float t) {
+        t = jlimit(0.f, 1.f, t);
+        return t * t * (3.f - 2.f * t);
+    };
+    size_t index = 1;
+    const auto pitch = [&](float t) {
+        const auto a = bends[index - 1];
+        const auto b = bends[index];
+        const float value = a.y + (b.y - a.y) * smooth((t - a.x) / (b.x - a.x));
+        return jlimit(-(float) result.range, (float) result.range, value + slide * smooth((t - start) / (stop - start)));
+    };
+    result.points.push_back({ 0.f, pitch(0.f) });
+    const auto append = [&](auto&& self, float t, int depth) -> void {
+        auto& from = result.points.back();
+        const float mid = (from.time + t) * .5f;
+        const float to = pitch(t);
+        const float delta = to - from.pitch;
+        Amaranth::ControlBend bend;
+        if (delta != 0.f) {
+            bend.elbow.y = jlimit(0., 1., 2. * (pitch(mid) - from.pitch) / delta - .5);
+        }
+        for (float u : { .25f, .5f, .75f }) {
+            const double error = from.pitch + delta * bend.value(u) - pitch(from.time + (t - from.time) * u);
+            if (std::abs(error) > .002 && depth < 12 && mid > from.time && mid < t) {
+                self(self, mid, depth + 1);
+                self(self, t, depth + 1);
+                return;
+            }
+        }
+        from.bend = bend;
+        result.points.push_back({ t, to });
+    };
+    for (float t : times) {
+        if (t > 0.f) {
+            while (index + 1 < bends.size() && t > bends[index].x) {
+                ++index;
+            }
+            append(append, t, 0);
+        }
+    }
+}
+
+Amaranth::NoteExpression readExpression(const var& data) {
+    Amaranth::NoteExpression result;
+    if (data.isObject()) {
+        if (const auto* lanes = data["modulation"].getArray()) {
+            for (const auto& lane : *lanes) {
+                auto& curve = result.modulation[(int) lane["target"]];
+                if (const auto* values = lane["points"].getArray()) {
+                    for (const auto& value : *values) {
+                        curve.points.push_back({ value["time"], value["value"], readBend(value["bend"]) });
+                    }
+                }
+            }
+        }
+        result.range = data["range"];
+        result.start = data.getProperty("start", 0.);
+        result.end = data.getProperty("end", 1.);
+        if (const auto* points = data["points"].getArray()) {
+            for (const auto& point : *points) {
+                result.points.push_back({ point["time"], point["pitch"], readBend(point["bend"]) });
+            }
+        } else {
+            importLegacyPitch(result, data);
+        }
+    }
+    return result;
+}
+
+static var writeExpression(const Amaranth::NoteExpression& shape) {
+    Array<var> points;
+    for (const auto& point : shape.points) {
+        auto value = object({ { "time", point.time }, { "pitch", point.pitch } });
+        if (!(point.bend == Amaranth::ControlBend())) {
+            value.getDynamicObject()->setProperty("bend", writeBend(point.bend));
+        }
+        points.add(value);
+    }
+    auto result = object({ { "range", shape.range }, { "start", shape.start }, { "end", shape.end }, { "points", points } });
+    if (!shape.modulation.empty()) {
+        Array<var> lanes;
+        for (const auto& [target, curve] : shape.modulation) {
+            Array<var> values;
+            for (const auto& knot : curve.points) {
+                auto value = object({ { "time", knot.time }, { "value", knot.pitch } });
+                if (!(knot.bend == Amaranth::ControlBend())) {
+                    value.getDynamicObject()->setProperty("bend", writeBend(knot.bend));
+                }
+                values.add(value);
+            }
+            lanes.add(object({ { "target", target }, { "points", values } }));
+        }
+        result.getDynamicObject()->setProperty("modulation", lanes);
+    }
+    return result;
+}
+
 Phrase phrase(Tree clip, double tempo) {
     Phrase result;
     const double scale = 60.0 / tempo;
@@ -179,6 +296,14 @@ Phrase phrase(Tree clip, double tempo) {
             if (to > jmax(0.0, from)) {
                 result.notes.push_back({ note[EventKey::pitch], note.getProperty(EventKey::velocity, 100),
                         jmax(0.0, from) * scale, (to - jmax(0.0, from)) * scale, note[EventKey::id].toString() });
+                if (note.hasProperty("expression")) {
+                    auto& shape = result.notes.back().expression;
+                    shape = readExpression(note["expression"]);
+                    const double duration = note[EventKey::duration];
+                    const float start = shape.source((float) (jmax(0., -from) / duration));
+                    shape.end = shape.source((float) ((to - from) / duration));
+                    shape.start = start;
+                }
             }
         }
     }
@@ -234,6 +359,9 @@ var events(const Phrase& sequence) {
         if (note.eventId.isNotEmpty()) {
             event.getDynamicObject()->setProperty(EventKey::id, note.eventId);
         }
+        if (note.expression.hasExpression()) {
+            event.getDynamicObject()->setProperty("expression", writeExpression(note.expression));
+        }
         notes.add(std::move(event));
     }
     for (auto& point : sequence.controls) {
@@ -256,6 +384,61 @@ static bool validBend(const var& value) {
             && number(value.getProperty("weight", 1.), 1., Amaranth::ControlBend::maximumWeight));
 }
 
+static bool validExpression(const var& data) {
+    if (data.isVoid()) {
+        return true;
+    }
+    const bool legacy = !data.hasProperty("points");
+    const auto* points = data[legacy ? "bends" : "points"].getArray();
+    const auto start = data.getProperty("start", 0.);
+    const auto end = data.getProperty("end", 1.);
+    if (!points || !number(data["range"], 1, 48, true)
+            || !number(start, 0., 1.) || !number(end, 0., 1.) || (float) start >= (float) end) {
+        return false;
+    }
+    if (data.hasProperty("modulation")) {
+        const auto* lanes = data["modulation"].getArray();
+        if (!lanes || lanes->isEmpty() || legacy) {
+            return false;
+        }
+        std::set<int> targets;
+        for (const auto& lane : *lanes) {
+            const int id = lane["target"];
+            const auto* values = lane["points"].getArray();
+            if (!lane["target"].isInt() || !Amaranth::VoiceModulation::validTarget(id)
+                    || !targets.insert(id).second || !values || values->size() < 2
+                    || (double) values->getFirst()["time"] != 0. || (double) values->getLast()["time"] != 1.) {
+                return false;
+            }
+            float last = -1.f;
+            for (const auto& point : *values) {
+                if (!number(point["time"], 0., 1.) || (float) point["time"] <= last
+                        || !number(point["value"], -1., 1.) || !validBend(point["bend"])) {
+                    return false;
+                }
+                last = point["time"];
+            }
+        }
+        if (points->isEmpty()) {
+            return true;
+        }
+    }
+    const double limit = legacy ? 48. : (double) data["range"];
+    if (legacy && (!number(data["slide"], -(double) data["range"], data["range"], true)
+            || !number(data["slideStart"], 0., .999))) {
+        return false;
+    }
+    float previous = legacy ? 0.f : -1.f;
+    for (const auto& point : *points) {
+        if (!number(point["time"], 0., 1.) || !number(point["pitch"], -limit, limit)
+                || (float) point["time"] <= previous || !validBend(point["bend"])) {
+            return false;
+        }
+        previous = point["time"];
+    }
+    return legacy ? previous < 1.f : points->size() >= 2 && (float) points->getFirst()["time"] == 0.f && previous == 1.f;
+}
+
 static bool validEvents(Tree clip, bool notes) {
     const auto& lane = clip[notes ? "notes" : "cc"];
     if (!lane.isArray()) {
@@ -274,7 +457,8 @@ static bool validEvents(Tree clip, bool notes) {
             return false;
         }
         if (notes) {
-            if (!number(event[EventKey::duration], 0.0001, 1000000)
+            if (!validExpression(event["expression"])
+                    || !number(event[EventKey::duration], 0.0001, 1000000)
                     || !number(event[EventKey::pitch], 0, 127, true)
                     || !number(event.getProperty(EventKey::velocity, 100), 1, 127, true)) {
                 return false;

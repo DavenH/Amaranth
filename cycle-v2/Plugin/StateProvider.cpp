@@ -59,10 +59,16 @@ var dispatch(const var& input, PluginParameters& parameters, const StateProvider
         throw State::Error { "unsupportedApi", "Expected API 1" };
     }
     const String method = input["method"];
+    if (method == "voiceTargets") {
+        if (input["transport"] == Amaranth::VoiceModulation::transport) {
+            parameters.utilityBus.store(true);
+        }
+        return object({ { "transport", Amaranth::VoiceModulation::transport }, { "targets", parameters.voiceTargets() } });
+    }
     if (method == "capabilities") {
         return object({ { "minor", 1 }, { "provider", State::provider }, { "schema", State::schema },
                 { "sources", Array<var> { "current", "lastCapture" } },
-                { "methods", Array<var> { "describeState", "compareStates", "composeState", "validateState",
+                { "methods", Array<var> { "describeState", "compareStates", "composeState", "validateState", "voiceTargets",
                         "readDocumentEdits", "describeDocumentAt", "compareDocumentEdits" } } });
     }
     if (method == "readDocumentEdits" || method == "describeDocumentAt" || method == "compareDocumentEdits") {
