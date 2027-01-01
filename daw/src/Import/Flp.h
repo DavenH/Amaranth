@@ -1,0 +1,63 @@
+#pragma once
+
+#include "Project/Project.h"
+
+namespace Daw {
+class Catalog;
+
+namespace Flp {
+
+struct Channel {
+    juce::String name, generator, sample;
+    int insert = 0;
+    bool enabled = true;
+    juce::MemoryBlock state;
+};
+
+struct Effect {
+    int insert;
+    int slot;
+    juce::String name;
+};
+
+struct Event {
+    juce::int64 tick;
+    juce::int64 length;
+    int key;
+    int value;
+};
+
+using Lane = std::pair<int, int>; // Rack channel, then controller (-1 for notes).
+
+struct Pattern {
+    juce::String name;
+    std::map<Lane, std::vector<Event>> lanes;
+};
+
+struct Placement {
+    int pattern;
+    juce::int64 start;
+    juce::int64 length;
+    juce::int64 offset;
+};
+
+struct Song {
+    int ppq = 0;
+    int selected = 0;
+    double tempo = 0;
+    std::map<int, Channel> rack;
+    std::map<int, Pattern> patterns;
+    std::vector<Placement> playlist;
+    std::vector<Effect> effects;
+    std::set<std::pair<int, int>> bypassed;
+    juce::StringArray warnings;
+};
+
+Song read(const juce::File& file);
+juce::String replacement(const juce::String& name);
+juce::MemoryBlock unwrapPlugin(const juce::MemoryBlock& wrapper, juce::String& name);
+void installPlugins(Song& song, Catalog& catalog, const std::map<int, Tree>& tracks, Tree project);
+juce::var importProject(const juce::File& file, Catalog& catalog, Tree& project);
+
+}
+}

@@ -1,5 +1,11 @@
 # UI bug notes
 
+## FL Studio import report encoding (fixed)
+
+On 2027-01-01 an unmapped Wave Candy insert triggered juce_String.cpp:327 in
+the debug importer. Replaced narrow non-ASCII report literals with ASCII.
+Reopening the same project now reports the missing effect without asserting.
+
 ## Cycle 2 native last key release
 
 On 2026-12-30 the performance waveform smoke test timed out once at

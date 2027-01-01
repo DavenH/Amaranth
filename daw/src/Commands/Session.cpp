@@ -1,4 +1,5 @@
 #include "Commands/Session.h"
+#include "Import/Flp.h"
 #include "Project/History.h"
 #include "Project/JournalFile.h"
 
@@ -353,7 +354,14 @@ var Session::apply(const var& command, const String& label) {
 var Session::files(const var& command) {
     const auto op = action(command);
     Tree next = newProject();
-    if (op != "newProject") {
+    var report;
+    if (op == "importFlp") {
+        const String path = command["path"];
+        if (!File::isAbsolutePath(path) || !File(path).hasFileExtension("flp")) {
+            throw String("Expected an absolute .flp project path");
+        }
+        report = Flp::importProject(File(path), catalog, next);
+    } else if (op != "newProject") {
         const String path = command["path"];
         if (!File::isAbsolutePath(path) || !isProjectFile(File(path))) {
             throw String("Expected an absolute .amr project path");
@@ -384,8 +392,16 @@ var Session::files(const var& command) {
     if (!prepareAudio(next, live->sampleRate(), buffers)) {
         throw String(AudioAsset::memoryError);
     }
-    const auto file = op == "newProject" ? File() : File(command["path"].toString());
+    const auto file = op == "openProject" ? File(command["path"].toString()) : File();
     versions.reset();
+    if (op == "importFlp") {
+        if (fileChanged) {
+            fileChanged({});
+        }
+        installProject(next, std::move(buffers), nullptr);
+        report.getDynamicObject()->setProperty("loading", busy());
+        return report;
+    }
     installProject(next, std::move(buffers), &file);
     return object({ { "loading", busy() } });
 }
@@ -517,7 +533,7 @@ var Session::execute(const var& command) {
     if (op == "applyMidiTransfer") {
         return applyMidiTransfer(command);
     }
-    if (op == "newProject" || op == "saveProject" || op == "openProject") {
+    if (op == "importFlp" || op == "newProject" || op == "saveProject" || op == "openProject") {
         return files(command);
     }
     if (op == "openVersion" || op == "createVersion" || op == "restoreVersion" || op == "exportHistory"

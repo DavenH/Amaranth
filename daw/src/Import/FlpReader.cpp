@@ -1,0 +1,319 @@
+#include "Import/Flp.h"
+
+namespace Daw::Flp {
+
+using namespace juce;
+
+namespace {
+
+using Bytes = Span<const uint8>;
+
+int word(Bytes data, size_t index = 0) {
+    return ByteOrder::littleEndianShort(data.data() + index);
+}
+
+int64 number(Bytes data, size_t index = 0) {
+    return ByteOrder::littleEndianInt(data.data() + index);
+}
+
+class Stream {
+public:
+    explicit Stream(Bytes bytes) : data(bytes) {}
+
+    bool empty() const { return data.empty(); }
+
+    Bytes take(size_t length) {
+        if (length > data.size()) {
+            throw String("Truncated FL Studio event");
+        }
+        Bytes result(data.data(), length);
+        data = Bytes(data.data() + length, data.size() - length);
+        return result;
+    }
+
+    size_t length() {
+        size_t size = 0;
+        for (int shift = 0; shift <= 28; shift += 7) {
+            const auto byte = take(1)[0];
+            size |= size_t(byte & 127) << shift;
+            if (byte < 128) {
+                return size;
+            }
+        }
+        throw String("Invalid FL Studio event length");
+    }
+
+private:
+    Bytes data;
+};
+
+class Reader {
+public:
+    Song decode(Bytes data) {
+        Stream stream(data);
+        auto header = stream.take(22);
+        if (memcmp(header.data(), "FLhd", 4) || number(header, 4) != 6 || word(header, 8) != 0
+                || memcmp(header.data() + 14, "FLdt", 4) || number(header, 18) != data.size() - 22) {
+            throw String("Invalid FL Studio project header");
+        }
+        song.ppq = word(header, 12);
+        if (!song.ppq) {
+            throw String("Invalid FL Studio timing");
+        }
+        int remaining = 1000000;
+        while (!stream.empty()) {
+            if (--remaining < 0) {
+                throw String("Too many FL Studio events");
+            }
+            const auto id = stream.take(1)[0];
+            if (id == 172) {
+                throw String("Extended FL Studio events are unsupported");
+            }
+            auto value = stream.take(id >= 192 ? stream.length() : size_t(1) << (id / 64));
+            event(id, value);
+        }
+        return std::move(song);
+    }
+
+private:
+    String text(Bytes v) const {
+        if (v.size() > 8192 || (unicode && v.size() % 2)) {
+            throw String("Invalid FL Studio text field");
+        }
+        if (v.empty()) {
+            return {};
+        }
+        if (unicode) {
+            // FL text events are UTF-16LE without a BOM.
+            MemoryOutputStream utf16;
+            utf16.writeByte((char) 0xff);
+            utf16.writeByte((char) 0xfe);
+            utf16.write(v.data(), v.size());
+            return String::createStringFromData(utf16.getData(), (int) utf16.getDataSize());
+        }
+        return String::createStringFromData(v.data(), (int) v.size());
+    }
+
+    void records(Bytes data, bool notes) {
+        Stream stream(data);
+        while (!stream.empty()) {
+            const auto v = stream.take(notes ? (compact ? 20 : 24) : 12);
+            const int ch = word(v, 6);
+            const int code = word(v, 4);
+            if (notes) {
+                const auto length = number(v, 8);
+                const int pitch = compact ? v[12] : word(v, 12);
+                const int velocity = v[compact ? 17 : 21];
+                if (!length || length >= 0x80000000 || pitch > 127 || !velocity) {
+                    song.warnings.addIfNotAlreadyThere("Skipped unsupported step or note events");
+                    continue;
+                }
+                pattern->lanes[{ ch, -1 }].push_back({ number(v), length, pitch, jmin(127, velocity) });
+            } else if (code >= 0x9000 && code < 0x9080 && number(v, 8) <= 127) {
+                pattern->lanes[{ ch, code & 127 }].push_back({ number(v), 0, code & 127, v[8] });
+            } else {
+                song.warnings.addIfNotAlreadyThere("Skipped non-MIDI pattern automation");
+            }
+        }
+    }
+
+    void playlist(Bytes data) {
+        if (hasPlaylist) {
+            song.warnings.addIfNotAlreadyThere("Only the first arrangement was imported");
+            return;
+        }
+        hasPlaylist = true;
+        Stream stream(data);
+        while (!stream.empty()) {
+            const auto v = stream.take(compact ? 28 : version >= 21 ? 60 : 32);
+            if (!number(v, 8)) {
+                continue;
+            }
+            // Old block playlists encode the pattern in the reversed row.
+            // In 28-byte items the two row bytes straddle the colour byte.
+            if (!word(v, 4) && (word(v, 6) == 20480 || word(v, 6) == 24576)) {
+                const int row = compact ? v[12] + 256 * v[14] : word(v, 12);
+                song.playlist.push_back({ 999 - row, number(v), number(v, 8), 0 });
+                continue;
+            }
+            if (word(v, 4) != 20480) {
+                throw String("Unsupported FL Studio playlist layout");
+            }
+            if (!compact && (word(v, 18) & 0x2000)) {
+                continue;
+            }
+            if (word(v, 6) <= 20480) {
+                song.warnings.addIfNotAlreadyThere("Skipped audio or automation playlist clips");
+                continue;
+            }
+            const auto offset = number(v, compact ? 20 : 24);
+            song.playlist.push_back({ word(v, 6) - 20480, number(v), number(v, 8),
+                    offset >= 0x80000000 ? 0 : offset });
+        }
+    }
+
+    void mixer(int id, Bytes data) {
+        if (id == 236) {
+            ++insert;
+            if (data.size() >= 8 && !(data[4] & 4)) {
+                song.bypassed.emplace(insert, -1);
+            }
+        } else if (id == 201) {
+            effect = text(data);
+        } else if (id == 212 && effect.isNotEmpty() && data.size() >= 8) {
+            song.effects.push_back({ word(data), word(data, 4), effect });
+            effect.clear();
+        } else if (id == 213 && !song.effects.empty()
+                && song.effects.back().name.equalsIgnoreCase("Fruity Wrapper")) {
+            unwrapPlugin(MemoryBlock(data.data(), data.size()), song.effects.back().name);
+        } else if (id == 225) {
+            Stream stream(data);
+            while (!stream.empty()) {
+                auto param = stream.take(12);
+                const int target = word(param, 6);
+                if (param[4] == 0 && (target >> 13) == 1 && !number(param, 8)) {
+                    song.bypassed.emplace((target >> 6) & 127, target & 63);
+                }
+            }
+        }
+    }
+
+    void event(int id, Bytes v) {
+        if (id == 236 || insert >= 0 || (hasPlaylist && (id == 201 || id == 212 || id == 213 || id == 225))) {
+            mixer(id, v);
+            return;
+        }
+        switch (id) {
+            case 199: {
+                if (v.empty() || v.size() > 64 || version) {
+                    throw String("Invalid FL version");
+                }
+                versionText = MemoryBlock(v.data(), v.size());
+                auto value = text(v);
+                version = value.getIntValue();
+                if (version < 4 || version > 21) {
+                    throw String("This importer supports FL Studio 4 through 21 pattern playlists");
+                }
+                const int minor = value.fromFirstOccurrenceOf(".", false, false).getIntValue();
+                compact = version < 8 || (version == 8 && minor < 5);
+                unicode = version > 11 || (version == 11 && minor >= 5);
+                break;
+            }
+            case 67:  song.selected = word(v); break;
+            case 66:  song.tempo = word(v); break;
+            case 156: song.tempo = number(v) / 1000.; break;
+            case 65:  pattern = &song.patterns[word(v)]; break;
+            case 64:
+                channel = &song.rack[word(v)];
+                wrapper.reset();
+                break;
+            case 233: playlist(v); break;
+            case 193:
+            case 223:
+            case 224:
+                if (pattern == nullptr) {
+                    throw String("Missing pattern ID");
+                }
+                if (id == 193) {
+                    pattern->name = text(v);
+                } else {
+                    records(v, id == 224);
+                }
+                break;
+            default:
+                if (channel != nullptr) {
+                    rack(id, v);
+                }
+        }
+    }
+
+    // A single unsequenced Sytrus voice for channel 1. Do not forward
+    // another generator, sample path, playlist or original mixer to the AU.
+    MemoryBlock sytrusProject(Bytes patch) const {
+        MemoryOutputStream body;
+        body.writeByte((char) 199);
+        body.writeByte((char) versionText.getSize());
+        body.write(versionText.getData(), versionText.getSize());
+        body.writeByte(64);
+        body.writeShort(0);
+        body.writeByte(21);
+        body.writeByte(2);
+        body.writeByte((char) 201);
+        body.writeByte(unicode ? 14 : 7);
+        for (char letter : "Sytrus") {
+            body.writeByte(letter);
+            if (unicode) {
+                body.writeByte(0);
+            }
+        }
+        body.writeByte((char) 212);
+        body.writeByte((char) wrapper.getSize());
+        body.write(wrapper.getData(), wrapper.getSize());
+        body.writeByte((char) 213);
+        auto size = patch.size();
+        while (size >= 128) {
+            body.writeByte((char) (128 | (size & 127)));
+            size >>= 7;
+        }
+        body.writeByte((char) size);
+        body.write(patch.data(), patch.size());
+        body.writeByte(0);
+        body.writeByte(1);
+        MemoryOutputStream file;
+        file.write("FLhd", 4);
+        file.writeInt(6);
+        file.writeShort(0);
+        file.writeShort(1);
+        file.writeShort((short) song.ppq);
+        file.write("FLdt", 4);
+        file.writeInt((int) body.getDataSize());
+        file.write(body.getData(), body.getDataSize());
+        return file.getMemoryBlock();
+    }
+
+    void rack(int id, Bytes v) {
+        switch (id) {
+            case 0:   channel->enabled = v[0] != 0; break;
+            case 22:  channel->insert = v[0]; break;
+            case 192:
+            case 203: channel->name = text(v); break;
+            case 196: channel->sample = text(v); break;
+            case 201: channel->generator = text(v); break;
+            case 212:
+                if (v.size() < 128) {
+                    wrapper = MemoryBlock(v.data(), v.size());
+                }
+                break;
+            case 213:
+                if (channel->generator.equalsIgnoreCase("Fruity Wrapper")) {
+                    channel->state = unwrapPlugin(MemoryBlock(v.data(), v.size()), channel->generator);
+                } else if (channel->generator == "Sytrus" && wrapper.getSize() && version) {
+                    channel->state = sytrusProject(v);
+                }
+                break;
+        }
+    }
+
+    MemoryBlock versionText, wrapper;
+    Song song;
+    int version = 0;
+    bool compact = false;
+    bool unicode = false;
+    bool hasPlaylist = false;
+    Pattern* pattern = nullptr;
+    Channel* channel = nullptr;
+    int insert = -1;
+    String effect;
+};
+
+}
+
+Song read(const File& file) {
+    MemoryBlock data;
+    if (file.getSize() > 64 * 1024 * 1024 || !file.loadFileAsData(data)) {
+        throw String("Cannot read FLP or file exceeds 64 MiB");
+    }
+    return Reader().decode({ static_cast<const uint8*>(data.getData()), data.getSize() });
+}
+
+}

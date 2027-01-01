@@ -95,6 +95,34 @@ the pin. An asterisk after the revision means the source had local edits.
 The relink menu distinguishes the loaded, saved and on-disk builds when they
 differ. Restart Strata to load a replacement published at the same path.
 
+## Import FL Studio projects
+
+Use **File → Open** with a trusted `.flp`, or drop it on the workspace. Save
+the resulting unsaved project as `.amr`. The source stays untouched. For
+scripts, use `{"type":"importFlp","path":"/absolute/path/to/song.flp"}`.
+This replaces the current session like scripted Open. Read `tracks`, `report`
+and `loading` in the response. Poll `inspectProject` for plug-in load errors.
+
+The importer reads pattern placements in the first playlist, including older
+block rows. When no usable clips exist it tries the selected pattern,
+then the first nonempty pattern. Repeats share edits. Overlaps on the same
+lane become one clip. Dense MIDI controller
+lanes use Simplify with a maximum deviation of 2.5 of 127 from the linear
+source curve. Track gains start at −12 dB for audition.
+
+Scan Cycle and Amaranth effects first. On macOS, scan FL Studio AU and keep
+the default isolation profile for Sytrus. Each supported Sytrus voice has its
+own helper. Unassigned tracks retain MIDI for choosing replacement sounds.
+Check the report for missing instruments, bypassed effects and unmatched
+inserts. Direct mixer inserts are approximated per track. Master inserts
+apply once. Replacements use factory defaults and do not translate control
+values. Inspect the result before playing at full volume.
+
+The reader targets FL 4–21 layouts with variable coverage. Only a single
+tempo is imported. Audio clips, sample relinking, standalone automation clips,
+slide expression, sends and third-party state other than Cycle are outside
+the current scope. Unzip packages before importing.
+
 ## Share an instrument
 
 Load the instrument once and configure its parts to listen on separate MIDI

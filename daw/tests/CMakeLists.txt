@@ -1,4 +1,8 @@
 add_executable(AmaranthDaw_tests
+    ../src/Import/FlpPlugins.cpp
+    ../src/Import/FlpReader.cpp
+    ../src/Import/FlpScore.cpp
+    TestFlp.cpp
     TestAudioClips.cpp
     TestHistory.cpp
     TestMidiTransfer.cpp
