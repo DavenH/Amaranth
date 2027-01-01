@@ -478,6 +478,8 @@ and overlapping track controllers. The controller button also opens the
 track lanes directly, including an empty lane for drawing the first point.
 Selecting an automation clip always shows its curve.
 
+![Expression with the selected note’s brightness curve highlighted alongside other notes and track CC 17](images/piano-roll-expression.png)
+
 Click the rising line beside the signal icon to choose **Track Volume** or **Track Pan**.
 Strata applies these after the inserts on audio and instrument tracks, including
 during export. Volume scales the channel gain from silence (0) to its full setting (127).
@@ -580,6 +582,8 @@ The toolbar hides below 240 px tall or 550 px wide. The active tool then
 appears above the keys. With the roll focused or expanded, press **D** for
 Draw, **V** for Select, **B** for Pitch, **R** for Brush or **E** for Expression.
 **Escape** cancels a tool drag or returns to Draw.
+
+![Pitch with the active bend point outlined and its offset shown in the toolbar](images/piano-roll-pitch.png)
 
 - **Draw** inserts on click and deletes on right-click. Shift-drag from
   empty space to extend a selection. **Select** makes a fresh selection
