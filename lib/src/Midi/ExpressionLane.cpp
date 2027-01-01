@@ -233,6 +233,7 @@ void ExpressionLane::select(int note, int id) {
 
 void ExpressionLane::menu(int button, const MouseEvent& event) {
     PopupMenu menu;
+    menu.setLookAndFeel(&editor.getLookAndFeel());
     if (button == Track) {
         for (int cc : editor.controllers) {
             if (isPositiveAndBelow(cc, 128)) {
@@ -269,7 +270,11 @@ void ExpressionLane::menu(int button, const MouseEvent& event) {
     } else if (button == Voice) {
         for (int index : editor.selectedNotes) {
             const auto beats = editor.sequence.notes[index].startSeconds * editor.sequence.tempoBpm / 60.;
-            menu.addItem(index + 1, voiceName(index) + "   ·   beat " + String(beats + 1., 2), true, index == primary());
+            PopupMenu::Item item(voiceName(index));
+            item.itemID = index + 1;
+            item.isTicked = index == primary();
+            item.shortcutKeyDescription = "beat " + String(beats + 1., 2);
+            menu.addItem(std::move(item));
         }
     } else {
         const bool shared = focusedController() >= 0;

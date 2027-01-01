@@ -2847,6 +2847,40 @@ static void snapshotPicker(Component& popup, String name, bool light) {
     }
 }
 
+TEST_CASE("Expression menus share the workspace menu style", "[daw][ui][picker][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", "a" } }))["ok"]);
+    Phrase phrase;
+    phrase.notes = { { 55, 90, 0., 1. }, { 64, 80, .5, 1. } };
+    REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 8. }, { "notes", events(phrase)["notes"] } }))["ok"]);
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1392, 940);
+    auto& roll = activeRoll(window);
+    REQUIRE(roll.keyPressed(KeyPress('E')));
+    REQUIRE(roll.keyPressed(KeyPress('A', ModifierKeys::commandModifier, 0)));
+    const auto check = [&](float x, String name) {
+        const auto click = pointer(roll, { x, roll.noteGrid().getBottom() + 18.f });
+        roll.mouseDown(click);
+        roll.mouseUp(click);
+        auto* popup = Component::getCurrentlyModalComponent();
+        REQUIRE(popup);
+        CHECK(&popup->getLookAndFeel() == &window.getLookAndFeel());
+        snapshotPicker(*popup, "expression-" + name, light);
+        PopupMenu::dismissAllActiveMenus();
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+    };
+    check(35.f, "voice");
+    check(94.f, "targets");
+    check(roll.getWidth() - 120.f, "edit");
+    check(roll.getWidth() - 45.f, "visibility");
+}
+
 TEST_CASE("Track colour swatches keep their fill on hover and apply the displayed colour", "[daw][ui][picker]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), theme(".theme");
