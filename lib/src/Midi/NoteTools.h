@@ -7,6 +7,7 @@
 
 #include "Automation/CurveSegment.h"
 #include "Midi/Sequence.h"
+#include "Midi/ExpressionLane.h"
 
 namespace Amaranth {
 
@@ -14,7 +15,10 @@ class PresetMidiEditor;
 
 class NoteTools {
 public:
-    explicit NoteTools(PresetMidiEditor& owner) : editor(owner) {}
+    explicit NoteTools(PresetMidiEditor& owner) : lane(owner), editor(owner) {}
+
+    ExpressionLane lane;
+    bool expressionMode() const { return mode == Expression; }
 
     int height() const;
     void paint(juce::Graphics&) const;
@@ -36,7 +40,7 @@ public:
 private:
     using Point = juce::Point<float>;
     using Area = juce::Rectangle<float>;
-    enum Mode { Draw, Select, Pitch, Brush };
+    enum Mode { Draw, Select, Pitch, Brush, Expression };
     enum Action { Idle, All, Velocity, Length, Phrase, Curve, Segment, Paint, Factor, Radius };
     struct Item {
         Area bounds;
@@ -98,7 +102,7 @@ private:
     Point initialPoint;
     juce::Point<double> segmentSpan;
     bool shaped = false;
-    NoteExpression original;
+    NoteCurve original;
     bool changed = false;
     bool removing = false;
 };

@@ -507,6 +507,153 @@ TEST_CASE("Earlier slides and bends import into a shared editable pitch contour"
     }
 }
 
+TEST_CASE("Expression focuses one voice, links relative edits and pastes across rolls", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 55, 100, .5, 3. }, { 60, 90, .25, 2.5 }, { 64, 80, 1., 2.75 }, { 52, 88, .125, 3.125 } };
+    auto& voice = phrase.notes.front().expression;
+    voice.points = { { 0, 0 }, { .33f, 0 }, { .52f, 1 }, { .8f, 1 }, { 1, 0 } };
+    voice.modulation[128].points = { { 0, -.56f, { { .45, .94 }, .33 } }, { .5f, .48f },
+            { .74f, .65f, { { .75, .2 }, .45 } }, { 1, -.35f } };
+    voice.modulation[129].points = { { 0, .32f }, { .34f, -.7f }, { .53f, .4f }, { .8f, -.18f }, { 1, .2f } };
+    voice.modulation[130].points = { { 0, -.3f }, { .55f, .82f }, { .86f, -.4f }, { 1, -.12f } };
+    phrase.notes[1].expression.modulation[128].points = { { 0, .2f }, { .5f, -.2f }, { 1, .5f } };
+    phrase.notes[2].expression.modulation[128].points = { { 0, -.4f }, { .5f, -.8f }, { 1, .55f } };
+    int changes = 0;
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) {
+        phrase = std::move(next);
+        ++changes;
+    }, {}, {}, {}, {}, {}, 1.75, true);
+    roll.setLaneVisibility(true, false);
+    roll.setControlRegions({ { 17, 8, .25 }, { 17, 88, 1.25 }, { 17, 44, 2.5 }, { 17, 107, 3.5 } },
+            { { 17, { 0., 4. }, 0, 4, {}, {} } }, -1);
+    roll.setVoiceTargets({ { 128, "Brightness" }, { 129, "Vibrato depth" }, { 130, "Breath" } });
+    roll.setSize(960, 520);
+    const auto cmd = [](int code) { return KeyPress(code, ModifierKeys::commandModifier, 0); };
+    REQUIRE(roll.keyPressed(cmd('A')));
+    REQUIRE(roll.keyPressed(KeyPress('E')));
+    REQUIRE(roll.velocityGrid().isEmpty());
+    const auto top = roll.noteGrid().getBottom();
+    const auto grid = roll.noteGrid().withBottom(520 - 14).withTop(top + 48);
+    const auto p = grid.getRelativePoint(.5f, .26f);
+    const auto gesture = [&](Point<float> from, Point<float> to, bool cancel = false) {
+        const auto down = pointer(roll, from);
+        roll.mouseDown(down);
+        const int before = changes;
+        roll.mouseDrag(down.withNewPosition(to));
+        REQUIRE(changes == before);
+        if (cancel) {
+            REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        }
+        roll.mouseUp(down.withNewPosition(to));
+    };
+    if (const auto path = SystemStats::getEnvironmentVariable("DAW_ROLL_REVIEW", {}); path.isNotEmpty()) {
+        for (bool mesa : { false, true }) {
+            roll.setPalette(Theme(mesa));
+            for (int height : { 195, 520 }) {
+                roll.setSize(960, height);
+                const auto file = String(mesa ? "Mesa" : "Fold") + String(height) + "Expression.png";
+                FileOutputStream out(File(path).getChildFile(file));
+                REQUIRE(out.setPosition(0));
+                REQUIRE(out.truncate().wasOk());
+                REQUIRE(PNGImageFormat().writeImageToStream(roll.createComponentSnapshot(roll.getLocalBounds()), out));
+            }
+        }
+    }
+    const auto level = [&](int i) { return phrase.notes[i].expression.modulation.at(128).points[1].pitch; };
+    SECTION("A gesture previews, cancels and commits once per drag") {
+        const auto to = p.translated(0, grid.getHeight() * .1f);
+        gesture(p, to, true);
+        REQUIRE(changes == 0);
+        gesture(p, to);
+        REQUIRE(changes == 1);
+        REQUIRE(std::abs(level(0) - .28f) < .001f);
+        REQUIRE(level(1) == -.2f);
+        const Point<float> link { 770, top + 18 };
+        gesture(link, link);
+        gesture(to, p);
+        REQUIRE(changes == 2);
+        REQUIRE(std::abs(level(0) - .48f) < .001f);
+        REQUIRE(std::abs(level(1)) < .001f);
+        REQUIRE(phrase.notes[3].expression.modulation.count(128) == 1);
+    }
+    SECTION("An inserted point follows the drag and cancels without leaving stale selection") {
+        const auto start = grid.getRelativePoint(.3f, .85f);
+        const auto down = pointer(roll, start, 0, 2);
+        const auto moved = down.withNewPosition(start.translated(12.f, -20.f));
+        roll.mouseDown(down);
+        roll.mouseDrag(moved);
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::escapeKey)));
+        roll.mouseUp(moved);
+        REQUIRE(changes == 0);
+        roll.mouseDown(down);
+        roll.mouseDrag(moved);
+        REQUIRE(changes == 0);
+        roll.mouseUp(moved);
+        REQUIRE(changes == 1);
+        REQUIRE(phrase.notes[0].expression.modulation.at(128).points.size() == 5);
+    }
+    SECTION("Box-selected points paste relative to the ruler, leaving other targets alone") {
+        gesture(p.translated(-25, -23), p.translated(23, 23));
+        REQUIRE(roll.keyPressed(cmd('C')));
+        roll.setPlaybackPosition(1.25);
+        REQUIRE(roll.keyPressed(cmd('V')));
+        REQUIRE(changes == 1);
+        const auto& points = phrase.notes[0].expression.modulation.at(128).points;
+        REQUIRE(points.size() == 5);
+        REQUIRE(points[1].time == .25f);
+        REQUIRE(points[1].pitch == .48f);
+        REQUIRE(phrase.notes[0].expression.modulation.at(129).points.size() == 5);
+    }
+    SECTION("The shared track lane edits its region without touching the selected notes") {
+        const Point<float> cc { 665, top + 18 };
+        roll.onRemoveControls = [](const auto&) { FAIL("Paste must be one transaction"); };
+        gesture(cc, cc);
+        const auto area = roll.controlGrid(17);
+        REQUIRE_FALSE(area.isEmpty());
+        const auto point = area.getRelativePoint(.3125f, 1.f - 88.f / 127.f);
+        const auto down = pointer(roll, point.translated(-20, -14), ModifierKeys::shiftModifier);
+        roll.mouseDown(down);
+        roll.mouseDrag(down.withNewPosition(point.translated(20, 14)));
+        roll.mouseUp(down);
+        REQUIRE(roll.controlSelection().size() == 1);
+        REQUIRE(roll.keyPressed(cmd('C')));
+        int pastes = 0;
+        roll.onPasteControls = [&](size_t i, Range<double> range, const auto& points) {
+            REQUIRE(i == 0);
+            REQUIRE(range.getStart() == 1.75);
+            REQUIRE(points.size() == 1);
+            REQUIRE(points[0].controller == 17);
+            REQUIRE(points[0].value == 88);
+            ++pastes;
+        };
+        REQUIRE(roll.keyPressed(cmd('V')));
+        REQUIRE(pastes == 1);
+        REQUIRE(changes == 0);
+        REQUIRE(roll.copyNotes().notes.size() == 4);
+    }
+    SECTION("Rebinding after undo restores the expression view and selection") {
+        Amaranth::PresetMidiEditor replacement(phrase, {}, {}, {}, {}, {}, {}, 0., true);
+        replacement.setSize(960, 520);
+        replacement.restoreExpression(roll);
+        REQUIRE(replacement.noteGrid() == roll.noteGrid());
+        REQUIRE(replacement.copyNotes().notes.size() == 4);
+        REQUIRE(replacement.velocityGrid().isEmpty());
+    }
+    SECTION("A full expression travels between projects with a different note length") {
+        REQUIRE(roll.keyPressed(cmd('C')));
+        Phrase other;
+        other.notes = { { 69, 70, .25, .75 } };
+        Amaranth::PresetMidiEditor destination(other, [&](Phrase next) { other = std::move(next); },
+                {}, {}, {}, {}, {}, 0., true);
+        destination.setSize(800, 198);
+        REQUIRE(destination.keyPressed(KeyPress('E')));
+        REQUIRE(destination.keyPressed(cmd('V')));
+        REQUIRE(other.notes[0].expression == phrase.notes[0].expression);
+        REQUIRE(other.notes[0].durationSeconds == .75);
+    }
+}
+
 TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "[daw][ui][expression]") {
     ScopedJuceInitialiser_GUI gui;
     Phrase phrase;

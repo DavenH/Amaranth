@@ -47,6 +47,9 @@ Rectangle<float> PresetMidiEditor::noteGrid() const {
     if (automationOnly) {
         return grid.withHeight(0.f);
     }
+    if (tools && tools->expressionMode()) {
+        return grid.withHeight(tools->lane.noteHeight(getHeight() - grid.getY()));
+    }
     const float velocitySpace = showVelocity ? velocityHeight() + laneGap : 0;
     const float available = (float) getHeight() - grid.getY() - velocitySpace - laneGap;
     if (!showControllers) {
@@ -70,13 +73,16 @@ Rectangle<float> PianoRollGrid::pitchRow(int pitch) const {
 
 Rectangle<float> PresetMidiEditor::velocityGrid() const {
     const auto grid = noteGrid();
-    if (!showVelocity && !automationOnly) {
+    if ((!showVelocity || (tools && tools->expressionMode())) && !automationOnly) {
         return { grid.getX(), grid.getBottom(), grid.getWidth(), 0.f };
     }
     return { grid.getX(), grid.getBottom() + laneGap, grid.getWidth(), automationOnly ? 0.f : (float) velocityHeight() };
 }
 
 Rectangle<float> PresetMidiEditor::automationBounds() const {
+    if (!automationOnly && tools && tools->expressionMode()) {
+        return tools->lane.focusedController() >= 0 ? tools->lane.plot() : Rectangle<float>();
+    }
     if (!showControllers && !automationOnly) {
         return velocityGrid().withTop(velocityGrid().getBottom());
     }
@@ -90,6 +96,9 @@ Rectangle<float> PresetMidiEditor::controlGrid() const {
 }
 
 Rectangle<float> PresetMidiEditor::controlGrid(int controller) const {
+    if (!automationOnly && tools && tools->expressionMode()) {
+        return controller == tools->lane.focusedController() ? automationBounds() : Rectangle<float>();
+    }
     const auto lane = std::find(controllers.begin(), controllers.end(), controller);
     if (lane == controllers.end() || (!showControllers && !automationOnly)) {
         return {};
@@ -225,10 +234,10 @@ void PresetMidiEditor::paint(Graphics& graphics) {
         graphics.setColour(palette.focus);
         graphics.drawRect(*selectionBox, 1.f);
     }
-    if (showVelocity) {
+    if (showVelocity && !(tools && tools->expressionMode())) {
         paintVelocity(graphics);
     }
-    if (showControllers) {
+    if (tools && tools->expressionMode() ? tools->lane.focusedController() >= 0 : showControllers) {
         paintModulation(graphics);
     }
     if (isEnabled()) {
@@ -366,7 +375,12 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
         }
         const PianoRollNote bar { noteBounds(note).reduced(0.f, inset) };
         if (graphics.clipRegionIntersects(bar.bounds.getSmallestIntegerContainer())) {
-            bar.fill(graphics, noteTint(note.pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
+            const bool focus = tools && tools->expressionMode() && selectedNote == (int) index;
+            const auto tint = focus ? palette.patternAutomation : noteTint(note.pitch);
+            const bool selected = isNoteSelected((int) index);
+            const float alpha = tools && tools->expressionMode() && !focus
+                    ? (selected ? .75f : .36f) : selected ? 1.f : fixedClip ? .9f : .77f;
+            bar.fill(graphics, tint.withAlpha(alpha));
             if (palette.pitches) {
                 bar.paintPitchLabel(graphics, note.pitch, palette.canvasBackground.withAlpha(0.73f));
             }
@@ -725,7 +739,7 @@ void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {
     if (x >= noteGrid().getX() && x <= noteGrid().getRight()) {
         graphics.setColour(palette.navigationAccent.withAlpha(0.92f));
         const float height = fixedClip ? 10.f : 5.f;
-        PlaybackCursor::paint(graphics, x + 0.5f, noteGrid().getY() - height, automationBounds().getBottom(), height);
+        PlaybackCursor::paint(graphics, x + 0.5f, noteGrid().getY() - height, tools && tools->expressionMode() ? getHeight() : automationBounds().getBottom(), height);
     }
     if (fixedClip) {
         return;

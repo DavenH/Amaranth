@@ -45,6 +45,10 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/UI/DialogLookAndFeel.cpp
     ../lib/src/UI/GrainWash.cpp
     ../lib/src/Midi/VectorKey.cpp
+    ../lib/src/Midi/ExpressionLane.cpp
+    ../lib/src/Midi/ExpressionLaneView.cpp
+    ../lib/src/Midi/ExpressionLaneEdit.cpp
+    ../lib/src/Midi/ExpressionClipboard.cpp
     ../lib/src/Midi/NoteTools.cpp
     ../lib/src/Midi/NoteToolsView.cpp
     ../lib/src/Midi/NoteToolsPitch.cpp

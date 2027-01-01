@@ -7,8 +7,8 @@ using namespace juce;
 
 namespace {
 
-constexpr const char* labels[] { "Draw", "Select", "Pitch", "Brush" };
-constexpr const char* keys[] { "D", "V", "B", "R" };
+constexpr const char* labels[] { "Draw", "Select", "Pitch", "Brush", "Expression" };
+constexpr const char* keys[] { "D", "V", "B", "R", "E" };
 
 const Path& icon(int tool) {
     static const Path paths[] {
@@ -16,7 +16,8 @@ const Path& icon(int tool) {
         Drawable::parseSVGPath("M3 2 L17 10 L11 11 L8 17 Z M11 11 L16 18"),
         Drawable::parseSVGPath("M3 15 C10 15 9 5 17 5 M4 15 A1.5 1.5 0 1 1 1 15 A1.5 1.5 0 1 1 4 15 "
                 "M19 5 A1.5 1.5 0 1 1 16 5 A1.5 1.5 0 1 1 19 5"),
-        Drawable::parseSVGPath("M7 11 L15 2 Q19 0 18 5 L10 13 Z M7 11 Q4 10 3.5 14 Q3 17 1.5 17 Q10 19 10 13")
+        Drawable::parseSVGPath("M7 11 L15 2 Q19 0 18 5 L10 13 Z M7 11 Q4 10 3.5 14 Q3 17 1.5 17 Q10 19 10 13"),
+        Drawable::parseSVGPath("M1 16 C7 16 8 4 14 4 L19 4 M1 10 C8 10 11 16 19 16 M5 10 L5 14 M13 2 L13 6")
     };
     return paths[tool];
 }
@@ -26,10 +27,10 @@ const Path& icon(int tool) {
 std::vector<NoteTools::Item> NoteTools::toolbar() const {
     std::vector<Item> items;
     const float width = (float) editor.getWidth();
-    const float size = width >= 920 ? 90.f : width >= 760 ? 70.f : 32.f;
+    const float size = width >= 920 ? 90.f : width >= 760 ? 68.f : 32.f;
     Area row(6.f, 3.f, width - 12.f, 28.f);
-    for (int i = Draw; i <= Brush; ++i) {
-        items.push_back({ row.removeFromLeft(size).reduced(1.f, 0.f), labels[i], i });
+    for (int i = Draw; i <= Expression; ++i) {
+        items.push_back({ row.removeFromLeft(i == Expression && size > 50 ? 112.f : size).reduced(1.f, 0.f), labels[i], i });
     }
     if (mode == Brush) {
         items.push_back({ row.removeFromRight(120.f), "Radius  " + String(radius) + " px", -1, Radius });
@@ -45,7 +46,7 @@ std::vector<NoteTools::Item> NoteTools::toolbar() const {
         items.push_back({ row.removeFromRight(100.f), "Length  " + String(roundToInt(length * 100)) + "%", -1, Length });
         items.push_back({ row.removeFromRight(106.f), "Velocity  " + String(roundToInt(velocity * 100)) + "%", -1, Velocity });
     }
-    if (row.getWidth() >= 84.f && mode <= Select) {
+    if (row.getWidth() >= 84.f && (mode <= Select || mode == Expression)) {
         items.push_back({ row.removeFromLeft(80.f), "Select all", -1, All });
     }
     return items;
@@ -79,7 +80,7 @@ void NoteTools::paintToolbar(Graphics& g) const {
     }
     g.setColour(palette.raisedSurface);
     g.fillRect(0, 0, editor.getWidth(), height());
-    if (mode == Pitch && editor.getWidth() >= 760) {
+    if (mode == Pitch && editor.getWidth() >= 920) {
         g.setColour(palette.mutedText);
         String hint = "Shift to snap  /  Scroll grip for sharpness";
         if (active >= 0 && !removing) {
@@ -219,7 +220,10 @@ void NoteTools::paintExpression(Graphics& g, const PresetMidiNote& n, Area area,
         ribbon.lineTo(*it);
     }
     ribbon.closeSubPath();
-    g.setColour(editor.noteTint(n.pitch).withAlpha(ghost ? .38f : selected ? 1.f : .9f));
+    const bool focus = expressionMode() && editor.selectedNote >= 0 && &editor.sequence.notes[editor.selectedNote] == &n;
+    const auto tint = focus ? palette.patternAutomation : editor.noteTint(n.pitch);
+    const float alpha = expressionMode() && !focus ? (selected ? .75f : .36f) : ghost ? .38f : selected ? 1.f : .9f;
+    g.setColour(tint.withAlpha(alpha));
     g.fillPath(ribbon);
     g.setColour(ghost ? palette.text.withAlpha(.65f) : selected ? palette.grid : palette.canvasBackground);
     g.strokePath(ribbon, PathStrokeType(1.f, PathStrokeType::curved));
@@ -271,6 +275,9 @@ void NoteTools::paint(Graphics& g) const {
         return;
     }
     paintToolbar(g);
+    if (expressionMode()) {
+        lane.paint(g);
+    }
     Graphics::ScopedSaveState save(g);
     const auto grid = editor.noteGrid();
     g.reduceClipRegion(grid.toNearestInt());

@@ -70,6 +70,9 @@ public:
             std::vector<int> mappedControllers = {},
             SeekCallback seek = {}, double initialPlaybackPosition = 0.0,
             bool fixedLength = false);
+    void restoreExpression(const PresetMidiEditor& prior);
+    std::function<void(size_t, juce::Range<double>, const std::vector<PresetMidiControl>&)> onPasteControls;
+    void setVoiceTargets(std::map<int, juce::String>);
     ~PresetMidiEditor() override;
 
     juce::Rectangle<float> noteGrid() const;
@@ -136,6 +139,7 @@ public:
 
 private:
     friend class NoteTools;
+    friend class ExpressionLane;
     std::unique_ptr<class NoteTools> tools;
 
     class SnapToggle final : public juce::ToggleButton {

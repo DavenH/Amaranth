@@ -103,6 +103,7 @@ private:
     void refreshLanes(Tree root);
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
+    void pasteControls(size_t index, juce::Range<double>, const std::vector<Amaranth::PresetMidiControl>&);
     void removeControls(const std::set<int>& indices);
     void bendControl(size_t source, int index, const Amaranth::ControlBend& bend);
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);

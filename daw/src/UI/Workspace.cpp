@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "Hosting/VoiceTargets.h"
 #include "UI/ConnectionPanel.h"
 #include "UI/NoteReview.h"
 #include "UserSettings.h"
@@ -283,6 +284,8 @@ void Workspace::handleAsyncUpdate() {
         refreshAutomation(false);
     }
     if (roll) {
+        const auto slot = instrumentSlot(boundClip.getParent());
+        roll->setVoiceTargets(voiceTargets(session.audio().plugin(slot["id"])).names);
         roll->setSnapEnabled(snap.getToggleState());
     }
     updateProjectTitle();
@@ -309,7 +312,8 @@ void Workspace::bindRoll(Tree clip) {
             lastPitchHeight = view.rowHeight;
         }
     }
-    roll.reset();
+    auto prior = std::move(roll);
+    const bool sameClip = prior && boundId == clip["id"].toString();
     if (clip != boundClip) {
         editEmptyModulation = false;
     }
@@ -358,6 +362,9 @@ void Workspace::bindRoll(Tree clip) {
     roll->setOpaque(true);
     roll->controlLabel = [owner = clip.getParent()](int lane) { return controllerLabel(lane, true, owner); };
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
+    roll->onPasteControls = [this](size_t index, Range<double> range, const auto& points) {
+        pasteControls(index, range, points);
+    };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, const Amaranth::ControlBend& bend) {
         bendControl(source, index, bend);
@@ -367,6 +374,9 @@ void Workspace::bindRoll(Tree clip) {
         roll->recordingPreview = [this]() -> const auto& { return recorder.preview(); };
     }
     refreshAutomation(true);
+    if (sameClip) {
+        roll->restoreExpression(*prior);
+    }
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
     if (preview.rollView) {
         roll->restoreView(*preview.rollView);

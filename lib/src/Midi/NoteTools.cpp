@@ -11,7 +11,17 @@ int NoteTools::height() const {
 
 void NoteTools::choose(Mode next) {
     preview.reset();
+    const bool changeLayout = (next == Expression) != expressionMode();
     mode = next;
+    if (changeLayout) {
+        lane.reset(true);
+        editor.clearControlGesture();
+        editor.selectedControl = editor.hoveredControl = -1;
+        if (expressionMode() && editor.selectedNotes.empty() && !editor.sequence.notes.empty()) {
+            editor.selectNote(0);
+        }
+        editor.resized();
+    }
     pointer.reset();
     editor.repaint();
 }
@@ -26,6 +36,9 @@ bool NoteTools::key(const KeyPress& key) {
         }
         return true;
     }
+    if (expressionMode() && lane.key(key)) {
+        return true;
+    }
     if (key == KeyPress::escapeKey && mode != Draw) {
         choose(Draw);
         return true;
@@ -33,7 +46,7 @@ bool NoteTools::key(const KeyPress& key) {
     if (key.getModifiers().isAnyModifierKeyDown()) {
         return false;
     }
-    const int tool = String("DVBR").indexOfChar(CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode()));
+    const int tool = String("DVBRE").indexOfChar(CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode()));
     if (tool >= 0) {
         choose((Mode) tool);
         return true;
@@ -49,7 +62,9 @@ void NoteTools::hidePreview() {
 }
 
 void NoteTools::previewAt(double seconds) {
-    if (editor.noteClipboard && !editor.noteClipboard->notes.empty()) {
+    if (expressionMode()) {
+        lane.previewPoints();
+    } else if (editor.noteClipboard && !editor.noteClipboard->notes.empty()) {
         preview = seconds;
         editor.repaint();
     }
@@ -90,13 +105,16 @@ bool NoteTools::hover(Point point) {
             }
         }
     }
+    if (expressionMode() && lane.hover(point)) {
+        return true;
+    }
     if (hit.isHandle()) {
         editor.setMouseCursor(MouseCursor::DraggingHandCursor);
         return true;
     }
     if (grid.contains(point)) {
-        if (mode >= Pitch || grip().contains(point)) {
-            editor.setMouseCursor(mode >= Pitch ? MouseCursor::CrosshairCursor : MouseCursor::LeftRightResizeCursor);
+        if ((mode == Pitch || mode == Brush) || grip().contains(point)) {
+            editor.setMouseCursor((mode == Pitch || mode == Brush) ? MouseCursor::CrosshairCursor : MouseCursor::LeftRightResizeCursor);
             return true;
         }
     }
@@ -104,6 +122,7 @@ bool NoteTools::hover(Point point) {
 }
 
 void NoteTools::resetGroup() {
+    lane.reset(true);
     preview.reset();
     originals.clear();
     scale = length = velocity = 1.f;
@@ -221,6 +240,9 @@ bool NoteTools::press(const MouseEvent& event) {
         }
         return true;
     }
+    if (expressionMode() && lane.press(event)) {
+        return true;
+    }
     if (!editor.noteGrid().contains(origin)) {
         return false;
     }
@@ -244,7 +266,7 @@ bool NoteTools::press(const MouseEvent& event) {
             beginGroup(Phrase, 0.f);
             return true;
         }
-        if (mode == Select && editor.noteAt(origin) < 0) {
+        if ((mode == Select || expressionMode()) && editor.noteAt(origin) < 0) {
             editor.selectNote(-1);
             editor.gestureStart = origin;
             editor.selectionBeforeBox.clear();
@@ -257,6 +279,9 @@ bool NoteTools::press(const MouseEvent& event) {
 }
 
 bool NoteTools::drag(const MouseEvent& event) {
+    if (expressionMode() && lane.drag(event)) {
+        return true;
+    }
     const auto p = event.position;
     if (removing) {
         return true;
@@ -296,7 +321,7 @@ bool NoteTools::drag(const MouseEvent& event) {
 
 void NoteTools::cancel() {
     if (active >= 0) {
-        editor.sequence.notes[active].expression = original;
+        static_cast<NoteCurve&>(editor.sequence.notes[active].expression) = original;
         active = -1;
     }
     for (const auto& [i, v] : velocities) {
@@ -314,6 +339,9 @@ void NoteTools::cancel() {
 }
 
 bool NoteTools::release() {
+    if (expressionMode() && lane.release()) {
+        return true;
+    }
     if (action == Idle) {
         return false;
     }
@@ -321,9 +349,9 @@ bool NoteTools::release() {
         if (mode == Pitch && action == Segment && !shaped) {
             insertPoint();
         }
-        auto& shape = editor.sequence.notes[active].expression;
+        NoteCurve& shape = editor.sequence.notes[active].expression;
         if (shape.points.size() == 2 && shape.points.front().pitch == 0.f && shape.points.back().pitch == 0.f) {
-            shape = {};
+            shape.points.clear();
         }
         changed = !(original == shape);
     }

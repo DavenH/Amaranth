@@ -199,7 +199,7 @@ void PresetMidiEditor::resized() {
             dontSendNotification);
     automationScroll.setCurrentRange(automationScroll.getCurrentRangeStart(),
             area.getHeight(), dontSendNotification);
-    automationScroll.setVisible(totalHeight > area.getHeight());
+    automationScroll.setVisible(totalHeight > area.getHeight() && !(tools && tools->expressionMode()));
 }
 
 void PresetMidiEditor::scrollBarMoved(ScrollBar*, double) {
@@ -473,10 +473,10 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         scrubPlayback(event.position);
         return;
     }
-    clearControlGesture();
     if (tools && tools->press(event)) {
         return;
     }
+    clearControlGesture();
     if (velocityGrid().contains(event.position)) {
         const int index = velocityNoteAt(event.position.x);
         if (index >= 0 && !event.mods.isRightButtonDown()) {
@@ -498,7 +498,9 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
     if (controller >= 0) {
         velocitySelected = false;
         hoveredControl = -1;
-        selectNote(-1);
+        if (!(tools && tools->expressionMode())) {
+            selectNote(-1);
+        }
         selectedControl = -1;
         gestureStart = event.position;
         if (event.mods.isShiftDown() && onRemoveControls) {
@@ -736,7 +738,9 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
         existing->value = value;
         selectedControl = (int) std::distance(sequence.controls.begin(), existing);
     }
-    selectNote(-1);
+    if (!(tools && tools->expressionMode())) {
+        selectNote(-1);
+    }
     activeControl = selectedControl;
     invalidateMove(activeControl, time);
     pendingChange = true;

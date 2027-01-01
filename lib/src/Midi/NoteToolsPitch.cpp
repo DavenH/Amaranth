@@ -81,6 +81,7 @@ void NoteTools::editPitch(const MouseEvent& event, PitchHit hit) {
     if (!editor.isNoteSelected(hit.index)) {
         editor.selectNote(hit.index);
     }
+    editor.selectedNote = hit.index;
     active = hit.index;
     vertex = hit.vertex;
     auto& n = editor.sequence.notes[active];
@@ -139,6 +140,9 @@ void NoteTools::shapePitch(Point p, bool snap) {
 }
 
 bool NoteTools::wheel(const MouseEvent& event, const MouseWheelDetails& wheel) {
+    if (expressionMode() && !editor.automationOnly && lane.wheel(event, wheel)) {
+        return true;
+    }
     if (mode == Brush || editor.automationOnly || !ControlCurve::sharpnessWheel(event, wheel)) {
         return false;
     }

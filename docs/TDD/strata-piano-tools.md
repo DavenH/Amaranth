@@ -68,3 +68,81 @@ offers endpoints on flat notes, insertion and whole-segment dragging.
 Keep the group intact when editing one of its members. Returning a point
 to its origin with Shift held preserves fractional pitch without a commit.
 Test the same gestures with the toolbar visible and collapsed.
+
+## Polyphonic expression
+
+Reuse NoteExpression's source interval and quadratic segments for per-note
+offsets. Length changes keep fractions, clip trims retain source time. Keep
+CC automation and utilities distinct. Ordinary automation never implies voice
+scope. Discover voice targets on the message thread via the existing VST3
+state provider. Bind stable slots, refresh display names, retain unavailable
+curves, and never fall back to writing shared parameters.
+
+The prepared sequence allocates member channels and chases controls. Negotiated
+poly-pressure keys 108–127 on the private instrument bus carry utility offsets. Only
+opted-in processors consume these events. Use the existing MIDI queue, per-channel
+control snapshots and timed events. Add offsets at the assigned constant
+modulation source inside voice execution, leaving its host value untouched.
+
+The fixed roll owns an expression panel using existing selection, automation
+drawing/hit/drag mechanics, and commit. The active curve alone owns points.
+Other curves can take focus. Link edits is opt-in. Capture affected curves on
+press, update those curves only on drag, commit once on release. Clipboard
+payloads live across projects. The previous state-provider visitor in
+PluginEdits is replaced by the common Hosting request adapter.
+
+### Controls and limits
+
+E opens the lower panel. Select a parameter with +. Clicking the note name
+chooses the primary voice from the selection. Click a secondary curve to
+focus it. Shift-click extends a selection, Option-click selects a single
+note. Focus includes matching targets on other voices. Compare uses only
+the current target, One note shows its voice, Isolate shows one curve, and
+All curves includes every selected voice. The divider adjusts panel height.
+
+Click a curve to split it, double-click empty space to insert, drag a point
+or a hollow grip, scroll a grip for sharpness, or right-click to remove a
+point or reset a grip. Drag a box for multiple points. Cmd+C copies marked
+points or the whole expression including pitch. Shift+Cmd+C copies one
+curve. Cmd+V projects selected points at the ruler within the destination
+note. Complete curves scale to the visible duration. Link edits applies
+relative point changes across the selection.
+
+Track CC is shared and uses the existing automation gestures, including
+Shift-drag for point selection. Right-click the Track CC tab to choose an
+overlapping controller. Paste addresses the existing region at the cursor.
+Track automation stays outside the per-note expression clipboard payload.
+
+The VST3 provider accepts the optional voiceTargets method on API 1.
+An explicit amaranth.utility.v1 transport field enables the private bus.
+Replies include slot, stable parameter ID and current title for assigned
+voice constants. Stored targets 128–147 are utility slots 0–19. The event
+value 64 means zero offset. The two ends reach -1 and +1 before adding
+to the base and clamping. Other hosts do not enable this mapping.
+
+Targets 1–119 are absolute MIDI CCs on member channels. The receiver must
+handle those controllers independently. With 15 overlapping expressive
+notes the next note falls back to the track channel. A released channel may
+be reused during a release tail. Plug-ins without the negotiated transport
+retain the utility data offline. Track and global controls are never used
+as a fallback. Cycle 2 pitch wheel support remains a separate change.
+
+### Responsibility review
+
+The runtime renderer grows from 838 to 842 lines for one dispatch case.
+MidiControlState owns channel state, ModulationSource owns offset evaluation,
+and PatchControls alone classifies utility scope using the compiled graph.
+Workspace (870 to 880 lines) retains binding and command callbacks. Its
+header declares the existing automation adapter's new batch paste entry.
+PresetMidiEditor (1042 to 1046 lines, header 310 to 314) owns event routing
+and keeps the note selection during track edits. The panel separates target
+and geometry decisions, rendering, gestures, and clipboard transfer in four
+translation units. The existing TestWorkspace and TestPlayback fixtures
+retain shared event and project setup. Separate future editor tests into a
+dedicated fixture if further gesture families are added.
+
+The hosted fixture connects a named source to a varying mesh dimension.
+It checks a rename on the same slot and compares the rendered output for
+neutral, different-channel and same-channel offsets. Strata tests cover
+round trip, trims, chase, unsupported receivers, gesture cancellation,
+linked changes, point and track paste, editor rebinding and both palettes.
