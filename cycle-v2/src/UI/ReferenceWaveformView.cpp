@@ -10,46 +10,6 @@
 
 namespace CycleV2 {
 
-namespace {
-
-// Only the soft backing is rendered at logical resolution. The foreground keeps
-// its device-pixel coverage and original density field.
-juce::Image waveformShadow(const juce::Image& coverage, float scale) {
-    constexpr int spread = ReferenceWaveformView::shadowSpread;
-    constexpr int margin = ReferenceWaveformView::shadowMargin;
-    const int traceWidth = juce::jmax(1, juce::roundToInt(coverage.getWidth() / scale));
-    const int width = traceWidth + 2 * margin;
-    const int height = juce::jmax(1, juce::roundToInt(coverage.getHeight() / scale));
-    const auto mask = coverage.rescaled(traceWidth, height).convertedToFormat(juce::Image::SingleChannel);
-    juce::Image across(juce::Image::SingleChannel, width, height, true, juce::SoftwareImageType());
-    juce::Image stroke(juce::Image::SingleChannel, width, height, true, juce::SoftwareImageType());
-    {
-        juce::Graphics horizontal(across);
-        for (int offset = -spread; offset <= spread; ++offset) {
-            horizontal.drawImageAt(mask, margin + offset, 0);
-        }
-    }
-    {
-        juce::Graphics vertical(stroke);
-        for (int offset = -spread; offset <= spread; ++offset) {
-            vertical.drawImageAt(across, 0, offset);
-        }
-    }
-    juce::ImageConvolutionKernel kernel(2 * ReferenceWaveformView::kernelRadius + 1);
-    kernel.createGaussianBlur(ReferenceWaveformView::blurRadius * 0.5f);
-    juce::Image blurred(juce::Image::SingleChannel, width, height, false, juce::SoftwareImageType());
-    kernel.applyToImage(blurred, stroke, blurred.getBounds());
-
-    // Cache the black pixels too, so playback repaints only draw a texture.
-    juce::Image shadow(juce::Image::ARGB, width, height, true, juce::SoftwareImageType());
-    juce::Graphics graphics(shadow);
-    graphics.setColour(juce::Colours::black.withAlpha(0.65f));
-    graphics.drawImageAt(blurred, 0, 0, true);
-    return shadow;
-}
-
-}
-
 class ReferenceWaveformView::RenderJob final : public juce::ThreadPoolJob {
 public:
     RenderJob(ReferenceWaveformView& view, int width, int height) :
@@ -106,7 +66,7 @@ public:
         const auto software = prepareSoftware && heatField.isValid()
                 ? recolourSignalWaveform(image, heatField, viewport, resolution.useFill) : juce::Image();
         auto shadow = source->palette == WaveformPalette::LiveDensity && !source->silent
-                ? waveformShadow(image, physicalScale) : juce::Image();
+                ? Amaranth::WaveformImage::shadow(image, physicalScale) : juce::Image();
         const double renderMs = juce::Time::getMillisecondCounterHiRes() - started;
         if (!shouldExit()) {
             juce::MessageManager::callAsync([owner = owner, revision = revision,

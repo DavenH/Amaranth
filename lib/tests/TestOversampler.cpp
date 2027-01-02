@@ -195,3 +195,30 @@ TEST_CASE("Oversampler history follows the samples across irregular blocks and f
         }
     }
 }
+
+TEST_CASE("Streaming FIR keeps the filtered phase across uneven host blocks", "[oversampler]") {
+    constexpr int count = 683;
+    for (int factor : { 2, 4, 8 }) {
+        CAPTURE(factor);
+        ScopedAlloc<float> source(count * factor);
+        ScopedAlloc<float> reference(count);
+        ScopedAlloc<float> streamed(count);
+        ScopedAlloc<float> split(count);
+        source.sin(0.125f / (float) factor);
+
+        FirDecimator filter(16 * factor);
+        filter.setOversampleFactor(factor);
+        filter.decimateBlock(source, streamed);
+        filter.resetDelayLine();
+        for (int i = 0; i < count; i += 73) {
+            const int length = jmin(73, count - i);
+            filter.decimateBlock(source.section(i * factor, length * factor), split.section(i, length));
+        }
+        filter.resetDelayLine();
+        filter.sampleDown(source, reference);
+        for (int i = 0; i < count; ++i) {
+            REQUIRE(streamed[i] == split[i]);
+            REQUIRE(streamed[i] == Catch::Approx(reference[i]).margin(1.e-6f));
+        }
+    }
+}

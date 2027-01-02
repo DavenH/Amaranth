@@ -19,7 +19,7 @@ constexpr int kContentInset = 24;
 constexpr int kValueWidth = 72;
 constexpr float kLandmarkEndInset = 15.f;
 constexpr int kPitchTimingRowCount = 6;
-constexpr int kSynthesisRowCount = 4;
+constexpr int kSynthesisRowCount = 5;
 constexpr int kGroupHeaderContentGap = 5;
 constexpr int kGroupContentHeight = 2 * PropertyControlMetrics::groupLabelHeight
         + 2 * kGroupHeaderContentGap
@@ -47,6 +47,17 @@ std::vector<PropertySegmentOption> controlIntervalOptions() {
                     "Samples between requested synthesis control updates." },
             { "1024", "1024", "voiceContextEditor.controlInterval.1024",
                     "Samples between requested synthesis control updates." }
+    };
+}
+
+std::vector<PropertySegmentOption> frameInterpolationOptions() {
+    return {
+            { "Raised cosine", "raisedCosine", "voiceContextEditor.frameInterpolation.raisedCosine",
+                    "Blend the two latest spectral frames." },
+            { "Catmull-Rom", "catmullRom", "voiceContextEditor.frameInterpolation.catmullRom",
+                    "Pass through each frame with one extra interval of lag. May overshoot." },
+            { "Cubic B-spline", "cubicBSpline", "voiceContextEditor.frameInterpolation.cubicBSpline",
+                    "Smooth four frames with one extra interval of lag." }
     };
 }
 
@@ -131,7 +142,7 @@ public:
         node = nextNode;
         const NodeParameterMap parameters(node);
         const String oversamplingValue = parameters.stringValue("oversampling", "1x");
-        const String controlIntervalValue = parameters.stringValue("controlInterval", "16");
+        const String controlIntervalValue = parameters.stringValue("controlInterval", "64");
         oversamplingSelector.setSelectedValue(oversamplingValue);
         controlIntervalSelector.setSelectedValue(controlIntervalValue);
         noteModeSelector.setSelectedValue(parameters.stringValue("noteMode", "polyphonic"));
@@ -141,8 +152,11 @@ public:
                 parameters.boolValue("portamento", false),
                 dontSendNotification);
         pitchIndependentSpectralControl.setToggleState(
-                parameters.boolValue("pitchIndependentSpectralControl", false),
+                parameters.boolValue("pitchIndependentSpectralControl", true),
                 dontSendNotification);
+        frameInterpolationSelector.setSelectedValue(
+                parameters.stringValue("frameInterpolation", "cubicBSpline"));
+        updateFrameInterpolationAvailability();
         octave.bind(node.id, parameters.floatValue("octave", 0.f));
         voiceLength.bind(
                 node.id,
@@ -193,7 +207,8 @@ public:
         layoutSelectorRow(nextRow(rows, true), envelopeModulationLabel, envelopeModulationSelector);
         layoutOversamplingRow(nextRow(rows, true));
         layoutControlIntervalRow(nextRow(rows, true));
-        layoutToggleRow(nextRow(rows, false), pitchIndependentSpectralControl);
+        layoutToggleRow(nextRow(rows, true), pitchIndependentSpectralControl);
+        layoutSelectorRow(nextRow(rows, false), frameInterpolationLabel, frameInterpolationSelector);
     }
 
     var automationState() const {
@@ -209,6 +224,7 @@ public:
         state->setProperty("voiceLength", propertySliderRowAutomationState(voiceLength));
         state->setProperty("pitch", propertySliderRowAutomationState(pitch));
         state->setProperty("oversampling", oversamplingSelector.selectedValue());
+        state->setProperty("frameInterpolation", frameInterpolationSelector.selectedValue());
         state->setProperty("controlInterval", controlIntervalSelector.selectedValue());
         state->setProperty("portamento", portamento.getToggleState());
         state->setProperty("noteMode", noteModeSelector.selectedValue());
@@ -280,6 +296,7 @@ private:
         };
         configurePortamento();
         configurePitchIndependentSpectralControl();
+        configureFrameInterpolation();
     }
 
     void configurePortamento() {
@@ -300,6 +317,27 @@ private:
         addAndMakeVisible(portamento);
     }
 
+    void configureFrameInterpolation() {
+        stylePropertyLabel(frameInterpolationLabel, "Frame blend");
+        frameInterpolationSelector.setComponentID("voiceContextEditor.frameInterpolation");
+        frameInterpolationSelector.onChange = [this](const String& value) {
+            if (!commands.setNodeParameterText(
+                        node.id, "frameInterpolation", "Frame Interpolation", value)) {
+                frameInterpolationSelector.setSelectedValue(
+                        NodeParameterMap(node).stringValue("frameInterpolation", "cubicBSpline"));
+            }
+        };
+        addAndMakeVisible(frameInterpolationLabel);
+        addAndMakeVisible(frameInterpolationSelector);
+    }
+
+    void updateFrameInterpolationAvailability() {
+        const bool enabled = pitchIndependentSpectralControl.getToggleState();
+        frameInterpolationLabel.setEnabled(enabled);
+        frameInterpolationSelector.setEnabled(enabled);
+        frameInterpolationSelector.setAlpha(enabled ? 1.f : 0.45f);
+    }
+
     void configurePitchIndependentSpectralControl() {
         pitchIndependentSpectralControl.setButtonText("Pitch-independent spectral control");
         pitchIndependentSpectralControl.setComponentID(
@@ -307,6 +345,7 @@ private:
         pitchIndependentSpectralControl.setTooltip(
                 "Render spectral frames at the control interval regardless of note pitch.");
         pitchIndependentSpectralControl.onClick = [this] {
+            updateFrameInterpolationAvailability();
             commands.setNodeParameterValue(
                     node.id,
                     "pitchIndependentSpectralControl",
@@ -424,7 +463,7 @@ private:
                     "Control Interval",
                     value)) {
             controlIntervalSelector.setSelectedValue(
-                    NodeParameterMap(node).stringValue("controlInterval", "16"));
+                    NodeParameterMap(node).stringValue("controlInterval", "64"));
         }
     }
 
@@ -495,6 +534,8 @@ private:
     PropertySegmentedSelector controlIntervalSelector { controlIntervalOptions() };
     ToggleButton portamento;
     ToggleButton pitchIndependentSpectralControl;
+    Label frameInterpolationLabel;
+    PropertySegmentedSelector frameInterpolationSelector { frameInterpolationOptions() };
 };
 
 class VoiceContextNodeEditor final : public NodeEditor {

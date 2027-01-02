@@ -51,6 +51,7 @@ void SampleBrowser::setTheme(const Theme& theme) {
     for (auto* button : { &choose, &rescan, &dismiss, &star, &automatic, &restore }) {
         button->setColour(TextButton::buttonColourId, theme.raisedSurface);
     }
+    send.setColour(TextButton::buttonColourId, theme.areaSelection);
     add.setColour(TextButton::buttonColourId, theme.areaSelection);
     listen.setColour(TextButton::buttonColourId, theme.rulerSurface);
     listen.setColour(TextButton::textColourOffId, theme.copper);
@@ -76,7 +77,8 @@ void SampleBrowser::resized() {
     dismiss.setBounds(top.removeFromRight(68));
     top.removeFromRight(6);
     automatic.setBounds(top.removeFromRight(90));
-    restore.setBounds(top.removeFromRight(142).reduced(6, 0));
+    send.setBounds(top.removeFromRight(142).reduced(6, 0));
+    restore.setBounds(send.getBounds());
     locations.setBounds(sidebar.withTrimmedTop(28).reduced(1, 0));
     results.setBounds(centre.withTrimmedTop(28).reduced(1, 0));
     auto box = inspector.reduced(13, 7);
@@ -181,7 +183,7 @@ void SampleBrowser::paint(Graphics& g) {
     const auto count = library.scanning() ? "Scanning   " + String(scanned)
             : library.paused() && locations.getSelectedRow() == 0 && search.isEmpty() ? String(scanned) + " indexed"
             : String(getNumRows()) + (getNumRows() == 1 ? " file" : " files");
-    if (!restore.isVisible()) {
+    if (!restore.isVisible() && !send.isVisible()) {
         g.drawText(targetLane.isEmpty() ? count : targetLane + " sample",
                 inspector.withY(0).withHeight(44).reduced(14, 0), Justification::centredLeft);
     }

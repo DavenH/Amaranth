@@ -529,6 +529,17 @@ and overlapping track controllers. The controller button also opens the
 track lanes directly, including an empty lane for drawing the first point.
 Selecting an automation clip always shows its curve.
 
+In Expression, **+** adds a curve. The three dots list existing curves when
+the tabs overflow. Click **Track CC** to switch between track and note
+editing, or its arrow to choose a controller. The corners icon expands the
+plot and restores the previous split. Double-click the divider to reset it.
+
+Click a point or drag a box around several. Arrow keys nudge the selection by
+1% of the note’s duration horizontally, or one percentage point vertically.
+Hold Shift for tenths or for fine dragging. MIDI CC values move by one step.
+Backspace and Delete act on selected points. Click in the note grid to
+return those keys to notes.
+
 ![Expression with the selected note’s brightness curve highlighted alongside other notes and track CC 17](images/piano-roll-expression.png)
 
 Click the rising line beside the signal icon to choose **Track Volume** or **Track Pan**.
@@ -552,6 +563,14 @@ You can also right-click a track or MIDI clip and choose **Automation clip → M
 or another MIDI controller. Each controller gets a compact lane beneath the
 track. Select an automation clip to edit its curve directly. A curve can
 span several MIDI clips or play on its own.
+
+To extend automation, drag the right edge of its clip in the arrangement,
+or scroll horizontally in the curve editor (Shift-wheel also works). Place
+or drag a point past the end to extend the clip through that bar. Growth
+stops at the next clip on the same lane. Scrolling leaves the clip unchanged.
+Undo reverses the point edit and the extension together.
+
+![Automation curve against bar and value guides with aligned add buttons](images/automation-preview.png)
 
 Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
@@ -611,7 +630,9 @@ of that range. Opening older projects separates embedded CC data into independen
 clips for each placement and controller. Use Save As to keep the original.
 
 Pinch horizontally to zoom in time. In the piano roll, pinch vertically or
-pinch over the keys to zoom in pitch. At least two octaves stay visible.
+pinch over the keys to zoom in pitch. Normally at least two octaves stay
+visible. **Pitch** can zoom in to six rows for small bends. Leaving Pitch
+restores the regular row scale.
 Shift-pinch and Shift-Command-scroll also zoom in pitch. Two-finger scroll
 pans the view. Command-scroll, the magnifier buttons and the plus and minus
 keys zoom in time. Manual navigation stays put during playback.

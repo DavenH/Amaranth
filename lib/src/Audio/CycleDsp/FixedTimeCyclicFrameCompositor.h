@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Algo/Resampling.h>
 #include <Array/Buffer.h>
 
 #include <array>
@@ -9,6 +8,12 @@
 #include <vector>
 
 namespace CycleDsp {
+
+enum class FrameInterpolation {
+    RaisedCosine,
+    CatmullRom,
+    CubicBSpline
+};
 
 class FixedTimeFrameClock {
 public:
@@ -34,6 +39,15 @@ struct FixedTimeCyclicFrameSampleRequest {
 
 class FixedTimeCyclicFrameCompositor {
 public:
+    // The second weight is implicit so equal frames reproduce exactly.
+    struct CubicWeights {
+        float first;
+        float third;
+        float fourth;
+    };
+
+    static std::vector<CubicWeights> makeCubicWeights(
+            FrameInterpolation interpolation, int intervalSamples);
     static bool makeRaisedCosineWeights(
             int intervalSamples,
             Buffer<float> weights);
@@ -47,8 +61,8 @@ public:
             double phaseIncrement);
     static float compose(const FixedTimeCyclicFrameSampleRequest& request);
 
-    // Allocate off the audio thread. Larger frames use direct Hermite sampling.
-    void prepare(int maximumFrameSize, size_t lookupsPerInterval);
+    // Warm the shared interpolation table before rendering any voices.
+    static void prepare();
 
     // Borrows both frame pairs. Refresh after writing either pair, even in place.
     void setFrames(
@@ -56,22 +70,22 @@ public:
             const std::array<Buffer<float>, 2>& target,
             int size);
 
-    // Retain the old target as the previous frame. Its samples must remain unchanged.
+    // Keep the last two borrowed frames alive for cosine, four for cubic.
     void advanceFrame(const std::array<Buffer<float>, 2>& target);
     std::array<float, 2> composeStereo(double phaseCycles, float targetWeight) const;
+    std::array<float, 2> composeStereo(double phaseCycles, CubicWeights weights) const;
 
 private:
     struct Frame {
         std::array<Buffer<float>, 2> samples;
-        std::vector<Resampling::Hermite6> coefficients;
         bool mono {};
 
         void update(const std::array<Buffer<float>, 2>& input, int size);
-        bool canPrepare(int size) const;
-        const Resampling::Hermite6* channelCoefficients(size_t channel, int size) const;
     };
 
     int frameSize {};
+    Frame oldestFrame;
+    Frame olderFrame;
     Frame previousFrame;
     Frame targetFrame;
 };

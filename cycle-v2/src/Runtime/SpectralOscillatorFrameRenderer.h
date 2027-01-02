@@ -41,7 +41,8 @@ public:
             int maximumFrameSize,
             const std::vector<NodeAudioProcessor*>& processors = {},
             int laneCount = 1,
-            const String& pitchEnvelopeNodeId = {});
+            const String& pitchEnvelopeNodeId = {},
+            int timeOversampling = 1);
     void reset();
     void applyLifecycleEvent(const NoteLifecycleEvent& event);
     bool renderFrame(
@@ -59,7 +60,8 @@ public:
             Buffer<float> left,
             Buffer<float> right,
             bool refreshTimeSources = true,
-            SpectralFrameSet* targets = nullptr);
+            SpectralFrameSet* targets = nullptr,
+            const CycleDsp::UnisonVoiceLayout* playbackLanes = nullptr);
     bool envelopeLayoutChanged() const { return !cycleEnvelopes.matchesSpectralLayout(preparedLaneCount); }
     bool hasVaryingScratch() const { return !varyingSources.empty(); }
     size_t frameRenderCount() const { return renderCount; }
@@ -111,12 +113,24 @@ private:
             Buffer<float> left,
             Buffer<float> right,
             bool refreshTimeSources,
-            SpectralFrameSet* targets = nullptr);
+            SpectralFrameSet* targets = nullptr,
+            const CycleDsp::UnisonVoiceLayout* playbackLanes = nullptr);
     void renderRecipe(
-            Transform& transform,
+            Transform& forwardTransform,
+            Transform& inverseTransform,
             SpectralFrameSourceRenderRequest request,
             StereoBuffer output,
             int lane);
+    void reconstruct(
+            Transform& transform,
+            const Operation& operation,
+            StereoBuffer output,
+            const SpectralFrameSourceRenderRequest& request);
+    int playbackLimit(
+            const PreparedOscillatorProcessContext& context,
+            const CycleDsp::UnisonVoiceLayout& lanes,
+            size_t offset,
+            int available) const;
     int matchingLane(int lane) const;
     static int valueCount(PortDomain domain, int frameSize);
     Buffer<float> slot(int slotIndex, int channel, int valueCount);
@@ -124,7 +138,10 @@ private:
 
     int preparedLaneCount { 1 };
     int maximumFrameSize {};
+    int timeOversampling { 1 };
+    int playbackHarmonics {};
     int slotStride {};
+    std::vector<int> slotOffsets;
     int outputSlot { -1 };
     bool hasSpectralMesh {};
     size_t renderCount {};

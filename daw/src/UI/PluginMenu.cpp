@@ -76,8 +76,33 @@ PopupMenu copiesMenu(const std::vector<const CatalogEntry*>& group, const std::f
 
 }
 
+File inlayBundle(const File& application, const FileSearchPath& installed) {
+    // Development Strata lives at daw/AmaranthDaw_artefacts/<config>/Strata.app.
+    // Standalone presets can use the plug-in preset in the same workspace.
+    const auto artifacts = application.getParentDirectory().getParentDirectory();
+    if (artifacts.getFileName() == "AmaranthDaw_artefacts") {
+        const auto preset = artifacts.getParentDirectory().getParentDirectory();
+        const auto builds = preset.getParentDirectory();
+        for (const auto& root : { preset, builds.getChildFile("plugin-release"), builds.getChildFile("plugin-debug") }) {
+            const auto bundle = root.getChildFile("inlay/Inlay.vst3");
+            if (bundle.exists()) {
+                return bundle;
+            }
+        }
+    }
+    for (int i = 0; i < installed.getNumPaths(); ++i) {
+        for (auto* name : { "Amaranth/Inlay.vst3", "Inlay.vst3" }) {
+            const auto bundle = installed[i].getChildFile(name);
+            if (bundle.exists()) {
+                return bundle;
+            }
+        }
+    }
+    return {};
+}
+
 void addPluginChoices(PopupMenu& menu, const std::vector<CatalogEntry>& plugins, bool instruments,
-        std::function<void(String)> choose) {
+        std::function<void(String)> choose, const File& inlay) {
     using Key = std::pair<String, String>;
     std::map<Key, std::vector<const CatalogEntry*>> groups;
     std::vector<Key> order;
@@ -93,6 +118,14 @@ void addPluginChoices(PopupMenu& menu, const std::vector<CatalogEntry>& plugins,
         group.push_back(&entry);
     }
 
+    // Keep scanned builds in the ordinary copy picker. Only the first
+    // use of an unregistered bundle needs to go through the scan worker.
+    if (instruments && inlay != File() && groups.count({ "Inlay", "VST3" }) == 0) {
+        PopupMenu::Item item("Inlay");
+        item.shortcutKeyDescription = "VST3";
+        item.action = [choose, path = inlay.getFullPathName()] { choose(path); };
+        menu.addItem(std::move(item));
+    }
     for (const auto& key : order) {
         const auto& group = groups.at(key);
         PopupMenu::Item item(key.first);

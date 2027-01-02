@@ -137,10 +137,12 @@ Workspace::Area Workspace::nextClipBounds(int index) const {
         return {};
     }
     const auto start = rows[index].end;
-    const int x = xAt(start);
+    const int end = xAt(start);
+    const int bar = xAt(4. * std::round(start / 4.));
+    const int x = std::abs(end - bar) <= 1 ? bar : end;
     const auto row = clipRow(index).withTrimmedBottom(1);
     const int barWidth = xAt(firstBeat + 4.) - laneStart();
-    const auto ghost = row.withX(x).withWidth(jlimit(30, 58, barWidth))
+    const auto ghost = row.withX(x).withWidth(jmax(30, barWidth))
             .getIntersection(trackViewport().withTrimmedLeft(laneStart())).reduced(3);
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
 }
@@ -230,6 +232,10 @@ String hoverLabel(const String& hint) {
 
 }
 
+static int trimWidth(Rectangle<int> clip) {
+    return jmin(6, clip.getWidth() / 4);
+}
+
 void Workspace::mouseMove(const MouseEvent& event) {
     Area target;
     String hint;
@@ -256,6 +262,13 @@ void Workspace::mouseMove(const MouseEvent& event) {
         } else if (index >= 0 && nextClipBounds(index).contains(event.getPosition())) {
             target = nextClipBounds(index);
             cursor = MouseCursor::PointingHandCursor;
+        } else if (index >= 0 && selection.size() == 1 && selection.count(boundId)
+                && rows[index].track == boundClip.getParent() && rows[index].controller == laneOf(boundClip)
+                && !event.mods.isAnyModifierKeyDown()) {
+            const auto box = clipBounds(boundClip, clipRow(index));
+            if (box.contains(event.getPosition()) && !box.reduced(trimWidth(box), 0).contains(event.getPosition())) {
+                cursor = MouseCursor::LeftRightResizeCursor;
+            }
         }
     }
     updateHover(target, hoverLabel(hint));
@@ -330,10 +343,6 @@ void Workspace::repaintRollPreview() {
 
 static Rectangle<int> notePreviewBounds(Rectangle<int> clip) {
     return clip.withTrimmedTop(midiTitleHeight).reduced(4, 3);
-}
-
-static int trimWidth(Rectangle<int> clip) {
-    return jmin(6, clip.getWidth() / 4);
 }
 
 Workspace::Area Workspace::RollMap::viewport(const Amaranth::PresetMidiEditor& editor) const {

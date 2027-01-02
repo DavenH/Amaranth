@@ -48,6 +48,7 @@ private:
         int getNumRows() override;
         void paintListBoxItem(int, juce::Graphics&, int, int, bool) override;
         void selectedRowsChanged(int row) override;
+        juce::var getDragSourceDescription(const juce::SparseSet<int>&) override;
         SampleBrowser& owner;
     };
     struct Decode {
@@ -64,7 +65,6 @@ private:
     void listBoxItemClicked(int row, const juce::MouseEvent&) override;
     void returnKeyPressed(int row) override;
     juce::var getDragSourceDescription(const juce::SparseSet<int>&) override;
-    bool mayDragToExternalWindows() const override { return false; }
     void timerCallback() override;
     void chooseFolder();
     void scan(const juce::File& folder);
@@ -76,6 +76,9 @@ private:
     void play(int frame);
     void toggle();
     void updateButtons();
+    void sendToSampler();
+    juce::TextButton send { "Send to Inlay" };
+    std::map<juce::String, Tree> destinations;
     int frameAt(int x) const;
     AudioAsset::Ptr source() const;
     void setCursorSeconds(double seconds);

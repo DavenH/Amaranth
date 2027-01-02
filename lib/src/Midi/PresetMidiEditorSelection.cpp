@@ -3,6 +3,15 @@
 
 namespace Amaranth {
 
+void PresetMidiEditor::setAutomationLimit(double seconds) {
+    if (automationLimit != seconds) {
+        automationLimit = seconds;
+        if (automationOnly) {
+            restoreView(viewState());
+        }
+    }
+}
+
 void PresetMidiEditor::setControlRegions(std::vector<PresetMidiControl> points,
         std::vector<ControlRegion> regions, int singleController) {
     int selection = -1;
@@ -62,6 +71,9 @@ void PresetMidiEditor::publishControl(int index, bool removed) {
 }
 
 double PresetMidiEditor::limitControlTime(int index, double seconds) const {
+    if (automationOnly) {
+        return juce::jlimit(0., durationLimit(), seconds);
+    }
     for (const auto& region : controlRegions) {
         if ((size_t) index >= region.first && (size_t) index < region.first + region.count) {
             return region.seconds.clipValue(seconds);

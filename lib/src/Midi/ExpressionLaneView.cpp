@@ -46,13 +46,15 @@ void ExpressionLane::paintTrace(Graphics& g, Trace trace, bool active) const {
             g.setColour(editor.palette.canvasBackground.withAlpha(.65f));
             g.strokePath(line, PathStrokeType(4.f));
         }
-        g.setColour(ink.withAlpha(active || hot ? 1.f : note == primary() ? .72f : .49f));
+        const float secondary = note == primary() ? .72f : .43f;
+        const bool compact = bounds.getHeight() < 85.f && view == Focus;
+        g.setColour(ink.withAlpha(active || hot ? 1.f : compact ? secondary * .72f : secondary));
         if (note == primary()) {
             g.strokePath(line, PathStrokeType(active || hot ? 2.2f : 1.4f, PathStrokeType::curved));
         } else {
             Path dashes;
-            const float pattern[] { 5, 3 };
-            PathStrokeType(hot ? 2.f : 1.4f).createDashedStroke(dashes, line, pattern, 2);
+            const float pattern[] { 2.5f, 2.f };
+            PathStrokeType(hot ? 2.f : 1.25f).createDashedStroke(dashes, line, pattern, 2);
             g.fillPath(dashes);
         }
     }
@@ -120,9 +122,9 @@ void ExpressionLane::paintTrack(Graphics& g) const {
             ControlCurve::append(line, at(*vertices[i].point), vertices[i - 1].point->bend);
         }
         line.lineTo(jmax(line.getCurrentPosition().x, right), line.getCurrentPosition().y);
-        const float pattern[] { 8, 4 };
-        PathStrokeType(1.5f).createDashedStroke(dashes, line, pattern, 2);
-        g.setColour(colour(1).withAlpha(.72f));
+        const float pattern[] { 4.f, 2.5f };
+        PathStrokeType(1.25f).createDashedStroke(dashes, line, pattern, 2);
+        g.setColour(colour(1).withAlpha(.54f));
         g.fillPath(dashes);
     }
 }
@@ -135,10 +137,12 @@ void ExpressionLane::paint(Graphics& g) const {
     const int id = current();
     const bool shared = focusedController() >= 0;
     g.setColour(palette.raisedSurface);
-    g.fillRect(strip.withTrimmedTop(MidiEditorPalette::dividerHeight));
+    g.fillRect(strip);
     const auto split = divider();
-    palette.paintDivider(g, split.toNearestInt(), editor.getWidth() / 2, MidiEditorPalette::DividerStyle::Lane,
-            action == Resize || split.contains(pointer));
+    if (!expanded) {
+        palette.paintDivider(g, split.toNearestInt(), editor.getWidth() / 2, MidiEditorPalette::DividerStyle::Lane,
+                action == Resize || split.contains(pointer));
+    }
     g.setFont(FontOptions(13.f));
     for (const auto& tab : tabs()) {
         auto box = tab.bounds.reduced(2, 0);
@@ -148,6 +152,26 @@ void ExpressionLane::paint(Graphics& g) const {
         if (on || hot || tab.id == Visibility) {
             g.setColour(on ? ink.withAlpha(.15f) : hot ? palette.focus.withAlpha(.2f) : palette.dockSurface);
             g.fillRoundedRectangle(box, 3.f);
+        }
+        if (tab.id == Expand || tab.id == More) {
+            const auto p = box.getCentre();
+            g.setColour(palette.text);
+            if (tab.id == More) {
+                for (float dx : { -5.f, 0.f, 5.f }) {
+                    g.fillEllipse(Area(3, 3).withCentre(p.translated(dx, 0)));
+                }
+            } else {
+                const float edge = expanded ? 2.f : 7.f;
+                const float length = expanded ? 5.f : -5.f;
+                for (float x : { -1.f, 1.f }) {
+                    for (float y : { -1.f, 1.f }) {
+                        const auto corner = p.translated(x * edge, y * edge);
+                        g.drawLine(Line<float>(corner, corner.translated(x * length, 0)), 1.5f);
+                        g.drawLine(Line<float>(corner, corner.translated(0, y * length)), 1.5f);
+                    }
+                }
+            }
+            continue;
         }
         if (tab.id > 0) {
             g.setColour(ink);
@@ -167,8 +191,11 @@ void ExpressionLane::paint(Graphics& g) const {
             if (on) {
                 g.fillRoundedRectangle(icon.reduced(2.f), 1.f);
             }
-        } else if (tab.id == Visibility || tab.id == Edit || (tab.id == Voice && editor.selectedNotes.size() > 1)) {
-            const auto p = box.removeFromRight(16).getCentre();
+        }
+        if (tab.id == Visibility || tab.id == Edit || tab.id == Track || (tab.id == Voice && editor.selectedNotes.size() > 1)) {
+            const auto arrow = tab.arrow();
+            box.setRight(arrow.getX());
+            const auto p = arrow.getCentre();
             g.setColour(palette.text);
             g.drawLine(p.x - 4, p.y - 2, p.x, p.y + 2, 1.3f);
             g.drawLine(p.x, p.y + 2, p.x + 4, p.y - 2, 1.3f);
@@ -238,13 +265,21 @@ void ExpressionLane::paint(Graphics& g) const {
             g.drawEllipse(Area(11, 11).withCentre(position(primary(), knot)), 1.5f);
         }
     }
-    if (hovered.trace.note >= 0 && grid.contains(pointer) && action != Box) {
+    if (hovered.trace.note >= 0 && (grid.expanded(8).contains(pointer) || action == Move) && action != Box) {
         const auto trace = hovered.trace;
         const auto area = span(trace.note);
         const auto time = shape(trace.note).source((pointer.x - area.getX()) / area.getWidth());
-        const auto level = curve(trace)->pitchAt(time);
-        const auto value = trace.id < VoiceModulation::firstUtility ? String(roundToInt((level + 1) * 63.5f))
-                : String(level > 0 ? "+" : "") + String(roundToInt(level * 100)) + "%";
+        const auto& lane = *curve(trace);
+        const bool point = !hovered.grip && hovered.point >= 0 && trace.note == primary() && trace.id == id;
+        const auto level = point ? lane.points[hovered.point].pitch : lane.pitchAt(time);
+        String value;
+        if (trace.id < VoiceModulation::firstUtility) {
+            value = String(roundToInt((level + 1) * 63.5f));
+        } else {
+            const int tenths = roundToInt(level * 1000.f);
+            const auto number = tenths % 10 == 0 ? String(tenths / 10) : String(tenths / 10., 1);
+            value = (tenths > 0 ? "+" : "") + number + "%";
+        }
         const auto label = voiceName(trace.note) + "   " + name(trace.id) + "   " + value;
         const auto width = GlyphArrangement::getStringWidth(g.getCurrentFont(), label) + 18;
         const auto box = Area(width, 21).withPosition(pointer.x + 12, pointer.y - 29).constrainedWithin(grid);

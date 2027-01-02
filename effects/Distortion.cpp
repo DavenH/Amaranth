@@ -1,7 +1,7 @@
 #include <Algo/Oversampler.h>
 
 #include "DistortionModel.h"
-#include "PreparedSlots.h"
+#include "Audio/PreparedSlots.h"
 
 namespace Effects {
 
@@ -208,8 +208,8 @@ private:
     }
 
     DistortionState curves;
-    PreparedSlots<WaveshaperTransfer> tables;
-    PreparedSlots<Impulse> impulses;
+    Amaranth::PreparedSlots<WaveshaperTransfer> tables;
+    Amaranth::PreparedSlots<Impulse> impulses;
     DistortionModel previous;
     int edit {};
     int length {};

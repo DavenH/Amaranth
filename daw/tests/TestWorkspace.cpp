@@ -704,6 +704,49 @@ TEST_CASE("Expression focuses one voice, links relative edits and pastes across 
         }
     }
     const auto level = [&](int i) { return phrase.notes[i].expression.modulation.at(128).points[1].pitch; };
+    SECTION("Compact expression expands independently and restores the divider") {
+        roll.setSize(550, 195);
+        const auto compact = roll.noteGrid();
+        const auto click = [&](float x) {
+            const auto press = pointer(roll, { x, roll.noteGrid().getBottom() + 22.f });
+            roll.mouseMove(press);
+            roll.mouseDown(press);
+            roll.mouseUp(press);
+        };
+        click(255);
+        const auto plot = roll.controlGrid(17);
+        REQUIRE(plot.getHeight() >= 68.f);
+        click(534);
+        CHECK(roll.noteGrid().isEmpty());
+        CHECK(roll.controlGrid(17).getHeight() > plot.getHeight() + 40.f);
+        click(534);
+        CHECK(roll.noteGrid() == compact);
+        CHECK(roll.controlGrid(17) == plot);
+        click(255);
+        REQUIRE(roll.controlGrid(17).isEmpty());
+        click(153);
+        auto* menu = Component::getCurrentlyModalComponent();
+        REQUIRE(menu);
+        CHECK(roll.getTooltip() == "More curves");
+        menu->exitModalState(129);
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+        CHECK(changes == 0);
+        const auto mid = roll.noteGrid().getBottom() + 22.f;
+        roll.mouseMove(pointer(roll, { 534, mid }));
+        CHECK(roll.getTooltip() == "Expand expression");
+        click(305);
+        REQUIRE(Component::getCurrentlyModalComponent());
+        PopupMenu::dismissAllActiveMenus();
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+        CHECK(changes == 0);
+        REQUIRE(roll.copyNotes().notes.size() == 4);
+        // The overflow choice made Vibrato depth the editable curve.
+        const auto knot = plot.getRelativePoint(.125f + .75f * .34f, .85f);
+        gesture(knot, knot.translated(0, -7.f));
+        REQUIRE(changes == 1);
+        CHECK(phrase.notes.front().expression.modulation.at(129).points[1].pitch > -.6f);
+        CHECK(level(0) == .48f);
+    }
     SECTION("A gesture previews, cancels and commits once per drag") {
         const auto to = p.translated(0, grid.getHeight() * .1f);
         gesture(p, to, true);
@@ -719,6 +762,63 @@ TEST_CASE("Expression focuses one voice, links relative edits and pastes across 
         REQUIRE(std::abs(level(0) - .48f) < .001f);
         REQUIRE(std::abs(level(1)) < .001f);
         REQUIRE(phrase.notes[3].expression.modulation.count(128) == 1);
+    }
+    SECTION("Linked point nudges use relative changes on other voices") {
+        const Point<float> link { 770, top + 18 };
+        gesture(link, link);
+        gesture(p, p);
+        REQUIRE(roll.keyPressed(KeyPress(KeyPress::downKey)));
+        CHECK(std::abs(level(0) - .47f) < .0001f);
+        CHECK(std::abs(level(1) + .21f) < .0001f);
+        CHECK(changes == 1);
+    }
+    SECTION("Switching fine control preserves the acquired value and commits only once") {
+        const auto down = pointer(roll, p);
+        roll.mouseDown(down);
+        const auto drag = [&](float dy, int mods) {
+            roll.mouseDrag(pointer(roll, p.translated(0, dy), mods));
+            return roll.copyNotes().notes.front().expression.modulation.at(128).points[1].pitch;
+        };
+        const float start = drag(40, 0);
+        CHECK(drag(40, ModifierKeys::shiftModifier) == start);
+        const float fine = drag(41, ModifierKeys::shiftModifier);
+        CHECK(std::abs(fine - start + .2f / grid.getHeight()) < .0001f);
+        CHECK(drag(41, 0) == fine);
+        CHECK(changes == 0);
+        roll.mouseUp(down);
+        REQUIRE(changes == 1);
+        CHECK(level(0) == fine);
+    }
+    SECTION("Arrow and delete commands stay with the lane until a click in the note grid") {
+        roll.addToDesktop(ComponentPeer::windowIsTemporary);
+        roll.setVisible(true);
+        roll.toFront(true);
+        roll.grabKeyboardFocus();
+        const auto send = [&](int code, int flags = 0) {
+            REQUIRE(roll.getPeer()->handleKeyPress(KeyPress(code, flags, 0)));
+        };
+        gesture(p, p);
+        send(KeyPress::upKey);
+        send(KeyPress::upKey, ModifierKeys::shiftModifier);
+        send(KeyPress::rightKey);
+        CHECK(std::abs(level(0) - .491f) < .0001f);
+        CHECK(std::abs(phrase.notes[0].expression.modulation.at(128).points[1].time - .51f) < .0001f);
+        CHECK(phrase.notes[0].pitch == 55);
+        CHECK(phrase.notes[1].pitch == 60);
+        send(KeyPress::deleteKey);
+        CHECK(phrase.notes.front().expression.modulation.at(128).points.size() == 3);
+        const Point<float> vibrato { 205, top + 18 };
+        gesture(vibrato, vibrato);
+        send(KeyPress::backspaceKey);
+        send(KeyPress::deleteKey);
+        REQUIRE(phrase.notes.size() == 4);
+        CHECK(changes == 4);
+        const auto note = pointer(roll, roll.pitchRow(64).getCentre());
+        roll.mouseDown(note);
+        roll.mouseUp(note);
+        send(KeyPress::upKey);
+        CHECK(phrase.notes[2].pitch == 65);
+        roll.removeFromDesktop();
     }
     SECTION("An inserted point follows the drag and cancels without leaving stale selection") {
         const auto start = grid.getRelativePoint(.3f, .85f);
@@ -795,6 +895,49 @@ TEST_CASE("Expression focuses one voice, links relative edits and pastes across 
         REQUIRE(other.notes[0].expression == phrase.notes[0].expression);
         REQUIRE(other.notes[0].durationSeconds == .75);
     }
+}
+
+TEST_CASE("Changing sensitivity mid-drag keeps note scale under the pointer", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 100, 0., 1. } };
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) { phrase = std::move(next); },
+            {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(960, 400);
+    REQUIRE(roll.keyPressed(KeyPress('A', ModifierKeys::commandModifier, 0)));
+    for (float x : { 620.f, 780.f }) {
+        const Point<float> start { x, 17.f };
+        roll.mouseDown(pointer(roll, start));
+        roll.mouseDrag(pointer(roll, start.translated(-40, 0)));
+        roll.mouseDrag(pointer(roll, start.translated(-50, 0), ModifierKeys::shiftModifier));
+        roll.mouseDrag(pointer(roll, start.translated(-51, 0)));
+        roll.mouseUp(pointer(roll, start.translated(-51, 0)));
+    }
+    CHECK(phrase.notes.front().velocity == 58);
+    CHECK(std::abs(phrase.notes.front().durationSeconds - .58) < .0001);
+}
+
+TEST_CASE("Expression acquires the closer of two overlapping point targets", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 55, 100, .5, 3. } };
+    phrase.notes.front().expression.modulation[128].points = { { 0, 0 }, { .5f, 0 }, { .515f, 0 }, { 1, 0 } };
+    Amaranth::PresetMidiEditor roll(phrase, [&](Phrase next) { phrase = std::move(next); },
+            {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(960, 520);
+    REQUIRE(roll.keyPressed(KeyPress('E')));
+    auto grid = roll.noteGrid();
+    grid = grid.withBottom(520 - 14).withTop(grid.getBottom() + 48);
+    const auto down = pointer(roll, grid.getCentre().translated(6.75f, 0));
+    roll.mouseMove(down);
+    roll.mouseDown(down);
+    const auto up = down.withNewPosition(down.position.translated(0, -32));
+    roll.mouseDrag(up);
+    roll.mouseUp(up);
+    const auto& knots = phrase.notes.front().expression.modulation.at(128).points;
+    REQUIRE(knots.size() == 4);
+    CHECK(knots[1].pitch == 0.f);
+    CHECK(std::abs(knots[2].pitch - 64.f / grid.getHeight()) < .0001f);
 }
 
 TEST_CASE("Strata note tools collapse without losing shortcuts or expression", "[daw][ui][expression]") {
@@ -1067,6 +1210,37 @@ TEST_CASE("Pitch pinch stays anchored, bounded and independent of time zoom", "[
     REQUIRE(editor.pitchRow(60).getHeight() >= 5.9f);
     editor.mouseMagnify(keys, 100.f);
     REQUIRE(rows() == 24);
+}
+
+TEST_CASE("Pitch zoom resolves bends around the pointer without changing normal row scale", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 100, 0., 2. } };
+    Amaranth::PresetMidiEditor roll(phrase, {}, {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(960, 400);
+    const auto before = roll.visiblePitchRange();
+    const auto time = roll.visibleTime();
+    const auto anchor = pointer(roll, roll.pitchRow(62).getCentre(), ModifierKeys::shiftModifier);
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    CHECK(roll.visiblePitchRange() == before);
+    roll.mouseMagnify(anchor, 100.f);
+    CHECK(roll.visiblePitchRange().getLength() == 6);
+    CHECK(roll.pitchRow(62).contains(anchor.position));
+    CHECK(roll.visibleTime() == time);
+    roll.mouseMagnify(anchor, .8f);
+    CHECK(roll.visiblePitchRange().getLength() > 6);
+    CHECK(roll.pitchRow(62).contains(anchor.position));
+    REQUIRE(roll.keyPressed(KeyPress('D')));
+    CHECK(roll.visiblePitchRange().getLength() == before.getLength());
+
+    roll.setSize(550, 195);
+    const auto compact = roll.visiblePitchRange();
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    const auto keys = pointer(roll, { 30, roll.noteGrid().getCentreY() });
+    roll.mouseMagnify(keys, .9f);
+    CHECK(roll.visiblePitchRange() == compact);
+    roll.mouseMagnify(keys, 1.05f);
+    CHECK(roll.visiblePitchRange().getLength() == 23);
 }
 
 TEST_CASE("The full playhead tab straddles beat zero and clears on seek", "[daw][ui]") {
@@ -1525,6 +1699,12 @@ TEST_CASE("Arrangement groups square clips with finer rules inside a track", "[d
     Workspace window(session, recent.getFile());
     window.setSize(1392, 920);
     const auto image = window.createComponentSnapshot({ 0, 0, 920, 310 }, true, 2.f);
+    // At 11 px per beat the first interior bar crosses both automation rows at x = 380.
+    for (int top : { 226, 266 }) {
+        const auto background = image.getPixelAt(370 * 2, (top + 8) * 2);
+        REQUIRE(image.getPixelAt(380 * 2, (top + 8) * 2) != background);
+        REQUIRE(image.getPixelAt(370 * 2, (top + 19) * 2) != background);
+    }
     constexpr int right = 511 * 2 - 1;
     constexpr int emptyLaneX = 900 * 2;
     for (int top : { 134, 226, 266 }) {
@@ -1831,6 +2011,48 @@ TEST_CASE("Signal selectors reserve space without changing clips or session hist
     REQUIRE(session.revision() == revision);
     window.mouseDoubleClick(pointer(window, { 456.f, 168.f }, 0, 2));
     REQUIRE(session.revision() == revision + 1);
+}
+
+TEST_CASE("Add targets follow the bar at high zoom and remain clickable at low zoom", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    for (const auto* id : { "a", "b" }) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", id } }))["ok"]);
+    }
+    Workspace window(session, recent.getFile());
+    window.setSize(1488, 780);
+    const auto onTarget = [&](float x, float y) {
+        window.mouseMove(pointer(window, { x, y }));
+        return window.getMouseCursor() == MouseCursor::PointingHandCursor;
+    };
+    const auto origin = pointer(window, { 336.f, 168.f });
+    window.mouseMagnify(origin, 4.f);
+    for (float y : { 168.f, 260.f }) {
+        REQUIRE(onTarget(520.f, y));
+        REQUIRE_FALSE(onTarget(530.f, y));
+    }
+    SECTION("The minimum width stays clickable") {
+        window.mouseMagnify(origin, 0.05f);
+        REQUIRE(onTarget(360.f, 168.f));
+        REQUIRE_FALSE(onTarget(370.f, 168.f));
+    }
+    SECTION("A one-pixel difference at a bar line does not shift the button or quantize insertion") {
+        for (const auto* id : { "a", "b" }) {
+            REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", id },
+                    { "startBeat", 0. }, { "lengthBeats", String(id) == "a" ? 4. : 3.98 } }))["ok"]);
+        }
+        MessageManager::getInstance()->runDispatchLoopUntil(20);
+        for (float y : { 168.f, 260.f }) {
+            REQUIRE_FALSE(onTarget(530.f, y));
+            REQUIRE(onTarget(531.f, y));
+        }
+        const auto click = pointer(window, { 624.f, 260.f });
+        window.mouseDown(click);
+        window.mouseUp(click);
+        REQUIRE((double) locate(session.project(), session.selection())["startBeat"] == 3.98);
+    }
 }
 
 TEST_CASE("Compact lane buttons append the correct clip length and still allow marquee drags", "[daw][ui]") {
@@ -2517,6 +2739,80 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
 }
 
+TEST_CASE("Automation grows on point edits beyond four bars, bounded by its lane", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "s" } }));
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "s" }, { "clipId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 16. },
+            { "cc", Array<var> { object({ { "beat", 12. }, { "controller", 1 }, { "value", 60 } }) } } }));
+    Workspace window(session, recent.getFile());
+    window.setSize(1488, 780);
+    auto clip = locate(session.project(), "a");
+    auto scroll = [&](float delta) {
+        auto& roll = activeRoll(window);
+        MouseWheelDetails wheel {};
+        wheel.deltaX = delta;
+        roll.mouseWheelMove(pointer(roll, roll.controlGrid().getCentre()), wheel);
+    };
+    SECTION("The arrangement edge resizes without scaling point times") {
+        const auto down = pointer(window, { 524.f, 246.f });
+        window.mouseMove(down);
+        REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+        window.mouseDown(down);
+        auto drag = down.withNewPosition(Point<float>(620.f, 246.f));
+        window.mouseDrag(drag);
+        window.mouseUp(drag);
+        REQUIRE((double) clip["lengthBeats"] == 24.);
+        REQUIRE((double) clip["cc"][0]["beat"] == 12.);
+        return;
+    }
+    SECTION("Scrolling is local and adding a point grows through its bar in one edit") {
+        const int revision = session.revision();
+        scroll(-1.f);
+        scroll(-1.f);
+        auto& roll = activeRoll(window);
+        const auto view = roll.visibleTime();
+        REQUIRE(view.getStart() == 16.);
+        REQUIRE(session.revision() == revision);
+        auto click = pointer(roll, roll.controlGrid().getRelativePoint(0.375f, 0.25f));
+        roll.mouseDown(click);
+        roll.mouseUp(click);
+        MessageManager::getInstance()->runDispatchLoopUntil(30);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE((double) clip["lengthBeats"] == 40.);
+        REQUIRE((double) clip["cc"][1]["beat"] == 38.);
+        REQUIRE(activeRoll(window).visibleTime() == view);
+    }
+    SECTION("Dragging an existing point stops before a linked placement") {
+        run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" }, { "startBeat", 22. } }));
+        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+        scroll(-1.f);
+        auto& roll = activeRoll(window);
+        REQUIRE(roll.visibleTime().getEnd() == 11.);
+        const auto grid = roll.controlGrid();
+        const auto down = pointer(roll, grid.getRelativePoint(0.375f, 67.f / 127.f));
+        auto drag = down.withNewPosition(grid.getRelativePoint(0.9375f, 0.25f));
+        roll.mouseDown(down);
+        roll.mouseDrag(drag);
+        roll.mouseUp(drag);
+        REQUIRE((double) clip["lengthBeats"] == 22.);
+        REQUIRE(clip["cc"].size() == 1);
+        REQUIRE((double) clip["cc"][0]["beat"] == 21.);
+        REQUIRE((double) locate(session.project(), "b")["lengthBeats"] == 16.);
+    }
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) clip["lengthBeats"] == 16.);
+    REQUIRE(clip["cc"].size() == 1);
+    REQUIRE((double) clip["cc"][0]["beat"] == 12.);
+}
+
 TEST_CASE("Automation selection and segment bends publish one undoable change", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");
@@ -3171,7 +3467,7 @@ TEST_CASE("Expression menus share the workspace menu style", "[daw][ui][picker][
     };
     check(35.f, "voice");
     check(94.f, "targets");
-    check(roll.getWidth() - 120.f, "edit");
+    check(roll.getWidth() - 150.f, "edit");
     check(roll.getWidth() - 45.f, "visibility");
 }
 
@@ -3208,6 +3504,44 @@ TEST_CASE("Track colour swatches keep their fill on hover and apply the displaye
         }
     }
     FAIL("Missing blue swatch");
+}
+
+TEST_CASE("Inlay is available before a scan and remains a single instrument choice", "[daw][ui][picker]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile root;
+    const auto build = root.getFile().getChildFile("build");
+    const auto app = build.getChildFile("standalone-release/daw/AmaranthDaw_artefacts/Release/Strata.app");
+    const auto bundle = build.getChildFile("plugin-release/inlay/Inlay.vst3");
+    REQUIRE(inlayBundle(app, {}) == File());
+    REQUIRE(bundle.createDirectory().wasOk());
+    REQUIRE(inlayBundle(app, {}) == bundle);
+    REQUIRE(inlayBundle(File("/Applications/Strata.app"), FileSearchPath(bundle.getParentDirectory().getFullPathName())) == bundle);
+
+    String selection;
+    const auto choose = [&](String value) { selection = value; };
+    PopupMenu instruments, effects;
+    addPluginChoices(instruments, {}, true, choose, bundle);
+    addPluginChoices(effects, {}, false, choose, bundle);
+    REQUIRE(effects.getNumItems() == 0);
+    REQUIRE(instruments.getNumItems() == 1);
+    PopupMenu::MenuItemIterator first(instruments);
+    REQUIRE(first.next());
+    REQUIRE(first.getItem().text == "Inlay");
+    first.getItem().action();
+    REQUIRE(selection == bundle.getFullPathName());
+
+    PluginDescription scanned;
+    scanned.name = "Inlay";
+    scanned.isInstrument = true;
+    scanned.pluginFormatName = "VST3";
+    scanned.fileOrIdentifier = selection;
+    PopupMenu registered;
+    addPluginChoices(registered, { { scanned, {} } }, true, choose, bundle);
+    REQUIRE(registered.getNumItems() == 1);
+    PopupMenu::MenuItemIterator next(registered);
+    REQUIRE(next.next());
+    next.getItem().action();
+    REQUIRE(selection == scanned.createIdentifierString());
 }
 
 TEST_CASE("Plugin menus keep formats separate and load the selected copy", "[daw][ui][picker]") {
@@ -3482,6 +3816,25 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
     open()->triggerButtonClick("Discard");
     MessageManager::getInstance()->runDispatchLoopUntil(80);
     REQUIRE(proceeded);
+}
+
+TEST_CASE("Saving shows a compact outlined notice over the ruler", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt"), project(".amr");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, recent.getFile());
+    REQUIRE((bool) session.dispatch(object({ { "type", "saveProject" },
+            { "path", project.getFile().getFullPathName() } }))["ok"]);
+    const auto ruler = [&] {
+        return window.createComponentSnapshot({ window.getWidth() / 2 - 200, 44, 400, 44 });
+    };
+    const auto before = ruler();
+    REQUIRE(window.keyPressed(KeyPress('S', ModifierKeys::commandModifier, 0)));
+    const auto saved = ruler();
+    REQUIRE(saved.getPixelAt(200, 6) == fold.strongBorder);
+    REQUIRE(saved.getPixelAt(200, 8) == fold.raisedSurface);
+    REQUIRE(saved.getPixelAt(30, 20) == before.getPixelAt(30, 20));
 }
 
 TEST_CASE("Appearance follows the workspace across launches without changing the project", "[daw][ui]") {

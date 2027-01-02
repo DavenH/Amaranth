@@ -38,6 +38,11 @@ audible target and local editing tools with their view. Check that the action
 changes what its placement promises. Check for immediate, proportional
 feedback and verify the audible or visible result.
 
+Audit the whole toolbar at minimum and normal width. Point to the subject
+of each cluster. Separate document actions, history, appearance and output.
+For repeated plots, name the distinct decision each copy supports. Check
+during edits too, when a temporary overlay can duplicate a visible editor.
+
 Use dividers to mark changes of task and outlines to suggest boundaries or
 interactive units. Try proximity and alignment first. Mentally remove each
 heading, counter, sublabel, stroke or tooltip. What decision, distinction or
@@ -137,6 +142,12 @@ the next shortcut **without clicking or forcing focus**. Check Return and
 Escape, including when a view is replaced or a second modal intervenes.
 Focus belongs to the surviving task. Test a second activation and cancellation.
 
+In an instrument, select one sound and audition another by pointer and MIDI.
+Verify the edit target, viewport and expensive plots stay put unless following
+playback is intentional. Try Space after each control and inside a text field.
+Retrigger a loud sound during attack and release, let tails overlap, then stop.
+Listen for cuts and clicks. Check audio continuity separately from visual state.
+
 Trace the pointer path too. Keep follow-up choices near the action that
 opened them, especially in repeated workflows. Avoid making users cross the
 window for a routine decision and then travel all the way back.
@@ -147,6 +158,10 @@ stops, endpoints and reversal. With a menu bar open, cross adjacent headings.
 The open menu should follow the pointer while the underlying canvas stays quiet.
 
 ### 7. Keep motion fluid, responsive and faithful to the data
+
+Repeat pan and zoom over every linked surface, including child controls
+such as keys beneath a map. Check that the same point stays under the pointer
+and tracks align through the entire gesture.
 
 Offer zoom when the full view cannot show or separate what users need to
 edit. Set the default and limits per axis and editing mode. Name the useful
@@ -172,9 +187,10 @@ sections. These checks also apply to custom implementations of standard controls
 - [Layout and controls](references/layout-and-controls.md) covers sliders versus
   knobs, precision, alignment, split views, full-screen editors and modals.
 - [Language and states](references/language-and-states.md) covers terminology,
-  buttons, grouping, colour, accessibility, menus, dialogs and tooltip limits.
+  buttons, grouping, colour, accessibility, menus, dialogs, notices and tooltips.
 - [Gestures and rendering](references/gestures-and-rendering.md) covers routing,
-  drag, zoom limits and anchoring, plots, gradients, caching and performance.
+  drag, growth beyond the initial view, zoom, anchoring, plot guides,
+  gradients, caching and performance.
 - [Native macOS property panels](references/macos-property-panel.md) applies
   only when native fidelity is the stated target.
 
@@ -184,6 +200,10 @@ Compare the baseline, requested peer or mock, and result at matching size,
 scale, appearance, data and state. Use a dense real example and a limiting
 case. Check the first thing the eye sees, what stayed fixed and what gained
 useful space. Reject a local improvement that breaks an approved neighbour.
+
+**Does the design still look intentional with very little content?** Try a
+sparse example and an empty state. Check whether the purpose of the surface
+and the next action are still apparent.
 
 For implementation, capture the relevant states and exercise the whole
 sequence through the real event path. Add a focused regression check for the

@@ -49,6 +49,7 @@ public:
     void mouseMagnify(const juce::MouseEvent&, float factor) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    bool shouldDropFilesWhenDraggedExternally(const SourceDetails&, juce::StringArray&, bool&) override;
     bool isInterestedInDragSource(const SourceDetails&) override;
     void itemDragMove(const SourceDetails&) override;
     void itemDragExit(const SourceDetails&) override;
@@ -163,6 +164,7 @@ private:
     void paintTimeline(juce::Graphics&);
     void paintTrack(juce::Graphics&, int index, Area row);
     void paintClip(juce::Graphics&, Tree clip, Area bounds, bool selected);
+    void paintAutomationGrid(juce::Graphics&, Area visible) const;
     void paintAutomationPreview(juce::Graphics&, Tree clip, Area bounds, juce::Colour tint);
     struct MixRow {
         Tree track;
@@ -212,6 +214,7 @@ private:
     void updateMarquee(const juce::MouseEvent&);
     void selectPrimary(Tree clip);
     void moveSelection(double delta, bool duplicate = false);
+    static juce::Range<double> availableClipRange(Tree placement);
     double snapDrag(const juce::MouseEvent&) const;
     void setMix(Tree track, const juce::String& key, juce::var value);
     void layoutMixer();

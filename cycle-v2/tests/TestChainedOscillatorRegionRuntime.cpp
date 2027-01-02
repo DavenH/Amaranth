@@ -874,8 +874,8 @@ TEST_CASE("Spectral oscillator runtime reconstructs one shared frame across Unis
     REQUIRE(splitRenderer.prepare(compiled.plan, region, 16384));
     SpectralOscillatorRegionRuntime wholeRuntime;
     SpectralOscillatorRegionRuntime splitRuntime;
-    REQUIRE(wholeRuntime.prepare(128, 4096, 16384, 44100.0, layout));
-    REQUIRE(splitRuntime.prepare(128, 4096, 16384, 44100.0, layout));
+    REQUIRE(wholeRuntime.prepare(128, 4096, 16384, 44100.0, layout, 64, false));
+    REQUIRE(splitRuntime.prepare(128, 4096, 16384, 44100.0, layout, 64, false));
 
     std::array<float, 128> wholeLeft {};
     std::array<float, 128> wholeRight {};
@@ -937,6 +937,7 @@ TEST_CASE("High spectral notes use the compiled factory control interval",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][control-rate]") {
   #if defined(CYCLE_V2_SOURCE_DIR)
     const GraphExecutionPlan plan = loadFilterSawPlan();
+    REQUIRE_FALSE(plan.voiceContexts.front().pitchIndependentSpectralControl);
     REQUIRE(plan.voiceContexts.front().controlIntervalSamples == 64);
     const PartitionedRender render = renderPreparedGraph(
             plan,
@@ -988,6 +989,42 @@ TEST_CASE("Pitch-independent spectral control updates a bass note within one cyc
             REQUIRE(partitioned.left == reference.left);
             REQUIRE(partitioned.right == reference.right);
         }
+    }
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
+TEST_CASE("Voice Context frame blends survive reload and host block boundaries",
+        "[cycle-v2][voice-context][runtime][fixed-time-control]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    using Mode = CycleDsp::FrameInterpolation;
+    NodeGraph graph = loadOscillatorPresetGraph("acoustic-2");
+    const auto original = GraphCompiler().compile(graph);
+    REQUIRE(original.succeeded());
+    REQUIRE(original.plan.voiceContexts.front().frameInterpolation == Mode::CubicBSpline);
+    const auto spline = renderPreparedGraph(original.plan, 512, 2048, -1, 72);
+    std::vector<float> previous;
+    for (const String mode : { "catmullRom", "raisedCosine" }) {
+        CAPTURE(mode);
+        REQUIRE(GraphNodeStateEditor().setNodeParameter(
+                graph, "voice", "frameInterpolation", "Frame Interpolation", mode).succeeded());
+        const GraphSerializer serializer;
+        const auto restored = serializer.loadJsonString(serializer.toJsonString(graph));
+        REQUIRE(restored.succeeded());
+        const auto compiled = GraphCompiler().compile(restored.graph);
+        REQUIRE(compiled.succeeded());
+        REQUIRE(compiled.plan.voiceContexts.front().frameInterpolation
+                == (mode == "catmullRom" ? Mode::CatmullRom : Mode::RaisedCosine));
+        const auto result = renderPreparedGraph(compiled.plan, 512, 2048, -1, 72);
+        const auto split = renderPreparedGraph(compiled.plan, 127, 2048, -1, 72);
+        REQUIRE(result.frameRenderCount == spline.frameRenderCount);
+        REQUIRE(split.left == result.left);
+        REQUIRE(split.right == result.right);
+        REQUIRE(std::equal(result.left.begin(), result.left.begin() + 64, spline.left.begin()));
+        REQUIRE(result.left != spline.left);
+        REQUIRE(result.left != previous);
+        previous = result.left;
     }
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
