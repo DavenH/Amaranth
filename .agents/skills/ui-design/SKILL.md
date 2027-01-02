@@ -47,6 +47,13 @@ when its current value is obvious.
 
 ### 2. Use a real peer to set the scale
 
+Review neighbouring tabs, grouped icons and list items as a set. Can users
+predict what each member means and how it behaves from its peers? Read the
+labels in sequence. Match grammatical form, specificity and treatment of
+user-defined names. Compare visual weight, alignment, hit areas, keyboard behaviour
+and feedback across states. If one member breaks the pattern, make its
+different role clear or move it out of the group.
+
 When asked for “smaller”, “less cramped” or “like the other one”, identify
 which property is wrong. Compare **painted size, hit area, input sensitivity
 and value indication** separately. Change the offending property. Match a

@@ -6,6 +6,13 @@ On 2027-01-01 an unmapped Wave Candy insert triggered juce_String.cpp:327 in
 the debug importer. Replaced narrow non-ASCII report literals with ASCII.
 Reopening the same project now reports the missing effect without asserting.
 
+## Strata mixed incremental build (resolved)
+
+On 2027-01-01 the history suite crashed in EditJournal::Review destruction
+during the older recovery job test. EditJournal.h changed during compilation
+of EditJournal.cpp. Rebuilding all dependents cleared the failure in repeated
+history runs. No recovery code changed.
+
 ## Cycle 2 native last key release
 
 On 2026-12-30 the performance waveform smoke test timed out once at

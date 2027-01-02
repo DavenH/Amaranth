@@ -51,6 +51,7 @@ private:
         const Theme& palette;
         const int index;
         bool historyTab = false;
+        bool legend = false;
         bool transferTab = false;
     };
 
@@ -64,6 +65,7 @@ private:
     bool showingNotes() const;
     const NoteComparison& notes() const;
     void showPassage(int index);
+    void layoutComparisonTabs();
     void paintDetails(juce::Graphics&);
     void paintGrid(juce::Graphics&, const Passage&);
     Area interval(const Passage&) const;
@@ -73,7 +75,6 @@ private:
     std::vector<NoteComparison> patterns;
     std::vector<HistoryChange> settings;
     juce::String emptyMessage;
-    juce::var parameters;
     Amaranth::VectorKeyPainter keyPainter;
     juce::ListBox list;
     Tab current, overlay, incoming;
@@ -92,7 +93,12 @@ private:
     int passage = 0;
     int view = 1;
     float cursor = -1.f;
-    std::vector<std::pair<Area, juce::String>> hints;
+    struct Hint {
+        Area bounds;
+        juce::String text;
+        juce::Path contour;
+    };
+    std::vector<Hint> hints;
 };
 
 }
