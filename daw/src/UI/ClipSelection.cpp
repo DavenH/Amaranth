@@ -63,6 +63,23 @@ void Workspace::updateMarquee(const MouseEvent& e) {
     repaint(timeline);
 }
 
+Range<double> Workspace::availableClipRange(Tree placement) {
+    const double start = placement["startBeat"];
+    Range<double> available(0., 1000000.);
+    for (auto clip : placement.getParent()) {
+        if (!clip.hasType("clip") || clip == placement || laneOf(clip) != laneOf(placement)) {
+            continue;
+        }
+        const double beat = clip["startBeat"];
+        if (beat < start) {
+            available.setStart(jmax(available.getStart(), beat + (double) clip["lengthBeats"]));
+        } else {
+            available.setEnd(jmin(available.getEnd(), beat));
+        }
+    }
+    return available;
+}
+
 double Workspace::snapDrag(const MouseEvent& e) const {
     const double delta = beatAt(e.x) - beatAt(e.getMouseDownX());
     const bool moving = gesture == Gesture::Move || gesture == Gesture::Duplicate;
@@ -85,16 +102,9 @@ double Workspace::snapDrag(const MouseEvent& e) const {
         }
         return jlimit(low, jmax(low, high), target);
     }
-    for (auto clip : dragging.getParent()) {
-        if (clip != dragging && clip.hasType("clip") && laneOf(clip) == laneOf(dragging)) {
-            const double beat = clip["startBeat"];
-            if (beat < start && trimLeft) {
-                low = jmax(low, beat + (double) clip["lengthBeats"]);
-            } else if (beat > start && !trimLeft) {
-                high = jmin(high, beat);
-            }
-        }
-    }
+    const auto available = availableClipRange(dragging);
+    low = jmax(low, available.getStart());
+    high = jmin(high, available.getEnd());
     return jlimit(low, high, target);
 }
 

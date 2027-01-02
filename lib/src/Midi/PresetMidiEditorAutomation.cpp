@@ -83,7 +83,7 @@ void PresetMidiEditor::invalidateMove(int index, double previousTime) {
     for (const auto& region : controlRegions) {
         if (added) {
             if (region.controller != point.controller
-                    || !(region.seconds.contains(previousTime) || region.seconds.contains(point.timeSeconds))) {
+                    || (!automationOnly && !region.seconds.contains(previousTime) && !region.seconds.contains(point.timeSeconds))) {
                 continue;
             }
         } else if ((size_t) index < region.first || (size_t) index >= region.first + region.count) {
@@ -127,7 +127,7 @@ std::vector<PresetMidiEditor::Vertex> PresetMidiEditor::controlVertices(const Co
     }
     if (!controlRegions.empty() && isProvisional(activeControl, controlRegions)) {
         const auto& point = sequence.controls[(size_t) activeControl];
-        if (point.controller == region.controller && region.seconds.contains(point.timeSeconds)) {
+        if (point.controller == region.controller && (automationOnly || region.seconds.contains(point.timeSeconds))) {
             vertices.push_back({ &point, activeControl });
         }
     }

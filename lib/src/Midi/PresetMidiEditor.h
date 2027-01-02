@@ -82,7 +82,8 @@ public:
     void setVoiceTargets(std::map<int, juce::String>);
     ~PresetMidiEditor() override;
 
-    juce::Rectangle<int> toolbarTipBounds() const { return toolbarTip; }
+    juce::String getTooltip() override;
+    juce::Rectangle<int> tooltipBounds() const { return tipBounds; }
     juce::Rectangle<float> noteGrid() const;
     juce::Rectangle<float> pitchRow(int pitch) const;
     juce::Rectangle<float> velocityGrid() const;
@@ -118,8 +119,10 @@ public:
     const std::set<int>& controlSelection() const { return boxedControls; }
     void setLaneVisibility(bool velocity, bool controllersVisible);
     void setPlaybackPosition(double seconds);
+    void setAutomationLimit(double seconds);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
+    std::function<juce::String(const juce::String& eventId)> noteTooltip;
     std::function<juce::String(int)> controlLabel;
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
     std::function<void(const std::set<int>&)> onRemoveControls;
@@ -149,7 +152,10 @@ private:
     friend class NoteTools;
     friend class ExpressionLane;
     std::unique_ptr<class NoteTools> tools;
-    juce::Rectangle<int> toolbarTip;
+    juce::Rectangle<int> tipBounds;
+    juce::String hoveredEvent;
+    juce::uint32 noteHoverStart = 0;
+    void hoverNote(int index, juce::Point<float> point);
 
     class SnapToggle final : public juce::ToggleButton {
         void paintButton(juce::Graphics&, bool highlighted, bool down) override;
@@ -195,6 +201,7 @@ private:
     double noteTimeAt(float x) const;
     float xForTime(double time) const;
     double visibleDuration() const;
+    double timelineDuration() const;
     double durationLimit() const;
     int firstGridStep() const;
     int lastGridStep() const;
@@ -302,6 +309,7 @@ private:
     int auditionPitch { -1 };
     double timeOffsetSteps {};
     double viewSteps = 64.;
+    double automationLimit = 0.;
     double contentEndSeconds {};
     double cursorSeconds {};
     float horizontalWheelRemainder {};

@@ -17,14 +17,15 @@ on layers that previously retained strong upper partials near full sharpness.
   the panel, slices and surface grids.
 - Authored spectral magnitude and phase, envelopes, effects and IRs keep
   their existing tables. The separate two-control saw phase correction
-  remains offline. Segment counts and output samplers are unchanged.
+  remains offline. See [Cycle 2 playback](#cycle-2-playback) for oscillator sampling.
   [Knot spacing](#sharpness-dependent-knot-spacing) now follows each corner.
 
 The Icycle and Organ 2 regressions in `TestGraphAudioExecutor.cpp` use
 frame 32 of the frozen graphs with 512-sample host blocks. Their expected
 sample values come from the new Cycle 2 render. The frame timing, lane,
-length and tolerance checks are unchanged. These two captures alone do
-not establish end-to-end parity with Cycle 1.
+output length and tolerance checks are unchanged. Organ 2 now captures a
+1,024-sample reconstruction for its 512-sample spectral frame. These two
+captures alone do not establish end-to-end parity with Cycle 1.
 
 The initial measurements below used the original tables on an Apple M3 Pro
 in Release with the [shared oversampler change](https://github.com/DavenH/Amaranth/pull/242).
@@ -223,6 +224,112 @@ Peak absolute differences between implementations were below 6 × 10⁻⁸.
 Both have the same response. At 48 kHz output, a 28 kHz tone folds to
 20 kHz. A fixed 64-tap filter becomes less selective as the input rate
 increases. Evaluate filter quality separately from the cost of decimation.
+
+## Cycle 2 playback interpolation experiment
+
+The [Basic Lead captures](audio-bugs.md#cycle-2-spectral-oscillator-images-on-basic-lead)
+isolate images introduced when reading the reconstructed cycle. Increasing
+the time mesh sampling density **before** the forward FFT cannot remove
+these playback images. Conversely, padding the inverse FFT cannot repair
+aliases already baked into a time mesh.
+
+### Playback candidates
+
+Apple M3 Pro, arm64 Release, 48 kHz, single precision. Compare isolated
+sinusoids in a 128-sample periodic frame. H27 and H42 at 392 Hz approximate
+the Res Lead and PWM examples. H58 at 376 Hz stresses the upper edge.
+For each one-second coherent render, sum the power in every DFT bin except
+the wanted tone and report it relative to that tone. More negative is
+better. Doubling the frame preserves harmonic indices. The prototype uses
+1,024 fractional intervals, Blackman-windowed sinc normalized per phase,
+and linear interpolation between adjacent coefficient rows.
+
+| Read method | H27 dBc | H42 dBc | H58 dBc | ns/sample median | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hermite | −37.8 | −18.9 | −4.8 | 2.01 | 2.12 |
+| Double frame, Hermite | −67.4 | −48.6 | −34.7 | 1.98 | 2.18 |
+| JUCE WindowedSincInterpolator | −102.3 | −95.5 | −82.9 | 258.67 | 261.93 |
+| 24 taps, two vDSP_dotpr calls | −84.9 | −76.5 | −17.9 | 8.65 | 9.03 |
+| 24 taps, inline NEON | −84.9 | −76.5 | −17.9 | 3.73 | 4.12 |
+| Double frame, 16 taps, NEON | −92.2 | −81.3 | −85.7 | 2.54 | 2.68 |
+| Double frame, 24 taps, NEON | −95.5 | −93.0 | −95.3 | 3.67 | 3.83 |
+
+These are single-channel reads from prepared samples. JUCE consumes a
+continuous repeated stream with 256 warmup outputs per render. Its
+100-input-sample base latency needs explicit handling. The periodic
+readers use wrap padding. Neither interpolation alone nor a fixed
+source-rate sinc cutoff prevents a true harmonic above output Nyquist
+from folding during upward pitch modulation.
+
+### Cost including reconstruction
+
+Synthetic mono split spectrum, one shared Accelerate real inverse FFT
+per 64 outputs, wrap padding, previous and current frame reads for two
+detuned lanes, raised-cosine crossfade and sum. No coefficient cache.
+Scale the nominal 392 Hz pitch inversely with base size. Values are
+median / p95 microseconds per interval over 31 interleaved batches of
+2,048 intervals. Both tables use thread CPU time and percentiles of
+batch means. The read benchmark uses three 48,000-output runs per batch.
+These exclude graph, rasterization, forward FFT and scheduling costs.
+
+| Base size | Hermite | 24 taps | Double frame, 16 taps |
+| --- | ---: | ---: | ---: |
+| 128 | 0.436 / 0.457 | 0.709 / 0.731 | 0.591 / 0.623 |
+| 256 | 0.493 / 0.514 | 0.762 / 0.801 | 1.351 / 1.509 |
+| 512 | 1.212 / 1.331 | 1.573 / 1.654 | 1.775 / 1.902 |
+
+### Filter window and pitch follow-up
+
+On the same M3 Pro, doubling the frame with 16 taps took 0.586 µs
+per interval at base size 128. Doubling with 24 taps took 0.757 µs
+and quadrupling with 24 taps took 1.686 µs. The Hermite reference was
+0.434 µs. At base sizes 256 and 512 respectively, double/16 took 1.426
+and 1.837 µs while quadruple/24 took 2.100 and 2.724 µs.
+
+Doubling leaves the original positive bins at or below 0.25 cycles per
+table sample. Search Kaiser window beta for low worst-case complex
+response error over that band, then precompute the normalized rows.
+The single-precision lookup loop is unchanged. At 16 taps the Blackman
+and Kaiser reads measured 2.53 and 2.54 ns/sample in the same run.
+
+| Frame and window | H27 dBc | H42 dBc | H58 dBc |
+| --- | ---: | ---: | ---: |
+| Quadruple, 24 taps, Blackman | −92.6 | −102.1 | −91.1 |
+| Double, 16 taps, Kaiser β 12.5 | −130.3 | −119.4 | −120.2 |
+| Double, 24 taps, Kaiser β 18.8 | −144.3 | −142.9 | −140.5 |
+
+Each lane advances a double-precision phase by its instantaneous frequency
+divided by sample rate. Only the fractional position between adjacent
+table samples selects the two filter rows to interpolate. For a one-second
+±200-cent sinusoidal bend around G4, test H42 at −6 and +6 cents detune
+against an analytic sine at the same phase. Total RMS error relative to
+the sine was −115.2 and −115.3 dB with double/16 Kaiser. In a separate
+double-precision accumulation model, interpolating float coefficient rows
+gave −140.5 dB error relative to evaluating that kernel directly. Nearest
+row selection gave −70.7 dB. These probes exclude the changing spectrum,
+frame transitions and output band limiting of a live patch.
+
+Prototype the double frame with 16 Kaiser taps first. At 256 samples the jump
+to a 512-point transform is expensive. For sparse spectra test keeping
+the base size with 24 taps when the highest possible active bin is at
+most one third of the frame length. Use a stable bound across a note to
+avoid transitions. Verify moving meshes, bends, stereo, note boundaries
+and callback cost on real presets before choosing a default.
+
+### Where to combine
+
+- In chained time regions, sample at the selected Voice factor. Sum
+  compatible high-rate lanes and decimate once per output channel with
+  continuous filter history, as in CycleBasedVoice.
+- In spectral regions with time inputs, oversample the time sources
+  before spectral processing. Retain the original harmonic coordinates.
+  Sum compatible complex spectra before the inverse transform or combine
+  aligned cycle buffers before playback. Preserve graph order around
+  nonlinear operations, changing gains and independent probe taps.
+- Share the reconstructed frame across matching lanes. Each distinct
+  phase or pitch trajectory needs its own read. Fixed-time crossfades
+  change every output sample, so a single constant blend of two whole
+  frames would change the sound.
 
 ## Deferred work
 
@@ -609,3 +716,52 @@ current span density. The lower-cost 64-knot area case also passed this
 scan. Neither result generalizes to arbitrary pitches or meshes. Keep this
 two-control phase law out of the general table until varying reset widths,
 independent sharpness, moving controls and realtime cost are understood.
+
+## Cycle 2 playback
+
+The Voice factor (1×, 2×, 4× or 8×) applies to time sources. Chained
+regions mix the lanes at that rate. A streaming FIR evaluates one output
+per host sample and channel. It keeps its history between callbacks and
+resets at voice reset. At factors above one this causal filter adds about
+16 samples of group delay. Event and envelope clocks stay at host rate.
+
+In spectral regions a normalized forward FFT of the oversampled time
+frame supplies only the original bins. Pure spectral regions skip this
+work. LogRegionMapping, magnitude scaling, phase coordinates and graph
+order stay on the base grid. At each update the fastest lane sets the
+output Nyquist limit for the shared frame after curve processing.
+This bound can lag rapid pitch changes between updates.
+
+Both spectral clocks use a 2× zero-padded inverse FFT and a shared
+16-tap periodic Kaiser sinc table (β 12.5). Linear interpolation between
+1,025 rows follows each lane's continuous fractional phase. The table
+and scratch storage are prepared before rendering. Distinct detunes and
+time-varying crossfades still require separate reads. Adaptive sizing and
+additional playback quality settings remain separate experiments.
+
+### Verification
+
+The Organ 2 test compares the nonlinear magnitude and phase rasters and
+the complex spectrum across 1×, 2× and 4× reconstruction. The G4 filter-saw
+test verifies 57 authored harmonics and 256 playback samples across all
+Voice factors. A detuned H42 pitch sweep checks the reader against an
+analytic reference at better than −100 dB relative RMS error. See the
+[Basic Lead measurements](audio-bugs.md#cycle-2-spectral-oscillator-images-on-basic-lead)
+for full-graph captures.
+
+On the M3 Pro, Release automation took a median 43.7 → 63.4 ms for PWM-2
+and 43.9 → 43.1 ms for Res Lead per four seconds of Basic Lead audio
+(48 kHz, 256-sample blocks, eight captures after three warm-ups). These
+wall times include command transport, preparation and scheduling on a busy
+machine. They cannot establish a percentage change in audio callback CPU.
+
+A separate Release test timed the production fixed-time compositor with
+the old 128-sample Hermite cache versus the new 256-sample sinc reader.
+Each interval advances a shared mono frame and crossfades 64 samples
+on two lanes (391.3 and 392.7 Hz). Across four runs the median
+thread CPU time per interval went from 0.44 µs to 1.41 µs (range of run
+medians 0.43–0.55 µs and 1.38–1.84 µs). Each run alternated 31 batches
+of 4,096 intervals, excluding warm-up. The
+increase is roughly 0.07% of one core at 48 kHz for one such voice. This
+isolates frame reads, wrapping and crossfades. It excludes FFT, time
+rasterization, effects and the rest of the graph.

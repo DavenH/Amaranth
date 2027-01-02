@@ -13,8 +13,8 @@ FirDecimator::FirDecimator(int kernelSize) :
         firTaps    (2 * kernelSize)
     ,   firDownDly (firTaps.size()) {
     resetDelayLine();
-  #ifdef USE_ACCELERATE
     inputScratch.resize(partitionSize + firTaps.size() - 1);
+  #ifdef USE_ACCELERATE
     outputScratch.resize(partitionSize);
   #elif defined(USE_IPP)
     int buffSize, specSize;
@@ -50,15 +50,44 @@ void FirDecimator::sampleDown(Buffer<float> src, Buffer<float> dest, bool wrapTa
     }
 }
 
-void FirDecimator::filter(Buffer<float> samples) {
-  #ifdef USE_ACCELERATE
+void FirDecimator::decimateBlock(Buffer<float> source, Buffer<float> output) {
+    if (oversampleFactor < 1 || oversampleFactor > partitionSize
+            || source.size() != output.size() * oversampleFactor) {
+        jassertfalse;
+        output.zero();
+        return;
+    }
+    if (oversampleFactor == 1) {
+        source.copyTo(output);
+        return;
+    }
+
+    // One fixed-length reduction per output keeps rounding independent of host partitions.
+    const int chunk = partitionSize / oversampleFactor;
+    for (int start = 0; start < output.size(); start += chunk) {
+        const int count = jmin(chunk, output.size() - start);
+        const auto input = source.section(start * oversampleFactor, count * oversampleFactor);
+        auto window = prependHistory(input);
+        for (int i = 0; i < count; ++i) {
+            output[start + i] = window.section(i * oversampleFactor, firTaps.size()).dot(firTaps);
+        }
+    }
+}
+
+Buffer<float> FirDecimator::prependHistory(Buffer<float> samples) {
     const int history = firTaps.size() - 1;
     auto input = inputScratch.withSize(history + samples.size());
-    auto output = outputScratch.withSize(samples.size());
     firDownDly.withSize(history).copyTo(input);
     samples.copyTo(input + history);
-    vDSP_conv(input, 1, firTaps, 1, output, 1, output.size(), firTaps.size());
     input.offset(samples.size()).withSize(history).copyTo(firDownDly);
+    return input;
+}
+
+void FirDecimator::filter(Buffer<float> samples) {
+  #ifdef USE_ACCELERATE
+    auto input = prependHistory(samples);
+    auto output = outputScratch.withSize(samples.size());
+    vDSP_conv(input, 1, firTaps, 1, output, 1, output.size(), firTaps.size());
     output.copyTo(samples);
   #elif defined(USE_IPP)
     ippsFIRSR_32f(samples, samples, samples.size(), filterDownState, firDownDly, firDownDly, workBuffDown);

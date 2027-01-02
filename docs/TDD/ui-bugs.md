@@ -18,6 +18,11 @@ Rechecked on macOS on 2027-01-01 in the 940 × 635 debug editor.
 The initial review harness omitted `editorBeingDeleted` after using
 `createEditorIfNeeded`. Correcting the harness cleared the JUCE teardown
 assertion on repeat runs.
+## FL Studio import report encoding (fixed)
+
+On 2027-01-01 an unmapped Wave Candy insert triggered juce_String.cpp:327 in
+the debug importer. Replaced narrow non-ASCII report literals with ASCII.
+Reopening the same project now reports the missing effect without asserting.
 
 ## Strata mixed incremental build (resolved)
 
@@ -810,3 +815,14 @@ different scratch inheritance and output help. TestNodeCanvasHitRouter
 expects an envelope layout action instead of output rotation.
 TestNodeCanvasArchitecture expects different Trimesh editor centring and
 a 116 px modulation editor where the registry returns 166 px.
+
+## Strata helper Dock icons (fixed)
+
+On macOS, loading an FLP with many isolated voices showed a Strata Dock
+icon for each plug-in child and the headless host. Verified accessory
+activation for a headless host and both FL AU children after loading a
+two-voice project. Regular windows retain their normal activation policy.
+
+The earlier shared debug log from headless FLP trials also contained five
+`juce_String.cpp:327` assertions. The triggering file is unknown. A repeat
+save and reopen of the two-voice project produced no new assertions.

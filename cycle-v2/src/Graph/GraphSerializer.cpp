@@ -926,6 +926,15 @@ GraphLoadResult GraphSerializer::readJSON(const var& value) const {
                 continue;
             }
         }
+        // Graphs written before the spectral clock option used pitch-clocked playback.
+        if (node.kind == NodeKind::VoiceContext && !parameters->hasProperty("pitchIndependentSpectralControl")) {
+            for (auto& parameter : node.parameters) {
+                if (parameter.id == "pitchIndependentSpectralControl") {
+                    parameter.value = "0";
+                    break;
+                }
+            }
+        }
         if (node.kind == NodeKind::Envelope && !parameters->hasProperty("purpose")) {
             legacyEnvelopeIds.emplace(nodeId);
         }

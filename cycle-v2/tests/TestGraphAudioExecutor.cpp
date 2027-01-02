@@ -1156,8 +1156,8 @@ TEST_CASE("Icycle advances pitch from the prepared Envelope instead of its previ
     REQUIRE(right->frontier == 10'561);
     REQUIRE(left->primary.size() == 341);
     REQUIRE(right->primary.size() == 341);
-    REQUIRE(left->primary.front() == Catch::Approx(0.113780402f).margin(0.00005f));
-    REQUIRE(right->primary.front() == Catch::Approx(0.015738549f).margin(0.00005f));
+    REQUIRE(left->primary.front() == Catch::Approx(0.118606746f).margin(0.00005f));
+    REQUIRE(right->primary.front() == Catch::Approx(0.007487099f).margin(0.00005f));
   #endif
 }
 
@@ -1194,11 +1194,11 @@ TEST_CASE("Organ 2 schedules a non-primary Unison lane under the Cycle 1 frame",
     REQUIRE(lane->frameIndex == 32);
     REQUIRE(lane->frontier == 10'411);
     REQUIRE(lane->primary.size() == 339);
-    REQUIRE(lane->secondary.size() == 512);
+    REQUIRE(lane->secondary.size() == 1024);
     REQUIRE(lane->primary.front()
-            == Catch::Approx(-0.028304184f).margin(0.00000001f));
+            == Catch::Approx(-0.028311871f).margin(0.00000001f));
     REQUIRE(lane->secondary.front()
-            == Catch::Approx(-0.027539594f).margin(0.00000001f));
+            == Catch::Approx(-0.027539661f).margin(0.00000001f));
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif

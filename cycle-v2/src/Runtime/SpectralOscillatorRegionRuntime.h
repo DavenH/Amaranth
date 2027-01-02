@@ -22,10 +22,11 @@ public:
             int maximumFixedFrameSizeToUse,
             double sampleRateToUse,
             const CycleDsp::UnisonVoiceLayout& layoutToUse,
-            int controlIntervalSamplesToUse = 16,
-            bool pitchIndependentControlToUse = false,
+            int controlIntervalSamplesToUse,
+            bool pitchIndependentControlToUse,
             int minimumFixedFrameSizeToUse = 0,
-            bool varyingScratch = false);
+            bool varyingScratch = false,
+            CycleDsp::FrameInterpolation interpolation = CycleDsp::FrameInterpolation::CubicBSpline);
     void reset();
     void setVoiceLayout(const CycleDsp::UnisonVoiceLayout& next) {
         if (layout.order == next.order) {
@@ -48,8 +49,6 @@ private:
         CycleDsp::ChainedCycleState clock;
         long cycleCount {};
         std::array<ReadWriteBuffer, 2> buffers;
-        std::array<std::array<float, 7>, 2> padding {};
-        std::array<double, 2> samplingSpillover {};
         std::array<Buffer<float>, 2> lastLerpHalf;
         double phaseCycles {};
     };
@@ -96,9 +95,10 @@ private:
     int maximumCycleSamples {};
     int maximumFixedFrameSize {};
     int minimumFixedFrameSize {};
+    int spectralFrameSize {};
     int fixedFrameSize {};
     double sampleRate { 44100.0 };
-    int controlIntervalSamples { 16 };
+    int controlIntervalSamples {};
     bool pitchIndependentControl {};
     int controlStride { 1 };
     bool initialFramesReady {};
@@ -113,8 +113,8 @@ private:
     std::vector<CycleDsp::FixedTimeCyclicFrameCompositor> compositors;
     CycleDsp::UnisonVoiceLayout layout;
     std::vector<LaneState> lanes;
-    SpectralFrameSet currentFrames;
-    SpectralFrameSet previousFrames;
+    std::vector<SpectralFrameSet> frameHistory;
+    std::vector<CycleDsp::FixedTimeCyclicFrameCompositor::CubicWeights> cubicWeights;
     Buffer<float> fadeIn;
     Buffer<float> fadeOut;
     Buffer<float> biasedFrame;

@@ -624,7 +624,7 @@ bool Workspace::isInterestedInFileDrag(const StringArray& files) {
         return false;
     }
     const File file(files[0]);
-    return isProjectFile(file) || file.hasFileExtension("vst3") || AudioAsset::accepts(file);
+    return isProjectFile(file) || file.hasFileExtension("flp") || file.hasFileExtension("vst3") || AudioAsset::accepts(file);
 }
 
 void Workspace::filesDropped(const StringArray& files, int x, int y) {
@@ -637,7 +637,13 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
         scanPlugins(files[0]);
     } else {
         confirmDiscard([this, file = files[0]] {
-            send(object({ { "type", "openProject" }, { "path", file } }));
+            const bool flp = File(file).hasFileExtension("flp");
+            auto result = send(object({ { "type", flp ? "importFlp" : "openProject" }, { "path", file } }));
+            if (flp && result.isObject()) {
+                showReport("FL Studio import",
+                        result["tracks"].toString() + " tracks. Effects use approximate matches at default settings.\n"
+                        + result["report"].toString());
+            }
         });
     }
 }
@@ -646,7 +652,7 @@ void Workspace::choose(const String& op, std::function<void()> afterSave) {
     const bool saving = op == "saveProject" || op == "renderAudio";
     const String extension = op == "renderAudio" ? ".wav" : projectExtension;
     const String filter = op == "createAudioClip" ? AudioAsset::extensions
-            : op == "openProject" ? "*" + extension + ";*" + legacyExtension : "*" + extension;
+            : op == "openProject" ? "*" + extension + ";*" + legacyExtension + ";*.flp" : "*" + extension;
     const bool projectFile = op == "openProject" || op == "saveProject";
     const auto base = projectFile && activeFile != File() && activeFile.getParentDirectory().isDirectory()
             ? activeFile.getParentDirectory() : File::getSpecialLocation(File::userDocumentsDirectory);

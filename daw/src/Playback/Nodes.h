@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Hosting/VoiceTargets.h"
 #include "Midi/PatternPlaybackSchedule.h"
 #include "Midi/VoiceModulation.h"
 #include "Project/AutomationLane.h"
@@ -111,12 +112,15 @@ public:
         int timingSeed;
         std::vector<Amaranth::PatternPlaybackEvent> events;
         std::vector<Amaranth::PresetMidiNote> expressive;
+        // Event ID to scheduled MIDI channel. A track-channel entry means the bend fell back.
+        std::map<juce::String, int> expressionChannels;
     };
     using ClipCache = std::map<juce::String, ClipEvents>;
     static std::vector<Event> prepare(Tree track, double tempo, double rate, ClipCache* cache = nullptr,
-            bool utilities = true);
+            bool utilities = true, const ExpressionChannels& channels = {});
     ClipCache clips;
     bool acceptsUtilities = false;
+    ExpressionChannels expressionChannels;
 
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     bool producesMidi() const override { return true; }

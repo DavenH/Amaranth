@@ -3,7 +3,9 @@
 Implemented on macOS. Open FL Studio projects from a normal Strata launch.
 Each isolated instrument or insert runs in a separate copy of Strata
 started with `--plugin-child`. The child skips the normal session, device
-and workspace. The [shared instrument](strata-instruments.md) owns one
+and workspace. On macOS, headless sessions and plug-in, scan and render
+children hide their Dock icons. The main app keeps its Dock icon.
+The [shared instrument](strata-instruments.md) owns one
 proxy, so all its MIDI tracks reach the same child and keep their own
 stereo returns. Isolation contains process failures. The child still runs
 with the user's privileges.

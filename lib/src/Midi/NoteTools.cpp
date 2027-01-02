@@ -31,6 +31,7 @@ void NoteTools::choose(Mode next) {
         editor.resized();
     }
     pointer.reset();
+    editor.hoveredEvent.clear();
     editor.setTooltip({});
     editor.repaint();
 }
@@ -113,7 +114,7 @@ bool NoteTools::hover(Point point) {
             if (!item.bounds.contains(point)) {
                 continue;
             }
-            editor.toolbarTip = item.bounds.toNearestInt();
+            editor.tipBounds = item.bounds.toNearestInt();
             if (item.needsSelection() && editor.selectedNotes.empty()) {
                 editor.setTooltip("Select notes first");
                 editor.setMouseCursor(MouseCursor::NormalCursor);
@@ -129,12 +130,18 @@ bool NoteTools::hover(Point point) {
         return true;
     }
     if (hit.isHandle()) {
+        editor.hoverNote(hit.index, point);
         editor.setMouseCursor(MouseCursor::DraggingHandCursor);
         return true;
     }
     if (grid.contains(point)) {
-        if ((mode == Pitch || mode == Brush) || grip().contains(point)) {
-            editor.setMouseCursor((mode == Pitch || mode == Brush) ? MouseCursor::CrosshairCursor : MouseCursor::LeftRightResizeCursor);
+        if (mode == Pitch || mode == Brush) {
+            editor.hoverNote(mode == Pitch ? hit.index : editor.noteAt(point), point);
+            editor.setMouseCursor(MouseCursor::CrosshairCursor);
+            return true;
+        }
+        if (grip().contains(point)) {
+            editor.setMouseCursor(MouseCursor::LeftRightResizeCursor);
             return true;
         }
     }

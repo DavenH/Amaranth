@@ -325,11 +325,58 @@ TEST_CASE("Fixed-time stereo transitions match independent channel sampling",
     REQUIRE(compositor.composeStereo(0.125, 0.5f) == silence);
 }
 
-TEST_CASE("Fixed-time frame rotation preserves Hermite samples as size and stereo content change",
+TEST_CASE("Cubic frame blends use four phase-aligned snapshots and restart with a full attack",
+        "[cycle-dsp][oscillator-lane][fixed-time-control]") {
+    using Compositor = CycleDsp::FixedTimeCyclicFrameCompositor;
+    using Mode = CycleDsp::FrameInterpolation;
+    const auto cat = Compositor::makeCubicWeights(Mode::CatmullRom, 16);
+    const auto spline = Compositor::makeCubicWeights(Mode::CubicBSpline, 16);
+    REQUIRE(cat.size() == 17);
+    REQUIRE(spline.size() == 17);
+    REQUIRE(Compositor::makeCubicWeights(Mode::RaisedCosine, 16).empty());
+
+    Compositor compositor;
+    float samples[4][2][16] {};
+    const auto frame = [&](int slot) {
+        return std::array {
+            Buffer<float>(samples[slot][0], 16),
+            Buffer<float>(samples[slot][1], 16)
+        };
+    };
+    // A single stereo impulse travels through otherwise mono history.
+    samples[0][0][4] = 1.f;
+    samples[0][1][4] = -0.5f;
+    const auto check = [&](Compositor::CubicWeights weights, float expected) {
+        const auto stereo = compositor.composeStereo(0.25, weights);
+        REQUIRE(stereo[0] == Catch::Approx(expected).margin(1.e-6));
+        REQUIRE(stereo[1] == Catch::Approx(-0.5f * expected).margin(1.e-6));
+    };
+
+    compositor.setFrames(frame(1), frame(1), 16);
+    compositor.advanceFrame(frame(0));
+    check(cat[8], -1.f / 16.f);
+    check(spline[8], 1.f / 48.f);
+    compositor.advanceFrame(frame(2));
+    check(cat[16], 1.f);
+    check(spline[16], 4.f / 6.f);
+    compositor.advanceFrame(frame(3));
+    check(cat[0], 1.f);
+    check(spline[0], 4.f / 6.f);
+    check(cat[8], 9.f / 16.f);
+    check(spline[8], 23.f / 48.f);
+    compositor.advanceFrame(frame(1));
+    check(cat[8], -1.f / 16.f);
+    check(spline[8], 1.f / 48.f);
+    compositor.setFrames(frame(0), frame(0), 16);
+    check(cat[0], 1.f);
+    check(spline[0], 1.f);
+}
+
+TEST_CASE("Fixed-time frame rotation preserves periodic samples as size and stereo content change",
         "[cycle-dsp][oscillator-lane][fixed-time-control][unison][parity]") {
     using Compositor = CycleDsp::FixedTimeCyclicFrameCompositor;
     Compositor compositor;
-    compositor.prepare(32, 16);
+    compositor.prepare();
     float samples[2][2][32] {};
     const auto frame = [&](int slot, int size) {
         return std::array {
@@ -338,7 +385,7 @@ TEST_CASE("Fixed-time frame rotation preserves Hermite samples as size and stere
         };
     };
 
-    // Cross the preparation threshold in both directions with the same backing storage.
+    // Reuse the same backing storage across frame sizes.
     for (int size : { 16, 32, 4, 8 }) {
         auto previous = frame(0, size);
         auto target = frame(1, size);
@@ -441,4 +488,30 @@ TEST_CASE("Periodic frame rendering supports large sampling ratios and a fractio
     }
     REQUIRE(peak > .99f);
     REQUIRE(peak <= 1.0001f);
+}
+
+TEST_CASE("Periodic playback tracks a detuned upper harmonic through pitch bend",
+        "[cycle-dsp][oscillator-lane][fixed-time-control]") {
+    constexpr int size = 256;
+    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+    float data[size];
+    for (int i = 0; i < size; ++i) {
+        data[i] = (float) std::sin(twoPi * 42 * i / size);
+    }
+    for (double cents : { -6., 6. }) {
+        double phase = 0.;
+        double error = 0.;
+        double energy = 0.;
+        for (int i = 0; i < 48000; ++i) {
+            const double bend = 200. * std::sin(twoPi * i / 48000.);
+            phase += 391.99543598 * std::exp2((cents + bend) / 1200.) / 48000.;
+            phase -= std::floor(phase);
+            const double reference = std::sin(twoPi * 42 * phase);
+            const double sample = CycleDsp::FixedTimeCyclicFrameCompositor::samplePeriodicFrame(
+                    { data, size }, phase);
+            error += (reference - sample) * (reference - sample);
+            energy += reference * reference;
+        }
+        REQUIRE(error / energy < 1.e-10);
+    }
 }

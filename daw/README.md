@@ -95,6 +95,57 @@ the pin. An asterisk after the revision means the source had local edits.
 The relink menu distinguishes the loaded, saved and on-disk builds when they
 differ. Restart Strata to load a replacement published at the same path.
 
+## Import FL Studio projects
+
+Use **File → Open** with a trusted `.flp`, or drop it on the workspace. Save
+the resulting unsaved project as `.amr`. The source stays untouched. For
+scripts, use `{"type":"importFlp","path":"/absolute/path/to/song.flp"}`.
+This replaces the current session like scripted Open. Read `tracks`, `report`
+and `loading` in the response. Poll `inspectProject` for plug-in load errors.
+
+The importer reads pattern placements in the first playlist, including older
+block rows. When no usable clips exist it tries the selected pattern,
+then the first nonempty pattern. Loop playback starts enabled from beat zero
+through the last imported clip. Repeats share edits. Overlaps on the same
+lane become one clip. Dense MIDI controller
+lanes use Simplify with a maximum deviation of 2.5 of 127 from the linear
+source curve. Track gains start at −12 dB for audition.
+
+Scan Cycle and Amaranth effects first. On macOS, scan FL Studio AU and keep
+the default isolation profile for Sytrus. Each Sytrus track has its own
+helper. Unassigned tracks retain MIDI for choosing replacement sounds.
+Check the report for missing instruments, bypassed effects and unmatched
+inserts. Direct mixer inserts are approximated per track. Master inserts
+apply once. Replacements use factory defaults and do not translate control
+values. Inspect the result before playing at full volume.
+
+Slide notes become editable **Pitch** curves (press **B**) on held notes
+of the same colour. The highest matching note sets the chord's pitch change.
+Strata retains the slide timing and holds the new pitch until another slide
+or the note ends. Check the reported wheel range when assigning an instrument.
+
+For Sytrus, Strata copies the patch inside the same FL Studio helper for
+each simultaneous bent voice and reserves one extra for editing (up to 15).
+Strata reads the rack and wheel ranges when loading the instrument. Each
+bent note uses a separate Sytrus instance for its whole duration, so an
+arpeggiator only sees notes sent to its own instance. Flat pitch curves
+stay on the main channel. When all linked voices are busy, additional
+notes play at base pitch on the main channel and keep their editable curves.
+Bends stop at the receiving voice's wheel range. Older projects keep their
+saved rack size.
+
+An active Fruity Peak Controller linked to Fruity Balance volume by
+`1-Input` or `0.8*(1-Input)` can become a native Ducker. The trigger must
+resolve to a single imported track. Each directly routed destination gets
+its own Ducker at the Balance position. Check the import report for the
+trigger and target. Adjust Ducker by ear since FL's envelope and depth
+settings are not transferred.
+
+The reader targets FL 4–21 layouts with variable coverage. Only a single
+tempo is imported. Audio clips, sample relinking, standalone automation clips,
+portamento, non-pitch slide properties, sends and third-party state other
+than Cycle are outside the current scope. Unzip packages before importing.
+
 ## Share an instrument
 
 Load the instrument once and configure its parts to listen on separate MIDI
@@ -501,6 +552,14 @@ You can also right-click a track or MIDI clip and choose **Automation clip → M
 or another MIDI controller. Each controller gets a compact lane beneath the
 track. Select an automation clip to edit its curve directly. A curve can
 span several MIDI clips or play on its own.
+
+To extend automation, drag the right edge of its clip in the arrangement,
+or scroll horizontally in the curve editor (Shift-wheel also works). Place
+or drag a point past the end to extend the clip through that bar. Growth
+stops at the next clip on the same lane. Scrolling leaves the clip unchanged.
+Undo reverses the point edit and the extension together.
+
+![Automation curve against bar and value guides with aligned add buttons](images/automation-preview.png)
 
 Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to

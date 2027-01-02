@@ -39,6 +39,13 @@ limit and preserve spacing within a multi-selection.
 
 ## Zoom limits and anchoring
 
+For content that can grow, start at the default size and try to develop it
+well beyond the initial view. Can users discover how to reach empty space
+and make the first edit past the old end? Distinguish the current content
+extent, the navigable range and the legal edit boundary. Check that panning
+alone leaves the document unchanged. Try extending into open space and up
+to a neighbour, then undo the edit.
+
 Try the full extent with realistic content first. Add zoom when an overview
 and a precise edit need different scales. Define the visible span in domain
 units for each axis and mode, such as bars across or semitones high.
@@ -72,6 +79,17 @@ axis.
 
 ## Plots and layers
 
+**Give data a frame of reference.** What should users be able to estimate,
+compare or locate along each axis? Choose quiet guides that support those
+judgments, such as time divisions, value intervals, a baseline or a meaningful
+threshold. Carry the useful landmarks into compact previews. Simplify them
+as space shrinks and keep the data visually dominant.
+
+Try an empty lane, a flat line and a single ramp. In an automation preview,
+can you tell which bar the ramp starts in and whether it crosses the midpoint
+without opening the editor? Check that a curve lying directly on a guide
+remains distinct from it.
+
 For plots and curve editors, measure the actual drawable height after
 subtracting toolbars, axis text and gaps. Compare it with the height of each
 secondary view and the total space reserved for labels. Give the editable
@@ -95,6 +113,12 @@ interval, and the centre line in production pixels. Checking only line count
 does not reveal a shifted domain or oversized terminal cell.
 
 Decide what is anchored to data, the viewport or a temporary overlay.
+For controls that mix units, name which dimensions scale with the document
+and which need a minimum size on screen. An append target might span one
+bar until that becomes too small to click. Zoom through that transition in
+both directions. Compare rows ending at the same beat and verify that the
+painted target and hit area stay aligned without changing the insertion time.
+
 Transform world objects, labels, attachments, hit areas and masks together.
 Pan an object past each viewport edge. It should disappear progressively
 unless it was explicitly pinned. At small scales, keep proportions or
