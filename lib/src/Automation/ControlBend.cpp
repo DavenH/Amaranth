@@ -1,4 +1,4 @@
-#include "Midi/ControlBend.h"
+#include "Automation/ControlBend.h"
 
 #include <cmath>
 

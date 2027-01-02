@@ -135,3 +135,20 @@ TEST_CASE("Measure controller scheduling and segment editing", "[.automation-per
 }
 
 }
+
+TEST_CASE("Bend grips preserve wheel changes across absolute drag updates", "[automation]") {
+    using namespace Amaranth::ControlCurve;
+    const juce::Point<float> a { 0, 100 }, b { 100, 0 };
+    Amaranth::ControlBend bend;
+    REQUIRE(hitSegment(a, b, bend, grip(a, b, bend)) == Hit::Grip);
+    BendGesture gesture { bend, (b - a).toDouble() };
+    REQUIRE_FALSE(gesture.move(bend, { 1, 0 }));
+    REQUIRE(gesture.move(bend, { 20, 10 }));
+    const auto first = bend;
+    bend = gesture.scroll(bend, 0.5f);
+    REQUIRE(gesture.move(bend, { 10, 20 }));
+    REQUIRE(gesture.move(bend, { 20, 10 }));
+    REQUIRE(bend == first.withSharpness(first.sharpness + 0.2));
+    REQUIRE_FALSE(hasGrip(a, { 100, 100 }));
+    REQUIRE_FALSE(hasGrip(a, { 25, 0 }));
+}

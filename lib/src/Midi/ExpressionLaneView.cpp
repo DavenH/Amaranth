@@ -65,15 +65,11 @@ void ExpressionLane::paintTrace(Graphics& g, Trace trace, bool active) const {
         const auto p = position(note, points[i]);
         if (i + 1 < (int) points.size()) {
             const auto end = position(note, points[i + 1]);
-            if (p.y != end.y && end.x - p.x >= ControlCurve::gripWidth) {
+            if (ControlCurve::hasGrip(p, end)) {
                 const auto handle = ControlCurve::grip(p, end, points[i].bend);
                 if (bounds.expanded(.5f).contains(handle)) {
                     const bool over = hovered.grip && hovered.point == i;
-                    editor.paintCurveGrip(g, handle, over);
-                    g.setColour(ink);
-                    g.fillEllipse(Area(7, 7).withCentre(handle));
-                    g.setColour(editor.palette.dockSurface);
-                    g.fillEllipse(Area(4, 4).withCentre(handle));
+                    ControlCurve::paintGrip(g, handle, ink, editor.palette.dockSurface, over);
                 }
             }
         }

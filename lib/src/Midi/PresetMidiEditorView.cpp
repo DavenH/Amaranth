@@ -617,12 +617,7 @@ void PresetMidiEditor::paintCurvePoint(Graphics& g, Point<float> p, bool selecte
 }
 
 void PresetMidiEditor::paintCurveGrip(Graphics& graphics, Point<float> p, bool active) const {
-    const float radius = active ? 5.f : 3.5f;
-    const auto dot = Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(p);
-    graphics.setColour(palette.dockSurface);
-    graphics.fillEllipse(dot.expanded(1.25f));
-    graphics.setColour(palette.bendGrip);
-    graphics.fillEllipse(dot);
+    ControlCurve::paintGrip(graphics, p, palette.bendGrip, palette.dockSurface, active);
 }
 
 void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vertex>& vertices,
@@ -635,7 +630,7 @@ void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vert
         const auto& start = vertices[i - 1];
         const auto a = controlPosition(*start.point);
         const auto b = controlPosition(*vertices[i].point);
-        if (b.x - a.x < ControlCurve::gripWidth || a.y == b.y) {
+        if (!ControlCurve::hasGrip(a, b)) {
             continue;
         }
         const auto p = ControlCurve::grip(a, b, *start.point);

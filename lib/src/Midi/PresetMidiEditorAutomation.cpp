@@ -104,7 +104,6 @@ void PresetMidiEditor::clearControlGesture() {
     }
     hoveredSegment.reset();
     activeSegment.reset();
-    bending = false;
     controlBox.reset();
     boxedControls.clear();
 }
@@ -166,7 +165,7 @@ std::optional<PresetMidiEditor::Segment> PresetMidiEditor::segmentAt(Point<float
             if (hit == ControlCurve::Hit::None) {
                 continue;
             }
-            return Segment { i, start.index, { b.x - a.x, b.y - a.y }, point.bend,
+            return Segment { i, start.index, { point.bend, (b - a).toDouble() },
                     hit == ControlCurve::Hit::Grip,
                     { point.timeSeconds, vertices[j].point->timeSeconds } };
         }
@@ -180,11 +179,9 @@ PresetMidiControl& PresetMidiEditor::segmentStart() {
             : sequence.controls[(size_t) segment.index];
 }
 
-void PresetMidiEditor::bendSegment(Point<float> position) {
-    const auto& segment = *activeSegment;
-    bending = ControlCurve::dragSegment(segmentStart().bend, segment.original, segment.span,
-            position - gestureStart, bending);
-    if (!bending) {
+void PresetMidiEditor::bendSegment(const MouseEvent& event) {
+    auto& segment = *activeSegment;
+    if (!segment.gesture.move(segmentStart().bend, event.position - gestureStart, event.mods.isShiftDown())) {
         return;
     }
     invalidateControls(segment.seconds);
@@ -203,9 +200,8 @@ bool PresetMidiEditor::adjustSharpness(const MouseEvent& event, const MouseWheel
         }
         activeSegment = hit;
     }
-    bending = true;
     auto& bend = segmentStart().bend;
-    bend = ControlCurve::scrollBend(bend, wheel.deltaY);
+    bend = activeSegment->gesture.scroll(bend, wheel.deltaY);
     invalidateControls(activeSegment->seconds);
     if (!dragging) {
         finishSegment();
@@ -220,12 +216,11 @@ void PresetMidiEditor::finishSegment() {
     const auto bend = segmentStart().bend;
     invalidateControls(segment.seconds);
     activeSegment.reset();
-    if (!bending) {
+    if (!segment.gesture.dragging) {
         editControl(gestureStart, controlRegions[segment.region].controller);
-    } else if (!(bend == segment.original)) {
+    } else if (!(bend == segment.gesture.original)) {
         onCurveEdit(segment.region, segment.index, bend);
     }
-    bending = false;
 }
 
 void PresetMidiEditor::updateControlBox(Point<float> position) {

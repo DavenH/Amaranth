@@ -335,7 +335,7 @@ void NoteTools::paintPitchControls(Graphics& g, PitchHit hit) const {
         g.strokePath(path, PathStrokeType(hot ? 4.f : 2.8f));
         g.setColour(palette.text);
         g.strokePath(path, PathStrokeType(hot ? 2.f : 1.2f));
-        if (b.x - a.x >= ControlCurve::gripWidth && a.y != b.y) {
+        if (ControlCurve::hasGrip(a, b)) {
             const auto grip = ControlCurve::grip(a, b, bend);
             if (grip.x >= area.getX() && grip.x <= area.getRight()) {
                 editor.paintCurveGrip(g, grip, hot && hit.segment == ControlCurve::Hit::Grip);

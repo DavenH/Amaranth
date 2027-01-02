@@ -116,7 +116,7 @@ public:
             mark(curve.responseAt(-60), Band::Makeup, accent);
             mark(curve.end(), Band::Ratio, accent);
             if (geometry.hasGrip()) {
-                mark(geometry.grip(), Band::BendX, Chrome::text);
+                Curve::paintGrip(g, geometry.grip(), Chrome::text, Chrome::canvasBackground, target == Band::BendX);
             }
             mark(curve.knee(), Band::Threshold, accent);
         }
@@ -152,7 +152,7 @@ public:
         if (target == Band::Count) {
             return;
         }
-        if (e.mods.isPopupMenu()) {
+        if (e.mods.isPopupMenu() || (target == Band::BendX && Curve::resetGrip(e))) {
             reset(target);
             return;
         }
@@ -161,6 +161,10 @@ public:
         fine = e.mods.isShiftDown();
         attachments[active]->beginGesture();
         if (active == Band::BendX) {
+            const auto& graph = initial->transfer;
+            const auto& curve = graph.curve;
+            const auto span = graph.end() - graph.point(curve.threshold(), curve.threshold() + graph.makeup);
+            gesture = { curve.bend(), span.toDouble() };
             attachments[Band::BendY]->beginGesture();
         }
         repaint();
@@ -185,8 +189,10 @@ public:
                 break;
             }
             case Band::BendX: {
-                const auto span = graph.end() - graph.point(curve.threshold(), curve.threshold() + graph.makeup);
-                const auto next = Curve::dragBend(curve.bend(), span.toDouble(), delta, band.value(Band::Sharpness));
+                auto next = band.bend();
+                if (!gesture.move(next, e.position - origin, fine)) {
+                    break;
+                }
                 set(Band::BendX, (float) next.elbow.x);
                 set(Band::BendY, (float) next.elbow.y);
                 break;
@@ -207,7 +213,10 @@ public:
         }
         const auto target = active == Band::Count ? current().hit(e.position) : active;
         if (target == Band::BendX) {
-            const auto next = Curve::scrollBend(band.bend(), wheel.deltaY);
+            if (!Curve::sharpnessWheel(e, wheel)) {
+                return;
+            }
+            const auto next = gesture.scroll(band.bend(), wheel.deltaY);
             attachments[Band::Sharpness]->setValueAsCompleteGesture((float) next.sharpness);
         } else if (active == Band::Count && target == Band::Threshold) {
             attachments[Band::Width]->setValueAsCompleteGesture(band.value(Band::Width) + wheel.deltaY * 12.f);
@@ -270,6 +279,7 @@ private:
     std::optional<Geometry> geometryCache;
     std::optional<Geometry> initial;
     Point<float> origin;
+    Curve::BendGesture gesture;
     bool fine {};
 };
 
