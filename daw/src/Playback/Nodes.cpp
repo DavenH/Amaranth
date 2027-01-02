@@ -2,6 +2,7 @@
 
 #include "Playback/Nodes.h"
 #include "Algo/StreamingStft.h"
+#include "Audio/StereoGain.h"
 #include "Project/Kit.h"
 
 namespace Daw {
@@ -45,10 +46,6 @@ void Level::set(Tree track, bool silenced) {
     if (muted != wasMuted || soloChanged) {
         revision.advance();
     }
-}
-
-static std::array<float, 2> stereoGain(float gain, float pan) {
-    return { gain * jmin(1.f, 1.f - pan), gain * jmin(1.f, 1.f + pan) };
 }
 
 void Level::setMix(float gainDb, float pan) {

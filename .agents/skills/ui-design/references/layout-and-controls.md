@@ -65,6 +65,10 @@ For continuous controls, check the following.
   purpose. Derive each mark from the same floating-point centre, accounting
   for its full width and height. Check opposing margins at 1× and 2×,
   especially when mixing odd and even dimensions.
+- **Keep nested curves concentric.** When a rounded panel corner closely
+  wraps a knob, centre the corner arc on the painted dial. Set the corner
+  radius to the dial's outer radius plus the desired gap. Check that the
+  gap stays even as the curve turns from one edge to the next.
 - Keep the thumb small relative to the usable track, or add a hairline, notch,
   fill boundary, or nearby numeric readout that shows the exact value.
 - Calculate usable travel after subtracting the thumb radius and end insets.

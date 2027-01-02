@@ -1,3 +1,4 @@
+#include "EditorFonts.h"
 #include "ChorusEngine.h"
 #include "Processor.h"
 
@@ -5,18 +6,13 @@ namespace Effects {
 
 namespace {
 
-Control knob(Control control) {
-    control.rotary = true;
-    return control;
-}
-
 class MotionEditor final : public Component {
 public:
     explicit MotionEditor(AudioProcessorValueTreeState& state) :
             rate(*state.getParameter("rate"))
         ,   depth(*state.getParameter("depth")) {
         setMouseCursor(MouseCursor::DraggingHandCursor);
-        setName("Chorus rate and drift");
+        setName("Chorus rate and depth");
     }
 
     void mouseDown(const MouseEvent&) override {
@@ -46,18 +42,27 @@ private:
 
 class Chorus final : public Processor {
 public:
-    Chorus() : Processor(3, {
-        knob({ "rate", "Rate", " Hz", 0.05f, 1.6f, 0.37f, 0.01f, 0.65f }),
-        knob({ "depth", "Drift", " ms", 0, 4, 1.6f, 0.01f }),
-        knob({ "detune", "Detune step", " ct", 0, 8, 0, 0.1f }),
-        knob({ "cutoff", "Low cut", " Hz", 30, 1200, 180, 1, 0.5f }),
-        { "protect", "Attack protect", "%", 0, 100, 75, 1 },
-        { "body", "Mono body", "%", 0, 100, 30, 1 },
-        { "level", "Wet level", "%", 0, 100, 32, 1 },
-        knob({ "feedback", "Feedback", "%", 0, 75, 0, 1 }),
-        knob({ "damping", "Loop high cut", " Hz", 1000, 16000, 6000, 1, 0.5f }),
+    Chorus() : Processor(9, {
+        { "rate", "Rate", " Hz", 0.05f, 1.6f, 0.37f, 0.01f, 0.65f, false, {}, {},
+                "How fast the chorus voices move." },
+        { "depth", "Depth", " ms", 0, 4, 1.6f, 0.01f, 1, false, {}, {},
+                "How far each voice moves from its original delay time." },
+        { "detune", "Detune", " ct", 0, 8, 0, 0.1f, 1, false, {}, {},
+                "Spreads each voice pair above and below the original pitch. Each extra pair adds this many cents." },
+        { "cutoff", "Low cut", " Hz", 30, 1200, 180, 1, 0.5f, false, {}, {},
+                "Keeps bass below this frequency out of the chorus. The dry sound stays full." },
+        { "protect", "Ducking", "%", 0, 100, 75, 1, 1, false, {}, {},
+                "Turn up to keep the start of each note clear. Less of each attack goes into the chorus." },
+        { "body", "Center level", "%", 0, 100, 30, 1, 1, false, {}, {},
+                "Adds chorus to the stereo center. At zero, the chorus disappears in mono." },
+        { "level", "Wet level", "%", 0, 100, 32, 1, 1, false, {}, {},
+                "Adds the chorus voices to the unchanged dry sound." },
+        { "feedback", "Feedback", "%", 0, 75, 0, 1, 1, false, {}, "Amount",
+                "Feeds the voices back into the opposite channel for a denser sound." },
+        { "damping", "Damping", " Hz", 1000, 16000, 6000, 1, 0.5f, false, {}, {},
+                "Lower this frequency to darken each repeat. Only affects the sound when Feedback is above zero." },
         { "voices", "Voices per side", "", 0, 3, 1, 1, 1, true, { "2", "4", "6", "8" } }
-    }) {
+    }, { { "Motion", 3 }, { "Chorus send", 2 }, { "Feedback", 2 }, { "Mix", 2 } }) {
         program("Default", {});
         program("Subtle Double", { {"voices", 0}, {"rate", 0.23f}, {"depth", 1.1f}, {"level", 23}, {"body", 48} });
         program("Pure Width", { {"body", 0}, {"level", 46}, {"depth", 2.2f} });
@@ -71,6 +76,12 @@ public:
         program("Velvet Swell", { {"voices", 3}, {"detune", 8}, {"rate", 0.31f}, {"depth", 2.8f},
                 {"protect", 80}, {"body", 65}, {"level", 57}, {"feedback", 73}, {"damping", 3400} });
         program("Neutral", { {"level", 0} });
+    }
+
+    int dialPosition(int index) const override {
+        // Keep feedback and its filter together before the two level controls.
+        constexpr int positions[] { 0, 1, 2, 3, 4, 7, 8, 5, 6 };
+        return positions[index];
     }
 
     int editorWidth() const override { return 800; }
@@ -132,7 +143,7 @@ public:
             g.setColour(colour.withAlpha(0.65f + 0.35f * opacity));
             g.strokePath(curve, PathStrokeType(1.f + 0.6f * opacity));
         }
-        plot.g.setFont(FontOptions(11.f, Font::bold));
+        plot.g.setFont(Fonts::caption());
         for (int channel = 0; channel < 2; ++channel) {
             plot.g.setColour(channel == 0 ? plot.accent(0.66f) : Colour(0xff8ecac2));
             plot.g.drawText(channel == 0 ? "L" : "R", roundToInt(a.getRight()) + 3,

@@ -23,7 +23,7 @@ void createVolumeRamp(
     float rampStart {};
     float rampEnd {};
 
-    if (index < rampUpBlocks) {
+    if (configuration.shapeOnset && index < rampUpBlocks) {
         rampStart = 0.25f * (float) index / (float) (rampUpBlocks - 1);
         rampEnd = 0.25f * (float) (index + 1) / (float) (rampUpBlocks - 1);
     } else if (!configuration.naturalDecay) {

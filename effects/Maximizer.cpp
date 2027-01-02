@@ -83,6 +83,11 @@ static std::vector<Control> maximizerControls() {
         { "upper", "High split", "Hz", 1000, 12000, 3200, 1, 0.5f },
         { "ceiling", "Ceiling", "dB", -12, 0, -1 }
     };
+    for (int band = 0; band < 3; ++band) {
+        controls[band].caption = "Threshold";
+        controls[band + 3].caption = "Ratio";
+        controls[band + 6].caption = "Makeup";
+    }
     for (String name : { "Low", "Mid", "High" }) {
         const auto id = name.toLowerCase();
         controls.push_back({ id + "Knee", name + " knee", "dB", 0, 36, 12, 0.1f, 1, true });
@@ -96,7 +101,7 @@ static std::vector<Control> maximizerControls() {
 
 class Maximizer final : public Processor {
 public:
-    Maximizer() : Processor(3, maximizerControls()) {
+    Maximizer() : Processor(9, maximizerControls()) {
         program("Default", {});
         program("Transparent Master", { {"drive", 1}, {"lowRatio", 1.3f}, {"midRatio", 1.2f},
                 {"highRatio", 1.3f}, {"attack", 24}, {"release", 230}, {"midKnee", 24} });
@@ -113,6 +118,12 @@ public:
         program("Hard Clamp", { {"lowRatio", 12}, {"midRatio", 12}, {"highRatio", 12}, {"lowKnee", 1},
                 {"midKnee", 1}, {"highKnee", 1}, {"attack", 0.4f}, {"release", 55}, {"drive", 7} });
         program("Neutral", { {"drive", 0}, {"lowRatio", 1}, {"midRatio", 1}, {"highRatio", 1}, {"ceiling", 0} });
+    }
+
+    int dialPosition(int index) const override {
+        // Three band strips, then drive, crossovers, timing and ceiling.
+        constexpr int positions[] { 0, 3, 6, 1, 4, 7, 2, 5, 8, 12, 13, 9, 10, 11, 14 };
+        return positions[index];
     }
 
     double getTailLengthSeconds() const override { return 0.25; }
@@ -167,7 +178,7 @@ public:
     }
 
     std::unique_ptr<Component> createOverlay(Component&) override {
-        return createMaximizerEditor(parametersByBand);
+        return createMaximizerEditor(parametersByBand, plotHeight());
     }
 
 private:

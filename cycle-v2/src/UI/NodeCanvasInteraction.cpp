@@ -170,7 +170,7 @@ void NodeCanvasInteraction::beginSpectralPan(const String& nodeId, float startVa
 }
 
 void NodeCanvasInteraction::beginOutputGain(const String& nodeId, float startValue) {
-    currentGesture = OutputGainGesture { nodeId, VerticalDialDrag(startValue) };
+    currentGesture = OutputGainGesture { nodeId, Amaranth::Properties::VerticalDialDrag(startValue) };
 }
 
 void NodeCanvasInteraction::beginProbeDrag(const String& probeId) {

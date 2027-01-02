@@ -28,7 +28,7 @@ StringArray names() {
 
 class Delay final : public Processor {
 public:
-    Delay() : Processor(2, {
+    Delay() : Processor(4, {
         { "time", "Free time", "ms", 1, 1500, 250, 0.1f, 0.5f },
         { "feedback", "Feedback", "%", 0, 90, 50 },
         { "spin", "Spin", "%", 0, 100, 70 },

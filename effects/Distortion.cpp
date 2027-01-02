@@ -11,19 +11,24 @@ class Distortion final : public Processor, private Thread {
 
 public:
     Distortion() :
-            Processor(4, {
-                { "drive", "Pre-gain", "dB", 0, 36, 7, 0.1f, 1, false, {}, 2 },
-                { "length", "Impulse length", "smp", 0, 7, 0, 1, 1, false, DistortionModel::lengths() },
+            Processor(7, {
+                { "drive", "Pre-gain", "dB", 0, 36, 7 },
+                { "length", "Impulse length", "smp", 0, 7, 0, 1, 1, false, DistortionModel::lengths(), "Length",
+                        "Set the impulse length in samples. Imported audio is trimmed or padded to fit." },
                 { "mix", "Wet mix", "%", 0, 100, 80 },
-                { "bias", "Input offset", "%", -50, 50, 0 },
-                { "symmetry", "Half-cycle balance", "%", -90, 90, 0 },
-                { "cut", "IR high-pass", "Hz", 0, 2000, 0, 1, 0.45f },
-                { "output", "Output gain", "dB", -36, 12, 0 },
+                { "bias", "Input offset", "%", -50, 50, 0, 0.1f, 1, false, {}, "Bias",
+                        "Shift the signal along the waveshaper curve before distortion." },
+                { "symmetry", "Half-cycle balance", "%", -90, 90, 0, 0.1f, 1, false, {}, "Asymmetry",
+                        "Positive values drive the positive half of the wave harder. Negative values reverse the effect." },
+                { "cut", "IR high-pass", "Hz", 0, 2000, 0, 1, 0.45f, false, {}, "High-pass",
+                        "Filter bass out of the impulse response. Set to zero to bypass the filter." },
+                { "output", "Output gain", "dB", -36, 12, 0, 0.1f, 1, false, {}, "Gain",
+                        "Set the final level after blending the dry and processed signals." },
                 { "shape", "Shaper", "", 0, 1, 1, 1, 1, true },
                 { "ir", "Impulse", "", 0, 1, 1, 1, 1, true },
-                { "first", "IR first", "", 0, 1, 0, 1, 1, true },
+                { "first", "IR first", "", 0, 1, 0, 1, 1, true, { "Shaper first", "IR first" } },
                 { "auto", "Auto gain", "", 0, 1, 1, 1, 1, true }
-            })
+            }, { { "Waveshaper", 3, 4, "shape" }, { "Impulse", 2, 2, "ir" }, { "Output", 2 } })
         ,   Thread("Distortion curves") {
         presets();
     }
@@ -31,8 +36,15 @@ public:
     ~Distortion() override { stopThread(-1); }
 
     double getTailLengthSeconds() const override { return 2.1; }
+
+    int dialPosition(int index) const override {
+        // Keep waveshaping on the left and impulse controls on the right.
+        constexpr int positions[] { 0, 3, 5, 1, 2, 4, 6 };
+        return positions[index];
+    }
+
     int editorWidth() const override { return 1020; }
-    int plotHeight() const override { return 368; }
+    int plotHeight() const override { return stageHeaderHeight + 368; }
     int revision() const override { return curves.edits.load(); }
 
     std::unique_ptr<Component> createOverlay(Component& editor) override {
@@ -75,6 +87,7 @@ public:
 
     void reset() override {
         Processor::reset();
+        curves.input.clear();
         convolution.reset();
         for (auto& channel : oversampling) {
             channel.resetDelayLine();
@@ -178,6 +191,7 @@ private:
                 samples.addProduct(magnitude, asymmetry);
             }
             samples.mul(drive).add(bias);
+            curves.input.measure(samples);
             table.process(samples, 1, 1);
             samples.add(-centre).mul(gain);
             oversampling[ch].stopOversamplingBlock();

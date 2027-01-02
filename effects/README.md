@@ -1,10 +1,20 @@
 # Amaranth Effects
 
-Six stereo VST3 inserts share a compact editor. Drag knobs vertically and
-sliders horizontally. Hold Shift before dragging for ten times finer adjustment.
-Arrow keys step a focused control. Return edits its number. Double-click a
-knob or slider to restore the default.
+Nine stereo VST3 inserts share Cycle 2's rotary controls. Drag up to increase
+a value or down to decrease it. Hold Shift at any point during a drag for
+ten times finer adjustment. Arrow keys step a focused knob. Press Return
+or click the name above a knob to type a value. Double-click a knob to
+restore the marked default.
 
+- **Balance** trims or boosts gain separately from the track fader. The range
+  runs from mute at −96 dB to +12 dB. Pan attenuates the opposite channel.
+  Both controls start neutral and ramp over 10 ms.
+- **Ring Modulator** multiplies both channels by one sine carrier. Set its
+  frequency from 0.1 Hz to 20 kHz. Try 5 Hz at 50% wet for tremolo or 100%
+  wet at audio frequencies for metallic sidebands.
+- **Bitcrusher** quantizes to 2–24 bits and holds each stereo sample for
+  1–64 frames. At 48 kHz, 4x reduction gives a 12 kHz sampling rate.
+  Use 1x to change only bit depth. Wet mix blends the result with the input.
 - **Equalizer** has two shelves and three bells. Positive Q selects the
   parametric response in EqualizerCore. The frequency and Q controls refer
   to the peak and its bandwidth. Drag a dot for frequency and gain, scroll
@@ -18,11 +28,10 @@ knob or slider to restore the default.
 - **Chorus** adds two to eight detuned voices per side. Start with Subtle Double
   for a close blend or Pure Width to preserve the dry mono sum.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
-  impulse. Use IR first to change which frequencies drive the distortion.
+  impulse. Choose which stage runs first beside A/B.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
-  Density and Spectrogram show the same generated impulse. Length, Room,
-  Damping and Low cut shape the noise. The curve sets gain before convolution
-  normalization. The response rebuilds asynchronously.
+  Shape each channel’s envelope and spectral EQ over time. The impulse
+  rebuilds in the background and crossfades into playback.
 - **Maximizer** applies Drive before three linked stereo compressors. Attack
   and release are shared. Each band has threshold, ratio and makeup. A linked
   sample-peak limiter adds 2 ms of reported lookahead. Inter-sample peaks
@@ -33,8 +42,9 @@ knob or slider to restore the default.
 The arrows step through factory programs. Click the name to choose one,
 open a saved preset or save the active sound as an `.amfx` file. An asterisk
 marks edits. Each bank has at most ten entries including Default. Neutral
-sets Chorus, Delay and Reverb dry, disables both Distortion stages or sets all
-Maximizer ratios to unity with a 0 dB ceiling. Default is flat for Equalizer.
+sets Ring Modulator, Bitcrusher, Chorus, Delay and Reverb dry, disables both
+Distortion stages or sets all Maximizer ratios to unity with a 0 dB ceiling.
+Default is neutral for Balance and Equalizer.
 
 Click B to copy A the first time. Edit B or load a different sound, then
 switch between A and B to compare. Projects remember both sounds and the
@@ -50,73 +60,125 @@ side. Try two for the original sound, six for Dense Ensemble or eight for
 Velvet Swell. The levels fade between counts over 40 ms. Each doubling
 reduces the gain per voice by 3 dB to keep the blend approximately even.
 
+### Motion
+
 The graph previews six seconds of delay movement from the start of the
 effect. Gold lines read the left input and teal lines the right. Drag horizontally
-for Rate and vertically for Drift. Steeper slopes give larger pitch changes.
+for Rate and vertically for Depth. Steeper slopes give larger pitch changes.
 The centre delays stay between 9.5 and 24.5 ms. Each voice reads from
 continuous history. Shortening the delay raises its pitch until the motion
 reverses. Lengthening the delay lowers its pitch and restores that history.
 
-Detune step sets the extra pitch separation in cents. At a step of 6 ct,
+Detune sets the extra pitch separation in cents. At a step of 6 ct,
 the first pair on each side adds about ±6 cents, the second ±12, the
 third ±18 and the fourth ±24. Each pair glides through a reversal before
-it runs out of delay. Rate and Drift still contribute their own pitch
+it runs out of delay. Rate and Depth still contribute their own pitch
 movement. A zero step restores the original motion. Slow Ensemble and
 Dense Ensemble use 6 ct. Velvet Swell uses 8 ct. To soften the beating
 on sustained notes, try 2–3 ct with 20% feedback. Rate controls the base
 drift. The extra detuned pairs reverse independently of Rate.
 
-Feedback sends each voice through two moving delays on the opposite
-channel. Loop high cut softens the highs each time around. Start with Slow
-Ensemble and switch to Dense Ensemble to hear 58% feedback at the same
-settings. Velvet Swell goes further with 73% feedback and a 3.4 kHz loop
-filter. At high settings listen for ringing on sustained notes.
+### Chorus send
 
-Wet level adds to the original signal, so leave headroom. Low cut keeps
-bass out of the extra voices. Attack protect turns down the send at the
-start of a note, before its transient reaches the delay lines.
+These controls shape the copy of the input that feeds the extra voices
+inside Chorus. Low cut keeps bass out of those voices. Raise Ducking to
+send less of each attack into the chorus, keeping the start of each note
+clear. Both controls leave the dry signal alone.
 
-Mono body controls how much of the average of the delayed channels returns
+### Feedback
+
+Amount sends each voice through two moving delays on the opposite
+channel. Hosts list this knob as Feedback. Lower Damping to soften the
+highs on each repeat. At zero feedback, Damping has no effect.
+
+Start with Slow Ensemble and switch to Dense Ensemble to hear 58%
+feedback at the same settings. Velvet Swell goes further with 73%
+feedback and a 3.4 kHz loop filter. At high settings listen for
+ringing on sustained notes.
+
+### Mix
+
+Center level controls how much of the average of the delayed channels returns
 to both speakers. At zero only the stereo difference remains, so folding
 the result to mono gives the original signal. Raise it for thickness on a
 single speaker. Some comb filtering is possible as the voices reinforce or
 cancel the dry signal. Try A/B in mono as well as stereo.
 
+Wet level adds the chorus voices to the original signal, so leave headroom.
+
 ## Editing Distortion
 
-![Guitar Cabinet waveshaper and impulse response in Strata](images/distortion.png)
+![Guitar Cabinet waveshaper and impulse response](images/distortion.png)
 
-- The S curve and impulse icons toggle the two stages. An amber underline
-  means active. Swap their order with the arrows between them. The gauge
-  enables automatic gain compensation at a −12 dB reference level.
-- Pre-gain drives the waveshaper. Input offset shifts the signal along the
-  curve. Positive half-cycle balance drives the positive half harder and
-  the negative half less. Negative settings reverse that relationship.
-  Wet mix blends the latency-aligned input with the full processed chain.
-  Output gain applies to the blend.
-- Click to add a point and drag to move it. Shift gives fine movement.
-  Scroll over a point or Option-drag vertically to change sharpness.
-  Right-click to delete an interior point.
-- Impulse length selects 128 to 16,384 samples in powers of two. Drawn
-  impulses use 48 kHz. The folder opens a file and drag and drop works too.
-  The plugin embeds up to 16,384 mono samples at the file rate. Length
-  selects the first N samples and pads a shorter recording with silence.
-- The three-point curve icon models that interval with Cycle's fitter.
-  Edit the fitted curve or choose a different length and fit again. Changing
-  length alone stretches the existing model. The reset arrow restores the
-  original sample first, then the default drawn impulse on a second click.
-- The falling curve opens the gain overlay. Drag its endpoints, add points
-  or bend a segment as in Reverb. Straight segments apply exponential gain.
-  This stage follows high-pass filtering and starts flat at 0 dB. The cyan
-  trace shows the processed impulse relative to its peak before gain.
-  The lower plot shows the resulting frequency response on a log scale.
-- Strata's low-latency monitoring skips inserts with reported latency.
-  Turn it off to hear Distortion and Maximizer during live playback.
+Use the order selector beside **A/B** to choose which stage runs first.
+**Shaper first** lets the impulse filter the harmonics created by the
+waveshaper. **IR first** lets the impulse change which frequencies drive
+the waveshaper. Try Bass Growl for an IR-first example. The host automation
+parameter is **IR first**.
+
+Click the lightning bolt next to either stage to bypass it. For waveshaping
+alone, bypass **IR modeller**. Its graph and knobs dim and keep their edits.
+
+### Waveshaper
+
+Pre-gain drives the curve. **Bias** shifts the signal along the curve.
+At +10%, both halves move up by 0.10. **Asymmetry** changes the drive on
+each half separately. At +20%, the positive half gets 1.2× drive and the
+negative half gets 0.8×. Bias is added after that. Hosts list these knobs
+as Input offset and Half-cycle balance.
+
+**Auto gain** trims the level when the curve boosts a −12 dBFS reference
+signal. It only turns the signal down. Loudness still depends on the input.
+
+**Input peaks** shows the strongest positive and negative excursions across
+both channels just before lookup. Each bar reaches the end when that half
+of the signal reaches the end of the curve.
+
+Click to add a point and drag to move it on either editable curve. Shift
+gives fine movement. Scroll over a point or Option-drag vertically to
+change sharpness. Right-click to delete an interior point.
+
+### IR modeller
+
+- **Waveform** shows the impulse in samples. Drag the points to shape
+  the light curve. The pink trace shows the processed impulse when
+  filtering or gain changes it. The coloured background shows the
+  frequency response from low to high vertically. The graph below
+  plots that response in dB against frequency.
+- High-pass removes bass from the impulse. Set it to zero to bypass the
+  filter. Length selects 128 to 16,384 samples in powers of two. Drawn
+  impulses use 48 kHz.
+- Click **Load IR…** or drop an audio file onto the graphs. Preview
+  the selected interval and choose **Use samples directly** to keep the
+  recording or **Model as a curve** to fit editable points. Click **Load IR**
+  to replace the impulse, reset its envelope and enable the stage.
+- The preset embeds up to 16,384 mono samples at the file rate. Length
+  trims or pads direct samples and stretches a fitted curve. To fit a
+  different interval, change Length and reload the file.
+- **Edit gain envelope** lets you shape the level after filtering. Drag
+  endpoints, add points or bend a segment as in Reverb. Straight segments
+  apply exponential gain. Click **Done** to return to the waveform.
+- To restore the default drawn impulse and flat gain envelope, choose
+  **Reset impulse** from the arrow beside **Load IR…**.
+
+### Output
+
+Wet mix blends the latency-aligned input with the full processed chain.
+Gain adjusts the level of the blend.
+
+Strata's low-latency monitoring skips inserts with reported latency.
+Turn it off to hear Distortion and Maximizer during live playback.
 
 ## Editing the maximizer
 
 Each graph shows input dB horizontally and output dB vertically, before the
-final limiter. Its orange points share parameters with the sliders below.
+final limiter. The knobs under each graph share its band colour. They set
+that band’s threshold, ratio and makeup gain.
+
+The silver knobs in the **Global** row follow the signal from left to right.
+Drive sets the input gain. Low split and High split set the two crossover
+frequencies. Attack and Release set the timing for all three compressors.
+Ceiling limits the combined output.
 
 - Drag the middle orange point horizontally to set threshold.
 - Drag the lower line up or down for makeup gain, or the right point for ratio.
@@ -134,47 +196,53 @@ coordinates are automatable in the host.
 
 ## Editing the reverb tail
 
-Click **Play ping** for a single short test sound through the current Mix
-and the inserts downstream. In Strata the transport can stay stopped.
-The sample is embedded in Reverb and is independent of the track's clips.
-Set Mix to 100% to hear the wet response alone.
+Try **Falling cutoff** and click **Test ping**. The ping runs through the
+current Wet mix and downstream inserts, even with Strata’s transport stopped.
+Set Wet mix to 100% to hear the response alone. Length, Variation (listed as
+Noise seed in the host), Low cut and Wet mix always affect both sides.
 
-Drag the orange points to set Early, Body and Tail. Body starts one quarter
-of the way through the impulse and can also move in time. Click empty space
-to add points. Drag a segment or white grip to bend it, and scroll over the
-grip to adjust sharpness. Right-click to remove an added point, reset an
-anchor level or straighten a segment.
+![Reverb time rails and spectral EQ](images/reverb-mesh.png)
 
-Log mode interpolates in dB. A straight line from 0 to −40 dB reaches
-−20 dB (10% amplitude) halfway through. Linear mode interpolates amplitude,
-reaching 50.5% on the same segment. The lowest level is −48 dB. Natural mode
-keeps the original built-in decay and applies linear amplitude trim.
-Presets from before the curve editor open in Natural mode. New instances
-start in Log mode.
+### Spectral EQ
 
-Use **Mesh** to shape the spectrum as the impulse decays. The upper strip
-shows the same response as the Gain view. Use the two icons to switch
-between waveform density and the spectrogram.
+- Each upper rail follows one EQ vertex over the length of the impulse.
+  Drag an endpoint vertically to sweep. **Pair next** moves the next higher
+  frequency with the selected vertex, keeping their spacing in octaves.
+  Click the highlighted pair to separate them.
+- Drag a hollow grip to bend the sweep. Scroll on a grip to sharpen the
+  bend or right-click it to straighten the segment.
+- Scrub empty space to see the EQ at that time. Double-click a rail or use
+  **Add time point** to insert a point. Drag it horizontally to retime it.
+  Each rail supports up to 32 time points.
+- Drag a lower vertex to set frequency and gain. Drag the line near a vertex,
+  Option-drag the vertex or scroll over it to change sharpness. Click an
+  inspector value for precise entry. Click empty space to add a vertex.
+  Right-click an interior vertex to remove its rail.
+- **EQ map** shows the boost or cut. **Spectrum** shows the resulting impulse.
 
-![Reverb mesh and spectrogram in Strata](images/reverb-mesh.png)
+### Envelope and stereo
 
-- Select a time marker or click between markers to add a slice. Drag an
-  interior marker to move it. Right-click it to delete it.
-- Drag a lower point horizontally for frequency and vertically for gain
-  (±18 dB). The two outer frequencies stay at 31.25 Hz and 16 kHz.
-- Drag the curve near a point to change its sharpness. You can also
-  Option-drag the point, use the scroll wheel or use the Sharpness slider.
-- Click empty space to add a frequency point. Right-click an interior
-  point to delete it or an endpoint to reset its gain and sharpness.
-  Adding or deleting a point changes the mesh topology across all slices.
-- Cycle morphs frequency, gain and sharpness between up to 16 time slices.
-  Both Gain and Mesh stay active when switching views. A flat 0 dB mesh
-  bypasses the filter.
+Drag the foot of the attack to set pre-delay. Drag the first peak horizontally
+for attack time and vertically for Early gain. Choose **Attack** to zoom in.
+Move Body in time or gain, adjust Tail, or click to add more decay points.
+Bend a segment with its grip. Right-click added points to remove them.
+Log interpolates in dB and Linear interpolates in amplitude. Both the
+envelope and EQ stay active when switching views.
+
+Start **Linked** or try **Stereo bloom**. Choose **L** or **R** to edit
+one side. Dashed curves show the other side. If the sides differ, choose
+which envelope and EQ to use when linking them again. The undo and redo
+arrows cover graph and link edits. Right-channel automation applies while
+split. Linked mode uses the main envelope parameters for both channels.
+
+Older saved Room and Damping values translate to approximate envelope timing
+and spectral attenuation. Existing automation lanes for those two retired
+parameters need reassignment.
 
 ## Install for your macOS account
 
 Run `./scripts/deploy_plugins.py effects` from the repository root.
-This publishes the six signed Release builds under
+This publishes the nine signed Release builds under
 `~/Library/Audio/Plug-Ins/VST3/Amaranth/`. Restart running hosts to load
 the new binaries. Use `./scripts/deploy_plugins.py effects --rollback`
 to restore the previous set.
@@ -193,9 +261,12 @@ Use the repository dependency setup with a full JUCE checkout. From the root:
 
 ```sh
 cmake --preset plugin-debug -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-debug --target AmaranthEffects ChorusEditorTest EffectEditorTest DistortionEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
+cmake --build --preset plugin-debug --target AmaranthEffects BalanceEditorTest RingModulatorEditorTest BitcrusherEditorTest ChorusEditorTest EffectEditorTest DistortionEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
 cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
+build/plugin-debug/effects/BalanceEditorTest
+build/plugin-debug/effects/RingModulatorEditorTest
+build/plugin-debug/effects/BitcrusherEditorTest
 build/plugin-debug/effects/ChorusEditorTest
 build/plugin-debug/effects/EffectEditorTest
 build/plugin-debug/effects/DistortionEditorTest
@@ -208,7 +279,7 @@ python3 scripts/check_effects.py --chain
 The checker loads `build/plugin-debug/effects/VST3/` bundles with an
 isolated catalog, opens editors sequentially
 and tests impulses, tones and parameter recall. Use `--chain` for a batched
-six-insert SimpleBass project or `--incremental` to add the original five
+nine-insert SimpleBass project or `--incremental` to add the original five
 inserts one at a time after loading OohAah. Both checks reopen the project,
 require audible output at 44.1 and 48 kHz and verify bypassed audio. Omit
 both flags to skip Cycle.
@@ -220,7 +291,7 @@ Build the opt-in Release benchmarks and run them sequentially on an idle machine
 ```sh
 cmake --preset plugin-release -DBUILD_EFFECTS=ON
 cmake --build --preset plugin-release --target EffectBenchmarks --parallel 10
-for effect in Chorus Distortion Delay Equalizer Maximizer Reverb; do
+for effect in Balance Bitcrusher RingModulator Chorus Distortion Delay Equalizer Maximizer Reverb; do
     "build/plugin-release/effects/${effect}Benchmark"
 done
 ```

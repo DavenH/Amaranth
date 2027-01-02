@@ -6,7 +6,10 @@ namespace Effects {
 
 using namespace juce;
 
-constexpr int sliderDragPixels = 150;
+constexpr int stageGap = 12;
+constexpr int dialDragPixels = 120;
+constexpr int dialHeight = 74;
+constexpr int dialRowStride = dialHeight + 4;
 
 struct Control {
     String id;
@@ -19,8 +22,27 @@ struct Control {
     float skew = 1.f;
     bool plotOnly {};
     StringArray choices;
-    int span = 1;
-    bool rotary {};
+    String caption;
+    String help;
+};
+
+struct DialGroup {
+    String name;
+    int count;
+    int span = count;
+    String enabledBy;
+};
+
+// A row of headings or a plot with its own knob layout. Bounds are local to the overlay.
+class DialOverlay : public Component {
+public:
+    struct Placement {
+        Rectangle<int> bounds;
+        Colour accent;
+    };
+
+    virtual int dialHeaderHeight() const { return 0; }
+    virtual Placement placeDial(int slot, Rectangle<int> row) const = 0;
 };
 
 struct Plot {
@@ -40,7 +62,7 @@ struct Plot {
 
 class Processor : public AudioProcessor, private AudioProcessorValueTreeState::Listener {
 public:
-    Processor(int columns, std::vector<Control> controls);
+    Processor(int columns, std::vector<Control> controls, std::vector<DialGroup> groups = {});
 
     const String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return false; }
@@ -71,10 +93,14 @@ public:
     virtual int revision() const { return 0; }
     virtual void draw(const Plot&) {}
     virtual std::unique_ptr<Component> createOverlay(Component&) { return {}; }
-    virtual int editorWidth() const { return 680; }
+    virtual int editorWidth() const { return plotHeight() == 0 ? 388 : 680; }
+    virtual bool centredPresets() const { return false; }
+    virtual String dialParameter(const Control& control) const { return control.id; }
+    virtual int dialPosition(int index) const { return index; }
     virtual int plotHeight() const { return 186; }
     const int columns;
     const std::vector<Control> controls;
+    const std::vector<DialGroup> dialGroups;
     AudioProcessorValueTreeState state;
     std::atomic<float> peak {};
 
@@ -83,6 +109,7 @@ protected:
     using SettingsList = std::initializer_list<std::pair<const char*, float>>;
     void program(String name, SettingsList values, std::initializer_list<ValueTree> models = {});
     virtual void appendState(ValueTree&) const {}
+    virtual void migrateState(ValueTree&) const {}
     virtual void restoreState(ValueTree&) {}
     virtual void process(AudioBuffer<float>&) = 0;
     float value(int index) const { return parameters[index]->load(); }

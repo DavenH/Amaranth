@@ -1,5 +1,18 @@
 # UI bug notes
 
+## Distortion meter snapshot timing (fixed)
+
+On 2027-01-02 the debug DistortionEditorTest reported a zero-width input
+peak once in the nine-editor suite. Both bars in Drive.png were empty
+after the fixed 55 ms wait. The test now waits up to one second for
+the first lit pixel before checking both peak widths and plot isolation.
+
+## Chorus detune tooltip (fixed)
+
+On 2027-01-01 opening the debug Chorus editor asserted at
+`juce_String.cpp:327` when the ASCII constructor received a UTF-8 plus/minus
+sign. The tooltip now describes the pitch spread in words.
+
 ## Strata track colour picker timing
 
 On 2027-01-02, running AmaranthDaw_tests '[picker]' during a Release
@@ -828,6 +841,11 @@ different scratch inheritance and output help. TestNodeCanvasHitRouter
 expects an envelope layout action instead of output rotation.
 TestNodeCanvasArchitecture expects different Trimesh editor centring and
 a 116 px modulation editor where the registry returns 166 px.
+
+### Reverb toolbar character encoding (resolved)
+
+The first native rail editor snapshot displayed corrupt arrows and raised
+juce_String.cpp:327 on editor creation. Button symbols now use explicit UTF-8.
 
 ## Strata helper Dock icons (fixed)
 

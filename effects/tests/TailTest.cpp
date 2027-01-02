@@ -1,4 +1,4 @@
-#include "../TailEditor.h"
+#include "../TailSession.h"
 
 using namespace Effects;
 
@@ -18,7 +18,8 @@ static bool checkMesh() {
         }
     }
     for (int i = 5; i <= TailMesh::octaves; ++i) {
-        mesh.slices.back().points[i].db = -12;
+        mesh.pin(i, 0.5f);
+        mesh.rails[i].back().db = -12;
     }
     mesh.apply(audio, frames);
     auto ratio = [&](int ch, int start) {
@@ -29,9 +30,29 @@ static bool checkMesh() {
             && std::abs(ratio(1, 34800) - 0.5f) < 0.015f;
 }
 
+static bool checkBetweenHops() {
+    // Centre an 8 ms dip halfway between the former 512-sample hops.
+    constexpr int frames = 49152;
+    constexpr int centre = frames / 2 + 256;
+    TailMesh mesh;
+    for (int i = 0; i < mesh.size(); ++i) {
+        for (int sample : { centre - 192, centre, centre + 192 }) {
+            const int k = mesh.pin(i, (float) sample / frames);
+            mesh.rails[i][k].db = sample == centre ? -18 : 0;
+        }
+    }
+    AudioBuffer<float> signal(1, frames);
+    FloatVectorOperations::fill(signal.getWritePointer(0), 1.f, frames);
+    mesh.apply(signal, 48000);
+    const auto* data = signal.getReadPointer(0);
+    return data[centre] < 0.8f && data[centre] > 0.6f
+            && std::abs(data[0] - 1) < 1.e-5f && std::abs(data[frames - 1] - 1) < 1.e-5f;
+}
+
 static bool checkMovingPeak() {
     TailMesh mesh;
-    auto& pole = mesh.slices[1].points[4];
+    mesh.pin(4, 0.5f);
+    auto& pole = mesh.rails[4][1];
     pole.db = 15;
     pole.phase = 0.5f;
     pole.sharpness = 1;
@@ -47,13 +68,14 @@ static bool checkMovingPeak() {
     if (db[450] >= peak - 1) {
         return false;
     }
-    const int added = mesh.selectOrInsert(0.25f, 0.01f, true);
-    const auto& halfway = mesh.slices[added].points[4];
+    const int added = mesh.pin(4, 0.25f);
+    const auto& halfway = mesh.rails[4][added];
     if (std::abs(halfway.phase - 425.f / 900) > 0.001f || halfway.db != 7.5f) {
         return false;
     }
     while (mesh.removePoint(1)) {}
-    mesh.slices[1].points.front().db = 12;
+    const int k = mesh.pin(0, 0.25f);
+    mesh.rails[0][k].db = 12;
     mesh.response(0.25f, db, 901, scales);
     return scales.size() == 2 && db[50] > 9 && db[850] < 3;
 }
@@ -90,59 +112,29 @@ static ValueTree savedTree(AudioProcessor& processor) {
     return ValueTree::fromXml(*xml);
 }
 
-static TailEnvelope stored(AudioProcessor& processor) {
-    return TailEnvelope::load(savedTree(processor).getChildWithName("Tail"));
+static Component* find(Component& parent, const String& id) {
+    for (auto* child : parent.getChildren()) {
+        if (child->getComponentID() == id) {
+            return child;
+        }
+        if (auto* match = find(*child, id)) {
+            return match;
+        }
+    }
+    return nullptr;
 }
 
 static bool choose(Component& parent, const String& id) {
-    for (auto* child : parent.getChildren()) {
-        if (auto* button = dynamic_cast<Button*>(child->findChildWithID(id))) {
-            const auto centre = parent.getLocalPoint(button, button->getLocalBounds().getCentre());
-            if (parent.getComponentAt(centre) != button) {
-                return false;
-            }
+    auto* button = dynamic_cast<Button*>(find(parent, id));
+    if (button && button->isEnabled()) {
+        const auto centre = parent.getLocalPoint(button, button->getLocalBounds().getCentre());
+        if (parent.getComponentAt(centre) == button) {
             button->onClick();
             return true;
         }
     }
+    std::cerr << "Inactive or obscured button " << id << std::endl;
     return false;
-}
-
-static bool compactIntercept(Component& graph, Point<int> centre) {
-    const Rectangle<int> patch = Rectangle<int>(16, 16).withCentre(centre);
-    for (int scale : { 1, 2 }) {
-        const auto image = graph.createComponentSnapshot(patch, true, (float) scale);
-        int width = 0;
-        for (int x = 0; x < image.getWidth(); ++x) {
-            const auto pixel = image.getPixelAt(x, image.getHeight() / 2);
-            if (pixel.getRed() > 145 && pixel.getBlue() < 130) {
-                ++width;
-            }
-        }
-        if (width < 2 * scale || width > 4 * scale) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool compactTimeTicks(Component& graph, int baseline) {
-    // Measure the visible middle time label below the last grid line.
-    const Rectangle<int> strip(graph.getWidth() / 2 - 24, baseline, 48, 16);
-    const auto image = graph.createComponentSnapshot(strip, true, 2.f);
-    int first = image.getHeight();
-    int last = -1;
-    for (int y = 0; y < image.getHeight(); ++y) {
-        for (int x = 0; x < image.getWidth(); ++x) {
-            const auto colour = image.getPixelAt(x, y);
-            if (colour.getAlpha() > 128 && colour.getGreen() > 90) {
-                first = jmin(first, y);
-                last = y;
-                break;
-            }
-        }
-    }
-    return first >= 4 && last < image.getHeight() - 2 && last - first >= 10;
 }
 
 static bool checkImages(AudioProcessorEditor& editor, Component& plot, const File& folder) {
@@ -156,84 +148,159 @@ static bool checkImages(AudioProcessorEditor& editor, Component& plot, const Fil
         }
         return image;
     };
-    const auto density = capture("Density");
-    if (!compactIntercept(plot, { 267, 83 }) || !compactTimeTicks(plot, 366)
-            || !choose(editor, "spectrum")) {
+    auto& processor = dynamic_cast<Processor&>(*editor.getAudioProcessor());
+    auto saved = [&](bool right = false) {
+        auto tree = savedTree(processor);
+        return TailMesh::load((right ? tree.getChildWithName("Right") : tree).getChildWithName("TailMesh"));
+    };
+    auto* mesh = find(plot, "tailMesh");
+    auto* gain = find(plot, "tailGain");
+    const auto map = capture("Rails");
+    if (!mesh || !gain || !mesh->isVisible() || !choose(editor, "spectrum")) {
         return false;
     }
     const auto spectrum = capture("Spectrogram");
-    int brightDensity = 0;
-    int brightSpectrum = 0;
-    int changed = 0;
-    for (int x = 180; x < 1200; x += 10) {
-        for (int y = 220; y < 510; y += 10) {
-            brightDensity += density.getPixelAt(x, y).getRed() > 110;
-            brightSpectrum += spectrum.getPixelAt(x, y).getRed() > 80;
-            changed += density.getPixelAt(x, y) != spectrum.getPixelAt(x, y);
+    if (map.getPixelAt(1400, 285) == spectrum.getPixelAt(1400, 285) || !choose(editor, "base")) {
+        return false;
+    }
+    auto* linked = find(editor, "linked");
+    auto* leftButton = find(editor, "left");
+    auto* rightButton = find(editor, "right");
+    if (!linked || !leftButton || !rightButton || linked->getWidth() < 2 * leftButton->getWidth()
+            || rightButton->getWidth() != leftButton->getWidth()) {
+        return false;
+    }
+    const auto initial = saved();
+    const auto& low = initial.rails[3];
+    auto pos = [](const TailMesh::Pole& p) {
+        return Point<float>(51 + 741 * p.time, 230 - 158 * p.phase);
+    };
+    const auto grip = Amaranth::ControlCurve::grip(pos(low.front()), pos(low.back()), low.front().bend);
+    drag(*mesh, grip, grip.translated(25, 20));
+    auto edited = saved();
+    if (edited.rails[3][0].bend == low[0].bend || !(edited.rails[3][0].bend == edited.rails[4][0].bend)) {
+        std::cerr << "Linked bend failed" << std::endl;
+        return false;
+    }
+    auto end = pos(low.back());
+    drag(*mesh, end, end.translated(0, -15));
+    edited = saved();
+    if (std::abs(edited.rails[4][1].phase - initial.rails[4][1].phase - 15.f / 158) > 0.0001f
+            || !choose(editor, "pairNext")) {
+        return false;
+    }
+    end = pos(edited.rails[3][1]);
+    drag(*mesh, end, end.translated(0, 10));
+    if (saved().rails[4] != edited.rails[4]) {
+        return false;
+    }
+    drag(*mesh, { 240, 146 }, { 370, 146 });
+    capture("Edited");
+    const auto before = saved();
+    if (!choose(editor, "timePoint")) {
+        return false;
+    }
+    edited = saved();
+    if (edited.rails[3].size() != 3 || edited.rails[4].size() != 2) {
+        return false;
+    }
+    for (int i = 0; i <= 100; ++i) {
+        if (std::abs(edited.at(3, i / 100.f).phase - before.at(3, i / 100.f).phase) > 0.0001f) {
+            return false;
         }
     }
-    if (brightDensity < 100 || brightSpectrum < 100 || changed <= 200 || !choose(editor, "mesh")) {
+    const auto point = pos(edited.rails[3][1]);
+    drag(*mesh, point, point.translated(54, -4));
+    if (saved().rails[3][1].time < edited.rails[3][1].time + 0.05f) {
         return false;
     }
-    auto* mesh = plot.findChildWithID("tailMesh");
-    if (mesh == nullptr || !mesh->isVisible() || !compactIntercept(*mesh, { 42, 261 })
-            || !compactTimeTicks(*mesh, 134)) {
+    capture("Mesh");
+    if (!choose(editor, "timePoint") || saved().rails[3].size() != 2 || !choose(editor, "right")) {
         return false;
     }
-    auto& processor = dynamic_cast<Processor&>(*editor.getAudioProcessor());
-    auto savedMesh = [&] { return TailMesh::load(savedTree(processor).getChildWithName("TailMesh")); };
-    drag(*mesh, { 267, 42 }, { 312, 42 });
-    // Grab six pixels below the point, moving it in both dimensions.
-    drag(*mesh, { 442, 267 }, { 482, 219 });
-    drag(*mesh, { 742, 261 }, { 729, 322 });
-    drag(*mesh, { 842, 261 }, { 842, 347 });
-    drag(*mesh, { 942, 261 }, { 942, 356 });
-    // Drag the line outside the hit target to reshape a vertex without moving it.
-    drag(*mesh, { 262, 261 }, { 262, 231 });
-    if (savedMesh().slices[1].points[2].sharpness == TailMesh::defaultSharpness) {
+    const auto left = saved();
+    end = pos(left.rails[3].back());
+    drag(*mesh, end, end.translated(0, -4));
+    Thread::sleep(80);
+    Timer::callPendingTimersSynchronously();
+    capture("Stereo");
+    if (saved().rails != left.rails || saved(true).rails == left.rails) {
         return false;
     }
-    drag(*mesh, { 192, 215 }, { 192, 215 });
-    if (savedMesh().slices.back().points.size() != 11) {
+    const auto moving = saved(true);
+    drag(*mesh, { 345, 145 }, { 345, 145 });
+    const float cursor = (345.f - 51) / 741;
+    const auto vertex = moving.at(3, cursor);
+    const Point<float> from(51 + vertex.phase * (mesh->getWidth() - 77),
+            287 + (18 - vertex.db) * (mesh->getHeight() - 315) / 36);
+    const auto to = from.translated(-15, -14);
+    drag(*mesh, from, to);
+    drag(*mesh, to, to.translated(0, -24), ModifierKeys::leftButtonModifier | ModifierKeys::altModifier);
+    const auto reshaped = saved(true).at(3, cursor);
+    if (reshaped.db <= vertex.db || reshaped.phase >= vertex.phase || reshaped.sharpness == vertex.sharpness) {
+        std::cerr << "Direct EQ gestures failed" << std::endl;
         return false;
     }
-    drag(*mesh, { 192, 215 }, { 192, 215 }, ModifierKeys::rightButtonModifier);
-    const Point<float> point(482, 213);
-    MouseEvent wheelEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys(),
-            1, 0, 0, 0, 0, mesh, mesh, Time(200), point, Time(100), 0, false);
-    MouseWheelDetails wheel {};
-    wheel.deltaY = -0.7f;
-    const int previous = processor.revision();
-    mesh->mouseWheelMove(wheelEvent, wheel);
-    const auto edited = savedMesh();
-    if (edited.slices.size() != 4 || std::abs(edited.slices[1].time - 0.3f) > 0.001f
-            || edited.slices[1].points[4].sharpness >= 0.2f || edited.slices[1].points[4].db < 7
-            || std::abs(edited.slices[1].points[4].phase - 440.f / 900) > 0.001f
-            || edited.slices[1].points[8].db > -14) {
+    const Point<float> extra(188, 345);
+    drag(*mesh, extra, extra);
+    if (saved(true).size() != left.size() + 1) {
+        return false;
+    }
+    drag(*mesh, extra, extra, ModifierKeys::rightButtonModifier);
+    if (saved(true).size() != left.size() || !choose(editor, "gain")) {
+        return false;
+    }
+    capture("Density");
+    if (!choose(editor, "zoomAttack")) {
+        return false;
+    }
+    capture("Attack");
+    const Point<float> foot(101, 464), crest(500, 119);
+    const auto elbow = Amaranth::ControlCurve::grip(foot, crest, TailDesign().onset);
+    drag(*gain, elbow, elbow.translated(40, -20));
+    const auto modified = TailDesign::load(savedTree(processor).getChildWithName("Right"));
+    if (modified.onset == TailDesign().onset) {
+        std::cerr << "Onset grip failed" << std::endl;
+        return false;
+    }
+    auto param = [&](const char* name) { return processor.state.getRawParameterValue(name)->load(); };
+    drag(*gain, { 500, 119 }, { 600, 133 });
+    if (param("attackRight") < 110 || std::abs(param("attack") - 96) > 0.01f || param("earlyRight") >= -1) {
+        std::cerr << "Attack " << param("attackRight") << ", early " << param("earlyRight") << std::endl;
+        return false;
+    }
+    drag(*gain, { 101, 464 }, { 151, 464 });
+    if (param("preDelayRight") < 22 || !choose(editor, "full") || !choose(editor, "linear")) {
+        return false;
+    }
+    Thread::sleep(80);
+    Timer::callPendingTimersSynchronously();
+    auto* attack = dynamic_cast<Slider*>(editor.getComponentAt(575, editor.getHeight() - 40));
+    if (!attack || std::abs(attack->getValue() - param("attackRight")) > 0.01f) {
+        std::cerr << "Right dial not attached" << std::endl;
         return false;
     }
     MemoryBlock state;
     processor.getStateInformation(state);
-    mesh->mouseExit(wheelEvent);
-    if (folder.isDirectory()) {
-        folder.getChildFile("Mesh.bin").replaceWithData(state.getData(), state.getSize());
-    }
-    // The edit invalidates the curve immediately. Wait for the worker's image too.
-    for (int i = 0; i < 500 && processor.revision() < previous + 2; ++i) {
-        Thread::sleep(10);
-    }
-    if (processor.revision() < previous + 2) {
-        return false;
-    }
-    capture("Mesh");
-    drag(*mesh, { 312, 42 }, { 312, 42 }, ModifierKeys::rightButtonModifier);
-    if (savedMesh().slices.size() != 3) {
+    const auto right = saved(true);
+    processor.compare();
+    processor.setCurrentProgram(0);
+    processor.compare();
+    if (saved(true).rails != right.rails || saved().rails != left.rails) {
         return false;
     }
     processor.setStateInformation(state.getData(), (int) state.getSize());
-    return savedMesh().slices == edited.slices && choose(editor, "gain")
-            && choose(editor, "natural") && stored(processor).mode == TailEnvelope::Mode::Natural
-            && choose(editor, "log");
+    auto recalled = TailDesign::load(savedTree(processor).getChildWithName("Right"));
+    if (!(recalled.onset == modified.onset) || recalled.curve.mode != TailEnvelope::Mode::Linear) {
+        return false;
+    }
+    if (saved(true).rails != right.rails || saved().rails != left.rails || param("attackRight") < 110) {
+        return false;
+    }
+    if (folder.isDirectory()) {
+        folder.getChildFile("Mesh.bin").replaceWithData(state.getData(), state.getSize());
+    }
+    return true;
 }
 
 static bool checkTailRestart(AudioProcessor& processor) {
@@ -301,9 +368,98 @@ static bool checkPing(AudioProcessorEditor& editor, AudioProcessor& processor) {
     return peak > 0.05f && peak < 1 && late > 1.e-5f && audio.getMagnitude(0, 512) < 1.e-7f;
 }
 
+static bool checkStereoImpulse(Processor& processor) {
+    // A split preset must preserve the independent onset and gain curves all
+    // the way through preparation, normalization and convolution.
+    for (int i = 0; i < processor.getNumPrograms(); ++i) {
+        if (processor.getProgramName(i) == "Stereo bloom") {
+            processor.setCurrentProgram(i);
+        }
+    }
+    processor.state.getParameter("mix")->setValueNotifyingHost(1);
+    constexpr int frames = 512;
+    processor.setRateAndBufferSizeDetails(48000, frames);
+    processor.prepareToPlay(48000, frames);
+    AudioBuffer<float> audio(2, frames);
+    MidiBuffer midi;
+    int first[] { -1, -1 };
+    for (int block = 0; block < 8; ++block) {
+        audio.clear();
+        if (!block) {
+            audio.setSample(0, 0, 1);
+            audio.setSample(1, 0, 1);
+        }
+        processor.processBlock(audio, midi);
+        for (int c = 0; c < 2; ++c) {
+            for (int j = 0; j < frames && first[c] < 0; ++j) {
+                if (std::abs(audio.getSample(c, j)) > 1.e-7f) {
+                    first[c] = frames * block + j;
+                }
+            }
+        }
+    }
+    processor.releaseResources();
+    std::cout << "Stereo wet onset " << first[0] << ", " << first[1] << std::endl;
+    return std::abs(first[0] - 576) <= 3 && std::abs(first[1] - 1776) <= 3;
+}
+
+static bool checkLegacy(Processor& p) {
+    p.setCurrentProgram(0);
+    auto old = savedTree(p);
+    for (int i = old.getNumChildren(); --i >= 0;) {
+        const auto item = old.getChild(i);
+        if (item["id"].toString().endsWith("Right") || item.hasType("TailMesh")) {
+            old.removeChild(item, nullptr);
+        }
+    }
+    auto room = old.getChildWithProperty("id", "preDelay");
+    room.setProperty("id", "room", nullptr);
+    room.setProperty("value", 50, nullptr);
+    auto damping = old.getChildWithProperty("id", "attack");
+    damping.setProperty("id", "damping", nullptr);
+    damping.setProperty("value", 30, nullptr);
+    ValueTree mesh("TailMesh");
+    for (int i : { 0, 1 }) {
+        ValueTree slice("Slice", { { "time", i } });
+        for (int band : { 0, 1, 2 }) {
+            slice.appendChild(ValueTree("Band", { { "phase", band * 0.5 }, { "db", band == 1 ? 5 : 0 },
+                    { "sharpness", 0.5 } }), nullptr);
+        }
+        mesh.appendChild(slice, nullptr);
+    }
+    old.appendChild(mesh, nullptr);
+    TemporaryFile file(".amfx");
+    if (!old.createXml()->writeTo(file.getFile()) || !p.loadPreset(file.getFile())) {
+        return false;
+    }
+    auto result = TailMesh::load(savedTree(p).getChildWithName("TailMesh"));
+    return result.size() == 3 && result.at(1, 0.5f).db == 5 && result.at(2, 1).db < -10
+            && std::abs(p.state.getRawParameterValue("preDelay")->load() - 4.7f) < 0.1f;
+}
+
+static bool checkSession(Processor& processor) {
+    TailState tail;
+    TailSession session(processor, tail);
+    session.select(1);
+    session.begin(TailSession::Edit::Mesh);
+    auto& mesh = tail.current().mesh;
+    mesh.rails[3][0].db = 12;
+    session.finish();
+    session.link(1);
+    if (!tail.linked || tail.current().mesh.at(3, 0).db != 12) {
+        return false;
+    }
+    session.undo(false);
+    if (tail.linked || tail.channels[0].mesh.at(3, 0).db != 0 || tail.side() != 1) {
+        return false;
+    }
+    session.undo(true);
+    return tail.linked && tail.current().mesh.at(3, 0).db == 12;
+}
+
 int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI init;
-    if (!checkMesh() || !checkMovingPeak()) {
+    if (!checkMesh() || !checkBetweenHops() || !checkMovingPeak()) {
         std::cerr << "Mesh filtering failed" << std::endl;
         return 7;
     }
@@ -330,30 +486,11 @@ int main(int argc, char** argv) {
     if (!plot || !checkImages(*editor, *plot, argc > 1 ? File(argv[1]) : File())) {
         return 2;
     }
-    // The default ramp runs from 0 to -40 dB on a 48 dB axis.
-    drag(*plot, { 155, 45 }, { 137, 71 });
-    if (stored(*processor).points.front().bend.straight()) {
-        return 3;
-    }
-    constexpr float pixelsPerDb = 358.f / 48;
-    drag(*plot, { 600, 126 }, { 630, 8 + 12.5f * pixelsPerDb });
-    drag(*plot, { 267, 89 }, { 250, 89 + 5 * pixelsPerDb });
-    if (std::abs(reverb.state.getRawParameterValue("body")->load() + 15.f) > 0.1f) {
-        return 4;
-    }
-    MemoryBlock state;
-    processor->getStateInformation(state);
-    drag(*plot, { 630, 101 }, { 630, 101 }, ModifierKeys::rightButtonModifier);
-    if (stored(*processor).points.size() != 3 || !choose(*editor, "linear")
-            || stored(*processor).mode != TailEnvelope::Mode::Linear) {
-        return 5;
-    }
-    processor->setStateInformation(state.getData(), (int) state.getSize());
-    const auto restored = stored(*processor);
-    if (restored.points.size() != 4 || restored.points.front().bend.straight()
-            || restored.mode != TailEnvelope::Mode::Log || std::abs(restored.points[2].db + 12.5f) > 0.01f) {
-        return 6;
-    }
+    editor.reset();
     processor->releaseResources();
+    if (!checkStereoImpulse(reverb) || !checkLegacy(reverb) || !checkSession(reverb)) {
+        std::cerr << "Stereo or legacy state failed" << std::endl;
+        return 10;
+    }
     std::cout << "Mesh filtering, views, scale, drag, bend, insertion, deletion and recall passed" << std::endl;
 }

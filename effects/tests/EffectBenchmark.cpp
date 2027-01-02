@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
         Thread::sleep(250);
         auto bounds = editor->getLocalBounds();
         measurePaint(*editor, "full", bounds);
-        measurePaint(*editor, "meter", { editor->getWidth() - 162, 0, 150, 44 });
+        measurePaint(*editor, "meter", editor->findChildWithID("outputMeter")->getBounds());
         if (auto* cutoff = effect.state.getParameter("cut")) {
             auto right = bounds.removeFromRight(bounds.getWidth() / 2);
             for (int index : { 0, 7 }) {

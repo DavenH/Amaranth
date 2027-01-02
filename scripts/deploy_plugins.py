@@ -19,7 +19,7 @@ PLUGINS = LIBRARY / "Audio/Plug-Ins/VST3/Amaranth"
 STATE = LIBRARY / "Application Support/Amaranth/Plugin Builds"
 OUTPUT = ROOT / "build/plugin-publish"
 HISTORY_SIZE = 3
-EFFECTS = ("Chorus", "Delay", "Distortion", "Equalizer", "Maximizer", "Reverb")
+EFFECTS = ("Balance", "Bitcrusher", "Chorus", "Delay", "Distortion", "Equalizer", "Maximizer", "Reverb", "Ring Modulator")
 GROUPS = {
     "cycle": ("Cycle", ["cycle/Cycle.vst3"]),
     "cycle-v2": ("CycleV2", ["cycle-v2/CycleV2.vst3"]),

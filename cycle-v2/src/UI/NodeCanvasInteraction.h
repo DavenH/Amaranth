@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <UI/Properties/VerticalDialDrag.h>
 
 #include <optional>
 #include <memory>
@@ -9,7 +10,6 @@
 
 #include "UI/NodeCanvasScene.h"
 #include "UI/NodeCanvasViewport.h"
-#include "UI/VerticalDialDrag.h"
 #include "Graph/GraphEditTypes.h"
 #include "Graph/GraphValidationContext.h"
 
@@ -70,7 +70,7 @@ struct SpectralPanGesture {
 
 struct OutputGainGesture {
     String nodeId;
-    VerticalDialDrag drag;
+    Amaranth::Properties::VerticalDialDrag drag;
 
     float update(float offsetY, bool fine) {
         return (float) drag.update(offsetY, fine ? 480. : 120.);

@@ -30,6 +30,7 @@ public:
     const juce::String& selectedValue() const { return value; }
     int selectedIndex() const;
     juce::Rectangle<float> optionBounds(int index) const;
+    void setFonts(juce::Font normal, juce::Font selected);
     void setHoverMessageProvider(std::function<juce::String(const juce::String&)> provider);
 
     void paint(juce::Graphics& graphics) override;
@@ -46,6 +47,8 @@ private:
     std::vector<PropertySegmentOption> optionDefinitions;
     std::vector<std::unique_ptr<OptionButton>> buttons;
     juce::String value;
+    juce::Font normalFont { juce::FontOptions(10.f).withStyle("Regular") };
+    juce::Font selectedFont { juce::FontOptions(10.f).withStyle("Bold") };
     std::function<juce::String(const juce::String&)> hoverMessageProvider;
 };
 

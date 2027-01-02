@@ -2,6 +2,7 @@
 
 #include <Midi/CanvasChromePalette.h>
 
+#include "EditorFonts.h"
 #include "Processor.h"
 #include "TailEnvelope.h"
 
@@ -18,6 +19,9 @@ protected:
     virtual Rectangle<float> plotArea() const = 0;
     virtual String gainTitle() const = 0;
     virtual String timeLabel(double time) const = 0;
+    virtual bool canInsertAfter(const TailPoint&) const { return true; }
+    virtual float minimumTop() const { return 0; }
+    virtual float pointSize() const { return 3; }
     virtual RangedAudioParameter* anchor(const TailPoint&) const { return nullptr; }
 
     Processor& effect;
@@ -48,7 +52,7 @@ protected:
     void drawGain(Graphics& g, const TailEnvelope& current, const Scale& axes) const {
         drawScales({ g, axes.area, axes.area }, current, axes);
         const auto label = axes.area.toNearestInt().reduced(8, 5).removeFromTop(18);
-        g.setFont(FontOptions(12.f));
+        g.setFont(Fonts::readout());
         g.setColour(Amaranth::CanvasChromePalette::canvasBackground);
         g.drawText(readout(current), label.translated(0, 1), Justification::centredRight);
         g.setColour(Amaranth::CanvasChromePalette::text);
@@ -137,7 +141,7 @@ protected:
         if (active.index >= 0) {
             return mapping;
         }
-        float top = 0;
+        float top = minimumTop();
         for (auto& p : current.points) {
             top = jmax(top, p.db);
         }
@@ -180,12 +184,15 @@ protected:
             const auto p = axes.position(current, points[i]);
             const bool hover = hot.index == (int) i;
             const bool highlighted = hover && hot.point();
-            Plot::intercept(g, p, highlighted ? Colours::white : Colour(0xffffaa64), highlighted ? 4.f : 3.f);
+            Plot::intercept(g, p, highlighted ? Colours::white : Colour(0xffffaa64), pointSize() + (highlighted ? 1.f : 0.f));
             if (i + 1 < points.size()) {
                 const auto end = axes.position(current, points[i + 1]);
                 if (end.x - p.x >= Curve::gripWidth && end.y != p.y) {
                     const auto grip = Curve::grip(p, end, points[i].bend);
-                    Plot::intercept(g, grip, Amaranth::CanvasChromePalette::text, hover && !hot.point() ? 4.f : 2.5f);
+                    Plot::intercept(g, grip, Amaranth::CanvasChromePalette::text, pointSize() - (hover && !hot.point() ? 0.f : 0.5f));
+                    if (pointSize() > 5) {
+                        Plot::intercept(g, grip, Amaranth::CanvasChromePalette::canvasBackground, 3.4f);
+                    }
                 }
             }
         }
@@ -217,6 +224,9 @@ protected:
         auto after = std::find_if(points.begin(), points.end(), [time](const auto& p) { return p.time > time; });
         const double gap = 8 / mapping.area.getWidth();
         if (after == points.end() || after == points.begin() || after->time - time < gap || time - (after - 1)->time < gap) {
+            return false;
+        }
+        if (!canInsertAfter(*(after - 1))) {
             return false;
         }
         hot = { (int) (after - points.begin()) };

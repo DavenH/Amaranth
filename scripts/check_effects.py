@@ -13,7 +13,8 @@ from cycle_automation_support.session import Session
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / "build/standalone-debug/daw/AmaranthDaw_artefacts/Debug/Strata.app/Contents/MacOS/Strata"
 BUILD = ROOT / "build/plugin-debug"
-NAMES = ("Equalizer", "Distortion", "Chorus", "Delay", "Reverb", "Maximizer")
+ORIGINAL = ("Equalizer", "Distortion", "Delay", "Reverb", "Maximizer")
+NAMES = ("Balance", "Ring Modulator", "Bitcrusher", "Equalizer", "Distortion", "Chorus", "Delay", "Reverb", "Maximizer")
 
 
 def bundle(name):
@@ -30,12 +31,26 @@ def probe(name, *values):
     return channels
 
 
+def compact_responses():
+    left, right = probe("Balance", "Pan=0.75")
+    assert math.isclose(left["tone"], math.sqrt(0.5) / 2, abs_tol=0.001)
+    assert math.isclose(left["tone"], right["tone"], abs_tol=0.001)
+    ring, _ = probe("Ring Modulator", "Wet mix=1")
+    assert math.isclose(ring["tone"], 0.5, abs_tol=0.001)
+    held, _ = probe("Bitcrusher", "Wet mix=1", "Rate reduction=1")
+    assert math.isclose(held["early"], math.sqrt(63 / 11999) * 127 / 128, abs_tol=0.001)
+    for name in ("Ring Modulator", "Bitcrusher"):
+        dry, _ = probe(name, "Wet mix=0")
+        assert math.isclose(dry["tone"], math.sqrt(0.5), abs_tol=0.001)
+
+
 def responses():
+    compact_responses()
     coloured, _ = probe("Distortion")
     dry, _ = probe("Distortion", "Wet mix=0")
     assert math.isclose(dry["tone"], math.sqrt(0.5), abs_tol=0.001)
     assert 0 < coloured["tone"] < 0.8 * dry["tone"]
-    left, right = probe("Chorus", "Mono body=0", "Attack protect=0")
+    left, right = probe("Chorus", "Center level=0", "Ducking=0")
     assert left["early"] > 0 and math.isclose(left["early"], right["early"], rel_tol=1e-5)
     assert left["late"] == right["late"] == 0
     left, right = probe("Delay", "Feedback=0.6")
@@ -77,7 +92,7 @@ def render_chain(session, directory, incremental=False):
         raise TimeoutError(op)
 
     # Replay the original five-insert dropout before Chorus joined the chain.
-    names = tuple(name for name in NAMES if name != "Chorus") if incremental else NAMES
+    names = ORIGINAL if incremental else NAMES
     patch = "OohAah" if incremental else "SimpleBass"
     synth = BUILD / "cycle/Cycle.vst3"
     for path in [synth, *map(bundle, names)]:
@@ -133,6 +148,11 @@ def render_chain(session, directory, incremental=False):
         expected_chorus = values("Chorus")
     call("selectProgram", slotId="Distortion", index=5)
     call("setParameter", slotId="Distortion", index=0, value=0.4)
+    params = call("listParameters", slotId="Distortion")
+    order = next(p["index"] for p in params if p["name"] == "IR first")
+    assert params[order]["value"] == 0
+    call("setParameter", slotId="Distortion", index=order, value=1)
+    assert call("listParameters", slotId="Distortion")[order]["value"] == 1
     expected = values("Distortion")
     project = str(directory / "test.amr")
     call("saveProject", path=project)
@@ -197,7 +217,7 @@ def chain(incremental=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chain", action="store_true", help="Also render Cycle through all six inserts")
+    parser.add_argument("--chain", action="store_true", help="Also render Cycle through all nine inserts")
     parser.add_argument("--incremental", action="store_true",
                         help="Reload OohAah after adding the original five inserts separately")
     options = parser.parse_args()
