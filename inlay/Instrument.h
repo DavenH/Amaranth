@@ -4,6 +4,8 @@
 #include <memory>
 #include <vector>
 
+#include "Audio/SampleStream.h"
+
 namespace Inlay {
 
 struct Period {
@@ -11,16 +13,14 @@ struct Period {
     float length;
 };
 
-struct Sample {
-    juce::File file;
-    juce::AudioBuffer<float> audio;
-    double rate {};
+struct Sample : Amaranth::CachedAudio {
     std::vector<Period> periods;
     float pitch = -1.f;
     int spectralNote = -1;
     juce::Image overview;
 
     juce::AudioBuffer<float> previewMono() const;
+    std::shared_ptr<const Sample> withAttack(int start) const;
 };
 
 struct Zone {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Playback.h"
-#include "../effects/PreparedSlots.h"
+#include "Audio/PreparedSlots.h"
 
 namespace Inlay {
 
@@ -50,7 +50,7 @@ private:
     juce::CriticalSection lock;
     Instrument committed;
     juce::String message;
-    Effects::PreparedSlots<Instrument> prepared;
+    Amaranth::PreparedSlots<Instrument> prepared;
     juce::SmoothedValue<float> level;
     double rate = 44100.;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Processor)

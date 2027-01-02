@@ -148,7 +148,7 @@ void KeyMap::paint(Graphics& g) {
         if (box.isEmpty()) {
             continue;
         }
-        const auto accent = z.review || !z.sample->audio.getNumSamples() ? theme.copper : i == selected ? theme.master : theme.tracks[(i + 1) % 6];
+        const auto accent = z.review || !z.sample->frames ? theme.copper : i == selected ? theme.master : theme.tracks[(i + 1) % 6];
         g.setColour(theme.canvasBackground.interpolatedWith(accent, i == selected ? .35f : .16f));
         g.fillRoundedRectangle(box, 3.f);
         g.setColour(accent);

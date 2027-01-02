@@ -59,10 +59,56 @@ build/plugin-debug/daw/AmaranthDaw_artefacts/Debug/Strata.app/Contents/MacOS/Str
     --probe-sampler "$PWD/build/plugin-debug/inlay/Inlay.vst3" "$TONE" --temporary-catalog
 ```
 
+## Disk playback
+
+Use decoded float bytes across the resulting map. At or below 256 MiB
+retain resident buffers. Above it cache 250 ms from each playable start,
+including interpolation and cycle margins. Keep very short files resident.
+Make this a storage decision on import, relink or restore, independent of
+the saved instrument sound. Analyse one whole file at a time and discard
+the tail. Render the selected full waveform on its existing worker.
+
+The shared library owns cached PCM, file validation and independent read-ahead
+lanes. Reuse JUCE format readers on a worker. JUCE BufferingAudioReader takes a
+lock in readSamples, so publish pages through the existing prepared slots
+instead. Requests contain numeric source IDs and absolute page numbers.
+Protect each page with neighbouring frames so both pitch-synchronous reads and
+six-point interpolation are continuous across boundaries. Real-time callers
+never wait or allocate. Offline rendering can wait for the worker. Retire file
+readers off the callback and reject obsolete data after source changes.
+
+Inlay owns its 32 voices, thresholds, pitch and trim policy. Strata can supply
+its own policy and cursor count. No changes to Strata clip playback here.
+Compare streamed output against resident PCM including simultaneous notes,
+cold seeks, trims, source replacement, cycle and resampling modes, restore and
+offline rendering. Test the automatic switch around the exact byte threshold.
+
+### Shared implementation and checks
+
+The 39-line prepared-slot exchange moved from effects to lib. Reverb,
+Distortion, Inlay and the stream worker all use that implementation.
+SampleStream adds 280 lines of implementation and 67 lines of declarations.
+It has no instrument or DAW dependency. A player registers file metadata
+before publishing a map and supplies one lane per independent cursor.
+The loader owns the attack buffer and the worker owns all page reads.
+
+Inlay's Instrument grew from 409 to 481 lines for storage selection,
+Playback from 200 to 240 for windowed reads and Editor from 707 to 751
+for asynchronous trim changes. The former map limit on decoded length
+now counts retained frames. Four 64 MiB decoded zones stay resident.
+Adding one second of stereo audio switches all five to cached starts.
+The comparison test checks both channels against resident playback at
+48 kHz with simultaneous octave shifts, a nonzero trim and a tail seek.
+
 ## Current scope
 
-The instrument keeps 32 voices and resident mono or stereo sources. Import
-limits are 32 million frames per file and 128 million per map. State stores
+The instrument keeps 32 voices and supports mono and stereo sources of
+up to 32 million frames per file. The 128 million frame safety limit applies
+to retained audio after caching. Each lane prefetches a second page of
+16,384 frames. A late page silences only the affected voice until its next
+available block. MIDI timing advances through the gap. A waveform seek
+waits for the chosen frame. A failed read ends that voice. Changing the start of a
+streamed sample rebuilds its attack before publishing the edit. State stores
 absolute file references and period tracks. Loading a project decodes those
 files synchronously. Moved files need relinking. Publishing a new map stops
 active voices. A single drop adds or replaces a root and velocity pair.

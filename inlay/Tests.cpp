@@ -67,6 +67,120 @@ void verifyVoice(Processor& synth, int rate, bool cycles, int key) {
     check(std::abs(crossings - 440 * ratio * duration) < 5, "frequency");
 }
 
+void verifyStorage(const Instrument& single) {
+    const auto& toneFile = single.zones.front().sample->file;
+    const auto file = toneFile.getSiblingFile("padding.wav");
+    const ScopeGuard remove { [&] { file.deleteFile(); } };
+    // Four zones of exactly 64 MiB each after decoding 16-bit stereo.
+    WavAudioFormat format;
+    std::unique_ptr<AudioFormatWriter> writer(format.createWriterFor(file.createOutputStream().release(),
+            44100, 2, 16, {}, 0));
+    AudioBuffer<float> silence(2, 65536);
+    silence.clear();
+    for (int i = 0; i < 128; ++i) {
+        check(writer && writer->writeFromAudioSampleBuffer(silence, 0, silence.getNumSamples()), "write long fixture");
+    }
+    writer.reset();
+    ValueTree state("Inlay");
+    for (int root : { 50, 60, 69, 80 }) {
+        state.appendChild(ValueTree("Zone", { { "file", file.getFullPathName() }, { "root", root },
+                { "low", root }, { "high", root }, { "velocity", 127 }, { "end", 8388608 } }), nullptr);
+    }
+    String error;
+    auto map = Instrument::restore(state, error);
+    check(error.isEmpty() && map.zones.size() == 4 && !map.zones.front().sample->streamed(), "256 MiB stays resident");
+    map = {};
+    auto extra = single.save().getChild(0);
+    extra.setProperty("root", 90, nullptr);
+    extra.setProperty("start", 9000, nullptr);
+    state.appendChild(extra.createCopy(), nullptr);
+    map = Instrument::restore(state, error);
+    check(error.isEmpty() && map.zones.size() == 5, "restore large map");
+    for (const auto& zone : map.zones) {
+        check(zone.sample->streamed() && zone.sample->attackStart() == zone.start
+                && zone.sample->audio.getNumSamples() < 12000, "cache prefix and trimmed attacks");
+    }
+    Import smaller;
+    std::atomic<bool> cancel {};
+    smaller.load({ toneFile.getFullPathName() }, map, cancel);
+    check(smaller.error.isEmpty() && smaller.action == Import::Action::Replace, "replace long sample");
+    for (const auto& zone : smaller.result.zones) {
+        check(!zone.sample->streamed() && zone.sample->frames == zone.end, "recover resident samples");
+    }
+}
+
+void comparePlayback(Instrument resident, bool cycles) {
+    resident.zones.front().start = 9000;
+    Instrument streamed = resident;
+    auto& zone = streamed.zones.front();
+    zone.sample = zone.sample->withAttack(zone.start);
+    check(zone.sample && zone.sample->streamed() && zone.sample->previewMono().getNumSamples() == zone.end,
+            "full waveform on demand");
+    Processor ram, disk;
+    ram.publish(resident);
+    disk.publish(streamed);
+    for (auto* synth : { &ram, &disk }) {
+        synth->prepareToPlay(48000, 257);
+        *synth->cycles = cycles;
+        synth->setNonRealtime(true);
+    }
+    AudioBuffer<float> reference(2, 257), actual(2, 257);
+    MidiBuffer notes;
+    notes.addEvent(MidiMessage::noteOn(1, 57, 1.f), 13);
+    notes.addEvent(MidiMessage::noteOn(1, 81, .7f), 93);
+    auto compare = [&] {
+        auto events = notes;
+        ram.processBlock(reference, notes);
+        disk.processBlock(actual, events);
+        for (int ch = 0; ch < 2; ++ch) {
+            actual.addFrom(ch, 0, reference, ch, 0, 257, -1.f);
+        }
+        check(actual.getMagnitude(0, 257) < 1.e-6f, "streamed vs resident stereo PCM");
+    };
+    for (int i = 0; i < 82000; i += 257) {
+        compare();
+        if (i == 25700) {
+            check(reference.getMagnitude(0, 257) > .01f, "audible beyond the cached attack");
+        }
+    }
+    for (auto* synth : { &ram, &disk }) {
+        synth->audition.store({ Audition::Play, 69, 127, 36000 });
+    }
+    compare();
+    check(reference.getMagnitude(0, 257) > .01f, "seek into tail");
+}
+
+void verifyReadAhead(const Instrument& single) {
+    const auto source = single.zones.front().sample;
+    const auto cached = source->withAttack(0);
+    Amaranth::SampleStream stream(1);
+    stream.prepare({ cached.get() });
+    const auto attack = stream.read(0, *cached, 0, false);
+    check(attack.audio && attack.end == 11025, "immediate 250 ms attack");
+    const auto deadline = Time::getMillisecondCounterHiRes() + 3000.;
+    Amaranth::SampleStream::Window tail;
+    do {
+        Thread::sleep(2);
+        tail = stream.read(0, *cached, attack.end, false);
+    } while (!tail.audio && !tail.failed && Time::getMillisecondCounterHiRes() < deadline);
+    check(tail.audio && tail.audio->getSample(0, attack.end + 17 - tail.first) ==
+            source->audio.getSample(0, attack.end + 17), "live worker hands off to disk");
+    auto trimmed = cached->withAttack(31000);
+    check(trimmed && trimmed->attackStart() == 31000, "recache outside old attack");
+    const auto file = source->file.getSiblingFile("removed.wav");
+    tone(file, 330);
+    AudioFormatManager formats;
+    formats.registerBasicFormats();
+    Amaranth::CachedAudio other, missing;
+    check(other.load(formats, file, 44100) && missing.prepareAttack(other, 0, .25, 4)
+            && file.deleteFile(), "remove newly loaded file");
+    stream.prepare({ &missing });
+    const auto hit = stream.read(0, missing, 0, false);
+    check(hit.audio && hit.audio->getMagnitude(0, hit.end) > .1f, "attack survives missing disk");
+    check(stream.read(0, missing, hit.end, true).failed, "missing tail cannot reuse previous source");
+    stream.release(0);
+}
+
 void verifyMap(const File& dir, const File& a, Instrument map) {
     std::atomic<bool> cancel {};
     Import clip;
@@ -211,6 +325,8 @@ void verifyShortSample(const File& dir, Instrument existing) {
 
 void verifyGestures(const Instrument& instrument) {
     Processor synth;
+    const bool streamed = instrument.zones.front().sample->streamed();
+    synth.setNonRealtime(streamed);
     synth.prepareToPlay(44100, 128);
     synth.publish(instrument);
     std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
@@ -239,7 +355,16 @@ void verifyGestures(const Instrument& instrument) {
     String error;
     int revision = 0;
     auto start = [&] { return synth.snapshot(error, revision).zones.front().start; };
-    drag(5, 35);
+    drag(5, streamed ? 235 : 35);
+  #if JUCE_MAC
+    if (streamed) {
+        const auto deadline = Time::getMillisecondCounterHiRes() + 3000.;
+        while (synth.revision == version && Time::getMillisecondCounterHiRes() < deadline) {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, .01, false);
+        }
+        check(synth.snapshot(error, revision).zones.front().sample->attackStart() == start(), "refresh trimmed attack");
+    }
+  #endif
     const int trimmed = start();
     check(trimmed > 0 && revision == version + 1, "trim handle commits one edit");
     const int command = ModifierKeys::commandModifier;
@@ -329,6 +454,15 @@ void run(int argc, char** argv) {
     check(preview.isValid() && preview.getFormat() == Image::SingleChannel, "cached waveform mask");
     verifyIcons();
     verifyGestures(single.result);
+  #if JUCE_MAC
+    auto cached = single.result;
+    cached.zones.front().sample = zone.sample->withAttack(0);
+    verifyGestures(cached);
+  #endif
+    verifyStorage(single.result);
+    verifyReadAhead(single.result);
+    comparePlayback(single.result, true);
+    comparePlayback(single.result, false);
     Processor synth;
     synth.publish(single.result);
     MemoryBlock state;

@@ -10,17 +10,42 @@ namespace Inlay {
 
 using namespace juce;
 
+static constexpr double attackSeconds = .25;
+
 AudioBuffer<float> Sample::previewMono() const {
-    AudioBuffer<float> mono(1, audio.getNumSamples());
-    mono.copyFrom(0, 0, audio, 0, 0, audio.getNumSamples());
-    if (audio.getNumChannels() == 2) {
-        mono.addFrom(0, 0, audio, 1, 0, audio.getNumSamples());
+    AudioBuffer<float> full;
+    if (streamed() && !readAll(full)) {
+        return {};
+    }
+    const auto& data = streamed() ? full : audio;
+    AudioBuffer<float> mono(1, frames);
+    mono.copyFrom(0, 0, data, 0, 0, frames);
+    if (data.getNumChannels() == 2) {
+        mono.addFrom(0, 0, data, 1, 0, frames);
     }
     const float peak = mono.getMagnitude(0, mono.getNumSamples());
     if (peak > 0.f) {
         mono.applyGain(1.f / peak);
     }
     return mono;
+}
+
+std::shared_ptr<const Sample> Sample::withAttack(int start) const {
+    // The two phase-aligned reads can reach one period to either side,
+    // and Hermite interpolation needs three more neighbours.
+    int guard = 4;
+    for (const auto& period : periods) {
+        guard = jmax(guard, (int) period.length + 4);
+    }
+    auto result = std::make_shared<Sample>();
+    if (!result->prepareAttack(*this, start, attackSeconds, guard)) {
+        return {};
+    }
+    result->periods = periods;
+    result->pitch = pitch;
+    result->spectralNote = spectralNote;
+    result->overview = overview;
+    return result;
 }
 
 namespace {
@@ -82,19 +107,8 @@ void analyse(Sample& source) {
 
 std::shared_ptr<Sample> decode(AudioFormatManager& formats, const File& file, String& error) {
     auto sample = std::make_shared<Sample>();
-    sample->file = file;
-    std::unique_ptr<AudioFormatReader> reader(formats.createReaderFor(file));
-    if (!reader || reader->lengthInSamples < 2 || reader->lengthInSamples > 32000000
-            || !reader->numChannels || !(reader->sampleRate >= 8000 && reader->sampleRate <= 384000)) {
+    if (!sample->load(formats, file, 32000000)) {
         error = "Cannot load " + file.getFileName();
-        return sample;
-    }
-    sample->rate = reader->sampleRate;
-    const int length = (int) reader->lengthInSamples;
-    sample->audio.setSize(jmin(2, (int) reader->numChannels), length);
-    if (!reader->read(&sample->audio, 0, length, 0, true, true)) {
-        sample->audio.setSize(0, 0);
-        error = "Cannot read " + file.getFileName();
         return sample;
     }
     auto mono = sample->previewMono();
@@ -103,10 +117,68 @@ std::shared_ptr<Sample> decode(AudioFormatManager& formats, const File& file, St
     return sample;
 }
 
+// Bulk imports and restore pass through once. At the threshold convert the
+// resident prefix, then release each successive tail before decoding the next.
+struct Storage {
+    static constexpr int64_t residentLimit = 256LL * 1024 * 1024;
+    int64_t bytes {};
+    int64_t retainedFrames {};
+
+    bool append(Instrument& instrument) {
+        const bool wasStreaming = bytes > residentLimit;
+        bytes += instrument.zones.back().sample->decodedBytes();
+        if (bytes > residentLimit && !wasStreaming) {
+            retainedFrames = 0;
+            for (auto& zone : instrument.zones) {
+                retain(zone);
+            }
+        } else {
+            retain(instrument.zones.back());
+        }
+        return retainedFrames <= maxRetainedFrames;
+    }
+
+    // A single drop can replace an existing file, including one large
+    // enough to change the policy for the rest of the map.
+    void reconcile(Instrument& instrument, String& error) {
+        for (const auto& zone : instrument.zones) {
+            bytes += zone.sample->decodedBytes();
+        }
+        for (auto& zone : instrument.zones) {
+            if (bytes <= residentLimit && zone.sample->streamed()) {
+                auto sample = std::make_shared<Sample>(*zone.sample);
+                if (!sample->makeResident()) {
+                    error = "Cannot reload " + zone.sample->file.getFileName();
+                    return;
+                }
+                zone.sample = sample;
+            }
+            retain(zone);
+            if (retainedFrames > maxRetainedFrames) {
+                error = "Sample set exceeds memory limit";
+                return;
+            }
+        }
+    }
+
+private:
+    static constexpr int64_t maxRetainedFrames = 128000000;
+
+    void retain(Zone& zone) {
+        const auto& sample = zone.sample;
+        if (bytes > residentLimit && sample->frames > sample->rate * attackSeconds && !sample->streamed()) {
+            if (auto cached = sample->withAttack(zone.start)) {
+                zone.sample = std::move(cached);
+            }
+        }
+        retainedFrames += zone.sample->audio.getNumSamples();
+    }
+};
+
 Zone assign(const std::shared_ptr<Sample>& sample) {
     Zone zone;
     zone.sample = sample;
-    zone.end = sample->audio.getNumSamples();
+    zone.end = sample->frames;
     const auto name = sample->file.getFileNameWithoutExtension();
     // Cycle's legacy lookup tables initialize lazily across plug-in instances.
     static CriticalSection lookup;
@@ -269,10 +341,7 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
     if (single && !current.zones.empty()) {
         result = current;
     }
-    int64 frames = 0;
-    for (const auto& zone : result.zones) {
-        frames += zone.sample->audio.getNumSamples();
-    }
+    Storage storage;
     action = single ? Action::Add : Action::ReplaceMap;
     bool remap = !single;
     const Sample* imported = nullptr;
@@ -281,16 +350,12 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             return;
         }
         auto sample = decode(formats, file, error);
-        frames += sample->audio.getNumSamples();
-        if (frames > 128000000) {
-            error = "Sample set exceeds memory limit";
-        }
         if (error.isNotEmpty()) {
             return;
         }
         if (single && isPositiveAndBelow(relink, (int) current.zones.size())) {
             auto& original = result.zones[relink];
-            if (original.end > sample->audio.getNumSamples()) {
+            if (original.end > sample->frames) {
                 error = "Replacement ends before the saved trim";
                 return;
             }
@@ -299,6 +364,7 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             original.sample = sample;
             action = Action::Relink;
             selection = relink;
+            storage.reconcile(result, error);
             return;
         }
         imported = sample.get();
@@ -323,6 +389,10 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             result.zones.push_back(zone);
             remap = true;
         }
+        if (!single && !storage.append(result)) {
+            error = "Sample set exceeds memory limit";
+            return;
+        }
     }
     if (remap) {
         result.map(single ? Instrument::Splits::Preserve : Instrument::Splits::Midpoints);
@@ -339,6 +409,9 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             selection = i;
             break;
         }
+    }
+    if (single) {
+        storage.reconcile(result, error);
     }
 }
 
@@ -365,25 +438,20 @@ Instrument Instrument::restore(const ValueTree& state, String& error) {
     formats.registerBasicFormats();
     Instrument result;
     result.name = state["name"].toString();
-    int64 frames = 0;
+    Storage storage;
     for (const auto& item : state) {
         const auto path = item["file"].toString();
         if (!item.hasType("Zone") || !File::isAbsolutePath(path)) {
             continue;
         }
         auto sample = decode(formats, File(path), error);
-        frames += sample->audio.getNumSamples();
-        if (frames > 128000000) {
-            error = "Sample set exceeds memory limit";
-            return {};
-        }
         sample->pitch = item["pitch"];
         if (const auto* data = item["periods"].getBinaryData()) {
             MemoryInputStream stream(*data, false);
             while (stream.getNumBytesRemaining() >= 8) {
                 const int offset = stream.readInt();
                 const float length = stream.readFloat();
-                if (offset >= 0 && length >= 2.f && length < 32000000.f) {
+                if (offset >= 0 && length >= 2.f && length <= 32768.f) {
                     sample->periods.push_back({ offset, length });
                 }
             }
@@ -397,11 +465,15 @@ Instrument Instrument::restore(const ValueTree& state, String& error) {
         z.high = jlimit(z.root, 127, (int) item["high"]);
         z.tune = jlimit(-99, 99, (int) item["tune"]);
         z.end = jmax(1, (int) item["end"]);
-        if (sample->audio.getNumSamples()) {
-            z.end = jmin(z.end, sample->audio.getNumSamples());
+        if (sample->frames) {
+            z.end = jmin(z.end, sample->frames);
         }
         z.start = jlimit(0, z.end - 1, (int) item["start"]);
         result.zones.push_back(z);
+        if (!storage.append(result)) {
+            error = "Sample set exceeds memory limit";
+            return {};
+        }
     }
     return result;
 }

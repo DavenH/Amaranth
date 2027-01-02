@@ -13,8 +13,12 @@ void Waveform::setZone(Zone* next) {
     if (source != sample) {
         dragging = Handle::None;
         hover(Handle::None);
+        // Rebuilding an attack leaves the source waveform unchanged.
+        const bool same = sample && source && sample->overview.isValid() && sample->overview == source->overview;
         source = sample;
-        prepare();
+        if (!same) {
+            prepare();
+        }
     }
     repaint();
 }
@@ -30,7 +34,7 @@ Rectangle<float> Waveform::plotArea() const {
 
 float Waveform::xAt(int frame) const {
     const auto plot = plotArea();
-    return plot.getX() + plot.getWidth() * frame / source->audio.getNumSamples();
+    return plot.getX() + plot.getWidth() * frame / source->frames;
 }
 
 String Waveform::timeLabel(double seconds, double interval) {
@@ -50,19 +54,21 @@ void Waveform::prepare() {
             * (getPeer() ? (float) getPeer()->getPlatformScaleFactor() : 1.f);
     const int width = roundToInt(plotArea().getWidth() * scale);
     const int height = roundToInt(plotArea().getHeight() * scale);
-    if (width <= 0 || height < 2 || !source || !source->audio.getNumSamples()) {
+    if (width <= 0 || height < 2 || !source || !source->frames) {
         return;
     }
     workers.removeAllJobs(false, 0);
     workers.addJob([self = SafePointer<Waveform>(this), sample = source, serial, width, height, scale] {
-        const auto& data = sample->audio;
         auto mono = sample->previewMono();
+        if (mono.getNumSamples() == 0) {
+            return;
+        }
         auto trace = WaveformImage::live(Buffer<float>(mono, 0), width, height, true);
         auto backing = WaveformImage::shadow(trace, scale);
         Path contour;
         for (const auto& point : sample->periods) {
             const float note = 69.f + 12.f * std::log2((float) sample->rate / (440.f * point.length));
-            const float x = point.frame / (float) data.getNumSamples();
+            const float x = point.frame / (float) sample->frames;
             const float y = jlimit(0.f, 1.f, .5f - (note - sample->pitch));
             if (&point == &sample->periods.front()) {
                 contour.startNewSubPath(x, y);
@@ -83,7 +89,7 @@ void Waveform::prepare() {
 
 void Waveform::paint(Graphics& g) {
     g.fillAll(theme.canvasBackground);
-    if (!source || !source->audio.getNumSamples()) {
+    if (!source || !source->frames) {
         g.setColour(theme.mutedText);
         g.setFont(theme.boldFont(18.f));
         g.drawText(source ? "Sample unavailable" : "Drop samples or a folder here",
@@ -94,7 +100,7 @@ void Waveform::paint(Graphics& g) {
     const auto ruler = body.removeFromTop(23.f);
     auto lane = body.removeFromBottom(56.f);
     const auto plot = plotArea();
-    const double interval = source->audio.getNumSamples() / (8. * source->rate);
+    const double interval = source->frames / (8. * source->rate);
     g.setFont(FontOptions(13.f));
     for (int i = 0; i < 8; ++i) {
         const float x = plot.getX() + plot.getWidth() * i / 8.f;
@@ -142,7 +148,7 @@ void Waveform::paint(Graphics& g) {
 }
 
 Waveform::Handle Waveform::handleAt(Point<float> point) const {
-    if (!zone || !source->audio.getNumSamples() || !plotArea().expanded(8.f, 0.f).contains(point)) {
+    if (!zone || !source->frames || !plotArea().expanded(8.f, 0.f).contains(point)) {
         return Handle::None;
     }
     const float left = std::abs(point.x - xAt(zone->start));
@@ -173,7 +179,7 @@ void Waveform::mouseExit(const MouseEvent&) {
 }
 
 void Waveform::mouseDown(const MouseEvent& e) {
-    if (!zone || !source->audio.getNumSamples() || !e.mods.isLeftButtonDown()) {
+    if (!zone || !source->frames || !e.mods.isLeftButtonDown()) {
         return;
     }
     dragging = handleAt(e.position);
@@ -182,18 +188,18 @@ void Waveform::mouseDown(const MouseEvent& e) {
         original = dragging == Handle::Start ? zone->start : zone->end;
     } else if (plotArea().contains(e.position)) {
         const float fraction = (e.position.x - plotArea().getX()) / plotArea().getWidth();
-        listen(jlimit(zone->start, zone->end - 1, roundToInt(fraction * source->audio.getNumSamples())));
+        listen(jlimit(zone->start, zone->end - 1, roundToInt(fraction * source->frames)));
     }
 }
 
 void Waveform::mouseDrag(const MouseEvent& e) {
     if (dragging != Handle::None) {
-        const int frame = original + roundToInt(e.getDistanceFromDragStartX() * (double) source->audio.getNumSamples()
+        const int frame = original + roundToInt(e.getDistanceFromDragStartX() * (double) source->frames
                 / plotArea().getWidth());
         if (dragging == Handle::Start) {
             zone->start = jlimit(0, zone->end - 1, frame);
         } else {
-            zone->end = jlimit(zone->start + 1, source->audio.getNumSamples(), frame);
+            zone->end = jlimit(zone->start + 1, source->frames, frame);
         }
         trimMoved();
         repaint();

@@ -6,12 +6,24 @@ namespace Inlay {
 
 using namespace juce;
 
+void Playback::prepareSources(const Instrument& instrument) {
+    std::vector<const Amaranth::CachedAudio*> files;
+    for (const auto& zone : instrument.zones) {
+        if (zone.sample->streamed()) {
+            files.push_back(zone.sample.get());
+        }
+    }
+    streams.prepare(files);
+}
+
 void Playback::reset(double sampleRate) {
     rate = sampleRate;
     auditioning = false;
     playingZone = -1;
     playing = -1;
-    for (auto& voice : voices) {
+    for (int i = 0; i < voiceCount; ++i) {
+        streams.release(i);
+        auto& voice = voices[i];
         voice.zone = nullptr;
         voice.envelope.reset();
         voice.envelope.setSampleRate(rate);
@@ -20,7 +32,7 @@ void Playback::reset(double sampleRate) {
 
 void Playback::trigger(const Instrument& instrument, const Settings& settings, int channel, int key, int velocity, int frame) {
     const auto* z = instrument.find(key, velocity);
-    if (!z || !z->sample->audio.getNumSamples()) {
+    if (!z || !z->sample->frames) {
         return;
     }
     auto& voice = *std::min_element(voices.begin(), voices.end(), [](const Voice& a, const Voice& b) {
@@ -71,27 +83,47 @@ float Playback::Voice::period() {
     return jmap((float) ((time - a.frame) / (b.frame - a.frame)), a.length, b.length);
 }
 
-static float readSample(const float* data, double position, const Zone& zone) {
+static float readSample(const float* data, double position, const Zone& zone, int first) {
     if (position < zone.start || position >= zone.end) {
         return 0.f;
     }
-    const int i = (int) position;
-    const float fraction = (float) (position - i);
-    if (i < zone.start + 2 || i + 3 >= zone.end) {
-        return jmap(fraction, data[i], data[jmin(i + 1, zone.end - 1)]);
+    const int frame = (int) position;
+    const int i = frame - first;
+    const float fraction = (float) (position - frame);
+    if (frame < zone.start + 2 || frame + 3 >= zone.end) {
+        return jmap(fraction, data[i], data[jmin(i + 1, zone.end - first - 1)]);
     }
     return Resampling::hermite6_3(fraction, data[i - 2], data[i - 1], data[i], data[i + 1], data[i + 2], data[i + 3]);
 }
 
-void Playback::Voice::render(AudioBuffer<float>& output, int start, int count) {
-    const auto& source = zone->sample->audio;
-    const auto* inputs = source.getArrayOfReadPointers();
+void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
+        Amaranth::SampleStream& streams, int lane, bool offline) {
     auto channels = output.getArrayOfWritePointers();
     const double step = cycles ? speed : speed * shift;
+    Amaranth::SampleStream::Window window;
+    const float* inputs[2] {};
     for (int i = start; i < start + count; ++i) {
         if (time >= zone->end || !envelope.isActive()) {
             zone = nullptr;
             return;
+        }
+        if (time >= window.end) {
+            window = streams.read(lane, *zone->sample, (int) time, offline);
+            if (!window.audio) {
+                if (window.failed) {
+                    zone = nullptr;
+                    return;
+                }
+                if (channel == 0) {
+                    return;
+                }
+                // Keep MIDI voices synchronized even if a disk stalls. Retry
+                // on the next render call while phase and envelope advance.
+                window.end = zone->end;
+            } else {
+                inputs[0] = window.audio->getReadPointer(0);
+                inputs[1] = window.audio->getReadPointer(window.audio->getNumChannels() - 1);
+            }
         }
         double position = time;
         float mix = 0.f;
@@ -111,20 +143,23 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count) {
             }
         }
         const float gain = envelope.getNextSample() * volume;
+        time += step;
+        if (!window.audio) {
+            continue;
+        }
         for (int ch = 0; ch < 2; ++ch) {
-            const auto* input = inputs[jmin(ch, source.getNumChannels() - 1)];
-            const float a = mix < 1.f ? readSample(input, position, *zone) : 0.f;
-            const float b = mix > 0.f ? readSample(input, position - length, *zone) : 0.f;
+            const auto* input = inputs[ch];
+            const float a = mix < 1.f ? readSample(input, position, *zone, window.first) : 0.f;
+            const float b = mix > 0.f ? readSample(input, position - length, *zone, window.first) : 0.f;
             channels[ch][i] += gain * jmap(mix, a, b);
         }
-        time += step;
     }
 }
 
 void Playback::render(AudioBuffer<float>& output, int start, int count) {
-    for (auto& voice : voices) {
-        if (voice.zone) {
-            voice.render(output, start, count);
+    for (int i = 0; i < voiceCount; ++i) {
+        if (voices[i].zone) {
+            voices[i].render(output, start, count, streams, i, offline);
         }
     }
 }
@@ -151,6 +186,7 @@ void Playback::audition(const Instrument& instrument, const Settings& settings, 
 
 void Playback::process(const Instrument& instrument, const Settings& settings, AudioBuffer<float>& output,
         const MidiBuffer& midi, Audition request) {
+    offline = settings.offline;
     output.clear();
     if (request.action != Audition::Idle) {
         audition(instrument, settings, request);
@@ -181,14 +217,18 @@ void Playback::process(const Instrument& instrument, const Settings& settings, A
     render(output, offset, output.getNumSamples() - offset);
     const Voice* newest = nullptr;
     bool previewActive = false;
-    for (const auto& voice : voices) {
+    for (int i = 0; i < voiceCount; ++i) {
+        const auto& voice = voices[i];
+        if (!voice.zone || !voice.zone->sample->streamed()) {
+            streams.release(i);
+        }
         previewActive |= voice.zone && voice.channel == 0;
         if (voice.zone && (!newest || voice.age > newest->age)) {
             newest = &voice;
         }
     }
     if (newest) {
-        cursor = (float) (newest->time / newest->zone->sample->audio.getNumSamples());
+        cursor = (float) (newest->time / newest->zone->sample->frames);
     }
     if (!previewActive) {
         auditioning = false;

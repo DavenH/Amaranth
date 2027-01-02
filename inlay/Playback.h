@@ -7,6 +7,7 @@ namespace Inlay {
 struct Settings {
     juce::ADSR::Parameters envelope;
     bool cycles = true;
+    bool offline {};
     float overlap = .25f;
 };
 
@@ -23,6 +24,7 @@ static_assert(std::atomic<Audition>::is_always_lock_free);
 
 class Playback {
 public:
+    void prepareSources(const Instrument&);
     void reset(double sampleRate);
     void process(const Instrument&, const Settings&, juce::AudioBuffer<float>&, const juce::MidiBuffer&, Audition);
 
@@ -48,7 +50,7 @@ private:
         juce::ADSR envelope;
 
         float period();
-        void render(juce::AudioBuffer<float>&, int start, int count);
+        void render(juce::AudioBuffer<float>&, int start, int count, Amaranth::SampleStream&, int lane, bool offline);
     };
 
     void audition(const Instrument&, const Settings&, Audition);
@@ -56,7 +58,10 @@ private:
     void release(int channel, int key);
     void render(juce::AudioBuffer<float>&, int start, int count);
 
-    std::array<Voice, 32> voices;
+    static constexpr int voiceCount = 32;
+    std::array<Voice, voiceCount> voices;
+    Amaranth::SampleStream streams { voiceCount };
+    bool offline {};
     double rate = 44100.;
     uint64_t sequence {};
 };

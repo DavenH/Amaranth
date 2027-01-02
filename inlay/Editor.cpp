@@ -106,12 +106,7 @@ public:
         if (!isInterestedInFileDrag(paths)) {
             return false;
         }
-        savedSelection = selection;
-        savedScroll = map.view.getViewPositionX();
-        savedZoom = (float) map.getWidth() / map.view.getWidth();
-        loading = std::make_shared<std::atomic<bool>>(false);
-        warning = "Analysing...";
-        refresh();
+        beginJob("Analysing...");
         worker.addJob([safe = SafePointer<Editor>(this), paths, region, relink, flag = loading, base = current] {
             auto job = std::make_shared<Import>();
             job->load(paths, base, *flag, region, relink);
@@ -209,7 +204,7 @@ public:
         if (auto* z = selected()) {
             const auto rate = z->sample->rate;
             if (rate > 0) {
-                const double interval = z->sample->audio.getNumSamples() / (8. * rate);
+                const double interval = z->sample->frames / (8. * rate);
                 const auto time = [=](int frame) { return Waveform::timeLabel(frame / rate, interval); };
                 g.drawText("Start   " + time(z->start) + "      End   " + time(z->end), timing, Justification::centredLeft);
                 g.drawText("Duration   " + time(z->end - z->start), timing, Justification::centredRight);
@@ -390,7 +385,8 @@ private:
             selection = index;
             refresh();
         };
-        map.changed = wave.changed = [this] { changed(); };
+        map.changed = [this] { changed(); };
+        wave.changed = [this] { finishTrim(); };
         for (auto* menu : { &root, &low, &high }) {
             addAndMakeVisible(menu);
             for (int i = 0; i < 128; ++i) {
@@ -432,7 +428,7 @@ private:
     }
 
     void choose(bool directory) {
-        const int relink = !directory && selected() && !selected()->sample->audio.getNumSamples() ? selection : -1;
+        const int relink = !directory && selected() && !selected()->sample->frames ? selection : -1;
         const int flags = FileBrowserComponent::openMode | (directory ? FileBrowserComponent::canSelectDirectories
                 : FileBrowserComponent::canSelectFiles | (relink >= 0 ? 0 : FileBrowserComponent::canSelectMultipleItems));
         chooser = std::make_unique<FileChooser>(directory ? "Import folder" : "Import samples");
@@ -445,6 +441,54 @@ private:
                 safe->import(paths, {}, relink);
             }
         });
+    }
+
+    void beginJob(const String& status) {
+        if (!pending) {
+            savedSelection = selection;
+            savedScroll = map.view.getViewPositionX();
+            savedZoom = (float) map.getWidth() / map.view.getWidth();
+        }
+        loading = std::make_shared<std::atomic<bool>>(false);
+        warning = status;
+        refresh();
+    }
+
+    void finishTrim() {
+        auto& zone = *selected();
+        if (!zone.sample->streamed() || zone.sample->attackStart() == zone.start) {
+            changed();
+            return;
+        }
+        beginJob({});
+        worker.addJob([safe = SafePointer<Editor>(this), source = zone.sample, start = zone.start, flag = loading] {
+            auto cached = source->withAttack(start);
+            MessageManager::callAsync([safe, cached, flag] {
+                if (safe && !flag->load()) {
+                    safe->applyTrim(cached);
+                }
+            });
+        });
+    }
+
+    void applyTrim(const std::shared_ptr<const Sample>& cached) {
+        loading.reset();
+        if (version != synth.revision.load()) {
+            reload();
+            return;
+        }
+        auto& zone = *selected();
+        if (!cached) {
+            zone.start = zone.sample->attackStart();
+            warning = "Cannot read " + zone.sample->file.getFileName();
+            refresh();
+            return;
+        }
+        if (imported.lock() == zone.sample) {
+            imported = cached;
+        }
+        zone.sample = cached;
+        changed();
     }
 
     void cancelJob() {
@@ -492,7 +536,7 @@ private:
         current = synth.snapshot(warning, version);
         selection = (int) current.zones.size() / 2;
         for (int i = 0; i < (int) current.zones.size(); ++i) {
-            if (!current.zones[i].sample->audio.getNumSamples()) {
+            if (!current.zones[i].sample->frames) {
                 selection = i;
                 warning.clear();
                 break;
@@ -547,7 +591,7 @@ private:
     String title() {
         if (auto* zone = selected()) {
             const auto name = zone->sample->file.getFileName();
-            return zone->sample->audio.getNumSamples() ? name : "Missing " + name;
+            return zone->sample->frames ? name : "Missing " + name;
         }
         return {};
     }
@@ -624,11 +668,11 @@ private:
         }
         map.view.setEnabled(!loading);
         wave.setEnabled(!loading);
-        const bool missing = zone && !zone->sample->audio.getNumSamples();
+        const bool missing = zone && !zone->sample->frames;
         play.setEnabled(zone && !loading && !missing);
         open.show(missing ? Icon::Relink : Icon::SampleFiles);
         cancel.setVisible(pending || loading);
-        apply.setVisible(pending);
+        apply.setVisible(pending && !loading);
         open.setEnabled(!pending && !loading);
         folder.setEnabled(open.isEnabled());
         undo.setEnabled(!past.empty() && open.isEnabled());
